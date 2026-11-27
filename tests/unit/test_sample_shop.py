@@ -1153,3 +1153,106 @@ async def test_offers_are_the_vouchers_plus_the_combo_discounts_counted_once(eng
     # #117(b): Túi đựng rác's giá vốn is 40 % of each variation's price (was 47 %)
     (tdr,) = [p for p in PRODUCTS if p.parent_sku == "HN-TDR"]
     assert [(v.price, v.cost) for v in tdr.variations] == [(49_000, 19_500), (59_000, 23_500)]
+
+
+def test_the_ads_days_carry_direct_orders_like_connector_0_3_37(sample):
+    """Owner rule (the sample mirrors a real shop): every Connector ads day states Shopee's
+    "Đơn hàng trực tiếp" / "Doanh số trực tiếp" (``direct_order`` / ``direct_gmv``), within the
+    broad figures, so the Chat ads frame has the campaign's own orders."""
+    rows = _rows(sample, "ads_campaign_daily")
+    assert rows
+    for r in rows:
+        assert isinstance(r.get("direct_order"), int) and isinstance(r.get("direct_gmv"), int)
+        assert 0 <= r["direct_order"] <= r["broad_order"]
+        assert 0 <= r["direct_gmv"] <= r["broad_gmv"]
+    assert sum(r["direct_order"] for r in rows) > 0
+
+
+async def test_chats_ads_figures_are_the_ads_cards_own_orders(engine):
+    """T1 D1 one-number rule: Chat's own orders per campaign (and so CPA and ads profit) are the
+    figure Đo lường measures an applied ads card on (``measure.load_campaign_days``), for the
+    same campaign and window; on the sample shop they are known (not "—")."""
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.services.analytics_agent import step4
+    from juli_backend.services.analytics_agent.data_service import ServiceData
+    from juli_backend.services.shopee_recommendations.measure import load_campaign_days
+
+    factory, report = await _load(engine)
+    a, b = END - timedelta(days=6), END
+
+    class W:
+        cur = (a, b)
+
+        def label(self) -> str:
+            return "7 ngày qua"
+
+    async with factory() as session:
+        async with with_shop_scope(session, report.shop_id):
+            measured = await load_campaign_days(session, report.shop_id, a, b)
+
+    def scoped():
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def cm():
+            async with factory() as s, with_shop_scope(s, report.shop_id):
+                yield s
+
+        return cm()
+
+    rows = await ServiceData(scoped, report.shop_id).campaign_rows(a, b)
+    figs = step4.ads_figures(rows, W())
+    assert figs["campaigns"]
+    for c in figs["campaigns"]:
+        want = sum(d.orders for d in measured[c["key"]].values())
+        assert c["own_orders"] == pytest.approx(want) and want > 0
+        assert c["cpa"] == pytest.approx(c["spend"] / c["own_orders"])
+        assert c["ads_profit"] == pytest.approx(
+            c["own_orders"] * (c["profit_per_order"] - c["cpa"])
+        )
+
+
+async def test_one_number_chat_card_and_do_luong_own_orders(engine):
+    """T1 one-number rule: for one campaign and the card's own window, the ads card's "now" own
+    orders (``ads_history`` × the cancel keep), Chat's ads figures and Đo lường's basis
+    (``measure.load_campaign_days``) are the same figure, and so are CPA and ads profit."""
+    from contextlib import asynccontextmanager
+
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.services.analytics_agent import step4
+    from juli_backend.services.analytics_agent.data_service import ServiceData
+    from juli_backend.services.shopee_builder.engine_families import integrate
+    from juli_backend.services.shopee_recommendations.loader import load_env
+    from juli_backend.services.shopee_recommendations.measure import load_campaign_days
+
+    factory, report = await _load(engine)
+    async with factory() as session:
+        async with with_shop_scope(session, report.shop_id):
+            env = await load_env(session, report.shop_id, as_of=END, now=NOW)
+            assert env is not None
+            a, b = env.view.window.start, env.view.window.end
+            measured = await load_campaign_days(session, report.shop_id, a, b)
+    keep = 1 - float(env.cancel_rate or 0)
+    hist = {h.key: h for h in integrate.ads_history(env)}
+
+    @asynccontextmanager
+    async def scoped():
+        async with factory() as s, with_shop_scope(s, report.shop_id):
+            yield s
+
+    class W:
+        cur = (a, b)
+
+        def label(self) -> str:
+            return "30 ngày qua"
+
+    figs = step4.ads_figures(await ServiceData(scoped, report.shop_id).campaign_rows(a, b), W())
+    assert figs["campaigns"]
+    for c in figs["campaigns"]:
+        card = float(hist[c["key"]].direct_orders) * keep
+        do_luong = sum(d.orders for d in measured[c["key"]].values())
+        assert card == pytest.approx(do_luong) and do_luong > 0
+        assert c["own_orders"] == pytest.approx(do_luong)
+        ppo = float(integrate.campaign_profit_per_order(env, c["key"], hist[c["key"]]))
+        assert c["profit_per_order"] == pytest.approx(ppo)
+        assert c["ads_profit"] == pytest.approx(card * (ppo - c["spend"] / card))

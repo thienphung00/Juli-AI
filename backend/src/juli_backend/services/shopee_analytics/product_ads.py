@@ -50,6 +50,8 @@ class CampaignDayRow:
     orders: Decimal | None = None
     clicks: Decimal | None = None
     impressions: Decimal | None = None
+    #: Shopee's "Đơn hàng trực tiếp" of the day (``direct_order``): the own products' orders
+    direct_orders: Decimal | None = None
     name: str = ""
     ad_type: str | None = None
     state: str | None = None

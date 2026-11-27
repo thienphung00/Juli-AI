@@ -266,6 +266,8 @@ def result_json(r: OptionResult) -> dict[str, Any]:
                     "takeup": None
                     if o.takeup is None
                     else {"rate": float(o.takeup.rate), "basis": o.takeup.basis},
+                    # owner #116: the movers' part of ``expected_uses`` (Chat's voucher groups)
+                    "upgrade_uses": _f(o.upgrade_uses),
                 }
                 for o in r.offers
             ],

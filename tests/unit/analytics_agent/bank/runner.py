@@ -224,7 +224,9 @@ class Outcome:
         def walk(v: Any, key: str | None) -> None:
             if isinstance(v, dict):
                 for k, x in v.items():
-                    if k in ("pending", "link", "routing", "templates"):
+                    # `figures` is step 4's data for the frames (#128), not seller text: its
+                    # figures are checked against the screens by `expect.figures`
+                    if k in ("pending", "link", "routing", "templates", "figures"):
                         continue
                     if k == "value" and key == "options":  # an option's value is its id
                         continue
@@ -608,6 +610,8 @@ async def check(
                 _same(a.get("before"), prev),
                 f"answer[{j}] before: chat {a.get('before')!r} != screen {prev!r}",
             )
+    for spec in exp.get("figures") or []:
+        r.problems += await _figures_check(out, spec, factory, shop_id)
     if "n_answers" in exp:
         r.need(len(answers) == exp["n_answers"], f"{len(answers)} data answers")
     if "n_answers_min" in exp:
@@ -645,6 +649,80 @@ async def check(
     if "max_jev_calls" in exp:
         r.need(out.jev_calls <= exp["max_jev_calls"], f"{out.jev_calls} router calls")
     return r.problems
+
+
+def figures_of(out: Outcome, frame: str) -> dict[str, Any]:
+    """The merged `figures` of `frame` on the data answers (`frames.contract.Step4.figures`)."""
+    got: dict[str, Any] = {}
+    for e in out.of("data_answer"):
+        f = e.get("figures")
+        if isinstance(f, dict) and f.get("frame") == frame:
+            got.update(f)
+    return got
+
+
+def _at(v: Any, path: str) -> Any:
+    for part in path.split("."):
+        if isinstance(v, list):
+            v = v[int(part)] if part.isdigit() and int(part) < len(v) else None
+        elif isinstance(v, dict):
+            v = v.get(part)
+        else:
+            return None
+    return v
+
+
+#: consistency rules a frame's figures must keep (each written once)
+def _ads_rule(f: dict[str, Any]) -> list[str]:
+    out = []
+    for c in f.get("campaigns") or []:
+        own, spend, ppo, cpa = (
+            c.get("own_orders"),
+            c.get("spend"),
+            c.get("profit_per_order"),
+            (c.get("cpa")),
+        )
+        if c.get("break_even_cpa") != ppo:
+            out.append(f"{c.get('name')}: break-even CPA {c.get('break_even_cpa')} != {ppo}")
+        if own and spend is not None and (cpa is None or abs(cpa - spend / own) > 1e-6):
+            out.append(f"{c.get('name')}: CPA {cpa} != spend / own orders")
+        if own and ppo is not None and cpa is not None:
+            want = own * (ppo - cpa)
+            if c.get("ads_profit") is None or abs(c["ads_profit"] - want) > 1e-6:
+                out.append(f"{c.get('name')}: ads profit {c.get('ads_profit')} != {want}")
+        if c.get("roas_own") is not None and spend and c.get("gmv_own") is not None:
+            if abs(c["roas_own"] - c["gmv_own"] / spend) > 1e-6:
+                out.append(f"{c.get('name')}: own ROAS != own GMV / spend")
+    return out
+
+
+FIGURE_RULES = {"ads": _ads_rule}
+
+
+async def _figures_check(
+    out: Outcome, spec: dict[str, Any], factory: SessionFactory, shop_id: Any
+) -> list[str]:
+    """`expect.figures`: the frame's figures exist, the named paths are known (never None), each
+    `screens` path equals the tab's own figure, and the frame's rules hold."""
+    f = figures_of(out, spec["frame"])
+    if not f:
+        return [f"no figures for frame {spec['frame']!r}"]
+    probs = []
+    for path in spec.get("not_null") or []:
+        if _at(f, path) is None:
+            probs.append(f"figures {spec['frame']}.{path} is None")
+    for path, screen in (spec.get("screens") or {}).items():
+        want = await screen_value(
+            factory, shop_id, {"screen": screen, "from": spec["from"], "to": spec["to"]}
+        )
+        if not _same(_at(f, path), want):
+            probs.append(f"figures {spec['frame']}.{path} {_at(f, path)!r} != screen {want!r}")
+    for path, want in (spec.get("equals") or {}).items():
+        if _at(f, path) != want:
+            probs.append(f"figures {spec['frame']}.{path} {_at(f, path)!r} != {want!r}")
+    if spec.get("rules", True) and spec["frame"] in FIGURE_RULES:
+        probs += [f"figures rule: {p}" for p in FIGURE_RULES[spec["frame"]](f)]
+    return probs
 
 
 async def _series_check(

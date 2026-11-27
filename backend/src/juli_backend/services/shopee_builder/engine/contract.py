@@ -443,6 +443,9 @@ class OfferLine:
     total: Decimal
     max_discount: MaxDiscount | None = None
     takeup: TakeUp | None = None
+    #: owner #116: of ``expected_uses``, the uses by the orders that moved up to the minimum (the
+    #: same draw as their AOV lift); None for an offer without upgraders
+    upgrade_uses: Decimal | None = None
 
 
 @dataclass(frozen=True)

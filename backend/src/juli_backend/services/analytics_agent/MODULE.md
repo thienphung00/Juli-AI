@@ -20,6 +20,7 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 | `advisor`, `levers` | the advise loop (#52/#53): `emit_plan` = lead + actions {lever, card_ref, why}; `levers` is the finding -> lever table as data (enum from `kinds.py` minus the out-set, tool-result tags); code validates schema, refs, card kind == lever and numbers only |
 | `cards` | G1-G5, Jev picks actionable / kind / product / version, engine values via `CardEnginePort` |
 | `writer` | writer prompt, alignment check, sanitiser, code template |
+| `step4`, `frames/contract` | owner #128: every figure a frame shows, built by code in the contract's names and carried as `figures` (with `frame`) on the data answer / advisor tool result: `ads` (own vs Shopee ROAS, own orders = Shopee direct_order, profit / order, CPA, ads profit #121, under-budget days, F6 Δ / day per change), `voucher_plan` (thresholds on `adapters.order_values`, groups from the engine's one draw #116, options), `voucher_analysis` (the tabs' voucher view); the model never reads them |
 | `present` | path row, stop labels, status lines |
 | `fmt`, `windows`, `mathx`, `labels` | Vietnamese formats + direction, comparison windows, formulas, per-platform labels |
 | `data_service`, `cards_service` | the real adapters over the analytics services and the recommendation engine |

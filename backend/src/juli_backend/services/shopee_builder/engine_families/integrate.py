@@ -689,7 +689,9 @@ def ads_history(env: RecoEnv) -> tuple[AdCampaignHist, ...]:
         ):
             continue
         setting = env.setting_for(c.key)
-        direct_orders = c.orders * direct / c.gmv if c.gmv > 0 else ZERO
+        direct_orders = shopee_direct_orders(env, c)
+        if direct_orders is None:  # no Connector count: the all-credited orders at the GMV split
+            direct_orders = c.orders * direct / c.gmv if c.gmv > 0 else ZERO
         out.append(
             AdCampaignHist(
                 key=c.key,
@@ -708,6 +710,22 @@ def ads_history(env: RecoEnv) -> tuple[AdCampaignHist, ...]:
             )
         )
     return tuple(out)
+
+
+def shopee_direct_orders(env: RecoEnv, c: Any) -> Decimal | None:
+    """One number (owner #121, T1): the campaign's own orders = Shopee's ``direct_order`` of its
+    Connector days in the window -- the rows ``measure.load_campaign_days`` reads (× the shop's
+    cancel rate there, as the ads card's ``keep`` here), so the card, Chat and Đo lường show one
+    figure. None when the campaign is not all Connector days or a day lacks the count."""
+    pa = getattr(env.view.data, "product_ads", None)
+    if pa is None or getattr(c, "source", None) != "daily":
+        return None
+    keys = {c.key, *getattr(c, "report_keys", ())}
+    w = env.view.window
+    rows = [r for (k, d), r in pa.day_rows.items() if k in keys and w.start <= d <= w.end]
+    if not rows or any(r.direct_orders is None for r in rows):
+        return None
+    return sum((r.direct_orders for r in rows), ZERO)
 
 
 def ads_campaign(spec: sp.AdsNewSpec) -> AdsNewCampaign:

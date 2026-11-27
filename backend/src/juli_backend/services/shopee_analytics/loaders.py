@@ -1639,6 +1639,7 @@ def _campaign_day(r: Any) -> CampaignDayRow:
         orders=r.orders,
         clicks=r.clicks,
         impressions=r.impressions,
+        direct_orders=_d(extra.get("direct_order")),
         name=r.platform_source or "",
         ad_type=None if extra.get("ad_type") is None else str(extra["ad_type"]),
         state=None if extra.get("state") is None else str(extra["state"]),
