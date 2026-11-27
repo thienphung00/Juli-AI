@@ -16,6 +16,7 @@ from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_builder.engine.contract import (
     WIRE_KEYS,
     Band,
+    EvidenceLevel,
     FunnelBase,
     MarginBasis,
     OfferCost,
@@ -376,10 +377,14 @@ def _ctx(monkeypatch, certain, refusal=None):
     monkeypatch.setattr(
         ev_mod, "evaluate", lambda env, cand: SimpleNamespace(certain=certain, refusal=refusal)
     )
+    # F3: the lift comes from the one evidence step-down (``evidence.lift``)
     monkeypatch.setattr(
-        ef.adapters,
-        "lift_evidence",
-        lambda kind, items, env, magnitude=None: LiftEvidence(b(0.0, 0.025, 0.05), "shop"),
+        ef.evidence,
+        "lift",
+        lambda kind, items, env, magnitude=None: (
+            LiftEvidence(b(0.0, 0.025, 0.05), "shop"),
+            EvidenceLevel("lift", "shop", 5, "kết quả", b(0.0, 0.025, 0.05)),
+        ),
     )
     return SimpleNamespace(env=SimpleNamespace())
 

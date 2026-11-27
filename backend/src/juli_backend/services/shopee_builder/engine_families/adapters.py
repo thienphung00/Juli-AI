@@ -12,7 +12,7 @@ from typing import Any, Literal
 
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_builder.engine.contract import Band, Basis, MaxDiscount, OfferCost
-from juli_backend.services.shopee_builder.engine_families import common
+from juli_backend.services.shopee_builder.engine_families import common, evidence
 from juli_backend.services.shopee_builder.engine_families.common import FamilyRefused
 from juli_backend.services.shopee_builder.engine_families.facts import (
     AffiliateRateFacts,
@@ -146,28 +146,10 @@ def max_discount_of(
 
 
 def shop_voucher_takeup(env: RecoEnv) -> tuple[Decimal, Literal["measured", "prior"]]:
-    """Owner #116: ONE take-up per shop -- of the shop's orders that qualified for a shop voucher,
-    the share that used one, over all its vouchers. An order qualifies at / over the lowest
-    minimum of the shop's vouchers (``env.vouchers``), else the smallest order that carried one
-    (no order below it could have). Measured with at least ``TAKEUP_MIN_VOUCHER_ORDERS`` voucher
-    orders; else the labelled prior (never 1)."""
-    values = order_values(sales_lines(env, None))
-    used: set[str] = set()
-    for ln in sales_lines(env, None):
-        if ln.shop_voucher_share > 0:
-            used.add(ln.order_id)
-    if len(used) < common.TAKEUP_MIN_VOUCHER_ORDERS:
-        return common.TAKEUP_PRIOR, "prior"
-    minimums = [
-        Decimal(v.min_spend)
-        for v in (getattr(env, "vouchers", None) or ())
-        if getattr(v, "min_spend", None) is not None
-    ]
-    floor = min(minimums) if minimums else min(values[o] for o in used)
-    qualifying = {o for o, v in values.items() if v >= floor}
-    if not qualifying:
-        return common.TAKEUP_PRIOR, "prior"
-    return Decimal(len(used & qualifying)) / len(qualifying), "measured"
+    """Owner #116: ONE take-up per shop (``evidence.voucher_takeup``: the shop's orders with a
+    shop voucher, >= ``TAKEUP_MIN_VOUCHER_ORDERS``; else the labelled prior, never 1)."""
+    ev = evidence.voucher_takeup(env)
+    return ev.band.p50, ("prior" if ev.level == "prior" else "measured")
 
 
 def voucher_per_use(
@@ -204,7 +186,11 @@ def voucher_facts(spec: sp.VoucherSpec, env: RecoEnv) -> VoucherFacts:
         qualifying, minimum, spec.discount_type, Decimal(str(spec.value)), cap
     )
     near = [v for v in below if v >= minimum * (ONE - common.REACH_WINDOW)]
-    takeup, takeup_basis = shop_voucher_takeup(env)
+    # F3: the take-up (owner #116: shop -> prior) and rho (product -> similar -> shop -> prior)
+    took = evidence.voucher_takeup(env)
+    takeup_basis: Literal["measured", "prior"] = "prior" if took.level == "prior" else "measured"
+    takeup = took.band.p50
+    rho = evidence.voucher_rho(env, list(spec.item_ids or ()))
     return VoucherFacts(
         aov_now=total / n,
         profit_per_order=profit_per_order(env, set(values)),
@@ -219,6 +205,9 @@ def voucher_facts(spec: sp.VoucherSpec, env: RecoEnv) -> VoucherFacts:
         max_discount=max_discount_of(
             values.values(), minimum, spec.discount_type, Decimal(str(spec.value)), cap
         ),
+        rho=rho.band,
+        rho_basis=evidence.basis_of(rho),
+        evidence=(took, rho),
     )
 
 
@@ -383,15 +372,10 @@ def combo_facts(spec: sp.ComboSpec, env: RecoEnv) -> ComboFacts:
     # the rise in the share of these products' orders at a tier while it ran (2026-11-15: the
     # near share stayed a 100 % take-up of every one-unit order -- sample shop ΔGMV +4,3 tr on
     # +1,6 đơn). Before that the option is cost + break-even only ("chưa ước tính được").
-    combo_days = sorted(
-        {ln.order_date for ln in sales_lines(env, None) if getattr(ln, "bundle_discount", ZERO) > 0}
+    # F3: the reach steps down product -> similar products -> shop on the shop's combo days
+    reach, reach_note, reach_ev = evidence.combo_reach(
+        env, sorted(wanted), lowest, Decimal(below) / n
     )
-    if combo_days:
-        reach, reach_note = combo_history_reach(
-            lines, units, lowest, (combo_days[0], combo_days[-1]), Decimal(below) / n
-        )
-    else:
-        reach, reach_note = None, common.NOTE_COMBO_NO_HISTORY
     return ComboFacts(
         aov_now=sum(values.values(), ZERO) / n,
         profit_per_order=profit_per_order(env, set(values)),
@@ -406,6 +390,8 @@ def combo_facts(spec: sp.ComboSpec, env: RecoEnv) -> ComboFacts:
         reach_note=reach_note,
         reach_units=Decimal(sum(near)) / len(near) if near else ONE,
         fee_rate=combo_fee_rate(env, list(spec.item_ids)),
+        reach_basis="measured" if reach_ev.level == "product" else evidence.basis_of(reach_ev),
+        evidence=(reach_ev,),
     )
 
 
@@ -416,32 +402,9 @@ def combo_history_reach(
     period: tuple[date, date],
     below_share: Decimal,
 ) -> tuple[Band | None, str | None]:
-    """P100 B.10: the share of ALL the products' orders that a combo moves up to its lowest tier,
-    measured on the shop's own combo run: the share of orders at / over ``lowest`` units on the
-    days the combo ran (``period``, first to last day with a combo discount) minus that share on
-    the other days, with a two-sample spread (z of P90), clamped to 0 .. the orders still under
-    the tier today. ``None`` (and why) with fewer than ``MIN_REACH_ORDERS`` orders on either
-    side."""
-    first, last = period
-    day: dict[str, date] = {}
-    for ln in lines:
-        day.setdefault(ln.order_id, ln.order_date)
-    sides: dict[bool, list[int]] = {True: [0, 0], False: [0, 0]}
-    for oid, d in day.items():
-        side = sides[first <= d <= last]
-        side[0] += 1
-        side[1] += 1 if units.get(oid, 0) >= lowest else 0
-    (n_on, at_on), (n_off, at_off) = sides[True], sides[False]
-    if n_on < common.MIN_REACH_ORDERS or n_off < common.MIN_REACH_ORDERS:
-        return None, common.NOTE_COMBO_REACH
-    p_on, p_off = Decimal(at_on) / n_on, Decimal(at_off) / n_off
-    lift = p_on - p_off
-    se = (p_on * (ONE - p_on) / n_on + p_off * (ONE - p_off) / n_off).sqrt()
-
-    def fit(x: Decimal) -> Decimal:
-        return min(max(x, ZERO), below_share)
-
-    return Band(fit(lift - common.Z90 * se), fit(lift), fit(lift + common.Z90 * se)), None
+    """P100 B.10: the reach on one set of order lines (``evidence.combo_sides``)."""
+    band, _ = evidence.combo_sides(lines, units, lowest, period, below_share)
+    return band, None if band is not None else common.NOTE_COMBO_REACH
 
 
 def listing_combo_facts(
