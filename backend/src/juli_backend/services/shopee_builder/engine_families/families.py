@@ -473,60 +473,63 @@ def simple_option(spec: sp.VersionSpec, facts: SimpleFacts) -> OptionInput:
 
 def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
     """Driver ``views`` on the ad share of Thẻ sản phẩm: spend ÷ the measured CPM; CTR / CTOR /
-    AOV of the ad traffic; the extra share = the products' card orders (organic + ad) per day with
-    ads minus without, over the ad orders (``measure.incremental_share``).
-    Anything unmeasured -> ``not_estimable`` with the exact cost (never a prior)."""
+    AOV of the ad traffic (the products' past campaigns, else the same ad type shop-wide).
+    F6 (owner #92): the extra share is a RANGE -- none (0) .. all (1) of the ad's orders; the
+    middle = measured on the products' days with vs without ads, else the midpoint (``prior``);
+    the columns are the band ends (``columns="bounds"``). A ROAS target spends the share of the
+    budget Shopee spent at the targets the shop used (between them interpolated, outside them
+    extrapolated with a wider band). No ad rates at all -> ``not_estimable`` with the cost."""
     days = setup.days
     budget = setup.daily_budget * days
     notes: list[str] = []
     spend = budget
+    spend_band = point(budget)
+    target_basis: str | None = None
     if setup.roas_target is not None:
-        util = measure.spend_utilisation(facts.campaigns, setup.roas_target)
-        if util is None:
+        points = measure.target_points(facts.campaign_days) or measure.campaign_points(
+            facts.campaigns
+        )
+        fit = measure.fit_target(points, setup.roas_target)
+        if fit is None or fit.utilisation is None:
             notes.append(
                 "Chưa có lịch sử ở ROAS mục tiêu tương tự: chi phí tính theo ngân sách tối đa."
             )
         else:
-            spend = budget * util
+            spend_band = scaled(fit.utilisation, budget)
+            spend = spend_band.p50
+            target_basis = fit.basis
+            if fit.basis == "extrapolated":
+                notes.append(
+                    "Ngoài các ROAS mục tiêu shop đã chạy: chi tiêu ngoại suy, khoảng rộng hơn."
+                )
     rates = measure.ad_rates(facts.campaigns, setup.item_ids, setup.ad_type)
-    share = measure.incremental_share(facts.days)
+    share, inc_basis = measure.incremental_range(facts.days)
     label = setup.label or "Quảng cáo Hiển thị Sản phẩm"
-    complete = (
-        rates is not None
-        and rates.ctr is not None
-        and rates.ctor is not None
-        and rates.aov is not None
-        and share is not None
-    )
-    if not complete or rates is None or share is None:
-        # cost and break-even only; the ad's own rates (when known) still give the break-even
-        # profit per order
-        added = None
-        if rates is not None and rates.ctr and rates.ctor and rates.aov:
-            added = AddedTraffic(
-                point(ZERO), rates.ctr, rates.ctor, rates.aov, point(ZERO), facts.profit_per_order
-            )
+    if rates is None or rates.ctr is None or rates.ctor is None or rates.aov is None:
         return OptionInput(
             kind="ads_new_campaign",
             label=label,
             drivers=(
                 DriverEffect(
-                    "views",
-                    CARD_SOURCES,
-                    "not_estimable",
-                    added=added,
-                    note=common.NOTE_ADS_NOT_ESTIMABLE,
+                    "views", CARD_SOURCES, "not_estimable", note=common.NOTE_ADS_NOT_ESTIMABLE
                 ),
             ),
             duration_days=days,
             fixed_cost=spend,
             note=" ".join(notes) or None,
         )
-    assert rates.ctr is not None and rates.ctor is not None and rates.aov is not None
     views = Band(
-        spend / rates.cpm_high * 1000, spend / rates.cpm_mid * 1000, spend / rates.cpm_low * 1000
+        spend_band.p10 / rates.cpm_high * 1000,
+        spend / rates.cpm_mid * 1000,
+        spend_band.p90 / rates.cpm_low * 1000,
     )
-    basis: Basis = "measured"
+    weak = inc_basis == "prior" or target_basis == "extrapolated"
+    basis: Basis = "prior" if weak else "measured"
+    if inc_basis == "prior":
+        notes.append(
+            "Chưa đủ ngày có và không có quảng cáo để đo phần đơn tăng thêm: khoảng lợi nhuận "
+            "từ không đơn nào đến toàn bộ đơn quảng cáo là tăng thêm, mức giữa lấy một nửa."
+        )
     if rates.scope != "product":
         notes.append("Tỉ lệ quảng cáo lấy từ các chiến dịch cùng loại của shop.")
     return OptionInput(
@@ -545,6 +548,7 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
         duration_days=days,
         fixed_cost=spend,
         note=" ".join(notes) or None,
+        columns="bounds",
     )
 
 

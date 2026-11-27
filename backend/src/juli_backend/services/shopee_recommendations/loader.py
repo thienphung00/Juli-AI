@@ -8,7 +8,7 @@ holds the shop scope (``with_shop_scope`` / ``get_active_shop``).
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -22,6 +22,7 @@ from juli_backend.services.shopee_recommendations import config, store
 from juli_backend.services.shopee_recommendations.env import (
     CampaignSetting,
     RecoEnv,
+    TargetDay,
     VoucherSetting,
 )
 from juli_backend.services.shopee_recommendations.listing import Keyword, Listing
@@ -41,6 +42,21 @@ def _d(value: Any) -> Decimal | None:
         return None
 
 
+#: F6 / fault 3: a campaign day read at most this many days after it carries its own settings.
+TARGET_READ_LAG_DAYS = 1
+#: Shopee's days are GMT+7.
+_VN = timezone(timedelta(hours=7))
+
+
+def target_reliable(day: date, captured_at: datetime | None) -> bool:
+    """The Connector stores the campaign's settings as it sees them at READ time: a row read on
+    its own day or the next (GMT+7) holds that day's ROAS target; a later read does not."""
+    if captured_at is None:
+        return False
+    read = (captured_at if captured_at.tzinfo else captured_at.replace(tzinfo=UTC)).astimezone(_VN)
+    return 0 <= (read.date() - day).days <= TARGET_READ_LAG_DAYS
+
+
 async def load_campaign_settings(
     session: AsyncSession, shop_id: uuid.UUID, ctx: loaders.ShopContext, window: Window
 ) -> dict[str, CampaignSetting]:
@@ -51,6 +67,8 @@ async def load_campaign_settings(
     changes: dict[str, int] = {}
     previous: dict[str, Decimal | None] = {}
     per_day: dict[str, dict[Any, tuple[Decimal, Decimal | None]]] = {}
+    history: dict[str, dict[Any, TargetDay]] = {}
+    newest_target: dict[str, Decimal] = {}
     week_start = window.end - timedelta(days=6)
     for r in sorted(rows, key=lambda r: (r.day, r.captured_at)):
         if r.segment != "all":
@@ -60,6 +78,19 @@ async def load_campaign_settings(
                 _d(extra.get("cost")) or Decimal(0),
                 _d(extra.get("daily_budget")),
             )
+            target = _d(extra.get("roi_two_target"))
+            if target is not None:
+                newest_target[r.segment] = target
+            # F6 / fault 3: a placed-orders row read on the day or the day after holds that
+            # day's own target; a later read (a backfill) holds the target of the read day
+            if r.order_type in (None, loaders.PLACED) or r.day not in history.get(r.segment, {}):
+                history.setdefault(r.segment, {})[r.day] = (
+                    _d(extra.get("cost")) or Decimal(0),
+                    _d(extra.get("daily_budget")),
+                    target,
+                    None if r.gmv is None else Decimal(str(r.gmv)),
+                    target_reliable(r.day, r.captured_at),
+                )
             roas = _d((r.extra or {}).get("roi_two_target"))
             if r.segment in previous and previous[r.segment] != roas and r.day >= week_start:
                 changes[r.segment] = changes.get(r.segment, 0) + 1
@@ -72,11 +103,13 @@ async def load_campaign_settings(
             key=seg,
             name=name,
             daily_budget=_d(extra.get("daily_budget")),
-            roas_target=_d(extra.get("roi_two_target")),
+            # fault 4: the newest day that says the target (a row without it is not "none")
+            roas_target=_d(extra.get("roi_two_target")) or newest_target.get(seg),
             purpose=ctx.purposes.get(seg) or ctx.purposes.get(name),
             campaign_id=None if extra.get("campaign_id") is None else str(extra["campaign_id"]),
             roas_changes_7d=changes.get(seg, 0),
             days=tuple(v for _, v in sorted(per_day.get(seg, {}).items())),
+            history=tuple(v for _, v in sorted(history.get(seg, {}).items())),
         )
         out[seg] = setting
         out[name] = setting

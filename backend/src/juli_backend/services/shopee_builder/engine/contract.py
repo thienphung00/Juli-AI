@@ -300,6 +300,19 @@ class AdsEvaluation:
     break_even_cpa: Decimal | None
     incremental_share: Band | None = None
     cancel_rate: Decimal | None = None
+    #: F6 (owner #92): ROAS hoà vốn (tag 1: 1 ÷ the products' contribution rate)
+    break_even_roas: Decimal | None = None
+    #: F6: the credited share runs none (0) .. all (1) of the attributed orders; its middle is
+    #: ``measured`` (days with vs without ads) or the ``prior`` midpoint
+    incremental_basis: str | None = None
+    #: F6: a ROAS-target edit: measured / interpolated / extrapolated, and the targets used
+    target_basis: str | None = None
+    targets_used: tuple[Decimal, ...] = ()
+    #: F6: spend over the days at the band ends (a ROAS-target edit; else = ``spend_after``)
+    spend_low: Decimal | None = None
+    spend_high: Decimal | None = None
+    #: F6: Shopee-attributed orders per direct order (ad GMV ÷ direct GMV) of the change
+    attributed_ratio: Decimal = Decimal(1)
 
     @staticmethod
     def _cpa(spend: Decimal | None, orders: Decimal | None) -> Decimal | None:
@@ -337,6 +350,10 @@ class OptionInput:
     note: str | None = None
     #: P100 B.15: an Ads edit's CPA / break-even CPA facts, carried to the result unchanged
     ads: AdsEvaluation | None = None
+    #: F6 (owner #92): "bounds" = the columns are the added traffic's band ENDS, not draws: low =
+    #: the extra share's P10 (none credited) at the worse views end, likely = P50 / P50, high =
+    #: P90 (all credited) at the better views end. Ads only; every other option draws.
+    columns: Literal["draws", "bounds"] = "draws"
 
 
 # -- what the engine returns ---------------------------------------------------------------------

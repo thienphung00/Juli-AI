@@ -178,6 +178,8 @@ class AdsFacts:
     campaigns: tuple[AdCampaignHist, ...] = ()
     days: tuple[AdDay, ...] = ()
     profit_per_order: Decimal | None = None
+    #: F6: the shop's campaign days (every campaign) for the ROAS-target spend share
+    campaign_days: tuple[CampaignDay, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -221,6 +223,9 @@ class AdsEditFacts:
     campaigns: tuple[AdCampaignHist, ...] = ()
     profit_per_order_before_ads: Decimal | None = None
     cancel_rate: Decimal | None = None
+    #: F6: ROAS hoà vốn of the campaign (tag 1: ``evaluate.campaign_profile``); None = derive it
+    #: from the campaign's direct AOV ÷ the break-even CPA
+    break_even_roas: Decimal | None = None
 
 
 @dataclass(frozen=True)

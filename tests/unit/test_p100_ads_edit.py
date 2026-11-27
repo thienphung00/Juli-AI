@@ -156,7 +156,8 @@ def test_without_a_cancel_rate_the_placed_orders_are_used_and_said_so():
 
 def test_budget_cut_below_what_an_uncapped_campaign_spends():
     """Not capped (100.000 of 150.000/day): a budget of 80.000 is the spend; 72 đơn after at the
-    same CPA; Δ profit from the incremental half only: −9 × 50.000 + 600.000 = +150.000đ."""
+    same CPA; F6: −18 direct = −21,6 Shopee-attributed orders (ad GMV ÷ direct GMV = 1,2), the
+    measured half credited in the middle: −10,8 × 50.000 + 600.000 = +60.000đ."""
     o, r = evaluate(spec(lever="budget", daily_budget=80_000), facts())
     a = o.ads
     assert a.spend_basis == "not_capped" and "thấp hơn mức chiến dịch thực chi" in a.spend_text
@@ -164,10 +165,10 @@ def test_budget_cut_below_what_an_uncapped_campaign_spends():
     assert o.fixed_cost == pytest.approx(D(-600_000))
     j = r.json()
     assert j["ads"]["incremental"]["orders_all"] == pytest.approx(-18)
-    assert j["ads"]["incremental"]["orders_extra"] == pytest.approx(-9)
+    assert j["ads"]["incremental"]["orders_extra"] == pytest.approx(-11)  # −10,8
     assert j["ads"]["incremental"]["share"] == pytest.approx(50.0)
-    assert j["delta"]["orders"]["value"] == pytest.approx(-9)  # not −18: incremental only
-    assert j["delta"]["profit"]["value"] == pytest.approx(150_000, abs=1)
+    assert j["delta"]["orders"]["value"] == pytest.approx(-11)  # not −22: incremental only
+    assert j["delta"]["profit"]["value"] == pytest.approx(60_000, abs=1)
     assert "Chi phí giảm 600.000đ" in j["cost"]["text"]
     assert any("chi phí giảm" in p["text"] for p in j["build_up"])
 
@@ -182,14 +183,15 @@ def test_budget_raise_on_an_uncapped_campaign_does_not_raise_spend():
 
 def test_budget_raise_on_a_capped_campaign_spends_the_new_budget():
     """Capped: 100.000 of a 100.000 budget every day -> the new 150.000 is spent (the most it
-    can), orders at the measured CPA; +45 ad orders, +22,5 incremental."""
+    can), orders at the measured CPA; +45 direct = +54 attributed ad orders, +27 incremental
+    (F6: the measured half)."""
     c = camp(budget=100_000)
     o, r = evaluate(spec(lever="budget", daily_budget=150_000), facts(c, budget=D(100_000)))
     a = o.ads
     assert a.spend_basis == "budget_capped" and "tiêu hết ngân sách" in a.spend_text
     assert a.spend_after == D(4_500_000) and a.orders_after == pytest.approx(D(135))
     assert o.fixed_cost == pytest.approx(D(1_500_000))
-    assert r.json()["delta"]["orders"]["value"] == 23  # 22,5 shown as whole đơn (half up)
+    assert r.json()["delta"]["orders"]["value"] == 27
     assert r.json()["roi"]["value"] is not None
 
 
@@ -219,13 +221,14 @@ def test_unlimited_budget_on_an_uncapped_campaign_keeps_its_rate():
 
 
 def test_roas_target_spends_what_shopee_spent_at_a_similar_target():
-    """Campaign c2 spent 60 % of its budget at ROAS 4,0: at 4,2 the edit spends 90.000/day."""
+    """Campaign c2 spent 60 % of its budget at ROAS 4,0: at 4,2 the edit spends 90.000/day
+    (F6: outside the targets used -> extrapolated, so the evidence is ``prior``)."""
     hist = camp("c2", spend=2_700_000, budget=150_000, roas=D("4.0"))
     o = ads_edit_option(spec(lever="roas", roas_target=4.2), facts(campaigns=(camp(), hist)))
     a = o.ads
     assert a.spend_basis == "roas_history" and a.spend_after == D(2_700_000)
     assert a.orders_after == pytest.approx(D(81))  # at the measured CPA
-    assert o.drivers[0].basis == "measured"
+    assert a.target_basis == "extrapolated" and o.drivers[0].basis == "prior"
 
 
 def test_roas_target_without_history_is_cost_and_break_even_only():
@@ -233,7 +236,7 @@ def test_roas_target_without_history_is_cost_and_break_even_only():
     assert o.drivers[0].basis == "not_estimable" and not r.estimable
     assert o.fixed_cost == D(1_500_000)  # tiêu hết 150.000/day: 50.000 more × 30
     assert r.break_even_orders is not None and r.cost_total == D(1_500_000)
-    assert "Chưa có lịch sử" in o.ads.spend_text and o.ads.spend_after is None
+    assert "Chưa có chiến dịch nào chạy ROAS" in o.ads.spend_text and o.ads.spend_after is None
     j = r.json()["ads"]
     assert j["verdict"]["now"] == "co_lai" and j["verdict"]["after"] is None
 
@@ -250,7 +253,7 @@ def test_remove_product_loses_its_measured_share():
     assert a.spend_after == pytest.approx(D(1_200_000))
     assert a.orders_after == pytest.approx(D(45))
     assert a.cpa_after == pytest.approx(D(1_200_000) / 45)
-    assert r.estimable and r.json()["delta"]["orders"]["value"] == -23
+    assert r.estimable and r.json()["delta"]["orders"]["value"] == -27  # −45 × 1,2 × 50 %
 
 
 def test_add_product_uses_its_own_past_ad_rates():
@@ -279,13 +282,12 @@ def test_incremental_share_counts_card_orders_with_vs_without_ads():
     assert measure.incremental_share(on_off()[:3]) is None  # too few on days
 
 
-def test_without_on_off_days_the_edit_is_cost_and_break_even_only():
+def test_without_on_off_days_the_edit_still_has_a_prior_range():
+    """F6 (fault 2): no with / without days -> the range none .. all, middle the midpoint."""
     o, r = evaluate(spec(lever="budget", daily_budget=80_000), facts(days=()))
-    assert (
-        o.drivers[0].basis == "not_estimable" and o.drivers[0].note == ads_edit.NOTE_NO_INCREMENTAL
-    )
-    assert not r.estimable and r.json()["ads"]["cpa"]["after"] is not None
-    assert r.json()["ads"]["incremental"]["orders_extra"] is None
+    assert o.drivers[0].basis == "prior" and ads_edit.NOTE_INCREMENTAL_PRIOR in (o.note or "")
+    assert r.estimable and r.json()["ads"]["cpa"]["after"] is not None
+    assert r.json()["ads"]["incremental"]["orders_extra"] == pytest.approx(-11)
 
 
 def test_a_campaign_without_history_is_not_estimable_with_the_new_budget_as_cost():

@@ -394,13 +394,16 @@ def test_ads_roas_target_uses_historic_utilisation():
     assert o.fixed_cost == D(1_000_000) * D("0.6")
 
 
-def test_ads_not_estimable_without_on_off_history():
+def test_ads_without_on_off_history_has_a_prior_range():
+    """F6 (owner #92): no with / without days -> credited none .. all, the middle the midpoint."""
     o = ads_option(new_campaign(), AdsFacts((camp(),), (), D(30_000)))
-    assert o.drivers[0].basis == "not_estimable"
-    assert o.drivers[0].note == common.NOTE_ADS_NOT_ESTIMABLE
+    assert o.drivers[0].basis == "prior" and o.columns == "bounds"
+    assert o.drivers[0].added is not None and o.drivers[0].added.extra_share.p50 == D("0.5")
     assert o.fixed_cost == D(1_000_000)
     r = run(base(), o, n=100)
-    assert not r.estimable and r.cost_total == D(1_000_000) and r.break_even_orders is not None
+    assert r.estimable and r.cost_total == D(1_000_000) and r.break_even_orders is not None
+    assert r.low is not None and r.before.profit is not None and r.low.profit is not None
+    assert r.low.profit - r.before.profit == pytest.approx(-1_000_000, abs=1)  # none credited
     r2 = run(base(), ads_option(new_campaign(), AdsFacts()), n=100)
     assert not r2.estimable  # no campaign at all: no general prior
 

@@ -586,7 +586,23 @@ def _sum_ads(evals: Sequence[AdsEvaluation | None]) -> AdsEvaluation | None:
         break_even_cpa=weighted([a.break_even_cpa for a in done]),
         incremental_share=share,
         cancel_rate=done[0].cancel_rate,
+        break_even_roas=weighted([a.break_even_roas for a in done]),
+        incremental_basis="measured"
+        if all(a.incremental_basis == "measured" for a in done)
+        else "prior",
+        target_basis=_weakest_target([a.target_basis for a in done]),
+        targets_used=tuple(sorted({t for a in done for t in a.targets_used})),
+        spend_low=total("spend_low"),
+        spend_high=total("spend_high"),
     )
+
+
+_TARGET_ORDER = ("measured", "interpolated", "extrapolated")
+
+
+def _weakest_target(bases: Sequence[str | None]) -> str | None:
+    known = [b for b in bases if b in _TARGET_ORDER]
+    return max(known, key=_TARGET_ORDER.index) if known else None
 
 
 # -- the P98 builders' facts ----------------------------------------------------------------------
@@ -751,6 +767,9 @@ def ads_result(
         campaigns=ads_history(env),
         days=ad_days(env, setup.item_ids),
         profit_per_order=profit_per_order(base),
+        campaign_days=tuple(
+            d for st in dict.fromkeys(env.campaigns.values()) for d in campaign_days(st)
+        ),
     )
     ctx = BuilderContext(env=env)
     option = option_for(setup, ctx, FamilyExtras(ads=facts))
@@ -816,16 +835,35 @@ def ads_edit_facts(
         campaign=camp,
         name=name,
         daily_budget=None if setting is None else setting.daily_budget,
-        daily=()
-        if setting is None
-        else tuple(CampaignDay(spend, budget) for spend, budget in setting.days),
+        daily=() if setting is None else campaign_days(setting),
         product_rows=rows,
         days=ad_days(env, [i for i in day_items if i]),
         campaigns=campaigns,
         profit_per_order_before_ads=profit_per_order_before_ads(base),
         cancel_rate=env.cancel_rate,
+        break_even_roas=_break_even_roas(env, own_key),
     )
     return facts, base
+
+
+def campaign_days(setting: Any) -> tuple[CampaignDay, ...]:
+    """F6: the campaign's days with that day's ROAS target and GMV (``CampaignSetting.history``;
+    fault 3: ``target_reliable`` False for a day read later than the day after). A setting
+    without the history keeps its (spend, budget) days."""
+    hist = getattr(setting, "history", ()) or ()
+    if hist:
+        return tuple(
+            CampaignDay(spend, budget, roas_target=t, gmv=g, target_reliable=ok)
+            for spend, budget, t, g, ok in hist
+        )
+    return tuple(CampaignDay(spend, budget) for spend, budget in setting.days)
+
+
+def _break_even_roas(env: RecoEnv, key: str) -> Decimal | None:
+    """Tag 1's ROAS hoà vốn of the campaign (``campaign_profile``: 1 ÷ contribution rate)."""
+    prof = campaign_profile(env, key)
+    be = None if prof is None else prof.get("break_even_roas")
+    return be if isinstance(be, Decimal) else None
 
 
 def ads_edit_result(ctx: BuilderContext, spec: sp.AdsSpec, shop_id: str = "") -> Evaluated:

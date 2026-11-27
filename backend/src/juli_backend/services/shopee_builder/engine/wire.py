@@ -325,8 +325,9 @@ def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
         return None if gmv is None or not spend or spend <= 0 else float(gmv / spend)
 
     all_delta = None if a.orders_after is None else a.orders_after - a.orders_now
+    attributed = None if all_delta is None else all_delta * a.attributed_ratio
     share = a.incremental_share
-    extra = None if all_delta is None or share is None else all_delta * share.p50
+    extra = None if attributed is None or share is None else attributed * share.p50
     return {
         "lever": a.lever,
         "campaign": a.campaign,
@@ -337,6 +338,11 @@ def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
         "orders": {"now": round_count(a.orders_now), "after": round_count(a.orders_after)},
         "cpa": {"now": _whole(cpa_now), "after": _whole(cpa_after)},
         "break_even_cpa": _whole(a.break_even_cpa),
+        "break_even_roas": None if a.break_even_roas is None else float(a.break_even_roas),
+        "spend_range": {"low": _whole(a.spend_low), "high": _whole(a.spend_high)},
+        "target": None
+        if a.target_basis is None
+        else {"basis": a.target_basis, "used": [float(t) for t in a.targets_used]},
         "verdict": {"now": v_now, "after": v_after},
         "verdict_text": {
             "now": None if v_now is None else VERDICT_TEXT[v_now],
@@ -352,7 +358,12 @@ def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
         },
         "incremental": {
             "share": None if share is None else _pct(share.p50),
+            # F6: the credited share runs none .. all; its middle is measured or the midpoint
+            "share_low": None if share is None else _pct(share.p10),
+            "share_high": None if share is None else _pct(share.p90),
+            "basis": a.incremental_basis,
             "orders_all": round_count(all_delta),
+            "orders_attributed": round_count(attributed),
             "orders_extra": round_count(extra),
         },
         "cancel_rate_pct": _pct(a.cancel_rate),
