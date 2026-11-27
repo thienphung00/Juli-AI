@@ -8,7 +8,13 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from juli_backend.services.shopee_builder.engine.contract import Band, Basis, MaxDiscount, OfferCost
+from juli_backend.services.shopee_builder.engine.contract import (
+    Band,
+    Basis,
+    EvidenceLevel,
+    MaxDiscount,
+    OfferCost,
+)
 from juli_backend.services.shopee_builder.engine_families import common
 from juli_backend.services.shopee_builder.engine_families.measure import (
     AdCampaignHist,
@@ -47,6 +53,12 @@ class VoucherFacts:
     near_share: Decimal = Decimal(0)  # share of ALL orders within 20 % below the minimum
     #: a percent voucher's cap against the same order values (None: no cap / an amount voucher)
     max_discount: MaxDiscount | None = None
+    #: F3: rho -- the share of the near orders that move up to the minimum (P10 / P50 / P90), from
+    #: ``evidence.voucher_rho`` (product -> similar -> shop -> the 0 / 20 / 50 % prior)
+    rho: Band = Band(*common.REACH)
+    rho_basis: Basis = "prior"
+    #: F3: the levels the take-up and rho were read on
+    evidence: tuple[EvidenceLevel, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,6 +84,10 @@ class ComboFacts:
     #: products' own GMV), not to ``aov_now`` (whole baskets, other products included); None =
     #: ``aov_now``
     base_aov: Decimal | None = None
+    #: F3: the basis of a measured reach (its own products' combo days = "measured"; similar
+    #: products / the shop = "shop") and the level it was read on
+    reach_basis: Basis = "measured"
+    evidence: tuple[EvidenceLevel, ...] = ()
 
 
 @dataclass(frozen=True)

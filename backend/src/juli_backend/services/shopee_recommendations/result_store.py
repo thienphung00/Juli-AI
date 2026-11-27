@@ -120,6 +120,8 @@ def _scenario_core(s: Scenario | None) -> dict[str, Any] | None:
 def core_of(r: OptionResult) -> dict[str, Any]:
     """The exact figures of an ``OptionResult`` (Decimals as strings) -- what the plan needs to
     rebuild it (``option_of``) and count the card on its days, to the đồng."""
+    from juli_backend.services.shopee_builder.engine_families.evidence import evidence_json
+
     return {
         "kind": r.kind,
         "label": r.label,
@@ -153,6 +155,7 @@ def core_of(r: OptionResult) -> dict[str, Any]:
         "break_even_orders": _s(r.break_even_orders),
         "break_even_aov": _s(r.break_even_aov),
         "notes": list(r.notes),
+        "evidence": [evidence_json(e) for e in r.evidence],
         "days_with_data": r.days_with_data,
         "window_days": r.window_days,
         "margin_basis": None
@@ -207,6 +210,7 @@ def _max_discount_of(raw: Mapping[str, Any] | None) -> Any:
 def option_of(core: Mapping[str, Any]) -> OptionResult:
     """The ``OptionResult`` a stored ``core`` was taken from (scenarios, days, cost, basis)."""
     from juli_backend.services.shopee_builder.engine.contract import OfferLine, OptionResult
+    from juli_backend.services.shopee_builder.engine_families.evidence import evidence_of_json
 
     before = _scenario_of(core["before"])
     assert before is not None
@@ -230,6 +234,7 @@ def option_of(core: Mapping[str, Any]) -> OptionResult:
         margin_basis=_basis_of(core.get("margin_basis")),
         days_with_data=int(core.get("days_with_data") or 0),
         window_days=int(core.get("window_days") or 0),
+        evidence=tuple(evidence_of_json(e) for e in core.get("evidence") or ()),
         offers=tuple(
             OfferLine(
                 label=str(o.get("label") or ""),

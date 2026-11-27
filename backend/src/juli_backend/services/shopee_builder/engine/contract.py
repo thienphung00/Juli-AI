@@ -246,6 +246,28 @@ class Upgrade:
     added: Decimal
 
 
+#: F3 (owner 2026-11-25): the narrowest level an option's driver estimate was read on, widest last
+EvidenceLevelName = Literal["product", "similar", "shop", "pooled", "prior"]
+
+
+@dataclass(frozen=True)
+class EvidenceLevel:
+    """F3: where one driver estimate of an option comes from (``engine_families.evidence``).
+    ``level`` = the narrowest level with enough data -- the product's own history, similar
+    products (same category, price within the band), the shop, the Shopee shops pooled, else the
+    labelled prior; ``n`` = its sample size in ``unit``; ``products`` = products pooled;
+    ``widen`` = the factor its low..high band was widened by (each step down widens);
+    ``band`` = the driver's estimate at P10 / P50 / P90 after widening."""
+
+    driver: str
+    level: EvidenceLevelName
+    n: int
+    unit: str
+    band: Band
+    widen: Decimal = Decimal(1)
+    products: int = 0
+
+
 @dataclass(frozen=True)
 class TakeUp:
     """Owner #116: the shop's voucher take-up the uses stand on, and where it comes from
@@ -337,6 +359,8 @@ class OptionInput:
     note: str | None = None
     #: P100 B.15: an Ads edit's CPA / break-even CPA facts, carried to the result unchanged
     ads: AdsEvaluation | None = None
+    #: F3: the level each driver estimate was read on (carried to the result unchanged)
+    evidence: tuple[EvidenceLevel, ...] = ()
 
 
 # -- what the engine returns ---------------------------------------------------------------------
@@ -432,6 +456,8 @@ class OptionResult:
     #: #78 / #87: per offer {label, expected uses, per use, total}; ``cost_total`` = the sum of
     #: their totals + the option's fixed cost
     offers: tuple[OfferLine, ...] = ()
+    #: F3: the level each driver estimate was read on (``OptionInput.evidence``)
+    evidence: tuple[EvidenceLevel, ...] = ()
 
     def json(self) -> dict[str, object]:
         """The wire shape, mirrored exactly by ``apps/demo/.../option-result.ts``. Implemented in

@@ -524,6 +524,7 @@ def sum_results(results: Sequence[OptionResult], label: str) -> OptionResult:
         data_through=first.data_through,
         days_with_data=min(r.days_with_data for r in results),
         window_days=first.window_days,
+        evidence=tuple(e for r in results for e in r.evidence),
     )
 
 

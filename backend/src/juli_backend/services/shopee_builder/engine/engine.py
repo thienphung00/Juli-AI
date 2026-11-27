@@ -629,6 +629,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
             data_through=base.window_end,
             days_with_data=base.days,
             window_days=base.window_days,
+            evidence=option.evidence,
         )
 
     rng = random.Random(seed)
@@ -728,6 +729,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
         data_through=base.window_end,
         days_with_data=base.days,
         window_days=base.window_days,
+        evidence=option.evidence,
     )
 
 
