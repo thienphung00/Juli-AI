@@ -6,6 +6,7 @@ import { reduceAnswer, type AnswerBlockView } from "../../lib/juli/reduce";
 import type { CardState, ChatMessage } from "../../lib/juli/use-juli-chat";
 import { DataAnswer, MetaLine, NeedsChoice, PathRow, StopLabel, Tiles, Unsupported, type JuliPlatform } from "./answer-parts";
 import { CardBlock, NoCardLine } from "./card-block";
+import { Frame } from "./frame";
 
 export const ERROR_TEXT = "Juli đang gặp sự cố, thử lại sau";
 export const RECONNECTING_TEXT = "Đang kết nối lại…";
@@ -57,10 +58,16 @@ function Block({
       {block.label ? <StopLabel label={block.label} /> : null}
       {block.text ? <p className="juli-p juli-p--body">{block.text}</p> : null}
       {tiles.length > 0 ? <Tiles tiles={tiles} /> : null}
-      {block.path && block.path.length > 0 ? <PathRow steps={block.path} platform={platform} /> : null}
-      {others.map((d, i) => (
-        <DataAnswer key={`${d.kind}-${i}`} data={d} platform={platform} />
-      ))}
+      {block.frame ? (
+        <Frame frame={block.frame} />
+      ) : (
+        <>
+          {block.path && block.path.length > 0 ? <PathRow steps={block.path} platform={platform} /> : null}
+          {others.map((d, i) => (
+            <DataAnswer key={`${d.kind}-${i}`} data={d} platform={platform} />
+          ))}
+        </>
+      )}
       {block.card ? (
         <CardBlock
           card={block.card}
@@ -113,7 +120,7 @@ export function MessagePair({
   const multi = view.blocks.length > 1;
   const thinking = running && !view.restated;
   // #110 rule 1: no "Đang tìm hiểu" header once the answer has its own first sentence or figures
-  const answered = view.blocks.some((b) => b.lead !== null || b.text !== "" || b.dataAnswers.length > 0 || b.path !== null);
+  const answered = view.blocks.some((b) => b.lead !== null || b.text !== "" || b.dataAnswers.length > 0 || b.path !== null || b.frame !== null);
   return (
     <div className="juli-pair" data-status={message.status}>
       <div className="juli-me">{message.question}</div>

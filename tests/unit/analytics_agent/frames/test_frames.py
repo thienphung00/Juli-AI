@@ -171,3 +171,27 @@ async def test_engine_renders_a_refusal_as_today() -> None:
     llm = FakeLLM(None)  # the parse fails: template buttons, no frame
     sink, _ = await go(_REQ, llm=llm, jev=None, data=FakeEntityData({}))
     assert not sink.of("frame")
+
+
+DEMO_FIXTURES = (
+    Path(__file__).parents[4] / "apps/demo/src/components/juli/__tests__/frame-fixtures.json"
+)
+
+
+async def test_the_chat_page_fixtures_are_the_backend_frames() -> None:
+    """The Chat page's frame tests render exactly what step 5 emits (contract in sync)."""
+    import json
+
+    want = json.loads(DEMO_FIXTURES.read_text(encoding="utf-8"))
+    for cid, event in want.items():
+        case = next(c for c in bank.CASES if c["id"] == cid)
+        s5, _ = await bank.run_case(case)
+        assert s5.event == event, f"{cid}: regenerate {DEMO_FIXTURES.name} from the frame bank"
+
+
+async def test_card_rows_carry_their_card() -> None:
+    case = next(c for c in bank.CASES if c["id"] == "frame-next-steps")
+    s5, _ = await bank.run_case(case)
+    assert s5.event is not None
+    steps = next(b for b in s5.event["blocks"] if b["name"] == "next_steps")
+    assert steps["refs"] == ["d_x", "JC-0001-0002"]

@@ -79,6 +79,9 @@ class AdsChange(TypedDict, total=False):
     reason_vi: str | None
     #: "Nháp" (a draft) or "Đã có" (an open card)
     status_vi: str
+    #: the card behind it (the draft's `draft_ref`, or an open card's code): the Chat links it
+    draft_ref: str | None
+    card_code: str | None
 
 
 class AdsFigures(TypedDict, total=False):

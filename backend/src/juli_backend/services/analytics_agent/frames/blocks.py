@@ -63,6 +63,8 @@ class Block:
     lines: list[str] = field(default_factory=list)
     note: str | None = None
     name: str = ""  # the library name
+    #: per row of a `cards` block: the card it is (a draft_ref, or an open card's code), or None
+    refs: list[str | None] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"name": self.name, "kind": self.kind, "title": self.title}
@@ -74,6 +76,8 @@ class Block:
             d["lines"] = self.lines
         if self.note:
             d["note"] = self.note
+        if any(self.refs):
+            d["refs"] = self.refs
         return d
 
     def strings(self) -> list[str]:
@@ -331,6 +335,7 @@ def ads_changes(v: View) -> Block | None:
     """Changes with Δ lợi nhuận / ngày (engine), max 3; not estimable = the reason (#124 Q7)."""
     changes = _ads(v).get("changes") or []
     rows: list[list[str]] = []
+    refs: list[str | None] = []
     lines: list[str] = []
     deltas: list[float] = []
     if changes:
@@ -344,6 +349,7 @@ def ads_changes(v: View) -> Block | None:
                     str(ch.get("status_vi") or "Nháp"),
                 ]
             )
+            refs.append(ch.get("draft_ref") or ch.get("card_code"))
             if d is None and ch.get("reason_vi"):
                 lines.append(f"{_short(title)}: {ch['reason_vi']}")
             if d is not None:
@@ -364,6 +370,7 @@ def ads_changes(v: View) -> Block | None:
             else:
                 d_txt = NODATA
             rows.append([f"{p.get('label_vi')}", d_txt, status])
+            refs.append(_ref(p, card))
         for c in cards.values():
             if not str(c.get("kind") or "").startswith("ads_") or len(rows) >= MAX_CARDS:
                 continue
@@ -371,6 +378,7 @@ def ads_changes(v: View) -> Block | None:
             if d is not None:
                 deltas.append(d)
             rows.append([str(c.get("kind_vi") or ""), d_txt, "Nháp"])
+            refs.append(c.get("draft_ref"))
             if why:
                 lines.append(f"{c.get('kind_vi')}: {why}")
     if not rows:
@@ -379,7 +387,14 @@ def ads_changes(v: View) -> Block | None:
         v.rules.profit_direction = "pos" if max(deltas) > 0 else "neg"
     v.rules.metrics.add("profit")
     return v.hand(
-        Block("cards", "Thay đổi đề xuất", ["Thẻ", "Δ lợi nhuận / ngày", "Trạng thái"], rows, lines)
+        Block(
+            "cards",
+            "Thay đổi đề xuất",
+            ["Thẻ", "Δ lợi nhuận / ngày", "Trạng thái"],
+            rows,
+            lines,
+            refs=refs,
+        )
     )
 
 
@@ -810,19 +825,24 @@ def next_steps(v: View) -> Block | None:
     """Top 3 actions of step 4 (its order), each one line + its card (Δ lợi nhuận / ngày)."""
     cards = {str(c.get("kind")): c for c in v.card_events()}
     rows: list[list[str]] = []
+    refs: list[str | None] = []
     for p in v.plan_rows()[:MAX_CARDS]:
         card = cards.get(str(p.get("lever")))
         d_txt = _card_delta(card)[0] if card else NODATA
         rows.append([str(p.get("label_vi") or ""), str(p.get("value_vi") or ""), d_txt])
+        refs.append(_ref(p, card))
     if not rows:
         for c in v.card_events()[:MAX_CARDS]:
             rows.append(
                 [str(c.get("title_vi") or c.get("kind_vi") or ""), "Thẻ nháp", _card_delta(c)[0]]
             )
+            refs.append(c.get("draft_ref"))
     if not rows:
         return None
     v.rules.metrics.add("profit")
-    return v.hand(Block("cards", "Việc nên làm", ["Việc", "Thẻ", "Δ lợi nhuận / ngày"], rows))
+    return v.hand(
+        Block("cards", "Việc nên làm", ["Việc", "Thẻ", "Δ lợi nhuận / ngày"], rows, refs=refs)
+    )
 
 
 # ------------------------------------------------------------------ generic
@@ -859,14 +879,30 @@ def data(v: View) -> Block | None:
 
 
 def cards(v: View) -> Block | None:
+    shown = v.card_events()[:MAX_CARDS]
     rows = [
-        [str(c.get("title_vi") or c.get("kind_vi") or ""), _card_delta(c)[0], "Nháp"]
-        for c in v.card_events()[:MAX_CARDS]
+        [str(c.get("title_vi") or c.get("kind_vi") or ""), _card_delta(c)[0], "Nháp"] for c in shown
     ]
     if not rows:
         return None
     v.rules.metrics.add("profit")
-    return v.hand(Block("cards", "Thẻ", ["Thẻ", "Δ lợi nhuận / ngày", "Trạng thái"], rows))
+    return v.hand(
+        Block(
+            "cards",
+            "Thẻ",
+            ["Thẻ", "Δ lợi nhuận / ngày", "Trạng thái"],
+            rows,
+            refs=[c.get("draft_ref") for c in shown],
+        )
+    )
+
+
+def _ref(plan_row: dict[str, Any], card: dict[str, Any] | None) -> str | None:
+    """The card a plan row points to: its draft, else the open card's code ("Đã có thẻ JC-…")."""
+    if card is not None and card.get("draft_ref"):
+        return str(card["draft_ref"])
+    m = re.search(r"\b(JC-[\w-]+)", str(plan_row.get("value_vi") or ""))
+    return m.group(1) if m else None
 
 
 LIBRARY: dict[str, Builder] = {
