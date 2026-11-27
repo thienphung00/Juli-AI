@@ -41,6 +41,8 @@ class Case:
 
 #: fewer cases than this: "not_measurable" (``beats_nothing`` None), never a pass
 MIN_CASES = 1
+#: fewer cases than this: "too_few_cases" -- the numbers are shown, no verdict
+MIN_VERDICT_CASES = 5
 #: shop mode: one past run's own outcome on ALL the shop's orders needs this many orders on its
 #: days and off them (and, for a voucher, this many orders expected within 20 % under the minimum)
 SHOP_MIN_SIDE_ORDERS = 10
@@ -76,17 +78,19 @@ class Score:
     mae_nothing: Decimal | None
     coverage: Decimal | None
     levels: dict[str, int] = field(default_factory=dict)
-    #: "measured" (>= ``MIN_CASES`` cases) or "not_measurable" (then ``reason`` says why)
+    #: "measured" (>= ``MIN_VERDICT_CASES``), "too_few_cases" (numbers, no verdict) or
+    #: "not_measurable" (no case; ``reason`` says why)
     status: str = "not_measurable"
     reason: str | None = None
     mode: str = "product"
 
     @property
     def beats_nothing(self) -> bool | None:
-        """Not worse than "nothing changes"; None when not measurable (never a vacuous pass)."""
+        """Strictly better than "nothing changes" (a tie is not); None without a verdict
+        (not measurable or too few cases: never a vacuous pass)."""
         if self.status != "measured" or self.mae is None or self.mae_nothing is None:
             return None
-        return self.mae <= self.mae_nothing
+        return self.mae < self.mae_nothing
 
     def json(self) -> dict[str, Any]:
         def f(x: Decimal | None) -> float | None:
@@ -127,7 +131,7 @@ def score(
         nothing,
         Decimal(inside) / n,
         dict(Counter(c.level for c in cases)),
-        status="measured",
+        status="measured" if len(cases) >= MIN_VERDICT_CASES else "too_few_cases",
         mode=mode,
     )
 
@@ -352,6 +356,7 @@ def shop_price_cases(env: Any, cut_pct: float = 10.0) -> list[Case]:
 
 __all__ = [
     "MIN_CASES",
+    "MIN_VERDICT_CASES",
     "Case",
     "Score",
     "combo_reach_cases",

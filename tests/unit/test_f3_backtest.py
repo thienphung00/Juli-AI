@@ -5,11 +5,13 @@ Synthetic fixture shops (``tests/support/f3_backtest_shops``) and the seeded rec
 from __future__ import annotations
 
 from dataclasses import replace
+from decimal import Decimal as D
 from types import SimpleNamespace
 
 import pytest
 
 from juli_backend.services.shopee_builder import service as builder
+from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine_families import backtest as bt
 from tests.support.f3_backtest_shops import (
     combo_shop,
@@ -75,6 +77,27 @@ def test_no_case_is_not_measurable_never_a_pass():
     assert measured.status == "measured" and measured.json()["beats_nothing"] is True
 
 
+def _case(mid, actual):
+    m = D(str(mid))
+    return bt.Case("combo_reach", Band(m - 1, m, m + 1), D(str(actual)), "shop")
+
+
+def test_a_tie_with_nothing_changes_is_not_beating_it():
+    tie = bt.score("combo_reach", [_case(0, a) for a in (0.1, -0.1, 0.2, -0.2, 0.05)])
+    assert tie.status == "measured" and tie.mae == tie.mae_nothing
+    assert tie.beats_nothing is False and tie.json()["beats_nothing"] is False
+    better = bt.score("combo_reach", [_case(a, a) for a in (0.1, 0.2, 0.3, 0.1, 0.2)])
+    assert better.beats_nothing is True
+
+
+def test_fewer_than_five_cases_are_too_few_but_keep_their_numbers():
+    few = bt.score("combo_reach", [_case(0.05, 0.1), _case(0.05, 0.2)], mode="shop")
+    got = few.json()
+    assert few.n == 2 and got["status"] == "too_few_cases" and got["beats_nothing"] is None
+    assert got["mae"] is not None and got["mae_nothing"] is not None and got["coverage"] == 1.0
+    assert bt.MIN_VERDICT_CASES == 5
+
+
 def test_a_small_shop_is_measurable_at_shop_level_only():
     """~2 orders a day, 3 past vouchers: no product has 30 orders each side, the shop's own
     voucher runs (each held out in turn) still give cases."""
@@ -82,15 +105,16 @@ def test_a_small_shop_is_measurable_at_shop_level_only():
     per_product = bt.score("voucher_rho", bt.voucher_rho_cases(shop), reason="r")
     assert per_product.status == "not_measurable" and per_product.beats_nothing is None
     whole = bt.shop_voucher_score(shop)
-    assert whole.status == "measured" and whole.n >= 1, whole.json()
-    assert whole.beats_nothing is not None and sum(whole.levels.values()) == whole.n
+    assert whole.status == "too_few_cases" and whole.n >= 1, whole.json()
+    assert whole.mae is not None and whole.beats_nothing is None  # numbers shown, no verdict
+    assert sum(whole.levels.values()) == whole.n
     print(whole.json())
 
 
 def test_shop_mode_scores_every_driver_with_a_status():
     scores = {s.driver: s for s in bt.run_all(combo_shop(1), mode="shop")}
     assert set(scores) == {"voucher_rho", "combo_reach", "price_response"}
-    assert scores["combo_reach"].status == "measured" and scores["combo_reach"].n >= 1
+    assert scores["combo_reach"].status == "too_few_cases" and scores["combo_reach"].n >= 1
     for s in scores.values():
         if s.status == "not_measurable":
             assert s.reason and s.json()["beats_nothing"] is None

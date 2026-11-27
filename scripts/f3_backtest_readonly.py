@@ -12,7 +12,8 @@ outcome vs similar products / the shop); ``shop`` mode holds out one past run of
 time (a voucher, a combo run: its outcome on ALL the shop's orders vs the rest of its history).
 Per driver: status ("measured" | "not_measurable" with the reason), the cases, MAE of the
 step-down's middle vs "nothing changes", the low..high coverage and the levels used. Exit 0 =
-nothing measured worse than "nothing changes"; 2 = at least one driver did.
+no driver with >= 5 cases failed to beat "nothing changes" (a tie fails); 2 = one did.
+Fewer than 5 cases: "too_few_cases" (numbers shown, no verdict).
 """
 
 from __future__ import annotations
