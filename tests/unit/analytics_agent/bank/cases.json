@@ -9313,9 +9313,7 @@
      "max": 1
     }
    },
-   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule",
-   "status": "xfail",
-   "reason": "the seeded creator's handle (kol_one, invented) has an underscore and trips the bank's internal-key rule; the card is the daily KOL card, kind and title correct"
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule; the seeded creator handle (kol_one) is the shop's data, not an internal key"
   },
   {
    "id": "c1-chat-card-title",

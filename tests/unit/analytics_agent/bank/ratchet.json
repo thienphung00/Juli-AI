@@ -1,7 +1,7 @@
 {
  "bank": {
   "count": 244,
-  "passing": 211,
+  "passing": 212,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -222,7 +222,7 @@
    "c1-chat-card-affiliate-commission": "5891859e49e2c43d",
    "c1-chat-card-affiliate-target-campaign": "77c49a5c4e474ab1",
    "c1-chat-card-affiliate-sample": "4f1e6635305102d4",
-   "c1-chat-card-affiliate-invite": "8faba7600d81b54e",
+   "c1-chat-card-affiliate-invite": "12d31d691d2b8a10",
    "c1-chat-card-title": "7662feb655d4e2e8",
    "c1-chat-card-keyword": "4ab95de4993bbd09",
    "c1-chat-card-cover-image": "e1560779a11715d9",
@@ -280,10 +280,10 @@
   "count": 19,
   "passing": 19,
   "cases": {
-   "frame-ads-full": "ea07d601a2084ac9",
-   "frame-ads-missing-fields": "0d2502f729ddf557",
-   "frame-voucher-plan-full": "eed3851405705fb2",
-   "frame-voucher-analysis": "0e64d4ebcbb7633f",
+   "frame-ads-full": "0d130bc56884bfdd",
+   "frame-ads-missing-fields": "d6fb0806f769512a",
+   "frame-voucher-plan-full": "13240f2dd69019c4",
+   "frame-voucher-analysis": "f53000cc9b03bff0",
    "frame-comparison-chain": "9d6f7ff5e931a481",
    "frame-next-steps": "bc9e8c680451a223",
    "frame-generic-lookup": "c3e1ed748b18eee7",

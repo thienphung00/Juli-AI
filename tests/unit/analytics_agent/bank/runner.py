@@ -533,6 +533,21 @@ def card_problems(out: Outcome, want: dict[str, Any]) -> list[str]:
     return bad
 
 
+async def creator_handles(factory: SessionFactory, shop_id: Any) -> frozenset[str]:
+    """The shop's own creator handles (the affiliate rows' source names): a real handle such as
+    "kol_one" is the seller's data, not an internal key, so the snake_case-key rule skips exactly
+    these names and still catches every code key ("coverage_orders", "kỳ_này")."""
+    from sqlalchemy import select
+
+    from juli_backend.models.platform_data import PlatformPeriodMetric
+
+    q = select(PlatformPeriodMetric.platform_source).where(
+        PlatformPeriodMetric.shop_id == shop_id, PlatformPeriodMetric.stream == "affiliate"
+    )
+    async with factory() as s:
+        return frozenset(str(v) for v in (await s.scalars(q.distinct())).all() if v)
+
+
 async def check(
     out: Outcome,
     case: dict[str, Any],
@@ -687,7 +702,8 @@ async def check(
     blob = "\n".join(seller).replace(NOT_ESTIMABLE_VI, "")
     for w in FORBIDDEN + tuple(exp.get("forbid") or ()):
         r.need(w not in blob.replace("Chưa ước tính được", ""), f"forbidden {w!r} in seller text")
-    leaks = sorted({m for s in seller for m in SNAKE.findall(s)})
+    handles = await creator_handles(factory, shop_id)
+    leaks = sorted({m for s in seller for m in SNAKE.findall(s) if m not in handles})
     leaks += sorted({m for s in seller for m in INTERNAL_WORDS.findall(s)})
     r.need(not campaign_called_product(out.events), "a campaign called 'sản phẩm'")
     r.need(not leaks, f"internal keys in seller text: {leaks}")
