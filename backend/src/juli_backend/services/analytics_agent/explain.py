@@ -182,7 +182,7 @@ def _assumptions(block: dict[str, Any], fc: dict[str, Any], base: dict[str, Any]
         if tk:
             src = "đo từ shop" if tk.get("basis") == "measured" else _basis_vi(tk.get("basis"))
             out.append(
-                f"Tỷ lệ dùng ưu đãi {o.get('label')}: {fmt.decimal(100 * tk['rate'], 1)}% ({src})."
+                f"Tỷ lệ dùng ưu đãi {o.get('label')}: {fmt.decimal(100 * tk['rate'], 1)} % ({src})."
             )
     ev = block.get("engine_version")
     if not str(ev or "").endswith("card-result/2"):
@@ -250,7 +250,7 @@ def render_vi(x: dict[str, Any]) -> list[str]:
         pct = (
             ""
             if d["pct"] is None
-            else f" {'+' if d['pct'] >= 0 else '-'}{fmt.decimal(abs(d['pct']), 1)}%"
+            else f" {'+' if d['pct'] >= 0 else '−'}{fmt.decimal(abs(d['pct']), 1)} %"
         )
         n = "" if d["n"] is None else f", n={d['n']}"
         lines.append(f"   - {d['label']}{pct} (căn cứ: {d['level_vi']}{n}).")

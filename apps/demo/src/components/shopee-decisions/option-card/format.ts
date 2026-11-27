@@ -9,18 +9,18 @@ function ok(n: number | null | undefined): n is number {
   return typeof n === "number" && Number.isFinite(n);
 }
 
-/** "+120.000đ" / "−5.000đ" / "+0đ". */
+/** "+120,000 đ" / "−5,000 đ" / "+0 đ". */
 export function signedMoney(n: number | null | undefined): string {
   if (!ok(n)) return DASH;
   const r = roundHalfAway(n);
   return `${r < 0 ? MINUS : "+"}${vnd(Math.abs(r))}`;
 }
 
-/** A percent number: 1.7 → "+1,7%"; −3 → "−3,0%". */
+/** A percent number: 1.7 → "+1.7 %"; −3 → "−3.0 %". */
 export function signedPct(n: number | null | undefined): string {
   if (!ok(n)) return DASH;
   const s = fmt(Math.abs(n), 1);
-  return `${n < 0 && s !== "0,0" ? MINUS : "+"}${s}%`;
+  return `${n < 0 && s !== "0.0" ? MINUS : "+"}${s} %`;
 }
 
 /** An orders count: 12 → "+12", 0 → "+0", 2.5 → "+2,5". */

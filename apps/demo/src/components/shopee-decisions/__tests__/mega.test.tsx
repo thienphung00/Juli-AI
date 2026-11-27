@@ -25,13 +25,13 @@ describe("thẻ mega sale", () => {
     expect(schedule).toHaveTextContent("Bật lúc 00:00 · Giảm giá sản phẩm");
     expect(screen.getByTestId("sd-day-2026-11-12")).toHaveTextContent("Tắt lúc 00:00 · Voucher đơn tối thiểu");
     const totals = screen.getByTestId("sd-mega-totals");
-    expect(totals).toHaveTextContent("2.400.000đ");
+    expect(totals).toHaveTextContent("2,400,000 đ");
     expect(totals).toHaveTextContent("Khuyến mãi");
     const table = screen.getByTestId("sd-mega-skus");
     expect(within(screen.getByTestId("sd-sku-BEP-S5-CB")).getByText("Trên giá sàn")).toBeInTheDocument();
     expect(within(screen.getByTestId("sd-sku-BEP-S5-LX")).getByText("Dưới giá sàn")).toBeInTheDocument();
-    expect(table).toHaveTextContent("121.176đ");
-    expect(screen.getByTestId("sd-mega-cap")).toHaveTextContent("Chi 1.300.000đ/ngày, trong trần 1.500.000đ");
+    expect(table).toHaveTextContent("121,176 đ");
+    expect(screen.getByTestId("sd-mega-cap")).toHaveTextContent("Chi 1,300,000 đ/ngày, trong trần 1,500,000 đ");
   });
 
   it("removing a child recomputes the whole card and the approval carries the removal", async () => {
@@ -42,7 +42,7 @@ describe("thẻ mega sale", () => {
     await waitFor(() => expect(screen.queryByTestId("sd-child-child-3")).toBeNull());
     expect(reco.calls.find((c) => c.name === "whatif")!.args).toEqual(["card-mega", { remove: ["child-3"] }, 1]);
     expect(screen.getByTestId("sd-mega-removed")).toHaveTextContent("Đã bỏ 1 thay đổi");
-    expect(screen.getByTestId("sd-mega-totals")).toHaveTextContent("1.800.000đ");
+    expect(screen.getByTestId("sd-mega-totals")).toHaveTextContent("1,800,000 đ");
     fireEvent.click(screen.getByRole("button", { name: /^Duyệt V1$/ }));
     await waitFor(() => expect(reco.calls.some((c) => c.name === "approve")).toBe(true));
     expect(reco.calls.find((c) => c.name === "approve")!.args).toEqual(["card-mega", { inputs: { remove: ["child-3"] }, chosenVersion: 1, acknowledgeBreaches: false }]);
@@ -65,7 +65,7 @@ describe("thẻ mega sale", () => {
     const cap = (await screen.findByLabelText("Trần chi / ngày cho cả chiến dịch")) as HTMLInputElement;
     expect(cap.value).toBe("1500000");
     fireEvent.change(cap, { target: { value: "1000000" } });
-    await waitFor(() => expect(screen.getByTestId("sd-mega-cap")).toHaveTextContent("vượt trần 1.000.000đ"));
+    await waitFor(() => expect(screen.getByTestId("sd-mega-cap")).toHaveTextContent("vượt trần 1,000,000 đ"));
     expect(reco.calls.find((c) => c.name === "whatif")!.args[1]).toEqual({ budget_cap_per_day: 1000000 });
   });
 });

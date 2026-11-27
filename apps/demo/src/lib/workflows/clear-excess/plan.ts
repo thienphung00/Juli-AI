@@ -63,7 +63,7 @@ export function getClearExcessPlanReview(): PlanReviewContent {
     // projected VND amount is deliberately left off the card.
     impact: buildPlanImpact(defaultClearExcessAnalyticsMetricKey),
     decision: {
-      proposal: `Juli đề xuất giảm ${defaults.markdown_baseline}% giá lô “Áo khoác gió mùa hè” bằng chương trình ${defaults.activity_type.toLowerCase()} để xả hàng tồn nhanh hơn.`,
+      proposal: `Juli đề xuất giảm ${defaults.markdown_baseline} % giá lô “Áo khoác gió mùa hè” bằng chương trình ${defaults.activity_type.toLowerCase()} để xả hàng tồn nhanh hơn.`,
       // The workflow's pre-authored reasoning from the shared fixture table —
       // revealed behind the question-labelled disclosure, sanitized at render.
       reasoning: clearExcessFixture.reasoning,

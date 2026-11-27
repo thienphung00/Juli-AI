@@ -8,6 +8,7 @@ import type { CardDetail, ExecutionSheet } from "../../lib/shopee-decisions/type
 import { useSampleShopReviewer } from "../../lib/reviewer/mode";
 import { readAuthSession } from "../../lib/supabase-auth";
 import { TextChip } from "../shopee-analytics/ui";
+import { formatNumber } from "../../lib/number-format";
 
 /**
  * What the execution sheet of a LISTING card (P91 D-13) adds to the common one: the product's own edit
@@ -82,7 +83,7 @@ export function ListingSheetExtras({ detail, sheet }: { readonly detail: DetailW
       {planned ? (
         <p className="sa-hint" data-testid="sd-planned">
           Từ tệp kế hoạch{planned.ref ? ` · mã ${planned.ref}` : ""}
-          {planned.cost ? ` · chi phí ${planned.cost.toLocaleString("vi-VN")}đ` : ""}
+          {planned.cost ? ` · chi phí ${formatNumber(planned.cost)} đ` : ""}
           {planned.window_days ? ` · đo ${planned.window_days} ngày` : ""}
           {planned.decision_label ? ` · ${planned.decision_label}` : ""}
           {planned.status_label ? ` · ${planned.status_label}` : ""}

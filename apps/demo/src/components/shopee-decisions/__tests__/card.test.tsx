@@ -15,20 +15,20 @@ describe("thẻ voucher · phép thử 'nếu đổi'", () => {
     expect(screen.queryByTestId("sd-numbers")).toBeNull();
     expect(block).not.toHaveTextContent("chắc chắn");
     expect(block).not.toHaveTextContent("5 con số chính");
-    expect(within(block).getByTestId("p3-fc-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (30 ngày): 1.402.000 đ");
-    expect(within(block).getByTestId("p3-fc-profit-sub")).toHaveTextContent("hiện tại: 1.345.000 đ · +57.000 đ (+4,2 %)");
-    expect(within(block).getByTestId("p3-fc-gmv")).toHaveTextContent("GMV dự kiến: 7.830.000 đ");
+    expect(within(block).getByTestId("p3-fc-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (30 ngày): 1,402,000 đ");
+    expect(within(block).getByTestId("p3-fc-profit-sub")).toHaveTextContent("hiện tại: 1,345,000 đ · +57,000 đ (+4.2 %)");
+    expect(within(block).getByTestId("p3-fc-gmv")).toHaveTextContent("GMV dự kiến: 7,830,000 đ");
     expect(within(block).getByTestId("p3-fc-orders")).toHaveTextContent("Đơn dự kiến: 32 đơn");
-    expect(within(block).getByTestId("p3-fc-orders-sub")).toHaveTextContent("hiện tại: 30 đơn · +2 (+6,7 %)");
+    expect(within(block).getByTestId("p3-fc-orders-sub")).toHaveTextContent("hiện tại: 30 đơn · +2 (+6.7 %)");
     expect(within(block).getByTestId("p3-fc-aov")).toHaveTextContent("AOV dự kiến:");
     expect(block).not.toHaveTextContent("Δ lợi nhuận");
-    expect(within(block).getByTestId("p3-row-cost")).toHaveTextContent("63.000đ");
-    expect(within(block).getByTestId("p3-row-roi")).toHaveTextContent("9,5");
-    expect(within(block).getByTestId("p3-row-margin")).toHaveTextContent("26,9% → 25,6%");
+    expect(within(block).getByTestId("p3-row-cost")).toHaveTextContent("63,000 đ");
+    expect(within(block).getByTestId("p3-row-roi")).toHaveTextContent("9.5");
+    expect(within(block).getByTestId("p3-row-margin")).toHaveTextContent("26.9 % → 25.6 %");
     expect(within(block).getByTestId("p3-row-breakeven")).toHaveTextContent(/Hoà vốn\s*cần ≥ 3 đơn/);
     expect(within(block).queryByTestId("p3-verdict")).toBeNull();
     expect(screen.getByTestId("sd-floor")).toHaveTextContent("Trên giá sàn");
-    expect(screen.getByTestId("sd-spend")).toHaveTextContent("trong trần 1.200.000đ/ngày");
+    expect(screen.getByTestId("sd-spend")).toHaveTextContent("trong trần 1,200,000 đ/ngày");
   });
 
   it("the detail carries the server forecast, one Số liệu đến dd/mm and the running Thực tế with đo chung", async () => {
@@ -49,11 +49,11 @@ describe("thẻ voucher · phép thử 'nếu đổi'", () => {
     expect(within(block).getByTestId("sd-through")).toHaveTextContent("Số liệu đến 18/11");
     expect(screen.getAllByText(/Số liệu đến/)).toHaveLength(1);
     // the server's forecast wins; a profit below 0 is the only red / Lỗ
-    expect(within(block).getByTestId("p3-fc-profit-value")).toHaveTextContent("Lỗ 2.000 đ");
+    expect(within(block).getByTestId("p3-fc-profit-value")).toHaveTextContent("Lỗ 2,000 đ");
     expect(within(block).getByTestId("p3-fc-profit-value")).toHaveClass("sa-tone--down");
-    expect(within(block).getByTestId("p3-fc-profit-sub")).toHaveTextContent("hiện tại: 162.572 đ · −164.572 đ (−101,2 %)");
+    expect(within(block).getByTestId("p3-fc-profit-sub")).toHaveTextContent("hiện tại: 162,572 đ · −164,572 đ (−101.2 %)");
     expect(block.textContent).not.toContain("90.000");
-    expect(within(block).getByTestId("ac-profit")).toHaveTextContent("Thực tế: 40.000 đ · hiện tại: 58.000 đ · −18.000 đ (−31,0 %)");
+    expect(within(block).getByTestId("ac-profit")).toHaveTextContent("Thực tế: 40,000 đ · hiện tại: 58,000 đ · −18,000 đ (−31.0 %)");
     expect(within(block).getByTestId("ac-label")).toHaveTextContent("Đã đo 5/14 ngày");
     expect(within(block).getByTestId("ac-with")).toHaveTextContent("đo chung với GIA-1");
   });
@@ -63,7 +63,7 @@ describe("thẻ voucher · phép thử 'nếu đổi'", () => {
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: detailOf(card) }));
     const block = await screen.findByTestId("sd-not-estimable");
     expect(block).toHaveTextContent("Chưa ước tính được");
-    expect(block).toHaveTextContent("63.000đ");
+    expect(block).toHaveTextContent("63,000 đ");
   });
 
   it("every change recomputes through the what-if endpoint (A -> B)", async () => {
@@ -72,7 +72,7 @@ describe("thẻ voucher · phép thử 'nếu đổi'", () => {
     await screen.findByTestId("sd-whatif");
     expect(slider("Đơn tối thiểu").value).toBe("299000");
     fireEvent.change(slider("Đơn tối thiểu"), { target: { value: "200000" } });
-    await waitFor(() => expect(screen.getByTestId("p3-row-margin")).toHaveTextContent("23,4%"));
+    await waitFor(() => expect(screen.getByTestId("p3-row-margin")).toHaveTextContent("23.4 %"));
     expect(reco.calls.filter((c) => c.name === "whatif")).toHaveLength(1);
     expect(reco.calls.find((c) => c.name === "whatif")!.args).toEqual(["card-voucher", { min_spend: 200000 }, 1]);
     expect(screen.getByTestId("p3-row-breakeven")).toHaveTextContent(/Hoà vốn\s*cần ≥ 7 đơn/);
@@ -118,12 +118,12 @@ describe("giá sàn: cảnh báo, không khoá", () => {
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     const button = await screen.findByRole("button", { name: "Duyệt V1" });
     expect(button).toBeEnabled();
-    expect(screen.getByTestId("sd-floor")).toHaveTextContent("khách trả 175.000đ thấp hơn giá sàn vận hành 181.979đ (thiếu 6.979đ)");
+    expect(screen.getByTestId("sd-floor")).toHaveTextContent("khách trả 175,000 đ thấp hơn giá sàn vận hành 181,979 đ (thiếu 6,979 đ)");
     expect(screen.getByTestId("sd-approve-hint")).toHaveTextContent("V1 chạm giá sàn");
     fireEvent.click(button);
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByRole("heading")).toHaveTextContent("Duyệt V1 dù chạm giá sàn?");
-    expect(within(dialog).getAllByTestId("sv-warn-line")[0]).toHaveTextContent("Giá sàn: BEP-S5-CB, khách trả 175.000đ thấp hơn sàn vận hành 181.979đ, thiếu 6.979đ (chưa lỗ).");
+    expect(within(dialog).getAllByTestId("sv-warn-line")[0]).toHaveTextContent("Giá sàn: BEP-S5-CB, khách trả 175,000 đ thấp hơn sàn vận hành 181,979 đ, thiếu 6,979 đ (chưa lỗ).");
     expect(dialog).toHaveTextContent("Bạn vẫn có thể tiếp tục. Juli ghi lại rằng bạn đã xác nhận, kèm giờ, trên thẻ này.");
     expect(reco.calls.some((c) => c.name === "approve")).toBe(false);
   });
@@ -151,14 +151,14 @@ describe("giá sàn: cảnh báo, không khoá", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Duyệt V1" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByRole("heading")).toHaveTextContent("Duyệt V1 dù vượt trần chi?");
-    expect(dialog).toHaveTextContent("Trần chi: chi marketing 1.220.000đ / ngày vượt trần 1.200.000đ, vượt 20.000đ mỗi ngày.");
+    expect(dialog).toHaveTextContent("Trần chi: chi marketing 1,220,000 đ / ngày vượt trần 1,200,000 đ, vượt 20,000 đ mỗi ngày.");
   });
 
   it("the one tap still sets the maximum", async () => {
     const reco = fakeReco({ detail: detailOf(breachedVoucherCard()), whatif: (inputs) => (inputs["value"] === 18000 ? voucherCard({ inputs: { ...voucherCard().inputs, value: 18000 } }) : breachedVoucherCard()) });
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     const lock = await screen.findByTestId("sd-lock");
-    fireEvent.click(within(lock).getByRole("button", { name: "Đặt về mức tối đa (18.000đ)" }));
+    fireEvent.click(within(lock).getByRole("button", { name: "Đặt về mức tối đa (18,000 đ)" }));
     await waitFor(() => expect(screen.queryByTestId("sd-lock")).toBeNull());
     expect(reco.calls.find((c) => c.name === "whatif")!.args.slice(1)).toEqual([{ value: 18000 }, 1]);
     expect(screen.getByTestId("sd-floor")).toHaveTextContent("Trên giá sàn");
@@ -167,15 +167,15 @@ describe("giá sàn: cảnh báo, không khoá", () => {
   it("names the absolute floor when the SKU is losing money", async () => {
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: detailOf(breachedVoucherCard([OPERATING_BREACH, { ...ABSOLUTE_BREACH, sku: "BEP-S5-LX" }])) }));
     const floor = await screen.findByTestId("sd-floor");
-    expect(floor).toHaveTextContent("181.979đ");
-    expect(floor).toHaveTextContent("giá sàn tuyệt đối 121.176đ");
+    expect(floor).toHaveTextContent("181,979 đ");
+    expect(floor).toHaveTextContent("giá sàn tuyệt đối 121,176 đ");
     expect(floor).toHaveTextContent("đang lỗ");
   });
 
   it("over the spend cap is said, in red", async () => {
     const card = voucherCard({ spend: { shop_chi_per_day_now: 1_190_000, card_dchi_per_day: 30000, shop_chi_per_day_after: 1_220_000, cap: 1_200_000, over_cap: true } });
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: detailOf(card) }));
-    expect(await screen.findByTestId("sd-spend")).toHaveTextContent("vượt trần 1.200.000đ/ngày");
+    expect(await screen.findByTestId("sd-spend")).toHaveTextContent("vượt trần 1,200,000 đ/ngày");
     expect(screen.getByRole("button", { name: "Duyệt V1" })).toBeEnabled();
   });
 });
@@ -219,14 +219,14 @@ describe("quyết định của seller", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yêu cầu chỉnh" }));
     const dialog = await screen.findByTestId("sd-request-dialog");
     expect(within(dialog).getByRole("button", { name: "Gửi yêu cầu" })).toBeDisabled();
-    expect(screen.getByTestId("sd-request-viewing")).toHaveTextContent("đơn tối thiểu 200.000đ");
+    expect(screen.getByTestId("sd-request-viewing")).toHaveTextContent("đơn tối thiểu 200,000 đ");
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Giảm số lượng còn 30" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Gửi yêu cầu" }));
     await waitFor(() => expect(reco.calls.some((c) => c.name === "requestChange")).toBe(true));
     const [, note] = reco.calls.find((c) => c.name === "requestChange")!.args as [string, string];
     expect(note).toContain("Giảm số lượng còn 30");
     expect(note).toContain("Giá trị đang xem:");
-    expect(note).toContain("đơn tối thiểu 200.000đ");
+    expect(note).toContain("đơn tối thiểu 200,000 đ");
     expect(await screen.findByTestId("sd-outcome")).toHaveTextContent("Đã gửi yêu cầu chỉnh");
   });
 
@@ -265,7 +265,7 @@ describe("quyết định của seller", () => {
     await screen.findByTestId("sd-whatif");
     expect(screen.queryByRole("button", { name: /^Duyệt V1$/ })).toBeNull();
     fireEvent.change(slider("Đơn tối thiểu"), { target: { value: "200000" } });
-    await waitFor(() => expect(screen.getByTestId("p3-row-margin")).toHaveTextContent("23,4%"));
+    await waitFor(() => expect(screen.getByTestId("p3-row-margin")).toHaveTextContent("23.4 %"));
   });
 
   it("a draft in the Ops tab can be sent to the shop, or taken back", async () => {

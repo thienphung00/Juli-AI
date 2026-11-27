@@ -3,6 +3,7 @@
 import { TERM_LABEL_TABLE, streamName } from "../../lib/platform-labels";
 import { useEffect, useState } from "react";
 
+import { formatNumber } from "../../lib/number-format";
 import { OpsApiError, type OpsApi } from "../../lib/ops/api";
 import { fmtDate, fmtGmvShort } from "../../lib/ops/format";
 import type { CardGroup, CardGroupComparison, CardGroupCreate, CardGroupEb, CardGroupPlan, CardGroupsPage } from "../../lib/ops/types";
@@ -57,9 +58,9 @@ const LEVER_OPTIONS: Readonly<Record<string, string>> = {
 const METRIC_OPTIONS: Readonly<Record<string, string>> = { aov: "AOV", items_per_order: "Số món mỗi đơn", ctr: "CTR", ctor: "CTOR" };
 const CHANNEL_OPTIONS: Readonly<Record<string, string>> = { total: TERM_LABEL_TABLE.tiktok.allChannels, product_card: streamName("tiktok", "product_card") };
 
-const num = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(1).replace(".", ",")}`;
-const pct1 = (n: number) => `${n.toFixed(1).replace(".", ",")} %`;
-const whole = (n: number) => Math.round(n).toLocaleString("vi-VN");
+const num = (n: number) => `${n >= 0 ? "+" : ""}${formatNumber(n, 1)}`;
+const pct1 = (n: number) => `${formatNumber(n, 1)} %`;
+const whole = (n: number) => formatNumber(Math.round(n));
 
 /** "+7,0 điểm % (khoảng +2,1 → +11,8) · Thay đổi rõ · Sơ bộ" or the label alone. */
 export function comparisonText(c: CardGroupComparison | null | undefined): string {
@@ -111,7 +112,7 @@ export function planText(plan: CardGroupPlan | null | undefined): string | null 
   if (!plan || !plan.floor) return null;
   const n = plan.n_treated + plan.n_control;
   const diff = plan.floor.difference_pct !== null ? `; áp dụng − đối chứng ±${pct1(plan.floor.difference_pct)}` : "";
-  const parts = [`Sàn trôi tuần của khoảng 90 %: ±${pct1(plan.floor.pooled_pct)} (${n} sp × ${String(plan.weeks).replace(".", ",")} tuần${diff})`];
+  const parts = [`Sàn trôi tuần của khoảng 90 %: ±${pct1(plan.floor.pooled_pct)} (${n} sp × ${String(plan.weeks)} tuần${diff})`];
   const need = plan.needed_per_arm;
   if (need) {
     const unit = need.unit === "orders" ? "đơn" : "lượt hiển thị";

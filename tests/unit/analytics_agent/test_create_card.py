@@ -267,7 +267,7 @@ async def test_shop_roas_break_even_is_the_registry_metric_over_the_overview() -
     )
     da = sink.of("data_answer")[0]
     assert (
-        da["title_vi"] == "ROAS hoà vốn" and da["value"] == "4,00"
+        da["title_vi"] == "ROAS hoà vốn" and da["value"] == "4.00"
     )  # overview `profit.break_even_roas`
 
 

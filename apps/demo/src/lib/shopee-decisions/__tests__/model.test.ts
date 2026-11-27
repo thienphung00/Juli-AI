@@ -53,29 +53,29 @@ describe("the worked example (voucher A -> C)", () => {
     const rows = sureRows(voucherCard());
     expect(rows.map((r) => r.label)).toEqual(["① % giảm giá", "② Doanh thu thêm / chi thêm", "③ Biên lợi nhuận cuối", "④ Số đơn", "⑤ AOV"]);
     const [disc, eff, bien, orders, aov] = rows;
-    expect(disc!.before).toBe("4,2%");
-    expect(disc!.after).toBe("5,0%");
-    expect(disc!.dv).toBe("+63.000đ");
+    expect(disc!.before).toBe("4.2 %");
+    expect(disc!.after).toBe("5.0 %");
+    expect(disc!.dv).toBe("+63,000 đ");
     expect(eff!.after).toBe("Hoà vốn khi thêm ≥ 3 đơn");
-    expect(eff!.dv).toBe("chi thêm 63.000đ");
+    expect(eff!.dv).toBe("chi thêm 63,000 đ");
     expect(eff!.after).not.toMatch(/0đ/);
-    expect(bien!.before).toBe("26,9%");
-    expect(bien!.after).toBe("25,6%");
-    expect(bien!.dv).toBe("−63.000đ");
+    expect(bien!.before).toBe("26.9 %");
+    expect(bien!.after).toBe("25.6 %");
+    expect(bien!.dv).toBe("−63,000 đ");
     expect(orders!.after).toBe("30");
-    expect(aov!.after).toBe("241.000đ");
+    expect(aov!.after).toBe("241,000 đ");
   });
 
   it("B has its own margin and break-even", () => {
     const rows = sureRows(voucherCardB());
-    expect(rows[2]!.after).toBe("23,4%");
+    expect(rows[2]!.after).toBe("23.4 %");
     expect(rows[1]!.after).toBe("Hoà vốn khi thêm ≥ 7 đơn");
   });
 
   it("Dự kiến: one likely value (P50) per row, never a range (forecast grill F4)", () => {
     const rows = expectedRows(voucherCard());
-    expect(rows[1]!.after).toMatch(/^[\d.,]+đ \/ 1đ chi$/);
-    expect(rows[2]!.dv).toMatch(/^[+−][\d.]+đ trong 30 ngày$/);
+    expect(rows[1]!.after).toMatch(/^[\d.,]+ đ \/ 1 đ chi$/);
+    expect(rows[2]!.dv).toMatch(/^[+−][\d,]+ đ trong 30 ngày$/);
     expect(rows[3]!.after).toMatch(/^\d+$/);
     expect(rows[3]!.dv).toMatch(/^[+−]\d+ đơn$/);
   });
@@ -103,15 +103,15 @@ describe("the worked example (voucher A -> C)", () => {
 
   it("a card that cuts spend says so instead of a ratio", () => {
     const card = voucherCard({ certain: { label: "Chắc chắn", extra_cost: -40000, break_even_extra_orders: 2 } });
-    expect(sureRows(card)[1]!.after).toBe("Giảm chi 40.000đ");
+    expect(sureRows(card)[1]!.after).toBe("Giảm chi 40,000 đ");
     expect(sureRows(card)[1]!.dv).toBe("còn lời nếu mất ≤ 2 đơn");
   });
 });
 
 describe("floors", () => {
   it("prints the operating and the absolute floor", () => {
-    expect(breachLine(OPERATING_BREACH)).toBe("BEP-S5-CB: khách trả 175.000đ thấp hơn giá sàn vận hành 181.979đ (thiếu 6.979đ).");
-    expect(breachLine(ABSOLUTE_BREACH)).toBe("BEP-S5-CB: khách trả 110.000đ thấp hơn giá sàn tuyệt đối 121.176đ (thiếu 11.176đ): đang lỗ.");
+    expect(breachLine(OPERATING_BREACH)).toBe("BEP-S5-CB: khách trả 175,000 đ thấp hơn giá sàn vận hành 181,979 đ (thiếu 6,979 đ).");
+    expect(breachLine(ABSOLUTE_BREACH)).toBe("BEP-S5-CB: khách trả 110,000 đ thấp hơn giá sàn tuyệt đối 121,176 đ (thiếu 11,176 đ): đang lỗ.");
   });
 
   it("one tap sets the voucher back to the maximum that clears the floor (18.000đ)", () => {
@@ -138,14 +138,14 @@ describe("read-back and measurement", () => {
     expect(readbackOf(JOURNEY_EXECUTED).state).toBe("pending");
     const v = readbackOf(JOURNEY_VERIFIED);
     expect(v.state).toBe("verified");
-    expect(v.observed).toContain("discount_amount: 15.000");
+    expect(v.observed).toContain("discount_amount: 15,000, min_spend: 299,000");
     expect(v.observedAt).toBe("2026-11-05T01:00:00");
   });
 
   it("mismatch and not_seen are final outcomes of the execution", () => {
     const mismatch = readbackOf([...JOURNEY_EXECUTED, { event: "mismatch", at: "2026-11-06T03:00:00", reason_code: null, payload: { observed: 14000 } }]);
     expect(mismatch.state).toBe("mismatch");
-    expect(mismatch.observed).toBe("14.000");
+    expect(mismatch.observed).toBe("14,000");
     expect(readbackOf([...JOURNEY_EXECUTED, { event: "not_seen", at: "2026-11-06T03:00:00", reason_code: null }]).state).toBe("not_seen");
   });
 

@@ -43,7 +43,7 @@ describe("Phân tích (board B)", () => {
   it("Theo luồng: this period, previous, change, GMV affected, DVHT rows name their source", async () => {
     renderWith(<PhanTichPageView params={params("metric=ctr")} />, fakeApi());
     const row = await screen.findByTestId("pt-channel-the_san_pham");
-    expect(row).toHaveTextContent("Thẻ sản phẩm4,00%5,00%▼ 20 %−2,00 trĐề xuất (3) ›");
+    expect(row).toHaveTextContent("Thẻ sản phẩm4.00 %5.00 %▼ 20 %−2.00 trĐề xuất (3) ›");
     expect(screen.getByTestId("pt-channel-ads_product")).toHaveTextContent("DVHT Sản phẩmBáo cáo DVHT");
     expect(screen.getByTestId("pt-channel-live")).toHaveTextContent("Live——");
     expect(screen.getByTestId("pt-channel-live")).toHaveTextContent("Tự tạo ›");
@@ -94,11 +94,11 @@ describe("Phân tích (board B)", () => {
     });
     const { unmount } = renderWith(<PhanTichPageView params={params("metric=gmv&cach=tb")} />, api);
     const row = await screen.findByTestId("pt-channel-video");
-    expect(row).toHaveTextContent("100.000đ200.000đ▼ 50 %−100.000đ");
+    expect(row).toHaveTextContent("100,000 đ200,000 đ▼ 50 %−100,000 đ");
     expect(screen.getByRole("link", { name: "Trung bình / ngày" })).toHaveAttribute("aria-current", "true");
     unmount();
     renderWith(<PhanTichPageView params={params("metric=ctr&cach=tb")} />, fakeApi());
-    expect(await screen.findByTestId("pt-channel-the_san_pham")).toHaveTextContent("4,00%5,00%");
+    expect(await screen.findByTestId("pt-channel-the_san_pham")).toHaveTextContent("4.00 %5.00 %");
   });
 
   it("the mode link keeps the metric and the window", async () => {
@@ -110,14 +110,14 @@ describe("Phân tích (board B)", () => {
   it("the KOL section is always there: totals, split, rows with change and CTA", async () => {
     renderWith(<PhanTichPageView params={params()} />, fakeApi({ kolSection: kolSection() }));
     const totals = await screen.findByTestId("pt-kol-totals");
-    expect(totals).toHaveTextContent("Lượt nhấp 100Đơn 10GMV 1,20 trVideo KOL 1,03 trLive KOL 80.000đKhác 90.000đ");
+    expect(totals).toHaveTextContent("Lượt nhấp 100Đơn 10GMV 1.20 trVideo KOL 1.03 trLive KOL 80,000 đKhác 90,000 đ");
     const row = screen.getByTestId("pt-kol-k1-GL-001");
     expect(row).toHaveTextContent("@kol_mot");
-    expect(row).toHaveTextContent("+150.000đ");
+    expect(row).toHaveTextContent("+150,000 đ");
     expect(row).toHaveTextContent("▲ 28 %");
     expect(within(row).getByRole("link", { name: "Đề xuất (1) ›" })).toBeInTheDocument();
     const second = screen.getByTestId("pt-kol-k2-XM-003");
-    expect(second).toHaveTextContent("−20.000đ");
+    expect(second).toHaveTextContent("−20,000 đ");
     expect(within(second).getByRole("link", { name: "Tự tạo ›" })).toBeInTheDocument();
   });
 

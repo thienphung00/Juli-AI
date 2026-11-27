@@ -59,7 +59,7 @@ export function aggRows(p: PlanResponse): AggRow[] {
       key: "eff",
       label: "② Hiệu quả chi (ΔGMV ÷ Δchi)",
       today: DASH,
-      after: e.status === "giam_chi" ? "giảm chi" : num(e.per_vnd) ? `${fmt(e.per_vnd, 2)}đ / 1đ chi` : DASH,
+      after: e.status === "giam_chi" ? "giảm chi" : num(e.per_vnd) ? `${fmt(e.per_vnd, 2)} đ / 1 đ chi` : DASH,
       d: "",
       tone: "plain",
     });
@@ -233,7 +233,7 @@ export function mdeText(rows: readonly WindowProductRow[], days: number): string
   if (v.length === 0) return DASH;
   const a = Math.min(...v);
   const b = Math.max(...v);
-  return a === b ? `≥ ${a}%` : `≥ ${a}–${b}%`;
+  return a === b ? `≥ ${a} %` : `≥ ${a}–${b} %`;
 }
 
 /** The smallest change (%) the product's window can see, when the backend computed it for those days. */

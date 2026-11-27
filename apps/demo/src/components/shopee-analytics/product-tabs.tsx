@@ -129,7 +129,7 @@ export function SourcesTab({ id, page, state }: { readonly id: string; readonly 
           <div className="sa-prow sa-prow--total">
             <span className="sa-hint">Tổng · bằng số đơn của sản phẩm</span>
             <b>
-              {fmt(n.orders)} đơn · 100,0% · {vnd(n.gmv)} · {pp(n.profit?.margin_pct, 1)} biên
+              {fmt(n.orders)} đơn · 100.0 % · {vnd(n.gmv)} · {pp(n.profit?.margin_pct, 1)} biên
             </b>
           </div>
           {!has5 ? (

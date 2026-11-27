@@ -20,7 +20,7 @@ describe("P96e · combo price and margin", () => {
   });
 
   it("the server's new combo refusals read in Vietnamese", () => {
-    expect(refusalText({ refusal: { code: "combo_discount_over_max", message: "combo_discount_over_max" } })).toMatch(/90%/);
+    expect(refusalText({ refusal: { code: "combo_discount_over_max", message: "combo_discount_over_max" } })).toMatch(/90 %/);
     expect(refusalText({ refusal: { code: "combo_price_too_low", message: "combo_price_too_low" } })).toMatch(/% giảm/);
   });
 
@@ -32,8 +32,8 @@ describe("P96e · combo price and margin", () => {
 
   it("a margin below −100 % reads as a loss, not −1.404.170,0%", () => {
     expect(marginText(-1404170)).toBe("lỗ (bán dưới giá vốn)");
-    expect(marginText(-12.5)).toBe("−12,5%");
-    expect(marginText(31.6)).toBe("31,6%");
+    expect(marginText(-12.5)).toBe("−12.5 %");
+    expect(marginText(31.6)).toBe("31.6 %");
     expect(marginText(null)).toBe("—");
   });
 });

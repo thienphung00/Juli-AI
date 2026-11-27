@@ -8,15 +8,15 @@ describe("forecast display (F7.8)", () => {
   it("headline with the days for profit, the grey line with sign and percent", () => {
     const v = metricView("profit", { hien_tai: 162572, du_kien: 153500, delta: -9072, delta_pct: -5.6, days: 30 });
     expect(v.label).toBe("Lợi nhuận đóng góp dự kiến (30 ngày)");
-    expect(v.value).toBe("153.500 đ");
-    expect(v.sub).toBe("hiện tại: 162.572 đ · −9.072 đ (−5,6 %)");
+    expect(v.value).toBe("153,500 đ");
+    expect(v.sub).toBe("hiện tại: 162,572 đ · −9,072 đ (−5.6 %)");
     expect(v.loss).toBe(false);
   });
 
   it("a positive change carries +; orders have no đ; AOV and GMV use đ", () => {
-    expect(baselineLine("orders", { hien_tai: 10, du_kien: 12, delta: 2, delta_pct: 20 })).toBe("hiện tại: 10 đơn · +2 (+20,0 %)");
+    expect(baselineLine("orders", { hien_tai: 10, du_kien: 12, delta: 2, delta_pct: 20 })).toBe("hiện tại: 10 đơn · +2 (+20.0 %)");
     expect(metricView("gmv", { hien_tai: 1000, du_kien: 1100, delta: 100, delta_pct: 10 }).label).toBe("GMV dự kiến");
-    expect(metricView("aov", { hien_tai: 100000, du_kien: 91667, delta: -8333, delta_pct: -8.3 }).value).toBe("91.667 đ");
+    expect(metricView("aov", { hien_tai: 100000, du_kien: 91667, delta: -8333, delta_pct: -8.3 }).value).toBe("91,667 đ");
   });
 
   it("Lỗ only when du_kien < 0, never because the change is negative", () => {
@@ -41,7 +41,7 @@ describe("forecast display (F7.8)", () => {
   });
 
   it("Thực tế against hiện tại, the final verdict only when final, đo chung with codes", () => {
-    expect(actualText("profit", { thuc_te: 40000, hien_tai: 58000, delta: -18000, delta_pct: -31 })).toBe("Thực tế: 40.000 đ · hiện tại: 58.000 đ · −18.000 đ (−31,0 %)");
+    expect(actualText("profit", { thuc_te: 40000, hien_tai: 58000, delta: -18000, delta_pct: -31 })).toBe("Thực tế: 40,000 đ · hiện tại: 58,000 đ · −18,000 đ (−31.0 %)");
     expect(finalVerdict({ final: true, verdict: { label: "Vượt khoảng" } })).toBe("Vượt khoảng");
     expect(finalVerdict({ final: false, verdict: { label: "Vượt khoảng" } })).toBeNull();
     expect(measuredWithText(["GIA-1", "DS-01b"])).toBe("đo chung với GIA-1, DS-01b");
@@ -49,7 +49,7 @@ describe("forecast display (F7.8)", () => {
   });
 
   it("D1: the change is the difference of the SHOWN figures (52 → 53 reads +1, never +2)", () => {
-    expect(baselineLine("orders", { hien_tai: 52.4, du_kien: 52.6, delta: 0.2, delta_pct: 0.4 })).toBe("hiện tại: 52 đơn · +1 (+0,4 %)");
+    expect(baselineLine("orders", { hien_tai: 52.4, du_kien: 52.6, delta: 0.2, delta_pct: 0.4 })).toBe("hiện tại: 52 đơn · +1 (+0.4 %)");
     expect(baselineLine("orders", { hien_tai: 52.4, du_kien: 53.6, delta: 1.2, delta_pct: 2.3 })).toContain("· +2 ");
     expect(metricView("gmv", { hien_tai: 100.4, du_kien: 100.6, delta: 0.2, delta_pct: 0 }).sub).toContain("+1 đ");
   });
@@ -66,8 +66,8 @@ describe("forecast display (F7.8)", () => {
 
   it("D2: the card profit line is the registry's Lợi nhuận đóng góp, and ROI has one decimal", () => {
     expect(metricView("profit", { hien_tai: 1, du_kien: 2, delta: 1, delta_pct: 1, days: 14 }).label).toBe("Lợi nhuận đóng góp dự kiến (14 ngày)");
-    expect(roiText(1.95)).toBe("2,0");
-    expect(roiText(5.44)).toBe("5,4");
+    expect(roiText(1.95)).toBe("2.0");
+    expect(roiText(5.44)).toBe("5.4");
   });
 
   it("D4: a profit inside the noise carries the tag (the F5 design), a gmv does not", () => {

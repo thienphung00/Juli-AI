@@ -322,7 +322,7 @@ async def run_weekly(
     for k in top:
         now_p = await data.product_profit(k, *w.cur)
         old_p = await data.product_profit(k, *w.prev)
-        parts = [f"{100 * cur[k] / total:.0f}% GMV".replace(".", ",")] if total else []
+        parts = [f"{100 * cur[k] / total:.0f} % GMV"] if total else []
         m_now = _f(now_p["margin_pct"]) if now_p else None
         m_old = _f(old_p["margin_pct"]) if old_p else None
         if m_now is not None and m_old is not None:

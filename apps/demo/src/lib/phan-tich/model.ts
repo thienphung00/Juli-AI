@@ -1,5 +1,6 @@
 import { aov, ctor, ctr, isChannelMissing } from "../shop-analysis/derive";
 import type { ChannelRow, Counts, FactorChange, ShopDiagnosisReport } from "../shop-analysis/types";
+import { formatNumber } from "../number-format";
 import { num } from "../vn-format";
 import { deltaChip, kMoney, perDay, roundedPercent, type DeltaChip } from "./format";
 import type { RankedMetric, RankedStream, RowKind } from "./types";
@@ -140,7 +141,7 @@ function formatCellValue(metric: CellMetric, value: number | null): string {
   if (value === null) return "—";
   if (metric === "impressions") return num(value, 0);
   if (metric === "aov") return kMoney(value);
-  return `${(value * 100).toFixed(2).replace(".", ",")} %`;
+  return `${formatNumber(value * 100, 2)} %`;
 }
 
 export function streamView(report: ShopDiagnosisReport, stream: RankedStream): StreamView {

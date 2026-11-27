@@ -113,7 +113,7 @@ describe("E20 / E50 · Hiện tại", () => {
     rerender(<DescPanel ctx={ctxOf({ current_first_line: null })} form={f.description_first_line} set={() => undefined} />);
     expect(screen.queryByTestId("p2-desc-current")).toBeNull();
     const aff = render(<AffiliatePanel ctx={ctxOf({ current_commission_pct: 7.5 })} form={f.affiliate} set={() => undefined} />);
-    expect(within(aff.container).getByTestId("p2-aff-current")).toHaveTextContent("Hiện tại: 7.5%");
+    expect(within(aff.container).getByTestId("p2-aff-current")).toHaveTextContent("Hiện tại: 7.5 %");
     aff.rerender(<AffiliatePanel ctx={ctxOf({})} form={f.affiliate} set={() => undefined} />);
     expect(screen.queryByTestId("p2-aff-current")).toBeNull();
   });

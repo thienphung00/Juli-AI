@@ -144,7 +144,7 @@ export function confirmedWriteLine(write: {
   let what: string;
   if (write.kind === "create_product") what = "Đã tạo sản phẩm";
   else if (write.kind === "create_promotion")
-    what = write.discount_pct !== null ? `Đã tạo khuyến mãi giảm ${write.discount_pct}%` : "Đã tạo khuyến mãi";
+    what = write.discount_pct !== null ? `Đã tạo khuyến mãi giảm ${write.discount_pct} %` : "Đã tạo khuyến mãi";
   else if (write.kind === "price_edit") what = "Đã sửa giá";
   else {
     const names = write.fields.map((f) => (f === "title" ? "tiêu đề" : f === "description" ? "mô tả" : f));

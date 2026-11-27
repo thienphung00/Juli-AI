@@ -81,7 +81,7 @@ export function VoucherPanel({ form, set, ctx }: P<"voucher">) {
       </div>
       {q !== null && t ? (
         <p className="sa-hint" data-testid="p2-voucher-qualify">
-          Đơn đủ điều kiện (30 ngày): {fmt(q)} / {fmt(t)} ({fmt((q / t) * 100, 0)}%)
+          Đơn đủ điều kiện (30 ngày): {fmt(q)} / {fmt(t)} ({fmt((q / t) * 100, 0)} %)
         </p>
       ) : null}
     </div>
@@ -146,7 +146,7 @@ export function ComboPanel({ form, set, ctx }: P<"combo">) {
             {rows[i] ? (
               <span className="sa-hint" data-testid={`p2-tier-calc-${i + 1}`}>
                 {rows[i]!.text}
-                {rows[i]!.discount_pct !== null ? ` · giảm ${fmt(rows[i]!.discount_pct, 1)}% đơn giá` : ""} · biên {marginText(rows[i]!.margin_pct)}
+                {rows[i]!.discount_pct !== null ? ` · giảm ${fmt(rows[i]!.discount_pct, 1)} % đơn giá` : ""} · biên {marginText(rows[i]!.margin_pct)}
                 {rows[i]!.below_floor ? " · dưới giá sàn" : ""}
               </span>
             ) : null}

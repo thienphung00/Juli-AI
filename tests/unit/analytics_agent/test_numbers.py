@@ -17,7 +17,7 @@ FIRST = "Đang tìm hiểu: vì sao GMV giảm"
 
 
 def chain() -> dict[str, Any]:
-    """A GMV chain: AOV 183.755đ -> 150.000đ, a product 748.312đ -> 300.000đ, CTR 3,07 % -> 2,5%."""
+    """A GMV chain: AOV 183,755 -> 150,000 đ, a product 748,312 -> 300,000 đ, CTR 3.07 -> 2.5 %."""
 
     def f(level: str, node: str, now: float, before: float, share: float | None) -> dict[str, Any]:
         return {
@@ -61,13 +61,13 @@ def check(text: str, card: list[float] | None = None) -> list[str]:
 @pytest.mark.parametrize(
     "text",
     [
-        "AOV giảm từ 183.755đ xuống 150.000đ.",  # exact
-        "AOV trước đó khoảng 183.800đ.",  # 183.755 rounded to the hundred
+        "AOV giảm từ 183,755 đ xuống 150,000 đ.",  # exact
+        "AOV trước đó khoảng 183,800 đ.",  # 183.755 rounded to the hundred
         "AOV trước đó khoảng 184 nghìn.",  # re-expressed
         "Sản phẩm A từ 748 nghìn xuống 300 nghìn.",  # 748.312 -> "748 nghìn"
-        "CTR từ 3,07% xuống 2,5%.",  # 0,0307 -> 3,07%
-        "Sản phẩm A đóng góp 80% mức giảm.",  # contribution
-        "AOV giảm 18,4%.",  # pre-computed % change
+        "CTR từ 3.07 % xuống 2.5 %.",  # 0,0307 -> 3,07%
+        "Sản phẩm A đóng góp 80 % mức giảm.",  # contribution
+        "AOV giảm 18.4 %.",  # pre-computed % change
         "Từ 05/10 đến 11/10 năm 2026, 7 ngày, 3 sản phẩm.",  # dates, small numbers: unchecked
     ],
 )
@@ -78,10 +78,10 @@ def test_traced_numbers_are_allowed(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "Doanh thu tăng +194% so với kỳ trước.",
-        "AOV giảm còn 91.234đ.",
-        "Lượt xem là 5.678.",
-        "CTR giảm 40%.",
+        "Doanh thu tăng +194 % so với kỳ trước.",
+        "AOV giảm còn 91,234 đ.",
+        "Lượt xem là 5,678.",
+        "CTR giảm 40 %.",
     ],
 )
 def test_untraced_numbers_and_percentages_fail(text: str) -> None:
@@ -89,29 +89,29 @@ def test_untraced_numbers_and_percentages_fail(text: str) -> None:
 
 
 def test_card_figures_are_never_allowed_in_the_text() -> None:
-    bad = check(FIRST + ".\nΔGMV P50 27.827đ nếu giảm giá.", card=[27_827.0])
+    bad = check(FIRST + ".\nΔGMV P50 27,827 đ nếu giảm giá.", card=[27_827.0])
     assert any("card" in b for b in bad)
     # even a value that is also a given fact is blocked when it is a card figure
-    assert any("card" in b for b in check(FIRST + ".\nThêm 150.000đ.", card=[150_000.0]))
+    assert any("card" in b for b in check(FIRST + ".\nThêm 150,000 đ.", card=[150_000.0]))
     assert any("card" in b for b in check(FIRST + ".\nP50 là gì đó.", card=[]))
 
 
 def test_the_restated_first_line_is_not_checked() -> None:
-    assert check("Đang tìm hiểu: vì sao 12.345 đơn giảm 99%\nAOV giảm từ 183.755đ.") == []
+    assert check("Đang tìm hiểu: vì sao 12,345 đơn giảm 99 %\nAOV giảm từ 183,755 đ.") == []
 
 
 def test_writer_input_is_precomputed_and_preformatted() -> None:
     inp, fa = facts.writer_input(chain(), L)
     flat = str(inp)
-    assert "183.755đ" in flat and "3,07%" in flat  # app format
-    assert "giảm 18,4%" in flat and "giảm 59,9%" in flat  # % change per step, precomputed
+    assert "183,755 đ" in flat and "3.07 %" in flat  # app format
+    assert "giảm 18.4 %" in flat and "giảm 59.9 %" in flat  # % change per step, precomputed
     assert "trung_bình_ngày" in flat  # daily averages for the writer
     assert 183_755.0 in fa.plain and any(abs(p - 3.07) < 1e-9 for p in fa.pct)
 
 
 async def test_untraced_number_triggers_one_rewrite_then_the_template_and_is_recorded() -> None:
-    bad = FIRST + ".\nDoanh thu tăng +194%."
-    good = FIRST + ".\nAOV giảm từ 183.755đ xuống 150.000đ."
+    bad = FIRST + ".\nDoanh thu tăng +194 %."
+    good = FIRST + ".\nAOV giảm từ 183,755 đ xuống 150,000 đ."
     sent: list[str] = []
 
     async def d(t: str) -> None:
@@ -141,7 +141,7 @@ async def test_untraced_number_triggers_one_rewrite_then_the_template_and_is_rec
 
 
 async def test_card_figure_in_the_writers_text_is_blocked() -> None:
-    bad = FIRST + ".\nΔGMV P50 27.827đ."
+    bad = FIRST + ".\nΔGMV P50 27,827 đ."
     good = FIRST + ".\nAOV giảm."
     _, fa = facts.writer_input(chain(), L)
 
@@ -252,9 +252,9 @@ async def test_numbers_inside_a_product_name_are_not_claims() -> None:
     from tests.unit.analytics_agent.fakes import FakeLLM
 
     c = _name_chain()
-    c["findings"][-1]["node_vi"] = "Combo 1000 miếng 25.000 đ"
-    c["findings"][-1]["node"] = "Combo 1000 miếng 25.000 đ"
-    text = f"{FIRST}.\nSản phẩm Combo 1000 miếng 25.000 đ giảm mạnh."
+    c["findings"][-1]["node_vi"] = "Combo 1000 miếng 25,000 đ"
+    c["findings"][-1]["node"] = "Combo 1000 miếng 25,000 đ"
+    text = f"{FIRST}.\nSản phẩm Combo 1000 miếng 25,000 đ giảm mạnh."
 
     async def noop(t: str) -> None:
         return None

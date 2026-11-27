@@ -39,7 +39,7 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   (`tests/unit/analytics_agent/frames/test_frames.py` fails if one does). A sentence the
   validator rejects is dropped; the frame stays. Refusals / unsupported / questions get no frame.
 - The LLM only writes the explanation from pre-formatted values; every explanation passes the sanitiser;
-  seller-facing numbers use `fmt` (8.728.160đ, 42,8%, 3,07%).
+  seller-facing numbers use `fmt` (8,728,160 đ, 42.8 %, 3.07 %).
 - One card path (owner #112, every kind): a Chat card is the daily job's card -- the daily
   candidate of exactly that kind, else the kind's generator (`generators.candidates_for`), then
   `service.build_one` + `service.store_results`; kind == lever, title by the kind's own rule.

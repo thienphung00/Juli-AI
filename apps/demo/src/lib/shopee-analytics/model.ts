@@ -109,7 +109,7 @@ export function fiveCards(f: FiveNumbers, target: N | undefined): FiveCard[] {
   const listValue = isNum(d.vnd_after) && isNum(d.pct_after) && d.pct_after > 0 ? (d.vnd_after / d.pct_after) * 100 : null;
   const e = f.extra_revenue_per_extra_spend;
   const giamChi = e.status === "giam_chi";
-  const effValue = giamChi ? "giảm chi" : isNum(e.per_vnd) ? `${fmt(e.per_vnd, 2)}đ / 1đ chi` : "—";
+  const effValue = giamChi ? "giảm chi" : isNum(e.per_vnd) ? `${fmt(e.per_vnd, 2)} đ / 1 đ chi` : "—";
   const m = f.margin;
   const marginChip = compare ? chipPt(m.pct_before, m.pct_after) : { text: "—", up: null, r: 0 };
   const belowTarget = isNum(m.pct_after) && isNum(target) && m.pct_after < target;
@@ -135,7 +135,7 @@ export function fiveCards(f: FiveNumbers, target: N | undefined): FiveCard[] {
       key: "eff",
       label: FIVE_LABELS[1],
       value: effValue,
-      chip: !compare ? "—" : giamChi ? `Giảm chi ${vnd(isNum(e.extra_spend) ? -e.extra_spend : null)}` : isNum(e.per_vnd) ? `${fmt(e.per_vnd * 100, 0)}%` : "—",
+      chip: !compare ? "—" : giamChi ? `Giảm chi ${vnd(isNum(e.extra_spend) ? -e.extra_spend : null)}` : isNum(e.per_vnd) ? `${fmt(e.per_vnd * 100, 0)} %` : "—",
       tone: !compare ? "flat" : giamChi ? "up" : e.below_one ? "down" : "up",
       sub1: compare ? `ΔGMV ${sv(e.extra_revenue)} ÷ Δchi ${sv(e.extra_spend)}` : "Chưa có kỳ trước để so",
       sub2: !compare ? "" : giamChi ? "Chi giảm hoặc không đổi" : e.below_one ? "Chi thêm nhiều hơn thu thêm" : "Thu thêm nhiều hơn chi thêm",
@@ -180,14 +180,14 @@ export function fiveCards(f: FiveNumbers, target: N | undefined): FiveCard[] {
       key: "cap",
       label: CAP_LABEL,
       value: `${vnd(cap.spend_per_day)}/ngày`,
-      chip: used === null ? "—" : `${fmt(used, 0)}% trần`,
+      chip: used === null ? "—" : `${fmt(used, 0)} % trần`,
       tone: high ? "down" : "flat",
       sub1: isNum(cap.cap) ? `Trần ${vnd(cap.cap)}/ngày (Cài đặt › Mục tiêu)` : "Chưa đặt trần",
       sub2:
         !isNum(cap.remaining) || !isNum(cap.cap)
           ? ""
           : cap.remaining >= 0
-            ? `Còn ${vnd(cap.remaining)}${used === null ? "" : ` (${fmt(100 - used, 0)}%)`}`
+            ? `Còn ${vnd(cap.remaining)}${used === null ? "" : ` (${fmt(100 - used, 0)} %)`}`
             : `Vượt trần ${vnd(-cap.remaining)}`,
       kpi: "gmv",
       src: "ads",

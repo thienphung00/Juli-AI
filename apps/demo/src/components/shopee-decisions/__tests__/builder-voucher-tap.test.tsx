@@ -59,14 +59,14 @@ describe("voucher tap-for-numbers panel", () => {
     expect(o0).toHaveTextContent("Giảm 5.000đ");
     expect(o0).toHaveTextContent("12");
     expect(o0).toHaveTextContent("5.000");
-    expect(o0).toHaveTextContent("60.000");
-    expect(within(p).getByTestId("p3-offer-1")).toHaveTextContent("24.000");
+    expect(o0).toHaveTextContent("60,000");
+    expect(within(p).getByTestId("p3-offer-1")).toHaveTextContent("24,000");
     expect(within(p).getByTestId("p3-num-profit")).toHaveTextContent("Lợi nhuận đóng góp");
-    expect(within(p).getByTestId("p3-num-profit")).toHaveTextContent("100.000");
-    expect(within(p).getByTestId("p3-num-profit")).toHaveTextContent("110.000");
-    expect(within(p).getByTestId("p3-num-gmv")).toHaveTextContent("550.000");
+    expect(within(p).getByTestId("p3-num-profit")).toHaveTextContent("100,000");
+    expect(within(p).getByTestId("p3-num-profit")).toHaveTextContent("110,000");
+    expect(within(p).getByTestId("p3-num-gmv")).toHaveTextContent("550,000");
     expect(within(p).getByTestId("p3-num-orders")).toHaveTextContent("5 đơn → 6 đơn");
-    expect(within(p).getByTestId("p3-num-aov")).toHaveTextContent("91.667");
+    expect(within(p).getByTestId("p3-num-aov")).toHaveTextContent("91,667");
   });
 
   it("N2: a missing number reads — never 0; no offers shows — for the cost line", () => {
@@ -76,7 +76,7 @@ describe("voucher tap-for-numbers panel", () => {
     const p = screen.getByTestId("p3-numbers");
     expect(within(p).getByTestId("p3-offers-none")).toHaveTextContent("—");
     expect(within(p).getByTestId("p3-num-profit")).toHaveTextContent("— → —");
-    expect(within(p).getByTestId("p3-num-gmv")).toHaveTextContent("500.000 đ → —");
+    expect(within(p).getByTestId("p3-num-gmv")).toHaveTextContent("500,000 đ → —");
     expect(within(p).getByTestId("p3-num-aov")).toHaveTextContent("— → —");
     expect(p.textContent).not.toMatch(/(^|[^\d.,])0\s?(đ|đơn)/);
   });
@@ -92,7 +92,7 @@ describe("voucher tap-for-numbers panel", () => {
     open();
     const t = screen.getByTestId("p3-offer-0").textContent ?? "";
     expect(t).toContain("—");
-    expect(t).toContain("60.000");
+    expect(t).toContain("Giảm 5.000đ12 × — = 60,000 đ");
   });
 
   it("N3: payload numbers render as given even when uses × per use differs from total", () => {
@@ -100,8 +100,8 @@ describe("voucher tap-for-numbers panel", () => {
     open();
     const t = screen.getByTestId("p3-offer-0").textContent ?? "";
     expect(t).toContain("7");
-    expect(t).toContain("3.333");
-    expect(t).toContain("23.000");
+    expect(t).toContain("Giảm 5.000đ7 × 3,333 đ = 23,000 đ");
+    expect(t).toContain("Giảm 5.000đ7 × 3,333 đ = 23,000 đ");
     expect(t).not.toContain("23.331");
   });
 

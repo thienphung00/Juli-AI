@@ -140,7 +140,7 @@ export function KolBuilder({ api, products, kols }: { readonly api: BuilderP98Ap
           {data.setups.map((s) => (
             <div key={s.kol.kol_key}>
               <h3 className="sa-h3">
-                {s.kol.handle ?? s.kol.kol_key} · hoa hồng {s.commission_pct}%
+                {s.kol.handle ?? s.kol.kol_key} · hoa hồng {s.commission_pct} %
               </h3>
               {s.sample ? (
                 <p>

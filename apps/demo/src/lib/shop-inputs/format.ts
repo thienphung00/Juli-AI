@@ -1,13 +1,15 @@
+import { formatNumber } from "../number-format";
 import type { InputUnit } from "./types";
 
-const dot = (n: number): string => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const dot = (n: number): string => formatNumber(Math.round(n));
 
 export function fmtVnd(value: number): string {
-  return `${dot(value)}đ`;
+  return `${dot(value)} đ`;
 }
 
 export function fmtPct(value: number): string {
-  return `${String(Math.round(value * 10) / 10).replace(".", ",")}%`;
+  const r = Math.round(value * 10) / 10;
+  return `${formatNumber(r, Number.isInteger(r) ? 0 : 1)} %`;
 }
 
 export function fmtDate(iso: string): string {

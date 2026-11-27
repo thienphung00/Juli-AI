@@ -74,7 +74,7 @@ describe("the seller's Demo pages from Ops", () => {
 
   it("Quảng cáo + khuyến mãi reads /dashboard/ads and /dashboard/promotions", async () => {
     render(<SellerDashboardPage kind="quang-cao" />);
-    expect(await screen.findByTestId("ads-total")).toHaveTextContent("600.000");
+    expect(await screen.findByTestId("ads-total")).toHaveTextContent("600,000");
     expect(await screen.findByText("Chương trình thử")).toBeInTheDocument();
     expectSeller("/v1/demo/shopee/dashboard/ads");
     expectSeller("/v1/demo/shopee/dashboard/promotions");
@@ -94,7 +94,7 @@ describe("the seller's Demo pages from Ops", () => {
     expect(row).toHaveTextContent("0000000000a1");
     expect(row).toHaveTextContent("Đã giao");
     expect(row).toHaveTextContent("Voucher");
-    expect(row).toHaveTextContent("38.000");
+    expect(row).toHaveTextContent("38,000");
     expect(screen.getByTestId("order-0000000000b2")).toHaveTextContent("Đã hủy");
     expect(screen.getByTestId("orders-privacy")).toHaveTextContent("không có thông tin người mua");
     expect(container.textContent).not.toMatch(/người mua:|số điện thoại|địa chỉ giao/i);

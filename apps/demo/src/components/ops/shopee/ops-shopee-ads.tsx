@@ -214,7 +214,7 @@ function AdsSection({ ads }: { readonly ads: ShopeeAds }) {
                   <td style={TD}>{fmtVnd(c.cost)}</td>
                   <td style={TD}>{fmtCount(c.impressions)}</td>
                   <td style={TD}>{fmtCount(c.clicks)}</td>
-                  <td style={TD}>{c.ctr === null ? "—" : `${(c.ctr * 100).toFixed(2)}%`}</td>
+                  <td style={TD}>{c.ctr === null ? "—" : `${(c.ctr * 100).toFixed(2)} %`}</td>
                   <td style={TD}>{fmtCount(c.orders)}</td>
                   <td style={TD}>{fmtVnd(c.gmv)}</td>
                   <td style={TD}>{fmtRoas(c.roas)}</td>

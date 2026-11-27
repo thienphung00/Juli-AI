@@ -1,7 +1,9 @@
-"""Vietnamese number formats and direction data for every value shown to the seller (E7).
+"""Number formats and direction data for every value shown to the seller (E7).
 
-Money 8.728.160đ, margin 42,8%, rates 3,07%, ROAS 3,41. Direction is data (up / down / flat)
-for the UI to colour; the text carries the arrow.
+Owner #126/#127: comma thousands, period decimals. Money 8,728,160 đ, margin 42.8 %, rates
+3.07 %, ROAS 3.41. Direction is data (up / down / flat) for the UI to colour; the text carries
+the arrow. This is the Chat / screen formatter only: Excel exports, emails and the Connector
+keep their own formats.
 """
 
 from __future__ import annotations
@@ -21,16 +23,16 @@ THIN_RATIO = 5.0
 COUNT_METRICS = {"orders", "units", "views", "clicks"}
 
 
-def _dot(s: str) -> str:
-    return s.replace(",", "\0").replace(".", ",").replace("\0", ".")
-
-
 def integer(v: float) -> str:
-    return f"{round(v):,}".replace(",", ".")
+    """8728160 -> "8,728,160"; a negative keeps a real minus (U+2212)."""
+    r = round(v)
+    return ("\u2212" if r < 0 else "") + f"{abs(r):,}"
 
 
 def decimal(v: float, places: int) -> str:
-    return _dot(f"{v:,.{places}f}")
+    """1234.5 -> "1,234.5"; a negative keeps a real minus unless it rounds to zero."""
+    body = f"{abs(v):,.{places}f}"
+    return ("\u2212" if v < 0 and body.strip("0.,") else "") + body
 
 
 def value(metric: str, v: float | None) -> str:
@@ -38,13 +40,13 @@ def value(metric: str, v: float | None) -> str:
     if v is None:
         return NODATA
     if metric in RATE2:
-        return decimal(100 * v, 2) + "%"
+        return decimal(100 * v, 2) + " %"
     if metric in ("margin", "cost_ratio"):  # a share, shown as % (never "0")
-        return decimal(100 * v, 1) + "%"
+        return decimal(100 * v, 1) + " %"
     if metric in ("roas", "roas_break_even"):
         return decimal(v, 2)
     if metric in MONEY:
-        return integer(v) + "đ"
+        return integer(v) + " đ"
     return integer(v)
 
 
@@ -80,7 +82,7 @@ def delta(metric: str, now: float | None, before: float | None) -> dict[str, str
     rel = abs(diff) / before
     if rel < 0.0005:
         return {"dir": "flat", "text_vi": "–"}
-    return {"dir": "up" if up else "down", "text_vi": arrow + decimal(100 * rel, 1) + "%"}
+    return {"dir": "up" if up else "down", "text_vi": arrow + decimal(100 * rel, 1) + " %"}
 
 
 def day(d: Any) -> str:

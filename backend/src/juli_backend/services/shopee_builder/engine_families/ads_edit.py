@@ -64,7 +64,7 @@ CHANGE_KINDS = {
 
 
 def _pct(x: Decimal) -> str:
-    return f"{float(x) * 100:.0f}%"
+    return f"{float(x) * 100:.0f} %"
 
 
 @dataclass(frozen=True)
@@ -231,7 +231,8 @@ def _at_target(now: _Flow, spend: Decimal, roas: Decimal | None) -> _Flow:
 
 
 def _num(x: Decimal) -> str:
-    return f"{float(x):.1f}".replace(".", ",")
+    """A ROAS on a screen: 2 decimals, a period (owner #126/#127)."""
+    return f"{float(x):.2f}"
 
 
 def _roas(spec: sp.AdsSpec, f: AdsEditFacts, now: _Flow, days: Decimal) -> _After:
@@ -262,7 +263,7 @@ def _roas(spec: sp.AdsSpec, f: AdsEditFacts, now: _Flow, days: Decimal) -> _Afte
         )
     assert spec.roas_target is not None
     asked = Decimal(str(spec.roas_target))
-    target = f"ROAS mục tiêu {spec.roas_target:g}".replace(".", ",")
+    target = f"ROAS mục tiêu {spec.roas_target:g}"
     # fault 3: only the campaign's days read on the day (or the day after) carry that day's
     # target; without them, the shop's campaigns at their current targets over the window
     own = measure.target_points(f.daily)

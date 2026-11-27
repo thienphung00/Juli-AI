@@ -1618,7 +1618,7 @@ def eval_gift(
     }
     notes = []
     if typed is None and not packaging_known:
-        notes.append("Chưa có chi phí đóng gói của quà tặng: tính 0đ.")
+        notes.append("Chưa có chi phí đóng gói của quà tặng: tính 0 đ.")
     return Evaluation(
         certain=certain,
         five=None,

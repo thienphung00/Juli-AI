@@ -104,15 +104,15 @@ describe("Nhóm thử nghiệm (D34)", () => {
     expect(group).toHaveTextContent("CTR · Ảnh bìa · Thẻ sản phẩm");
     expect(group).toHaveTextContent("Đã đo · bắt đầu 13/10/2026 · trả thẻ đối chứng 27/10/2026");
     expect(group).toHaveTextContent("2 áp dụng · 1 đối chứng");
-    expect(group).toHaveTextContent("+7,0 điểm % (khoảng +2,1 → +11,8) · Thay đổi rõ · Sơ bộ · 5 áp dụng · 3 đối chứng");
+    expect(group).toHaveTextContent("+7.0 điểm % (khoảng +2.1 → +11.8) · Thay đổi rõ · Sơ bộ · 5 áp dụng · 3 đối chứng");
     expect(group).toHaveTextContent("Chỉ thẻ đã duyệt: Chưa đủ cơ sở (1 áp dụng · 3 đối chứng)");
     expect(group).toHaveTextContent("Seed 4242");
     fireEvent.click(within(group).getByRole("button", { name: /CTR · Ảnh bìa/ }));
     const rows = within(group).getAllByRole("row");
     expect(rows.map((r) => r.textContent)).toEqual([
       "Sản phẩmNhómThẻThay đổi",
-      "Son 01Đối chứngđã trả thẻ+2,5 %",
-      "Son 02Áp dụngđã hiện · đã duyệt+10,0 %",
+      "Son 01Đối chứngđã trả thẻ+2.5 %",
+      "Son 02Áp dụngđã hiện · đã duyệt+10.0 %",
       "Son 03Áp dụngđã hiện—",
     ]);
   });

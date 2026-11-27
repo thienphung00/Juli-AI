@@ -153,13 +153,14 @@ class Advice:
 FEW_SHOT: tuple[dict[str, Any], ...] = (
     {
         "câu_hỏi": "Tuần sau shop nên làm gì?",
-        "đọc_được": "Sản phẩm A lỗ sau quảng cáo (chi quảng cáo 200.000đ, đóng góp trước quảng cáo "
-        "âm); chiến dịch X ROAS 3,4 so với hoà vốn 3,0; 2 ngày chi dưới ngân sách và không có "
-        "đơn; sản phẩm C thiếu giá vốn; tuần trước có ngày sale kéo GMV; sản phẩm B chiếm 70% GMV; "
+        "đọc_được": "Sản phẩm A lỗ sau quảng cáo (chi quảng cáo 200,000 đ, đóng góp trước quảng "
+        "cáo âm); chiến dịch X ROAS 3.4 so với hoà vốn 3.0; 2 ngày chi dưới ngân sách và không "
+        "có đơn; sản phẩm C thiếu giá vốn; tuần trước có ngày sale kéo GMV; sản phẩm B chiếm "
+        "70 % GMV; "
         "open_cards có thẻ ngân sách JC-0001 (lever ads_budget).",
         "emit_plan": {
             "lead": "Tuần trước có ngày sale kéo GMV lên, nên đừng lấy làm nền so sánh. Sản phẩm B "
-            "chiếm 70% GMV, shop đang phụ thuộc vào một sản phẩm.",
+            "chiếm 70 % GMV, shop đang phụ thuộc vào một sản phẩm.",
             "actions": [
                 {
                     "lever": "ads_remove_product",
@@ -615,7 +616,7 @@ async def _product_margins(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         old_p = await ctx.data.product_profit(k, *w.prev)
         row: dict[str, Any] = {"id": k, "tên": names.get(k, k), "GMV": fmt.value("gmv", cur[k])}
         if total:
-            row["tỷ_trọng"] = f"{100 * cur[k] / total:.0f}% GMV".replace(".", ",")
+            row["tỷ_trọng"] = f"{100 * cur[k] / total:.0f} % GMV"
         m_now = None if not now_p or now_p["margin_pct"] is None else float(now_p["margin_pct"])
         m_old = None if not old_p or old_p["margin_pct"] is None else float(old_p["margin_pct"])
         if m_now is not None and m_old is not None:

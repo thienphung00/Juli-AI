@@ -2,7 +2,7 @@
 
 /**
  * Step 5's frame (owner #128): the answer's figures laid out in the backend's blocks. Every figure
- * arrives formatted ("1.188.134đ", "ROAS 3,99 (Shopee: 5,81)"): this component renders strings and
+ * arrives formatted ("1,188,134 đ", "ROAS 3.99 (Shopee: 5.81)"): this component renders strings and
  * never computes one. A block of 3 or more rows is a table, fewer rows are bullets; the card list
  * links each row to its card; the assumptions are folded; an unknown block kind shows its text.
  */

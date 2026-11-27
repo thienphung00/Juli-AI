@@ -92,13 +92,13 @@ function renderCard(view = cardView(item("1", P23)), narrow = false) {
 
 describe("P23 card: confidence, KPI range, window, GMV range", () => {
   it("formats a range KPI, a point KPI and a GMV range", () => {
-    expect(kpiTargetTexts(P23.kpi)?.kpiPairText).toBe("3,22 % → 3,8–4,4 %");
-    expect(kpiTargetTexts({ metric: "ctr", current: 0.0322, target: 0.0457, display: "point" })?.kpiPairText).toBe("3,22 % → 4,57 %");
+    expect(kpiTargetTexts(P23.kpi)?.kpiPairText).toBe("3.22 % → 3.8–4.4 %");
+    expect(kpiTargetTexts({ metric: "ctr", current: 0.0322, target: 0.0457, display: "point" })?.kpiPairText).toBe("3.22 % → 4.57 %");
     expect(kpiTargetTexts({ metric: "aov", current: 182_000, target: null, target_min: 190_000, target_max: 205_000, display: "range" })?.kpiPairText).toBe(
       "182k → 190k–205k ₫",
     );
     expect(kpiTargetTexts(null)).toBeNull();
-    expect(gmvRangeText({ per_month_min: 500_000, per_month_max: 1_200_000 })).toBe("+0,5–1,2 tr ₫/tháng");
+    expect(gmvRangeText({ per_month_min: 500_000, per_month_max: 1_200_000 })).toBe("+0.5–1.2 tr ₫/tháng");
     expect(gmvRangeText({ per_month_min: 40_000, per_month_max: 90_000 })).toBe("+40–90k ₫/tháng");
     expect(gmvRangeText({ per_month_min: null, per_month_max: 1 })).toBeNull();
   });
@@ -108,12 +108,12 @@ describe("P23 card: confidence, KPI range, window, GMV range", () => {
     const card = screen.getByTestId("recommendation-card");
     expect(within(card).getByTestId("confidence-pill")).toHaveTextContent("Độ tin cậy: Thấp");
     expect(within(card).getByTestId("confidence-pill")).toHaveClass("qv-tone--muted");
-    expect(card).toHaveTextContent("3,22 %");
-    expect(card).toHaveTextContent("3,8–4,4 %");
-    expect(card).not.toHaveTextContent("4,57 %");
+    expect(card).toHaveTextContent("3.22 %");
+    expect(card).toHaveTextContent("3.8–4.4 %");
+    expect(card).not.toHaveTextContent("4.57 %");
     expect(within(card).getByTestId("kpi-window")).toHaveTextContent("· 30 ngày");
-    expect(card).toHaveTextContent("+0,5–1,2 tr ₫/tháng");
-    expect(card).not.toHaveTextContent("+2,1 tr ₫/tháng");
+    expect(card).toHaveTextContent("+0.5–1.2 tr ₫/tháng");
+    expect(card).not.toHaveTextContent("+2.1 tr ₫/tháng");
   });
 
   it("confidence tones: Cao green, Vừa amber", () => {
@@ -129,8 +129,8 @@ describe("P23 card: confidence, KPI range, window, GMV range", () => {
   it("a point KPI keeps today's line", () => {
     renderCard(cardView(item("1", { ...P23, kpi: { ...P23.kpi!, display: "point" } })));
     const card = screen.getByTestId("recommendation-card");
-    expect(card).toHaveTextContent("3,22 %");
-    expect(card).toHaveTextContent("4,57 %");
+    expect(card).toHaveTextContent("3.22 %");
+    expect(card).toHaveTextContent("4.57 %");
     expect(card).toHaveTextContent("· 30 ngày");
   });
 
@@ -154,9 +154,9 @@ describe("P23 card: confidence, KPI range, window, GMV range", () => {
     const card = screen.getByTestId("recommendation-card");
     expect(screen.queryByTestId("confidence-pill")).toBeNull();
     expect(screen.queryByTestId("kpi-window")).toBeNull();
-    expect(card).toHaveTextContent("3,22 %");
-    expect(card).toHaveTextContent("4,57 %");
-    expect(card).toHaveTextContent("+2,1 tr ₫/tháng");
+    expect(card).toHaveTextContent("3.22 %");
+    expect(card).toHaveTextContent("4.57 %");
+    expect(card).toHaveTextContent("+2.1 tr ₫/tháng");
   });
 
   it("a quick-scan card with the new confidence shows the pill only (no second 'Độ tin cậy')", () => {
@@ -171,7 +171,7 @@ describe("P23 card: confidence, KPI range, window, GMV range", () => {
       </SellerViewProvider>,
     );
     expect(screen.getByTestId("confidence-pill")).toHaveTextContent("Độ tin cậy: Thấp");
-    expect(screen.getByTestId("recommendation-card")).toHaveTextContent("3,8–4,4 %");
+    expect(screen.getByTestId("recommendation-card")).toHaveTextContent("3.8–4.4 %");
     expect(screen.getByRole("button", { name: "Duyệt" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Duyệt" })).toHaveAttribute("title", READ_ONLY_TITLE);
   });
@@ -380,7 +380,7 @@ describe("P23 hold thresholds (D29.9)", () => {
     expect(bandDefault(r, "ctr")).toBe(8.5);
     render(<RulesEditor platform="tiktok" onDelete={vi.fn()} onSave={onSave} rules={r} />);
     const ctr = within(screen.getByTestId("rule-stability_band-ctr")).getByRole("textbox");
-    expect(ctr).toHaveValue("8,5");
+    expect(ctr).toHaveValue("8.5");
     expect(within(screen.getByTestId("rule-stability_band-aov")).getByRole("textbox")).toHaveValue("4");
     expect(screen.getByText(/Juli gợi ý theo dao động của từng chỉ số/)).toBeInTheDocument();
     await userEvent.clear(ctr);

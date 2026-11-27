@@ -25,13 +25,13 @@ export const RUNNING: readonly JuliAgentEvent[] = [
   e("status", { key: "checking_data", text_vi: "Đang kiểm tra dữ liệu" }),
   e("status", { key: "comparing", text_vi: "Đang so sánh 12/11–18/11 với 05/11–11/11" }),
   e("status", { key: "finding_cause", text_vi: "Đang tìm nguyên nhân" }),
-  e("text_delta", { text: "CTOR giảm từ 7,94% xuống 4,78%. Phần lớn mức giảm nằm ở " }),
+  e("text_delta", { text: "CTOR giảm từ 7.94 % xuống 4.78 %. Phần lớn mức giảm nằm ở " }),
   e("text_delta", { text: "Thẻ sản phẩm." }),
 ];
 
 const VERSIONS: readonly JuliCardVersion[] = [
   {
-    label_vi: "11.000đ từ 220.000đ",
+    label_vi: "11,000 đ từ 220,000 đ",
     inputs: {},
     recommended: false,
     estimable: true,
@@ -39,12 +39,12 @@ const VERSIONS: readonly JuliCardVersion[] = [
     profit_p50: -29032,
     days: 14,
     cost_total: 33851,
-    cost_text_vi: "33.851đ · hoà vốn ≥ 2 đơn",
+    cost_text_vi: "33,851 đ · hoà vốn ≥ 2 đơn",
     margin_before_pct: 16.1,
     margin_after_pct: 14.9,
   },
   {
-    label_vi: "8.000đ từ 150.000đ",
+    label_vi: "8,000 đ từ 150,000 đ",
     inputs: {},
     recommended: true,
     estimable: true,
@@ -52,12 +52,12 @@ const VERSIONS: readonly JuliCardVersion[] = [
     profit_p50: -665,
     days: 14,
     cost_total: 32000,
-    cost_text_vi: "32.000đ · hoà vốn ≥ 2 đơn",
+    cost_text_vi: "32,000 đ · hoà vốn ≥ 2 đơn",
     margin_before_pct: 16.1,
     margin_after_pct: 15.5,
   },
   {
-    label_vi: "14.000đ từ 290.000đ",
+    label_vi: "14,000 đ từ 290,000 đ",
     inputs: {},
     recommended: false,
     estimable: true,
@@ -65,12 +65,12 @@ const VERSIONS: readonly JuliCardVersion[] = [
     profit_p50: 24016,
     days: 14,
     cost_total: 45423,
-    cost_text_vi: "45.423đ · hoà vốn ≥ 2 đơn",
+    cost_text_vi: "45,423 đ · hoà vốn ≥ 2 đơn",
     margin_before_pct: 16.1,
     margin_after_pct: 16.4,
   },
   {
-    label_vi: "18.000đ từ 350.000đ",
+    label_vi: "18,000 đ từ 350,000 đ",
     inputs: {},
     recommended: false,
     estimable: false,
@@ -90,19 +90,19 @@ export const EXPLANATION_CARD: readonly JuliAgentEvent[] = [
   e("restated", { text_vi: RESTATED_CONVERSION }),
   e("status", { key: "checking_data", text_vi: "Đang kiểm tra dữ liệu" }),
   e("status", { key: "finding_cause", text_vi: "Đang tìm nguyên nhân" }),
-  e("text_delta", { text: "CTOR 12/11–18/11 giảm từ 7,94% xuống 4,78%. " }),
+  e("text_delta", { text: "CTOR 12/11–18/11 giảm từ 7.94 % xuống 4.78 %. " }),
   e("text_delta", { text: "Gần như toàn bộ mức giảm nằm ở Thẻ sản phẩm." }),
   e("path", {
     steps: [
       {
         label_vi: "CTOR shop",
-        value_vi: "4,78%",
-        delta: { dir: "down", text_vi: "▼ 39,8%" },
+        value_vi: "4.78 %",
+        delta: { dir: "down", text_vi: "▼ 39.8 %" },
         link: { kind: "metric", metric: "ctor", from: "2026-11-12", to: "2026-11-18" },
       },
       {
         label_vi: "Thẻ sản phẩm",
-        value_vi: "98%",
+        value_vi: "98 %",
         delta: null,
         link: { kind: "channel", metric: "ctor", channel: "product_card", from: "2026-11-12", to: "2026-11-18" },
       },
@@ -123,7 +123,7 @@ export const EXPLANATION_CARD: readonly JuliAgentEvent[] = [
     item_name: "Sản phẩm mẫu A",
     title_vi: "Voucher đơn tối thiểu · Sản phẩm mẫu A",
     versions: VERSIONS,
-    recommendation_vi: "Juli gợi ý 8.000đ từ 150.000đ: GMV tăng nhiều nhất, lợi nhuận gần như giữ nguyên.",
+    recommendation_vi: "Juli gợi ý 8,000 đ từ 150,000 đ: GMV tăng nhiều nhất, lợi nhuận gần như giữ nguyên.",
   }),
   e("done", { stop_reasons: ["explained"] }),
 ];
@@ -132,21 +132,21 @@ export const EXPLANATION_CARD: readonly JuliAgentEvent[] = [
 export const EXPLANATION_REPLACED: readonly JuliAgentEvent[] = [
   e("restated", { text_vi: RESTATED_CONVERSION }),
   e("text_delta", { text: "Đoạn nháp sẽ bị thay." }),
-  e("text_replace", { text: "CTOR giảm từ 7,94% xuống 4,78%, chủ yếu ở Thẻ sản phẩm." }),
+  e("text_replace", { text: "CTOR giảm từ 7.94 % xuống 4.78 %, chủ yếu ở Thẻ sản phẩm." }),
   e("done", { stop_reasons: ["explained"] }),
 ];
 
 /** Board 4: a sent card is shown from the saved message; this is the answer before sending (no-card case). */
 export const NO_CARD_EXISTING: readonly JuliAgentEvent[] = [
   e("restated", { text_vi: "Đang tìm hiểu: vì sao biên lợi nhuận 7 ngày qua thay đổi so với 7 ngày trước và nên làm gì?" }),
-  e("text_delta", { text: "Biên lợi nhuận giảm từ 17,3% xuống 16,5%. Phần lớn đến từ Sản phẩm mẫu A, nơi giá bán vừa đổi." }),
+  e("text_delta", { text: "Biên lợi nhuận giảm từ 17.3 % xuống 16.5 %. Phần lớn đến từ Sản phẩm mẫu A, nơi giá bán vừa đổi." }),
   e("no_card", { reason_vi: "Đã có thẻ JC-2611-0031 đang làm việc này", existing_card_code: "JC-2611-0031" }),
   e("done", { stop_reasons: ["explained"] }),
 ];
 
 export const NO_CARD_PLAIN: readonly JuliAgentEvent[] = [
   e("restated", { text_vi: "Đang tìm hiểu: chi phí 7 ngày qua thay đổi thế nào so với 7 ngày trước và nên giảm ở đâu?" }),
-  e("text_delta", { text: "Tổng chi phí là 26,1% doanh thu thực, gần như không đổi." }),
+  e("text_delta", { text: "Tổng chi phí là 26.1 % doanh thu thực, gần như không đổi." }),
   e("no_card", { reason_vi: "Chưa có đề xuất: Juli chưa tìm được mức phù hợp." }),
   e("done", { stop_reasons: ["explained"] }),
 ];
@@ -158,7 +158,7 @@ export const DATA_METRIC: readonly JuliAgentEvent[] = [
     kind: "metric_total",
     title_vi: "Số đơn",
     value: "47 đơn",
-    delta: { dir: "down", text_vi: "▼ 43,4%" },
+    delta: { dir: "down", text_vi: "▼ 43.4 %" },
     window_vi: "01/11–18/11 so với 01/10–18/10 (83 đơn)",
     fresh_vi: "Số liệu đến hết 18/11",
   }),
@@ -172,9 +172,9 @@ export const DATA_TOP: readonly JuliAgentEvent[] = [
     title_vi: "Top sản phẩm",
     window_vi: "12/11–18/11",
     rows: [
-      { label_vi: "Sản phẩm mẫu A", value_vi: "1.147.888đ · 9 đơn", link: { kind: "product", item_id: "1001" } },
-      { label_vi: "Sản phẩm mẫu B", value_vi: "758.160đ · 3 đơn", link: { kind: "product", item_id: "1002" } },
-      { label_vi: "Sản phẩm mẫu C", value_vi: "170.538đ · 2 đơn", link: { kind: "product", item_id: "1003" } },
+      { label_vi: "Sản phẩm mẫu A", value_vi: "1,147,888 đ · 9 đơn", link: { kind: "product", item_id: "1001" } },
+      { label_vi: "Sản phẩm mẫu B", value_vi: "758,160 đ · 3 đơn", link: { kind: "product", item_id: "1002" } },
+      { label_vi: "Sản phẩm mẫu C", value_vi: "170,538 đ · 2 đơn", link: { kind: "product", item_id: "1003" } },
     ],
     fresh_vi: "Số liệu đến hết 18/11",
   }),
@@ -188,13 +188,13 @@ export const DATA_DAILY: readonly JuliAgentEvent[] = [
     title_vi: "GMV theo ngày",
     window_vi: "12/11–18/11",
     series: [
-      { label_vi: "12/11", value: 471744, value_vi: "471.744đ" },
-      { label_vi: "13/11", value: 371952, value_vi: "371.952đ" },
-      { label_vi: "14/11", value: 0, value_vi: "0đ", missing: true },
-      { label_vi: "15/11", value: 662256, value_vi: "662.256đ" },
-      { label_vi: "16/11", value: 263088, value_vi: "263.088đ" },
-      { label_vi: "17/11", value: 907200, value_vi: "907.200đ" },
-      { label_vi: "18/11", value: 0, value_vi: "0đ", missing: true },
+      { label_vi: "12/11", value: 471744, value_vi: "471,744 đ" },
+      { label_vi: "13/11", value: 371952, value_vi: "371,952 đ" },
+      { label_vi: "14/11", value: 0, value_vi: "0 đ", missing: true },
+      { label_vi: "15/11", value: 662256, value_vi: "662,256 đ" },
+      { label_vi: "16/11", value: 263088, value_vi: "263,088 đ" },
+      { label_vi: "17/11", value: 907200, value_vi: "907,200 đ" },
+      { label_vi: "18/11", value: 0, value_vi: "0 đ", missing: true },
     ],
     fresh_vi: "Số liệu đến hết 18/11",
   }),
@@ -208,9 +208,9 @@ export const DATA_CHANNEL: readonly JuliAgentEvent[] = [
     title_vi: "CTR theo kênh",
     window_vi: "20/10–18/11",
     rows: [
-      { label_vi: "Trang shop", value_vi: "3,93%", missing: true, link: { kind: "channel", metric: "ctr", channel: "shop_page" } },
-      { label_vi: "Video", value_vi: "0,00%", link: { kind: "channel", metric: "ctr", channel: "video" } },
-      { label_vi: "Dịch vụ hiển thị Sản phẩm", value_vi: "2,96%", link: { kind: "ads" } },
+      { label_vi: "Trang shop", value_vi: "3.93 %", missing: true, link: { kind: "channel", metric: "ctr", channel: "shop_page" } },
+      { label_vi: "Video", value_vi: "0.00 %", link: { kind: "channel", metric: "ctr", channel: "video" } },
+      { label_vi: "Dịch vụ hiển thị Sản phẩm", value_vi: "2.96 %", link: { kind: "ads" } },
     ],
     fresh_vi: "Số liệu đến hết 18/11",
   }),
@@ -221,7 +221,7 @@ export const DATA_CHANNEL: readonly JuliAgentEvent[] = [
 export const LABEL_NOISE: readonly JuliAgentEvent[] = [
   e("restated", { text_vi: "Đang tìm hiểu: vì sao CTR tháng này thay đổi so với tháng trước?" }),
   e("label", { stop_reason: "within_noise", text_vi: "Không phát hiện gì bất thường", detail_vi: "Mức thường thấy: 2,46%–3,82%" }),
-  e("text_delta", { text: "CTR 01/11–18/11 là 3,07%, so với 3,11% cùng kỳ tháng trước." }),
+  e("text_delta", { text: "CTR 01/11–18/11 là 3.07 %, so với 3.11 % cùng kỳ tháng trước." }),
   e("done", { stop_reasons: ["within_noise"] }),
 ];
 export const LABEL_UNEXPLAINED: readonly JuliAgentEvent[] = [
@@ -254,7 +254,7 @@ export const MULTI_INTENT: readonly JuliAgentEvent[] = [
   e("text_delta", { text: "Giảm chủ yếu ở hai sản phẩm Deal 15.11." }),
   e("path", {
     steps: [
-      { label_vi: "GMV shop", value_vi: "", delta: { dir: "down", text_vi: "▼ 45,7%" }, link: { kind: "metric", metric: "gmv" } },
+      { label_vi: "GMV shop", value_vi: "", delta: { dir: "down", text_vi: "▼ 45.7 %" }, link: { kind: "metric", metric: "gmv" } },
       { label_vi: "Thẻ sản phẩm", value_vi: "", delta: null, link: { kind: "channel", metric: "gmv", channel: "product_card" } },
     ],
   }),
@@ -338,7 +338,7 @@ export const PLATFORM_DATA_MISSING: readonly JuliAgentEvent[] = [
   e("data_answer", {
     kind: "metric_total",
     title_vi: "Báo cáo gần nhất",
-    value: "Báo cáo ngày 18/11: GMV 30 ngày 12.345.000đ",
+    value: "Báo cáo ngày 18/11: GMV 30 ngày 12,345,000 đ",
     window_vi: "30 ngày",
     fresh_vi: "Số liệu đến hết 18/11",
   }),

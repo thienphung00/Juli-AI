@@ -96,8 +96,8 @@ def label_event(chain: ChainResult, latest_text: str | None = None) -> dict[str,
     if sr == "within_noise":
         band = (chain.noise or {}).get("band")
         detail = (
-            f"Mức dao động thường gặp từ {fmt.decimal(100 * band[0], 1)}% "
-            f"đến {fmt.decimal(100 * band[1], 1)}%"
+            f"Mức dao động thường gặp từ {fmt.decimal(100 * band[0], 1)} % "
+            f"đến {fmt.decimal(100 * band[1], 1)} %"
             if band
             else None
         )

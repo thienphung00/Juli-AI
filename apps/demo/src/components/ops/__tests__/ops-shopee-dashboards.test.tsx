@@ -119,10 +119,10 @@ describe("Sản phẩm + luồng", () => {
     render(<OpsShopeeProducts api={api} me={ME} shopId={SHOP_ID} />);
     const child = await screen.findByTestId("child-product_card-shop_page");
     expect(child).toHaveTextContent("Trang shop");
-    expect(child).toHaveTextContent("300.000");
+    expect(child).toHaveTextContent("300,000");
     const table = screen.getByRole("table", { name: "GMV theo luồng" });
     // the total row is the two level-1 flows (1.000.000 + 200.000), not + 300.000
-    expect(within(table).getByText("Tổng các luồng").closest("tr")).toHaveTextContent("1.200.000");
+    expect(within(table).getByText("Tổng các luồng").closest("tr")).toHaveTextContent("1,200,000");
     expect(screen.getByTestId("ads-overlay")).toHaveTextContent("không cộng vào tổng");
   });
 
@@ -130,8 +130,8 @@ describe("Sản phẩm + luồng", () => {
     const api = { shopeeFlows: vi.fn().mockResolvedValue(FLOWS), shopeeProducts: vi.fn().mockResolvedValue(PRODUCTS) };
     render(<OpsShopeeProducts api={api} me={ME} shopId={SHOP_ID} />);
     const row = (await screen.findByText(/Sản phẩm thử/)).closest("tr")!;
-    expect(row).toHaveTextContent("5,00 %");
-    expect(row).toHaveTextContent("10,00 %");
+    expect(row).toHaveTextContent("5.00 %");
+    expect(row).toHaveTextContent("10.00 %");
     expect(row).toHaveTextContent("Nên tối ưu quảng cáo");
     fireEvent.click(screen.getByRole("button", { name: /Sản phẩm thử/ }));
     expect(screen.getByText("Lịch sử 12 tháng")).toBeInTheDocument();
@@ -146,9 +146,9 @@ describe("Sản phẩm + luồng", () => {
     const api = { shopeeFlows: vi.fn().mockResolvedValue(FLOWS), shopeeProducts: vi.fn().mockResolvedValue(withPrice) };
     render(<OpsShopeeProducts api={api} me={ME} shopId={SHOP_ID} />);
     const price = await screen.findByTestId("price-111");
-    expect(price).toHaveTextContent(/54\.000/);
-    expect(price.querySelector("s")).toHaveTextContent(/60\.000/);
-    expect(screen.getByTestId("margin-111")).toHaveTextContent("16,3%");
+    expect(price).toHaveTextContent(/54,000/);
+    expect(price.querySelector("s")).toHaveTextContent(/60,000/);
+    expect(screen.getByTestId("margin-111")).toHaveTextContent("16.3 %");
     expect(screen.getByTestId("margin-111")).toHaveTextContent("theo đơn thực tế");
     expect(screen.getByTestId("price-222")).toHaveTextContent("—");
     expect(screen.getByTestId("margin-222")).toHaveTextContent("chưa tính");
@@ -187,12 +187,12 @@ describe("Quảng cáo + khuyến mãi", () => {
     const api = { shopeeAds: vi.fn().mockResolvedValue(ADS), shopeePromotions: vi.fn().mockResolvedValue(PROMOS) };
     render(<OpsShopeeAds api={api} me={ME} shopId={SHOP_ID} />);
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("ROAS 1,20 thấp hơn 1,50 trong 6 ngày liên tục");
+    expect(alert).toHaveTextContent("ROAS 1.20 thấp hơn 1.50 trong 6 ngày liên tục");
     const row = screen.getByRole("table", { name: "Dịch vụ hiển thị theo loại" }).querySelector("tbody tr")!;
-    expect(row).toHaveTextContent("600.000");
-    expect(row).toHaveTextContent("1,20");
-    expect(row).toHaveTextContent("50.000");
-    expect(screen.getByTestId("ads-total")).toHaveTextContent("720.000");
+    expect(row).toHaveTextContent("600,000");
+    expect(row).toHaveTextContent("1.20");
+    expect(row).toHaveTextContent("50,000");
+    expect(screen.getByTestId("ads-total")).toHaveTextContent("720,000");
   });
 
   it("shows the campaign empty state and the promotion timeline", async () => {
@@ -202,7 +202,7 @@ describe("Quảng cáo + khuyến mãi", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     const timeline = screen.getByRole("list", { name: "Dòng thời gian khuyến mãi" });
     expect(timeline).toHaveTextContent("Chương trình thử");
-    expect(timeline).toHaveTextContent("700.000");
+    expect(timeline).toHaveTextContent("700,000");
   });
 
   it("shows empty states without data", async () => {

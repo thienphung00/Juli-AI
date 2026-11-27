@@ -8,6 +8,7 @@ import { fmtDate, fmtInt, fmtPct } from "../../../lib/ops/format";
 import { notMaterializedLine, notMaterializedOf } from "../../../lib/shopee-analytics/not-materialized";
 import type { ShopeeOrderType } from "../../../lib/ops/types";
 import { C, card } from "../ops-shell";
+import { formatRoas } from "../../../lib/number-format";
 
 /** Shared bits of the two Shopee dashboards (ADR-117 step 4). Vietnamese labels and number formats. */
 
@@ -30,9 +31,9 @@ export function fmtMonth(iso: string): string {
   return `${m}/${y}`;
 }
 
-/** ROAS "4,28"; `null` is "—". */
+/** ROAS "4.28"; `null` is "—". */
 export function fmtRoas(n: number | null | undefined): string {
-  return n === null || n === undefined ? "—" : n.toFixed(2).replace(".", ",");
+  return formatRoas(n);
 }
 
 export function fmtCount(n: number | null | undefined): string {

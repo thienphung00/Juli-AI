@@ -34,7 +34,7 @@ describe("Phân tích › KOL (PhanTichKOL.dc.html)", () => {
     expect(cells[0]).toContain("KOL mẫu A");
     expect(cells[0]).toContain("Shopee Video");
     expect(cells[0]).toContain("Ít dữ liệu");
-    expect(cells.slice(2, 15)).toEqual(["9", "14", "1.246.000đ", "310", "2,9%", "—", "100.000đ", "285.000đ", "172.000đ", "113.000đ", "42%", "9,8", "≥ 6 đơn"]);
+    expect(cells.slice(2, 15)).toEqual(["9", "14", "1,246,000 đ", "310", "2.9 %", "—", "100,000 đ", "285,000 đ", "172,000 đ", "113,000 đ", "42 %", "9.8", "≥ 6 đơn"]);
     expect(within(a).getByRole("link", { name: "Gửi mẫu ›" })).toHaveAttribute("href", "/decisions?the=card-kol-1&from=kol");
     expect(within(screen.getByTestId("kol-row-k2-TR-B")).queryByText("Ít dữ liệu")).toBeNull();
     expect(within(screen.getByTestId("kol-row-k2-TR-B")).getByText("Chưa có thẻ")).toBeInTheDocument();
@@ -49,12 +49,12 @@ describe("Phân tích › KOL (PhanTichKOL.dc.html)", () => {
       </ShopeeHostProvider>,
     );
     const tiles = await screen.findByTestId("kol-tiles");
-    expect(tiles).toHaveTextContent("GMV từ KOL3.196.000đ24 đơn · 3 KOL");
-    expect(tiles).toHaveTextContent("Chi phí mẫu362.000đ");
+    expect(tiles).toHaveTextContent("GMV từ KOL3,196,000 đ24 đơn · 3 KOL");
+    expect(tiles).toHaveTextContent("Chi phí mẫu362,000 đ");
     // the filters are asked of the server (channel / item_id) and the tiles are its totals
     fireEvent.click(screen.getByRole("button", { name: "TikTok" }));
     await waitFor(() => expect(screen.getAllByTestId(/^kol-row-/)).toHaveLength(1));
-    expect(screen.getByTestId("kol-tiles")).toHaveTextContent("ROI gồm mẫu−64%");
+    expect(screen.getByTestId("kol-tiles")).toHaveTextContent("ROI gồm mẫu−64 %");
     fireEvent.click((await screen.findAllByRole("button", { name: "Tất cả" }))[0]!);
     fireEvent.click(await screen.findByRole("button", { name: "Túi rác sinh học B" }));
     await waitFor(() => expect(screen.getAllByTestId(/^kol-row-/)).toHaveLength(1));
@@ -85,7 +85,7 @@ describe("Sản phẩm › Tiếp thị liên kết (SanPhamLienKet.dc.html)", (
       </ShopeeHostProvider>,
     );
     expect(await screen.findByText("KOL bán Găng tay cao su A")).toBeInTheDocument();
-    expect(screen.getByTestId("kl-rate")).toHaveTextContent("Hoa hồng hiện tại 8% mỗi sản phẩm bán ra (mức áp dụng cho sản phẩm này)");
+    expect(screen.getByTestId("kl-rate")).toHaveTextContent("Hoa hồng hiện tại 8 % mỗi sản phẩm bán ra (mức áp dụng cho sản phẩm này)");
     expect(screen.getAllByRole("columnheader")).toHaveLength(11);
     expect(screen.getAllByTestId(/^kl-row-/)).toHaveLength(2);
     expect(screen.queryByText("KOL mẫu Z")).toBeNull();
@@ -101,21 +101,21 @@ describe("Thẻ Gửi mẫu / Mời KOL (CardKOL.dc.html)", () => {
     expect(await screen.findByTestId("kol-title")).toHaveTextContent("Gửi mẫu cho KOL");
     expect(screen.getByText("KOL · KOL mẫu A")).toBeInTheDocument();
     expect(screen.getByText("Ít dữ liệu")).toBeInTheDocument();
-    expect(screen.getByTestId("kol-basis")).toHaveTextContent("KOL 30 ngày: KOL mẫu A · 9 đơn · ROI Shopee 9,8");
+    expect(screen.getByTestId("kol-basis")).toHaveTextContent("KOL 30 ngày: KOL mẫu A · 9 đơn · ROI Shopee 9.8");
     const table = screen.getByTestId("sv-table");
     expect(within(table).queryByText("Hôm nay")).toBeNull();
     expect(screen.getByTestId("sv-product-1")).toHaveTextContent("Găng tay cao su A");
     expect(screen.getByTestId("sv-product-2")).toHaveTextContent("Túi rác sinh học B");
     expect(screen.getByTestId("sv-qty-1")).toHaveTextContent("3 mẫu");
-    expect(screen.getByTestId("sv-sample-1")).toHaveTextContent("172.000đ");
-    expect(screen.getByTestId("sv-sample-1")).toHaveTextContent("3 × 49.000đ + 25.000đ");
-    expect(screen.getByTestId("sv-rate-1")).toHaveTextContent("8%");
+    expect(screen.getByTestId("sv-sample-1")).toHaveTextContent("172,000 đ");
+    expect(screen.getByTestId("sv-sample-1")).toHaveTextContent("3 × 49,000 đ + 25,000 đ");
+    expect(screen.getByTestId("sv-rate-1")).toHaveTextContent("8 %");
     expect(screen.getByTestId("sv-orders-1")).toHaveTextContent("1 – 7");
     expect(screen.getByTestId("sv-orders-1")).toHaveTextContent("ít dữ liệu");
-    expect(screen.getByTestId("sv-after-1")).toHaveTextContent("−112.000đ – +248.000đ");
-    expect(screen.getByTestId("sv-roi-1")).toHaveTextContent("−10%");
+    expect(screen.getByTestId("sv-after-1")).toHaveTextContent("−112,000 đ – +248,000 đ");
+    expect(screen.getByTestId("sv-roi-1")).toHaveTextContent("−10 %");
     expect(screen.getByTestId("sv-payback-1")).toHaveTextContent("≥ 4 đơn");
-    expect(screen.getByTestId("kol-sample-formula")).toHaveTextContent("Chi phí mẫu = 3 × (giá vốn + đóng gói 49.000đ) + ship 25.000đ = 172.000đ");
+    expect(screen.getByTestId("kol-sample-formula")).toHaveTextContent("Chi phí mẫu = 3 × (giá vốn + đóng gói 49,000 đ) + ship 25,000 đ = 172,000 đ");
     expect(screen.getByRole("link", { name: "Xem KOL trong Phân tích ›" })).toHaveAttribute("href", "/phan-tich?tab=kol");
   });
 
@@ -127,7 +127,7 @@ describe("Thẻ Gửi mẫu / Mời KOL (CardKOL.dc.html)", () => {
     expect(reco.calls.find((c) => c.name === "whatif")!.args).toEqual(["card-kol-1", { qty: 4 }, 1]);
     fireEvent.change(screen.getByRole("slider", { name: "Hoa hồng" }), { target: { value: "12" } });
     await waitFor(() => expect(reco.calls.filter((c) => c.name === "whatif").at(-1)!.args).toEqual(["card-kol-1", { qty: 4, commission_pct: 12 }, 1]));
-    fireEvent.click(screen.getByRole("button", { name: /Túi rác sinh học B · khoảng 2,1 đơn\/tháng/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Túi rác sinh học B · khoảng 2.1 đơn\/tháng/ }));
     await waitFor(() => expect(reco.calls.filter((c) => c.name === "whatif").at(-1)!.args[1]).toMatchObject({ item_id: "TR-B" }));
   });
 
@@ -176,9 +176,9 @@ describe("Cài đặt › Mẫu KOL (CaiDatMauKOL.dc.html)", () => {
     expect(step2).toHaveTextContent("Không có mã sản phẩm hoặc SKU này trong shop.");
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục với 2 dòng hợp lệ" }));
     const step3 = await screen.findByTestId("ks-step3");
-    expect(step3).toHaveTextContent("3 mẫu ngày 28/10/2026, ship 25.000đ → 4 mẫu ngày 28/10/2026, ship 25.000đ");
+    expect(step3).toHaveTextContent("3 mẫu ngày 28/10/2026, ship 25,000 đ → 4 mẫu ngày 28/10/2026, ship 25,000 đ");
     expect(step3).toHaveTextContent("Chi phí mẫu 172.000đ → 221.000đ (giá vốn thực)");
-    expect(step3).toHaveTextContent("chưa gửi → 2 mẫu ngày 02/11/2026, ship 0đ");
+    expect(step3).toHaveTextContent("chưa gửi → 2 mẫu ngày 02/11/2026, ship 0 đ");
     expect(screen.getByTestId("ks-cards")).toHaveTextContent("2 thẻ đề xuất đang mở (2 đề xuất, 0 thẻ hành động) sẽ được tính lại sau khi áp dụng.");
     fireEvent.click(screen.getByRole("button", { name: "Tiếp tục" }));
     const apply = await screen.findByTestId("ks-apply");

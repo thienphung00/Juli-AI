@@ -26,6 +26,7 @@ import { bandDefault, type RuleKey, type RuleValueItem, type SetBy, type ShopRul
 import { REVIEWER_SIMULATED_SETTINGS_NOTE } from "../../lib/reviewer/copy";
 import { SimulatedLabel } from "../app-shell/simulated-label";
 import { useRulesControl } from "../seller-view-context";
+import { parseNumberInput } from "../../lib/number-format";
 
 /**
  * The rules editor (ADR-109 d.12, operator phase). Every rule of the shop's
@@ -79,14 +80,14 @@ function describeError(ruleKey: RuleKey, error: unknown): string {
   return "Không thể kết nối. Vui lòng kiểm tra mạng và thử lại.";
 }
 
-/** A band default as the input shows it: 4.5 → "4,5". */
+/** A band default as the input shows it: 4.5 → "4.5". */
 function bandText(value: number | null): string | null {
-  return value === null ? null : String(Math.round(value * 10) / 10).replace(".", ",");
+  return value === null ? null : String(Math.round(value * 10) / 10);
 }
 
 function parseNumber(raw: string): number {
-  const value = Number(raw.trim().replace(",", "."));
-  if (!raw.trim() || !Number.isFinite(value)) throw new Error("vi:Nhập một số.");
+  const value = parseNumberInput(raw);
+  if (value === null) throw new Error("vi:Nhập một số.");
   return value;
 }
 

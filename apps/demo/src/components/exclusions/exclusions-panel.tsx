@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { BuilderApi, ExclusionList, ExclusionRow, PickerProduct } from "../../lib/shopee-decisions/builder-api";
 import { READ_ONLY_TITLE } from "../seller-view-context";
+import { formatNumber } from "../../lib/number-format";
 
 /**
  * Cài đặt › Loại trừ sản phẩm (P92 B-1), artboard `CaiDatLoaiTru.dc.html`: the listings the shop
@@ -36,8 +37,8 @@ const DEFAULT_REASONS = [
 ] as const;
 
 const lower = (s: string) => s.toLocaleLowerCase("vi-VN");
-const dot = (n: number) => Math.round(n).toLocaleString("vi-VN");
-const vnd = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${dot(n)}đ`);
+const dot = (n: number) => formatNumber(Math.round(n));
+const vnd = (n: number | null | undefined) => (n === null || n === undefined ? "—" : `${dot(n)} đ`);
 
 function dmy(iso: string | null | undefined): string | null {
   if (!iso) return null;

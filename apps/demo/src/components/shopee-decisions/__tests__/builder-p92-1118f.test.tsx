@@ -15,9 +15,9 @@ describe("F1.7 · Shopee limits before So sánh", () => {
     const f = initialForms();
     const bad = buildVersion("voucher", { ...f, voucher: { ...f.voucher, dtype: "amount", value: "1000", min: "500000" } }, ctx);
     expect(bad.version).toBeNull();
-    expect(bad.problem).toContain("1% đơn tối thiểu");
-    expect(bad.problem).toContain("₫5.000");
-    expect(bad.problem).toContain("₫100.000");
+    expect(bad.problem).toContain("Giá trị giảm phải từ 1 % đơn tối thiểu: đề nghị ₫5,000 hoặc đổi đơn tối thiểu thành ₫100,000.");
+    expect(bad.problem).toContain("Giá trị giảm phải từ 1 % đơn tối thiểu: đề nghị ₫5,000 hoặc đổi đơn tối thiểu thành ₫100,000.");
+    expect(bad.problem).toContain("₫100,000");
     const ok = buildVersion("voucher", { ...f, voucher: { ...f.voucher, dtype: "amount", value: "5000", min: "500000" } }, ctx);
     expect(ok.problem).toBeNull();
   });
@@ -72,8 +72,8 @@ describe("F1.8 · current values the API has", () => {
     const ctx = { variations: [variation({}), variation({ variation_id: "v2", name: "Lẻ 1 miếng", pack_count: 1, selling_price: 30000, stock: 4 })] };
     render(<SetPanel ctx={ctx as never} form={initialForms().variation_set} set={() => undefined} />);
     const cur = screen.getByTestId("p2-set-current");
-    expect(cur).toHaveTextContent("Set 3 miếng · 85.000đ · tồn 12");
-    expect(cur).toHaveTextContent("Lẻ 1 miếng · 30.000đ · tồn 4");
+    expect(cur).toHaveTextContent("Set 3 miếng · 85,000 đ · tồn 12");
+    expect(cur).toHaveTextContent("Lẻ 1 miếng · 30,000 đ · tồn 4");
   });
 
   it("no variations: nothing is shown", () => {
@@ -85,6 +85,6 @@ describe("F1.8 · current values the API has", () => {
     expect(unitPrice(variation({}) as never)).toBe(28333);
     expect(unitPrice(variation({ pack_count: 1, price_per_unit: 85000 }) as never)).toBe(85000);
     render(<PriceDisplayPanel ctx={{ variations: [variation({})] } as never} form={{ what: "price_display", text: "", stock: "" }} set={() => undefined} />);
-    expect(screen.getByText(/Giá mỗi đơn vị: 28\.333đ/)).toBeInTheDocument();
+    expect(screen.getByText(/Giá mỗi đơn vị: 28,333 đ/)).toBeInTheDocument();
   });
 });

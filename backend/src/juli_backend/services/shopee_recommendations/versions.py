@@ -189,10 +189,10 @@ def alternative_inputs(
 
 def _fmt(value: Any, unit: str) -> str:
     if isinstance(value, float) and not value.is_integer():
-        text = f"{value:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+        text = f"{value:.2f}".rstrip("0").rstrip(".")
     else:
-        text = f"{int(value):,}".replace(",", ".")
-    return {"vnd": f"{text} ₫", "pct": f"{text}%", "days": f"{text} ngày"}.get(unit, text)
+        text = f"{int(value):,}"
+    return {"vnd": f"{text} ₫", "pct": f"{text} %", "days": f"{text} ngày"}.get(unit, text)
 
 
 def input_label(kind: str, default: Mapping[str, Any], alt: Mapping[str, Any]) -> str:

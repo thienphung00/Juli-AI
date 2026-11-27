@@ -194,7 +194,7 @@ describe("App shell — rail, header, slot", () => {
     expect(shopInitials("đồ gốm")).toBe("ĐG");
     expect(shopInitials("")).toBe("J");
     expect(shopSubline({})).toBe("TikTok Shop");
-    expect(shopSubline({ industry: "Mỹ phẩm", skuCount: 1200 })).toBe("TikTok Shop · Mỹ phẩm · 1.200 SKU");
+    expect(shopSubline({ industry: "Mỹ phẩm", skuCount: 1200 })).toBe("TikTok Shop · Mỹ phẩm · 1,200 SKU");
   });
 });
 

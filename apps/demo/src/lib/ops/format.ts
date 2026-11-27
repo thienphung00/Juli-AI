@@ -1,12 +1,13 @@
-/** Vietnamese number formats used across the ops pages (match the artboards). */
+/** Number formats used across the ops pages: the digits come from `lib/number-format` (owner #126/#127). */
+import { formatNumber } from "../number-format";
 
 export function fmtInt(n: number): string {
-  return Math.round(n).toLocaleString("vi-VN");
+  return formatNumber(Math.round(n));
 }
 
 export function fmtPct(fraction: number | null | undefined, digits = 2): string {
   if (fraction === null || fraction === undefined) return "—";
-  return `${(fraction * 100).toFixed(digits).replace(".", ",")} %`;
+  return `${formatNumber(fraction * 100, digits)} %`;
 }
 
 export function fmtRate(fraction: number | null | undefined): string {
@@ -16,7 +17,7 @@ export function fmtRate(fraction: number | null | undefined): string {
 
 export function fmtUsd(n: number | null | undefined): string {
   if (n === null || n === undefined) return "—";
-  return `$${n.toFixed(1).replace(".", ",")}`;
+  return `$${formatNumber(n, 1)}`;
 }
 
 export function fmtK(vnd: number | null | undefined): string {
@@ -26,19 +27,19 @@ export function fmtK(vnd: number | null | undefined): string {
 
 export function fmtM(vnd: number | null | undefined): string {
   if (vnd === null || vnd === undefined) return "—";
-  return `${(vnd / 1e6).toFixed(2).replace(".", ",")} tr ₫`;
+  return `${formatNumber(vnd / 1e6, 2)} tr ₫`;
 }
 
-/** GMV 30 ngày: "214,9 tr" / "1,2 tỷ". */
+/** GMV 30 ngày: "214.9 tr" / "1.2 tỷ". */
 export function fmtGmvShort(vnd: number | null | undefined): string {
   if (vnd === null || vnd === undefined) return "—";
-  if (vnd >= 1e9) return `${(vnd / 1e9).toFixed(1).replace(".", ",")} tỷ`;
-  return `${(vnd / 1e6).toFixed(1).replace(".", ",")} tr`;
+  if (vnd >= 1e9) return `${formatNumber(vnd / 1e9, 1)} tỷ`;
+  return `${formatNumber(vnd / 1e6, 1)} tr`;
 }
 
 export function fmtSignedPct(n: number | null | undefined, digits = 1): string {
   if (n === null || n === undefined) return "—";
-  return `${n >= 0 ? "+" : ""}${n.toFixed(digits).replace(".", ",")} %`;
+  return `${n >= 0 ? "+" : ""}${formatNumber(n, digits)} %`;
 }
 
 /** "08:07 hôm nay" / "3 ngày trước" / "09/10 15:30". */
@@ -88,13 +89,13 @@ export function fmtFreshness(
   return d && d.length === 3 ? `Số liệu đến hết ${d[2]}/${d[1]} · ${updated}` : updated.charAt(0).toUpperCase() + updated.slice(1);
 }
 
-/** "$41,00" — the Chi phí tab's money (two decimals, comma). */
+/** "$41.00" — the Chi phí tab's money (two decimals, comma). */
 export function fmtUsd2(n: number | null | undefined): string {
   if (n === null || n === undefined) return "—";
-  return `$${n.toFixed(2).replace(".", ",")}`;
+  return `$${formatNumber(n, 2)}`;
 }
 
-/** "82 %" from a fraction (rounded down below 100 so 99,6 % never reads "100 %"). */
+/** "82 %" from a fraction (rounded down below 100 so 99.6 % never reads "100 %"). */
 export function fmtPctWhole(fraction: number): string {
   const pct = fraction * 100;
   return `${pct < 100 ? Math.floor(pct) : Math.round(pct)} %`;

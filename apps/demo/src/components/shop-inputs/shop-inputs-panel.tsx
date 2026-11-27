@@ -423,7 +423,7 @@ export function ShopInputsPanel({ api, canEdit = true, writerLabel = "Quản lý
             <div data-testid="cost-fallback" style={box}>
               <b>{overview.cost_fallback.count} SKU chưa có giá vốn</b>
               <p style={{ margin: "6px 0", fontSize: 13, color: COLOR.body }}>
-                Tạm tính giá vốn bằng 1/3 giá niêm yết (biên gộp {String(Math.round(overview.cost_fallback.margin_pct * 10) / 10).replace(".", ",")}%), ghi rõ là giả định. Điền giá vốn thật vào mẫu để thay con số này.
+                Tạm tính giá vốn bằng 1/3 giá niêm yết (biên gộp {String(Math.round(overview.cost_fallback.margin_pct * 10) / 10)} %), ghi rõ là giả định. Điền giá vốn thật vào mẫu để thay con số này.
               </p>
               <details>
                 <summary style={{ cursor: "pointer", fontSize: 13, color: COLOR.pink }}>Xem các SKU đang dùng giá vốn giả định</summary>
@@ -750,7 +750,7 @@ function GoalsView({
       })}
       <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10, fontSize: 12, color: COLOR.muted }}>
         <span>Biên mục tiêu đưa vào giá sàn vận hành: (giá vốn + đóng gói) ÷ (1 − phí sàn − QC − hoa hồng − biên mục tiêu).</span>
-        <span>Kiểm tra chéo: GMV ≈ đơn × AOV, lệch quá 5% thì cảnh báo, không chặn.</span>
+        <span>Kiểm tra chéo: GMV ≈ đơn × AOV, lệch quá 5 % thì cảnh báo, không chặn.</span>
       </div>
       {preview && preview.goal_diffs.length > 0 ? (
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>

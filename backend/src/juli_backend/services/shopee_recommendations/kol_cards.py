@@ -454,7 +454,7 @@ def evaluation_of(env: RecoEnv, cand: Candidate, inputs: dict[str, Any]) -> Eval
         notes.append(
             "Phí ship dùng mức trung vị của shop."
             if f.sample.ship_source == "shop_median"
-            else "Chưa có phí ship nào trong Mẫu KOL: đang tính 0đ."
+            else "Chưa có phí ship nào trong Mẫu KOL: đang tính 0 đ."
         )
     if f.product.rate is None:
         notes.append("Chưa biết hoa hồng hiện tại của sản phẩm này.")

@@ -131,8 +131,8 @@ describe("HomeOverview view", () => {
     );
     expect(screen.getByTestId("home-stat-gmv")).toHaveTextContent("GMV 30 ngày");
     expect(screen.getByTestId("home-stat-orders")).toHaveTextContent("Đơn 30 ngày");
-    expect(screen.getByTestId("home-stat-orders")).toHaveTextContent("1.314");
-    expect(screen.getByTestId("home-stat-orders")).toHaveTextContent("trước 1.250");
+    expect(screen.getByTestId("home-stat-orders")).toHaveTextContent("1,314");
+    expect(screen.getByTestId("home-stat-orders")).toHaveTextContent("trước 1,250");
     expect(screen.getByTestId("home-stat-aov")).toHaveTextContent("AOV");
     expect(screen.getByTestId("mock-data-notice")).toHaveTextContent("Dữ liệu mẫu");
 

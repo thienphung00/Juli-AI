@@ -181,7 +181,7 @@ def _short(name: str, n: int = 40) -> str:
 
 
 def _cells(row: dict[str, Any]) -> dict[str, str]:
-    """A step-4 campaign row ("Lãi · ROAS 3,99 · hoà vốn 3,21", "chi 556.041đ · GMV ...")."""
+    """A step-4 campaign row ("Lãi · ROAS 3.99 · hoà vốn 3.21", "chi 556,041 đ · GMV ...")."""
     value = str(row.get("value_vi") or "")
     detail = str(row.get("detail_vi") or "")
     roas = re.search(r"ROAS ([\d.,]+|chưa tính)", value)

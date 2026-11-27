@@ -566,7 +566,7 @@ function CardBody({ detail, initial, onChanged, onRefresh }: { readonly detail: 
             <div className="sd-lock" data-testid="sd-lock" role="status">
               <span>{name} {breachNoun(breaches)}: vẫn duyệt được sau khi bạn xác nhận cảnh báo.</span>
               <button className="sa-btn sa-btn--s" onClick={() => change({ ...patch, ...maxInputs })} type="button">
-                Đặt về mức tối đa ({Object.entries(maxInputs).map(([k, val]) => (shown.whatif.sliders.find((x) => x.key === k)?.unit === "pct" ? `${fmt(val, 0)}%` : vnd(val))).join(", ")})
+                Đặt về mức tối đa ({Object.entries(maxInputs).map(([k, val]) => (shown.whatif.sliders.find((x) => x.key === k)?.unit === "pct" ? `${fmt(val, 0)} %` : vnd(val))).join(", ")})
               </button>
             </div>
           ) : null}

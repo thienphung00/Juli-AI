@@ -9,6 +9,7 @@
  * as the reason, the lever as the one changed field, no before → after.
  */
 
+import { groupDigits } from "../number-format";
 import { MANUAL_LEVER_CODES } from "./grouping";
 import { shortProductName } from "./product-name";
 import { SANDBOX_WRITTEN_LABEL, SIMULATED_RUN_LABEL } from "./simulated-copy";
@@ -251,11 +252,11 @@ export function kpiTargetTexts(kpi: CardKpiTarget | null | undefined, unitHint?:
 
 function scaled(value: number, divisor: number, decimals: number): string {
   const [whole, fraction] = (Math.abs(value) / divisor).toFixed(decimals).split(".");
-  const withDots = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return fraction ? `${withDots},${fraction}` : withDots;
+  const withCommas = groupDigits(whole);
+  return fraction ? `${withCommas}.${fraction}` : withCommas;
 }
 
-/** P23 (D30.3): "+0,5–1,2 tr ₫/tháng" (one unit for both ends); a point when both round alike. */
+/** P23 (D30.3): "+0.5–1.2 tr ₫/tháng" (one unit for both ends); a point when both round alike. */
 export function gmvRangeText(estimate: CardGmvEstimate | null | undefined): string | null {
   if (!estimate || !isNum(estimate.per_month_min) || !isNum(estimate.per_month_max)) return null;
   const lo = Math.min(estimate.per_month_min, estimate.per_month_max);

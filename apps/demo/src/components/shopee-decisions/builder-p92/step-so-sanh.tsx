@@ -102,7 +102,7 @@ const HEAD: Readonly<Record<Metric, string>> = {
 
 const pctText = (r: OptionResult, m: "views" | "ctr"): string => {
   const d = r.drivers_pct.find((x) => x.metric === m)?.pct;
-  return d === null || d === undefined ? DASH : `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)}%`;
+  return d === null || d === undefined ? DASH : `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)} %`;
 };
 
 /** One cell of the table for a metric (only metrics that apply to the kind are columns at all). */

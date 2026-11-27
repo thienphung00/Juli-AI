@@ -386,7 +386,7 @@ def evidence_vi(levels: list[dict[str, Any]]) -> list[str]:
         mid = e.get("mid")
         if mid is None:
             continue
-        pct = f"{fmt.decimal(float(mid) * 100, 0)}%"
+        pct = f"{fmt.decimal(float(mid) * 100, 0)} %"
         measured = e.get("level") != "prior"
         if e.get("driver") == "voucher_takeup":
             head = f"Tỉ lệ đơn đủ điều kiện dùng voucher: {pct}"

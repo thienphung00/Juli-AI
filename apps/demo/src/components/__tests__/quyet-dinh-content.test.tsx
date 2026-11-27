@@ -42,9 +42,9 @@ describe("content card model", () => {
     expect(view.sku).toBe("MN-015");
     expect(view.meta).toMatch(/^Tối ưu nội dung · Video · Cập nhật /);
     expect(view.kpiLabel).toBe("CTR - Video");
-    expect(view.kpiCurrent).toBe("1,9 %");
-    expect(view.kpiTarget).toBe("3,2 %");
-    expect(view.gmvPerMonth).toBe("+1,7 tr ₫/tháng");
+    expect(view.kpiCurrent).toBe("1.9 %");
+    expect(view.kpiTarget).toBe("3.2 %");
+    expect(view.gmvPerMonth).toBe("+1.7 tr ₫/tháng");
     expect(view.content).toEqual({
       kind: "video",
       actionLabel: "Kịch bản video mới",

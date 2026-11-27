@@ -94,12 +94,12 @@ afterEach(() => {
 
 describe("Phân tích model", () => {
   it("formats like the artboards", () => {
-    expect(kMoney(3_619_000)).toBe("3,6 tr ₫");
+    expect(kMoney(3_619_000)).toBe("3.6 tr ₫");
     expect(signedKMoney(-250_000)).toBe("−250k ₫");
     expect(signedKMoney(620_000)).toBe("+620k ₫");
     expect(signedKMoney(300)).toBe("0k ₫");
-    expect(deltaChip(100, 107.6)).toEqual({ text: "▲ 7,6 %", tone: "up" });
-    expect(deltaChip(100, 84.8)).toEqual({ text: "▼ 15,2 %", tone: "down" });
+    expect(deltaChip(100, 107.6)).toEqual({ text: "▲ 7.6 %", tone: "up" });
+    expect(deltaChip(100, 84.8)).toEqual({ text: "▼ 15.2 %", tone: "down" });
   });
 
   it("each cell carries the report's ₫/day contribution; the weakest gets ✦ Juli gợi ý", () => {
@@ -108,8 +108,8 @@ describe("Phân tích model", () => {
     expect(card.cells.map((c) => c.impact)).toEqual(["+620k ₫/ngày", "−12k ₫/ngày", "−250k ₫/ngày", "−105k ₫/ngày", "Tổng của 4 ô"]);
     expect(card.cells.find((c) => c.weak)?.metric).toBe("ctor");
     expect(card.weakText).toBe("Yếu nhất: CTOR −250k ₫/ngày");
-    expect(card.cells.map((c) => c.value).slice(0, 4)).toEqual(["9.913", "4,44 %", "5,14 %", "160k ₫"]);
-    expect(card.gmvText).toBe("3,6 tr ₫/ngày");
+    expect(card.cells.map((c) => c.value).slice(0, 4)).toEqual(["9,913", "4.44 %", "5.14 %", "160k ₫"]);
+    expect(card.gmvText).toBe("3.6 tr ₫/ngày");
     expect(card.cells[4].clickable).toBe(false);
     expect(streamView(REPORT, "shop_tab").weakText).toBe("Yếu nhất: AOV −31k ₫/ngày");
   });
@@ -193,7 +193,7 @@ describe("Phân tích model", () => {
     const cards = indexCards(items);
     expect(cards.find(SM012, "ctor")?.id).toBe("sample-sm-012");
     expect(cards.find(SM012, "ctr")).toBeNull();
-    expect(cards.find(sampleProductId("SR-007"), "ctr")?.proposal).toBe("Ảnh bìa · +1,4 tr ₫/tháng");
+    expect(cards.find(sampleProductId("SR-007"), "ctr")?.proposal).toBe("Ảnh bìa · +1.4 tr ₫/tháng");
     // TN-021's title card is a CTR card (D60.1); SM-012, MN-015, KD-030 are CTOR.
     expect(cards.countFor("ctor")).toBe(3);
     expect(cards.countFor("ctr")).toBe(2);
@@ -257,7 +257,7 @@ describe("Phân tích view", () => {
     expect(within(rowOf("Son môi số 12")).getByText("Hai bước của CTOR")).toBeInTheDocument();
     expect(within(rowOf("Son môi số 12")).getByText("Thêm giỏ/bấm +6k ₫ · Đơn/thêm giỏ −118k ₫")).toBeInTheDocument();
     expect(within(rowOf("Son môi số 12")).getByText("217 → 162")).toBeInTheDocument();
-    expect(within(rowOf("Son môi số 12")).getByText("Mô tả · +2,1 tr ₫/tháng")).toBeInTheDocument();
+    expect(within(rowOf("Son môi số 12")).getByText("Mô tả · +2.1 tr ₫/tháng")).toBeInTheDocument();
   });
 
   it("rows with a card link to it; the others say Chưa có đề xuất", async () => {

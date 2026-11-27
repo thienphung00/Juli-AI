@@ -2,12 +2,14 @@
 
 import type { ReactNode } from "react";
 
+import { formatDongText, formatNumber, parseNumberInput } from "../../../lib/number-format";
+
 import type { OptionResult } from "../../../lib/shopee-decisions/option-result";
 import { CompareTable, OptionCard } from "../option-card";
 
-/** Dấu chấm phân cách nghìn, đồng. */
-export const vnd = (n: number | null | undefined): string => (n === null || n === undefined ? "chưa có" : `${Math.round(n).toLocaleString("vi-VN")} đ`);
-export const pct = (n: number | null | undefined): string => (n === null || n === undefined ? "chưa có" : `${n.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`);
+/** Dấu phẩy phân cách nghìn, đồng. */
+export const vnd = (n: number | null | undefined): string => (n === null || n === undefined ? "chưa có" : formatDongText(n));
+export const pct = (n: number | null | undefined): string => (n === null || n === undefined ? "chưa có" : `${formatNumber(Math.round(n * 10) / 10, Number.isInteger(Math.round(n * 10) / 10) ? 0 : 1)} %`);
 
 /** Result cards of the rows that have a `result` (W3-H) and one compare table over them (W3-I's components). */
 export function ResultCards({ items }: { readonly items: readonly { readonly title: string; readonly result?: OptionResult | null }[] }) {
@@ -38,8 +40,5 @@ export function Field({ label, children }: { readonly label: string; readonly ch
 
 /** Whole number from a text box; empty or bad = null. */
 export const num = (s: string): number | null => {
-  const t = s.replace(/[.\s]/g, "").replace(",", ".");
-  if (t === "") return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
+  return parseNumberInput(s, { integerOnly: true });
 };

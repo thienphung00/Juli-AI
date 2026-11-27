@@ -51,7 +51,7 @@ export function costText(o: BuilderOutcome): string {
   const c = o.cost;
   // P99c: a null figure says why (reason_text) — never 0đ and never a 30-day number.
   if (c && c.amount === null && c.reason_text) return c.reason_text;
-  if (!c || c.amount === null) return o.kind === "variation_set" || o.cost_known === false ? DASH : "0đ";
+  if (!c || c.amount === null) return o.kind === "variation_set" || o.cost_known === false ? DASH : "0 đ";
   const per = c.source !== "result" && c.per_unit && c.expected_units ? ` (${c.expected_units} × ${vnd(c.per_unit)})` : "";
   return `${vnd(c.amount)}${per}`;
 }
@@ -312,7 +312,7 @@ export function ResultCard({ result: r, name, breakEven = false, forecast: given
   } else {
     const strat = strategyOfResult(r);
     if (strat === "listing") {
-      for (const d of r.drivers_pct) if (d.pct !== null && (d.metric === "views" || d.metric === "ctr")) rows.push({ key: d.metric, label: d.label, text: `${d.pct > 0 ? "+" : d.pct < 0 ? "−" : ""}${fmt(Math.abs(d.pct), 1)}%` });
+      for (const d of r.drivers_pct) if (d.pct !== null && (d.metric === "views" || d.metric === "ctr")) rows.push({ key: d.metric, label: d.label, text: `${d.pct > 0 ? "+" : d.pct < 0 ? "−" : ""}${fmt(Math.abs(d.pct), 1)} %` });
     } else if (strat === "affiliate") {
       if (hasCost(r)) rows.push({ key: "cost", label: "Chi phí hoa hồng", text: vnd(r.cost.total) });
     } else {

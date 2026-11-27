@@ -665,7 +665,7 @@ def _impact_sentence(proposal: CardProposal, *, quick: bool = False) -> str | No
     value = proposal.recoverable_gmv_per_day
     if value is None:
         return None
-    vnd = f"{int(value.quantize(Decimal('1'))):,}".replace(",", ".")
+    vnd = f"{int(value.quantize(Decimal('1'))):,}"
     if quick:
         return (
             f"Có thể lấy lại khoảng {vnd} ₫ GMV mỗi ngày (ước tính trên "

@@ -7,6 +7,7 @@
 
 import { PLATFORM_NAME, type ShopPlatform } from "../shop-platform";
 import type { RuleValueItem, ShopRules } from "./types";
+import { formatNumber } from "../number-format";
 
 export type OffApiRuleKey =
   | "sku_cost"
@@ -183,7 +184,7 @@ export function parseLiveSchedule(text: string): LiveSlotWire[] {
   return slots;
 }
 
-const vnd = new Intl.NumberFormat("vi-VN");
+const vnd = { format: (n: number): string => formatNumber(n) };
 
 /** The value as the read-only sample shows it ("—" when unset). */
 export function displayOffApiValue(key: OffApiRuleKey, rules: ShopRules): string {

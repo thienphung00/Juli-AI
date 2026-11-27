@@ -8,6 +8,7 @@ import {
   buildPreventRefundReviewInputDefaults,
   defaultPreventRefundAnalyticsMetricKey,
 } from "./review";
+import { formatNumber } from "../../number-format";
 
 const fixtureEntry = recommendationFixtures.find(
   (fixture) => fixture.workflowKey === PREVENT_REFUND_WORKFLOW_KEY,
@@ -32,7 +33,7 @@ function formatSellerDeadline(value: string): string {
  * and never a projected impact (ADR-055 item 16).
  */
 function formatSellerAmount(value: string): string {
-  return `${Number(value).toLocaleString("de-DE")} ₫`;
+  return `${formatNumber(Number(value))} ₫`;
 }
 
 /** Seller-language names for the refund types the field data can carry. */

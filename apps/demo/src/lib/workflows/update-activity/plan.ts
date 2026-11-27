@@ -51,7 +51,7 @@ export function getUpdateActivityPlanReview(): PlanReviewContent {
     impact: buildPlanImpact(defaultUpdateActivityAnalyticsMetricKey),
     decision: {
       proposal:
-        "Juli đề xuất cập nhật chương trình “Flash Sale chăm sóc da” sang mức giảm 25% từ giá gốc.",
+        "Juli đề xuất cập nhật chương trình “Flash Sale chăm sóc da” sang mức giảm 25 % từ giá gốc.",
       // The workflow's pre-authored reasoning from the shared fixture table —
       // revealed behind the question-labelled disclosure, sanitized at render.
       reasoning: updateActivityFixture.reasoning,
