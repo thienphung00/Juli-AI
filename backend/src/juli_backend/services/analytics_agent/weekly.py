@@ -177,6 +177,15 @@ def _same_change(open_card: dict[str, Any], kind: str, item: str | None, title: 
     return "same" if same else "kind"
 
 
+#: #124 Q5a: one card per recommended action, at most this many in one answer
+MAX_CARDS = 3
+OVER_CAP_VI = "Chưa tạo thẻ (tối đa 3 thẻ mỗi lần)"
+
+
+def _refs(events: list[dict[str, Any]]) -> set[str]:
+    return {str(e["draft_ref"]) for e in events}
+
+
 async def resolve_action(
     out: cardstage.CardOutcome,
     data: DataPort,
@@ -206,9 +215,9 @@ async def resolve_action(
         return {"status": "same", "code": same.get("code"), "event": None, "ref": None}
     theirs = next((c for c, _ in match), None)
     code = theirs.get("code") if theirs else None
-    if not card or not cardstage.estimable(card, kind):
-        why_none = reason if not card else "not_estimable"
-        return {"status": "none", "code": code, "event": None, "ref": None, "reason": why_none}
+    if not card:
+        return {"status": "none", "code": code, "event": None, "ref": None, "reason": reason}
+    # #124 Q7: a card with no estimate is drafted too ("Chưa ước tính được" + why, ranked below)
     ev = await cardstage.draft_event(out, data, jev, labels, kind, item, card)
     return {"status": "draft", "code": code, "event": ev, "ref": out.accepted[-1]["ref"]}
 
@@ -354,6 +363,7 @@ async def run_weekly(
     # 7. actions -> an existing Đề xuất card (duplicates flagged) or a Juli DRAFT card
     open_cards = await data.open_cards()
     arows: list[dict[str, Any]] = []
+    drafted: list[dict[str, Any]] = []
     seen: set[tuple[str, str | None]] = set()
     for kind, item, why in actions:
         if (kind, item) in seen:
@@ -383,9 +393,22 @@ async def run_weekly(
                     "label_vi": labels.kind(kind),
                     "value_vi": "Thẻ nháp",
                     "detail_vi": why + (f" · đã có thẻ cùng loại {code}" if code else ""),
+                    "draft_ref": res["event"]["draft_ref"],
                 }
             )
-            events.append(res["event"])
+            drafted.append(res["event"])
+    # #124 Q5a / Q7: at most MAX_CARDS drafts, the estimable ones by Δ profit first
+    keep = cardstage.rank_drafts(drafted)[:MAX_CARDS]
+    refs = {e["draft_ref"] for e in keep}
+    out.accepted[:] = [
+        a for a in out.accepted if a["ref"] in refs or a["ref"] not in _refs(drafted)
+    ]
+    out.events[:] = [e for e in out.events if e.get("type") != "card" or e["draft_ref"] in refs]
+    for r in arows:
+        ref = r.pop("draft_ref", None)
+        if ref is not None and ref not in refs:
+            r["value_vi"] = OVER_CAP_VI
+    events.extend(keep)
     if arows:
         events.insert(
             len(events) - len(out.events),

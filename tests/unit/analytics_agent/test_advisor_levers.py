@@ -300,8 +300,13 @@ async def test_a13_shape_a_removal_card_drafts_without_a_number_and_a_miss_says_
     ctx = await _ctx()
     ctx.engine = FakeCardEngine(per_kind={"ads_budget": no_est})
     await advisor.run_tool(ctx, "product_margins", {})
-    miss = await advisor.run_tool(ctx, "draft_card", {"kind": "ads_budget", "item": "p1"})
-    assert miss["card_ref"] is None and miss["lý_do"] == advisor.NO_DRAFT_REASON_VI["not_estimable"]
+    # #124 Q7: a sized card with no estimate is drafted too (it reads "Chưa ước tính được")
+    drafted = await advisor.run_tool(ctx, "draft_card", {"kind": "ads_budget", "item": "p1"})
+    assert str(drafted["card_ref"]).startswith("draft:")
+    ctx.engine = FakeCardEngine(result={"ok": False, "reason": "generator_returned_none"})
+    miss = await advisor.run_tool(ctx, "draft_card", {"kind": "ads_pause", "item": "p1"})
+    assert miss["card_ref"] is None
+    assert miss["lý_do"] == advisor.NO_DRAFT_REASON_VI["generator_returned_none"]
 
     def ref_of(m: Any) -> str:
         return next(

@@ -132,6 +132,16 @@ def voucher_scope_label(scope: str | None) -> str:
     return VOUCHER_SCOPE_LABELS["product" if scope == "product" else "shop"]
 
 
+def voucher_title(kind: str, scope: str | None, min_spend: float | None = None) -> str:
+    """The head of a Mã Giảm Giá card's title (S7), the one rule every card path uses: Shopee's
+    name, the scope, then the minimum-spend part of the kind. A ``min_spend_voucher`` whose own
+    minimum is 0 (the builder saves every voucher as that kind) reads "không đơn tối thiểu"."""
+    part = VOUCHER_MIN_PARTS[kind]
+    if kind == "min_spend_voucher" and min_spend is not None and float(min_spend) <= 0:
+        part = VOUCHER_MIN_PARTS["review_voucher"]
+    return f"{VOUCHER_NAME} · {voucher_scope_label(scope)} · {part}"
+
+
 _S = Slider
 KINDS: dict[str, KindSpec] = {
     # ---- ads

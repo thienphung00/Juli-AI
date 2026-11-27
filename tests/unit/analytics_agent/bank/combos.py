@@ -391,6 +391,14 @@ def data_count() -> int:
 # ------------------------------------------------------------------ the other families
 
 
+def _has_builder(card_type: str) -> bool:
+    from juli_backend.services.analytics_agent.create_card import ENGINE_KIND
+    from juli_backend.services.shopee_recommendations.generators import has_spec_builder
+
+    kind = ENGINE_KIND.get(card_type, "min_spend_voucher" if card_type == "voucher" else card_type)
+    return has_spec_builder(kind) or card_type in ("voucher", "product_discount")
+
+
 def create_family() -> Iterator[dict[str, Any]]:
     for ct in D.CARD_TYPES:
         for prod in (False, True):
@@ -423,6 +431,11 @@ def create_family() -> Iterator[dict[str, Any]]:
                     }
                     if missing:  # a required slot is asked (create_card.REQUIRED), one at a time
                         exp["stop"] = ["needs_choice"]
+                    elif not _has_builder(ct):  # #124 Q6: no spec builder -> text + steps
+                        exp["stop_in"] = ["data_answer"]
+                        exp["events_any"] = ["text_delta"]
+                        exp["no_events"] = ["unsupported", "error", "card"]
+                        exp["require"] = ["Bạn làm trên Shopee: Mở "]
                     else:  # all slots given: a draft card, or the engine's stated reason
                         exp["stop_in"] = ["data_answer"]
                         exp["events_any"] = ["card", "no_card", "label"]
