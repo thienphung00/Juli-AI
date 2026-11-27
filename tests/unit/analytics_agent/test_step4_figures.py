@@ -90,12 +90,23 @@ def test_a_campaign_split_over_segments_sums_its_own_figures() -> None:
     assert unknown["own_orders"] is None  # one unknown part: unknown, never a partial sum
 
 
-def test_own_orders_are_shopees_direct_order_of_connector_days_only() -> None:
-    days = {"c1": {date(2026, 10, 1): 3, date(2026, 10, 2): 2}, "h": {date(2026, 10, 1): 1}}
-    assert _own_orders(days, {"c1", "h"}, "daily") == 6
-    assert _own_orders(days, {"c1"}, "mixed") is None  # report days carry no direct_order
-    assert _own_orders({"c1": {date(2026, 10, 1): None}}, {"c1"}, "daily") is None
-    assert _own_orders({}, {"c1"}, "daily") is None
+def test_own_orders_are_the_load_campaign_days_figure_or_unknown() -> None:
+    from juli_backend.services.shopee_recommendations.measure import DayAgg
+
+    d1, d2 = date(2026, 10, 1), date(2026, 10, 2)
+
+    def agg(orders: float) -> DayAgg:
+        a = DayAgg()
+        a.orders = orders
+        return a
+
+    measured = {"c1": {d1: agg(2.7), d2: agg(1.8)}, "h": {d1: agg(0.9)}}
+    stated = {"c1": {d1: 3, d2: 2}, "h": {d1: 1}}
+    # the measure basis as given (direct_order x (1 - cancel rate)), never recomputed
+    assert float(_own_orders(measured, stated, {"c1", "h"})) == pytest.approx(5.4)
+    # a day without direct_order reads 0 in that function: here it is unknown
+    assert _own_orders(measured, {"c1": {d1: 3, d2: None}}, {"c1"}) is None
+    assert _own_orders({}, {}, {"c1"}) is None
 
 
 def test_under_budget_days_follow_the_idle_rule() -> None:

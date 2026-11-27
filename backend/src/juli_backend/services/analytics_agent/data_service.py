@@ -253,19 +253,18 @@ def voucher_settings_in_window(rows: list[Any], a: date, b: date) -> list[dict[s
 
 
 def _own_orders(
-    days: dict[str, dict[date, Any]], segs: set[str], source: str | None
+    measured: dict[str, dict[date, Any]], stated: dict[str, dict[date, Any]], segs: set[str]
 ) -> Decimal | None:
-    """The campaign's own orders over the window: Shopee's ``direct_order`` of its Connector days
-    (one row per campaign-day, the placed-orders row first, as ``measure.campaign_days_of``).
-    Known only when the campaign's figures are all Connector days (``CampaignAlloc.source`` =
-    "daily") and every one of those days states it; else None (a period report has no
-    direct_order, and missing is never 0)."""
-    if source != "daily":
+    """The campaign's own orders over the window, the ONE figure the ads card's Đo lường reads:
+    ``measure.load_campaign_days`` (Shopee's direct_order of the own products × (1 − the shop's
+    cancel rate), one row per campaign-day), summed over the campaign's segments. None when the
+    ads rows have no day of it, or a day that does not state direct_order (that function reads
+    such a day as 0: missing is never 0 here)."""
+    days = [d for k in segs for d in (stated.get(k) or {})]
+    if not days or any(stated[k][d] is None for k in segs for d in stated.get(k) or {}):
         return None
-    mine = [v for k in segs for v in (days.get(k) or {}).values()]
-    if not mine or any(v is None for v in mine):
-        return None
-    return sum((Decimal(str(v)) for v in mine), Decimal(0))
+    got = [a for k in segs for a in (measured.get(k) or {}).values()]
+    return Decimal(repr(sum(float(a.orders) for a in got)))
 
 
 def _idle_of(budget: dict[str, list[tuple[date, Any, Any, Any]]], segs: set[str]) -> list[Any]:
@@ -724,9 +723,7 @@ class ServiceData:
                             else None
                             if not prof["direct_known"]
                             else (Decimal(0) if prof["direct_per_day"] <= 0 else None),
-                            "own_orders": _own_orders(
-                                own["days"], segs, getattr(c, "source", None)
-                            ),
+                            "own_orders": _own_orders(own["measured"], own["days"], segs),
                             "gmv_all": c.gmv,
                             "profit_per_order": ppo,
                             "running": c.running,
@@ -740,10 +737,10 @@ class ServiceData:
         return apply_shop_break_even(merge_campaigns(raw), shop_be)
 
     async def _campaign_days(self, s: AsyncSession, a: date, b: date) -> dict[str, Any]:
-        """Per campaign segment, from the Connector's ads rows (``ads_campaign_daily``): each
-        day's Shopee ``direct_order`` (None when the day does not state it; one row per
-        campaign-day, the placed-orders row first, as ``measure.campaign_days_of``) and its
-        (day, spend, budget, ad orders) rows."""
+        """Per campaign segment, from the Connector's ads rows (``ads_campaign_daily``): whether
+        each day states Shopee's ``direct_order`` (one row per campaign-day, the placed-orders
+        row first, as ``measure.campaign_days_of``), its (day, spend, budget, ad orders) rows,
+        and the days of ``measure.load_campaign_days`` (the own orders' one basis)."""
         from juli_backend.repositories import PlatformDailyMetricsRepo
         from juli_backend.services.shopee_analytics import loaders
         from juli_backend.services.shopee_recommendations.loader import ADS_DAILY
@@ -766,7 +763,10 @@ class ServiceData:
             budget.setdefault(seg, []).append(
                 (day, extra.get("cost"), extra.get("daily_budget"), r.orders)
             )
-        return {"days": days, "budget": budget}
+        from juli_backend.services.shopee_recommendations.measure import load_campaign_days
+
+        measured = await load_campaign_days(s, self.shop, a, b)
+        return {"days": days, "budget": budget, "measured": measured}
 
     async def budget_days(self, a: date, b: date) -> list[dict[str, Any]]:
         """Per day: the shop's ad spend, its ad orders and its summed daily budget (None when a
