@@ -15,7 +15,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
     OptionResult,
     Scenario,
 )
-from juli_backend.services.shopee_builder.engine.vn import DRIVER_LABELS, count, vnd
+from juli_backend.services.shopee_builder.engine.vn import DRIVER_LABELS, count, vnd, vs_shopee
 from juli_backend.services.shopee_builder.reasons import code_for_note, text_for
 from juli_backend.services.shopee_profit.money import pct_points, safe_div
 
@@ -313,6 +313,45 @@ def _verdict(cpa: Decimal | None, break_even: Decimal | None) -> str | None:
     return "co_lai" if cpa < break_even else "lo"
 
 
+def _vs_shopee(a: AdsEvaluation, roas: Any) -> dict[str, Any]:
+    """Owner #124 Q8: Shopee's all-credited GMV / orders / ROAS beside our own-product ones
+    (``shopee``; the "after" moves with ours at today's Shopee ÷ own ratio) and the texts that
+    show both when they differ (``vs_shopee``: "ROAS 3,99 (Shopee: 5,81)")."""
+
+    def scaled(all_now: Decimal | None, own_now: Decimal, own_after: Decimal | None) -> Any:
+        if all_now is None or own_after is None or own_now <= 0:
+            return None
+        return all_now / own_now * own_after
+
+    gmv = {"now": a.gmv_all_now, "after": scaled(a.gmv_all_now, a.gmv_now, a.gmv_after)}
+    orders = {
+        "now": a.orders_all_now,
+        "after": scaled(a.orders_all_now, a.orders_now, a.orders_after),
+    }
+    r_all = {"now": roas(gmv["now"], a.spend_now), "after": roas(gmv["after"], a.spend_after)}
+    own = {
+        "gmv": {"now": a.gmv_now, "after": a.gmv_after},
+        "orders": {"now": a.orders_now, "after": a.orders_after},
+        "roas": {"now": roas(a.gmv_now, a.spend_now), "after": roas(a.gmv_after, a.spend_after)},
+    }
+    theirs = {"gmv": gmv, "orders": orders, "roas": r_all}
+    kinds = {"gmv": ("GMV", "money"), "orders": ("Đơn", "count"), "roas": ("ROAS", "ratio")}
+    return {
+        "shopee": {
+            "gmv": {k: _whole(v) for k, v in gmv.items()},
+            "orders": {k: round_count(v) for k, v in orders.items()},
+            "roas": r_all,
+        },
+        "vs_shopee": {
+            m: {
+                when: vs_shopee(label, own[m][when], theirs[m][when], kind)
+                for when in ("now", "after")
+            }
+            for m, (label, kind) in kinds.items()
+        },
+    }
+
+
 def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
     """P100 B.15: the Ads edit's own lines (CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau
     quảng cáo, ROAS of the own products, ROAS Shopee tham khảo) and its Δ orders."""
@@ -361,6 +400,7 @@ def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
             "after": roas(a.gmv_after, a.spend_after),
         },
         "roas_all": {"now": roas(a.gmv_all_now, a.spend_now)},
+        **_vs_shopee(a, roas),
         # no incrementality share (owner #121): every own-product ad order counts
         "incremental": {"share": None, "orders_all": round_count(all_delta), "orders_extra": None},
         "cancel_rate_pct": _pct(a.cancel_rate),

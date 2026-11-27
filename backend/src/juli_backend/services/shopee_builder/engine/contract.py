@@ -311,6 +311,8 @@ class AdsEvaluation:
     spend_high: Decimal | None = None
     #: F6: Shopee's all-credited ad GMV today (reference: ROAS Shopee; None = not read)
     gmv_all_now: Decimal | None = None
+    #: owner #124 Q8: Shopee's all-credited ad orders today (× (1 − cancel rate); None = unknown)
+    orders_all_now: Decimal | None = None
 
     @staticmethod
     def _cpa(spend: Decimal | None, orders: Decimal | None) -> Decimal | None:

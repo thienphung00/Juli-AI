@@ -510,6 +510,7 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
         if d is None
         else total_now.spend + max((e.spend for e in (d, *end_totals)), default=d.spend),
         gmv_all_now=None if c.gmv is None else total_now.gmv,
+        orders_all_now=None if c.orders_all is None else c.orders_all * keep / n * days,
     )
     driver: DriverEffect
     bound_ends: tuple[BoundEnd, ...] = ()

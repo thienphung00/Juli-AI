@@ -583,6 +583,7 @@ def _sum_ads(evals: Sequence[AdsEvaluation | None]) -> AdsEvaluation | None:
         spend_low=total("spend_low"),
         spend_high=total("spend_high"),
         gmv_all_now=total("gmv_all_now"),
+        orders_all_now=total("orders_all_now"),
     )
 
 
@@ -702,6 +703,7 @@ def ads_history(env: RecoEnv) -> tuple[AdCampaignHist, ...]:
                 daily_budget=None if setting is None else setting.daily_budget,
                 roas_target=None if setting is None else setting.roas_target,
                 gmv=c.gmv,
+                orders_all=c.orders,
             )
         )
     return tuple(out)

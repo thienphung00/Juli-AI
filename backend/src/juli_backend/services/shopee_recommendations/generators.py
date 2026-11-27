@@ -433,6 +433,16 @@ def _round1(x: Decimal) -> float:
     return float((x * 10).to_integral_value(rounding=ROUND_CEILING) / 10)
 
 
+def roas_text(direct: Decimal, shopee: Decimal | None) -> str:
+    """Owner #124 Q8: our own-product ROAS, with Shopee's all-credited ROAS beside it when it
+    differs at the shown precision (current format: 2 decimals)."""
+    ours = f"{direct:.2f}"
+    theirs = None if shopee is None else f"{shopee:.2f}"
+    if theirs is None or theirs == ours:
+        return f"ROAS trực tiếp {ours}"
+    return f"ROAS trực tiếp {ours} (Shopee: {theirs})"
+
+
 def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candidate]:
     """ROAS under break-even (the item's campaign): raise the target, remove the product, or
     pause a campaign that loses badly."""
@@ -455,8 +465,8 @@ def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> li
                     None,
                     {"roas_target": new_target},
                     crit,
-                    f"ROAS trực tiếp {roas:.2f} dưới điểm hoà vốn {be:.2f}: nâng ROAS mục tiêu "
-                    f"lên {new_target}.",
+                    f"{roas_text(roas, alloc.roas)} dưới điểm hoà vốn {be:.2f}: nâng ROAS mục "
+                    f"tiêu lên {new_target}.",
                     "roas",
                     campaign_key=key,
                     extra={"magnitude_pct": 10.0} if before is None else {},

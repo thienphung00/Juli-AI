@@ -40,6 +40,8 @@ class AdCampaignHist:
     roas_target: Decimal | None = None
     #: P100 B.15: Shopee's ad GMV (placed orders, all attributed), for "ROAS Shopee"
     gmv: Decimal | None = None
+    #: owner #124 Q8: Shopee's ad orders (all attributed), shown beside our own
+    orders_all: Decimal | None = None
 
 
 @dataclass(frozen=True)

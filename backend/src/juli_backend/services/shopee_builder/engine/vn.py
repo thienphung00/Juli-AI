@@ -41,3 +41,24 @@ def signed_orders(x: Decimal | float) -> str:
     if n in ("0", "< 1"):
         return f"{n} đơn"
     return f"{'+' if float(x) > 0 else '−'}{n} đơn"
+
+
+def _shown(x: Decimal | float, kind: str) -> str:
+    if kind == "ratio":
+        return f"{float(x):.2f}".replace(".", ",")
+    if kind == "count":
+        return count(x)
+    return _group(int(round(float(x))))
+
+
+def vs_shopee(
+    label: str, ours: Decimal | float | None, shopee: Decimal | float | None, kind: str
+) -> str | None:
+    """Owner #124 Q8: our own-product figure with Shopee's all-credited one beside it when they
+    differ at the shown precision -- "ROAS 3,99 (Shopee: 5,81)"; equal or unknown -> ours alone.
+    ``kind``: ratio (2 decimals) | money (whole, '.' thousands) | count (whole orders)."""
+    if ours is None:
+        return None
+    mine = _shown(ours, kind)
+    theirs = None if shopee is None else _shown(shopee, kind)
+    return f"{label} {mine}" if theirs in (None, mine) else f"{label} {mine} (Shopee: {theirs})"
