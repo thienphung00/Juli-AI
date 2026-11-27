@@ -1180,7 +1180,7 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
     await waitFor(() => expect(screen.getAllByTestId("measure-panel")).toHaveLength(3));
     const list = screen.getByTestId("measure-list");
     expect(list).toHaveTextContent("Đã tạo sản phẩm · mã 1738157559581542019 · TikTok xác nhận lúc 12:40 23/10/2026");
-    expect(list).toHaveTextContent("Đã tạo khuyến mãi giảm 12% · mã 7699734374178817800 · TikTok xác nhận lúc 12:43 23/10/2026");
+    expect(list).toHaveTextContent("Đã tạo khuyến mãi giảm 12 % · mã 7699734374178817800 · TikTok xác nhận lúc 12:43 23/10/2026");
     expect(list).toHaveTextContent("Đã sửa tiêu đề và mô tả · mã 1736363193934775939");
     expect(list).not.toHaveTextContent("Chưa có lượt chạy nào ghi thay đổi lên TikTok Shop");
     for (const chip of screen.getAllByTestId("measure-chip")) expect(chip).toHaveTextContent("Không đo · shop sandbox");

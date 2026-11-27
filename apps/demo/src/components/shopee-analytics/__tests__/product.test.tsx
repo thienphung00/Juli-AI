@@ -255,7 +255,7 @@ describe("Sản phẩm: tabs", () => {
       expect(within(tab).getByTestId(`sa-ng-flow-${key}`)).toBeInTheDocument();
     }
     expect(within(tab).queryByTestId("sa-four-flows")).toBeNull();
-    expect(tab).toHaveTextContent("35 đơn · 100,0%");
+    expect(tab).toHaveTextContent("35 đơn · 100.0 %");
   });
 
   it("Nguồn: four flows with the trang_shop_available: false note when there is no Trang shop split", async () => {

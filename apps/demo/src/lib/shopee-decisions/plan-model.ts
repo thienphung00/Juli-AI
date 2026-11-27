@@ -233,7 +233,7 @@ export function mdeText(rows: readonly WindowProductRow[], days: number): string
   if (v.length === 0) return DASH;
   const a = Math.min(...v);
   const b = Math.max(...v);
-  return a === b ? `≥ ${a}%` : `≥ ${a}–${b}%`;
+  return a === b ? `≥ ${a} %` : `≥ ${a}–${b} %`;
 }
 
 /** The smallest change (%) the product's window can see, when the backend computed it for those days. */

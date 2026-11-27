@@ -30,10 +30,10 @@ describe("P96 · client limits match the server (A2, B3, E2, D3, E6)", () => {
 
   it("percent above 90 is refused for add-on, product discount and flash sale (the server caps them at 90)", () => {
     const addon = { itemId: "p2", variationId: "", mode: "pct" as const, value: "95", limit: "1" };
-    expect(problem("deal_soc", deal({ addons: [addon] }))).toMatch(/tối đa 90%/);
-    expect(problem("product_discount", { ...f, product_discount: { ...f.product_discount, rows: [{ variationId: "v3", value: "95" }] } })).toMatch(/tối đa 90%/);
-    expect(problem("price_flash", { ...f, price_flash: { ...f.price_flash, what: "flash_sale", rows: [{ variationId: "v3", value: "95" }] } })).toMatch(/tối đa 90%/);
-    expect(problem("combo", { ...f, combo: { ...f.combo, items: ["a", "b"], tiers: [{ qty: "2", value: "95" }] } })).toMatch(/tối đa 90%/);
+    expect(problem("deal_soc", deal({ addons: [addon] }))).toMatch(/tối đa 90 %/);
+    expect(problem("product_discount", { ...f, product_discount: { ...f.product_discount, rows: [{ variationId: "v3", value: "95" }] } })).toMatch(/tối đa 90 %/);
+    expect(problem("price_flash", { ...f, price_flash: { ...f.price_flash, what: "flash_sale", rows: [{ variationId: "v3", value: "95" }] } })).toMatch(/tối đa 90 %/);
+    expect(problem("combo", { ...f, combo: { ...f.combo, items: ["a", "b"], tiers: [{ qty: "2", value: "95" }] } })).toMatch(/tối đa 90 %/);
   });
 
   it("0 is refused, not clamped to 1: gift qty, add-on limit, pack count, per-buyer of a discount, flash hours", () => {
@@ -63,7 +63,7 @@ describe("P96 · price change (G2, G3)", () => {
   });
 
   it("an out-of-range change shows its message (G4)", () => {
-    expect(problem("price_flash", { ...f, price_flash: { ...f.price_flash, rows: [{ variationId: "v3", value: "200" }] } })).toMatch(/−50% đến \+100%/);
+    expect(problem("price_flash", { ...f, price_flash: { ...f.price_flash, rows: [{ variationId: "v3", value: "200" }] } })).toMatch(/−50 % đến \+100 %/);
   });
 });
 

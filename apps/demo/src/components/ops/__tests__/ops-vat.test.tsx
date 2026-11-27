@@ -28,7 +28,7 @@ describe("Ops · Thuế VAT", () => {
     render(<OpsVat api={api} canEdit shopId="s1" />);
     await screen.findByLabelText("Thuế VAT mặc định");
     fireEvent.change(screen.getByLabelText("Tìm sản phẩm"), { target: { value: "nước" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Nước rửa mẫu 10%" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nước rửa mẫu 10 %" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(3));
     expect(api.put).toHaveBeenCalledWith("vat_rate", "111", 10);
     expect(api.put).toHaveBeenCalledWith("vat_rate", "111:1", 10);
@@ -49,8 +49,8 @@ describe("Ops · Thuế VAT", () => {
     });
     render(<OpsVat api={api} canEdit shopId="s1" />);
     const row = await screen.findByTestId("vat-rate-111");
-    expect(row).toHaveTextContent("10%");
-    expect(screen.getByTestId("vat-rate-222")).toHaveTextContent("5%");
+    expect(row).toHaveTextContent("10 %");
+    expect(screen.getByTestId("vat-rate-222")).toHaveTextContent("5 %");
     expect(screen.getByLabelText("Thuế VAT mặc định")).toHaveValue("8");
     fireEvent.click(screen.getByRole("button", { name: "Bỏ 111" }));
     await waitFor(() => expect(api.remove).toHaveBeenCalledTimes(3));

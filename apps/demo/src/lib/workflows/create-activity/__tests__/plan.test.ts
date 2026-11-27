@@ -66,7 +66,7 @@ describe("getCreateActivityPlanReview", () => {
 
     // Branch discriminator + discount rest in the Decision sentence …
     expect(plan.decision.proposal).toContain("giảm giá trực tiếp");
-    expect(plan.decision.proposal).toContain("15%");
+    expect(plan.decision.proposal).toContain("Juli đề xuất tạo chương trình giảm giá trực tiếp 15 % cho nhóm chăm sóc da để kích thích doanh số tuần này.");
     // … the remaining decided fields are gated into Details, never stacked.
     expect(plan.decision.proposal).not.toContain("PRD-77201");
     expect(plan.decision.proposal).not.toContain("10/08/2026");

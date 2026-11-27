@@ -20,9 +20,9 @@ import { Section, TextChip } from "./ui";
  */
 
 const POSITION_COPY: Readonly<Record<MarketPosition, string>> = {
-  below_p25: "Thấp hơn 25% sản phẩm tương tự",
+  below_p25: "Thấp hơn 25 % sản phẩm tương tự",
   within: "Nằm trong khoảng giá phổ biến (P25–P75)",
-  above_p75: "Cao hơn 75% sản phẩm tương tự",
+  above_p75: "Cao hơn 75 % sản phẩm tương tự",
 };
 
 const dateOf = (iso: string | null | undefined): string => {

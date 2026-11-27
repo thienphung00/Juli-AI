@@ -20,7 +20,7 @@ describe("P96e · combo price and margin", () => {
   });
 
   it("the server's new combo refusals read in Vietnamese", () => {
-    expect(refusalText({ refusal: { code: "combo_discount_over_max", message: "combo_discount_over_max" } })).toMatch(/90%/);
+    expect(refusalText({ refusal: { code: "combo_discount_over_max", message: "combo_discount_over_max" } })).toMatch(/90 %/);
     expect(refusalText({ refusal: { code: "combo_price_too_low", message: "combo_price_too_low" } })).toMatch(/% giảm/);
   });
 

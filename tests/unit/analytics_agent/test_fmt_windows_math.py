@@ -102,3 +102,17 @@ def test_amounts_and_counts_keep_percent_but_never_on_a_base_at_or_below_zero() 
     assert fmt.delta("profit", -50_000, -20_000) == {"dir": "down", "text_vi": "▼ 30,000 đ"}
     assert fmt.delta("orders", 3, 0) == {"dir": "flat", "text_vi": "–"}  # base 0: no change shown
     assert fmt.delta("orders", 5, -2)["text_vi"] == "▲ 7"
+
+
+def test_no_chat_formatter_output_glues_a_unit_or_uses_a_hyphen_minus() -> None:
+    import re
+
+    outs: list[str] = []
+    for v in (1188134.0, -77488.0, 0.109, -0.0307, 3.994, 12.0):
+        for m in ("gmv", "margin", "ctr", "roas", "orders", "cost_ratio", "profit"):
+            outs.append(fmt.value(m, v))
+            outs.append(fmt.delta(m, v, v / 2)["text_vi"])
+            outs.append(fmt.delta(m, v, v * 2)["text_vi"])
+    for out in outs:
+        assert not re.search(r"\d[%đ]", out), out
+        assert not re.search(r"-\d", out), out

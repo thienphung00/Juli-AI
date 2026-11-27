@@ -87,3 +87,33 @@ describe("the seller's typed numbers reach the screens' parsers in both formats"
     expect(parseValue("pct", "10,5")).toBe(10.5);
   });
 });
+
+describe("no screen formatter glues a unit to a number or uses a hyphen minus", () => {
+  it("prints a space before đ and %, a real minus, comma thousands and period decimals", async () => {
+    const sa = await import("../shopee-analytics/format");
+    const jf = await import("../juli/format");
+    const of = await import("../ops/format");
+    const vf = await import("../vn-format");
+    const pf = await import("../quyet-dinh/p10-format");
+    const sf = await import("../shop-inputs/format");
+    const oc = await import("../../components/shopee-decisions/option-card/format");
+    const p98 = await import("../../components/shopee-decisions/builder-p92/p98-shared");
+    const outputs: string[] = [];
+    for (const v of [1188134, -77488, 0.5, 12345.678, 10.94, -3]) {
+      outputs.push(
+        sa.vnd(v), sa.sv(v), sa.pc(v / 100), sa.pp(v), sa.chipOf(100, 100 + v).text, sa.chipPt(10, 10 + v).text,
+        sa.chipFromChange(v).text, jf.formatDong(v), jf.formatSignedDong(v), jf.formatPercent(v),
+        of.fmtPct(v / 100), of.fmtSignedPct(v), of.fmtM(v * 1000), vf.money(v), vf.signedMoney(v), vf.pct(v / 100),
+        vf.change(100, 100 + v).text, pf.ratioText(v / 100), sf.fmtVnd(v), sf.fmtPct(v), oc.signedMoney(v),
+        oc.signedPct(v), p98.vnd(v), p98.pct(v),
+      );
+    }
+    for (const out of outputs) {
+      expect(out, out).not.toMatch(/\d[%đ]/);
+      expect(out, out).not.toMatch(/-\d/);
+      expect(out, out).not.toMatch(/\d\.\d{3}\b(?!\.)/);
+    }
+    expect(sa.vnd(1188134)).toBe("1,188,134 đ");
+    expect(sa.pp(10.94)).toBe("10.9 %");
+  });
+});

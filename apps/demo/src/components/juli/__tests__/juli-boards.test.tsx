@@ -76,7 +76,7 @@ describe("board 3 explanation + card (U1, U6)", () => {
     expect(screen.getByText("Chưa đủ dữ liệu")).toBeInTheDocument();
     await userEvent.click(radios[2]!);
     await userEvent.click(screen.getByRole("button", { name: "Gửi vào Đề xuất" }));
-    expect(a.onSendCard).toHaveBeenCalledWith("draft-1", "14.000đ từ 290.000đ");
+    expect(a.onSendCard).toHaveBeenCalledWith("draft-1", "14,000 đ từ 290,000 đ");
     await userEvent.click(screen.getByRole("button", { name: "Bỏ qua" }));
     expect(a.onDismissCard).toHaveBeenCalledWith("draft-1");
   });
@@ -87,7 +87,7 @@ describe("board 3 explanation + card (U1, U6)", () => {
     expect(up).toHaveAttribute("data-dir", "up");
     const down = screen.getByText("−665 đ");
     expect(down).toHaveClass("juli-down");
-    expect(screen.getByText("▼ 39,8%")).toHaveClass("juli-down");
+    expect(screen.getByText("▼ 39.8 %")).toHaveClass("juli-down");
     const margins = document.querySelectorAll('[data-col="margin"] .juli-down');
     expect(margins.length).toBeGreaterThan(0);
     expect(document.querySelector('[data-col="margin"] .juli-up')).not.toBeNull(); // 16,1% → 16,4%
@@ -132,7 +132,7 @@ describe("board 5 data answers (U4a)", () => {
   it("number + change chip + window + freshness", () => {
     pair(F.DATA_METRIC);
     expect(screen.getByText("47 đơn")).toBeInTheDocument();
-    expect(screen.getByText("▼ 43,4%")).toHaveClass("juli-down");
+    expect(screen.getByText("▼ 43.4 %")).toHaveClass("juli-down");
     expect(screen.getByText(/01\/11–18\/11 so với/)).toBeInTheDocument();
     expect(screen.getByText("Số liệu đến hết 18/11")).toBeInTheDocument();
   });
@@ -141,14 +141,14 @@ describe("board 5 data answers (U4a)", () => {
     // #110 rule 6: a list is a table, one header row + one row per product, numbers right-aligned
     const rows = within(screen.getByRole("table")).getAllByRole("row");
     expect(rows).toHaveLength(4);
-    expect(screen.getByText("1.147.888đ · 9 đơn")).toHaveClass("juli-right");
+    expect(screen.getByText("1,147,888 đ · 9 đơn")).toHaveClass("juli-right");
     expect(screen.getByRole("link", { name: "Sản phẩm mẫu A" })).toHaveAttribute("href", "/san-pham/1001");
   });
   it("daily bars with tap values and a table view", async () => {
     pair(F.DATA_DAILY);
-    expect(screen.getByText("Cao nhất 17/11 · 907.200đ")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "13/11: 371.952đ" }));
-    expect(screen.getByText("13/11 · 371.952đ")).toBeInTheDocument();
+    expect(screen.getByText("Cao nhất 17/11 · 907,200 đ")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "13/11: 371,952 đ" }));
+    expect(screen.getByText("13/11 · 371,952 đ")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Xem bảng" }));
     const table = screen.getByRole("table");
     expect(within(table).getAllByRole("row")).toHaveLength(8);
@@ -291,7 +291,7 @@ describe("whole page flows (mock client)", () => {
     expect(within(screen.getByRole("group", { name: "Mẫu câu hỏi" })).getAllByRole("button")).toHaveLength(5);
     await userEvent.click(screen.getByRole("button", { name: "Gửi vào Đề xuất" }));
     await screen.findByText("Đã gửi", { selector: "b" });
-    expect(client.calls.sendCard).toEqual([["draft-1", "8.000đ từ 150.000đ"]]);
+    expect(client.calls.sendCard).toEqual([["draft-1", "8,000 đ từ 150,000 đ"]]);
   });
 
   it("running: send disabled, templates hidden, Dừng works and writes nothing", async () => {

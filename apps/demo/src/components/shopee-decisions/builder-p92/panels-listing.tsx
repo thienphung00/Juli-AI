@@ -472,7 +472,7 @@ export function AffiliatePanel({ form, set, ctx }: P<"affiliate">) {
       )}
       {ctx.product.current_commission_pct != null ? (
         <p className="sa-hint" data-testid="p2-aff-current">
-          Hiện tại: {ctx.product.current_commission_pct}%
+          Hiện tại: {ctx.product.current_commission_pct} %
         </p>
       ) : null}
       <div className="p2-grid">

@@ -8,7 +8,8 @@ export function fmtVnd(value: number): string {
 }
 
 export function fmtPct(value: number): string {
-  return `${String(Math.round(value * 10) / 10)} %`;
+  const r = Math.round(value * 10) / 10;
+  return `${formatNumber(r, Number.isInteger(r) ? 0 : 1)} %`;
 }
 
 export function fmtDate(iso: string): string {

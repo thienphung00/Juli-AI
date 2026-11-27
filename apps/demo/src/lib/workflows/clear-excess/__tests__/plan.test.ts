@@ -70,7 +70,7 @@ describe("getClearExcessPlanReview", () => {
     const plan = getClearExcessPlanReview();
     const defaults = buildClearExcessReviewInputDefaults();
 
-    expect(plan.decision.proposal).toContain(`${defaults.markdown_baseline}%`);
+    expect(plan.decision.proposal).toContain(`${defaults.markdown_baseline} %`);
     expect(plan.decision.proposal.toLowerCase()).toContain(
       defaults.activity_type.toLowerCase(),
     );

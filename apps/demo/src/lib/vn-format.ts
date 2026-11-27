@@ -10,7 +10,7 @@ function grouped(value: number, decimals: number): string {
   const fixed = Math.abs(value).toFixed(decimals);
   const [whole, fraction] = fixed.split(".");
   const withCommas = groupDigits(whole);
-  const sign = value < 0 && Number(fixed) !== 0 ? "-" : "";
+  const sign = value < 0 && Number(fixed) !== 0 ? "\u2212" : "";
   return sign + (fraction ? `${withCommas}.${fraction}` : withCommas);
 }
 

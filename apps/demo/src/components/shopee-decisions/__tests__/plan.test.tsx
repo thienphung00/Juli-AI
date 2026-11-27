@@ -136,10 +136,10 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
     const win = await screen.findByTestId("kh-win");
     expect(win).not.toHaveTextContent("Mặc định là tự động");
     expect(within(win).getByRole("radio", { name: /Tự động theo sản phẩm/ })).toHaveAttribute("aria-checked", "true");
-    expect(within(win).getByRole("radio", { name: /7 ngày cho cả kế hoạch/ })).toHaveTextContent("chỉ thấy thay đổi ≥ 45–60%");
-    expect(within(win).getByRole("radio", { name: /28 ngày cho cả kế hoạch/ })).toHaveTextContent("chỉ thấy thay đổi ≥ 23–30%");
+    expect(within(win).getByRole("radio", { name: /7 ngày cho cả kế hoạch/ })).toHaveTextContent("chỉ thấy thay đổi ≥ 45–60 %");
+    expect(within(win).getByRole("radio", { name: /28 ngày cho cả kế hoạch/ })).toHaveTextContent("chỉ thấy thay đổi ≥ 23–30 %");
     expect(screen.getByTestId("kh-set-GT-A")).toHaveTextContent("JC-2611-0007 + JC-2611-0012");
-    expect(screen.getByTestId("kh-set-GT-A")).toHaveTextContent("Tự động: 28 ngày, chỉ thấy ≥ 23%");
+    expect(screen.getByTestId("kh-set-GT-A")).toHaveTextContent("Tự động: 28 ngày, chỉ thấy ≥ 23 %");
     expect(screen.queryByTestId("kh-hard")).toBeNull();
     fireEvent.click(within(win).getByRole("radio", { name: /7 ngày cho cả kế hoạch/ }));
     await waitFor(() => expect(api.calls.find((c) => c.name === "setWindow")?.args).toEqual([7]));
@@ -162,7 +162,7 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
     const short = plan({ plan: { ...p.plan!, window_days: 7 }, windows: { ...p.windows!, plan_default_days: 7, plan_default_source: "plan", per_product: p.windows!.per_product.map((x) => ({ ...x, days: 7, source: "plan", hard: true })) } });
     open(short);
     expect(await screen.findByTestId("kh-hard")).toHaveTextContent("Khó kết luận");
-    expect(screen.getByTestId("kh-set-GT-A")).toHaveTextContent("Dưới mức đề xuất (28 ngày): khó kết luận, chỉ thấy ≥ 45%");
+    expect(screen.getByTestId("kh-set-GT-A")).toHaveTextContent("Dưới mức đề xuất (28 ngày): khó kết luận, chỉ thấy ≥ 45 %");
   });
 
   it("a product's own window is marked as its own, and sent with the product id", async () => {

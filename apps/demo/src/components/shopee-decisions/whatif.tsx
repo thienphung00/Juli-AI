@@ -113,8 +113,8 @@ export function WhatIfPanel({ card, patch, disabled, onChange }: { readonly card
           <b className="sd-field__value">{`${fmt(pct, 0)} %`}</b>
           <input aria-label="Giảm theo % đơn" disabled={disabled} id="sd-pct" max={50} min={1} onChange={(event) => onChange({ ...patch, pct: Number(event.target.value), value: null })} step={1} type="range" value={pct} />
           <div className="sd-field__range">
-            <span>1%</span>
-            <span>50%</span>
+            <span>1 %</span>
+            <span>50 %</span>
           </div>
         </div>
       ) : null}

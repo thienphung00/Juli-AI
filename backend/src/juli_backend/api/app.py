@@ -101,6 +101,7 @@ from juli_backend.api.routes.tiktok_sync_status import router as tiktok_sync_sta
 from juli_backend.api.routes.trial_signups import router as trial_signups_router
 from juli_backend.api.routes.webhook_tiktok import router as webhook_tiktok_router
 from juli_backend.api.routes.workflow_outcomes import router as workflow_outcomes_router
+from juli_backend.api.screen_text_middleware import ScreenTextMiddleware
 from juli_backend.core.config import is_production
 
 logger = logging.getLogger(__name__)
@@ -250,6 +251,9 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     app.add_middleware(RequestTimingMiddleware)
     # P82: a write to a shop drops its cached runs lists (the poll's few-second cache).
     app.add_middleware(RunsListInvalidationMiddleware)
+    # Owner #126/#127: backend-built strings of the demo / ops screens use the screen number
+    # format; exports, e-mails and the Connector keep the old one.
+    app.add_middleware(ScreenTextMiddleware)
     # P32-A (D42): bind the reviewer gate into get_current_user and mask every
     # reviewer response. Inside timing / correlation, outside the routes and the
     # exception handlers, so a refused reviewer request is masked too.

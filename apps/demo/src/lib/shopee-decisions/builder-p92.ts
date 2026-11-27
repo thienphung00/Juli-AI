@@ -104,6 +104,19 @@ export function kmoney(n: number): string {
   return n % 1000 === 0 && n >= 1000 ? `${fmt(n / 1000)}k` : vnd(n);
 }
 
+/**
+ * Programme names the Connector types into Shopee keep the old Vietnamese format ("12.500đ",
+ * "12,5%"): a value typed into Shopee is never reformatted by the screen number format (owner rule).
+ */
+const oldGroup = (n: number): string => String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const oldNum = (n: number, d = 0): string => {
+  const [whole = "0", frac] = Math.abs(n).toFixed(d).split(".");
+  return (n < 0 ? "-" : "") + oldGroup(Number(whole)) + (frac ? `,${frac}` : "");
+};
+export function labelMoney(n: number): string {
+  return n % 1000 === 0 && n >= 1000 ? `${oldGroup(n / 1000)}k` : `${oldGroup(n)}đ`;
+}
+
 /** Chips of the voucher panel, from the shop's AOV: 5k/100k, 10k/100k, 10k/150k, 15k/200k at AOV 124.143đ. */
 export function voucherChips(aov: number | null): readonly { readonly value: number; readonly min: number; readonly label: string }[] {
   const lo = aov && aov > 0 ? Math.max(50_000, Math.round((aov * 0.8) / 50_000) * 50_000) : 100_000;
@@ -268,7 +281,7 @@ export interface Built92 {
 }
 
 const no = (problem: string): Built92 => ({ version: null, problem });
-const PCT_PROBLEM = `Phần trăm giảm tối đa ${MAX_PCT}%.`;
+const PCT_PROBLEM = `Phần trăm giảm tối đa ${MAX_PCT} %.`;
 /** `{variation_id}` only when one is chosen: an empty id is never sent (the server picks the top SKU). */
 const vid = (variationId: string): Record<string, string> => (variationId ? { variation_id: variationId } : {});
 /** An optional whole number typed in a field: null when empty, the problem text when below `min` / above `max`. */
@@ -399,17 +412,17 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
       const value = num(orDefault(v.value, v.dtype === "amount" ? FORM_DEFAULTS.voucherValue : undefined));
       const min = num(orDefault(v.min, FORM_DEFAULTS.voucherMin)) ?? 0;
       if (value === null || value <= 0) return no("Nhập giá trị voucher.");
-      if (v.dtype === "pct" && value > 90) return no("Voucher phần trăm tối đa 90%.");
-      if (min < 0) return no("Đơn tối thiểu từ 0đ.");
+      if (v.dtype === "pct" && value > 90) return no("Voucher phần trăm tối đa 90 %.");
+      if (min < 0) return no("Đơn tối thiểu từ 0 đ.");
       if (v.dtype === "amount" && min > 0 && value >= min) return no("Giá trị voucher phải nhỏ hơn đơn tối thiểu.");
-      if (v.dtype === "amount" && min > 0 && value * 100 < min) return no(`Giá trị giảm phải từ 1% đơn tối thiểu: đề nghị ${vndText(Math.ceil(min / 100))} hoặc đổi đơn tối thiểu thành ${vndText(value * 100)}.`);
-      const cap = v.dtype === "pct" ? intIn(v.max, 1, Number.MAX_SAFE_INTEGER, "Giảm tối đa từ 1đ.") : { n: null, problem: null };
+      if (v.dtype === "amount" && min > 0 && value * 100 < min) return no(`Giá trị giảm phải từ 1 % đơn tối thiểu: đề nghị ${vndText(Math.ceil(min / 100))} hoặc đổi đơn tối thiểu thành ${vndText(value * 100)}.`);
+      const cap = v.dtype === "pct" ? intIn(v.max, 1, Number.MAX_SAFE_INTEGER, "Giảm tối đa từ 1 đ.") : { n: null, problem: null };
       const usage = intIn(v.usage, 1, 10_000_000, "Số lượt dùng tối đa từ 1.");
       const perBuyer = intIn(v.perBuyer, 1, 100, "Giới hạn mỗi người từ 1 đến 100 lượt.");
       const problem = cap.problem ?? usage.problem ?? perBuyer.problem ?? dateProblem(v.start, v.end, MAX_VOUCHER_DAYS);
       if (problem) return no(problem);
       if (v.scope === "product" && v.items.length > MAX_TARGETS) return no(`Voucher sản phẩm áp tối đa ${MAX_TARGETS} sản phẩm.`);
-      const label = v.dtype === "pct" ? `${fmt(value, 0)} % / ${kmoney(min)}` : `${kmoney(value)} / ${kmoney(min)}`;
+      const label = v.dtype === "pct" ? `${oldNum(value, 0)}% / ${labelMoney(min)}` : `${labelMoney(value)} / ${labelMoney(min)}`;
       return {
         problem: null,
         version: {
@@ -498,7 +511,7 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
       }
       const amount = num(orDefault(g.minSpend, FORM_DEFAULTS.giftMinSpend));
       if (amount === null || amount <= 0) return no("Nhập số tiền mua để nhận quà (điều kiện nhận quà).");
-      return { problem: null, version: { kind: "gift", label: clip(name || `Mua ${kmoney(amount)} nhận ${qty} quà`), gift, trigger: { type: "min_spend", amount }, ...common } };
+      return { problem: null, version: { kind: "gift", label: clip(name || `Mua ${labelMoney(amount)} nhận ${qty} quà`), gift, trigger: { type: "min_spend", amount }, ...common } };
     }
     case "product_discount": {
       const d = f.product_discount;
@@ -518,7 +531,7 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
         if (issue) return no(issue);
         return {
           problem: null,
-          version: { kind: "product_discount", label: clip(name || `Giảm ${fmt(pct, Number.isInteger(pct) ? 0 : 1).replace(".", ",")}% · ${d.targets.length} sản phẩm`), targets: [...d.targets], discount_pct: pct, ...common },
+          version: { kind: "product_discount", label: clip(name || `Giảm ${oldNum(pct, Number.isInteger(pct) ? 0 : 1)}% · ${d.targets.length} sản phẩm`), targets: [...d.targets], discount_pct: pct, ...common },
         };
       }
       const { rows, problem } = varRows(d.rows, d.mode, "discount_pct", ctx.variations);
@@ -536,7 +549,7 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
         for (const r of p.rows) {
           const n = num(r.value);
           if (n === null) continue;
-          if (p.mode === "pct" && (n < -50 || n > 100)) return no("Đổi giá trong khoảng −50% đến +100%.");
+          if (p.mode === "pct" && (n < -50 || n > 100)) return no("Đổi giá trong khoảng −50 % đến +100 %.");
           if (p.mode === "final_price" && n <= 0) return no("Nhập giá bán lớn hơn 0.");
           const current = ctx.variations.find((x) => x.variation_id === r.variationId)?.selling_price ?? null;
           if ((p.mode === "pct" && n === 0) || (p.mode === "final_price" && current !== null && n === current)) return no("Giá không đổi.");
@@ -586,13 +599,13 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
         const n = num(a.dailyBudget);
         if (n === null || n <= 0) return no("Nhập ngân sách mỗi ngày hoặc chọn không giới hạn.");
         if (n < ADS_MIN_BUDGET) return no(ADS_BUDGET_MIN_TEXT);
-        return { problem: null, version: { kind: "ads", label: clip(`Ngân sách ${kmoney(n)}/ngày`), lever: "budget", ...campaign, daily_budget: n, ...when } };
+        return { problem: null, version: { kind: "ads", label: clip(`Ngân sách ${labelMoney(n)}/ngày`), lever: "budget", ...campaign, daily_budget: n, ...when } };
       }
       if (a.lever === "roas") {
         if (a.roasMode === "system") return { problem: null, version: { kind: "ads", label: "ROAS do hệ thống tối ưu", lever: "roas", ...campaign, roas_mode: "system", ...when } };
         const n = num(a.roasTarget);
         if (n === null || n <= 0) return no("Nhập ROAS mục tiêu.");
-        return { problem: null, version: { kind: "ads", label: clip(`ROAS mục tiêu ${fmt(n, 1)}`), lever: "roas", ...campaign, roas_mode: "custom", roas_target: n, ...when } };
+        return { problem: null, version: { kind: "ads", label: clip(`ROAS mục tiêu ${oldNum(n, 1)}`), lever: "roas", ...campaign, roas_mode: "custom", roas_target: n, ...when } };
       }
       const item = a.itemId || id;
       return { problem: null, version: { kind: "ads", label: a.lever === "add_product" ? "Thêm sản phẩm vào chiến dịch" : "Gỡ sản phẩm khỏi chiến dịch", lever: a.lever, campaign_key: a.campaignKey, item_id: item, ...when } };
@@ -620,13 +633,13 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
     case "affiliate": {
       const a = f.affiliate;
       const pct = num(orDefault(a.commission, FORM_DEFAULTS.affiliateCommission));
-      if (pct === null || pct < 0 || pct > 50) return no("Hoa hồng mới: từ 0% đến 50%.");
+      if (pct === null || pct < 0 || pct > 50) return no("Hoa hồng mới: từ 0 % đến 50 %.");
       const samples = Math.round(num(orDefault(a.samples, FORM_DEFAULTS.affiliateSamples)) ?? 0);
       if (samples < 0 || samples > 50) return no("Số mẫu gửi: từ 0 đến 50.");
       if (a.multi && a.targets.length === 0) return no("Chọn ít nhất một sản phẩm.");
       if (a.multi && a.targets.length > MAX_TARGETS) return no(`Chọn tối đa ${MAX_TARGETS} sản phẩm.`);
       const who = a.multi ? { targets: [...a.targets] } : { item_id: id };
-      return { problem: null, version: { kind: "affiliate", label: clip(a.multi ? `Hoa hồng ${fmt(pct, 1).replace(".", ",")}% · ${a.targets.length} sản phẩm` : `Hoa hồng ${fmt(pct, 1).replace(".", ",")}%`), ...who, commission_pct: pct, target_campaign: a.campaign === "1", sample_qty: samples, ...opt("sample_ship_fee", a.shipFee) } };
+      return { problem: null, version: { kind: "affiliate", label: clip(a.multi ? `Hoa hồng ${oldNum(pct, 1)}% · ${a.targets.length} sản phẩm` : `Hoa hồng ${oldNum(pct, 1)}%`), ...who, commission_pct: pct, target_campaign: a.campaign === "1", sample_qty: samples, ...opt("sample_ship_fee", a.shipFee) } };
     }
     case "price_display": {
       const p = f.price_display;
@@ -647,14 +660,14 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   sku_duplicate: "SKU trùng với một phân loại đang có.",
   listing_already_live: "Listing đang bán — chỉ đưa lại listing đã ẩn hoặc hết hàng.",
   no_campaign_report: "Chưa có báo cáo của chiến dịch này để tính.",
-  combo_price_too_low: "Giá combo quá thấp (dưới 1.000đ) — bạn muốn nhập % giảm?",
+  combo_price_too_low: "Giá combo quá thấp (dưới 1,000 đ) — bạn muốn nhập % giảm?",
   combo_needs_products: "Combo cần ít nhất một sản phẩm.",
   combo_tiers_invalid: "Các mức ưu đãi chưa hợp lệ: mỗi mức một số lượng mua từ 2 trở lên và một giá trị lớn hơn 0.",
   combo_discount_type_invalid: "Kiểu giảm giá phải là %, số tiền hoặc giá đặc biệt.",
   combo_price_not_below_value: "Giá đặc biệt phải thấp hơn tổng giá bán hiện tại của số sản phẩm đó.",
   ads_budget_below_min: ADS_BUDGET_MIN_TEXT,
   listing_combo_members: "Listing combo cần từ 2 sản phẩm thành phần khác nhau.",
-  combo_discount_over_max: "Combo giảm tối đa 90% tổng giá bán hiện tại.",
+  combo_discount_over_max: "Combo giảm tối đa 90 % tổng giá bán hiện tại.",
 };
 
 /** The smallest special price / listing price the builder accepts (mirrors bundle_tiers.MIN_SPECIAL_PRICE). */

@@ -750,7 +750,7 @@ function GoalsView({
       })}
       <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10, fontSize: 12, color: COLOR.muted }}>
         <span>Biên mục tiêu đưa vào giá sàn vận hành: (giá vốn + đóng gói) ÷ (1 − phí sàn − QC − hoa hồng − biên mục tiêu).</span>
-        <span>Kiểm tra chéo: GMV ≈ đơn × AOV, lệch quá 5% thì cảnh báo, không chặn.</span>
+        <span>Kiểm tra chéo: GMV ≈ đơn × AOV, lệch quá 5 % thì cảnh báo, không chặn.</span>
       </div>
       {preview && preview.goal_diffs.length > 0 ? (
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>

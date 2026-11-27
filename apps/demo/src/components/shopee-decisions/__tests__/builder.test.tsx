@@ -96,7 +96,7 @@ describe("Tự tạo phương án · So sánh phương án", () => {
     open();
     await screen.findByTestId("sb-table");
     fireEvent.click(screen.getByRole("button", { name: "Dịch vụ hiển thị" }));
-    expect(screen.getByTestId("sb-ads")).toHaveTextContent("Loại này so sánh theo phiên bản ngay trong thẻ (−20% / +20% / +50%)");
+    expect(screen.getByTestId("sb-ads")).toHaveTextContent("Loại này so sánh theo phiên bản ngay trong thẻ (−20 % / +20 % / +50 %)");
     fireEvent.click(screen.getByRole("button", { name: "Tiêu đề" }));
     const box = screen.getByRole("textbox", { name: /Tiêu đề \(tối đa 120 ký tự\)/ });
     fireEvent.change(box, { target: { value: "x".repeat(124) } });

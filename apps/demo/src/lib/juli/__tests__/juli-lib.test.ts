@@ -37,7 +37,7 @@ describe("reduceAnswer", () => {
   });
   it("text_replace replaces the streamed text", () => {
     const v = reduceAnswer(EXPLANATION_REPLACED);
-    expect(v.blocks[0]!.text).toBe("CTOR giảm từ 7,94% xuống 4,78%, chủ yếu ở Thẻ sản phẩm.");
+    expect(v.blocks[0]!.text).toBe("CTOR giảm từ 7.94 % xuống 4.78 %, chủ yếu ở Thẻ sản phẩm.");
   });
   it("card answer has path + card and finishes", () => {
     const v = reduceAnswer(EXPLANATION_CARD);

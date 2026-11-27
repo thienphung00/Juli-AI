@@ -29,7 +29,7 @@ describe("builder-p92 model", () => {
     expect(a.version).toMatchObject({ kind: "voucher", scope: "product", item_ids: [P_ZIP], value: 5000, min_spend: 100000, label: "5k / 100k" });
     expect(b.version).toMatchObject({ value: 10000 });
     expect(buildVersion("voucher", { ...f, voucher: { ...f.voucher, min: "0" } }, ctx).version).toMatchObject({ min_spend: 0 });
-    expect(buildVersion("voucher", { ...f, voucher: { ...f.voucher, dtype: "pct", value: "95" } }, ctx).problem).toMatch(/90%/);
+    expect(buildVersion("voucher", { ...f, voucher: { ...f.voucher, dtype: "pct", value: "95" } }, ctx).problem).toMatch(/90 %/);
     expect(buildVersion("voucher", { ...f, voucher: { ...f.voucher, scope: "shop" } }, ctx).version).not.toHaveProperty("item_ids");
   });
 
@@ -43,7 +43,7 @@ describe("builder-p92 model", () => {
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, name: "x".repeat(26) } }, ctx).problem).toMatch(/25 ký tự/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [{ qty: "2", value: "5" }, { qty: "2", value: "9" }] } }, ctx).problem).toMatch(/khác nhau/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [{ qty: "1", value: "5" }] } }, ctx).problem).toMatch(/từ 2 đến 9999/);
-    expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [{ qty: "2", value: "95" }] } }, ctx).problem).toMatch(/tối đa 90%/);
+    expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [{ qty: "2", value: "95" }] } }, ctx).problem).toMatch(/tối đa 90 %/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, dtype: "special_price", tiers: [{ qty: "2", value: "10" }] } }, ctx).problem).toMatch(/quá thấp/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [] } }, ctx).problem).toMatch(/ít nhất một mức/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, limit: "0" } }, ctx).problem).toMatch(/Giới hạn đặt hàng/);
