@@ -19,6 +19,9 @@ from typing import Any
 
 from tests.unit.analytics_agent.bank.runner import ADVISOR_FILE, BANK_DIR, CASES_FILE, load_cases
 
+#: the frame bank (owner #128): recorded step-4 results laid out by step 5
+FRAME_FILE = BANK_DIR / "frame_cases.json"
+
 RATCHET_FILE = BANK_DIR / "ratchet.json"
 #: keys that do not change what a case asks or expects
 FREE_KEYS = ("note",)
@@ -45,8 +48,12 @@ def record() -> dict[str, Any]:
 
 def update(allow_remove: list[str]) -> dict[str, Any]:
     old = record() if RATCHET_FILE.exists() else {}
-    new = {"bank": snapshot(CASES_FILE), "advisor": snapshot(ADVISOR_FILE)}
-    for part in ("bank", "advisor"):
+    new = {
+        "bank": snapshot(CASES_FILE),
+        "advisor": snapshot(ADVISOR_FILE),
+        "frames": snapshot(FRAME_FILE),
+    }
+    for part in ("bank", "advisor", "frames"):
         gone = set((old.get(part) or {}).get("cases", {})) - set(new[part]["cases"])
         refused = sorted(gone - set(allow_remove))
         if refused:
@@ -63,7 +70,7 @@ def main() -> None:
     if args.update:
         new = update(args.allow_remove)
         print(f"bank {new['bank']['count']} cases ({new['bank']['passing']} passing), "
-              f"advisor {new['advisor']['count']}")  # fmt: skip
+              f"advisor {new['advisor']['count']}, frames {new['frames']['count']}")  # fmt: skip
 
 
 if __name__ == "__main__":

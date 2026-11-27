@@ -7,6 +7,7 @@ import { dirOfChange, dirOfNumber, formatPercent, formatSignedDong } from "../..
 import { cardHref } from "../../lib/juli/links";
 import type { CardState } from "../../lib/juli/use-juli-chat";
 import { Directed } from "./delta";
+import { cardAnchor } from "./frame";
 
 const NOT_ENOUGH = "Chưa đủ dữ liệu";
 export const CARD_REFUSED_TEXT = "Juli chưa tạo được thẻ này";
@@ -74,7 +75,7 @@ export function CardBlock({
 
   const busy = phase === "sending";
   return (
-    <section className="juli-card" aria-label={card.title_vi}>
+    <section className="juli-card" id={cardAnchor(card.draft_ref)} aria-label={card.title_vi}>
       <header className="juli-card__head">
         <span className="juli-badge">Nháp</span>
         <h3 className="juli-card__title">{card.title_vi}</h3>

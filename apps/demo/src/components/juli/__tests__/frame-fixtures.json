@@ -1,0 +1,317 @@
+{
+ "frame-ads-full": {
+  "type": "frame",
+  "frame": "ads",
+  "blocks": [
+   {
+    "name": "ads_roas",
+    "kind": "campaigns",
+    "title": "1. ROAS so với hoà vốn",
+    "columns": [
+     "Chiến dịch",
+     "ROAS",
+     "ROAS hoà vốn",
+     ""
+    ],
+    "rows": [
+     [
+      "Nhóm A - Bán chạy",
+      "3,99 (Shopee: 5,81)",
+      "3,21",
+      "Trên hoà vốn"
+     ],
+     [
+      "Nhóm B - Ít lượt bán",
+      "1,80",
+      "3,00",
+      "Dưới hoà vốn"
+     ]
+    ],
+    "note": "ROAS = GMV sản phẩm của chiến dịch ÷ chi phí; trong ngoặc là ROAS Shopee."
+   },
+   {
+    "name": "ads_profit",
+    "kind": "campaigns",
+    "title": "2. Lợi nhuận quảng cáo từng chiến dịch",
+    "columns": [
+     "Chiến dịch",
+     "Chi phí QC",
+     "Đơn SP chiến dịch",
+     "Lợi nhuận / đơn",
+     "CPA",
+     "Lợi nhuận QC"
+    ],
+    "rows": [
+     [
+      "Nhóm A - Bán chạy",
+      "400.000đ",
+      "12",
+      "52.000đ",
+      "33.333đ",
+      "+224.000đ"
+     ],
+     [
+      "Nhóm B - Ít lượt bán",
+      "150.000đ",
+      "2",
+      "45.000đ",
+      "75.000đ",
+      "−60.000đ"
+     ]
+    ],
+    "note": "Lợi nhuận QC = đơn SP chiến dịch × (lợi nhuận mỗi đơn − CPA)."
+   },
+   {
+    "name": "ads_changes",
+    "kind": "cards",
+    "title": "3. Thay đổi đề xuất",
+    "columns": [
+     "Thẻ",
+     "Δ lợi nhuận / ngày",
+     "Trạng thái"
+    ],
+    "rows": [
+     [
+      "Tạm dừng quảng cáo — Nhóm B",
+      "+2.000đ",
+      "Nháp"
+     ],
+     [
+      "Ngân sách quảng cáo — Nhóm A",
+      "Chưa ước tính được",
+      "Nháp"
+     ]
+    ],
+    "lines": [
+     "Ngân sách quảng cáo — Nhóm A: Chưa đủ ngày chạy để so sánh."
+    ]
+   },
+   {
+    "name": "under_budget",
+    "kind": "text",
+    "title": "4. Ngày chi dưới ngân sách",
+    "lines": [
+     "Nhóm A - Bán chạy · 18/10: chi 15.000đ / ngân sách 200.000đ"
+    ]
+   },
+   {
+    "name": "recommendation",
+    "kind": "text",
+    "title": "5. Juli gợi ý",
+    "lines": [
+     "Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán."
+    ]
+   },
+   {
+    "name": "slot",
+    "kind": "slot",
+    "title": "Vấn đề chính",
+    "lines": [
+     "Nhóm B - Ít lượt bán đang lỗ −60.000đ vì ROAS 1,80 dưới hoà vốn 3,00. Nhóm A - Bán chạy có lãi +224.000đ."
+    ]
+   },
+   {
+    "name": "assumptions",
+    "kind": "assumptions",
+    "title": "6. Giả định",
+    "lines": [
+     "Kỳ: 01/10–30/10 so với 01/09–30/09. Số liệu đến hết 30/10.",
+     "Chi phí đã biết: 88 % GMV."
+    ]
+   }
+  ]
+ },
+ "frame-voucher-plan-full": {
+  "type": "frame",
+  "frame": "voucher_plan",
+  "blocks": [
+   {
+    "name": "voucher_facts",
+    "kind": "facts",
+    "title": "1. Số liệu shop",
+    "columns": [
+     "",
+     ""
+    ],
+    "rows": [
+     [
+      "Đơn",
+      "120"
+     ],
+     [
+      "AOV",
+      "180.000đ"
+     ],
+     [
+      "Đơn từ 200.000đ trở lên",
+      "35,0%"
+     ],
+     [
+      "Đơn từ 300.000đ trở lên",
+      "12,0%"
+     ],
+     [
+      "Lợi nhuận sau phí (trước quảng cáo)",
+      "30,0%"
+     ],
+     [
+      "Đơn đã dùng voucher shop",
+      "10"
+     ],
+     [
+      "Chi phí voucher shop đã chịu",
+      "90.000đ"
+     ]
+    ]
+   },
+   {
+    "name": "voucher_cost",
+    "kind": "text",
+    "title": "2. Chi phí voucher tính thế nào",
+    "lines": [
+     "Phí sàn tính trên số tiền khách trả: 25,0%.",
+     "Phương án A: giảm 10.000đ cho đơn từ 200.000đ.",
+     "Phương án B: giảm 18.000đ cho đơn từ 300.000đ."
+    ]
+   },
+   {
+    "name": "voucher_per_order",
+    "kind": "per_order",
+    "title": "3. Lợi nhuận một đơn đúng mức tối thiểu",
+    "columns": [
+     "Đơn",
+     "Không voucher",
+     "Có voucher"
+    ],
+    "rows": [
+     [
+      "A: đơn 200.000đ",
+      "60.000đ",
+      "52.500đ"
+     ],
+     [
+      "B: đơn 300.000đ",
+      "90.000đ",
+      "76.500đ"
+     ]
+    ]
+   },
+   {
+    "name": "voucher_groups",
+    "kind": "by_group",
+    "title": "4. Tổng lợi nhuận theo nhóm đơn",
+    "columns": [
+     "PA",
+     "Nhóm",
+     "Đơn",
+     "Δ lợi nhuận"
+    ],
+    "rows": [
+     [
+      "A",
+      "Đã trên mức tối thiểu",
+      "10",
+      "−75.000đ"
+     ],
+     [
+      "A",
+      "Tăng giỏ lên mức tối thiểu",
+      "3",
+      "+30.000đ"
+     ],
+     [
+      "A",
+      "Đơn mới",
+      "1 (để hoà vốn)",
+      "—"
+     ]
+    ],
+    "note": "Hoà vốn = số đơn mới cần có để bù phần giảm ở hai nhóm đầu."
+   },
+   {
+    "name": "voucher_options",
+    "kind": "options",
+    "title": "5. Phương án (1 thẻ, các phiên bản)",
+    "rows": [
+     [
+      "Phiên bản A",
+      "Giảm 10.000đ, đơn từ 200.000đ",
+      "−20.000đ",
+      "−60.000đ … +15.000đ"
+     ],
+     [
+      "Phiên bản B",
+      "Giảm 18.000đ, đơn từ 300.000đ",
+      "Chưa ước tính được",
+      "Shop chưa chạy voucher mức này."
+     ]
+    ]
+   },
+   {
+    "name": "slot",
+    "kind": "slot",
+    "title": "Vì sao",
+    "lines": [
+     "Phiên bản A giảm 10.000đ cho đơn từ 200.000đ."
+    ]
+   },
+   {
+    "name": "assumptions",
+    "kind": "assumptions",
+    "title": "6. Giả định",
+    "lines": [
+     "Kỳ: 01/10–30/10 so với 01/09–30/09. Số liệu đến hết 30/10.",
+     "Mọi đơn đã trên mức tối thiểu đều dùng mã."
+    ]
+   }
+  ]
+ },
+ "frame-next-steps": {
+  "type": "frame",
+  "frame": "next_steps",
+  "blocks": [
+   {
+    "name": "next_steps",
+    "kind": "cards",
+    "title": "1. Việc nên làm",
+    "columns": [
+     "Việc",
+     "Thẻ",
+     "Δ lợi nhuận / ngày"
+    ],
+    "rows": [
+     [
+      "1. Tên sản phẩm",
+      "Thẻ nháp",
+      "+5.000đ"
+     ],
+     [
+      "2. Ảnh bìa",
+      "Đã có thẻ JC-0001-0002",
+      "—"
+     ]
+    ],
+    "refs": [
+     "d_x",
+     "JC-0001-0002"
+    ]
+   },
+   {
+    "name": "slot",
+    "kind": "slot",
+    "title": "Vì sao",
+    "lines": [
+     "Tên sản phẩm làm trước vì thẻ có Δ lợi nhuận +5.000đ mỗi ngày."
+    ]
+   },
+   {
+    "name": "assumptions",
+    "kind": "assumptions",
+    "title": "2. Giả định",
+    "lines": [
+     "Kỳ: 01/10–30/10 so với 01/09–30/09. Số liệu đến hết 30/10."
+    ]
+   }
+  ]
+ }
+}

@@ -100,6 +100,8 @@ export type {
   JuliDeltaDir,
   JuliEventMap,
   JuliEventType,
+  JuliFrameBlock,
+  JuliFrameData,
   JuliLabelData,
   JuliLeadData,
   JuliMetaData,

@@ -42,7 +42,12 @@ SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 #: what the seller may never read, on any answer
 FORBIDDEN = ("ước tính", "số minh hoạ", "số minh họa", "None", "null", "NaN", "undefined")
 #: an internal key that leaked into seller text (e.g. "coverage_orders")
-SNAKE = re.compile(r"\b[a-z]+_[a-z]+(?:_[a-z]+)*\b")
+#: Unicode letters too: "kỳ_này", "tuần_trước" from a tool result are keys (owner F3)
+SNAKE = re.compile(r"\b[^\W\d_]+(?:_[^\W\d_]+)+\b")
+#: internal words a seller never reads (F3)
+INTERNAL_WORDS = re.compile(r"\b(lever|card_ref|draft_ref)\b", re.I)
+#: owner #124 Q7: a card the engine cannot estimate reads exactly this (C4), never "ước tính" else
+NOT_ESTIMABLE_VI = "Chưa ước tính được"
 SELLER_KEYS = (
     "text",
     "text_vi",
@@ -243,6 +248,9 @@ class Outcome:
             if e.get("type") in ("done", "status") or (
                 e.get("type") == "restated" and not restated
             ):
+                continue
+            if e.get("type") == "frame":  # step 5's blocks: every string is seller text
+                out += frame_strings(e)
                 continue
             walk(e, None)
         return out
@@ -617,10 +625,12 @@ async def check(
     if "n_answers_min" in exp:
         r.need(len(answers) >= exp["n_answers_min"], f"{len(answers)} data answers")
     seller = out.seller_strings()
-    blob = "\n".join(seller)
+    blob = "\n".join(seller).replace(NOT_ESTIMABLE_VI, "")
     for w in FORBIDDEN + tuple(exp.get("forbid") or ()):
         r.need(w not in blob, f"forbidden {w!r} in seller text")
     leaks = sorted({m for s in seller for m in SNAKE.findall(s)})
+    leaks += sorted({m for s in seller for m in INTERNAL_WORDS.findall(s)})
+    r.need(not campaign_called_product(out.events), "a campaign called 'sản phẩm'")
     r.need(not leaks, f"internal keys in seller text: {leaks}")
     said = out.seller_strings(restated=False)
     for w in exp.get("require") or []:
@@ -756,3 +766,31 @@ async def _series_check(
 
 
 __all__ = ["Outcome", "ask", "check", "load_cases", "screen_value"]
+
+
+def frame_strings(e: dict[str, Any]) -> list[str]:
+    """Every string of a frame event's blocks (title, columns, cells, lines, note)."""
+    out: list[str] = []
+    for b in e.get("blocks") or []:
+        out.append(str(b.get("title") or ""))
+        out += [str(c) for c in b.get("columns") or []]
+        out += [str(c) for row in b.get("rows") or [] for c in row]
+        out += [str(x) for x in b.get("lines") or []]
+        if b.get("note"):
+            out.append(str(b["note"]))
+    return [x for x in out if x]
+
+
+def campaign_called_product(events: list[dict[str, Any]]) -> list[str]:
+    """F3: a campaign's name written after "sản phẩm" in the answer's text."""
+    names = {
+        str(r.get("label_vi"))
+        for e in events
+        if e.get("type") == "data_answer" and "chiến dịch" in str(e.get("title_vi", "")).casefold()
+        for r in e.get("rows") or []
+        if r.get("label_vi")
+    }
+    text = "\n".join(
+        str(e.get("text") or "") for e in events if e.get("type") in ("text_delta", "text_replace")
+    ).casefold()
+    return [n for n in names if re.search(r"sản phẩm\W{0,3}" + re.escape(n.casefold()[:20]), text)]

@@ -157,6 +157,29 @@ export interface JuliErrorData {
   readonly code: "busy" | "failed";
 }
 
+/**
+ * One block of a framed answer (owner #128, step 5). Every figure arrives formatted by the
+ * backend: the client renders strings, it never computes one.
+ */
+export interface JuliFrameBlock {
+  /** The library name ("ads_roas", "voucher_options", "slot" ...). */
+  readonly name: string;
+  /** facts | per_order | by_group | options | campaigns | cards | steps | text | assumptions | slot */
+  readonly kind: string;
+  readonly title: string;
+  readonly columns?: readonly string[];
+  readonly rows?: readonly (readonly string[])[];
+  readonly lines?: readonly string[];
+  readonly note?: string;
+  /** A `cards` block: per row, the card it is (a draft_ref or an open card's code), or null. */
+  readonly refs?: readonly (string | null)[];
+}
+export interface JuliFrameData {
+  /** voucher_plan | voucher_analysis | ads | comparison | next_steps | generic */
+  readonly frame: string;
+  readonly blocks: readonly JuliFrameBlock[];
+}
+
 export interface JuliEventMap {
   status: JuliStatusData;
   restated: JuliRestatedData;
@@ -173,6 +196,7 @@ export interface JuliEventMap {
   unsupported: JuliUnsupportedData;
   intent_block: JuliIntentBlockData;
   more: JuliMoreData;
+  frame: JuliFrameData;
   done: JuliDoneData;
   error: JuliErrorData;
 }
@@ -199,6 +223,7 @@ export const JULI_EVENT_TYPES: readonly JuliEventType[] = [
   "unsupported",
   "intent_block",
   "more",
+  "frame",
   "done",
   "error",
 ];

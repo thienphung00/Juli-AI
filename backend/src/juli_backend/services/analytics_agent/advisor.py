@@ -140,6 +140,8 @@ class Advice:
     tools: list[str] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
     drafts: list[dict[str, Any]] = field(default_factory=list)  # draft_card outcomes (diagnosis)
+    #: tool name -> its results in call order: the step-4 record the frame writer reads (#128)
+    results: dict[str, list[Any]] = field(default_factory=dict)
 
 
 # ------------------------------------------------------------------ prompt and tool schemas
@@ -455,6 +457,7 @@ class Ctx:
     budget: Budget
     out: cardstage.CardOutcome = field(default_factory=cardstage.CardOutcome)
     results: list[Any] = field(default_factory=list)  # every tool result = the fact set
+    by_tool: dict[str, list[Any]] = field(default_factory=dict)  # the same, per tool name
     names: dict[str, str] = field(default_factory=dict)  # item id -> name (from tool results)
     known_items: set[str] = field(default_factory=set)
     windows: dict[str, str] = field(default_factory=dict)  # window label -> sale note
@@ -838,6 +841,7 @@ async def run_tool(ctx: Ctx, name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name != "draft_card" and "lỗi" not in res and (tags := levers.tags_for(name)):
         res = {**res, "phát_hiện_và_lever": tags}
     ctx.results.append(res)
+    ctx.by_tool.setdefault(name, []).append(res)
     return res
 
 
@@ -1191,6 +1195,7 @@ async def run_advice(
     fact_set = summary.given_facts({"answers": [step4.without_figures(r) for r in ctx.results]})
     advice = await render(ctx, plan, fact_set, checked)
     advice.turns, advice.tools, advice.drafts = turns, used, ctx.draft_log
+    advice.results = ctx.by_tool
     return advice
 
 

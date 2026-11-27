@@ -36,6 +36,11 @@ PRESET = "last_7d_vs_prev_7d"
 _REQ = AskRequest(shop_id=SHOP, platform="shopee", as_of=YDAY, text="q")
 
 
+def _summary(res: Any) -> dict[str, Any]:
+    """The summary writer's routing step (the frame step follows it, owner #128)."""
+    return next(r for r in res.routing if r.get("step") == "summary")
+
+
 def _body(sink: Any) -> str:
     """The text the seller reads: deltas, replaced by the last replace."""
     text = "".join(e["text"] for e in sink.of("text_delta"))
@@ -78,7 +83,7 @@ async def test_campaign_list_gets_a_summary() -> None:
     )
     sink, res = await go(_REQ, llm=llm, jev=_lookup_jev("roas"), data=data)
     assert "CDN/01" in _body(sink) and len(llm.stream_calls) == 1
-    assert res.routing[-1]["step"] == "summary" and res.routing[-1]["template"] is False
+    assert _summary(res)["template"] is False
 
 
 async def test_voucher_list_gets_a_summary_via_the_template_when_the_llm_is_silent() -> None:
@@ -101,7 +106,7 @@ async def test_voucher_list_gets_a_summary_via_the_template_when_the_llm_is_sile
     assert meta["fresh_vi"] == da["fresh_vi"] and meta["window_vi"] == da["window_vi"]
     assert da["fresh_vi"] not in text
     assert sink.of("lead")[0]["text_vi"].startswith(da["title_vi"])
-    assert res.routing[-1]["template"] is True  # the stub wrote nothing: code text, still shown
+    assert _summary(res)["template"] is True  # the stub wrote nothing: code text, still shown
 
 
 async def test_weekly_plan_gets_a_summary_naming_window_freshness_and_the_card() -> None:
@@ -153,7 +158,7 @@ async def test_guard_removes_a_number_that_is_not_in_the_result() -> None:
     final = _body(sink)
     assert "99.999.999" not in final and "77%" not in final
     assert da["value"] in sink.of("lead")[0]["text_vi"]  # the figure is the answer's lead
-    step = res.routing[-1]
+    step = _summary(res)
     assert step["template"] is True and any(i.startswith("number:") for i in step["issues"])
 
 

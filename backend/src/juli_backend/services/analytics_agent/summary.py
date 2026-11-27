@@ -31,7 +31,8 @@ SUMMARY_SYSTEM = (
     "trong THẺ (gọi đúng loại thẻ và sản phẩm), không viết giá trị hay dự báo của thẻ. Với kế "
     "hoạch tuần: điều gì đã xảy ra, việc nên làm trước, và thẻ nào cần mở. Gọi đúng đối tượng "
     "(số của một sản phẩm không gọi là của shop). Tên sản phẩm chép nguyên văn, đầy đủ, đúng như "
-    "trong KẾT QUẢ, không rút gọn. Không dùng từ kỹ thuật, không mã, không tiếng "
+    "trong KẾT QUẢ, không rút gọn. Một chiến dịch quảng cáo luôn gọi là chiến dịch, không bao giờ "
+    "gọi là sản phẩm; ROAS viết là ROAS. Không dùng từ kỹ thuật, không mã, không tiếng "
     "Anh."
 )
 
@@ -123,7 +124,22 @@ def check(text: str, dg: dict[str, Any], f: facts.Facts) -> list[str]:
         masked = masked.replace(n, " ")
     # numbers_check skips a first line (the chain's restated question): give it one to skip
     issues += [f"number:{x}" for x in facts.numbers_check("-\n" + masked, f, card_figures=[])]
+    issues += [f"campaign_as_product:{n[:30]}" for n in campaign_called_product(clean, dg)]
     return issues
+
+
+def campaign_called_product(text: str, dg: dict[str, Any]) -> list[str]:
+    """F3: a campaign row's name written after "sản phẩm" (a campaign is never a product)."""
+    low = text.casefold()
+    out = []
+    for a in dg["answers"]:
+        if "chiến dịch" not in str(a.get("tiêu_đề") or "").casefold():
+            continue
+        for r in a.get("dòng", []):
+            name = str(r.get("label_vi") or "").casefold()[:20].strip()
+            if name and re.search(r"sản phẩm\W{0,3}" + re.escape(name), low):
+                out.append(str(r["label_vi"]))
+    return out
 
 
 def template_text(dg: dict[str, Any]) -> str:
