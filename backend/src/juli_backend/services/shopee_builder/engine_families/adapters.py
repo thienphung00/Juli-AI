@@ -224,11 +224,11 @@ def voucher_facts(spec: sp.VoucherSpec, env: RecoEnv) -> VoucherFacts:
 
 #: P100-C: the combo refusals as the seller reads them (codes as ``bundle_tiers``)
 COMBO_REFUSAL_TEXT: dict[str, str] = {
-    "combo_discount_over_max": "Combo giảm tối đa 90% tổng giá bán hiện tại.",
+    "combo_discount_over_max": "Combo giảm tối đa 90 % tổng giá bán hiện tại.",
     "combo_price_not_below_value": (
         "Giá đặc biệt phải thấp hơn tổng giá bán hiện tại của số sản phẩm đó."
     ),
-    "combo_price_too_low": "Giá combo quá thấp (dưới 1.000đ) — bạn muốn nhập % giảm?",
+    "combo_price_too_low": "Giá combo quá thấp (dưới 1,000 đ) — bạn muốn nhập % giảm?",
     "combo_tiers_not_increasing": sp.COMBO_TIERS_NOT_INCREASING,
 }
 

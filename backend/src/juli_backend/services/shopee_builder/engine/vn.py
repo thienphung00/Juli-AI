@@ -1,4 +1,4 @@
-"""Vietnamese number formats and labels for the option card (pure)."""
+"""Number formats (comma thousands, period decimals, spaced unit) and labels for the option card."""
 
 from __future__ import annotations
 
@@ -16,17 +16,17 @@ DRIVER_LABELS: dict[str, str] = {"views": "Lượt xem", "ctr": "CTR", "ctor": "
 
 
 def _group(n: int) -> str:
-    return f"{n:,}".replace(",", ".")
+    return f"{n:,}"
 
 
 def vnd(x: Decimal | float) -> str:
-    """44900 -> '44.900đ' (whole đồng, '.' thousands)."""
+    """44900 -> '44,900 đ' (whole đồng, ',' thousands, real minus)."""
     n = int(round(float(x)))
-    return f"{'-' if n < 0 else ''}{_group(abs(n))}đ"
+    return f"{'−' if n < 0 else ''}{_group(abs(n))} đ"
 
 
 def count(x: Decimal | float) -> str:
-    """Whole orders: 12.4 -> '12'; 1234 -> '1.234'; 0 < |x| < 1 -> '< 1'; 0 -> '0'."""
+    """Whole orders: 12.4 -> '12'; 1234 -> '1,234'; 0 < |x| < 1 -> '< 1'; 0 -> '0'."""
     v = abs(float(x))
     if v < 1e-9:
         return "0"

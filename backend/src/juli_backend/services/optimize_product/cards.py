@@ -61,7 +61,7 @@ def _ratio(value: Decimal | None) -> str:
 def _vnd(value: Decimal | None) -> str:
     if value is None:
         return "—"
-    return f"{int(value.quantize(Decimal('1'), rounding=ROUND_HALF_UP)):,} ₫".replace(",", ".")
+    return f"{int(value.quantize(Decimal('1'), rounding=ROUND_HALF_UP)):,} ₫"
 
 
 @dataclass(frozen=True)

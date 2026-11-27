@@ -11,7 +11,7 @@ def test_count_is_whole_orders() -> None:
     assert count(1.4) == "1"
     assert count(1.5) == "2"
     assert count(9.6) == "10"
-    assert count(1234) == "1.234"
+    assert count(1234) == "1,234"
     assert count(-3.2) == "3"
 
 
@@ -30,8 +30,8 @@ def test_signed_orders_forms() -> None:
 
 
 def test_build_up_text_shape() -> None:
-    assert f"{signed_orders(0.4)} × {vnd(65000)}" == "< 1 đơn × 65.000đ"
-    assert f"{signed_orders(1.4)} × {vnd(65000)}" == "+1 đơn × 65.000đ"
+    assert f"{signed_orders(0.4)} × {vnd(65000)}" == "< 1 đơn × 65,000 đ"
+    assert f"{signed_orders(1.4)} × {vnd(65000)}" == "+1 đơn × 65,000 đ"
 
 
 def test_round_count_whole_from_one_keeps_sub_one() -> None:

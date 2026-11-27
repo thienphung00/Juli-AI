@@ -38,7 +38,7 @@ def _n(value: Any) -> str:
     if not isinstance(value, int | float):
         return "?"
     v = float(value)
-    return str(int(round(v))) if v >= 10 or v == int(v) else f"{v:.1f}".replace(".", ",")
+    return str(int(round(v))) if v >= 10 or v == int(v) else f"{v:.1f}"
 
 
 def same_result_notes(a: Mapping[str, Any], b: Mapping[str, Any]) -> list[str]:

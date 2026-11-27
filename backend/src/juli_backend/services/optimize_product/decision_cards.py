@@ -912,7 +912,7 @@ METRIC_NAMES_INLINE_VI: dict[str, str] = {
 def _vnd_text(value: float) -> str:
     """Rounded to the thousand, Vietnamese grouping: 1234567 -> "1.235.000 ₫"."""
     thousands = max(round(value / 1000), 0) * 1000
-    return f"{thousands:,}".replace(",", ".") + " ₫"
+    return f"{thousands:,}" + " ₫"
 
 
 def metric_first_reason(drop: MetricDrop, trigger: MetricTrigger) -> str:
@@ -1069,8 +1069,8 @@ def below_shop_metric(assessment: Assessment, medians: ShopMedians) -> str | Non
 
 def _rate_text(metric: str, value: float) -> str:
     if metric == "aov":
-        return f"{round(value):,}".replace(",", ".") + " ₫"
-    return f"{value * 100:.2f}".replace(".", ",") + " %"
+        return f"{round(value):,}" + " ₫"
+    return f"{value * 100:.2f}" + " %"
 
 
 def below_shop_reason(metric: str, channel: str, current: float, median: float) -> str:

@@ -207,7 +207,7 @@ def propose_description(detail: Mapping[str, Any]) -> str | None:
 
 
 def _money(value: Decimal) -> str:
-    return f"{int(value.quantize(Decimal('1'))):,}".replace(",", ".") + " ₫"
+    return f"{int(value.quantize(Decimal('1'))):,}" + " ₫"
 
 
 def orders_proposal(

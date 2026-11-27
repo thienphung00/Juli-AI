@@ -306,7 +306,7 @@ def money_vi(value: Decimal | None) -> str:
     """``259000`` -> ``259.000 ₫``."""
     if value is None:
         return "—"
-    return f"{int(value):,}".replace(",", ".") + " ₫"
+    return f"{int(value):,}" + " ₫"
 
 
 def short_money_vi(value: Decimal | None) -> str:
@@ -315,7 +315,7 @@ def short_money_vi(value: Decimal | None) -> str:
         return "—"
     amount = float(value)
     if abs(amount) >= 1_000_000:
-        return f"{amount / 1_000_000:.1f}".replace(".", ",") + " tr"
+        return f"{amount / 1_000_000:.1f}" + " tr"
     if abs(amount) >= 1000:
         return f"{math.floor(amount / 1000)}k"
     return f"{int(amount)}"

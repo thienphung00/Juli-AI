@@ -62,7 +62,7 @@ CHANGE_KINDS = {
 
 
 def _pct(x: Decimal) -> str:
-    return f"{float(x) * 100:.0f}%"
+    return f"{float(x) * 100:.0f} %"
 
 
 @dataclass(frozen=True)
@@ -213,7 +213,7 @@ def _roas(spec: sp.AdsSpec, f: AdsEditFacts, now: _Flow, days: Decimal) -> _Afte
     else:
         assert spec.roas_target is not None
         util = measure.spend_utilisation(f.campaigns, Decimal(str(spec.roas_target)))
-        target = f"ROAS mục tiêu {spec.roas_target:g}".replace(".", ",")
+        target = f"ROAS mục tiêu {spec.roas_target:g}"
     if budget is None or budget <= 0:
         return _After(
             None,

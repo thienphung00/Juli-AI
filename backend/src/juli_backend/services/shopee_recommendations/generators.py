@@ -119,8 +119,8 @@ def gen_product_discount(env: RecoEnv, crit: dict[str, Any] | None, item: str) -
             item,
             {"discount_pct": d},
             crit,
-            f"CTOR của sản phẩm thấp: giảm {d}% so với giá niêm yết (hiện {now}%), trong giới hạn "
-            f"giá sàn.",
+            f"CTOR của sản phẩm thấp: giảm {d} % so với giá niêm yết (hiện {now} %), "
+            f"trong giới hạn giá sàn.",
             "ctor",
         )
         ev = evaluate(env, cand)
@@ -146,7 +146,7 @@ def gen_price(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Cand
         item,
         {"new_price_pct": pct},
         crit,
-        f"Biên dưới mục tiêu / giá khách trả dưới giá sàn: nâng giá lên {pct}% giá hiện tại.",
+        f"Biên dưới mục tiêu / giá khách trả dưới giá sàn: nâng giá lên {pct} % giá hiện tại.",
         "bien",
     )
     ev = evaluate(env, cand)
@@ -182,7 +182,7 @@ def gen_min_spend_voucher(env: RecoEnv, crit: dict[str, Any] | None, item: str) 
                 "days": config.VOUCHER_DAYS,
             },
             crit,
-            f"AOV thấp: voucher {value:,}đ cho đơn từ {int(min_spend):,}đ.".replace(",", "."),
+            f"AOV thấp: voucher {value:,} đ cho đơn từ {int(min_spend):,} đ.",
             "aov",
         )
         if _clean(env, cand):
@@ -206,7 +206,7 @@ def gen_review_voucher(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> 
             "days": config.VOUCHER_DAYS,
         },
         crit,
-        f"CTOR thấp: voucher tri ân nhỏ {value:,}đ.".replace(",", "."),
+        f"CTOR thấp: voucher tri ân nhỏ {value:,} đ.",
         "ctor",
     )
     return [cand] if _clean(env, cand) else []
@@ -242,9 +242,7 @@ def gen_voucher_cap(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> lis
             "baseline": base,
         },
         crit,
-        f"Biên dưới mục tiêu: giảm voucher từ {base['value']:,}đ xuống {new_value:,}đ.".replace(
-            ",", "."
-        ),
+        f"Biên dưới mục tiêu: giảm voucher từ {base['value']:,} đ xuống {new_value:,} đ.",
         "bien",
     )
     return [cand] if evaluate(env, cand).refusal is None else []
@@ -260,7 +258,7 @@ def gen_bundle_deal(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> lis
             item,
             {"tier2_pct": t2, "tier3_pct": t3},
             crit,
-            f"AOV thấp: combo mua 2 giảm {t2}%, mua 3 giảm {t3}%.",
+            f"AOV thấp: combo mua 2 giảm {t2} %, mua 3 giảm {t3} %.",
             "aov",
         )
         if _clean(env, cand):
@@ -275,7 +273,7 @@ def gen_variation_set(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> l
             item,
             {"set_size": 2, "set_discount_pct": pct},
             crit,
-            f"AOV thấp: bán thêm bộ 2 món giảm {pct}%.",
+            f"AOV thấp: bán thêm bộ 2 món giảm {pct} %.",
             "aov",
         )
         if _clean(env, cand):
@@ -303,7 +301,7 @@ def gen_add_on(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Can
             item,
             {"addon_discount_pct": off},
             crit,
-            f"AOV thấp: mua kèm deal sốc, giảm {off}% cho món mua kèm.",
+            f"AOV thấp: mua kèm deal sốc, giảm {off} % cho món mua kèm.",
             "aov",
             extra={"addon_item": best[1]},
         )
@@ -355,7 +353,7 @@ def _sale(kind: str, env: RecoEnv, crit: dict[str, Any] | None, item: str) -> li
             item,
             {"discount_pct": d, "units": units, "slot_days": 1},
             crit,
-            f"Sản phẩm bán ổn, còn dư giá sàn: {d}% trong "
+            f"Sản phẩm bán ổn, còn dư giá sàn: {d} % trong "
             + ("khung Flash Sale của shop." if kind == "flash_sale" else "chương trình Shopee."),
             "sale",
         )
@@ -391,7 +389,7 @@ def gen_affiliate_commission(
             item,
             {"commission_pct": float(pct)},
             crit,
-            f"Lượt xem từ liên kết thấp: hoa hồng chiến dịch mở rộng {pct}%.",
+            f"Lượt xem từ liên kết thấp: hoa hồng chiến dịch mở rộng {pct} %.",
             "lien_ket" if crit and crit.get("cause", {}).get("stage") == "lien_ket" else "views",
         )
         ev = evaluate(env, cand)
@@ -518,8 +516,7 @@ def gen_ads_budget(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list
             None,
             {"daily_budget": new},
             crit,
-            f"Lượt xem thấp và ROAS trực tiếp trên hoà vốn: tăng ngân sách ngày lên "
-            f"{new:,}đ.".replace(",", "."),
+            f"Lượt xem thấp và ROAS trực tiếp trên hoà vốn: tăng ngân sách ngày lên {new:,} đ.",
             "views",
             campaign_key=key,
         )

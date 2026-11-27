@@ -127,9 +127,9 @@ def window_option(metric: str, stats: MetricStats, days: int) -> dict[str, Any]:
     if mde is None:
         label = f"{days} ngày: chưa đủ dữ liệu để kết luận"
     elif hard:
-        label = f"{days} ngày: chỉ thấy thay đổi ≥ {pct:g} % (khó kết luận)".replace(".", ",")
+        label = f"{days} ngày: chỉ thấy thay đổi ≥ {pct:g} % (khó kết luận)"
     else:
-        label = f"{days} ngày: chỉ thấy thay đổi ≥ {pct:g} %".replace(".", ",")
+        label = f"{days} ngày: chỉ thấy thay đổi ≥ {pct:g} %"
     return {
         "days": days,
         "mde": _r(mde),

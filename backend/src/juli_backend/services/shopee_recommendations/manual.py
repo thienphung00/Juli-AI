@@ -111,7 +111,7 @@ def refusal(code: str) -> dict[str, str]:
     if head == "discount_not_below_current":
         # discount_not_below_current:{item}:{today}:{after}:{min_pct or ""}
         _, _, today, after, min_pct = (code.split(":") + [""] * 5)[:5]
-        hint = f" Nhập %GIẢM từ {min_pct}% trở lên để giảm thật." if min_pct else ""
+        hint = f" Nhập %GIẢM từ {min_pct} % trở lên để giảm thật." if min_pct else ""
         return {
             "code": code,
             "message": (

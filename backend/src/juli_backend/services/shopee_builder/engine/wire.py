@@ -145,7 +145,7 @@ def _roi(r: OptionResult, d_gmv: Decimal | None) -> dict[str, Any]:
         "metric_id": CARD_RETURN_ID,
         "label": CARD_RETURN_LABEL,
         "value": v,
-        "text": f"{CARD_RETURN_LABEL} " + f"{v:.1f}".replace(".", ","),
+        "text": f"{CARD_RETURN_LABEL} " + f"{v:.1f}",
     }
 
 

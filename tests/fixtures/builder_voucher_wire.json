@@ -498,12 +498,12 @@
      {
       "amount": 15557.0,
       "key": "extra_orders",
-      "text": "< 1 đơn × 22.262đ"
+      "text": "< 1 đơn × 22,262 đ"
      },
      {
       "amount": -84839.0,
       "key": "offer",
-      "text": "− voucher 28 lượt × 3.000đ"
+      "text": "− voucher 28 lượt × 3,000 đ"
      }
     ],
     "cost": {
@@ -527,7 +527,7 @@
        "total": 84838.56000558939
       }
      ],
-     "text": "Chi phí 84.839đ · hoà vốn khi thêm ≥ 4 đơn",
+     "text": "Chi phí 84,839 đ · hoà vốn khi thêm ≥ 4 đơn",
      "total": 84838.56000558939
     },
     "days": 30,
@@ -934,7 +934,7 @@
     "roi": {
      "label": "ΔGMV / chi phí",
      "metric_id": "card_return",
-     "text": "ΔGMV / chi phí 0,4",
+     "text": "ΔGMV / chi phí 0.4",
      "value": 0.4447883161741112
     },
     "stale": null,

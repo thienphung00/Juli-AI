@@ -311,8 +311,8 @@ def _num(value: Any) -> float | None:
 
 def _fmt(value: float, unit: str) -> str:
     if unit == "vnd":
-        return f"{round(value):,}".replace(",", ".") + " ₫"
-    return f"{value * 100:.1f}".replace(".", ",") + " %"
+        return f"{round(value):,}" + " ₫"
+    return f"{value * 100:.1f}" + " %"
 
 
 #: Quick-scan cards (14 days) say the same; the card's quick-scan line names the window.

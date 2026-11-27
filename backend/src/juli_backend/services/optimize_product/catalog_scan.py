@@ -244,7 +244,7 @@ def write_report(
             else (
                 f"{(value * 100).quantize(Decimal('0.01'))} %"
                 if name != "AOV"
-                else f"{value.quantize(Decimal('1')):,} ₫".replace(",", ".")
+                else f"{value.quantize(Decimal('1')):,} ₫"
             )
         )
         lines.append(f"| {name} | {shown} | {medians.peers.get(name.lower(), 0)} |")

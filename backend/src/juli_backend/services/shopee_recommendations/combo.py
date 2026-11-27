@@ -68,8 +68,8 @@ REFUSALS: dict[str, str] = {
     "combo_discount_type_invalid": "Kiểu giảm giá phải là %, số tiền hoặc giá combo cố định.",
     "combo_discount_value_invalid": "Mức giảm không hợp lệ.",
     "combo_price_not_below_value": "Giá combo cố định phải thấp hơn tổng giá bán hiện tại.",
-    "combo_price_too_low": "Giá combo quá thấp (dưới 1.000đ) — bạn muốn nhập % giảm?",
-    "combo_discount_over_max": "Combo giảm tối đa 90% tổng giá bán hiện tại.",
+    "combo_price_too_low": "Giá combo quá thấp (dưới 1.000 đ) — bạn muốn nhập % giảm?",
+    "combo_discount_over_max": "Combo giảm tối đa 90 % tổng giá bán hiện tại.",
     "combo_no_offer": "Combo chưa có ưu đãi nào (giảm giá, voucher hoặc quà).",
     "combo_voucher_invalid": "Voucher kèm theo không hợp lệ.",
     "item_no_data": "Sản phẩm chưa có đơn trong kỳ phân tích nên chưa tính được.",
@@ -382,7 +382,7 @@ def offer_from(env: RecoEnv, inputs: Mapping[str, Any]) -> ComboOffer:
 
 
 def _vn_money(v: Decimal | int | float | None) -> str:
-    return "?" if v is None else f"{int(v):,}".replace(",", ".") + "đ"
+    return "?" if v is None else f"{int(v):,}" + " đ"
 
 
 def eval_combo(
@@ -432,7 +432,7 @@ def eval_combo(
     )
     notes = ["Phí sàn tính một lần trên cả đơn combo rồi chia theo giá trị từng món."]
     if offer.gift_cost is not None and not offer.gift_packaging_known:
-        notes.append("Chưa có chi phí đóng gói của quà tặng: tính 0đ.")
+        notes.append("Chưa có chi phí đóng gói của quà tặng: tính 0 đ.")
     if offer.voucher is not None and not priced["voucher_applies"]:
         notes.append("Đơn combo chưa đạt mức tối thiểu của voucher nên voucher không được trừ.")
     if existing == 0:
@@ -459,7 +459,7 @@ def eval_combo(
         "Kiểu giảm": dtype_label,
         "Mức giảm": _vn_money(offer.discount_value)
         if offer.discount_type != "pct"
-        else f"{num(offer.discount_value)}%",
+        else f"{num(offer.discount_value)} %",
         "Khách trả mỗi combo": _vn_money(buyer_pays),
     }
     if offer.voucher is not None:

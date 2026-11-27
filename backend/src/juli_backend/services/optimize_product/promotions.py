@@ -77,7 +77,7 @@ def _date(seconds: int) -> date:
 
 
 def _money(value: Decimal) -> str:
-    return f"{int(value):,}".replace(",", ".") + " ₫"
+    return f"{int(value):,}" + " ₫"
 
 
 def _activity_summary(activity: dict, product: dict | None) -> str:
