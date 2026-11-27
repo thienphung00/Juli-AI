@@ -34,7 +34,7 @@ REASON_TEXT: dict[str, str] = {
     "ads_roas_system": "Shopee tự đặt mục tiêu ROAS nên Juli không ước tính mức chi mới.",
     "attach_few_orders": "Sản phẩm chính chưa đủ 10 đơn để ước tính mua kèm.",
     "no_driver_data": "Chưa có dữ liệu của nguồn lưu lượng này để ước tính.",
-    "no_estimate": "Chưa đủ số liệu của shop để ước tính phương án này.",
+    "no_estimate": "Chưa đủ số liệu của shop để tính phương án này.",
     # -- profit is "—" while the rest has a figure --
     "profit_no_cost_data": (
         "Chưa tính được lợi nhuận: các đơn gần đây chưa có đủ giá vốn và phí để tính."
