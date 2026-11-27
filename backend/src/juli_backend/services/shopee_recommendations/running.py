@@ -235,6 +235,169 @@ def build_actual(
     }
 
 
+# ------------------------------------------------------------- ads cards (F6, owner #121)
+
+#: change kinds measured on their campaign's own days (``ads_campaign_daily``)
+ADS_KINDS = frozenset({"ads_budget", "ads_roas_target", "ads_add_product", "ads_remove_product"})
+ADS_METRICS = ("spend", "orders", "gmv", "cpa", "profit")
+
+
+@dataclass
+class AdDayFig:
+    """One campaign day on the forecast's basis: spend, own-product orders (direct × (1 − cancel
+    rate)) and own-product GMV (direct)."""
+
+    spend: float
+    orders: float
+    gmv: float
+
+
+def is_ads_card(card: Mapping[str, Any]) -> bool:
+    return card.get("change_kind") in ADS_KINDS
+
+
+def stored_ads(card: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The ads block the card was approved with (``OptionResult.json()["ads"]``)."""
+    block = result_store.measured_block(card) or {}
+    ads = (block.get("option") or {}).get("ads")
+    return ads if isinstance(ads, Mapping) else None
+
+
+def _f(x: Any) -> float | None:
+    return None if x is None or isinstance(x, bool) else float(x)
+
+
+def build_ads_actual(
+    days: Mapping[date, AdDayFig],
+    card: Mapping[str, Any],
+    *,
+    start: date,
+    n: int,
+    current_profit_per_order: float | None,
+) -> dict[str, Any] | None:
+    """Thực tế vs dự kiến of an applied ads card over the same measured days. Pure.
+
+    Real: the campaign's days from ``start`` (spend, own orders, own GMV); CPA = spend ÷ orders;
+    profit = own orders × profit per order − spend. Expected: the stored ads block's "after"
+    figures per day × the measured days, its profit on the SAME profit per order. The profit per
+    order is the one stored with the card (``basis`` "stored"); a card approved before it was
+    stored takes today's (``current``). ``None`` = not an ads card, no stored block or no day."""
+    if not is_ads_card(card):
+        return None
+    ads = stored_ads(card)
+    if ads is None:
+        return None
+    measured = [d for d in (start + timedelta(days=i) for i in range(n)) if d in days]
+    k = len(measured)
+    exp_days = int(ads.get("days") or 0)
+    if k == 0 or exp_days <= 0:
+        return None
+    stored = _f(ads.get("profit_per_order"))
+    ppo, basis = (stored, "stored") if stored is not None else (current_profit_per_order, "current")
+    spend = sum(days[d].spend for d in measured)
+    orders = sum(days[d].orders for d in measured)
+    gmv = sum(days[d].gmv for d in measured)
+    share = k / exp_days
+
+    def after(key: str) -> float | None:
+        v = _f((ads.get(key) or {}).get("after"))
+        return None if v is None else v * share
+
+    e_spend, e_orders, e_gmv = after("spend"), after("orders"), after("gmv")
+
+    def profit(o: float | None, s: float | None) -> float | None:
+        return None if ppo is None or o is None or s is None else o * ppo - s
+
+    real = {
+        "spend": spend,
+        "orders": orders,
+        "gmv": gmv,
+        "cpa": spend / orders if orders else None,
+        "profit": profit(orders, spend),
+    }
+    expected = {
+        "spend": e_spend,
+        "orders": e_orders,
+        "gmv": e_gmv,
+        "cpa": None if not e_orders or e_spend is None else e_spend / e_orders,
+        "profit": profit(e_orders, e_spend),
+    }
+    metrics = {}
+    for key in ADS_METRICS:
+        r, e = real[key], expected[key]
+        metrics[key] = {
+            "thuc_te": r,
+            "du_kien": e,
+            "delta": None if r is None or e is None else r - e,
+            "days_measured": k,
+            "days": n,
+        }
+    return {
+        "kind": "ads",
+        "card_id": card.get("id"),
+        "campaign_key": (card.get("scope") or {}).get("campaign_key"),
+        "metrics": metrics,
+        "profit_per_order": ppo,
+        "profit_per_order_basis": basis,
+        "days_measured": k,
+        "days": n,
+        "label": f"Đã đo {k}/{n} ngày",
+        "final": k >= n,
+        "from": measured[0].isoformat(),
+        "to": measured[-1].isoformat(),
+    }
+
+
+async def _ads_actuals(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    cards: Sequence[Mapping[str, Any]],
+    *,
+    start: date,
+    n: int,
+) -> list[dict[str, Any]]:
+    """The ads branch of a set: each applied ads card on its campaign's own days."""
+    from juli_backend.services.shopee_recommendations import measure
+
+    ads_cards = [c for c in cards if is_ads_card(c) and stored_ads(c) is not None]
+    if not ads_cards:
+        return []
+    camp = await measure.load_campaign_days(session, shop_id, start, start + timedelta(days=n))
+    current: dict[str, float | None] | None = None
+    out = []
+    for card in ads_cards:
+        key = str((card.get("scope") or {}).get("campaign_key") or "")
+        stored = stored_ads(card) or {}
+        ppo_now: float | None = None
+        if stored.get("profit_per_order") is None:
+            if current is None:
+                current = await _current_profit_per_order(session, shop_id)
+            ppo_now = current.get(key)
+        days = {d: AdDayFig(a.spend, a.orders, a.gmv) for d, a in camp.get(key, {}).items()}
+        got = build_ads_actual(days, card, start=start, n=n, current_profit_per_order=ppo_now)
+        if got is not None:
+            out.append(got)
+    return out
+
+
+async def _current_profit_per_order(
+    session: AsyncSession, shop_id: uuid.UUID
+) -> dict[str, float | None]:
+    """Today's profit per order of every campaign (the forecast's rule:
+    ``integrate.campaign_profit_per_order``), for cards approved before it was stored."""
+    from juli_backend.services.shopee_builder.engine_families import integrate
+    from juli_backend.services.shopee_recommendations.loader import load_env
+
+    env = await load_env(session, shop_id)
+    if env is None:
+        return {}
+    out: dict[str, float | None] = {}
+    for c in integrate.ads_history(env):
+        v = integrate.campaign_profit_per_order(env, c.key, c)
+        out[c.key] = None if v is None else float(v)
+    return out
+
+
 # --------------------------------------------------------------------------------- DB reads
 
 
@@ -461,16 +624,23 @@ async def refresh_actuals(
         actual = await actual_for(
             session, shop_id, product_id=sets[0].product_id, start=start, n=n, cards=cards
         )
-        if actual is None:
+        # F6 (owner #121): an applied ads card is also read on its campaign's own days
+        ads_actual = await _ads_actuals(session, shop_id, cards, start=start, n=n)
+        if actual is None and not ads_actual:
             continue
         for cs in sets:
-            cs.result = {**(cs.result or {}), "actual": actual}
+            cs.result = dict(cs.result or {})
+            if actual is not None:
+                cs.result["actual"] = actual
+            if ads_actual:
+                cs.result["ads_actual"] = ads_actual
+            label = (actual or ads_actual[0])["label"]
             if cs.status == SET_MEASURING:
                 result = cs.result
                 result.setdefault("state", "running")
-                result.setdefault("label", actual["label"])
+                result.setdefault("label", label)
                 if result.get("state") == "running":
-                    result["label"] = actual["label"]
+                    result["label"] = label
             cs.updated_at = now
             n_written += 1
     await session.flush()
@@ -478,7 +648,11 @@ async def refresh_actuals(
 
 
 __all__ = [
+    "ADS_KINDS",
     "METRICS",
+    "AdDayFig",
+    "build_ads_actual",
+    "is_ads_card",
     "Group",
     "Grouping",
     "actual_for",

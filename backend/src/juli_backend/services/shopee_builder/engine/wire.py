@@ -335,6 +335,9 @@ def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
         "orders": {"now": round_count(a.orders_now), "after": round_count(a.orders_after)},
         "cpa": {"now": _whole(cpa_now), "after": _whole(cpa_after)},
         "break_even_cpa": _whole(a.break_even_cpa),
+        # owner #121: the profit per order the forecast stands on; Đo lường measures the applied
+        # card on this same figure (``running.build_ads_actual``)
+        "profit_per_order": _whole(a.break_even_cpa),
         "break_even_roas": None if a.break_even_roas is None else float(a.break_even_roas),
         "spend_range": {"low": _whole(a.spend_low), "high": _whole(a.spend_high)},
         "target": None
