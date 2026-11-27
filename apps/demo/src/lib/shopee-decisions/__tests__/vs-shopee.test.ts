@@ -5,10 +5,10 @@ import { shopeeOf, withShopee } from "../option-result";
 
 describe("withShopee", () => {
   it("shows both only when the shown figures differ", () => {
-    expect(withShopee("4,0", "5,8")).toBe("4,0 (Shopee: 5,8)");
-    expect(withShopee("4,0", "4,0")).toBe("4,0");
-    expect(withShopee("4,0", null)).toBe("4,0");
-    expect(withShopee("2.220.980đ", "3.227.860đ")).toBe("2.220.980đ (Shopee: 3.227.860đ)");
+    expect(withShopee("4.0", "5.8")).toBe("4.0 (Shopee: 5.8)");
+    expect(withShopee("4.0", "4.0")).toBe("4.0");
+    expect(withShopee("4.0", null)).toBe("4.0");
+    expect(withShopee("2,220,980 đ", "3,227,860 đ")).toBe("2,220,980 đ (Shopee: 3,227,860 đ)");
   });
 
   it("reads Shopee's figure from the ads block, null for results stored before it", () => {

@@ -104,8 +104,8 @@ def test_each_family_explains_all_five_parts(family):
 
 def test_voucher_cost_is_per_use_times_uses_equals_total():
     text = "\n".join(explain.render_vi(explain.explain(card(VOUCHER))))
-    assert "10.000đ x 12 lượt = 120.000đ" in text
-    assert "5.500.000đ - 7.000.000đ" in text
+    assert "10,000 đ x 12 lượt = 120,000 đ" in text
+    assert "5,500,000 đ - 7,000,000 đ" in text
 
 
 def test_prior_basis_says_default_and_widens_range():
@@ -130,7 +130,7 @@ def test_old_engine_result_without_forecast_reads_wire_detail():
         "high": {"gmv": 6.5e6, "orders": 28, "profit": 1.4e6},
     }
     text = "\n".join(explain.render_vi(explain.explain(card(b))))
-    assert "5.500.000đ - 6.500.000đ" in text and "phiên bản tính cũ" in text
+    assert "5,500,000 đ - 6,500,000 đ" in text and "phiên bản tính cũ" in text
 
 
 def test_title_not_estimable_gives_reason():

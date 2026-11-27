@@ -86,7 +86,7 @@
      }
     ]
    },
-   "slot": "Nhóm B - Ít lượt bán đang lỗ −60.000đ vì ROAS 1,80 dưới hoà vốn 3,00. Nhóm A - Bán chạy có lãi +224.000đ.",
+   "slot": "Nhóm B - Ít lượt bán đang lỗ −60,000 đ vì ROAS 1.80 dưới hoà vốn 3.00. Nhóm A - Bán chạy có lãi +224,000 đ.",
    "expect": {
     "frame": "ads",
     "blocks": [
@@ -99,15 +99,15 @@
      "assumptions"
     ],
     "require": [
-     "3,99 (Shopee: 5,81)",
-     "1,80",
+     "3.99 (Shopee: 5.81)",
+     "1.80",
      "Chưa ước tính được",
-     "−60.000đ",
+     "−60,000 đ",
      "Chưa đủ ngày chạy để so sánh.",
      "Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán."
     ],
     "forbid": [
-     "1,80 (Shopee"
+     "1.80 (Shopee"
     ],
     "slot": "kept"
    }
@@ -182,7 +182,7 @@
      ]
     }
    },
-   "slot": "ROAS 3,21 của Nhóm A - Bán chạy cao hơn Nhóm B - Ít lượt bán.",
+   "slot": "ROAS 3.21 của Nhóm A - Bán chạy cao hơn Nhóm B - Ít lượt bán.",
    "expect": {
     "frame": "ads",
     "blocks": [
@@ -194,7 +194,7 @@
     ],
     "require": [
      "—",
-     "3,99",
+     "3.99",
      "Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán."
     ],
     "forbid": [
@@ -304,7 +304,7 @@
      }
     ]
    },
-   "slot": "Voucher giúp tăng lợi nhuận tuần sau. Phiên bản A giảm 10.000đ cho đơn từ 200.000đ.",
+   "slot": "Voucher giúp tăng lợi nhuận tuần sau. Phiên bản A giảm 10,000 đ cho đơn từ 200,000 đ.",
    "expect": {
     "frame": "voucher_plan",
     "blocks": [
@@ -317,12 +317,12 @@
      "assumptions"
     ],
     "require": [
-     "35,0%",
-     "25,0%",
+     "35.0 %",
+     "25.0 %",
      "1 (để hoà vốn)",
      "Chưa ước tính được",
      "Shop chưa chạy voucher mức này.",
-     "−20.000đ"
+     "−20,000 đ"
     ],
     "slot": "kept",
     "rejected_has": [
@@ -387,7 +387,7 @@
      }
     ]
    },
-   "slot": "Mã giảm 10K đơn 200K có 14 đơn nhưng lợi nhuận −40.000đ. Trong 7 ngày qua voucher có lãi.",
+   "slot": "Mã giảm 10K đơn 200K có 14 đơn nhưng lợi nhuận −40,000 đ. Trong 7 ngày qua voucher có lãi.",
    "expect": {
     "frame": "voucher_analysis",
     "blocks": [
@@ -397,8 +397,8 @@
     ],
     "require": [
      "03/10–09/10",
-     "3.100.000đ",
-     "−40.000đ",
+     "3,100,000 đ",
+     "−40,000 đ",
      "Tổng"
     ],
     "slot": "kept",

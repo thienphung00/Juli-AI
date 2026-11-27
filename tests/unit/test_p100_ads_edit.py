@@ -163,7 +163,7 @@ def test_budget_cut_below_what_an_uncapped_campaign_spends():
     assert j["ads"]["incremental"] == {"share": None, "orders_all": -18, "orders_extra": None}
     assert j["delta"]["orders"]["value"] == pytest.approx(-18)
     assert j["delta"]["profit"]["value"] == pytest.approx(-300_000, abs=1)
-    assert "Chi phí giảm 600.000đ" in j["cost"]["text"]
+    assert "Chi phí giảm 600,000 đ" in j["cost"]["text"]
     assert any("chi phí giảm" in p["text"] for p in j["build_up"])
 
 
@@ -242,7 +242,7 @@ def test_remove_product_loses_its_measured_share():
     CPA 26.667đ (from 33.333đ)."""
     o, r = evaluate(spec(lever="remove_product", item_id="i1"), facts())
     a = o.ads
-    assert a.spend_basis == "product_rows" and "60%" in a.spend_text
+    assert a.spend_basis == "product_rows" and "60 %" in a.spend_text
     assert a.spend_after == pytest.approx(D(1_200_000))
     assert a.orders_after == pytest.approx(D(45))
     assert a.cpa_after == pytest.approx(D(1_200_000) / 45)

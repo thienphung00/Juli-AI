@@ -243,17 +243,17 @@ describe("P100 B.15 · Dịch vụ hiển thị edit on the OptionCard", () => {
   it("owner #124 Q8: shows Shopee's ROAS beside ours only when it differs", () => {
     const shopee = { roas: { now: 5.81, after: 6 }, gmv: { now: 18000000, after: 14400000 }, orders: { now: 108, after: 86 } };
     const { unmount } = render(<OptionCard result={result({ kind: "ads_budget", ads: { ...ads, roas_shopee: { now: 3.99, after: 6 }, shopee } })} />);
-    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent("4,0 (Shopee: 5,8) → 6,0");
+    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent("4.0 (Shopee: 5.8) → 6.0");
     unmount();
     render(<OptionCard result={result({ kind: "ads_budget", ads: { ...ads, shopee: { ...shopee, roas: { now: 6, after: 6 } } } })} />);
-    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent(/^6,0$/);
+    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent(/^6\.0$/);
   });
 
   it("owner #124 Q8: the builder's ads rows show Shopee's orders and ROAS beside ours", () => {
     const shopee = { roas: { now: 6, after: 6 }, gmv: { now: 18000000, after: 14400000 }, orders: { now: 108, after: 86 } };
     render(<ResultCard result={result({ kind: "ads_budget", ads: { ...ads, roas_shopee: { now: 5, after: 5 }, shopee } })} name="A" />);
     expect(screen.getByTestId("p3-row-orders")).toHaveTextContent("90 (Shopee: 108) → 72 (Shopee: 86) (−18)");
-    expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS5,0 (Shopee: 6,0)");
+    expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS5.0 (Shopee: 6.0)");
   });
 
   it("other kinds carry no Ads block", () => {

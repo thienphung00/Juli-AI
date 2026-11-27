@@ -65,8 +65,8 @@ describe("frame blocks", () => {
 
   it("ROAS x (Shopee: y) comes through untouched, and only where the backend wrote it", () => {
     render(<FrameBlock block={block(ADS, "ads_roas")} />);
-    expect(screen.getByText(/3,99 \(Shopee: 5,81\)/)).toBeTruthy();
-    expect(screen.queryByText(/1,80 \(Shopee/)).toBeNull();
+    expect(screen.getByText(/3\.99 \(Shopee: 5\.81\)/)).toBeTruthy();
+    expect(screen.queryByText(/1\.80 \(Shopee/)).toBeNull();
   });
 
   it("the card list links each row to its card: a draft in the answer, an open card by code", () => {
@@ -92,11 +92,11 @@ describe("frame blocks", () => {
   });
 
   it("an unknown block kind falls back to its text", () => {
-    const odd: JuliFrameBlock = { name: "new_one", kind: "sparkline", title: "Mới", rows: [["A", "1.000đ"]], lines: ["Dòng"], note: "Ghi chú" };
-    expect(blockText(odd)).toEqual(["A · 1.000đ", "Dòng", "Ghi chú"]);
+    const odd: JuliFrameBlock = { name: "new_one", kind: "sparkline", title: "Mới", rows: [["A", "1,000 đ"]], lines: ["Dòng"], note: "Ghi chú" };
+    expect(blockText(odd)).toEqual(["A · 1,000 đ", "Dòng", "Ghi chú"]);
     const { container } = render(<FrameBlock block={odd} />);
     expect(container.querySelector('[data-kind="unknown"]')).not.toBeNull();
-    expect(screen.getByText("A · 1.000đ")).toBeTruthy();
+    expect(screen.getByText("A · 1,000 đ")).toBeTruthy();
   });
 
   it("no client arithmetic: every rendered figure is a string of the block", () => {
