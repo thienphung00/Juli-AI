@@ -15,6 +15,7 @@ from collections.abc import Callable
 from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
+from juli_backend.services.shopee_builder.engine.vn import vs_shopee
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_recommendations import config
 from juli_backend.services.shopee_recommendations import listing as lst
@@ -434,13 +435,9 @@ def _round1(x: Decimal) -> float:
 
 
 def roas_text(direct: Decimal, shopee: Decimal | None) -> str:
-    """Owner #124 Q8: our own-product ROAS, with Shopee's all-credited ROAS beside it when it
-    differs at the shown precision (current format: 2 decimals)."""
-    ours = f"{direct:.2f}"
-    theirs = None if shopee is None else f"{shopee:.2f}"
-    if theirs is None or theirs == ours:
-        return f"ROAS trực tiếp {ours}"
-    return f"ROAS trực tiếp {ours} (Shopee: {theirs})"
+    """Owner #124 Q8: the card text reads like the screens -- "ROAS 3,99 (Shopee: 5,81)", our
+    own-product ROAS with Shopee's all-credited one beside it when they differ (2 decimals)."""
+    return vs_shopee("ROAS", direct, shopee, "ratio") or ""
 
 
 def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candidate]:
@@ -491,7 +488,7 @@ def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> li
                     None,
                     {},
                     crit,
-                    "ROAS trực tiếp chưa bằng một nửa điểm hoà vốn: tạm dừng chiến dịch.",
+                    "ROAS chưa bằng một nửa điểm hoà vốn: tạm dừng chiến dịch.",
                     "bien",
                     campaign_key=key,
                 )
@@ -528,8 +525,9 @@ def gen_ads_budget(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list
             None,
             {"daily_budget": new},
             crit,
-            f"Lượt xem thấp và ROAS trực tiếp trên hoà vốn: tăng ngân sách ngày lên "
-            f"{new:,}đ.".replace(",", "."),
+            f"Lượt xem thấp và ROAS trên hoà vốn: tăng ngân sách ngày lên {new:,}đ.".replace(
+                ",", "."
+            ),
             "views",
             campaign_key=key,
         )

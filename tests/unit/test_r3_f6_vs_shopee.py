@@ -54,6 +54,6 @@ def test_one_figure_when_shopee_credits_nothing_else():
 
 
 def test_the_card_reason_text_shows_both_roas():
-    assert generators.roas_text(D("3.99"), D("5.81")) == "ROAS trực tiếp 3.99 (Shopee: 5.81)"
-    assert generators.roas_text(D("3.99"), D("3.99")) == "ROAS trực tiếp 3.99"
-    assert generators.roas_text(D("3.99"), None) == "ROAS trực tiếp 3.99"
+    assert generators.roas_text(D("3.99"), D("5.81")) == "ROAS 3,99 (Shopee: 5,81)"
+    assert generators.roas_text(D("3.99"), D("3.99")) == "ROAS 3,99"
+    assert generators.roas_text(D("3.99"), None) == "ROAS 3,99"
