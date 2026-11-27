@@ -365,9 +365,8 @@ async def _engine_and_overlap(
         }.get(eng.get("reason", ""), "Juli chưa tạo được phương án cho đòn bẩy này.")
         return {}, (reason, None)
     card: dict[str, Any] = eng["card"]
-    if not estimable(card, kind):  # J9: a draft whose every option reads "Chưa đủ dữ liệu"
-        out.gates["G3"] = False
-        return {}, ("Juli chưa ước tính được loại thẻ này nên chưa tạo thẻ nháp.", None)
+    # #124 Q7 (was J9's refusal): a card with no estimate is still drafted, reading "Chưa ước tính
+    # được" + why; `card_stage` prefers an estimable candidate and ranks it below
     open_cards = await data.open_cards()
     exact = [
         c
@@ -546,6 +545,7 @@ async def card_stage(
     card: dict[str, Any] = {}
     kind = ""
     fail: tuple[str, str | None] | None
+    no_estimate: tuple[str, dict[str, Any]] | None = None  # #124 Q7: kept, ranked below
     for kind in candidates:
         out.gates["G2"] = kind in kinds
         if not out.gates["G2"]:
@@ -559,12 +559,17 @@ async def card_stage(
                     out, data, engine, jev, kind, item, as_of, prior_drafts
                 )
         out.routing.append({"step": "card_try", "kind": kind, "passed": fail is None})
+        if fail is None and not estimable(card, kind):
+            no_estimate = no_estimate or (kind, card)
+            continue
         if fail is None:
             break
         first_failure = first_failure or fail
     else:
-        reason, code = first_failure or ("Juli chưa tạo được phương án cho đòn bẩy này.", None)
-        return none(reason, code)
+        if no_estimate is None:
+            reason, code = first_failure or ("Juli chưa tạo được phương án cho đòn bẩy này.", None)
+            return none(reason, code)
+        kind, card = no_estimate
     await draft_event(out, data, jev, labels, kind, item, card, critical_item)
     return out
 
@@ -578,9 +583,11 @@ async def draft_event(
     item: str | None,
     card: dict[str, Any],
     critical_item: dict[str, Any] | None = None,
+    reason: str | None = None,
 ) -> dict[str, Any]:
-    """Accept one engine card as a Juli DRAFT (never sent, never executed): the recommended
-    version, the `card` event and the accepted row, appended to `out`."""
+    """Accept one engine card as a Juli DRAFT (status Nháp: never sent, never executed until the
+    seller's "Gửi vào Đề xuất"): the recommended version, the `card` event and the accepted row,
+    appended to `out`. `reason` = the engine's code when it gave no option (the empty draft)."""
     rec, vinfo, u3 = await _version_pick(jev, card)
     out.cost_usd += u3.cost_usd
     out.routing.append({"step": "version", **vinfo})
@@ -612,11 +619,65 @@ async def draft_event(
         else "Chưa đủ dữ liệu để gợi ý một phương án.",
     }
     if not any(v["estimable"] for v in rendered):
-        # create_not_estimable_silent: a card the engine cannot estimate is still the card; its
-        # forecast reads the one NOT_ESTIMABLE text (never a box that only says there is none)
+        # create_not_estimable_silent + #124 Q7: a card the engine cannot estimate is still the
+        # card; it reads "Chưa ước tính được" and one line of why, and ranks below the others
         from juli_backend.services.shopee_recommendations.result_store import NOT_ESTIMABLE_TEXT
 
+        why = not_estimable_reason(card, reason)
         ev["estimable"] = False
-        ev["recommendation_vi"] = NOT_ESTIMABLE_TEXT
+        ev["not_estimable_reason_vi"] = why
+        ev["recommendation_vi"] = (
+            why if why.startswith(NOT_ESTIMABLE_TEXT) else f"{NOT_ESTIMABLE_TEXT}. {why}"
+        )
+    else:
+        ev["estimable"] = True
+    ev["profit_p50"] = _rank_profit(rendered)
     out.events.append(ev)
     return ev
+
+
+#: Why the engine gave no option at all (its reason codes), one line the seller reads.
+NO_OPTION_VI = {
+    "generator_returned_none": "Juli chưa tìm được mức phù hợp cho sản phẩm này.",
+    "engine_refused": "Dữ liệu của sản phẩm chưa đủ để tính phương án.",
+    "generator_error": "Dữ liệu của sản phẩm chưa đủ để tính phương án.",
+    "kind_needs_a_product": "Loại thẻ này cần một sản phẩm cụ thể.",
+}
+
+
+def not_estimable_reason(card: dict[str, Any], reason: str | None = None) -> str:
+    """The one-line reason of a card with no estimate (#124 Q7): the engine's own sentence for
+    its first version (``forecast.reason_text``), else the card's, else the engine's no-option
+    reason, else the general sentence."""
+    from juli_backend.services.shopee_builder.reasons import REASON_TEXT
+
+    for v in card.get("versions") or []:
+        text = (((v.get("result") or {}).get("forecast")) or {}).get("reason_text")
+        if text:
+            return str(text)
+    text = (card.get("forecast") or {}).get("reason_text")
+    if text:
+        return str(text)
+    code = (reason or "").split(":", 1)[0]
+    return NO_OPTION_VI.get(code) or REASON_TEXT["no_estimate"]
+
+
+def _rank_profit(rendered: list[dict[str, Any]]) -> float | None:
+    """The Δ profit a draft is ranked on: its recommended version's, else its best estimable one;
+    None = not estimable."""
+    est = [v for v in rendered if v["estimable"] and v.get("profit_p50") is not None]
+    rec = next((v for v in est if v.get("recommended")), None)
+    if rec is not None:
+        return float(rec["profit_p50"])
+    return max((float(v["profit_p50"]) for v in est), default=None)
+
+
+def rank_drafts(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """#124 Q5a/Q7: the card events in order -- the estimable ones by Δ profit (largest first),
+    then the ones with no estimate, each group in its given order."""
+
+    def key(ev: dict[str, Any]) -> tuple[int, float]:
+        p = ev.get("profit_p50")
+        return (0, -float(p)) if ev.get("estimable") is not False and p is not None else (1, 0.0)
+
+    return sorted(events, key=key)

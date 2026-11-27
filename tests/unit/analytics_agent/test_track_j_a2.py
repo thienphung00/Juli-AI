@@ -120,7 +120,9 @@ def test_estimable_gate() -> None:
     assert cardstage.estimable({"versions": []}, "variation_set")
 
 
-async def test_weekly_action_without_estimate_makes_no_draft() -> None:
+async def test_weekly_action_without_estimate_is_drafted_reading_chua_uoc_tinh_duoc() -> None:
+    """#124 Q7 (was J-A5's "no draft"): a card with no estimate is drafted, reads "Chưa ước tính
+    được" + why, and ranks below the estimable ones."""
     from juli_backend.services.analytics_agent import weekly
     from tests.unit.analytics_agent.test_weekly import _data
 
@@ -131,8 +133,16 @@ async def test_weekly_action_without_estimate_makes_no_draft() -> None:
     events, out = await weekly.run_weekly(data, eng, FakeJev(lambda s, q: full()), L, YDAY)
     acts = next(e for e in events if e.get("title_vi") == "Việc nên làm tuần sau")["rows"]
     by = {r["label_vi"]: r for r in acts}
-    assert by[L.kind("ads_budget")]["value_vi"] == "Chưa có phương án"
-    assert "ads_budget" not in {a["kind"] for a in out.accepted}
+    assert by[L.kind("ads_budget")]["value_vi"] == "Thẻ nháp"
+    assert "ads_budget" in {a["kind"] for a in out.accepted}
+    cards = [e for e in events if e.get("type") == "card"]
+    assert len(cards) <= weekly.MAX_CARDS
+    est = [c.get("estimable") is not False for c in cards]
+    assert est == sorted(est, reverse=True)  # the estimable ones first
+    budget = next(c for c in cards if c["kind"] == "ads_budget")
+    assert budget["estimable"] is False and budget["recommendation_vi"].startswith(
+        "Chưa ước tính được"
+    )
 
 
 # ---- J-A7: window stops at the freshness day; J5 Ưu đãi cost + per-voucher fallback

@@ -1655,15 +1655,17 @@
    "expect": {
     "no_events": [
      "unsupported",
-     "error"
+     "error",
+     "card"
     ],
     "stop_in": [
      "data_answer"
     ],
     "events_any": [
-     "card",
-     "no_card",
-     "label"
+     "text_delta"
+    ],
+    "require": [
+     "Bạn làm trên Shopee: Mở "
     ]
    },
    "paid": true,

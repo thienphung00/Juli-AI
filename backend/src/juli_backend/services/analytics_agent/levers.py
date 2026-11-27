@@ -22,6 +22,8 @@ OUT_LEVERS: frozenset[str] = frozenset({"listing_hide", "listing_relist", "listi
 #: A lever that is an action but not a card: label by lever id. Exempt from the card check.
 NON_CARD_LEVERS: dict[str, str] = {"nhap_gia_von": "Nhập giá vốn"}
 CARD_EXEMPT: frozenset[str] = frozenset(NON_CARD_LEVERS)
+#: The engine's reason for a kind with no spec builder (`generators.NO_SPEC_BUILDER`).
+NO_SPEC_BUILDER = "no_generator_for_kind"
 
 
 @dataclass(frozen=True)
@@ -254,3 +256,15 @@ def check_table() -> list[str]:
             if lv in OUT_LEVERS or (lv not in KINDS and lv not in NON_CARD_LEVERS):
                 bad.append(f"{f.key}:{lv}")
     return bad
+
+
+def steps_vi(lever: str) -> list[str]:
+    """#124 Q6: the Shopee steps of an action Juli has no card for (a non-card lever, or a kind
+    with no spec builder): text only, read from the kind's own Seller Centre page
+    (`kinds.KINDS[...].page`), never a card of another kind."""
+    spec = KINDS.get(lever)
+    if spec is None:
+        return []
+    label = spec.page.label
+    where = label if label.startswith("Juli") else f"Kênh Người Bán › {label}"
+    return [f"Mở {where}.", f"{spec.label}.", "Bấm Lưu."]

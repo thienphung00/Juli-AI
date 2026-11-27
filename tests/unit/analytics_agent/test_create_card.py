@@ -287,13 +287,20 @@ def test_parse_prompt_lists_the_registry_metric_names() -> None:
         assert m.label_vi in routing.PARSE_SYSTEM or "{" in m.label_vi
 
 
-def test_voucher_labels_match_track_s_strings() -> None:
-    assert (
-        create_card.voucher_label(False, True) == "Mã Giảm Giá · Voucher toàn Shop · đơn tối thiểu"
+def test_voucher_labels_come_from_the_kinds_title_rule() -> None:
+    """C1: Chat keeps no voucher title of its own; the card's title rule (`kinds.voucher_title`,
+    used by `cards._label`) names it, and a voucher with no minimum says so."""
+    from juli_backend.services.shopee_recommendations.kinds import voucher_title
+
+    assert not hasattr(create_card, "voucher_label")
+    assert voucher_title("min_spend_voucher", "shop", 150_000) == (
+        "Mã Giảm Giá · Voucher toàn Shop · đơn tối thiểu"
     )
-    assert (
-        create_card.voucher_label(True, False)
-        == "Mã Giảm Giá · Voucher sản phẩm · không đơn tối thiểu"
+    assert voucher_title("min_spend_voucher", "product", 0) == (
+        "Mã Giảm Giá · Voucher sản phẩm · không đơn tối thiểu"
+    )
+    assert voucher_title("review_voucher", "shop") == (
+        "Mã Giảm Giá · Voucher toàn Shop · không đơn tối thiểu"
     )
 
 
@@ -346,7 +353,9 @@ def _assert_not_estimable_card(sink: Any, res: Any, kind_ok: bool = True) -> dic
 
     assert not sink.of("no_card"), "an unestimable card must not end in a no_card box"
     (card,) = sink.of("card")
-    assert card["recommendation_vi"] == NOT_ESTIMABLE_TEXT  # the card, not an empty notice
+    # the card, not an empty notice; #124 Q7: "Chưa ước tính được" + one line of why
+    assert card["recommendation_vi"].startswith(NOT_ESTIMABLE_TEXT)
+    assert card["not_estimable_reason_vi"] and card["not_estimable_reason_vi"] != NOT_ESTIMABLE_TEXT
     assert card["estimable"] is False
     assert all(v["estimable"] is False for v in card["versions"])
     assert [c["draft_ref"] for c in res.cards] == [card["draft_ref"]]
@@ -370,14 +379,28 @@ async def test_a_kind_the_engine_has_no_option_for_is_still_drafted_without_numb
         for reason in (
             "generator_returned_none",
             "engine_refused",
-            "no_generator_for_kind",
             "generator_error:ValueError",
         ):
             eng = FakeCardEngine(result={"ok": False, "reason": reason})
             sink, res = await _create(ct, eng)
             card = _assert_not_estimable_card(sink, res)
             assert card["versions"] == [] and card["item_id"] == "p1"
-            assert card["title_vi"] == card["kind_vi"]
+            # C1: the title follows the kind's own rule (kinds.py label, then the product)
+            from juli_backend.services.shopee_recommendations.kinds import KINDS
+
+            kind = create_card.ENGINE_KIND.get(ct, ct)
+            assert card["title_vi"] == f"{KINDS[kind].label} — Sản phẩm A"
+
+
+async def test_a_kind_with_no_spec_builder_is_text_with_the_shopee_steps() -> None:
+    """#124 Q6: an action with no card kind the daily job can build ends in text with the Shopee
+    steps, never a card (an empty one, or one of another kind)."""
+    for ct in NOT_ESTIMABLE_TYPES:
+        eng = FakeCardEngine(result={"ok": False, "reason": "no_generator_for_kind"})
+        sink, res = await _create(ct, eng)
+        assert not sink.of("card") and not res.cards
+        text = "".join(e["text"] for e in sink.of("text_delta"))
+        assert "Bạn làm trên Shopee: Mở " in text and "Bấm Lưu." in text
 
 
 async def test_no_shopee_data_still_says_so() -> None:

@@ -820,3 +820,67 @@ def generate(env: RecoEnv, critical: dict[str, Any]) -> list[Candidate]:
 
     add(kol_cards.generate(env))
     return list(out.values())
+
+
+#: Kinds the daily job builds outside :data:`GENERATORS` (one pass over the whole shop).
+SHOP_PASS_KINDS: frozenset[str] = frozenset({"affiliate_sample", "affiliate_invite"})
+
+NO_SPEC_BUILDER = "no_generator_for_kind"
+NEEDS_A_PRODUCT = "kind_needs_a_product"
+NOTHING_FOUND = "generator_returned_none"
+
+
+def has_spec_builder(kind: str) -> bool:
+    """Does the daily job have a spec builder (a generator) for ``kind``? A kind without one
+    (a builder-only kind such as a new campaign or keywords) is never a generated card."""
+    return kind in GENERATORS or kind in SHOP_PASS_KINDS
+
+
+def _targets(env: RecoEnv, c: Candidate, item: str) -> bool:
+    """Is ``c`` about ``item``: one of its products, a partner product, or -- for a campaign
+    kind -- the campaign the product is advertised in."""
+    if item in c.items or item in {str(c.extra.get(k)) for k in ("addon_item", "gift_item")}:
+        return True
+    if KINDS[c.kind].subject_type == "campaign" and c.campaign_key is not None:
+        return c.campaign_key == _campaign_of(env, item)
+    return False
+
+
+def candidates_for(
+    env: RecoEnv, pool: list[Candidate], kind: str, item: str | None
+) -> tuple[list[Candidate], str]:
+    """The daily job's candidates of exactly ``kind`` (for ``item`` when given): those of the daily
+    generation (``pool`` = ``service.build_candidates``) first, else the kind's own generator --
+    the one the daily job calls -- with the acceptance defaults. Never a candidate of another kind:
+    one generator emits several ads kinds, and its first candidate is not the kind asked for.
+    Returns (candidates, source | reason); the reason is a stable code when the list is empty.
+    A generator error propagates (the caller names it)."""
+    if kind not in KINDS:
+        return [], NO_SPEC_BUILDER
+
+    def mine(cands: list[Candidate]) -> list[Candidate]:
+        out = [c for c in cands if c.kind == kind]
+        return [c for c in out if _targets(env, c, item)] if item else out
+
+    got = mine(pool)
+    if got:
+        return got, "engine_run"
+    if not has_spec_builder(kind):
+        return [], NO_SPEC_BUILDER
+    if kind in SHOP_PASS_KINDS:
+        from juli_backend.services.shopee_recommendations import kol_cards
+
+        fresh = kol_cards.generate(env)
+    else:
+        gen, needs_item = GENERATORS[kind]
+        if needs_item and not item:
+            return [], NEEDS_A_PRODUCT
+        fresh = gen(env, None, item or "")
+    got = mine(fresh)
+    if not got:
+        return [], NOTHING_FOUND
+    from juli_backend.services.shopee_recommendations.service import apply_acceptance_defaults
+
+    for c in got:
+        apply_acceptance_defaults(env, c)
+    return got, "generator"

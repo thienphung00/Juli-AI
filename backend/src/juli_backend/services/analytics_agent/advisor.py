@@ -71,10 +71,12 @@ NO_DRAFT_REASON_VI = {
     "(ví dụ sản phẩm chính của chiến dịch hoặc sản phẩm lỗ)",
     "generator_returned_none": "engine chưa thấy cơ hội cho lever này ở sản phẩm này; thử sản "
     "phẩm khác hoặc lever khác",
-    "not_estimable": "chưa đủ dữ liệu để tính thẻ này",
     "no_shopee_data": "chưa có dữ liệu Shopee",
-    "no_generator_for_kind": "Juli chưa tạo được thẻ loại này",
+    "kind_mismatch": "engine chưa có phương án đúng loại này; thử sản phẩm khác",
 }
+#: #124 Q6: a lever Juli has no card for (no spec builder): text with the Shopee steps only
+TEXT_ONLY_VI = "Juli không có thẻ cho việc này: chỉ ghi các bước làm trên Shopee"
+TEXT_ONLY_VALUE_VI = "Làm trên Shopee"
 
 #: The windows a tool may read (a validated enum; the model never writes a date).
 WINDOWS = (
@@ -460,6 +462,7 @@ class Ctx:
     windows: dict[str, str] = field(default_factory=dict)  # window label -> sale note
     drafts: dict[str, dict[str, Any]] = field(default_factory=dict)  # ref -> {acc, event}
     draft_log: list[dict[str, Any]] = field(default_factory=list)  # every draft_card outcome
+    text_only: dict[str, list[str]] = field(default_factory=dict)  # lever -> Shopee steps (Q6)
     latest: date | None = None
     _rows: list[dict[str, Any]] | None = None
     _open: list[dict[str, Any]] | None = None
@@ -758,6 +761,10 @@ async def _draft_card(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     )
     if res["status"] == "same":
         return {"kết_quả": "đã có thẻ giống hệt", "card_ref": f"open:{code}"}
+    if res["status"] == "none" and str(res.get("reason") or "") == levers.NO_SPEC_BUILDER:
+        steps = levers.steps_vi(str(kind))
+        ctx.text_only[str(kind)] = steps
+        return {"kết_quả": TEXT_ONLY_VI, "card_ref": "none", "các_bước": steps}
     if res["status"] == "none":
         if code:
             return {
@@ -910,6 +917,8 @@ def check_plan(
             c.problem = "no_evidence"
         elif lever in levers.CARD_EXEMPT:
             pass
+        elif lever in ctx.text_only and (not c.ref or c.ref == "none"):
+            c.ref = "none"  # #124 Q6: no card kind -> a text action with the Shopee steps
         elif not c.ref or c.ref == "none":
             c.problem = "no_ref"
         elif c.ref.startswith("open:") and c.ref[5:] in open_by_code:
@@ -981,24 +990,34 @@ async def render(
             used.add(c.ref)
         why, why_drop = guard_text(c.why, fact_set, ctx.names, names)
         dropped += why_drop
+        steps: list[str] = []
         if c.lever in levers.NON_CARD_LEVERS:
             action, value = levers.NON_CARD_LEVERS[c.lever], ""
+        elif c.ref == "none" and c.lever in ctx.text_only:
+            action, value = ctx.labels.kind(c.lever), TEXT_ONLY_VALUE_VI
+            steps = ctx.text_only[c.lever]
         else:
             action = ctx.labels.kind(c.lever)
             value = f"Đã có thẻ {c.code}" if c.code else "Thẻ nháp"
         if c.event is not None and c.acc is not None:
             cards.append(c.event)
             accepted.append(c.acc)
-        rows.append(
-            {
-                "label_vi": f"{len(rows) + 1}. {action}",
-                "value_vi": value,
-                "detail_vi": why,
-                "lever": c.lever,
-            }
-        )
+        row: dict[str, Any] = {
+            "label_vi": f"{len(rows) + 1}. {action}",
+            "value_vi": value,
+            "detail_vi": why,
+            "lever": c.lever,
+        }
+        if steps:
+            row["steps_vi"] = steps
+            row["detail_vi"] = " ".join(x for x in (why, "Các bước: " + " ".join(steps)) if x)
+        rows.append(row)
         if not first_action:
             first_action = action
+    # #124 Q5a / Q7: at most MAX_DRAFTS cards, the estimable ones by Δ profit, then the others
+    cards = cardstage.rank_drafts(cards)[:MAX_DRAFTS]
+    by_ref = {a["ref"]: a for a in accepted}
+    accepted = [by_ref[e["draft_ref"]] for e in cards if e["draft_ref"] in by_ref]
     lead_text, lead_drop = guard_text(str(plan.get("lead") or ""), fact_set, ctx.names, names)
     dropped += lead_drop
     if not rows and not lead_text:

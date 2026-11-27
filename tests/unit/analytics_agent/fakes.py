@@ -4,6 +4,7 @@ are invented. FakeData implements `DataPort`; the fake ports answer from recorde
 from __future__ import annotations
 
 import copy
+import json
 import random
 from collections.abc import AsyncIterator, Callable
 from datetime import date, timedelta
@@ -218,11 +219,39 @@ class FakeLLM:
         )
         if not self.agent_script:
             raise RuntimeError("no scripted agent turn")
-        return self.agent_script.pop(0), Usage(cost_usd=self.agent_cost)
+        return _with_refs(self.agent_script.pop(0), messages), Usage(cost_usd=self.agent_cost)
 
     async def text(self, system: str, user: str) -> tuple[str, Usage]:
         self.text_calls.append(user)
         return (self.rewrite if self.rewrite is not None else self._text), Usage(cost_usd=0.0005)
+
+
+def _with_refs(turn: list[dict[str, Any]], messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A scripted `card_ref` "$ref:<tool id>" becomes the card_ref that tool's result returned
+    (a draft ref is random), "none" when it returned none: a bank case can point its plan at
+    the draft it made."""
+    refs: dict[str, str] = {}
+    for m in messages:
+        if m.get("role") == "user" and isinstance(m.get("content"), list):
+            for r in m["content"]:
+                if isinstance(r, dict) and r.get("tool_use_id"):
+                    try:
+                        body = json.loads(r.get("content") or "{}")
+                    except (TypeError, ValueError):
+                        continue
+                    if isinstance(body, dict):
+                        refs[str(r.get("tool_use_id"))] = str(body.get("card_ref") or "none")
+
+    def sub(v: Any) -> Any:
+        if isinstance(v, str) and v.startswith("$ref:"):
+            return refs.get(v[5:], "none")
+        if isinstance(v, dict):
+            return {k: sub(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [sub(x) for x in v]
+        return v
+
+    return [sub(b) for b in turn]
 
 
 class ListSink:

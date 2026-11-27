@@ -174,8 +174,19 @@ def route_cards(
             if (_key(cand), cand.kind) not in passed:
                 dropped[cand.kind] += 1
                 continue
-        card["trigger_metric"] = (
-            (cand.critical or {}).get("kpi") if card["trigger_type"] == trg.PROBLEM else None
-        ) or card["metric"]["key"]
+        card["trigger_metric"] = _trigger_metric(cand, card)
         kept.append((cand, card))
     return kept, dropped
+
+
+def _trigger_metric(cand: Candidate, card: dict[str, Any]) -> str:
+    return (
+        (cand.critical or {}).get("kpi") if card["trigger_type"] == trg.PROBLEM else None
+    ) or card["metric"]["key"]
+
+
+def tag(cand: Candidate, card: dict[str, Any]) -> None:
+    """The ``trigger_type`` / ``trigger_metric`` of one card asked for by name (Chat): typed as
+    :func:`route_cards` types it, never dropped (the seller asked for this change)."""
+    card["trigger_type"] = type_of(cand)
+    card["trigger_metric"] = _trigger_metric(cand, card)

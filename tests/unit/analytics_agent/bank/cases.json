@@ -6553,6 +6553,3795 @@
      }
     ]
    }
+  },
+  {
+   "id": "c1-chat-card-ads-budget",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Ngân sách quảng cáo)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_budget",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_budget",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_budget",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_budget",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "ads_budget"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-ads-roas-target",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (ROAS mục tiêu quảng cáo)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_roas_target",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_roas_target",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_roas_target",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_roas_target",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "ads_roas_target"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-ads-purpose",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Mục tiêu quảng cáo)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_purpose",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_purpose",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_purpose",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_purpose",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "ads_purpose"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-ads-pause",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Tạm dừng quảng cáo)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_pause",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_pause",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_pause",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_pause",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "ads_pause"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-ads-keywords",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Từ khoá và giá thầu quảng cáo)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_keywords",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_keywords",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_keywords",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_keywords",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định.",
+     "Làm trên Shopee",
+     "Các bước: Mở "
+    ],
+    "cards": {
+     "max": 0
+    }
+   },
+   "note": "C3 (#124 Q6): no spec builder for this kind -> text with the Shopee steps, no card"
+  },
+  {
+   "id": "c1-chat-card-ads-new-campaign",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Chiến dịch quảng cáo mới)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_new_campaign",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_new_campaign",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_new_campaign",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_new_campaign",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định.",
+     "Làm trên Shopee",
+     "Các bước: Mở "
+    ],
+    "cards": {
+     "max": 0
+    }
+   },
+   "note": "C3 (#124 Q6): no spec builder for this kind -> text with the Shopee steps, no card"
+  },
+  {
+   "id": "c1-chat-card-ads-add-product",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Thêm sản phẩm vào quảng cáo)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_add_product",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_add_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_add_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_add_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "ads_add_product"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-ads-remove-product",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Gỡ sản phẩm khỏi chiến dịch nhóm)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_remove_product",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "ads_remove_product"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-product-discount",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Chương Trình Của Shop)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "product_discount",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "product_discount",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "product_discount",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "product_discount",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "product_discount"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-price",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Giá)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "price",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "price"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-min-spend-voucher",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Mã Giảm Giá)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "min_spend_voucher",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "min_spend_voucher",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "min_spend_voucher",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "min_spend_voucher",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "min_spend_voucher"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-review-voucher",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Mã Giảm Giá)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "review_voucher",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "review_voucher",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "review_voucher",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "review_voucher",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "review_voucher"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-voucher-cap",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Giới hạn voucher)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "voucher_cap",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "voucher_cap",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "voucher_cap",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "voucher_cap",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "voucher_cap"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-flash-sale",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Flash Sale Của Shop)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "flash_sale",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "flash_sale",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "flash_sale",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "flash_sale",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "flash_sale"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-program-registration",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Chương trình Shopee)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "program_registration",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "program_registration",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "program_registration",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "program_registration",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "program_registration"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-bundle-deal",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Combo Khuyến Mãi)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "bundle_deal",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "bundle_deal",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "bundle_deal",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "bundle_deal",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "bundle_deal"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-add-on",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Mua Kèm Deal Sốc)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "add_on",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "add_on",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "add_on",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "add_on",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "add_on"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-gift",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Mua Để Nhận Quà)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "gift",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "gift",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "gift",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "gift",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "gift"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-variation-set",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Phân loại hàng)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "variation_set",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "variation_set",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "variation_set",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "variation_set",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "variation_set"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-affiliate-commission",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Hoa hồng tiếp thị liên kết)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "affiliate_commission",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_commission",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_commission",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_commission",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "affiliate_commission"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-affiliate-target-campaign",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Chiến dịch tiếp thị liên kết mục tiêu)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "affiliate_target_campaign",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_target_campaign",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_target_campaign",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_target_campaign",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "affiliate_target_campaign"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-affiliate-sample",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Gửi mẫu cho KOL)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "affiliate_sample",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_sample",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_sample",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_sample",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "affiliate_sample"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-affiliate-invite",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Mời KOL)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "affiliate_invite",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_invite",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_invite",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "affiliate_invite",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "affiliate_invite"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule",
+   "status": "xfail",
+   "reason": "the seeded creator's handle (kol_one, invented) has an underscore and trips the bank's internal-key rule; the card is the daily KOL card, kind and title correct"
+  },
+  {
+   "id": "c1-chat-card-title",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Tên sản phẩm)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "title",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "title",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "title",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "title",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "title"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-keyword",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Từ khoá)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "keyword",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "keyword",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "keyword",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "keyword",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "keyword"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-cover-image",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Ảnh bìa)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "cover_image",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "cover_image",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "cover_image",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "cover_image",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "cover_image"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-price-display",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Hiển thị giá)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "price_display",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price_display",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price_display",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price_display",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "price_display"
+     ],
+     "max": 1
+    }
+   },
+   "note": "C1 (#112): the card Chat drafts for this lever is the daily job's card of this kind, titled by its rule"
+  },
+  {
+   "id": "c1-chat-card-description-first-line",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Mô tả sản phẩm)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "description_first_line",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "description_first_line",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "description_first_line",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "description_first_line",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định.",
+     "Làm trên Shopee",
+     "Các bước: Mở "
+    ],
+    "cards": {
+     "max": 0
+    }
+   },
+   "note": "C3 (#124 Q6): no spec builder for this kind -> text with the Shopee steps, no card"
+  },
+  {
+   "id": "c1-chat-card-variation-restructure",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Gom lại phân loại)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "variation_restructure",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "variation_restructure",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "variation_restructure",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "variation_restructure",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định.",
+     "Làm trên Shopee",
+     "Các bước: Mở "
+    ],
+    "cards": {
+     "max": 0
+    }
+   },
+   "note": "C3 (#124 Q6): no spec builder for this kind -> text with the Shopee steps, no card"
+  },
+  {
+   "id": "c1-chat-card-mega-sale",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Chiến dịch lớn)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "mega_sale",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "mega_sale",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "mega_sale",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "mega_sale",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định.",
+     "Làm trên Shopee",
+     "Các bước: Mở "
+    ],
+    "cards": {
+     "max": 0
+    }
+   },
+   "note": "C3 (#124 Q6): no spec builder for this kind -> text with the Shopee steps, no card"
+  },
+  {
+   "id": "c1-chat-card-combo-multi",
+   "area": "cards",
+   "question": "Tuần tới shop nên làm gì? (Combo Khuyến Mãi nhiều sản phẩm)",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "combo_multi",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "combo_multi",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "combo_multi",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "combo_multi",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định.",
+     "Làm trên Shopee",
+     "Các bước: Mở "
+    ],
+    "cards": {
+     "max": 0
+    }
+   },
+   "note": "C3 (#124 Q6): no spec builder for this kind -> text with the Shopee steps, no card"
+  },
+  {
+   "id": "c1-fault-remove-product-not-roas-target",
+   "area": "cards",
+   "question": "Có nên gỡ sản phẩm lỗ khỏi chiến dịch nhóm không?",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_remove_product",
+       "item": "1001"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "d2",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_remove_product",
+       "item": "1002"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "d3",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_remove_product",
+       "item": "1003"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d2",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d3",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d2",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d3",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d2",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "ads_remove_product",
+         "card_ref": "$ref:d3",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "kinds_in": [
+      "ads_remove_product"
+     ]
+    },
+    "forbid": [
+     "Đổi ROAS mục tiêu"
+    ]
+   },
+   "note": "known fault (tag 3): 'remove a product from a group campaign' drafted a ROAS-target card; the many-kind ads generator's first candidate is never taken"
+  },
+  {
+   "id": "c2-max-three-cards-ranked",
+   "area": "cards",
+   "question": "Ưu tiên 4 việc tuần tới",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "plan_week",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "price",
+       "item": "1001"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "d2",
+      "name": "draft_card",
+      "input": {
+       "kind": "flash_sale",
+       "item": "1001"
+      }
+     },
+     {
+      "type": "tool_use",
+      "id": "d3",
+      "name": "draft_card",
+      "input": {
+       "kind": "title",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "d4",
+      "name": "draft_card",
+      "input": {
+       "kind": "bundle_deal",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "flash_sale",
+         "card_ref": "$ref:d2",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "title",
+         "card_ref": "$ref:d3",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "bundle_deal",
+         "card_ref": "$ref:d4",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "flash_sale",
+         "card_ref": "$ref:d2",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "title",
+         "card_ref": "$ref:d3",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "bundle_deal",
+         "card_ref": "$ref:d4",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Tuần này shop bán ổn định.",
+       "actions": [
+        {
+         "lever": "price",
+         "card_ref": "$ref:d1",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "flash_sale",
+         "card_ref": "$ref:d2",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "title",
+         "card_ref": "$ref:d3",
+         "why": "Theo số liệu của shop."
+        },
+        {
+         "lever": "bundle_deal",
+         "card_ref": "$ref:d4",
+         "why": "Theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "plan_week"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Tuần này shop bán ổn định."
+    ],
+    "cards": {
+     "max": 3
+    }
+   },
+   "note": "C2/C4 (#124 Q5a, Q7): at most 3 cards, estimable by Δ profit first, no-estimate below with its reason"
+  },
+  {
+   "id": "c1-fault-voucher-no-min-title",
+   "area": "cards",
+   "question": "Tạo voucher giảm 10% không đơn tối thiểu ngày 10 và 11 tháng 10",
+   "intents": [
+    {
+     "question_type": "create_card",
+     "card": {
+      "card_type": "voucher",
+      "from_date": "2026-10-10",
+      "to_date": "2026-10-11",
+      "amount": 10,
+      "amount_unit": "pct",
+      "min_spend": 0
+     }
+    }
+   ],
+   "jev": null,
+   "expect": {
+    "routes": [
+     {
+      "mode": "create",
+      "card_type": "voucher"
+     }
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "cards": {
+     "kinds_in": [
+      "min_spend_voucher",
+      "review_voucher"
+     ],
+     "max": 1
+    },
+    "forbid": [
+     "Voucher toàn Shop · đơn tối thiểu"
+    ]
+   },
+   "note": "known fault (tag 3, sample shop q1): the card title did not match its kind; the title is the kind's own rule (kinds.voucher_title), a 0 minimum reads 'không đơn tối thiểu'"
   }
  ]
 }

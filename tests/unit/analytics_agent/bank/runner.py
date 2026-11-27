@@ -470,6 +470,42 @@ def _subset(got: dict[str, Any], want: dict[str, Any]) -> list[str]:
     return [f"{k}: got {got.get(k)!r}, want {v!r}" for k, v in want.items() if got.get(k) != v]
 
 
+def card_problems(out: Outcome, want: dict[str, Any]) -> list[str]:
+    """`"cards": {"kinds_in": [...], "max": n, "min": n}` (owner #112, #124 Q5-Q7): every card
+    Chat drafts is of a kind asked for, titled by its kind's own rule (the label of another kind
+    is never its title), at most 3, the estimable ones first, a card with no estimate reading
+    "Chưa ước tính được" + one line of why."""
+    from juli_backend.services.shopee_recommendations.kinds import KINDS, VOUCHER_NAME
+
+    cards = out.of("card") + (out.followup.of("card") if out.followup else [])
+    bad: list[str] = []
+    if len(cards) > int(want.get("max", 3)):
+        bad.append(f"{len(cards)} cards (max {want.get('max', 3)})")
+    if len(cards) < int(want.get("min", 0)):
+        bad.append(f"{len(cards)} cards (min {want['min']})")
+    allowed = want.get("kinds_in")
+    for c in cards:
+        kind, title = str(c.get("kind")), str(c.get("title_vi") or "")
+        if allowed is not None and kind not in allowed:
+            bad.append(f"card of kind {kind} (asked {allowed})")
+        spec = KINDS.get(kind)
+        head = (
+            VOUCHER_NAME
+            if kind in ("min_spend_voucher", "review_voucher")
+            else (spec.label if spec else "")
+        )
+        if spec is not None and not title.startswith(head):
+            bad.append(f"card {kind} titled {title!r} (its kind's rule: {head!r})")
+        if c.get("estimable") is False:
+            rec = str(c.get("recommendation_vi") or "")
+            if not (rec.startswith("Chưa ước tính được") and c.get("not_estimable_reason_vi")):
+                bad.append(f"card {kind} with no estimate lacks the reason line: {rec!r}")
+    flags = [c.get("estimable") is not False for c in out.of("card")]
+    if flags != sorted(flags, reverse=True):
+        bad.append("a card with no estimate ranked above an estimable one")
+    return bad
+
+
 async def check(
     out: Outcome,
     case: dict[str, Any],
@@ -500,6 +536,8 @@ async def check(
         r.need(bool(out.of(kind)), f"no {kind} event")
     for kind in exp.get("no_events") or []:
         r.need(not out.of(kind), f"unexpected {kind} event")
+    # every case: the C1-C4 card rules (kind and title by the kind's rule, <= 3, ranked)
+    r.problems += card_problems(out, exp.get("cards") or {})
     if "more_items" in exp:
         items = [i for e in out.of("more") for i in e.get("items") or []]
         r.need(len(items) == exp["more_items"], f"{len(items)} more items")
