@@ -370,6 +370,7 @@ INTENT_TOOL: dict[str, Any] = {
                                 "compare",
                                 "plan",
                                 "create_card",
+                                "explain_card",
                                 "other",
                             ],
                         },
@@ -519,6 +520,9 @@ PARSE_SYSTEM = (
     "'create_card': fill the `card` object with only the slots the seller said (dates as "
     "YYYY-MM-DD in the year of today, amount with amount_unit vnd or pct) and leave every other "
     "field at its empty value (none, empty text, -1); never invent a value. "
+    "A request to explain a card ('giải thích thẻ này', a pasted card code like JC-2611-0196, "
+    "'thẻ này tính thế nào') is question_type 'explain_card', every other slot at its empty "
+    "value. "
     "card_kind is the change kind the seller names when asking what it moves (can a new title "
     "raise AOV) or asking for one by a goal; none otherwise. "
     "An order to change the ads budget, a ROAS target or an "
@@ -585,7 +589,9 @@ def _crit(d: dict[str, str]) -> dict[str, str]:
 
 async def route(jev: JevPort, intent: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], Usage]:
     """The Jev routing answers of one intent; a plan / create request needs none (code decides)."""
-    if intent.get("question_type") in ("plan", "create_card") or wants_advice(intent):
+    if intent.get("question_type") in ("plan", "create_card", "explain_card") or wants_advice(
+        intent
+    ):
         return {}, Usage()
     return await jev.ask(jev_state(intent), routing_questions(intent))
 
@@ -606,7 +612,9 @@ async def classify(text: str, today: date, llm: LLMPort, jev: JevPort) -> dict[s
         answers, _ = await route(jev, intent)
         dec = (
             decide(intent, answers)
-            if answers or wants_advice(intent) or intent.get("question_type") == "create_card"
+            if answers
+            or wants_advice(intent)
+            or intent.get("question_type") in ("create_card", "explain_card")
             else {"outcome": "go", "checks": {}}
         )
         out.append(
@@ -740,6 +748,9 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
     dec: dict[str, Any] = {"checks": {}}
     if intent.get("question_type") == "create_card":  # J10: a card from a free request
         dec.update(outcome="go", mode="create")
+        return dec
+    if intent.get("question_type") == "explain_card":  # T4: one stored card, no recompute
+        dec.update(outcome="go", mode="explain")
         return dec
     if wants_advice(intent):  # a plan / priority / "what first" request: the LLM advises (J1)
         dec.update(

@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 192,
-  "passing": 160,
+  "count": 196,
+  "passing": 164,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -194,7 +194,11 @@
    "grid-ads-spend-last-month": "61c59eae149e3983",
    "grid-aov-yesterday": "d41cbc91de7f90a5",
    "grid-aov-this-month": "7927259feae2160d",
-   "grid-aov-last-month": "c08163d092b15371"
+   "grid-aov-last-month": "c08163d092b15371",
+   "t4-explain-open-card": "dc1dcc39fdd5281d",
+   "t4-explain-pasted-code": "139d7be0efd8aaa2",
+   "t4-explain-not-estimable": "29f6da8d09a5a1a7",
+   "t4-explain-foreign-card": "c0dc3370daac4b69"
   }
  },
  "advisor": {

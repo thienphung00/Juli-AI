@@ -124,7 +124,7 @@ def _scope_button(metric: str, scope: str, when: str) -> dict[str, str]:
 def refusal(intent: dict[str, Any], labels: LabelTable) -> Refusal | None:
     """The one line + buttons when the intent's pairing does not apply, else None."""
     metric = _metric(intent)
-    if metric is None or intent.get("question_type") == "other":
+    if metric is None or intent.get("question_type") in ("other", "explain_card"):
         return None  # nothing named, or not about the shop's data (J11 offers instead)
     when = _period_vi(intent)
     kind = kind_of(intent)

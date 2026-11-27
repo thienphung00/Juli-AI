@@ -23,6 +23,7 @@ from juli_backend.services.analytics_agent import (
     applies,
     create_card,
     entities,
+    explain,
     lookup,
     present,
     readable,
@@ -583,6 +584,15 @@ async def _answer_inner(
     latest: date | None = None,
 ) -> None:
     mode = dec.get("mode", "why")
+    if mode == "explain":  # T4: explain one stored card (explain.py)
+        await out.emit(present.status("checking_data"))
+        text = intent.get("raw_text") or intent.get("msg_text") or req.text
+        stop, cost = await explain.run_explain(
+            text=text, open_card=req.open_card, engine=engine, llm=llm, emit=out.emit
+        )
+        result.cost_usd += cost
+        result.stop_reasons.append(stop)
+        return
     if mode == "create":  # J10: a Juli DRAFT card from a free request (never sent)
         await out.emit(present.status("checking_data"))
         outcome = cardstage.CardOutcome()

@@ -6553,6 +6553,326 @@
      }
     ]
    }
+  },
+  {
+   "id": "t4-explain-open-card",
+   "area": "cards",
+   "question": "giải thích thẻ này giúp mình",
+   "intents": [
+    {
+     "question_type": "explain_card"
+    }
+   ],
+   "jev": null,
+   "open_card": "JC-2611-0001",
+   "stored_cards": {
+    "JC-2611-0001": {
+     "code": "JC-2611-0001",
+     "title": "Thẻ thử",
+     "change_kind": "x",
+     "result": {
+      "estimable": true,
+      "basis": "measured",
+      "own": {
+       "days": 7
+      },
+      "as_of": "2026-11-25",
+      "engine_version": "x+card-result/2",
+      "forecast": {
+       "schema": "forecast/2",
+       "days": 7,
+       "estimable": true,
+       "data_through": "2026-11-25",
+       "coverage": {
+        "days_with_data": 28,
+        "window_days": 30
+       },
+       "within_noise": [],
+       "metrics": {
+        "gmv": {
+         "hien_tai": 5000000.0,
+         "du_kien": 6200000.0,
+         "low": 5500000.0,
+         "high": 7000000.0,
+         "delta": 1200000.0,
+         "days": 7
+        },
+        "orders": {
+         "hien_tai": 20.0,
+         "du_kien": 26.0,
+         "low": 22.0,
+         "high": 31.0,
+         "delta": 1200000.0,
+         "days": 7
+        },
+        "profit": {
+         "hien_tai": 1000000.0,
+         "du_kien": 1300000.0,
+         "low": 1100000.0,
+         "high": 1600000.0,
+         "delta": 1200000.0,
+         "days": 7
+        },
+        "aov": {
+         "hien_tai": 5000000.0,
+         "du_kien": 6200000.0,
+         "low": 5500000.0,
+         "high": 7000000.0,
+         "delta": 1200000.0,
+         "days": 7
+        },
+        "margin_pct": {
+         "hien_tai": 5000000.0,
+         "du_kien": 6200000.0,
+         "low": 5500000.0,
+         "high": 7000000.0,
+         "delta": 1200000.0,
+         "days": 7
+        }
+       }
+      },
+      "option": {
+       "drivers_pct": [
+        {
+         "metric": "ctor",
+         "label": "ctor",
+         "pct": 4.5
+        },
+        {
+         "metric": "aov",
+         "label": "aov",
+         "pct": 4.5
+        }
+       ],
+       "cost": {
+        "total": 120000.0,
+        "offers": [
+         {
+          "label": "Voucher 10k",
+          "per_use": 10000.0,
+          "expected_uses": 12.0,
+          "total": 120000.0,
+          "takeup": {
+           "rate": 0.2,
+           "basis": "measured"
+          }
+         }
+        ],
+        "fixed": 0
+       },
+       "notes": [
+        "Giả định khách dùng mã như 30 ngày trước."
+       ]
+      }
+     }
+    }
+   },
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "explain"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "text_has": [
+     "Cơ sở: 30 ngày",
+     "10.000đ x 12 lượt = 120.000đ",
+     "Khoảng dự kiến",
+     "Giả định"
+    ]
+   },
+   "note": "T4 E1: explains the open card from its stored forecast"
+  },
+  {
+   "id": "t4-explain-pasted-code",
+   "area": "cards",
+   "question": "JC-2611-0002 tính thế nào vậy",
+   "intents": [
+    {
+     "question_type": "explain_card"
+    }
+   ],
+   "jev": null,
+   "stored_cards": {
+    "JC-2611-0002": {
+     "code": "JC-2611-0002",
+     "title": "Thẻ thử",
+     "change_kind": "x",
+     "result": {
+      "estimable": true,
+      "basis": "prior",
+      "own": {
+       "days": 7
+      },
+      "as_of": "2026-11-25",
+      "engine_version": "x+card-result/2",
+      "forecast": {
+       "schema": "forecast/2",
+       "days": 7,
+       "estimable": true,
+       "data_through": "2026-11-25",
+       "coverage": {
+        "days_with_data": 28,
+        "window_days": 30
+       },
+       "within_noise": [],
+       "metrics": {
+        "gmv": {
+         "hien_tai": 5000000.0,
+         "du_kien": 6200000.0,
+         "low": 5500000.0,
+         "high": 7000000.0,
+         "delta": 1200000.0,
+         "days": 7
+        },
+        "orders": {
+         "hien_tai": 20.0,
+         "du_kien": 26.0,
+         "low": 22.0,
+         "high": 31.0,
+         "delta": 1200000.0,
+         "days": 7
+        },
+        "profit": {
+         "hien_tai": 1000000.0,
+         "du_kien": 1300000.0,
+         "low": 1100000.0,
+         "high": 1600000.0,
+         "delta": 1200000.0,
+         "days": 7
+        },
+        "aov": {
+         "hien_tai": 5000000.0,
+         "du_kien": 6200000.0,
+         "low": 5500000.0,
+         "high": 7000000.0,
+         "delta": 1200000.0,
+         "days": 7
+        },
+        "margin_pct": {
+         "hien_tai": 5000000.0,
+         "du_kien": 6200000.0,
+         "low": 5500000.0,
+         "high": 7000000.0,
+         "delta": 1200000.0,
+         "days": 7
+        }
+       }
+      },
+      "option": {
+       "drivers_pct": [
+        {
+         "metric": "views",
+         "label": "views",
+         "pct": 4.5
+        }
+       ],
+       "cost": {
+        "total": 350000.0,
+        "offers": [
+         {
+          "label": "Quảng cáo",
+          "per_use": 50000.0,
+          "expected_uses": 7.0,
+          "total": 350000.0
+         }
+        ],
+        "fixed": 0
+       },
+       "notes": [
+        "Giả định khách dùng mã như 30 ngày trước."
+       ]
+      }
+     }
+    }
+   },
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "explain"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "text_has": [
+     "mặc định của Juli",
+     "JC-2611-0002"
+    ]
+   },
+   "note": "T4: a pasted card id"
+  },
+  {
+   "id": "t4-explain-not-estimable",
+   "area": "cards",
+   "question": "giải thích thẻ này",
+   "intents": [
+    {
+     "question_type": "explain_card"
+    }
+   ],
+   "jev": null,
+   "open_card": "JC-2611-0003",
+   "stored_cards": {
+    "JC-2611-0003": {
+     "code": "JC-2611-0001",
+     "title": "Thẻ thử",
+     "change_kind": "x",
+     "result": {
+      "estimable": false,
+      "forecast": {
+       "reason_text": "Chưa đủ đơn"
+      }
+     }
+    }
+   },
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "explain"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "text_has": [
+     "Chưa ước tính được",
+     "Chưa đủ đơn"
+    ]
+   },
+   "note": "T4: non-estimable card"
+  },
+  {
+   "id": "t4-explain-foreign-card",
+   "area": "cards",
+   "question": "giải thích thẻ JC-2611-0999",
+   "intents": [
+    {
+     "question_type": "explain_card"
+    }
+   ],
+   "jev": null,
+   "stored_cards": {},
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "explain"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "text_has": [
+     "không tìm thấy thẻ này"
+    ]
+   },
+   "note": "T4: card not in this shop, one line"
   }
  ]
 }
