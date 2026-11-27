@@ -9,6 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 
+from juli_backend.services.shopee_builder.engine_families.adapters import shop_voucher_takeup
 from juli_backend.services.shopee_profit.whatif import PredictedRange, VoucherRule, voucher_whatif
 from juli_backend.services.shopee_recommendations import generators as gen
 from juli_backend.services.shopee_recommendations.cards import build_card
@@ -133,7 +134,7 @@ async def test_min_spend_voucher_matches_the_voucher_what_if_exactly(env):
         schedule=env.schedule("1001"),
         floors={s: f for s, f in env.floors("1001").items()},
         target_margin_rate=env.margin_target_rate,
-        usage_rate=env.usage_rate,
+        usage_rate=shop_voucher_takeup(env)[0],  # owner #116: the engine's one take-up
         voucher_days=i["days"],
         window_days=env.window_days,
         ad_spend=env.view.ads.product_spend.get("1001", D(0)),
@@ -146,7 +147,7 @@ async def test_min_spend_voucher_matches_the_voucher_what_if_exactly(env):
     assert c["total_orders"] == now
     assert c["qualifying_orders"] == round(direct.qualifying_orders / direct.total_orders * now)
     assert c["break_even_extra_orders"] == direct.break_even_extra_orders
-    assert c["usage_rate_source"] in ("input", "default_1") and c["per_user_limit_status"] is None
+    assert c["usage_rate_source"] == "input" and c["per_user_limit_status"] is None
 
 
 async def test_voucher_number_2_is_never_taken_from_the_certain_layer(env):

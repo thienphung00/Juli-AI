@@ -34,7 +34,6 @@ from juli_backend.services.shopee_recommendations import (
 )
 from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.plan import MetricStats
-from juli_backend.services.shopee_recommendations.plan_aggregate import combine_predicted
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_ops_shopee_dashboards import _ops_client
@@ -201,49 +200,6 @@ def test_calibration_keeps_manual_and_engine_apart_and_weights_multi_card_sample
 
 
 # ============================================================================ pure (D-6, D-8)
-
-
-def _q(p50, half):
-    """A card's predicted layer for one metric: symmetric quantiles around the P50."""
-    return {
-        "p10": p50 - half,
-        "p25": p50 - half / 2,
-        "p50": p50,
-        "p75": p50 + half / 2,
-        "p90": p50 + half,
-    }
-
-
-def _part(gmv, gmv_half, profit, profit_half):
-    g, p = _q(gmv, gmv_half), _q(profit, profit_half)
-    return {q: {"dgmv": g[q], "dorders": g[q] / 100_000, "dprofit": p[q]} for q in g}
-
-
-def test_predicted_p50s_add_and_the_range_is_the_root_sum_of_squares_of_the_half_widths():
-    a, b = _part(1000, 400, 100, 60), _part(500, 300, 40, 80)
-    out = combine_predicted([a, b])
-    assert out["p50"]["dgmv"] == 1500 and out["p50"]["dprofit"] == 140
-    assert out["p90"]["dgmv"] == pytest.approx(1500 + (400**2 + 300**2) ** 0.5)  # 500
-    assert out["p10"]["dprofit"] == pytest.approx(140 - (60**2 + 80**2) ** 0.5)  # 100
-    # narrower than adding the widths, wider than the widest card
-    assert out["p90"]["dgmv"] - 1500 < 400 + 300
-    assert out["p90"]["dgmv"] - 1500 > 400
-    order = [out[q]["dprofit"] for q in ("p10", "p25", "p50", "p75", "p90")]
-    assert order == sorted(order)
-    # one card is itself; two identical cards: sqrt(2) times the width, not twice
-    assert combine_predicted([a])["p90"] == a["p90"]
-    twin = combine_predicted([a, a])
-    assert twin["p90"]["dgmv"] - 2000 == pytest.approx(400 * 2**0.5)
-
-
-def test_an_unknown_profit_is_left_out_not_passed_off_as_zero():
-    a = _part(1000, 400, 100, 60)
-    unknown = {q: {**v, "dprofit": None} for q, v in _part(500, 100, 0, 0).items()}
-    out = combine_predicted([a, unknown])
-    assert out["p50"]["dprofit"] == 100 and out["p50"]["dgmv"] == 1500
-    nothing = combine_predicted([unknown])
-    assert nothing["p50"]["dprofit"] is None and nothing["p10"]["dprofit"] is None
-    assert combine_predicted([])["p50"] == {"dgmv": 0.0, "dorders": 0.0, "dprofit": 0.0}
 
 
 def test_the_mde_is_computed_for_any_window_and_the_recommended_preset_is_the_shortest_enough():

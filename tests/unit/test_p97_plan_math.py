@@ -7,7 +7,6 @@ from __future__ import annotations
 import uuid
 from datetime import date, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -150,7 +149,7 @@ async def test_a_shop_vouchers_reach_is_every_shop_order_whatever_else_is_in_the
 
     monkeypatch.setattr(pa, "evaluate_mega", spy)
     ev_v = pa.evaluate_entry(env, pa.Entry("v", "V", await _payload(env, VOUCHER)), now=NOW)
-    pa.joint(env, [ev_v])
+    pa.joint(env, [ev_v], {})
     assert seen == [True]
 
 
@@ -383,26 +382,6 @@ def test_migration_125_is_additive_and_reversible():
             assert f'"{column}"' in src, f"{model.__tablename__}.{column}"
     tail = versions_dir.parent / "deferred/101_write_mode_backfill.py"
     assert 'down_revision: str | None = "136_drop_t5_compat_views"' in tail.read_text("utf-8")
-
-
-def _ev(card_id, product, dgmv):
-    zero = {m: 0.0 for m in pa.METRICS}
-    money = {"predicted": {q: {**zero, "dgmv": dgmv} for q in pa.QUANTILES}}
-    return SimpleNamespace(
-        entry=SimpleNamespace(card_id=card_id), product=product, money=money, is_line=True
-    )
-
-
-def test_one_joint_lift_per_product_never_a_sum_of_the_options_p50s():
-    x1, x2, y1 = _ev("b", "1001", 100.0), _ev("a", "1001", 300.0), _ev("c", "1002", 50.0)
-    keep, folded = pa.joint_lifts([x1, x2, y1])
-    assert {e.entry.card_id for e in keep} == {"a", "c"} and folded == ["b"]
-    # the same whatever the order they arrive in
-    keep2, folded2 = pa.joint_lifts([y1, x2, x1])
-    assert {e.entry.card_id for e in keep2} == {"a", "c"} and folded2 == folded
-    # a tie breaks on the card id, not on position
-    keep3, _ = pa.joint_lifts([_ev("z", "1", 5.0), _ev("m", "1", 5.0)])
-    assert [e.entry.card_id for e in keep3] == ["m"]
 
 
 async def test_a_draft_plan_is_recomputed_live_on_the_newest_data(session, shop):

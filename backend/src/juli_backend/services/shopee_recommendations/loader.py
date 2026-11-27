@@ -153,19 +153,6 @@ async def load_voucher_settings(
     return out
 
 
-def usage_rate_of(env_view: Any) -> Decimal | None:
-    """Mean usage rate of the shop's own past vouchers (u of contract 7); None if unknown."""
-    rates = []
-    for v in env_view.data.vouchers.rows:
-        if v.by_shopee or v.usage_rate is None:
-            continue
-        r = v.usage_rate
-        rates.append(r / 100 if r > 1 else r)
-    if not rates:
-        return None
-    return sum(rates, Decimal(0)) / len(rates)
-
-
 def listing_from(src: loaders.ListingSource, env: RecoEnv) -> Listing:
     """The audited listing of one product: the snapshot's title / cover / price (the catalogue
     and the newest order line stand in when there is no snapshot) and its keyword key list."""
@@ -224,7 +211,6 @@ async def load_env(
     env.campaigns = await load_campaign_settings(session, shop_id, ctx, window)
     env.cancel_rate = await loaders.load_cancel_rate(session, shop_id, window)
     env.vouchers = await load_voucher_settings(session, shop_id, window)
-    env.usage_rate = usage_rate_of(view)
     env.locked = await store.locked_products(session, shop_id, now)
     env.stock_stopped, _ = await stock_cards.load_stopped(session, shop_id, ctx.catalog)
     env.calibration = await store.load_calibrations(session, shop_id)

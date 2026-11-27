@@ -295,16 +295,17 @@ async def generate_cards(
             continue
         card["versions"] = versions.build_versions(env, c, card, now=now)
         built.append((c, card))
-    built, below_band = trigger_adapter.route_cards(env, built)  # F11
-    report.skipped_refusals.update({f"below_band:{k}": n for k, n in below_band.items()})
-    report.generated = len(built)
-    # one card, one number: each version's engine result is stored and ranked on
+    # one card, one number: each version's engine result is stored, routed on (F11: the F3 band
+    # reads the result's P50) and ranked on
     jobs = [result_store.Job(card) for _, card in built]
     for job, blocks in zip(
         jobs, await result_store.compute_many(session, shop_id, env, jobs, now=now), strict=True
     ):
         result_store.write_into(job.card, blocks)
         result_store.rank_from_results(job.card)
+    built, below_band = trigger_adapter.route_cards(env, built)  # F11
+    report.skipped_refusals.update({f"below_band:{k}": n for k, n in below_band.items()})
+    report.generated = len(built)
     cards_by_id = {f"c{i}": (c, card) for i, (c, card) in enumerate(built)}
     gaps = gaps_of(env)
     inputs = [_rank_input(cid, card, env) for cid, (_, card) in cards_by_id.items()]

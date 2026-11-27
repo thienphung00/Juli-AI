@@ -27,16 +27,6 @@ its exact cost still counts against the cap (the certain layer); the payload cou
 plan's profit unknown. The "after" funnel is today's views / clicks / đơn plus the cards' deltas, so
 Đơn = Lượt xem x CTR x CTOR and GMV = Đơn x AOV hold exactly.
 
-**Predicted layer (legacy money layer, used only when no results are passed).** Each card's
-predicted P50 (dGMV, dorders, dprofit) adds to the joint certain
-layer. The range is combined by the **root sum of squares of the cards' half-widths**
-(``combine_predicted``): for each quantile q the width ``|P50_i - q_i|`` of every card is squared,
-summed and square-rooted, and taken off (P10, P25) or on (P75, P90) the summed P50. The cards'
-prediction errors are treated as independent; the joint range is then narrower than the sum of
-the single ranges and wider than the widest one. Deterministic and reproducible (no draws). A card
-with an unknown profit leaves dprofit out of the predicted layer and is listed in
-``profit_unknown_cards`` (never a 0 passed off as a number).
-
 **Per card.** ``contribution`` = plan total - the plan without the card (joint re-evaluation),
 and ``without`` is "bỏ thẻ này thì": the plan's numbers and the floor check after removing it.
 """
@@ -90,7 +80,6 @@ RESULT_QUANTILES = ("p10", "p50", "p90")
 RESULT_METRICS = ("dgmv", "dorders", "dprofit", "dviews", "dclicks", "drevoffer")
 
 QUANTILES = ("p10", "p25", "p50", "p75", "p90")
-METRICS = ("dgmv", "dorders", "dprofit")
 #: change kinds the stacking re-prices on the order lines (the rest add their own certain layer)
 LINE_KINDS = frozenset(PRICE_KINDS + BUNDLE_KINDS + VOUCHER_KINDS + ADS_KINDS)
 RANGE_METHOD = "root_sum_of_squares_of_half_widths"
@@ -126,10 +115,6 @@ class Evaluated:
         if self.cand.kind == "bundle_deal" and self.cand.inputs.get("tiers"):
             return False
         return self.cand.kind in LINE_KINDS
-
-    @property
-    def money(self) -> Mapping[str, Any]:
-        return self.card["predicted"]["money_per_month"]
 
 
 def evaluate_entry(env: RecoEnv, entry: Entry, *, now: datetime) -> Evaluated | None:
@@ -1071,9 +1056,9 @@ def _own_counted(r: CardResult) -> Counted:
 
 def combine_counted(counted: Sequence[Counted]) -> dict[str, dict[str, float | None]]:
     """``{quantile: {metric: value}}`` of the counted leaves: the P50s add; P10 / P90 are the sum
-    -/+ the root sum of squares of the leaves' half-widths (independent errors, as in
-    ``combine_predicted``). A metric one counted leaf does not know (a profit without giá vốn) is
-    unknown for the whole -- never a partial sum passed off as the whole. Nothing counted: zeros.
+    -/+ the root sum of squares of the leaves' half-widths (independent errors). A metric one
+    counted leaf does not know (a profit without giá vốn) is unknown for the whole --
+    never a partial sum passed off as the whole. Nothing counted: zeros.
     P25 / P75 are not part of an ``OptionResult`` and stay ``None``."""
     out: dict[str, dict[str, float | None]] = {q: {} for q in QUANTILES}
     for m in RESULT_METRICS:
@@ -1158,55 +1143,6 @@ def after_funnel(
 # ------------------------------------------------------------------------------------ pure
 
 
-def combine_predicted(
-    parts: Sequence[Mapping[str, Mapping[str, float | None]]],
-) -> dict[str, dict[str, float | None]]:
-    """Predicted layer of several cards: P50s add, the range is the root sum of squares of the
-    cards' half-widths (see the module docstring). ``parts``: ``{quantile: {metric: value}}`` per
-    card; a metric a card does not know (None) is left out for that card; a metric nobody knows
-    stays None. No parts -> all zeros."""
-    out: dict[str, dict[str, float | None]] = {q: {} for q in QUANTILES}
-    for m in METRICS:
-        known = [
-            (float(mid_i), {q: p[q][m] for q in QUANTILES})
-            for p in parts
-            if (mid_i := p["p50"].get(m)) is not None
-        ]
-        if not known:
-            for q in QUANTILES:
-                out[q][m] = None if parts else 0.0
-            continue
-        mid = sum(k[0] for k in known)
-        for q in QUANTILES:
-            if q == "p50":
-                out[q][m] = mid
-                continue
-            squares = 0.0
-            for mid_i, qs in known:
-                v = qs[q]
-                if v is not None:
-                    squares += (mid_i - float(v)) ** 2
-            width = math.sqrt(squares)
-            out[q][m] = mid - width if q in ("p10", "p25") else mid + width
-    return out
-
-
-def _add(a: float | None, b: float | None) -> float | None:
-    return None if a is None or b is None else a + b
-
-
-def total_of(certain: Mapping[str, float], predicted: Mapping[str, Mapping[str, float | None]]):
-    """``certain`` (month) + the predicted layer per quantile = the plan's total range."""
-    return {
-        q: {
-            "dgmv": _add(certain["dgmv"], predicted[q]["dgmv"]),
-            "dorders": predicted[q]["dorders"],
-            "dprofit": _add(certain["dprofit"], predicted[q]["dprofit"]),
-        }
-        for q in QUANTILES
-    }
-
-
 # --------------------------------------------------------------------------------- joint
 
 
@@ -1244,28 +1180,14 @@ class Joint:
     def floor_ok(self) -> bool:
         return not any(b["type"] == "floor" for b in self.breaches)
 
-    def money(self) -> dict[str, Any]:
-        """The ``prediction.convert`` shape (``shop_deltas`` and the card brief read it)."""
-        return {
-            "days": config.DAYS_PER_MONTH,
-            "certain": dict(self.certain),
-            "predicted": self.predicted,
-            "total": self.total,
-        }
-
-    def certain_or_none(self, key: str) -> float | None:
-        """The money layer's certain figure on the legacy path; ``None`` on the option-result
-        path (P99b: never a number from another basis beside the results)."""
-        return None if self.result_basis else self.certain[key]
-
     def brief(self) -> dict[str, Any]:
         t = self.total
         return {
             "dprofit": {
-                "certain": self.certain_or_none("dprofit"),
+                "certain": None,
                 **{q: t[q]["dprofit"] for q in ("p10", "p50", "p90")},
             },
-            "dgmv": {"certain": self.certain_or_none("dgmv"), "p50": t["p50"]["dgmv"]},
+            "dgmv": {"certain": None, "p50": t["p50"]["dgmv"]},
             "dorders_p50": t["p50"]["dorders"],
             "cost_month": self.certain["dchi"],
             "floor_ok": self.floor_ok,
@@ -1277,43 +1199,18 @@ def _window(env: RecoEnv) -> MegaWindow:
     return MegaWindow(start, start + timedelta(days=env.window_days))
 
 
-def joint_lifts(evs: Sequence[Evaluated]) -> tuple[list[Evaluated], list[str]]:
-    """One predicted lift per product (D85.4): the options of one product act on the same buyers,
-    so their P50s are not added. The option with the largest predicted GMV (ties: smallest card
-    id) carries the product's lift; the others keep their certain layer (cost) and add no second
-    lift. Cards with no product (shop-wide) each carry their own. Independent of the order the
-    cards were added. Returns the cards whose prediction counts and the ids that were folded."""
-    by_product: dict[str | None, list[Evaluated]] = {}
-    for e in evs:
-        by_product.setdefault(e.product, []).append(e)
-    keep: list[Evaluated] = []
-    folded: list[str] = []
-    for product, group in by_product.items():
-        if product is None or len(group) == 1:
-            keep.extend(group)
-            continue
-        ranked = sorted(
-            group,
-            key=lambda e: (-abs(e.money["predicted"]["p50"].get("dgmv") or 0.0), e.entry.card_id),
-        )
-        keep.append(ranked[0])
-        folded.extend(e.entry.card_id for e in ranked[1:])
-    return keep, sorted(folded)
-
-
 def joint(
     env: RecoEnv,
     evs: Sequence[Evaluated],
-    results: Mapping[str, CardResult] | None = None,
+    results: Mapping[str, CardResult],
     horizon: Horizon | None = None,
 ) -> Joint:
-    """The certain layer of these cards stacked on the same orders (floor, cost against the cap) +
-    the numbers: the cards' option results counted in ``horizon`` (default: 30 days from the
-    env's anchor) when ``results`` is given, else the legacy money layer's prediction."""
+    """The certain layer of these cards stacked on the same orders (floor breaches, the five
+    numbers) + the numbers: the cards' option results counted in ``horizon`` (default: 30 days
+    from the env's anchor). The cost is the results' (P99b), never a money-layer figure."""
     evs = sorted(flatten(evs), key=lambda e: e.entry.card_id)  # never depends on the order added
     line = [e for e in evs if e.is_line and e.card["family"] != "mega_sale"]
     added = [e for e in evs if e not in line]
-    certain = {"dgmv": 0.0, "dprofit": 0.0, "dchi": 0.0}
     breaches: list[dict[str, Any]] = []
     five: dict[str, Any] | None = None
     notes: list[str] = []
@@ -1328,67 +1225,37 @@ def joint(
             notes.append(f"joint_unavailable:{res['refusal']}")
             added, line = [*added, *line], []
         else:
-            prof = res["profit"]
-            days = Decimal(min(prof.effect_days, config.DAYS_PER_MONTH))
-            certain["dgmv"] += float(prof.certain_dgmv_per_day * days)
-            certain["dprofit"] += float(-prof.extra_cost_per_day * days)
-            certain["dchi"] += float(prof.dchi_per_day * days)
             breaches.extend({"type": "floor", **b} for b in res["breaches"])
             five = res["five"]
     for e in added:
-        c = e.money["certain"]
-        certain["dgmv"] += c["dgmv"]
-        certain["dprofit"] += c["dprofit"]
-        certain["dchi"] += c["dchi"]
         breaches.extend(
             {"type": "floor", "card_id": e.entry.card_id, **b} for b in e.card["floor"]["breaches"]
         )
-    not_estimable: list[str] = []
-    none_estimable = False
-    counted: dict[str, Counted] = {}
-    ads_blocks: dict[str, Mapping[str, Any]] = {}
-    cost_unknown: list[str] = []
-    outside: list[str] = []
-    ads_cost: dict[str, float] = {}
     h = horizon or Horizon(env.as_of + timedelta(days=1))
-    if results is not None:
-        # P99b one cost: a card's cost is its OptionResult's on its own days inside the horizon
-        # (the cap reads it too); a card without a result has an unknown cost -- left out of the
-        # spend line and listed, never the money layer's figure
-        mine = [results[e.entry.card_id] for e in evs if e.entry.card_id in results]
-        # A2.2: an ads campaign's budget is counted once; its cards carry a share of it
-        ads = ads_shares(mine, h, ads_data_of(env))
-        costs = [ads.cost.get(r.card_id, r.cost_in(h)) for r in mine]
-        cost_unknown = [r.card_id for r, c in zip(mine, costs, strict=True) if c is None]
-        certain["dchi"] = sum((c for c in costs if c is not None), 0.0)
-        counted = count_in_horizon(mine, h, ads)
-        ads_blocks = dict(ads.campaigns)
-        ads_cost = dict(ads.cost)
-        predicted = combine_counted(list(counted.values()))
-        total = predicted  # an option result's Δ already holds the cost: nothing is added to it
-        not_estimable = [r.card_id for r in mine if not r.ok]
-        outside = [r.card_id for r in mine if r.result is not None and r.counted(h) is None]
-        none_estimable = bool(mine) and not any(r.ok for r in mine)
-        if none_estimable:
-            # P100-C (B.10): every card is "chưa ước tính được" -- the plan's Δ is unknown, never
-            # the empty sum's 0 (the cards' costs still count, ``certain["dchi"]``)
-            predicted = {q: dict.fromkeys(RESULT_METRICS) for q in QUANTILES}
-            total = predicted
-        unknown = [c.card_id for c in counted.values() if c.cols["p50"].get("dprofit") is None]
-    else:
-        kept, folded = joint_lifts(evs)
-        if folded:
-            notes.append("lift_shared_per_product:" + ",".join(folded))
-        predicted = combine_predicted([e.money["predicted"] for e in kept])
-        total = total_of(certain, predicted)
-        unknown = [
-            e.entry.card_id for e in evs if e.money["predicted"]["p50"].get("dprofit") is None
-        ]
+    # P99b one cost: a card's cost is its OptionResult's on its own days inside the horizon (the
+    # cap reads it too); a card without a result has an unknown cost -- left out of the spend line
+    # and listed, never the money layer's figure
+    mine = [results[e.entry.card_id] for e in evs if e.entry.card_id in results]
+    # A2.2: an ads campaign's budget is counted once; its cards carry a share of it
+    ads = ads_shares(mine, h, ads_data_of(env))
+    costs = [ads.cost.get(r.card_id, r.cost_in(h)) for r in mine]
+    cost_unknown = [r.card_id for r, c in zip(mine, costs, strict=True) if c is None]
+    certain = {"dchi": sum((c for c in costs if c is not None), 0.0)}
+    counted = count_in_horizon(mine, h, ads)
+    predicted = combine_counted(list(counted.values()))
+    not_estimable = [r.card_id for r in mine if not r.ok]
+    outside = [r.card_id for r in mine if r.result is not None and r.counted(h) is None]
+    none_estimable = bool(mine) and not any(r.ok for r in mine)
+    if none_estimable:
+        # P100-C (B.10): every card is "chưa ước tính được" -- the plan's Δ is unknown, never the
+        # empty sum's 0 (the cards' costs still count, ``certain["dchi"]``)
+        predicted = {q: dict.fromkeys(RESULT_METRICS) for q in QUANTILES}
+    unknown = [c.card_id for c in counted.values() if c.cols["p50"].get("dprofit") is None]
     return Joint(
         ids=frozenset(e.entry.card_id for e in evs),
         certain=certain,
         predicted=predicted,
-        total=total,
+        total=predicted,  # an option result's Δ already holds the cost: nothing is added to it
         breaches=breaches,
         five=five,
         joint_cards=_parents([e.entry.card_id for e in line]),
@@ -1396,15 +1263,15 @@ def joint(
         profit_unknown=_parents(unknown),
         notes=notes,
         not_estimable=_parents(not_estimable),
-        result_basis=None if results is None else RESULT_BASIS,
-        horizon=None if results is None else h,
+        result_basis=RESULT_BASIS,
+        horizon=h,
         counted=counted,
         cost_unknown=_parents(cost_unknown),
         outside_horizon=_parents(outside),
         none_estimable=none_estimable,
-        ads_campaigns=ads_blocks,
-        ads_cost=ads_cost,
-        leaves=[] if results is None else [results[i] for i in sorted(counted)],
+        ads_campaigns=dict(ads.campaigns),
+        ads_cost=dict(ads.cost),
+        leaves=[results[i] for i in sorted(counted)],
     )
 
 
@@ -1413,7 +1280,7 @@ class _Memo:
         self,
         env: RecoEnv,
         evs: Sequence[Evaluated],
-        results: Mapping[str, CardResult] | None = None,
+        results: Mapping[str, CardResult],
         horizon: Horizon | None = None,
     ) -> None:
         self.env = env
@@ -2069,12 +1936,12 @@ def aggregate(
         "deltas_p50": deltas,
         "five_numbers": full.five,
         "dprofit_month": {
-            "certain": full.certain_or_none("dprofit"),
+            "certain": None,
             "predicted": {q: full.predicted[q]["dprofit"] for q in ("p10", "p50", "p90")},
             "total": {q: full.total[q]["dprofit"] for q in ("p10", "p50", "p90")},
         },
         "dgmv_month": {
-            "certain": full.certain_or_none("dgmv"),
+            "certain": None,
             "total": {q: full.total[q]["dgmv"] for q in ("p10", "p50", "p90")},
         },
         "dorders_month": {q: full.total[q]["dorders"] for q in ("p10", "p50", "p90")},
@@ -2099,7 +1966,7 @@ def aggregate(
             "shop": {
                 "products": len(products),
                 "dprofit_p50": full.total["p50"]["dprofit"],
-                "dprofit_certain": full.certain_or_none("dprofit"),
+                "dprofit_certain": None,
                 "dgmv_p50": full.total["p50"]["dgmv"],
                 "margin_pct_before": today_block["margin_pct"],
                 "margin_pct_after": _after(today_block, deltas)["margin_pct"],
@@ -2407,12 +2274,9 @@ __all__ = [
     "aggregate",
     "card_result",
     "card_results",
-    "combine_predicted",
     "combine_results",
     "evaluate_entry",
     "flatten",
     "joint",
-    "joint_lifts",
     "merge_groups",
-    "total_of",
 ]
