@@ -67,7 +67,6 @@ from juli_backend.services.shopee_builder.engine_families.facts import (
 )
 from juli_backend.services.shopee_builder.engine_families.measure import (
     AdCampaignHist,
-    AdDay,
     CampaignDay,
     KolRates,
 )
@@ -542,7 +541,7 @@ def _sum_basis(bases: Sequence[MarginBasis | None]) -> MarginBasis | None:
 
 def _sum_ads(evals: Sequence[AdsEvaluation | None]) -> AdsEvaluation | None:
     """Several campaigns under one budget / ROAS edit (P100 B.15): spend / orders / GMV added;
-    break-even CPA and the incremental share weighted by today's ad orders."""
+    break-even CPA and ROAS hoà vốn weighted by today's ad orders."""
     done = [a for a in evals if a is not None]
     if not done or len(done) != len(evals):
         return None
@@ -562,13 +561,6 @@ def _sum_ads(evals: Sequence[AdsEvaluation | None]) -> AdsEvaluation | None:
             weight
         )
 
-    shares = [a.incremental_share for a in done]
-    share = None
-    if all(b is not None for b in shares):
-        lo = weighted([b.p10 if b else None for b in shares])
-        mid = weighted([b.p50 if b else None for b in shares])
-        hi = weighted([b.p90 if b else None for b in shares])
-        share = None if lo is None or mid is None or hi is None else Band(lo, mid, hi)
     bases = {a.spend_basis for a in done}
     texts = list(dict.fromkeys(f"{a.campaign}: {a.spend_text}" for a in done))
     return AdsEvaluation(
@@ -584,16 +576,13 @@ def _sum_ads(evals: Sequence[AdsEvaluation | None]) -> AdsEvaluation | None:
         gmv_now=sum((a.gmv_now for a in done), ZERO),
         gmv_after=total("gmv_after"),
         break_even_cpa=weighted([a.break_even_cpa for a in done]),
-        incremental_share=share,
         cancel_rate=done[0].cancel_rate,
         break_even_roas=weighted([a.break_even_roas for a in done]),
-        incremental_basis="measured"
-        if all(a.incremental_basis == "measured" for a in done)
-        else "prior",
         target_basis=_weakest_target([a.target_basis for a in done]),
         targets_used=tuple(sorted({t for a in done for t in a.targets_used})),
         spend_low=total("spend_low"),
         spend_high=total("spend_high"),
+        gmv_all_now=total("gmv_all_now"),
     )
 
 
@@ -718,32 +707,6 @@ def ads_history(env: RecoEnv) -> tuple[AdCampaignHist, ...]:
     return tuple(out)
 
 
-def ad_days(env: RecoEnv, item_ids: Sequence[str]) -> tuple[AdDay, ...]:
-    """Per day of the stored funnel, the products' organic Thẻ sản phẩm orders and whether an ad
-    ran for them (``ads_spend`` > 0). Product rows carry ad GMV, not ad orders: the ad orders of a
-    day are its ad GMV ÷ the day's card AOV, and organic = card orders − ad orders."""
-    rows = env.view.data.funnel
-    if not isinstance(rows, funnel.FunnelRows):
-        return ()
-    wanted = set(item_ids)
-    per: dict[Any, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO, ZERO, ZERO])
-    for r in rows.sources:
-        if r.item_id not in wanted or r.source != funnel.ADS_SOURCE:
-            continue
-        acc = per[r.day]
-        acc[0] += Decimal(r.orders)
-        acc[1] += r.gmv
-        acc[2] += r.ads_spend or ZERO
-        acc[3] += r.ads_gmv or ZERO
-    out: list[AdDay] = []
-    for day in sorted(per):
-        orders, gmv, spend, ad_gmv = per[day]
-        ad_orders = ad_gmv / (gmv / orders) if orders > 0 and gmv > 0 else ZERO
-        ad_orders = min(ad_orders, orders)
-        out.append(AdDay(on=spend > 0, organic_orders=orders - ad_orders, ad_orders=ad_orders))
-    return tuple(out)
-
-
 def ads_campaign(spec: sp.AdsNewSpec) -> AdsNewCampaign:
     """A saved new-campaign version as the ads family's input (the same as ``ads_builder``'s
     setups: no end date = a 30-day horizon from the start)."""
@@ -765,7 +728,6 @@ def ads_result(
     base = base_for(env, setup.item_ids, shop_id)
     facts = AdsFacts(
         campaigns=ads_history(env),
-        days=ad_days(env, setup.item_ids),
         profit_per_order=profit_per_order(base),
         campaign_days=tuple(
             d for st in dict.fromkeys(env.campaigns.values()) for d in campaign_days(st)
@@ -829,7 +791,6 @@ def ads_edit_facts(
         items.append(spec.item_id)
     item_ids = tuple(dict.fromkeys(i for i in items if i))
     base = base_for(env, item_ids, shop_id)
-    day_items = (spec.item_id,) if spec.lever in ("add_product", "remove_product") else item_ids
     name = alloc.name if alloc is not None else (setting.name if setting is not None else key)
     facts = AdsEditFacts(
         campaign=camp,
@@ -837,11 +798,10 @@ def ads_edit_facts(
         daily_budget=None if setting is None else setting.daily_budget,
         daily=() if setting is None else campaign_days(setting),
         product_rows=rows,
-        days=ad_days(env, [i for i in day_items if i]),
         campaigns=campaigns,
-        profit_per_order_before_ads=profit_per_order_before_ads(base),
+        profit_per_order_before_ads=campaign_profit_per_order(env, own_key, camp)
+        or profit_per_order_before_ads(base),
         cancel_rate=env.cancel_rate,
-        break_even_roas=_break_even_roas(env, own_key),
     )
     return facts, base
 
@@ -859,11 +819,18 @@ def campaign_days(setting: Any) -> tuple[CampaignDay, ...]:
     return tuple(CampaignDay(spend, budget) for spend, budget in setting.days)
 
 
-def _break_even_roas(env: RecoEnv, key: str) -> Decimal | None:
-    """Tag 1's ROAS hoà vốn of the campaign (``campaign_profile``: 1 ÷ contribution rate)."""
+def campaign_profit_per_order(
+    env: RecoEnv, key: str, camp: AdCampaignHist | None
+) -> Decimal | None:
+    """Owner #121: profit per order of the campaign's OWN products = their direct AOV × the
+    contribution rate after giá vốn, Shopee fees and vouchers (tag 1's known-cost rule,
+    ``campaign_profile``) -- the break-even CPA; ROAS hoà vốn = AOV ÷ this = 1 ÷ the rate.
+    None = no rate or no direct order (the base's profit per order stands in)."""
     prof = campaign_profile(env, key)
-    be = None if prof is None else prof.get("break_even_roas")
-    return be if isinstance(be, Decimal) else None
+    rate = None if prof is None else prof.get("rate")
+    if not isinstance(rate, Decimal) or rate <= 0 or camp is None or camp.direct_orders <= 0:
+        return None
+    return camp.direct_gmv / camp.direct_orders * rate
 
 
 def ads_edit_result(ctx: BuilderContext, spec: sp.AdsSpec, shop_id: str = "") -> Evaluated:
@@ -942,7 +909,6 @@ __all__ = [
     "AD_TYPE",
     "RESIDUAL",
     "Evaluated",
-    "ad_days",
     "ads_edit_facts",
     "ads_edit_result",
     "ads_campaign",

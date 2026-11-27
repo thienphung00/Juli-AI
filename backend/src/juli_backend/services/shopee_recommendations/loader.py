@@ -88,7 +88,7 @@ async def load_campaign_settings(
                     _d(extra.get("cost")) or Decimal(0),
                     _d(extra.get("daily_budget")),
                     target,
-                    None if r.gmv is None else Decimal(str(r.gmv)),
+                    _d(extra.get("direct_gmv")),  # owner #121: the campaign's own products
                     target_reliable(r.day, r.captured_at),
                 )
             roas = _d((r.extra or {}).get("roi_two_target"))

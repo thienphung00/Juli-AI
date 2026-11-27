@@ -48,7 +48,6 @@ from juli_backend.services.shopee_builder.engine_families.families import (
 )
 from juli_backend.services.shopee_builder.engine_families.measure import (
     AdCampaignHist,
-    AdDay,
     KolBeforeAfter,
     KolRates,
 )
@@ -358,12 +357,6 @@ def camp(
     )
 
 
-def on_off_days(extra=3):
-    days = [AdDay(False, D(5 + (i % 2)), D(0)) for i in range(10)]
-    days += [AdDay(True, D(5 + extra + (i % 2)), D(10)) for i in range(10)]
-    return tuple(days)
-
-
 def new_campaign(**kw):
     d = dict(
         item_ids=("i1",), daily_budget=D(100_000), start=date(2026, 11, 10), end=date(2026, 11, 19)
@@ -372,15 +365,15 @@ def new_campaign(**kw):
     return AdsNewCampaign(**d)
 
 
-def test_ads_measured_views_from_cpm_and_extra_share():
-    facts = AdsFacts((camp(),), on_off_days(), D(30_000))
+def test_ads_measured_views_from_cpm_every_order_counted():
+    facts = AdsFacts((camp(),), D(30_000))
     o = ads_option(new_campaign(), facts)
     d = o.drivers[0]
     assert d.metric == "views" and d.sources == CARD_SOURCES and d.basis == "measured"
     # CPM = 1.000.000 / 500.000 x 1000 = 2.000 đ; spend 1.000.000 -> 500.000 views
     assert d.added.views.p50 == D(500_000)
     assert d.added.ctr == D("0.03") and d.added.ctor == D("0.02") and d.added.aov == D(100_000)
-    assert D(0) < d.added.extra_share.p50 <= 1
+    assert d.added.extra_share == Band(D(1), D(1), D(1))  # owner #121: no incrementality share
     assert o.fixed_cost == D(1_000_000) and o.duration_days == 10
     r = run(base(), o, n=400)
     assert r.estimable and r.basis == "measured"
@@ -389,29 +382,27 @@ def test_ads_measured_views_from_cpm_and_extra_share():
 
 def test_ads_roas_target_uses_historic_utilisation():
     hist = camp(daily_budget=D(100_000), days=10, roas_target=D("3.5"), spend=600_000)
-    facts = AdsFacts((hist, camp("c2", ("zz",), spend=1_000_000)), on_off_days(), D(30_000))
+    facts = AdsFacts((hist, camp("c2", ("zz",), spend=1_000_000)), D(30_000))
     o = ads_option(new_campaign(roas_target=D("3.4")), facts)
     assert o.fixed_cost == D(1_000_000) * D("0.6")
 
 
-def test_ads_without_on_off_history_has_a_prior_range():
-    """F6 (owner #92): no with / without days -> credited none .. all, the middle the midpoint."""
-    o = ads_option(new_campaign(), AdsFacts((camp(),), (), D(30_000)))
-    assert o.drivers[0].basis == "prior" and o.columns == "bounds"
-    assert o.drivers[0].added is not None and o.drivers[0].added.extra_share.p50 == D("0.5")
-    assert o.fixed_cost == D(1_000_000)
+def test_ads_range_is_the_cpm_spread_and_no_campaign_is_not_estimable():
+    """Owner #121: low / high = the cheapest / dearest CPM of the history; Δ profit = orders ×
+    profit per order − spend at each end."""
+    o = ads_option(new_campaign(), AdsFacts((camp(),), D(30_000)))
+    assert o.ends and o.fixed_cost == D(1_000_000)
     r = run(base(), o, n=100)
-    assert r.estimable and r.cost_total == D(1_000_000) and r.break_even_orders is not None
-    assert r.low is not None and r.before.profit is not None and r.low.profit is not None
-    assert r.low.profit - r.before.profit == pytest.approx(-1_000_000, abs=1)  # none credited
+    assert r.estimable and r.break_even_orders is not None
+    assert r.low.profit <= r.likely.profit <= r.high.profit
     r2 = run(base(), ads_option(new_campaign(), AdsFacts()), n=100)
     assert not r2.estimable  # no campaign at all: no general prior
 
 
 def test_ads_falls_back_to_same_ad_type_shop_wide():
-    facts = AdsFacts((camp(items=("other",)),), on_off_days(), D(30_000))
+    facts = AdsFacts((camp(items=("other",)),), D(30_000))
     o = ads_option(new_campaign(), facts)
-    assert o.drivers[0].basis == "measured" and "cùng loại" in (o.note or "")
+    assert o.drivers[0].basis == "shop" and "cùng loại" in (o.note or "")
 
 
 # -- affiliate -----------------------------------------------------------------------------------
@@ -474,9 +465,7 @@ def test_ads_edit_needs_its_campaign_history():
 
 
 def test_dispatcher_routes_ads_and_affiliate_plans():
-    o = option_for(
-        new_campaign(), ctx(), FamilyExtras(ads=AdsFacts((camp(),), on_off_days(), D(1)))
-    )
+    o = option_for(new_campaign(), ctx(), FamilyExtras(ads=AdsFacts((camp(),), D(1))))
     assert o.kind == "ads_new_campaign"
     plan = AffiliatePlan((KolChoice("k1", "kol_one", ("i1",), D(10)),), 30)
     assert option_for(plan, ctx(), FamilyExtras(kol=kol_facts())).kind == "affiliate_sample"

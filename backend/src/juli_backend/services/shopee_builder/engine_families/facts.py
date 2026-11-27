@@ -12,7 +12,6 @@ from juli_backend.services.shopee_builder.engine.contract import Band, Basis, Ma
 from juli_backend.services.shopee_builder.engine_families import common
 from juli_backend.services.shopee_builder.engine_families.measure import (
     AdCampaignHist,
-    AdDay,
     CampaignDay,
     KolBeforeAfter,
     KolRates,
@@ -176,7 +175,6 @@ class AdsNewCampaign:
 @dataclass(frozen=True)
 class AdsFacts:
     campaigns: tuple[AdCampaignHist, ...] = ()
-    days: tuple[AdDay, ...] = ()
     profit_per_order: Decimal | None = None
     #: F6: the shop's campaign days (every campaign) for the ROAS-target spend share
     campaign_days: tuple[CampaignDay, ...] = ()
@@ -208,10 +206,11 @@ class AdsEditFacts:
 
     ``campaign`` = its window totals (None = no spend in the window); ``daily`` = its days from
     the Connector (spend vs that day's budget); ``product_rows`` = the per-product lines of the
-    ads reports (every campaign; the edit picks its own); ``days`` = the products' card orders on
-    days with / without ads; ``campaigns`` = every campaign (ROAS-target utilisation);
-    ``profit_per_order_before_ads`` = the break-even CPA; ``cancel_rate`` = the shop's share of
-    placed orders that never get confirmed (None = unknown: placed orders are used as they are).
+    ads reports (every campaign; the edit picks its own); ``campaigns`` = every campaign
+    (ROAS-target utilisation); ``profit_per_order_before_ads`` = the break-even CPA (profit per
+    order after giá vốn, Shopee fees and vouchers, owner #121); ``cancel_rate`` = the shop's
+    share of placed orders that never get confirmed (None = unknown: placed orders are used as
+    they are).
     """
 
     campaign: AdCampaignHist | None
@@ -219,13 +218,9 @@ class AdsEditFacts:
     daily_budget: Decimal | None = None
     daily: tuple[CampaignDay, ...] = ()
     product_rows: tuple[ProductAdRow, ...] = ()
-    days: tuple[AdDay, ...] = ()
     campaigns: tuple[AdCampaignHist, ...] = ()
     profit_per_order_before_ads: Decimal | None = None
     cancel_rate: Decimal | None = None
-    #: F6: ROAS hoà vốn of the campaign (tag 1: ``evaluate.campaign_profile``); None = derive it
-    #: from the campaign's direct AOV ÷ the break-even CPA
-    break_even_roas: Decimal | None = None
 
 
 @dataclass(frozen=True)

@@ -18,6 +18,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
     AddedTraffic,
     Band,
     Basis,
+    BoundEnd,
     Driver,
     DriverEffect,
     OfferCost,
@@ -474,17 +475,16 @@ def simple_option(spec: sp.VersionSpec, facts: SimpleFacts) -> OptionInput:
 def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
     """Driver ``views`` on the ad share of Thẻ sản phẩm: spend ÷ the measured CPM; CTR / CTOR /
     AOV of the ad traffic (the products' past campaigns, else the same ad type shop-wide).
-    F6 (owner #92): the extra share is a RANGE -- none (0) .. all (1) of the ad's orders; the
-    middle = measured on the products' days with vs without ads, else the midpoint (``prior``);
-    the columns are the band ends (``columns="bounds"``). A ROAS target spends the share of the
-    budget Shopee spent at the targets the shop used (between them interpolated, outside them
-    extrapolated with a wider band). No ad rates at all -> ``not_estimable`` with the cost."""
+    Owner #121: every ad order counts (Δ profit = orders × profit per order − spend), no
+    incrementality share. A ROAS target spends the share of the budget Shopee spent at the
+    targets the shop used (between them interpolated, outside them extrapolated with a wider
+    band). The range is only the history's spread: the spend band and the CPM band
+    (``OptionInput.ends``). No ad rates at all -> ``not_estimable`` with the cost."""
     days = setup.days
     budget = setup.daily_budget * days
     notes: list[str] = []
     spend = budget
     spend_band = point(budget)
-    target_basis: str | None = None
     if setup.roas_target is not None:
         points = measure.target_points(facts.campaign_days) or measure.campaign_points(
             facts.campaigns
@@ -497,13 +497,11 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
         else:
             spend_band = scaled(fit.utilisation, budget)
             spend = spend_band.p50
-            target_basis = fit.basis
             if fit.basis == "extrapolated":
                 notes.append(
                     "Ngoài các ROAS mục tiêu shop đã chạy: chi tiêu ngoại suy, khoảng rộng hơn."
                 )
     rates = measure.ad_rates(facts.campaigns, setup.item_ids, setup.ad_type)
-    share, inc_basis = measure.incremental_range(facts.days)
     label = setup.label or "Quảng cáo Hiển thị Sản phẩm"
     if rates is None or rates.ctr is None or rates.ctor is None or rates.aov is None:
         return OptionInput(
@@ -518,18 +516,15 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
             fixed_cost=spend,
             note=" ".join(notes) or None,
         )
-    views = Band(
-        spend_band.p10 / rates.cpm_high * 1000,
-        spend / rates.cpm_mid * 1000,
-        spend_band.p90 / rates.cpm_low * 1000,
+    views = spend / rates.cpm_mid * 1000
+    # the cheapest / dearest CPM of the history at the low / high spend
+    ends = (
+        BoundEnd(spend_band.p10 / rates.cpm_high * 1000, spend_band.p10),
+        BoundEnd(spend_band.p10 / rates.cpm_low * 1000, spend_band.p10),
+        BoundEnd(spend_band.p90 / rates.cpm_high * 1000, spend_band.p90),
+        BoundEnd(spend_band.p90 / rates.cpm_low * 1000, spend_band.p90),
     )
-    weak = inc_basis == "prior" or target_basis == "extrapolated"
-    basis: Basis = "prior" if weak else "measured"
-    if inc_basis == "prior":
-        notes.append(
-            "Chưa đủ ngày có và không có quảng cáo để đo phần đơn tăng thêm: khoảng lợi nhuận "
-            "từ không đơn nào đến toàn bộ đơn quảng cáo là tăng thêm, mức giữa lấy một nửa."
-        )
+    basis: Basis = "measured" if rates.scope == "product" else "shop"
     if rates.scope != "product":
         notes.append("Tỉ lệ quảng cáo lấy từ các chiến dịch cùng loại của shop.")
     return OptionInput(
@@ -541,14 +536,19 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
                 CARD_SOURCES,
                 basis,
                 added=AddedTraffic(
-                    views, rates.ctr, rates.ctor, rates.aov, share, facts.profit_per_order
+                    point(views),
+                    rates.ctr,
+                    rates.ctor,
+                    rates.aov,
+                    point(Decimal(1)),
+                    facts.profit_per_order,
                 ),
             ),
         ),
         duration_days=days,
         fixed_cost=spend,
         note=" ".join(notes) or None,
-        columns="bounds",
+        ends=ends,
     )
 
 

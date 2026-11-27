@@ -67,7 +67,7 @@ class CampaignSetting:
     days: tuple[tuple[Decimal, Decimal | None], ...] = ()
     #: F6: the same days with that day's ROAS target, Shopee ad GMV and whether the target is the
     #: day's own (read on the day or the day after; a later read stores a later setting):
-    #: (spend, daily budget, ROAS target, GMV, target reliable)
+    #: (spend, daily budget, ROAS target, own-product (direct) GMV, target reliable)
     history: tuple[TargetDay, ...] = ()
 
 

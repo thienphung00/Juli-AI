@@ -631,7 +631,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
             window_days=base.window_days,
         )
 
-    if option.columns == "bounds" and added is not None and added_driver is not None:
+    if option.ends and added is not None and added_driver is not None:
         return _bounds_result(
             base, option, srcs, keys, cr, profit_known, aov_idx, added, carriers,
             added_driver, before_draw, before, ppo_be, notes, metrics, basis, days, horizon,
@@ -757,31 +757,31 @@ def _bounds_result(
     days: int,
     horizon: Literal["duration", "first_30_days"],
 ) -> OptionResult:
-    """F6 (owner #92): the columns of an Ads option are its band ENDS, no draws. Low = none of
-    the attributed orders extra (share P10) at whichever views end gives the lower Δ profit, high
-    = all of them (P90) at the better end, likely = P50 views x P50 share."""
+    """F6 (owner #121): the columns of an Ads option without draws. Every attributed own-product
+    order counts (Δ profit = Δ orders × profit per order − Δ spend); likely = the P50 views at
+    the option's cost, low / high = the worst / best of ``option.ends`` (and likely), so the
+    range is only the spread of the campaign's own history."""
     idx = carriers[list(option.drivers).index(added_driver)]
     lower = added.views.p90 <= 0  # a removal stays a removal
 
-    def at(views: Decimal, share: Decimal) -> _Draw:
+    def at(views: Decimal, cost: Decimal) -> _Draw:
         eff = _neutral(len(srcs), len(option.offers))
         eff.added_idx = idx[0]
         v = float(views)
         eff.added_views = min(0.0, v) if lower else max(0.0, v)
-        eff.added_share = _clamp01(float(share))
-        return _scenario(srcs, eff, option, cr, profit_known, aov_idx, added, True)
+        eff.added_share = _clamp01(float(added.extra_share.p50))
+        return _scenario(
+            srcs, eff, replace(option, fixed_cost=cost), cr, profit_known, aov_idx, added, True
+        )
 
     def key(x: _Draw) -> float:
         if profit_known and before_draw.profit is not None and x.profit is not None:
             return x.profit - before_draw.profit
         return x.gmv - before_draw.gmv
 
-    v, s = added.views, added.extra_share
-    likely = at(v.p50, s.p50)
-    d10 = min((at(v.p10, s.p10), at(v.p90, s.p10)), key=key)
-    d90 = max((at(v.p10, s.p90), at(v.p90, s.p90)), key=key)
-    if key(d10) > key(likely):  # a removal: crediting none of the lost orders is the best case
-        d10, d90 = min((d10, d90, likely), key=key), max((d10, d90, likely), key=key)
+    likely = at(added.views.p50, option.fixed_cost)
+    pool = [likely, *(at(e.views, e.cost) for e in option.ends)]
+    d10, d90 = min(pool, key=key), max(pool, key=key)
     lines = _offer_lines(likely, option)
     cost_d = _cost_of(lines, option)
     cost = float(cost_d)

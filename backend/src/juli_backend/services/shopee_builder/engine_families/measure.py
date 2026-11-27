@@ -13,6 +13,7 @@ from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine_families import common
 
 ZERO = Decimal(0)
+ONE = Decimal(1)
 
 
 def _div(a: Decimal, b: Decimal) -> Decimal | None:
@@ -131,7 +132,8 @@ CAPPED_SHARE = Decimal("0.95")
 @dataclass(frozen=True)
 class CampaignDay:
     """One day of a running campaign (``ads_campaign_daily``): its spend and that day's budget
-    (``None`` = không giới hạn). F6: the day's Shopee ad GMV and ROAS target, and whether that
+    (``None`` = không giới hạn). F6: the day's own-product ad GMV (direct GMV, owner #121) and ROAS
+    target, and whether that
     target is the day's own (``target_reliable``: the row was read on the day or the day after;
     the Connector stores the setting it sees at READ time, so a day read later carries a later
     target and is left out of the target history)."""
@@ -195,8 +197,8 @@ SAME_TARGET = Decimal("0.05")
 @dataclass(frozen=True)
 class TargetPoint:
     """One ROAS target the campaign (or the shop) ran at: the share of the daily budget Shopee
-    spent (``utilisation``; None = no budget), spend per running day and Shopee ROAS (ad GMV ÷
-    spend; None = GMV not read) over ``days`` days."""
+    spent (``utilisation``; None = no budget), spend per running day and own-product ROAS (direct
+    GMV ÷ spend; None = GMV not read) over ``days`` days."""
 
     target: Decimal
     days: int
@@ -344,60 +346,26 @@ def fit_target(points: Sequence[TargetPoint], asked: Decimal) -> TargetFit | Non
     )
 
 
-#: F6 (owner #92): with no measured incremental share, the middle column credits half of the
-#: attributed orders; the ends are always none (0) and all (1) of them.
-INCREMENTAL_MIDPOINT = Decimal("0.5")
-
-
-def incremental_range(days: Sequence[AdDay]) -> tuple[Band, Literal["measured", "prior"]]:
-    """F6: the share of the ad's attributed orders credited as extra, from none (P10 = 0) to all
-    (P90 = 1). The middle = the measured share (``incremental_share``) when the products have
-    enough days with and without ads, else the midpoint (``prior``). Never a single invented
-    share and never "no forecast" for an always-on campaign."""
-    m = incremental_share(days)
-    if m is None:
-        return Band(ZERO, INCREMENTAL_MIDPOINT, Decimal(1)), "prior"
-    return Band(ZERO, m.p50, Decimal(1)), "measured"
-
-
-@dataclass(frozen=True)
-class AdDay:
-    """One day of the product: its organic Thẻ sản phẩm orders and whether an ad ran for it."""
-
-    on: bool
-    organic_orders: Decimal
-    ad_orders: Decimal = ZERO
-
-
-def _mean_var(xs: Sequence[Decimal]) -> tuple[Decimal, Decimal]:
-    n = Decimal(len(xs))
-    m = sum(xs, ZERO) / n
-    var = sum(((x - m) ** 2 for x in xs), ZERO) / (n - 1) if n > 1 else ZERO
-    return m, var
-
-
-def incremental_share(days: Sequence[AdDay]) -> Band | None:
-    """P100 B.15: the share of the ad's orders that would not have happened without it -- the
-    products' card orders per day (organic + ad) with ads minus without (a Welch difference),
-    over the ad orders per on-day. Organic orders that do not move on ad days still give a
-    non-zero share (the ad's own orders are the lift). ``None`` = fewer than ``MIN_MEASURE_DAYS``
-    on or off days, or no ad orders."""
-    on = [d for d in days if d.on]
-    off = [d for d in days if not d.on]
-    if len(on) < common.MIN_MEASURE_DAYS or len(off) < common.MIN_MEASURE_DAYS:
+def own_roas_spread(days: Sequence[CampaignDay]) -> tuple[Decimal, Decimal] | None:
+    """F6 (owner #121): how the campaign's own-product ROAS (direct GMV ÷ spend) moves day to day:
+    the P10 and P90 day over the mean, as factors (0,8 / 1,2 = ±20 %). ``None`` = fewer than
+    ``MIN_MEASURE_DAYS`` running days with a GMV figure (the range is then the point)."""
+    vals = sorted(d.gmv / d.spend for d in days if d.spend > 0 and d.gmv is not None and d.gmv >= 0)
+    if len(vals) < common.MIN_MEASURE_DAYS:
         return None
-    per_on = sum((d.ad_orders for d in on), ZERO) / len(on)
-    if per_on <= 0:
+    spend = sum((d.spend for d in days if d.spend > 0 and d.gmv is not None), ZERO)
+    gmv = sum((d.gmv or ZERO for d in days if d.spend > 0 and d.gmv is not None), ZERO)
+    mean = gmv / spend if spend > 0 else ZERO
+    if mean <= 0:
         return None
-    m_on, v_on = _mean_var([d.organic_orders + d.ad_orders for d in on])
-    m_off, v_off = _mean_var([d.organic_orders + d.ad_orders for d in off])
-    diff = m_on - m_off
-    se = (v_on / len(on) + v_off / len(off)).sqrt()
-    return Band(
-        common.clamp01((diff - common.Z90 * se) / per_on),
-        common.clamp01(diff / per_on),
-        common.clamp01((diff + common.Z90 * se) / per_on),
-    )
+
+    def q(p: Decimal) -> Decimal:
+        x = p * (len(vals) - 1)
+        i = int(x)
+        j = min(i + 1, len(vals) - 1)
+        return vals[i] + (vals[j] - vals[i]) * (x - i)
+
+    return min(ONE, q(Decimal("0.1")) / mean), max(ONE, q(Decimal("0.9")) / mean)
 
 
 # -- affiliate: a KOL's own rates and its before / after -----------------------------------------

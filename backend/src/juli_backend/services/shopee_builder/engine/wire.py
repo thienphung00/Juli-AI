@@ -315,7 +315,7 @@ def _verdict(cpa: Decimal | None, break_even: Decimal | None) -> str | None:
 
 def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
     """P100 B.15: the Ads edit's own lines (CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau
-    quảng cáo, ROAS Shopee tham khảo) and the incremental part of its Δ orders."""
+    quảng cáo, ROAS of the own products, ROAS Shopee tham khảo) and its Δ orders."""
     if a is None:
         return None
     cpa_now, cpa_after = a.cpa_now, a.cpa_after
@@ -325,9 +325,6 @@ def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
         return None if gmv is None or not spend or spend <= 0 else float(gmv / spend)
 
     all_delta = None if a.orders_after is None else a.orders_after - a.orders_now
-    attributed = None if all_delta is None else all_delta * a.attributed_ratio
-    share = a.incremental_share
-    extra = None if attributed is None or share is None else attributed * share.p50
     return {
         "lever": a.lever,
         "campaign": a.campaign,
@@ -352,20 +349,17 @@ def ads_json(a: AdsEvaluation | None) -> dict[str, Any] | None:
             "now": _whole(a.profit_after_ads(a.spend_now, a.orders_now)),
             "after": _whole(a.profit_after_ads(a.spend_after, a.orders_after)),
         },
+        # owner #121: the card's ROAS is the campaign's own products (direct GMV ÷ spend; the
+        # surfaces read ``roas_shopee``); Shopee's all-credited ROAS (Tổng quan's) is
+        # ``roas_all``, today only, for reference
+        "gmv": {"now": _whole(a.gmv_now), "after": _whole(a.gmv_after)},
         "roas_shopee": {
             "now": roas(a.gmv_now, a.spend_now),
             "after": roas(a.gmv_after, a.spend_after),
         },
-        "incremental": {
-            "share": None if share is None else _pct(share.p50),
-            # F6: the credited share runs none .. all; its middle is measured or the midpoint
-            "share_low": None if share is None else _pct(share.p10),
-            "share_high": None if share is None else _pct(share.p90),
-            "basis": a.incremental_basis,
-            "orders_all": round_count(all_delta),
-            "orders_attributed": round_count(attributed),
-            "orders_extra": round_count(extra),
-        },
+        "roas_all": {"now": roas(a.gmv_all_now, a.spend_now)},
+        # no incrementality share (owner #121): every own-product ad order counts
+        "incremental": {"share": None, "orders_all": round_count(all_delta), "orders_extra": None},
         "cancel_rate_pct": _pct(a.cancel_rate),
     }
 
