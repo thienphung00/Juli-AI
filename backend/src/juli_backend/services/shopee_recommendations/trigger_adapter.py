@@ -6,7 +6,8 @@ Generation goes through the detector in two places:
   (beyond its F3 band, TikTok's method) that Phân tích has no item for, so the levers allowed for
   the target metric (``kinds.WIRING``) are generated for it.
 * :func:`route_cards` types every built card (problem / opportunity / rule) and drops the
-  opportunity cards whose forecast P50 does not clear the F3 band with a positive value.
+  opportunity cards whose forecast P50 (the card's stored engine result) does not clear the F3
+  band with a positive value.
 
 Card kinds by type: a candidate that came from a critical item is a PROBLEM card; a kind in
 :data:`RULE_KINDS` (stock_alert, listing_hide, ads_pause, voucher_cap: the F5 non-uplift kinds) is a
@@ -24,6 +25,7 @@ from typing import Any
 from juli_backend.services.forecast import triggers as trg
 from juli_backend.services.forecast.noise import NON_UPLIFT_KINDS
 from juli_backend.services.shopee_analytics import funnel
+from juli_backend.services.shopee_recommendations import result_store
 from juli_backend.services.shopee_recommendations.kinds import allowed_for_metric
 from juli_backend.services.shopee_recommendations.model import Candidate
 
@@ -50,12 +52,11 @@ def series_of(env: Any) -> list[trg.ProductSeries]:
 
 
 def _period_p50(card: dict[str, Any]) -> tuple[float | None, float | None, int]:
-    money = (card.get("predicted") or {}).get("money_per_month") or {}
-    period = money.get("period") or {}
-    total = period.get("total") or money.get("total") or {}
-    p50 = total.get("p50") or {}
-    days = int(period.get("days") or money.get("days") or 0)
-    return p50.get("dgmv"), p50.get("dprofit"), days
+    """The card's P50 Δ GMV / Δ profit over its own days and those days: its stored engine result
+    (``result_store``, the one number every screen shows), never the old money layer."""
+    block = result_store.version_result(card)
+    days = ((block or {}).get("own") or {}).get("days")
+    return result_store.p50(block, "gmv"), result_store.p50(block, "profit"), int(days or 0)
 
 
 class ShopeeAdapter:

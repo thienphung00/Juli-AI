@@ -33,7 +33,6 @@ MONEY_PER_MONTH_ALLOWED = frozenset(
         "services/shopee_recommendations/manual.py",  # reads
         "services/shopee_recommendations/mega.py",  # builds the block
         "services/shopee_recommendations/targets.py",  # reads + merges
-        "services/shopee_recommendations/trigger_adapter.py",  # reads
         "services/shopee_recommendations/voucher_notes.py",  # reads
     }
 )
