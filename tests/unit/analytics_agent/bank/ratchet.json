@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 231,
-  "passing": 198,
+  "count": 235,
+  "passing": 202,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -233,7 +233,11 @@
    "c1-chat-card-combo-multi": "a12281f652961762",
    "c1-fault-remove-product-not-roas-target": "b82905b0cb4c0d1a",
    "c2-max-three-cards-ranked": "07c334a297acff69",
-   "c1-fault-voucher-no-min-title": "33df3e2216d6ed12"
+   "c1-fault-voucher-no-min-title": "33df3e2216d6ed12",
+   "t4-explain-open-card": "dc1dcc39fdd5281d",
+   "t4-explain-pasted-code": "139d7be0efd8aaa2",
+   "t4-explain-not-estimable": "29f6da8d09a5a1a7",
+   "t4-explain-foreign-card": "c0dc3370daac4b69"
   }
  },
  "advisor": {

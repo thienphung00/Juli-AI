@@ -90,6 +90,35 @@ class ServiceCardEngine:
             finally:
                 await s.rollback()
 
+    async def stored_card(self, code: str) -> dict[str, Any]:
+        """T4: the seller's own card by code, with its stored results laid over (never recomputed).
+        Another shop's code, a withdrawn card or an unknown one is just ``ok: False``."""
+        from sqlalchemy import select
+
+        from juli_backend.models.shop_proposals import ShopProposal
+        from juli_backend.services.shopee_recommendations import codes, store
+
+        parsed = codes.parse_code(code)
+        if parsed is None:
+            return {"ok": False}
+        async with self._f() as s:
+            try:
+                p = await s.scalar(
+                    select(ShopProposal).where(
+                        ShopProposal.shop_id == self.shop, ShopProposal.code == parsed[0]
+                    )
+                )
+                if p is None or p.status in ("withdrawn", "superseded"):
+                    return {"ok": False}
+                card = await store.card_payload(s, self.shop, p.id)
+                return (
+                    {"ok": False}
+                    if card is None
+                    else {"ok": True, "card": {**card, "code": parsed[0]}}
+                )
+            finally:
+                await s.rollback()
+
     async def engine_card(self, kind: str, item: str | None, as_of: date) -> dict[str, Any]:
         """The card of (kind, item) through the daily job's own path (owner #112, every kind):
         the daily generation's candidate of exactly that kind, else the kind's generator

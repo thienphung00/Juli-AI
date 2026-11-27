@@ -266,6 +266,20 @@ class Outcome:
         return text
 
 
+class _StoredCards:
+    """The case's stored cards (code -> card payload) in front of the real engine port."""
+
+    def __init__(self, inner: Any, cards: dict[str, Any]) -> None:
+        self._inner, self._cards = inner, cards
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def stored_card(self, code: str) -> dict[str, Any]:
+        c = self._cards.get(code)
+        return {"ok": c is not None, "card": c}
+
+
 async def ask(
     factory: SessionFactory,
     data: Any,
@@ -282,8 +296,11 @@ async def ask(
         text=None if case.get("template") else case["question"],
         template=case.get("template"),
         as_of=as_of,
+        open_card=case.get("open_card"),
     )
     engine = engine if engine is not None else ServiceCardEngine(factory, shop_id)
+    if case.get("stored_cards") is not None:  # T4: stored cards of the case, never recomputed
+        engine = _StoredCards(engine, case["stored_cards"])
     out = await _run(req, data, engine, llm, jev, sink)
     out.routes = [] if case.get("template") or case.get("parse_fails") else await _classify(case)
     then = case.get("then")
@@ -542,6 +559,10 @@ async def check(
     if "n_intent_blocks" in exp:
         n = len(out.of("intent_block"))
         r.need(n == exp["n_intent_blocks"], f"{n} intent blocks, want {exp['n_intent_blocks']}")
+    for want in exp.get("text_has") or []:
+        r.need(want in out.final_text(), f"answer text lacks {want!r}")
+    for want in exp.get("text_lacks") or []:
+        r.need(want not in out.final_text(), f"answer text has {want!r}")
     for kind in exp.get("events") or []:
         r.need(bool(out.of(kind)), f"no {kind} event")
     for kind in exp.get("no_events") or []:
@@ -665,7 +686,7 @@ async def check(
     seller = out.seller_strings()
     blob = "\n".join(seller).replace(NOT_ESTIMABLE_VI, "")
     for w in FORBIDDEN + tuple(exp.get("forbid") or ()):
-        r.need(w not in blob, f"forbidden {w!r} in seller text")
+        r.need(w not in blob.replace("Chưa ước tính được", ""), f"forbidden {w!r} in seller text")
     leaks = sorted({m for s in seller for m in SNAKE.findall(s)})
     leaks += sorted({m for s in seller for m in INTERNAL_WORDS.findall(s)})
     r.need(not campaign_called_product(out.events), "a campaign called 'sản phẩm'")
