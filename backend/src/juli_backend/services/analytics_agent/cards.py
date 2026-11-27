@@ -631,6 +631,12 @@ async def draft_event(
         )
     else:
         ev["estimable"] = True
+    if not rendered or not ev["estimable"]:
+        # #124 Q6: nothing Juli can send or estimate -> the Shopee steps ride on the card itself,
+        # so the card shows them wherever it is opened (not only in the advisor's plan rows)
+        from juli_backend.services.analytics_agent.levers import steps_vi
+
+        ev["steps_vi"] = steps_vi(kind)
     ev["profit_p50"] = _rank_profit(rendered)
     out.events.append(ev)
     return ev

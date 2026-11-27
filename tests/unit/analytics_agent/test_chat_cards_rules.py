@@ -98,6 +98,13 @@ async def test_c2_c4_at_most_three_cards_estimable_by_profit_then_no_estimate() 
     assert no_est["estimable"] is False
     assert no_est["recommendation_vi"].startswith("Chưa ước tính được")
     assert no_est["not_estimable_reason_vi"]
+    # #124 Q6: the card itself carries its Shopee steps (shown wherever the card is opened)
+    from juli_backend.services.analytics_agent.levers import steps_vi
+
+    assert no_est["steps_vi"] == steps_vi("title") and no_est["steps_vi"]
+    assert all(
+        "steps_vi" not in c for c in cards[:-1]
+    )  # an estimable card is sent, not done by hand
 
 
 async def test_c2_options_of_one_action_are_versions_of_one_card() -> None:
