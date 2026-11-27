@@ -133,9 +133,8 @@
      "error"
     ]
    },
-   "status": "xfail",
-   "reason": "no card-explain path (Session A #14)",
-   "paid": true
+   "paid": true,
+   "note": "Session A #14: XPASS on the tag 2 paid sample (27/11); the xfail is off"
   },
   {
    "id": "paid-sa15-card-explain",

@@ -26,7 +26,8 @@ ANSWER_KEYS = {
     "screen", "from", "to", "missing_as", "before_screen",
 }  # fmt: skip
 SCREENS = (
-    "overview.", "overview_prev.", "overview_profit.", "metric_view.", "channel_split.",
+    "overview.", "overview_prev.", "overview_profit.", "metric_view.", "metric_view_total.",
+    "channel_split.",
     "voucher.", "kol.", "offer.", "product.",
 )  # fmt: skip
 

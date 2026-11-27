@@ -6553,6 +6553,257 @@
      }
     ]
    }
+  },
+  {
+   "id": "c1-cost-metric-by-channel",
+   "area": "refuse",
+   "question": "Giá vốn theo từng kênh tháng trước?",
+   "intents": [
+    {
+     "metric_phrase": "cost of goods by channel",
+     "time_phrase": "last month",
+     "metric_key": "cost_cogs"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "lookup": "channel_breakdown",
+    "window": "last_month_vs_month_before"
+   },
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer",
+     "error"
+    ],
+    "require": [
+     "Giá vốn không chia theo kênh."
+    ],
+    "more_items": 1
+   },
+   "note": "tag 2 paid sample 27/11: a cost metric in channel_breakdown raised ValueError in metric_view (C1)"
+  },
+  {
+   "id": "c1-ads-cost-by-channel",
+   "area": "refuse",
+   "question": "Chi phí quảng cáo theo từng kênh tháng trước?",
+   "intents": [
+    {
+     "metric_phrase": "ad spend by channel",
+     "time_phrase": "last month",
+     "metric_key": "cost_ads"
+    }
+   ],
+   "jev": {
+    "metric": "ads_spend",
+    "lookup": "channel_breakdown",
+    "window": "last_month_vs_month_before"
+   },
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer",
+     "error"
+    ],
+    "require": [
+     "Chi phí quảng cáo không chia theo kênh."
+    ],
+    "more_items": 1
+   },
+   "note": "tag 2 paid sample 27/11: ads_spend reached metric_view's channel split and raised ValueError (C1)"
+  },
+  {
+   "id": "c2-product-orders-noaccent-router-says-shop",
+   "area": "products",
+   "question": "don hang gang tay tuan nay so voi ky truoc the nao?",
+   "intents": [
+    {
+     "question_type": "compare",
+     "metric_phrase": "orders",
+     "time_phrase": "this week vs previous period",
+     "product_phrase": "gang tay",
+     "metric_key": "orders"
+    }
+   ],
+   "jev": {
+    "metric": "orders",
+    "scope": "shop"
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "window": "05/10–07/10",
+      "kind": "metric_total",
+      "screen": "metric_view_total.orders@1001",
+      "from": "2026-10-05",
+      "to": "2026-10-07"
+     }
+    ]
+   },
+   "note": "tag 2 paid sample 27/11: the router said shop and the shop total was answered for a named product (C2); the typed product_phrase scopes it"
+  },
+  {
+   "id": "c4-flash-sale-packaging-pct-shorthand",
+   "area": "refuse",
+   "question": "đóng gói (% dt thực) flash sale của shop tháng 11 theo từng ng?",
+   "intents": [
+    {
+     "metric_phrase": "packaging (% net revenue)",
+     "named_month": "2026-11",
+     "metric_key": "none"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ],
+    "require": [
+     "Flash Sale Của Shop không có Đóng gói (% doanh thu thực)."
+    ]
+   },
+   "note": "tag 2 paid sample 27/11: no metric_key and the programme in no slot: the shorthand label and the programme name are read from the seller's words (C4)"
+  },
+  {
+   "id": "c4-gift-shipping-pct-noaccent",
+   "area": "refuse",
+   "question": "van chuyen (% doanh thu thuc) mua de nhan qua ngay 3/10 dang lai hay lo?",
+   "intents": [
+    {
+     "metric_phrase": "shipping % of net revenue",
+     "explicit_from": "2026-10-03",
+     "explicit_to": "2026-10-03",
+     "metric_key": "cost_shipping_pct"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ],
+    "require": [
+     "Mua Để Nhận Quà không có Vận chuyển (% doanh thu thực)."
+    ]
+   },
+   "note": "tag 2 paid sample 27/11: the programme named without accents and in no slot (C4)"
+  },
+  {
+   "id": "c4-combo-profit-english-mix",
+   "area": "refuse",
+   "question": "lợi profit combo combo deal tháng this month bao how much?",
+   "intents": [
+    {
+     "metric_phrase": "profit",
+     "time_phrase": "this month",
+     "metric_key": "profit"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ],
+    "require": [
+     "Combo Khuyến Mãi không có Lợi nhuận ròng."
+    ]
+   },
+   "note": "tag 2 paid sample 27/11: 'combo deal' (not the full programme name) in no slot (C4)"
+  },
+  {
+   "id": "c4-add-on-cogs-pct-in-product-slot",
+   "area": "refuse",
+   "question": "giá vốn (% cost cogs pct mua kèm add-on deal tháng October theo by channel?",
+   "intents": [
+    {
+     "metric_phrase": "COGS %",
+     "named_month": "2026-10",
+     "product_phrase": "add-on deal",
+     "metric_key": "cost_cogs_pct"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer",
+     "error"
+    ],
+    "require": [
+     "Mua Kèm Deal Sốc không có Giá vốn (% doanh thu thực)."
+    ]
+   },
+   "note": "tag 2 paid sample 27/11: the programme left in the product slot: not a product (C4)"
+  },
+  {
+   "id": "c3-raise-ctr-is-advice",
+   "area": "plan",
+   "question": "lam sao tang CTR cho shop",
+   "intents": [
+    {
+     "question_type": "status",
+     "needs_advice": true,
+     "goal": "traffic",
+     "metric_phrase": "CTR",
+     "metric_key": "ctr"
+    }
+   ],
+   "jev": null,
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "traffic"
+     }
+    ],
+    "no_events": [
+     "unsupported"
+    ],
+    "max_jev_calls": 0
+   },
+   "note": "tag 2 paid sample 27/11: parsed once as a how-to ('other') -> unsupported (not two failed parses); the prompt now makes raising the shop's own number advice (C3)"
+  },
+  {
+   "id": "c3-weekend-voucher-is-advice",
+   "area": "plan",
+   "question": "Cuối tuần nên chạy voucher thế nào?",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "pricing_promo",
+     "time_phrase": "this weekend"
+    }
+   ],
+   "jev": null,
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "pricing_promo"
+     }
+    ],
+    "no_events": [
+     "unsupported"
+    ],
+    "max_jev_calls": 0
+   },
+   "note": "tag 2 paid sample 27/11: parsed once as 'other' -> unsupported (C3)"
   }
  ]
 }

@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 192,
-  "passing": 160,
+  "count": 201,
+  "passing": 169,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -194,12 +194,21 @@
    "grid-ads-spend-last-month": "61c59eae149e3983",
    "grid-aov-yesterday": "d41cbc91de7f90a5",
    "grid-aov-this-month": "7927259feae2160d",
-   "grid-aov-last-month": "c08163d092b15371"
+   "grid-aov-last-month": "c08163d092b15371",
+   "c1-cost-metric-by-channel": "c810ba3b42aad0fc",
+   "c1-ads-cost-by-channel": "ddcd69c5a084ec7a",
+   "c2-product-orders-noaccent-router-says-shop": "3ae53bfa5dc5c8d7",
+   "c4-flash-sale-packaging-pct-shorthand": "d7613b87ab523fa7",
+   "c4-gift-shipping-pct-noaccent": "75ee56e07023310c",
+   "c4-combo-profit-english-mix": "b30b79ed72290c24",
+   "c4-add-on-cogs-pct-in-product-slot": "02c89d0c98f5f2e7",
+   "c3-raise-ctr-is-advice": "49a79bcd150454ca",
+   "c3-weekend-voucher-is-advice": "32645e99a1cb60d0"
   }
  },
  "advisor": {
   "count": 21,
-  "passing": 19,
+  "passing": 20,
   "cases": {
    "paid-sa12-next-week-plan": "4e13dcfe02d9eba0",
    "paid-sa13-create-voucher": "fd1f895f766cae1c",
@@ -209,7 +218,7 @@
    "paid-sa09-best-and-worst": "4620d8b115ea86ec",
    "paid-sa10-voucher-this-week": "1d94703bc4fe3585",
    "paid-sa11-voucher-last-week": "72c0d7a6b7f0e1e7",
-   "paid-sa14-card-pasted": "0ad73e080545315e",
+   "paid-sa14-card-pasted": "c5a9f0e6efb716f0",
    "paid-sa15-card-explain": "17fcfcfa5239f226",
    "paid-what-first": "cc8edf4e8c7040db",
    "paid-stop-ads-product": "a5e7085efc4526ee",

@@ -794,6 +794,13 @@ async def _answer_inner(
         return
     if mode == "lookup":
         metric = dec.get("metric") or lookup.default_metric(dec.get("chain"))
+        if dec.get("lookup") == "channel_breakdown" and (
+            no := applies.channel_refusal(str(metric), labels, intent)
+        ):  # C1: a cost metric "theo kênh" has no channel split: one line, not a crash
+            for ev in applies.events(no):
+                await out.emit(ev)
+            result.stop_reasons.append(applies.STOP)
+            return
         ans = await lookup.run_lookup(
             data,
             labels,
@@ -814,6 +821,14 @@ async def _answer_inner(
                 }
             )
             result.stop_reasons.append("data_missing")
+            return
+        if ans.get("stop") == applies.STOP:  # the split does not carry the metric (guard)
+            no = applies.channel_refusal(str(metric), labels, intent) or applies.Refusal(
+                f"{labels.metric(str(metric))} không chia theo kênh."
+            )
+            for ev in applies.events(no):
+                await out.emit(ev)
+            result.stop_reasons.append(applies.STOP)
             return
         ans.pop("stop", None)
         if carry is not None and dec.get("lookup") in routing.LIST_LOOKUPS and ans.get("rows"):
