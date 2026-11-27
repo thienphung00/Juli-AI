@@ -3,7 +3,11 @@ rejected when it carries
 
 - a number the frame's code did not hand over (every figure is code's),
 - a metric the frame does not show,
-- a time window other than the frame's own.
+- a time window other than the frame's own,
+- a claim the handed figures contradict (owner #128): "lỗ / kém hiệu quả" about an entity whose
+  ROAS is at or above break-even (or whose profit is >= 0), "lãi / trên hoà vốn" about one below
+  it, a loss word when no handed figure is a loss, and "tăng lợi nhuận" when every handed
+  Δ lợi nhuận is <= 0.
 
 Pure; the frame passes what it rendered.
 """
@@ -29,13 +33,28 @@ METRIC_WORDS: dict[str, str] = {
     "cpa": r"\bcpa\b|chi phí mỗi đơn",
     "spend": r"chi phí quảng cáo|chi tiêu|ngân sách|\bchi\b",
     "voucher": r"voucher|mã giảm",
-    "fee": r"\bphí\b",
+    "fee": r"(?<!chi )\bphí\b",
     "ctr": r"\bctr\b|tỷ lệ nhấp|tỉ lệ nhấp",
-    "ctor": r"\bctor\b|tỷ lệ chuyển đổi|tỉ lệ chuyển đổi",
+    "ctor": r"\bctor\b|chuyển đổi",
     "views": r"lượt xem",
     "clicks": r"lượt nhấp|\bclick",
     "units": r"sản phẩm bán ra|số lượng bán",
 }
+
+#: claim words (owner #128): a verdict the handed figures must support
+NEG_CLAIM = re.compile(
+    r"kém hiệu quả|không hiệu quả|chưa hiệu quả|thua lỗ|\blỗ\b"
+    r"|dưới (mức )?hoà vốn|dưới (mức )?hòa vốn"
+)
+POS_CLAIM = re.compile(r"có lãi|\blãi\b|trên (mức )?hoà vốn|trên (mức )?hòa vốn|hiệu quả tốt")
+UP_CLAIM = re.compile(
+    r"tăng (lợi nhuận|lãi|chuyển đổi|doanh số|đơn)|lợi nhuận tăng|có lời|tăng hiệu quả"
+)
+#: a trend sentence ("giảm từ 4.52 xuống 3.51"): the pair must be a handed before -> after pair
+CHANGE_CLAIM = re.compile(
+    r"(giảm|tăng) từ ([-−]?\d[\d,.]*)\s*(?:đ|%| %)? (xuống|lên|còn|thành) ([-−]?\d[\d,.]*)"
+)
+_CLAUSE = re.compile(r"[,;.:]| nhưng | còn | trong khi | và ")
 
 #: windows a sentence may name; the frame allows only its own
 WINDOW_WORDS: tuple[str, ...] = (
@@ -79,6 +98,24 @@ class SlotRules:
     metrics: set[str] = field(default_factory=set)
     windows: set[str] = field(default_factory=set)
     dates: set[str] = field(default_factory=set)
+    #: entity name key (casefold) -> "neg" (below break-even / a loss) or "pos"
+    entities: dict[str, str] = field(default_factory=dict)
+    #: True when some handed figure is a loss (a negative profit, an entity "neg")
+    any_loss: bool = False
+    #: "neg" when every handed Δ lợi nhuận is <= 0, "pos" when one is > 0, None = none handed
+    profit_direction: str | None = None
+    #: (before, after) value pairs a frame shows as a change
+    pairs: set[tuple[float, float]] = field(default_factory=set)
+
+    def entity(self, name: str, verdict: str) -> None:
+        """Hand one entity's verdict under its name and its name parts ("CDN/01", "Bán chạy")."""
+        for part in [name, *re.split(r" - |\(|\)|·", name)]:
+            key = " ".join(part.casefold().split())
+            if len(key) >= 4:
+                self.entities[key] = verdict
+        if verdict == "neg":
+            self.any_loss = True
+        self.hand(name)  # a name's own digits ("15.11", "CDN/01") are not figures
 
     def hand(self, *rendered: str) -> None:
         for r in rendered:
@@ -121,7 +158,44 @@ def check(sentence: str, rules: SlotRules) -> Verdict:
     for key, pat in METRIC_WORDS.items():
         if key not in rules.metrics and re.search(pat, low):
             reasons.append(f"chỉ số ngoài khung: {key}")
+    reasons += _claims(low, rules)
     return Verdict(not reasons, tuple(dict.fromkeys(reasons)))
 
 
-__all__ = ["METRIC_WORDS", "WINDOW_WORDS", "SlotRules", "Verdict", "check"]
+def _claims(low: str, rules: SlotRules) -> list[str]:
+    out: list[str] = []
+    for clause in _CLAUSE.split(low):
+        ents = {v for k, v in rules.entities.items() if k in clause}
+        neg, pos = NEG_CLAIM.search(clause), POS_CLAIM.search(clause)
+        if neg and "pos" in ents and "neg" not in ents:
+            out.append(
+                f"nhận định trái số liệu: '{neg.group(0)}' về đối tượng trên hoà vốn / có lãi"
+            )
+        if pos and "neg" in ents and "pos" not in ents:
+            out.append(f"nhận định trái số liệu: '{pos.group(0)}' về đối tượng dưới hoà vốn / lỗ")
+        if neg and not ents and not rules.any_loss:
+            out.append(f"nhận định trái số liệu: '{neg.group(0)}' khi không có số nào lỗ")
+    for m in CHANGE_CLAIM.finditer(low):
+        a, b = _value(m.group(2)), _value(m.group(4))
+        if (
+            a is not None
+            and b is not None
+            and not any(abs(a - x) < 1e-6 and abs(b - y) < 1e-6 for x, y in rules.pairs)
+        ):
+            out.append(f"nhận định trái số liệu: '{m.group(0)}' không phải một thay đổi khung đưa")
+    up = UP_CLAIM.search(low)
+    if up and rules.profit_direction == "neg":
+        out.append(f"nhận định trái số liệu: '{up.group(0)}' khi mọi Δ lợi nhuận <= 0")
+    return out
+
+
+__all__ = [
+    "METRIC_WORDS",
+    "NEG_CLAIM",
+    "POS_CLAIM",
+    "UP_CLAIM",
+    "WINDOW_WORDS",
+    "SlotRules",
+    "Verdict",
+    "check",
+]

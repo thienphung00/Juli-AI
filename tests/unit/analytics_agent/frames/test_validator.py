@@ -87,3 +87,47 @@ def test_voucher_frame_hands_its_figures_and_rejects_others() -> None:
     assert not check("ROAS tuần sau sẽ tăng.", fr.rules).ok
     rows = {r[0]: r[1] for r in fr.blocks[0].rows}
     assert rows["AOV"] == "150,000 đ"
+
+
+def _ads_rules() -> SlotRules:
+    r = SlotRules(metrics={"roas", "profit", "spend"}, windows={"30 ngày qua"})
+    r.entity("CDN/01 - Bán chạy", "pos")
+    r.entity("CDN/02 - Ít lượt bán", "pos")
+    r.entity("[Deal 15.11] Nước Rửa Chén", "neg")
+    r.hand("3.94", "3.26", "2.69", "2.47")
+    return r
+
+
+def test_claim_rejects_poor_verdict_on_entity_above_break_even() -> None:
+    v = check("CDN/01 Bán chạy đang tốt, nhưng CDN/02 Ít lượt bán đang kém hiệu quả.", _ads_rules())
+    assert not v.ok
+    assert any("nhận định" in r for r in v.reasons)
+
+
+def test_claim_accepts_loss_on_entity_below_break_even() -> None:
+    v = check("[Deal 15.11] Nước Rửa Chén đang lỗ, CDN/01 Bán chạy có lãi.", _ads_rules())
+    assert v.ok, v.reasons
+
+
+def test_claim_rejects_loss_word_when_nothing_loses() -> None:
+    r = SlotRules(metrics={"profit"}, windows=set())
+    r.entity("CDN/01 - Bán chạy", "pos")
+    assert not check("Quảng cáo đang lỗ.", r).ok
+
+
+def test_claim_rejects_profit_up_when_every_delta_is_negative() -> None:
+    r = SlotRules(metrics={"profit", "voucher", "ctor"}, windows=set(), profit_direction="neg")
+    assert not check("Voucher giúp tăng lợi nhuận.", r).ok
+    assert not check("Voucher để tăng chuyển đổi.", r).ok
+
+
+def test_claim_rejects_change_between_unpaired_figures() -> None:
+    r = _ads_rules()
+    r.hand("4.52", "3.51")
+    assert not check("ROAS giảm từ 4.52 xuống 3.51.", r).ok
+
+
+def test_spend_word_is_not_a_fee() -> None:
+    r = SlotRules(metrics={"spend", "profit"}, windows=set())
+    r.hand("25,148 đ")
+    assert check("Chi phí 25,148 đ.", r).ok
