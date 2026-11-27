@@ -122,6 +122,13 @@ export interface JuliCardData {
   readonly title_vi: string;
   readonly versions: readonly JuliCardVersion[];
   readonly recommendation_vi: string;
+  /** T3 (#124 Q7): false = the engine has no estimate; the card reads "Chưa ước tính được" + why. */
+  readonly estimable?: boolean;
+  readonly not_estimable_reason_vi?: string | null;
+  /** The best estimable version's Δ profit (P50), the card's rank; null when none is estimable. */
+  readonly profit_p50?: number | null;
+  /** A lever with no spec builder: the Shopee steps the seller does by hand (Q6). */
+  readonly steps_vi?: readonly string[];
 }
 export interface JuliNoCardData {
   readonly reason_vi: string;

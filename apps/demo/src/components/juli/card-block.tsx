@@ -10,6 +10,7 @@ import { Directed } from "./delta";
 import { cardAnchor } from "./frame";
 
 const NOT_ENOUGH = "Chưa đủ dữ liệu";
+export const NOT_ESTIMABLE_TEXT = "Chưa ước tính được";
 export const CARD_REFUSED_TEXT = "Juli chưa tạo được thẻ này";
 
 function initialSelection(versions: readonly JuliCardVersion[]): number | null {
@@ -74,52 +75,78 @@ export function CardBlock({
   if (phase === "refused") return <div className="juli-none">{CARD_REFUSED_TEXT}</div>;
 
   const busy = phase === "sending";
+  const hasVersions = card.versions.length > 0;
+  const notEstimable = card.estimable === false;
+  const steps = card.steps_vi ?? [];
   return (
     <section className="juli-card" id={cardAnchor(card.draft_ref)} aria-label={card.title_vi}>
       <header className="juli-card__head">
         <span className="juli-badge">Nháp</span>
         <h3 className="juli-card__title">{card.title_vi}</h3>
       </header>
-      <div className="juli-ver-head" aria-hidden="true">
-        <span />
-        <span>Phương án</span>
-        <span>ΔGMV</span>
-        <span>Δ lợi nhuận</span>
-        <span>Chi phí · hoà vốn</span>
-        <span>Biên</span>
-      </div>
-      <div className="juli-vers" role="radiogroup" aria-label="Phương án">
-        {card.versions.map((v, i) => (
-          <label key={v.label_vi} className={`juli-ver${selected === i ? " juli-ver--sel" : ""}${v.estimable ? "" : " juli-ver--na"}`}>
-            <input
-              type="radio"
-              name={group}
-              className="juli-ver__radio"
-              checked={selected === i}
-              disabled={readOnly || busy}
-              onChange={() => setSelected(i)}
-            />
-            <span className="juli-ver__mark" aria-hidden="true" />
-            <b className="juli-ver__label">
-              {v.label_vi}
-              {v.recommended ? <span aria-label="Gợi ý"> ★</span> : null}
-            </b>
-            <VersionNumbers v={v} />
-          </label>
-        ))}
-      </div>
-      <p className="juli-p juli-p--small">{card.recommendation_vi}</p>
+      {hasVersions ? (
+        <>
+          <div className="juli-ver-head" aria-hidden="true">
+            <span />
+            <span>Phương án</span>
+            <span>ΔGMV</span>
+            <span>Δ lợi nhuận</span>
+            <span>Chi phí · hoà vốn</span>
+            <span>Biên</span>
+          </div>
+          <div className="juli-vers" role="radiogroup" aria-label="Phương án">
+            {card.versions.map((v, i) => (
+              <label key={v.label_vi} className={`juli-ver${selected === i ? " juli-ver--sel" : ""}${v.estimable ? "" : " juli-ver--na"}`}>
+                <input
+                  type="radio"
+                  name={group}
+                  className="juli-ver__radio"
+                  checked={selected === i}
+                  disabled={readOnly || busy}
+                  onChange={() => setSelected(i)}
+                />
+                <span className="juli-ver__mark" aria-hidden="true" />
+                <b className="juli-ver__label">
+                  {v.label_vi}
+                  {v.recommended ? <span aria-label="Gợi ý"> ★</span> : null}
+                </b>
+                <VersionNumbers v={v} />
+              </label>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {notEstimable ? (
+        <p className="juli-p juli-p--small" data-testid="juli-card-not-estimable">
+          <b>{NOT_ESTIMABLE_TEXT}</b>
+          {card.not_estimable_reason_vi ? <> · {card.not_estimable_reason_vi}</> : null}
+        </p>
+      ) : (
+        <p className="juli-p juli-p--small">{card.recommendation_vi}</p>
+      )}
+      {steps.length > 0 ? (
+        <div className="juli-p juli-p--small" data-testid="juli-card-steps">
+          <b>Các bước trên Shopee</b>
+          <ol>
+            {steps.map((st) => (
+              <li key={st}>{st}</li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
       {phase === "failed" ? <p className="juli-p juli-p--small juli-down">Chưa gửi được, thử lại</p> : null}
       {readOnly ? null : (
         <div className="juli-actions">
-          <button
-            type="button"
-            className="juli-btn juli-btn--primary"
-            disabled={selected === null || busy}
-            onClick={() => selected !== null && onSend(card.draft_ref, card.versions[selected]!.label_vi)}
-          >
-            Gửi vào Đề xuất
-          </button>
+          {hasVersions ? (
+            <button
+              type="button"
+              className="juli-btn juli-btn--primary"
+              disabled={selected === null || busy}
+              onClick={() => selected !== null && onSend(card.draft_ref, card.versions[selected]!.label_vi)}
+            >
+              Gửi vào Đề xuất
+            </button>
+          ) : null}
           <button type="button" className="juli-btn" disabled={busy} onClick={() => onDismiss(card.draft_ref)}>
             Bỏ qua
           </button>
