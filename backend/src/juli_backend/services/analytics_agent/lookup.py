@@ -46,8 +46,9 @@ async def run_lookup(
     named_month: str | None = None,
     item_id: str | None = None,
 ) -> dict[str, Any]:
-    """Returns the `data_answer` event payload, or {"stop": "data_missing"} when the shop has no
-    data."""
+    """Returns the `data_answer` event payload, {"stop": "data_missing"} when the shop has no
+    data, or {"stop": "not_applicable"} for a channel split of a metric the split does not carry
+    (the engine says so with `applies.channel_refusal`)."""
     rows = await data.shop_daily(as_of, item_id)
     latest = max((r["day"] for r in rows if r["complete"]), default=None)
     if latest is None:
@@ -145,6 +146,10 @@ async def run_lookup(
             for d, v in series
         ]
     elif kind == "channel_breakdown":
+        from juli_backend.services.shopee_analytics.metric_view import METRICS as SPLIT
+
+        if metric not in SPLIT:  # a cost / ads figure has no channel split: refused, not raised
+            return {"stop": "not_applicable"}
         v = await data.metric_view(metric, w.cur[0], w.cur[1], item_id)
         srows = await data.source_daily(*w.cur, item_id)
         n = (w.cur[1] - w.cur[0]).days + 1

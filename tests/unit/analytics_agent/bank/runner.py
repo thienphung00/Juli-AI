@@ -717,6 +717,8 @@ async def check(
             r.problems += [f"followup: {p}" for p in sub]
     if "max_jev_calls" in exp:
         r.need(out.jev_calls <= exp["max_jev_calls"], f"{out.jev_calls} router calls")
+    if exp.get("advice"):  # the real advisor's answer: its shape, never a scripted lead's words
+        _advice_shape(r, out)
     return r.problems
 
 
@@ -792,6 +794,29 @@ async def _figures_check(
     if spec.get("rules", True) and spec["frame"] in FIGURE_RULES:
         probs += [f"figures rule: {p}" for p in FIGURE_RULES[spec["frame"]](f)]
     return probs
+
+
+ADVICE_TITLE = "Việc nên làm, theo thứ tự ưu tiên"
+
+
+def _advice_shape(r: Report, out: Outcome) -> None:
+    """A lead (the period + data day line, then the advisor's words) and, when the advisor lists
+    actions, numbered rows whose lever is one `emit_plan` accepts."""
+    from juli_backend.services.analytics_agent import levers
+
+    lead = "".join(e.get("text") or "" for e in out.of("text_delta")).strip()
+    r.need(bool(lead), "advice: no lead")
+    r.need("Số liệu đến hết" in lead, f"advice: lead lacks the data day: {lead[:80]!r}")
+    ok = set(levers.lever_enum(None))
+    for sec in (a for a in out.of("data_answer") if a.get("title_vi") == ADVICE_TITLE):
+        rows = sec.get("rows") or []
+        r.need(bool(rows), "advice: an action section with no rows")
+        for n, row in enumerate(rows, 1):
+            r.need(
+                str(row.get("label_vi") or "").startswith(f"{n}. "),
+                f"advice: row {n} label {row.get('label_vi')!r}",
+            )
+            r.need(row.get("lever") in ok, f"advice: row {n} lever {row.get('lever')!r}")
 
 
 async def _series_check(

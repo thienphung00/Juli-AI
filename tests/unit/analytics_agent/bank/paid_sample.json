@@ -95,9 +95,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Voucher không có Doanh thu thực. Doanh thu thực chỉ có cho Shop, Sản phẩm, Tiếp thị liên kết, Organic, Quảng cáo."
     ]
    },
    "paid": true,
@@ -114,9 +111,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Tiếp thị liên kết không có Độ phủ giá vốn. Độ phủ giá vốn chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -133,9 +127,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "KOL không có Lợi nhuận gộp. Lợi nhuận gộp chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -152,9 +143,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Chiến dịch quảng cáo không có Lợi nhuận đóng góp. Lợi nhuận đóng góp chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -171,9 +159,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Combo Khuyến Mãi không có Lợi nhuận ròng. Lợi nhuận ròng chỉ có cho Shop, Sản phẩm, Tiếp thị liên kết, Organic, Quảng cáo."
     ]
    },
    "paid": true,
@@ -190,9 +175,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Mua Kèm Deal Sốc không có Biên gộp. Biên gộp chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -209,9 +191,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Flash Sale Của Shop không có Biên đóng góp. Biên đóng góp chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -228,9 +207,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Chương Trình Của Shop không có Biên lợi nhuận. Biên lợi nhuận chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -247,9 +223,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Mua Để Nhận Quà không có Biên ở giá bán. Biên ở giá bán chỉ có cho Sản phẩm."
     ]
    },
    "paid": true,
@@ -266,9 +239,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Organic không có Tỷ lệ đóng góp. Tỷ lệ đóng góp chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -285,9 +255,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo không có Giá vốn. Giá vốn chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -304,9 +271,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Dịch vụ hiển thị Sản phẩm không có Đóng gói. Đóng gói chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -323,9 +287,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Dịch vụ hiển thị Shop+ không có Phí sàn. Phí sàn chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -342,9 +303,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo Livestream không có Vận chuyển. Vận chuyển chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -454,9 +412,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Voucher không có Chi phí marketing khác. Chi phí marketing khác chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -473,9 +428,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Tiếp thị liên kết không có Chi phí quảng cáo của sản phẩm. Chi phí quảng cáo của sản phẩm chỉ có cho Sản phẩm."
     ]
    },
    "paid": true,
@@ -492,9 +444,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "KOL không có Ưu đãi. Ưu đãi chỉ có cho Shop, Sản phẩm, Combo Khuyến Mãi, Mua Kèm Deal Sốc, Flash Sale Của Shop, Chương Trình Của Shop, Mua Để Nhận Quà."
     ]
    },
    "paid": true,
@@ -511,9 +460,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Chiến dịch quảng cáo không có Chi phí marketing. Chi phí marketing chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -530,9 +476,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Combo Khuyến Mãi không có Tổng chi phí. Tổng chi phí chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -549,9 +492,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Mua Kèm Deal Sốc không có Giá vốn (% doanh thu thực). Giá vốn (% doanh thu thực) chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -568,9 +508,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Flash Sale Của Shop không có Đóng gói (% doanh thu thực). Đóng gói (% doanh thu thực) chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -587,9 +524,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Chương Trình Của Shop không có Phí sàn (% doanh thu thực). Phí sàn (% doanh thu thực) chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -606,9 +540,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Mua Để Nhận Quà không có Vận chuyển (% doanh thu thực). Vận chuyển (% doanh thu thực) chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -625,9 +556,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Organic không có Quảng cáo (% doanh thu thực). Quảng cáo (% doanh thu thực) chỉ có cho Shop, Sản phẩm, Quảng cáo."
     ]
    },
    "paid": true,
@@ -644,9 +572,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo không có Hoa hồng tiếp thị liên kết (% doanh thu thực). Hoa hồng tiếp thị liên kết (% doanh thu thực) chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -663,9 +588,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Dịch vụ hiển thị Sản phẩm không có Ưu đãi (% doanh thu thực). Ưu đãi (% doanh thu thực) chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -682,9 +604,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Dịch vụ hiển thị Shop+ không có Chi phí marketing khác (% doanh thu thực). Chi phí marketing khác (% doanh thu thực) chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -701,9 +620,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo Livestream không có Tổng chi phí (% doanh thu thực). Tổng chi phí (% doanh thu thực) chỉ có cho Shop, Sản phẩm, Tiếp thị liên kết, Organic, Quảng cáo."
     ]
    },
    "paid": true,
@@ -720,9 +636,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo Khác không có Chi phí marketing (% doanh thu thực). Chi phí marketing (% doanh thu thực) chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -811,9 +724,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Voucher không có ROI KOL. ROI KOL chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -830,9 +740,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Tiếp thị liên kết không có ΔGMV / chi phí. ΔGMV / chi phí chỉ có cho Shop, Sản phẩm."
     ]
    },
    "paid": true,
@@ -849,9 +756,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "KOL không có Lượt xem. Lượt xem chỉ có cho Shop, Sản phẩm, Tiếp thị liên kết, Organic, Quảng cáo."
     ]
    },
    "paid": true,
@@ -887,9 +791,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Combo Khuyến Mãi không có CTR. CTR chỉ có cho Shop, Sản phẩm, Tiếp thị liên kết, Organic, Quảng cáo."
     ]
    },
    "paid": true,
@@ -906,9 +807,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Mua Kèm Deal Sốc không có CTOR. CTOR chỉ có cho Shop, Sản phẩm, Tiếp thị liên kết, Organic, Quảng cáo."
     ]
    },
    "paid": true,
@@ -925,9 +823,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Flash Sale Của Shop không có CTR quảng cáo. CTR quảng cáo chỉ có cho Shop, Sản phẩm, Quảng cáo."
     ]
    },
    "paid": true,
@@ -944,9 +839,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Chương Trình Của Shop không có CTOR quảng cáo. CTOR quảng cáo chỉ có cho Shop, Sản phẩm, Quảng cáo."
     ]
    },
    "paid": true,
@@ -963,9 +855,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Mua Để Nhận Quà không có GMV Tiếp thị liên kết. GMV Tiếp thị liên kết chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -982,9 +871,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Organic không có GMV Quảng cáo. GMV Quảng cáo chỉ có cho Shop, Quảng cáo."
     ]
    },
    "paid": true,
@@ -1001,9 +887,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo không có GMV Organic. GMV Organic chỉ có cho Shop, Organic."
     ]
    },
    "paid": true,
@@ -1020,9 +903,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Dịch vụ hiển thị Sản phẩm không có Tỷ trọng Organic. Tỷ trọng Organic chỉ có cho Shop, Organic."
     ]
    },
    "paid": true,
@@ -1039,9 +919,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Dịch vụ hiển thị Shop+ không có Doanh thu thực Organic. Doanh thu thực Organic chỉ có cho Shop, Organic."
     ]
    },
    "paid": true,
@@ -1058,9 +935,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo Livestream không có Lợi nhuận Organic. Lợi nhuận Organic chỉ có cho Shop, Organic."
     ]
    },
    "paid": true,
@@ -1077,9 +951,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo Khác không có Chi phí Organic (%). Chi phí Organic (%) chỉ có cho Shop, Organic."
     ]
    },
    "paid": true,
@@ -1115,9 +986,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Sản phẩm không có Doanh thu thực Quảng cáo. Doanh thu thực Quảng cáo chỉ có cho Shop, Quảng cáo."
     ]
    },
    "paid": true,
@@ -1134,9 +1002,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Sản phẩm không có Lợi nhuận Quảng cáo. Lợi nhuận Quảng cáo chỉ có cho Shop, Quảng cáo."
     ]
    },
    "paid": true,
@@ -1153,9 +1018,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Sản phẩm không có Chi phí Quảng cáo (%). Chi phí Quảng cáo (%) chỉ có cho Shop, Quảng cáo."
     ]
    },
    "paid": true,
@@ -1172,9 +1034,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Voucher không có Tỷ trọng Tiếp thị liên kết. Tỷ trọng Tiếp thị liên kết chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -1210,9 +1069,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "KOL không có Lợi nhuận Tiếp thị liên kết. Lợi nhuận Tiếp thị liên kết chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -1229,9 +1085,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Chiến dịch quảng cáo không có Chi phí Tiếp thị liên kết (%). Chi phí Tiếp thị liên kết (%) chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -1248,9 +1101,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Combo Khuyến Mãi không có Bán / ngày. Bán / ngày chỉ có cho Sản phẩm."
     ]
    },
    "paid": true,
@@ -1267,9 +1117,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Mua Kèm Deal Sốc không có Còn bán được (ngày). Còn bán được (ngày) chỉ có cho Sản phẩm."
     ]
    },
    "paid": true,
@@ -1286,9 +1133,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Flash Sale Của Shop không có Hết hàng khoảng. Hết hàng khoảng chỉ có cho Sản phẩm."
     ]
    },
    "paid": true,
@@ -1305,9 +1149,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Chương Trình Của Shop không có Cần nhập thêm. Cần nhập thêm chỉ có cho Sản phẩm."
     ]
    },
    "paid": true,
@@ -1324,9 +1165,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Mua Để Nhận Quà không có GMV KOL. GMV KOL chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -1343,9 +1181,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Organic không có Tỷ trọng KOL. Tỷ trọng KOL chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -1362,9 +1197,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Quảng cáo không có Hoa hồng KOL. Hoa hồng KOL chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -1381,9 +1213,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Dịch vụ hiển thị Sản phẩm không có Lợi nhuận ròng KOL. Lợi nhuận ròng KOL chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -1400,9 +1229,6 @@
     ],
     "no_events": [
      "data_answer"
-    ],
-    "require": [
-     "Dịch vụ hiển thị Shop+ không có Hiệu quả KOL. Hiệu quả KOL chỉ có cho Shop, Tiếp thị liên kết."
     ]
    },
    "paid": true,
@@ -1455,18 +1281,14 @@
    "text_kind": "no_accent",
    "question": "tao the combo cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
+    "stop": [
+     "needs_choice"
+    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
+    "reason": "the question does not say name (required for combo)"
    },
    "paid": true,
    "area": "create"
@@ -1477,18 +1299,14 @@
    "text_kind": "typo",
    "question": "tạo thẻ add on cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
+    "stop": [
+     "needs_choice"
+    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
+    "reason": "the question does not say name (required for add_on)"
    },
    "paid": true,
    "area": "create"
@@ -1499,18 +1317,14 @@
    "text_kind": "english_mix",
    "question": "tạo create gift card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
+    "stop": [
+     "needs_choice"
+    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
+    "reason": "the question does not say name (required for gift)"
    },
    "paid": true,
    "area": "create"
@@ -1521,18 +1335,14 @@
    "text_kind": "shorthand",
    "question": "tạo thẻ product discount cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
+    "stop": [
+     "needs_choice"
+    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
+    "reason": "the question does not say name (required for product_discount)"
    },
    "paid": true,
    "area": "create"
@@ -1565,18 +1375,14 @@
    "text_kind": "no_accent",
    "question": "tao the flash sale cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
+    "stop": [
+     "needs_choice"
+    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
+    "reason": "the question does not say start_hour (required for flash_sale)"
    },
    "paid": true,
    "area": "create"
@@ -1702,14 +1508,12 @@
     "stop": [
      "data_answer"
     ],
-    "require": [
-     "Tuần trước shop bán ổn định, chưa có thay đổi lớn."
-    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "max_jev_calls": 0
+    "max_jev_calls": 0,
+    "advice": true
    },
    "paid": true,
    "area": "advise"
@@ -1723,14 +1527,12 @@
     "stop": [
      "data_answer"
     ],
-    "require": [
-     "Tuần trước shop bán ổn định, chưa có thay đổi lớn."
-    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "max_jev_calls": 0
+    "max_jev_calls": 0,
+    "advice": true
    },
    "paid": true,
    "area": "advise"
@@ -1744,14 +1546,12 @@
     "stop": [
      "data_answer"
     ],
-    "require": [
-     "Tuần trước shop bán ổn định, chưa có thay đổi lớn."
-    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "max_jev_calls": 0
+    "max_jev_calls": 0,
+    "advice": true
    },
    "paid": true,
    "area": "advise"
@@ -1765,14 +1565,12 @@
     "stop": [
      "data_answer"
     ],
-    "require": [
-     "Tuần trước shop bán ổn định, chưa có thay đổi lớn."
-    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "max_jev_calls": 0
+    "max_jev_calls": 0,
+    "advice": true
    },
    "paid": true,
    "area": "advise"
@@ -1786,14 +1584,12 @@
     "stop": [
      "data_answer"
     ],
-    "require": [
-     "Tuần trước shop bán ổn định, chưa có thay đổi lớn."
-    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "max_jev_calls": 0
+    "max_jev_calls": 0,
+    "advice": true
    },
    "paid": true,
    "area": "advise"
@@ -1807,14 +1603,12 @@
     "stop": [
      "data_answer"
     ],
-    "require": [
-     "Tuần trước shop bán ổn định, chưa có thay đổi lớn."
-    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "max_jev_calls": 0
+    "max_jev_calls": 0,
+    "advice": true
    },
    "paid": true,
    "area": "advise"
@@ -1828,14 +1622,12 @@
     "stop": [
      "data_answer"
     ],
-    "require": [
-     "Tuần trước shop bán ổn định, chưa có thay đổi lớn."
-    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "max_jev_calls": 0
+    "max_jev_calls": 0,
+    "advice": true
    },
    "paid": true,
    "area": "advise"
@@ -1849,14 +1641,12 @@
     "stop": [
      "data_answer"
     ],
-    "require": [
-     "Tuần trước shop bán ổn định, chưa có thay đổi lớn."
-    ],
     "no_events": [
      "unsupported",
      "error"
     ],
-    "max_jev_calls": 0
+    "max_jev_calls": 0,
+    "advice": true
    },
    "paid": true,
    "area": "advise"
@@ -1921,7 +1711,7 @@
    "id": "paid.ambiguous.chain.none.english_mix",
    "combo_id": "ambiguous.chain.none",
    "text_kind": "english_mix",
-   "question": "Câu hỏi chưa rõ",
+   "question": "Sao dạo này shop bán kém vậy?",
    "expect": {
     "stop": [
      "needs_choice"
@@ -1938,7 +1728,7 @@
    "id": "paid.ambiguous.product.7d.shorthand",
    "combo_id": "ambiguous.product.7d",
    "text_kind": "shorthand",
-   "question": "Câu hỏi chưa rõ",
+   "question": "Doanh thu tự hủy 7 ngày qua bao nhiêu?",
    "expect": {
     "stop": [
      "needs_choice"

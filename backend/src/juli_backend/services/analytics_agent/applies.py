@@ -4,12 +4,16 @@ or a card kind asked to move a metric it does not move, gets ONE line naming wha
 buttons for it, never a figure of another scope or metric under the asked label and never "Juli
 chưa có số liệu này" (that stays for pairings that apply but have no data).
 
-The scope is read from the parser's typed slots only (`entity_phrase`, `source_phrase`,
-`product_phrase`): the seller's own words also carry the metric's name ("chi phí voucher").
+The scope is read from the parser's typed slots (`entity_phrase`, `source_phrase`,
+`product_phrase`); of the seller's own words only a shop programme's name counts (the parser may
+leave it in no slot), never a voucher or a channel word: those also name a metric ("chi phí
+voucher"). The metric is the parser's `metric_key`, else a registry label the words name
+(accents, shorthand such as "dt thực" folded first).
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -22,16 +26,6 @@ from juli_backend.services.metrics.registry import METRICS
 STOP = "not_applicable"
 MAX_BUTTONS = 4
 
-_PROGRAMME = tuple(
-    (routing.folded(rx), sid)
-    for rx, sid in (
-        (r"combo khuyến mãi", "combo"),
-        (r"mua kèm deal sốc", "add_on"),
-        (r"flash sale của shop", "flash_sale"),
-        (r"chương trình của shop", "programme"),
-        (r"mua để nhận quà", "gift"),
-    )
-)
 _AD_LINE_SCOPE = {
     "ads_product": "dvht_product",
     "ads_shop": "dvht_shop",
@@ -55,9 +49,8 @@ def scope_of(intent: dict[str, Any]) -> str:
     for text in (entity, source):
         if not text:
             continue
-        for rx, sid in _PROGRAMME:
-            if rx.search(text):
-                return sid
+        if sid := routing.programme_of(text):
+            return sid
         line = next((k for rx, k in routing.AD_LINE_WORDS if rx.search(text)), None)
         if line and routing._AD_WORDS.search(text):
             return _AD_LINE_SCOPE[line]
@@ -72,11 +65,15 @@ def scope_of(intent: dict[str, Any]) -> str:
             return "organic"
         if routing._AD_WORDS.search(text):
             return "ads"
+    # a programme the parser left in the product slot, or in no slot (one-intent message only)
+    for said in (intent.get("product_phrase"), intent.get("raw_text")):
+        if sid := routing.programme_of(str(said or "")):
+            return sid
     return "product" if _product_named(intent) else "shop"
 
 
 def _product_named(intent: dict[str, Any]) -> bool:
-    return bool(intent.get("product_phrase") or intent.get("item_id"))
+    return bool(intent.get("item_id")) or routing.names_product(intent)
 
 
 def kind_of(intent: dict[str, Any]) -> str | None:
@@ -96,9 +93,49 @@ def kind_of(intent: dict[str, Any]) -> str | None:
     return None
 
 
-def _metric(intent: dict[str, Any]) -> str | None:
+#: seller shorthand -> the registry label's words (matched on folded text)
+_SHORTHAND = tuple(
+    (routing.folded(rx), routing.fold(full))
+    for rx, full in (
+        (r"\bdt\s*thực\b|\bdtt\b", "doanh thu thực"),
+        (r"\bdt\b", "doanh thu"),
+        (r"\bcp\b", "chi phí"),
+        (r"\bln\b", "lợi nhuận"),
+    )
+)
+#: the registry's percentage labels, longest first: the ones sellers shorten ("đóng gói (% dt
+#: thực)") and the parser most often leaves without a key. Short labels ("Combo", "Voucher")
+#: also name a programme or a card, so they never stand in for a metric here
+_LABELS = sorted(
+    ((routing.fold(m.label_vi), k) for k, m in METRICS.items() if "%" in m.label_vi),
+    key=lambda lk: -len(lk[0]),
+)
+
+
+def _norm(text: str) -> str:
+    t = re.sub(r"\s+", " ", routing.fold(text))
+    for rx, full in _SHORTHAND:
+        t = rx.sub(full, t)
+    return re.sub(r"\(\s*", "(", t)
+
+
+def metric_of(intent: dict[str, Any]) -> str | None:
+    """The registry key the intent asks about: the parser's typed `metric_key`, else the longest
+    registry label in the seller's words (one-intent message) or the metric phrase."""
     mk = intent.get("metric_key")
-    return str(mk) if mk and mk != "none" and mk in METRICS else None
+    if mk and mk != "none" and mk in METRICS:
+        return str(mk)
+    if intent.get("question_type") not in ("status", "why_changed", "compare"):
+        return None
+    for text in (intent.get("raw_text"), intent.get("metric_phrase")):
+        t = _norm(str(text or ""))
+        for label, key in _LABELS:
+            if _norm(label) in t:
+                return key
+    return None
+
+
+_metric = metric_of
 
 
 def _period_vi(intent: dict[str, Any]) -> str:
@@ -161,6 +198,27 @@ def refusal(intent: dict[str, Any], labels: LabelTable) -> Refusal | None:
     )
 
 
+def channel_refusal(metric: str, labels: LabelTable, intent: dict[str, Any]) -> Refusal | None:
+    """A channel split (`channel_breakdown`) of a metric the split does not carry
+    (`metric_view.METRICS`: the funnel and sales figures), e.g. a cost: one line and the button
+    for the figure itself, never a crash nor another metric's split. `metric` is the route's
+    (agent) key; the parser's own registry key wins when it names one the route lost (the
+    router's fallback would split GMV under a "Giá vốn" question). None when the split applies."""
+    from juli_backend.services.shopee_analytics.metric_view import METRICS as SPLIT
+
+    asked = metric_of(intent)
+    if asked and not asked.startswith("cost_"):
+        asked = None  # only a cost the route lost overrides it (a channel's GMV stays a split)
+    agent = routing.REGISTRY_TO_AGENT.get(asked, asked) if asked else metric
+    if agent in SPLIT:
+        return None
+    key = asked or next((r for r, a in routing.REGISTRY_TO_AGENT.items() if a == metric), metric)
+    m = labels.metric(agent) if labels.metric(agent) != agent else cap.metric_label(key)
+    return Refusal(
+        f"{m} không chia theo kênh.", [{"label_vi": m, "text": f"{m}{_period_vi(intent)}"}]
+    )
+
+
 def events(r: Refusal) -> list[dict[str, Any]]:
     """The seller's events: the one line, then the buttons (asked as a new question)."""
     out: list[dict[str, Any]] = [
@@ -171,4 +229,13 @@ def events(r: Refusal) -> list[dict[str, Any]]:
     return out
 
 
-__all__ = ["STOP", "Refusal", "events", "kind_of", "refusal", "scope_of"]
+__all__ = [
+    "STOP",
+    "Refusal",
+    "channel_refusal",
+    "events",
+    "kind_of",
+    "metric_of",
+    "refusal",
+    "scope_of",
+]

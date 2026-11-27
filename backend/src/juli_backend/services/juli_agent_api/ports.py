@@ -312,7 +312,9 @@ class CommittingCallLog:
                 await session.commit()
         except Exception:  # the log never breaks the call path
             logger.warning(
-                "juli_agent_call_log_write_failed", extra={"shop_id": str(self._shop_id)}
+                "juli_agent_call_log_write_failed",
+                extra={"shop_id": str(self._shop_id)},
+                exc_info=True,  # the first cause, not only the cascade after it
             )
 
 
