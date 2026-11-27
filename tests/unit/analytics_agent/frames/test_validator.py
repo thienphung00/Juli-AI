@@ -1,9 +1,8 @@
-"""PROTOTYPE: the slot validator rejects a sentence with an invented number, a metric outside the
+"""The slot validator rejects a sentence with an invented number, a metric outside the
 frame, or another window; it accepts one built only from the frame's figures."""
 
 from __future__ import annotations
 
-from juli_backend.services.analytics_agent.frames import numfmt
 from juli_backend.services.analytics_agent.frames.validator import SlotRules, check
 
 
@@ -11,7 +10,7 @@ def _rules() -> SlotRules:
     r = SlotRules(
         metrics={"orders", "profit", "voucher", "aov", "margin", "fee"}, windows={"30 ngày qua"}
     )
-    r.hand(numfmt.money(1_188_134), numfmt.pct(30.7), numfmt.count(81), numfmt.money(-36_644.5))
+    r.hand("1,188,134 đ", "30.7 %", "81", "−36,644 đ")
     return r
 
 
@@ -58,37 +57,6 @@ def test_rejects_date_not_in_frame() -> None:
     assert not v.ok
 
 
-def test_voucher_frame_hands_its_figures_and_rejects_others() -> None:
-    from datetime import date
-
-    from juli_backend.services.analytics_agent.frames import voucher
-
-    inp = {
-        "window": (date(2026, 1, 1), date(2026, 1, 30)),
-        "orders": 60,
-        "aov": 150_000.0,
-        "order_values": [80_000.0, 120_000.0, 150_000.0, 200_000.0, 260_000.0] * 12,
-        "margin_rate": 0.3,
-        "fee_rate": 0.25,
-        "known_share_label": "trên 60 đơn có chi phí, 100 % GMV",
-        "voucher": None,
-        "engine": {"versions": []},
-    }
-    opts = voucher.options_for(inp["order_values"])
-    fr = voucher.build(
-        inp,
-        opts,
-        (date(2026, 2, 2), date(2026, 2, 8)),
-        base_phrase="30 ngày qua",
-        plan_phrase="tuần sau",
-    )
-    assert check(f"Tuần sau, AOV {numfmt.money(150_000)} trên 60 đơn.", fr.rules).ok
-    assert not check("Tuần sau voucher thêm 17 đơn.", fr.rules).ok
-    assert not check("ROAS tuần sau sẽ tăng.", fr.rules).ok
-    rows = {r[0]: r[1] for r in fr.blocks[0].rows}
-    assert rows["AOV"] == "150,000 đ"
-
-
 def _ads_rules() -> SlotRules:
     r = SlotRules(metrics={"roas", "profit", "spend"}, windows={"30 ngày qua"})
     r.entity("CDN/01 - Bán chạy", "pos")
@@ -131,3 +99,61 @@ def test_spend_word_is_not_a_fee() -> None:
     r = SlotRules(metrics={"spend", "profit"}, windows=set())
     r.hand("25,148 đ")
     assert check("Chi phí 25,148 đ.", r).ok
+
+
+# ------------------------------------------------------------------ the 5 fair.html misses (#128)
+
+
+def _campaign_rules() -> SlotRules:
+    r = SlotRules(metrics={"roas", "profit", "spend", "gmv"})
+    r.window("16/11–22/11")
+    r.entity("NHOM/01 - Bán chạy", "pos", campaign=True)
+    r.entity("NHOM/02 - Ít lượt bán", "pos", campaign=True)
+    r.figure("4,27", "roas")
+    r.figure("4,39", "roas")
+    r.figure("3,43", "break_even")
+    r.figure("2,39", "break_even")
+    r.figure("0đ", "gmv")
+    r.figure("18.443đ", "spend")
+    return r
+
+
+def test_break_even_presented_as_a_result_is_rejected() -> None:
+    v = check(
+        "NHOM/02 - Ít lượt bán đạt 2.39, thấp hơn NHOM/01 - Bán chạy với 3.43.", _campaign_rules()
+    )
+    assert not v.ok and any("trình bày như kết quả" in x for x in v.reasons)
+    assert check("NHOM/01 - Bán chạy có ROAS 4.27, trên hoà vốn 3.43.", _campaign_rules()).ok
+
+
+def test_a_break_even_named_roas_is_rejected() -> None:
+    v = check("NHOM/01 - Bán chạy có ROAS 3.43.", _campaign_rules())
+    assert not v.ok and any("không phải roas" in x for x in v.reasons)
+
+
+def test_doanh_thu_is_not_gmv() -> None:
+    v = check("NHOM/02 - Ít lượt bán chi 18,443 đ nhưng doanh thu 0 đ.", _campaign_rules())
+    assert not v.ok and any("net_revenue" in x for x in v.reasons)
+    assert check("NHOM/02 - Ít lượt bán chi 18,443 đ nhưng GMV 0 đ.", _campaign_rules()).ok
+
+
+def test_a_positive_claim_when_every_delta_loses_is_rejected() -> None:
+    r = SlotRules(metrics={"voucher", "gmv", "aov"}, profit_direction="neg")
+    r.hand("75%")
+    assert not check("Mã giảm theo đơn tối thiểu chiếm 75 % GMV, kéo giá trị đơn lên.", r).ok
+
+
+def test_another_period_range_is_rejected() -> None:
+    r = SlotRules(metrics={"orders"})
+    r.window("16/11–19/11")
+    r.hand("46")
+    v = check("Giai đoạn 09–12/11 có 46 đơn.", r)
+    assert not v.ok and any("khoảng ngày" in x for x in v.reasons)
+    assert check("Kỳ 16/11–19/11 có 46 đơn.", r).ok
+
+
+def test_a_campaign_called_a_product_and_internal_keys_are_rejected() -> None:
+    r = _campaign_rules()
+    assert not check("Sản phẩm NHOM/02 - Ít lượt bán đang chi 18.443đ.", r).ok
+    assert not check("Chiến dịch NHOM/02 kỳ_này chi 18.443đ.", r).ok
+    assert not check("Lever của NHOM/02 là tạm dừng.", r).ok

@@ -32,7 +32,8 @@ SCREENS = (
 
 
 @pytest.mark.parametrize(
-    "part,path", [("bank", runner.CASES_FILE), ("advisor", runner.ADVISOR_FILE)]
+    "part,path",
+    [("bank", runner.CASES_FILE), ("advisor", runner.ADVISOR_FILE), ("frames", ratchet.FRAME_FILE)],
 )
 def test_no_case_removed_changed_or_unrecorded(part: str, path: Any) -> None:
     rec = ratchet.record()[part]

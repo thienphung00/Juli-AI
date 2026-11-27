@@ -36,6 +36,8 @@ from juli_backend.services.analytics_agent import cards as cardstage
 from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
 from juli_backend.services.analytics_agent.chains import CHAIN_METRIC, ChainResult, run_chain
 from juli_backend.services.analytics_agent.data_service import ServiceData, SessionFactory
+from juli_backend.services.analytics_agent.frames import contract as frames_contract
+from juli_backend.services.analytics_agent.frames import writer as frames_writer
 from juli_backend.services.analytics_agent.types import (
     TEMPLATE_BY_KEY,
     TEMPLATES,
@@ -113,6 +115,12 @@ class _Held(_Out):
         super().__init__(out.sink, out.result)
         self.base = out
         self.held: list[dict[str, Any]] = []
+        #: step-4 outputs the frame writer reads besides the events (#128)
+        self.tools: dict[str, list[Any]] = {}
+        self.drafts: list[dict[str, Any]] = []
+        self.chains: list[dict[str, Any]] = []
+        #: who wrote the intent's text: the model (checked by the frame) or code (kept)
+        self.text_by_model = True
 
     async def emit(self, event: dict[str, Any]) -> None:
         if event.get("type") in readable.HELD:
@@ -540,7 +548,7 @@ async def _answer(
 ) -> None:
     """One intent's answer, then (J-H1) a written summary of its structured events. The chain path
     writes its own explanation; a text stream already present means nothing is added."""
-    mark = len(result.events)
+    mark, cards_mark = len(result.events), len(result.cards)
     held = _Held(out)
     try:
         await _answer_inner(
@@ -550,19 +558,77 @@ async def _answer(
     finally:
         await held.release()
     new = result.events[mark:]
-    if any(e.get("type") in ("text_delta", "text_replace") for e in new):
-        return
-    meta = await summary.write_summary(
-        llm,
-        lambda t: out.emit({"type": "text_delta", "text": t}),
-        lambda t: out.emit({"type": "text_replace", "text": t}),
-        new,
-        fresh_vi=f"Số liệu đến hết {latest:%d/%m}" if latest else None,
-    )
-    if meta is not None:
-        result.routing.append(
-            {"step": "summary", "template": meta["template"], "issues": meta["issues"]}
+    if not any(e.get("type") in ("text_delta", "text_replace") for e in new):
+        meta = await summary.write_summary(
+            llm,
+            lambda t: out.emit({"type": "text_delta", "text": t}),
+            lambda t: out.emit({"type": "text_replace", "text": t}),
+            new,
+            fresh_vi=f"Số liệu đến hết {latest:%d/%m}" if latest else None,
         )
+        if meta is not None:
+            held.text_by_model = not meta["template"]
+            result.routing.append(
+                {"step": "summary", "template": meta["template"], "issues": meta["issues"]}
+            )
+    await _frame(out, result, llm, req, dec, held, mark, cards_mark, labels, restated)
+
+
+def _intent_text(events: list[dict[str, Any]]) -> str:
+    text = ""
+    for e in events:
+        if e.get("type") == "text_delta":
+            text += e.get("text") or ""
+        elif e.get("type") == "text_replace":
+            text = e.get("text") or ""
+    return text
+
+
+async def _frame(
+    out: _Out,
+    result: AnswerResult,
+    llm: LLMPort,
+    req: AskRequest,
+    dec: dict[str, Any],
+    held: _Held,
+    mark: int,
+    cards_mark: int,
+    labels: LabelTable,
+    restated: str,
+) -> None:
+    """Step 5 (owner #128): the frame reads this intent's step-4 record only, lays it out and
+    checks the model's sentences; a rejected sentence is dropped, the frame stays."""
+    new = result.events[mark:]
+    rec = frames_contract.Step4(
+        events=[e for e in new if e.get("type") not in ("text_delta", "text_replace")],
+        cards=result.cards[cards_mark:],
+        tools=held.tools,
+        drafts=held.drafts,
+        decision={k: v for k, v in dec.items() if k != "checks"},
+        chains=held.chains,
+        labels=labels,
+        question=req.text or restated,
+    )
+    text = _intent_text(new)
+    try:
+        s5 = await frames_writer.step5(rec, llm, text=text, text_by_model=held.text_by_model)
+    except Exception:  # the frame never breaks an answer: today's text stays
+        logger.exception("juli_frame_failed")
+        return
+    result.cost_usd += s5.meta.get("cost_usd", 0.0)
+    if s5.event is None:
+        return
+    if s5.replace is not None:
+        await out.emit({"type": "text_replace", "text": s5.replace})
+    await out.emit(s5.event)
+    result.routing.append(
+        {
+            "step": "frame",
+            "frame": s5.meta.get("frame"),
+            "blocks": s5.meta.get("blocks"),
+            "rejected": s5.meta.get("rejected"),
+        }
+    )
 
 
 async def _answer_inner(
@@ -638,6 +704,8 @@ async def _answer_inner(
                         "cost_usd": round(budget.cost - before, 6),
                     }
                 )
+                if isinstance(out, _Held):
+                    out.tools, out.drafts, out.text_by_model = advice.results, advice.drafts, False
                 for ev in advice.events:
                     await out.emit(ev)
                 for a in advice.accepted:
@@ -904,6 +972,9 @@ async def _answer_inner(
         expl = body
         await out.emit({"type": "text_replace", "text": expl})
     result.cost_usd += meta["cost_usd"]
+    if isinstance(out, _Held):
+        out.chains.append(chain_json)
+        out.text_by_model = not meta["template"]
     result.routing.append(
         {
             "step": "writer",

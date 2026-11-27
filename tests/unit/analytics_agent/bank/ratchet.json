@@ -223,5 +223,30 @@
    "paid-losing-products": "69c4f5c5e45b1655",
    "paid-create-flash-sale": "2789ab9b7e483ab3"
   }
+ },
+ "frames": {
+  "count": 19,
+  "passing": 19,
+  "cases": {
+   "frame-ads-full": "ea07d601a2084ac9",
+   "frame-ads-missing-fields": "0d2502f729ddf557",
+   "frame-voucher-plan-full": "eed3851405705fb2",
+   "frame-voucher-analysis": "0e64d4ebcbb7633f",
+   "frame-comparison-chain": "9d6f7ff5e931a481",
+   "frame-next-steps": "bc9e8c680451a223",
+   "frame-generic-lookup": "c3e1ed748b18eee7",
+   "frame-campaign-not-product": "3745026247e0b1ba",
+   "frame-passthrough-unsupported": "760192dd2c8d2f1c",
+   "fair-a-q1": "98a02c4a6f2024db",
+   "fair-a-q2": "eea4f17870e776bb",
+   "fair-a-q3": "720cf6b681028b21",
+   "fair-a-q4": "f6e989a5e9c559c1",
+   "fair-a-q5": "ae47f192e208b895",
+   "fair-a-q6": "ea99acf6fca93d82",
+   "fair-a-q7": "b3c0a843edb06bf6",
+   "fair-a-q8": "42b26e5af046a19f",
+   "fair-b-q1": "6c3950bcb0bb8aba",
+   "fair-b-q2": "47509086d2944413"
+  }
  }
 }

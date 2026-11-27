@@ -113,8 +113,11 @@ def alignment(expl: str, accepted: list[dict[str, Any]]) -> list[str]:
 
 # ------------------------------------------------------------------ sanitiser
 
-_INTERNAL_WORDS = re.compile(r"\b(hệ thống|jev|llm|chuỗi|gate|stop_reason|findings)\b", re.I)
-_SNAKE = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
+_INTERNAL_WORDS = re.compile(
+    r"\b(hệ thống|jev|llm|chuỗi|gate|stop_reason|findings|lever|card_ref|draft_ref)\b", re.I
+)
+#: Unicode letters too: "kỳ_này" copied from a tool result is a key (F3)
+_SNAKE = re.compile(r"\b[^\W\d_]+(?:_[^\W\d_0-9]+|_[0-9]+)+\b")
 _JSON = re.compile(r"[{}\[\]]|\"\s*:\s*")
 _URL = re.compile(
     r"https?://|www\.|(?:^|\s)/[\w\-./]*[a-z][\w\-./]*|\b[a-z][\w\-]*/[\w\-]+/[\w\-./]*"
@@ -155,7 +158,16 @@ def _label_internal_keys(text: str) -> str:
     """A metric or card-kind key the model copied from a tool result ("roas_break_even") is the
     seller's own word for it ("ROAS hoà vốn"), never the key."""
     table = {**KINDS_VI, **METRICS_VI}
-    return re.sub(r"\b[a-z]+(?:_[a-z0-9]+)+\b", lambda m: table.get(m.group(0), m.group(0)), text)
+
+    def word(m: re.Match[str]) -> str:
+        k = m.group(0)
+        if k in table:
+            return table[k]
+        # a Vietnamese tool key ("kỳ_này", "tuần_trước") reads as its words
+        return k.replace("_", " ") if not k.isascii() else k
+
+    out = re.sub(r"\b[a-z]+(?:_[a-z0-9]+)+\b", word, text)
+    return re.sub(r"\b[^\W\d_]+(?:_[^\W\d_]+)+\b", word, out)
 
 
 def sanitise(
