@@ -3,7 +3,7 @@ import { metricLabel, roundHalfAway } from "../metrics";
 import { parseServerIso } from "../vn-format";
 import { NOISE_TAG, deltaOf, reasonLine, strategyOf } from "./card-rows";
 import { vnWhen } from "./model";
-import type { OptionResult } from "./option-result";
+import { shopeeOf, withShopee, type OptionResult } from "./option-result";
 import { sm, um } from "./units";
 import type { Breach, Card, CardDetail, CardSummary, CardVersion, N, ProductMeasuring, VersionBrief } from "./types";
 
@@ -435,7 +435,11 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
       if (per.some((p) => p && optOf(p)?.ads)) {
         rows.push(
           adsRow("adsorders", "Đơn quảng cáo", (a) => (a.orders.after === null ? null : `${fmt(a.orders.after, 0)}${a.orders.now === null ? "" : ` (${a.orders.after - a.orders.now >= 0 ? "+" : "−"}${fmt(Math.abs(a.orders.after - a.orders.now), 0)})`}`)),
-          adsRow("roas", "ROAS Shopee", (a) => (a.roas_shopee.after === null ? null : fmt(a.roas_shopee.after, 1))),
+          adsRow("roas", "ROAS", (a) => {
+            if (a.roas_shopee.after === null) return null;
+            const s = shopeeOf(a, "roas", "after");
+            return withShopee(fmt(a.roas_shopee.after, 1), s === null ? null : fmt(s, 1));
+          }),
           adsRow("cpa", "CPA / hoà vốn", (a) => (a.cpa.after === null || a.break_even_cpa === null ? null : `${fmt(a.cpa.after, 0)} / ${fmt(a.break_even_cpa, 0)}`)),
         );
       }

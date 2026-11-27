@@ -47,6 +47,9 @@ if TYPE_CHECKING:
     from juli_backend.services.shopee_recommendations.sim_priors import SimPriors
 
 
+TargetDay = tuple[Decimal, Decimal | None, Decimal | None, Decimal | None, bool]
+
+
 @dataclass(frozen=True)
 class CampaignSetting:
     """An ads campaign's live settings (``ads_campaign_daily`` extra, latest day)."""
@@ -62,6 +65,10 @@ class CampaignSetting:
     #: P100 B.15: the campaign's days of the window, oldest first: (spend, that day's daily
     #: budget; None = không giới hạn) -- is the budget holding it back?
     days: tuple[tuple[Decimal, Decimal | None], ...] = ()
+    #: F6: the same days with that day's ROAS target, Shopee ad GMV and whether the target is the
+    #: day's own (read on the day or the day after; a later read stores a later setting):
+    #: (spend, daily budget, ROAS target, own-product (direct) GMV, target reliable)
+    history: tuple[TargetDay, ...] = ()
 
 
 @dataclass(frozen=True)

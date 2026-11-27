@@ -4,14 +4,16 @@ returns ``None`` and the family says "chưa ước tính được"."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Literal
 
 from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine_families import common
 
 ZERO = Decimal(0)
+ONE = Decimal(1)
 
 
 def _div(a: Decimal, b: Decimal) -> Decimal | None:
@@ -38,6 +40,8 @@ class AdCampaignHist:
     roas_target: Decimal | None = None
     #: P100 B.15: Shopee's ad GMV (placed orders, all attributed), for "ROAS Shopee"
     gmv: Decimal | None = None
+    #: owner #124 Q8: Shopee's ad orders (all attributed), shown beside our own
+    orders_all: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -130,10 +134,17 @@ CAPPED_SHARE = Decimal("0.95")
 @dataclass(frozen=True)
 class CampaignDay:
     """One day of a running campaign (``ads_campaign_daily``): its spend and that day's budget
-    (``None`` = không giới hạn)."""
+    (``None`` = không giới hạn). F6: the day's own-product ad GMV (direct GMV, owner #121) and ROAS
+    target, and whether that
+    target is the day's own (``target_reliable``: the row was read on the day or the day after;
+    the Connector stores the setting it sees at READ time, so a day read later carries a later
+    target and is left out of the target history)."""
 
     spend: Decimal
     daily_budget: Decimal | None
+    roas_target: Decimal | None = None
+    gmv: Decimal | None = None
+    target_reliable: bool = False
 
 
 @dataclass(frozen=True)
@@ -178,44 +189,185 @@ def budget_state(
     return BudgetState(rate, capped, None if capped else rate, window_days)
 
 
+# -- F6 (owner #92): spend and ROAS between the ROAS targets a campaign actually used ----------
+
+TargetBasis = Literal["measured", "interpolated", "extrapolated"]
+#: Two targets closer than this are the same target.
+SAME_TARGET = Decimal("0.05")
+
+
 @dataclass(frozen=True)
-class AdDay:
-    """One day of the product: its organic Thẻ sản phẩm orders and whether an ad ran for it."""
+class TargetPoint:
+    """One ROAS target the campaign (or the shop) ran at: the share of the daily budget Shopee
+    spent (``utilisation``; None = no budget), spend per running day and own-product ROAS (direct
+    GMV ÷ spend; None = GMV not read) over ``days`` days."""
 
-    on: bool
-    organic_orders: Decimal
-    ad_orders: Decimal = ZERO
-
-
-def _mean_var(xs: Sequence[Decimal]) -> tuple[Decimal, Decimal]:
-    n = Decimal(len(xs))
-    m = sum(xs, ZERO) / n
-    var = sum(((x - m) ** 2 for x in xs), ZERO) / (n - 1) if n > 1 else ZERO
-    return m, var
+    target: Decimal
+    days: int
+    spend_per_day: Decimal
+    utilisation: Decimal | None
+    roas: Decimal | None
 
 
-def incremental_share(days: Sequence[AdDay]) -> Band | None:
-    """P100 B.15: the share of the ad's orders that would not have happened without it -- the
-    products' card orders per day (organic + ad) with ads minus without (a Welch difference),
-    over the ad orders per on-day. Organic orders that do not move on ad days still give a
-    non-zero share (the ad's own orders are the lift). ``None`` = fewer than ``MIN_MEASURE_DAYS``
-    on or off days, or no ad orders."""
-    on = [d for d in days if d.on]
-    off = [d for d in days if not d.on]
-    if len(on) < common.MIN_MEASURE_DAYS or len(off) < common.MIN_MEASURE_DAYS:
+@dataclass(frozen=True)
+class TargetFit:
+    """Spend share, spend per day and ROAS at an asked target: P10 / P50 / P90 bands.
+    ``basis``: measured (a used target), interpolated (between two used targets) or
+    extrapolated (outside them: a wider band); ``used`` = the targets it stands on."""
+
+    utilisation: Band | None
+    spend_per_day: Band
+    roas: Band | None
+    basis: TargetBasis
+    used: tuple[Decimal, ...]
+
+
+def target_points(days: Sequence[CampaignDay]) -> tuple[TargetPoint, ...]:
+    """The campaign's own targets from its reliable days (fault 3: a day read later than the day
+    after is not that day's target); ordered by target."""
+    groups: dict[Decimal, list[CampaignDay]] = {}
+    for d in days:
+        if not d.target_reliable or d.roas_target is None or d.roas_target <= 0:
+            continue
+        key = next((t for t in groups if abs(t - d.roas_target) < SAME_TARGET), d.roas_target)
+        groups.setdefault(key, []).append(d)
+    out = []
+    for t, ds in groups.items():
+        spend = sum((d.spend for d in ds), ZERO)
+        budgeted = [d for d in ds if d.daily_budget is not None and d.daily_budget > 0]
+        budget = sum((d.daily_budget or ZERO for d in budgeted), ZERO)
+        spent_b = sum((d.spend for d in budgeted), ZERO)
+        gmv_known = all(d.gmv is not None for d in ds)
+        gmv = sum((d.gmv or ZERO for d in ds), ZERO)
+        out.append(
+            TargetPoint(
+                t,
+                len(ds),
+                spend / len(ds),
+                None if budget <= 0 else common.clamp01(spent_b / budget),
+                gmv / spend if gmv_known and spend > 0 else None,
+            )
+        )
+    return tuple(sorted(out, key=lambda p: p.target))
+
+
+def campaign_points(campaigns: Iterable[AdCampaignHist]) -> tuple[TargetPoint, ...]:
+    """The shop's campaigns each at its current target over the window (a campaign whose target
+    changed in the window mixes targets: used only when no reliable day history exists)."""
+    groups: dict[Decimal, list[AdCampaignHist]] = {}
+    for c in campaigns:
+        if c.roas_target is None or c.roas_target <= 0 or c.days <= 0:
+            continue
+        key = next((t for t in groups if abs(t - c.roas_target) < SAME_TARGET), c.roas_target)
+        groups.setdefault(key, []).append(c)
+    out = []
+    for t, cs in groups.items():
+        days = sum(c.days for c in cs)
+        spend = sum((c.spend for c in cs), ZERO)
+        budgeted = [c for c in cs if c.daily_budget is not None and c.daily_budget > 0]
+        budget = sum(((c.daily_budget or ZERO) * c.days for c in budgeted), ZERO)
+        spent_b = sum((c.spend for c in budgeted), ZERO)
+        gmv_known = all(c.gmv is not None for c in cs)
+        gmv = sum((c.gmv or ZERO for c in cs), ZERO)
+        out.append(
+            TargetPoint(
+                t,
+                days,
+                spend / days,
+                None if budget <= 0 else common.clamp01(spent_b / budget),
+                gmv / spend if gmv_known and spend > 0 else None,
+            )
+        )
+    return tuple(sorted(out, key=lambda p: p.target))
+
+
+def _lerp(a: Decimal, b: Decimal, w: Decimal) -> Decimal:
+    return a + (b - a) * w
+
+
+def _span(values: Sequence[Decimal], mid: Decimal, widen: Decimal, top: Decimal | None) -> Band:
+    lo = min(*values, mid) * (1 - widen)
+    hi = max(*values, mid) * (1 + widen)
+    if top is not None:
+        hi, mid = min(hi, top), min(mid, top)
+    return Band(max(ZERO, lo), max(ZERO, mid), max(ZERO, hi))
+
+
+def fit_target(points: Sequence[TargetPoint], asked: Decimal) -> TargetFit | None:
+    """Spend and ROAS at ``asked`` from the targets used (``None`` = no target used at all).
+
+    * a used target (within ``SAME_TARGET``): its own figures, the band = that point;
+    * between two used targets: linear between the two neighbours, the band = the neighbours'
+      span;
+    * outside: the slope of the two nearest used targets (flat with one), the band widened by
+      the relative distance to the nearest used target (``|asked − edge| ÷ edge``, at most 100 %):
+      labelled ``extrapolated``, never "no forecast"."""
+    pts = sorted(points, key=lambda p: p.target)
+    if not pts:
         return None
-    per_on = sum((d.ad_orders for d in on), ZERO) / len(on)
-    if per_on <= 0:
-        return None
-    m_on, v_on = _mean_var([d.organic_orders + d.ad_orders for d in on])
-    m_off, v_off = _mean_var([d.organic_orders + d.ad_orders for d in off])
-    diff = m_on - m_off
-    se = (v_on / len(on) + v_off / len(off)).sqrt()
-    return Band(
-        common.clamp01((diff - common.Z90 * se) / per_on),
-        common.clamp01(diff / per_on),
-        common.clamp01((diff + common.Z90 * se) / per_on),
+    used = tuple(p.target for p in pts)
+
+    def field_of(get: Callable[[TargetPoint], Decimal | None], top: Decimal | None) -> Band | None:
+        vals: list[tuple[Decimal, Decimal]] = []
+        for p in pts:
+            v = get(p)
+            if v is not None:
+                vals.append((p.target, v))
+        if not vals:
+            return None
+        exact = [v for t, v in vals if abs(t - asked) < SAME_TARGET]
+        if exact:
+            return common.point(exact[0])
+        below = [(t, v) for t, v in vals if t < asked]
+        above = [(t, v) for t, v in vals if t > asked]
+        if below and above:
+            (t0, v0), (t1, v1) = below[-1], above[0]
+            mid = _lerp(v0, v1, (asked - t0) / (t1 - t0))
+            return _span([v0, v1], mid, ZERO, top)
+        near = vals[-2:] if not above else vals[:2]
+        edge_t, edge_v = vals[-1] if not above else vals[0]
+        if len(near) == 2 and near[1][0] != near[0][0]:
+            (t0, v0), (t1, v1) = near
+            mid = v0 + (v1 - v0) * (asked - t0) / (t1 - t0)
+        else:
+            mid = edge_v
+        widen = min(Decimal(1), abs(asked - edge_t) / edge_t)
+        return _span([edge_v], max(ZERO, mid), widen, top)
+
+    spend = field_of(lambda p: p.spend_per_day, None)
+    assert spend is not None  # every point has a spend per day
+    exact = any(abs(t - asked) < SAME_TARGET for t in used)
+    inside = used[0] < asked < used[-1]
+    basis: TargetBasis = "measured" if exact else ("interpolated" if inside else "extrapolated")
+    return TargetFit(
+        field_of(lambda p: p.utilisation, Decimal(1)),
+        spend,
+        field_of(lambda p: p.roas, None),
+        basis,
+        used,
     )
+
+
+def own_roas_spread(days: Sequence[CampaignDay]) -> tuple[Decimal, Decimal] | None:
+    """F6 (owner #121): how the campaign's own-product ROAS (direct GMV ÷ spend) moves day to day:
+    the P10 and P90 day over the mean, as factors (0,8 / 1,2 = ±20 %). ``None`` = fewer than
+    ``MIN_MEASURE_DAYS`` running days with a GMV figure (the range is then the point)."""
+    vals = sorted(d.gmv / d.spend for d in days if d.spend > 0 and d.gmv is not None and d.gmv >= 0)
+    if len(vals) < common.MIN_MEASURE_DAYS:
+        return None
+    spend = sum((d.spend for d in days if d.spend > 0 and d.gmv is not None), ZERO)
+    gmv = sum((d.gmv or ZERO for d in days if d.spend > 0 and d.gmv is not None), ZERO)
+    mean = gmv / spend if spend > 0 else ZERO
+    if mean <= 0:
+        return None
+
+    def q(p: Decimal) -> Decimal:
+        x = p * (len(vals) - 1)
+        i = int(x)
+        j = min(i + 1, len(vals) - 1)
+        return vals[i] + (vals[j] - vals[i]) * (x - i)
+
+    return min(ONE, q(Decimal("0.1")) / mean), max(ONE, q(Decimal("0.9")) / mean)
 
 
 # -- affiliate: a KOL's own rates and its before / after -----------------------------------------

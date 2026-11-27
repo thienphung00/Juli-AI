@@ -6,7 +6,7 @@ import { metricLabel } from "../../../lib/metrics";
 import { sourceFunnelName } from "../../../lib/platform-labels";
 import { DASH, fmt, pp, vnCount, vnd } from "../../../lib/shopee-analytics/format";
 import type { VersionDates } from "../../../lib/shopee-decisions/builder-api";
-import { roiLabel, type AdsEditFacts, type FunnelColumn, type OptionResult } from "../../../lib/shopee-decisions/option-result";
+import { roiLabel, shopeeOf, withShopee, type AdsEditFacts, type FunnelColumn, type OptionResult } from "../../../lib/shopee-decisions/option-result";
 import { forecastOfResult } from "../../../lib/shopee-decisions/forecast-display";
 import { TextChip } from "../../shopee-analytics/ui";
 import { MetricCell, MetricLines } from "../forecast-lines";
@@ -72,16 +72,17 @@ function marginText(r: OptionResult): string | null {
 const arrow = (now: string, after: string | null): string => (after === null || after === now ? now : `${now} → ${after}`);
 const money = (n: number | null): string => (n === null ? NOT_ESTIMABLE : vnd(n));
 
-/** P100 B.15: the Dịch vụ hiển thị lines — CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau quảng cáo, ROAS Shopee. */
+/** P100 B.15: the Dịch vụ hiển thị lines — CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau quảng cáo, ROAS (own products; Shopee's beside it when it differs, owner #124 Q8). */
 export function adsLines(a: AdsEditFacts): readonly { readonly key: string; readonly label: string; readonly text: string }[] {
   const roas = (n: number | null): string => (n === null ? DASH : fmt(n, 1));
+  const both = (n: number | null, s: number | null): string => (n === null ? DASH : withShopee(roas(n), s === null ? null : roas(s)));
   const verdict = (v: string | null): string => v ?? NOT_ESTIMABLE;
   const lines = [
     { key: "cpa", label: "CPA → CPA mới", text: `${money(a.cpa.now)} → ${money(a.cpa.after)}` },
     { key: "be", label: "CPA hoà vốn", text: a.break_even_cpa === null ? "chưa tính (thiếu giá vốn)" : vnd(a.break_even_cpa) },
     { key: "verdict", label: "Kết luận", text: a.break_even_cpa === null ? "chưa tính" : arrow(verdict(a.verdict_text.now), a.cpa.after === null ? NOT_ESTIMABLE : verdict(a.verdict_text.after)) },
     { key: "profit", label: "Lợi nhuận sau quảng cáo", text: arrow(money(a.profit_after_ads.now), a.profit_after_ads.after === null ? NOT_ESTIMABLE : vnd(a.profit_after_ads.after)) },
-    { key: "roas", label: "ROAS Shopee", text: arrow(roas(a.roas_shopee.now), a.roas_shopee.after === null ? null : roas(a.roas_shopee.after)) },
+    { key: "roas", label: "ROAS", text: arrow(both(a.roas_shopee.now, shopeeOf(a, "roas", "now")), a.roas_shopee.after === null ? null : both(a.roas_shopee.after, shopeeOf(a, "roas", "after"))) },
   ];
   return lines;
 }

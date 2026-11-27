@@ -632,6 +632,12 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
             evidence=option.evidence,
         )
 
+    if option.ends and added is not None and added_driver is not None:
+        return _bounds_result(
+            base, option, srcs, keys, cr, profit_known, aov_idx, added, carriers,
+            added_driver, before_draw, before, ppo_be, notes, metrics, basis, days, horizon,
+        )  # fmt: skip
+
     rng = random.Random(seed)
     draws: list[_Draw] = []
     n = max(1, n)
@@ -730,6 +736,103 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
         days_with_data=base.days,
         window_days=base.window_days,
         evidence=option.evidence,
+    )
+
+
+def _bounds_result(
+    base: FunnelBase,
+    option: OptionInput,
+    srcs: list[_Src],
+    keys: list[str],
+    cr: float | None,
+    profit_known: bool,
+    aov_idx: set[int],
+    added: AddedTraffic,
+    carriers: list[list[int]],
+    added_driver: DriverEffect,
+    before_draw: _Draw,
+    before: Scenario,
+    ppo_be: float | None,
+    notes: list[str],
+    metrics: list[Driver],
+    basis: Basis,
+    days: int,
+    horizon: Literal["duration", "first_30_days"],
+) -> OptionResult:
+    """F6 (owner #121): the columns of an Ads option without draws. Every attributed own-product
+    order counts (Δ profit = Δ orders × profit per order − Δ spend); likely = the P50 views at
+    the option's cost, low / high = the worst / best of ``option.ends`` (and likely), so the
+    range is only the spread of the campaign's own history."""
+    idx = carriers[list(option.drivers).index(added_driver)]
+    lower = added.views.p90 <= 0  # a removal stays a removal
+
+    def at(views: Decimal, cost: Decimal) -> _Draw:
+        eff = _neutral(len(srcs), len(option.offers))
+        eff.added_idx = idx[0]
+        v = float(views)
+        eff.added_views = min(0.0, v) if lower else max(0.0, v)
+        eff.added_share = _clamp01(float(added.extra_share.p50))
+        return _scenario(
+            srcs, eff, replace(option, fixed_cost=cost), cr, profit_known, aov_idx, added, True
+        )
+
+    def key(x: _Draw) -> float:
+        if profit_known and before_draw.profit is not None and x.profit is not None:
+            return x.profit - before_draw.profit
+        return x.gmv - before_draw.gmv
+
+    likely = at(added.views.p50, option.fixed_cost)
+    pool = [likely, *(at(e.views, e.cost) for e in option.ends)]
+    d10, d90 = min(pool, key=key), max(pool, key=key)
+    lines = _offer_lines(likely, option)
+    cost_d = _cost_of(lines, option)
+    cost = float(cost_d)
+    d_profit = (
+        None
+        if likely.profit is None or before_draw.profit is None
+        else likely.profit - before_draw.profit
+    )
+    flagged = _within_noise(base, option, before_draw, d90, days)
+    if (d_profit is not None and d_profit < 0) or (likely.profit is not None and likely.profit < 0):
+        flagged = tuple(m for m in flagged if m != "profit")
+    build_up = (
+        ()
+        if d_profit is None
+        else _build_up(likely, likely.orders - before_draw.orders, d_profit, option)
+    )
+    return OptionResult(
+        kind=option.kind,
+        label=option.label,
+        days=days,
+        horizon=horizon,
+        drivers=tuple(metrics),
+        estimable=True,
+        basis=basis,
+        before=before,
+        low=_to_scenario(d10, keys),
+        likely=_to_scenario(likely, keys),
+        high=_to_scenario(d90, keys),
+        build_up=build_up,
+        cost_total=cost_d,
+        offers=lines,
+        break_even_orders=_be_orders(cost, ppo_be),
+        break_even_aov=_be_aov(
+            cost,
+            likely.orders_term,
+            likely.price_term,
+            srcs,
+            aov_idx,
+            likely.aov_orders,
+            cr,
+            any(d.metric == "aov" for d in option.drivers),
+        ),  # fmt: skip
+        notes=tuple(notes),
+        ads=option.ads,
+        within_noise=flagged,
+        margin_basis=base.margin_basis,
+        data_through=base.window_end,
+        days_with_data=base.days,
+        window_days=base.window_days,
     )
 
 

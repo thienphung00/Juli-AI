@@ -5,7 +5,7 @@ import type { BuilderOutcome } from "../../../lib/shopee-decisions/builder-api";
 import type { FunnelColumn, OptionResult } from "../../../lib/shopee-decisions/option-result";
 import { CompareTable, OptionCard } from "../option-card";
 import { SOURCE_LABELS } from "../option-card/option-card";
-import { OutcomeBody } from "../builder-p92/results";
+import { OutcomeBody, ResultCard } from "../builder-p92/results";
 
 const col = (over: Partial<FunnelColumn> = {}): FunnelColumn => ({ views: 10000, ctr: 3.5, ctor: 4.2, orders: 100, aov: 200000, gmv: 20000000, profit: 3000000, by_source: { trang_shop: { orders: 60, gmv: 12000000 }, the_san_pham_khac: { orders: 20, gmv: 4000000 } }, ...over });
 
@@ -219,7 +219,7 @@ describe("P100 B.15 · Dịch vụ hiển thị edit on the OptionCard", () => {
     cancel_rate_pct: 10,
   };
 
-  it("shows CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau quảng cáo and ROAS Shopee", () => {
+  it("shows CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau quảng cáo and ROAS", () => {
     render(<OptionCard result={result({ kind: "ads_budget", ads, cost: { total: -600000, break_even_orders: null, break_even_aov: null, text: "Chi phí giảm 600.000đ" } })} />);
     expect(screen.getByTestId("oc-ads-cpa")).toHaveTextContent("33.333đ → 33.333đ");
     expect(screen.getByTestId("oc-ads-be")).toHaveTextContent("50.000đ");
@@ -238,6 +238,22 @@ describe("P100 B.15 · Dịch vụ hiển thị edit on the OptionCard", () => {
     expect(screen.getByTestId("oc-ads-cpa")).toHaveTextContent("60.000đ → —");
     expect(screen.getByTestId("oc-ads-verdict")).toHaveTextContent("lỗ → —");
     expect(screen.getByTestId("oc-ads-profit")).toHaveTextContent("−900.000đ → —");
+  });
+
+  it("owner #124 Q8: shows Shopee's ROAS beside ours only when it differs", () => {
+    const shopee = { roas: { now: 5.81, after: 6 }, gmv: { now: 18000000, after: 14400000 }, orders: { now: 108, after: 86 } };
+    const { unmount } = render(<OptionCard result={result({ kind: "ads_budget", ads: { ...ads, roas_shopee: { now: 3.99, after: 6 }, shopee } })} />);
+    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent("4,0 (Shopee: 5,8) → 6,0");
+    unmount();
+    render(<OptionCard result={result({ kind: "ads_budget", ads: { ...ads, shopee: { ...shopee, roas: { now: 6, after: 6 } } } })} />);
+    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent(/^6,0$/);
+  });
+
+  it("owner #124 Q8: the builder's ads rows show Shopee's orders and ROAS beside ours", () => {
+    const shopee = { roas: { now: 6, after: 6 }, gmv: { now: 18000000, after: 14400000 }, orders: { now: 108, after: 86 } };
+    render(<ResultCard result={result({ kind: "ads_budget", ads: { ...ads, roas_shopee: { now: 5, after: 5 }, shopee } })} name="A" />);
+    expect(screen.getByTestId("p3-row-orders")).toHaveTextContent("90 (Shopee: 108) → 72 (Shopee: 86) (−18)");
+    expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS5,0 (Shopee: 6,0)");
   });
 
   it("other kinds carry no Ads block", () => {

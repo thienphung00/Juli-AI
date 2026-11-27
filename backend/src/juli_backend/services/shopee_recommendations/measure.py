@@ -42,6 +42,7 @@ from juli_backend.repositories import (
 from juli_backend.services.card_measure import reader
 from juli_backend.services.shopee_analytics import forecast_base, loaders, materialize
 from juli_backend.services.shopee_analytics.catalog import Catalog
+from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_kpi.exclusions import contract_excluded_days
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_recommendations import (
@@ -62,6 +63,8 @@ from juli_backend.services.shopee_recommendations.prediction import factor_from,
 
 ITEM_DAILY = ("item_traffic_sources", "item_by_source")
 ADS_DAILY = "ads_campaign_daily"
+#: F6: the days the own-order cancel rate of ``load_campaign_days`` is read on
+CANCEL_RATE_DAYS = 90
 STREAMS = ("product_card", "seller_live", "seller_video", "affiliate")
 #: metrics read from traffic rows (their data must be fresh too, F2)
 TRAFFIC_METRICS = ("views", "ctr", "ctor")
@@ -157,24 +160,43 @@ async def load_item_days(
     return out
 
 
+def campaign_days_of(
+    rows: Iterable[Any], cancel_rate: Decimal | None
+) -> dict[str, dict[date, DayAgg]]:
+    """Per campaign per day (``ads_campaign_daily``), on the forecast's basis (owner #121): the
+    campaign's OWN products -- direct orders × (1 − the shop's cancel rate) and direct GMV
+    (Shopee's all-credited figures stay Tổng quan's) -- spend, impressions, clicks. One row per
+    campaign-day: the placed-orders row when a day has both bases."""
+    keep = 1.0 if cancel_rate is None else 1.0 - min(max(float(cancel_rate), 0.0), 1.0)
+    chosen: dict[tuple[str, date], Any] = {}
+    for r in rows:
+        if r.segment == "all":
+            continue
+        key = (r.segment, r.day)
+        if key not in chosen or r.order_type == loaders.PLACED:
+            chosen[key] = r
+    out: dict[str, dict[date, DayAgg]] = defaultdict(lambda: defaultdict(DayAgg))
+    for (segment, day), r in chosen.items():
+        extra = r.extra or {}
+        a = out[segment][day]
+        a.views += float(r.impressions or 0)
+        a.clicks += float(r.clicks or 0)
+        a.orders += float(extra.get("direct_order") or 0) * keep
+        a.gmv += float(extra.get("direct_gmv") or 0)
+        a.spend += float(extra.get("cost") or extra.get("ads_expense") or 0)
+    return out
+
+
 async def load_campaign_days(
     session: AsyncSession, shop_id: uuid.UUID, first: date, last: date
 ) -> dict[str, dict[date, DayAgg]]:
     rows = await PlatformDailyMetricsRepo(session).window(
         shop_id, datasets=[ADS_DAILY], start=first, end=last, any_item=True
     )
-    out: dict[str, dict[date, DayAgg]] = defaultdict(lambda: defaultdict(DayAgg))
-    for r in rows:
-        if r.segment == "all":
-            continue
-        extra = r.extra or {}
-        a = out[r.segment][r.day]
-        a.views += float(r.impressions or 0)
-        a.clicks += float(r.clicks or 0)
-        a.orders += float(r.orders or 0)
-        a.gmv += float(extra.get("direct_gmv") or r.gmv or 0)
-        a.spend += float(extra.get("cost") or extra.get("ads_expense") or 0)
-    return out
+    # the shop's cancel rate of its recent days (a backfill may span more than a Window allows)
+    recent = max(first, last - timedelta(days=CANCEL_RATE_DAYS - 1))
+    cancel = await loaders.load_cancel_rate(session, shop_id, Window(recent, last))
+    return campaign_days_of(rows, cancel)
 
 
 async def load_shop_days(

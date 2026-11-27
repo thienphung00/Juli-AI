@@ -8,7 +8,7 @@ import type { BuilderApi, BuilderEvaluation, BuilderOutcome, ChooseResult, Group
 import { breachesOfOutcome, refusalText } from "../../../lib/shopee-decisions/builder-p92";
 import { deltaOf, hasCost, metricsFor, strategyOfResult, reasonLine, type Metric } from "../../../lib/shopee-decisions/card-rows";
 import { metricLabel, roiText } from "../../../lib/metrics";
-import { roiLabel, type OptionResult } from "../../../lib/shopee-decisions/option-result";
+import { roiLabel, shopeeOf, withShopee, type OptionResult } from "../../../lib/shopee-decisions/option-result";
 import type { Breach } from "../../../lib/shopee-decisions/types";
 import { ackText, breachWarnLines } from "../../../lib/shopee-decisions/versions";
 import { amountText, forecastOfResult, type ForecastBlock } from "../../../lib/shopee-decisions/forecast-display";
@@ -96,7 +96,7 @@ const HEAD: Readonly<Record<Metric, string>> = {
   breakeven: "Hoà vốn",
   ads_orders: "Đơn QC",
   cpa: "CPA / hoà vốn",
-  roas: "ROAS Shopee",
+  roas: "ROAS",
   roi: "ΔGMV / chi phí",
 };
 
@@ -127,8 +127,10 @@ function cellText(m: Metric, r: OptionResult): string {
     case "cpa":
       return cpaText(r);
     case "roas": {
-      const a = r.ads?.roas_shopee;
-      return a && a.after !== null ? fmt(a.after, 1) : DASH;
+      const a = r.ads;
+      if (!a || a.roas_shopee.after === null) return DASH;
+      const s = shopeeOf(a, "roas", "after");
+      return withShopee(fmt(a.roas_shopee.after, 1), s === null ? null : fmt(s, 1));
     }
     case "roi":
       return r.roi?.value !== null && r.roi?.value !== undefined ? roiText(r.roi.value) : DASH;

@@ -720,6 +720,26 @@ _NO_CAMPAIGN_ID = {
 }
 
 
+def _current_roas_target(spec: sp.AdsSpec, ctx: BuilderContext, setting: Any) -> float | None:
+    """Fault 4 (F6): the campaign's ROAS target today -- the Connector's settings snapshot (what
+    the builder's campaign list shows) first, else the daily rows' newest target."""
+    campaigns = getattr(ctx, "campaigns", None)
+    if campaigns is not None and spec.campaign_key:
+        alloc = campaign_of(ctx.env.view.ads.campaigns, spec.campaign_key)
+        info = campaigns.match(
+            alloc.name if alloc else spec.campaign_key, spec.campaign_key, setting
+        )
+        raw = None if info is None else info.get("roi_two_target")
+        if isinstance(raw, int | float | Decimal | str) and not isinstance(raw, bool):
+            try:
+                return float(raw)
+            except ValueError:
+                pass
+    if setting is not None and setting.roas_target is not None:
+        return float(setting.roas_target)
+    return None
+
+
 def _ads_warnings(spec: sp.AdsSpec, ctx: BuilderContext) -> list[dict[str, Any]]:
     """Shopee's own cautions of the edit form (recon 2026-11-09): a custom ROAS above the hint, and
     a second ROAS change within a week (that week's performance support is lost)."""
@@ -728,11 +748,8 @@ def _ads_warnings(spec: sp.AdsSpec, ctx: BuilderContext) -> list[dict[str, Any]]
         return out
     setting = ctx.env.setting_for(spec.campaign_key) if spec.campaign_key else None
     # a campaign already above the hint is not told to go "≤ 3,5": the caution is for a raise
-    already_above = (
-        setting is not None
-        and setting.roas_target is not None
-        and float(setting.roas_target) > sp.ADS_ROAS_HINT
-    )
+    current = _current_roas_target(spec, ctx, setting)
+    already_above = current is not None and current > sp.ADS_ROAS_HINT
     if spec.roas_target is not None and spec.roas_target > sp.ADS_ROAS_HINT and not already_above:
         out.append(
             {

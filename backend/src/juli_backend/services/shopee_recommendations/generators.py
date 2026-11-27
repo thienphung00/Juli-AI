@@ -15,6 +15,7 @@ from collections.abc import Callable
 from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
+from juli_backend.services.shopee_builder.engine.vn import vs_shopee
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_recommendations import config
 from juli_backend.services.shopee_recommendations import listing as lst
@@ -433,6 +434,12 @@ def _round1(x: Decimal) -> float:
     return float((x * 10).to_integral_value(rounding=ROUND_CEILING) / 10)
 
 
+def roas_text(direct: Decimal, shopee: Decimal | None) -> str:
+    """Owner #124 Q8: the card text reads like the screens -- "ROAS 3,99 (Shopee: 5,81)", our
+    own-product ROAS with Shopee's all-credited one beside it when they differ (2 decimals)."""
+    return vs_shopee("ROAS", direct, shopee, "ratio") or ""
+
+
 def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candidate]:
     """ROAS under break-even (the item's campaign): raise the target, remove the product, or
     pause a campaign that loses badly."""
@@ -455,8 +462,8 @@ def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> li
                     None,
                     {"roas_target": new_target},
                     crit,
-                    f"ROAS trực tiếp {roas:.2f} dưới điểm hoà vốn {be:.2f}: nâng ROAS mục tiêu "
-                    f"lên {new_target}.",
+                    f"{roas_text(roas, alloc.roas)} dưới điểm hoà vốn {be:.2f}: nâng ROAS mục "
+                    f"tiêu lên {new_target}.",
                     "roas",
                     campaign_key=key,
                     extra={"magnitude_pct": 10.0} if before is None else {},
@@ -481,7 +488,7 @@ def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> li
                     None,
                     {},
                     crit,
-                    "ROAS trực tiếp chưa bằng một nửa điểm hoà vốn: tạm dừng chiến dịch.",
+                    "ROAS chưa bằng một nửa điểm hoà vốn: tạm dừng chiến dịch.",
                     "bien",
                     campaign_key=key,
                 )
@@ -518,8 +525,9 @@ def gen_ads_budget(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list
             None,
             {"daily_budget": new},
             crit,
-            f"Lượt xem thấp và ROAS trực tiếp trên hoà vốn: tăng ngân sách ngày lên "
-            f"{new:,}đ.".replace(",", "."),
+            f"Lượt xem thấp và ROAS trên hoà vốn: tăng ngân sách ngày lên {new:,}đ.".replace(
+                ",", "."
+            ),
             "views",
             campaign_key=key,
         )

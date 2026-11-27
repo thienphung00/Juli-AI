@@ -2,22 +2,27 @@
 
 Everything comes from the campaign's own measured history (never a prior):
 
-- **Today** = the campaign's spend, direct ad orders and Shopee ad GMV per running day, over the
-  option's days. Ad orders are placed orders × (1 − the shop's cancel rate).
+- **Today** = the campaign's spend, direct ad orders and direct (own-product) ad GMV per running
+  day, over the option's days. Ad orders are placed orders × (1 − the shop's cancel rate).
+  Owner #121: the card reads the campaign's OWN products (direct GMV / direct orders); Shopee's
+  all-credited ad GMV stays a reference (Tổng quan keeps it).
 - **After**, per lever: ``budget`` -- the new daily budget is the input; spend follows it only up
   to what the campaign spends when its budget does not hold it back (``measure.budget_state``);
-  ``roas`` -- spend = daily budget × the share of the budget Shopee spent at a similar ROAS target
-  (``measure.spend_utilisation``); ``remove_product`` -- the campaign loses that product's share
+  ``roas`` -- spend share and own ROAS at the asked target between the targets the campaign
+  actually used on reliable days (``measure.fit_target``; outside them ``extrapolated`` with a
+  wider band, never "no forecast"); ``remove_product`` -- the campaign loses that product's share
   of its spend / orders / GMV (the per-product lines of the ads report); ``add_product`` -- the
-  product's own ad spend and CPA where it was advertised before. Orders after = spend after ÷ the
-  measured CPA (the product's own CPA for add / remove).
-- **Verdict**: CPA vs break-even CPA (= profit per order before ads of the campaign's products);
-  profit after ads = ad orders × (break-even CPA − CPA). Shopee ROAS = ad GMV ÷ spend (reference).
-- **Δ total profit / ROI** (the engine) come from the INCREMENTAL orders only: Δ ad orders × the
-  share measured on the products' days with vs without ads (``measure.incremental_share``),
-  each worth the profit per order before ads, minus Δ spend.
-- Anything unmeasured -> the driver is ``not_estimable`` with the exact cost (or the maximum the
-  edit can spend), and the evaluation says why.
+  product's own ad spend and CPA where it was advertised before.
+- **Profit** (owner #121): profit after ads = orders × (profit per order − CPA); profit per
+  order = the products' contribution after giá vốn, Shopee fees and vouchers (tag 1
+  ``campaign_profile``) = the break-even CPA; ROAS hoà vốn = AOV ÷ profit per order. Δ profit =
+  Δ orders × profit per order − Δ spend: every own-product ad order counts, no incrementality
+  share.
+- **Range**: only the campaign's own history -- the used targets' neighbours (a ROAS-target
+  edit) or the day-to-day spread of its own ROAS (``measure.own_roas_spread``); the engine's
+  columns are these ends (``OptionInput.ends``), no draws.
+- Anything unmeasured (no spend / CPA history) -> the driver is ``not_estimable`` with the exact
+  cost (or the maximum the edit can spend), and the evaluation says why.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
     CARD_SOURCES,
     AddedTraffic,
     AdsEvaluation,
-    Band,
+    BoundEnd,
     DriverEffect,
     OptionInput,
 )
@@ -48,9 +53,6 @@ KIND_LABEL = "Dịch vụ hiển thị"
 NOTE_NO_CANCEL_RATE = (
     "Chưa có tỉ lệ huỷ của shop (chưa có số đơn đã đặt và đã xác nhận của Tổng quan): "
     "số đơn quảng cáo là đơn đã đặt, chưa trừ đơn huỷ."
-)
-NOTE_NO_INCREMENTAL = (
-    "chưa ước tính được — chưa đủ ngày có và không có quảng cáo để đo số đơn tăng thêm"
 )
 NOTE_NO_HISTORY = "Chiến dịch chưa có chi phí và đơn trong 30 ngày: chưa đo được CPA."
 CHANGE_KINDS = {
@@ -129,6 +131,11 @@ class _After:
     basis: str
     text: str
     max_cost: Decimal = ZERO
+    #: F6: the change at the ends of its range (a ROAS-target edit: the used targets' spread)
+    ends: tuple[_Flow, ...] = ()
+    target_basis: str | None = None
+    used: tuple[Decimal, ...] = ()
+    scope: str = "own"  # own | shop: whose target history the ROAS edit stands on
 
 
 def _budget_extra_cost(spec: sp.AdsSpec, f: AdsEditFacts, days: Decimal) -> Decimal | None:
@@ -205,35 +212,114 @@ def _scaled_spend(now: _Flow, spend: Decimal) -> _Flow:
     return now.times(spend / now.spend - ONE)
 
 
+def _at_target(now: _Flow, spend: Decimal, roas: Decimal | None) -> _Flow:
+    """F6: the change when spend per day becomes ``spend`` at own-product ROAS ``roas``:
+    impressions and clicks follow the spend (measured CPM / CPC), orders and GMV follow the own
+    GMV (spend × ROAS). ``roas`` None = today's ROAS (orders in proportion to spend)."""
+    if now.spend <= 0:
+        return _Flow(ZERO, ZERO, ZERO, ZERO, ZERO, ZERO)
+    k_s = spend / now.spend - ONE
+    k_g = k_s if roas is None or now.direct_gmv <= 0 else spend * roas / now.direct_gmv - ONE
+    return _Flow(
+        now.spend * k_s,
+        now.impressions * k_s,
+        now.clicks * k_s,
+        now.orders * k_g,
+        now.direct_gmv * k_g,
+        now.gmv * k_g,
+    )
+
+
+def _num(x: Decimal) -> str:
+    return f"{float(x):.1f}".replace(".", ",")
+
+
 def _roas(spec: sp.AdsSpec, f: AdsEditFacts, now: _Flow, days: Decimal) -> _After:
     budget = f.daily_budget
     if spec.roas_mode == "system":
         util = measure.spend_utilisation_system(f.campaigns)
         target = "ROAS do Shopee tối ưu"
+        if budget is None or budget <= 0:
+            return _After(
+                None,
+                "not_estimable",
+                "Chiến dịch không giới hạn ngân sách: chưa đo được mức chi ở " + target + ".",
+            )
+        if util is None:
+            return _After(
+                None,
+                "not_estimable",
+                f"Chưa có lịch sử ở {target}: chưa ước tính được; chi phí tối đa là tiêu "
+                f"hết ngân sách {vnd(budget)}/ngày.",
+                max(ZERO, budget - now.spend) * days,
+            )
+        spend = budget * util
+        return _After(
+            _scaled_spend(now, spend),
+            "roas_history",
+            f"Ở {target}, Shopee đã tiêu {_pct(util)} ngân sách: chi {vnd(spend)}/ngày "
+            f"trên ngân sách {vnd(budget)}/ngày.",
+        )
+    assert spec.roas_target is not None
+    asked = Decimal(str(spec.roas_target))
+    target = f"ROAS mục tiêu {spec.roas_target:g}".replace(".", ",")
+    # fault 3: only the campaign's days read on the day (or the day after) carry that day's
+    # target; without them, the shop's campaigns at their current targets over the window
+    own = measure.target_points(f.daily)
+    points = own or measure.campaign_points(f.campaigns)
+    fit = measure.fit_target(points, asked)
+    if fit is None:
+        return _After(
+            None,
+            "not_estimable",
+            "Chưa có chiến dịch nào chạy ROAS mục tiêu: chưa ước tính được"
+            + (
+                "."
+                if budget is None or budget <= 0
+                else f"; chi phí tối đa là tiêu hết ngân sách {vnd(budget)}/ngày."
+            ),
+            ZERO if budget is None or budget <= 0 else max(ZERO, budget - now.spend) * days,
+        )
+    by_budget = budget is not None and budget > 0 and fit.utilisation is not None
+    spend_band = (
+        common.scaled(fit.utilisation, budget)
+        if by_budget and fit.utilisation is not None and budget is not None
+        else fit.spend_per_day
+    )
+    # another campaign's ROAS is not this campaign's: the curve's own ROAS only from its own days
+    roas = fit.roas.p50 if own and fit.roas is not None else None
+    used = ", ".join(_num(t) for t in fit.used)
+    scope = "chiến dịch" if own else "các chiến dịch của shop"
+    mid = spend_band.p50
+    if fit.basis == "measured":
+        how = f"Ở {target}, {scope} đã chạy"
+    elif fit.basis == "interpolated":
+        how = f"Nội suy giữa các ROAS mục tiêu {scope} đã chạy ({used})"
     else:
-        assert spec.roas_target is not None
-        util = measure.spend_utilisation(f.campaigns, Decimal(str(spec.roas_target)))
-        target = f"ROAS mục tiêu {spec.roas_target:g}".replace(".", ",")
-    if budget is None or budget <= 0:
-        return _After(
-            None,
-            "not_estimable",
-            "Chiến dịch không giới hạn ngân sách: chưa đo được mức chi ở " + target + ".",
+        how = (
+            f"Ngoài các ROAS mục tiêu {scope} đã chạy ({used}): ngoại suy, khoảng rộng hơn "
+            f"({vnd(spend_band.p10)}–{vnd(spend_band.p90)}/ngày)"
         )
-    if util is None:
-        return _After(
-            None,
-            "not_estimable",
-            f"Chưa có lịch sử ở {target} tương tự: chưa ước tính được; chi phí tối đa là tiêu "
-            f"hết ngân sách {vnd(budget)}/ngày.",
-            max(ZERO, budget - now.spend) * days,
-        )
-    spend = budget * util
+    text = f"{how}: chi {vnd(mid)}/ngày"
+    if by_budget and budget is not None and fit.utilisation is not None:
+        text += f" ({_pct(fit.utilisation.p50)} ngân sách {vnd(budget)}/ngày)"
+    if roas is not None:
+        text += f", ROAS {_num(roas)}"
+    text += "."
     return _After(
-        _scaled_spend(now, spend),
+        _at_target(now, mid, roas),
         "roas_history",
-        f"Ở {target} tương tự, Shopee đã tiêu {_pct(util)} ngân sách: chi {vnd(spend)}/ngày "
-        f"trên ngân sách {vnd(budget)}/ngày.",
+        text,
+        ends=tuple(
+            _at_target(now, sp_, r_)
+            for sp_ in (spend_band.p10, spend_band.p90)
+            for r_ in (
+                (roas,) if roas is None or fit.roas is None else (fit.roas.p10, fit.roas.p90)
+            )
+        ),
+        target_basis=fit.basis,
+        used=fit.used,
+        scope="own" if own else "shop",
     )
 
 
@@ -394,10 +480,12 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
         after = _remove(spec, f, now, state.capped)
     else:
         after = _add(spec, f, now, state, keep, days)
-    share = measure.incremental_share(f.days)
     ppo = f.profit_per_order_before_ads
     total_now = now.times(days)
     d = None if after.delta is None else after.delta.times(days)
+    ends = after.ends or _spread_ends(after.delta, f)
+    end_totals = tuple(e.times(days) for e in ends)
+    aov = now.direct_gmv * keep / now.orders if now.orders > 0 else None
     evaluation = AdsEvaluation(
         lever=spec.lever,
         campaign=f.name,
@@ -408,13 +496,24 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
         spend_after=None if d is None else total_now.spend + d.spend,
         orders_now=total_now.orders,
         orders_after=None if d is None else total_now.orders + d.orders,
-        gmv_now=total_now.gmv,
-        gmv_after=None if d is None else total_now.gmv + d.gmv,
+        gmv_now=total_now.direct_gmv,
+        gmv_after=None if d is None else total_now.direct_gmv + d.direct_gmv,
         break_even_cpa=ppo,
-        incremental_share=share,
         cancel_rate=f.cancel_rate,
+        break_even_roas=None if aov is None or ppo is None or ppo <= 0 else aov / ppo,
+        target_basis=after.target_basis,
+        targets_used=after.used,
+        spend_low=None
+        if d is None
+        else total_now.spend + min((e.spend for e in (d, *end_totals)), default=d.spend),
+        spend_high=None
+        if d is None
+        else total_now.spend + max((e.spend for e in (d, *end_totals)), default=d.spend),
+        gmv_all_now=None if c.gmv is None else total_now.gmv,
+        orders_all_now=None if c.orders_all is None else c.orders_all * keep / n * days,
     )
     driver: DriverEffect
+    bound_ends: tuple[BoundEnd, ...] = ()
     if d is None:
         driver = DriverEffect(
             "views", CARD_SOURCES, "not_estimable", note=common.NOTE_ADS_NOT_ESTIMABLE
@@ -422,28 +521,16 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
         cost = after.max_cost
     else:
         cost = d.spend
-        traffic = _traffic(d, share, ppo, keep)
-        if share is None or traffic is None:
-            # cost and break-even only: the break-even counts orders worth the profit before ads
-            zero = (
-                None
-                if traffic is None
-                else AddedTraffic(
-                    point(ZERO), traffic.ctr, traffic.ctor, traffic.aov, point(ZERO), ppo
-                )
-            )
-            driver = DriverEffect(
-                "views",
-                CARD_SOURCES,
-                "not_estimable",
-                added=zero,
-                note=NOTE_NO_INCREMENTAL if share is None else common.NOTE_ADS_NOT_ESTIMABLE,
-            )
-        else:
-            driver = DriverEffect("views", CARD_SOURCES, "measured", added=traffic)
+        traffic = _traffic(d, ppo, keep)
+        pooled = after.target_basis is not None and after.scope == "shop"
+        driver = DriverEffect(
+            "views", CARD_SOURCES, "shop" if pooled else "measured", added=traffic
+        )
     extra = _budget_extra_cost(spec, f, days)
     if extra is not None:
         cost = extra
+    if d is not None:
+        bound_ends = tuple(_bound(d, e, cost, extra is not None) for e in end_totals)
     return OptionInput(
         kind=kind,
         label=label,
@@ -452,27 +539,51 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
         fixed_cost=cost,
         note=" ".join([after.text, *notes]),
         ads=evaluation,
+        ends=bound_ends,
     )
 
 
-def _traffic(
-    d: _Flow, share: Band | None, ppo: Decimal | None, keep: Decimal
-) -> AddedTraffic | None:
+def _spread_ends(delta: _Flow | None, f: AdsEditFacts) -> tuple[_Flow, ...]:
+    """A budget / product edit: the change's orders at the P10 / P90 day of the campaign's own
+    ROAS (spend as planned); none when the days do not say (the range is the point)."""
+    spread = measure.own_roas_spread(f.daily)
+    if delta is None or spread is None:
+        return ()
+    return tuple(
+        _Flow(
+            delta.spend,
+            delta.impressions,
+            delta.clicks,
+            delta.orders * k,
+            delta.direct_gmv * k,
+            delta.gmv * k,
+        )
+        for k in spread
+    )
+
+
+def _bound(d: _Flow, end: _Flow, cost: Decimal, fixed: bool) -> BoundEnd:
+    """One end for the engine: its views carry its orders at the change's own CTR / CTOR (views
+    × CTR × CTOR = the end's orders); its cost moves with its spend unless the cost is the
+    budget raise (one cost rule)."""
+    views = end.orders * d.impressions / d.orders if d.orders != 0 else end.impressions
+    return BoundEnd(views, cost if fixed else cost + (end.spend - d.spend))
+
+
+def _traffic(d: _Flow, ppo: Decimal | None, keep: Decimal) -> AddedTraffic:
     """The change as added (or removed) card traffic: views = Δ impressions with the change's own
-    CTR / CTOR / AOV, so views × CTR × CTOR = Δ ad orders and × the share = the extra orders."""
+    CTR / CTOR / AOV (direct, own-product orders); every order counts (owner #121: share 1)."""
     if d.impressions == 0 or d.clicks == 0 or d.orders == 0:
-        if share is None:
-            return None
         # nothing changes (a budget above what the campaign spends, a product not in it)
-        return AddedTraffic(point(ZERO), ONE, ONE, ONE, share, ppo)
+        return AddedTraffic(point(ZERO), ONE, ONE, ONE, point(ONE), ppo)
     return AddedTraffic(
         point(d.impressions),
         d.clicks / d.impressions,
         d.orders / d.clicks,
         d.direct_gmv * keep / d.orders,  # placed direct GMV per placed order
-        share or point(ZERO),
+        point(ONE),
         ppo,
     )
 
 
-__all__ = ["CHANGE_KINDS", "NOTE_NO_CANCEL_RATE", "NOTE_NO_INCREMENTAL", "ads_edit_option"]
+__all__ = ["CHANGE_KINDS", "NOTE_NO_CANCEL_RATE", "ads_edit_option"]

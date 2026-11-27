@@ -304,9 +304,11 @@ class AdsEvaluation:
     """P100 B.15: an edit of a running Dịch vụ hiển thị campaign, judged on its own measured
     history over the option's days. ``*_now`` = the campaign as it runs today, ``*_after`` = with
     the edit (``None`` = chưa ước tính được). Orders are the campaign's direct ad orders adjusted
-    for the shop's cancel rate; GMV is Shopee's placed-order ad GMV (ROAS Shopee, reference only).
-    ``break_even_cpa`` = profit per order before ads of the campaign's products. The engine's Δ
-    total profit / ROI come from the INCREMENTAL orders only (``incremental_share``)."""
+    for the shop's cancel rate. F6 (owner #121): GMV is the campaign's OWN products' ad GMV
+    (direct GMV, placed); Shopee's all-credited ad GMV stays a reference (``gmv_all_now``; Tổng
+    quan keeps it). ``break_even_cpa`` = profit per order of the campaign's products after giá
+    vốn, Shopee fees and vouchers (tag 1 ``campaign_profile``); profit after ads = orders ×
+    (break-even CPA − CPA); ROAS hoà vốn = AOV ÷ profit per order. No incrementality share."""
 
     lever: str
     campaign: str
@@ -320,8 +322,19 @@ class AdsEvaluation:
     gmv_now: Decimal
     gmv_after: Decimal | None
     break_even_cpa: Decimal | None
-    incremental_share: Band | None = None
     cancel_rate: Decimal | None = None
+    #: F6: ROAS hoà vốn = AOV ÷ profit per order (tag 1: 1 ÷ the products' contribution rate)
+    break_even_roas: Decimal | None = None
+    #: F6: a ROAS-target edit: measured / interpolated / extrapolated, and the targets used
+    target_basis: str | None = None
+    targets_used: tuple[Decimal, ...] = ()
+    #: F6: spend over the days at the range's ends (else = ``spend_after``)
+    spend_low: Decimal | None = None
+    spend_high: Decimal | None = None
+    #: F6: Shopee's all-credited ad GMV today (reference: ROAS Shopee; None = not read)
+    gmv_all_now: Decimal | None = None
+    #: owner #124 Q8: Shopee's all-credited ad orders today (× (1 − cancel rate); None = unknown)
+    orders_all_now: Decimal | None = None
 
     @staticmethod
     def _cpa(spend: Decimal | None, orders: Decimal | None) -> Decimal | None:
@@ -345,6 +358,15 @@ class AdsEvaluation:
 
 
 @dataclass(frozen=True)
+class BoundEnd:
+    """F6 (owner #121): one end of an Ads option's range -- its added views and its cost over the
+    option's days (more spend comes with more views: they move together)."""
+
+    views: Decimal
+    cost: Decimal
+
+
+@dataclass(frozen=True)
 class OptionInput:
     """One option ready for the engine: 1-2 drivers, its costs, its duration."""
 
@@ -361,6 +383,10 @@ class OptionInput:
     ads: AdsEvaluation | None = None
     #: F3: the level each driver estimate was read on (carried to the result unchanged)
     evidence: tuple[EvidenceLevel, ...] = ()
+    #: F6 (owner #121): an Ads option's columns without draws -- likely = the added traffic's
+    #: P50 views at ``fixed_cost``; low / high = the worst / best Δ profit of these ends (Δ ad
+    #: views, cost), the spread of the campaign's own history. Empty = the normal draws.
+    ends: tuple[BoundEnd, ...] = ()
 
 
 # -- what the engine returns ---------------------------------------------------------------------
