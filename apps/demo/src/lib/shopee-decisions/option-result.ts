@@ -5,6 +5,24 @@
 import type { ForecastBlock } from "./forecast-display";
 
 export type Driver = "views" | "ctr" | "ctor" | "aov";
+
+type NowAfter = { readonly now: number | null; readonly after: number | null };
+/** Owner #124 Q8: Shopee's all-credited GMV / orders / ROAS of an ads result. */
+export interface ShopeeFigures {
+  readonly gmv: NowAfter;
+  readonly orders: NowAfter;
+  readonly roas: NowAfter;
+}
+
+/** Owner #124 Q8: "4,0 (Shopee: 5,8)" when Shopee's shown figure differs from ours; else ours alone. */
+export function withShopee(ours: string, shopee: string | null | undefined): string {
+  return shopee === null || shopee === undefined || shopee === ours ? ours : `${ours} (Shopee: ${shopee})`;
+}
+
+/** Shopee's figure of an ads block (null when the result predates it or Shopee did not say). */
+export function shopeeOf(a: { readonly shopee?: ShopeeFigures }, metric: keyof ShopeeFigures, when: keyof NowAfter): number | null {
+  return a.shopee?.[metric]?.[when] ?? null;
+}
 /** Forecast grill F2: the shop's data stops at `through` (no numbers then). */
 export interface DataStale {
   readonly dataset: "orders" | "traffic";
@@ -62,7 +80,10 @@ export interface AdsEditFacts {
   readonly verdict: { readonly now: "co_lai" | "lo" | null; readonly after: "co_lai" | "lo" | null };
   readonly verdict_text: { readonly now: string | null; readonly after: string | null };
   readonly profit_after_ads: { readonly now: number | null; readonly after: number | null };
+  /** Owner #121: the campaign's OWN products' ROAS (direct GMV ÷ spend). */
   readonly roas_shopee: { readonly now: number | null; readonly after: number | null };
+  /** Owner #124 Q8: Shopee's all-credited figures beside ours; absent on results stored before. */
+  readonly shopee?: ShopeeFigures;
   readonly incremental: { readonly share: number | null; readonly orders_all: number | null; readonly orders_extra: number | null };
   readonly cancel_rate_pct: number | null;
 }

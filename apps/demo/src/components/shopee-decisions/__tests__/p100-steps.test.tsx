@@ -105,7 +105,7 @@ describe("P100 step ③ Phương án", () => {
     expect(screen.getByTestId("p3-row-orders")).toHaveTextContent("90 → 72 (−18)");
     expect(screen.getByTestId("p3-row-lost")).toHaveTextContent("−9");
     expect(screen.getByTestId("p3-row-profit")).toHaveTextContent("1.500.000đ → 1.200.000đ");
-    expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS Shopee5,0");
+    expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS5,0");
     // the ads panel: campaign select, four lever tabs, today's values
     expect(await screen.findByRole("option", { name: "GMV tối đa" })).toBeInTheDocument();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Ngân sách", "ROAS mục tiêu", "Thêm sản phẩm", "Bớt sản phẩm"]);
@@ -202,7 +202,7 @@ describe("P100 step ④ So sánh & lưu", () => {
     renderStep4(compareApi(three()));
     await screen.findByTestId("p4-table");
     const heads = within(screen.getByTestId("p4-table")).getAllByRole("columnheader").map((h) => h.textContent);
-    expect(heads).toEqual(["cả 30 ngày", "GMV dự kiến", "Chi phí", "Đơn QC", "CPA / hoà vốn", "ROAS Shopee", "ΔGMV / chi phí", "Kết luận"]);
+    expect(heads).toEqual(["cả 30 ngày", "GMV dự kiến", "Chi phí", "Đơn QC", "CPA / hoà vốn", "ROAS", "ΔGMV / chi phí", "Kết luận"]);
     const row = screen.getByTestId("p4-row-1");
     expect(row).toHaveTextContent("16.830.000 đ");
     expect(row).toHaveTextContent("hiện tại: 18.000.000 đ · −1.170.000 đ (−6,5 %)");
