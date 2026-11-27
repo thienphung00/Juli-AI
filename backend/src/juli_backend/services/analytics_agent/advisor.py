@@ -778,7 +778,15 @@ async def _draft_figures(ctx: Ctx, kind: str, res: dict[str, Any]) -> dict[str, 
         status = step4.STATUS_DRAFT_VI if res["status"] == "draft" else step4.STATUS_OPEN_VI
         title = None if card else ctx.labels.kind(kind)
         ctx.changes.append(
-            step4.ads_change(kind, card, (acc or {}).get("recommended"), status, title)
+            step4.ads_change(
+                kind,
+                card,
+                (acc or {}).get("recommended"),
+                status,
+                title,
+                draft_ref=str(res["ref"]) if res["status"] == "draft" and res.get("ref") else None,
+                card_code=str(res["code"]) if res["status"] == "same" and res.get("code") else None,
+            )
         )
         return {"frame": "ads", "changes": list(ctx.changes)}
     if kind in step4.VOUCHER_KINDS and acc is not None:

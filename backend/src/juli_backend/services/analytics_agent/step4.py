@@ -159,8 +159,12 @@ def ads_change(
     recommended: str | None,
     status_vi: str,
     title_vi: str | None = None,
+    *,
+    draft_ref: str | None = None,
+    card_code: str | None = None,
 ) -> dict[str, Any]:
-    """One recommended change (contract `AdsChange`) from its engine card."""
+    """One recommended change (contract `AdsChange`) from its engine card; `draft_ref` /
+    `card_code` name the card behind it (a draft, or an open card) for the Chat's link."""
     v = _pick(card or {}, recommended) if card else None
     # an open card's forecast is the stored one on that card, not re-read here
     delta, why = change_delta(v) if card else (None, OPEN_CARD_VI)
@@ -172,6 +176,8 @@ def ads_change(
         "delta_profit_per_day": delta,
         "reason_vi": why,
         "status_vi": status_vi,
+        "draft_ref": draft_ref,
+        "card_code": card_code,
     }
 
 
