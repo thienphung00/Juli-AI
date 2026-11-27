@@ -6,9 +6,9 @@ const v = (over: Partial<VariationRow>) => ({ price_per_unit: 59_000, ...over })
 
 describe("unitText", () => {
   it("prints the price per 100 ml when the listing states a content", () => {
-    expect(unitText(v({ price_per_measure: 11_800, measure_label: "100 ml" }))).toBe("11.800đ/100 ml");
+    expect(unitText(v({ price_per_measure: 11_800, measure_label: "100 ml" }))).toBe("11,800 đ/100 ml");
   });
   it("falls back to the price per sold unit", () => {
-    expect(unitText(v({}))).toBe("59.000đ/đơn vị");
+    expect(unitText(v({}))).toBe("59,000 đ/đơn vị");
   });
 });

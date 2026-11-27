@@ -423,7 +423,7 @@ export function ShopInputsPanel({ api, canEdit = true, writerLabel = "Quản lý
             <div data-testid="cost-fallback" style={box}>
               <b>{overview.cost_fallback.count} SKU chưa có giá vốn</b>
               <p style={{ margin: "6px 0", fontSize: 13, color: COLOR.body }}>
-                Tạm tính giá vốn bằng 1/3 giá niêm yết (biên gộp {String(Math.round(overview.cost_fallback.margin_pct * 10) / 10).replace(".", ",")}%), ghi rõ là giả định. Điền giá vốn thật vào mẫu để thay con số này.
+                Tạm tính giá vốn bằng 1/3 giá niêm yết (biên gộp {String(Math.round(overview.cost_fallback.margin_pct * 10) / 10)} %), ghi rõ là giả định. Điền giá vốn thật vào mẫu để thay con số này.
               </p>
               <details>
                 <summary style={{ cursor: "pointer", fontSize: 13, color: COLOR.pink }}>Xem các SKU đang dùng giá vốn giả định</summary>

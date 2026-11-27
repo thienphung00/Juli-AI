@@ -63,7 +63,7 @@ describe("P99 Ads tab: Chọn / Thêm vào kế hoạch from the setup row's spe
     setup();
     const card = await screen.findByTestId("option-card");
     expect(card).toHaveTextContent("—");
-    expect(card).toHaveTextContent("3.000.000đ");
+    expect(card).toHaveTextContent("3,000,000 đ");
     expect(screen.getByTestId("oc-breakeven")).toHaveTextContent("cần thêm 25 đơn để hoà vốn");
     expect(screen.getByTestId("oc-fc-orders")).not.toHaveTextContent("+0");
   });
@@ -90,7 +90,7 @@ describe("P99 Affiliate: the single-product commission card is the OptionResult 
     const o = { index: 0, kind: "affiliate", label: "Hoa hồng 10%", ok: true, result: notEstimable("Hoa hồng 10%", { kind: "affiliate_commission", notes: ["Lợi nhuận mỗi đơn tính trên 12 ngày có dữ liệu chi phí (trong 30 ngày)"] }) };
     render(<OutcomeBody costLink="/x" outcome={o} />);
     expect(screen.getByTestId("option-card")).toBeInTheDocument();
-    expect(screen.getByTestId("oc-cost")).toHaveTextContent("3.000.000đ");
+    expect(screen.getByTestId("oc-cost")).toHaveTextContent("3,000,000 đ");
     expect(screen.getByTestId("oc-fc-gmv-value")).toHaveTextContent("—");
     expect(screen.getByTestId("oc-cost-days")).toHaveTextContent("12 ngày có dữ liệu chi phí");
     expect(screen.queryByTestId("p2-dgmv")).toBeNull();
@@ -102,7 +102,7 @@ describe("P99 So sánh 'Hôm nay' by scope", () => {
   it("a product scope shows the product's figures", () => {
     render(<TodayLine today={base} />);
     const t = screen.getByTestId("p2-today");
-    expect(t).toHaveTextContent("Hôm nay (sản phẩm, 30 ngày): 550 đơn · GMV 6.000.000đ · biên 26,6% · AOV 12.500đ");
+    expect(t).toHaveTextContent("Hôm nay (sản phẩm, 30 ngày): 550 đơn · GMV 6,000,000 đ · biên 26.6 % · AOV 12,500 đ");
     expect(screen.queryByTestId("p2-today-mixed")).toBeNull();
   });
   it("a shop scope says cả shop", () => {

@@ -8,6 +8,7 @@ import type { OpsMe } from "../../../lib/ops/types";
 import { C, OpsHeader, OpsPage } from "../ops-shell";
 import { OpsSkeleton } from "../ops-skeleton";
 import { Empty, PageTitle, Section, TD, TD_LEFT, TH, TH_LEFT, TableWrap, errorText } from "./shopee-ui";
+import { formatNumber } from "../../../lib/number-format";
 
 /**
  * Lệch số liệu (P98, ADR-122 d.11.3-d.11.4): the daily funnel check's findings per day, and how
@@ -74,9 +75,9 @@ export const METRIC_LABEL: Record<string, string> = { orders: "Đơn", gmv: "GMV
 
 const DAY_CHOICES = [7, 14, 30] as const;
 
-const fmtNum = (v: string | null): string => (v === null ? "—" : Number(v).toLocaleString("vi-VN"));
-const fmtGap = (g: number | null): string => (g === null ? "—" : `${g.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} %`);
-const fmtShare = (v: number | null): string => (v === null ? "chưa có kết quả" : `${(v * 100).toLocaleString("vi-VN", { maximumFractionDigits: 0 })} %`);
+const fmtNum = (v: string | null): string => (v === null ? "—" : formatNumber(Number(v), Number.isInteger(Number(v)) ? 0 : 3));
+const fmtGap = (g: number | null): string => (g === null ? "—" : `${formatNumber(Math.round(g * 100) / 100, Number.isInteger(Math.round(g * 100) / 100) ? 0 : 2)} %`);
+const fmtShare = (v: number | null): string => (v === null ? "chưa có kết quả" : `${formatNumber(v * 100, 0)} %`);
 
 /** Mismatches grouped by day, newest day first. */
 export function byDay(rows: readonly FunnelMismatch[]): [string, FunnelMismatch[]][] {

@@ -191,7 +191,7 @@ function Measurement({ detail, rb }: { readonly detail: CardDetail; readonly rb:
   const { t7, final } = readingsOf(detail.journey);
   const reading = (r: NonNullable<typeof t7>) => (
     <li data-testid={`sd-reading-${r.label === "Ngày 7" ? "t7" : "final"}`} key={r.label}>
-      <b>{r.label}</b>: {r.impactPct === null ? `chưa kết luận${r.reason ? ` (${r.reason})` : ""}` : `${r.impactPct >= 0 ? "+" : "−"}${fmt(Math.abs(r.impactPct), 1)}%`}
+      <b>{r.label}</b>: {r.impactPct === null ? `chưa kết luận${r.reason ? ` (${r.reason})` : ""}` : `${r.impactPct >= 0 ? "+" : "−"}${fmt(Math.abs(r.impactPct), 1)} %`}
       {r.confidence ? ` · độ tin cậy ${r.confidence}` : ""}
     </li>
   );

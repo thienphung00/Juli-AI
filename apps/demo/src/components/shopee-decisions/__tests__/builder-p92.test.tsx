@@ -70,9 +70,9 @@ describe("P92 · chọn sản phẩm và phân loại", () => {
     });
     open(builder);
     const zip = await screen.findByTestId(`p2-prod-${P_ZIP}`);
-    await waitFor(() => expect(zip).toHaveTextContent("GMV 30 ngày 5.000.000đ · biên 31,5%"));
-    expect(zip).toHaveTextContent("Organic3.000.000đ");
-    expect(zip).toHaveTextContent("Quảng cáo1.500.000đ");
+    await waitFor(() => expect(zip).toHaveTextContent("GMV 30 ngày 5,000,000 đ · biên 31.5 %"));
+    expect(zip).toHaveTextContent("Organic3,000,000 đ");
+    expect(zip).toHaveTextContent("Quảng cáo1,500,000 đ");
     expect(zip).toHaveTextContent("TTLK—");
     expect(zip).toHaveTextContent("Điểm nghẽn: CTOR");
     expect(zip.querySelector("img")).toHaveAttribute("src", "https://img.example/zip.jpg");
@@ -132,10 +132,10 @@ describe("P92 · chọn sản phẩm và phân loại", () => {
     expect(screen.queryByTestId("p2-vcmp")).toBeNull();
     fireEvent.click(screen.getByTestId("p2-vcmp-toggle"));
     const table = await screen.findByTestId("p2-vcmp");
-    expect(within(table).getByTestId("p2-vcmp-v3")).toHaveTextContent("99.000đ");
-    expect(within(table).getByTestId("p2-vcmp-v3")).toHaveTextContent("87.000đ");
-    expect(within(table).getByTestId("p2-vcmp-v3")).toHaveTextContent("29.000đ/đơn vị");
-    expect(within(table).getByTestId("p2-vcmp-v3")).toHaveTextContent("16,0%");
+    expect(within(table).getByTestId("p2-vcmp-v3")).toHaveTextContent("99,000 đ");
+    expect(within(table).getByTestId("p2-vcmp-v3")).toHaveTextContent("87,000 đ");
+    expect(within(table).getByTestId("p2-vcmp-v3")).toHaveTextContent("29,000 đ/đơn vị");
+    expect(within(table).getByTestId("p2-vcmp-v3")).toHaveTextContent("16.0 %");
     expect(within(table).getByTestId("p2-vcmp-v10")).toHaveTextContent("chưa tính");
   });
 });
@@ -164,7 +164,7 @@ describe("P92 · voucher 5k/100k và 10k/100k", () => {
     chooseKind("voucher");
     await screen.findByTestId("p2-panel-voucher");
     await waitFor(() => expect(calls(builder, "evaluate").length).toBeGreaterThan(0));
-    await screen.findByText("Gợi ý từ AOV của sản phẩm (124.143đ)");
+    await screen.findByText("Gợi ý từ AOV của sản phẩm (124,143 đ)");
     fireEvent.click(screen.getByRole("button", { name: "10k / 150k" }));
     expect(screen.getByRole("textbox", { name: "Giá trị" })).toHaveValue("10000");
     expect(screen.getByRole("textbox", { name: "Đơn tối thiểu" })).toHaveValue("150000");
@@ -176,14 +176,14 @@ describe("P92 · voucher 5k/100k và 10k/100k", () => {
     await toKinds(builder);
     chooseKind("voucher");
     const block = await screen.findByTestId("p2-result");
-    await waitFor(() => expect(within(block).getByTestId("p2-drivers")).toHaveTextContent("CTOR2,50% → 2,69%"));
-    expect(within(block).getByTestId("p2-drivers")).toHaveTextContent("AOV124.143đ → 127.364đ");
-    expect(within(block).getByTestId("p2-dprofit")).toHaveTextContent("+54.000đ");
+    await waitFor(() => expect(within(block).getByTestId("p2-drivers")).toHaveTextContent("CTOR2.50 % → 2.69 %"));
+    expect(within(block).getByTestId("p2-drivers")).toHaveTextContent("AOV124,143 đ → 127,364 đ");
+    expect(within(block).getByTestId("p2-dprofit")).toHaveTextContent("+54,000 đ");
     // forecast grill F4: no range line under the likely value
     expect(within(block).getByTestId("p2-dprofit").textContent).not.toMatch(/ – /);
-    expect(within(block).getByTestId("p2-margin")).toHaveTextContent("12,7%");
+    expect(within(block).getByTestId("p2-margin")).toHaveTextContent("12.7 %");
     expect(within(block).getByTestId("p2-basis")).toHaveTextContent("từ lịch sử sản phẩm");
-    expect(screen.getByTestId("p2-voucher-qualify")).toHaveTextContent("90 / 210 (43%)");
+    expect(screen.getByTestId("p2-voucher-qualify")).toHaveTextContent("90 / 210 (43 %)");
   });
 });
 
@@ -254,7 +254,7 @@ describe("P92 · chọn phương án", () => {
     await twoVersions(builder);
     fireEvent.click(screen.getByTestId("p4-save"));
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Giá sàn: S1, khách trả 90.000đ thấp hơn sàn vận hành 100.000đ, thiếu 10.000đ (chưa lỗ).");
+    expect(dialog).toHaveTextContent("Giá sàn: S1, khách trả 90,000 đ thấp hơn sàn vận hành 100,000 đ, thiếu 10,000 đ (chưa lỗ).");
     fireEvent.click(within(dialog).getByRole("button", { name: "Vẫn tiếp tục" }));
     await screen.findByTestId("p4-saved");
     const sent = calls(builder, "choose").map((c) => (c.args[0] as { acknowledgeBreaches: boolean }).acknowledgeBreaches);
@@ -403,8 +403,8 @@ describe("P92 · các loại khác", () => {
     chooseKind("product_discount");
     expect(screen.queryByTestId("market-marker")).toBeNull();
     fireEvent.change(await screen.findByRole("textbox", { name: "% GIẢM · Combo 3 hộp" }), { target: { value: "15" } });
-    expect(await screen.findByTestId("market-marker")).toHaveTextContent("trung vị 28.000đ · trung bình 28.900đ")
-    expect(screen.getByTestId("market-marker")).toHaveTextContent("bản nháp 26.680đ (−4,7% so với trung vị)")
+    expect(await screen.findByTestId("market-marker")).toHaveTextContent("trung vị 28,000 đ · trung bình 28,900 đ")
+    expect(screen.getByTestId("market-marker")).toHaveTextContent("bản nháp 26,680 đ (−4.7 % so với trung vị)")
     expect(screen.queryByTestId("market-bar")).toBeNull();
     // F4: % GIẢM is taken off the variation's list price: 99.000đ minus 15 % = 84.150đ, rounded down to 84.100đ (below the 87.000đ paid today; the old rule took 8 % off the selling price: 80.040đ). A discount at or above the paid price sends no drafted price.
     await waitFor(() => expect(urls.some((u) => u === `/v1/demo/shopee/builder/products/${P_ZIP}/market-range?variation_id=v3&price=84100`)).toBe(true));

@@ -1,12 +1,10 @@
 """Writer, alignment check and sanitiser (E6).
 
-The writer (`LLMPort.stream_text`) gets pre-formatted values only (8.728.160đ, 42,8%, 3,07%), starts
-with the restated line "Đang tìm hiểu: ", writes the explanation only, mentions only accepted cards
-and
-never writes a card's values or forecasts. The alignment check (port of agent2.alignment) allows one
-rewrite through `text_replace`, then the code template with metric-formatted values. Every
-explanation
-passes the sanitiser before display.
+The writer (`LLMPort.stream_text`) gets pre-formatted values only (8,728,160 đ, 42.8 %, 3.07 %),
+starts with the restated line "Đang tìm hiểu: ", writes the explanation only, mentions only
+accepted cards and never writes a card's values or forecasts. The alignment check (port of
+agent2.alignment) allows one rewrite through `text_replace`, then the code template with
+metric-formatted values. Every explanation passes the sanitiser before display.
 """
 
 from __future__ import annotations
@@ -125,8 +123,8 @@ _ENDPOINT = re.compile(
     re.I,
 )
 _EVIDENCE = re.compile(r"\b(lmdi|rate_mix|additive|evidence)[:_]\S*", re.I)
-# more than 2 decimals: "101,891404", "0.079365"; "183.755" is a Vietnamese thousands group
-_LONG_DECIMAL = re.compile(r"\d[\d.]*,\d{3,}|(?<![\d.])(?:0\.\d{3,}|\d+\.\d{4,})(?![\d.])")
+# more than 2 decimals: "101.891404", "0.079365"; "183,755" is a thousands group
+_LONG_DECIMAL = re.compile(r"(?<![\d.])\d[\d,]*\.\d{3,}(?![\d.])")
 _BIG_ID = re.compile(r"\b\d{9,}\b")
 _NAME_TAG = re.compile(r"\[[^\]]*\]")
 _LATIN_WORD = re.compile(r"[A-Za-z]{3,}")

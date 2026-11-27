@@ -22,6 +22,7 @@ import { PLATFORM_LABEL, type ShopPlatform } from "../../lib/shop-platform";
 import { vnClock } from "../../lib/vn-format";
 import { BusinessSwitcher } from "./business-switcher";
 import { SyncStatusLine } from "./sync-status-line";
+import { formatNumber } from "../../lib/number-format";
 
 /**
  * The shell's header (ADR-109 decision 7): shop avatar (initials), shop name,
@@ -55,7 +56,7 @@ export function shopSubline(details: {
   const parts: string[] = [PLATFORM_LABEL[details.platform ?? "tiktok"]];
   if (details.industry) parts.push(details.industry);
   if (typeof details.skuCount === "number" && details.skuCount > 0) {
-    parts.push(`${details.skuCount.toLocaleString("vi-VN")} SKU`);
+    parts.push(`${formatNumber(details.skuCount)} SKU`);
   }
   return parts.join(" · ");
 }

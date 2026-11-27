@@ -317,7 +317,7 @@ export function overlayLines(o: CoverOverlay): string[] {
   const out: string[] = [];
   if (o.price_vnd) out.push(vnd(o.price_vnd));
   if (o.original_price_vnd) out.push(`${vnd(o.original_price_vnd)} (giá gốc)`);
-  if (o.discount_pct) out.push(`−${fmt(o.discount_pct, 0)}%`);
+  if (o.discount_pct) out.push(`−${fmt(o.discount_pct, 0)} %`);
   if (o.badge_text) out.push(o.badge_text);
   if (o.voucher_text) out.push(o.voucher_text);
   if (o.pack_text) out.push(o.pack_text);

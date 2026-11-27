@@ -19,11 +19,11 @@ const offer = (o: Partial<Offer> = {}): Offer => ({ label: "voucher", expected_u
 
 describe("money to the nearest nghìn", () => {
   it("prints signed and ranged values like the artboards", () => {
-    expect(svk(60_400)).toBe("+60.000đ");
-    expect(svk(-1_000)).toBe("−1.000đ");
+    expect(svk(60_400)).toBe("+60,000 đ");
+    expect(svk(-1_000)).toBe("−1,000 đ");
     expect(svk(null)).toBe("—");
-    expect(rangeK(210_000, 60_000)).toBe("+60.000đ – +210.000đ");
-    expect(rangeK(60_100, 59_900)).toBe("+60.000đ");
+    expect(rangeK(210_000, 60_000)).toBe("+60,000 đ – +210,000 đ");
+    expect(rangeK(60_100, 59_900)).toBe("+60,000 đ");
     expect(rangeTone(10, 100)).toBe("up");
     expect(rangeTone(-100, -10)).toBe("down");
     expect(rangeTone(-10, 100)).toBe("plain");
@@ -54,13 +54,13 @@ describe("breaches never block, they are named", () => {
     expect(breachNoun(bs)).toBe("chạm giá sàn và vượt trần chi");
     expect(breachVerb(bs)).toBe("vượt giá sàn và trần chi");
     expect(breachWarnLines(bs)).toEqual([
-      "Giá sàn: BEP-S5-CB, khách trả 175.000đ thấp hơn sàn vận hành 181.979đ, thiếu 6.979đ (chưa lỗ).",
-      "Trần chi: chi marketing 1.220.000đ / ngày vượt trần 1.200.000đ, vượt 20.000đ mỗi ngày.",
+      "Giá sàn: BEP-S5-CB, khách trả 175,000 đ thấp hơn sàn vận hành 181,979 đ, thiếu 6,979 đ (chưa lỗ).",
+      "Trần chi: chi marketing 1,220,000 đ / ngày vượt trần 1,200,000 đ, vượt 20,000 đ mỗi ngày.",
     ]);
   });
 
   it("says 'đang lỗ' under the absolute floor", () => {
-    expect(breachWarnLines([{ type: "floor", ...ABSOLUTE_BREACH }])[0]).toContain("giá sàn tuyệt đối 121.176đ, thiếu 11.176đ (đang lỗ)");
+    expect(breachWarnLines([{ type: "floor", ...ABSOLUTE_BREACH }])[0]).toContain("Giá sàn: BEP-S5-CB, khách trả 110,000 đ thấp hơn giá sàn tuyệt đối 121,176 đ, thiếu 11,176 đ (đang lỗ).");
   });
 
   it("the acknowledgement chip carries the time in Vietnam time", () => {
@@ -126,7 +126,7 @@ describe("the side-by-side table", () => {
     const versions = base.versions!.map((v) => ({ ...v, result: v.result ? { ...v.result, option: { ...(v.result.option ?? ({} as never)), estimable: true, within_noise: ["profit"] } as never } : v.result }));
     const rows = versionTable({ ...base, versions }, versions);
     const cell = rows.find((r) => r.key === "exp")!.cells[0]!;
-    expect(cell.v).toBe("+1.900đ/ngày · trong dao động");
+    expect(cell.v).toBe("+1,900 đ/ngày · trong dao động");
   });
 
   it("a card with no cost shows no Chi phí or Hoà vốn row", () => {
@@ -145,13 +145,13 @@ describe("the side-by-side table", () => {
     const floor = rows.find((r) => r.key === "floor")!;
     expect(floor.cells[0]!.v).toBe("✓ Trên giá sàn vận hành");
     expect(floor.cells[2]).toMatchObject({ bad: true, tone: "down" });
-    expect(floor.cells[2]!.v).toContain("✕ Khách trả 175.000đ < sàn 181.979đ (thiếu 6.979đ)");
+    expect(floor.cells[2]!.v).toContain("✕ Khách trả 175,000 đ < sàn 181,979 đ (thiếu 6,979 đ)");
     const exp = rows.find((r) => r.key === "exp")!;
-    expect(exp.cells[0]!.v).toBe("+1.900đ/ngày"); // forecast grill F4: the P50 only
-    expect(exp.cells[0]!.d).toContain("30 ngày: +57.000đ");
+    expect(exp.cells[0]!.v).toBe("+1,900 đ/ngày"); // forecast grill F4: the P50 only
+    expect(exp.cells[0]!.d).toContain("30 ngày: +57,000 đ");
     // one card, one number: no "chắc chắn" row; Chi phí is the stored result's
     expect(rows.find((r) => r.key === "sure")).toBeUndefined();
-    expect(rows.find((r) => r.key === "chi")!.cells[0]).toMatchObject({ v: "63.000đ", d: "30 ngày" });
+    expect(rows.find((r) => r.key === "chi")!.cells[0]).toMatchObject({ v: "63,000 đ", d: "30 ngày" });
     // a voucher is not ads: no Trần chi row unless it is breached
     expect(rows.find((r) => r.key === "cap")).toBeUndefined();
   });
@@ -193,8 +193,8 @@ describe("the side-by-side table", () => {
     expect(by("maxd").cells[0]!.d).toBe("chưa đơn nào chạm trần");
     // units: per day, per order, the whole period; never per month
     // one card, one number: Chi phí and Δ lợi nhuận are the version's stored result (its own days)
-    expect(by("chi").cells[0]).toMatchObject({ v: "63.000đ", d: "30 ngày" });
-    expect(by("exp").cells[0]!.d).toContain("30 ngày: +57.000đ");
+    expect(by("chi").cells[0]).toMatchObject({ v: "63,000 đ", d: "30 ngày" });
+    expect(by("exp").cells[0]!.d).toContain("30 ngày: +57,000 đ");
     expect(rows.some((r) => r.label.includes("tháng") || r.sub.includes("tháng"))).toBe(false);
   });
 
@@ -223,7 +223,7 @@ describe("the side-by-side table", () => {
     );
     expect(by("maxd")[0]).toMatchObject({ d: "chạm trần ở 3/10 đơn đủ điều kiện", tone: "down" });
     expect(by("maxd")[1]).toMatchObject({ d: "chưa đơn nào chạm trần", tone: "plain" });
-    expect(by("maxd")[0]!.v).toContain("20.000");
+    expect(by("maxd")[0]!.v).toContain("20,000 đ");
   });
 
   it("no max_discount: Không đặt without a max value; a fixed amount with one says it only works for a percent voucher", () => {

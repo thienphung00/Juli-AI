@@ -322,7 +322,7 @@ describe("listing extras of the execution sheet", () => {
     const detail = listingDetail("title");
     (detail.card as unknown as Record<string, unknown>).planned = { ref: "TD1", cost: 1200000, window_days: 14, decision_label: "đồng ý", status_label: "đang" };
     renderExtras(detail, listingSheet(), flag(false));
-    expect(screen.getByTestId("sd-planned")).toHaveTextContent("Từ tệp kế hoạch · mã TD1 · chi phí 1.200.000đ · đo 14 ngày · đồng ý · đang");
+    expect(screen.getByTestId("sd-planned")).toHaveTextContent("Từ tệp kế hoạch · mã TD1 · chi phí 1,200,000 đ · đo 14 ngày · đồng ý · đang");
     const none = renderExtras(listingDetail("min_spend_voucher"), SHEET_VOUCHER, flag(false));
     expect(none.container.querySelectorAll('[data-testid="sd-listing-extras"]')).toHaveLength(0);
   });

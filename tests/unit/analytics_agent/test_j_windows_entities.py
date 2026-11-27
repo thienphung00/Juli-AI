@@ -207,9 +207,9 @@ async def test_voucher_cost_is_the_known_orders_seller_voucher_with_its_coverage
     )
     (tot,) = sink.of("data_answer")
     assert tot["title_vi"].startswith(
-        "Chi phí voucher (Ưu đãi) · trên 12 đơn có chi phí, 85,7 % GMV"
+        "Chi phí voucher (Ưu đãi) · trên 12 đơn có chi phí, 85.7 % GMV"
     )
-    assert tot["value"] == "120đ"  # 6 known days x 20, the unknown day is not 0-costed
+    assert tot["value"] == "120 đ"  # 6 known days x 20, the unknown day is not 0-costed
 
 
 async def test_voucher_cost_with_no_known_order_is_missing_never_zero() -> None:
@@ -237,7 +237,7 @@ async def test_analysing_vouchers_gives_orders_gmv_cost_and_the_voucher_list() -
             "usage_on": date(2026, 11, 22),
         },
         {
-            "name": "Giảm 10%",
+            "name": "Giảm 10 %",
             "starts": date(2026, 11, 1),
             "ends": None,
             "discount_amount": None,
@@ -256,15 +256,15 @@ async def test_analysing_vouchers_gives_orders_gmv_cost_and_the_voucher_list() -
     sink, _ = await _ask(data, it)
     orders, gmv, cost, card = sink.of("data_answer")
     assert orders["title_vi"] == "Đơn dùng voucher" and orders["value"] == "14"
-    assert gmv["title_vi"] == "GMV đơn dùng voucher" and gmv["value"] == "2.800đ"
-    assert cost["title_vi"].startswith("Chi phí voucher (Ưu đãi)") and cost["value"] == "140đ"
+    assert gmv["title_vi"] == "GMV đơn dùng voucher" and gmv["value"] == "2,800 đ"
+    assert cost["title_vi"].startswith("Chi phí voucher (Ưu đãi)") and cost["value"] == "140 đ"
     assert card["title_vi"] == "Voucher của shop trong kỳ"
     assert card["rows"][0] == {
         "label_vi": "Giảm 5k",
-        "value_vi": "Giảm 5.000đ",
-        "detail_vi": "10/11–30/11 · đơn tối thiểu 99.000đ · Lượt dùng 12 (đọc 22/11)",
+        "value_vi": "Giảm 5,000 đ",
+        "detail_vi": "10/11–30/11 · đơn tối thiểu 99,000 đ · Lượt dùng 12 (đọc 22/11)",
     }
-    assert card["rows"][1]["value_vi"] == "Giảm 10% (tối đa 20.000đ)"
+    assert card["rows"][1]["value_vi"] == "Giảm 10 % (tối đa 20,000 đ)"
     assert card["rows"][1]["detail_vi"] == "từ 01/11"
     assert "GMV" not in card["rows"][0]["detail_vi"]  # settings carry no result
 
@@ -282,7 +282,7 @@ async def test_a_near_empty_previous_period_gives_no_percent_change() -> None:
         _lookup_jev("gmv"),
     )  # fmt: skip
     (tot,) = sink.of("data_answer")
-    assert tot["value"] == "2.800đ" and tot["before_vi"] == "10đ"
+    assert tot["value"] == "2,800 đ" and tot["before_vi"] == "10 đ"
     assert tot["delta"] == {"dir": "flat", "text_vi": "Chưa đủ dữ liệu"}
 
 
@@ -332,7 +332,7 @@ async def test_campaign_rows_show_roas_against_break_even_and_loss_filter() -> N
     )
     rows = sink.of("data_answer")[0]["rows"]
     assert [r["label_vi"] for r in rows] == ["CDN/01", "CDN/02"]
-    assert rows[0]["value_vi"] == "Lỗ · ROAS 2,50 · hoà vốn 3,00"
+    assert rows[0]["value_vi"] == "Lỗ · ROAS 2.50 · hoà vốn 3.00"
     assert rows[1]["value_vi"].startswith("Lãi")
     assert "chi " in rows[0]["detail_vi"] and "GMV" in rows[0]["detail_vi"]
     sink2, _ = await _ask(
@@ -413,7 +413,7 @@ async def test_product_profit_is_that_products_profit_or_refused() -> None:
         jev,
     )
     tot = sink.of("data_answer")[0]
-    assert tot["title_vi"] == "Lợi nhuận · Sản phẩm A" and tot["value"] == "5.000đ"
+    assert tot["title_vi"] == "Lợi nhuận · Sản phẩm A" and tot["value"] == "5,000 đ"
     sink2, _ = await _ask(
         FakeEntityData(
             _shop(),
@@ -614,7 +614,7 @@ def test_j9_cost_ratio_is_a_percent_and_money_rows_are_not_points() -> None:
     from juli_backend.services.analytics_agent import facts, fmt, present, shopee_labels, writer
     from juli_backend.services.analytics_agent.chains import ChainResult, Finding
 
-    assert fmt.value("cost_ratio", 0.274) == "27,4%"  # was "0 → 0"
+    assert fmt.value("cost_ratio", 0.274) == "27.4 %"  # was "0 → 0"
     chain = ChainResult(
         "cost_change",
         "cost_ratio",
@@ -631,10 +631,10 @@ def test_j9_cost_ratio_is_a_percent_and_money_rows_are_not_points() -> None:
     )
     labels = shopee_labels()
     steps = present.path_steps(chain, labels)
-    assert steps[0]["value_vi"] == "30,0%" and "điểm %" in steps[0]["delta"]["text_vi"]
-    assert steps[1]["value_vi"] == "39.139.569đ" and "điểm" not in steps[1]["delta"]["text_vi"]
+    assert steps[0]["value_vi"] == "30.0 %" and "điểm %" in steps[0]["delta"]["text_vi"]
+    assert steps[1]["value_vi"] == "39,139,569 đ" and "điểm" not in steps[1]["delta"]["text_vi"]
     text = writer.template_text("Đang tìm hiểu: chi phí", chain.json(labels), labels)
-    assert "30,0%" in text and "mức thay đổi" not in text and "Kết luận" not in text
+    assert "30.0 %" in text and "mức thay đổi" not in text and "Kết luận" not in text
     assert facts._metric_of(chain.json(labels)["findings"][1], "cost_ratio") == "cost_total"
 
 

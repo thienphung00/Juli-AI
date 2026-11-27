@@ -16,14 +16,14 @@ export function sm(n: N | undefined): string {
   if (!num(n)) return DASH;
   const step = Math.abs(n) < 100_000 ? 100 : 1000;
   const r = Math.round(n / step) * step;
-  return `${r >= 0 ? "+" : MINUS}${fmt(Math.abs(r))}đ`;
+  return `${r >= 0 ? "+" : MINUS}${fmt(Math.abs(r))} đ`;
 }
 
 /** Unsigned money, same precision rule. */
 export function um(n: N | undefined): string {
   if (!num(n)) return DASH;
   const step = Math.abs(n) < 100_000 ? 100 : 1000;
-  return `${fmt(Math.round(n / step) * step)}đ`;
+  return `${fmt(Math.round(n / step) * step)} đ`;
 }
 
 export function srange(lo: N | undefined, hi: N | undefined): string {

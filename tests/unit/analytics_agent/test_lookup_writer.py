@@ -33,9 +33,9 @@ async def test_metric_total_with_direction_and_freshness() -> None:
         gmv=lambda d: 2_000_000.0 if d > AS_OF - timedelta(days=7) else 1_000_000.0,
     )
     out = await lookup.run_lookup(FakeData(shop), L, "metric_total", "gmv", PRESET, AS_OF)
-    assert out["value"] == "14.000.000đ" and out["delta"] == {
+    assert out["value"] == "14,000,000 đ" and out["delta"] == {
         "dir": "up",
-        "text_vi": "▲ 100,0%",
+        "text_vi": "▲ 100.0 %",
     }
     assert out["fresh_vi"] == f"Số liệu đến hết {AS_OF:%d/%m}"
     assert out["type"] == "data_answer" and out["kind"] == "metric_total"
@@ -52,7 +52,7 @@ async def test_metric_total_money_chain_metric_comes_from_overview() -> None:
     out = await lookup.run_lookup(
         FakeData(shop, overview=ov), L, "metric_total", "margin", PRESET, AS_OF
     )
-    assert out["value"] == "42,8%" and out["delta"]["dir"] == "up"
+    assert out["value"] == "42.8 %" and out["delta"]["dir"] == "up"
 
 
 async def test_top_products_from_product_rows_top_five() -> None:
@@ -70,10 +70,10 @@ async def test_top_products_from_product_rows_top_five() -> None:
         AS_OF,
     )
     assert [r["item_id"] for r in out["rows"]] == ["p6", "p5", "p4", "p3", "p2"]
-    assert out["rows"][0]["name"] == "Sản phẩm G" and out["rows"][0]["gmv_vi"] == "7.000đ"
+    assert out["rows"][0]["name"] == "Sản phẩm G" and out["rows"][0]["gmv_vi"] == "7,000 đ"
     # the UI row contract (JuliDataRow): rows rendered blank without these keys (22/11)
     first = out["rows"][0]
-    assert (first["label_vi"], first["value_vi"]) == ("Sản phẩm G", "7.000đ")
+    assert (first["label_vi"], first["value_vi"]) == ("Sản phẩm G", "7,000 đ")
     assert first["link"] == {"kind": "product", "item_id": "p6"} and first["detail_vi"]
 
 
@@ -126,7 +126,7 @@ async def test_no_shop_rows_is_data_missing() -> None:
     "leak",
     [
         "Tỷ lệ của the_san_pham_khac giảm mạnh",
-        "Tỷ lệ chuyển đổi là 101,891404 hôm nay",
+        "Tỷ lệ chuyển đổi là 101.891404 hôm nay",
         "CTR đạt 0.079365 trong tuần",
         "Lỗi ở sản phẩm 26107129526 trong tuần",
         "hệ thống chưa chấp nhận thẻ này",
@@ -145,14 +145,14 @@ def test_sanitiser_blocks_leaks(leak: str) -> None:
 
 def test_sanitiser_passes_clean_vietnamese_with_app_formats() -> None:
     txt = (
-        "Đang tìm hiểu: vì sao đơn giảm. GMV giảm từ 15.251.700đ xuống 8.728.160đ, "
-        "biên 42,8%, CTR 3,07%, 12/11–18/11."
+        "Đang tìm hiểu: vì sao đơn giảm. GMV giảm từ 15,251,700 đ xuống 8,728,160 đ, "
+        "biên 42.8 %, CTR 3.07 %, 12/11–18/11."
     )
     assert writer.sanitise(txt)[1] == []
 
 
 def test_sanitiser_allows_a_thousands_group_with_one_dot() -> None:
-    assert writer.sanitise("AOV giảm từ 183.755đ xuống 150.000đ.")[1] == []
+    assert writer.sanitise("AOV giảm từ 183,755 đ xuống 150,000 đ.")[1] == []
 
 
 def test_sanitiser_swaps_ids_for_product_names() -> None:

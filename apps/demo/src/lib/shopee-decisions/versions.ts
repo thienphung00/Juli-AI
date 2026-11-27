@@ -27,7 +27,7 @@ const MINUS = "−";
 export function svk(n: N | undefined): string {
   if (!num(n)) return DASH;
   const r = roundK(n);
-  return `${r >= 0 ? "+" : MINUS}${fmt(Math.abs(r))}đ`;
+  return `${r >= 0 ? "+" : MINUS}${fmt(Math.abs(r))} đ`;
 }
 /** "+60.000đ – +210.000đ" (one value when both ends round to the same). */
 export function rangeK(lo: N | undefined, hi: N | undefined): string {
@@ -412,7 +412,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
             null,
             cellOf((p) => {
               const d = optOf(p)?.drivers_pct.find((x) => x.metric === m)?.pct;
-              return num(d) ? { v: `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)}%`, d: "", tone: d > 0 ? "up" : d < 0 ? "down" : "flat", bad: false } : muted(DASH);
+              return num(d) ? { v: `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)} %`, d: "", tone: d > 0 ? "up" : d < 0 ? "down" : "flat", bad: false } : muted(DASH);
             }),
           ),
         );
@@ -468,7 +468,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
       null,
       cellOf((p) => {
         const m = optOf(p)?.margin;
-        return m && num(m.before_pct) && num(m.after_pct) ? { v: `${fmt(m.before_pct, 1)}% → ${fmt(m.after_pct, 1)}%`, d: "", tone: "plain", bad: false } : muted(DASH);
+        return m && num(m.before_pct) && num(m.after_pct) ? { v: `${fmt(m.before_pct, 1)} % → ${fmt(m.after_pct, 1)} %`, d: "", tone: "plain", bad: false } : muted(DASH);
       }),
     ),
   );

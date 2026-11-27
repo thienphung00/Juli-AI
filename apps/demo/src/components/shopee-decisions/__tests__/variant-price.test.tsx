@@ -41,14 +41,14 @@ describe("Giá bán on a product with four variations", () => {
     for (const v of COMBOS) {
       const row = screen.getByTestId(`p2-var-${v.variation_id}`);
       expect(row).toHaveTextContent(v.name);
-      expect(row).toHaveTextContent(`${v.selling_price!.toLocaleString("vi-VN")}đ`);
+      expect(row).toHaveTextContent(`${v.selling_price!.toLocaleString("en-US")} đ`);
     }
 
     fireEvent.change(screen.getByRole("textbox", { name: "Thay đổi · Combo 20 hộp" }), { target: { value: "-20" } });
     const preview = screen.getByTestId("p2-next-v20");
-    expect(preview).toHaveTextContent("16.000đ");
+    expect(preview).toHaveTextContent("16,000 đ");
     expect(preview).not.toHaveTextContent("40.000đ");
-    expect(screen.getByTestId("p2-var-v50")).toHaveTextContent("50.000đ");
+    expect(screen.getByTestId("p2-var-v50")).toHaveTextContent("50,000 đ");
 
     await waitFor(() => {
       const sent = builder.calls.filter((c) => c.name === "evaluate").at(-1)?.args[0] as

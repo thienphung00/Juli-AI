@@ -116,13 +116,13 @@ describe("Sản phẩm: the listing header", () => {
   it("price block: list, selling, customer-paid, floors and max discount", async () => {
     page();
     const price = await screen.findByTestId("sa-price");
-    expect(price).toHaveTextContent("200.000đ");
-    expect(price).toHaveTextContent("Đang bán 190.000đ");
-    expect(price).toHaveTextContent("khách trả 190.000đ sau voucher");
+    expect(price).toHaveTextContent("200,000 đ");
+    expect(price).toHaveTextContent("Đang bán 190,000 đ");
+    expect(price).toHaveTextContent("khách trả 190,000 đ sau voucher");
     expect(price).toHaveTextContent("Voucher shop 10.000đ");
-    expect(within(price).getByTestId("sa-floor-abs")).toHaveTextContent("121.176đ");
-    expect(within(price).getByTestId("sa-floor-op")).toHaveTextContent("181.979đ");
-    expect(within(price).getByTestId("sa-maxdisc")).toHaveTextContent("9,0% · 18.000đ");
+    expect(within(price).getByTestId("sa-floor-abs")).toHaveTextContent("121,176 đ");
+    expect(within(price).getByTestId("sa-floor-op")).toHaveTextContent("181,979 đ");
+    expect(within(price).getByTestId("sa-maxdisc")).toHaveTextContent("9.0 % · 18,000 đ");
     expect(within(price).getByTestId("sa-price-fresh")).toHaveTextContent("Cập nhật 03/11/2026 06:10 · nguồn: Seller Centre qua Juli Connector");
   });
 
@@ -174,9 +174,9 @@ describe("Sản phẩm: the listing header", () => {
   it("reputation block", async () => {
     page();
     const rep = await screen.findByTestId("sa-reputation");
-    expect(rep).toHaveTextContent("4,8");
-    expect(rep).toHaveTextContent("1.236 đánh giá");
-    expect(rep).toHaveTextContent("3.420");
+    expect(rep).toHaveTextContent("4.8");
+    expect(rep).toHaveTextContent("1,236 đánh giá");
+    expect(rep).toHaveTextContent("3,420");
     expect(rep).toHaveTextContent("892");
   });
 
@@ -189,7 +189,7 @@ describe("Sản phẩm: the listing header", () => {
     // "chưa tính" when the answer has neither (product-margins.test.tsx covers the values)
     expect(cb).toHaveTextContent("Biên ở giá bán · chắc chắn");
     expect(cb).toHaveTextContent("Biên cuối");
-    expect(cb).toHaveTextContent("181.979đ");
+    expect(cb).toHaveTextContent("181,979 đ");
     expect(within(table).getByTestId("sa-var-BEP-S5-QT")).toHaveTextContent("giá vốn giả định (1/3 giá)");
   });
 
@@ -240,10 +240,10 @@ describe("Sản phẩm: tabs", () => {
     page("tab=hs");
     const tab = await screen.findByTestId("sa-san-pham");
     expect(tab).toHaveTextContent("Lượt xem");
-    expect(tab).toHaveTextContent("7.500");
-    expect(tab).toHaveTextContent("4,67%");
-    expect(tab).toHaveTextContent("10,00%");
-    expect(tab).toHaveTextContent("7.000.000đ");
+    expect(tab).toHaveTextContent("7,500");
+    expect(tab).toHaveTextContent("4.67 %");
+    expect(tab).toHaveTextContent("10.00 %");
+    expect(tab).toHaveTextContent("7,000,000 đ");
     expect(q(within(tab).getByRole("link", { name: "7 ngày" }).getAttribute("href")).get("ky")).toBe("7d");
     expect(within(tab).getByTestId("sa-no-daily")).toHaveTextContent("Chuỗi theo ngày");
   });
@@ -307,11 +307,11 @@ describe("Sản phẩm: tabs", () => {
     expect(tab).toHaveTextContent("5/5 chính");
     expect(within(tab).getByTestId("sa-kw-limit")).toHaveTextContent("Đã đủ 5 từ khoá chính.");
     expect(within(tab).getByTestId("sa-kw-bộ vệ sinh bếp")).toHaveTextContent("Chính");
-    expect(within(tab).getByTestId("sa-kw-bộ vệ sinh bếp")).toHaveTextContent("1.000");
+    expect(within(tab).getByTestId("sa-kw-bộ vệ sinh bếp")).toHaveTextContent("1,000");
     expect(within(tab).getByTestId("sa-kw-xơ mướp")).toHaveTextContent("không có trong tiêu đề");
     expect(within(tab).getByTestId("sa-kw-dụng cụ bếp")).toHaveTextContent("Phụ");
-    expect(within(tab).getByTestId("sa-kw-dụng cụ bếp")).toHaveTextContent("chi 100.000đ · 2 đơn (đơn đã đặt)");
-    expect(within(tab).getByTestId("sa-kw-cover")).toHaveTextContent("3/5 · 60%");
+    expect(within(tab).getByTestId("sa-kw-dụng cụ bếp")).toHaveTextContent("chi 100,000 đ · 2 đơn (đơn đã đặt)");
+    expect(within(tab).getByTestId("sa-kw-cover")).toHaveTextContent("3/5 · 60 %");
     expect(within(tab).getByTestId("sa-kw-excluded")).toHaveTextContent("− cũ");
   });
 
@@ -334,18 +334,18 @@ describe("Sản phẩm: tabs", () => {
     page("tab=cp");
     const tab = await screen.findByTestId("sa-tab-cp");
     const wf = within(tab).getByTestId("sa-waterfall");
-    expect(wf).toHaveTextContent("Giá niêm yết200.000đ");
-    expect(wf).toHaveTextContent("− Voucher shop10.000đ");
-    expect(wf).toHaveTextContent("= Khách trả (doanh thu thực)190.000đ");
-    expect(wf).toHaveTextContent("− Phí sàn28.500đ");
-    expect(wf).toHaveTextContent("− Giá vốn100.000đ");
-    expect(wf).toHaveTextContent("= Lợi nhuận23.500đ");
-    expect(wf).toHaveTextContent("Biên lợi nhuận12,4%");
-    expect(tab).toHaveTextContent("121.176đ");
-    expect(tab).toHaveTextContent("181.979đ");
-    expect(tab).toHaveTextContent("9,0% · 18.000đ");
+    expect(wf).toHaveTextContent("Giá niêm yết200,000 đ");
+    expect(wf).toHaveTextContent("− Voucher shop10,000 đ");
+    expect(wf).toHaveTextContent("= Khách trả (doanh thu thực)190,000 đ");
+    expect(wf).toHaveTextContent("− Phí sàn28,500 đ");
+    expect(wf).toHaveTextContent("− Giá vốn100,000 đ");
+    expect(wf).toHaveTextContent("= Lợi nhuận23,500 đ");
+    expect(wf).toHaveTextContent("Biên lợi nhuận12.4 %");
+    expect(tab).toHaveTextContent("121,176 đ");
+    expect(tab).toHaveTextContent("181,979 đ");
+    expect(tab).toHaveTextContent("9.0 % · 18,000 đ");
     expect(tab).toHaveTextContent("(giá vốn + đóng gói + phí cố định) ÷ (1 − phí sàn)");
-    expect(within(tab).getByTestId("sa-verdict")).toHaveTextContent("cao hơn giá sàn vận hành 8.021đ");
+    expect(within(tab).getByTestId("sa-verdict")).toHaveTextContent("cao hơn giá sàn vận hành 8,021 đ");
     expect(within(tab).getByTestId("sa-gauge")).toBeInTheDocument();
     expect(within(tab).queryByTestId("sa-assumed-cost")).toBeNull();
   });
@@ -356,7 +356,7 @@ describe("Sản phẩm: tabs", () => {
     const tab = await screen.findByTestId("sa-tab-cp");
     await user.click(within(tab).getByRole("button", { name: "BEP-S5-QT" }));
     expect(within(tab).getByTestId("sa-assumed-cost")).toHaveTextContent("giá vốn giả định (1/3 giá)");
-    expect(within(tab).getByTestId("sa-assumed-cost")).toHaveTextContent("33.333đ/sản phẩm");
+    expect(within(tab).getByTestId("sa-assumed-cost")).toHaveTextContent("33,333 đ/sản phẩm");
   });
 
   it("Chi phí & giá sàn: a breach turns the verdict red", async () => {
@@ -365,7 +365,7 @@ describe("Sản phẩm: tabs", () => {
     page("tab=cp", { ...p, cost_and_floor: { ...p.cost_and_floor, skus: [{ ...s, floor: { ...s.floor!, net_revenue_per_unit: 170_000, breach: "operating" } }] } });
     const verdict = await screen.findByTestId("sa-verdict");
     expect(verdict.className).toContain("sa-verdict--bad");
-    expect(verdict).toHaveTextContent("thấp hơn giá sàn vận hành 11.979đ");
+    expect(verdict).toHaveTextContent("thấp hơn giá sàn vận hành 11,979 đ");
   });
 
   it("Chi phí & giá sàn: a SKU with no cost shows the empty state pointing to Cài đặt", async () => {
@@ -414,7 +414,7 @@ describe("Sản phẩm: list", () => {
     const rows = await screen.findByTestId("sa-product-rows");
     const first = within(rows).getAllByRole("link")[0]!;
     expect(first).toHaveTextContent("Bộ vệ sinh bếp 5 món");
-    expect(first).toHaveTextContent("12.000.000đ");
+    expect(first).toHaveTextContent("12,000,000 đ");
     expect(first.getAttribute("href")).toBe("/san-pham/BEP-S5?tab=hs&from=san-pham");
   });
 
@@ -427,8 +427,8 @@ describe("Sản phẩm: list", () => {
     );
     const rows = await screen.findByTestId("sa-product-rows");
     const pm = within(rows).getAllByTestId("sa-price-margin")[0]!;
-    expect(pm).toHaveTextContent("87.000đ – 139.000đ");
-    expect(pm.querySelector("s")).toHaveTextContent("159.000đ");
+    expect(pm).toHaveTextContent("87,000 đ – 139,000 đ");
+    expect(pm.querySelector("s")).toHaveTextContent("159,000 đ");
     expect(pm).toHaveTextContent("theo đơn thực tế");
     const idle = within(rows).getByTestId("sa-idle-products");
     expect(idle).not.toHaveAttribute("open");

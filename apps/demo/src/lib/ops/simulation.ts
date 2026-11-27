@@ -1,3 +1,4 @@
+import { formatNumber } from "../number-format";
 import type { Deltas, KpiId, SimCell, SimStream, Stability, StreamId } from "./types";
 
 /**
@@ -78,10 +79,10 @@ export const VERDICT_COPY: Record<Verdict, string> = {
   measurable: "Vượt dao động · đo được",
 };
 
-/** "±7 %" / "±2,6 %": one decimal below 10 % so a narrow window band is not "±0 %". */
+/** "±7 %" / "±2.6 %": one decimal below 10 % so a narrow window band is not "±0 %". */
 export function bandPctText(pct: number | null | undefined): string {
   if (pct === null || pct === undefined) return "—";
-  const text = pct < 10 ? (Math.round(pct * 10) / 10).toFixed(1).replace(".", ",").replace(/,0$/, "") : String(Math.round(pct));
+  const text = pct < 10 ? (Math.round(pct * 10) / 10).toFixed(1).replace(/\.0$/, "") : String(Math.round(pct));
   return `±${text} %`;
 }
 
@@ -95,7 +96,7 @@ export const STABILITY_COPY: Record<Stability, { label: string; row: string; sty
 /** ▲/▼ chip like the seller UI: grey when |Δ| < 0.5 % (D25.11). */
 export function trendChip(pct: number | null): { text: string; tone: "up" | "down" | "flat" | "none" } {
   if (pct === null) return { text: "—", tone: "none" };
-  const abs = Math.abs(pct).toFixed(1).replace(".", ",");
+  const abs = formatNumber(Math.abs(pct), 1);
   if (Math.abs(pct) < 0.5) return { text: `${abs} %`, tone: "flat" };
   return pct > 0 ? { text: `▲ ${abs} %`, tone: "up" } : { text: `▼ ${abs} %`, tone: "down" };
 }

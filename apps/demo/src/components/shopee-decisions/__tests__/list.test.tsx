@@ -55,14 +55,14 @@ describe("Quyết định · Shopee · Đề xuất › Thẻ (P100)", () => {
     renderReco(<DecisionsView params={params()} />, fakeReco({ list: list([ok, none]) }));
     const top = await screen.findByTestId("sq-card-card-voucher");
     // forecast grill F4: the likely value (P50) only, no range
-    expect(within(top).getByTestId("dx-fc-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (30 ngày): 153.500 đ");
-    expect(within(top).getByTestId("dx-fc-profit-sub")).toHaveTextContent("hiện tại: 162.572 đ · −9.072 đ (−5,6 %)");
+    expect(within(top).getByTestId("dx-fc-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (30 ngày): 153,500 đ");
+    expect(within(top).getByTestId("dx-fc-profit-sub")).toHaveTextContent("hiện tại: 162,572 đ · −9,072 đ (−5.6 %)");
     // a negative Δ on a positive profit is not a loss: neutral colour, no "Lỗ"
     expect(within(top).getByTestId("dx-fc-profit-value")).not.toHaveClass("sa-tone--down");
     expect(within(top).getByTestId("dx-fc-profit")).not.toHaveTextContent("Lỗ");
-    expect(within(top).getByTestId("dx-fc-gmv")).toHaveTextContent("GMV dự kiến: 1.100.000 đ");
-    expect(within(top).getByTestId("dx-fc-orders-sub")).toHaveTextContent("hiện tại: 10 đơn · +2 (+20,0 %)");
-    expect(within(top).getByTestId("dx-fc-aov")).toHaveTextContent("AOV dự kiến: 91.667 đ");
+    expect(within(top).getByTestId("dx-fc-gmv")).toHaveTextContent("GMV dự kiến: 1,100,000 đ");
+    expect(within(top).getByTestId("dx-fc-orders-sub")).toHaveTextContent("hiện tại: 10 đơn · +2 (+20.0 %)");
+    expect(within(top).getByTestId("dx-fc-aov")).toHaveTextContent("AOV dự kiến: 91,667 đ");
     expect(top).not.toHaveTextContent("200.000");
     expect(screen.getByTestId("dx-through")).toHaveTextContent("Số liệu đến 18/11");
     const bad = screen.getByTestId("sq-card-card-none");
@@ -70,7 +70,7 @@ describe("Quyết định · Shopee · Đề xuất › Thẻ (P100)", () => {
     expect(within(bad).getByTestId("dx-fc-profit-value")).toHaveTextContent("—");
     expect(within(bad).getByTestId("dx-target")).toHaveTextContent(/^Tăng /);
     expect(within(bad).queryByTestId("dx-fc-gmv")).toBeNull();
-    expect(within(bad).getByTestId("dx-cost")).toHaveTextContent("50.000đ");
+    expect(within(bad).getByTestId("dx-cost")).toHaveTextContent("50,000 đ");
   });
 
   it("one row per product's top card: group · kind, title, product, metric chips, forecast lines, buttons", async () => {
@@ -147,7 +147,7 @@ describe("Quyết định · Shopee · Đề xuất › Thẻ (P100)", () => {
     cards[0] = { ...cards[0]!, cost: 120000 };
     renderReco(<DecisionsView params={params()} />, fakeReco({ list: list(cards) }));
     await screen.findByTestId("sq-card-card-voucher");
-    expect(within(screen.getByTestId("sq-card-card-voucher")).getByTestId("dx-cost")).toHaveTextContent("Chi phí: 120.000đ");
+    expect(within(screen.getByTestId("sq-card-card-voucher")).getByTestId("dx-cost")).toHaveTextContent("Chi phí: 120,000 đ");
     expect(within(screen.getByTestId("sq-card-card-other")).queryByTestId("dx-cost")).toBeNull();
   });
 

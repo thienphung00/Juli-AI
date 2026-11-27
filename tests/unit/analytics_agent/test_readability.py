@@ -88,7 +88,7 @@ def _tile(**kw: Any) -> dict[str, Any]:
         "type": "data_answer",
         "kind": "metric_total",
         "title_vi": "GMV",
-        "value": "1.000đ",
+        "value": "1,000 đ",
         "window_vi": "01/10–07/10 so với 24/09–30/09",
         "fresh_vi": "Số liệu đến hết 07/10",
     }
@@ -112,7 +112,7 @@ def test_rule_3_periods_are_equal_length() -> None:
 def test_rule_4_no_percent_on_a_thin_base() -> None:
     assert fmt.delta("gmv", 3_638_700, 82_620)["text_vi"] == fmt.THIN_BASE_VI
     assert fmt.delta("orders", 34, 2)["text_vi"] == fmt.THIN_BASE_VI
-    assert fmt.delta("gmv", 1200, 1000)["text_vi"] == "▲ 20,0%"
+    assert fmt.delta("gmv", 1200, 1000)["text_vi"] == "▲ 20.0 %"
     assert fmt.delta("margin", 0.3, 0.01)["text_vi"].endswith("điểm %")  # points, never thin
 
 
@@ -125,10 +125,10 @@ def test_rule_5_a_fourth_figure_goes_into_one_table() -> None:
 
 
 def test_rule_5_the_comparison_line() -> None:
-    up = _tile(delta={"dir": "up", "text_vi": "▲ 20,0%"}, before_vi="800đ")
-    thin = _tile(delta={"dir": "flat", "text_vi": fmt.THIN_BASE_VI}, before_vi="10đ")
+    up = _tile(delta={"dir": "up", "text_vi": "▲ 20.0 %"}, before_vi="800 đ")
+    thin = _tile(delta={"dir": "flat", "text_vi": fmt.THIN_BASE_VI}, before_vi="10 đ")
     none = _tile(delta={"dir": "flat", "text_vi": "–"}, before_vi=fmt.NODATA)
-    assert readable.compare_vi(up) == "▲ 20,0% so với 800đ"
+    assert readable.compare_vi(up) == "▲ 20.0 % so với 800 đ"
     assert readable.compare_vi(thin) == fmt.THIN_BASE_VI
     assert readable.compare_vi(none) is None
 

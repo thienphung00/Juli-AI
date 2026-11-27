@@ -33,6 +33,6 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   metric-view, critical) and `shopee_recommendations` (generators, versions, result store).
 - NULL is never 0; a source with data on < 50 % of the days is missing; unknown `o:*` sources render "Khác".
 - The LLM only writes the explanation from pre-formatted values; every explanation passes the sanitiser;
-  seller-facing numbers use `fmt` (8.728.160đ, 42,8%, 3,07%).
+  seller-facing numbers use `fmt` (8,728,160 đ, 42.8 %, 3.07 %).
 - Stock-outs are mentioned, never a card. COGS, fees, shipping and packaging are mentioned in
   `cost_change`, never a card.

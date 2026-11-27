@@ -90,8 +90,8 @@ async def test_campaign_loss_question_lists_loss_rows_with_all_figures() -> None
     ans = sink.of("data_answer")[0]
     assert [r["label_vi"] for r in ans["rows"]] == ["CDN/01"]
     row = ans["rows"][0]
-    assert row["value_vi"].startswith("Lỗ") and "hoà vốn 3,00" in row["value_vi"]
-    assert "chi 400đ" in row["detail_vi"] and "GMV 900đ" in row["detail_vi"]
+    assert row["value_vi"].startswith("Lỗ") and "hoà vốn 3.00" in row["value_vi"]
+    assert "chi 400 đ" in row["detail_vi"] and "GMV 900 đ" in row["detail_vi"]
 
 
 def test_shop_roas_comes_from_the_registry_with_a_derived_cost() -> None:
@@ -105,7 +105,7 @@ async def test_weekly_shop_roas_is_filled_from_ads_gmv_and_spend() -> None:
     sink, _ = await _run_plan()
     s1 = next(e for e in sink.of("data_answer") if e["title_vi"].startswith("16–22/11 so với"))
     roas_row = next(r for r in s1["rows"] if r["label_vi"] == "ROAS")
-    assert roas_row["value_vi"] != "—" and roas_row["value_vi"].startswith("4,00")  # 400 / 100
+    assert roas_row["value_vi"] != "—" and roas_row["value_vi"].startswith("4.00")  # 400 / 100
     assert _data() is not None
 
 
@@ -172,7 +172,7 @@ def _voucher_intent() -> dict[str, Any]:
 
 
 def _income(first: date, last: date) -> list[dict[str, Any]]:
-    """One synthetic income row per order day: 2 voucher orders, 400đ GMV, 20đ seller voucher."""
+    """One synthetic income row per order day: 2 voucher orders, 400 đ GMV, 20 đ seller voucher."""
     return [
         {"day": first + timedelta(days=k), "orders": 2.0, "gmv": 400.0, "cost": 20.0}
         for k in range((last - first).days + 1)
@@ -192,7 +192,7 @@ async def test_voucher_answer_is_the_uu_dai_voucher_cost_from_income_rows() -> N
     )
     answers = sink.of("data_answer")
     cost = answers[0]
-    assert cost["title_vi"].startswith("Chi phí voucher (Ưu đãi)") and cost["value"] == "140đ"
+    assert cost["title_vi"].startswith("Chi phí voucher (Ưu đãi)") and cost["value"] == "140 đ"
     assert cost["fresh_vi"] == "Số liệu đến hết 22/11"
     assert len(answers) == 1  # no voucher list stored: no per-voucher card, no "chưa có" card
 

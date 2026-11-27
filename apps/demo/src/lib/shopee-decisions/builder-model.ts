@@ -81,7 +81,7 @@ export function discountRange(t: BuilderDiscount): { readonly min: number; reado
   return t === "pct" ? { min: 0, max: 30, step: 1 } : t === "amt" ? { min: 0, max: 100_000, step: 1000 } : { min: 10_000, max: 2_000_000, step: 1000 };
 }
 
-export const discountLabel = (t: BuilderDiscount, v: number): string => (t === "pct" ? `${fmt(v, 0)}%` : vnd(v));
+export const discountLabel = (t: BuilderDiscount, v: number): string => (t === "pct" ? `${fmt(v, 0)} %` : vnd(v));
 
 /** The first value when the person switches the discount type. */
 export function defaultDiscount(t: BuilderDiscount, listValue: number | null): number {

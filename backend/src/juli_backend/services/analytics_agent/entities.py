@@ -191,7 +191,7 @@ def setting_row(v: dict[str, Any]) -> dict[str, Any]:
     if v.get("discount_amount") is not None:
         off = "Giảm " + fmt.value("gmv", _f(v["discount_amount"]))
     elif v.get("discount_percent") is not None:
-        off = f"Giảm {fmt.decimal(float(v['discount_percent']), 0)}%"
+        off = f"Giảm {fmt.decimal(float(v['discount_percent']), 0)} %"
         if v.get("max_value") is not None:
             off += f" (tối đa {fmt.value('gmv', _f(v['max_value']))})"
     else:  # no discount stated: the run dates are the value

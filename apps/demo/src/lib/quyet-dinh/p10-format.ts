@@ -1,17 +1,18 @@
 /**
  * Number and date formats exactly as the Quyết định artboards print them
- * (`docs/product/design/quyet-dinh-flows/*.dc.html`): "5,4 %", "▲ 9,3 %",
- * "+2,1 tr ₫/tháng", "+70k ₫/ngày", "9.910", "155k – 165k ₫", "09/10/2026",
+ * (`docs/product/design/quyet-dinh-flows/*.dc.html`): "5.4 %", "▲ 9.3 %",
+ * "+2.1 tr ₫/tháng", "+70k ₫/ngày", "9,910", "155k – 165k ₫", "09/10/2026",
  * "16/10". Pure.
  */
 
+import { groupDigits } from "../number-format";
 import { vnDate } from "./timeline";
 
 function grouped(value: number, decimals: number): string {
   const fixed = Math.abs(value).toFixed(decimals);
   const [whole, fraction] = fixed.split(".");
-  const withDots = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return fraction ? `${withDots},${fraction}` : withDots;
+  const withCommas = groupDigits(whole);
+  return fraction ? `${withCommas}.${fraction}` : withCommas;
 }
 
 const MINUS = "−";
@@ -20,7 +21,7 @@ function signOf(value: number): string {
   return value < 0 ? MINUS : "";
 }
 
-/** A ratio as a percent with one or two decimals: 0.054 → "5,4", 0.0444 → "4,44", 0.06 → "6,0". */
+/** A ratio as a percent with one or two decimals: 0.054 → "5.4", 0.0444 → "4.44", 0.06 → "6.0". */
 export function pctNumber(ratio: number, minDecimals = 1): string {
   const hundred = Math.round(ratio * 10_000) / 100;
   const two = Math.abs(hundred).toFixed(2);
@@ -28,12 +29,12 @@ export function pctNumber(ratio: number, minDecimals = 1): string {
   return signOf(hundred) + grouped(hundred, decimals);
 }
 
-/** 0.054 → "5,4 %". */
+/** 0.054 → "5.4 %". */
 export function ratioText(ratio: number, minDecimals = 1): string {
   return `${pctNumber(ratio, minDecimals)} %`;
 }
 
-/** VND compact without the currency: 2_100_000 → "2,1 tr", 70_000 → "70k", 950 → "950". */
+/** VND compact without the currency: 2_100_000 → "2.1 tr", 70_000 → "70k", 950 → "950". */
 export function compactVndNumber(value: number): string {
   const abs = Math.abs(value);
   const sign = signOf(value);
@@ -48,12 +49,12 @@ export function vndText(value: number): string {
   return `${compactVndNumber(value)} ₫`;
 }
 
-/** 2_100_000 → "+2,1 tr ₫"; −6_000 → "−6k ₫". */
+/** 2_100_000 → "+2.1 tr ₫"; −6_000 → "−6k ₫". */
 export function signedVnd(value: number): string {
   return `${value >= 0 ? "+" : ""}${vndText(value)}`;
 }
 
-/** 9910 → "9.910". */
+/** 9910 → "9,910". */
 export function countText(value: number): string {
   return signOf(value) + grouped(Math.round(Math.abs(value)), 0);
 }

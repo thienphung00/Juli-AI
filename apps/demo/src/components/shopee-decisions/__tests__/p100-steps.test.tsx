@@ -92,20 +92,20 @@ function renderStep3(r: OptionResult, extra: Record<string, unknown> = {}) {
 describe("P100 step ③ Phương án", () => {
   it("a profitable ads edit: finding title, dự kiến amounts with hiện tại, CPA bar and the ads rows", async () => {
     renderStep3(res(150000, -1170000));
-    expect(screen.getByTestId("p3-title")).toHaveTextContent("Chiến dịch đang có lãi: CPA 33.333đ, hoà vốn 50.000đ");
+    expect(screen.getByTestId("p3-title")).toHaveTextContent("Chiến dịch đang có lãi: CPA 33,333 đ, hoà vốn 50,000 đ");
     expect(screen.queryByTestId("p3-verdict")).toBeNull();
-    expect(screen.getByTestId("p3-fc-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (30 ngày): 3.150.000 đ");
-    expect(screen.getByTestId("p3-fc-profit-sub")).toHaveTextContent("hiện tại: 3.000.000 đ · +150.000 đ (+5,0 %)");
-    expect(screen.getByTestId("p3-fc-gmv")).toHaveTextContent("GMV dự kiến: 16.830.000 đ");
-    expect(screen.getByTestId("p3-fc-gmv-sub")).toHaveTextContent("hiện tại: 18.000.000 đ · −1.170.000 đ (−6,5 %)");
-    expect(screen.getByTestId("p3-fc-orders-sub")).toHaveTextContent("hiện tại: 90 đơn · −18 (−20,0 %)");
-    expect(screen.getByTestId("p3-cpa")).toHaveTextContent("Hoà vốn 50.000đ");
+    expect(screen.getByTestId("p3-fc-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (30 ngày): 3,150,000 đ");
+    expect(screen.getByTestId("p3-fc-profit-sub")).toHaveTextContent("hiện tại: 3,000,000 đ · +150,000 đ (+5.0 %)");
+    expect(screen.getByTestId("p3-fc-gmv")).toHaveTextContent("GMV dự kiến: 16,830,000 đ");
+    expect(screen.getByTestId("p3-fc-gmv-sub")).toHaveTextContent("hiện tại: 18,000,000 đ · −1,170,000 đ (−6.5 %)");
+    expect(screen.getByTestId("p3-fc-orders-sub")).toHaveTextContent("hiện tại: 90 đơn · −18 (−20.0 %)");
+    expect(screen.getByTestId("p3-cpa")).toHaveTextContent("Hoà vốn 50,000 đ");
     expect(screen.getByTestId("p3-cpa-mark")).toBeInTheDocument();
-    expect(screen.getByTestId("p3-row-spend")).toHaveTextContent("Chi phí cả kỳ3.000.000đ → 2.400.000đ");
+    expect(screen.getByTestId("p3-row-spend")).toHaveTextContent("Chi phí cả kỳ3,000,000 đ → 2,400,000 đ");
     expect(screen.getByTestId("p3-row-orders")).toHaveTextContent("90 → 72 (−18)");
     expect(screen.getByTestId("p3-row-lost")).toHaveTextContent("−9");
-    expect(screen.getByTestId("p3-row-profit")).toHaveTextContent("1.500.000đ → 1.200.000đ");
-    expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS Shopee5,0");
+    expect(screen.getByTestId("p3-row-profit")).toHaveTextContent("1,500,000 đ → 1,200,000 đ");
+    expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS Shopee5.0");
     // the ads panel: campaign select, four lever tabs, today's values
     expect(await screen.findByRole("option", { name: "GMV tối đa" })).toBeInTheDocument();
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Ngân sách", "ROAS mục tiêu", "Thêm sản phẩm", "Bớt sản phẩm"]);
@@ -114,15 +114,15 @@ describe("P100 step ③ Phương án", () => {
 
   it("a negative Δ on a positive profit is neutral; Lỗ and red only when the profit forecast itself is below 0", () => {
     renderStep3(res(-150000, 1170000));
-    expect(screen.getByTestId("p3-fc-profit-value")).toHaveTextContent("2.850.000 đ");
+    expect(screen.getByTestId("p3-fc-profit-value")).toHaveTextContent("2,850,000 đ");
     expect(screen.getByTestId("p3-fc-profit-value")).not.toHaveClass("sa-tone--down");
-    expect(screen.getByTestId("p3-fc-profit-sub")).toHaveTextContent("−150.000 đ (−5,0 %)");
+    expect(screen.getByTestId("p3-fc-profit-sub")).toHaveTextContent("−150,000 đ (−5.0 %)");
     expect(screen.queryByTestId("p3-verdict")).toBeNull();
   });
 
   it("a profit forecast below 0 reads Lỗ in red", () => {
     renderStep3(res(-3150000, 0));
-    expect(screen.getByTestId("p3-fc-profit-value")).toHaveTextContent("Lỗ 150.000 đ");
+    expect(screen.getByTestId("p3-fc-profit-value")).toHaveTextContent("Lỗ 150,000 đ");
     expect(screen.getByTestId("p3-fc-profit-value")).toHaveClass("sa-tone--down");
     expect(screen.getByTestId("p3-verdict")).toHaveTextContent("Lỗ");
   });
@@ -130,8 +130,8 @@ describe("P100 step ③ Phương án", () => {
   it("another kind keeps only its own rows (no CPA bar)", () => {
     renderStep3(res(90000, 500000, { kind: "voucher", ads: null, cost: { total: 90000, break_even_orders: null, break_even_aov: null, text: "" } }), { kind: "voucher", kindLabel: "Voucher" });
     expect(screen.queryByTestId("p3-cpa")).toBeNull();
-    expect(screen.getByTestId("p3-fc-profit-sub")).toHaveTextContent("+90.000 đ");
-    expect(screen.getByTestId("p3-row-cost")).toHaveTextContent("90.000đ");
+    expect(screen.getByTestId("p3-fc-profit-sub")).toHaveTextContent("+90,000 đ");
+    expect(screen.getByTestId("p3-row-cost")).toHaveTextContent("90,000 đ");
     expect(screen.queryByTestId("p3-row-spend")).toBeNull();
   });
 
@@ -186,15 +186,15 @@ describe("P100 step ④ So sánh & lưu", () => {
   it("names the best version in the title with its dự kiến amount; bars from the amount: positive grey on the right, a profit below 0 red on the left", async () => {
     renderStep4(compareApi(three()));
     // the title shows the product name until the three results arrive: wait for the comparison
-    await waitFor(() => expect(screen.getByTestId("p4-title")).toHaveTextContent("P3 có lợi nhuận dự kiến cao nhất: 3.200.000 đ"));
+    await waitFor(() => expect(screen.getByTestId("p4-title")).toHaveTextContent("P3 có lợi nhuận dự kiến cao nhất: 3,200,000 đ"));
     expect(screen.getByTestId("p4-bar-fill-1")).toHaveAttribute("data-sign", "gain");
     expect(screen.getByTestId("p4-bar-fill-2")).toHaveAttribute("data-sign", "loss");
     expect(screen.getByTestId("p4-bar-fill-3").style.width).toBe("50%");
     expect(screen.getByTestId("p4-bar-fill-2").style.right).toBe("50%");
     expect(screen.getByTestId("p4-bar-fill-1").style.left).toBe("50%");
-    expect(screen.getByTestId("p4-profit-1")).toHaveTextContent("3.150.000 đ");
-    expect(screen.getByTestId("p4-profit-1-sub")).toHaveTextContent("hiện tại: 3.000.000 đ · +150.000 đ (+5,0 %)");
-    expect(screen.getByTestId("p4-profit-2")).toHaveTextContent("Lỗ 150.000 đ");
+    expect(screen.getByTestId("p4-profit-1")).toHaveTextContent("3,150,000 đ");
+    expect(screen.getByTestId("p4-profit-1-sub")).toHaveTextContent("hiện tại: 3,000,000 đ · +150,000 đ (+5.0 %)");
+    expect(screen.getByTestId("p4-profit-2")).toHaveTextContent("Lỗ 150,000 đ");
     expect(screen.getByTestId("p4-profit-2")).toHaveClass("sa-tone--down");
   });
 
@@ -204,13 +204,13 @@ describe("P100 step ④ So sánh & lưu", () => {
     const heads = within(screen.getByTestId("p4-table")).getAllByRole("columnheader").map((h) => h.textContent);
     expect(heads).toEqual(["cả 30 ngày", "GMV dự kiến", "Chi phí", "Đơn QC", "CPA / hoà vốn", "ROAS Shopee", "ΔGMV / chi phí", "Kết luận"]);
     const row = screen.getByTestId("p4-row-1");
-    expect(row).toHaveTextContent("16.830.000 đ");
-    expect(row).toHaveTextContent("hiện tại: 18.000.000 đ · −1.170.000 đ (−6,5 %)");
-    expect(row).toHaveTextContent("Giảm 600.000đ");
+    expect(row).toHaveTextContent("16,830,000 đ");
+    expect(row).toHaveTextContent("hiện tại: 18,000,000 đ · −1,170,000 đ (−6.5 %)");
+    expect(row).toHaveTextContent("Giảm 600,000 đ");
     expect(row).toHaveTextContent("72 (−18)");
-    expect(row).toHaveTextContent("33.333 / 50.000");
-    expect(row).toHaveTextContent("5,0");
-    expect(row).toHaveTextContent("2,0");
+    expect(row).toHaveTextContent("33,333 / 50,000");
+    expect(row).toHaveTextContent("5.0");
+    expect(row).toHaveTextContent("2.0");
     expect(screen.queryByTestId("p4-verdict-1")).toBeNull();
     expect(screen.getByTestId("p4-verdict-2")).toHaveTextContent("Lỗ");
   });
@@ -271,10 +271,10 @@ describe("voucher AOV suggestion (owner #87)", () => {
     const form = initialForms().voucher;
     const { rerender } = render(<VoucherPanel ctx={ctx} form={{ ...form, scope: "product" }} set={vi.fn()} />);
     const panel = () => screen.getByTestId("p2-panel-voucher");
-    expect(panel()).toHaveTextContent("246.000");
+    expect(panel()).toHaveTextContent("246,000");
     expect(panel()).not.toHaveTextContent("198.000");
     rerender(<VoucherPanel ctx={ctx} form={{ ...form, scope: "shop" }} set={vi.fn()} />);
-    expect(panel()).toHaveTextContent("198.000");
+    expect(panel()).toHaveTextContent("198,000");
     rerender(<VoucherPanel ctx={{ ...ctx, productAov: null }} form={{ ...form, scope: "product" }} set={vi.fn()} />);
     expect(panel()).not.toHaveTextContent("198.000");
   });

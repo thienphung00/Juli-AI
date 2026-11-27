@@ -176,8 +176,8 @@ describe("P14-F rule fields, signed-out sample", () => {
     expect(within(group).getByTestId("rule-target_roas")).toHaveTextContent("6 lần");
     expect(within(group).getByTestId("rule-joins_platform_campaigns")).toHaveTextContent("Có");
     expect(within(group).getByTestId("rule-live_schedule")).toHaveTextContent("T3 T5 20:00-22:00");
-    expect(within(group).getByTestId("rule-gmv_max_daily_budget")).toHaveTextContent("500.000 ₫/ngày");
-    expect(within(group).getByTestId("rule-sku_cost")).toHaveTextContent("SKU 1729700293904534135: 120.000 ₫");
+    expect(within(group).getByTestId("rule-gmv_max_daily_budget")).toHaveTextContent("500,000 ₫/ngày");
+    expect(within(group).getByTestId("rule-sku_cost")).toHaveTextContent("SKU 1729700293904534135: 120,000 ₫");
     // The other groups stay as they were.
     expect(screen.getByTestId("rule-max_open_cards")).toBeInTheDocument();
   });

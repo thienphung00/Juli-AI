@@ -16,7 +16,7 @@ import { C, card } from "./ops-shell";
 export function fmtRuleValue(value: unknown): string {
   if (value === null || value === undefined) return "Chưa đặt";
   if (typeof value === "boolean") return value ? "Có" : "Không";
-  if (typeof value === "number") return String(value).replace(".", ",");
+  if (typeof value === "number") return String(value);
   if (Array.isArray(value)) return value.map((v) => (typeof v === "object" ? JSON.stringify(v) : String(v))).join(", ") || "Trống";
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);

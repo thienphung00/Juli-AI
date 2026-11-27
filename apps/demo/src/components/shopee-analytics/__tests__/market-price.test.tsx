@@ -45,9 +45,9 @@ describe("Giá thị trường (P92 B-10)", () => {
 
   it("shows unit, median, P25-P75, keyword, date and only the 5 closest listings", () => {
     render(<MarketPriceView data={ready} />);
-    expect(screen.getByTestId("market-own")).toHaveTextContent("90.000đ");
-    expect(screen.getByTestId("market-median")).toHaveTextContent("82.000đ");
-    expect(screen.getByTestId("market-range")).toHaveTextContent("P25 70.000đ – P75 95.000đ (giá / hộp)");
+    expect(screen.getByTestId("market-own")).toHaveTextContent("90,000 đ");
+    expect(screen.getByTestId("market-median")).toHaveTextContent("82,000 đ");
+    expect(screen.getByTestId("market-range")).toHaveTextContent("P25 70,000 đ – P75 95,000 đ (giá / hộp)");
     expect(screen.getByText("Từ khoá: găng tay cao su")).toBeInTheDocument();
     expect(screen.getByText("Thu thập 03/11/2026")).toBeInTheDocument();
     expect(screen.queryByText("cũ", { exact: false })).toBeNull();
@@ -75,9 +75,9 @@ describe("Giá thị trường (P92 B-10)", () => {
       note: null,
     };
     render(<MarketPriceView data={seller} />);
-    expect(screen.getByTestId("market-median")).toHaveTextContent("82.000đ");
-    expect(screen.getByTestId("market-average")).toHaveTextContent("85.500đ");
-    expect(screen.getByTestId("market-average")).toHaveTextContent("+5,3% so với trung bình");
+    expect(screen.getByTestId("market-median")).toHaveTextContent("82,000 đ");
+    expect(screen.getByTestId("market-average")).toHaveTextContent("85,500 đ");
+    expect(screen.getByTestId("market-average")).toHaveTextContent("+5.3 % so với trung bình");
     expect(screen.getByText("18 sản phẩm tương tự")).toBeInTheDocument();
     expect(screen.queryByTestId("market-range")).toBeNull();
     expect(screen.queryByTestId("market-bar")).toBeNull();
@@ -124,7 +124,7 @@ describe("Giá thị trường (P92 B-10)", () => {
     render(<MarketPriceMarker draftPrice={99000} itemId="1001" scope={{ base: "/v1/ops/shops/s1/shopee", token: "t", fetchImpl }} variationId="v3" />);
     const marker = await screen.findByTestId("market-marker");
     expect(marker).toHaveTextContent("trên khoảng phổ biến");
-    expect(marker).toHaveTextContent("+20,7% so với trung vị");
+    expect(marker).toHaveTextContent("+20.7 % so với trung vị");
     await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
     expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("/v1/ops/shops/s1/shopee/builder/products/1001/market-range?variation_id=v3&price=99000");
   });

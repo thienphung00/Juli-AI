@@ -309,7 +309,7 @@ export function ResultCard({ result: r, name, breakEven = false, forecast: given
   } else {
     const strat = strategyOfResult(r);
     if (strat === "listing") {
-      for (const d of r.drivers_pct) if (d.pct !== null && (d.metric === "views" || d.metric === "ctr")) rows.push({ key: d.metric, label: d.label, text: `${d.pct > 0 ? "+" : d.pct < 0 ? "−" : ""}${fmt(Math.abs(d.pct), 1)}%` });
+      for (const d of r.drivers_pct) if (d.pct !== null && (d.metric === "views" || d.metric === "ctr")) rows.push({ key: d.metric, label: d.label, text: `${d.pct > 0 ? "+" : d.pct < 0 ? "−" : ""}${fmt(Math.abs(d.pct), 1)} %` });
     } else if (strat === "affiliate") {
       if (hasCost(r)) rows.push({ key: "cost", label: "Chi phí hoa hồng", text: vnd(r.cost.total) });
     } else {

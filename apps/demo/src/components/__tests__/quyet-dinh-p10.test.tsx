@@ -246,16 +246,16 @@ function signedIn(query: Partial<QdQuery>, c: QdClients) {
 
 describe("artboard number formats", () => {
   it("prints figures the way the artboards do", () => {
-    expect(ratioText(0.054)).toBe("5,4 %");
-    expect(ratioText(0.0444)).toBe("4,44 %");
-    expect(ratioText(0.06)).toBe("6,0 %");
-    expect(upliftChip(0.054, 0.059)).toBe("▲ 9,3 %");
+    expect(ratioText(0.054)).toBe("5.4 %");
+    expect(ratioText(0.0444)).toBe("4.44 %");
+    expect(ratioText(0.06)).toBe("6.0 %");
+    expect(upliftChip(0.054, 0.059)).toBe("▲ 9.3 %");
     expect(kpiPair(182_000, 205_000, "vnd")).toBe("182k → 205k ₫");
-    expect(signedVnd(2_100_000)).toBe("+2,1 tr ₫");
+    expect(signedVnd(2_100_000)).toBe("+2.1 tr ₫");
     expect(signedVnd(-6_000)).toBe("−6k ₫");
-    expect(rangeText(9613, 10207, "count")).toBe("9.613 – 10.207");
+    expect(rangeText(9613, 10207, "count")).toBe("9,613 – 10,207");
     expect(rangeText(155_000, 165_000, "vnd")).toBe("155k – 165k ₫");
-    expect(rangeText(0.0431, 0.0457, "ratio")).toBe("4,31 % – 4,57 %");
+    expect(rangeText(0.0431, 0.0457, "ratio")).toBe("4.31 % – 4.57 %");
     expect(validityText("2026-10-09T07:00:00Z", Date.parse("2026-10-09T03:02:00Z"))).toBe("Còn hiệu lực 3 giờ 58 phút");
     expect(summariseText("Thành phần: a.\nCách dùng: b.\nBảo quản: c. " + "x".repeat(80), "after")).toMatch(/^\d+ ký tự · Thành phần · Cách dùng · Bảo quản$/);
   });
@@ -289,10 +289,10 @@ describe("the recommendation card (Main.dc.html)", () => {
     expect(card).toHaveTextContent("Tối ưu sản phẩm · Cập nhật 09/10/2026");
     expect(within(card).getByTestId("card-status")).toHaveTextContent("Chờ duyệt");
     expect(card).toHaveTextContent("CTOR - Thẻ sản phẩm");
-    expect(card).toHaveTextContent("5,4 %");
-    expect(card).toHaveTextContent("5,9 %");
-    expect(card).toHaveTextContent("▲ 9,3 %");
-    expect(card).toHaveTextContent("+2,1 tr ₫/tháng");
+    expect(card).toHaveTextContent("5.4 %");
+    expect(card).toHaveTextContent("5.9 %");
+    expect(card).toHaveTextContent("▲ 9.3 %");
+    expect(card).toHaveTextContent("+2.1 tr ₫/tháng");
     expect(card).toHaveTextContent("Khách thêm giỏ rồi bỏ");
     expect(card).not.toHaveTextContent("Lý do đầy đủ");
     expect(within(card).queryByTestId("executor-chip")).toBeNull();
@@ -413,7 +413,7 @@ describe("the recommendation card (Main.dc.html)", () => {
     const card = screen.getByTestId("recommendation-card");
     expect(card).toHaveClass("qv-card--mobile");
     expect(card).toHaveTextContent("Chỉ số chính · CTOR Thẻ sản phẩm");
-    expect(card).toHaveTextContent("5,4 % → 5,9 %");
+    expect(card).toHaveTextContent("5.4 % → 5.9 %");
     expect(card).toHaveTextContent("ước tính");
     expect(card).toHaveTextContent("Khách thêm giỏ rồi bỏ: Đơn/thêm giỏ của sản phẩm là 38,9 %, thấp hơn các sản phẩm tương tự trong shop");
     expect(card).toHaveTextContent("Tiêu đề: “Son môi số 12” → “Son môi lì cao cấp số 12, màu đỏ ruby”");
@@ -427,7 +427,7 @@ describe("the recommendation card (Main.dc.html)", () => {
     expect(view.sku).toBeNull();
     expect(view.kpiCurrent).toBe("5,4 %");
     expect(view.kpiTarget).toBeNull();
-    expect(view.gmvPerMonth).toBe("+2,1 tr ₫/tháng");
+    expect(view.gmvPerMonth).toBe("+2.1 tr ₫/tháng");
     expect(view.reasonShort).toBe("Thấp hơn trung vị shop");
   });
 
@@ -779,12 +779,12 @@ describe("measurement model (Measure.dc.html, Day7, Day14)", () => {
     const m = measurement("day7");
     expect(targetBlock(m)).toEqual({
       label: "Chỉ số mục tiêu · CTOR Thẻ sản phẩm",
-      pair: "5,4 % → 5,9 %",
-      note: "Đạt khi ≥ 5,9 %; đang tiến triển từ 5,5 % trở lên",
-      gmv: "+70k ₫/ngày · +2,1 tr ₫/tháng",
+      pair: "5.4 % → 5.9 %",
+      note: "Đạt khi ≥ 5.9 %; đang tiến triển từ 5.5 % trở lên",
+      gmv: "+70k ₫/ngày · +2.1 tr ₫/tháng",
     });
-    expect(bandRows(m)[0]).toEqual({ key: "impressions", label: "Lượt hiển thị/ngày", before: "9.910", band: "±3 %", source: null, range: "9.613 – 10.207" });
-    expect(resultRows(m).map((row) => row.actual)).toEqual(["5,7 %", "10.029 (+1,2 %)", "152k ₫ (−5,0 %)"]);
+    expect(bandRows(m)[0]).toEqual({ key: "impressions", label: "Lượt hiển thị/ngày", before: "9,910", band: "±3 %", source: null, range: "9,613 – 10,207" });
+    expect(resultRows(m).map((row) => row.actual)).toEqual(["5.7 %", "10,029 (+1.2 %)", "152k ₫ (−5.0 %)"]);
     expect(measureHead(m).chip).toEqual({ label: "Ngày 7 · cần bạn quyết", tone: "warn" });
     expect(measureHead(measurement("waiting")).headline).toBe("Đang chờ dữ liệu sau khi áp dụng");
   });
@@ -832,7 +832,7 @@ describe("Đo lường panel", () => {
     expect(screen.getByTestId("measure-target")).toHaveTextContent("Mục tiêu và Ngưỡng giữ ổn định");
     expect(screen.getByTestId("day7-steps")).toHaveTextContent("Hỏi bạn: Hoàn tác?");
     const ask = screen.getByTestId("day7-ask");
-    expect(ask).toHaveTextContent("AOV còn 152k ₫ (−5,0 %), ngoài khoảng 155k – 165k ₫ bạn cho phép. Juli không tự hoàn tác, bạn quyết định.");
+    expect(ask).toHaveTextContent("AOV còn 152k ₫ (−5.0 %), ngoài khoảng 155k – 165k ₫ bạn cho phép. Juli không tự hoàn tác, bạn quyết định.");
     await userEvent.click(within(ask).getByRole("button", { name: "Giữ thay đổi" }));
     expect(onKeep).toHaveBeenCalled();
     await userEvent.click(within(ask).getByRole("button", { name: "Hoàn tác" }));

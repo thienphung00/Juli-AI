@@ -134,8 +134,8 @@ describe("P97 D85.17 · quảng cáo theo form của Shopee", () => {
     expect(evals(b).at(-1)!["daily_budget"]).toBeUndefined();
     fireEvent.click(screen.getByRole("tab", { name: "ROAS mục tiêu" }));
     const presets = within(await screen.findByTestId("p2-roas-presets"));
-    expect(presets.getAllByRole("button").map((x) => x.textContent)).toEqual(["2,5", "3,5", "4,5"]);
-    fireEvent.click(presets.getByRole("button", { name: "3,5" }));
+    expect(presets.getAllByRole("button").map((x) => x.textContent)).toEqual(["2.5", "3.5", "4.5"]);
+    fireEvent.click(presets.getByRole("button", { name: "3.5" }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ lever: "roas", roas_mode: "custom", roas_target: 3.5 }));
     fireEvent.click(screen.getByRole("button", { name: "Hệ thống tối ưu" }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ lever: "roas", roas_mode: "system" }));

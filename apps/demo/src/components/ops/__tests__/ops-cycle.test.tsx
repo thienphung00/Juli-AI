@@ -167,7 +167,7 @@ describe("Chu kỳ", () => {
     const card = await screen.findByTestId("proposal-p1");
     expect(within(card).getByTestId("verdict")).toHaveTextContent("Đạt");
     expect(within(card).getByTestId("results")).toHaveTextContent(/dữ liệu đến/);
-    expect(within(card).getByTestId("result-ctr")).toHaveTextContent("5,15 % → 6,00 %");
+    expect(within(card).getByTestId("result-ctr")).toHaveTextContent("5.15 % → 6.00 %");
     expect(within(card).getByTestId("result-clicks")).toHaveTextContent("103 /ngày → 120 /ngày");
   });
 

@@ -255,8 +255,8 @@ describe("Thông số shop · so sánh và áp dụng", () => {
 
     expect(screen.getByTestId("diff-summary")).toHaveTextContent("4 thay đổi ở 2 SKU · 33 dòng không đổi");
     const rows = screen.getAllByTestId("diff-row").map((r) => r.textContent ?? "");
-    expect(rows[0]).toContain("Giá vốn100.000đ104.000đBiên gộp theo giá niêm yết 50,0% → 48,0%");
-    expect(rows[2]).toContain("(chưa có)72.000đ");
+    expect(rows[0]).toContain("BEP-S5-CBGiá vốn100,000 đ104,000 đBiên gộp theo giá niêm yết 50,0% → 48,0%");
+    expect(rows[2]).toContain("BEP-S3Giá vốn(chưa có)72,000 đTính được biên gộp 44,2% theo giá niêm yết");
     expect(rows[3]).toContain("08/11/202610/11/2026");
     expect(screen.getByTestId("recalc-banner")).toHaveTextContent("6 đề xuất sẽ được tính lại");
     expect(screen.getByText("Chưa có gì thay đổi cho đến khi bạn bấm Áp dụng.")).toBeInTheDocument();
@@ -303,7 +303,7 @@ describe("Thông số shop · phiên bản", () => {
     expect(rows[0]).toHaveTextContent("Hiện hành");
     expect(rows[0]).toHaveTextContent("khôi phục v1");
     expect(rows[1]).toHaveTextContent("tệp abcdef12");
-    expect(rows[1]).toHaveTextContent("Giá vốn 100.000đ · Tồn 202");
+    expect(rows[1]).toHaveTextContent("Giá vốn 100,000 đ · Tồn 202");
     expect(within(rows[0]).queryByRole("button", { name: /Khôi phục/ })).toBeNull();
 
     await user.click(within(rows[1]).getByRole("button", { name: "Khôi phục v2" }));
@@ -349,8 +349,8 @@ describe("Thông số shop · mục tiêu", () => {
     const goals = await screen.findByTestId("goals");
     const row = within(goals).getByTestId("goal-row");
     expect(row).toHaveTextContent("T12/2026");
-    expect(row).toHaveTextContent("12%");
-    expect(row).toHaveTextContent("10%");
+    expect(row).toHaveTextContent("12 %");
+    expect(row).toHaveTextContent("10 %");
     expect(row).toHaveTextContent("Cảnh báo: GMV ÷ đơn = 88.889đ, lệch 6,0% so với AOV 83.900đ. Vẫn lưu được.");
     expect(screen.getByTestId("recalc-banner")).toHaveTextContent("đề xuất sẽ được tính lại");
     expect(within(goals).getByRole("button", { name: "Áp dụng cùng tệp ›" })).toBeInTheDocument();

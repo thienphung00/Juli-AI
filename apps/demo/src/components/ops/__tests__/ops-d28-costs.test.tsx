@@ -41,8 +41,8 @@ async function openCosts(me: OpsMe = ME, a = costsApi()) {
 describe("Chi phí tab", () => {
   it("shows used / cap, the % in amber at 82 %, the bar and the 80 % marker", async () => {
     await openCosts();
-    expect(screen.getByTestId("cost-used")).toHaveTextContent("$41,00");
-    expect(screen.getByText("/ $50,00 giới hạn cả hệ thống")).toBeInTheDocument();
+    expect(screen.getByTestId("cost-used")).toHaveTextContent("$41.00");
+    expect(screen.getByText("/ $50.00 giới hạn cả hệ thống")).toBeInTheDocument();
     expect(screen.getByTestId("cost-pct")).toHaveTextContent("82 %");
     expect(screen.getByTestId("cost-pct")).toHaveStyle({ color: "#c96a00" });
     expect(screen.getByTestId("cost-bar")).toHaveStyle({ width: "82%" });
@@ -56,9 +56,9 @@ describe("Chi phí tab", () => {
   it("per-shop rows: custom caps in pink with · riêng, states", async () => {
     await openCosts();
     const [fujiwa, thao] = screen.getAllByTestId("cost-row");
-    expect(fujiwa).toHaveTextContent("Fujiwa Vietnam Store$18,86$10,00 / tháng · riêngDừng (riêng)");
-    expect(within(fujiwa).getByText("$10,00 / tháng · riêng")).toHaveStyle({ color: "#b0386a" });
-    expect(thao).toHaveTextContent("$5,00 / tháng");
+    expect(fujiwa).toHaveTextContent("Fujiwa Vietnam Store$18.86$10.00 / tháng · riêngDừng (riêng)");
+    expect(within(fujiwa).getByText("$10.00 / tháng · riêng")).toHaveStyle({ color: "#b0386a" });
+    expect(thao).toHaveTextContent("$5.00 / tháng");
     expect(thao).not.toHaveTextContent("riêng");
     expect(thao).toHaveTextContent("Bình thường");
   });
@@ -71,7 +71,7 @@ describe("Chi phí tab", () => {
     const confirm = within(dialog).getByRole("button", { name: "Xác nhận lưu" });
     expect(confirm).toBeDisabled(); // nothing changed yet
     fireEvent.click(within(dialog).getByRole("button", { name: "$80" }));
-    expect(within(dialog).getByTestId("confirm-row")).toHaveTextContent("Giới hạn hệ thống / tháng$50,00 → $80,00");
+    expect(within(dialog).getByTestId("confirm-row")).toHaveTextContent("Giới hạn hệ thống / tháng$50.00 → $80.00");
     fireEvent.click(confirm);
     await waitFor(() => expect(a.putSystemCap).toHaveBeenCalledWith(80));
     expect(await screen.findByTestId("ops-toast")).toHaveTextContent("Đã lưu giới hạn · ghi 1 dòng nhật ký");
@@ -83,7 +83,7 @@ describe("Chi phí tab", () => {
     const dialog = screen.getByRole("dialog", { name: "Sửa giới hạn riêng của Mỹ phẩm Thảo Nhi?" });
     expect(within(dialog).getByRole("button", { name: "$5" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(dialog).getByRole("button", { name: "$20" }));
-    expect(within(dialog).getByTestId("confirm-row")).toHaveTextContent("Giới hạn shop / tháng$5,00 → $20,00");
+    expect(within(dialog).getByTestId("confirm-row")).toHaveTextContent("Giới hạn shop / tháng$5.00 → $20.00");
     fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
     expect(a.putShopCap).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Sửa giới hạn Mỹ phẩm Thảo Nhi" }));
@@ -123,9 +123,9 @@ describe("system OpenAI banner", () => {
   it("amber at ≥ 80 % with the e-mail note", () => {
     render(<CostBannerView system={SYS} />);
     const banner = screen.getByTestId("ops-cost-banner");
-    expect(banner).toHaveTextContent("Đã dùng 82 % giới hạn OpenAI$41,00 / $50,00 · đã gửi email cho Admin");
+    expect(banner).toHaveTextContent("Đã dùng 82 % giới hạn OpenAI$41.00 / $50.00 · đã gửi email cho Admin");
     expect(banner).toHaveAttribute("data-tone", "warn");
-    expect(bannerCopy({ ...SYS, alert_sent: false })?.text).toBe("$41,00 / $50,00");
+    expect(bannerCopy({ ...SYS, alert_sent: false })?.text).toBe("$41.00 / $50.00");
   });
 
   it("red at 100 % until the next month", () => {

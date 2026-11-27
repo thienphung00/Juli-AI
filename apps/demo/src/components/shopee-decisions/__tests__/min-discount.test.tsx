@@ -27,7 +27,7 @@ function panel(mode: "pct" | "final_price", value: string) {
 describe("giá thấp nhất của chương trình giảm giá", () => {
   it("shows the minimum and the price buyers pay under the row", () => {
     panel("pct", "");
-    expect(screen.getByTestId("p2-min-1")).toHaveTextContent("Tối thiểu 17 % · đang bán 82.620đ");
+    expect(screen.getByTestId("p2-min-1")).toHaveTextContent("Tối thiểu 17 % · đang bán 82,620 đ");
     expect(screen.queryByTestId("p2-under-1")).toBeNull();
   });
 
@@ -41,7 +41,7 @@ describe("giá thấp nhất của chương trình giảm giá", () => {
 
   it("flags a price after the discount that is not under the price buyers pay", () => {
     panel("final_price", "85000");
-    expect(screen.getByTestId("p2-under-1")).toHaveTextContent("nhập dưới 82.620đ");
+    expect(screen.getByTestId("p2-under-1")).toHaveTextContent("nhập dưới 82,620 đ");
   });
 
   it("shows nothing when the minimum is unknown", () => {

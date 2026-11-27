@@ -44,7 +44,7 @@ describe("F1.6 · a Shopee shop's rules never say TikTok", () => {
   it("cost rows show the product and variation name with VN money", () => {
     render(<RulesEditor onDelete={vi.fn()} onSave={vi.fn()} platform="shopee" rules={rules({ sku_cost: { "1001:2002": seller(65125.13) } })} scopeNames={{ "1001:2002": "Găng tay thử · Size M" }} />);
     expect(screen.getByText("Găng tay thử · Size M")).toBeInTheDocument();
-    expect(screen.getByText(/65\.125 ₫\/sản phẩm/)).toBeInTheDocument();
+    expect(screen.getByText(/65,125 ₫\/sản phẩm/)).toBeInTheDocument();
     expect(screen.queryByText(/1001:2002/)).toBeNull();
   });
 

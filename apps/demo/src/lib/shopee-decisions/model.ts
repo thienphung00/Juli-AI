@@ -230,7 +230,7 @@ const num = (n: N | undefined): n is number => typeof n === "number" && Number.i
 const toneOf = (c: Chip): Tone => (c.up === false ? "down" : c.up ? "up" : "flat");
 
 const dOrders = (n: number) => `${signedOrders(n)} đơn`;
-const signedPct = (n: number) => `${n < 0 ? "−" : "+"}${fmt(Math.abs(n), 0)}%`;
+const signedPct = (n: number) => `${n < 0 ? "−" : "+"}${fmt(Math.abs(n), 0)} %`;
 
 /** Chi thêm over the card's effect window: the voucher's `extra_cost`, else the five numbers' extra spend. */
 function extraSpend(card: Card): N {
@@ -315,7 +315,7 @@ export function expectedRows(card: Card): NumberRow[] {
   const f = card.five_numbers;
   const dchi = pm.certain.dchi;
   let eff: string;
-  if (num(dchi) && dchi > 0 && num(mid.dgmv)) eff = `${fmt(mid.dgmv / dchi, 2)}đ / 1đ chi`;
+  if (num(dchi) && dchi > 0 && num(mid.dgmv)) eff = `${fmt(mid.dgmv / dchi, 2)} đ / 1 đ chi`;
   else if (num(dchi) && dchi <= 0) eff = "giảm chi";
   else eff = DASH;
   const ordersBefore = f.orders.before;
@@ -407,7 +407,7 @@ export function sliderText(s: Pick<SliderRow, "unit">, value: number): string {
     case "vnd":
       return vnd(value);
     case "pct":
-      return `${fmt(value, value % 1 === 0 ? 0 : 1)}%`;
+      return `${fmt(value, value % 1 === 0 ? 0 : 1)} %`;
     case "days":
       return `${fmt(value, 0)} ngày`;
     case "roas":
@@ -434,7 +434,7 @@ export function changedInputs(base: Readonly<Record<string, unknown>>, now: Read
 export function describeInputs(card: Card, sliders: readonly SliderRow[]): string {
   const parts: string[] = [];
   if (card.family === "voucher" && typeof card.inputs["pct"] === "number") {
-    parts.push(`${fmt(card.inputs["pct"] as number, 0)}%${typeof card.inputs["max_value"] === "number" ? ` (tối đa ${vnd(card.inputs["max_value"] as number)})` : ""}`);
+    parts.push(`${fmt(card.inputs["pct"] as number, 0)} %${typeof card.inputs["max_value"] === "number" ? ` (tối đa ${vnd(card.inputs["max_value"] as number)})` : ""}`);
   }
   for (const s of sliders) {
     if (card.family === "voucher" && s.key === "max_value" && typeof card.inputs["pct"] === "number") continue;
@@ -546,7 +546,7 @@ export function vnWhen(iso: string | null | undefined): string {
 
 export function stepText(v: unknown, unit?: string | null): string {
   if (v === null || v === undefined || v === "") return DASH;
-  if (typeof v === "number") return unit === "VND" ? vnd(v) : unit === "%" ? `${fmt(v, 0)}%` : `${fmt(v, 0)}${unit ? ` ${unit}` : ""}`;
+  if (typeof v === "number") return unit === "VND" ? vnd(v) : unit === "%" ? `${fmt(v, 0)} %` : `${fmt(v, 0)}${unit ? ` ${unit}` : ""}`;
   if (typeof v === "string") return v;
   // P100: a stored sheet can still carry a structured value (combo `tiers`: [{units, value}]);
   // React cannot render an object, so it becomes text instead of crashing the card page.

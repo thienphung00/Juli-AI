@@ -82,10 +82,10 @@ describe("board 3 explanation + card (U1, U6)", () => {
   });
   it("colours every direction value and never by colour alone (U2)", () => {
     pair(F.EXPLANATION_CARD);
-    const up = screen.getByText("+111.104đ");
+    const up = screen.getByText("+111,104 đ");
     expect(up).toHaveClass("juli-up");
     expect(up).toHaveAttribute("data-dir", "up");
-    const down = screen.getByText("−665đ");
+    const down = screen.getByText("−665 đ");
     expect(down).toHaveClass("juli-down");
     expect(screen.getByText("▼ 39,8%")).toHaveClass("juli-down");
     const margins = document.querySelectorAll('[data-col="margin"] .juli-down');

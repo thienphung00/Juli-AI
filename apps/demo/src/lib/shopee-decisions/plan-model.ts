@@ -59,7 +59,7 @@ export function aggRows(p: PlanResponse): AggRow[] {
       key: "eff",
       label: "② Hiệu quả chi (ΔGMV ÷ Δchi)",
       today: DASH,
-      after: e.status === "giam_chi" ? "giảm chi" : num(e.per_vnd) ? `${fmt(e.per_vnd, 2)}đ / 1đ chi` : DASH,
+      after: e.status === "giam_chi" ? "giảm chi" : num(e.per_vnd) ? `${fmt(e.per_vnd, 2)} đ / 1 đ chi` : DASH,
       d: "",
       tone: "plain",
     });

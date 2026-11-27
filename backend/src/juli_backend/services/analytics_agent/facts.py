@@ -3,8 +3,8 @@
 The writer never does arithmetic: every % change, daily average and difference is pre-computed here
 and pre-formatted in the app's Vietnamese format. `numbers_check` then requires every number with
 >= 3 digits and every % in the explanation to trace to a value the writer was given (the same value
-rounded or re-expressed is fine: 183.755 -> "183.800", "184 nghìn"; 0,0307 -> "3,07%"). Card figures
-(ΔGMV, Δ lợi nhuận, P50, version values) are never allowed in the text.
+rounded or re-expressed is fine: 183,755 -> "183,800", "184 nghìn"; 0.0307 -> "3.07 %").
+Card figures (ΔGMV, Δ lợi nhuận, P50, version values) are never allowed in the text.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def _change(
     if metric not in RATES and before > 0:  # a % only on a positive base; a rate changes in points
         rel = 100 * (now - before) / before
         facts.add_pct(rel)
-        out["thay_đổi"] = ("tăng " if rel > 0 else "giảm ") + fmt.decimal(abs(rel), 1) + "%"
+        out["thay_đổi"] = ("tăng " if rel > 0 else "giảm ") + fmt.decimal(abs(rel), 1) + " %"
     diff = now - before
     if metric in RATES:
         facts.add_pct(100 * diff)
@@ -160,7 +160,7 @@ def writer_input(chain_json: dict[str, Any], labels: LabelTable) -> tuple[dict[s
 
 _DATE = re.compile(r"\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b|\b20\d{2}\b")
 _NUM = re.compile(
-    r"(?<![\w,.])(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?\s*(%|nghìn|ngàn|triệu|tỷ|tr\b|k\b|đ|₫)?"
+    r"(?<![\w,.])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(%|nghìn|ngàn|triệu|tỷ|tr\b|k\b|đ|₫)?"
 )
 _CARD_WORDS = re.compile(r"\bP50\b|Δ", re.I)
 
@@ -170,7 +170,7 @@ def _tokens(text: str) -> list[tuple[str, float, float, bool]]:
     out = []
     for m in _NUM.finditer(_DATE.sub(" ", text)):
         ip, frac, unit = m.group(1), m.group(2) or "", m.group(3) or ""
-        digits = ip.replace(".", "")
+        digits = ip.replace(",", "")
         is_pct = unit == "%"
         if len(digits) < 3 and not is_pct:
             continue

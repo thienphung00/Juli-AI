@@ -50,7 +50,7 @@ describe("Tự tạo phương án · So sánh phương án", () => {
     await waitFor(() => expect(lastCompare(reco)).toHaveLength(3));
     await waitFor(() => expect(screen.getByTestId("sb-profit-3")).toBeInTheDocument());
     expect(screen.getByTestId("sb-profit-1")).toHaveTextContent("phương án gốc");
-    expect(screen.getByTestId("sb-profit-2")).toHaveTextContent("so P1: +20.000đ");
+    expect(screen.getByTestId("sb-profit-2")).toHaveTextContent("so P1: +20,000 đ");
     expect(screen.getByTestId("sb-row-bien")).toHaveTextContent("Biên");
     fireEvent.click(screen.getByRole("button", { name: "+ Thêm phương án" }));
     expect(screen.queryByRole("button", { name: "+ Thêm phương án" })).toBeNull();
@@ -74,7 +74,7 @@ describe("Tự tạo phương án · So sánh phương án", () => {
     await screen.findByTestId("sb-table");
     fireEvent.click(screen.getByRole("button", { name: "Giá combo cố định" }));
     await waitFor(() => expect(lastCompare(reco)[0]!.extra).toMatchObject({ discount_type: "fixed_price", discount_value: 199000 }));
-    expect(screen.getByTestId("sb-dlabel")).toHaveTextContent("199.000đ");
+    expect(screen.getByTestId("sb-dlabel")).toHaveTextContent("199,000 đ");
     fireEvent.click(screen.getByRole("checkbox", { name: /Cộng thêm voucher/ }));
     await waitFor(() => expect(lastCompare(reco)[0]!.extra).toMatchObject({ voucher: { value: 10000, min_spend: 200000 } }));
     fireEvent.click(screen.getAllByRole("button", { name: "Miếng rửa chén C" }).at(-1)!);
@@ -157,7 +157,7 @@ describe("Tự tạo phương án · So sánh phương án", () => {
     await screen.findByTestId("sb-table");
     fireEvent.click(screen.getByTestId("sb-save-btn"));
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Giá sàn: S1, khách trả 90.000đ thấp hơn sàn vận hành 100.000đ, thiếu 10.000đ (chưa lỗ).");
+    expect(dialog).toHaveTextContent("Giá sàn: S1, khách trả 90,000 đ thấp hơn sàn vận hành 100,000 đ, thiếu 10,000 đ (chưa lỗ).");
   });
 
   it("a variant the server could not price says why and cannot be chosen", async () => {

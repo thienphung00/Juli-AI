@@ -9,10 +9,10 @@ import { normalizeDataAnswer, reduceAnswer, stripMarkdown } from "../reduce";
 
 describe("format (U10a)", () => {
   it("formats đồng, signs and percents the Vietnamese way", () => {
-    expect(formatDong(8728160)).toBe("8.728.160đ");
-    expect(formatSignedDong(15833)).toBe("+15.833đ");
-    expect(formatSignedDong(-665)).toBe("−665đ");
-    expect(formatPercent(16.14)).toBe("16,1%");
+    expect(formatDong(8728160)).toBe("8,728,160 đ");
+    expect(formatSignedDong(15833)).toBe("+15,833 đ");
+    expect(formatSignedDong(-665)).toBe("−665 đ");
+    expect(formatPercent(16.14)).toBe("16.1 %");
     expect(dirOfChange(16.1, 15.5)).toBe("down");
   });
 });

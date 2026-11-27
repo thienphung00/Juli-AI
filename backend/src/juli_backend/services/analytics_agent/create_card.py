@@ -196,7 +196,7 @@ def validate(s: Slots, today: date) -> list[str]:
     if lim and s.name and len(s.name) > lim:
         p.append(f"Tên tối đa {lim} ký tự (đang {len(s.name)}).")
     if s.amount is not None and s.amount_unit == "pct" and not 0 < s.amount <= 90:
-        p.append("Mức giảm phần trăm phải lớn hơn 0 và tối đa 90%.")
+        p.append("Mức giảm phần trăm phải lớn hơn 0 và tối đa 90 %.")
     if s.amount is not None and s.amount_unit == "vnd" and s.min_spend and s.amount >= s.min_spend:
         p.append("Mức giảm phải nhỏ hơn đơn tối thiểu.")
     if ct == "flash_sale" and s.start_hour is not None:
@@ -222,7 +222,7 @@ def window_vi(s: Slots) -> str | None:
 
 
 def money(v: float, unit: str | None) -> str:
-    return f"{v:g}%".replace(".", ",") if unit == "pct" else fmt.value("gmv", v)
+    return f"{v:g} %" if unit == "pct" else fmt.value("gmv", v)
 
 
 def question(miss: list[str], problems: list[str]) -> str:

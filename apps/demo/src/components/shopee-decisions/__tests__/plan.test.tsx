@@ -33,13 +33,13 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
     expect(row).toHaveTextContent("Găng tay cao su A");
     expect(within(row).getByTestId("kh-row-dates")).toHaveTextContent("15/11 – 14/12 · 30 ngày");
     // forecast grill F4: the likely value (P50) only
-    expect(within(row).getByTestId("kh-row-profit")).toHaveTextContent(/^[+−][\d.]+đ$/);
-    expect(row).toHaveTextContent(/≈ [+−][\d.]+đ\/ngày/);
+    expect(within(row).getByTestId("kh-row-profit")).toHaveTextContent(/^[+−][\d,]+ đ$/);
+    expect(row).toHaveTextContent(/≈ [+−][\d,]+ đ\/ngày/);
     expect(row.textContent).not.toMatch(/đ – [+−]/);
     expect(row.querySelectorAll(".jm-chip").length).toBeGreaterThan(0);
     expect(within(row).getByRole("link", { name: "Sửa" })).toHaveAttribute("href", "/decisions?the=card-voucher&from=quyet-dinh");
     expect(screen.getByTestId("kh-total")).toHaveTextContent("Cả nháp");
-    expect(screen.getByTestId("kh-total-profit")).toHaveTextContent(/^[+−][\d.]+đ$/);
+    expect(screen.getByTestId("kh-total-profit")).toHaveTextContent(/^[+−][\d,]+ đ$/);
     expect(screen.getByRole("link", { name: "Thêm thẻ" })).toHaveAttribute("href", "/decisions");
     expect(screen.getByTestId("kh-confirm")).toHaveTextContent("Duyệt kế hoạch");
     expect(document.body.textContent).not.toMatch(/dự kiến|chưa ước tính|Chưa thực hiện gì/i);
@@ -49,9 +49,9 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
     const totals = (goal_gmv: number | null, goal_profit: number | null, cards: number) => ({ scope: "running" as const, month: "2026-11", day: 13, days_in_month: 30, cards, baseline_gmv: 10_000_000, baseline_profit: 1_000_000, uplift_gmv: 0, uplift_profit: 0, goal_gmv, goal_profit, mtd_gmv: 4_000_000, mtd_profit: 400_000 });
     open({ ...plan(), month: { running: totals(null, null, 0), with_draft: totals(12_500_000, 1_300_000, 3) } });
     // nothing runs: "Hiện tại" is the baseline level, never a dash (the bars once drew nothing)
-    expect(await screen.findByTestId("kh-month-gmv-running")).toHaveTextContent("10,00 tr đ");
-    expect(screen.getByTestId("kh-month-gmv-draft")).toHaveTextContent("12,50 tr đ");
-    expect(screen.getByTestId("kh-month-profit-draft")).toHaveTextContent("1,30 tr đ");
+    expect(await screen.findByTestId("kh-month-gmv-running")).toHaveTextContent("10.00 tr đ");
+    expect(screen.getByTestId("kh-month-gmv-draft")).toHaveTextContent("12.50 tr đ");
+    expect(screen.getByTestId("kh-month-profit-draft")).toHaveTextContent("1.30 tr đ");
     expect(screen.getByTestId("kh-month")).toHaveTextContent("Tháng 11");
     expect(screen.getByTestId("kh-month")).toHaveTextContent("13/30 ngày");
   });
@@ -59,8 +59,8 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
   it("draws the bars when the running goal is null: the base, plus the draft's addition as its own visible segment", async () => {
     const totals = (goal_gmv: number | null, baseline: number | null, cards: number) => ({ scope: "running" as const, month: "2026-11", day: 13, days_in_month: 30, cards, baseline_gmv: baseline, baseline_profit: baseline, uplift_gmv: 0, uplift_profit: 0, goal_gmv, goal_profit: goal_gmv, mtd_gmv: 4_000_000, mtd_profit: 400_000 });
     open({ ...plan(), month: { running: totals(null, 12_900_000, 0), with_draft: totals(12_920_000, 12_900_000, 3) } } as never);
-    expect(await screen.findByTestId("kh-month-gmv-running")).toHaveTextContent("12,90 tr đ");
-    expect(screen.getByTestId("kh-month-gmv")).toHaveTextContent("Hiện tại 12,90 tr đ → Nếu áp dụng nháp 12,92 tr đ");
+    expect(await screen.findByTestId("kh-month-gmv-running")).toHaveTextContent("12.90 tr đ");
+    expect(screen.getByTestId("kh-month-gmv")).toHaveTextContent("Hiện tại 12.90 tr đ → Nếu áp dụng nháp 12.92 tr đ");
     const width = (id: string) => parseFloat((screen.getByTestId(id) as HTMLElement).style.width);
     expect(width("kh-month-gmv-run-bar")).toBeGreaterThan(50);
     expect(width("kh-month-gmv-add-bar")).toBeGreaterThanOrEqual(10);
@@ -78,29 +78,29 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
     const agg = await screen.findByTestId("kh-agg");
     expect(agg).toHaveTextContent("Sau kế hoạch");
     expect(agg).not.toHaveTextContent("dự kiến)");
-    expect(screen.getByTestId("kh-agg-disc")).toHaveTextContent("4,8%");
-    expect(screen.getByTestId("kh-agg-disc")).toHaveTextContent("5,2%");
-    expect(screen.getByTestId("kh-agg-eff")).toHaveTextContent("0,63đ / 1đ chi");
-    expect(screen.getByTestId("kh-agg-bien")).toHaveTextContent("13,1%");
-    expect(screen.getByTestId("kh-agg-bien")).toHaveTextContent("12,6%");
-    expect(screen.getByTestId("kh-agg-bien")).toHaveTextContent("−0,5 điểm");
+    expect(screen.getByTestId("kh-agg-disc")).toHaveTextContent("4.8 %");
+    expect(screen.getByTestId("kh-agg-disc")).toHaveTextContent("5.2 %");
+    expect(screen.getByTestId("kh-agg-eff")).toHaveTextContent("0.63 đ / 1 đ chi");
+    expect(screen.getByTestId("kh-agg-bien")).toHaveTextContent("13.1 %");
+    expect(screen.getByTestId("kh-agg-bien")).toHaveTextContent("12.6 %");
+    expect(screen.getByTestId("kh-agg-bien")).toHaveTextContent("−0.5 điểm");
     expect(screen.getByTestId("kh-agg-orders")).toHaveTextContent("205");
     expect(screen.getByTestId("kh-agg-orders")).toHaveTextContent("209 – 220");
     expect(screen.getByTestId("kh-agg-orders")).toHaveTextContent("+9 đơn");
-    expect(screen.getByTestId("kh-agg-chiday")).toHaveTextContent("Trong trần 1.200.000đ");
-    expect(screen.getByTestId("kh-agg-sure")).toHaveTextContent("−246.000đ");
-    expect(screen.getByTestId("kh-agg-exp")).toHaveTextContent("+30.000đ – +420.000đ");
+    expect(screen.getByTestId("kh-agg-chiday")).toHaveTextContent("Trong trần 1,200,000 đ");
+    expect(screen.getByTestId("kh-agg-sure")).toHaveTextContent("−246,000 đ");
+    expect(screen.getByTestId("kh-agg-exp")).toHaveTextContent("+30,000 đ – +420,000 đ");
     expect(screen.getByTestId("kh-agg-exp")).toHaveTextContent("/ngày");
     expect(screen.getByTestId("kh-agg-exp")).not.toHaveTextContent("/tháng");
     expect(screen.getByTestId("kh-agg-floor")).toHaveTextContent("✓ Mọi thẻ trên giá sàn vận hành");
-    expect(screen.getByTestId("kh-cap")).toHaveTextContent("Chi phí toàn shop mỗi ngày so với trần 1.200.000đ");
+    expect(screen.getByTestId("kh-cap")).toHaveTextContent("Chi phí toàn shop mỗi ngày so với trần 1,200,000 đ");
   });
 
   it("two cards that stack under the floor: named, with each card alone fine; confirm stays available and says it will warn", async () => {
     open(stackedPlan());
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Chạm giá sàn khi xếp chồng: Găng tay cao su A");
-    expect(alert).toHaveTextContent("JC-2611-0007-V1 (15.000đ cho đơn ≥ 299.000đ) và JC-2611-0012-V1 (Khuyến mãi 8%) cùng áp lên GT-A-1: khách trả 260.000đ, thấp hơn giá sàn vận hành 275.000đ, thiếu 15.000đ.");
+    expect(alert).toHaveTextContent("JC-2611-0007-V1 (15.000đ cho đơn ≥ 299.000đ) và JC-2611-0012-V1 (Khuyến mãi 8%) cùng áp lên GT-A-1: khách trả 260,000 đ, thấp hơn giá sàn vận hành 275,000 đ, thiếu 15,000 đ.");
     expect(alert).toHaveTextContent("Mỗi thẻ riêng lẻ đều đạt: JC-2611-0007, JC-2611-0012.");
     expect(screen.getAllByText("Chạm giá sàn khi xếp chồng").length).toBeGreaterThan(0);
     expect(screen.getByTestId("kh-agg-floor")).toHaveTextContent("✕ Có thẻ chạm giá sàn khi xếp chồng");
@@ -109,7 +109,7 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
 
   it("a plan over the daily spend cap says so and still confirms", async () => {
     open(overCapPlan());
-    expect(await screen.findByTestId("kh-agg-chiday")).toHaveTextContent("Vượt trần 1.200.000đ");
+    expect(await screen.findByTestId("kh-agg-chiday")).toHaveTextContent("Vượt trần 1,200,000 đ");
     expect(screen.getByTestId("kh-confirm")).toBeEnabled();
   });
 
@@ -213,7 +213,7 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
     fireEvent.click(await screen.findByTestId("kh-confirm"));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading")).toHaveTextContent("Duyệt kế hoạch dù có cảnh báo?");
-    expect(within(dialog).getAllByTestId("kh-warn-line")[0]).toHaveTextContent("Giá sàn: GT-A-1, khách trả 260.000đ thấp hơn giá sàn vận hành 275.000đ, thiếu 15.000đ. (JC-2611-0007-V1 và JC-2611-0012-V1)");
+    expect(within(dialog).getAllByTestId("kh-warn-line")[0]).toHaveTextContent("Giá sàn: GT-A-1, khách trả 260,000 đ thấp hơn giá sàn vận hành 275,000 đ, thiếu 15,000 đ. (JC-2611-0007-V1 và JC-2611-0012-V1)");
     expect(dialog).toHaveTextContent("Bạn vẫn có thể tiếp tục. Juli ghi lại xác nhận kèm giờ.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Vẫn tiếp tục" }));
     await waitFor(() => expect(api.calls.find((c) => c.name === "confirm")?.args).toEqual([{ acknowledgeBreaches: true }]));
@@ -242,9 +242,9 @@ describe("Kế hoạch (KeHoach.dc.html)", () => {
     open(plan({ cards: [withProfit(sample, { certain: -190_000, p10: -150_000, p50: 120_000, p90: 400_000 }), withProfit(invite, { certain: 0, p10: -10_000, p50: 60_000, p90: 200_000 })] }));
     const kol = await screen.findByTestId("kh-kol");
     expect(kol).toHaveTextContent("1 Gửi mẫu · 1 Mời KOL");
-    expect(kol).toHaveTextContent("Tổng chi phí mẫu (chắc chắn, chi một lần)190.000đ");
+    expect(kol).toHaveTextContent("Tổng chi phí mẫu (chắc chắn, chi một lần)190,000 đ");
     expect(kol).toHaveTextContent("Lợi nhuận ròng sau mẫu");
-    expect(kol).toHaveTextContent("−99.000đ – +493.000đ/tháng");
+    expect(kol).toHaveTextContent("−99,000 đ – +493,000 đ/tháng");
   });
 
   it("without a plan backend the screen says it is off", async () => {

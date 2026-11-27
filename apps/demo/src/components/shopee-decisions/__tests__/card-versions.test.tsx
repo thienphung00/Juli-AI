@@ -19,12 +19,12 @@ describe("CardVersions · nhiều phiên bản của một thay đổi", () => {
     const table = await screen.findByTestId("sv-table");
     expect(screen.getByTestId("sv-count")).toHaveTextContent("3 phiên bản của cùng một thay đổi");
     expect(within(table).getByText("Hôm nay")).toBeInTheDocument();
-    expect(within(table).getByText("voucher hiện tại: 10.000đ cho đơn ≥ 200.000đ")).toBeInTheDocument();
+    expect(within(table).getByText("voucher hiện tại: 10,000 đ cho đơn ≥ 200,000 đ")).toBeInTheDocument();
     for (const n of [1, 2, 3]) expect(screen.getByTestId(`sv-ver-${n}`)).toHaveTextContent(`JC-2611-0007-V${n}`);
     expect(screen.getByTestId("sv-ver-1")).toHaveTextContent("Juli đề xuất");
     expect(screen.getByTestId("sv-ver-3")).toHaveTextContent("Chạm giá sàn");
     expect(screen.getByTestId("sv-ver-1")).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByTestId("sv-floor-3")).toHaveTextContent("✕ Khách trả 175.000đ < sàn 181.979đ");
+    expect(screen.getByTestId("sv-floor-3")).toHaveTextContent("✕ Khách trả 175,000 đ < sàn 181,979 đ");
     expect(screen.getByTestId("sd-queue-line")).toHaveTextContent("#1 · Đang ở Quyết định");
     expect(screen.getByTestId("sd-code")).toHaveTextContent("JC-2611-0007");
     expect(screen.getByTestId("sd-selected")).toHaveTextContent("JC-2611-0007-V1");

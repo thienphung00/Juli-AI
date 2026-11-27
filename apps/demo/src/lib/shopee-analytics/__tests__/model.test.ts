@@ -54,24 +54,24 @@ describe("five numbers", () => {
       "⑤ AOV",
       "Chi marketing / ngày vs trần",
     ]);
-    expect(cards[0]!.value).toBe("8,4%");
-    expect(cards[0]!.sub1).toBe("= 4.200.000đ tiền giảm");
-    expect(cards[1]!.value).toBe("2,50đ / 1đ chi");
+    expect(cards[0]!.value).toBe("8.4 %");
+    expect(cards[0]!.sub1).toBe("= 4,200,000 đ tiền giảm");
+    expect(cards[1]!.value).toBe("2.50 đ / 1 đ chi");
     expect(cards[3]!.value).toBe("250 đơn");
-    expect(cards[4]!.value).toBe("200.000đ");
-    expect(cards[5]!.value).toBe("1.110.211đ/ngày");
-    expect(cards[5]!.sub2).toBe("Còn 89.789đ (8%)");
+    expect(cards[4]!.value).toBe("200,000 đ");
+    expect(cards[5]!.value).toBe("1,110,211 đ/ngày");
+    expect(cards[5]!.sub2).toBe("Còn 89,789 đ (8 %)");
   });
 
   it("shows 'trên X % doanh thu có giá vốn' and no profit in đồng below 100 % coverage", () => {
     const m = fiveCards(five(), 10)[2]!;
-    expect(m.sub1).toBe("trên 99,4% doanh thu có giá vốn");
+    expect(m.sub1).toBe("trên 99.4 % doanh thu có giá vốn");
     expect(m.sub1).not.toContain("lợi nhuận");
   });
 
   it("shows the profit in đồng at 100 % coverage", () => {
     const f = five({ margin: { profit_before: 1, profit_after: 7_000_000, pct_before: 10, pct_after: 14, is_partial: false, cost_coverage_pct: 100 } });
-    expect(fiveCards(f, 10)[2]!.sub1).toBe("= 7.000.000đ lợi nhuận");
+    expect(fiveCards(f, 10)[2]!.sub1).toBe("= 7,000,000 đ lợi nhuận");
   });
 
   it("says 'giảm chi' instead of a red 0đ / 1đ when spend did not grow", () => {
@@ -93,9 +93,9 @@ describe("five numbers", () => {
     const f = five({ spend_cap: { spend_per_day: 1_300_000, cap: 1_200_000, remaining: -100_000, used_pct: 108, over_cap: true } });
     const cards = fiveCards(f, 22);
     expect(cards[2]!.tone).toBe("down");
-    expect(cards[2]!.sub2).toBe("Mục tiêu 22%: chưa đạt");
+    expect(cards[2]!.sub2).toBe("Mục tiêu 22 %: chưa đạt");
     expect(cards[5]!.tone).toBe("down");
-    expect(cards[5]!.sub2).toBe("Vượt trần 100.000đ");
+    expect(cards[5]!.sub2).toBe("Vượt trần 100,000 đ");
   });
 });
 

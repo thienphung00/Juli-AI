@@ -2,6 +2,7 @@ import { summary as bannerSummary, type BannerSpec } from "./banner";
 import { DASH, fmt, pp, signedOrders, sv, vnCount, vnd } from "../shopee-analytics/format";
 import { MAX_TITLE_CHARS } from "./versions";
 import type { Band, BeforeAfterRow, BuilderOutcome, BuilderVersion, BuilderWarning, CoverOverlay, PickerProduct, VariationRow } from "./builder-api";
+import { parseNumberInput } from "../number-format";
 
 /**
  * Tự tạo phương án (P92): the form state of each strategy, and how it becomes a version of
@@ -92,13 +93,10 @@ export const SERVER_KIND_NAMES: Readonly<Record<string, string>> = {
 
 // ── parsing ──────────────────────────────────────────────────────────────
 
-/** A number typed with `.` or `,` as the decimal mark and no grouping; `null` when empty or not a number. */
+/** A number typed in the new ("1,000", "3.5") or the old ("3,5") format; `null` when empty or not a number. */
 export function num(text: string | null | undefined): number | null {
   if (text === null || text === undefined) return null;
-  const t = text.trim().replace(/\s/g, "").replace(",", ".");
-  if (t === "") return null;
-  const n = Number(t);
-  return Number.isFinite(n) ? n : null;
+  return parseNumberInput(text);
 }
 
 /** 5000 -> "5k", 100000 -> "100k", 12500 -> "12.500đ". */
@@ -411,7 +409,7 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
       const problem = cap.problem ?? usage.problem ?? perBuyer.problem ?? dateProblem(v.start, v.end, MAX_VOUCHER_DAYS);
       if (problem) return no(problem);
       if (v.scope === "product" && v.items.length > MAX_TARGETS) return no(`Voucher sản phẩm áp tối đa ${MAX_TARGETS} sản phẩm.`);
-      const label = v.dtype === "pct" ? `${fmt(value, 0)}% / ${kmoney(min)}` : `${kmoney(value)} / ${kmoney(min)}`;
+      const label = v.dtype === "pct" ? `${fmt(value, 0)} % / ${kmoney(min)}` : `${kmoney(value)} / ${kmoney(min)}`;
       return {
         problem: null,
         version: {
@@ -520,7 +518,7 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
         if (issue) return no(issue);
         return {
           problem: null,
-          version: { kind: "product_discount", label: clip(name || `Giảm ${fmt(pct, Number.isInteger(pct) ? 0 : 1)}% · ${d.targets.length} sản phẩm`), targets: [...d.targets], discount_pct: pct, ...common },
+          version: { kind: "product_discount", label: clip(name || `Giảm ${fmt(pct, Number.isInteger(pct) ? 0 : 1).replace(".", ",")}% · ${d.targets.length} sản phẩm`), targets: [...d.targets], discount_pct: pct, ...common },
         };
       }
       const { rows, problem } = varRows(d.rows, d.mode, "discount_pct", ctx.variations);
@@ -628,7 +626,7 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
       if (a.multi && a.targets.length === 0) return no("Chọn ít nhất một sản phẩm.");
       if (a.multi && a.targets.length > MAX_TARGETS) return no(`Chọn tối đa ${MAX_TARGETS} sản phẩm.`);
       const who = a.multi ? { targets: [...a.targets] } : { item_id: id };
-      return { problem: null, version: { kind: "affiliate", label: clip(a.multi ? `Hoa hồng ${fmt(pct, 1)}% · ${a.targets.length} sản phẩm` : `Hoa hồng ${fmt(pct, 1)}%`), ...who, commission_pct: pct, target_campaign: a.campaign === "1", sample_qty: samples, ...opt("sample_ship_fee", a.shipFee) } };
+      return { problem: null, version: { kind: "affiliate", label: clip(a.multi ? `Hoa hồng ${fmt(pct, 1).replace(".", ",")}% · ${a.targets.length} sản phẩm` : `Hoa hồng ${fmt(pct, 1).replace(".", ",")}%`), ...who, commission_pct: pct, target_campaign: a.campaign === "1", sample_qty: samples, ...opt("sample_ship_fee", a.shipFee) } };
     }
     case "price_display": {
       const p = f.price_display;
@@ -848,7 +846,7 @@ const COMBO_PRICING: Readonly<Record<string, string>> = { fixed_price: "Giá com
 
 const n_ = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
 const s_ = (x: unknown): string => (typeof x === "string" ? x : "");
-const pctText = (x: number): string => `${fmt(x, Number.isInteger(x) ? 0 : 1)}%`;
+const pctText = (x: number): string => `${fmt(x, Number.isInteger(x) ? 0 : 1)} %`;
 const signedPct = (x: number): string => `${x > 0 ? "+" : ""}${pctText(x)}`;
 const dayText = (iso: string): string => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : iso);
 

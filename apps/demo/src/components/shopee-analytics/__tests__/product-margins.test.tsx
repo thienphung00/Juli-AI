@@ -24,9 +24,9 @@ describe("Sản phẩm: Phiên bản sản phẩm (ADR-122 d.12)", () => {
   it("shows Biên ở giá bán (chắc chắn) and Biên cuối from the backend", async () => {
     page(withSkus({ "BEP-S5-CB": { orders: 12, price_margin_pct: 22.5, final_margin_pct: 14.1, final_margin_basis: "variation" } }));
     const row = within(await screen.findByTestId("sa-variations")).getByTestId("sa-var-BEP-S5-CB");
-    expect(within(row).getByTestId("sa-margin-price")).toHaveTextContent("22,5%");
+    expect(within(row).getByTestId("sa-margin-price")).toHaveTextContent("22.5 %");
     expect(within(row).getByTestId("sa-margin-price")).toHaveTextContent("Biên ở giá bán");
-    expect(within(row).getByTestId("sa-margin-final")).toHaveTextContent("14,1%");
+    expect(within(row).getByTestId("sa-margin-final")).toHaveTextContent("14.1 %");
     expect(within(row).getByTestId("sa-margin-final")).toHaveTextContent("Biên cuối");
   });
 
@@ -71,9 +71,9 @@ describe("So sánh phân loại: Biên cuối (W2-G's final_margin_pct)", () => 
     const rows = data.variations.map((v, i) => ({ ...v, final_margin_pct: i === 0 ? 9.5 : null, final_margin_basis: i === 1 ? ("product" as const) : ("variation" as const) }));
     render(<VariationCompare costLink="/x" data={{ ...data, variations: rows }} />);
     const v3 = screen.getByTestId("p2-vcmp-v3");
-    expect(v3).toHaveTextContent("16,0%");
+    expect(v3).toHaveTextContent("16.0 %");
     expect(v3).toHaveTextContent("Biên ở giá bán");
-    expect(within(v3).getByTestId("p2-vcmp-final")).toHaveTextContent("9,5%");
+    expect(within(v3).getByTestId("p2-vcmp-final")).toHaveTextContent("9.5 %");
     expect(within(screen.getByTestId("p2-vcmp-v5")).getByTestId("p2-vcmp-final")).toHaveTextContent("chưa tính");
   });
 
