@@ -6,12 +6,12 @@
   "failed": [],
   "rules": {
    "phrase_safety_net": {
-    "count": 748,
-    "hash": "a4d5f321c1cf0a51"
+    "count": 759,
+    "hash": "121a6809bcb85ec0"
    },
    "channel_filter": {
-    "count": 732,
-    "hash": "ba5cb5372e79d68d"
+    "count": 757,
+    "hash": "bd449fde3cfbded6"
    },
    "ads_live_other_tag2": {
     "count": 322,
@@ -584,7 +584,7 @@
    "mismatch.scope.voucher_traffic.views.analysis": "correct_refusal",
    "mismatch.scope.voucher_traffic.views.answer": "correct_refusal"
   },
-  "seconds": 270
+  "seconds": 258
  },
  "full": {
   "combinations": 195143,
