@@ -374,10 +374,12 @@ def apply(card: dict[str, Any], meta: Mapping[str, Any] | None) -> dict[str, Any
                 v[KEY] = got
                 _lay_forecast(v, got)
                 align_spend(v, got)
+                align_voucher(v, got)
     if stored.get("1") is not None:
         card[KEY] = stored["1"]
         _lay_forecast(card, stored["1"])
         align_spend(card, stored["1"])
+        align_voucher(card, stored["1"])
     return card
 
 
@@ -422,6 +424,23 @@ def align_spend(row: dict[str, Any], block: Mapping[str, Any] | None) -> None:
         spend["shop_chi_per_day_after"] = after
         cap = spend.get("cap")
         spend["over_cap"] = None if cap is None else after > float(cap)
+
+
+def align_voucher(row: dict[str, Any], block: Mapping[str, Any] | None) -> None:
+    """Owner #116 / #78: ONE take-up and ONE number of uses per voucher. The card's voucher panel
+    ("Dùng x / y lượt", cost per use, the take-up) reads the result's voucher offer -- the same
+    figures the builder's voucher option shows (``outcome.voucher_detail_from_result``), never
+    the certain layer's own count. A block without a voucher offer leaves the panel as it was."""
+    from juli_backend.services.shopee_builder.outcome import voucher_detail_from_result
+
+    certain = row.get("certain")
+    option = None if block is None else block.get("option")
+    if not isinstance(certain, dict) or not isinstance(option, Mapping):
+        return
+    detail = certain.get("voucher_detail")
+    if not isinstance(detail, Mapping):
+        return
+    certain["voucher_detail"] = voucher_detail_from_result(detail, option)
 
 
 def version_result(card: Mapping[str, Any], version: int | None = None) -> dict[str, Any] | None:
@@ -783,12 +802,14 @@ def write_into(card: dict[str, Any], blocks: Mapping[int, Mapping[str, Any]]) ->
                 v[KEY] = dict(got)
                 _lay_forecast(v, got)
                 align_spend(v, got)
+                align_voucher(v, got)
                 if isinstance(v.get("metrics"), dict):  # the side-by-side reads the result too
                     v["metrics"].update(metrics_of_block(got))
     if blocks.get(1) is not None:
         card[KEY] = dict(blocks[1])
         _lay_forecast(card, blocks[1])
         align_spend(card, blocks[1])
+        align_voucher(card, blocks[1])
     return card
 
 
@@ -995,6 +1016,7 @@ __all__ = [
     "option_of",
     "p50",
     "per_day",
+    "align_voucher",
     "rank_from_results",
     "rank_profit",
     "refresh_shop",

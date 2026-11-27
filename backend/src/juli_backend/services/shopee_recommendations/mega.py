@@ -251,7 +251,13 @@ def evaluate_mega(
         ]
         vou_lines, qualifying, voucher_cost = _apply_best_voucher(list(free_lines), rules)
         q_expected = Decimal(len(qualifying)) * scale
-        u = env.usage_rate if env.usage_rate is not None else ONE
+        # owner #116: the engine's one take-up per shop (a local import: the adapters import
+        # the evaluators this module is built on)
+        from juli_backend.services.shopee_builder.engine_families.adapters import (
+            shop_voucher_takeup,
+        )
+
+        u, _ = shop_voucher_takeup(env)
         used = q_expected * u
         limits = [r.usage_limit for r in rules]
         if all(x is not None for x in limits):

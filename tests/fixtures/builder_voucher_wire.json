@@ -60,7 +60,7 @@
     "label": "Biên sau thay đổi",
     "unit": "pct",
     "values": [
-     16.2
+     15.8
     ]
    },
    {
@@ -284,7 +284,7 @@
     "to": null
    },
    "delta": {
-    "certain_profit": -17250.0,
+    "certain_profit": -27600.0,
     "days": 30,
     "gmv": {
      "high": 114749.0,
@@ -319,7 +319,7 @@
     "per_order": {
      "basis": "voucher_use",
      "cost": 3000.0,
-     "orders": 5.75,
+     "orders": 9.2,
      "profit": {
       "high": -3000.0,
       "low": -3000.0,
@@ -369,7 +369,7 @@
     "days": 30,
     "discount_pct_of_qualifying": 3.8,
     "expected_qualifying_orders": 23,
-    "extra_cost": 17250,
+    "extra_cost": 27600,
     "extra_orders_label": "Đơn thêm cần để hoà vốn",
     "kind": "voucher",
     "label": "Chắc chắn",
@@ -386,20 +386,20 @@
     "predicted_net": {
      "extra_revenue_per_extra_spend_high": 0.0,
      "extra_revenue_per_extra_spend_low": 0.0,
-     "net_profit_high": -17250,
-     "net_profit_low": -17250,
+     "net_profit_high": -27600,
+     "net_profit_low": -27600,
      "source": "shopee-reco-v1"
     },
     "qualifying_orders": 70,
     "total_orders": 70,
     "usage_capped": false,
     "usage_limit": null,
-    "usage_rate": 0.25,
+    "usage_rate": 0.4,
     "usage_rate_source": "input",
     "used_baseline": 0,
-    "used_scenario": 5.75,
+    "used_scenario": 9.2,
     "voucher_cost_baseline": 0,
-    "voucher_cost_scenario": 17250,
+    "voucher_cost_scenario": 27600,
     "voucher_detail": {
      "cost_per_used_order": 3000,
      "days": 30,
@@ -424,20 +424,24 @@
      "profit_per_order_after": 29001.82,
      "usage": {
       "capped": false,
-      "expected_uses": 5.75,
+      "expected_uses": 9.2,
       "headroom": null,
       "limit": null,
       "source": "input",
-      "used": 5.75
+      "takeup": {
+       "basis": "prior",
+       "rate": 0.4
+      },
+      "used": 9.2
      }
     },
     "voucher_scope": "shop",
     "voucher_spend_check": {
      "cap": 500000,
      "over_cap": false,
-     "per_day": 575
+     "per_day": 920
     },
-    "voucher_spend_per_day": 575,
+    "voucher_spend_per_day": 920,
     "window_days": 30
    },
    "discount_given": null,
@@ -477,7 +481,7 @@
    "index": 0,
    "kind": "voucher",
    "label": "Phương án 1",
-   "margin_after_pct": 16.2,
+   "margin_after_pct": 15.8,
    "margin_before_pct": 16.8,
    "ok": true,
    "profit_status": "ok",
@@ -991,11 +995,15 @@
     "profit_per_order_after": 29001.82,
     "usage": {
      "capped": false,
-     "expected_uses": 5.75,
+     "expected_uses": 9.2,
      "headroom": null,
      "limit": null,
      "source": "input",
      "source_cost": "result",
+     "takeup": {
+      "basis": "prior",
+      "rate": 0.4
+     },
      "used": 28.27952000186313
     }
    },

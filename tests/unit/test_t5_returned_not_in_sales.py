@@ -26,7 +26,7 @@ from juli_backend.services.shopee_profit.order_profit import (
     counts_in_sales,
     profit_lines,
 )
-from juli_backend.services.shopee_recommendations.env import RecoEnv, voucher_takeup
+from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.evaluate import _item_gmv
 
 COST = SkuCost(sku="S1", cogs=Decimal(30_000), packaging=Decimal(2_000))
@@ -105,12 +105,21 @@ def test_reco_and_builder_order_statistics_skip_a_refund(status):
 
 
 def test_voucher_takeup_counts_only_the_orders_that_are_sales():
+    """Owner #116: the engine's one take-up per shop (the daily cards read it too) leaves the
+    returned orders out of both the voucher orders and the qualifying orders."""
+    from types import SimpleNamespace
+
+    from juli_backend.services.shopee_builder.engine_families.adapters import (
+        shop_voucher_takeup,
+    )
+
     voucher = {"shop_voucher_share": Decimal(5_000)}
     lines = [_line(f"d{n}", OrderStatus.DELIVERED) for n in range(40)]
+    lines += [_line(f"v{n}", OrderStatus.DELIVERED, **voucher) for n in range(25)]
     refunds = [_line(f"r{n}", REFUNDS[n % 3], **voucher) for n in range(40)]
-    lines.append(_line("v1", OrderStatus.DELIVERED, **voucher))
-    rate = voucher_takeup(lines + refunds, Decimal(0), None)
-    assert rate == Decimal(1) / Decimal(41)
+    env = SimpleNamespace(lines_for=lambda items: lines + refunds, vouchers=[])
+    rate, basis = shop_voucher_takeup(env)
+    assert (rate, basis) == (Decimal(25) / Decimal(65), "measured")
 
 
 async def test_the_profit_bridge_adds_up_to_the_headline_without_a_second_refund_cut(session):

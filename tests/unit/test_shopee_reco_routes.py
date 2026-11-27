@@ -522,12 +522,16 @@ async def test_the_worked_example_numbers_come_out_of_the_api_what_if(session):
     app.dependency_overrides.clear()
     assert r.status_code == 200, r.text
     c = r.json()["card"]["certain"]
-    assert c["extra_cost"] == 150_000
+    # owner #116: the take-up is the engine's one per shop -- this shop has too few voucher
+    # orders to measure it, so the labelled prior 0.4 (never the old default 1): the worked
+    # example's 30 qualifying orders x 5.000đ more each x 0.4
+    assert c["usage_rate"] == 0.4
+    assert c["extra_cost"] == 60_000
     assert c["organic"]["profit_per_order"] == 54_250 and c["organic"]["margin_pct"] == 29.3
-    assert c["break_even_extra_orders"] == 3 and c["qualifying_orders"] == 30
+    assert c["break_even_extra_orders"] == 2 and c["qualifying_orders"] == 30
     assert c["discount_pct_of_qualifying"] == 7.5
     five = r.json()["card"]["five_numbers"]
-    assert five["margin"]["pct_before"] == 30.8 and five["margin"]["pct_after"] == 29.3
+    assert five["margin"]["pct_before"] == 32.4 and five["margin"]["pct_after"] == 31.9
     assert five["extra_revenue_per_extra_spend"]["status"] == "needs_volume"
     assert r.json()["card"]["floor"]["ok"] is True
 

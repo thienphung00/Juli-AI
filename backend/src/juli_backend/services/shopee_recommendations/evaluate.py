@@ -56,7 +56,7 @@ from juli_backend.services.shopee_profit.whatif import (
 )
 from juli_backend.services.shopee_recommendations import config, current
 from juli_backend.services.shopee_recommendations.ads_cost import budget_raise_extra_per_day
-from juli_backend.services.shopee_recommendations.env import RecoEnv, voucher_takeup
+from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.kinds import spec
 from juli_backend.services.shopee_recommendations.model import Candidate, Evaluation, ProfitModel
 
@@ -266,7 +266,11 @@ def eval_voucher(
     baseline = voucher_rule_from(base_inputs) if base_inputs else None
     present = _lines_items(lines)
     main = (cand.items or tuple(present))[0]
-    takeup = voucher_takeup(lines, rule.min_spend, env.usage_rate)
+    # owner #116: ONE take-up per shop, the engine's own (never a per-minimum measure or 1); a
+    # local import: the engine's adapters import this module
+    from juli_backend.services.shopee_builder.engine_families.adapters import shop_voucher_takeup
+
+    takeup, takeup_basis = shop_voucher_takeup(env)
     wi = voucher_whatif(
         lines,
         env.costs,
@@ -319,6 +323,7 @@ def eval_voucher(
             "capped": c.usage_capped,
             "headroom": None if headroom is None else num(headroom),
             "source": c.usage_rate_source,
+            "takeup": {"rate": float(takeup), "basis": takeup_basis},
         },
         "per_user": {
             "limit": c.per_user_limit,
