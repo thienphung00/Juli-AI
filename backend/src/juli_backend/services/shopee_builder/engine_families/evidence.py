@@ -331,7 +331,11 @@ def voucher_runs(env: Any) -> list[tuple[Decimal, date, date]]:
 
 
 def rho_measured(
-    lines: Sequence[OrderLine], runs: Sequence[tuple[Decimal, date, date]]
+    lines: Sequence[OrderLine],
+    runs: Sequence[tuple[Decimal, date, date]],
+    *,
+    min_side: int = common.MIN_REACH_ORDERS,
+    min_near: int = MIN_RHO_NEAR_ORDERS,
 ) -> tuple[Decimal, Decimal] | None:
     """(moved, near): over the vouchers with ``MIN_REACH_ORDERS`` orders on their days and off
     them, the orders just over the minimum (m .. m x 1,2) on its days in excess of the other days'
@@ -344,7 +348,7 @@ def rho_measured(
     for m, start, end in runs:
         on = [v for o, v in values.items() if start <= day[o] <= end]
         off = [v for o, v in values.items() if not start <= day[o] <= end]
-        if len(on) < common.MIN_REACH_ORDERS or len(off) < common.MIN_REACH_ORDERS:
+        if len(on) < min_side or len(off) < min_side:
             continue
 
         def share(vals: list[Decimal], lo: Decimal, hi: Decimal) -> Decimal:
@@ -353,7 +357,7 @@ def rho_measured(
         just_over = (m, m * (ONE + w))
         moved += (share(on, *just_over) - share(off, *just_over)) * len(on)
         near += share(off, m * (ONE - w), m) * len(on)
-    if near < MIN_RHO_NEAR_ORDERS:
+    if near < min_near:
         return None
     return moved, near
 
@@ -385,6 +389,8 @@ def combo_sides(
     lowest: int,
     period: tuple[date, date],
     below_share: Decimal,
+    *,
+    min_side: int = common.MIN_REACH_ORDERS,
 ) -> tuple[Band | None, int]:
     """P100 B.10: the share of ALL the products' orders that a combo moves up to its lowest tier,
     measured on the shop's own combo run: the share of orders at / over ``lowest`` units on the
@@ -399,7 +405,7 @@ def combo_sides(
         side[1] += 1 if units.get(oid, 0) >= lowest else 0
     (n_on, at_on), (n_off, at_off) = sides[True], sides[False]
     n = min(n_on, n_off)
-    if n < common.MIN_REACH_ORDERS:
+    if n < min_side:
         return None, n
     p_on, p_off = Decimal(at_on) / n_on, Decimal(at_off) / n_off
     lift = p_on - p_off

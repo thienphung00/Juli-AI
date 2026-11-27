@@ -120,6 +120,38 @@ def voucher_shop(seed: int, rho: dict[str, float] | None = None) -> FakeShop:
     return FakeShop(lines, catalog, vouchers=[voucher])
 
 
+def small_voucher_shop(seed: int, rho: float = 0.5) -> FakeShop:
+    """A small shop: 3 products, ~2 orders a day over 90 days; three past 15-day vouchers with a
+    200.000đ minimum (days 10-24, 40-54, 70-84); on their days an order within 20 % under the
+    minimum moves up to it with probability ``rho``."""
+    rng = random.Random(seed)
+    catalog, _ = _catalog(rng)
+    catalog = dict(list(catalog.items())[:3])
+    runs = ((10, 24), (40, 54), (70, 84))
+    lines: list[OrderLine] = []
+    n = 0
+    for d in range(90):
+        day = START + timedelta(days=d)
+        on = any(a <= d <= b for a, b in runs)
+        for item, info in catalog.items():
+            for _ in range(_poisson(rng, 2 / 3)):
+                n += 1
+                price = info.current_price * Decimal(str(round(rng.uniform(0.95, 1.05), 4)))
+                if on and MINIMUM * Decimal("0.8") <= price < MINIMUM and rng.random() < rho:
+                    price = MINIMUM * Decimal(str(round(rng.uniform(1.0, 1.15), 4)))
+                p = price.quantize(Decimal(1))
+                lines.append(OrderLine(f"o{n}", f"{item}-s", item, day, 1, p, p))
+    vouchers = [
+        SimpleNamespace(
+            min_spend=MINIMUM,
+            starts_at=(START + timedelta(days=a)).isoformat(),
+            ends_at=(START + timedelta(days=b)).isoformat(),
+        )
+        for a, b in runs
+    ]
+    return FakeShop(lines, catalog, vouchers=vouchers)
+
+
 def combo_shop(seed: int, reach: dict[str, float] | None = None) -> FakeShop:
     rng = random.Random(seed)
     reach = reach or {"A": 0.30, "B": 0.05}
@@ -163,4 +195,4 @@ def price_shop(seed: int, per_pct: dict[str, float] | None = None) -> FakeShop:
     return FakeShop([], catalog, response_pool=pool, response_shop=response.shop_response(pool))
 
 
-__all__ = ["FakeShop", "combo_shop", "price_shop", "voucher_shop"]
+__all__ = ["FakeShop", "combo_shop", "price_shop", "small_voucher_shop", "voucher_shop"]

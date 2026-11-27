@@ -11,7 +11,12 @@ import pytest
 
 from juli_backend.services.shopee_builder import service as builder
 from juli_backend.services.shopee_builder.engine_families import backtest as bt
-from tests.support.f3_backtest_shops import combo_shop, price_shop, voucher_shop
+from tests.support.f3_backtest_shops import (
+    combo_shop,
+    price_shop,
+    small_voucher_shop,
+    voucher_shop,
+)
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_f1_f2_one_forecast import KINDS
 from tests.unit.test_shopee_builder import S
@@ -60,9 +65,38 @@ def test_similar_products_beat_the_whole_shop(driver):
     assert _pooled(driver).mae <= whole.mae
 
 
-def test_no_case_scores_nothing():
-    s = bt.score("x", [])
-    assert s.n == 0 and s.beats_nothing and s.json()["mae"] is None
+def test_no_case_is_not_measurable_never_a_pass():
+    s = bt.score("voucher_rho", [], reason="no product with >= 30 orders each side")
+    assert s.n == 0 and s.status == "not_measurable" and s.beats_nothing is None
+    got = s.json()
+    assert got["beats_nothing"] is None and got["mae"] is None
+    assert got["status"] == "not_measurable" and got["reason"].startswith("no product")
+    measured = bt.score("x", bt.voucher_rho_cases(voucher_shop(1)))
+    assert measured.status == "measured" and measured.json()["beats_nothing"] is True
+
+
+def test_a_small_shop_is_measurable_at_shop_level_only():
+    """~2 orders a day, 3 past vouchers: no product has 30 orders each side, the shop's own
+    voucher runs (each held out in turn) still give cases."""
+    shop = small_voucher_shop(1)
+    per_product = bt.score("voucher_rho", bt.voucher_rho_cases(shop), reason="r")
+    assert per_product.status == "not_measurable" and per_product.beats_nothing is None
+    whole = bt.shop_voucher_score(shop)
+    assert whole.status == "measured" and whole.n >= 1, whole.json()
+    assert whole.beats_nothing is not None and sum(whole.levels.values()) == whole.n
+    print(whole.json())
+
+
+def test_shop_mode_scores_every_driver_with_a_status():
+    scores = {s.driver: s for s in bt.run_all(combo_shop(1), mode="shop")}
+    assert set(scores) == {"voucher_rho", "combo_reach", "price_response"}
+    assert scores["combo_reach"].status == "measured" and scores["combo_reach"].n >= 1
+    for s in scores.values():
+        if s.status == "not_measurable":
+            assert s.reason and s.json()["beats_nothing"] is None
+    empty = {s.driver: s for s in bt.run_all(small_voucher_shop(1), mode="product")}
+    assert empty["voucher_rho"].status == "not_measurable"
+    assert "30" in empty["voucher_rho"].reason
 
 
 async def test_the_seeded_shop_shows_the_level_of_every_driver(session):
