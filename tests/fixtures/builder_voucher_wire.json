@@ -524,7 +524,8 @@
         "basis": "prior",
         "rate": 0.4
        },
-       "total": 84838.56000558939
+       "total": 84838.56000558939,
+       "upgrade_uses": null
       }
      ],
      "text": "Chi phí 84.839đ · hoà vốn khi thêm ≥ 4 đơn",

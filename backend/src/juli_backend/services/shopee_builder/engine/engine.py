@@ -127,6 +127,8 @@ class _Eff:
     use_shares: list[float] = field(default_factory=list)
     #: owner #116: per base source, the đ added per order by an offer's upgraders (one draw)
     upgrade_gmv: list[float] = field(default_factory=list)
+    #: owner #116: per offer, the drawn share of all orders that move up to use it
+    upgrade_shares: list[float] = field(default_factory=list)
 
 
 @dataclass
@@ -142,6 +144,8 @@ class _Draw:
     aov_term: float
     aov_orders: float  # orders after the change on the sources an AOV lever acts on
     revenue_offer_cost: float = 0.0  # the offers that lower doanh thu thực
+    #: owner #116: per offer, the uses by the orders that moved up to it (part of ``offer_uses``)
+    upgrade_uses: list[float] = field(default_factory=list)
 
 
 def _neutral(n_src: int, n_offers: int) -> _Eff:
@@ -291,11 +295,15 @@ def _scenario(
     total_o = sum(os_)
     offer_cost = rev_offer = 0.0
     uses: list[float] = []
-    for offer, share in zip(option.offers, eff.use_shares, strict=True):
+    up_uses: list[float] = []
+    ups = eff.upgrade_shares or [0.0] * len(option.offers)
+    for offer, share, up in zip(option.offers, eff.use_shares, ups, strict=True):
         n_use = total_o * share
         if offer.use_cap is not None:
             n_use = min(n_use, float(offer.use_cap))
         uses.append(n_use)
+        # the movers' part of the uses (a use cap trims every user alike)
+        up_uses.append(n_use * min(1.0, up / share) if share > 0 else 0.0)
         offer_cost += n_use * float(offer.per_use)
         if offer.reduces_revenue:
             rev_offer += n_use * float(offer.per_use)
@@ -318,6 +326,7 @@ def _scenario(
         aov_term,
         aov_orders,
         rev_offer,
+        up_uses,
     )
 
 
@@ -363,6 +372,10 @@ def _mean_draw(window: list[_Draw]) -> _Draw:
         _mean([w.aov_term for w in window]),
         _mean([w.aov_orders for w in window]),
         _mean([w.revenue_offer_cost for w in window]),
+        [
+            _mean([w.upgrade_uses[j] if w.upgrade_uses else 0.0 for w in window])
+            for j in range(n_off)
+        ],
     )
 
 
@@ -494,11 +507,18 @@ def _build_up(
 def _offer_lines(draw: _Draw, option: OptionInput) -> tuple[OfferLine, ...]:
     """#78 / #87: each offer's expected uses (the column's, after its cap) x its cost per use."""
     out = []
-    for offer, uses in zip(option.offers, draw.offer_uses, strict=True):
+    movers = draw.upgrade_uses or [0.0] * len(option.offers)
+    for offer, uses, up in zip(option.offers, draw.offer_uses, movers, strict=True):
         u = _d(uses)
         out.append(
             OfferLine(
-                offer.label, u, offer.per_use, u * offer.per_use, offer.max_discount, offer.takeup
+                offer.label,
+                u,
+                offer.per_use,
+                u * offer.per_use,
+                offer.max_discount,
+                offer.takeup,
+                upgrade_uses=None if offer.upgrade is None else _d(up),
             )
         )
     return tuple(out)
@@ -668,6 +688,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
         eff.use_shares = [
             _clamp01(_draw(rng, o.use_share) + up) for o, up in zip(option.offers, ups, strict=True)
         ]
+        eff.upgrade_shares = list(ups)
         draws.append(_scenario(srcs, eff, option, cr, profit_known, aov_idx, added, True))
 
     if profit_known and before_draw.profit is not None:

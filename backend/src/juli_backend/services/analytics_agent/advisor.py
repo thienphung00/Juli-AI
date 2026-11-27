@@ -35,7 +35,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from juli_backend.services.analytics_agent import cards as cardstage
-from juli_backend.services.analytics_agent import facts, fmt, levers, summary, weekly, writer
+from juli_backend.services.analytics_agent import facts, fmt, levers, step4, summary, weekly, writer
 from juli_backend.services.analytics_agent.entities import campaign_order, campaign_row
 from juli_backend.services.analytics_agent.lookup import run_lookup
 from juli_backend.services.analytics_agent.types import (
@@ -461,6 +461,8 @@ class Ctx:
     drafts: dict[str, dict[str, Any]] = field(default_factory=dict)  # ref -> {acc, event}
     draft_log: list[dict[str, Any]] = field(default_factory=list)  # every draft_card outcome
     latest: date | None = None
+    #: D1: the ads changes drafted so far (the `ads` frame's `changes`, step 4)
+    changes: list[dict[str, Any]] = field(default_factory=list)
     _rows: list[dict[str, Any]] | None = None
     _open: list[dict[str, Any]] | None = None
 
@@ -545,7 +547,8 @@ async def _campaigns(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                 ctx.see(i, names.get(i))
             row["sản_phẩm_chạy_quảng_cáo"] = [{"id": i, "tên": names.get(i, i)} for i in ids]
         out.append(row)
-    return {**ctx.head(w), "chiến_dịch": out}
+    # D1: every figure the ads frame shows, for code (the model never reads them)
+    return {**ctx.head(w), "chiến_dịch": out, "figures": step4.ads_figures(camps, w, ctx.changes)}
 
 
 async def _idle(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
@@ -756,6 +759,33 @@ async def _draft_card(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     ctx.draft_log.append(
         {"kind": kind, "item": item, "status": res["status"], "reason": res.get("reason")}
     )
+    if res["status"] == "draft":
+        ctx.drafts[str(res["ref"])] = {"acc": ctx.out.accepted[-1], "event": res["event"]}
+    figs = await _draft_figures(ctx, str(kind), res)
+    out = await _draft_result(res, code)
+    return step4.carry(out, figs)
+
+
+async def _draft_figures(ctx: Ctx, kind: str, res: dict[str, Any]) -> dict[str, Any] | None:
+    """D1 / D2: the figures of the drafted card -- an ads change (its Δ lợi nhuận / ngày, F6) or
+    a voucher plan (`ServiceCardEngine.plan_base` + the card's versions)."""
+    acc = ctx.out.accepted[-1] if res["status"] == "draft" and ctx.out.accepted else None
+    if kind.startswith(step4.ADS_PREFIX) and res["status"] in ("draft", "same"):
+        card = (acc or {}).get("engine_card")
+        status = step4.STATUS_DRAFT_VI if res["status"] == "draft" else step4.STATUS_OPEN_VI
+        title = None if card else ctx.labels.kind(kind)
+        ctx.changes.append(
+            step4.ads_change(kind, card, (acc or {}).get("recommended"), status, title)
+        )
+        return {"frame": "ads", "changes": list(ctx.changes)}
+    if kind in step4.VOUCHER_KINDS and acc is not None:
+        plan_base = getattr(ctx.engine, "plan_base", None)
+        base = await plan_base(kind, acc["engine_card"], ctx.as_of) if plan_base else None
+        return step4.voucher_plan_figures(acc["engine_card"], base)
+    return None
+
+
+async def _draft_result(res: dict[str, Any], code: Any) -> dict[str, Any]:
     if res["status"] == "same":
         return {"kết_quả": "đã có thẻ giống hệt", "card_ref": f"open:{code}"}
     if res["status"] == "none":
@@ -770,9 +800,7 @@ async def _draft_card(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             "card_ref": None,
             "lý_do": NO_DRAFT_REASON_VI.get(reason.split(":")[0], "chưa tính được thẻ"),
         }
-    ref = str(res["ref"])
-    ctx.drafts[ref] = {"acc": ctx.out.accepted[-1], "event": res["event"]}
-    out: dict[str, Any] = {"kết_quả": "đã tạo thẻ nháp", "card_ref": f"draft:{ref}"}
+    out: dict[str, Any] = {"kết_quả": "đã tạo thẻ nháp", "card_ref": f"draft:{res['ref']}"}
     if code:
         out["đã_có_thẻ_cùng_loại"] = f"open:{code}"
     return out
@@ -981,6 +1009,12 @@ async def render(
             used.add(c.ref)
         why, why_drop = guard_text(c.why, fact_set, ctx.names, names)
         dropped += why_drop
+        if (
+            c.acc is not None
+            and c.lever in step4.VOUCHER_KINDS
+            and step4.none_pays(c.acc.get("engine_card") or {})
+        ):  # no version adds profit: never a positive claim, say none pays (code's words)
+            why = step4.NONE_PAYS_VI
         if c.lever in levers.NON_CARD_LEVERS:
             action, value = levers.NON_CARD_LEVERS[c.lever], ""
         else:
@@ -1138,7 +1172,9 @@ async def run_advice(
                 {
                     "type": "tool_result",
                     "tool_use_id": u.get("id"),
-                    "content": json.dumps(res, ensure_ascii=False, default=str),
+                    "content": json.dumps(
+                        step4.without_figures(res), ensure_ascii=False, default=str
+                    ),
                 }
             )
         for u in uses[MAX_TOOLS_PER_TURN:]:
@@ -1152,7 +1188,7 @@ async def run_advice(
         messages.append({"role": "user", "content": results})
     if plan is None or not (plan["actions"] or plan["lead"].strip()):
         raise AdviceAborted("no_plan")
-    fact_set = summary.given_facts({"answers": ctx.results})
+    fact_set = summary.given_facts({"answers": [step4.without_figures(r) for r in ctx.results]})
     advice = await render(ctx, plan, fact_set, checked)
     advice.turns, advice.tools, advice.drafts = turns, used, ctx.draft_log
     return advice

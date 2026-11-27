@@ -235,6 +235,20 @@ def entity_kind(intent: dict[str, Any]) -> str | None:
     return None
 
 
+def voucher_analysis(intent: dict[str, Any]) -> bool:
+    """D3: "phân tích voucher 30 ngày" (and paraphrases, accents or not): the shop's vouchers
+    analysed over a past window -- answered by code from the tabs' voucher view, never
+    "unsupported". A plan / create / advice request is not one (it keeps its own route)."""
+    from juli_backend.services.analytics_agent.entities import is_analysis
+
+    if intent.get("question_type") in ("plan", "create_card") or wants_advice(intent):
+        return False
+    words = " ".join(
+        str(intent.get(k) or "") for k in ("metric_phrase", "entity_phrase", "raw_text")
+    )
+    return entity_kind(intent) == "voucher" and is_analysis(words)
+
+
 def ad_line_of(intent: dict[str, Any]) -> str | None:
     """ads_product | ads_shop | ads_livestream | ads_other when the intent's own words name one
     ads line together with an ad word ("Quảng cáo Livestream", "DVHT Shop+")."""
@@ -585,7 +599,11 @@ def _crit(d: dict[str, str]) -> dict[str, str]:
 
 async def route(jev: JevPort, intent: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], Usage]:
     """The Jev routing answers of one intent; a plan / create request needs none (code decides)."""
-    if intent.get("question_type") in ("plan", "create_card") or wants_advice(intent):
+    if (
+        intent.get("question_type") in ("plan", "create_card")
+        or wants_advice(intent)
+        or voucher_analysis(intent)
+    ):
         return {}, Usage()
     return await jev.ask(jev_state(intent), routing_questions(intent))
 
@@ -606,7 +624,10 @@ async def classify(text: str, today: date, llm: LLMPort, jev: JevPort) -> dict[s
         answers, _ = await route(jev, intent)
         dec = (
             decide(intent, answers)
-            if answers or wants_advice(intent) or intent.get("question_type") == "create_card"
+            if answers
+            or wants_advice(intent)
+            or voucher_analysis(intent)
+            or intent.get("question_type") == "create_card"
             else {"outcome": "go", "checks": {}}
         )
         out.append(
@@ -749,6 +770,10 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
             goal=str(intent.get("goal") or "none"),
         )
         return dec
+    if voucher_analysis(intent):  # D3: the voucher view answers it, by code (no router)
+        dec.update(outcome="go", mode="lookup", lookup="metric_total", metric=None)
+        dec["window"] = window_of(intent)
+        return dec if dec["window"] else _ask_period(dec)
     fits = answers["fits"]["noul"]
     dec["checks"]["fits"] = {
         "noul": round(fits, 4),

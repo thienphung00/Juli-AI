@@ -135,6 +135,84 @@ class ServiceCardEngine:
                 await s.rollback()
         return {"ok": True, "kind": kind, "item": item, "source": source, "card": _brief(card)}
 
+    async def plan_base(
+        self, kind: str, card: dict[str, Any], as_of: date
+    ) -> dict[str, Any] | None:
+        """D2: what a voucher card stands on, read on the SAME env the card was computed on: per
+        version the share of the scope's orders at / over its minimum (the order value the engine
+        and Phân tích use: ``adapters.order_values``, the counted lines' value per order), the cost
+        per use and the profit per order at the minimum without / with it (the minimum × the
+        scope's contribution rate before ads, after giá vốn, fees and vouchers); the scope's
+        orders, AOV and that rate; Shopee's % fee rate of its products; the window's voucher
+        orders and cost (the tabs' view); the known-cost coverage; the assumptions (F3 evidence).
+        None for a non-voucher kind or a shop without data."""
+        from decimal import Decimal
+
+        from pydantic import TypeAdapter, ValidationError
+
+        from juli_backend.services.analytics_agent import step4
+        from juli_backend.services.analytics_agent.data_service import voucher_figures_of
+        from juli_backend.services.shopee_analytics.shared import shop_profit_of
+        from juli_backend.services.shopee_builder import specs as sp
+        from juli_backend.services.shopee_builder.engine_families import adapters
+
+        if kind not in step4.VOUCHER_KINDS:
+            return None
+        env, _ = await self._env(as_of)
+        if env is None:
+            return None
+        per: dict[str, dict[str, Any]] = {}
+        scope: list[str] | None = None
+        for v in card.get("versions") or []:
+            try:
+                spec: Any = TypeAdapter(sp.VersionSpec).validate_python(
+                    (v.get("result") or {}).get("_spec")
+                )
+            except ValidationError:
+                continue
+            if not isinstance(spec, sp.VoucherSpec):
+                continue
+            facts = adapters.voucher_facts(spec, env)
+            if scope is None:
+                scope = list(spec.item_ids or [])
+            if facts.aov_now is None or facts.aov_now <= 0:
+                continue
+            rate = (
+                None if facts.profit_per_order is None else facts.profit_per_order / facts.aov_now
+            )
+            without = None if rate is None else Decimal(spec.min_spend) * rate
+            per[str(v.get("label"))] = {
+                "share_at_or_above": facts.qualifying_share,
+                "per_use": facts.per_use,
+                "profit_per_order_without": without,
+                "profit_per_order_with": None if without is None else without - facts.per_use,
+            }
+        lines = adapters.sales_lines(env, scope or None)
+        values = adapters.order_values(lines)
+        n = len(values)
+        gmv = sum(values.values(), Decimal(0))
+        ppo = adapters.profit_per_order(env, set(values))
+        items = scope or sorted(env.view.profit.products)
+        vf = voucher_figures_of(env.view)
+        rec = next(
+            (v for v in card.get("versions") or [] if v.get("recommended")),
+            (card.get("versions") or [None])[0],
+        )
+        levels = (((rec or {}).get("result") or {}).get("forecast") or {}).get("evidence_levels")
+        w = env.view.window
+        return {
+            "window": step4.window_fig(w.start, w.end),
+            "orders": n,
+            "aov": gmv / n if n else None,
+            "margin_rate": None if ppo is None or not n or gmv <= 0 else ppo * n / gmv,
+            "fee_rate": adapters.combo_fee_rate(env, items) if items else None,
+            "voucher_orders": vf["orders"],
+            "voucher_cost": vf["cost"],
+            "known_cost_vi": shop_profit_of(env.view).label,
+            "assumptions_vi": step4.evidence_vi(list(levels or [])),
+            "versions": per,
+        }
+
     async def build_custom(self, spec: dict[str, Any], as_of: date) -> dict[str, Any]:
         """A card from a typed Tự tạo spec (the builder's own validation and translation, then the
         same evaluation as `engine_card`). Reads only; nothing is saved."""

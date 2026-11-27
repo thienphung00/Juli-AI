@@ -51,6 +51,13 @@ def merge_campaigns(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "gmv": Decimal(0),
                 "before_ads": Decimal(0),
                 "items": {},
+                "own_orders": Decimal(0),
+                "gmv_all": Decimal(0),
+                "ppo_x_orders": Decimal(0),
+                "ppo_orders": Decimal(0),
+                "running": None,
+                "under_budget_days": [],
+                "known_cost_vi": None,
             },
         )
         for item, sp in (r.get("items") or {}).items():
@@ -66,6 +73,19 @@ def merge_campaigns(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if g["before_ads"] is None or r["before_ads"] is None
             else g["before_ads"] + Decimal(str(r["before_ads"]))
         )
+        # owner #121 (D1): own orders are Shopee's direct_order, summed; an unknown is never 0
+        g["own_orders"] = _sum_opt(g["own_orders"], r.get("own_orders", None))
+        g["gmv_all"] = _sum_opt(g["gmv_all"], r.get("gmv_all", None))
+        ppo, n = r.get("profit_per_order"), r.get("own_orders")
+        if ppo is not None:  # profit per order, weighted by own orders where they are known
+            g.setdefault("ppo_any", Decimal(str(ppo)))
+            if n is not None:
+                g["ppo_x_orders"] += Decimal(str(ppo)) * Decimal(str(n))
+                g["ppo_orders"] += Decimal(str(n))
+        if r.get("running") is not None:
+            g["running"] = bool(g["running"]) or bool(r["running"])
+        g["under_budget_days"] += list(r.get("under_budget_days") or [])
+        g["known_cost_vi"] = r.get("known_cost_vi") or g["known_cost_vi"]
     out = []
     for g in groups.values():
         if g["spend"] <= 0:
@@ -84,9 +104,34 @@ def merge_campaigns(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "profit_after_ads": None if before is None else before - g["spend"],
                 # the products the campaign spends on, biggest spend first (ads report by product)
                 "items": sorted(g["items"], key=lambda k: -g["items"][k])[:5],
+                **_own_figures(g),
             }
         )
     return out
+
+
+def _sum_opt(acc: Any, v: Any) -> Any:
+    """A sum that stays None once one part is unknown (missing is never 0)."""
+    return None if acc is None or v is None else acc + Decimal(str(v))
+
+
+def _own_figures(g: dict[str, Any]) -> dict[str, Any]:
+    """D1 (owner #121): the campaign's own-product figures on the merged sums -- own orders
+    (Shopee's direct_order), Shopee's all-credited ROAS, profit per order of the own products
+    (``integrate.campaign_profit_per_order``, weighted by own orders), running, under-budget
+    days and the known-cost coverage."""
+    from juli_backend.services.analytics_agent.registry_reads import roas_direct
+
+    ppo = g["ppo_x_orders"] / g["ppo_orders"] if g["ppo_orders"] > 0 else g.get("ppo_any")
+    gmv_all = g["gmv_all"]
+    return {
+        "own_orders": g["own_orders"],
+        "roas_shopee": None if gmv_all is None else roas_direct(gmv_all, g["spend"]),
+        "profit_per_order": ppo,
+        "running": g["running"],
+        "under_budget_days": sorted(g["under_budget_days"], key=lambda d: d["day"]),
+        "known_cost_vi": g["known_cost_vi"],
+    }
 
 
 SHOP_SCOPE_VI = "cả shop"
@@ -205,6 +250,37 @@ def voucher_settings_in_window(rows: list[Any], a: date, b: date) -> list[dict[s
             }
         )
     return sorted(out, key=lambda v: (v["starts"], v["name"]))
+
+
+def _own_orders(
+    days: dict[str, dict[date, Any]], segs: set[str], source: str | None
+) -> Decimal | None:
+    """The campaign's own orders over the window: Shopee's ``direct_order`` of its Connector days
+    (one row per campaign-day, the placed-orders row first, as ``measure.campaign_days_of``).
+    Known only when the campaign's figures are all Connector days (``CampaignAlloc.source`` =
+    "daily") and every one of those days states it; else None (a period report has no
+    direct_order, and missing is never 0)."""
+    if source != "daily":
+        return None
+    mine = [v for k in segs for v in (days.get(k) or {}).values()]
+    if not mine or any(v is None for v in mine):
+        return None
+    return sum((Decimal(str(v)) for v in mine), Decimal(0))
+
+
+def _idle_of(budget: dict[str, list[tuple[date, Any, Any, Any]]], segs: set[str]) -> list[Any]:
+    """The campaign's under-budget days (owner #53, ``weekly.idle_days``' rule): spend under 30 %
+    of that day's budget and no ad order."""
+    from juli_backend.services.analytics_agent.weekly import IDLE_SPEND_SHARE
+
+    out = []
+    for k in segs:
+        for day, spend, bud, orders in budget.get(k) or []:
+            if bud is None or spend is None:
+                continue
+            if float(spend) < IDLE_SPEND_SHARE * float(bud) and not float(orders or 0):
+                out.append({"day": day, "spend": float(spend), "budget": float(bud)})
+    return out
 
 
 class ServiceData:
@@ -614,6 +690,8 @@ class ServiceData:
         from decimal import Decimal
 
         from juli_backend.services.shopee_analytics.fmt import ratio
+        from juli_backend.services.shopee_analytics.shared import shop_profit_of
+        from juli_backend.services.shopee_builder.engine_families import integrate
         from juli_backend.services.shopee_recommendations.evaluate import campaign_profile
 
         raw: list[dict[str, Any]] = []
@@ -623,10 +701,15 @@ class ServiceData:
                 if env is None:
                     return []
                 days = Decimal(env.window_days)
+                own = await self._campaign_days(s, a, b)
+                hist = {h.key: h for h in integrate.ads_history(env)}
+                known_vi = shop_profit_of(env.view).label
                 for c in env.view.ads.campaigns:
                     prof = campaign_profile(env, c.key)
                     if prof is None:
                         continue
+                    segs = {c.key, *getattr(c, "report_keys", ())}
+                    ppo = integrate.campaign_profit_per_order(env, c.key, hist.get(c.key))
                     raw.append(
                         {
                             "key": c.key,
@@ -641,12 +724,49 @@ class ServiceData:
                             else None
                             if not prof["direct_known"]
                             else (Decimal(0) if prof["direct_per_day"] <= 0 else None),
+                            "own_orders": _own_orders(
+                                own["days"], segs, getattr(c, "source", None)
+                            ),
+                            "gmv_all": c.gmv,
+                            "profit_per_order": ppo,
+                            "running": c.running,
+                            "under_budget_days": _idle_of(own["budget"], segs),
+                            "known_cost_vi": known_vi,
                         }
                     )
                 shop_be = ratio(env.view.profit.break_even_roas, 2)
             finally:
                 await s.rollback()
         return apply_shop_break_even(merge_campaigns(raw), shop_be)
+
+    async def _campaign_days(self, s: AsyncSession, a: date, b: date) -> dict[str, Any]:
+        """Per campaign segment, from the Connector's ads rows (``ads_campaign_daily``): each
+        day's Shopee ``direct_order`` (None when the day does not state it; one row per
+        campaign-day, the placed-orders row first, as ``measure.campaign_days_of``) and its
+        (day, spend, budget, ad orders) rows."""
+        from juli_backend.repositories import PlatformDailyMetricsRepo
+        from juli_backend.services.shopee_analytics import loaders
+        from juli_backend.services.shopee_recommendations.loader import ADS_DAILY
+
+        rows = await PlatformDailyMetricsRepo(s).window(
+            self.shop, datasets=[ADS_DAILY], start=a, end=b, any_item=True
+        )
+        chosen: dict[tuple[str, date], Any] = {}
+        for r in rows:
+            if r.segment == "all":
+                continue
+            key = (r.segment, r.day)
+            if key not in chosen or r.order_type == loaders.PLACED:
+                chosen[key] = r
+        days: dict[str, dict[date, Any]] = {}
+        budget: dict[str, list[tuple[date, Any, Any, Any]]] = {}
+        for (seg, day), r in chosen.items():
+            extra = dict(r.extra or {})
+            days.setdefault(seg, {})[day] = extra.get("direct_order")
+            budget.setdefault(seg, []).append(
+                (day, extra.get("cost"), extra.get("daily_budget"), r.orders)
+            )
+        return {"days": days, "budget": budget}
 
     async def budget_days(self, a: date, b: date) -> list[dict[str, Any]]:
         """Per day: the shop's ad spend, its ad orders and its summed daily budget (None when a

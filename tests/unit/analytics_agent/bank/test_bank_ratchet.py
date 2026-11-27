@@ -19,7 +19,7 @@ CASE_KEYS = {
 EXPECT_KEYS = {
     "stop", "routes", "n_intent_blocks", "events", "no_events", "more_items", "more_vietnamese",
     "needs_choice_item", "answers", "n_answers", "forbid", "require", "no_numbers", "followup",
-    "max_jev_calls",
+    "max_jev_calls", "figures",
 }  # fmt: skip
 ANSWER_KEYS = {
     "kind", "title_vi", "title_has", "window", "fresh", "rows_have", "first_row", "value_has",
