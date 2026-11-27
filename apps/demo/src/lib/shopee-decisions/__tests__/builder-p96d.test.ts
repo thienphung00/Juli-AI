@@ -36,7 +36,7 @@ describe("P96d · each version names its type and inputs", () => {
         { key: "budget", label: "Ngân sách mới mỗi ngày", value: "186,090 đ" },
       ],
     });
-    expect(versionFacts({ kind: "ads", lever: "roas", campaign_key: "c1", roas_target: 5.3 }, names).facts).toContainEqual({ key: "roas", label: "ROAS mục tiêu mới", value: "5.3" });
+    expect(versionFacts({ kind: "ads", lever: "roas", campaign_key: "c1", roas_target: 5.3 }, names).facts).toContainEqual({ key: "roas", label: "ROAS mục tiêu mới", value: "5.30" });
     expect(versionFacts({ kind: "affiliate", item_id: "p1", commission_pct: 15, sample_qty: 5, target_campaign: true }, names).facts).toEqual(
       expect.arrayContaining([
         { key: "commission", label: "Hoa hồng mới", value: "15 %" },

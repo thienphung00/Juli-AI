@@ -19,6 +19,7 @@ import { BreachDialog } from "../versions";
 import { periodLabel, resultDays, signedCount } from "../option-card/format";
 import { GROUP_MIN_DAYS, TogetherResult, type Entry } from "./compare";
 import { lossChip } from "./results";
+import { formatRoas } from "../../../lib/number-format";
 
 /**
  * Step ④ So sánh & lưu (artboard Flow4): Δ lợi nhuận bars for the whole period (zero line in the middle, a gain
@@ -130,7 +131,7 @@ function cellText(m: Metric, r: OptionResult): string {
       const a = r.ads;
       if (!a || a.roas_shopee.after === null) return DASH;
       const s = shopeeOf(a, "roas", "after");
-      return withShopee(fmt(a.roas_shopee.after, 1), s === null ? null : fmt(s, 1));
+      return withShopee(formatRoas(a.roas_shopee.after), s === null ? null : formatRoas(s));
     }
     case "roi":
       return r.roi?.value !== null && r.roi?.value !== undefined ? roiText(r.roi.value) : DASH;

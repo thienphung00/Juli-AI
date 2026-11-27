@@ -16,6 +16,7 @@ import { hasCost, profitVerdict, reasonLine, strategyOfResult } from "../../../l
 import { roiLabel, shopeeOf, staleText, withShopee, type OptionResult } from "../../../lib/shopee-decisions/option-result";
 import { TargetRows } from "./targets";
 import { VoucherNumbers, isVoucherResult } from "./voucher-numbers";
+import { formatRoas } from "../../../lib/number-format";
 
 /**
  * The result block of a version (artboard `TuTaoPhuongAnKinds`): Δ GMV, Δ đơn, Δ lợi nhuận with the low-high
@@ -304,7 +305,7 @@ export function ResultCard({ result: r, name, breakEven = false, forecast: given
     if (a.incremental.orders_extra !== null) rows.push({ key: "lost", label: "Trong đó đơn mất thật", text: signedCount(a.incremental.orders_extra) });
     rows.push({ key: "profit", label: "Lợi nhuận sau quảng cáo", text: arrow(a.profit_after_ads.now === null ? DASH : vnd(a.profit_after_ads.now), a.profit_after_ads.after === null ? null : vnd(a.profit_after_ads.after)) });
     // owner #124 Q8: our own-product ROAS, Shopee's beside it when it differs
-    const roas = (n: number | null, s: number | null): string => (n === null ? DASH : withShopee(fmt(n, 1), s === null ? null : fmt(s, 1)));
+    const roas = (n: number | null, s: number | null): string => (n === null ? DASH : withShopee(formatRoas(n), s === null ? null : formatRoas(s)));
     rows.push({ key: "roas", label: "ROAS", text: arrow(roas(a.roas_shopee.now, shopeeOf(a, "roas", "now")), a.roas_shopee.after === null ? null : roas(a.roas_shopee.after, shopeeOf(a, "roas", "after"))) });
   } else if (!r.estimable) {
     // one line saying why, never a wall of "Không tính được"

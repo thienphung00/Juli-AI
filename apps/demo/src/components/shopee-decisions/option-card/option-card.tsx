@@ -11,6 +11,7 @@ import { forecastOfResult } from "../../../lib/shopee-decisions/forecast-display
 import { TextChip } from "../../shopee-analytics/ui";
 import { MetricCell, MetricLines } from "../forecast-lines";
 import { moneyPct, resultDays, signedMoney } from "./format";
+import { formatRoas } from "../../../lib/number-format";
 
 /**
  * P98 / ADR-122 d.5: the option card — only the lines of the decision, then a collapsed "Chi tiết".
@@ -74,7 +75,7 @@ const money = (n: number | null): string => (n === null ? NOT_ESTIMABLE : vnd(n)
 
 /** P100 B.15: the Dịch vụ hiển thị lines — CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau quảng cáo, ROAS (own products; Shopee's beside it when it differs, owner #124 Q8). */
 export function adsLines(a: AdsEditFacts): readonly { readonly key: string; readonly label: string; readonly text: string }[] {
-  const roas = (n: number | null): string => (n === null ? DASH : fmt(n, 1));
+  const roas = (n: number | null): string => (n === null ? DASH : formatRoas(n));
   const both = (n: number | null, s: number | null): string => (n === null ? DASH : withShopee(roas(n), s === null ? null : roas(s)));
   const verdict = (v: string | null): string => v ?? NOT_ESTIMABLE;
   const lines = [

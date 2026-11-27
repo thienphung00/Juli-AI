@@ -9,6 +9,7 @@ import { ADS_ROAS_PRESETS, FORM_DEFAULTS, MAX_FIRST_LINE, MAX_TITLE, num, type F
 import { BannerEditor } from "../banner-editor";
 import { LlmOff, NumIn, Pills, Seg, TextIn, useDraft, type PanelCtx } from "./shared";
 import { ProductTargets } from "./targets";
+import { formatRoas } from "../../../lib/number-format";
 
 /**
  * Input panels of the listing and marketing strategies: Quảng cáo (4 levers), Tiêu đề (keyword table -> LLM
@@ -59,7 +60,7 @@ export function AdsPanel({ form, set, ctx }: P<"ads">) {
   const ads = ctx.outcome?.result?.ads ?? null;
   const today = [
     camp ? `${vnd(camp.daily_budget)}/ngày` : null,
-    camp && camp.roas_target !== null ? `ROAS mục tiêu ${camp.roas_target}` : null,
+    camp && camp.roas_target !== null ? `ROAS mục tiêu ${formatRoas(camp.roas_target)}` : null,
     ads && ads.spend.now !== null ? `chi ${vnd(ads.spend.now)} / ${fmt(ads.days, 0)} ngày` : null,
     ads && ads.orders.now !== null ? `${fmt(ads.orders.now, 0)} đơn` : null,
   ].filter((x): x is string => x !== null);
@@ -121,7 +122,7 @@ export function AdsPanel({ form, set, ctx }: P<"ads">) {
                 <div className="sb-chips" data-testid="p2-roas-presets">
                   {ADS_ROAS_PRESETS.map((p) => (
                     <button aria-pressed={roas === p} className={`sb-pill ${roas === p ? "sb-pill--on" : ""}`} key={p} onClick={() => set({ roasTarget: String(p) })} type="button">
-                      {fmt(p, 1)}
+                      {formatRoas(p)}
                     </button>
                   ))}
                 </div>
@@ -157,8 +158,8 @@ export function AdsPanel({ form, set, ctx }: P<"ads">) {
             {camp.products.map((p) => (
               <tr key={p.item_id}>
                 <td>{p.name}</td>
-                <td>{p.break_even_roas === null ? "—" : fmt(p.break_even_roas, 1)}</td>
-                <td>{p.roas_direct === null ? "—" : fmt(p.roas_direct, 1)}</td>
+                <td>{p.break_even_roas === null ? "—" : formatRoas(p.break_even_roas)}</td>
+                <td>{p.roas_direct === null ? "—" : formatRoas(p.roas_direct)}</td>
                 <td>{p.below_break_even ? "Dưới hoà vốn" : "Giữ"}</td>
               </tr>
             ))}

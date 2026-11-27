@@ -6,6 +6,7 @@ import { vnWhen } from "./model";
 import { shopeeOf, withShopee, type OptionResult } from "./option-result";
 import { sm, um } from "./units";
 import type { Breach, Card, CardDetail, CardSummary, CardVersion, N, ProductMeasuring, VersionBrief } from "./types";
+import { formatRoas } from "../number-format";
 
 /**
  * Versions inside a card (P91 D-2) and everything the P91 screens say about them: the side-by-side
@@ -438,7 +439,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
           adsRow("roas", "ROAS", (a) => {
             if (a.roas_shopee.after === null) return null;
             const s = shopeeOf(a, "roas", "after");
-            return withShopee(fmt(a.roas_shopee.after, 1), s === null ? null : fmt(s, 1));
+            return withShopee(formatRoas(a.roas_shopee.after), s === null ? null : formatRoas(s));
           }),
           adsRow("cpa", "CPA / hoà vốn", (a) => (a.cpa.after === null || a.break_even_cpa === null ? null : `${fmt(a.cpa.after, 0)} / ${fmt(a.break_even_cpa, 0)}`)),
         );

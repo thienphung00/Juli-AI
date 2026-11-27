@@ -2,7 +2,7 @@ import { summary as bannerSummary, type BannerSpec } from "./banner";
 import { DASH, fmt, pp, signedOrders, sv, vnCount, vnd } from "../shopee-analytics/format";
 import { MAX_TITLE_CHARS } from "./versions";
 import type { Band, BeforeAfterRow, BuilderOutcome, BuilderVersion, BuilderWarning, CoverOverlay, PickerProduct, VariationRow } from "./builder-api";
-import { parseNumberInput } from "../number-format";
+import { formatRoas, parseNumberInput } from "../number-format";
 
 /**
  * Tự tạo phương án (P92): the form state of each strategy, and how it becomes a version of
@@ -1013,7 +1013,7 @@ export function versionFacts(v: BuilderVersion, names: VersionNames = {}): { rea
       if (budget !== null) add("budget", "Ngân sách mới mỗi ngày", vnd(budget));
       if (v["unlimited"] === true) add("budget", "Ngân sách mới mỗi ngày", "Không giới hạn");
       const roas = n_(v["roas_target"]);
-      if (roas !== null) add("roas", "ROAS mục tiêu mới", fmt(roas, 1));
+      if (roas !== null) add("roas", "ROAS mục tiêu mới", formatRoas(roas));
       if (v["roas_mode"] === "system") add("roas", "ROAS mục tiêu mới", "Do hệ thống tối ưu");
       dates();
       if (v["item_id"] !== undefined) add("item", "Sản phẩm", product(v["item_id"]));

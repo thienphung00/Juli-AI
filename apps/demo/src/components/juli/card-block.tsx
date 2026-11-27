@@ -10,7 +10,6 @@ import { Directed } from "./delta";
 import { cardAnchor } from "./frame";
 
 const NOT_ENOUGH = "Chưa đủ dữ liệu";
-export const NOT_ESTIMABLE_TEXT = "Chưa ước tính được";
 export const CARD_REFUSED_TEXT = "Juli chưa tạo được thẻ này";
 
 function initialSelection(versions: readonly JuliCardVersion[]): number | null {
@@ -117,9 +116,9 @@ export function CardBlock({
         </>
       ) : null}
       {notEstimable ? (
+        // the backend's not-estimable line + its reason (#124 Q7); the UI writes no copy of its own
         <p className="juli-p juli-p--small" data-testid="juli-card-not-estimable">
-          <b>{NOT_ESTIMABLE_TEXT}</b>
-          {card.not_estimable_reason_vi ? <> · {card.not_estimable_reason_vi}</> : null}
+          {card.recommendation_vi || card.not_estimable_reason_vi}
         </p>
       ) : (
         <p className="juli-p juli-p--small">{card.recommendation_vi}</p>

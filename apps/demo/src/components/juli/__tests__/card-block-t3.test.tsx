@@ -6,7 +6,9 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { JuliCardData } from "@juli/contracts";
 
-import { CardBlock, NOT_ESTIMABLE_TEXT } from "../card-block";
+import { CardBlock } from "../card-block";
+
+const NOT_ESTIMABLE_TEXT = "Chưa ước tính được";
 
 const base: JuliCardData = {
   draft_ref: "d_t3",
