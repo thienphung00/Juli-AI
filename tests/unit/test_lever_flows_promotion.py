@@ -106,9 +106,9 @@ def test_the_proposal_round_trips_through_json():
 @pytest.mark.parametrize(
     ("lever", "first_step", "detail"),
     [
-        ("product_discount", "Giảm giá sản phẩm", "Đặt giá giảm 259.000 ₫"),
-        ("flash_sale", "Flash sale", "giá flash 259.000 ₫ (−7 %)"),
-        ("shipping_discount", "Giảm phí vận chuyển", "Giảm 19.000 ₫ phí vận chuyển cho đơn từ"),
+        ("product_discount", "Giảm giá sản phẩm", "Đặt giá giảm 259,000 ₫"),
+        ("flash_sale", "Flash sale", "giá flash 259,000 ₫ (−7 %)"),
+        ("shipping_discount", "Giảm phí vận chuyển", "Giảm 19,000 ₫ phí vận chuyển cho đơn từ"),
         ("buy_more_save_more", "Mua nhiều giảm nhiều", "mua từ 2 sản phẩm giảm 7 %"),
     ],
 )

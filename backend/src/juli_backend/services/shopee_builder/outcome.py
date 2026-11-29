@@ -314,7 +314,7 @@ def with_discount_given(
     )
     if given is None:
         return out, None
-    text = "Tiền giảm cho khách ~" + wire.vnd(given).replace("đ", " đ")
+    text = "Tiền giảm cho khách ~" + wire.vnd(given)
     info = {"amount": given, "text": text}
     if out is not None and isinstance(out.get("cost"), Mapping):
         cost = dict(out["cost"])

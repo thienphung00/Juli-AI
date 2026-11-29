@@ -54,8 +54,8 @@ def test_g8_discount_given_replaces_the_no_extra_cost_line() -> None:
     card = {"change_kind": "flash_sale", "certain": {"discount_given": 120_000}}
     out, info = with_discount_given(result, card)
     assert out is not None and info is not None
-    assert out["cost"]["text"] == "Tiền giảm cho khách ~120.000 đ · hoà vốn khi thêm ≥ 3 đơn"
-    assert info == {"amount": 120_000, "text": "Tiền giảm cho khách ~120.000 đ"}
+    assert out["cost"]["text"] == "Tiền giảm cho khách ~120,000 đ · hoà vốn khi thêm ≥ 3 đơn"
+    assert info == {"amount": 120_000, "text": "Tiền giảm cho khách ~120,000 đ"}
     same, none = with_discount_given(result, {"change_kind": "price", "certain": {}})
     assert same == result and none is None
 

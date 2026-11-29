@@ -75,8 +75,9 @@ def no_io(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_guard_itself_fires(no_io: None) -> None:
     from juli_backend.services.analytics_agent import data_service
 
-    with pytest.raises(_Touched):
+    with pytest.raises(_Touched) as excinfo:
         data_service.ServiceData(cast(Any, None), cast(Any, None))
+    assert excinfo.type is _Touched
 
 
 @pytest.mark.parametrize("case", bank.CASES, ids=[c["id"] for c in bank.CASES])

@@ -709,7 +709,7 @@ async def test_a_programme_price_not_below_today_is_refused_with_the_smallest_re
     )  # fmt: skip
     assert v["ok"] is False
     assert v["refusal"]["code"].startswith("discount_not_below_current:1001:90000:90000:")
-    assert "90.000đ" in v["refusal"]["message"] and "11%" in v["refusal"]["message"]
+    assert "90,000 đ" in v["refusal"]["message"] and "11 %" in v["refusal"]["message"]
     real = await one(
         session, shop, kind="product_discount", item_id="1001",
         variations=[{"variation_id": "", "discount_pct": 20}],

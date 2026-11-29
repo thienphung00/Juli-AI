@@ -59,7 +59,7 @@ Có câu hỏi, bạn cứ nhắn đội ngũ Juli ({Kênh liên hệ}) hoặc e
 | **Báo cáo DVHT** | Nhãn nhỏ: số của dòng lấy từ báo cáo quảng cáo (cơ sở đơn đã đặt). Không cộng với Lưu lượng. |
 | **CPA** | Chi phí quảng cáo cho mỗi đơn quảng cáo. |
 | **CPA hoà vốn** | CPA tối đa để quảng cáo không lỗ: lợi nhuận mỗi đơn trước quảng cáo. |
-| **ROAS Shopee** | GMV quảng cáo chia cho chi phí quảng cáo, chỉ để tham khảo. |
+| **ROAS** | GMV các sản phẩm của chiến dịch chia cho chi phí quảng cáo; ROAS Shopee (đơn đã đặt) ghi trong ngoặc khi khác, chỉ để tham khảo. |
 | **ROAS hoà vốn** | Mức ROAS cần đạt để quảng cáo không lỗ. |
 | **ΔGMV / chi phí** | Mỗi đồng chi phí của thẻ mang lại bao nhiêu GMV tăng thêm. |
 | **Duyệt** | Bạn đồng ý để Juli chuẩn bị thực hiện thẻ; thẻ chuyển sang Thực hiện. |

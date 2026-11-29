@@ -1,7 +1,7 @@
 /**
  * The one number formatter of the demo screens (owner #126/#127): comma thousands, period
- * decimals ("1,188,134 đ", "10.9 %", ROAS "3.99"), a real minus (U+2212), "—" for a missing
- * value (never 0). Every screen formatter delegates here. Excel exports, emails and the
+ * decimals ("1,188,134 đ", "10.9 %", a return on ad spend "3.99"), a real minus (U+2212),
+ * "—" for a missing value (never 0). Every screen formatter delegates here. Excel exports, emails and the
  * Connector keep their own formats and never import this.
  */
 
@@ -43,7 +43,7 @@ export function formatFractionPercent(x: number | null | undefined, d = 1): stri
   return isShown(x) ? `${formatNumber(x * 100, d)} %` : DASH;
 }
 
-/** ROAS always has two decimals: 3.99 -> "3.99". */
+/** A return on ad spend always has two decimals: 3.99 -> "3.99". */
 export function formatRoas(x: number | null | undefined): string {
   return formatNumber(x, 2);
 }

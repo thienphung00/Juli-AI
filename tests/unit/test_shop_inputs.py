@@ -475,7 +475,7 @@ async def test_the_four_rejection_cases_of_the_artboard_and_the_rest(session, sh
         ("BEP-S5-XX", "unknown_sku"),
     }
     assert by_sku[("GL-001", "cost_ge_price")].column == "giá vốn"
-    assert "74.000đ" in by_sku[("GL-001", "cost_ge_price")].reason
+    assert "74,000 đ" in by_sku[("GL-001", "cost_ge_price")].reason
     assert by_sku[("NR-002", "cost_missing")].value == "(trống)"
     assert by_sku[("BEP-S5-CB", "out_of_range")].column == "giảm tối đa (%)"
     assert by_sku[("BEP-S5-CB", "out_of_range")].value == "140"

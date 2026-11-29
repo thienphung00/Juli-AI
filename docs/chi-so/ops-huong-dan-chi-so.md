@@ -67,7 +67,7 @@ Nguồn đã đối chiếu khi viết (cập nhật 2026-11-20): `services/metr
 | **Báo cáo DVHT** | Nhãn nhỏ: số của dòng lấy từ báo cáo quảng cáo (cơ sở đơn đã đặt). Không cộng với Lưu lượng. | `ad_base = ads_report`. |
 | **CPA** | Chi phí quảng cáo cho mỗi đơn quảng cáo. | `spend ÷ orders` (đơn trực tiếp điều chỉnh theo tỷ lệ huỷ; thẻ: `AdsEvaluation.cpa_now / cpa_after`). |
 | **CPA hoà vốn** | CPA tối đa để quảng cáo không lỗ: lợi nhuận mỗi đơn trước quảng cáo. | `profit_per_order_before_ads` của sản phẩm trong chiến dịch (`break_even_cpa`); thiếu giá vốn → "chưa tính". |
-| **ROAS Shopee** | GMV quảng cáo chia cho chi phí quảng cáo, chỉ để tham khảo. | `ads_gmv_platform ÷ cost_ads` (đơn đã đặt, "broad"); `roas_direct` = GMV trực tiếp ÷ chi phí. |
+| **ROAS** | GMV các sản phẩm của chiến dịch chia cho chi phí quảng cáo; ROAS Shopee (đơn đã đặt) ghi trong ngoặc khi khác, chỉ để tham khảo. | GMV sản phẩm của chiến dịch ÷ `cost_ads` (owner #121, #124 Q8); trong ngoặc `ads_gmv_platform ÷ cost_ads` (ROAS Shopee, "broad"); `roas_direct` = GMV trực tiếp ÷ chi phí. |
 | **ROAS hoà vốn** | Mức ROAS cần đạt để quảng cáo không lỗ. | `roas_break_even = net_revenue_known ÷ contribution`, `contribution = profit + ads_spend`. |
 | **ΔGMV / chi phí** | Mỗi đồng chi phí của thẻ mang lại bao nhiêu GMV tăng thêm. | `card_return = card_delta_gmv ÷ card_cost` (nhãn `CARD_RETURN_LABEL`). |
 | **Duyệt** | Bạn đồng ý để Juli chuẩn bị thực hiện thẻ; thẻ chuyển sang Thực hiện. | `approve(chosenVersion, acknowledgeBreaches)`; chỉ người bán duyệt, Ops không duyệt thay. |

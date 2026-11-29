@@ -103,7 +103,8 @@ _REFUSAL_TEXT = {
 
 
 def _vnd(raw: str) -> str:
-    return f"{int(raw):,}".replace(",", ".") + "đ"
+    """A refusal is screen text (owner #126/#127): "90,000 đ"."""
+    return f"{int(raw):,} đ"
 
 
 def refusal(code: str) -> dict[str, str]:
