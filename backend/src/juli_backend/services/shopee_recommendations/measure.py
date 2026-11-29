@@ -40,6 +40,7 @@ from juli_backend.repositories import (
     ShopeeOrderLinesRepo,
 )
 from juli_backend.services.card_measure import reader
+from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.shopee_analytics import forecast_base, loaders, materialize
 from juli_backend.services.shopee_analytics.catalog import Catalog
 from juli_backend.services.shopee_analytics.windows import Window
@@ -148,7 +149,7 @@ async def load_item_days(
         if ln.paid_at is None or not counts_in_sales(ln):
             continue  # unpaid, or a refund (owner 2026-11-18: no sale)
         item = catalog.resolve(ln.item_id, ln.sku, ln.variation_sku)
-        if not item or item.startswith("sku:"):
+        if not item or is_placeholder_item(item):
             continue
         d = ln.day
         a = out[item][d]

@@ -18,14 +18,15 @@ import asyncio
 import logging
 import os
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeVar
 
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.observability.error_where import describe
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.services.ops.overview import list_shops
 from juli_backend.services.shopee_recommendations import result_store, stale
@@ -38,6 +39,29 @@ ENV_AFTER_WRITE = "RECO_REFRESH_AFTER_WRITE"
 ENV_ON_START = "RECO_REFRESH_ON_START"
 SessionFactory = Callable[[], Any]
 _TASKS: set[asyncio.Task[Any]] = set()
+T = TypeVar("T")
+#: the attribute a failing step writes on the exception (the exception itself is re-raised)
+STEP_ATTR = "_juli_reco_step"
+
+
+async def _step(name: str, aw: Awaitable[T]) -> T:
+    """Run one refresh step; on failure name the step on the exception and re-raise it unchanged."""
+    try:
+        return await aw
+    except Exception as exc:
+        if getattr(exc, STEP_ATTR, None) is None:
+            try:
+                setattr(exc, STEP_ATTR, name)
+            except AttributeError:  # an exception type with __slots__: keep the type only
+                pass
+        raise
+
+
+def failure_text(exc: BaseException, default_step: str) -> str:
+    """``type=X step=Y at file:line in fn <- ...``: type, step and package frames, never values."""
+    step = getattr(exc, STEP_ATTR, None) or default_step
+    head, _, where = describe(exc).partition(" at ")
+    return f"{head} step={step}" + (f" at {where}" if where else "")
 
 
 def _now() -> datetime:
@@ -61,15 +85,25 @@ async def refresh_shop(
     # imported rows the file marked done are executed at their own date (idempotent)
     from juli_backend.services.planned_changes import backfill_executed
 
-    done = await backfill_executed(session, shop_id, now=moment)
-    env = await load_env(session, shop_id, now=moment)
+    done = await _step("backfill_executed", backfill_executed(session, shop_id, now=moment))
+    env = await _step("load_env", load_env(session, shop_id, now=moment))
     if env is None:
         return {"backfilled": done["executed"]}
-    marked = await stale.mark_stale_by_freshness(session, shop_id, env, now=moment)
-    counts = await stale.rerun_stale(session, shop_id, now=moment, resend=True, env=env)
+    # owner #132: a card on an ingest placeholder item ("sku:…") is withdrawn, never refreshed
+    placeholder = await _step(
+        "withdraw_placeholder", stale.withdraw_placeholder_cards(session, shop_id, now=moment)
+    )
+    marked = await _step(
+        "mark_stale", stale.mark_stale_by_freshness(session, shop_id, env, now=moment)
+    )
+    counts = await _step(
+        "rerun_stale", stale.rerun_stale(session, shop_id, now=moment, resend=True, env=env)
+    )
     # one card, one number: every live card's stored result follows the data (approved / executed
     # cards too; their approval-time result is kept once)
-    results = await result_store.refresh_shop(session, shop_id, env, now=moment)
+    results = await _step(
+        "refresh_shop", result_store.refresh_shop(session, shop_id, env, now=moment)
+    )
     return {
         **marked,
         **counts,
@@ -77,6 +111,8 @@ async def refresh_shop(
         "results_not_estimable": results.not_estimable,
         "results_failed": results.failed,
         "backfilled": done["executed"],
+        "withdrawn_placeholder": placeholder["withdrawn_placeholder"],
+        "failed_cards": counts.get("failed_cards", 0) + placeholder["failed_cards"],
     }
 
 
@@ -92,7 +128,7 @@ async def refresh_one(factory: SessionFactory, shop_id: uuid.UUID, reason: str) 
     async with factory() as session:
         async with with_shop_scope(session, shop_id):
             counts = await refresh_shop(session, shop_id)
-            await session.commit()
+            await _step("commit", session.commit())
     logger.info(
         "shopee_reco_refresh_shop",
         extra={"shop_id": str(shop_id), "reason": reason, **counts},
@@ -108,10 +144,11 @@ async def run_refresh_all(factory: SessionFactory, reason: str) -> RefreshSummar
     for shop_id in shop_ids:
         try:
             counts = await refresh_one(factory, shop_id, reason)
-        except Exception as exc:  # type only: a message can carry client values
+        except Exception as exc:  # type + step + frames only: a message can carry client values
             failed += 1
             logger.error(
-                "shopee_reco_refresh_shop_failed",
+                "shopee_reco_refresh_shop_failed %s",
+                failure_text(exc, "refresh_one"),
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
             continue
@@ -147,7 +184,9 @@ def schedule_on_start(factory: SessionFactory) -> None:
             await run_refresh_all(factory, "api_start")
         except Exception as exc:
             logger.error(
-                "shopee_reco_refresh_start_failed", extra={"error_type": type(exc).__name__}
+                "shopee_reco_refresh_start_failed %s",
+                failure_text(exc, "run_refresh_all"),
+                extra={"error_type": type(exc).__name__},
             )
 
     _spawn(go())
@@ -169,7 +208,8 @@ def schedule_after_commit(session: AsyncSession, shop_id: uuid.UUID, reason: str
                 await refresh_one(factory, shop_id, reason)
             except Exception as exc:
                 logger.error(
-                    "shopee_reco_refresh_write_failed",
+                    "shopee_reco_refresh_write_failed %s",
+                    failure_text(exc, "refresh_one"),
                     extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
                 )
 
@@ -183,6 +223,7 @@ def schedule_after_commit(session: AsyncSession, shop_id: uuid.UUID, reason: str
 
 __all__ = [
     "RefreshSummary",
+    "failure_text",
     "refresh_one",
     "refresh_shop",
     "run_refresh_all",

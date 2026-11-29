@@ -33,6 +33,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import logging
 import math
 import uuid
 from collections.abc import Mapping, Sequence
@@ -44,6 +45,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.observability.error_where import describe
 from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import (
     STATUS_APPROVED,
@@ -60,6 +62,8 @@ from juli_backend.services.shopee_recommendations.env import RecoEnv
 if TYPE_CHECKING:
     from juli_backend.services.shopee_builder.context import BuilderContext
     from juli_backend.services.shopee_builder.engine.contract import OptionResult, Scenario
+
+logger = logging.getLogger(__name__)
 
 KEY = "result"
 META_RESULTS = "results"
@@ -928,6 +932,8 @@ class Counts:
     fresh: int = 0
     not_estimable: int = 0
     failed: int = 0
+    #: per failed card, its exception type (a reason code, never a value)
+    failed_reasons: dict[str, int] = field(default_factory=dict)
 
     def json(self) -> dict[str, int]:
         return {
@@ -983,24 +989,62 @@ async def refresh_shop(
             continue
         todo.append((p, card))
     for p, card in todo:
+        pid = p.id  # read before the savepoint: a rollback expires ``p``
+        # one card, one SAVEPOINT: a card that fails is rolled back alone, counted and logged
+        # (type / step / frames, never values); the shop's other cards and its commit go on
         try:
-            [blocks] = await compute_many(session, shop_id, env, [Job(card)], now=now)
-        except (ValueError, KeyError, TypeError, ArithmeticError, LookupError):
-            counts.failed += 1  # one card's failure stops no other card
+            async with session.begin_nested():
+                outcome = await _refresh_one_result(
+                    session, shop_id, env, p, card, now=now, dry_run=dry_run
+                )
+        except Exception as exc:
+            counts.failed += 1
+            reason = type(exc).__name__
+            counts.failed_reasons[reason] = counts.failed_reasons.get(reason, 0) + 1
+            logger.warning(
+                "shopee_reco_result_card_failed card=%s step=compute_result %s",
+                pid,
+                describe(exc),
+                extra={"shop_id": str(shop_id), "card_id": str(pid)},
+            )
             continue
-        meta = await store.card_meta(session, shop_id, p.id)
-        chosen = int(meta.get("chosen_version") or 1)
-        head = blocks.get(chosen) or blocks.get(1)
-        if head is None or not head.get("estimable"):
+        if outcome.not_estimable:
             counts.not_estimable += 1
-        if dry_run:
-            counts.updated += 1
-            continue
-        if await save(session, shop_id, p.id, card, blocks, status=p.status, chosen_version=chosen):
+        if outcome.updated:
             counts.updated += 1
     if not dry_run:
         await session.flush()
     return counts
+
+
+@dataclass(frozen=True)
+class _CardOutcome:
+    updated: bool
+    not_estimable: bool
+
+
+async def _refresh_one_result(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    env: RecoEnv,
+    p: ShopProposal,
+    card: dict[str, Any],
+    *,
+    now: datetime,
+    dry_run: bool,
+) -> _CardOutcome:
+    """One card's result: compute it and (unless ``dry_run``) store it."""
+    from juli_backend.services.shopee_recommendations import store
+
+    [blocks] = await compute_many(session, shop_id, env, [Job(card)], now=now)
+    meta = await store.card_meta(session, shop_id, p.id)
+    chosen = int(meta.get("chosen_version") or 1)
+    head = blocks.get(chosen) or blocks.get(1)
+    not_estimable = head is None or not head.get("estimable")
+    if dry_run:
+        return _CardOutcome(True, not_estimable)
+    saved = await save(session, shop_id, p.id, card, blocks, status=p.status, chosen_version=chosen)
+    return _CardOutcome(bool(saved), not_estimable)
 
 
 __all__ = [

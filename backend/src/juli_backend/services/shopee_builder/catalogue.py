@@ -20,7 +20,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from juli_backend.services.shopee_analytics.catalog import DELETED_PRODUCT_NAME, SKU_PREFIX
+from juli_backend.services.ingest.item_ids import is_placeholder_item
+from juli_backend.services.shopee_analytics.catalog import DELETED_PRODUCT_NAME
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.fmt import num
 from juli_backend.services.shopee_analytics.loaders import ShopContext
@@ -138,7 +139,7 @@ def picker(
         line_skus[ln.product_id].add(ln.sku)
     # Order lines whose SKU matched no listing carry a placeholder id ("sku:…"): they are not a
     # product the seller can act on, so they are counted apart instead of listed.
-    unmatched = {i for i in orders90 if i.startswith(SKU_PREFIX) and i not in ctx.catalog.items}
+    unmatched = {i for i in orders90 if is_placeholder_item(i) and i not in ctx.catalog.items}
     unmatched_orders = len(set().union(*(orders90[i] for i in unmatched))) if unmatched else 0
     ids = (set(ctx.catalog.items) | set(orders90)) - unmatched
     needle = fold(query) if query else None

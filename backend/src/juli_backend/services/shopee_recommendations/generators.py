@@ -15,6 +15,7 @@ from collections.abc import Callable
 from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
+from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.shopee_builder.engine.vn import vs_shopee
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_recommendations import config
@@ -766,6 +767,8 @@ def generate(env: RecoEnv, critical: dict[str, Any]) -> list[Candidate]:
                 and not (ads_ok and c.kind.startswith("ads_"))
             ):
                 continue
+            if on_placeholder(c):
+                continue  # an ingest placeholder ("sku:…") is no listing: never a card on it
             if c.item and (env.locked.get(c.item) or env.stock(c.item) == 0):
                 continue
             if env.stock_stopped and any(i in env.stock_stopped for i in c.items):
@@ -822,8 +825,16 @@ def generate(env: RecoEnv, critical: dict[str, Any]) -> list[Candidate]:
 SHOP_PASS_KINDS: frozenset[str] = frozenset({"affiliate_sample", "affiliate_invite"})
 
 NO_SPEC_BUILDER = "no_generator_for_kind"
+PLACEHOLDER_ITEM = "placeholder_item"
 NEEDS_A_PRODUCT = "kind_needs_a_product"
 NOTHING_FOUND = "generator_returned_none"
+
+
+def on_placeholder(c: Candidate) -> bool:
+    """Does ``c`` touch an ingest placeholder item (``sku:…``): one of its products or a partner
+    product? Such a candidate is never a card, option or suggestion."""
+    partners = (c.extra.get(k) for k in ("addon_item", "gift_item"))
+    return any(is_placeholder_item(i) for i in (*c.items, *partners))
 
 
 def has_spec_builder(kind: str) -> bool:
@@ -853,9 +864,11 @@ def candidates_for(
     A generator error propagates (the caller names it)."""
     if kind not in KINDS:
         return [], NO_SPEC_BUILDER
+    if is_placeholder_item(item):
+        return [], PLACEHOLDER_ITEM
 
     def mine(cands: list[Candidate]) -> list[Candidate]:
-        out = [c for c in cands if c.kind == kind]
+        out = [c for c in cands if c.kind == kind and not on_placeholder(c)]
         return [c for c in out if _targets(env, c, item)] if item else out
 
     got = mine(pool)

@@ -52,6 +52,7 @@ from juli_backend.services.analytics_agent.windows import (
     clip_to_freshness,
     sale_days_vi,
 )
+from juli_backend.services.ingest.item_ids import is_placeholder_item
 
 logger = logging.getLogger(__name__)
 
@@ -674,6 +675,8 @@ def _known(ctx: Ctx, item: Any) -> str | None:
         return None
     if str(item) not in ctx.known_items:
         raise ValueError("unknown_item")
+    if is_placeholder_item(str(item)):  # an ingest "sku:…" id is no listing: never a card on it
+        raise ValueError("placeholder_item")
     return str(item)
 
 

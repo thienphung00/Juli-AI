@@ -15,6 +15,7 @@ the client saw); an approved one is left as approved and stays flagged for a per
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
@@ -23,6 +24,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.observability.error_where import describe
 from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import (
     STATUS_APPROVED,
@@ -31,11 +33,14 @@ from juli_backend.models.shop_proposals import (
     STATUS_SENT,
     ShopProposal,
 )
+from juli_backend.services.ingest.item_ids import UNRESOLVED_PREFIX, is_placeholder_item
 from juli_backend.services.shop_inputs.affected import StaleRequest
 from juli_backend.services.shop_proposals import cycle as proposals
 from juli_backend.services.shopee_recommendations import freshness, product_queue, store
 from juli_backend.services.shopee_recommendations.cards import proposal_fields
 from juli_backend.services.shopee_recommendations.env import RecoEnv
+
+logger = logging.getLogger(__name__)
 
 OPEN = (STATUS_DRAFT, STATUS_SENT, STATUS_CHANGES_REQUESTED, STATUS_APPROVED)
 #: Families judged against the operating floor / spend cap: a shop-wide target change moves them.
@@ -158,17 +163,19 @@ async def rerun_stale(
 
     ``resend``: a card the shop had been sent comes back as a sent card (the automatic refresh), not
     as a draft Ops must send again, so the seller never loses it."""
-    from juli_backend.services.shopee_recommendations import service
     from juli_backend.services.shopee_recommendations.loader import load_env
 
     now = now.replace(tzinfo=None)
     ids = await stale_cards(session, shop_id)
-    counts = {
+    counts: dict[str, Any] = {
         "stale": len(ids),
         "replaced": 0,
         "revised": 0,
         "kept_approved": 0,
         "dropped": 0,
+        "skipped_missing_item": 0,
+        "failed_cards": 0,
+        "failed_reasons": {},
     }
     if not ids:
         return counts
@@ -176,66 +183,133 @@ async def rerun_stale(
     if env is None:
         return counts
     for cid in ids:
-        p = await session.scalar(select(ShopProposal).where(ShopProposal.id == cid))
-        card = await store.card_payload(session, shop_id, cid)
-        if p is None or card is None:
+        # one card, one SAVEPOINT: a card that fails is rolled back alone (left unchanged),
+        # counted and logged (type / step / frames, never values); the other cards and the
+        # shop's commit go on
+        try:
+            async with session.begin_nested():
+                outcome = await _rerun_one(session, shop_id, env, cid, now=now, resend=resend)
+        except proposals.ProposalError as exc:
+            if exc.code == proposals.ERROR_UNKNOWN_ITEM:
+                # the card's item is not in the shop's items: kept as it is (never withdrawn,
+                # a seller-visible change nobody decided); the card id only in the log
+                counts["skipped_missing_item"] += 1
+                logger.warning("shopee_reco_rerun_card_skipped_missing_item card=%s", cid)
+                continue
+            _card_failed(counts, cid, exc, exc.code)
             continue
-        if p.status == STATUS_APPROVED:
-            # an approved card (a manual "Tự tạo" one too) is the person's decision: never
-            # re-issued, and an approval never carries to a new revision. A manual card that is
-            # still draft / sent is refreshed like any other, keeping its variants (F1.3).
-            counts["kept_approved"] += 1
+        except Exception as exc:
+            _card_failed(counts, cid, exc, type(exc).__name__)
             continue
-        new = service.refresh_card(env, card, now=now)
-        if new is None:
-            counts["dropped"] += 1
-            await proposals.withdraw(session, p, now=now)
-            continue
-        new["rank"] = card.get("rank")
-        if await store.find_open_duplicate(session, shop_id, new, exclude_id=p.id) is not None:
-            # S4: the refreshed card would twin ANOTHER open card (never itself): it closes
-            counts["dropped"] += 1
-            await proposals.withdraw(session, p, now=now)
-            continue
-        if p.status == STATUS_DRAFT:
-            await proposals.withdraw(session, p, now=now)
-            await store.save_card(
-                session,
-                shop_id,
-                new,
-                cycle=p.cycle,
-                position=(card.get("rank") or {}).get("position", 0),
-                now=now,
-                supersedes=p.id,
-            )
-            counts["replaced"] += 1
-        else:
-            fields = proposal_fields(new, "")
-            draft = proposals.ProposalDraft(
-                cycle=p.cycle,
-                kind=fields["kind"],
-                subject_type=fields["subject_type"],
-                subject_label=fields["subject_label"],
-                change_after=fields["change_after"],
-                reason=fields["reason"],
-                item_id=fields["item_id"],
-                change_before=fields["change_before"],
-            )
-            successor = await proposals.revise(session, p, draft, staff_id=None, now=now)
-            await store.save_card(
-                session,
-                shop_id,
-                new,
-                cycle=p.cycle,
-                position=(card.get("rank") or {}).get("position", 0),
-                now=now,
-                existing=successor,
-            )
-            if resend:
-                await proposals.send(session, successor, now=now)
-            counts["revised"] += 1
+        if outcome is not None:
+            counts[outcome] += 1
     await product_queue.requeue_shop(session, shop_id, now)
     return counts
+
+
+async def withdraw_placeholder_cards(
+    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime
+) -> dict[str, Any]:
+    """Owner #132: an open card built on an ingest placeholder item (``sku:…``, no listing) is
+    withdrawn through the normal withdraw path (no seller-facing text). Each card in its own
+    SAVEPOINT; a failure is counted and logged like any card's."""
+    counts: dict[str, Any] = {"withdrawn_placeholder": 0, "failed_cards": 0, "failed_reasons": {}}
+    rows = (
+        await session.scalars(
+            select(ShopProposal).where(
+                ShopProposal.shop_id == shop_id,
+                ShopProposal.status.in_(OPEN),
+                ShopProposal.item_id.startswith(UNRESOLVED_PREFIX),
+            )
+        )
+    ).all()
+    for p in rows:
+        pid = p.id  # read before the savepoint: a rollback expires ``p``
+        if not is_placeholder_item(p.item_id):
+            continue
+        try:
+            async with session.begin_nested():
+                await proposals.withdraw(session, p, now=now)
+        except Exception as exc:
+            _card_failed(counts, pid, exc, type(exc).__name__)
+            continue
+        counts["withdrawn_placeholder"] += 1
+        logger.info("shopee_reco_card_withdrawn_placeholder card=%s", pid)
+    return counts
+
+
+def _card_failed(counts: dict[str, Any], cid: uuid.UUID, exc: Exception, reason: str) -> None:
+    counts["failed_cards"] += 1
+    counts["failed_reasons"][reason] = counts["failed_reasons"].get(reason, 0) + 1
+    logger.warning("shopee_reco_rerun_card_failed card=%s step=rerun_card %s", cid, describe(exc))
+
+
+async def _rerun_one(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    env: RecoEnv,
+    cid: uuid.UUID,
+    *,
+    now: datetime,
+    resend: bool,
+) -> str | None:
+    """Recompute one flagged card; returns the count it lands in (None = no such card)."""
+    from juli_backend.services.shopee_recommendations import service
+
+    p = await session.scalar(select(ShopProposal).where(ShopProposal.id == cid))
+    card = await store.card_payload(session, shop_id, cid)
+    if p is None or card is None:
+        return None
+    if p.status == STATUS_APPROVED:
+        # an approved card (a manual "Tự tạo" one too) is the person's decision: never
+        # re-issued, and an approval never carries to a new revision. A manual card that is
+        # still draft / sent is refreshed like any other, keeping its variants (F1.3).
+        return "kept_approved"
+    new = service.refresh_card(env, card, now=now)
+    if new is None:
+        await proposals.withdraw(session, p, now=now)
+        return "dropped"
+    new["rank"] = card.get("rank")
+    if await store.find_open_duplicate(session, shop_id, new, exclude_id=p.id) is not None:
+        # S4: the refreshed card would twin ANOTHER open card (never itself): it closes
+        await proposals.withdraw(session, p, now=now)
+        return "dropped"
+    if p.status == STATUS_DRAFT:
+        await proposals.withdraw(session, p, now=now)
+        await store.save_card(
+            session,
+            shop_id,
+            new,
+            cycle=p.cycle,
+            position=(card.get("rank") or {}).get("position", 0),
+            now=now,
+            supersedes=p.id,
+        )
+        return "replaced"
+    fields = proposal_fields(new, "")
+    draft = proposals.ProposalDraft(
+        cycle=p.cycle,
+        kind=fields["kind"],
+        subject_type=fields["subject_type"],
+        subject_label=fields["subject_label"],
+        change_after=fields["change_after"],
+        reason=fields["reason"],
+        item_id=fields["item_id"],
+        change_before=fields["change_before"],
+    )
+    successor = await proposals.revise(session, p, draft, staff_id=None, now=now)
+    await store.save_card(
+        session,
+        shop_id,
+        new,
+        cycle=p.cycle,
+        position=(card.get("rank") or {}).get("position", 0),
+        now=now,
+        existing=successor,
+    )
+    if resend:
+        await proposals.send(session, successor, now=now)
+    return "revised"
 
 
 async def mark_stale_by_freshness(
@@ -288,4 +362,5 @@ __all__ = [
     "on_stale_request",
     "rerun_stale",
     "stale_cards",
+    "withdraw_placeholder_cards",
 ]
