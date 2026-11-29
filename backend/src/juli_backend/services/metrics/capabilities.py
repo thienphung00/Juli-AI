@@ -109,9 +109,11 @@ SCOPES: Mapping[str, Scope] = MappingProxyType(
             Scope(
                 "campaign",
                 "Chiến dịch quảng cáo",
-                SALES | TRAFFIC | ADS | {"channel_gmv_ads"},
+                # profit = the campaign's ads profit vs its break-even ROAS (owner #121: the
+                # campaign table, entities.run_entity), e.g. "chiến dịch nào lỗ"
+                SALES | TRAFFIC | ADS | {"channel_gmv_ads", "profit"},
                 parent="ads",
-                source="the ads campaign report (campaign_rows)",
+                source="the ads campaign report (campaign_rows); profit = ads profit (#121)",
             ),
             _programme("combo", "Combo Khuyến Mãi", "cost_offer_combo"),
             _programme("add_on", "Mua Kèm Deal Sốc", "cost_offer_promo"),

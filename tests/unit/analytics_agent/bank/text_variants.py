@@ -67,6 +67,18 @@ OUTPUT_VI = {
     "why": ("vì sao thay đổi", "why changed"),
     "verdict": ("đang lãi hay lỗ", "profit or loss"),
 }
+#: an advice goal as a seller says it (never the goal's key: "pricing_promo" in the question
+#: came back in the advice as an internal key, paid run 29/11)
+GOAL_VI = {
+    "none": ("nên làm gì", "what to do"),
+    "plan_week": ("kế hoạch cho shop", "weekly plan"),
+    "prioritise": ("nên ưu tiên việc gì trước", "what first"),
+    "ads": ("nên làm gì với quảng cáo", "about ads"),
+    "profit": ("nên làm gì để tăng lợi nhuận", "for profit"),
+    "traffic": ("nên làm gì để tăng lượt xem", "for traffic"),
+    "pricing_promo": ("nên làm gì với giá và khuyến mãi", "pricing and promotions"),
+    "product": ("nên làm gì với sản phẩm", "for products"),
+}
 SHORT = (
     ("doanh thu", "dt"),
     ("đơn hàng", "đh"),
@@ -129,9 +141,7 @@ def build_table() -> dict[str, dict[str, dict[str, str]]]:
         "card_type": {
             k: variants(f"tạo thẻ {k.replace('_', ' ')}", f"create {k} card") for k in D.CARD_TYPES
         },
-        "goal": {
-            k: variants(f"nên làm gì ({k.replace('_', ' ')})", f"what to do {k}") for k in D.GOALS
-        },
+        "goal": {k: variants(*GOAL_VI[k]) for k in D.GOALS},
     }
     return table
 

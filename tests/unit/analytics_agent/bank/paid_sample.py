@@ -33,6 +33,18 @@ SELLER_QUESTION = {
 }
 
 
+#: owner #113: a question that names no period asks the period first (the real parse of
+#: "Sao dạo này shop bán kém vậy?" names a metric; the free bank's parse names none and asks the
+#: analysis): the paid run checks the window question
+SELLER_EXPECT = {
+    "ambiguous.chain.none": {
+        "stop": ["needs_choice"],
+        "needs_choice_item": "window",
+        "no_events": ["data_answer"],
+    },
+}
+
+
 def _strip(expect: dict[str, Any], family: str = "") -> dict[str, Any]:
     """The routes come from the fakes' classify in the free bank; the paid run has none. The
     free bank pins the wording (the scripted advisor's lead, a refusal's label); the real
@@ -106,7 +118,10 @@ def build() -> list[dict[str, Any]]:
         "ambiguous.chain.none",
         "ambiguous.product.7d",
     ):
-        add(others[cid], SELLER_QUESTION.get(cid, others[cid]["question"]))
+        case = others[cid]
+        if cid in SELLER_EXPECT:
+            case = {**case, "expect": SELLER_EXPECT[cid]}
+        add(case, SELLER_QUESTION.get(cid, case["question"]))
     for n in D.INTENT_COUNTS:  # 1..5 intents in one message
         case = others[f"intents.mixed.{n}"]
         qs = [

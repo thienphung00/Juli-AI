@@ -168,6 +168,36 @@ def _label_internal_keys(text: str) -> str:
     return re.sub(r"\b[^\W\d_]+(?:_[^\W\d_]+)+\b", word, out)
 
 
+#: owner (no "ước tính" on screens): the word is rephrased in every seller string; the one fixed
+#: line of a card with no estimate ("Chưa ước tính được", #124 Q7) stays
+NOT_ESTIMABLE_VI = "Chưa ước tính được"
+_ESTIMATE_REWRITES = tuple(
+    (re.compile(rx, re.I), to)
+    for rx, to in (
+        (r"\bchưa ước tính được\b", "chưa tính được"),
+        (r"\b(không|chưa|để) ước tính\b", r"\1 tính"),
+        (r"\s*\(ước tính\)", ""),
+        (r"\bước tính\b", "dự kiến"),
+    )
+)
+
+
+def no_estimate_word(text: str) -> str:
+    """`text` without "ước tính" (paid sample 29/11: advice read "ước tính"): "Lợi nhuận ước
+    tính" -> "Lợi nhuận dự kiến", "chưa ước tính được" -> "chưa tính được"; the fixed line
+    "Chưa ước tính được" is kept as is."""
+    if "ước tính" not in text.casefold():
+        return text
+    parts = text.split(NOT_ESTIMABLE_VI)
+    out = []
+    for part in parts:
+        for rx, to in _ESTIMATE_REWRITES:
+            part = rx.sub(to, part)
+        out.append(part)
+    fixed = NOT_ESTIMABLE_VI.join(out)
+    return fixed[:1].upper() + fixed[1:] if text[:1].isupper() else fixed
+
+
 def sanitise(
     text: str, id_names: dict[str, str] | None = None, allowed_names: list[str] | None = None
 ) -> tuple[str, list[str]]:

@@ -285,6 +285,8 @@ def _idle_of(budget: dict[str, list[tuple[date, Any, Any, Any]]], segs: set[str]
 class ServiceData:
     def __init__(self, factory: SessionFactory, shop_id: uuid.UUID) -> None:
         self._f, self.shop = factory, shop_id
+        #: the listings, read once per ask (`catalog_search` runs per word pair of a message)
+        self._items_cache: dict[str, tuple[str, str | None]] | None = None
 
     async def _q(self, sql: str, **p: Any) -> list[dict[str, Any]]:
         async with self._f() as s:
@@ -402,6 +404,8 @@ class ServiceData:
     async def _items(self) -> dict[str, tuple[str, str | None]]:
         """item_id -> (name, seller_sku), through the existing `PlatformItemsRepo` read. The
         item-level row (no variation) wins; the repository scopes every read to the shop."""
+        if self._items_cache is not None:
+            return self._items_cache
         from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION
         from juli_backend.repositories.shopee_analytics import PlatformItemsRepo
 
@@ -417,6 +421,7 @@ class ServiceData:
             plain, key=lambda r: r[1] != ITEM_LEVEL_VARIATION
         ):
             out.setdefault(item_id, (name or item_id, sku))
+        self._items_cache = out
         return out
 
     async def item_names(self, ids: list[str]) -> dict[str, str]:

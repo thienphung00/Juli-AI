@@ -236,7 +236,12 @@ async def test_a_metric_the_entity_does_not_have_is_refused(kind: str) -> None:
         ),
         "ctr",
     )
-    assert sink.of("label")[0]["text_vi"] == "Juli chưa có số liệu này"
+    line = sink.of("label")[0]["text_vi"]
+    if kind == "voucher":  # owner #115: no CTR on a voucher at all -> the capability line (the
+        # phrase names the metric without a key: applies.metric_of reads it, paid run 29/11)
+        assert line.startswith("Voucher không có CTR.")
+    else:  # the affiliate has CTR in the table, but no reader for it yet
+        assert line == "Juli chưa có số liệu này"
     assert not sink.of("data_answer")
 
 
