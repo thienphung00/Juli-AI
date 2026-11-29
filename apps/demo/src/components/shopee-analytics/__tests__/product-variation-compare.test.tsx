@@ -29,7 +29,7 @@ describe("Sản phẩm: So sánh phân loại", () => {
     const table = await screen.findByTestId("p2-vcmp");
     expect(builder.calls.find((c) => c.name === "variations")!.args[0]).toBe("BEP-S5");
     expect(table).toHaveTextContent("Combo 5 hộp");
-    expect(table).toHaveTextContent("27.800đ/đơn vị");
+    expect(table).toHaveTextContent("27,800 đ/đơn vị");
     expect(within(table).getByTestId("p2-vcmp-v10")).toHaveTextContent("chưa tính");
   });
 

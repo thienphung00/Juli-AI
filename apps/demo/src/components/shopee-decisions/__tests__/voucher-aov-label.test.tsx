@@ -18,11 +18,11 @@ function suggestion(scope: Scope, over: Partial<PanelCtx> = {}): string {
 
 describe("voucher AOV label (owner #87)", () => {
   it("a product voucher names the product's AOV", () => {
-    expect(suggestion("product")).toBe("Gợi ý từ AOV của sản phẩm (246.000đ)");
+    expect(suggestion("product")).toBe("Gợi ý từ AOV của sản phẩm (246,000 đ)");
   });
 
   it.each<Scope>(["shop", "follower", "livestream"])("a %s voucher names the shop's AOV", (scope) => {
-    expect(suggestion(scope)).toBe("Gợi ý từ AOV của shop (198.000đ)");
+    expect(suggestion(scope)).toBe("Gợi ý từ AOV của shop (198,000 đ)");
   });
 
   it.each<[Scope, Partial<PanelCtx>]>([

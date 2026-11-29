@@ -39,7 +39,7 @@ describe("TikTok Tổng quan · Chênh lệch nguồn row", () => {
     }
     const gap = screen.getByTestId("sa-channel-chenh_lech_nguon");
     expect(gap).toHaveTextContent("Chênh lệch nguồn");
-    expect(screen.getByTestId("sa-cell-chenh_lech_nguon-gmv")).toHaveTextContent("12,89 tr đ");
+    expect(screen.getByTestId("sa-cell-chenh_lech_nguon-gmv")).toHaveTextContent("12.89 tr đ");
     expect(screen.getByTestId("sa-cell-chenh_lech_nguon-gmv")).not.toHaveTextContent("—");
     for (const cell of ["views", "ctr", "ctor", "aov"]) expect(screen.getByTestId(`sa-cell-chenh_lech_nguon-${cell}`)).toHaveTextContent(/^—$/);
     const keys = screen.getAllByTestId(/^sa-channel-/).map((el) => el.getAttribute("data-testid")?.replace("sa-channel-", ""));
@@ -52,9 +52,9 @@ describe("TikTok Tổng quan · Chênh lệch nguồn row", () => {
   it("mixed window: sources keep their sums over the days with a breakdown, the rest sits in the gap row", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi({ split: tiktokSplit("mixed") }), { platform: "tiktok" });
     await screen.findByTestId("sa-channels");
-    expect(screen.getByTestId("sa-cell-organic-gmv")).toHaveTextContent("3,61 tr đ");
-    expect(screen.getByTestId("sa-cell-affiliate-gmv")).toHaveTextContent("1,20 tr đ");
-    expect(screen.getByTestId("sa-cell-chenh_lech_nguon-gmv")).toHaveTextContent("1,50 tr đ");
+    expect(screen.getByTestId("sa-cell-organic-gmv")).toHaveTextContent("3.61 tr đ");
+    expect(screen.getByTestId("sa-cell-affiliate-gmv")).toHaveTextContent("1.20 tr đ");
+    expect(screen.getByTestId("sa-cell-chenh_lech_nguon-gmv")).toHaveTextContent("1.50 tr đ");
     expect(screen.getByTestId("sa-channel-chenh_lech_nguon")).toHaveTextContent("Chênh lệch nguồn");
   });
 

@@ -65,10 +65,11 @@ SLOT_VI = {
     "start_hour": "khung giờ",
 }
 #: `CardEnginePort.engine_card` reasons that mean "the engine has no estimate for this", not
-#: "this cannot be created": the draft is still made, reading "Chưa ước tính được"
-NOT_ESTIMABLE_REASONS = frozenset(
-    {"generator_returned_none", "no_generator_for_kind", "engine_refused", "generator_error"}
-)
+#: "this cannot be created": the draft is still made, reading "Chưa ước tính được" + why
+NOT_ESTIMABLE_REASONS = frozenset({"generator_returned_none", "engine_refused", "generator_error"})
+#: #124 Q6: the kind has no spec builder (`generators.NO_SPEC_BUILDER`): text with the Shopee
+#: steps, never a card (of this or another kind)
+NO_SPEC_BUILDER = "no_generator_for_kind"
 FLASH_AHEAD_DAYS = 7
 #: Flash Sale of the shop: the fixed khung giờ (start hour, end hour) captured from Seller Centre.
 #: TODO: Track F owns this constant in `shopee_builder/specs.py`; use theirs at merge.
@@ -95,18 +96,6 @@ def max_days(card_type: str) -> int | None:
     from juli_backend.services.shopee_builder import specs as sp
 
     return {"voucher": sp.MAX_VOUCHER_DAYS, "product_discount": sp.MAX_DISCOUNT_DAYS}.get(card_type)
-
-
-#: TODO: import VOUCHER_NAME, VOUCHER_MIN_PARTS, VOUCHER_SCOPE_LABELS, voucher_scope_label() from
-#: `shopee_recommendations/kinds.py` after Track S merges; these strings match theirs exactly.
-VOUCHER_NAME = "Mã Giảm Giá"
-VOUCHER_SCOPE_VI = {"shop": "Voucher toàn Shop", "product": "Voucher sản phẩm"}
-VOUCHER_MIN_VI = {True: "đơn tối thiểu", False: "không đơn tối thiểu"}
-
-
-def voucher_label(product: bool, has_min: bool) -> str:
-    scope = VOUCHER_SCOPE_VI["product" if product else "shop"]
-    return f"{VOUCHER_NAME} · {scope} · {VOUCHER_MIN_VI[has_min]}"
 
 
 @dataclass
@@ -196,7 +185,7 @@ def validate(s: Slots, today: date) -> list[str]:
     if lim and s.name and len(s.name) > lim:
         p.append(f"Tên tối đa {lim} ký tự (đang {len(s.name)}).")
     if s.amount is not None and s.amount_unit == "pct" and not 0 < s.amount <= 90:
-        p.append("Mức giảm phần trăm phải lớn hơn 0 và tối đa 90%.")
+        p.append("Mức giảm phần trăm phải lớn hơn 0 và tối đa 90 %.")
     if s.amount is not None and s.amount_unit == "vnd" and s.min_spend and s.amount >= s.min_spend:
         p.append("Mức giảm phải nhỏ hơn đơn tối thiểu.")
     if ct == "flash_sale" and s.start_hour is not None:
@@ -222,7 +211,7 @@ def window_vi(s: Slots) -> str | None:
 
 
 def money(v: float, unit: str | None) -> str:
-    return f"{v:g}%".replace(".", ",") if unit == "pct" else fmt.value("gmv", v)
+    return f"{v:g} %" if unit == "pct" else fmt.value("gmv", v)
 
 
 def question(miss: list[str], problems: list[str]) -> str:
@@ -318,6 +307,15 @@ ENGINE_KIND = {
 }
 
 
+def _title(kind: str, s: Slots) -> str:
+    """The title of a draft the engine gave no option for, by the kind's own rule (`kinds.py`
+    label, then the product, as `shopee_recommendations.cards._label` writes it)."""
+    from juli_backend.services.shopee_recommendations.kinds import KINDS
+
+    head = KINDS[kind].label if kind in KINDS else kind
+    return f"{head} — {s.item_name}" if s.item_name else head
+
+
 def _pending(intent: dict[str, Any], restated: str, as_of: date) -> dict[str, Any]:
     return {
         "intent": intent,
@@ -342,7 +340,7 @@ async def run_create(
     out_cards: Any,
 ) -> str:
     """Emit the events of one "tạo thẻ" request. Returns asked | problem | drafted | duplicate |
-    refused. `out_cards` is the `CardOutcome` the draft is appended to."""
+    refused | text_only. `out_cards` is the `CardOutcome` the draft is appended to."""
     from juli_backend.services.analytics_agent import cards as cardstage
     from juli_backend.services.analytics_agent import routing
     from juli_backend.services.analytics_agent.weekly import _same_change
@@ -427,6 +425,19 @@ async def run_create(
         built = await engine.engine_card(kind, s.item_id, as_of)
     custom = s.card_type in ("voucher", "product_discount")  # the seller's own numbers
     reason = str(built.get("reason") or "").split(":", 1)[0]  # "generator_error:<exc>"
+    if not built.get("ok") and not custom and reason == NO_SPEC_BUILDER:
+        from juli_backend.services.analytics_agent.levers import steps_vi
+
+        steps = " ".join(steps_vi(kind))
+        await emit(
+            {
+                "type": "text_delta",
+                "text": f"Juli chưa có thẻ cho việc này. Bạn làm trên Shopee: {steps}".strip(),
+            }
+        )
+        return "text_only"
+    if built.get("ok") and custom:
+        kind = str(built.get("kind") or kind)  # the card the builder made (its own kind)
     if not built.get("ok") and (custom or reason not in NOT_ESTIMABLE_REASONS):
         # said as text: #110 rule 7 hides a no_card box that only says there is no card, and the
         # seller must be told (no Shopee data, a refused voucher / discount)
@@ -436,7 +447,9 @@ async def run_create(
     # of its own, or no estimable version -- is still created; the draft reads "Chưa ước tính
     # được" (`cards.draft_event`). A no_card box here was hidden by #110 rule 7: the seller saw
     # nothing at all.
-    card = built["card"] if built.get("ok") else {"title": labels.kind(kind), "versions": []}
+    card: dict[str, Any] = (
+        built["card"] if built.get("ok") else {"title": _title(kind, s), "versions": []}
+    )
     for c in await data.open_cards():
         if _same_change(c, kind, s.item_id, card.get("title")) == "same":
             await emit(
@@ -447,9 +460,14 @@ async def run_create(
                 }
             )
             return "duplicate"
-    ev = await cardstage.draft_event(out_cards, data, jev, labels, kind, s.item_id, card)
-    if s.card_type == "voucher":
-        ev["kind_vi"] = voucher_label(bool(s.item_id), (s.min_spend or 0) > 0)
+    ev = await cardstage.draft_event(
+        out_cards, data, jev, labels, kind, s.item_id, card, reason=reason or None
+    )
+    if s.card_type == "voucher":  # the kind's own title rule (S7), the seller's scope + minimum
+        from juli_backend.services.shopee_recommendations.kinds import voucher_title
+
+        vkind = kind if kind in ("min_spend_voucher", "review_voucher") else "min_spend_voucher"
+        ev["kind_vi"] = voucher_title(vkind, "product" if s.item_id else "shop", s.min_spend or 0)
     if w := window_vi(s):
         ev["window_vi"] = w
     await emit(ev)

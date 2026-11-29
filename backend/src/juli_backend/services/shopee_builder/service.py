@@ -442,6 +442,7 @@ async def _responses(
             found[item] = resp
     env.response_by_item = {i: r for i, r in found.items() if i in targets}
     env.response_shop = response.shop_response(found)
+    env.response_pool = dict(found)  # F3: the similar-products level
 
 
 async def _load_keyword_weights(

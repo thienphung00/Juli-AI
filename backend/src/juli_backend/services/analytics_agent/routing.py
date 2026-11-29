@@ -171,6 +171,34 @@ AD_LINE_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 #: a Shopee fee, never the affiliate's
 _COMMISSION = folded(r"(?<!phí )hoa hồng|(?<!fee )commission(?! fee)")
 _AFFILIATE = folded(r"affiliate|tiếp thị liên kết|\bttlk\b|\bkoc\b|\bkol\b")
+#: a Shopee shop programme as sellers write it (full name, short name, English, no accents) ->
+#: its capability scope (`metrics.capabilities.SCOPES`); match on `fold(text)`
+PROGRAMME_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (folded(rx), sid)
+    for rx, sid in (
+        (r"combo khuyến mãi|combo deal|\bcombo\b", "combo"),
+        (r"mua kèm|deal sốc|\badd[- ]?on\b", "add_on"),
+        (r"flash ?sale", "flash_sale"),
+        (r"mua để nhận quà|nhận quà|quà tặng|\bgifts?\b", "gift"),
+        (r"chương trình (của )?shop|shop programme|\bprogrammes?\b", "programme"),
+    )
+)
+_NOT_A_PRODUCT = folded(r"^\s*(shop|cửa hàng|cả shop|toàn shop|all products?|tất cả sản phẩm)\s*$")
+
+
+def programme_of(text: str | None) -> str | None:
+    """The shop programme `text` names (its capability scope id), else None."""
+    t = fold(text or "")
+    return next((sid for rx, sid in PROGRAMME_WORDS if t and rx.search(t)), None)
+
+
+def names_product(intent: dict[str, Any]) -> bool:
+    """The parser's typed `product_phrase` names a product (not the shop, a programme or an
+    entity the seller put there)."""
+    phrase = str(intent.get("product_phrase") or "").strip()
+    if not phrase or _NOT_A_PRODUCT.search(fold(phrase)) or programme_of(phrase):
+        return False
+    return not any(rx.search(fold(phrase)) for rx, _ in ENTITY_WORDS)
 
 
 #: registry metric key -> the agent's own metric key (where they differ)
@@ -233,6 +261,20 @@ def entity_kind(intent: dict[str, Any]) -> str | None:
     if _COMMISSION.search(blob) and _AFFILIATE.search(context):
         return "affiliate"
     return None
+
+
+def voucher_analysis(intent: dict[str, Any]) -> bool:
+    """D3: "phân tích voucher 30 ngày" (and paraphrases, accents or not): the shop's vouchers
+    analysed over a past window -- answered by code from the tabs' voucher view, never
+    "unsupported". A plan / create / advice request is not one (it keeps its own route)."""
+    from juli_backend.services.analytics_agent.entities import is_analysis
+
+    if intent.get("question_type") in ("plan", "create_card") or wants_advice(intent):
+        return False
+    words = " ".join(
+        str(intent.get(k) or "") for k in ("metric_phrase", "entity_phrase", "raw_text")
+    )
+    return entity_kind(intent) == "voucher" and is_analysis(words)
 
 
 def ad_line_of(intent: dict[str, Any]) -> str | None:
@@ -370,6 +412,7 @@ INTENT_TOOL: dict[str, Any] = {
                                 "compare",
                                 "plan",
                                 "create_card",
+                                "explain_card",
                                 "other",
                             ],
                         },
@@ -478,8 +521,10 @@ INTENT_TOOL: dict[str, Any] = {
                         },
                         "entity_phrase": {
                             "type": ["string", "null"],
-                            "description": "a voucher, affiliate / commission or ad campaign the "
-                            "seller names, copied as written; null when none",
+                            "description": "a voucher, affiliate / commission, ad campaign or "
+                            "shop programme (combo, add-on deal / mua kèm, flash sale, gift / mua "
+                            "để nhận quà, chương trình của shop) the seller names, copied as "
+                            "written; null when none",
                         },
                     },
                 },
@@ -509,6 +554,10 @@ PARSE_SYSTEM = (
     "budget), about the shop's own numbers (not a general how-to or knowledge question about "
     "how Shopee works, not an order to create or change something), sets needs_advice true and a "
     "goal; "
+    "how to raise or improve one of the shop's own numbers (làm sao tăng CTR cho shop, tăng đơn "
+    "của shop) and how the shop should run a promotion or voucher (cuối tuần nên chạy voucher "
+    "thế nào) are advice over the shop's own data too: needs_advice true with its goal "
+    "(traffic, pricing_promo, ...), never 'other'; "
     "every other question has needs_advice false and goal none. A question about ONE "
     "product's profit, margin, revenue or orders is question_type 'status' with product_phrase, "
     "never 'other'. "
@@ -519,12 +568,15 @@ PARSE_SYSTEM = (
     "'create_card': fill the `card` object with only the slots the seller said (dates as "
     "YYYY-MM-DD in the year of today, amount with amount_unit vnd or pct) and leave every other "
     "field at its empty value (none, empty text, -1); never invent a value. "
+    "A request to explain a card ('giải thích thẻ này', a pasted card code like JC-2611-0196, "
+    "'thẻ này tính thế nào') is question_type 'explain_card', every other slot at its empty "
+    "value. "
     "card_kind is the change kind the seller names when asking what it moves (can a new title "
     "raise AOV) or asking for one by a goal; none otherwise. "
     "An order to change the ads budget, a ROAS target or an "
-    "affiliate commission (not a question whether to), a how-to or knowledge question (how to "
-    "get more views, how a Shopee fee is calculated) and a question about competitors are "
-    "question_type 'other'."
+    "affiliate commission (not a question whether to), a how-to or knowledge question about "
+    "Shopee itself, not the shop's own numbers (how to get views for a new product, how a Shopee "
+    "fee is calculated) and a question about competitors are question_type 'other'."
 )
 RESTATE_PREFIX = "Đang tìm hiểu: "
 _PREFIXES = re.compile(r"^\s*(đang tìm hiểu|tôi hiểu)\s*[:：]\s*", re.I)
@@ -585,7 +637,11 @@ def _crit(d: dict[str, str]) -> dict[str, str]:
 
 async def route(jev: JevPort, intent: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], Usage]:
     """The Jev routing answers of one intent; a plan / create request needs none (code decides)."""
-    if intent.get("question_type") in ("plan", "create_card") or wants_advice(intent):
+    if (
+        intent.get("question_type") in ("plan", "create_card", "explain_card")
+        or wants_advice(intent)
+        or voucher_analysis(intent)
+    ):
         return {}, Usage()
     return await jev.ask(jev_state(intent), routing_questions(intent))
 
@@ -606,7 +662,10 @@ async def classify(text: str, today: date, llm: LLMPort, jev: JevPort) -> dict[s
         answers, _ = await route(jev, intent)
         dec = (
             decide(intent, answers)
-            if answers or wants_advice(intent) or intent.get("question_type") == "create_card"
+            if answers
+            or wants_advice(intent)
+            or voucher_analysis(intent)
+            or intent.get("question_type") in ("create_card", "explain_card")
             else {"outcome": "go", "checks": {}}
         )
         out.append(
@@ -741,6 +800,9 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
     if intent.get("question_type") == "create_card":  # J10: a card from a free request
         dec.update(outcome="go", mode="create")
         return dec
+    if intent.get("question_type") == "explain_card":  # T4: one stored card, no recompute
+        dec.update(outcome="go", mode="explain")
+        return dec
     if wants_advice(intent):  # a plan / priority / "what first" request: the LLM advises (J1)
         dec.update(
             outcome="go",
@@ -749,6 +811,10 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
             goal=str(intent.get("goal") or "none"),
         )
         return dec
+    if voucher_analysis(intent):  # D3: the voucher view answers it, by code (no router)
+        dec.update(outcome="go", mode="lookup", lookup="metric_total", metric=None)
+        dec["window"] = window_of(intent)
+        return dec if dec["window"] else _ask_period(dec)
     fits = answers["fits"]["noul"]
     dec["checks"]["fits"] = {
         "noul": round(fits, 4),
@@ -889,6 +955,14 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
                 dec["window"] = period
         dec["checks"]["named_rule"] = {"metric": named, "period": period, "dropped": unclear}
         unclear = []
+    if names_product(intent) and dec.get("lookup") not in LIST_LOOKUPS:
+        # the parser's typed slot wins (like metric_key): a named product scopes the figure,
+        # never the shop total under the product's name (paid sample 27/11: 15 shop orders
+        # answered for "đơn hàng găng tay")
+        if dec.get("scope") != "product":
+            dec["checks"]["scope_product_phrase"] = {"was": dec.get("scope")}
+        dec["scope"] = "product"
+        unclear = [x for x in unclear if x[0] != "scope"]
     order = ["chain", "metric", "window", "scope"]
     unclear.sort(key=lambda u: order.index(u[0]))
     if unclear:

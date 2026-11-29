@@ -314,7 +314,7 @@ class TestAdsKpiSignals:
         ctr = signals.kpis["ctr"]
         assert ctr.signal_type in {"risk", "opportunity"}
         assert ctr.technique == "rules_proxy"
-        assert "2,7%" in ctr.change_text
+        assert "2.7 %" in ctr.change_text
 
     def test_ctr_unavailable_when_analytics_product_ctr_missing(self):
         snapshot = _snapshot_with_computed_kpis(analytics_weighted_product_ctr=None)

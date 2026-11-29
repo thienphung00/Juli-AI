@@ -90,15 +90,17 @@ estimate basis, warnings).
   product's share of spend / impressions / clicks / direct orders / GMV (its report lines); `add_product` -- the
   product's own past ad spend and CPA, capped by the unused budget; never advertised / capped campaign -> not
   estimable. Orders after = spend after ÷ the measured CPA. The result carries `ads` (`contract.AdsEvaluation`,
-  wire `ads`): CPA now / after on direct ad orders × (1 − cancel rate), break-even CPA =
-  `integrate.profit_per_order_before_ads` (the stored profit is after ads, so the ad spend per order is added back),
-  verdict "có lãi" when CPA < break-even else "lỗ", profit after ads = ad orders × (break-even CPA − CPA), Shopee
-  ROAS (ad GMV ÷ spend, placed orders) as reference. Δ total profit / ROI come from the engine on the INCREMENTAL
-  orders only: Δ ad orders × `measure.incremental_share` (card orders per day with vs without ads ÷ ad orders per
-  on-day), each worth the profit per order before ads, minus Δ spend (negative for a cut: the engine keeps a removal's
-  views <= 0 and the build-up says "+ chi phí giảm"). No on / off history -> not estimable with the cost.
-- `ads_new_campaign` (`families.ads_option`) uses the same `measure.incremental_share` as the ads edits (P100: card
-  orders per day with vs without ads, organic + ad, over the ad orders per on-day); `on_off_extra_share` is removed.
+  wire `ads`): CPA now / after on direct (own-product) ad orders × (1 − cancel rate). F6 (owner #121, 27/11):
+  profit per order = the campaign's own direct AOV × the tag 1 contribution rate after giá vốn, Shopee fees and
+  vouchers (`integrate.campaign_profit_per_order`, else the base's) = break-even CPA; ROAS hoà vốn = AOV ÷ profit
+  per order; profit after ads = orders × (profit per order − CPA); Δ profit = Δ orders × profit per order − Δ spend,
+  every own-product ad order counted (no incrementality share). The card's GMV / ROAS are the own products'
+  (direct GMV, `roas_shopee` on the wire); Shopee's all-credited ROAS is `roas_all` (Tổng quan keeps all credited).
+  A ROAS-target edit reads spend share and own ROAS between the targets used on reliable days
+  (`measure.fit_target`, `loader.target_reliable`), extrapolated with a wider band outside them. The low / high
+  columns are only the history's spread (`OptionInput.ends`: the used-target neighbours, or the day-to-day own ROAS
+  spread `measure.own_roas_spread`), no draws.
+- `ads_new_campaign` (`families.ads_option`): every ad order counts; range = the spend band × the CPM band.
 - `RecoEnv.cancel_rate` = 1 − confirmed ÷ placed orders of Tổng quan's `shop_overview` days that have both bases
   (`loaders.load_cancel_rate`, loaded with the env); None -> the ad orders stay placed orders and the card says so.
 - P99: the `affiliate` kind (a commission rate, no KOL picked) has a result: cost = commission % × the product's

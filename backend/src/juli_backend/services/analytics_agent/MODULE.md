@@ -20,6 +20,8 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 | `advisor`, `levers` | the advise loop (#52/#53): `emit_plan` = lead + actions {lever, card_ref, why}; `levers` is the finding -> lever table as data (enum from `kinds.py` minus the out-set, tool-result tags); code validates schema, refs, card kind == lever and numbers only |
 | `cards` | G1-G5, Jev picks actionable / kind / product / version, engine values via `CardEnginePort` |
 | `writer` | writer prompt, alignment check, sanitiser, code template |
+| `step4` | owner #128: every figure a frame shows, built by code in the contract's names and carried as `figures` (with `frame`) on the data answer / advisor tool result: `ads` (own vs Shopee ROAS, own orders = Shopee direct_order, profit / order, CPA, ads profit #121, under-budget days, F6 Δ / day per change), `voucher_plan` (thresholds on `adapters.order_values`, groups from the engine's one draw #116, options), `voucher_analysis` (the tabs' voucher view); the model never reads them |
+| `frames/` | step 5 (owner #128): `contract` (the `Step4` record + the step-4 `figures` field names), `blocks` (the block library), `writer` (frame pick, fixed orders, the model's checked pick for other answers, slot, `step5`), `validator` (number / metric / window / role / claim checks) |
 | `present` | path row, stop labels, status lines |
 | `fmt`, `windows`, `mathx`, `labels` | Vietnamese formats + direction, comparison windows, formulas, per-platform labels |
 | `data_service`, `cards_service` | the real adapters over the analytics services and the recommendation engine |
@@ -32,7 +34,17 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 - No second formula: money and rates come from `shopee_analytics` (overview, channel split,
   metric-view, critical) and `shopee_recommendations` (generators, versions, result store).
 - NULL is never 0; a source with data on < 50 % of the days is missing; unknown `o:*` sources render "Khác".
+- Frames change ONLY step 5: a frame reads the intent's `Step4` record (events, advisor tool
+  results, drafts, chain JSON) and nothing else: no session, no engine, no window of its own
+  (`tests/unit/analytics_agent/frames/test_frames.py` fails if one does). A sentence the
+  validator rejects is dropped; the frame stays. Refusals / unsupported / questions get no frame.
 - The LLM only writes the explanation from pre-formatted values; every explanation passes the sanitiser;
-  seller-facing numbers use `fmt` (8.728.160đ, 42,8%, 3,07%).
+  seller-facing numbers use `fmt` (8,728,160 đ, 42.8 %, 3.07 %).
+- One card path (owner #112, every kind): a Chat card is the daily job's card -- the daily
+  candidate of exactly that kind, else the kind's generator (`generators.candidates_for`), then
+  `service.build_one` + `service.store_results`; kind == lever, title by the kind's own rule.
+  At most 3 cards, estimable by Δ profit first; a card with no estimate reads "Chưa ước tính
+  được" + one line of why; a kind with no spec builder is text with the Shopee steps
+  (`levers.steps_vi`), never a card (#124 Q5-Q7). A draft is Nháp until "Gửi vào Đề xuất".
 - Stock-outs are mentioned, never a card. COGS, fees, shipping and packaging are mentioned in
   `cost_change`, never a card.

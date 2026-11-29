@@ -13,6 +13,7 @@ import type { BandStats, Deltas, KpiId, OpsMe, SimCell, SimulationPage, Stabilit
 import { FreshnessLine } from "./ops-freshness";
 import { C, OpsHeader, OpsPage, STAGE_STYLE, card } from "./ops-shell";
 import { OpsSkeleton } from "./ops-skeleton";
+import { formatNumber } from "../../lib/number-format";
 
 /**
  * "Mô phỏng" — artboard OpsSimulate.dc.html (D25.10 + D25.11 window / trend).
@@ -53,7 +54,7 @@ function value(kpi: KpiId, v: number | null): string {
 function range(kpi: KpiId, band: BandStats | null): string {
   if (!band) return "—";
   if (kpi === "impressions") return `${fmtInt(band.p10)} – ${fmtInt(band.p90)}`;
-  const f = (x: number) => (x * 100).toFixed(1).replace(".", ",");
+  const f = (x: number) => formatNumber(x * 100, 1);
   return `${f(band.p10)} – ${f(band.p90)} %`;
 }
 
@@ -320,7 +321,7 @@ export function OpsSimulate({ me, shopId, api = opsApi }: { readonly me: OpsMe; 
                   {fmtSignedPct(result.pct ?? 0)} · {totalDelta >= 0 ? "+" : ""}
                   {Math.round(totalDelta / 1000)}k ₫/ngày
                 </span>
-                <span style={{ fontSize: 13, color: "#d6d6dc" }}>≈ {((totalDelta * 30) / 1e6).toFixed(1).replace(".", ",")} tr ₫ mỗi tháng</span>
+                <span style={{ fontSize: 13, color: "#d6d6dc" }}>≈ {formatNumber((totalDelta * 30) / 1e6, 1)} tr ₫ mỗi tháng</span>
               </div>
               <div style={{ ...card, padding: "14px 16px", gap: 8, fontSize: 13 }}>
                 <b style={{ fontSize: 14 }}>Hành động có thể tạo ra thay đổi này</b>

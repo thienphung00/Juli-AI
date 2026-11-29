@@ -64,7 +64,7 @@ async def test_a_combo_cannot_give_more_than_90_percent_off(session, shop):
     )
     for v in (fixed, amount):
         assert v["ok"] is False and v["refusal"]["code"] == "combo_discount_over_max"
-        assert "90%" in v["refusal"]["message"]
+        assert "90 %" in v["refusal"]["message"]
 
 
 async def test_a_deep_combo_cannot_lose_more_than_its_combos_lose(session, shop):

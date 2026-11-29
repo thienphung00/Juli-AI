@@ -19,9 +19,9 @@ describe("Tổng quan (OpsOverview.dc.html)", () => {
     expect(screen.getByText("trên 3 tài khoản")).toBeInTheDocument();
     expect(screen.getAllByTestId("ops-shop-row")).toHaveLength(3);
     expect(screen.getByText("Token hết hạn", { exact: false }) ?? null).toBeTruthy();
-    expect(screen.getByTestId("cap-badge")).toHaveTextContent("Chạm giới hạn $5,0");
+    expect(screen.getByTestId("cap-badge")).toHaveTextContent("Chạm giới hạn $5.0");
     expect(screen.getByText("Đội ngũ vận hành · chưa bàn giao")).toBeInTheDocument();
-    expect(screen.getByText("1,2 tỷ")).toBeInTheDocument();
+    expect(screen.getByText("1.2 tỷ")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pilot đặc biệt" }));
     expect(screen.getAllByTestId("ops-shop-row")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Tất cả" }));
@@ -92,8 +92,8 @@ describe("Mô phỏng (OpsSimulate.dc.html + D25.11)", () => {
       expect(within(screen.getByTestId(id)).getByText("Khoá · phụ thuộc trang sản phẩm")).toBeInTheDocument();
     }
     expect(within(screen.getByTestId("sim-cell-product_card-impressions")).getByText("gián tiếp ⚠")).toBeInTheDocument();
-    expect(within(screen.getByTestId("sim-cell-product_card-impressions")).getByTestId("trend-chip")).toHaveTextContent("▲ 4,1 %");
-    expect(within(screen.getByTestId("sim-cell-product_card-aov")).getByTestId("trend-chip")).toHaveTextContent("0,3 %");
+    expect(within(screen.getByTestId("sim-cell-product_card-impressions")).getByTestId("trend-chip")).toHaveTextContent("▲ 4.1 %");
+    expect(within(screen.getByTestId("sim-cell-product_card-aov")).getByTestId("trend-chip")).toHaveTextContent("0.3 %");
     const plus = screen.getByRole("button", { name: "Tăng 1 % Thẻ sản phẩm CTOR" });
     for (let k = 0; k < 5; k++) fireEvent.click(plus);
     const ctor = screen.getByTestId("sim-cell-product_card-ctor");
@@ -103,7 +103,7 @@ describe("Mô phỏng (OpsSimulate.dc.html + D25.11)", () => {
     for (let k = 0; k < 5; k++) fireEvent.click(plus);
     for (let k = 0; k < 5; k++) fireEvent.click(plus);
     expect(within(ctor).getByText("Vượt dao động · đo được")).toBeInTheDocument();
-    expect(within(screen.getByTestId("sim-row-product_card")).getByText("+15,0 %")).toBeInTheDocument();
+    expect(within(screen.getByTestId("sim-row-product_card")).getByText("+15.0 %")).toBeInTheDocument();
     expect(screen.getAllByTestId("sim-action")[0]).toHaveTextContent("Thẻ sản phẩm · CTOR +15 % · mô tả, giá, flash sale");
     // volatility: stable first, then the other sort
     const vol = screen.getAllByTestId("vol-row");
@@ -133,9 +133,9 @@ describe("Mô phỏng (OpsSimulate.dc.html + D25.11)", () => {
     });
     render(<OpsSimulate api={{ simulation: sim, createScenario: vi.fn(), setTarget: vi.fn() }} me={ME} shopId={SHOP_ID} />);
     const cell = await screen.findByTestId("sim-cell-product_card-ctor");
-    expect(within(cell).getByTestId("cell-band")).toHaveTextContent("Dao động TB 30 ngày: ±2,6 %");
-    expect(within(screen.getByTestId("sim-cell-seller_video-impressions")).getByTestId("cell-band")).toHaveTextContent("Dao động TB 30 ngày: ±8,8 %");
-    expect(within(screen.getByTestId("sim-cell-product_card-aov")).getByTestId("cell-band")).toHaveTextContent("Dao động TB 30 ngày: ±0,7 %");
+    expect(within(cell).getByTestId("cell-band")).toHaveTextContent("Dao động TB 30 ngày: ±2.6 %");
+    expect(within(screen.getByTestId("sim-cell-seller_video-impressions")).getByTestId("cell-band")).toHaveTextContent("Dao động TB 30 ngày: ±8.8 %");
+    expect(within(screen.getByTestId("sim-cell-product_card-aov")).getByTestId("cell-band")).toHaveTextContent("Dao động TB 30 ngày: ±0.7 %");
     expect(within(cell).queryByTestId("cell-daily")).toBeNull();
     const toggle = within(cell).getByRole("button", { name: "Thẻ sản phẩm CTOR: xem dao động mỗi ngày" });
     expect(toggle).toHaveAttribute("title", "Dao động mỗi ngày: ±14 %");
@@ -145,7 +145,7 @@ describe("Mô phỏng (OpsSimulate.dc.html + D25.11)", () => {
     fireEvent.click(toggle);
     expect(within(cell).queryByTestId("cell-daily")).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "7 ngày" }));
-    await waitFor(() => expect(within(screen.getByTestId("sim-cell-product_card-ctor")).getByTestId("cell-band")).toHaveTextContent("Dao động TB 7 ngày: ±5,3 %"));
+    await waitFor(() => expect(within(screen.getByTestId("sim-cell-product_card-ctor")).getByTestId("cell-band")).toHaveTextContent("Dao động TB 7 ngày: ±5.3 %"));
     // +5 % now sits inside the wider 7-day band.
     for (let k = 0; k < 5; k++) fireEvent.click(screen.getByRole("button", { name: "Tăng 1 % Thẻ sản phẩm CTOR" }));
     expect(within(screen.getByTestId("sim-cell-product_card-ctor")).getByTestId("cell-verdict")).toHaveTextContent("Trong dao động");
@@ -154,7 +154,7 @@ describe("Mô phỏng (OpsSimulate.dc.html + D25.11)", () => {
   it("D31.7: the trend's strength sits next to its chip; hover and the window band are unchanged", async () => {
     render(<OpsSimulate api={{ simulation: async () => SIMULATION, createScenario: vi.fn(), setTarget: vi.fn() }} me={ME} shopId={SHOP_ID} />);
     const imp = await screen.findByTestId("sim-cell-product_card-impressions");
-    expect(within(imp).getByTestId("trend-chip")).toHaveTextContent("▲ 4,1 %");
+    expect(within(imp).getByTestId("trend-chip")).toHaveTextContent("▲ 4.1 %");
     expect(within(imp).getByTestId("trend-strength")).toHaveTextContent("Thay đổi rõ");
     expect(within(screen.getByTestId("sim-cell-product_card-ctor")).getByTestId("trend-strength")).toHaveTextContent("Có thể thay đổi");
     const ctr = screen.getByTestId("sim-cell-product_card-ctr");
@@ -186,7 +186,7 @@ describe("Mô phỏng (OpsSimulate.dc.html + D25.11)", () => {
     expect(within(cell).getByTestId("cell-value")).toHaveStyle({ color: "#8a8a94" });
     expect(within(cell).getByTestId("low-mark")).toHaveTextContent("*");
     expect(within(cell).getByTestId("low-mark")).toHaveStyle({ color: "#a3622a" });
-    expect(within(cell).getByTestId("trend-chip")).toHaveTextContent("~ 3,8 %");
+    expect(within(cell).getByTestId("trend-chip")).toHaveTextContent("~ 3.8 %");
     expect(within(cell).getByTestId("trend-chip")).not.toHaveTextContent("▼");
     expect(within(cell).getByTestId("cell-low")).toHaveTextContent("Ít dữ liệu · 18 đơn");
     expect(within(cell).getByRole("button", { name: "LIVE CTOR: xem dao động mỗi ngày" })).toHaveAttribute("title", "Dao động mỗi ngày: ±20 % · Ít dữ liệu: 18 đơn trong 30 ngày");
@@ -301,8 +301,8 @@ describe("simulation math (client mirror)", () => {
     expect(step(d, "product_card", "ctor", -10)).toEqual({ product_card: {} });
   });
   it("trend chip: grey under 0.5 %", () => {
-    expect(trendChip(0.3)).toEqual({ text: "0,3 %", tone: "flat" });
-    expect(trendChip(-3.84)).toEqual({ text: "▼ 3,8 %", tone: "down" });
+    expect(trendChip(0.3)).toEqual({ text: "0.3 %", tone: "flat" });
+    expect(trendChip(-3.84)).toEqual({ text: "▼ 3.8 %", tone: "down" });
     expect(trendChip(null).tone).toBe("none");
   });
 });

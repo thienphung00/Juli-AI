@@ -35,7 +35,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from juli_backend.services.analytics_agent import cards as cardstage
-from juli_backend.services.analytics_agent import facts, fmt, levers, summary, weekly, writer
+from juli_backend.services.analytics_agent import facts, fmt, levers, step4, summary, weekly, writer
 from juli_backend.services.analytics_agent.entities import campaign_order, campaign_row
 from juli_backend.services.analytics_agent.lookup import run_lookup
 from juli_backend.services.analytics_agent.types import (
@@ -71,10 +71,12 @@ NO_DRAFT_REASON_VI = {
     "(ví dụ sản phẩm chính của chiến dịch hoặc sản phẩm lỗ)",
     "generator_returned_none": "engine chưa thấy cơ hội cho lever này ở sản phẩm này; thử sản "
     "phẩm khác hoặc lever khác",
-    "not_estimable": "chưa đủ dữ liệu để tính thẻ này",
     "no_shopee_data": "chưa có dữ liệu Shopee",
-    "no_generator_for_kind": "Juli chưa tạo được thẻ loại này",
+    "kind_mismatch": "engine chưa có phương án đúng loại này; thử sản phẩm khác",
 }
+#: #124 Q6: a lever Juli has no card for (no spec builder): text with the Shopee steps only
+TEXT_ONLY_VI = "Juli không có thẻ cho việc này: chỉ ghi các bước làm trên Shopee"
+TEXT_ONLY_VALUE_VI = "Làm trên Shopee"
 
 #: The windows a tool may read (a validated enum; the model never writes a date).
 WINDOWS = (
@@ -140,6 +142,8 @@ class Advice:
     tools: list[str] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
     drafts: list[dict[str, Any]] = field(default_factory=list)  # draft_card outcomes (diagnosis)
+    #: tool name -> its results in call order: the step-4 record the frame writer reads (#128)
+    results: dict[str, list[Any]] = field(default_factory=dict)
 
 
 # ------------------------------------------------------------------ prompt and tool schemas
@@ -149,13 +153,14 @@ class Advice:
 FEW_SHOT: tuple[dict[str, Any], ...] = (
     {
         "câu_hỏi": "Tuần sau shop nên làm gì?",
-        "đọc_được": "Sản phẩm A lỗ sau quảng cáo (chi quảng cáo 200.000đ, đóng góp trước quảng cáo "
-        "âm); chiến dịch X ROAS 3,4 so với hoà vốn 3,0; 2 ngày chi dưới ngân sách và không có "
-        "đơn; sản phẩm C thiếu giá vốn; tuần trước có ngày sale kéo GMV; sản phẩm B chiếm 70% GMV; "
+        "đọc_được": "Sản phẩm A lỗ sau quảng cáo (chi quảng cáo 200,000 đ, đóng góp trước quảng "
+        "cáo âm); chiến dịch X ROAS 3.4 so với hoà vốn 3.0; 2 ngày chi dưới ngân sách và không "
+        "có đơn; sản phẩm C thiếu giá vốn; tuần trước có ngày sale kéo GMV; sản phẩm B chiếm "
+        "70 % GMV; "
         "open_cards có thẻ ngân sách JC-0001 (lever ads_budget).",
         "emit_plan": {
             "lead": "Tuần trước có ngày sale kéo GMV lên, nên đừng lấy làm nền so sánh. Sản phẩm B "
-            "chiếm 70% GMV, shop đang phụ thuộc vào một sản phẩm.",
+            "chiếm 70 % GMV, shop đang phụ thuộc vào một sản phẩm.",
             "actions": [
                 {
                     "lever": "ads_remove_product",
@@ -455,12 +460,16 @@ class Ctx:
     budget: Budget
     out: cardstage.CardOutcome = field(default_factory=cardstage.CardOutcome)
     results: list[Any] = field(default_factory=list)  # every tool result = the fact set
+    by_tool: dict[str, list[Any]] = field(default_factory=dict)  # the same, per tool name
     names: dict[str, str] = field(default_factory=dict)  # item id -> name (from tool results)
     known_items: set[str] = field(default_factory=set)
     windows: dict[str, str] = field(default_factory=dict)  # window label -> sale note
     drafts: dict[str, dict[str, Any]] = field(default_factory=dict)  # ref -> {acc, event}
     draft_log: list[dict[str, Any]] = field(default_factory=list)  # every draft_card outcome
+    text_only: dict[str, list[str]] = field(default_factory=dict)  # lever -> Shopee steps (Q6)
     latest: date | None = None
+    #: D1: the ads changes drafted so far (the `ads` frame's `changes`, step 4)
+    changes: list[dict[str, Any]] = field(default_factory=list)
     _rows: list[dict[str, Any]] | None = None
     _open: list[dict[str, Any]] | None = None
 
@@ -545,7 +554,8 @@ async def _campaigns(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
                 ctx.see(i, names.get(i))
             row["sản_phẩm_chạy_quảng_cáo"] = [{"id": i, "tên": names.get(i, i)} for i in ids]
         out.append(row)
-    return {**ctx.head(w), "chiến_dịch": out}
+    # D1: every figure the ads frame shows, for code (the model never reads them)
+    return {**ctx.head(w), "chiến_dịch": out, "figures": step4.ads_figures(camps, w, ctx.changes)}
 
 
 async def _idle(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
@@ -606,7 +616,7 @@ async def _product_margins(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         old_p = await ctx.data.product_profit(k, *w.prev)
         row: dict[str, Any] = {"id": k, "tên": names.get(k, k), "GMV": fmt.value("gmv", cur[k])}
         if total:
-            row["tỷ_trọng"] = f"{100 * cur[k] / total:.0f}% GMV".replace(".", ",")
+            row["tỷ_trọng"] = f"{100 * cur[k] / total:.0f} % GMV"
         m_now = None if not now_p or now_p["margin_pct"] is None else float(now_p["margin_pct"])
         m_old = None if not old_p or old_p["margin_pct"] is None else float(old_p["margin_pct"])
         if m_now is not None and m_old is not None:
@@ -756,8 +766,47 @@ async def _draft_card(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     ctx.draft_log.append(
         {"kind": kind, "item": item, "status": res["status"], "reason": res.get("reason")}
     )
+    if res["status"] == "draft":
+        ctx.drafts[str(res["ref"])] = {"acc": ctx.out.accepted[-1], "event": res["event"]}
+    figs = await _draft_figures(ctx, str(kind), res)
+    out = await _draft_result(ctx, str(kind), res, code)
+    return step4.carry(out, figs)
+
+
+async def _draft_figures(ctx: Ctx, kind: str, res: dict[str, Any]) -> dict[str, Any] | None:
+    """D1 / D2: the figures of the drafted card -- an ads change (its Δ lợi nhuận / ngày, F6) or
+    a voucher plan (`ServiceCardEngine.plan_base` + the card's versions)."""
+    acc = ctx.out.accepted[-1] if res["status"] == "draft" and ctx.out.accepted else None
+    if kind.startswith(step4.ADS_PREFIX) and res["status"] in ("draft", "same"):
+        card = (acc or {}).get("engine_card")
+        status = step4.STATUS_DRAFT_VI if res["status"] == "draft" else step4.STATUS_OPEN_VI
+        title = None if card else ctx.labels.kind(kind)
+        ctx.changes.append(
+            step4.ads_change(
+                kind,
+                card,
+                (acc or {}).get("recommended"),
+                status,
+                title,
+                draft_ref=str(res["ref"]) if res["status"] == "draft" and res.get("ref") else None,
+                card_code=str(res["code"]) if res["status"] == "same" and res.get("code") else None,
+            )
+        )
+        return {"frame": "ads", "changes": list(ctx.changes)}
+    if kind in step4.VOUCHER_KINDS and acc is not None:
+        plan_base = getattr(ctx.engine, "plan_base", None)
+        base = await plan_base(kind, acc["engine_card"], ctx.as_of) if plan_base else None
+        return step4.voucher_plan_figures(acc["engine_card"], base)
+    return None
+
+
+async def _draft_result(ctx: Ctx, kind: str, res: dict[str, Any], code: Any) -> dict[str, Any]:
     if res["status"] == "same":
         return {"kết_quả": "đã có thẻ giống hệt", "card_ref": f"open:{code}"}
+    if res["status"] == "none" and str(res.get("reason") or "") == levers.NO_SPEC_BUILDER:
+        steps = levers.steps_vi(str(kind))
+        ctx.text_only[str(kind)] = steps
+        return {"kết_quả": TEXT_ONLY_VI, "card_ref": "none", "các_bước": steps}
     if res["status"] == "none":
         if code:
             return {
@@ -770,9 +819,7 @@ async def _draft_card(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             "card_ref": None,
             "lý_do": NO_DRAFT_REASON_VI.get(reason.split(":")[0], "chưa tính được thẻ"),
         }
-    ref = str(res["ref"])
-    ctx.drafts[ref] = {"acc": ctx.out.accepted[-1], "event": res["event"]}
-    out: dict[str, Any] = {"kết_quả": "đã tạo thẻ nháp", "card_ref": f"draft:{ref}"}
+    out: dict[str, Any] = {"kết_quả": "đã tạo thẻ nháp", "card_ref": f"draft:{res['ref']}"}
     if code:
         out["đã_có_thẻ_cùng_loại"] = f"open:{code}"
     return out
@@ -810,6 +857,7 @@ async def run_tool(ctx: Ctx, name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name != "draft_card" and "lỗi" not in res and (tags := levers.tags_for(name)):
         res = {**res, "phát_hiện_và_lever": tags}
     ctx.results.append(res)
+    ctx.by_tool.setdefault(name, []).append(res)
     return res
 
 
@@ -910,6 +958,8 @@ def check_plan(
             c.problem = "no_evidence"
         elif lever in levers.CARD_EXEMPT:
             pass
+        elif lever in ctx.text_only and (not c.ref or c.ref == "none"):
+            c.ref = "none"  # #124 Q6: no card kind -> a text action with the Shopee steps
         elif not c.ref or c.ref == "none":
             c.problem = "no_ref"
         elif c.ref.startswith("open:") and c.ref[5:] in open_by_code:
@@ -981,24 +1031,40 @@ async def render(
             used.add(c.ref)
         why, why_drop = guard_text(c.why, fact_set, ctx.names, names)
         dropped += why_drop
+        if (
+            c.acc is not None
+            and c.lever in step4.VOUCHER_KINDS
+            and step4.none_pays(c.acc.get("engine_card") or {})
+        ):  # no version adds profit: never a positive claim, say none pays (code's words)
+            why = step4.NONE_PAYS_VI
+        steps: list[str] = []
         if c.lever in levers.NON_CARD_LEVERS:
             action, value = levers.NON_CARD_LEVERS[c.lever], ""
+        elif c.ref == "none" and c.lever in ctx.text_only:
+            action, value = ctx.labels.kind(c.lever), TEXT_ONLY_VALUE_VI
+            steps = ctx.text_only[c.lever]
         else:
             action = ctx.labels.kind(c.lever)
             value = f"Đã có thẻ {c.code}" if c.code else "Thẻ nháp"
         if c.event is not None and c.acc is not None:
             cards.append(c.event)
             accepted.append(c.acc)
-        rows.append(
-            {
-                "label_vi": f"{len(rows) + 1}. {action}",
-                "value_vi": value,
-                "detail_vi": why,
-                "lever": c.lever,
-            }
-        )
+        row: dict[str, Any] = {
+            "label_vi": f"{len(rows) + 1}. {action}",
+            "value_vi": value,
+            "detail_vi": why,
+            "lever": c.lever,
+        }
+        if steps:
+            row["steps_vi"] = steps
+            row["detail_vi"] = " ".join(x for x in (why, "Các bước: " + " ".join(steps)) if x)
+        rows.append(row)
         if not first_action:
             first_action = action
+    # #124 Q5a / Q7: at most MAX_DRAFTS cards, the estimable ones by Δ profit, then the others
+    cards = cardstage.rank_drafts(cards)[:MAX_DRAFTS]
+    by_ref = {a["ref"]: a for a in accepted}
+    accepted = [by_ref[e["draft_ref"]] for e in cards if e["draft_ref"] in by_ref]
     lead_text, lead_drop = guard_text(str(plan.get("lead") or ""), fact_set, ctx.names, names)
     dropped += lead_drop
     if not rows and not lead_text:
@@ -1138,7 +1204,9 @@ async def run_advice(
                 {
                     "type": "tool_result",
                     "tool_use_id": u.get("id"),
-                    "content": json.dumps(res, ensure_ascii=False, default=str),
+                    "content": json.dumps(
+                        step4.without_figures(res), ensure_ascii=False, default=str
+                    ),
                 }
             )
         for u in uses[MAX_TOOLS_PER_TURN:]:
@@ -1152,9 +1220,10 @@ async def run_advice(
         messages.append({"role": "user", "content": results})
     if plan is None or not (plan["actions"] or plan["lead"].strip()):
         raise AdviceAborted("no_plan")
-    fact_set = summary.given_facts({"answers": ctx.results})
+    fact_set = summary.given_facts({"answers": [step4.without_figures(r) for r in ctx.results]})
     advice = await render(ctx, plan, fact_set, checked)
     advice.turns, advice.tools, advice.drafts = turns, used, ctx.draft_log
+    advice.results = ctx.by_tool
     return advice
 
 

@@ -24,7 +24,7 @@ const rng = (a: number | null | undefined, b: number | null | undefined, f: (n: 
   return f(lo) === f(hi) ? f(lo) : `${f(lo)} – ${f(hi)}`;
 };
 /** A commission in percent points: 8 -> "8%", 7.5 -> "7,5%". */
-export const pctText = (n: number): string => `${Number.isInteger(n) ? fmt(n, 0) : fmt(n, 1)}%`;
+export const pctText = (n: number): string => `${Number.isInteger(n) ? fmt(n, 0) : fmt(n, 1)} %`;
 const ro = (x: number) => String(Math.max(0, Math.round(x)));
 
 /** What the estimate stands on, from the numbers the card has: the pair's orders and whether that is "Ít dữ liệu". */

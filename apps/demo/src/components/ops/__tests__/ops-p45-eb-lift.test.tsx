@@ -65,12 +65,12 @@ describe("Lift đã co (EB) trong Ops (D52)", () => {
     render(<OpsCardGroups load={vi.fn(async () => page)} shopId="s1" />);
     const [group] = await screen.findAllByTestId("ops-group");
     const [main, aov] = within(group).getAllByTestId("ops-group-eb");
-    expect(main).toHaveTextContent("Lift đã co (EB): +3,1 % [-2,0; +8,4] · lift thô +40,0 % · theo 3 nhóm cùng loại");
+    expect(main).toHaveTextContent("Lift đã co (EB): +3.1 % [−2.0; +8.4] · lift thô +40.0 % · theo 3 nhóm cùng loại");
     expect(main).toHaveAttribute("title", EB_TOOLTIP);
     expect(EB_TOOLTIP).toBe("Điều chỉnh theo các nhóm cùng loại để tránh tin nhầm kết quả may mắn");
-    expect(aov).toHaveTextContent("+20,2 % [+4,5; +38,1] · lift thô +40,0 % · mức mặc định (chưa đủ nhóm cùng loại)");
+    expect(aov).toHaveTextContent("+20.2 % [+4.5; +38.1] · lift thô +40.0 % · mức mặc định (chưa đủ nhóm cùng loại)");
     // The raw result and the seller's sentence are unchanged.
-    expect(group).toHaveTextContent("Kết quả ngày 14: +40,0 điểm % (khoảng +20,0 → +60,0) · Thay đổi rõ · Sơ bộ");
+    expect(group).toHaveTextContent("Kết quả ngày 14: +40.0 điểm % (khoảng +20.0 → +60.0) · Thay đổi rõ · Sơ bộ");
     expect(group).toHaveTextContent("Người bán thấy: “Nhóm 15 sản phẩm đổi ảnh bìa: lượt nhấp tăng khoảng 40 % so với các sản phẩm chưa đổi (sơ bộ)”");
     expect(group.textContent ?? "").not.toMatch(/Người bán thấy:[^”]*EB/);
   });
@@ -86,18 +86,18 @@ describe("Lift đã co (EB) trong Ops (D52)", () => {
 
   it("says a shop without the pooling opt-in is estimated on its own data only (D76 / D11)", () => {
     const own: CardGroupEb = { ...DEFAULT, prior: { ...DEFAULT.prior, source: "own" } };
-    expect(ebText(own)).toBe(`Lift đã co (EB): +20,2 % [+4,5; +38,1] · lift thô +40,0 % · ${OWN_DATA_PRIOR}`);
+    expect(ebText(own)).toBe(`Lift đã co (EB): +20.2 % [+4.5; +38.1] · lift thô +40.0 % · ${OWN_DATA_PRIOR}`);
     expect(ebText(own)).not.toContain("nhóm cùng loại");
   });
 
   it("names the wider metric × channel cell when the lever type had too few shops (D14)", () => {
     const wide: CardGroupEb = { ...POOLED, prior: { ...POOLED.prior, n_groups: 6, cell: "metric_channel" } };
-    expect(ebText(wide)).toBe("Lift đã co (EB): +3,1 % [-2,0; +8,4] · lift thô +40,0 % · theo 6 shop, mọi loại thay đổi cùng chỉ số");
+    expect(ebText(wide)).toBe("Lift đã co (EB): +3.1 % [−2.0; +8.4] · lift thô +40.0 % · theo 6 shop, mọi loại thay đổi cùng chỉ số");
     expect(ebText({ ...POOLED, prior: { ...POOLED.prior, cell: "lever_type" } })).toContain("theo 3 nhóm cùng loại");
   });
 
   it("formats the two EB tunables", () => {
-    expect(fmtSetting("group_eb_prior_sd", 0.15)).toBe("σ 0,15");
+    expect(fmtSetting("group_eb_prior_sd", 0.15)).toBe("σ 0.15");
     expect(fmtSetting("group_eb_min_groups", 3)).toBe("3 nhóm");
     expect(SETTING_LABELS.group_eb_prior_sd).toContain("EB");
   });

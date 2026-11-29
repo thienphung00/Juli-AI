@@ -223,7 +223,7 @@ def test_card_block_fields_follow_the_contract():
     assert block["expected_gmv_per_month"] == 2_100_000
     assert block["tiktok_codes"] == ["Mô tả quá ngắn"]
     assert "TikTok chẩn đoán: Mô tả quá ngắn." in block["reason_full"]
-    assert "5,4 %" in block["reason_full"] and "5,9 %" in block["reason_full"]
+    assert "5.4 %" in block["reason_full"] and "5.9 %" in block["reason_full"]
     assert block["reason_short"] == "Khách xem nhưng ít đặt hàng"
     assert block["lever"] == {"code": "description", "label": "Mô tả", "executor": "juli"}
     assert block["gmv_method"] == (

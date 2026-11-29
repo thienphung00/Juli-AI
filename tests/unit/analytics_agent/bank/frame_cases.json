@@ -1,0 +1,3156 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "frame-ads-full",
+   "area": "frames",
+   "question": "Giúp tôi tối ưu quảng cáo 30 ngày qua",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "01/10–30/10 so với 01/09–30/09",
+      "fresh_vi": "Số liệu đến hết 30/10"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Hiệu quả từng chiến dịch",
+      "rows": [],
+      "figures": {
+       "frame": "ads",
+       "window": {
+        "start": "2026-10-01",
+        "end": "2026-10-30",
+        "phrase_vi": "30 ngày qua"
+       },
+       "known_cost_vi": "88 % GMV",
+       "campaigns": [
+        {
+         "key": "c1",
+         "name": "Nhóm A - Bán chạy",
+         "running": true,
+         "roas_own": 3.99,
+         "roas_shopee": 5.81,
+         "break_even_roas": 3.21,
+         "spend": 400000,
+         "gmv_own": 1596000,
+         "own_orders": 12,
+         "profit_per_order": 52000,
+         "cpa": 33333,
+         "break_even_cpa": 52000,
+         "ads_profit": 224000,
+         "under_budget_days": [
+          {
+           "day": "2026-10-18",
+           "spend": 15000,
+           "budget": 200000
+          }
+         ]
+        },
+        {
+         "key": "c2",
+         "name": "Nhóm B - Ít lượt bán",
+         "running": true,
+         "roas_own": 1.8,
+         "roas_shopee": 1.8,
+         "break_even_roas": 3.0,
+         "spend": 150000,
+         "gmv_own": 270000,
+         "own_orders": 2,
+         "profit_per_order": 45000,
+         "cpa": 75000,
+         "break_even_cpa": 45000,
+         "ads_profit": -60000,
+         "under_budget_days": []
+        }
+       ],
+       "changes": [
+        {
+         "kind": "ads_pause",
+         "campaign_key": "c2",
+         "title_vi": "Tạm dừng quảng cáo — Nhóm B",
+         "delta_profit_per_day": 2000,
+         "status_vi": "Nháp"
+        },
+        {
+         "kind": "ads_budget",
+         "campaign_key": "c1",
+         "title_vi": "Ngân sách quảng cáo — Nhóm A",
+         "delta_profit_per_day": null,
+         "reason_vi": "Chưa đủ ngày chạy để so sánh.",
+         "status_vi": "Nháp"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "slot": "Nhóm B - Ít lượt bán đang lỗ −60,000 đ vì ROAS 1.80 dưới hoà vốn 3.00. Nhóm A - Bán chạy có lãi +224,000 đ.",
+   "expect": {
+    "frame": "ads",
+    "blocks": [
+     "ads_roas",
+     "ads_profit",
+     "ads_changes",
+     "under_budget",
+     "recommendation",
+     "slot",
+     "assumptions"
+    ],
+    "require": [
+     "3.99 (Shopee: 5.81)",
+     "1.80",
+     "Chưa ước tính được",
+     "−60,000 đ",
+     "Chưa đủ ngày chạy để so sánh.",
+     "Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán."
+    ],
+    "forbid": [
+     "1.80 (Shopee"
+    ],
+    "slot": "kept"
+   }
+  },
+  {
+   "id": "frame-ads-missing-fields",
+   "area": "frames",
+   "question": "Chiến dịch nào nên tắt?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "01/10–30/10 so với 01/09–30/09",
+      "fresh_vi": "Số liệu đến hết 30/10"
+     }
+    ],
+    "tools": {
+     "campaigns": [
+      {
+       "kỳ": "01/10–30/10",
+       "figures": {
+        "frame": "ads",
+        "window": {
+         "start": "2026-10-01",
+         "end": "2026-10-30",
+         "phrase_vi": "30 ngày qua"
+        },
+        "known_cost_vi": "88 % GMV",
+        "campaigns": [
+         {
+          "key": "c1",
+          "name": "Nhóm A - Bán chạy",
+          "running": true,
+          "roas_own": 3.99,
+          "roas_shopee": null,
+          "break_even_roas": 3.21,
+          "spend": 400000,
+          "gmv_own": 1596000,
+          "own_orders": null,
+          "profit_per_order": null,
+          "cpa": null,
+          "break_even_cpa": 52000,
+          "ads_profit": null,
+          "under_budget_days": [
+           {
+            "day": "2026-10-18",
+            "spend": 15000,
+            "budget": 200000
+           }
+          ]
+         },
+         {
+          "key": "c2",
+          "name": "Nhóm B - Ít lượt bán",
+          "running": true,
+          "roas_own": 1.8,
+          "roas_shopee": null,
+          "break_even_roas": 3.0,
+          "spend": 150000,
+          "gmv_own": 270000,
+          "own_orders": null,
+          "profit_per_order": null,
+          "cpa": null,
+          "break_even_cpa": 45000,
+          "ads_profit": null,
+          "under_budget_days": []
+         }
+        ],
+        "changes": []
+       }
+      }
+     ]
+    }
+   },
+   "slot": "ROAS 3.21 của Nhóm A - Bán chạy cao hơn Nhóm B - Ít lượt bán.",
+   "expect": {
+    "frame": "ads",
+    "blocks": [
+     "ads_roas",
+     "ads_profit",
+     "under_budget",
+     "recommendation",
+     "assumptions"
+    ],
+    "require": [
+     "—",
+     "3.99",
+     "Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán."
+    ],
+    "forbid": [
+     "Shopee:"
+    ],
+    "slot": "dropped",
+    "rejected_has": [
+     "không phải roas"
+    ]
+   }
+  },
+  {
+   "id": "frame-voucher-plan-full",
+   "area": "frames",
+   "question": "Lập phương án voucher cho tuần sau",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "01/10–30/10 so với 01/09–30/09",
+      "fresh_vi": "Số liệu đến hết 30/10"
+     },
+     {
+      "type": "data_answer",
+      "kind": "voucher_plan",
+      "title_vi": "Phương án voucher",
+      "rows": [],
+      "figures": {
+       "frame": "voucher_plan",
+       "window": {
+        "start": "2026-10-01",
+        "end": "2026-10-30",
+        "phrase_vi": "30 ngày qua"
+       },
+       "plan_window": {
+        "start": "2026-11-02",
+        "end": "2026-11-08",
+        "phrase_vi": "tuần sau"
+       },
+       "orders": 120,
+       "aov": 180000,
+       "margin_rate": 0.3,
+       "fee_rate": 0.25,
+       "voucher_orders": 10,
+       "voucher_cost": 90000,
+       "thresholds": [
+        {
+         "option": "A",
+         "min_spend": 200000,
+         "discount": 10000,
+         "share_at_or_above": 0.35,
+         "profit_per_order_without": 60000,
+         "profit_per_order_with": 52500
+        },
+        {
+         "option": "B",
+         "min_spend": 300000,
+         "discount": 18000,
+         "share_at_or_above": 0.12,
+         "profit_per_order_without": 90000,
+         "profit_per_order_with": 76500
+        }
+       ],
+       "groups": [
+        {
+         "option": "A",
+         "group": "above",
+         "orders": 10,
+         "delta_profit": -75000
+        },
+        {
+         "option": "A",
+         "group": "moving_up",
+         "orders": 3,
+         "delta_profit": 30000
+        },
+        {
+         "option": "A",
+         "group": "new",
+         "orders": null,
+         "delta_profit": null,
+         "break_even_orders": 1
+        }
+       ],
+       "options": [
+        {
+         "option": "A",
+         "min_spend": 200000,
+         "discount": 10000,
+         "delta_profit": -20000,
+         "low": -60000,
+         "high": 15000,
+         "days": 7
+        },
+        {
+         "option": "B",
+         "min_spend": 300000,
+         "discount": 18000,
+         "delta_profit": null,
+         "reason_vi": "Shop chưa chạy voucher mức này."
+        }
+       ],
+       "assumptions_vi": [
+        "Mọi đơn đã trên mức tối thiểu đều dùng mã."
+       ]
+      }
+     }
+    ]
+   },
+   "slot": "Voucher giúp tăng lợi nhuận tuần sau. Phiên bản A giảm 10,000 đ cho đơn từ 200,000 đ.",
+   "expect": {
+    "frame": "voucher_plan",
+    "blocks": [
+     "voucher_facts",
+     "voucher_cost",
+     "voucher_per_order",
+     "voucher_groups",
+     "voucher_options",
+     "slot",
+     "assumptions"
+    ],
+    "require": [
+     "35.0 %",
+     "25.0 %",
+     "1 (để hoà vốn)",
+     "Chưa ước tính được",
+     "Shop chưa chạy voucher mức này.",
+     "−20,000 đ"
+    ],
+    "slot": "kept",
+    "rejected_has": [
+     "mọi Δ lợi nhuận <= 0"
+    ]
+   }
+  },
+  {
+   "id": "frame-voucher-analysis",
+   "area": "frames",
+   "question": "Phân tích hiệu quả voucher 30 ngày qua",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "01/10–30/10 so với 01/09–30/09",
+      "fresh_vi": "Số liệu đến hết 30/10"
+     },
+     {
+      "type": "data_answer",
+      "kind": "voucher_analysis",
+      "title_vi": "Voucher đã chạy",
+      "rows": [],
+      "figures": {
+       "frame": "voucher_analysis",
+       "window": {
+        "start": "2026-10-01",
+        "end": "2026-10-30",
+        "phrase_vi": "30 ngày qua"
+       },
+       "runs": [
+        {
+         "name": "Mã giảm 10K đơn 200K",
+         "start": "2026-10-03",
+         "end": "2026-10-09",
+         "uses": 14,
+         "orders": 14,
+         "gmv": 3100000,
+         "cost": 140000,
+         "profit": -40000
+        },
+        {
+         "name": "Mã giảm 5%",
+         "start": "2026-10-20",
+         "end": "2026-10-26",
+         "uses": 9,
+         "orders": 9,
+         "gmv": 1500000,
+         "cost": 75000,
+         "profit": null
+        }
+       ],
+       "total": {
+        "name": "Tổng",
+        "uses": 23,
+        "orders": 23,
+        "gmv": 4600000,
+        "cost": 215000,
+        "profit": null
+       }
+      }
+     }
+    ]
+   },
+   "slot": "Mã giảm 10K đơn 200K có 14 đơn nhưng lợi nhuận −40,000 đ. Trong 7 ngày qua voucher có lãi.",
+   "expect": {
+    "frame": "voucher_analysis",
+    "blocks": [
+     "voucher_runs",
+     "slot",
+     "assumptions"
+    ],
+    "require": [
+     "03/10–09/10",
+     "3,100,000 đ",
+     "−40,000 đ",
+     "Tổng"
+    ],
+    "slot": "kept",
+    "rejected_has": [
+     "khoảng thời gian khác khung"
+    ]
+   }
+  },
+  {
+   "id": "frame-comparison-chain",
+   "area": "frames",
+   "question": "Vì sao GMV tuần này giảm?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "24/10–30/10 so với 17/10–23/10",
+      "fresh_vi": "Số liệu đến hết 30/10",
+      "sale_vi": "Ngày sale: 25/10"
+     },
+     {
+      "type": "path",
+      "steps": []
+     }
+    ],
+    "chains": [
+     {
+      "metric": "gmv",
+      "stop_reason": "explained",
+      "window": {
+       "cur": [
+        "2026-10-24",
+        "2026-10-30"
+       ],
+       "label_vi": "24/10–30/10 so với 17/10–23/10"
+      },
+      "findings": [
+       {
+        "node": "gmv",
+        "node_vi": "GMV",
+        "level": "shop",
+        "before": 5000000,
+        "now": 4000000,
+        "contribution_pct": null
+       },
+       {
+        "node": "orders",
+        "node_vi": "Đơn",
+        "level": "formula",
+        "before": 50,
+        "now": 42,
+        "contribution_pct": 80.0,
+        "metric": "orders"
+       },
+       {
+        "node": "coverage_orders",
+        "node_vi": "coverage_orders",
+        "level": "check",
+        "before": null,
+        "now": null,
+        "contribution_pct": null
+       }
+      ]
+     }
+    ]
+   },
+   "writer": "GMV giảm từ 5.000.000đ xuống 4.000.000đ vì đơn giảm từ 50 xuống 42. Doanh thu giảm 30%.",
+   "expect": {
+    "frame": "comparison",
+    "blocks": [
+     "headline",
+     "drivers",
+     "sale_days"
+    ],
+    "require": [
+     "5.000.000đ",
+     "4.000.000đ",
+     "Ngày sale: 25/10"
+    ],
+    "forbid": [
+     "coverage_orders"
+    ],
+    "kept": [
+     "GMV giảm từ 5.000.000đ xuống 4.000.000đ vì đơn giảm từ 50 xuống 42."
+    ],
+    "dropped": [
+     "Doanh thu giảm 30%."
+    ]
+   }
+  },
+  {
+   "id": "frame-next-steps",
+   "area": "frames",
+   "question": "Tuần sau shop nên làm gì?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "01/10–30/10 so với 01/09–30/09",
+      "fresh_vi": "Số liệu đến hết 30/10"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Việc nên làm, theo thứ tự ưu tiên",
+      "rows": [
+       {
+        "label_vi": "1. Tên sản phẩm",
+        "value_vi": "Thẻ nháp",
+        "detail_vi": "Tên ngắn, thiếu từ khoá chính.",
+        "lever": "title"
+       },
+       {
+        "label_vi": "2. Ảnh bìa",
+        "value_vi": "Đã có thẻ JC-0001-0002",
+        "detail_vi": "Ảnh bìa tối.",
+        "lever": "cover_image"
+       }
+      ]
+     },
+     {
+      "type": "card",
+      "draft_ref": "d_x",
+      "kind": "title",
+      "kind_vi": "Tên sản phẩm",
+      "title_vi": "Tên sản phẩm — Bình nước 1L",
+      "versions": [
+       {
+        "label_vi": "Mặc định của Juli",
+        "recommended": true,
+        "estimable": true,
+        "profit_p50": 70000,
+        "days": 14,
+        "cost_text_vi": "Không tốn chi phí"
+       }
+      ]
+     }
+    ],
+    "tools": {
+     "week_summary": [
+      {
+       "kỳ": "24/10–30/10 so với 17/10–23/10"
+      }
+     ]
+    }
+   },
+   "slot": "Tên sản phẩm làm trước vì thẻ có Δ lợi nhuận +5.000đ mỗi ngày. Lever title tốt nhất.",
+   "expect": {
+    "frame": "next_steps",
+    "blocks": [
+     "next_steps",
+     "slot",
+     "assumptions"
+    ],
+    "require": [
+     "+5.000đ",
+     "Đã có thẻ JC-0001-0002"
+    ],
+    "slot": "kept",
+    "rejected_has": [
+     "từ nội bộ: Lever"
+    ]
+   }
+  },
+  {
+   "id": "frame-generic-lookup",
+   "area": "frames",
+   "question": "GMV 7 ngày qua bao nhiêu?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "24/10–30/10",
+      "fresh_vi": "Số liệu đến hết 30/10"
+     },
+     {
+      "type": "data_answer",
+      "kind": "metric_total",
+      "title_vi": "GMV",
+      "value": "4.000.000đ",
+      "value_raw": 4000000
+     }
+    ]
+   },
+   "writer": "GMV 7 ngày qua là 4.000.000đ. Doanh thu đạt 4.100.000đ.",
+   "expect": {
+    "frame": "generic",
+    "blocks": [
+     "data"
+    ],
+    "kept": [
+     "GMV 7 ngày qua là 4.000.000đ."
+    ],
+    "dropped": [
+     "Doanh thu đạt 4.100.000đ."
+    ]
+   }
+  },
+  {
+   "id": "frame-campaign-not-product",
+   "area": "frames",
+   "question": "Chiến dịch nào đang lỗ?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "01/10–30/10 so với 01/09–30/09",
+      "fresh_vi": "Số liệu đến hết 30/10"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Chiến dịch đang lỗ (dưới ROAS hoà vốn)",
+      "rows": [
+       {
+        "label_vi": "[Deal] Bình nước 1L",
+        "value_vi": "Lỗ · ROAS 0,00 · hoà vốn 2,91 (cả shop)",
+        "detail_vi": "chi 51.000đ"
+       }
+      ]
+     }
+    ]
+   },
+   "writer": "Sản phẩm [Deal] Bình nước 1L đang lỗ vì chi 51.000đ. Chiến dịch [Deal] Bình nước 1L có ROAS 0,00 dưới hoà vốn 2,91.",
+   "expect": {
+    "frame": "ads",
+    "dropped": [
+     "Sản phẩm [Deal] Bình nước 1L đang lỗ vì chi 51.000đ."
+    ],
+    "kept": [
+     "Chiến dịch [Deal] Bình nước 1L có ROAS 0,00 dưới hoà vốn 2,91."
+    ]
+   }
+  },
+  {
+   "id": "frame-passthrough-unsupported",
+   "area": "frames",
+   "question": "Đối thủ bán bao nhiêu?",
+   "step4": {
+    "events": [
+     {
+      "type": "unsupported",
+      "text_vi": "Juli chưa trả lời được câu này."
+     }
+    ]
+   },
+   "expect": {
+    "frame": null
+   }
+  },
+  {
+   "id": "fair-a-q1",
+   "area": "fair",
+   "question": "Giúp tôi tối ưu chiến dịch quảng cáo",
+   "step4": {
+    "events": [
+     {
+      "type": "text_delta",
+      "text": "16/11–22/11 so với 02/11–08/11 · Số liệu đến hết 25/11. Tuần 16/11–22/11, GMV đạt 3.199.517đ (▲ 140,1%) và ROAS 6,69 (▲ 66,3%), nhưng so với tuần 09–15/11 có ngày sale kéo GMV lên 4.651.918đ nên đó không phải nền so sánh công bằng. Chiến dịch \"NHOM/02 - Ít lượt bán\" đang lỗ: chi 18.443đ, GMV 0đ, ROAS 0,00 dưới hoà vốn 3,37. Ngày 18/11 và 19/11 chi chỉ 13.057đ và 6.665đ trên ngân sách 2.146.380đ, nên không nên tăng ngân sách. Shop có ngày sale sắp tới vào 12/12 và 15/12, cần chuẩn bị sớm. Việc nên làm trước: Tạm dừng quảng cáo.",
+      "origin": "step4_lead"
+     },
+     {
+      "type": "meta",
+      "window_vi": "16/11–22/11 so với 02/11–08/11",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "sale_vi": "Ngày sale: 11/11, 15/11",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "lead",
+      "text_vi": "Việc nên làm, theo thứ tự ưu tiên: đứng đầu là 1. Tạm dừng quảng cáo (Thẻ nháp).",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Việc nên làm, theo thứ tự ưu tiên",
+      "window_vi": "16/11–22/11 so với 02/11–08/11",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "rows": [
+       {
+        "label_vi": "1. Tạm dừng quảng cáo",
+        "value_vi": "Thẻ nháp",
+        "detail_vi": "Chiến dịch NHOM/02 - Ít lượt bán chi 18.443đ mà GMV 0đ, ROAS 0,00 dưới hoà vốn 3,37, đang lỗ. Tạm dừng để cầm máu.",
+        "lever": "ads_pause"
+       },
+       {
+        "label_vi": "2. Ngân sách quảng cáo",
+        "value_vi": "Đã có thẻ JC-2611-0298",
+        "detail_vi": "Ngày 18/11 và 19/11 chi rất thấp so với ngân sách 2.146.380đ và không có đơn, không nên tăng ngân sách; xem lại mức đặt.",
+        "lever": "ads_budget"
+       }
+      ],
+      "stop": "data_answer",
+      "sale_vi": "Ngày sale: 11/11, 15/11",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "card",
+      "draft_ref": "d_cc45eb69d1c3",
+      "kind": "ads_pause",
+      "kind_vi": "Tạm dừng quảng cáo",
+      "item_id": "98991676597",
+      "item_name": "Viên giặt 50 viên thơm lâu",
+      "title_vi": "Đặt mục đích chiến dịch — NHOM/02 - Ít lượt bán (Cài đặt 12/11-15/11)",
+      "versions": [
+       {
+        "label_vi": "Mặc định của Juli",
+        "inputs": {
+         "purpose": "chuyen_doi"
+        },
+        "recommended": false,
+        "estimable": false,
+        "gmv_p50": null,
+        "profit_p50": null,
+        "days": null,
+        "cost_total": null,
+        "cost_text_vi": "Chưa đủ dữ liệu",
+        "margin_before_pct": null,
+        "margin_after_pct": null,
+        "gmv_p50_vi": "Chưa đủ dữ liệu",
+        "profit_p50_vi": "Chưa đủ dữ liệu",
+        "gmv_dir": "flat",
+        "profit_dir": "flat"
+       }
+      ],
+      "recommendation_vi": "Chưa ước tính được",
+      "estimable": false,
+      "origin": "steps1_4"
+     }
+    ],
+    "tools": {
+     "campaigns": [
+      {
+       "kỳ": "16/11–22/11 so với 02/11–08/11",
+       "số_liệu_đến": "Số liệu đến hết 25/11",
+       "chiến_dịch": [
+        {
+         "label_vi": "NHOM/02 - Ít lượt bán (Cài đặt 12/11-15/11)",
+         "value_vi": "Lỗ · ROAS 0,00 · hoà vốn 3,37 (cả shop)",
+         "detail_vi": "chi 18.443đ · GMV 0đ",
+         "sản_phẩm_chạy_quảng_cáo": [
+          {
+           "id": "97613996677",
+           "tên": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học"
+          },
+          {
+           "id": "95255990135",
+           "tên": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt"
+          },
+          {
+           "id": "91128490028",
+           "tên": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con"
+          },
+          {
+           "id": "98991676597",
+           "tên": "Viên giặt 50 viên thơm lâu"
+          },
+          {
+           "id": "97178474796",
+           "tên": "Combo nước rửa chén + 3 miếng rửa"
+          }
+         ]
+        },
+        {
+         "label_vi": "NHOM/01 - Bán chạy (Cài đặt 12/11-19/11)",
+         "value_vi": "Lãi · ROAS 4,63 · hoà vốn 3,43",
+         "detail_vi": "chi 335.893đ · GMV 1.454.857đ",
+         "sản_phẩm_chạy_quảng_cáo": [
+          {
+           "id": "91262740239",
+           "tên": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai"
+          },
+          {
+           "id": "99808277699",
+           "tên": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền"
+          },
+          {
+           "id": "99077626348",
+           "tên": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m"
+          },
+          {
+           "id": "97613996677",
+           "tên": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học"
+          },
+          {
+           "id": "91385245381",
+           "tên": "Combo 5 miếng rửa bát xơ mướp"
+          }
+         ]
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Chiến dịch ROAS dưới ROAS hoà vốn (lỗ sau quảng cáo)",
+         "lever": [
+          "ads_roas_target",
+          "ads_budget",
+          "ads_pause"
+         ]
+        },
+        {
+         "phát_hiện": "Chiến dịch lãi nhưng ROAS sát ROAS hoà vốn",
+         "lever": [
+          "ads_roas_target",
+          "ads_budget"
+         ]
+        },
+        {
+         "phát_hiện": "Chiến dịch lãi rõ, ROAS cao hơn hoà vốn nhiều",
+         "lever": [
+          "ads_budget",
+          "ads_roas_target",
+          "ads_purpose"
+         ]
+        },
+        {
+         "phát_hiện": "Ngân sách ngày đặt xa chi thực tế (không nên tăng)",
+         "lever": [
+          "ads_budget"
+         ]
+        },
+        {
+         "phát_hiện": "Dữ liệu thiếu hoặc không đủ căn cứ (chi quảng cáo rất nhỏ, chưa có hoà vốn)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "idle_budget_days": [
+      {
+       "kỳ": "16/11–22/11 so với 02/11–08/11",
+       "số_liệu_đến": "Số liệu đến hết 25/11",
+       "ngày": [
+        {
+         "ngày": "18/11",
+         "chi": "13.057đ",
+         "ngân_sách": "2.146.380đ"
+        },
+        {
+         "ngày": "19/11",
+         "chi": "6.665đ",
+         "ngân_sách": "2.146.380đ"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Ngày chi dưới ngân sách và không có đơn quảng cáo",
+         "lever": [
+          "ads_budget",
+          "ads_roas_target"
+         ]
+        },
+        {
+         "phát_hiện": "Ngân sách ngày đặt xa chi thực tế (không nên tăng)",
+         "lever": [
+          "ads_budget"
+         ]
+        }
+       ]
+      }
+     ],
+     "week_summary": [
+      {
+       "kỳ": "16/11–22/11 so với 02/11–08/11",
+       "số_liệu_đến": "Số liệu đến hết 25/11",
+       "ngày_sale_sắp_tới": [
+        "12/12",
+        "15/12"
+       ],
+       "so_với": "09–15/11",
+       "dòng": [
+        {
+         "chỉ_số": "GMV",
+         "tuần_này": "3.199.517đ",
+         "tuần_trước": "09–15/11 4.651.918đ (có ngày sale) · 02–08/11 1.332.565đ",
+         "thay_đổi": "▲ 140,1%"
+        },
+        {
+         "chỉ_số": "Đơn",
+         "tuần_này": "17",
+         "tuần_trước": "09–15/11 31 (có ngày sale) · 02–08/11 9",
+         "thay_đổi": "▲ 88,9%"
+        },
+        {
+         "chỉ_số": "Chi phí QC",
+         "tuần_này": "366.320đ",
+         "tuần_trước": "09–15/11 995.288đ (có ngày sale) · 02–08/11 235.365đ",
+         "thay_đổi": "▲ 55,6%"
+        },
+        {
+         "chỉ_số": "ROAS",
+         "tuần_này": "6,69",
+         "tuần_trước": "09–15/11 3,71 (có ngày sale) · 02–08/11 4,02",
+         "thay_đổi": "▲ 66,3%"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Sắp tới ngày sale trong lịch hoặc mega sale",
+         "lever": [
+          "flash_sale",
+          "program_registration",
+          "mega_sale",
+          "min_spend_voucher"
+         ]
+        },
+        {
+         "phát_hiện": "Kỳ này có ngày sale kéo GMV (không dùng làm nền so sánh)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "draft_card": [
+      {
+       "kết_quả": "đã tạo thẻ nháp",
+       "card_ref": "draft:d_cc45eb69d1c3"
+      },
+      {
+       "kết_quả": "chưa có phương án mới, đã có thẻ cùng loại",
+       "card_ref": "open:JC-2611-0298"
+      }
+     ]
+    },
+    "drafts": [
+     {
+      "kind": "ads_pause",
+      "item": "98991676597",
+      "status": "draft",
+      "reason": null
+     },
+     {
+      "kind": "ads_budget",
+      "item": null,
+      "status": "none",
+      "reason": "kind_needs_a_product"
+     }
+    ]
+   },
+   "slot": "Chiến dịch NHOM/02 - Ít lượt bán chi 18,443 đ nhưng GMV 0 đ, ROAS 0.00 thấp hơn hòa vốn 3.37, đang lỗ nên cần tạm dừng.",
+   "expect": {
+    "frame": "ads",
+    "slot": "kept",
+    "blocks": [
+     "ads_roas",
+     "ads_profit",
+     "ads_changes",
+     "under_budget",
+     "recommendation",
+     "slot",
+     "assumptions"
+    ],
+    "require": [
+     "18.443đ",
+     "3,37 (cả shop)",
+     "Ngày chi dưới ngân sách"
+    ]
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-a-q2",
+   "area": "fair",
+   "question": "Giúp tôi lập các phương án cho voucher cho tuần sau.",
+   "step4": {
+    "events": [
+     {
+      "type": "text_delta",
+      "text": "16/11–22/11 so với 02/11–08/11 · Số liệu đến hết 25/11. Tuần 16/11–22/11 GMV đạt 3.199.517đ, tăng 140,1% so với 02/11–08/11, nhưng tuần 09–15/11 có ngày sale nên không dùng làm nền so sánh. Shop có ngày sale sắp tới vào 12/12 và 15/12. Sản phẩm \"[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền\" chiếm 75% GMV, nên shop đang phụ thuộc vào một sản phẩm; voucher tuần sau nên tập trung vào sản phẩm này để giữ đơn ổn định. Việc nên làm trước: Mã Giảm Giá.",
+      "origin": "step4_lead"
+     },
+     {
+      "type": "meta",
+      "window_vi": "16/11–22/11 so với 02/11–08/11",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "sale_vi": "Ngày sale: 11/11, 15/11",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "lead",
+      "text_vi": "Việc nên làm, theo thứ tự ưu tiên: đứng đầu là 1. Mã Giảm Giá (Thẻ nháp).",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Việc nên làm, theo thứ tự ưu tiên",
+      "window_vi": "16/11–22/11 so với 02/11–08/11",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "rows": [
+       {
+        "label_vi": "1. Mã Giảm Giá",
+        "value_vi": "Thẻ nháp",
+        "detail_vi": "Mã giảm giá theo đơn tối thiểu cho sản phẩm chiếm 75% GMV, giúp kéo giá trị đơn trước ngày sale 12/12. Nên chạy thử trước khi đặt mức giảm lớn cho ngày sale.",
+        "lever": "min_spend_voucher"
+       }
+      ],
+      "stop": "data_answer",
+      "sale_vi": "Ngày sale: 11/11, 15/11",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "card",
+      "draft_ref": "d_ef7affac80c3",
+      "kind": "min_spend_voucher",
+      "kind_vi": "Mã Giảm Giá",
+      "item_id": "99808277699",
+      "item_name": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+      "title_vi": "Mã Giảm Giá · Voucher sản phẩm · đơn tối thiểu — [Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+      "versions": [
+       {
+        "label_vi": "Mặc định của Juli",
+        "inputs": {
+         "value": 9960,
+         "min_spend": 199200,
+         "quantity": 10,
+         "days": 14
+        },
+        "recommended": false,
+        "estimable": true,
+        "gmv_p50": 27459,
+        "profit_p50": -4404,
+        "days": 14,
+        "cost_total": 12372,
+        "cost_text_vi": "Chi phí 12.372đ · hoà vốn khi thêm ≥ 1 đơn hoặc AOV ≥ 198.958đ",
+        "margin_before_pct": 31.8,
+        "margin_after_pct": 31.2,
+        "gmv_p50_vi": "27.459đ",
+        "profit_p50_vi": "-4.404đ",
+        "gmv_dir": "up",
+        "profit_dir": "down"
+       },
+       {
+        "label_vi": "Giá trị voucher 6.640 ₫, Đơn tối thiểu 141.100 ₫",
+        "inputs": {
+         "value": 6640,
+         "min_spend": 141100,
+         "quantity": 10,
+         "days": 14
+        },
+        "recommended": true,
+        "estimable": true,
+        "gmv_p50": 17766,
+        "profit_p50": -4499,
+        "days": 14,
+        "cost_total": 9654,
+        "cost_text_vi": "Chi phí 9.654đ · hoà vốn khi thêm ≥ 1 đơn",
+        "margin_before_pct": 31.8,
+        "margin_after_pct": 31.4,
+        "gmv_p50_vi": "17.765đ",
+        "profit_p50_vi": "-4.499đ",
+        "gmv_dir": "up",
+        "profit_dir": "down"
+       },
+       {
+        "label_vi": "Giá trị voucher 13.280 ₫, Đơn tối thiểu 257.300 ₫",
+        "inputs": {
+         "value": 13280,
+         "min_spend": 257300,
+         "quantity": 10,
+         "days": 14
+        },
+        "recommended": false,
+        "estimable": true,
+        "gmv_p50": 18576,
+        "profit_p50": -5878,
+        "days": 14,
+        "cost_total": 11268,
+        "cost_text_vi": "Chi phí 11.268đ · hoà vốn khi thêm ≥ 1 đơn",
+        "margin_before_pct": 31.8,
+        "margin_after_pct": 31.3,
+        "gmv_p50_vi": "18.576đ",
+        "profit_p50_vi": "-5.878đ",
+        "gmv_dir": "up",
+        "profit_dir": "down"
+       },
+       {
+        "label_vi": "Giá trị voucher 15.770 ₫, Đơn tối thiểu 315.400 ₫",
+        "inputs": {
+         "value": 15770,
+         "min_spend": 315400,
+         "quantity": 10,
+         "days": 14
+        },
+        "recommended": false,
+        "estimable": true,
+        "gmv_p50": 18452,
+        "profit_p50": -7317,
+        "days": 14,
+        "cost_total": 12671,
+        "cost_text_vi": "Chi phí 12.672đ · hoà vốn khi thêm ≥ 1 đơn hoặc AOV ≥ 198.999đ",
+        "margin_before_pct": 31.8,
+        "margin_after_pct": 31.2,
+        "gmv_p50_vi": "18.452đ",
+        "profit_p50_vi": "-7.317đ",
+        "gmv_dir": "up",
+        "profit_dir": "down"
+       }
+      ],
+      "recommendation_vi": "Juli gợi ý: Giá trị voucher 6.640 ₫, Đơn tối thiểu 141.100 ₫.",
+      "origin": "steps1_4"
+     }
+    ],
+    "tools": {
+     "week_summary": [
+      {
+       "kỳ": "16/11–22/11 so với 02/11–08/11",
+       "số_liệu_đến": "Số liệu đến hết 25/11",
+       "ngày_sale_sắp_tới": [
+        "12/12",
+        "15/12"
+       ],
+       "so_với": "09–15/11",
+       "dòng": [
+        {
+         "chỉ_số": "GMV",
+         "tuần_này": "3.199.517đ",
+         "tuần_trước": "09–15/11 4.651.918đ (có ngày sale) · 02–08/11 1.332.565đ",
+         "thay_đổi": "▲ 140,1%"
+        },
+        {
+         "chỉ_số": "Đơn",
+         "tuần_này": "17",
+         "tuần_trước": "09–15/11 31 (có ngày sale) · 02–08/11 9",
+         "thay_đổi": "▲ 88,9%"
+        },
+        {
+         "chỉ_số": "Chi phí QC",
+         "tuần_này": "366.320đ",
+         "tuần_trước": "09–15/11 995.288đ (có ngày sale) · 02–08/11 235.365đ",
+         "thay_đổi": "▲ 55,6%"
+        },
+        {
+         "chỉ_số": "ROAS",
+         "tuần_này": "6,69",
+         "tuần_trước": "09–15/11 3,71 (có ngày sale) · 02–08/11 4,02",
+         "thay_đổi": "▲ 66,3%"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Sắp tới ngày sale trong lịch hoặc mega sale",
+         "lever": [
+          "flash_sale",
+          "program_registration",
+          "mega_sale",
+          "min_spend_voucher"
+         ]
+        },
+        {
+         "phát_hiện": "Kỳ này có ngày sale kéo GMV (không dùng làm nền so sánh)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "product_margins": [
+      {
+       "kỳ": "16/11–22/11 so với 02/11–08/11",
+       "số_liệu_đến": "Số liệu đến hết 25/11",
+       "sản_phẩm": [
+        {
+         "id": "99808277699",
+         "tên": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "GMV": "1.973.835đ",
+         "tỷ_trọng": "75% GMV"
+        },
+        {
+         "id": "91262740239",
+         "tên": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "GMV": "657.800đ",
+         "tỷ_trọng": "25% GMV",
+         "biên": "▼ 14,9 điểm %"
+        },
+        {
+         "id": "91128490028",
+         "tên": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "GMV": "0đ",
+         "tỷ_trọng": "0% GMV"
+        },
+        {
+         "id": "97613996677",
+         "tên": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "GMV": "0đ",
+         "tỷ_trọng": "0% GMV"
+        },
+        {
+         "id": "95255990135",
+         "tên": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "GMV": "0đ",
+         "tỷ_trọng": "0% GMV"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Sản phẩm lỗ sau quảng cáo",
+         "lever": [
+          "ads_remove_product",
+          "ads_pause"
+         ]
+        },
+        {
+         "phát_hiện": "Sản phẩm còn chi quảng cáo nhưng đóng góp trước quảng cáo bằng không hoặc deal đã hết hạn",
+         "lever": [
+          "ads_remove_product",
+          "title"
+         ]
+        },
+        {
+         "phát_hiện": "Tên sản phẩm còn ghi deal đã hết hạn",
+         "lever": [
+          "title"
+         ]
+        },
+        {
+         "phát_hiện": "Giá deal hoặc giảm giá đã qua ngày sale vẫn còn chạy",
+         "lever": [
+          "price",
+          "product_discount"
+         ]
+        },
+        {
+         "phát_hiện": "Sản phẩm chiếm tỉ trọng GMV lớn và biên giảm mạnh",
+         "lever": [
+          "price",
+          "product_discount",
+          "bundle_deal"
+         ]
+        },
+        {
+         "phát_hiện": "GMV tập trung vào một sản phẩm (rủi ro phụ thuộc)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "open_cards": [
+      {
+       "thẻ": [
+        {
+         "mã": "JC-2611-0290",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "trạng_thái": "planned",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 8.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 8}"
+        },
+        {
+         "mã": "JC-2611-0291",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "trạng_thái": "planned",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 8.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 8}"
+        },
+        {
+         "mã": "JC-2611-0248",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 99, \"title\": \"Nước Rửa Chén Bát Tự Nhiên Shop 500ml – 95% Thành Phần Tự Nhiên, Dịu Da Tay, An Toàn Cho Bé – Có VAT\", \"inputs\": {\"title\": \"Nước Rửa Chén Bát Tự Nhiên Shop 500ml – 95% Thành Phần Tự Nhiên, Dịu Da Tay, An Toàn Cho Bé – Có VAT\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0284",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới (14/11)\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0249",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 97, \"title\": \"Túi Vải Đay SHOP Đựng Đồ, Quà Tặng – Sợi Đay Tự Nhiên, Tái Sử Dụng, Thân Thiện Môi Trường – Có VAT\", \"inputs\": {\"title\": \"Túi Vải Đay SHOP Đựng Đồ, Quà Tặng – Sợi Đay Tự Nhiên, Tái Sử Dụng, Thân Thiện Môi Trường – Có VAT\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0294",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "Hộp bã mía vuông 6 inch - 1 chiếc",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 100, \"title\": \"Hộp bã mía vuông 6 inch - 1 chiếc\", \"inputs\": {\"title\": \"Hộp bã mía vuông 6 inch - 1 chiếc\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0250",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 93, \"title\": \"[Combo] 3,5,46 Hộp Găng Tay TPE BRAND Chuyên Dụng Size L / M - Siêu Nhám, Siêu Bền - Có VAT\", \"inputs\": {\"title\": \"[Combo] 3,5,46 Hộp Găng Tay TPE BRAND Chuyên Dụng Size L / M - Siêu Nhám, Siêu Bền - Có VAT\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0196",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 3, \"value\": 7500, \"inputs\": {\"end\": \"2026-11-10\", \"days\": 3, \"start\": \"2026-11-08\", \"value\": 7500, \"min_spend\": 149000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 149000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0295",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "Combo hộp bã mía vuông 6 inch",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 94, \"title\": \"Combo hộp bã mía vuông 6 inch\", \"inputs\": {\"title\": \"Combo hộp bã mía vuông 6 inch\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0251",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 100, \"title\": \"Combo 2,3 Cuộn Màng Nhôm Thực Phẩm BRAND, 30cm/45cmx5m, cho Lò Nướng, Nồi Chiên Không Dầu – Có VAT\", \"inputs\": {\"title\": \"Combo 2,3 Cuộn Màng Nhôm Thực Phẩm BRAND, 30cm/45cmx5m, cho Lò Nướng, Nồi Chiên Không Dầu – Có VAT\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0298",
+         "lever": "ads_budget",
+         "loại": "Ngân sách quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"inputs\": {\"daily_budget\": 120000}, \"change_kind\": \"ads_budget\", \"daily_budget\": 120000}"
+        },
+        {
+         "mã": "JC-2611-0252",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Nước rửa chén Shop 500ml — tối ưu CTR v\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0299",
+         "lever": "ads_purpose",
+         "loại": "Mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"inputs\": {\"purpose\": \"chuyen_doi\"}, \"purpose\": \"chuyen_doi\", \"change_kind\": \"ads_purpose\"}"
+        },
+        {
+         "mã": "JC-2611-0304",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": "Cọ rửa xơ mướp có cán",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 2, \"value\": 2000, \"inputs\": {\"end\": \"2027-03-02\", \"days\": 2, \"start\": \"2027-03-01\", \"value\": 2000, \"quantity\": 1, \"min_spend\": 100000, \"per_user_limit\": 1}, \"quantity\": 1, \"max_value\": null, \"min_spend\": 100000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0253",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Màng nhôm BRAND — tối ưu CTR và CTOR\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0197",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 3, \"value\": 10000, \"inputs\": {\"end\": \"2026-11-10\", \"days\": 3, \"start\": \"2026-11-08\", \"value\": 10000, \"min_spend\": 199000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 199000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0254",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Túi vải sợi đay SHOP — tối ưu CTR và CT\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0255",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Túi đựng thực phẩm Bio BRAND — tối ư\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0256",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Găng tay tự hủy BRAND (hộp 100) — tố\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0198",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 3, \"value\": 15000, \"inputs\": {\"end\": \"2026-11-10\", \"days\": 3, \"start\": \"2026-11-08\", \"value\": 15000, \"min_spend\": 239000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 239000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0199",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 3, \"value\": 20000, \"inputs\": {\"end\": \"2026-11-10\", \"days\": 3, \"start\": \"2026-11-08\", \"value\": 20000, \"min_spend\": 289000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 289000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0257",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Găng tay TPE BRAND — tối ưu CTR và C\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0258",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 5000, \"inputs\": {\"end\": \"2026-11-11\", \"days\": 1, \"start\": \"2026-11-11\", \"value\": 5000, \"min_spend\": 149000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 149000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0259",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 7500, \"inputs\": {\"end\": \"2026-11-11\", \"days\": 1, \"start\": \"2026-11-11\", \"value\": 7500, \"min_spend\": 199000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 199000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0260",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 10000, \"inputs\": {\"end\": \"2026-11-11\", \"days\": 1, \"start\": \"2026-11-11\", \"value\": 10000, \"min_spend\": 239000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 239000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0261",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 15000, \"inputs\": {\"end\": \"2026-11-11\", \"days\": 1, \"start\": \"2026-11-11\", \"value\": 15000, \"min_spend\": 289000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 289000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0300",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": "Cọ rửa xơ mướp có cán",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 2, \"value\": 1000, \"inputs\": {\"end\": \"2027-03-02\", \"days\": 2, \"start\": \"2027-03-01\", \"value\": 1000, \"quantity\": 1, \"min_spend\": 100000, \"per_user_limit\": 1}, \"quantity\": 1, \"max_value\": null, \"min_spend\": 100000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0262",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-18\", \"start\": \"2026-11-12\", \"roas_mode\": \"custom\", \"roas_target\": 6.0}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 6}"
+        },
+        {
+         "mã": "JC-2611-0263",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-15\", \"start\": \"2026-11-12\", \"roas_mode\": \"custom\", \"roas_target\": 2.7}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 2.7}"
+        },
+        {
+         "mã": "JC-2611-0301",
+         "lever": "bundle_deal",
+         "loại": "Combo Khuyến Mãi",
+         "sản_phẩm": "Cọ rửa xơ mướp có cán",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"tiers\": [{\"units\": 2, \"value\": 5}, {\"units\": 3, \"value\": 8}], \"inputs\": {\"end\": \"2027-03-02\", \"name\": \"Juli test combo 0303\", \"start\": \"2027-03-01\", \"tiers\": [{\"qty\": 2, \"value\": 5}, {\"qty\": 3, \"value\": 8}], \"discount_type\": \"pct\", \"limit_per_buyer\": 1}, \"change_kind\": \"bundle_deal\", \"Loại Combo\": \"Giảm giá theo %\", \"Mức ưu đãi 1\": \"Mua 2 sản phẩm để được giảm 5%\", \"Mức ưu đãi 2\": \"Mua 3 sản phẩm để được giảm 8%\", \"Sản phẩm của Combo\": \"Cọ rửa xơ mướp có cán\", \"Thời gian chạy Combo\": \"2027-03-01 → 2027-03-02\", \"Tên Combo Khuyến Mãi\": \"Juli test combo 0303\", \"Giới hạn đặt hàng\": \"1 combo mỗi người mua\"}"
+        },
+        {
+         "mã": "JC-2611-0264",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-14\", \"start\": \"2026-11-12\", \"roas_mode\": \"custom\", \"roas_target\": 2.6}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 2.6}"
+        },
+        {
+         "mã": "JC-2611-0302",
+         "lever": "affiliate_invite",
+         "loại": "Mời KOL",
+         "sản_phẩm": "sku:unknown",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"qty\": 0, \"inputs\": {\"item_id\": \"sku:unknown\", \"commission_pct\": 1.5}, \"change_kind\": \"affiliate_invite\", \"commission_pct\": 1.5}"
+        },
+        {
+         "mã": "JC-2611-0265",
+         "lever": "price",
+         "loại": "Giá",
+         "sản_phẩm": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"skus\": [{\"sku\": \"G500001×3\", \"price\": 99000}], \"price\": 99000, \"units\": null, \"inputs\": {\"variations\": [{\"sku\": \"G500001×3\", \"final_price\": 99000}]}, \"slot_days\": null, \"change_kind\": \"price\", \"discount_pct\": null}"
+        },
+        {
+         "mã": "JC-2611-0285",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới (14/11)\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0266",
+         "lever": "bundle_deal",
+         "loại": "Combo Khuyến Mãi",
+         "sản_phẩm": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"tiers\": [{\"units\": 2, \"value\": 5}, {\"units\": 3, \"value\": 10}], \"inputs\": {\"end\": \"2026-11-25\", \"start\": \"2026-11-12\", \"tiers\": [{\"qty\": 2, \"value\": 5}, {\"qty\": 3, \"value\": 10}], \"discount_type\": \"pct\"}, \"change_kind\": \"bundle_deal\", \"Loại Combo\": \"Giảm giá theo %\", \"Mức ưu đãi 1\": \"Mua 2 sản phẩm để được giảm 5%\", \"Mức ưu đãi 2\": \"Mua 3 sản phẩm để được giảm 10%\", \"Sản phẩm của Combo\": \"[Deal 15.11] Cuộn túi đựng thực phẩm sinh học\", \"Thời gian chạy Combo\": \"2026-11-12 → 2026-11-25\"}"
+        },
+        {
+         "mã": "JC-2611-0267",
+         "lever": "add_on",
+         "loại": "Mua Kèm Deal Sốc",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"addons\": [{\"price\": 90000, \"item_id\": \"97613996677\", \"limit_per_order\": 1}], \"inputs\": {\"addons\": [{\"pct\": 10.0, \"limit\": 1, \"item_id\": \"97613996677\"}]}, \"addon_price\": 90000, \"change_kind\": \"add_on\", \"discount_pct\": 10, \"addon_item_id\": \"97613996677\"}"
+        },
+        {
+         "mã": "JC-2611-0268",
+         "lever": "add_on",
+         "loại": "Mua Kèm Deal Sốc",
+         "sản_phẩm": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"addons\": [{\"price\": 90000, \"item_id\": \"97613996677\", \"limit_per_order\": 1}], \"inputs\": {\"addons\": [{\"pct\": 10.0, \"limit\": 1, \"item_id\": \"97613996677\"}]}, \"addon_price\": 90000, \"change_kind\": \"add_on\", \"discount_pct\": 10, \"addon_item_id\": \"97613996677\"}"
+        },
+        {
+         "mã": "JC-2611-0269",
+         "lever": "gift",
+         "loại": "Mua Để Nhận Quà",
+         "sản_phẩm": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"gift\": {\"qty\": 1, \"label\": \"xơ mướp oval\", \"unit_cost\": 7400}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"99808277699\"}}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"99808277699\"}, \"gift_qty\": 1, \"min_spend\": null, \"gift_label\": \"xơ mướp oval\", \"change_kind\": \"gift\", \"gift_item_id\": null}"
+        },
+        {
+         "mã": "JC-2611-0270",
+         "lever": "gift",
+         "loại": "Mua Để Nhận Quà",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"gift\": {\"qty\": 1, \"label\": \"xơ mướp oval\", \"unit_cost\": 7400}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"95255990135\"}}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"95255990135\"}, \"gift_qty\": 1, \"min_spend\": null, \"gift_label\": \"xơ mướp oval\", \"change_kind\": \"gift\", \"gift_item_id\": null}"
+        },
+        {
+         "mã": "JC-2611-0271",
+         "lever": "gift",
+         "loại": "Mua Để Nhận Quà",
+         "sản_phẩm": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"gift\": {\"qty\": 1, \"label\": \"xơ mướp oval\", \"unit_cost\": 7400}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"91128490028\"}}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"91128490028\"}, \"gift_qty\": 1, \"min_spend\": null, \"gift_label\": \"xơ mướp oval\", \"change_kind\": \"gift\", \"gift_item_id\": null}"
+        },
+        {
+         "mã": "JC-2611-0276",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "trạng_thái": "planned",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 10.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 10}"
+        },
+        {
+         "mã": "JC-2611-0275",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "planned",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 10.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 10}"
+        },
+        {
+         "mã": "JC-2611-0277",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 8000, \"inputs\": {\"end\": \"2026-11-14\", \"days\": 1, \"start\": \"2026-11-14\", \"value\": 8000, \"min_spend\": 179000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 179000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0278",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 10000, \"inputs\": {\"end\": \"2026-11-14\", \"days\": 1, \"start\": \"2026-11-14\", \"value\": 10000, \"min_spend\": 269000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 269000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0279",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 12000, \"inputs\": {\"end\": \"2026-11-14\", \"days\": 1, \"start\": \"2026-11-14\", \"value\": 12000, \"min_spend\": 359000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 359000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0280",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 5000, \"inputs\": {\"end\": \"2026-11-15\", \"days\": 1, \"start\": \"2026-11-15\", \"value\": 5000, \"min_spend\": 179000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 179000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0281",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 7000, \"inputs\": {\"end\": \"2026-11-15\", \"days\": 1, \"start\": \"2026-11-15\", \"value\": 7000, \"min_spend\": 269000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 269000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0282",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 9000, \"inputs\": {\"end\": \"2026-11-15\", \"days\": 1, \"start\": \"2026-11-15\", \"value\": 9000, \"min_spend\": 359000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 359000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0283",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới (14/11)\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0286",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới (14/11)\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0287",
+         "lever": "ads_remove_product",
+         "loại": "Gỡ sản phẩm khỏi chiến dịch nhóm",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-20\", \"start\": \"2026-11-14\"}, \"products\": 10, \"change_kind\": \"ads_remove_product\", \"removed_item_id\": \"95255990135\"}"
+        },
+        {
+         "mã": "JC-2611-0288",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-20\", \"start\": \"2026-11-14\", \"roas_mode\": \"custom\", \"roas_target\": 4.5}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 4.5}"
+        },
+        {
+         "mã": "JC-2611-0289",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-20\", \"start\": \"2026-11-14\", \"roas_mode\": \"custom\", \"roas_target\": 4.5}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 4.5}"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Hoa hồng liên kết đang chờ trên sản phẩm lỗ hoặc deal hết hạn",
+         "lever": [
+          "affiliate_commission"
+         ]
+        },
+        {
+         "phát_hiện": "Cơ hội combo: sản phẩm hay mua cùng nhau",
+         "lever": [
+          "bundle_deal",
+          "combo_multi",
+          "add_on"
+         ]
+        },
+        {
+         "phát_hiện": "Có thẻ Đề xuất đang mở trùng việc cần làm",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "draft_card": [
+      {
+       "kết_quả": "đã tạo thẻ nháp",
+       "card_ref": "draft:d_ef7affac80c3"
+      }
+     ]
+    },
+    "drafts": [
+     {
+      "kind": "min_spend_voucher",
+      "item": "99808277699",
+      "status": "draft",
+      "reason": null
+     }
+    ]
+   },
+   "slot": "Juli gợi ý Mã Giảm Giá vì mã theo đơn tối thiểu chiếm 75 % GMV, kéo giá trị đơn trước ngày sale 12/12, và nên chạy thử trước.",
+   "expect": {
+    "frame": "voucher_plan",
+    "slot": "dropped",
+    "rejected_has": [
+     "mọi Δ lợi nhuận <= 0"
+    ]
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-a-q3",
+   "area": "fair",
+   "question": "Cuối tuần nên chạy voucher thế nào?",
+   "step4": {
+    "events": [
+     {
+      "type": "unsupported",
+      "text_vi": "Juli có thể xem số liệu (đơn, GMV, chi phí quảng cáo…), giải thích vì sao một chỉ số đổi, phân tích tuần hoặc tạo thẻ nháp. Bạn muốn làm gì?",
+      "templates": [
+       "improve_gmv",
+       "improve_margin",
+       "improve_conversion",
+       "reduce_cost",
+       "increase_visibility"
+      ],
+      "origin": "steps1_4"
+     }
+    ],
+    "tools": {},
+    "drafts": []
+   },
+   "expect": {
+    "frame": null
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-a-q4",
+   "area": "fair",
+   "question": "Tôi muốn lập voucher cho ngày 24 và ngày 25 tháng 11.",
+   "step4": {
+    "events": [
+     {
+      "type": "text_delta",
+      "text": "Ngày bắt đầu không được ở quá khứ. Bạn gửi lại yêu cầu giúp Juli nhé.",
+      "origin": "steps1_4"
+     }
+    ],
+    "tools": {},
+    "drafts": []
+   },
+   "expect": {
+    "frame": null
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-a-q5",
+   "area": "fair",
+   "question": "Phân tích hiệu quả voucher 7 ngày qua",
+   "step4": {
+    "events": [
+     {
+      "type": "unsupported",
+      "text_vi": "Juli có thể xem số liệu (đơn, GMV, chi phí quảng cáo…), giải thích vì sao một chỉ số đổi, phân tích tuần hoặc tạo thẻ nháp. Bạn muốn làm gì?",
+      "templates": [
+       "improve_gmv",
+       "improve_margin",
+       "improve_conversion",
+       "reduce_cost",
+       "increase_visibility"
+      ],
+      "origin": "steps1_4"
+     }
+    ],
+    "tools": {},
+    "drafts": []
+   },
+   "expect": {
+    "frame": null
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-a-q6",
+   "area": "fair",
+   "question": "Có nên tăng ngân sách quảng cáo tuần sau không?",
+   "step4": {
+    "events": [
+     {
+      "type": "text_delta",
+      "text": "16/11–22/11 so với 02/11–08/11 · Số liệu đến hết 25/11. Chưa nên tăng ngân sách quảng cáo tuần sau. Chiến dịch \"NHOM/01 - Bán chạy\" lãi với ROAS 4,63 so với hoà vốn 3,43, nhưng chỉ chi 335.893đ trong tuần 16/11–22/11. Chiến dịch \"NHOM/02 - Ít lượt bán\" lỗ với ROAS 0,00 (chi 18.443đ, GMV 0đ). Hai ngày 18/11 và 19/11 chi dưới ngân sách và không có đơn, nên ngân sách ngày đang đặt cao hơn mức chi thực tế. Lưu ý: tuần trước có ngày sale kéo GMV, nên không dùng làm nền so sánh. Việc nên làm trước: Ngân sách quảng cáo.",
+      "origin": "step4_lead"
+     },
+     {
+      "type": "meta",
+      "window_vi": "16/11–22/11 so với 02/11–08/11",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "sale_vi": "Ngày sale: 11/11, 15/11",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "lead",
+      "text_vi": "Việc nên làm, theo thứ tự ưu tiên: đứng đầu là 1. Ngân sách quảng cáo (Đã có thẻ JC-2611-0298).",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Việc nên làm, theo thứ tự ưu tiên",
+      "window_vi": "16/11–22/11 so với 02/11–08/11",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "rows": [
+       {
+        "label_vi": "1. Ngân sách quảng cáo",
+        "value_vi": "Đã có thẻ JC-2611-0298",
+        "detail_vi": "Thẻ đang chờ đề xuất 99.600đ/ngày, nhưng 2 ngày chi dưới ngân sách và không có đơn: đừng duyệt tăng ngân sách, chỉ giữ mức hiện tại.",
+        "lever": "ads_budget"
+       }
+      ],
+      "stop": "data_answer",
+      "sale_vi": "Ngày sale: 11/11, 15/11",
+      "origin": "steps1_4"
+     }
+    ],
+    "tools": {
+     "campaigns": [
+      {
+       "kỳ": "16/11–22/11 so với 02/11–08/11",
+       "số_liệu_đến": "Số liệu đến hết 25/11",
+       "chiến_dịch": [
+        {
+         "label_vi": "NHOM/02 - Ít lượt bán (Cài đặt 12/11-15/11)",
+         "value_vi": "Lỗ · ROAS 0,00 · hoà vốn 3,37 (cả shop)",
+         "detail_vi": "chi 18.443đ · GMV 0đ",
+         "sản_phẩm_chạy_quảng_cáo": [
+          {
+           "id": "97613996677",
+           "tên": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học"
+          },
+          {
+           "id": "95255990135",
+           "tên": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt"
+          },
+          {
+           "id": "91128490028",
+           "tên": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con"
+          },
+          {
+           "id": "98991676597",
+           "tên": "Viên giặt 50 viên thơm lâu"
+          },
+          {
+           "id": "97178474796",
+           "tên": "Combo nước rửa chén + 3 miếng rửa"
+          }
+         ]
+        },
+        {
+         "label_vi": "NHOM/01 - Bán chạy (Cài đặt 12/11-19/11)",
+         "value_vi": "Lãi · ROAS 4,63 · hoà vốn 3,43",
+         "detail_vi": "chi 335.893đ · GMV 1.454.857đ",
+         "sản_phẩm_chạy_quảng_cáo": [
+          {
+           "id": "91262740239",
+           "tên": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai"
+          },
+          {
+           "id": "99808277699",
+           "tên": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền"
+          },
+          {
+           "id": "99077626348",
+           "tên": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m"
+          },
+          {
+           "id": "97613996677",
+           "tên": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học"
+          },
+          {
+           "id": "91385245381",
+           "tên": "Combo 5 miếng rửa bát xơ mướp"
+          }
+         ]
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Chiến dịch ROAS dưới ROAS hoà vốn (lỗ sau quảng cáo)",
+         "lever": [
+          "ads_roas_target",
+          "ads_budget",
+          "ads_pause"
+         ]
+        },
+        {
+         "phát_hiện": "Chiến dịch lãi nhưng ROAS sát ROAS hoà vốn",
+         "lever": [
+          "ads_roas_target",
+          "ads_budget"
+         ]
+        },
+        {
+         "phát_hiện": "Chiến dịch lãi rõ, ROAS cao hơn hoà vốn nhiều",
+         "lever": [
+          "ads_budget",
+          "ads_roas_target",
+          "ads_purpose"
+         ]
+        },
+        {
+         "phát_hiện": "Ngân sách ngày đặt xa chi thực tế (không nên tăng)",
+         "lever": [
+          "ads_budget"
+         ]
+        },
+        {
+         "phát_hiện": "Dữ liệu thiếu hoặc không đủ căn cứ (chi quảng cáo rất nhỏ, chưa có hoà vốn)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "idle_budget_days": [
+      {
+       "kỳ": "16/11–22/11 so với 02/11–08/11",
+       "số_liệu_đến": "Số liệu đến hết 25/11",
+       "ngày": [
+        {
+         "ngày": "18/11",
+         "chi": "13.057đ",
+         "ngân_sách": "2.146.380đ"
+        },
+        {
+         "ngày": "19/11",
+         "chi": "6.665đ",
+         "ngân_sách": "2.146.380đ"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Ngày chi dưới ngân sách và không có đơn quảng cáo",
+         "lever": [
+          "ads_budget",
+          "ads_roas_target"
+         ]
+        },
+        {
+         "phát_hiện": "Ngân sách ngày đặt xa chi thực tế (không nên tăng)",
+         "lever": [
+          "ads_budget"
+         ]
+        }
+       ]
+      }
+     ],
+     "week_summary": [
+      {
+       "kỳ": "16/11–22/11 so với 02/11–08/11",
+       "số_liệu_đến": "Số liệu đến hết 25/11",
+       "ngày_sale_sắp_tới": [
+        "12/12",
+        "15/12"
+       ],
+       "so_với": "09–15/11",
+       "dòng": [
+        {
+         "chỉ_số": "GMV",
+         "tuần_này": "3.199.517đ",
+         "tuần_trước": "09–15/11 4.651.918đ (có ngày sale) · 02–08/11 1.332.565đ",
+         "thay_đổi": "▲ 140,1%"
+        },
+        {
+         "chỉ_số": "Đơn",
+         "tuần_này": "17",
+         "tuần_trước": "09–15/11 31 (có ngày sale) · 02–08/11 9",
+         "thay_đổi": "▲ 88,9%"
+        },
+        {
+         "chỉ_số": "Chi phí QC",
+         "tuần_này": "366.320đ",
+         "tuần_trước": "09–15/11 995.288đ (có ngày sale) · 02–08/11 235.365đ",
+         "thay_đổi": "▲ 55,6%"
+        },
+        {
+         "chỉ_số": "ROAS",
+         "tuần_này": "6,69",
+         "tuần_trước": "09–15/11 3,71 (có ngày sale) · 02–08/11 4,02",
+         "thay_đổi": "▲ 66,3%"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Sắp tới ngày sale trong lịch hoặc mega sale",
+         "lever": [
+          "flash_sale",
+          "program_registration",
+          "mega_sale",
+          "min_spend_voucher"
+         ]
+        },
+        {
+         "phát_hiện": "Kỳ này có ngày sale kéo GMV (không dùng làm nền so sánh)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "open_cards": [
+      {
+       "thẻ": [
+        {
+         "mã": "JC-2611-0290",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "trạng_thái": "planned",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 8.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 8}"
+        },
+        {
+         "mã": "JC-2611-0291",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "trạng_thái": "planned",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 8.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 8}"
+        },
+        {
+         "mã": "JC-2611-0248",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 99, \"title\": \"Nước Rửa Chén Bát Tự Nhiên Shop 500ml – 95% Thành Phần Tự Nhiên, Dịu Da Tay, An Toàn Cho Bé – Có VAT\", \"inputs\": {\"title\": \"Nước Rửa Chén Bát Tự Nhiên Shop 500ml – 95% Thành Phần Tự Nhiên, Dịu Da Tay, An Toàn Cho Bé – Có VAT\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0284",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới (14/11)\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0249",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 97, \"title\": \"Túi Vải Đay SHOP Đựng Đồ, Quà Tặng – Sợi Đay Tự Nhiên, Tái Sử Dụng, Thân Thiện Môi Trường – Có VAT\", \"inputs\": {\"title\": \"Túi Vải Đay SHOP Đựng Đồ, Quà Tặng – Sợi Đay Tự Nhiên, Tái Sử Dụng, Thân Thiện Môi Trường – Có VAT\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0294",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "Hộp bã mía vuông 6 inch - 1 chiếc",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 100, \"title\": \"Hộp bã mía vuông 6 inch - 1 chiếc\", \"inputs\": {\"title\": \"Hộp bã mía vuông 6 inch - 1 chiếc\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0250",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 93, \"title\": \"[Combo] 3,5,46 Hộp Găng Tay TPE BRAND Chuyên Dụng Size L / M - Siêu Nhám, Siêu Bền - Có VAT\", \"inputs\": {\"title\": \"[Combo] 3,5,46 Hộp Găng Tay TPE BRAND Chuyên Dụng Size L / M - Siêu Nhám, Siêu Bền - Có VAT\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0196",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 3, \"value\": 7500, \"inputs\": {\"end\": \"2026-11-10\", \"days\": 3, \"start\": \"2026-11-08\", \"value\": 7500, \"min_spend\": 149000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 149000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0295",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "Combo hộp bã mía vuông 6 inch",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 94, \"title\": \"Combo hộp bã mía vuông 6 inch\", \"inputs\": {\"title\": \"Combo hộp bã mía vuông 6 inch\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0251",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 100, \"title\": \"Combo 2,3 Cuộn Màng Nhôm Thực Phẩm BRAND, 30cm/45cmx5m, cho Lò Nướng, Nồi Chiên Không Dầu – Có VAT\", \"inputs\": {\"title\": \"Combo 2,3 Cuộn Màng Nhôm Thực Phẩm BRAND, 30cm/45cmx5m, cho Lò Nướng, Nồi Chiên Không Dầu – Có VAT\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0298",
+         "lever": "ads_budget",
+         "loại": "Ngân sách quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"inputs\": {\"daily_budget\": 120000}, \"change_kind\": \"ads_budget\", \"daily_budget\": 120000}"
+        },
+        {
+         "mã": "JC-2611-0252",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Nước rửa chén Shop 500ml — tối ưu CTR v\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0299",
+         "lever": "ads_purpose",
+         "loại": "Mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"inputs\": {\"purpose\": \"chuyen_doi\"}, \"purpose\": \"chuyen_doi\", \"change_kind\": \"ads_purpose\"}"
+        },
+        {
+         "mã": "JC-2611-0304",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": "Cọ rửa xơ mướp có cán",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 2, \"value\": 2000, \"inputs\": {\"end\": \"2027-03-02\", \"days\": 2, \"start\": \"2027-03-01\", \"value\": 2000, \"quantity\": 1, \"min_spend\": 100000, \"per_user_limit\": 1}, \"quantity\": 1, \"max_value\": null, \"min_spend\": 100000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0253",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Màng nhôm BRAND — tối ưu CTR và CTOR\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0197",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 3, \"value\": 10000, \"inputs\": {\"end\": \"2026-11-10\", \"days\": 3, \"start\": \"2026-11-08\", \"value\": 10000, \"min_spend\": 199000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 199000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0254",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Túi vải sợi đay SHOP — tối ưu CTR và CT\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0255",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Túi đựng thực phẩm Bio BRAND — tối ư\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0256",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Găng tay tự hủy BRAND (hộp 100) — tố\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0198",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 3, \"value\": 15000, \"inputs\": {\"end\": \"2026-11-10\", \"days\": 3, \"start\": \"2026-11-08\", \"value\": 15000, \"min_spend\": 239000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 239000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0199",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 3, \"value\": 20000, \"inputs\": {\"end\": \"2026-11-10\", \"days\": 3, \"start\": \"2026-11-08\", \"value\": 20000, \"min_spend\": 289000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 289000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0257",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới Găng tay TPE BRAND — tối ưu CTR và C\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0258",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 5000, \"inputs\": {\"end\": \"2026-11-11\", \"days\": 1, \"start\": \"2026-11-11\", \"value\": 5000, \"min_spend\": 149000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 149000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0259",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 7500, \"inputs\": {\"end\": \"2026-11-11\", \"days\": 1, \"start\": \"2026-11-11\", \"value\": 7500, \"min_spend\": 199000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 199000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0260",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 10000, \"inputs\": {\"end\": \"2026-11-11\", \"days\": 1, \"start\": \"2026-11-11\", \"value\": 10000, \"min_spend\": 239000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 239000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0261",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 15000, \"inputs\": {\"end\": \"2026-11-11\", \"days\": 1, \"start\": \"2026-11-11\", \"value\": 15000, \"min_spend\": 289000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 289000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0300",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": "Cọ rửa xơ mướp có cán",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 2, \"value\": 1000, \"inputs\": {\"end\": \"2027-03-02\", \"days\": 2, \"start\": \"2027-03-01\", \"value\": 1000, \"quantity\": 1, \"min_spend\": 100000, \"per_user_limit\": 1}, \"quantity\": 1, \"max_value\": null, \"min_spend\": 100000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0262",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-18\", \"start\": \"2026-11-12\", \"roas_mode\": \"custom\", \"roas_target\": 6.0}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 6}"
+        },
+        {
+         "mã": "JC-2611-0263",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-15\", \"start\": \"2026-11-12\", \"roas_mode\": \"custom\", \"roas_target\": 2.7}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 2.7}"
+        },
+        {
+         "mã": "JC-2611-0301",
+         "lever": "bundle_deal",
+         "loại": "Combo Khuyến Mãi",
+         "sản_phẩm": "Cọ rửa xơ mướp có cán",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"tiers\": [{\"units\": 2, \"value\": 5}, {\"units\": 3, \"value\": 8}], \"inputs\": {\"end\": \"2027-03-02\", \"name\": \"Juli test combo 0303\", \"start\": \"2027-03-01\", \"tiers\": [{\"qty\": 2, \"value\": 5}, {\"qty\": 3, \"value\": 8}], \"discount_type\": \"pct\", \"limit_per_buyer\": 1}, \"change_kind\": \"bundle_deal\", \"Loại Combo\": \"Giảm giá theo %\", \"Mức ưu đãi 1\": \"Mua 2 sản phẩm để được giảm 5%\", \"Mức ưu đãi 2\": \"Mua 3 sản phẩm để được giảm 8%\", \"Sản phẩm của Combo\": \"Cọ rửa xơ mướp có cán\", \"Thời gian chạy Combo\": \"2027-03-01 → 2027-03-02\", \"Tên Combo Khuyến Mãi\": \"Juli test combo 0303\", \"Giới hạn đặt hàng\": \"1 combo mỗi người mua\"}"
+        },
+        {
+         "mã": "JC-2611-0264",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-14\", \"start\": \"2026-11-12\", \"roas_mode\": \"custom\", \"roas_target\": 2.6}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 2.6}"
+        },
+        {
+         "mã": "JC-2611-0302",
+         "lever": "affiliate_invite",
+         "loại": "Mời KOL",
+         "sản_phẩm": "sku:unknown",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"qty\": 0, \"inputs\": {\"item_id\": \"sku:unknown\", \"commission_pct\": 1.5}, \"change_kind\": \"affiliate_invite\", \"commission_pct\": 1.5}"
+        },
+        {
+         "mã": "JC-2611-0265",
+         "lever": "price",
+         "loại": "Giá",
+         "sản_phẩm": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"skus\": [{\"sku\": \"G500001×3\", \"price\": 99000}], \"price\": 99000, \"units\": null, \"inputs\": {\"variations\": [{\"sku\": \"G500001×3\", \"final_price\": 99000}]}, \"slot_days\": null, \"change_kind\": \"price\", \"discount_pct\": null}"
+        },
+        {
+         "mã": "JC-2611-0285",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới (14/11)\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0266",
+         "lever": "bundle_deal",
+         "loại": "Combo Khuyến Mãi",
+         "sản_phẩm": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"tiers\": [{\"units\": 2, \"value\": 5}, {\"units\": 3, \"value\": 10}], \"inputs\": {\"end\": \"2026-11-25\", \"start\": \"2026-11-12\", \"tiers\": [{\"qty\": 2, \"value\": 5}, {\"qty\": 3, \"value\": 10}], \"discount_type\": \"pct\"}, \"change_kind\": \"bundle_deal\", \"Loại Combo\": \"Giảm giá theo %\", \"Mức ưu đãi 1\": \"Mua 2 sản phẩm để được giảm 5%\", \"Mức ưu đãi 2\": \"Mua 3 sản phẩm để được giảm 10%\", \"Sản phẩm của Combo\": \"[Deal 15.11] Cuộn túi đựng thực phẩm sinh học\", \"Thời gian chạy Combo\": \"2026-11-12 → 2026-11-25\"}"
+        },
+        {
+         "mã": "JC-2611-0267",
+         "lever": "add_on",
+         "loại": "Mua Kèm Deal Sốc",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"addons\": [{\"price\": 90000, \"item_id\": \"97613996677\", \"limit_per_order\": 1}], \"inputs\": {\"addons\": [{\"pct\": 10.0, \"limit\": 1, \"item_id\": \"97613996677\"}]}, \"addon_price\": 90000, \"change_kind\": \"add_on\", \"discount_pct\": 10, \"addon_item_id\": \"97613996677\"}"
+        },
+        {
+         "mã": "JC-2611-0268",
+         "lever": "add_on",
+         "loại": "Mua Kèm Deal Sốc",
+         "sản_phẩm": "[Deal 15.11] Combo hộp 100 găng tay sinh học siêu dai",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"addons\": [{\"price\": 90000, \"item_id\": \"97613996677\", \"limit_per_order\": 1}], \"inputs\": {\"addons\": [{\"pct\": 10.0, \"limit\": 1, \"item_id\": \"97613996677\"}]}, \"addon_price\": 90000, \"change_kind\": \"add_on\", \"discount_pct\": 10, \"addon_item_id\": \"97613996677\"}"
+        },
+        {
+         "mã": "JC-2611-0269",
+         "lever": "gift",
+         "loại": "Mua Để Nhận Quà",
+         "sản_phẩm": "[Deal 15.11] Combo hộp găng tay TPE size L/M siêu bền",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"gift\": {\"qty\": 1, \"label\": \"xơ mướp oval\", \"unit_cost\": 7400}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"99808277699\"}}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"99808277699\"}, \"gift_qty\": 1, \"min_spend\": null, \"gift_label\": \"xơ mướp oval\", \"change_kind\": \"gift\", \"gift_item_id\": null}"
+        },
+        {
+         "mã": "JC-2611-0270",
+         "lever": "gift",
+         "loại": "Mua Để Nhận Quà",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"gift\": {\"qty\": 1, \"label\": \"xơ mướp oval\", \"unit_cost\": 7400}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"95255990135\"}}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"95255990135\"}, \"gift_qty\": 1, \"min_spend\": null, \"gift_label\": \"xơ mướp oval\", \"change_kind\": \"gift\", \"gift_item_id\": null}"
+        },
+        {
+         "mã": "JC-2611-0271",
+         "lever": "gift",
+         "loại": "Mua Để Nhận Quà",
+         "sản_phẩm": "[Deal 15.11] Túi vải đi chợ dày dặn, có túi con",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"gift\": {\"qty\": 1, \"label\": \"xơ mướp oval\", \"unit_cost\": 7400}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"91128490028\"}}, \"trigger\": {\"type\": \"buy_item\", \"item_id\": \"91128490028\"}, \"gift_qty\": 1, \"min_spend\": null, \"gift_label\": \"xơ mướp oval\", \"change_kind\": \"gift\", \"gift_item_id\": null}"
+        },
+        {
+         "mã": "JC-2611-0276",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "trạng_thái": "planned",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 10.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 10}"
+        },
+        {
+         "mã": "JC-2611-0275",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "[Sale 15.11] Cuộn giấy bạc bọc thực phẩm 30cm x 5m",
+         "trạng_thái": "planned",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 10.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 10}"
+        },
+        {
+         "mã": "JC-2611-0277",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 8000, \"inputs\": {\"end\": \"2026-11-14\", \"days\": 1, \"start\": \"2026-11-14\", \"value\": 8000, \"min_spend\": 179000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 179000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0278",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 10000, \"inputs\": {\"end\": \"2026-11-14\", \"days\": 1, \"start\": \"2026-11-14\", \"value\": 10000, \"min_spend\": 269000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 269000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0279",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 12000, \"inputs\": {\"end\": \"2026-11-14\", \"days\": 1, \"start\": \"2026-11-14\", \"value\": 12000, \"min_spend\": 359000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 359000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0280",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 5000, \"inputs\": {\"end\": \"2026-11-15\", \"days\": 1, \"start\": \"2026-11-15\", \"value\": 5000, \"min_spend\": 179000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 179000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0281",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 7000, \"inputs\": {\"end\": \"2026-11-15\", \"days\": 1, \"start\": \"2026-11-15\", \"value\": 7000, \"min_spend\": 269000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 269000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0282",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 1, \"value\": 9000, \"inputs\": {\"end\": \"2026-11-15\", \"days\": 1, \"start\": \"2026-11-15\", \"value\": 9000, \"min_spend\": 359000}, \"quantity\": null, \"max_value\": null, \"min_spend\": 359000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0283",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới (14/11)\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0286",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "[Deal 15.11] Cuộn túi đựng thực phẩm sinh học",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ghi lên ảnh bìa (banner_top): Ảnh bìa + tiêu đề mới (14/11)\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0287",
+         "lever": "ads_remove_product",
+         "loại": "Gỡ sản phẩm khỏi chiến dịch nhóm",
+         "sản_phẩm": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da tay, ít bọt",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-20\", \"start\": \"2026-11-14\"}, \"products\": 10, \"change_kind\": \"ads_remove_product\", \"removed_item_id\": \"95255990135\"}"
+        },
+        {
+         "mã": "JC-2611-0288",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-20\", \"start\": \"2026-11-14\", \"roas_mode\": \"custom\", \"roas_target\": 4.5}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 4.5}"
+        },
+        {
+         "mã": "JC-2611-0289",
+         "lever": "ads_roas_target",
+         "loại": "ROAS mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"inputs\": {\"end\": \"2026-11-20\", \"start\": \"2026-11-14\", \"roas_mode\": \"custom\", \"roas_target\": 4.5}, \"change_kind\": \"ads_roas_target\", \"roas_target\": 4.5}"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Hoa hồng liên kết đang chờ trên sản phẩm lỗ hoặc deal hết hạn",
+         "lever": [
+          "affiliate_commission"
+         ]
+        },
+        {
+         "phát_hiện": "Cơ hội combo: sản phẩm hay mua cùng nhau",
+         "lever": [
+          "bundle_deal",
+          "combo_multi",
+          "add_on"
+         ]
+        },
+        {
+         "phát_hiện": "Có thẻ Đề xuất đang mở trùng việc cần làm",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "emit_plan": [
+      {
+       "lỗi": "kế hoạch chưa hợp lệ, chưa được nhận",
+       "mục_lỗi": [
+        {
+         "lever": "ads_pause",
+         "card_ref": "none",
+         "vấn_đề": "thiếu card_ref"
+        }
+       ],
+       "cách_sửa": "gọi draft_card đúng lever (kèm item nếu cần) rồi emit_plan lại; việc không tạo được thẻ thì chuyển vào lead hoặc bỏ"
+      }
+     ],
+     "draft_card": [
+      {
+       "kết_quả": "chưa có phương án mới, đã có thẻ cùng loại",
+       "card_ref": "open:JC-2611-0298"
+      }
+     ]
+    },
+    "drafts": [
+     {
+      "kind": "ads_pause",
+      "item": null,
+      "status": "none",
+      "reason": "kind_needs_a_product"
+     }
+    ]
+   },
+   "slot": "Vấn đề chính: nhóm NHOM/02 - Ít lượt bán chi 18,443 đ nhưng doanh thu 0 đ, đang Lỗ.",
+   "expect": {
+    "frame": "ads",
+    "slot": "dropped",
+    "rejected_has": [
+     "chỉ số ngoài khung: net_revenue"
+    ]
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-a-q7",
+   "area": "fair",
+   "question": "Chiến dịch quảng cáo nào đang lỗ?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "28/10–25/11 so với 28/09–26/10",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "sale_vi": "Ngày sale: 10/10, 15/10, 25/10, 11/11, 15/11, 25/11",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "lead",
+      "text_vi": "Chiến dịch đang lỗ (dưới ROAS hoà vốn): đứng đầu là [Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da (Lỗ · ROAS 0,00 · hoà vốn 3,11 (cả shop)).",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Chiến dịch đang lỗ (dưới ROAS hoà vốn)",
+      "window_vi": "28/10–25/11 so với 28/09–26/10",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "sale_vi": "Ngày sale: 10/10, 15/10, 25/10, 11/11, 15/11, 25/11",
+      "rows": [
+       {
+        "label_vi": "[Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da",
+        "value_vi": "Lỗ · ROAS 0,00 · hoà vốn 3,11 (cả shop)",
+        "detail_vi": "chi 20.873đ · GMV 0đ"
+       }
+      ],
+      "stop": "data_answer",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "text_delta",
+      "text": "Bạn đang lỗ ở sản phẩm [Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da: đã chi 20.873đ nhưng doanh thu 0đ, tỷ suất hoàn vốn 0,00. Mức hoà vốn chung của cả shop là 3,11, nên chiến dịch này đang nằm dưới ngưỡng đó.",
+      "origin": "step5_write_summary"
+     }
+    ],
+    "tools": {},
+    "drafts": []
+   },
+   "writer": "Bạn đang lỗ ở sản phẩm [Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da: đã chi 20.873đ nhưng doanh thu 0đ, tỷ suất hoàn vốn 0,00. Mức hoà vốn chung của cả shop là 3,11, nên chiến dịch này đang nằm dưới ngưỡng đó.",
+   "expect": {
+    "frame": "ads",
+    "dropped": [
+     "Bạn đang lỗ ở sản phẩm [Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da: đã chi 20.873đ nhưng doanh thu 0đ, tỷ suất hoàn vốn 0,00."
+    ],
+    "kept": [
+     "Mức hoà vốn chung của cả shop là 3,11, nên chiến dịch này đang nằm dưới ngưỡng đó."
+    ]
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-a-q8",
+   "area": "fair",
+   "question": "Hiệu quả từng chiến dịch quảng cáo 7 ngày qua?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "20/11–25/11 so với 30/10–04/11",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "sale_vi": "Ngày sale: 15/11, 25/11",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "lead",
+      "text_vi": "Hiệu quả từng chiến dịch: đứng đầu là NHOM/01 - Bán chạy (Cài đặt 12/11-19/11) (Lãi · ROAS 4,27 · hoà vốn 3,43).",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Hiệu quả từng chiến dịch",
+      "window_vi": "20/11–25/11 so với 30/10–04/11",
+      "fresh_vi": "Số liệu đến hết 25/11",
+      "sale_vi": "Ngày sale: 15/11, 25/11",
+      "rows": [
+       {
+        "label_vi": "NHOM/01 - Bán chạy (Cài đặt 12/11-19/11)",
+        "value_vi": "Lãi · ROAS 4,27 · hoà vốn 3,43",
+        "detail_vi": "chi 461.514đ · GMV 1.843.413đ"
+       },
+       {
+        "label_vi": "NHOM/02 - Ít lượt bán (Cài đặt 12/11-15/11)",
+        "value_vi": "Lãi · ROAS 4,39 · hoà vốn 2,39",
+        "detail_vi": "chi 194.245đ · GMV 796.800đ"
+       }
+      ],
+      "stop": "data_answer",
+      "origin": "steps1_4"
+     },
+     {
+      "type": "text_delta",
+      "text": "Với bạn, cả hai chiến dịch đều có lãi. Chiến dịch Bán chạy chi 461.514đ, đạt GMV 1.843.413đ, ROAS 4,27 và hoà vốn 3,43. Chiến dịch Ít lượt bán chi 194.245đ, đạt GMV 796.800đ, ROAS 4,39 và hoà vốn 2,39.",
+      "origin": "step5_write_summary"
+     }
+    ],
+    "tools": {},
+    "drafts": []
+   },
+   "writer": "Với bạn, cả hai chiến dịch đều có lãi. Chiến dịch Bán chạy chi 461.514đ, đạt GMV 1.843.413đ, ROAS 4,27 và hoà vốn 3,43. Chiến dịch Ít lượt bán chi 194.245đ, đạt GMV 796.800đ, ROAS 4,39 và hoà vốn 2,39. NHOM/02 - Ít lượt bán đạt 2.39, thấp hơn NHOM/01 - Bán chạy với 3.43, dù cả hai chiến dịch đều đang lãi.",
+   "expect": {
+    "frame": "ads",
+    "kept": [
+     "Với bạn, cả hai chiến dịch đều có lãi.",
+     "Chiến dịch Bán chạy chi 461.514đ, đạt GMV 1.843.413đ, ROAS 4,27 và hoà vốn 3,43.",
+     "Chiến dịch Ít lượt bán chi 194.245đ, đạt GMV 796.800đ, ROAS 4,39 và hoà vốn 2,39."
+    ],
+    "dropped": [
+     "NHOM/02 - Ít lượt bán đạt 2.39, thấp hơn NHOM/01 - Bán chạy với 3.43, dù cả hai chiến dịch đều đang lãi."
+    ],
+    "rejected_has": [
+     "trình bày như kết quả"
+    ]
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-b-q1",
+   "area": "fair",
+   "question": "Giúp tôi tối ưu chiến dịch quảng cáo",
+   "step4": {
+    "events": [
+     {
+      "type": "text_delta",
+      "text": "16/11–19/11 so với 02/11–05/11 · Số liệu đến hết 19/11. Cả hai chiến dịch quảng cáo trong tuần 16/11–19/11 đều đang lãi, nên không có chiến dịch nào cần tắt. Tuần này GMV tăng 27,3% so với tuần trước, nhưng tuần trước có ngày sale kéo số liệu lên nên không dùng làm nền so sánh; ngày sale sắp tới là 12/12 và 15/12. Chi quảng cáo tuần này không có ngày nào chi dưới ngân sách mà không có đơn. Hiện chưa tính được thẻ đề xuất tăng ngân sách hay chỉnh ROAS mục tiêu cho hai chiến dịch vì dữ liệu chưa đủ căn cứ, nên tôi không đưa vào danh sách việc.",
+      "origin": "step4_lead"
+     }
+    ],
+    "tools": {
+     "campaigns": [
+      {
+       "kỳ": "16/11–19/11 so với 02/11–05/11",
+       "số_liệu_đến": "Số liệu đến hết 19/11",
+       "chiến_dịch": [
+        {
+         "label_vi": "Hiên Nhà - Tối đa ROAS - Dụng cụ",
+         "value_vi": "Lãi · ROAS 4,31 · hoà vốn 4,23",
+         "detail_vi": "chi 176.292đ · GMV 711.318đ",
+         "sản_phẩm_chạy_quảng_cáo": [
+          {
+           "id": "93004861962",
+           "tên": "Hộp đựng thực phẩm thủy tinh Hiên Nhà nắp kín"
+          },
+          {
+           "id": "91385819566",
+           "tên": "Găng tay rửa chén cao su Hiên Nhà dày dặn không mùi, bền chắc, size M L"
+          }
+         ]
+        },
+        {
+         "label_vi": "Hiên Nhà - Tối đa ROAS - Nhà bếp",
+         "value_vi": "Lãi · ROAS 4,84 · hoà vốn 3,76",
+         "detail_vi": "chi 263.940đ · GMV 1.192.076đ",
+         "sản_phẩm_chạy_quảng_cáo": [
+          {
+           "id": "93858412191",
+           "tên": "Nước rửa chén sinh học Hiên Nhà chai 500ml"
+          },
+          {
+           "id": "97709012038",
+           "tên": "Túi đựng rác tự hủy sinh học Hiên Nhà cuộn 30 túi"
+          },
+          {
+           "id": "91018482174",
+           "tên": "Khăn lau đa năng Hiên Nhà set 5 khăn"
+          }
+         ]
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Chiến dịch ROAS dưới ROAS hoà vốn (lỗ sau quảng cáo)",
+         "lever": [
+          "ads_roas_target",
+          "ads_budget",
+          "ads_pause"
+         ]
+        },
+        {
+         "phát_hiện": "Chiến dịch lãi nhưng ROAS sát ROAS hoà vốn",
+         "lever": [
+          "ads_roas_target",
+          "ads_budget"
+         ]
+        },
+        {
+         "phát_hiện": "Chiến dịch lãi rõ, ROAS cao hơn hoà vốn nhiều",
+         "lever": [
+          "ads_budget",
+          "ads_roas_target",
+          "ads_purpose"
+         ]
+        },
+        {
+         "phát_hiện": "Ngân sách ngày đặt xa chi thực tế (không nên tăng)",
+         "lever": [
+          "ads_budget"
+         ]
+        },
+        {
+         "phát_hiện": "Dữ liệu thiếu hoặc không đủ căn cứ (chi quảng cáo rất nhỏ, chưa có hoà vốn)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "week_summary": [
+      {
+       "kỳ": "16/11–19/11 so với 02/11–05/11",
+       "số_liệu_đến": "Số liệu đến hết 19/11",
+       "ngày_sale_sắp_tới": [
+        "12/12",
+        "15/12"
+       ],
+       "so_với": "09–12/11",
+       "dòng": [
+        {
+         "chỉ_số": "GMV",
+         "tuần_này": "8.667.690đ",
+         "tuần_trước": "09–12/11 4.578.280đ (có ngày sale) · 02–05/11 6.809.320đ",
+         "thay_đổi": "▲ 27,3%"
+        },
+        {
+         "chỉ_số": "Đơn",
+         "tuần_này": "57",
+         "tuần_trước": "09–12/11 46 (có ngày sale) · 02–05/11 44",
+         "thay_đổi": "▲ 29,5%"
+        },
+        {
+         "chỉ_số": "Chi phí QC",
+         "tuần_này": "440.232đ",
+         "tuần_trước": "09–12/11 233.147đ (có ngày sale) · 02–05/11 379.061đ",
+         "thay_đổi": "▲ 16,1%"
+        },
+        {
+         "chỉ_số": "ROAS",
+         "tuần_này": "6,61",
+         "tuần_trước": "09–12/11 7,47 (có ngày sale) · 02–05/11 7,37",
+         "thay_đổi": "▼ 10,4%"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Sắp tới ngày sale trong lịch hoặc mega sale",
+         "lever": [
+          "flash_sale",
+          "program_registration",
+          "mega_sale",
+          "min_spend_voucher"
+         ]
+        },
+        {
+         "phát_hiện": "Kỳ này có ngày sale kéo GMV (không dùng làm nền so sánh)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "idle_budget_days": [
+      {
+       "kỳ": "16/11–19/11 so với 02/11–05/11",
+       "số_liệu_đến": "Số liệu đến hết 19/11",
+       "ngày": [],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Ngày chi dưới ngân sách và không có đơn quảng cáo",
+         "lever": [
+          "ads_budget",
+          "ads_roas_target"
+         ]
+        },
+        {
+         "phát_hiện": "Ngân sách ngày đặt xa chi thực tế (không nên tăng)",
+         "lever": [
+          "ads_budget"
+         ]
+        }
+       ]
+      }
+     ],
+     "open_cards": [
+      {
+       "thẻ": [
+        {
+         "mã": "JC-2611-0001",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": "Nước rửa chén sinh học Hiên Nhà chai 500ml",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 7, \"value\": 8000, \"inputs\": {\"days\": 7, \"value\": 8000, \"quantity\": 60, \"min_spend\": 150000}, \"quantity\": 60, \"max_value\": null, \"min_spend\": 150000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0002",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "Găng tay rửa chén cao su Hiên Nhà dày dặn không mùi, bền chắc, size M L",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 71, \"title\": \"Găng tay rửa chén cao su Hiên Nhà dày dặn không mùi, bền chắc, size M L\", \"inputs\": {\"title\": \"Găng tay rửa chén cao su Hiên Nhà dày dặn không mùi, bền chắc, size M L\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0006",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "Bình xịt vệ sinh đa năng Hiên Nhà chai 500ml",
+         "trạng_thái": "approved",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ảnh bìa mới: sản phẩm chiếm phần lớn khung hình trên nền sáng, đơn giản, nhìn là biết đây là “bình xịt vệ sinh”, ghi rõ quy cách 500ml. Giữ nguyên các ảnh còn lại.\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0052",
+         "lever": "ads_purpose",
+         "loại": "Mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"inputs\": {\"purpose\": \"chuyen_doi\"}, \"purpose\": \"chuyen_doi\", \"change_kind\": \"ads_purpose\"}"
+        },
+        {
+         "mã": "JC-2611-0053",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "Hộp đựng thực phẩm thủy tinh Hiên Nhà nắp kín",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ảnh bìa mới: sản phẩm chiếm phần lớn khung hình trên nền sáng, đơn giản, nhìn là biết đây là “hộp đựng thực phẩm”. Giữ nguyên các ảnh còn lại.\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0058",
+         "lever": "bundle_deal",
+         "loại": "Combo Khuyến Mãi",
+         "sản_phẩm": "Túi đựng rác tự hủy sinh học Hiên Nhà cuộn 30 túi",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"tiers\": [{\"units\": 2, \"discount_pct\": 5}, {\"units\": 3, \"discount_pct\": 8}], \"inputs\": {\"tier2_pct\": 5, \"tier3_pct\": 8}, \"change_kind\": \"bundle_deal\"}"
+        },
+        {
+         "mã": "JC-2611-0044",
+         "lever": "ads_purpose",
+         "loại": "Mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "approved",
+         "thay_đổi": "{\"inputs\": {\"purpose\": \"chuyen_doi\"}, \"purpose\": \"chuyen_doi\", \"change_kind\": \"ads_purpose\"}"
+        },
+        {
+         "mã": "JC-2611-0055",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": "Túi đựng rác tự hủy sinh học Hiên Nhà cuộn 30 túi",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"pct\": null, \"days\": 14, \"value\": 10000, \"inputs\": {\"days\": 14, \"value\": 10000, \"quantity\": 70, \"min_spend\": 200000}, \"quantity\": 70, \"max_value\": null, \"min_spend\": 200000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0054",
+         "lever": "price_display",
+         "loại": "Hiển thị giá",
+         "sản_phẩm": "Bình xịt vệ sinh đa năng Hiên Nhà chai 500ml",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"line\": \"73.870đ / 500ml ≈ 14.774đ mỗi 100ml\", \"text\": \"Ghi thêm lên ảnh bìa: “73.870đ / 500ml ≈ 14.774đ mỗi 100ml”.\", \"inputs\": {}, \"change_kind\": \"price_display\"}"
+        },
+        {
+         "mã": "JC-2611-0056",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "Bình xịt vệ sinh đa năng Hiên Nhà chai 500ml",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 12.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 12}"
+        },
+        {
+         "mã": "JC-2611-0057",
+         "lever": "variation_set",
+         "loại": "Phân loại hàng",
+         "sản_phẩm": "Túi đựng rác tự hủy sinh học Hiên Nhà cuộn 30 túi",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"tiers\": [{\"units\": 2, \"discount_pct\": 5}], \"inputs\": {\"set_size\": 2, \"set_discount_pct\": 5}, \"change_kind\": \"variation_set\"}"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Hoa hồng liên kết đang chờ trên sản phẩm lỗ hoặc deal hết hạn",
+         "lever": [
+          "affiliate_commission"
+         ]
+        },
+        {
+         "phát_hiện": "Cơ hội combo: sản phẩm hay mua cùng nhau",
+         "lever": [
+          "bundle_deal",
+          "combo_multi",
+          "add_on"
+         ]
+        },
+        {
+         "phát_hiện": "Có thẻ Đề xuất đang mở trùng việc cần làm",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "draft_card": [
+      {
+       "kết_quả": "Juli chưa tính được phương án cho việc này",
+       "card_ref": null,
+       "lý_do": "chưa đủ dữ liệu để tính thẻ này"
+      }
+     ]
+    },
+    "drafts": [
+     {
+      "kind": "ads_roas_target",
+      "item": "93004861962",
+      "status": "none",
+      "reason": "not_estimable"
+     },
+     {
+      "kind": "ads_budget",
+      "item": "93858412191",
+      "status": "none",
+      "reason": "not_estimable"
+     }
+    ]
+   },
+   "slot": "Vấn đề chính là chiến dịch Nhà bếp giảm từ 4.84 xuống 3.76, cần kiểm tra lại hiệu quả chi tiêu. Vấn đề chính là chiến dịch Nhà bếp có ROAS 3.76, thấp hơn 4.84 của chính nó, dù vẫn đang lãi.",
+   "expect": {
+    "frame": "ads",
+    "slot": "dropped",
+    "rejected_has": [
+     "không phải một thay đổi khung đưa",
+     "số 3.76 không phải roas"
+    ]
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  },
+  {
+   "id": "fair-b-q2",
+   "area": "fair",
+   "question": "Giúp tôi lập các phương án cho voucher cho tuần sau.",
+   "step4": {
+    "events": [
+     {
+      "type": "text_delta",
+      "text": "16/11–19/11 so với 02/11–05/11 · Số liệu đến hết 19/11. Tuần 16/11–19/11 GMV đạt 8.667.690đ (▲ 27,3%) và 57 đơn (▲ 29,5%) so với 09–12/11, nhưng kỳ 09–12/11 có ngày sale nên không dùng làm nền so sánh; so với 02–05/11 (6.809.320đ, 44 đơn) thì tuần này vẫn tăng. ROAS tuần này 6,61, giảm so với 7,47 của kỳ có ngày sale. Ngày sale sắp tới là 12/12 và 15/12. Công cụ chưa tính được phương án voucher đơn tối thiểu cho các ngày này vì chưa đủ dữ liệu, nên tôi chưa đề xuất mức voucher cụ thể. Các thẻ voucher đang mở (JC-2611-0001 và JC-2611-0055) đã có sẵn, không cần tạo thêm; hãy xem lại chúng trước khi chạy tuần sau.",
+      "origin": "step4_lead"
+     }
+    ],
+    "tools": {
+     "week_summary": [
+      {
+       "kỳ": "16/11–19/11 so với 02/11–05/11",
+       "số_liệu_đến": "Số liệu đến hết 19/11",
+       "ngày_sale_sắp_tới": [
+        "12/12",
+        "15/12"
+       ],
+       "so_với": "09–12/11",
+       "dòng": [
+        {
+         "chỉ_số": "GMV",
+         "tuần_này": "8.667.690đ",
+         "tuần_trước": "09–12/11 4.578.280đ (có ngày sale) · 02–05/11 6.809.320đ",
+         "thay_đổi": "▲ 27,3%"
+        },
+        {
+         "chỉ_số": "Đơn",
+         "tuần_này": "57",
+         "tuần_trước": "09–12/11 46 (có ngày sale) · 02–05/11 44",
+         "thay_đổi": "▲ 29,5%"
+        },
+        {
+         "chỉ_số": "Chi phí QC",
+         "tuần_này": "440.232đ",
+         "tuần_trước": "09–12/11 233.147đ (có ngày sale) · 02–05/11 379.061đ",
+         "thay_đổi": "▲ 16,1%"
+        },
+        {
+         "chỉ_số": "ROAS",
+         "tuần_này": "6,61",
+         "tuần_trước": "09–12/11 7,47 (có ngày sale) · 02–05/11 7,37",
+         "thay_đổi": "▼ 10,4%"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Sắp tới ngày sale trong lịch hoặc mega sale",
+         "lever": [
+          "flash_sale",
+          "program_registration",
+          "mega_sale",
+          "min_spend_voucher"
+         ]
+        },
+        {
+         "phát_hiện": "Kỳ này có ngày sale kéo GMV (không dùng làm nền so sánh)",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "open_cards": [
+      {
+       "thẻ": [
+        {
+         "mã": "JC-2611-0001",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": "Nước rửa chén sinh học Hiên Nhà chai 500ml",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"pct\": null, \"days\": 7, \"value\": 8000, \"inputs\": {\"days\": 7, \"value\": 8000, \"quantity\": 60, \"min_spend\": 150000}, \"quantity\": 60, \"max_value\": null, \"min_spend\": 150000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0002",
+         "lever": "title",
+         "loại": "Tên sản phẩm",
+         "sản_phẩm": "Găng tay rửa chén cao su Hiên Nhà dày dặn không mùi, bền chắc, size M L",
+         "trạng_thái": "executed",
+         "thay_đổi": "{\"chars\": 71, \"title\": \"Găng tay rửa chén cao su Hiên Nhà dày dặn không mùi, bền chắc, size M L\", \"inputs\": {\"title\": \"Găng tay rửa chén cao su Hiên Nhà dày dặn không mùi, bền chắc, size M L\"}, \"change_kind\": \"title\"}"
+        },
+        {
+         "mã": "JC-2611-0006",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "Bình xịt vệ sinh đa năng Hiên Nhà chai 500ml",
+         "trạng_thái": "approved",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ảnh bìa mới: sản phẩm chiếm phần lớn khung hình trên nền sáng, đơn giản, nhìn là biết đây là “bình xịt vệ sinh”, ghi rõ quy cách 500ml. Giữ nguyên các ảnh còn lại.\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0052",
+         "lever": "ads_purpose",
+         "loại": "Mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"inputs\": {\"purpose\": \"chuyen_doi\"}, \"purpose\": \"chuyen_doi\", \"change_kind\": \"ads_purpose\"}"
+        },
+        {
+         "mã": "JC-2611-0053",
+         "lever": "cover_image",
+         "loại": "Ảnh bìa",
+         "sản_phẩm": "Hộp đựng thực phẩm thủy tinh Hiên Nhà nắp kín",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"line\": null, \"text\": \"Ảnh bìa mới: sản phẩm chiếm phần lớn khung hình trên nền sáng, đơn giản, nhìn là biết đây là “hộp đựng thực phẩm”. Giữ nguyên các ảnh còn lại.\", \"inputs\": {}, \"change_kind\": \"cover_image\"}"
+        },
+        {
+         "mã": "JC-2611-0058",
+         "lever": "bundle_deal",
+         "loại": "Combo Khuyến Mãi",
+         "sản_phẩm": "Túi đựng rác tự hủy sinh học Hiên Nhà cuộn 30 túi",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"tiers\": [{\"units\": 2, \"discount_pct\": 5}, {\"units\": 3, \"discount_pct\": 8}], \"inputs\": {\"tier2_pct\": 5, \"tier3_pct\": 8}, \"change_kind\": \"bundle_deal\"}"
+        },
+        {
+         "mã": "JC-2611-0044",
+         "lever": "ads_purpose",
+         "loại": "Mục tiêu quảng cáo",
+         "sản_phẩm": null,
+         "trạng_thái": "approved",
+         "thay_đổi": "{\"inputs\": {\"purpose\": \"chuyen_doi\"}, \"purpose\": \"chuyen_doi\", \"change_kind\": \"ads_purpose\"}"
+        },
+        {
+         "mã": "JC-2611-0055",
+         "lever": "min_spend_voucher",
+         "loại": "Mã Giảm Giá",
+         "sản_phẩm": "Túi đựng rác tự hủy sinh học Hiên Nhà cuộn 30 túi",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"pct\": null, \"days\": 14, \"value\": 10000, \"inputs\": {\"days\": 14, \"value\": 10000, \"quantity\": 70, \"min_spend\": 200000}, \"quantity\": 70, \"max_value\": null, \"min_spend\": 200000, \"change_kind\": \"min_spend_voucher\"}"
+        },
+        {
+         "mã": "JC-2611-0054",
+         "lever": "price_display",
+         "loại": "Hiển thị giá",
+         "sản_phẩm": "Bình xịt vệ sinh đa năng Hiên Nhà chai 500ml",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"line\": \"73.870đ / 500ml ≈ 14.774đ mỗi 100ml\", \"text\": \"Ghi thêm lên ảnh bìa: “73.870đ / 500ml ≈ 14.774đ mỗi 100ml”.\", \"inputs\": {}, \"change_kind\": \"price_display\"}"
+        },
+        {
+         "mã": "JC-2611-0056",
+         "lever": "affiliate_commission",
+         "loại": "Hoa hồng tiếp thị liên kết",
+         "sản_phẩm": "Bình xịt vệ sinh đa năng Hiên Nhà chai 500ml",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"inputs\": {\"commission_pct\": 12.0}, \"change_kind\": \"affiliate_commission\", \"commission_pct\": 12}"
+        },
+        {
+         "mã": "JC-2611-0057",
+         "lever": "variation_set",
+         "loại": "Phân loại hàng",
+         "sản_phẩm": "Túi đựng rác tự hủy sinh học Hiên Nhà cuộn 30 túi",
+         "trạng_thái": "sent",
+         "thay_đổi": "{\"tiers\": [{\"units\": 2, \"discount_pct\": 5}], \"inputs\": {\"set_size\": 2, \"set_discount_pct\": 5}, \"change_kind\": \"variation_set\"}"
+        }
+       ],
+       "phát_hiện_và_lever": [
+        {
+         "phát_hiện": "Hoa hồng liên kết đang chờ trên sản phẩm lỗ hoặc deal hết hạn",
+         "lever": [
+          "affiliate_commission"
+         ]
+        },
+        {
+         "phát_hiện": "Cơ hội combo: sản phẩm hay mua cùng nhau",
+         "lever": [
+          "bundle_deal",
+          "combo_multi",
+          "add_on"
+         ]
+        },
+        {
+         "phát_hiện": "Có thẻ Đề xuất đang mở trùng việc cần làm",
+         "lever": "không có: chỉ ghi ở lead"
+        }
+       ]
+      }
+     ],
+     "draft_card": [
+      {
+       "kết_quả": "Juli chưa tính được phương án cho việc này",
+       "card_ref": null,
+       "lý_do": "chưa đủ dữ liệu để tính thẻ này"
+      }
+     ]
+    },
+    "drafts": [
+     {
+      "kind": "min_spend_voucher",
+      "item": null,
+      "status": "none",
+      "reason": "not_estimable"
+     }
+    ]
+   },
+   "slot": "Juli gợi ý vì giai đoạn 09–12/11 có ROAS 7.47 và 46 đơn, cao hơn 02–05/11, nhưng chưa ước tính được mức chi tối thiểu voucher.",
+   "expect": {
+    "frame": "voucher_plan",
+    "slot": "dropped",
+    "rejected_has": [
+     "khoảng ngày khác khung"
+    ],
+    "blocks": [
+     "voucher_facts",
+     "voucher_options",
+     "assumptions"
+    ],
+    "require": [
+     "Juli chưa tạo được thẻ nháp"
+    ],
+    "forbid": [
+     "ROAS",
+     "02/11–05/11 |"
+    ]
+   },
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+  }
+ ]
+}

@@ -556,7 +556,7 @@ describe("signed-in Quyết định", () => {
     const clients = stubClients({ fetchQuestions: vi.fn().mockResolvedValue([question]) });
     renderSignedIn({ tab: "do-luong" }, clients);
     const ask = await screen.findByTestId("day7-ask");
-    expect(ask).toHaveTextContent("CTR lệch −5,2 % (ngưỡng ±3 %)");
+    expect(ask).toHaveTextContent("CTR lệch −5.2 % (ngưỡng ±3 %)");
     await waitFor(() => expect(screen.getByTestId("measure-panel")).toHaveTextContent("Đã đổi Mô tả"));
     await userEvent.click(within(ask).getByRole("button", { name: "Giữ thay đổi" }));
     await waitFor(() => expect(screen.queryByTestId("day7-ask")).toBeNull());

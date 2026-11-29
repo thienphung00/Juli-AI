@@ -22,6 +22,7 @@ import { OpsShopInputs } from "./ops-shop-inputs";
 import { OpsShopTeam } from "./ops-shop-team";
 import { C, OpsHeader, OpsPage, STAGE_STYLE, card } from "./ops-shell";
 import { OpsSkeleton } from "./ops-skeleton";
+import { parseNumberInput } from "../../lib/number-format";
 
 /**
  * "Cài đặt shop" — artboards OpsShopSettings.dc.html (D25.4, D25.7) and
@@ -469,7 +470,7 @@ export function OpsShopSettings({ me, shopId, api = opsApi }: { readonly me: Ops
                 setEpoch((e) => e + 1);
               }}
               overridden={isSet("openai_monthly_cap_usd")}
-              summary={capShown !== null ? `$${String(capShown).replace(".", ",")} / tháng` : "Không giới hạn"}
+              summary={capShown !== null ? `$${String(capShown)} / tháng` : "Không giới hạn"}
               title="Giới hạn chi phí OpenAI"
             >
               <CapEditor key={`cap-${epoch}`} onChange={(v) => change({ openai_monthly_cap_usd: v })} value={capShown} />
@@ -921,7 +922,7 @@ function NumEditor({
         min={0}
         onChange={(e) => {
           setText(e.target.value);
-          const n = Number(e.target.value.replace(",", "."));
+          const n = parseNumberInput(e.target.value) ?? Number.NaN;
           if (e.target.value === "" || !Number.isFinite(n) || n <= 0 || (integer && !Number.isInteger(n))) return;
           onChange(scale === 1 ? n : Math.round((n / scale) * 10_000) / 10_000);
         }}

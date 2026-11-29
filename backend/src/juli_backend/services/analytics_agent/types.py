@@ -49,6 +49,7 @@ class AskRequest:
     choice: dict[str, Any] | None = None
     pending: dict[str, Any] | None = None
     as_of: date | None = None
+    open_card: str | None = None  # code of the card the seller has open (T4 explain)
 
 
 class LLMPort(Protocol):

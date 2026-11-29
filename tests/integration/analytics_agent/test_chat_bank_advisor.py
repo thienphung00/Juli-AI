@@ -13,9 +13,10 @@ LLM / router credentials. Estimate the cost first and ask before running (owner 
 
 from __future__ import annotations
 
+import asyncio
 import os
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import pytest_asyncio
@@ -61,16 +62,24 @@ async def world():
         await grant_llm_consent(seed, sid)
         await seed.commit()
 
+    # Every session of the world shares ONE connection (each is a SAVEPOINT on it). The real
+    # router runs parses concurrently (asyncio.gather), and each parse writes its llm_call_log
+    # row on its own session: interleaved savepoints on one connection poison it
+    # (PendingRollbackError on every later read). Production sessions have their own
+    # connections, so this is test-only: one lock serialises every session of the world.
+    lock = asyncio.Lock()
+
     @asynccontextmanager
     async def factory():
-        s: AsyncSession = write()
-        try:
-            yield s
-        finally:
-            await s.close()
+        async with lock:
+            s: AsyncSession = write()
+            try:
+                yield s
+            finally:
+                await s.close()
 
     try:
-        yield sid, factory, write
+        yield sid, factory, cast(async_sessionmaker[AsyncSession], factory)
     finally:
         await outer.rollback()
         await conn.close()

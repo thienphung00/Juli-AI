@@ -9,6 +9,7 @@ Owner decision #109: every Chat question that has passed must keep passing befor
 | `tests/integration/analytics_agent/test_chat_bank_pg.py` | the `"pg": true` cases on real Postgres, with the production `ServiceData` |
 | `ratchet.json` + `test_bank_ratchet.py` | the bank only grows: removed, changed or unrecorded cases fail |
 | `advisor_cases.json` + `tests/integration/analytics_agent/test_chat_bank_advisor.py` | the opt-in paid set (real parser, router and advisor), not run by default |
+| `frame_cases.json` + `test_frame_bank.py` | the frame bank (owner #128): recorded step-4 results (synthetic per frame + the 28/11 fair-compare questions, anonymised) laid out by step 5, with the model sentence each must keep or drop; in `ratchet.json` as `frames` |
 | `runner.py`, `world.py`, `sqlite_data.py` | the runner, the seeded shop, the SQLite dialect adapter |
 
 No paid call runs in the bank. The parser output (`intents`) and the router answers (`jev`)

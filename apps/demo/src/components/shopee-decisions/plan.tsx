@@ -647,11 +647,11 @@ function WindowBox({ plan, api, busy, onAct }: { readonly plan: PlanResponse; re
               </span>
               <span className="sa-hint">
                 {isHard(r)
-                  ? `${rec === null ? "Chưa cửa sổ nào đủ" : `Dưới mức đề xuất (${rec} ngày)`}: khó kết luận${mde === null ? "" : `, chỉ thấy ≥ ${mde}%`}`
+                  ? `${rec === null ? "Chưa cửa sổ nào đủ" : `Dưới mức đề xuất (${rec} ngày)`}: khó kết luận${mde === null ? "" : `, chỉ thấy ≥ ${mde} %`}`
                   : own
-                    ? `Riêng nhóm này · ${r.days} ngày${mde === null ? "" : ` · chỉ thấy ≥ ${mde}%`}`
+                    ? `Riêng nhóm này · ${r.days} ngày${mde === null ? "" : ` · chỉ thấy ≥ ${mde} %`}`
                     : auto
-                      ? `Tự động: ${r.days} ngày${mde === null ? "" : `, chỉ thấy ≥ ${mde}%`}`
+                      ? `Tự động: ${r.days} ngày${mde === null ? "" : `, chỉ thấy ≥ ${mde} %`}`
                       : "Theo kế hoạch"}
               </span>
             </div>

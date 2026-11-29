@@ -111,8 +111,8 @@ describe("P98 combo builder", () => {
     const table = await screen.findByTestId("combo-table");
     expect(table).toHaveTextContent("Biên ở giá bán (chắc chắn)");
     expect(table).toHaveTextContent("Biên cuối");
-    expect(table).toHaveTextContent("16,5%");
-    expect(table).toHaveTextContent("9,5%");
+    expect(table).toHaveTextContent("16.5 %");
+    expect(table).toHaveTextContent("9.5 %");
     expect(table).toHaveTextContent("không tự đồng bộ");
     expect(table).toHaveTextContent("Dưới ngưỡng biên tối thiểu");
     const input = screen.getByLabelText("Giá Combo a");
@@ -193,7 +193,7 @@ describe("P98 KOL builder", () => {
     fireEvent.change(screen.getByLabelText("Số lượng mẫu"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Phí ship (đ)"), { target: { value: "30000" } });
     fireEvent.click(screen.getByTestId("kol-calc"));
-    expect(await screen.findByTestId("kol-out")).toHaveTextContent("70.000");
+    expect(await screen.findByTestId("kol-out")).toHaveTextContent("70,000");
     expect(calls[0]!.kols[0]).toMatchObject({ kol_key: "k1", item_ids: [P_GLOVE], commission_pct: 12, sample: { item_id: P_GLOVE, qty: 2, ship_fee: 30_000 } });
     expect(screen.getByTestId("option-card")).toHaveTextContent("KOL Mai");
   });
@@ -210,7 +210,7 @@ describe("P98 ads builder", () => {
     fireEvent.change(screen.getByLabelText("Ngân sách mỗi ngày 1 (đ)"), { target: { value: "50000" } });
     fireEvent.change(screen.getByLabelText("Ngày bắt đầu 1"), { target: { value: "2026-11-10" } });
     fireEvent.click(screen.getByTestId("ads-calc"));
-    expect(screen.getByRole("alert")).toHaveTextContent("Ngân sách mỗi ngày: tối thiểu 100.000");
+    expect(screen.getByRole("alert")).toHaveTextContent("Ngân sách mỗi ngày: tối thiểu 100,000");
     expect(calls).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("Ngân sách mỗi ngày 1 (đ)"), { target: { value: "150000" } });
     fireEvent.change(screen.getByLabelText("Ngày kết thúc 1 (không bắt buộc)"), { target: { value: "2026-11-16" } });

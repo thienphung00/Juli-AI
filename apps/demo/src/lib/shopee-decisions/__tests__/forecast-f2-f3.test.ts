@@ -21,8 +21,8 @@ describe("forecast grill F2 · F3 on screen", () => {
     const card = voucherCard();
     const pm = { ...card.predicted.money_per_month, shown: { dgmv: 450_000, dorders: null, dprofit: 57_000 }, within_noise: ["orders" as const] };
     const rows = expectedRows({ ...card, predicted: { ...card.predicted, money_per_month: pm } });
-    expect(rows[1]!.dv).toBe("+450.000đ GMV");
-    expect(rows[2]!.dv).toMatch(/^\+57\.000đ trong \d+ ngày$/);
+    expect(rows[1]!.dv).toBe("+450,000 đ GMV");
+    expect(rows[2]!.dv).toMatch(/^\+57,000 đ trong \d+ ngày$/);
     expect(rows[3]!.dv).toBe("—");
     expect(rows[3]!.after).toBe("—");
   });

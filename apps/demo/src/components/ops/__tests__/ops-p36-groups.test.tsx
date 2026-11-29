@@ -83,10 +83,10 @@ describe("Nhóm thử nghiệm tạo trong Ops (D45)", () => {
     expect(group).toHaveTextContent("Tạo trong Ops");
     expect(group).toHaveTextContent("đối chứng được đổi từ 30/10/2026");
     expect(within(group).getByTestId("ops-group-plan")).toHaveTextContent(
-      "Sàn trôi tuần của khoảng 90 %: ±10,1 % (6 sp × 2 tuần; áp dụng − đối chứng ±21,4 %) · Cần mỗi nhánh cho ±10,0 %: 195 đơn (không tính trôi) · không đạt được khi tính trôi tuần",
+      "Sàn trôi tuần của khoảng 90 %: ±10.1 % (6 sp × 2 tuần; áp dụng − đối chứng ±21.4 %) · Cần mỗi nhánh cho ±10.0 %: 195 đơn (không tính trôi) · không đạt được khi tính trôi tuần",
     );
     expect(group).toHaveTextContent("Cách tính: điều chỉnh theo một cửa sổ tiền kỳ");
-    expect(group).toHaveTextContent("Số món mỗi đơn · tất cả kênh: +24,0 điểm %");
+    expect(group).toHaveTextContent("Số món mỗi đơn · tất cả kênh: +24.0 điểm %");
     // The guard metric shows once, as the guard line.
     expect(group).not.toHaveTextContent("CTR · Thẻ sản phẩm: ");
     expect(within(group).getByTestId("ops-group-guard")).toHaveTextContent("dù AOV tăng 25 %");
@@ -139,7 +139,7 @@ describe("Nhóm thử nghiệm tạo trong Ops (D45)", () => {
     render(<OpsCardGroups load={vi.fn(async () => ({ enabled: true, groups: [stratified] }))} shopId="s1" />);
     const [group] = await screen.findAllByTestId("ops-group");
     expect(group).toHaveTextContent("Chia tầng theo số đơn 30 ngày");
-    expect(within(group).getByTestId("ops-group-ops-rule")).toHaveTextContent("Theo cách tính mới (điều chỉnh theo hai cửa sổ tiền kỳ, chỉ Ops): +25,0 điểm %");
+    expect(within(group).getByTestId("ops-group-ops-rule")).toHaveTextContent("Theo cách tính mới (điều chỉnh theo hai cửa sổ tiền kỳ, chỉ Ops): +25.0 điểm %");
     fireEvent.click(within(group).getByRole("button", { name: /AOV · Quy cách mới/ }));
     expect(within(group).getByText("nhiều đơn")).toBeInTheDocument();
     expect(within(group).getByText("ít đơn")).toBeInTheDocument();
@@ -158,11 +158,11 @@ describe("Nhóm thử nghiệm tạo trong Ops (D45)", () => {
   it("formats the plan, the tunables and the audit rows", () => {
     expect(planText(null)).toBeNull();
     expect(planText({ ...PACK.plan!, needed_per_arm: { unit: "impressions", half_width_pct: 10, no_drift: 2999, with_drift: 3930, reachable: true } })).toContain(
-      "2.999 lượt hiển thị (không tính trôi) · 3.930 khi tính trôi tuần",
+      "Sàn trôi tuần của khoảng 90 %: ±10.1 % (6 sp × 2 tuần; áp dụng − đối chứng ±21.4 %) · Cần mỗi nhánh cho ±10.0 %: 2,999 lượt hiển thị (không tính trôi) · 3,930 khi tính trôi tuần · 14 ngày trước khi bắt đầu: 280,000 áp dụng · 140,000 đối chứng",
     );
     expect(fmtSetting("group_two_window_min", 15)).toBe("15 sản phẩm");
     expect(fmtSetting("group_guard_ctr_drop", 15)).toBe("15 %");
-    expect(fmtSetting("group_drift_sigma", 0.15)).toBe("σ 0,15 / tuần");
+    expect(fmtSetting("group_drift_sigma", 0.15)).toBe("σ 0.15 / tuần");
     const row = { id: "a", at: "2026-10-16T02:00:00", actor_email: "ops@app-juli.com", shop_id: "s1", shop_name: null, merged_count: 1, kind: "config" as const };
     expect(auditWhat({ ...row, action: "card_group_create", before: null, after: { key: "aov|pack_option|total", products: ["a", "b", "c"] } })).toBe(
       "Tạo nhóm thử nghiệm aov|pack_option|total · 3 sản phẩm",

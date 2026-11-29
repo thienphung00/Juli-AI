@@ -8,7 +8,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -193,3 +193,21 @@ async def test_agent_turn_returns_blocks_forces_the_tool_and_prices_the_usage() 
     assert usage.cost_usd == pytest.approx(0.10)  # Haiku 5.5 input price
     assert seen["thinking"] == {"type": "disabled"}
     assert seen["messages"] == msgs and seen["tool_choice"] == {"type": "tool", "name": "emit_plan"}
+
+
+async def test_call_log_write_failure_logs_its_first_cause(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The call log never breaks the call path, but its warning carries the exception: on the paid
+    sample only the PendingRollbackError cascade was visible, not what poisoned the session."""
+    from juli_backend.services.juli_agent_api.ports import CommittingCallLog
+
+    def broken_factory() -> Any:
+        raise RuntimeError("savepoint went away")
+
+    log = CommittingCallLog(cast(Any, broken_factory), uuid.uuid4())
+    with caplog.at_level("WARNING"):
+        await log.write(object())
+    rec = next(r for r in caplog.records if r.getMessage() == "juli_agent_call_log_write_failed")
+    assert rec.exc_info is not None
+    assert str(rec.exc_info[1]) == "savepoint went away"

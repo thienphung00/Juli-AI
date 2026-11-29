@@ -13,9 +13,10 @@ import { MetricLines } from "../forecast-lines";
 import { OptionCard } from "../option-card";
 import { resultDays, signedCount } from "../option-card/format";
 import { hasCost, profitVerdict, reasonLine, strategyOfResult } from "../../../lib/shopee-decisions/card-rows";
-import { roiLabel, staleText, type OptionResult } from "../../../lib/shopee-decisions/option-result";
+import { roiLabel, shopeeOf, staleText, withShopee, type OptionResult } from "../../../lib/shopee-decisions/option-result";
 import { TargetRows } from "./targets";
 import { VoucherNumbers, isVoucherResult } from "./voucher-numbers";
+import { formatRoas } from "../../../lib/number-format";
 
 /**
  * The result block of a version (artboard `TuTaoPhuongAnKinds`): Δ GMV, Δ đơn, Δ lợi nhuận with the low-high
@@ -51,7 +52,7 @@ export function costText(o: BuilderOutcome): string {
   const c = o.cost;
   // P99c: a null figure says why (reason_text) — never 0đ and never a 30-day number.
   if (c && c.amount === null && c.reason_text) return c.reason_text;
-  if (!c || c.amount === null) return o.kind === "variation_set" || o.cost_known === false ? DASH : "0đ";
+  if (!c || c.amount === null) return o.kind === "variation_set" || o.cost_known === false ? DASH : "0 đ";
   const per = c.source !== "result" && c.per_unit && c.expected_units ? ` (${c.expected_units} × ${vnd(c.per_unit)})` : "";
   return `${vnd(c.amount)}${per}`;
 }
@@ -299,17 +300,20 @@ export function ResultCard({ result: r, name, breakEven = false, forecast: given
   if (a) {
     rows.push({ key: "spend", label: "Chi phí cả kỳ", text: arrow(a.spend.now === null ? DASH : vnd(a.spend.now), a.spend.after === null ? null : vnd(a.spend.after)) });
     const d = a.orders.now !== null && a.orders.after !== null ? roundHalfAway(a.orders.after) - roundHalfAway(a.orders.now) : null;
-    rows.push({ key: "orders", label: "Đơn quảng cáo", text: `${a.orders.now === null ? DASH : fmt(a.orders.now, 0)} → ${a.orders.after === null ? DASH : fmt(a.orders.after, 0)}${d === null ? "" : ` (${signedCount(d)})`}` });
+    const orders = (n: number | null, s: number | null): string => (n === null ? DASH : withShopee(fmt(n, 0), s === null ? null : fmt(s, 0)));
+    rows.push({ key: "orders", label: "Đơn quảng cáo", text: `${orders(a.orders.now, shopeeOf(a, "orders", "now"))} → ${orders(a.orders.after, shopeeOf(a, "orders", "after"))}${d === null ? "" : ` (${signedCount(d)})`}` });
     if (a.incremental.orders_extra !== null) rows.push({ key: "lost", label: "Trong đó đơn mất thật", text: signedCount(a.incremental.orders_extra) });
     rows.push({ key: "profit", label: "Lợi nhuận sau quảng cáo", text: arrow(a.profit_after_ads.now === null ? DASH : vnd(a.profit_after_ads.now), a.profit_after_ads.after === null ? null : vnd(a.profit_after_ads.after)) });
-    rows.push({ key: "roas", label: "ROAS Shopee", text: arrow(a.roas_shopee.now === null ? DASH : fmt(a.roas_shopee.now, 1), a.roas_shopee.after === null ? null : fmt(a.roas_shopee.after, 1)) });
+    // owner #124 Q8: our own-product ROAS, Shopee's beside it when it differs
+    const roas = (n: number | null, s: number | null): string => (n === null ? DASH : withShopee(formatRoas(n), s === null ? null : formatRoas(s)));
+    rows.push({ key: "roas", label: "ROAS", text: arrow(roas(a.roas_shopee.now, shopeeOf(a, "roas", "now")), a.roas_shopee.after === null ? null : roas(a.roas_shopee.after, shopeeOf(a, "roas", "after"))) });
   } else if (!r.estimable) {
     // one line saying why, never a wall of "Không tính được"
     rows.push({ key: "reason", label: DASH, text: shownReason(reasonLine(r)) });
   } else {
     const strat = strategyOfResult(r);
     if (strat === "listing") {
-      for (const d of r.drivers_pct) if (d.pct !== null && (d.metric === "views" || d.metric === "ctr")) rows.push({ key: d.metric, label: d.label, text: `${d.pct > 0 ? "+" : d.pct < 0 ? "−" : ""}${fmt(Math.abs(d.pct), 1)}%` });
+      for (const d of r.drivers_pct) if (d.pct !== null && (d.metric === "views" || d.metric === "ctr")) rows.push({ key: d.metric, label: d.label, text: `${d.pct > 0 ? "+" : d.pct < 0 ? "−" : ""}${fmt(Math.abs(d.pct), 1)} %` });
     } else if (strat === "affiliate") {
       if (hasCost(r)) rows.push({ key: "cost", label: "Chi phí hoa hồng", text: vnd(r.cost.total) });
     } else {

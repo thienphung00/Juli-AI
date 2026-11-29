@@ -172,8 +172,8 @@ describe("Trang chủ's sample = Phân tích's sample (P13)", () => {
     const { container } = render(<HomeOverview envelope={sampleEnvelope()} sample />);
     const link = within(container).getByRole("link", { name: /^CTOR Thẻ sản phẩm:/ });
     const phanTich = streamView(REPORT, "product_card").cells.find((c) => c.metric === "ctor");
-    expect(phanTich?.value).toBe("5,14 %");
-    expect(link).toHaveTextContent("5,14 %");
+    expect(phanTich?.value).toBe("5.14 %");
+    expect(link).toHaveTextContent("5.14 %");
     expect(link).toHaveAttribute("href", "/analytics?tab=san-pham&stream=the-san-pham&metric=ctor");
   });
 

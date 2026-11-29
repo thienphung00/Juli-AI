@@ -158,9 +158,11 @@ def test_ranking_order():
 def _card(dgmv, hist, kind="flash_sale"):
     return {
         "metric": {"key": "orders"},
-        "predicted": {
-            "money_per_month": {
-                "period": {"days": 14, "total": {"p50": {"dgmv": dgmv, "dprofit": dgmv / 10}}}
+        # the card's stored engine result (result_store): P50 over its own 14 days
+        "result": {
+            "own": {
+                "days": 14,
+                "delta": {"gmv": {"p50": dgmv}, "profit": {"p50": dgmv / 10}},
             }
         },
         "rank_inputs": {"dprofit_p50": 1.0},
@@ -206,6 +208,22 @@ def test_shopee_opportunity_below_the_band_is_dropped(monkeypatch):
     built = [
         (Candidate("flash_sale", ("1",)), _card(10.0, None)),
         (Candidate("keyword", ("2",)), _card(50_000.0, None)),
+    ]
+    kept, dropped = _route(monkeypatch, built)
+    assert [c.kind for c, _ in kept] == ["keyword"] and dropped == {"flash_sale": 1}
+
+
+def test_the_band_reads_the_cards_engine_result_never_the_old_money_layer(monkeypatch):
+    """Tag 3: a money layer that would clear the band does not keep a card whose stored engine
+    result does not; a card with no result is kept as it is (nothing to judge)."""
+    low = _card(10.0, None)
+    low["predicted"] = {
+        "money_per_month": {"period": {"days": 14, "total": {"p50": {"dgmv": 50_000.0}}}}
+    }
+    unjudged = {**_card(0.0, None), "result": None}
+    built = [
+        (Candidate("flash_sale", ("1",)), low),
+        (Candidate("keyword", ("2",)), unjudged),
     ]
     kept, dropped = _route(monkeypatch, built)
     assert [c.kind for c, _ in kept] == ["keyword"] and dropped == {"flash_sale": 1}

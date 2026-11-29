@@ -9,10 +9,10 @@ import { normalizeDataAnswer, reduceAnswer, stripMarkdown } from "../reduce";
 
 describe("format (U10a)", () => {
   it("formats đồng, signs and percents the Vietnamese way", () => {
-    expect(formatDong(8728160)).toBe("8.728.160đ");
-    expect(formatSignedDong(15833)).toBe("+15.833đ");
-    expect(formatSignedDong(-665)).toBe("−665đ");
-    expect(formatPercent(16.14)).toBe("16,1%");
+    expect(formatDong(8728160)).toBe("8,728,160 đ");
+    expect(formatSignedDong(15833)).toBe("+15,833 đ");
+    expect(formatSignedDong(-665)).toBe("−665 đ");
+    expect(formatPercent(16.14)).toBe("16.1 %");
     expect(dirOfChange(16.1, 15.5)).toBe("down");
   });
 });
@@ -37,7 +37,7 @@ describe("reduceAnswer", () => {
   });
   it("text_replace replaces the streamed text", () => {
     const v = reduceAnswer(EXPLANATION_REPLACED);
-    expect(v.blocks[0]!.text).toBe("CTOR giảm từ 7,94% xuống 4,78%, chủ yếu ở Thẻ sản phẩm.");
+    expect(v.blocks[0]!.text).toBe("CTOR giảm từ 7.94 % xuống 4.78 %, chủ yếu ở Thẻ sản phẩm.");
   });
   it("card answer has path + card and finishes", () => {
     const v = reduceAnswer(EXPLANATION_CARD);

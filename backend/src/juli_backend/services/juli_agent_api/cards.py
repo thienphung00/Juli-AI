@@ -105,24 +105,39 @@ async def _draft(session: AsyncSession, shop_id: uuid.UUID, draft_ref: str) -> A
 
 def _variants(draft: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The Tự tạo variants of an engine card (``AnswerResult.cards[i]``, T1): one per version,
-    ``{label, change_kind, items, inputs}`` -- the same shape the builder's "Chọn" saves."""
+    ``{label, change_kind, items, inputs, campaign_key, extra, wiring_key}`` -- the same shape the
+    builder's "Chọn" saves. The kind and the target are the engine card's own (its
+    ``change_kind`` and ``scope``, the daily job's card), so an ads card keeps its campaign and a
+    combo its partner product; the draft's own fields are the fallback for an older draft."""
     card = draft.get("engine_card")
     if not isinstance(card, Mapping):
         raise ChatError(ERROR_NOT_SENDABLE, 422, "this card has no engine card")
-    kind = str(draft.get("kind") or card.get("kind") or "")
+    kind = str(card.get("change_kind") or draft.get("kind") or card.get("kind") or "")
     versions = [v for v in card.get("versions") or [] if isinstance(v, Mapping)]
     if not kind or not versions:
         raise ChatError(ERROR_NOT_SENDABLE, 422, "this card cannot be sent from Juli")
-    item = draft.get("item_id")
-    return [
-        {
+    raw_scope = card.get("scope")
+    scope: Mapping[str, Any] = raw_scope if isinstance(raw_scope, Mapping) else {}
+    items = [str(i) for i in scope.get("product_ids") or []]
+    if not items and draft.get("item_id"):
+        items = [str(draft["item_id"])]
+    extra = dict(card.get("candidate_extra") or {})
+    out = []
+    for v in versions:
+        row: dict[str, Any] = {
             "label": v.get("label"),
             "change_kind": kind,
-            "items": [str(item)] if item else [],
+            "items": items,
             "inputs": dict(v.get("inputs") or {}),
         }
-        for v in versions
-    ]
+        if scope.get("campaign_key"):
+            row["campaign_key"] = scope["campaign_key"]
+        if extra:
+            row["extra"] = extra
+        if card.get("wiring_key"):
+            row["wiring_key"] = card["wiring_key"]
+        out.append(row)
+    return out
 
 
 async def send_card(

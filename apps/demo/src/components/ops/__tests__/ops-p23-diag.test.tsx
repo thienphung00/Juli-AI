@@ -104,7 +104,7 @@ describe("Chẩn đoán & KPI (D29.11)", () => {
     const dialog = screen.getByRole("dialog", { name: "Lưu 3 thay đổi cho Mỹ phẩm Thảo Nhi?" });
     expect(within(dialog).getAllByTestId("confirm-row").map((r) => r.textContent)).toEqual([
       "Cửa sổ chẩn đoán14 · 30 · 60 ngày → 14 · 30 ngày",
-      "KPI tối đa×3 dao động → ×2,5 dao động",
+      "KPI tối đa×3 dao động → ×2.5 dao động",
       "Ngưỡng lưu lượng ổn địnhCV > 30 % → CV > 25 %",
     ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Xác nhận lưu" }));
@@ -134,7 +134,7 @@ describe("Chẩn đoán & KPI (D29.11)", () => {
     fireEvent.click(within(section()).getByRole("button", { name: /Chẩn đoán & KPI/ }));
     const row = within(section()).getAllByTestId("ops-setting")[4];
     expect(row).toHaveTextContent("Ghi đè");
-    expect(row).toHaveTextContent("×1,5 dao động");
+    expect(row).toHaveTextContent("×1.5 dao động");
     fireEvent.click(within(row).getByRole("button", { name: "về mặc định" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi (1)" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xác nhận lưu" }));

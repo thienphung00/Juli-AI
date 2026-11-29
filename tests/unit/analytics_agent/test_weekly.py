@@ -148,7 +148,7 @@ async def test_weekly_analysis_sections_from_a_free_question() -> None:
     s5 = sections["Sản phẩm: tỷ trọng, biên và tên"]
     first = s5["rows"][0]
     assert first["label_vi"] == "Găng tay sale 11.11"
-    assert "80% GMV" in first["detail_vi"] and "biên ▼" in first["detail_vi"]
+    assert "80 % GMV" in first["detail_vi"] and "biên ▼" in first["detail_vi"]
     assert "“11.11” đã hết" in first["detail_vi"]
     # 6. giá vốn gaps: profit not trusted, ask to fill
     s6 = sections["Thiếu giá vốn: lợi nhuận chưa đáng tin"]

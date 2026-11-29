@@ -8,7 +8,7 @@ import type { BuilderApi, BuilderEvaluation, BuilderOutcome, ChooseResult, Group
 import { breachesOfOutcome, refusalText } from "../../../lib/shopee-decisions/builder-p92";
 import { deltaOf, hasCost, metricsFor, strategyOfResult, reasonLine, type Metric } from "../../../lib/shopee-decisions/card-rows";
 import { metricLabel, roiText } from "../../../lib/metrics";
-import { roiLabel, type OptionResult } from "../../../lib/shopee-decisions/option-result";
+import { roiLabel, shopeeOf, withShopee, type OptionResult } from "../../../lib/shopee-decisions/option-result";
 import type { Breach } from "../../../lib/shopee-decisions/types";
 import { ackText, breachWarnLines } from "../../../lib/shopee-decisions/versions";
 import { amountText, forecastOfResult, type ForecastBlock } from "../../../lib/shopee-decisions/forecast-display";
@@ -19,6 +19,7 @@ import { BreachDialog } from "../versions";
 import { periodLabel, resultDays, signedCount } from "../option-card/format";
 import { GROUP_MIN_DAYS, TogetherResult, type Entry } from "./compare";
 import { lossChip } from "./results";
+import { formatRoas } from "../../../lib/number-format";
 
 /**
  * Step ④ So sánh & lưu (artboard Flow4): Δ lợi nhuận bars for the whole period (zero line in the middle, a gain
@@ -96,13 +97,13 @@ const HEAD: Readonly<Record<Metric, string>> = {
   breakeven: "Hoà vốn",
   ads_orders: "Đơn QC",
   cpa: "CPA / hoà vốn",
-  roas: "ROAS Shopee",
+  roas: "ROAS",
   roi: "ΔGMV / chi phí",
 };
 
 const pctText = (r: OptionResult, m: "views" | "ctr"): string => {
   const d = r.drivers_pct.find((x) => x.metric === m)?.pct;
-  return d === null || d === undefined ? DASH : `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)}%`;
+  return d === null || d === undefined ? DASH : `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)} %`;
 };
 
 /** One cell of the table for a metric (only metrics that apply to the kind are columns at all). */
@@ -127,8 +128,10 @@ function cellText(m: Metric, r: OptionResult): string {
     case "cpa":
       return cpaText(r);
     case "roas": {
-      const a = r.ads?.roas_shopee;
-      return a && a.after !== null ? fmt(a.after, 1) : DASH;
+      const a = r.ads;
+      if (!a || a.roas_shopee.after === null) return DASH;
+      const s = shopeeOf(a, "roas", "after");
+      return withShopee(formatRoas(a.roas_shopee.after), s === null ? null : formatRoas(s));
     }
     case "roi":
       return r.roi?.value !== null && r.roi?.value !== undefined ? roiText(r.roi.value) : DASH;

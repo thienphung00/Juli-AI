@@ -273,7 +273,7 @@ def video_row(row: Mapping[str, Any]) -> VideoRow:
 
 
 def _pct(value: float | None) -> str:
-    return "—" if value is None else f"{value * 100:.1f}".replace(".", ",") + " %"
+    return "—" if value is None else f"{value * 100:.1f}" + " %"
 
 
 def _video_performance(resources: Any, product_id: str, today: date) -> GetContentPerformanceOutput:

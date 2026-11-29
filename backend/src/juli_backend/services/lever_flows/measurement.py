@@ -311,7 +311,7 @@ def window_totals(
 
 
 def _group(value: int) -> str:
-    return f"{value:,}".replace(",", ".")
+    return f"{value:,}"
 
 
 def format_value(value: Decimal | float | None, unit: str) -> str:
@@ -319,7 +319,7 @@ def format_value(value: Decimal | float | None, unit: str) -> str:
         return "—"
     number = Decimal(str(value))
     if unit == "ratio":
-        return f"{float(number * 100):.1f}".replace(".", ",") + " %"
+        return f"{float(number * 100):.1f}" + " %"
     if unit == "vnd":
         return _short_vnd(number) + " ₫"
     return _group(int(number.to_integral_value(rounding=ROUND_HALF_UP)))
@@ -330,7 +330,7 @@ def _short_vnd(number: Decimal) -> str:
     sign = "−" if amount < 0 else ""
     amount = abs(amount)
     if amount >= 1_000_000:
-        return sign + f"{amount / 1_000_000:.1f}".replace(".", ",") + " tr"
+        return sign + f"{amount / 1_000_000:.1f}" + " tr"
     if amount >= 1000:
         return sign + f"{round(amount / 1000)}k"
     return sign + str(round(amount))
@@ -338,12 +338,7 @@ def _short_vnd(number: Decimal) -> str:
 
 def format_range(low: Decimal, high: Decimal, unit: str) -> str:
     if unit == "ratio":
-        return (
-            f"{float(low * 100):.2f}".replace(".", ",")
-            + " – "
-            + f"{float(high * 100):.2f}".replace(".", ",")
-            + " %"
-        )
+        return f"{float(low * 100):.2f}" + " – " + f"{float(high * 100):.2f}" + " %"
     if unit == "vnd":
         return f"{_short_vnd(low)} – {_short_vnd(high)} ₫"
     return f"{format_value(low, unit)} – {format_value(high, unit)}"

@@ -16,7 +16,7 @@ RULES_VERSION = "rules:ADR-121:shopee-reco-v1"
 SCHEMA = "shopee_reco/v1"
 #: Bump when a change to the evaluation (formulas, models, defaults) must refresh every stored card:
 #: a card computed by another engine version is stale and the refresh job recomputes it.
-ENGINE_VERSION = "2026-11-26.3"  # voucher take-up + upgraders one draw (owner #116); 5a (#99)
+ENGINE_VERSION = "2026-11-28.2"  # tag 3: F3 + F6 (#121); screen format of stored texts (#126)
 
 DAYS_PER_MONTH = 30
 #: History window the certain layer is computed on (the last N days ending on ``as_of``).
@@ -54,10 +54,9 @@ PRICE_LIFT_MAX, PRICE_LIFT_MIN = 1.0, -0.9
 #: affiliate: commission change against +5 points.
 MAGNITUDE_SCALE_MAX = 2.0
 VOUCHER_REF_SHARE = 0.05
-#: a min-spend voucher moves only the orders within this share below its minimum; with fewer
-#: qualifying orders than ``VOUCHER_TAKEUP_MIN_ORDERS`` the shop's own take-up is not measured.
+#: a min-spend voucher moves only the orders within this share below its minimum (the take-up is
+#: the engine's one per shop, ``engine_families.adapters.shop_voucher_takeup``, owner #116)
 VOUCHER_REACH_WINDOW = 0.2
-VOUCHER_TAKEUP_MIN_ORDERS = 30
 GIFT_REF_SHARE = 0.05
 ADDON_REF_PCT = 10.0
 SET_REF_PCT = 10.0

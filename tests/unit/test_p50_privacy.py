@@ -213,13 +213,13 @@ async def test_deletion_request_is_thirty_days_out_and_idempotent(session):
     async with _client_as(session, user) as client:
         first = await client.post("/v1/me/deletion")
         second = await client.post("/v1/me/deletion")
+    after = datetime.now(UTC)
     assert first.status_code == 200 and second.status_code == 200
     scheduled = first.json()["deletion_scheduled_for"]
     assert second.json()["deletion_scheduled_for"] == scheduled
     when = datetime.fromisoformat(scheduled.replace("Z", "+00:00"))
-    assert (
-        timedelta(days=30) - timedelta(seconds=5) <= when - before <= timedelta(days=30, seconds=5)
-    )
+    # bounded by the clock around the requests, never a fixed slack (a slow run is not a bug)
+    assert before + timedelta(days=30) <= when <= after + timedelta(days=30)
 
 
 async def test_deletion_cancel_clears_the_date_and_is_idempotent(session):

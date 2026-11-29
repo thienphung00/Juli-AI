@@ -71,9 +71,9 @@ describe("F5 (b): a within-noise amount keeps its P50 and the tag, never '—'",
 
   it("the result card shows the dự kiến amount with hiện tại, never '—' and no tag", () => {
     render(<ResultCard name="P1" result={noisy} />);
-    expect(screen.getByTestId("p3-fc-gmv-value")).toHaveTextContent("1.080.000 đ");
-    expect(screen.getByTestId("p3-fc-gmv-sub")).toHaveTextContent("hiện tại: 1.000.000 đ · +80.000 đ (+8,0 %)");
-    expect(screen.getByTestId("p3-fc-profit-value")).toHaveTextContent("112.000 đ");
+    expect(screen.getByTestId("p3-fc-gmv-value")).toHaveTextContent("1,080,000 đ");
+    expect(screen.getByTestId("p3-fc-gmv-sub")).toHaveTextContent("hiện tại: 1,000,000 đ · +80,000 đ (+8.0 %)");
+    expect(screen.getByTestId("p3-fc-profit-value")).toHaveTextContent("112,000 đ");
     expect(screen.getByTestId("p3-fc-gmv")).not.toHaveTextContent("—");
     expect(screen.getByTestId("p3-fc-gmv")).not.toHaveTextContent("trong dao động");
   });

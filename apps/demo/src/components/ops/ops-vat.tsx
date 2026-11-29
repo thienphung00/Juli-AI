@@ -169,7 +169,7 @@ export function OpsVat({
           <option value="">Chưa đặt</option>
           {VAT_RATES.map((r) => (
             <option key={r} value={r}>
-              {r}%
+              {r} %
             </option>
           ))}
         </select>
@@ -183,8 +183,8 @@ export function OpsVat({
                 <li data-testid={`vat-found-${p.item_id}`} key={p.item_id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
                   <span style={{ flex: 1 }}>{p.name}</span>
                   {VAT_RATES.map((r) => (
-                    <button aria-label={`${p.name} ${r}%`} disabled={busy} key={r} onClick={() => void setProduct(p, r)} style={chip} type="button">
-                      {r}%
+                    <button aria-label={`${p.name} ${r} %`} disabled={busy} key={r} onClick={() => void setProduct(p, r)} style={chip} type="button">
+                      {r} %
                     </button>
                   ))}
                 </li>
@@ -198,7 +198,7 @@ export function OpsVat({
           {grouped.map(([item, g]) => (
             <li data-testid={`vat-rate-${item}`} key={item} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
               <span style={{ flex: 1 }}>{names[item] ?? item}</span>
-              <b>{g.value}%</b>
+              <b>{g.value} %</b>
               {canEdit ? (
                 <button aria-label={`Bỏ ${names[item] ?? item}`} disabled={busy} onClick={() => void removeProduct(g.scopes)} style={chip} type="button">
                   Bỏ

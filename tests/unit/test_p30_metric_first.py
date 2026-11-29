@@ -238,7 +238,7 @@ def test_copy_variants_are_plain_vietnamese():
     text = metric_first_reason(trigger.target, trigger)
     assert text.startswith("CTOR giảm 2") and " so với 14 ngày trước nhưng " in text
     monthly = round(trigger.target.gmv_cost_per_day * 30 / 1000) * 1000
-    assert f"khoảng {monthly:,} ₫/tháng".replace(",", ".") in text
+    assert f"khoảng {monthly:,} ₫/tháng" in text
 
 
 def test_growth_branch_is_a_seam_with_no_proposals():

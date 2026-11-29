@@ -42,7 +42,12 @@ SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 #: what the seller may never read, on any answer
 FORBIDDEN = ("ước tính", "số minh hoạ", "số minh họa", "None", "null", "NaN", "undefined")
 #: an internal key that leaked into seller text (e.g. "coverage_orders")
-SNAKE = re.compile(r"\b[a-z]+_[a-z]+(?:_[a-z]+)*\b")
+#: Unicode letters too: "kỳ_này", "tuần_trước" from a tool result are keys (owner F3)
+SNAKE = re.compile(r"\b[^\W\d_]+(?:_[^\W\d_]+)+\b")
+#: internal words a seller never reads (F3)
+INTERNAL_WORDS = re.compile(r"\b(lever|card_ref|draft_ref)\b", re.I)
+#: owner #124 Q7: a card the engine cannot estimate reads exactly this (C4), never "ước tính" else
+NOT_ESTIMABLE_VI = "Chưa ước tính được"
 SELLER_KEYS = (
     "text",
     "text_vi",
@@ -224,7 +229,9 @@ class Outcome:
         def walk(v: Any, key: str | None) -> None:
             if isinstance(v, dict):
                 for k, x in v.items():
-                    if k in ("pending", "link", "routing", "templates"):
+                    # `figures` is step 4's data for the frames (#128), not seller text: its
+                    # figures are checked against the screens by `expect.figures`
+                    if k in ("pending", "link", "routing", "templates", "figures"):
                         continue
                     if k == "value" and key == "options":  # an option's value is its id
                         continue
@@ -242,6 +249,9 @@ class Outcome:
                 e.get("type") == "restated" and not restated
             ):
                 continue
+            if e.get("type") == "frame":  # step 5's blocks: every string is seller text
+                out += frame_strings(e)
+                continue
             walk(e, None)
         return out
 
@@ -254,6 +264,20 @@ class Outcome:
             elif e.get("type") == "text_replace":
                 text = e.get("text") or ""
         return text
+
+
+class _StoredCards:
+    """The case's stored cards (code -> card payload) in front of the real engine port."""
+
+    def __init__(self, inner: Any, cards: dict[str, Any]) -> None:
+        self._inner, self._cards = inner, cards
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    async def stored_card(self, code: str) -> dict[str, Any]:
+        c = self._cards.get(code)
+        return {"ok": c is not None, "card": c}
 
 
 async def ask(
@@ -272,8 +296,11 @@ async def ask(
         text=None if case.get("template") else case["question"],
         template=case.get("template"),
         as_of=as_of,
+        open_card=case.get("open_card"),
     )
     engine = engine if engine is not None else ServiceCardEngine(factory, shop_id)
+    if case.get("stored_cards") is not None:  # T4: stored cards of the case, never recomputed
+        engine = _StoredCards(engine, case["stored_cards"])
     out = await _run(req, data, engine, llm, jev, sink)
     out.routes = [] if case.get("template") or case.get("parse_fails") else await _classify(case)
     then = case.get("then")
@@ -470,6 +497,57 @@ def _subset(got: dict[str, Any], want: dict[str, Any]) -> list[str]:
     return [f"{k}: got {got.get(k)!r}, want {v!r}" for k, v in want.items() if got.get(k) != v]
 
 
+def card_problems(out: Outcome, want: dict[str, Any]) -> list[str]:
+    """`"cards": {"kinds_in": [...], "max": n, "min": n}` (owner #112, #124 Q5-Q7): every card
+    Chat drafts is of a kind asked for, titled by its kind's own rule (the label of another kind
+    is never its title), at most 3, the estimable ones first, a card with no estimate reading
+    "Chưa ước tính được" + one line of why."""
+    from juli_backend.services.shopee_recommendations.kinds import KINDS, VOUCHER_NAME
+
+    cards = out.of("card") + (out.followup.of("card") if out.followup else [])
+    bad: list[str] = []
+    if len(cards) > int(want.get("max", 3)):
+        bad.append(f"{len(cards)} cards (max {want.get('max', 3)})")
+    if len(cards) < int(want.get("min", 0)):
+        bad.append(f"{len(cards)} cards (min {want['min']})")
+    allowed = want.get("kinds_in")
+    for c in cards:
+        kind, title = str(c.get("kind")), str(c.get("title_vi") or "")
+        if allowed is not None and kind not in allowed:
+            bad.append(f"card of kind {kind} (asked {allowed})")
+        spec = KINDS.get(kind)
+        head = (
+            VOUCHER_NAME
+            if kind in ("min_spend_voucher", "review_voucher")
+            else (spec.label if spec else "")
+        )
+        if spec is not None and not title.startswith(head):
+            bad.append(f"card {kind} titled {title!r} (its kind's rule: {head!r})")
+        if c.get("estimable") is False:
+            rec = str(c.get("recommendation_vi") or "")
+            if not (rec.startswith("Chưa ước tính được") and c.get("not_estimable_reason_vi")):
+                bad.append(f"card {kind} with no estimate lacks the reason line: {rec!r}")
+    flags = [c.get("estimable") is not False for c in out.of("card")]
+    if flags != sorted(flags, reverse=True):
+        bad.append("a card with no estimate ranked above an estimable one")
+    return bad
+
+
+async def creator_handles(factory: SessionFactory, shop_id: Any) -> frozenset[str]:
+    """The shop's own creator handles (the affiliate rows' source names): a real handle such as
+    "kol_one" is the seller's data, not an internal key, so the snake_case-key rule skips exactly
+    these names and still catches every code key ("coverage_orders", "kỳ_này")."""
+    from sqlalchemy import select
+
+    from juli_backend.models.platform_data import PlatformPeriodMetric
+
+    q = select(PlatformPeriodMetric.platform_source).where(
+        PlatformPeriodMetric.shop_id == shop_id, PlatformPeriodMetric.stream == "affiliate"
+    )
+    async with factory() as s:
+        return frozenset(str(v) for v in (await s.scalars(q.distinct())).all() if v)
+
+
 async def check(
     out: Outcome,
     case: dict[str, Any],
@@ -496,10 +574,16 @@ async def check(
     if "n_intent_blocks" in exp:
         n = len(out.of("intent_block"))
         r.need(n == exp["n_intent_blocks"], f"{n} intent blocks, want {exp['n_intent_blocks']}")
+    for want in exp.get("text_has") or []:
+        r.need(want in out.final_text(), f"answer text lacks {want!r}")
+    for want in exp.get("text_lacks") or []:
+        r.need(want not in out.final_text(), f"answer text has {want!r}")
     for kind in exp.get("events") or []:
         r.need(bool(out.of(kind)), f"no {kind} event")
     for kind in exp.get("no_events") or []:
         r.need(not out.of(kind), f"unexpected {kind} event")
+    # every case: the C1-C4 card rules (kind and title by the kind's rule, <= 3, ranked)
+    r.problems += card_problems(out, exp.get("cards") or {})
     if "more_items" in exp:
         items = [i for e in out.of("more") for i in e.get("items") or []]
         r.need(len(items) == exp["more_items"], f"{len(items)} more items")
@@ -608,15 +692,20 @@ async def check(
                 _same(a.get("before"), prev),
                 f"answer[{j}] before: chat {a.get('before')!r} != screen {prev!r}",
             )
+    for spec in exp.get("figures") or []:
+        r.problems += await _figures_check(out, spec, factory, shop_id)
     if "n_answers" in exp:
         r.need(len(answers) == exp["n_answers"], f"{len(answers)} data answers")
     if "n_answers_min" in exp:
         r.need(len(answers) >= exp["n_answers_min"], f"{len(answers)} data answers")
     seller = out.seller_strings()
-    blob = "\n".join(seller)
+    blob = "\n".join(seller).replace(NOT_ESTIMABLE_VI, "")
     for w in FORBIDDEN + tuple(exp.get("forbid") or ()):
-        r.need(w not in blob, f"forbidden {w!r} in seller text")
-    leaks = sorted({m for s in seller for m in SNAKE.findall(s)})
+        r.need(w not in blob.replace("Chưa ước tính được", ""), f"forbidden {w!r} in seller text")
+    handles = await creator_handles(factory, shop_id)
+    leaks = sorted({m for s in seller for m in SNAKE.findall(s) if m not in handles})
+    leaks += sorted({m for s in seller for m in INTERNAL_WORDS.findall(s)})
+    r.need(not campaign_called_product(out.events), "a campaign called 'sản phẩm'")
     r.need(not leaks, f"internal keys in seller text: {leaks}")
     said = out.seller_strings(restated=False)
     for w in exp.get("require") or []:
@@ -644,7 +733,106 @@ async def check(
             r.problems += [f"followup: {p}" for p in sub]
     if "max_jev_calls" in exp:
         r.need(out.jev_calls <= exp["max_jev_calls"], f"{out.jev_calls} router calls")
+    if exp.get("advice"):  # the real advisor's answer: its shape, never a scripted lead's words
+        _advice_shape(r, out)
     return r.problems
+
+
+def figures_of(out: Outcome, frame: str) -> dict[str, Any]:
+    """The merged `figures` of `frame` on the data answers (`frames.contract.Step4.figures`)."""
+    got: dict[str, Any] = {}
+    for e in out.of("data_answer"):
+        f = e.get("figures")
+        if isinstance(f, dict) and f.get("frame") == frame:
+            got.update(f)
+    return got
+
+
+def _at(v: Any, path: str) -> Any:
+    for part in path.split("."):
+        if isinstance(v, list):
+            v = v[int(part)] if part.isdigit() and int(part) < len(v) else None
+        elif isinstance(v, dict):
+            v = v.get(part)
+        else:
+            return None
+    return v
+
+
+#: consistency rules a frame's figures must keep (each written once)
+def _ads_rule(f: dict[str, Any]) -> list[str]:
+    out = []
+    for c in f.get("campaigns") or []:
+        own, spend, ppo, cpa = (
+            c.get("own_orders"),
+            c.get("spend"),
+            c.get("profit_per_order"),
+            (c.get("cpa")),
+        )
+        if c.get("break_even_cpa") != ppo:
+            out.append(f"{c.get('name')}: break-even CPA {c.get('break_even_cpa')} != {ppo}")
+        if own and spend is not None and (cpa is None or abs(cpa - spend / own) > 1e-6):
+            out.append(f"{c.get('name')}: CPA {cpa} != spend / own orders")
+        if own and ppo is not None and cpa is not None:
+            want = own * (ppo - cpa)
+            if c.get("ads_profit") is None or abs(c["ads_profit"] - want) > 1e-6:
+                out.append(f"{c.get('name')}: ads profit {c.get('ads_profit')} != {want}")
+        if c.get("roas_own") is not None and spend and c.get("gmv_own") is not None:
+            if abs(c["roas_own"] - c["gmv_own"] / spend) > 1e-6:
+                out.append(f"{c.get('name')}: own ROAS != own GMV / spend")
+    return out
+
+
+FIGURE_RULES = {"ads": _ads_rule}
+
+
+async def _figures_check(
+    out: Outcome, spec: dict[str, Any], factory: SessionFactory, shop_id: Any
+) -> list[str]:
+    """`expect.figures`: the frame's figures exist, the named paths are known (never None), each
+    `screens` path equals the tab's own figure, and the frame's rules hold."""
+    f = figures_of(out, spec["frame"])
+    if not f:
+        return [f"no figures for frame {spec['frame']!r}"]
+    probs = []
+    for path in spec.get("not_null") or []:
+        if _at(f, path) is None:
+            probs.append(f"figures {spec['frame']}.{path} is None")
+    for path, screen in (spec.get("screens") or {}).items():
+        want = await screen_value(
+            factory, shop_id, {"screen": screen, "from": spec["from"], "to": spec["to"]}
+        )
+        if not _same(_at(f, path), want):
+            probs.append(f"figures {spec['frame']}.{path} {_at(f, path)!r} != screen {want!r}")
+    for path, want in (spec.get("equals") or {}).items():
+        if _at(f, path) != want:
+            probs.append(f"figures {spec['frame']}.{path} {_at(f, path)!r} != {want!r}")
+    if spec.get("rules", True) and spec["frame"] in FIGURE_RULES:
+        probs += [f"figures rule: {p}" for p in FIGURE_RULES[spec["frame"]](f)]
+    return probs
+
+
+ADVICE_TITLE = "Việc nên làm, theo thứ tự ưu tiên"
+
+
+def _advice_shape(r: Report, out: Outcome) -> None:
+    """A lead (the period + data day line, then the advisor's words) and, when the advisor lists
+    actions, numbered rows whose lever is one `emit_plan` accepts."""
+    from juli_backend.services.analytics_agent import levers
+
+    lead = "".join(e.get("text") or "" for e in out.of("text_delta")).strip()
+    r.need(bool(lead), "advice: no lead")
+    r.need("Số liệu đến hết" in lead, f"advice: lead lacks the data day: {lead[:80]!r}")
+    ok = set(levers.lever_enum(None))
+    for sec in (a for a in out.of("data_answer") if a.get("title_vi") == ADVICE_TITLE):
+        rows = sec.get("rows") or []
+        r.need(bool(rows), "advice: an action section with no rows")
+        for n, row in enumerate(rows, 1):
+            r.need(
+                str(row.get("label_vi") or "").startswith(f"{n}. "),
+                f"advice: row {n} label {row.get('label_vi')!r}",
+            )
+            r.need(row.get("lever") in ok, f"advice: row {n} lever {row.get('lever')!r}")
 
 
 async def _series_check(
@@ -678,3 +866,31 @@ async def _series_check(
 
 
 __all__ = ["Outcome", "ask", "check", "load_cases", "screen_value"]
+
+
+def frame_strings(e: dict[str, Any]) -> list[str]:
+    """Every string of a frame event's blocks (title, columns, cells, lines, note)."""
+    out: list[str] = []
+    for b in e.get("blocks") or []:
+        out.append(str(b.get("title") or ""))
+        out += [str(c) for c in b.get("columns") or []]
+        out += [str(c) for row in b.get("rows") or [] for c in row]
+        out += [str(x) for x in b.get("lines") or []]
+        if b.get("note"):
+            out.append(str(b["note"]))
+    return [x for x in out if x]
+
+
+def campaign_called_product(events: list[dict[str, Any]]) -> list[str]:
+    """F3: a campaign's name written after "sản phẩm" in the answer's text."""
+    names = {
+        str(r.get("label_vi"))
+        for e in events
+        if e.get("type") == "data_answer" and "chiến dịch" in str(e.get("title_vi", "")).casefold()
+        for r in e.get("rows") or []
+        if r.get("label_vi")
+    }
+    text = "\n".join(
+        str(e.get("text") or "") for e in events if e.get("type") in ("text_delta", "text_replace")
+    ).casefold()
+    return [n for n in names if re.search(r"sản phẩm\W{0,3}" + re.escape(n.casefold()[:20]), text)]

@@ -9,9 +9,9 @@ export type MarginBand = "all" | "unknown" | "low" | "mid" | "high";
 
 export const MARGIN_BANDS: readonly (readonly [MarginBand, string])[] = [
   ["all", "Mọi mức biên"],
-  ["low", "Biên dưới 10%"],
-  ["mid", "Biên 10% – 25%"],
-  ["high", "Biên trên 25%"],
+  ["low", "Biên dưới 10 %"],
+  ["mid", "Biên 10 % – 25 %"],
+  ["high", "Biên trên 25 %"],
   ["unknown", "Biên chưa tính"],
 ];
 

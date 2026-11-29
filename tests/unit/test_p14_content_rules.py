@@ -84,7 +84,7 @@ def test_a_falling_video_ctr_makes_a_video_card_with_d22_expected_gmv():
     assert card.recoverable_gmv_per_day == pytest.approx(56_000)
     assert card.as_of == "2026-10-09"
     assert "118k lượt hiển thị" in copy.reason_full(card)
-    assert "CTR 1,9 % so với 3,2 %" in copy.reason_full(card)
+    assert "CTR 1.9 % so với 3.2 %" in copy.reason_full(card)
 
 
 def test_too_few_impressions_rows_above_the_prior_and_gains_make_no_card():
@@ -127,7 +127,7 @@ def test_a_live_ctor_row_makes_a_live_card_from_orders_and_ctor():
     (card,) = candidates.candidates_from_ranking(table, "live")
     assert card.kind == "live" and card.spec.lever_code == "live_script"
     assert card.volume == pytest.approx(30 / 0.059)
-    assert "CTOR 5,9 % so với 7,5 %" in copy.reason_full(card)
+    assert "CTOR 5.9 % so với 7.5 %" in copy.reason_full(card)
 
 
 def test_a_table_of_the_wrong_stream_or_without_a_prior_is_ignored():
@@ -364,7 +364,7 @@ def test_the_prompts_carry_the_frame_and_the_sellers_voice_never_juli_s():
         "live",
         FACTS,
         RULES,
-        performance={"hiện_tại": "5,9 %"},
+        performance={"hiện_tại": "5.9 %"},
         product={"description": "x"},
         seo_words=["son lì"],
         examples=[{"tiêu_đề": "LIVE tốt nhất"}],

@@ -36,6 +36,11 @@ PRESET = "last_7d_vs_prev_7d"
 _REQ = AskRequest(shop_id=SHOP, platform="shopee", as_of=YDAY, text="q")
 
 
+def _summary(res: Any) -> dict[str, Any]:
+    """The summary writer's routing step (the frame step follows it, owner #128)."""
+    return next(r for r in res.routing if r.get("step") == "summary")
+
+
 def _body(sink: Any) -> str:
     """The text the seller reads: deltas, replaced by the last replace."""
     text = "".join(e["text"] for e in sink.of("text_delta"))
@@ -78,7 +83,7 @@ async def test_campaign_list_gets_a_summary() -> None:
     )
     sink, res = await go(_REQ, llm=llm, jev=_lookup_jev("roas"), data=data)
     assert "CDN/01" in _body(sink) and len(llm.stream_calls) == 1
-    assert res.routing[-1]["step"] == "summary" and res.routing[-1]["template"] is False
+    assert _summary(res)["template"] is False
 
 
 async def test_voucher_list_gets_a_summary_via_the_template_when_the_llm_is_silent() -> None:
@@ -101,7 +106,7 @@ async def test_voucher_list_gets_a_summary_via_the_template_when_the_llm_is_sile
     assert meta["fresh_vi"] == da["fresh_vi"] and meta["window_vi"] == da["window_vi"]
     assert da["fresh_vi"] not in text
     assert sink.of("lead")[0]["text_vi"].startswith(da["title_vi"])
-    assert res.routing[-1]["template"] is True  # the stub wrote nothing: code text, still shown
+    assert _summary(res)["template"] is True  # the stub wrote nothing: code text, still shown
 
 
 async def test_weekly_plan_gets_a_summary_naming_window_freshness_and_the_card() -> None:
@@ -124,7 +129,7 @@ async def test_card_answer_summary_names_the_card_and_never_its_values() -> None
             "kind_vi": "Ngân sách quảng cáo",
             "item_id": None,
             "item_name": None,
-            "versions": [{"label_vi": "Phương án 1", "value_vi": "+1.234.567đ"}],
+            "versions": [{"label_vi": "Phương án 1", "value_vi": "+1,234,567 đ"}],
         }
     ]
     sent: list[str] = []
@@ -140,20 +145,20 @@ async def test_card_answer_summary_names_the_card_and_never_its_values() -> None
         llm, delta, replace, events, fresh_vi="Số liệu đến hết 22/11"
     )
     assert meta is not None and meta["template"] is False
-    assert "1.234.567" not in "".join(sent)
+    assert "1,234,567" not in "".join(sent)
 
 
 async def test_guard_removes_a_number_that_is_not_in_the_result() -> None:
     data = FakeEntityData(_shop())
     first, _ = await _ask(data, intent(metric_phrase="gmv"), _lookup_jev("gmv"))
     da = first.of("data_answer")[0]
-    bad = _named(da, "GMV là 99.999.999đ, tăng 77%.")
+    bad = _named(da, "GMV là 99,999,999 đ, tăng 77 %.")
     llm = FakeLLM({"restated_vi": "q", "intents": [intent(metric_phrase="gmv")]}, text=bad)
     sink, res = await go(_REQ, llm=llm, jev=_lookup_jev("gmv"), data=data)
     final = _body(sink)
-    assert "99.999.999" not in final and "77%" not in final
+    assert "99,999,999" not in final and "77 %" not in final
     assert da["value"] in sink.of("lead")[0]["text_vi"]  # the figure is the answer's lead
-    step = res.routing[-1]
+    step = _summary(res)
     assert step["template"] is True and any(i.startswith("number:") for i in step["issues"])
 
 
@@ -169,7 +174,7 @@ async def test_unavailable_llm_falls_back_to_the_template() -> None:
             "title_vi": "GMV",
             "window_vi": "16/11–22/11",
             "fresh_vi": "Số liệu đến hết 22/11",
-            "value": "14.000.000đ",
+            "value": "14,000,000 đ",
         }
     ]
     out: list[str] = []
@@ -217,7 +222,7 @@ def test_unknown_campaign_takes_the_shop_value_labelled_ca_shop() -> None:
     unknown, own = rows
     assert unknown["break_even"] == 3.09 and unknown["break_even_scope"] == SHOP_SCOPE_VI
     assert "break_even_scope" not in own and own["break_even"] == pytest.approx(2.0)
-    assert "hoà vốn 3,09 (cả shop)" in campaign_row(unknown)["value_vi"]
+    assert "hoà vốn 3.09 (cả shop)" in campaign_row(unknown)["value_vi"]
     assert "(cả shop)" not in campaign_row(own)["value_vi"]
     assert apply_shop_break_even([dict(unknown, break_even=None)], None)[0]["break_even"] is None
 
@@ -254,7 +259,7 @@ async def test_lookup_reads_the_overview_profit_block() -> None:
         FakeData(shop, overview=ov), entities_labels(), "metric_total", "roas_break_even",
         PRESET, YDAY,
     )  # fmt: skip
-    assert out["value"] == "3,09" and out["value_raw"] == pytest.approx(3.09)
+    assert out["value"] == "3.09" and out["value_raw"] == pytest.approx(3.09)
 
 
 def entities_labels() -> Any:
@@ -300,8 +305,8 @@ async def test_product_question_answers_from_the_products_own_value() -> None:
         None, _ProductData(_shop()), intent(), "roas_break_even", PRESET, YDAY,
         item_id="p1", item_name="Sản phẩm A",
     )  # fmt: skip
-    assert ans["title_vi"] == "ROAS hoà vốn · Sản phẩm A" and ans["value"] == "3,50"
-    assert ans["contribution_vi"] == "Đóng góp trước quảng cáo 300đ"
+    assert ans["title_vi"] == "ROAS hoà vốn · Sản phẩm A" and ans["value"] == "3.50"
+    assert ans["contribution_vi"] == "Đóng góp trước quảng cáo 300 đ"
 
 
 async def test_which_products_lose_after_ads_lists_the_losing_ones_with_their_figures() -> None:
@@ -319,9 +324,9 @@ async def test_which_products_lose_after_ads_lists_the_losing_ones_with_their_fi
     )  # fmt: skip
     assert ans["title_vi"] == "Sản phẩm đang lỗ sau quảng cáo"
     (row,) = ans["rows"]
-    assert row["label_vi"] == "Sản phẩm A" and row["value_vi"] == "Lỗ 500đ"
+    assert row["label_vi"] == "Sản phẩm A" and row["value_vi"] == "Lỗ 500 đ"
     assert (
-        "đóng góp trước quảng cáo 400đ" in row["detail_vi"] and "hoà vốn 4,50" in row["detail_vi"]
+        "đóng góp trước quảng cáo 400 đ" in row["detail_vi"] and "hoà vốn 4.50" in row["detail_vi"]
     )
     none_lose = await entities.run_entity(
         "product_loss", FakeEntityData(_shop(), entity={"product_rows": rows[1:]}), it,

@@ -127,7 +127,7 @@ function promotionRows(change: Record<string, unknown>): ConsentRow[] {
   for (const field of ["promotion_title", "discount_pct", "end_date", "reason_vi"] as const) {
     const raw = asText(change[field]);
     if (raw === null) continue;
-    const after = field === "discount_pct" ? `${raw}%` : field === "end_date" ? vnDate(raw) : raw;
+    const after = field === "discount_pct" ? `${raw} %` : field === "end_date" ? vnDate(raw) : raw;
     rows.push({ field, label: PROMOTION_FIELD_LABELS[field], before: null, after, strikeBefore: false, strongAfter: field !== "reason_vi" });
   }
   return rows;

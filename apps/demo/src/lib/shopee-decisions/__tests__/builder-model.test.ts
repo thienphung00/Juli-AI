@@ -23,8 +23,8 @@ describe("presets of a change type", () => {
     expect(PCT_ONLY.has("disc")).toBe(true);
   });
   it("formats the discount and a default when the type changes", () => {
-    expect(discountLabel("pct", 10)).toBe("10%");
-    expect(discountLabel("amt", 20000)).toBe("20.000đ");
+    expect(discountLabel("pct", 10)).toBe("10 %");
+    expect(discountLabel("amt", 20000)).toBe("20,000 đ");
     expect(defaultDiscount("pct", null)).toBe(10);
     expect(defaultDiscount("amt", null)).toBe(20000);
     expect(defaultDiscount("price", 237000)).toBe(199000);
@@ -71,14 +71,14 @@ describe("reading the comparison", () => {
     const rows = compareRows(result, sent, 3);
     expect(rows.map((r) => r.label)).toEqual(["Lợi nhuận", "Biên", "AOV", "Số đơn", "GMV", "Chi phí", "Giá sàn"]);
     const profit = rows[0]!;
-    expect(profit.cells[0]).toMatchObject({ v: "−60.000đ – +220.000đ", d: "▲ +60.000đ", vs: "phương án gốc" });
-    expect(profit.cells[1]!.vs).toBe("so P1: +20.000đ");
+    expect(profit.cells[0]).toMatchObject({ v: "−60,000 đ – +220,000 đ", d: "▲ +60,000 đ", vs: "phương án gốc" });
+    expect(profit.cells[1]!.vs).toBe("so P1: +20,000 đ");
     const bien = rows[1]!;
-    expect(bien.today).toBe("15,3%");
-    expect(bien.cells[0]!.v).toBe("14,9%");
-    expect(bien.cells[0]!.d).toBe("▼ −0,4 điểm");
+    expect(bien.today).toBe("15.3 %");
+    expect(bien.cells[0]!.v).toBe("14.9 %");
+    expect(bien.cells[0]!.d).toBe("▼ −0.4 điểm");
     expect(bien.cells[0]!.tone).toBe("down");
-    expect(rows[2]!.today).toBe("165.000đ");
+    expect(rows[2]!.today).toBe("165,000 đ");
     expect(rows[3]!.cells[0]!.v).toBe("126");
     expect(rows[5]!.cells[0]!.tone).toBe("down");
     const floor = rows[6]!;
@@ -100,11 +100,11 @@ describe("reading the comparison", () => {
       { from: 0, to: 2, delta: { margin_points_p50: 0.2, aov_p50: 15000, dgmv_p50: 0, dprofit_p50: 0 } },
     ];
     const t = tradeoffs({ ...base, between }, sent);
-    expect(t).toEqual(["P2 so với P1: biên giảm 1,2 điểm nhưng AOV tăng 15.000đ, GMV +300.000đ, lợi nhuận +30.000đ trong kỳ tính. Chọn theo việc bạn cần: lợi nhuận hay doanh thu."]);
+    expect(t).toEqual(["P2 so với P1: biên giảm 1.2 điểm nhưng AOV tăng 15,000 đ, GMV +300,000 đ, lợi nhuận +30,000 đ trong kỳ tính. Chọn theo việc bạn cần: lợi nhuận hay doanh thu."]);
     const alerts = floorAlerts(base, sent, (id) => id);
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.title).toBe("P3 chạm giá sàn.");
-    expect(alerts[0]!.text).toContain("175.000đ < sàn vận hành 181.979đ");
+    expect(alerts[0]!.text).toContain("BEP-S5-CB: 175,000 đ < sàn vận hành 181,979 đ. Vẫn lưu được sau khi bạn xác nhận cảnh báo.");
     expect(alerts[0]!.text).toContain("Vẫn lưu được sau khi bạn xác nhận cảnh báo.");
   });
 
@@ -113,21 +113,21 @@ describe("reading the comparison", () => {
     const row = { ...result.variants[0]!, card: combo };
     const lines = orderLines(row, 15.3)!;
     expect(Object.fromEntries(lines.map((l) => [l.k, l.v]))).toMatchObject({
-      "Giá niêm yết cả giỏ": "237.000đ",
-      "Giảm giá": "−23.700đ",
+      "Giá niêm yết cả giỏ": "237,000 đ",
+      "Giảm giá": "−23,700 đ",
       "Voucher cộng thêm": "—",
-      "Khách trả": "213.300đ",
-      "Giá vốn + đóng gói": "−108.000đ",
-      "Phí sàn (một lần cho đơn)": "−38.000đ",
-      "Đóng góp mỗi đơn": "40.000đ",
-      "Biên của đơn combo": "18,8% (hôm nay 15,3%)",
-      "Chi phí ưu đãi mỗi đơn": "12.000đ",
+      "Khách trả": "213,300 đ",
+      "Giá vốn + đóng gói": "−108,000 đ",
+      "Phí sàn (một lần cho đơn)": "−38,000 đ",
+      "Đóng góp mỗi đơn": "40,000 đ",
+      "Biên của đơn combo": "18.8 % (hôm nay 15.3 %)",
+      "Chi phí ưu đãi mỗi đơn": "12,000 đ",
       "Hoà vốn": "Cần ≥ 4 đơn combo thêm trong kỳ tính",
     });
     expect(lines.find((l) => l.k === "Đóng góp mỗi đơn")!.tone).toBe("down");
     expect(orderLines(result.variants[0], null)).toBeNull();
     expect(floorLines({ ...row, card: { ...combo, certain: { ...combo.certain, lines: [{ item_id: "GT-A", unit_paid: 90000, floor: 95000, below_floor: true }] } } }, () => "Găng tay cao su A")).toEqual([
-      { name: "Găng tay cao su A", bad: true, text: "✕ 90.000đ / sản phẩm, sàn vận hành 95.000đ" },
+      { name: "Găng tay cao su A", bad: true, text: "✕ 90,000 đ / sản phẩm, sàn vận hành 95,000 đ" },
     ]);
   });
 });

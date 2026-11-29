@@ -15,6 +15,7 @@ from collections.abc import Callable
 from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
+from juli_backend.services.shopee_builder.engine.vn import vs_shopee
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_recommendations import config
 from juli_backend.services.shopee_recommendations import listing as lst
@@ -119,8 +120,8 @@ def gen_product_discount(env: RecoEnv, crit: dict[str, Any] | None, item: str) -
             item,
             {"discount_pct": d},
             crit,
-            f"CTOR của sản phẩm thấp: giảm {d}% so với giá niêm yết (hiện {now}%), trong giới hạn "
-            f"giá sàn.",
+            f"CTOR của sản phẩm thấp: giảm {d} % so với giá niêm yết (hiện {now} %), "
+            f"trong giới hạn giá sàn.",
             "ctor",
         )
         ev = evaluate(env, cand)
@@ -146,7 +147,7 @@ def gen_price(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Cand
         item,
         {"new_price_pct": pct},
         crit,
-        f"Biên dưới mục tiêu / giá khách trả dưới giá sàn: nâng giá lên {pct}% giá hiện tại.",
+        f"Biên dưới mục tiêu / giá khách trả dưới giá sàn: nâng giá lên {pct} % giá hiện tại.",
         "bien",
     )
     ev = evaluate(env, cand)
@@ -182,7 +183,7 @@ def gen_min_spend_voucher(env: RecoEnv, crit: dict[str, Any] | None, item: str) 
                 "days": config.VOUCHER_DAYS,
             },
             crit,
-            f"AOV thấp: voucher {value:,}đ cho đơn từ {int(min_spend):,}đ.".replace(",", "."),
+            f"AOV thấp: voucher {value:,} đ cho đơn từ {int(min_spend):,} đ.",
             "aov",
         )
         if _clean(env, cand):
@@ -206,7 +207,7 @@ def gen_review_voucher(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> 
             "days": config.VOUCHER_DAYS,
         },
         crit,
-        f"CTOR thấp: voucher tri ân nhỏ {value:,}đ.".replace(",", "."),
+        f"CTOR thấp: voucher tri ân nhỏ {value:,} đ.",
         "ctor",
     )
     return [cand] if _clean(env, cand) else []
@@ -242,9 +243,7 @@ def gen_voucher_cap(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> lis
             "baseline": base,
         },
         crit,
-        f"Biên dưới mục tiêu: giảm voucher từ {base['value']:,}đ xuống {new_value:,}đ.".replace(
-            ",", "."
-        ),
+        f"Biên dưới mục tiêu: giảm voucher từ {base['value']:,} đ xuống {new_value:,} đ.",
         "bien",
     )
     return [cand] if evaluate(env, cand).refusal is None else []
@@ -260,7 +259,7 @@ def gen_bundle_deal(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> lis
             item,
             {"tier2_pct": t2, "tier3_pct": t3},
             crit,
-            f"AOV thấp: combo mua 2 giảm {t2}%, mua 3 giảm {t3}%.",
+            f"AOV thấp: combo mua 2 giảm {t2} %, mua 3 giảm {t3} %.",
             "aov",
         )
         if _clean(env, cand):
@@ -275,7 +274,7 @@ def gen_variation_set(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> l
             item,
             {"set_size": 2, "set_discount_pct": pct},
             crit,
-            f"AOV thấp: bán thêm bộ 2 món giảm {pct}%.",
+            f"AOV thấp: bán thêm bộ 2 món giảm {pct} %.",
             "aov",
         )
         if _clean(env, cand):
@@ -303,7 +302,7 @@ def gen_add_on(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Can
             item,
             {"addon_discount_pct": off},
             crit,
-            f"AOV thấp: mua kèm deal sốc, giảm {off}% cho món mua kèm.",
+            f"AOV thấp: mua kèm deal sốc, giảm {off} % cho món mua kèm.",
             "aov",
             extra={"addon_item": best[1]},
         )
@@ -355,7 +354,7 @@ def _sale(kind: str, env: RecoEnv, crit: dict[str, Any] | None, item: str) -> li
             item,
             {"discount_pct": d, "units": units, "slot_days": 1},
             crit,
-            f"Sản phẩm bán ổn, còn dư giá sàn: {d}% trong "
+            f"Sản phẩm bán ổn, còn dư giá sàn: {d} % trong "
             + ("khung Flash Sale của shop." if kind == "flash_sale" else "chương trình Shopee."),
             "sale",
         )
@@ -391,7 +390,7 @@ def gen_affiliate_commission(
             item,
             {"commission_pct": float(pct)},
             crit,
-            f"Lượt xem từ liên kết thấp: hoa hồng chiến dịch mở rộng {pct}%.",
+            f"Lượt xem từ liên kết thấp: hoa hồng chiến dịch mở rộng {pct} %.",
             "lien_ket" if crit and crit.get("cause", {}).get("stage") == "lien_ket" else "views",
         )
         ev = evaluate(env, cand)
@@ -433,6 +432,12 @@ def _round1(x: Decimal) -> float:
     return float((x * 10).to_integral_value(rounding=ROUND_CEILING) / 10)
 
 
+def roas_text(direct: Decimal, shopee: Decimal | None) -> str:
+    """Owner #124 Q8: the card text reads like the screens -- "ROAS 3.99 (Shopee: 5.81)", our
+    own-product ROAS with Shopee's all-credited one beside it when they differ (2 decimals)."""
+    return vs_shopee("ROAS", direct, shopee, "ratio") or ""
+
+
 def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candidate]:
     """ROAS under break-even (the item's campaign): raise the target, remove the product, or
     pause a campaign that loses badly."""
@@ -455,8 +460,8 @@ def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> li
                     None,
                     {"roas_target": new_target},
                     crit,
-                    f"ROAS trực tiếp {roas:.2f} dưới điểm hoà vốn {be:.2f}: nâng ROAS mục tiêu "
-                    f"lên {new_target}.",
+                    f"{roas_text(roas, alloc.roas)} dưới điểm hoà vốn {be:.2f}: nâng ROAS mục "
+                    f"tiêu lên {new_target}.",
                     "roas",
                     campaign_key=key,
                     extra={"magnitude_pct": 10.0} if before is None else {},
@@ -481,7 +486,7 @@ def gen_ads_for_roas(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> li
                     None,
                     {},
                     crit,
-                    "ROAS trực tiếp chưa bằng một nửa điểm hoà vốn: tạm dừng chiến dịch.",
+                    "ROAS chưa bằng một nửa điểm hoà vốn: tạm dừng chiến dịch.",
                     "bien",
                     campaign_key=key,
                 )
@@ -518,8 +523,7 @@ def gen_ads_budget(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list
             None,
             {"daily_budget": new},
             crit,
-            f"Lượt xem thấp và ROAS trực tiếp trên hoà vốn: tăng ngân sách ngày lên "
-            f"{new:,}đ.".replace(",", "."),
+            f"Lượt xem thấp và ROAS trên hoà vốn: tăng ngân sách ngày lên {new:,} đ.",
             "views",
             campaign_key=key,
         )
@@ -812,3 +816,67 @@ def generate(env: RecoEnv, critical: dict[str, Any]) -> list[Candidate]:
 
     add(kol_cards.generate(env))
     return list(out.values())
+
+
+#: Kinds the daily job builds outside :data:`GENERATORS` (one pass over the whole shop).
+SHOP_PASS_KINDS: frozenset[str] = frozenset({"affiliate_sample", "affiliate_invite"})
+
+NO_SPEC_BUILDER = "no_generator_for_kind"
+NEEDS_A_PRODUCT = "kind_needs_a_product"
+NOTHING_FOUND = "generator_returned_none"
+
+
+def has_spec_builder(kind: str) -> bool:
+    """Does the daily job have a spec builder (a generator) for ``kind``? A kind without one
+    (a builder-only kind such as a new campaign or keywords) is never a generated card."""
+    return kind in GENERATORS or kind in SHOP_PASS_KINDS
+
+
+def _targets(env: RecoEnv, c: Candidate, item: str) -> bool:
+    """Is ``c`` about ``item``: one of its products, a partner product, or -- for a campaign
+    kind -- the campaign the product is advertised in."""
+    if item in c.items or item in {str(c.extra.get(k)) for k in ("addon_item", "gift_item")}:
+        return True
+    if KINDS[c.kind].subject_type == "campaign" and c.campaign_key is not None:
+        return c.campaign_key == _campaign_of(env, item)
+    return False
+
+
+def candidates_for(
+    env: RecoEnv, pool: list[Candidate], kind: str, item: str | None
+) -> tuple[list[Candidate], str]:
+    """The daily job's candidates of exactly ``kind`` (for ``item`` when given): those of the daily
+    generation (``pool`` = ``service.build_candidates``) first, else the kind's own generator --
+    the one the daily job calls -- with the acceptance defaults. Never a candidate of another kind:
+    one generator emits several ads kinds, and its first candidate is not the kind asked for.
+    Returns (candidates, source | reason); the reason is a stable code when the list is empty.
+    A generator error propagates (the caller names it)."""
+    if kind not in KINDS:
+        return [], NO_SPEC_BUILDER
+
+    def mine(cands: list[Candidate]) -> list[Candidate]:
+        out = [c for c in cands if c.kind == kind]
+        return [c for c in out if _targets(env, c, item)] if item else out
+
+    got = mine(pool)
+    if got:
+        return got, "engine_run"
+    if not has_spec_builder(kind):
+        return [], NO_SPEC_BUILDER
+    if kind in SHOP_PASS_KINDS:
+        from juli_backend.services.shopee_recommendations import kol_cards
+
+        fresh = kol_cards.generate(env)
+    else:
+        gen, needs_item = GENERATORS[kind]
+        if needs_item and not item:
+            return [], NEEDS_A_PRODUCT
+        fresh = gen(env, None, item or "")
+    got = mine(fresh)
+    if not got:
+        return [], NOTHING_FOUND
+    from juli_backend.services.shopee_recommendations.service import apply_acceptance_defaults
+
+    for c in got:
+        apply_acceptance_defaults(env, c)
+    return got, "generator"

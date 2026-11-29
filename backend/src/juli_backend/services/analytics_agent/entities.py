@@ -12,7 +12,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from juli_backend.services.analytics_agent import fmt
+from juli_backend.services.analytics_agent import fmt, step4
 from juli_backend.services.analytics_agent.types import DataPort
 from juli_backend.services.analytics_agent.windows import (
     anchor_for,
@@ -29,8 +29,25 @@ NO_DATA_VI = "Juli chưa có số liệu này"
 _COST = re.compile(r"cost|spend|chi phí|commission|hoa hồng|discount|ưu đãi", re.I)
 _LOSS = re.compile(r"los(e|es|ing|s|t)\b|lỗ|unprofitable|below|thua|not worth|negative", re.I)
 TOP_ROWS = 8
-#: an analysis request: every voucher figure together, not one metric
-_ANALYSE = re.compile(r"phân tích|analy[sz]|đánh giá|tổng hợp|hiệu quả|review", re.I)
+#: an analysis request: every voucher figure together, not one metric (accents or not)
+ANALYSE_WORDS = r"phân tích|analy[sz]|đánh giá|tổng hợp|hiệu quả|review"
+
+
+def _folded(text_: str) -> str:
+    import unicodedata
+
+    d = unicodedata.normalize("NFD", text_.casefold().replace("đ", "d"))
+    return "".join(c for c in d if unicodedata.category(c) != "Mn")
+
+
+_ANALYSE_FOLDED = re.compile(_folded(ANALYSE_WORDS), re.I)
+
+
+def is_analysis(text_: str) -> bool:
+    """ "phân tích voucher 30 ngày", "danh gia hieu qua ma giam gia": an analysis request."""
+    return bool(_ANALYSE_FOLDED.search(_folded(text_ or "")))
+
+
 #: the rankings' order floor (`shopee_analytics.rankings.CONFIG`): under it on a side, a change
 #: is "Chưa đủ dữ liệu"
 RANKING_FLOOR = ShopDiagnosisConfig()
@@ -191,7 +208,7 @@ def setting_row(v: dict[str, Any]) -> dict[str, Any]:
     if v.get("discount_amount") is not None:
         off = "Giảm " + fmt.value("gmv", _f(v["discount_amount"]))
     elif v.get("discount_percent") is not None:
-        off = f"Giảm {fmt.decimal(float(v['discount_percent']), 0)}%"
+        off = f"Giảm {fmt.decimal(float(v['discount_percent']), 0)} %"
         if v.get("max_value") is not None:
             off += f" (tối đa {fmt.value('gmv', _f(v['max_value']))})"
     else:  # no discount stated: the run dates are the value
@@ -233,7 +250,8 @@ async def _voucher_answers(
     if before is not None and not before.get("lines"):
         before = None
     said = f"{intent.get('metric_phrase') or ''} {intent.get('raw_text') or ''}"
-    if _ANALYSE.search(said) or not _names_a_metric(intent):
+    analysis = is_analysis(said)
+    if analysis or not _names_a_metric(intent):
         wants = ["orders", "gmv", "cost"]
     else:
         one = "cost" if _COST.search(_intent_blob(intent) + " " + said) else (metric or "orders")
@@ -265,6 +283,8 @@ async def _voucher_answers(
             out.append(_total_answer(want, titles[want], w, latest, now, before, thin=thin))
     if not out:
         return []
+    if analysis:  # D3: the voucher-analysis frame's figures (step 4), on the first answer
+        step4.carry(out[0], step4.voucher_analysis_figures(now, w))
     settings = now.get("settings") or []
     if settings:  # owner #107: the Connector's voucher list only, no result per voucher
         out.append(
@@ -406,13 +426,16 @@ async def run_entity(
         else:
             title = "Chưa có chiến dịch nào lỗ"
         return [
-            _answer(
-                "top_products",
-                title,
-                w,
-                latest,
-                rows=[campaign_row(c) for c in pick[:TOP_ROWS]],
-                stop="data_answer",
+            step4.carry(
+                _answer(
+                    "top_products",
+                    title,
+                    w,
+                    latest,
+                    rows=[campaign_row(c) for c in pick[:TOP_ROWS]],
+                    stop="data_answer",
+                ),
+                step4.ads_figures(sorted(camps, key=campaign_order), w),  # D1: every campaign
             )
         ]
     if kind == "product_loss" and not item_id:

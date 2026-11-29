@@ -55,7 +55,7 @@ describe("W3 U-2 · a TikTok shop's Tổng quan on the shared screen", () => {
   it("X-1 · one number per metric: the composition and the channel table agree for the same source", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi({ split: tiktokSplit() }), { platform: "tiktok" });
     await screen.findByTestId("sa-channels");
-    for (const [key, gmv] of [["organic", "3,61 tr đ"], ["affiliate", "1,20 tr đ"]] as const) {
+    for (const [key, gmv] of [["organic", "3.61 tr đ"], ["affiliate", "1.20 tr đ"]] as const) {
       expect(screen.getByTestId(`sa-comp-${key}`)).toHaveTextContent(gmv);
       expect(screen.getByTestId(`sa-cell-${key}-gmv`)).toHaveTextContent(gmv);
     }

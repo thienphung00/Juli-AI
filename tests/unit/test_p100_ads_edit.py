@@ -1,6 +1,7 @@
 """P100 B.15: edits of a running Dịch vụ hiển thị campaign in Tự tạo phương án -- synthetic
-campaigns, invented figures. CPA vs break-even CPA is the verdict, Δ total profit comes from the
-incremental orders only, ad orders are adjusted by the shop's cancel rate."""
+campaigns, invented figures. CPA vs break-even CPA is the verdict; owner #121: Δ total profit =
+Δ own-product ad orders × profit per order − Δ spend (no incrementality share); ad orders are
+adjusted by the shop's cancel rate."""
 
 from __future__ import annotations
 
@@ -25,7 +26,6 @@ from juli_backend.services.shopee_builder.engine_families.ads_edit import ads_ed
 from juli_backend.services.shopee_builder.engine_families.facts import AdsEditFacts, ProductAdRow
 from juli_backend.services.shopee_builder.engine_families.measure import (
     AdCampaignHist,
-    AdDay,
     CampaignDay,
 )
 
@@ -51,12 +51,6 @@ def camp(key="c1", spend=3_000_000, budget=150_000, roas=None, orders=100, **kw)
     )
 
 
-def on_off(organic_on=8, ad_on=4, off=10):
-    """10 days with ads (8 organic + 4 ad orders) and 10 without (10): +2 of 4 -> share 50 %."""
-    days = [AdDay(True, D(organic_on), D(ad_on)) for _ in range(10)]
-    return tuple(days + [AdDay(False, D(off), D(0)) for _ in range(10)])
-
-
 def row(campaign, item, spend, orders, gmv, days=30, imp=500_000, clicks=10_000):
     return ProductAdRow(
         campaign, item, D(spend), D(imp), D(clicks), D(orders), D(gmv), D(gmv), days
@@ -70,14 +64,13 @@ ROWS = (
 )
 
 
-def facts(c=None, *, cancel=D("0.1"), days=None, budget=D(150_000), **kw):
+def facts(c=None, *, cancel=D("0.1"), budget=D(150_000), **kw):
     c = camp() if c is None else c
     return AdsEditFacts(
         campaign=c,
         name="Chiến dịch A",
         daily_budget=budget,
         product_rows=ROWS,
-        days=on_off() if days is None else days,
         campaigns=kw.pop("campaigns", (c,)),
         profit_per_order_before_ads=kw.pop("ppo", BE_CPA),
         cancel_rate=cancel,
@@ -134,7 +127,10 @@ def test_today_cpa_on_confirmed_orders_verdict_and_profit_after_ads():
     assert j["break_even_cpa"] == 50_000 and j["verdict"]["now"] == "co_lai"
     assert j["verdict_text"]["now"] == "có lãi"
     assert j["profit_after_ads"]["now"] == 1_500_000
-    assert j["roas_shopee"]["now"] == pytest.approx(6.0)  # 18.000.000 ÷ 3.000.000, reference
+    # owner #121: the card's ROAS is the own products' (15.000.000 ÷ 3.000.000); Shopee's
+    # all-credited 18.000.000 ÷ 3.000.000 is the reference
+    assert j["roas_shopee"]["now"] == pytest.approx(5.0)
+    assert j["roas_all"]["now"] == pytest.approx(6.0)
     assert j["cancel_rate_pct"] == pytest.approx(10.0)
 
 
@@ -156,7 +152,7 @@ def test_without_a_cancel_rate_the_placed_orders_are_used_and_said_so():
 
 def test_budget_cut_below_what_an_uncapped_campaign_spends():
     """Not capped (100.000 of 150.000/day): a budget of 80.000 is the spend; 72 đơn after at the
-    same CPA; Δ profit from the incremental half only: −9 × 50.000 + 600.000 = +150.000đ."""
+    same CPA; owner #121: every own-product order counts: −18 × 50.000 + 600.000 = −300.000đ."""
     o, r = evaluate(spec(lever="budget", daily_budget=80_000), facts())
     a = o.ads
     assert a.spend_basis == "not_capped" and "thấp hơn mức chiến dịch thực chi" in a.spend_text
@@ -164,11 +160,10 @@ def test_budget_cut_below_what_an_uncapped_campaign_spends():
     assert o.fixed_cost == pytest.approx(D(-600_000))
     j = r.json()
     assert j["ads"]["incremental"]["orders_all"] == pytest.approx(-18)
-    assert j["ads"]["incremental"]["orders_extra"] == pytest.approx(-9)
-    assert j["ads"]["incremental"]["share"] == pytest.approx(50.0)
-    assert j["delta"]["orders"]["value"] == pytest.approx(-9)  # not −18: incremental only
-    assert j["delta"]["profit"]["value"] == pytest.approx(150_000, abs=1)
-    assert "Chi phí giảm 600.000đ" in j["cost"]["text"]
+    assert j["ads"]["incremental"] == {"share": None, "orders_all": -18, "orders_extra": None}
+    assert j["delta"]["orders"]["value"] == pytest.approx(-18)
+    assert j["delta"]["profit"]["value"] == pytest.approx(-300_000, abs=1)
+    assert "Chi phí giảm 600,000 đ" in j["cost"]["text"]
     assert any("chi phí giảm" in p["text"] for p in j["build_up"])
 
 
@@ -182,14 +177,14 @@ def test_budget_raise_on_an_uncapped_campaign_does_not_raise_spend():
 
 def test_budget_raise_on_a_capped_campaign_spends_the_new_budget():
     """Capped: 100.000 of a 100.000 budget every day -> the new 150.000 is spent (the most it
-    can), orders at the measured CPA; +45 ad orders, +22,5 incremental."""
+    can), orders at the measured CPA; +45 own-product ad orders, all counted (owner #121)."""
     c = camp(budget=100_000)
     o, r = evaluate(spec(lever="budget", daily_budget=150_000), facts(c, budget=D(100_000)))
     a = o.ads
     assert a.spend_basis == "budget_capped" and "tiêu hết ngân sách" in a.spend_text
     assert a.spend_after == D(4_500_000) and a.orders_after == pytest.approx(D(135))
     assert o.fixed_cost == pytest.approx(D(1_500_000))
-    assert r.json()["delta"]["orders"]["value"] == 23  # 22,5 shown as whole đơn (half up)
+    assert r.json()["delta"]["orders"]["value"] == 45
     assert r.json()["roi"]["value"] is not None
 
 
@@ -219,13 +214,14 @@ def test_unlimited_budget_on_an_uncapped_campaign_keeps_its_rate():
 
 
 def test_roas_target_spends_what_shopee_spent_at_a_similar_target():
-    """Campaign c2 spent 60 % of its budget at ROAS 4,0: at 4,2 the edit spends 90.000/day."""
+    """Campaign c2 spent 60 % of its budget at ROAS 4,0: at 4,2 the edit spends 90.000/day
+    (F6: outside the targets used -> extrapolated; another campaign's history -> ``shop``)."""
     hist = camp("c2", spend=2_700_000, budget=150_000, roas=D("4.0"))
     o = ads_edit_option(spec(lever="roas", roas_target=4.2), facts(campaigns=(camp(), hist)))
     a = o.ads
     assert a.spend_basis == "roas_history" and a.spend_after == D(2_700_000)
     assert a.orders_after == pytest.approx(D(81))  # at the measured CPA
-    assert o.drivers[0].basis == "measured"
+    assert a.target_basis == "extrapolated" and o.drivers[0].basis == "shop"
 
 
 def test_roas_target_without_history_is_cost_and_break_even_only():
@@ -233,7 +229,7 @@ def test_roas_target_without_history_is_cost_and_break_even_only():
     assert o.drivers[0].basis == "not_estimable" and not r.estimable
     assert o.fixed_cost == D(1_500_000)  # tiêu hết 150.000/day: 50.000 more × 30
     assert r.break_even_orders is not None and r.cost_total == D(1_500_000)
-    assert "Chưa có lịch sử" in o.ads.spend_text and o.ads.spend_after is None
+    assert "Chưa có chiến dịch nào chạy ROAS" in o.ads.spend_text and o.ads.spend_after is None
     j = r.json()["ads"]
     assert j["verdict"]["now"] == "co_lai" and j["verdict"]["after"] is None
 
@@ -246,11 +242,11 @@ def test_remove_product_loses_its_measured_share():
     CPA 26.667đ (from 33.333đ)."""
     o, r = evaluate(spec(lever="remove_product", item_id="i1"), facts())
     a = o.ads
-    assert a.spend_basis == "product_rows" and "60%" in a.spend_text
+    assert a.spend_basis == "product_rows" and "60 %" in a.spend_text
     assert a.spend_after == pytest.approx(D(1_200_000))
     assert a.orders_after == pytest.approx(D(45))
     assert a.cpa_after == pytest.approx(D(1_200_000) / 45)
-    assert r.estimable and r.json()["delta"]["orders"]["value"] == -23
+    assert r.estimable and r.json()["delta"]["orders"]["value"] == -45
 
 
 def test_add_product_uses_its_own_past_ad_rates():
@@ -269,23 +265,15 @@ def test_add_product_never_advertised_is_not_estimable_with_its_cost():
     assert "chưa từng chạy quảng cáo" in o.ads.spend_text
 
 
-# -- incremental vs all ad orders ----------------------------------------------------------------
+# -- no incrementality (owner #121) --------------------------------------------------------------
 
 
-def test_incremental_share_counts_card_orders_with_vs_without_ads():
-    assert measure.incremental_share(on_off()) == Band(D("0.5"), D("0.5"), D("0.5"))
-    # ads add 4 orders and the organic ones stay: every ad order is extra
-    assert measure.incremental_share(on_off(organic_on=10)).p50 == 1
-    assert measure.incremental_share(on_off()[:3]) is None  # too few on days
-
-
-def test_without_on_off_days_the_edit_is_cost_and_break_even_only():
-    o, r = evaluate(spec(lever="budget", daily_budget=80_000), facts(days=()))
-    assert (
-        o.drivers[0].basis == "not_estimable" and o.drivers[0].note == ads_edit.NOTE_NO_INCREMENTAL
-    )
-    assert not r.estimable and r.json()["ads"]["cpa"]["after"] is not None
-    assert r.json()["ads"]["incremental"]["orders_extra"] is None
+def test_every_own_product_ad_order_counts_with_no_day_history():
+    """An always-on campaign (no day without ads) gets the same forecast: no share needed."""
+    o, r = evaluate(spec(lever="budget", daily_budget=80_000), facts())
+    assert o.drivers[0].basis == "measured" and r.estimable
+    assert o.drivers[0].added.extra_share == Band(D(1), D(1), D(1))
+    assert r.json()["ads"]["cpa"]["after"] is not None
 
 
 def test_a_campaign_without_history_is_not_estimable_with_the_new_budget_as_cost():

@@ -326,7 +326,7 @@ function Builder({ from, narrow, productId, products }: { readonly from: string 
           {cur.kind === "ads" ? (
             <div className="sb-field" data-testid="sb-ads">
               <b>Quảng cáo</b>
-              {narrow ? " so sánh theo phiên bản trong thẻ, chưa có bảng chung. " : ": chọn chiến dịch và đổi ngân sách ±%. Loại này so sánh theo phiên bản ngay trong thẻ (−20% / +20% / +50%), chưa có bảng tính chung với combo, nên chưa thêm vào bảng bên phải. "}
+              {narrow ? " so sánh theo phiên bản trong thẻ, chưa có bảng chung. " : ": chọn chiến dịch và đổi ngân sách ±%. Loại này so sánh theo phiên bản ngay trong thẻ (−20 % / +20 % / +50 %), chưa có bảng tính chung với combo, nên chưa thêm vào bảng bên phải. "}
               <NavLink className="sa-link" href={productId ? host.links.product(productId, { tab: "dx" }) : host.href({})}>
                 Mở thẻ quảng cáo ›
               </NavLink>
@@ -535,7 +535,7 @@ function VoucherSliders({ voucher, onChange }: { readonly voucher: { readonly v:
 }
 
 function headOf(v: BuilderVariant, i: number, nameOf: (id: string) => string): { readonly label: string; readonly sub: string } {
-  return { label: `P${i + 1} · ${kindName(v.kind)}`, sub: isCalc(v.kind) ? `${v.items.filter((x) => x.id && x.qty > 0).map((x) => `${x.qty}× ${nameOf(x.id).split(" ").slice(-1)[0]}`).join(" + ")} · ${v.dtype === "pct" ? `${v.dval}%` : v.dtype === "amt" ? `−${vnd(v.dval)}` : `giá ${vnd(v.dval)}`}${v.voucher ? ` + voucher ${vnd(v.voucher.v)}` : ""}${v.gift ? " + quà" : ""}` : kindName(v.kind) };
+  return { label: `P${i + 1} · ${kindName(v.kind)}`, sub: isCalc(v.kind) ? `${v.items.filter((x) => x.id && x.qty > 0).map((x) => `${x.qty}× ${nameOf(x.id).split(" ").slice(-1)[0]}`).join(" + ")} · ${v.dtype === "pct" ? `${v.dval} %` : v.dtype === "amt" ? `−${vnd(v.dval)}` : `giá ${vnd(v.dval)}`}${v.voucher ? ` + voucher ${vnd(v.voucher.v)}` : ""}${v.gift ? " + quà" : ""}` : kindName(v.kind) };
 }
 
 function CompareTable({ rows, vars, sel, nameOf }: { readonly rows: readonly CompareRow[]; readonly vars: readonly BuilderVariant[]; readonly sel: number; readonly nameOf: (id: string) => string }) {

@@ -13,6 +13,7 @@ import type {
   JuliPathStep,
   JuliUnsupportedData,
   JuliEventMap,
+  JuliFrameData,
 } from "@juli/contracts";
 
 export interface AnswerBlockView {
@@ -31,6 +32,8 @@ export interface AnswerBlockView {
   readonly noCard: JuliNoCardData | null;
   readonly needsChoice: JuliNeedsChoiceData | null;
   readonly unsupported: JuliUnsupportedData | null;
+  /** Step 5's frame (owner #128): the answer's figures laid out in blocks, formatted by the backend. */
+  readonly frame: JuliFrameData | null;
 }
 
 export interface AnswerView {
@@ -66,6 +69,7 @@ const EMPTY_BLOCK: AnswerBlockView = {
   noCard: null,
   needsChoice: null,
   unsupported: null,
+  frame: null,
 };
 
 function isEmptyBlock(b: AnswerBlockView): boolean {
@@ -80,7 +84,8 @@ function isEmptyBlock(b: AnswerBlockView): boolean {
     b.card === null &&
     b.noCard === null &&
     b.needsChoice === null &&
-    b.unsupported === null
+    b.unsupported === null &&
+    b.frame === null
   );
 }
 
@@ -144,6 +149,9 @@ export function reduceAnswer(events: readonly JuliAgentEvent[]): AnswerView {
         break;
       case "unsupported":
         patchLast({ unsupported: event.data });
+        break;
+      case "frame":
+        patchLast({ frame: event.data });
         break;
       case "intent_block":
         if (isEmptyBlock(last())) patchLast({ title: event.data.title_vi });

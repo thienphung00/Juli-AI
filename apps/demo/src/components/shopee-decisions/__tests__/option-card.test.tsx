@@ -5,7 +5,7 @@ import type { BuilderOutcome } from "../../../lib/shopee-decisions/builder-api";
 import type { FunnelColumn, OptionResult } from "../../../lib/shopee-decisions/option-result";
 import { CompareTable, OptionCard } from "../option-card";
 import { SOURCE_LABELS } from "../option-card/option-card";
-import { OutcomeBody } from "../builder-p92/results";
+import { OutcomeBody, ResultCard } from "../builder-p92/results";
 
 const col = (over: Partial<FunnelColumn> = {}): FunnelColumn => ({ views: 10000, ctr: 3.5, ctor: 4.2, orders: 100, aov: 200000, gmv: 20000000, profit: 3000000, by_source: { trang_shop: { orders: 60, gmv: 12000000 }, the_san_pham_khac: { orders: 20, gmv: 4000000 } }, ...over });
 
@@ -44,19 +44,19 @@ describe("P98 W3-I · OptionCard", () => {
   it("shows exactly the d.5 lines, formatted vi-VN", () => {
     render(<OptionCard result={result()} />);
     // F7.8: one dự kiến amount per metric with hiện tại and the change under it; never a range, no Δ-only line
-    expect(screen.getByTestId("oc-fc-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (7 ngày): 4.234.567 đ");
-    expect(screen.getByTestId("oc-fc-profit-sub")).toHaveTextContent("hiện tại: 3.000.000 đ · +1.234.567 đ (+41,2 %)");
+    expect(screen.getByTestId("oc-fc-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (7 ngày): 4,234,567 đ");
+    expect(screen.getByTestId("oc-fc-profit-sub")).toHaveTextContent("hiện tại: 3,000,000 đ · +1,234,567 đ (+41.2 %)");
     expect(screen.getByTestId("oc-forecast").textContent).not.toMatch(/…/);
     expect(screen.getByTestId("oc-buildup")).toHaveTextContent("+300.000đ từ đơn thêm. −50.000đ giảm giá.");
-    expect(screen.getByTestId("oc-fc-gmv")).toHaveTextContent("GMV dự kiến: 22.500.000 đ");
-    expect(screen.getByTestId("oc-fc-gmv-sub")).toHaveTextContent("hiện tại: 20.000.000 đ · +2.500.000 đ (+12,5 %)");
+    expect(screen.getByTestId("oc-fc-gmv")).toHaveTextContent("GMV dự kiến: 22,500,000 đ");
+    expect(screen.getByTestId("oc-fc-gmv-sub")).toHaveTextContent("hiện tại: 20,000,000 đ · +2,500,000 đ (+12.5 %)");
     expect(screen.getByTestId("oc-fc-orders")).toHaveTextContent("Đơn dự kiến: 112 đơn");
-    expect(screen.getByTestId("oc-fc-orders-sub")).toHaveTextContent("hiện tại: 100 đơn · +12 (+12,0 %)");
-    expect(screen.getByTestId("oc-fc-aov")).toHaveTextContent("AOV dự kiến: 200.893 đ");
-    expect(screen.getByTestId("oc-funnel")).toHaveTextContent("Hiển thị 10.000 → 10.500 · CTR 3,50% → 3,60% · CTOR 4,20% → 4,30% · AOV 200.000đ → 205.000đ");
-    expect(screen.getByTestId("oc-margin")).toHaveTextContent("15,0% → 18,8% (+3,8 điểm)");
-    expect(screen.getByTestId("oc-roi")).toHaveTextContent("16,7");
-    expect(screen.getByTestId("oc-cost")).toHaveTextContent("150.000đ");
+    expect(screen.getByTestId("oc-fc-orders-sub")).toHaveTextContent("hiện tại: 100 đơn · +12 (+12.0 %)");
+    expect(screen.getByTestId("oc-fc-aov")).toHaveTextContent("AOV dự kiến: 200,893 đ");
+    expect(screen.getByTestId("oc-funnel")).toHaveTextContent("Hiển thị 10,000 → 10,500 · CTR 3.50 % → 3.60 % · CTOR 4.20 % → 4.30 % · AOV 200,000 đ → 205,000 đ");
+    expect(screen.getByTestId("oc-margin")).toHaveTextContent("15.0 % → 18.8 % (+3.8 điểm)");
+    expect(screen.getByTestId("oc-roi")).toHaveTextContent("16.7");
+    expect(screen.getByTestId("oc-cost")).toHaveTextContent("150,000 đ");
     expect(screen.getByTestId("oc-cost")).not.toHaveTextContent("hoà vốn");
     expect(screen.getByTestId("oc-breakeven")).toHaveTextContent("cần thêm 5 đơn để hoà vốn");
     expect(screen.queryByTestId("oc-drivers")).toBeNull();
@@ -70,7 +70,7 @@ describe("P98 W3-I · OptionCard", () => {
 
   it("P100-C: one break-even line with orders or AOV; no ROI / margin without them", () => {
     render(<OptionCard result={result({ cost: { total: 150000, break_even_orders: 5, break_even_aov: 210000, text: "" }, roi: { value: null, text: null }, margin: { before_pct: 15, after_pct: null, shift_pts: null } })} />);
-    expect(screen.getByTestId("oc-breakeven")).toHaveTextContent("cần thêm 5 đơn hoặc AOV ≥ 210.000đ để hoà vốn");
+    expect(screen.getByTestId("oc-breakeven")).toHaveTextContent("cần thêm 5 đơn hoặc AOV ≥ 210,000 đ để hoà vốn");
     expect(screen.queryByTestId("oc-roi")).toBeNull();
     expect(screen.queryByTestId("oc-margin")).toBeNull();
   });
@@ -98,7 +98,7 @@ describe("P98 W3-I · OptionCard", () => {
     const note = "Đòn bẩy này tăng giá trị mỗi đơn, không tăng số đơn.";
     const r = result();
     render(<OptionCard result={result({ drivers: ["aov"], delta: { profit: { value: 100000, pct: 3, low: 50000, high: 150000 }, gmv: { value: 500000, pct: 2 }, orders: { value: 0, pct: 0, note } }, detail: { ...r.detail, likely: { ...r.detail.likely!, orders: 100 } } })} />);
-    expect(screen.getByTestId("oc-fc-orders-sub")).toHaveTextContent("hiện tại: 100 đơn · +0 (+0,0 %)");
+    expect(screen.getByTestId("oc-fc-orders-sub")).toHaveTextContent("hiện tại: 100 đơn · +0 (+0.0 %)");
     expect(screen.getByTestId("oc-note")).toHaveTextContent(note);
   });
 
@@ -116,8 +116,8 @@ describe("P98 W3-I · OptionCard", () => {
     const detail = screen.getByTestId("oc-detail");
     for (const k of ["views", "ctr", "ctor", "orders", "aov", "gmv", "profit"]) expect(within(detail).getByTestId(`oc-metric-${k}`)).toBeInTheDocument();
     expect(within(screen.getByTestId("oc-metric-views")).getAllByRole("cell")).toHaveLength(4);
-    expect(screen.getByTestId("oc-metric-ctr")).toHaveTextContent("3,50%");
-    expect(screen.getByTestId("oc-metric-gmv")).toHaveTextContent("20.000.000đ");
+    expect(screen.getByTestId("oc-metric-ctr")).toHaveTextContent("3.50 %");
+    expect(screen.getByTestId("oc-metric-gmv")).toHaveTextContent("20,000,000 đ");
     expect(screen.getByTestId("oc-sources")).toHaveTextContent("60 đơn");
     expect(screen.getByTestId("oc-sources")).toHaveTextContent("Trang shop");
     expect(screen.getByTestId("oc-sources")).toHaveTextContent("Thẻ sản phẩm (ngoài Trang shop)");
@@ -146,11 +146,11 @@ describe("P98 W3-I · CompareTable", () => {
     render(<CompareTable rows={[rows[0]!]} />);
     const row = screen.getByTestId("oc-row-a");
     expect(row).toHaveTextContent("Sau 7 ngày");
-    expect(screen.getByTestId("oc-row-a-profit")).toHaveTextContent("4.234.567 đ");
-    expect(screen.getByTestId("oc-row-a-profit-sub")).toHaveTextContent("hiện tại: 3.000.000 đ · +1.234.567 đ (+41,2 %)");
-    expect(screen.getByTestId("oc-row-a-gmv")).toHaveTextContent("22.500.000 đ");
-    expect(screen.getByTestId("oc-row-a-orders-sub")).toHaveTextContent("hiện tại: 100 đơn · +12 (+12,0 %)");
-    expect(screen.getByTestId("oc-row-a-aov")).toHaveTextContent("200.893 đ");
+    expect(screen.getByTestId("oc-row-a-profit")).toHaveTextContent("4,234,567 đ");
+    expect(screen.getByTestId("oc-row-a-profit-sub")).toHaveTextContent("hiện tại: 3,000,000 đ · +1,234,567 đ (+41.2 %)");
+    expect(screen.getByTestId("oc-row-a-gmv")).toHaveTextContent("22,500,000 đ");
+    expect(screen.getByTestId("oc-row-a-orders-sub")).toHaveTextContent("hiện tại: 100 đơn · +12 (+12.0 %)");
+    expect(screen.getByTestId("oc-row-a-aov")).toHaveTextContent("200,893 đ");
     expect(row).not.toHaveTextContent("Δ");
   });
 });
@@ -183,7 +183,7 @@ describe("P99 · OptionCard", () => {
     const r = result({ estimable: false, notes: [note], delta: { profit: null, gmv: { value: 0, pct: 0 }, orders: { value: 0, pct: 0, note: null } } });
     render(<OptionCard result={r} />);
     expect(screen.getByTestId("oc-breakeven")).toHaveTextContent("cần thêm 5 đơn để hoà vốn");
-    expect(screen.getByTestId("oc-cost")).toHaveTextContent("150.000đ");
+    expect(screen.getByTestId("oc-cost")).toHaveTextContent("150,000 đ");
     expect(screen.getByTestId("oc-cost-days")).toHaveTextContent(note);
     expect(screen.getByTestId("oc-fc-orders-value")).toHaveTextContent("—");
     expect(screen.getByTestId("oc-fc-orders")).not.toHaveTextContent("+0");
@@ -194,7 +194,7 @@ describe("P99 · OptionCard", () => {
     const withOrders = (n: number) => result({ detail: { ...r.detail, likely: { ...r.detail.likely!, orders: n } } });
     const { rerender } = render(<OptionCard result={withOrders(107.7)} />);
     expect(screen.getByTestId("oc-fc-orders-value")).toHaveTextContent("108 đơn");
-    expect(screen.getByTestId("oc-fc-orders-sub")).toHaveTextContent("hiện tại: 100 đơn · +8 (+7,7 %)");
+    expect(screen.getByTestId("oc-fc-orders-sub")).toHaveTextContent("hiện tại: 100 đơn · +8 (+7.7 %)");
     rerender(<OptionCard result={withOrders(113)} />);
     expect(screen.getByTestId("oc-fc-orders-value")).toHaveTextContent("113 đơn");
   });
@@ -219,25 +219,41 @@ describe("P100 B.15 · Dịch vụ hiển thị edit on the OptionCard", () => {
     cancel_rate_pct: 10,
   };
 
-  it("shows CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau quảng cáo and ROAS Shopee", () => {
+  it("shows CPA → CPA mới, CPA hoà vốn, kết luận, lợi nhuận sau quảng cáo and ROAS", () => {
     render(<OptionCard result={result({ kind: "ads_budget", ads, cost: { total: -600000, break_even_orders: null, break_even_aov: null, text: "Chi phí giảm 600.000đ" } })} />);
-    expect(screen.getByTestId("oc-ads-cpa")).toHaveTextContent("33.333đ → 33.333đ");
-    expect(screen.getByTestId("oc-ads-be")).toHaveTextContent("50.000đ");
+    expect(screen.getByTestId("oc-ads-cpa")).toHaveTextContent("33,333 đ → 33,333 đ");
+    expect(screen.getByTestId("oc-ads-be")).toHaveTextContent("50,000 đ");
     expect(screen.getByTestId("oc-ads-verdict")).toHaveTextContent("có lãi");
-    expect(screen.getByTestId("oc-ads-profit")).toHaveTextContent("1.500.000đ → 1.200.000đ");
-    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent("6,0");
+    expect(screen.getByTestId("oc-ads-profit")).toHaveTextContent("1,500,000 đ → 1,200,000 đ");
+    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent("6.0");
     expect(screen.queryByTestId("oc-ads-spend")).toBeNull();
     expect(screen.queryByTestId("oc-ads-incremental")).toBeNull();
     expect(screen.queryByTestId("oc-ads-cancel")).toBeNull();
-    expect(screen.getByTestId("oc-cost")).toHaveTextContent("Giảm 600.000đ");
+    expect(screen.getByTestId("oc-cost")).toHaveTextContent("Giảm 600,000 đ");
   });
 
   it("says chưa ước tính được when the edit has no history, and loses money as lỗ", () => {
     const none = { ...ads, cpa: { now: 60000, after: null }, verdict: { now: "lo" as const, after: null }, verdict_text: { now: "lỗ", after: null }, profit_after_ads: { now: -900000, after: null }, roas_shopee: { now: 6, after: null }, incremental: { share: null, orders_all: null, orders_extra: null } };
     render(<OptionCard result={result({ kind: "ads_roas_target", estimable: false, ads: none })} />);
-    expect(screen.getByTestId("oc-ads-cpa")).toHaveTextContent("60.000đ → —");
+    expect(screen.getByTestId("oc-ads-cpa")).toHaveTextContent("60,000 đ → —");
     expect(screen.getByTestId("oc-ads-verdict")).toHaveTextContent("lỗ → —");
-    expect(screen.getByTestId("oc-ads-profit")).toHaveTextContent("−900.000đ → —");
+    expect(screen.getByTestId("oc-ads-profit")).toHaveTextContent("−900,000 đ → —");
+  });
+
+  it("owner #124 Q8: shows Shopee's ROAS beside ours only when it differs", () => {
+    const shopee = { roas: { now: 5.81, after: 6 }, gmv: { now: 18000000, after: 14400000 }, orders: { now: 108, after: 86 } };
+    const { unmount } = render(<OptionCard result={result({ kind: "ads_budget", ads: { ...ads, roas_shopee: { now: 3.99, after: 6 }, shopee } })} />);
+    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent("3.99 (Shopee: 5.81) → 6.00");
+    unmount();
+    render(<OptionCard result={result({ kind: "ads_budget", ads: { ...ads, shopee: { ...shopee, roas: { now: 6, after: 6 } } } })} />);
+    expect(screen.getByTestId("oc-ads-roas")).toHaveTextContent(/^6\.00$/);
+  });
+
+  it("owner #124 Q8: the builder's ads rows show Shopee's orders and ROAS beside ours", () => {
+    const shopee = { roas: { now: 6, after: 6 }, gmv: { now: 18000000, after: 14400000 }, orders: { now: 108, after: 86 } };
+    render(<ResultCard result={result({ kind: "ads_budget", ads: { ...ads, roas_shopee: { now: 5, after: 5 }, shopee } })} name="A" />);
+    expect(screen.getByTestId("p3-row-orders")).toHaveTextContent("90 (Shopee: 108) → 72 (Shopee: 86) (−18)");
+    expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS5.00 (Shopee: 6.00)");
   });
 
   it("other kinds carry no Ads block", () => {

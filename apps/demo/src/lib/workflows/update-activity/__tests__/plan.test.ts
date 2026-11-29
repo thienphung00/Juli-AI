@@ -65,7 +65,7 @@ describe("getUpdateActivityPlanReview", () => {
     const details = plan.details?.detailLines.join(" ") ?? "";
 
     // The one substantive change rests in the Decision sentence …
-    expect(plan.decision.proposal).toContain("25%");
+    expect(plan.decision.proposal).toContain("Juli đề xuất cập nhật chương trình “Flash Sale chăm sóc da” sang mức giảm 25 % từ giá gốc.");
     // … the remaining decided fields are gated into Details, never stacked.
     expect(plan.decision.proposal).not.toContain("PRD-77201");
     expect(plan.decision.proposal).not.toContain("12/08/2026");

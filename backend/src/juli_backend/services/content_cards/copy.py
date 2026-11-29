@@ -16,20 +16,20 @@ def pct(value: float | None, digits: int = 1) -> str:
     """0.019 → "1,9 %"."""
     if value is None:
         return "—"
-    return f"{value * 100:.{digits}f}".replace(".", ",") + " %"
+    return f"{value * 100:.{digits}f}" + " %"
 
 
 def compact(value: float) -> str:
     """118_400 → "118k", 1_250_000 → "1,3 tr"."""
     if value >= 1_000_000:
-        return f"{value / 1_000_000:.1f}".replace(".", ",").removesuffix(",0") + " tr"
+        return f"{value / 1_000_000:.1f}".removesuffix(".0") + " tr"
     if value >= 1_000:
         return f"{round(value / 1_000)}k"
     return str(round(value))
 
 
 def vnd(value: float) -> str:
-    return f"{round(value):,}".replace(",", ".") + " ₫"
+    return f"{round(value):,}" + " ₫"
 
 
 def product_label(seller_sku: str | None, title: str | None) -> str:

@@ -236,10 +236,10 @@ async def test_a_zero_analytics_sandbox_gets_title_and_description_cards_from_pa
     assert diagnosis["main_kpi"] == {
         "key": "aov",
         "label": "AOV",
-        "value": "450.000 ₫",
+        "value": "450,000 ₫",
         "raw": 450000.0,
     }
-    assert "1 đơn, 3 sản phẩm, doanh thu 450.000 ₫" in diagnosis["trigger"]["sentence"]
+    assert "1 đơn, 3 sản phẩm, doanh thu 450,000 ₫" in diagnosis["trigger"]["sentence"]
     assert diagnosis["recoverable_gmv_per_day"] is None, "no funnel number is claimed"
     assert diagnosis["listing_proposal"] == {
         "field": "title",

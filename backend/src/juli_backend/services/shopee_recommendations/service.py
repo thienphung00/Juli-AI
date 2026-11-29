@@ -264,6 +264,40 @@ async def build_candidates(
     return cands, critical
 
 
+def build_one(env: RecoEnv, cand: Candidate, *, now: datetime) -> dict[str, Any] | None:
+    """The card of one candidate, as the daily job builds it: ``build_card`` (title by the kind's
+    own rule, the certain layer, the spec) and its versions (several options of one change are
+    ONE card with versions). None = the card builder refused it. Chat's cards come through here
+    too (``analytics_agent.cards_service``), so a Chat card and a daily card of the same
+    candidate are the same card."""
+    card = build_card(env, cand, now=now)
+    if card is None:
+        return None
+    card["versions"] = versions.build_versions(env, cand, card, now=now)
+    return card
+
+
+async def store_results(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    env: RecoEnv,
+    cards: Sequence[dict[str, Any]],
+    *,
+    now: datetime,
+) -> None:
+    """One card, one number: each version's engine result (``integrate.evaluate`` through
+    ``result_store.compute_many``) is written into the card, and the card is ranked on it. The
+    same call for the daily job and for Chat."""
+    jobs = [result_store.Job(card) for card in cards]
+    if not jobs:
+        return
+    for job, blocks in zip(
+        jobs, await result_store.compute_many(session, shop_id, env, jobs, now=now), strict=True
+    ):
+        result_store.write_into(job.card, blocks)
+        result_store.rank_from_results(job.card)
+
+
 async def generate_cards(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -289,22 +323,17 @@ async def generate_cards(
     report = GenerationReport(as_of=env.as_of)
     built: list[tuple[Candidate, dict[str, Any]]] = []
     for c in cands:
-        card = build_card(env, c, now=now)
+        card = build_one(env, c, now=now)
         if card is None:
             report.skipped_refusals[c.kind] += 1
             continue
-        card["versions"] = versions.build_versions(env, c, card, now=now)
         built.append((c, card))
+    # one card, one number: each version's engine result is stored, routed on (F11: the F3 band
+    # reads the result's P50) and ranked on
+    await store_results(session, shop_id, env, [card for _, card in built], now=now)
     built, below_band = trigger_adapter.route_cards(env, built)  # F11
     report.skipped_refusals.update({f"below_band:{k}": n for k, n in below_band.items()})
     report.generated = len(built)
-    # one card, one number: each version's engine result is stored and ranked on
-    jobs = [result_store.Job(card) for _, card in built]
-    for job, blocks in zip(
-        jobs, await result_store.compute_many(session, shop_id, env, jobs, now=now), strict=True
-    ):
-        result_store.write_into(job.card, blocks)
-        result_store.rank_from_results(job.card)
     cards_by_id = {f"c{i}": (c, card) for i, (c, card) in enumerate(built)}
     gaps = gaps_of(env)
     inputs = [_rank_input(cid, card, env) for cid, (_, card) in cards_by_id.items()]

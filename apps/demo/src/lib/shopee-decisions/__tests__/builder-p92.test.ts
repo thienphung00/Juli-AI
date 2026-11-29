@@ -13,10 +13,10 @@ describe("builder-p92 model", () => {
     expect(num("")).toBeNull();
     expect(num("abc")).toBeNull();
     expect(kmoney(5000)).toBe("5k");
-    expect(kmoney(12500)).toBe("12.500đ");
+    expect(kmoney(12500)).toBe("12,500 đ");
   });
 
-  it("voucher chips come from the AOV: 5k/100k, 10k/100k, 10k/150k, 15k/200k at 124.143đ", () => {
+  it("voucher chips come from the AOV: 5k/100k, 10k/100k, 10k/150k, 15k/200k at 124,143đ", () => {
     expect(voucherChips(124_143).map((c) => c.label)).toEqual(["5k / 100k", "10k / 100k", "10k / 150k", "15k / 200k"]);
     expect(voucherChips(null)[0]).toMatchObject({ value: 5000, min: 100_000 });
     expect(voucherChips(300_000)[0]!.min).toBe(250_000);
@@ -29,7 +29,7 @@ describe("builder-p92 model", () => {
     expect(a.version).toMatchObject({ kind: "voucher", scope: "product", item_ids: [P_ZIP], value: 5000, min_spend: 100000, label: "5k / 100k" });
     expect(b.version).toMatchObject({ value: 10000 });
     expect(buildVersion("voucher", { ...f, voucher: { ...f.voucher, min: "0" } }, ctx).version).toMatchObject({ min_spend: 0 });
-    expect(buildVersion("voucher", { ...f, voucher: { ...f.voucher, dtype: "pct", value: "95" } }, ctx).problem).toMatch(/90%/);
+    expect(buildVersion("voucher", { ...f, voucher: { ...f.voucher, dtype: "pct", value: "95" } }, ctx).problem).toMatch(/90 %/);
     expect(buildVersion("voucher", { ...f, voucher: { ...f.voucher, scope: "shop" } }, ctx).version).not.toHaveProperty("item_ids");
   });
 
@@ -43,7 +43,7 @@ describe("builder-p92 model", () => {
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, name: "x".repeat(26) } }, ctx).problem).toMatch(/25 ký tự/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [{ qty: "2", value: "5" }, { qty: "2", value: "9" }] } }, ctx).problem).toMatch(/khác nhau/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [{ qty: "1", value: "5" }] } }, ctx).problem).toMatch(/từ 2 đến 9999/);
-    expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [{ qty: "2", value: "95" }] } }, ctx).problem).toMatch(/tối đa 90%/);
+    expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [{ qty: "2", value: "95" }] } }, ctx).problem).toMatch(/tối đa 90 %/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, dtype: "special_price", tiers: [{ qty: "2", value: "10" }] } }, ctx).problem).toMatch(/quá thấp/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, tiers: [] } }, ctx).problem).toMatch(/ít nhất một mức/);
     expect(buildVersion("combo", { ...ok, combo: { ...ok.combo, limit: "0" } }, ctx).problem).toMatch(/Giới hạn đặt hàng/);
@@ -87,12 +87,12 @@ describe("builder-p92 model", () => {
   });
 
   it("reads an outcome: bands, break-even in orders and CTOR, insufficient data", () => {
-    expect(bandText({ low: -157_000, p50: 54_000, high: 282_000 })).toEqual({ main: "+54.000đ", range: "−157.000đ – +282.000đ" });
+    expect(bandText({ low: -157_000, p50: 54_000, high: 282_000 })).toEqual({ main: "+54,000 đ", range: "−157,000 đ – +282,000 đ" });
     expect(bandText(null)).toEqual({ main: "—", range: "không đủ dữ liệu" });
     expect(bandText({ low: 8, p50: 16, high: 25 }, "orders")).toEqual({ main: "+16 đơn", range: "+8 – +25" });
     expect(bandText({ low: -0.3, p50: 1.4, high: 2.6 }, "orders")).toEqual({ main: "+1 đơn", range: "< 1 – +3" });
     expect(bandText({ low: 0.1, p50: 0.4, high: 0.9 }, "orders")).toEqual({ main: "< 1 đơn", range: "< 1 – < 1" });
-    expect(breakEvenText(outcome())).toBe("cần thêm ≥ 18 đơn, tức CTOR ≥ 2,71% (hôm nay 2,50%), để lợi nhuận không giảm.");
+    expect(breakEvenText(outcome())).toBe("cần thêm ≥ 18 đơn, tức CTOR ≥ 2.71 % (hôm nay 2.50 %), để lợi nhuận không giảm.");
     expect(breakEvenText(outcome(0, { break_even: { applies: false, extra_orders: null, ctor_now: null, ctor_needed: null, reason: "Không có chi phí trực tiếp." } }))).toBe("Không có chi phí trực tiếp.");
   });
 });

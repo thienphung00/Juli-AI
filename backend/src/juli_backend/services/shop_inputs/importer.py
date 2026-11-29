@@ -427,16 +427,12 @@ def _money_text(value: Any) -> str:
     if value is None:
         return "(chưa có)"
     number = Decimal(str(value))
-    text = (
-        f"{int(number):,}".replace(",", ".")
-        if number == number.to_integral_value()
-        else str(number)
-    )
-    return f"{text}đ"
+    text = f"{int(number):,}" if number == number.to_integral_value() else str(number)
+    return f"{text} đ"
 
 
 def _margin_text(price: Decimal, cost: Decimal) -> str:
-    return f"{(price - cost) / price * 100:.1f}".replace(".", ",") + "%"
+    return f"{(price - cost) / price * 100:.1f} %"
 
 
 # -- SKU sheet ----------------------------------------------------------------------------
@@ -473,7 +469,7 @@ def _parse_sku_field(key: str, text: str) -> tuple[Any, tuple[str, str] | None]:
         if key == "max_discount":
             number = parse_number(text)
             if not Decimal(0) <= number <= Decimal(100):
-                return None, ("Giảm tối đa phải từ 0 đến 100%.", "out_of_range")
+                return None, ("Giảm tối đa phải từ 0 đến 100 %.", "out_of_range")
             return _normalise_number(number), None
         if key == "stock":
             number = parse_number(text)
@@ -1055,7 +1051,7 @@ def _parse_goal_value(key: str, text: str) -> tuple[Any, tuple[str, str] | None]
         return None, ("Không đọc được thành số.", "invalid_value")
     if key == MONTHLY_MARGIN_PCT:
         if not Decimal(0) <= number < Decimal(100):
-            return None, ("Biên mục tiêu phải từ 0 đến dưới 100%.", "out_of_range")
+            return None, ("Biên mục tiêu phải từ 0 đến dưới 100 %.", "out_of_range")
     elif number < 0:
         return None, ("Phải từ 0 trở lên.", "out_of_range")
     if key == MONTHLY_ORDERS and number != number.to_integral_value():
@@ -1169,8 +1165,8 @@ def _check_goal_sheet(rows: list[list[str | None]], ctx: _SkuContext, out: Impor
                         month=month,
                         message=(
                             f"GMV ÷ đơn = {_money_text(round(implied))}, lệch "
-                            f"{float(deviation) * 100:.1f}".replace(".", ",")
-                            + f"% so với AOV {_money_text(aov)}. Kiểm tra lại một trong ba số. "
+                            f"{float(deviation) * 100:.1f}"
+                            + f" % so với AOV {_money_text(aov)}. Kiểm tra lại một trong ba số. "
                             "Vẫn lưu được."
                         ),
                         deviation=float(deviation),

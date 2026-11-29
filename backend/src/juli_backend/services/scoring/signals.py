@@ -50,9 +50,8 @@ _RETURN_ACTION = "xem lý do trả hàng theo từng SKU"
 
 
 def _vn_number(value: float, decimals: int = 0) -> str:
-    """vi-VN digits: ``.`` groups thousands, ``,`` is the decimal mark."""
-    text = f"{value:,.{decimals}f}"
-    return text.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+    """Screen digits: ``,`` groups thousands, ``.`` is the decimal mark."""
+    return f"{value:,.{decimals}f}"
 
 
 def _vnd(value: float) -> str:
@@ -60,7 +59,7 @@ def _vnd(value: float) -> str:
 
 
 def _pct(rate_pct: float) -> str:
-    return f"{_vn_number(rate_pct, 1)}%"
+    return f"{_vn_number(rate_pct, 1)} %"
 
 
 def _severity_from_gap(current: float, threshold: float) -> Severity:
@@ -140,7 +139,7 @@ def _compute_ahr(snapshot: FeatureAggregateSnapshot) -> AdvisorySignal:
     current = snapshot.ahr_score
     threshold = DEFAULT_AHR_THRESHOLD
     gap = max(0.0, threshold - current)
-    change = f"AHR {current:.0f}%→{threshold:.0f}% (thiếu {gap:.0f} điểm)"
+    change = f"AHR {current:.0f} %→{threshold:.0f} % (thiếu {gap:.0f} điểm)"
     if gap <= 0:
         return _make_signal(
             "ahr",

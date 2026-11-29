@@ -84,7 +84,7 @@ def _num(value: Any) -> float | None:
 
 
 def _impact_sentence(value: float) -> str:
-    vnd = f"{round(value):,}".replace(",", ".")
+    vnd = f"{round(value):,}"
     return f"Có thể lấy lại khoảng {vnd} ₫ GMV mỗi ngày (ước tính)"
 
 

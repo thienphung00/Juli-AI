@@ -106,16 +106,22 @@ def _vnd(raw: str) -> str:
     return f"{int(raw):,}".replace(",", ".") + "đ"
 
 
+def _screen_vnd(raw: str) -> str:
+    """A refusal is screen text (owner #126/#127): "90,000 đ"; `_vnd` stays the sheet format."""
+    return f"{int(raw):,} đ"
+
+
 def refusal(code: str) -> dict[str, str]:
     head = code.split(":", 1)[0]
     if head == "discount_not_below_current":
         # discount_not_below_current:{item}:{today}:{after}:{min_pct or ""}
         _, _, today, after, min_pct = (code.split(":") + [""] * 5)[:5]
-        hint = f" Nhập %GIẢM từ {min_pct}% trở lên để giảm thật." if min_pct else ""
+        hint = f" Nhập %GIẢM từ {min_pct} % trở lên để giảm thật." if min_pct else ""
         return {
             "code": code,
             "message": (
-                f"Giá sau giảm {_vnd(after)} không thấp hơn giá khách đang trả {_vnd(today)}: "
+                f"Giá sau giảm {_screen_vnd(after)} không thấp hơn giá khách đang trả "
+                f"{_screen_vnd(today)}: "
                 "sản phẩm đang có chương trình giảm sâu hơn (%GIẢM tính trên giá gốc)." + hint
             ),
         }

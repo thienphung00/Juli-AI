@@ -314,7 +314,7 @@ def with_discount_given(
     )
     if given is None:
         return out, None
-    text = "Tiền giảm cho khách ~" + wire.vnd(given).replace("đ", " đ")
+    text = "Tiền giảm cho khách ~" + wire.vnd(given)
     info = {"amount": given, "text": text}
     if out is not None and isinstance(out.get("cost"), Mapping):
         cost = dict(out["cost"])
@@ -396,6 +396,8 @@ def voucher_detail_from_result(
         headroom=None if limit is None else max(float(limit) - used, 0.0),
         source_cost="result",
     )
+    if offer.get("takeup") is not None:  # owner #116: the take-up the uses stand on
+        usage["takeup"] = dict(offer["takeup"])
     out.update(usage=usage, cost_per_used_order=offer["per_use"], cost=offer["total"])
     return out
 

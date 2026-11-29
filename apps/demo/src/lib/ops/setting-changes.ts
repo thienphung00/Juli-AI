@@ -122,7 +122,7 @@ export const SHRINKAGE_NAMES: Readonly<Record<string, string>> = {
 
 const MULT_KEYS = new Set(["kpi_min_band_mult", "kpi_max_band_mult", "guard_band_mult"]);
 
-const comma = (n: number) => String(n).replace(".", ",");
+const comma = (n: number) => String(n);
 
 const LIST_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   enabled_streams: STREAM_NAMES,
@@ -139,7 +139,7 @@ export interface ChangeRow {
 }
 
 function usd(n: number): string {
-  return `$${String(n).replace(".", ",")}`;
+  return `$${String(n)}`;
 }
 
 /** One value in words; `null` is "Mặc định" (or "Không giới hạn" for the cap). */

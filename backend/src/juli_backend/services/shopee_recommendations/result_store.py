@@ -120,6 +120,8 @@ def _scenario_core(s: Scenario | None) -> dict[str, Any] | None:
 def core_of(r: OptionResult) -> dict[str, Any]:
     """The exact figures of an ``OptionResult`` (Decimals as strings) -- what the plan needs to
     rebuild it (``option_of``) and count the card on its days, to the đồng."""
+    from juli_backend.services.shopee_builder.engine_families.evidence import evidence_json
+
     return {
         "kind": r.kind,
         "label": r.label,
@@ -153,6 +155,7 @@ def core_of(r: OptionResult) -> dict[str, Any]:
         "break_even_orders": _s(r.break_even_orders),
         "break_even_aov": _s(r.break_even_aov),
         "notes": list(r.notes),
+        "evidence": [evidence_json(e) for e in r.evidence],
         "days_with_data": r.days_with_data,
         "window_days": r.window_days,
         "margin_basis": None
@@ -207,6 +210,7 @@ def _max_discount_of(raw: Mapping[str, Any] | None) -> Any:
 def option_of(core: Mapping[str, Any]) -> OptionResult:
     """The ``OptionResult`` a stored ``core`` was taken from (scenarios, days, cost, basis)."""
     from juli_backend.services.shopee_builder.engine.contract import OfferLine, OptionResult
+    from juli_backend.services.shopee_builder.engine_families.evidence import evidence_of_json
 
     before = _scenario_of(core["before"])
     assert before is not None
@@ -230,6 +234,7 @@ def option_of(core: Mapping[str, Any]) -> OptionResult:
         margin_basis=_basis_of(core.get("margin_basis")),
         days_with_data=int(core.get("days_with_data") or 0),
         window_days=int(core.get("window_days") or 0),
+        evidence=tuple(evidence_of_json(e) for e in core.get("evidence") or ()),
         offers=tuple(
             OfferLine(
                 label=str(o.get("label") or ""),
@@ -374,10 +379,12 @@ def apply(card: dict[str, Any], meta: Mapping[str, Any] | None) -> dict[str, Any
                 v[KEY] = got
                 _lay_forecast(v, got)
                 align_spend(v, got)
+                align_voucher(v, got)
     if stored.get("1") is not None:
         card[KEY] = stored["1"]
         _lay_forecast(card, stored["1"])
         align_spend(card, stored["1"])
+        align_voucher(card, stored["1"])
     return card
 
 
@@ -422,6 +429,23 @@ def align_spend(row: dict[str, Any], block: Mapping[str, Any] | None) -> None:
         spend["shop_chi_per_day_after"] = after
         cap = spend.get("cap")
         spend["over_cap"] = None if cap is None else after > float(cap)
+
+
+def align_voucher(row: dict[str, Any], block: Mapping[str, Any] | None) -> None:
+    """Owner #116 / #78: ONE take-up and ONE number of uses per voucher. The card's voucher panel
+    ("Dùng x / y lượt", cost per use, the take-up) reads the result's voucher offer -- the same
+    figures the builder's voucher option shows (``outcome.voucher_detail_from_result``), never
+    the certain layer's own count. A block without a voucher offer leaves the panel as it was."""
+    from juli_backend.services.shopee_builder.outcome import voucher_detail_from_result
+
+    certain = row.get("certain")
+    option = None if block is None else block.get("option")
+    if not isinstance(certain, dict) or not isinstance(option, Mapping):
+        return
+    detail = certain.get("voucher_detail")
+    if not isinstance(detail, Mapping):
+        return
+    certain["voucher_detail"] = voucher_detail_from_result(detail, option)
 
 
 def version_result(card: Mapping[str, Any], version: int | None = None) -> dict[str, Any] | None:
@@ -783,12 +807,14 @@ def write_into(card: dict[str, Any], blocks: Mapping[int, Mapping[str, Any]]) ->
                 v[KEY] = dict(got)
                 _lay_forecast(v, got)
                 align_spend(v, got)
+                align_voucher(v, got)
                 if isinstance(v.get("metrics"), dict):  # the side-by-side reads the result too
                     v["metrics"].update(metrics_of_block(got))
     if blocks.get(1) is not None:
         card[KEY] = dict(blocks[1])
         _lay_forecast(card, blocks[1])
         align_spend(card, blocks[1])
+        align_voucher(card, blocks[1])
     return card
 
 
@@ -995,6 +1021,7 @@ __all__ = [
     "option_of",
     "p50",
     "per_day",
+    "align_voucher",
     "rank_from_results",
     "rank_profit",
     "refresh_shop",

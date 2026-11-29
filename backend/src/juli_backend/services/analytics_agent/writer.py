@@ -1,12 +1,10 @@
 """Writer, alignment check and sanitiser (E6).
 
-The writer (`LLMPort.stream_text`) gets pre-formatted values only (8.728.160đ, 42,8%, 3,07%), starts
-with the restated line "Đang tìm hiểu: ", writes the explanation only, mentions only accepted cards
-and
-never writes a card's values or forecasts. The alignment check (port of agent2.alignment) allows one
-rewrite through `text_replace`, then the code template with metric-formatted values. Every
-explanation
-passes the sanitiser before display.
+The writer (`LLMPort.stream_text`) gets pre-formatted values only (8,728,160 đ, 42.8 %, 3.07 %),
+starts with the restated line "Đang tìm hiểu: ", writes the explanation only, mentions only
+accepted cards and never writes a card's values or forecasts. The alignment check (port of
+agent2.alignment) allows one rewrite through `text_replace`, then the code template with
+metric-formatted values. Every explanation passes the sanitiser before display.
 """
 
 from __future__ import annotations
@@ -113,8 +111,11 @@ def alignment(expl: str, accepted: list[dict[str, Any]]) -> list[str]:
 
 # ------------------------------------------------------------------ sanitiser
 
-_INTERNAL_WORDS = re.compile(r"\b(hệ thống|jev|llm|chuỗi|gate|stop_reason|findings)\b", re.I)
-_SNAKE = re.compile(r"\b[a-z]+(?:_[a-z0-9]+)+\b")
+_INTERNAL_WORDS = re.compile(
+    r"\b(hệ thống|jev|llm|chuỗi|gate|stop_reason|findings|lever|card_ref|draft_ref)\b", re.I
+)
+#: Unicode letters too: "kỳ_này" copied from a tool result is a key (F3)
+_SNAKE = re.compile(r"\b[^\W\d_]+(?:_[^\W\d_0-9]+|_[0-9]+)+\b")
 _JSON = re.compile(r"[{}\[\]]|\"\s*:\s*")
 _URL = re.compile(
     r"https?://|www\.|(?:^|\s)/[\w\-./]*[a-z][\w\-./]*|\b[a-z][\w\-]*/[\w\-]+/[\w\-./]*"
@@ -125,8 +126,8 @@ _ENDPOINT = re.compile(
     re.I,
 )
 _EVIDENCE = re.compile(r"\b(lmdi|rate_mix|additive|evidence)[:_]\S*", re.I)
-# more than 2 decimals: "101,891404", "0.079365"; "183.755" is a Vietnamese thousands group
-_LONG_DECIMAL = re.compile(r"\d[\d.]*,\d{3,}|(?<![\d.])(?:0\.\d{3,}|\d+\.\d{4,})(?![\d.])")
+# more than 2 decimals: "101.891404", "0.079365"; "183,755" is a thousands group
+_LONG_DECIMAL = re.compile(r"(?<![\d.])\d[\d,]*\.\d{3,}(?![\d.])")
 _BIG_ID = re.compile(r"\b\d{9,}\b")
 _NAME_TAG = re.compile(r"\[[^\]]*\]")
 _LATIN_WORD = re.compile(r"[A-Za-z]{3,}")
@@ -155,7 +156,16 @@ def _label_internal_keys(text: str) -> str:
     """A metric or card-kind key the model copied from a tool result ("roas_break_even") is the
     seller's own word for it ("ROAS hoà vốn"), never the key."""
     table = {**KINDS_VI, **METRICS_VI}
-    return re.sub(r"\b[a-z]+(?:_[a-z0-9]+)+\b", lambda m: table.get(m.group(0), m.group(0)), text)
+
+    def word(m: re.Match[str]) -> str:
+        k = m.group(0)
+        if k in table:
+            return table[k]
+        # a Vietnamese tool key ("kỳ_này", "tuần_trước") reads as its words
+        return k.replace("_", " ") if not k.isascii() else k
+
+    out = re.sub(r"\b[a-z]+(?:_[a-z0-9]+)+\b", word, text)
+    return re.sub(r"\b[^\W\d_]+(?:_[^\W\d_]+)+\b", word, out)
 
 
 def sanitise(

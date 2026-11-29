@@ -50,7 +50,7 @@ export function getCreateActivityPlanReview(): PlanReviewContent {
     impact: buildPlanImpact(defaultCreateActivityAnalyticsMetricKey),
     decision: {
       proposal:
-        "Juli đề xuất tạo chương trình giảm giá trực tiếp 15% cho nhóm chăm sóc da để kích thích doanh số tuần này.",
+        "Juli đề xuất tạo chương trình giảm giá trực tiếp 15 % cho nhóm chăm sóc da để kích thích doanh số tuần này.",
       // The workflow's pre-authored reasoning from the shared fixture table —
       // revealed behind the question-labelled disclosure, sanitized at render.
       reasoning: createActivityFixture.reasoning,
@@ -58,7 +58,7 @@ export function getCreateActivityPlanReview(): PlanReviewContent {
     },
     details: {
       detailLines: [
-        "Giảm 15% từ giá gốc, áp dụng cho PRD-77201 (Serum dưỡng ẩm) và PRD-77202 (Kem chống nắng SPF50).",
+        "Giảm 15 % từ giá gốc, áp dụng cho PRD-77201 (Serum dưỡng ẩm) và PRD-77202 (Kem chống nắng SPF50).",
         "Chương trình chạy từ ngày 10/08/2026 đến hết ngày 24/08/2026.",
       ],
     },

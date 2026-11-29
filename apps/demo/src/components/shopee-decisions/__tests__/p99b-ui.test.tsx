@@ -159,9 +159,9 @@ describe("P99b Tự tạo / So sánh: the version's set dates, no per_30d column
     render(<OptionCard dates={dates} result={res("V1", 300_000)} />);
     expect(screen.getByTestId("oc-dates")).toHaveTextContent("Tính cho: 01/12 – 10/12 (10 ngày)");
     expect(screen.queryByTestId("oc-per30")).toBeNull();
-    expect(screen.getByTestId("oc-fc-profit-sub")).toHaveTextContent("+100.000 đ");
+    expect(screen.getByTestId("oc-fc-profit-sub")).toHaveTextContent("+100,000 đ");
     expect(screen.getByTestId("oc-fc-profit")).not.toHaveTextContent("300.000");
-    expect(screen.getByTestId("oc-cost")).toHaveTextContent("80.000đ");
+    expect(screen.getByTestId("oc-cost")).toHaveTextContent("80,000 đ");
   });
   it("dates not set: the label says the first N days", () => {
     render(<OptionCard dates={{ from: null, to: null, days: 30, set: false, label: "30 ngày đầu" }} result={res("V1", 300_000)} />);
@@ -220,7 +220,7 @@ describe("P99c cost and break-even on the version's days", () => {
   const out = (over: Partial<BuilderOutcome>): BuilderOutcome => ({ index: 0, kind: "voucher", label: "V", ok: true, ...over });
   it("a figure replaced from the result keeps the server's label (trong N ngày)", () => {
     const o = out({ cost: { amount: 80_000, period_days: 10, source: "result", label: "Chi phí trong 10 ngày", per_unit: 5000 } });
-    expect(costText(o)).toBe("80.000đ");
+    expect(costText(o)).toBe("80,000 đ");
   });
   it("a null cost shows reason_text, never 0đ", () => {
     const o = out({ cost: { amount: null, period_days: 10, source: null, reason: "no_result_for_days", reason_text: "Chưa có kết quả cho 10 ngày đã đặt." } });
@@ -243,7 +243,7 @@ describe("Track D (batch-1124-a): Kế hoạch display", () => {
     open(withAgg(result()));
     const row = (await screen.findAllByTestId("kh-row-profit"))[0]!.closest("div")!.parentElement!;
     // 90.000 ÷ 16 = 5.625, never 90.000 ÷ 20 = 4.500
-    expect(row).toHaveTextContent("≈ +5.625đ/ngày");
+    expect(row).toHaveTextContent("≈ +5,625 đ/ngày");
     expect(row).not.toHaveTextContent("4.500");
   });
 
@@ -254,8 +254,8 @@ describe("Track D (batch-1124-a): Kế hoạch display", () => {
     expect(first).toHaveTextContent("Không tính vào tổng · JC-2611-0099");
     expect(first.textContent).not.toMatch(/[+−]\d/);
     // the server total (150.000), not a sum of the rows
-    expect(screen.getByTestId("kh-total-profit")).toHaveTextContent("+150.000đ");
-    expect(screen.getByTestId("kh-total-gmv")).toHaveTextContent("+950.000đ");
+    expect(screen.getByTestId("kh-total-profit")).toHaveTextContent("+150,000 đ");
+    expect(screen.getByTestId("kh-total-gmv")).toHaveTextContent("+950,000 đ");
   });
 
   it("D5: the plan shows Δ per channel (Organic / Quảng cáo / TTLK) that adds up in a total row", async () => {
@@ -266,7 +266,7 @@ describe("Track D (batch-1124-a): Kế hoạch display", () => {
     expect(screen.getByTestId("kh-split-organic")).toHaveTextContent("Organic");
     expect(screen.getByTestId("kh-split-ads")).toHaveTextContent("Quảng cáo");
     expect(screen.getByTestId("kh-split-affiliate")).toHaveTextContent("TTLK");
-    expect(screen.getByTestId("kh-split-total-profit")).toHaveTextContent("+150.000đ");
+    expect(screen.getByTestId("kh-split-total-profit")).toHaveTextContent("+150,000 đ");
     expect(t).toHaveTextContent("Tổng");
   });
 
@@ -274,6 +274,6 @@ describe("Track D (batch-1124-a): Kế hoạch display", () => {
     const base = withAgg(result());
     open({ ...base, aggregate: { ...base.aggregate!, margin: { metric_id: "margin", before_pct: 13.1, after_pct: 12.4 } } });
     expect(await screen.findByTestId("kh-agg-bien")).toHaveTextContent("③ Biên lợi nhuận");
-    expect(screen.getByTestId("kh-agg-bien")).toHaveTextContent("12,4%");
+    expect(screen.getByTestId("kh-agg-bien")).toHaveTextContent("12.4 %");
   });
 });

@@ -66,7 +66,7 @@ describe("Phân tích › KOL › So sánh (P100)", () => {
     const fb = within(screen.getByTestId("kol-compare-row-Facebook")).getAllByRole("cell").map((c) => c.textContent);
     expect(fb[0]).toContain("Facebook");
     expect(fb[0]).toContain("Ít dữ liệu");
-    expect(fb.slice(1)).toEqual(["4", "800.000đ", "12.000đ", "1,5%", "50.000đ", "30.000đ", "20.000đ", "−32%", "3", "40,0%"]);
+    expect(fb.slice(1)).toEqual(["4", "800,000 đ", "12,000 đ", "1.5 %", "50,000 đ", "30,000 đ", "20,000 đ", "−32 %", "3", "40.0 %"]);
     expect(within(screen.getByTestId("kol-compare-row-Trong Shopee (Video/Live)")).queryByText("Ít dữ liệu")).toBeNull();
     expect(within(screen.getByTestId("kol-compare-total")).getAllByRole("cell")[0]).toHaveTextContent("Tổng");
   });
@@ -78,11 +78,11 @@ describe("Phân tích › KOL › So sánh (P100)", () => {
       </ShopeeHostProvider>,
     );
     const aff = await screen.findByTestId("kol-stream-affiliate");
-    expect(aff).toHaveTextContent("1.500.000đ");
+    expect(aff).toHaveTextContent("1,500,000 đ");
     expect(aff).toHaveTextContent("Theo nguồn lưu lượng");
     expect(aff).toHaveTextContent("Chi phí: Theo báo cáo chuyển đổi KOL");
-    expect(aff).toHaveTextContent("Lợi nhuận sau chi phí 220.000đ");
-    expect(screen.getByTestId("kol-stream-ads")).toHaveTextContent("Chi phí 300.000đ · 25,0% GMV");
+    expect(aff).toHaveTextContent("Lợi nhuận sau chi phí 220,000 đ");
+    expect(screen.getByTestId("kol-stream-ads")).toHaveTextContent("Chi phí 300,000 đ · 25.0 % GMV");
     expect(screen.getByTestId("kol-stream-ads")).toHaveTextContent("Juli chỉ tính lợi nhuận ở cấp shop.");
     expect(screen.getByTestId("kol-stream-organic")).toHaveTextContent("Chưa có lưu lượng theo nguồn");
   });

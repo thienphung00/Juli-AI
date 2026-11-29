@@ -130,6 +130,8 @@ export const HEAD_MAX = 22;
 export const BANNER_MAX = 40;
 export const TOTAL_MAX = 90;
 
+import { parseNumberInput } from "../number-format";
+
 // ── display text ──────────────────────────────────────────────────────────
 
 const group = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -264,7 +266,7 @@ export function parseValue(type: FieldType, raw: string): Value {
   if (!s) return null;
   if (type === "text") return s.slice(0, 60);
   if (type === "pct") {
-    const n = Number(s.replace(",", ".").replace(/[^0-9.]/g, ""));
+    const n = parseNumberInput(s.replace(/[^0-9.,]/g, "")) ?? Number.NaN;
     return Number.isFinite(n) && n > 0 ? Math.min(n, 100) : null;
   }
   const d = s.replace(/[^0-9]/g, "");
@@ -273,7 +275,7 @@ export function parseValue(type: FieldType, raw: string): Value {
 
 export function showValue(type: FieldType, v: Value | undefined): string {
   if (v === null || v === undefined) return "";
-  if (typeof v === "number" && type === "pct") return String(v).replace(".", ",");
+  if (typeof v === "number" && type === "pct") return String(v);
   return String(v);
 }
 

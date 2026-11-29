@@ -18,15 +18,17 @@ from juli_backend.services.shopee_builder.engine.contract import (
     AddedTraffic,
     Band,
     Basis,
+    BoundEnd,
     Driver,
     DriverEffect,
+    EvidenceLevel,
     OfferCost,
     OptionInput,
     Source,
     TakeUp,
     Upgrade,
 )
-from juli_backend.services.shopee_builder.engine_families import common, measure
+from juli_backend.services.shopee_builder.engine_families import common, evidence, measure
 from juli_backend.services.shopee_builder.engine_families.common import (
     FamilyRefused,
     band3,
@@ -108,13 +110,17 @@ def voucher_option(spec: sp.VoucherSpec, facts: VoucherFacts) -> OptionInput:
             ppo_after = facts.profit_per_order + saving * use_now
     elif spec.min_spend > 0:
         if facts.near_share > 0:
-            share = Band(*(r * facts.near_share for r in common.REACH))
+            # F3: rho from the step-down (product -> similar -> shop -> the 0 / 20 / 50 % prior)
+            rho = facts.rho
+            share = Band(*(r * facts.near_share for r in (rho.p10, rho.p50, rho.p90)))
             upgrade = Upgrade(share, facts.near_share, facts.reach_gap)
             if facts.aov_now:
                 # the band the card shows; the engine draws it with the uses (one draw)
                 per = facts.reach_gap / facts.aov_now
                 lift = Band(share.p10 * per, share.p50 * per, share.p90 * per)
-                drivers.append(DriverEffect("aov", sources, "prior", lift=lift, upgrade_of=0))
+                drivers.append(
+                    DriverEffect("aov", sources, facts.rho_basis, lift=lift, upgrade_of=0)
+                )
             else:
                 notes.append("Chưa có đơn để tính giá trị đơn tăng lên.")
         if facts.qualifying_share + facts.near_share > 0:
@@ -151,6 +157,7 @@ def voucher_option(spec: sp.VoucherSpec, facts: VoucherFacts) -> OptionInput:
         ),
         profit_per_order_after=ppo_after,
         note=" ".join(notes) or None,
+        evidence=facts.evidence,
     )
 
 
@@ -183,6 +190,7 @@ def combo_option(spec: sp.ComboSpec, facts: ComboFacts) -> OptionInput:
             drivers=(DriverEffect("aov", ALL_SOURCES, "prior", lift=typical),),
             duration_days=spec.days,
             offers=(OfferCost(per_use, point(now), None, "giảm giá combo"),),
+            evidence=facts.evidence,
         )
     moving = (facts.reach.p10, facts.reach.p50, facts.reach.p90)
     units = facts.reach_units
@@ -195,11 +203,12 @@ def combo_option(spec: sp.ComboSpec, facts: ComboFacts) -> OptionInput:
         kind="bundle_deal",
         label=label,
         drivers=(
-            DriverEffect("aov", ALL_SOURCES, "measured", lift=aov),
+            DriverEffect("aov", ALL_SOURCES, facts.reach_basis, lift=aov),
             DriverEffect("ctor", ALL_SOURCES, "prior", lift=band3(common.CTOR_VISIBLE_OFFER)),
         ),
         duration_days=spec.days,
         offers=(OfferCost(per_use, use, None, "giảm giá combo"),),
+        evidence=facts.evidence,
     )
 
 
@@ -473,60 +482,57 @@ def simple_option(spec: sp.VersionSpec, facts: SimpleFacts) -> OptionInput:
 
 def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
     """Driver ``views`` on the ad share of Thẻ sản phẩm: spend ÷ the measured CPM; CTR / CTOR /
-    AOV of the ad traffic; the extra share = the products' card orders (organic + ad) per day with
-    ads minus without, over the ad orders (``measure.incremental_share``).
-    Anything unmeasured -> ``not_estimable`` with the exact cost (never a prior)."""
+    AOV of the ad traffic (the products' past campaigns, else the same ad type shop-wide).
+    Owner #121: every ad order counts (Δ profit = orders × profit per order − spend), no
+    incrementality share. A ROAS target spends the share of the budget Shopee spent at the
+    targets the shop used (between them interpolated, outside them extrapolated with a wider
+    band). The range is only the history's spread: the spend band and the CPM band
+    (``OptionInput.ends``). No ad rates at all -> ``not_estimable`` with the cost."""
     days = setup.days
     budget = setup.daily_budget * days
     notes: list[str] = []
     spend = budget
+    spend_band = point(budget)
     if setup.roas_target is not None:
-        util = measure.spend_utilisation(facts.campaigns, setup.roas_target)
-        if util is None:
+        points = measure.target_points(facts.campaign_days) or measure.campaign_points(
+            facts.campaigns
+        )
+        fit = measure.fit_target(points, setup.roas_target)
+        if fit is None or fit.utilisation is None:
             notes.append(
                 "Chưa có lịch sử ở ROAS mục tiêu tương tự: chi phí tính theo ngân sách tối đa."
             )
         else:
-            spend = budget * util
+            spend_band = scaled(fit.utilisation, budget)
+            spend = spend_band.p50
+            if fit.basis == "extrapolated":
+                notes.append(
+                    "Ngoài các ROAS mục tiêu shop đã chạy: chi tiêu ngoại suy, khoảng rộng hơn."
+                )
     rates = measure.ad_rates(facts.campaigns, setup.item_ids, setup.ad_type)
-    share = measure.incremental_share(facts.days)
     label = setup.label or "Quảng cáo Hiển thị Sản phẩm"
-    complete = (
-        rates is not None
-        and rates.ctr is not None
-        and rates.ctor is not None
-        and rates.aov is not None
-        and share is not None
-    )
-    if not complete or rates is None or share is None:
-        # cost and break-even only; the ad's own rates (when known) still give the break-even
-        # profit per order
-        added = None
-        if rates is not None and rates.ctr and rates.ctor and rates.aov:
-            added = AddedTraffic(
-                point(ZERO), rates.ctr, rates.ctor, rates.aov, point(ZERO), facts.profit_per_order
-            )
+    if rates is None or rates.ctr is None or rates.ctor is None or rates.aov is None:
         return OptionInput(
             kind="ads_new_campaign",
             label=label,
             drivers=(
                 DriverEffect(
-                    "views",
-                    CARD_SOURCES,
-                    "not_estimable",
-                    added=added,
-                    note=common.NOTE_ADS_NOT_ESTIMABLE,
+                    "views", CARD_SOURCES, "not_estimable", note=common.NOTE_ADS_NOT_ESTIMABLE
                 ),
             ),
             duration_days=days,
             fixed_cost=spend,
             note=" ".join(notes) or None,
         )
-    assert rates.ctr is not None and rates.ctor is not None and rates.aov is not None
-    views = Band(
-        spend / rates.cpm_high * 1000, spend / rates.cpm_mid * 1000, spend / rates.cpm_low * 1000
+    views = spend / rates.cpm_mid * 1000
+    # the cheapest / dearest CPM of the history at the low / high spend
+    ends = (
+        BoundEnd(spend_band.p10 / rates.cpm_high * 1000, spend_band.p10),
+        BoundEnd(spend_band.p10 / rates.cpm_low * 1000, spend_band.p10),
+        BoundEnd(spend_band.p90 / rates.cpm_high * 1000, spend_band.p90),
+        BoundEnd(spend_band.p90 / rates.cpm_low * 1000, spend_band.p90),
     )
-    basis: Basis = "measured"
+    basis: Basis = "measured" if rates.scope == "product" else "shop"
     if rates.scope != "product":
         notes.append("Tỉ lệ quảng cáo lấy từ các chiến dịch cùng loại của shop.")
     return OptionInput(
@@ -538,13 +544,19 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
                 CARD_SOURCES,
                 basis,
                 added=AddedTraffic(
-                    views, rates.ctr, rates.ctor, rates.aov, share, facts.profit_per_order
+                    point(views),
+                    rates.ctr,
+                    rates.ctor,
+                    rates.aov,
+                    point(Decimal(1)),
+                    facts.profit_per_order,
                 ),
             ),
         ),
         duration_days=days,
         fixed_cost=spend,
         note=" ".join(notes) or None,
+        ends=ends,
     )
 
 
@@ -564,6 +576,9 @@ def affiliate_option(plan: AffiliatePlan, facts: KolFacts) -> OptionInput:
     views_known = True
     extra_orders = ZERO
     unmeasured: list[str] = []
+    #: F3: each non-cashback KOL's extra share and the level it was read on (own -> shop)
+    shares: list[Band] = []
+    levels: list[EvidenceLevel] = []
     for kol in plan.kols:
         rates = facts.rates.get(kol.kol_key)
         cashback = measure.is_cashback(kol.handle, facts.extra_cashback_names)
@@ -580,11 +595,12 @@ def affiliate_option(plan: AffiliatePlan, facts: KolFacts) -> OptionInput:
             clicks += rates.clicks * k
             orders += rates.orders * k
             gmv += rates.gmv * k
-            share = (
-                Band(ZERO, ZERO, ZERO)
-                if cashback
-                else measure.kol_extra_share(facts.before_after.get(kol.kol_key))
-            )
+            share: Band | None = Band(ZERO, ZERO, ZERO)
+            if not cashback:
+                share, level = evidence.kol_share(facts, kol.kol_key, facts.extra_cashback_names)
+                levels.append(level)
+                if share is not None:
+                    shares.append(share)
             if share is None:
                 unmeasured.append(kol.handle)
             else:
@@ -626,17 +642,14 @@ def affiliate_option(plan: AffiliatePlan, facts: KolFacts) -> OptionInput:
             duration_days=plan.duration_days,
             fixed_cost=cost,
             note=" ".join(notes) or None,
+            evidence=tuple(levels),
         )
     own_orders = views * ctr * ctor
     share_mid = clamp01(extra_orders / own_orders) if own_orders > 0 else ZERO
     # spread: the engine draws the share from a band; use the weakest measured KOL spread
-    lo_hi = [
-        measure.kol_extra_share(facts.before_after.get(k.kol_key))
-        for k in plan.kols
-        if not measure.is_cashback(k.handle, facts.extra_cashback_names)
-    ]
-    spread_lo = min((b.p10 / b.p50 if b and b.p50 > 0 else ONE for b in lo_hi), default=ONE)
-    spread_hi = max((b.p90 / b.p50 if b and b.p50 > 0 else ONE for b in lo_hi), default=ONE)
+    spread_lo = min((b.p10 / b.p50 if b.p50 > 0 else ONE for b in shares), default=ONE)
+    spread_hi = max((b.p90 / b.p50 if b.p50 > 0 else ONE for b in shares), default=ONE)
+    basis: Basis = "measured" if all(e.level == "product" for e in levels) else "shop"
     return OptionInput(
         kind="affiliate_sample",
         label=label,
@@ -644,7 +657,7 @@ def affiliate_option(plan: AffiliatePlan, facts: KolFacts) -> OptionInput:
             DriverEffect(
                 "views",
                 ("lien_ket",),
-                "measured",
+                basis,
                 added=AddedTraffic(
                     point(views),
                     ctr,
@@ -662,6 +675,7 @@ def affiliate_option(plan: AffiliatePlan, facts: KolFacts) -> OptionInput:
         duration_days=plan.duration_days,
         fixed_cost=cost,
         note=" ".join(notes) or None,
+        evidence=tuple(levels),
     )
 
 

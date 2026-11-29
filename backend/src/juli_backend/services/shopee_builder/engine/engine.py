@@ -127,6 +127,8 @@ class _Eff:
     use_shares: list[float] = field(default_factory=list)
     #: owner #116: per base source, the đ added per order by an offer's upgraders (one draw)
     upgrade_gmv: list[float] = field(default_factory=list)
+    #: owner #116: per offer, the drawn share of all orders that move up to use it
+    upgrade_shares: list[float] = field(default_factory=list)
 
 
 @dataclass
@@ -142,6 +144,8 @@ class _Draw:
     aov_term: float
     aov_orders: float  # orders after the change on the sources an AOV lever acts on
     revenue_offer_cost: float = 0.0  # the offers that lower doanh thu thực
+    #: owner #116: per offer, the uses by the orders that moved up to it (part of ``offer_uses``)
+    upgrade_uses: list[float] = field(default_factory=list)
 
 
 def _neutral(n_src: int, n_offers: int) -> _Eff:
@@ -291,11 +295,15 @@ def _scenario(
     total_o = sum(os_)
     offer_cost = rev_offer = 0.0
     uses: list[float] = []
-    for offer, share in zip(option.offers, eff.use_shares, strict=True):
+    up_uses: list[float] = []
+    ups = eff.upgrade_shares or [0.0] * len(option.offers)
+    for offer, share, up in zip(option.offers, eff.use_shares, ups, strict=True):
         n_use = total_o * share
         if offer.use_cap is not None:
             n_use = min(n_use, float(offer.use_cap))
         uses.append(n_use)
+        # the movers' part of the uses (a use cap trims every user alike)
+        up_uses.append(n_use * min(1.0, up / share) if share > 0 else 0.0)
         offer_cost += n_use * float(offer.per_use)
         if offer.reduces_revenue:
             rev_offer += n_use * float(offer.per_use)
@@ -318,6 +326,7 @@ def _scenario(
         aov_term,
         aov_orders,
         rev_offer,
+        up_uses,
     )
 
 
@@ -363,6 +372,10 @@ def _mean_draw(window: list[_Draw]) -> _Draw:
         _mean([w.aov_term for w in window]),
         _mean([w.aov_orders for w in window]),
         _mean([w.revenue_offer_cost for w in window]),
+        [
+            _mean([w.upgrade_uses[j] if w.upgrade_uses else 0.0 for w in window])
+            for j in range(n_off)
+        ],
     )
 
 
@@ -494,11 +507,18 @@ def _build_up(
 def _offer_lines(draw: _Draw, option: OptionInput) -> tuple[OfferLine, ...]:
     """#78 / #87: each offer's expected uses (the column's, after its cap) x its cost per use."""
     out = []
-    for offer, uses in zip(option.offers, draw.offer_uses, strict=True):
+    movers = draw.upgrade_uses or [0.0] * len(option.offers)
+    for offer, uses, up in zip(option.offers, draw.offer_uses, movers, strict=True):
         u = _d(uses)
         out.append(
             OfferLine(
-                offer.label, u, offer.per_use, u * offer.per_use, offer.max_discount, offer.takeup
+                offer.label,
+                u,
+                offer.per_use,
+                u * offer.per_use,
+                offer.max_discount,
+                offer.takeup,
+                upgrade_uses=None if offer.upgrade is None else _d(up),
             )
         )
     return tuple(out)
@@ -629,7 +649,14 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
             data_through=base.window_end,
             days_with_data=base.days,
             window_days=base.window_days,
+            evidence=option.evidence,
         )
+
+    if option.ends and added is not None and added_driver is not None:
+        return _bounds_result(
+            base, option, srcs, keys, cr, profit_known, aov_idx, added, carriers,
+            added_driver, before_draw, before, ppo_be, notes, metrics, basis, days, horizon,
+        )  # fmt: skip
 
     rng = random.Random(seed)
     draws: list[_Draw] = []
@@ -661,6 +688,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
         eff.use_shares = [
             _clamp01(_draw(rng, o.use_share) + up) for o, up in zip(option.offers, ups, strict=True)
         ]
+        eff.upgrade_shares = list(ups)
         draws.append(_scenario(srcs, eff, option, cr, profit_known, aov_idx, added, True))
 
     if profit_known and before_draw.profit is not None:
@@ -721,6 +749,104 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
             cr,
             has_aov,
         ),
+        notes=tuple(notes),
+        ads=option.ads,
+        within_noise=flagged,
+        margin_basis=base.margin_basis,
+        data_through=base.window_end,
+        days_with_data=base.days,
+        window_days=base.window_days,
+        evidence=option.evidence,
+    )
+
+
+def _bounds_result(
+    base: FunnelBase,
+    option: OptionInput,
+    srcs: list[_Src],
+    keys: list[str],
+    cr: float | None,
+    profit_known: bool,
+    aov_idx: set[int],
+    added: AddedTraffic,
+    carriers: list[list[int]],
+    added_driver: DriverEffect,
+    before_draw: _Draw,
+    before: Scenario,
+    ppo_be: float | None,
+    notes: list[str],
+    metrics: list[Driver],
+    basis: Basis,
+    days: int,
+    horizon: Literal["duration", "first_30_days"],
+) -> OptionResult:
+    """F6 (owner #121): the columns of an Ads option without draws. Every attributed own-product
+    order counts (Δ profit = Δ orders × profit per order − Δ spend); likely = the P50 views at
+    the option's cost, low / high = the worst / best of ``option.ends`` (and likely), so the
+    range is only the spread of the campaign's own history."""
+    idx = carriers[list(option.drivers).index(added_driver)]
+    lower = added.views.p90 <= 0  # a removal stays a removal
+
+    def at(views: Decimal, cost: Decimal) -> _Draw:
+        eff = _neutral(len(srcs), len(option.offers))
+        eff.added_idx = idx[0]
+        v = float(views)
+        eff.added_views = min(0.0, v) if lower else max(0.0, v)
+        eff.added_share = _clamp01(float(added.extra_share.p50))
+        return _scenario(
+            srcs, eff, replace(option, fixed_cost=cost), cr, profit_known, aov_idx, added, True
+        )
+
+    def key(x: _Draw) -> float:
+        if profit_known and before_draw.profit is not None and x.profit is not None:
+            return x.profit - before_draw.profit
+        return x.gmv - before_draw.gmv
+
+    likely = at(added.views.p50, option.fixed_cost)
+    pool = [likely, *(at(e.views, e.cost) for e in option.ends)]
+    d10, d90 = min(pool, key=key), max(pool, key=key)
+    lines = _offer_lines(likely, option)
+    cost_d = _cost_of(lines, option)
+    cost = float(cost_d)
+    d_profit = (
+        None
+        if likely.profit is None or before_draw.profit is None
+        else likely.profit - before_draw.profit
+    )
+    flagged = _within_noise(base, option, before_draw, d90, days)
+    if (d_profit is not None and d_profit < 0) or (likely.profit is not None and likely.profit < 0):
+        flagged = tuple(m for m in flagged if m != "profit")
+    build_up = (
+        ()
+        if d_profit is None
+        else _build_up(likely, likely.orders - before_draw.orders, d_profit, option)
+    )
+    return OptionResult(
+        kind=option.kind,
+        label=option.label,
+        days=days,
+        horizon=horizon,
+        drivers=tuple(metrics),
+        estimable=True,
+        basis=basis,
+        before=before,
+        low=_to_scenario(d10, keys),
+        likely=_to_scenario(likely, keys),
+        high=_to_scenario(d90, keys),
+        build_up=build_up,
+        cost_total=cost_d,
+        offers=lines,
+        break_even_orders=_be_orders(cost, ppo_be),
+        break_even_aov=_be_aov(
+            cost,
+            likely.orders_term,
+            likely.price_term,
+            srcs,
+            aov_idx,
+            likely.aov_orders,
+            cr,
+            any(d.metric == "aov" for d in option.drivers),
+        ),  # fmt: skip
         notes=tuple(notes),
         ads=option.ads,
         within_noise=flagged,

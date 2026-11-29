@@ -83,9 +83,9 @@ describe("signed-out Quyết định (dữ liệu mẫu)", () => {
     expect(screen.getByTestId("mock-data-notice")).toHaveTextContent("Dữ liệu mẫu · Cửa hàng Mẫu Hoa Mai là shop mẫu");
     const main = cardOf("Son môi số 12");
     expect(main).toHaveTextContent("SKU · SM-012");
-    expect(main).toHaveTextContent("5,4 %");
-    expect(main).toHaveTextContent("5,9 %");
-    expect(main).toHaveTextContent("+2,1 tr ₫/tháng");
+    expect(main).toHaveTextContent("5.4 %");
+    expect(main).toHaveTextContent("5.9 %");
+    expect(main).toHaveTextContent("+2.1 tr ₫/tháng");
     expect(within(main).getByTestId("card-status")).toHaveTextContent("Chờ duyệt");
     expect(cardOf(SAMPLE_PHOTO_CARD.name)).toHaveTextContent(`SKU · ${SAMPLE_PHOTO_CARD.sku}`);
     expect(cardOf(SAMPLE_MANUAL_CARD.name)).toHaveTextContent(`SKU · ${SAMPLE_MANUAL_CARD.sku}`);
@@ -209,6 +209,6 @@ describe("signed-out Quyết định (dữ liệu mẫu)", () => {
     await waitFor(() => expect(screen.getByRole("tab", { name: "Ngày 7 · kiểm tra" })).toHaveAttribute("aria-selected", "true"));
     // D60.1: a title change targets CTR on Thẻ sản phẩm; the guard bands are all-channel.
     expect(screen.getByTestId("measure-target")).toHaveTextContent("Chỉ số mục tiêu · CTR · đo trên kênh Thẻ sản phẩm");
-    expect(screen.getByTestId("measure-target")).toContainHTML("3.376 – 3.584");
+    expect(screen.getByTestId("measure-target")).toContainHTML("3,376 – 3,584");
   });
 });

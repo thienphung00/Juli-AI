@@ -36,9 +36,9 @@ function outcome(over: Partial<BuilderOutcome> = {}): BuilderOutcome {
 describe("builder outcome units", () => {
   it("says per day, per order using the voucher and over the voucher's own days", () => {
     expect(unitLines(outcome())).toEqual([
-      "Mỗi ngày: +2.000đ lợi nhuận (−10.000đ – +13.300đ)",
-      "Mỗi đơn dùng voucher: +1.000đ lợi nhuận, chi phí 5.000đ",
-      "Trong 3 ngày: +6.000đ (−30.000đ – +40.000đ)",
+      "Mỗi ngày: +2,000 đ lợi nhuận (−10,000 đ – +13,300 đ)",
+      "Mỗi đơn dùng voucher: +1,000 đ lợi nhuận, chi phí 5,000 đ",
+      "Trong 3 ngày: +6,000 đ (−30,000 đ – +40,000 đ)",
     ]);
   });
 

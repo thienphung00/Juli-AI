@@ -75,13 +75,13 @@ describe("Nhóm thử nghiệm: GMV trừ huỷ/hoàn (D55.1)", () => {
   it("shows the net reading with the TikTok GMV reading beside it", async () => {
     render(<OpsCardGroups load={vi.fn(async () => ({ enabled: false, groups: [BASE] }))} shopId="s1" />);
     const [group] = await screen.findAllByTestId("ops-group");
-    expect(group).toHaveTextContent("Kết quả ngày 14: -37,5 điểm %");
+    expect(group).toHaveTextContent("Kết quả ngày 14: −37.5 điểm %");
     expect(within(group).getByTestId("ops-group-basis")).toHaveTextContent("đã trừ đơn huỷ/hoàn");
-    expect(within(group).getByTestId("ops-group-gross")).toHaveTextContent("AOV (gồm đơn huỷ/hoàn, theo TikTok) · tất cả kênh: +25,0 điểm %");
-    expect(group).toHaveTextContent("Số món mỗi đơn (đã trừ huỷ/hoàn) · tất cả kênh: -37,5 điểm %");
-    expect(within(group).getByTestId("ops-group-metric-gross")).toHaveTextContent("Số món mỗi đơn (gồm đơn huỷ/hoàn, theo TikTok) · tất cả kênh: +24,0 điểm %");
+    expect(within(group).getByTestId("ops-group-gross")).toHaveTextContent("AOV (gồm đơn huỷ/hoàn, theo TikTok) · tất cả kênh: +25.0 điểm %");
+    expect(group).toHaveTextContent("Số món mỗi đơn (đã trừ huỷ/hoàn) · tất cả kênh: −37.5 điểm %");
+    expect(within(group).getByTestId("ops-group-metric-gross")).toHaveTextContent("Số món mỗi đơn (gồm đơn huỷ/hoàn, theo TikTok) · tất cả kênh: +24.0 điểm %");
     expect(within(group).getByTestId("ops-group-revenue")).toHaveTextContent(
-      "14 ngày trước khi bắt đầu · Doanh thu (đã trừ huỷ/hoàn): 101,5 tr áp dụng · 52,3 tr đối chứng · GMV TikTok (gồm huỷ/hoàn): 112,0 tr áp dụng · 56,0 tr đối chứng",
+      "14 ngày trước khi bắt đầu · Doanh thu (đã trừ huỷ/hoàn): 101.5 tr áp dụng · 52.3 tr đối chứng · GMV TikTok (gồm huỷ/hoàn): 112.0 tr áp dụng · 56.0 tr đối chứng",
     );
   });
 
@@ -101,8 +101,8 @@ describe("Nhóm thử nghiệm: GMV trừ huỷ/hoàn (D55.1)", () => {
     };
     render(<OpsCardGroups load={vi.fn(async () => ({ enabled: true, groups: [card] }))} shopId="s1" />);
     const [group] = await screen.findAllByTestId("ops-group");
-    expect(group).toHaveTextContent("Kết quả ngày 14: +25,0 điểm %");
-    expect(within(group).getByTestId("ops-group-net")).toHaveTextContent("AOV (đã trừ huỷ/hoàn) · tất cả kênh (chỉ Ops): -37,5 điểm %");
+    expect(group).toHaveTextContent("Kết quả ngày 14: +25.0 điểm %");
+    expect(within(group).getByTestId("ops-group-net")).toHaveTextContent("AOV (đã trừ huỷ/hoàn) · tất cả kênh (chỉ Ops): −37.5 điểm %");
     expect(group).toHaveTextContent("Người bán thấy: “Nhóm 6 sản phẩm thêm mua nhiều giảm nhiều: giá trị mỗi đơn tăng khoảng 25 %");
     expect(within(group).queryByTestId("ops-group-gross")).toBeNull();
   });
@@ -116,7 +116,7 @@ describe("Nhóm thử nghiệm: GMV trừ huỷ/hoàn (D55.1)", () => {
         control: { impressions: 1, clicks: 1, orders: 280, gmv: 56_000_000 },
       },
     };
-    expect(revenueText(gross)).toBe("14 ngày trước khi bắt đầu · GMV (gồm đơn huỷ/hoàn, theo TikTok): 112,0 tr áp dụng · 56,0 tr đối chứng");
+    expect(revenueText(gross)).toBe("14 ngày trước khi bắt đầu · GMV (gồm đơn huỷ/hoàn, theo TikTok): 112.0 tr áp dụng · 56.0 tr đối chứng");
     // A plan stored before P46 (no revenue_basis) reads the same way.
     expect(revenueText({ ...gross, revenue_basis: undefined })).toContain(GMV_GROSS_ONLY_LABEL);
     expect(revenueText(PLAN)).toContain(REVENUE_NET_LABEL);

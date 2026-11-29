@@ -59,7 +59,7 @@ export function money(n: number | null | undefined): string {
 export function signedMoney(n: number | null | undefined): string {
   if (typeof n !== "number" || !Number.isFinite(n)) return DASH;
   const r = Math.round(n);
-  if (r === 0) return "0đ";
+  if (r === 0) return "0 đ";
   const body = money(Math.abs(r));
   return `${r < 0 ? "−" : "+"}${body}`;
 }

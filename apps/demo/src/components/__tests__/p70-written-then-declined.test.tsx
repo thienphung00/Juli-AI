@@ -187,7 +187,7 @@ describe("a price proposal renders its diff", () => {
     const rows = consentRows(PRICE, { revert: false, productName: "Nồi lẩu", card: null });
     expect(rows).toHaveLength(1);
     expect(rows[0].label).toBe("Giá");
-    expect(rows[0].after).toBe("199.000 ₫");
+    expect(rows[0].after).toBe("199,000 ₫");
   });
 
   it("labels several SKUs apart", () => {

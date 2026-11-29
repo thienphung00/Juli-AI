@@ -1,33 +1,32 @@
 /**
- * Number and direction helpers of the Juli tab (U10a): đồng with dot thousands, comma decimals,
- * ▲ / ▼ with `+` / `−`. Direction is never colour alone: the glyph or sign always comes with the class.
+ * Number and direction helpers of the Juli tab (U10a): đồng with comma thousands, period decimals
+ * (owner #126/#127), ▲ / ▼ with `+` / `−`. Direction is never colour alone: the glyph or sign always comes with the class.
  */
 import type { JuliDeltaDir } from "@juli/contracts";
+import { formatNumber } from "../number-format";
 
 const MINUS = "−";
 
 function group(n: number): string {
-  return Math.round(n)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return formatNumber(Math.round(n));
 }
 
-/** 8728160 -> "8.728.160đ". */
+/** 8728160 -> "8,728,160 đ". */
 export function formatDong(value: number): string {
   const rounded = Math.round(value);
-  return `${rounded < 0 ? MINUS : ""}${group(Math.abs(rounded))}đ`;
+  return `${rounded < 0 ? MINUS : ""}${group(Math.abs(rounded))} đ`;
 }
 
-/** 15833 -> "+15.833đ", -665 -> "−665đ", 0 -> "0đ". */
+/** 15833 -> "+15,833 đ", -665 -> "−665 đ", 0 -> "0 đ". */
 export function formatSignedDong(value: number): string {
   const rounded = Math.round(value);
-  if (rounded === 0) return "0đ";
-  return `${rounded > 0 ? "+" : MINUS}${group(Math.abs(rounded))}đ`;
+  if (rounded === 0) return "0 đ";
+  return `${rounded > 0 ? "+" : MINUS}${group(Math.abs(rounded))} đ`;
 }
 
-/** 16.14 -> "16,1%". */
+/** 16.14 -> "16.1 %". */
 export function formatPercent(value: number, digits = 1): string {
-  return `${value.toFixed(digits).replace(".", ",")}%`;
+  return `${formatNumber(value, digits)} %`;
 }
 
 export function dirOfNumber(value: number | null | undefined): JuliDeltaDir {

@@ -17,7 +17,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
     OfferCost,
     OptionInput,
 )
-from juli_backend.services.shopee_builder.engine_families import adapters, common
+from juli_backend.services.shopee_builder.engine_families import adapters, common, evidence
 from juli_backend.services.shopee_builder.engine_families.ads_edit import ads_edit_option
 from juli_backend.services.shopee_builder.engine_families.common import FamilyRefused, scaled
 from juli_backend.services.shopee_builder.engine_families.facts import (
@@ -185,7 +185,8 @@ def option_for(
         lines = adapters.sales_lines(env, items)  # a returned order is no sale (owner D2)
         values = adapters.order_values(lines)
         aov = sum(values.values(), adapters.ZERO) / len(values) if values else None
-        ctor = adapters.lift_evidence(spec.kind, items, env, _magnitude(spec))
+        # F3: the price response steps down product -> similar -> shop -> calibration -> prior
+        ctor, ctor_level = evidence.lift(spec.kind, items, env, _magnitude(spec))
         # the variations the evaluator priced (the seller's choice, else every one): the change
         # reaches only the orders holding one of them
         priced = {str(r["sku"]) for r in ev.certain.get("skus", []) if r.get("sku")}
@@ -226,13 +227,13 @@ def option_for(
             # owner #98: the slot's cost = the cut on each variation x its units
             cut = adapters.flash_cut_per_order(covered, ev.certain.get("skus", []))
             facts = replace(facts, flash_cut_per_order=cut if cut > 0 else None)
-        return price_option(spec, facts)
+        return replace(price_option(spec, facts), evidence=(ctor_level,))
     if isinstance(spec, sp.VariationSetSpec):
         return _variation_set(spec, ctx)
     if isinstance(spec, sp.TitleSpec | sp.CoverSpec):
         return _not_measured(spec)
     if spec.kind in _SIMPLE_KINDS:
-        lead = adapters.lift_evidence(spec.kind, items, env)
+        lead, lead_level = evidence.lift(spec.kind, items, env)
         keyword_note: str | None = None
         # Cover / price display have no banner checks yet and Title / description no keyword
         # data of their own: the kind's (floored) prior is the typical result (decision #27).
@@ -254,6 +255,7 @@ def option_for(
             lead = replace(lead, band=scaled(lead.band, q))
         offers = _offer_costs(spec, ctx, lead.band)
         option = simple_option(spec, SimpleFacts(lead, offers=offers or ()))
+        option = replace(option, evidence=(replace(lead_level, band=lead.band),))
         if offers is None:
             return replace(option, note=OFFER_COST_UNKNOWN)
         return option if keyword_note is None else replace(option, note=keyword_note)
@@ -290,16 +292,18 @@ def _variation_set(spec: sp.VariationSetSpec, ctx: BuilderContext) -> OptionInpu
         return _not_estimable_set(spec)
     size = int(est["inputs"]["set_size"])
     pct = Decimal(str(est["inputs"]["set_discount_pct"]))
-    lead = adapters.lift_evidence(spec.kind, [spec.item_id], ctx.env)
+    lead, lead_level = evidence.lift(spec.kind, [spec.item_id], ctx.env)
     k = size_scale(float(pct), reco_config.SET_REF_PCT)
     lead = replace(lead, band=scaled(lead.band, k))
+    lead_level = replace(lead_level, band=lead.band)
     packs: dict[str, int] = {}
     for r in ctx.rows(spec.item_id):
         for key in (r.get("sku_key"), r.get("sku")):
             if key:
                 packs[str(key)] = int(r.get("pack_count") or 1)
     offer = adapters.variation_set_offer(ctx.env, spec.item_id, size, pct, packs)
-    return simple_option(spec, SimpleFacts(lead, offers=() if offer is None else (offer,)))
+    option = simple_option(spec, SimpleFacts(lead, offers=() if offer is None else (offer,)))
+    return replace(option, evidence=(lead_level,))
 
 
 def _not_estimable_set(spec: sp.VariationSetSpec) -> OptionInput:

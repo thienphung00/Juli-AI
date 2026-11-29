@@ -149,6 +149,8 @@ def forecast_of(
     """The card's ``forecast`` block: ``metrics`` + ``estimable`` / ``basis`` / ``reason_code`` /
     ``reason_text`` + ``data_through`` (ISO day). ``reason`` is the stored block's reason (used
     when there is no result at all)."""
+    from juli_backend.services.shopee_builder.engine_families.evidence import evidence_json
+
     estimable = result is not None and result.estimable and result.likely is not None
     code: str | None = None
     if not estimable:
@@ -166,6 +168,8 @@ def forecast_of(
         "within_noise": [] if result is None else list(result.within_noise),
         "cost": None if result is None else float(result.cost_total),
         "evidence": None if result is None else result.basis,
+        # F3: the level each driver estimate was read on, its sample size and widened band
+        "evidence_levels": [] if result is None else [evidence_json(e) for e in result.evidence],
         "coverage": None if result is None else coverage(result.days_with_data, result.window_days),
         "data_through": None if data_through is None else data_through.isoformat(),
         "metrics": empty_metrics() if result is None else metrics_of_result(result),

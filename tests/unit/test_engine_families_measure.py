@@ -1,4 +1,4 @@
-"""Pure measurement helpers: CPM, ad rates, on / off-day extra share, KOL rates, cashback names."""
+"""Pure measurement helpers: CPM, ad rates, own-ROAS spread, KOL rates, cashback names."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ import pytest
 
 from juli_backend.services.shopee_builder.engine_families.measure import (
     AdCampaignHist,
-    AdDay,
+    CampaignDay,
     KolBeforeAfter,
     ad_rates,
-    incremental_share,
     is_cashback,
     kol_extra_share,
+    own_roas_spread,
     spend_utilisation,
 )
 
@@ -49,17 +49,14 @@ def test_spend_utilisation_from_similar_roas_only():
     assert spend_utilisation(cs, D("5")) is None
 
 
-def test_incremental_share_measured_and_clamped():
-    days = [AdDay(False, D(5 + i % 2)) for i in range(8)]
-    days += [AdDay(True, D(5 + i % 2), D(6)) for i in range(8)]
-    s = incremental_share(days)
-    assert s.p10 <= s.p50 <= s.p90 and s.p50 == 1  # organic flat on ad days: all 6 ad orders extra
-    flat = [AdDay(False, D(5), D(0)) for _ in range(6)] + [
-        AdDay(True, D(0), D(5)) for _ in range(6)
-    ]
-    assert incremental_share(flat).p50 == 0  # ads only replaced organic orders
-    assert incremental_share(days[:3] + days[8:12]) is None  # too few off days
-    assert incremental_share([AdDay(False, D(1))] * 6 + [AdDay(True, D(2), D(0))] * 6) is None
+def test_own_roas_spread_from_the_campaigns_days():
+    """Owner #121: the range of a budget edit is the day-to-day spread of the campaign's own ROAS
+    (direct GMV ÷ spend): P10 / P90 day over the mean."""
+    days = [CampaignDay(D(100), None, gmv=D(g)) for g in (300, 400, 400, 400, 500)]
+    lo, hi = own_roas_spread(days)
+    assert lo == D("0.85") and hi == D("1.15")  # P10 3,4 / P90 4,6 over the mean 4
+    assert own_roas_spread(days[:4]) is None  # too few days
+    assert own_roas_spread([CampaignDay(D(100), None)] * 6) is None  # GMV not read
 
 
 def test_kol_extra_share_needs_days_and_orders():

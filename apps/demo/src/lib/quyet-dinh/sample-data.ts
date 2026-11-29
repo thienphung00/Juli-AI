@@ -23,6 +23,7 @@ import type {
 } from "./p10-types";
 import { shortMetric } from "./measure-model";
 import type { FieldChange, RunChanges, ShopRules } from "./types";
+import { formatNumber } from "../number-format";
 
 export const SAMPLE_SHOP = { id: "sample-shop", name: "Cửa hàng Mẫu Hoa Mai" } as const;
 /** Never sent anywhere: the sample clients ignore it. */
@@ -572,8 +573,8 @@ export function sampleSimulatedMeasurement(base: Measurement, stage: "day7" | "f
   const finalActual = to + (to - from) * 0.1;
   const gmv = base.expected_gmv_per_day;
   const vnd = base.target.unit === "vnd";
-  const pct = (value: number) => (vnd ? `${Math.round(value / 1000)}k ₫` : `${(value * 100).toFixed(1).replace(".", ",")} %`);
-  const ratioBand = (value: number) => String(Number((value * 100).toFixed(2))).replace(".", ",");
+  const pct = (value: number) => (vnd ? `${Math.round(value / 1000)}k ₫` : `${formatNumber(value * 100, 1)} %`);
+  const ratioBand = (value: number) => String(Number((value * 100).toFixed(2)));
   const main = {
     key: "main",
     // The backend's main row names the metric alone ("CTR (chỉ số chính)").
@@ -595,7 +596,7 @@ export function sampleSimulatedMeasurement(base: Measurement, stage: "day7" | "f
           ? `${ratioBand(band.low)} – ${ratioBand(band.high)} %`
           : band.unit === "vnd"
             ? `${Math.round(band.low / 1000)}k – ${Math.round(band.high / 1000)}k ₫`
-            : `${Math.round(band.low).toLocaleString("vi-VN")} – ${Math.round(band.high).toLocaleString("vi-VN")}`,
+            : `${formatNumber(Math.round(band.low))} – ${formatNumber(Math.round(band.high))}`,
     actual: band.before,
     verdict: "Giữ ổn định",
     tone: "muted" as const,

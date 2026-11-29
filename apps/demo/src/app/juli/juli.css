@@ -201,3 +201,13 @@
   .juli-history__close { display: inline-flex; align-items: center; }
   .juli-dock { position: sticky; bottom: 0; background: var(--juli-background); padding-bottom: 8px; }
 }
+
+/* Step 5 frame (owner decision 128): blocks from the backend, figures pre-formatted. */
+.juli-frame { display: grid; gap: var(--juli-space-3, 12px); }
+.juli-frame__block { display: grid; gap: 6px; }
+.juli-frame__title { margin: 0; font: 600 14px var(--juli-font-sans); color: var(--juli-foreground); }
+.juli-frame__bullets { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.juli-frame__note { margin: 0; font-size: 13px; color: var(--juli-muted-foreground); }
+.juli-frame__assumptions summary { cursor: pointer; min-height: 24px; }
+.juli-frame__assumptions[open] summary { margin-bottom: 4px; }
+.juli-frame .juli-table td.juli-num { text-align: right; }

@@ -3,9 +3,10 @@ import { metricLabel, roundHalfAway } from "../metrics";
 import { parseServerIso } from "../vn-format";
 import { NOISE_TAG, deltaOf, reasonLine, strategyOf } from "./card-rows";
 import { vnWhen } from "./model";
-import type { OptionResult } from "./option-result";
+import { shopeeOf, withShopee, type OptionResult } from "./option-result";
 import { sm, um } from "./units";
 import type { Breach, Card, CardDetail, CardSummary, CardVersion, N, ProductMeasuring, VersionBrief } from "./types";
+import { formatRoas } from "../number-format";
 
 /**
  * Versions inside a card (P91 D-2) and everything the P91 screens say about them: the side-by-side
@@ -27,7 +28,7 @@ const MINUS = "−";
 export function svk(n: N | undefined): string {
   if (!num(n)) return DASH;
   const r = roundK(n);
-  return `${r >= 0 ? "+" : MINUS}${fmt(Math.abs(r))}đ`;
+  return `${r >= 0 ? "+" : MINUS}${fmt(Math.abs(r))} đ`;
 }
 /** "+60.000đ – +210.000đ" (one value when both ends round to the same). */
 export function rangeK(lo: N | undefined, hi: N | undefined): string {
@@ -412,7 +413,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
             null,
             cellOf((p) => {
               const d = optOf(p)?.drivers_pct.find((x) => x.metric === m)?.pct;
-              return num(d) ? { v: `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)}%`, d: "", tone: d > 0 ? "up" : d < 0 ? "down" : "flat", bad: false } : muted(DASH);
+              return num(d) ? { v: `${d > 0 ? "+" : d < 0 ? "−" : ""}${fmt(Math.abs(d), 1)} %`, d: "", tone: d > 0 ? "up" : d < 0 ? "down" : "flat", bad: false } : muted(DASH);
             }),
           ),
         );
@@ -435,7 +436,11 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
       if (per.some((p) => p && optOf(p)?.ads)) {
         rows.push(
           adsRow("adsorders", "Đơn quảng cáo", (a) => (a.orders.after === null ? null : `${fmt(a.orders.after, 0)}${a.orders.now === null ? "" : ` (${a.orders.after - a.orders.now >= 0 ? "+" : "−"}${fmt(Math.abs(a.orders.after - a.orders.now), 0)})`}`)),
-          adsRow("roas", "ROAS Shopee", (a) => (a.roas_shopee.after === null ? null : fmt(a.roas_shopee.after, 1))),
+          adsRow("roas", "ROAS", (a) => {
+            if (a.roas_shopee.after === null) return null;
+            const s = shopeeOf(a, "roas", "after");
+            return withShopee(formatRoas(a.roas_shopee.after), s === null ? null : formatRoas(s));
+          }),
           adsRow("cpa", "CPA / hoà vốn", (a) => (a.cpa.after === null || a.break_even_cpa === null ? null : `${fmt(a.cpa.after, 0)} / ${fmt(a.break_even_cpa, 0)}`)),
         );
       }
@@ -468,7 +473,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
       null,
       cellOf((p) => {
         const m = optOf(p)?.margin;
-        return m && num(m.before_pct) && num(m.after_pct) ? { v: `${fmt(m.before_pct, 1)}% → ${fmt(m.after_pct, 1)}%`, d: "", tone: "plain", bad: false } : muted(DASH);
+        return m && num(m.before_pct) && num(m.after_pct) ? { v: `${fmt(m.before_pct, 1)} % → ${fmt(m.after_pct, 1)} %`, d: "", tone: "plain", bad: false } : muted(DASH);
       }),
     ),
   );

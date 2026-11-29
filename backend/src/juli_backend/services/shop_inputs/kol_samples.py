@@ -210,7 +210,7 @@ class SampleDiff:
     @property
     def effect(self) -> str:
         def money(v: Decimal | None) -> str:
-            return "(chưa có giá vốn)" if v is None else f"{int(v):,}đ".replace(",", ".")
+            return "(chưa có giá vốn)" if v is None else f"{int(v):,} đ"
 
         return f"Chi phí mẫu {money(self.old_cost)} → {money(self.new_cost)} ({self.cost_label})"
 

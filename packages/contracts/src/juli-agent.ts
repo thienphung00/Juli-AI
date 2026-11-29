@@ -122,6 +122,13 @@ export interface JuliCardData {
   readonly title_vi: string;
   readonly versions: readonly JuliCardVersion[];
   readonly recommendation_vi: string;
+  /** T3 (#124 Q7): false = the engine has no estimate; the card reads "Chưa ước tính được" + why. */
+  readonly estimable?: boolean;
+  readonly not_estimable_reason_vi?: string | null;
+  /** The best estimable version's Δ profit (P50), the card's rank; null when none is estimable. */
+  readonly profit_p50?: number | null;
+  /** A lever with no spec builder: the Shopee steps the seller does by hand (Q6). */
+  readonly steps_vi?: readonly string[];
 }
 export interface JuliNoCardData {
   readonly reason_vi: string;
@@ -157,6 +164,29 @@ export interface JuliErrorData {
   readonly code: "busy" | "failed";
 }
 
+/**
+ * One block of a framed answer (owner #128, step 5). Every figure arrives formatted by the
+ * backend: the client renders strings, it never computes one.
+ */
+export interface JuliFrameBlock {
+  /** The library name ("ads_roas", "voucher_options", "slot" ...). */
+  readonly name: string;
+  /** facts | per_order | by_group | options | campaigns | cards | steps | text | assumptions | slot */
+  readonly kind: string;
+  readonly title: string;
+  readonly columns?: readonly string[];
+  readonly rows?: readonly (readonly string[])[];
+  readonly lines?: readonly string[];
+  readonly note?: string;
+  /** A `cards` block: per row, the card it is (a draft_ref or an open card's code), or null. */
+  readonly refs?: readonly (string | null)[];
+}
+export interface JuliFrameData {
+  /** voucher_plan | voucher_analysis | ads | comparison | next_steps | generic */
+  readonly frame: string;
+  readonly blocks: readonly JuliFrameBlock[];
+}
+
 export interface JuliEventMap {
   status: JuliStatusData;
   restated: JuliRestatedData;
@@ -173,6 +203,7 @@ export interface JuliEventMap {
   unsupported: JuliUnsupportedData;
   intent_block: JuliIntentBlockData;
   more: JuliMoreData;
+  frame: JuliFrameData;
   done: JuliDoneData;
   error: JuliErrorData;
 }
@@ -199,6 +230,7 @@ export const JULI_EVENT_TYPES: readonly JuliEventType[] = [
   "unsupported",
   "intent_block",
   "more",
+  "frame",
   "done",
   "error",
 ];

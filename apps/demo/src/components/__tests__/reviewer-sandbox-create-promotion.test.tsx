@@ -158,7 +158,7 @@ describe("the promotion run", () => {
     const rows = consentRows(PROPOSAL, { revert: false, productName: "x", card: CARD, promotion: true });
     expect(rows.map((row) => [row.label, row.after])).toEqual([
       ["Tên khuyến mãi", "Giảm giá bình giữ nhiệt"],
-      ["Mức giảm", "15%"],
+      ["Mức giảm", "15 %"],
       ["Ngày kết thúc", "30/10/2026"],
       ["Lý do", "Sản phẩm bán chạy, còn hàng, chưa có khuyến mãi."],
     ]);
@@ -198,7 +198,7 @@ describe("the promotion run", () => {
     fireEvent.change(screen.getByLabelText("Ngày kết thúc"), { target: { value: "2026-11-05" } });
     await userEvent.click(screen.getByRole("button", { name: "Lưu bản sửa" }));
     const option = screen.getByRole("button", { pressed: true });
-    expect(option).toHaveTextContent("20%");
+    expect(option).toHaveTextContent("20 %");
     expect(option).toHaveTextContent("05/11/2026");
     await userEvent.click(screen.getByRole("button", { name: "Xác nhận tạo khuyến mãi" }));
     expect(p.onConfirm).toHaveBeenCalledWith("c3", "1", { discount_pct: 20, end_date: "2026-11-05" });

@@ -23,9 +23,9 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
     expect(within(sheet).getByTestId("sd-page")).toHaveTextContent("Marketing › Voucher của tôi");
     const step1 = within(sheet).getByTestId("sd-step-1");
     expect(step1).toHaveTextContent("Giá trị giảm (VND)");
-    expect(step1).toHaveTextContent("10.000đ");
-    expect(step1).toHaveTextContent("15.000đ");
-    expect(within(sheet).getByTestId("sd-step-2")).toHaveTextContent("299.000đ");
+    expect(step1).toHaveTextContent("10,000 đ");
+    expect(step1).toHaveTextContent("15,000 đ");
+    expect(within(sheet).getByTestId("sd-step-2")).toHaveTextContent("299,000 đ");
     expect(within(sheet).getByTestId("sd-time-window")).toHaveTextContent("khi bạn bấm lưu · chạy 30 ngày");
     expect(sheet).toHaveTextContent("Juli không bấm Lưu thay bạn");
   });
@@ -110,7 +110,7 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
     const final = { ...SHEET_VOUCHER, steps: [{ order: 1, field: "Đơn tối thiểu", before: 200000, after: 250000, unit: "VND", copy: "250000" }] };
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: approved(voucherCard(), { approved_with: { inputs: { min_spend: 250000 }, execution_sheet: final } }) }));
     const sheet = await screen.findByTestId("sd-sheet");
-    expect(within(sheet).getByTestId("sd-step-1")).toHaveTextContent("250.000đ");
+    expect(within(sheet).getByTestId("sd-step-1")).toHaveTextContent("250,000 đ");
     expect(within(sheet).queryByTestId("sd-step-2")).toBeNull();
   });
 
@@ -118,7 +118,7 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
     const final = voucherCard({ execution_sheet: { ...SHEET_VOUCHER, steps: [{ order: 1, field: "Đơn tối thiểu", before: 200000, after: 250000, unit: "VND", copy: "250000" }] } });
     const reco = fakeReco({ detail: approved(voucherCard(), { approved_with: { inputs: { min_spend: 250000 } } }), whatif: final });
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
-    await waitFor(() => expect(within(screen.getByTestId("sd-sheet")).getByTestId("sd-step-1")).toHaveTextContent("250.000đ"));
+    await waitFor(() => expect(within(screen.getByTestId("sd-sheet")).getByTestId("sd-step-1")).toHaveTextContent("250,000 đ"));
     expect(reco.calls.find((c) => c.name === "whatif")!.args).toEqual(["card-voucher", { min_spend: 250000 }, 1]);
   });
 
@@ -127,8 +127,8 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     fireEvent.click(await screen.findByRole("button", { name: "Hoàn tác" }));
     const reverse = await screen.findByTestId("sd-revert-sheet");
-    expect(within(reverse).getByTestId("sd-step-1")).toHaveTextContent("15.000đ");
-    expect(within(reverse).getByTestId("sd-step-1")).toHaveTextContent("10.000đ");
+    expect(within(reverse).getByTestId("sd-step-1")).toHaveTextContent("15,000 đ");
+    expect(within(reverse).getByTestId("sd-step-1")).toHaveTextContent("10,000 đ");
     fireEvent.click(within(reverse).getAllByRole("button", { name: /Sao chép/ })[0]!);
     expect(writeText).toHaveBeenCalledWith("10000");
     expect(reco.calls.some((c) => c.name === "reverted")).toBe(false);
@@ -199,7 +199,7 @@ describe("xác minh và đo lường", () => {
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: executed(JOURNEY_VERIFIED) }));
     const rb = await screen.findByTestId("sd-readback");
     expect(rb).toHaveTextContent("Đã xác minh");
-    expect(rb).toHaveTextContent("discount_amount: 15.000, min_spend: 299.000");
+    expect(rb).toHaveTextContent("discount_amount: 15,000, min_spend: 299,000");
     expect(rb).toHaveTextContent("lúc 05/11 08:00");
     expect(screen.getByTestId("sd-countdown")).toHaveTextContent("Còn 7 ngày (ngày 8/14)");
   });
@@ -208,7 +208,7 @@ describe("xác minh và đo lường", () => {
     const mismatch = [...JOURNEY_EXECUTED, { event: "mismatch", at: "2026-11-06T03:00:00", reason_code: null, payload: { observed: 14000 } }];
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: executed(mismatch) }));
     expect(await screen.findByTestId("sd-readback")).toHaveTextContent("Không khớp");
-    expect(screen.getByTestId("sd-readback")).toHaveTextContent("Giá trị đọc được: 14.000");
+    expect(screen.getByTestId("sd-readback")).toHaveTextContent("Giá trị đọc được: 14,000");
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: executed([...JOURNEY_EXECUTED, { event: "not_seen", at: "2026-11-06T03:00:00", reason_code: null }]) }));
     await waitFor(() => expect(screen.getAllByTestId("sd-readback")).toHaveLength(2));
     expect(screen.getAllByTestId("sd-readback")[1]).toHaveTextContent("Chưa thấy");
@@ -227,8 +227,8 @@ describe("xác minh và đo lường", () => {
       { event: "impact_final", at: "2026-11-19T00:00:00", reason_code: null, payload: { impact_pct: -1.5, confidence: "Trung bình" } },
     ];
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: executed(journey) }));
-    expect(await screen.findByTestId("sd-reading-t7")).toHaveTextContent("Ngày 7: +3,2% · độ tin cậy Thấp");
-    expect(screen.getByTestId("sd-reading-final")).toHaveTextContent("Kết quả cuối: −1,5%");
+    expect(await screen.findByTestId("sd-reading-t7")).toHaveTextContent("Ngày 7: +3.2 % · độ tin cậy Thấp");
+    expect(screen.getByTestId("sd-reading-final")).toHaveTextContent("Kết quả cuối: −1.5 %");
   });
 
   it("a mega sale card in execution lists each child with its own page link", async () => {

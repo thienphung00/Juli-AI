@@ -72,15 +72,15 @@ describe("the seller's Demo pages parse the real answers", () => {
     render(<SellerDashboardPage kind="luong-san-pham" />);
     const first = real.products.products[0]!;
     const row = (await screen.findByText(new RegExp(first.name!))).closest("tr")!;
-    expect(row).toHaveTextContent("85.000");
-    expect(within(row).getByTestId(`price-${first.item_id}`)).toHaveTextContent("85.000");
-    expect(within(row).getByTestId(`price-${first.item_id}`)).toHaveTextContent(/85\.000.*–.*100\.000/);
+    expect(row).toHaveTextContent("85,000");
+    expect(within(row).getByTestId(`price-${first.item_id}`)).toHaveTextContent("85,000");
+    expect(within(row).getByTestId(`price-${first.item_id}`)).toHaveTextContent(/85,000.*–.*100,000/);
     // 1002 sold at 54.000 against a list price of 60.000: the list price is struck through.
     const second = real.products.products[1]!;
-    const struck = within(screen.getByTestId(`price-${second.item_id}`)).getByText(/60\.000/);
+    const struck = within(screen.getByTestId(`price-${second.item_id}`)).getByText(/60,000/);
     expect(struck.tagName).toBe("S");
     expect(within(row).getByTestId(`margin-${first.item_id}`)).toHaveTextContent(first.margin_basis);
-    expect(within(row).getByTestId(`margin-${first.item_id}`)).toHaveTextContent("42,5%");
+    expect(within(row).getByTestId(`margin-${first.item_id}`)).toHaveTextContent("42.5 %");
     expect(screen.getAllByText("GMV theo luồng").length).toBeGreaterThan(0);
     expect(screen.queryByRole("alert")).toBeNull();
   });

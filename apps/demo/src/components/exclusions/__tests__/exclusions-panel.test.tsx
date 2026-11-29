@@ -79,7 +79,7 @@ describe("Cài đặt › Loại trừ sản phẩm", () => {
     const first = within(list).getByTestId("sx-row-17820466113");
     expect(first).toHaveTextContent("Bình giữ nhiệt inox X");
     expect(first).toHaveTextContent("loại trừ từ 28/10/2026");
-    expect(first).toHaveTextContent("GMV 30 ngày 450.000đ · 90 ngày 1.260.000đ");
+    expect(first).toHaveTextContent("GMV 30 ngày 450,000 đ · 90 ngày 1,260,000 đ");
     expect(first).toHaveTextContent("vẫn nằm trong tổng");
     expect(within(first).getByRole("combobox")).toHaveValue("ngung_ban");
     expect(within(list).getByTestId("sx-row-20533901276").querySelector("select")).toHaveValue("qua_tang");
@@ -152,8 +152,8 @@ describe("Cài đặt › Loại trừ sản phẩm", () => {
   it("shows the Tổng quan preview with the excluded GMV only when there is some", async () => {
     const { unmount } = render(<ExclusionsPanel api={fake([row("1", "Bình A")])} loadPreview={async () => ({ gmv: 128450000, excludedGmv: 1950000 })} />);
     const preview = await screen.findByTestId("sx-preview");
-    expect(preview).toHaveTextContent("GMV 30 ngày 128.450.000đ");
-    expect(screen.getByTestId("sx-preview-excluded")).toHaveTextContent("trong đó 1.950.000đ từ sản phẩm đã loại trừ");
+    expect(preview).toHaveTextContent("GMV 30 ngày 128,450,000 đ");
+    expect(screen.getByTestId("sx-preview-excluded")).toHaveTextContent("trong đó 1,950,000 đ từ sản phẩm đã loại trừ");
     expect(preview).toHaveTextContent("Một dòng nhỏ dưới số tổng; bấm dòng mở danh sách này.");
     unmount();
     render(<ExclusionsPanel api={fake([])} loadPreview={async () => ({ gmv: 128450000, excludedGmv: 0 })} />);

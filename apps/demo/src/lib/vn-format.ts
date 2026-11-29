@@ -1,18 +1,17 @@
 /**
- * Vietnamese number formatting — "." thousands, "," decimals — mirroring the
- * shop diagnosis page's formatters (backend `shop_diagnosis/render.py`
- * `num` / `money` / `pct` / `change`), so the app and the owner-approved page
- * print the same figure the same way.
+ * Number formatting of the app screens — "," thousands, "." decimals (owner #126/#127); the digits
+ * come from `number-format`. (The backend `shop_diagnosis/render.py` page keeps its own format.)
  */
+import { groupDigits } from "./number-format";
 
 const DASH = "—";
 
 function grouped(value: number, decimals: number): string {
   const fixed = Math.abs(value).toFixed(decimals);
   const [whole, fraction] = fixed.split(".");
-  const withDots = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  const sign = value < 0 && Number(fixed) !== 0 ? "-" : "";
-  return sign + (fraction ? `${withDots},${fraction}` : withDots);
+  const withCommas = groupDigits(whole);
+  const sign = value < 0 && Number(fixed) !== 0 ? "\u2212" : "";
+  return sign + (fraction ? `${withCommas}.${fraction}` : withCommas);
 }
 
 export function num(value: number | null | undefined, decimals?: number): string {

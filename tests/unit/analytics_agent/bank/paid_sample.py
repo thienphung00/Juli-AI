@@ -18,9 +18,44 @@ from tests.unit.analytics_agent.bank import dimensions as D
 SAMPLE_FILE = Path(__file__).parent / "paid_sample.json"
 
 
-def _strip(expect: dict[str, Any]) -> dict[str, Any]:
-    """The routes come from the fakes' classify in the free bank; the paid run has none."""
-    return {k: v for k, v in expect.items() if k != "routes"}
+#: create-card slots the paid question below does not state (it gives the product, the dates,
+#: the amount, the minimum order and the quantity): a card type that requires one of them asks
+#: for it (`create_card.REQUIRED`), which is the right answer, not a failure
+CREATE_TEXT_LACKS = frozenset({"name", "start_hour"})
+
+
+#: a seller's wording for a combination whose free-bank question is a placeholder (the free
+#: bank gives the parse; "Câu hỏi chưa rõ" sent to the real parser asks nothing, so the paid
+#: run answered unsupported): a vague why with no metric, and a product phrase two listings match
+SELLER_QUESTION = {
+    "ambiguous.chain.none": "Sao dạo này shop bán kém vậy?",
+    "ambiguous.product.7d": "Doanh thu tự hủy 7 ngày qua bao nhiêu?",
+}
+
+
+def _strip(expect: dict[str, Any], family: str = "") -> dict[str, Any]:
+    """The routes come from the fakes' classify in the free bank; the paid run has none. The
+    free bank pins the wording (the scripted advisor's lead, a refusal's label); the real
+    parse may name the scope or the metric another way, so the paid run checks the outcome:
+    the stop reason of a refusal, the shape of the advice."""
+    out = {k: v for k, v in expect.items() if k != "routes"}
+    if out.get("stop") == ["not_applicable"]:
+        out.pop("require", None)
+    if family == "advise":
+        out.pop("require", None)
+        out["advice"] = True
+    return out
+
+
+def _create_expect(ct: str, expect: dict[str, Any]) -> dict[str, Any]:
+    lacks = sorted(set(D.REQUIRED[ct]) & CREATE_TEXT_LACKS)
+    if not lacks:
+        return expect
+    return {
+        "stop": ["needs_choice"],
+        "no_events": ["unsupported", "error"],
+        "reason": f"the question does not say {', '.join(lacks)} (required for {ct})",
+    }
 
 
 def build() -> list[dict[str, Any]]:
@@ -35,7 +70,7 @@ def build() -> list[dict[str, Any]]:
                 "combo_id": case["id"],
                 "text_kind": kinds[len(out) % len(kinds)],
                 "question": question,
-                "expect": _strip(case["expect"]),
+                "expect": _strip(case["expect"], case.get("family", "")),
                 "paid": True,
                 "area": case["family"],
             }
@@ -57,7 +92,10 @@ def build() -> list[dict[str, Any]]:
     for ct in D.CARD_TYPES:  # every card kind, every slot given
         case = others[f"create.{ct}.p1d1a1"]
         q = t["card_type"][ct][kinds[len(out) % len(kinds)]]
-        add(case, f"{q} cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất")
+        add(
+            {**case, "expect": _create_expect(ct, case["expect"])},
+            f"{q} cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+        )
     for goal in D.GOALS:  # every advice goal
         case = others[f"advise.{goal}.plan.week_summary"]
         add(case, t["goal"][goal][kinds[len(out) % len(kinds)]] + " tuần tới?")
@@ -68,7 +106,7 @@ def build() -> list[dict[str, Any]]:
         "ambiguous.chain.none",
         "ambiguous.product.7d",
     ):
-        add(others[cid], others[cid]["question"])
+        add(others[cid], SELLER_QUESTION.get(cid, others[cid]["question"]))
     for n in D.INTENT_COUNTS:  # 1..5 intents in one message
         case = others[f"intents.mixed.{n}"]
         qs = [

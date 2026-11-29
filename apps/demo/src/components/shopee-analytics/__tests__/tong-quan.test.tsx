@@ -43,7 +43,7 @@ describe("Tổng quan (P100 board)", () => {
 
   it("the finding is number-led: GMV and CTR Thẻ sản phẩm change vs the previous period", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi());
-    expect(await screen.findByTestId("sa-finding")).toHaveTextContent("GMV ▲ 17 % · CTR Thẻ sản phẩm ▼ 9,4 %");
+    expect(await screen.findByTestId("sa-finding")).toHaveTextContent("GMV ▲ 17 % · CTR Thẻ sản phẩm ▼ 9.4 %");
   });
 
   it("shop level rows: Organic (Thẻ sản phẩm, Trang shop, Video, Live), Quảng cáo (DVHT Sản phẩm, DVHT Shop+), Tiếp thị liên kết", async () => {
@@ -51,11 +51,11 @@ describe("Tổng quan (P100 board)", () => {
     await screen.findByTestId("sa-channels");
     expect(keys()).toEqual(["organic", "organic_card", "organic_shop", "organic_video", "organic_live", "ads", "ads_product", "ads_shop", "affiliate"]);
     const organic = screen.getByTestId("sa-channel-organic");
-    expect(organic).toHaveTextContent("3,61 tr đ");
-    expect(organic).toHaveTextContent("28,0%"); // % GMV
+    expect(organic).toHaveTextContent("3.61 tr đ");
+    expect(organic).toHaveTextContent("28.0 %"); // % GMV
     const aff = screen.getByTestId("sa-channel-affiliate");
     expect(aff).toHaveTextContent("Tiếp thị liên kết");
-    expect(aff).toHaveTextContent("10,0%"); // CTOR; Lượt xem and CTR are dashes
+    expect(aff).toHaveTextContent("10.0 %"); // CTOR; Lượt xem and CTR are dashes
     expect(within(aff).getAllByText("—").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByTestId("sa-cell-ads_product-share")).toHaveTextContent("—"); // ads-report base: no share
   });
@@ -64,7 +64,7 @@ describe("Tổng quan (P100 board)", () => {
     renderWith(<TongQuanView params={params()} />, fakeApi());
     await screen.findByTestId("sa-channels");
     expect(screen.getByTestId("sa-cell-organic-gmv")).toHaveTextContent("▲ 20 %"); // 3,61 vs 3,0 tr
-    expect(screen.getByTestId("sa-cell-organic_card-ctr")).toHaveTextContent("▼ 9,4 %");
+    expect(screen.getByTestId("sa-cell-organic_card-ctr")).toHaveTextContent("▼ 9.4 %");
     expect(screen.getByTestId("sa-cell-organic_shop-gmv").textContent).not.toMatch(/[▲▼]/); // no previous data
   });
 
@@ -74,23 +74,23 @@ describe("Tổng quan (P100 board)", () => {
     expect(screen.getByTestId("sa-base-ads")).toHaveTextContent("Lưu lượng");
     expect(screen.getByTestId("sa-base-ads_product")).toHaveTextContent("Báo cáo DVHT");
     expect(screen.getByTestId("sa-base-ads_shop")).toHaveTextContent("Báo cáo DVHT");
-    expect(screen.getByTestId("sa-channel-ads")).toHaveTextContent("8,08 tr đ");
-    expect(screen.getByTestId("sa-channel-ads_product")).toHaveTextContent("10,03 tr đ");
+    expect(screen.getByTestId("sa-channel-ads")).toHaveTextContent("8.08 tr đ");
+    expect(screen.getByTestId("sa-channel-ads_product")).toHaveTextContent("10.03 tr đ");
   });
 
   it("KPI tiles: GMV, Lợi nhuận, Chi phí marketing with its three lines, ROI in points; each with its change", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi());
-    expect(await screen.findByTestId("sa-tile-gmv")).toHaveTextContent("12,89 tr đ");
+    expect(await screen.findByTestId("sa-tile-gmv")).toHaveTextContent("12.89 tr đ");
     expect(screen.getByTestId("sa-shift-gmv")).toHaveTextContent("▲ 17 %");
-    expect(screen.getByTestId("sa-tile-profit")).toHaveTextContent("2,70 tr đ");
+    expect(screen.getByTestId("sa-tile-profit")).toHaveTextContent("2.70 tr đ");
     const cost = screen.getByTestId("sa-tile-cost");
     expect(cost).toHaveTextContent("Chi phí marketing");
-    expect(cost).toHaveTextContent("500.000đ");
+    expect(cost).toHaveTextContent("500,000 đ");
     expect(screen.getByTestId("sa-cost-ads")).toHaveTextContent("Quảng cáo");
     expect(screen.getByTestId("sa-cost-ads")).toHaveTextContent("Báo cáo DVHT");
-    expect(screen.getByTestId("sa-cost-affiliate")).toHaveTextContent("96.000đ");
-    expect(screen.getByTestId("sa-cost-offers")).toHaveTextContent("154.000đ");
-    expect(screen.getByTestId("sa-tile-roi")).toHaveTextContent("5,4");
+    expect(screen.getByTestId("sa-cost-affiliate")).toHaveTextContent("96,000 đ");
+    expect(screen.getByTestId("sa-cost-offers")).toHaveTextContent("154,000 đ");
+    expect(screen.getByTestId("sa-tile-roi")).toHaveTextContent("5.4");
     expect(screen.getByTestId("sa-tile-roi")).not.toHaveTextContent("%5,4");
     expect(screen.getByTestId("sa-shift-roi")).toHaveTextContent("▲ 23 %");
   });
@@ -103,10 +103,10 @@ describe("Tổng quan (P100 board)", () => {
     expect(screen.queryByTestId("sa-margin_gross")).toBeNull();
     expect(screen.queryByTestId("sa-margin_contribution")).toBeNull();
     expect(screen.getByTestId("sa-tile-profit")).toHaveTextContent("Lợi nhuận ròng");
-    expect(screen.getByTestId("sa-margin")).toHaveTextContent("Biên lợi nhuận23,7%");
+    expect(screen.getByTestId("sa-margin")).toHaveTextContent("Biên lợi nhuận23.7 %");
     const total = screen.getByTestId("sa-tile-cost-total");
     expect(total).toHaveTextContent("Tổng chi phí");
-    expect(total).toHaveTextContent("7,25 tr đ");
+    expect(total).toHaveTextContent("7.25 tr đ");
     expect(screen.getByTestId("sa-tile-roi")).toHaveTextContent("ROI");
   });
 
@@ -119,8 +119,8 @@ describe("Tổng quan (P100 board)", () => {
     expect(within(table).getByTestId("sa-split-organic")).toHaveTextContent("Organic");
     expect(within(table).getByTestId("sa-split-affiliate")).toHaveTextContent("TTLK");
     expect(within(table).getByTestId("sa-split-ads")).toHaveTextContent("Quảng cáo");
-    expect(within(table).getByTestId("sa-split-total-profit")).toHaveTextContent("2,70 tr đ");
-    expect(within(table).getByTestId("sa-split-total-cost_offers")).toHaveTextContent("154.000đ");
+    expect(within(table).getByTestId("sa-split-total-profit")).toHaveTextContent("2.70 tr đ");
+    expect(within(table).getByTestId("sa-split-total-cost_offers")).toHaveTextContent("154,000 đ");
     // the rows add up to the total line (profit column, in đồng)
     const split = channelSplit().profit_split!;
     const rows = [...Object.values(split.rows), split.unattributed!];
@@ -131,9 +131,9 @@ describe("Tổng quan (P100 board)", () => {
   it("GMV composition: Organic / Quảng cáo / Tiếp thị liên kết with % and value", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi());
     const comp = await screen.findByTestId("sa-composition");
-    expect(within(comp).getByTestId("sa-comp-organic")).toHaveTextContent("28%");
-    expect(within(comp).getByTestId("sa-comp-ads")).toHaveTextContent("63%");
-    expect(within(comp).getByTestId("sa-comp-affiliate")).toHaveTextContent("1,20 tr đ");
+    expect(within(comp).getByTestId("sa-comp-organic")).toHaveTextContent("28 %");
+    expect(within(comp).getByTestId("sa-comp-ads")).toHaveTextContent("63 %");
+    expect(within(comp).getByTestId("sa-comp-affiliate")).toHaveTextContent("1.20 tr đ");
   });
 
   it("every tile, composition item and cell links to Phân tích with metric / channel / period", async () => {
@@ -195,9 +195,9 @@ describe("Tổng quan (P100 board)", () => {
     renderWith(<TongQuanView params={params("cach=tb")} />, fakeApi());
     await screen.findByTestId("sa-channels");
     expect(screen.getByTestId("sa-tile-gmv")).toHaveTextContent("GMV / ngày");
-    expect(screen.getByTestId("sa-tile-gmv")).toHaveTextContent("429.667đ"); // 12,89 tr / 30
-    expect(screen.getByTestId("sa-tile-roi")).toHaveTextContent("5,4");
-    expect(screen.getByTestId("sa-cell-organic-ctr")).toHaveTextContent("5,8%"); // rates unchanged
+    expect(screen.getByTestId("sa-tile-gmv")).toHaveTextContent("429,667 đ"); // 12.89 tr / 30
+    expect(screen.getByTestId("sa-tile-roi")).toHaveTextContent("5.4");
+    expect(screen.getByTestId("sa-cell-organic-ctr")).toHaveTextContent("5.8 %"); // rates unchanged
     expect(within(screen.getByTestId("sa-channels")).getByText(/^GMV \/ ngày$/)).toBeInTheDocument();
     const q = (el: HTMLElement) => new URLSearchParams((el.getAttribute("href") ?? "").split("?")[1]);
     expect(q(screen.getByTestId("sa-tile-gmv")).get("cach")).toBe("tb");
@@ -247,7 +247,7 @@ describe("Tổng quan (P100 board)", () => {
     const card = await screen.findByTestId("sa-plan");
     expect(card).toHaveTextContent("Kế hoạch · 01/11 – 30/11");
     expect(card).toHaveTextContent("13/30 ngày");
-    expect(screen.getByTestId("sa-plan-gmv")).toHaveTextContent("5,00 tr đ / 10,00 tr đ");
+    expect(screen.getByTestId("sa-plan-gmv")).toHaveTextContent("5.00 tr đ / 10.00 tr đ");
     expect(screen.getByTestId("sa-plan-gmv-fill").getAttribute("data-ahead")).toBe("true");
     expect(screen.getByTestId("sa-plan-profit-fill").getAttribute("data-ahead")).toBe("false");
     expect(screen.getByTestId("sa-plan-gmv-today").getAttribute("style")).toContain("43.33");
@@ -271,7 +271,7 @@ describe("Tổng quan (P100 board)", () => {
       fakeApi({ split: { ...base, plan: { ...base.plan!, gmv: { now: 5_000_000, goal: null }, profit: { now: null, goal: null } } } }),
     );
     const gmv = await screen.findByTestId("sa-plan-gmv");
-    expect(gmv).toHaveTextContent("5,00 tr đ");
+    expect(gmv).toHaveTextContent("5.00 tr đ");
     expect(gmv).not.toHaveTextContent("/");
     expect(screen.queryByTestId("sa-plan-gmv-fill")).toBeNull();
   });
@@ -292,11 +292,11 @@ describe("Tổng quan (P100 board)", () => {
 
 describe("Tổng quan helpers", () => {
   it("mil, finding and pace", () => {
-    expect(mil(12_890_000)).toBe("12,89 tr đ");
-    expect(mil(96_000)).toBe("96.000đ");
+    expect(mil(12_890_000)).toBe("12.89 tr đ");
+    expect(mil(96_000)).toBe("96,000 đ");
     expect(mil(null)).toBe("—");
-    expect(findingOf(channelSplit())).toBe("GMV ▲ 17 % · CTR Thẻ sản phẩm ▼ 9,4 %");
-    expect(findingOf({ ...channelSplit(), kpis_prev: null })).toBe("CTR Thẻ sản phẩm ▼ 9,4 %");
+    expect(findingOf(channelSplit())).toBe("GMV ▲ 17 % · CTR Thẻ sản phẩm ▼ 9.4 %");
+    expect(findingOf({ ...channelSplit(), kpis_prev: null })).toBe("CTR Thẻ sản phẩm ▼ 9.4 %");
     expect(aheadOfPace({ now: 5, goal: 10 }, 13, 30)).toBe(true);
     expect(aheadOfPace({ now: 3, goal: 10 }, 13, 30)).toBe(false);
     expect(aheadOfPace({ now: 3, goal: null }, 13, 30)).toBe(false);

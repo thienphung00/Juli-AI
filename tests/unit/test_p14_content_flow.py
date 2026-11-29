@@ -596,7 +596,7 @@ async def test_a_video_run_drafts_waits_redrafts_uses_detects_and_measures(sessi
         "get_seo_keywords",
     ]
     summaries = [e.payload.summary for e in _of(sink, "tool.completed")]
-    assert summaries[0] == "1 video gắn sản phẩm · CTR 1,9 %"
+    assert summaries[0] == "1 video gắn sản phẩm · CTR 1.9 %"
     texts = [e.payload.text for e in _of(sink, "assistant.text")]
     assert texts[0].startswith("Quy tắc của bạn: Chưa đặt trần giảm giá")
     assert texts[1] == "Đã soạn kịch bản (bản 1) · đã kiểm tra"
@@ -606,7 +606,7 @@ async def test_a_video_run_drafts_waits_redrafts_uses_detects_and_measures(sessi
     detail = run_state.content_detail(row, awaiting="content_choice")
     assert detail["stage"] == "choice" and detail["versions"] == 1 and detail["can_redraft"] is True
     assert detail["script"]["version"] == 1 and len(detail["script"]["blocks"]) == 4
-    assert detail["steps"][0]["result"] == "1 video gắn sản phẩm · CTR 1,9 %"
+    assert detail["steps"][0]["result"] == "1 video gắn sản phẩm · CTR 1.9 %"
     assert detail["steps"][1]["result"] == "Mô tả, ảnh, từ khoá “kem dưỡng ẩm”, “ceramide”"
     assert [s["at"] is not None for s in detail["steps"]] == [True, True, True, False, False, False]
 
@@ -797,7 +797,7 @@ async def test_a_live_run_keeps_the_offer_under_the_cap_then_the_seller_declines
     ]
     assert (
         _of(sink, "tool.completed")[0].payload.summary
-        == "1 phiên LIVE có bán sản phẩm · CTOR 5,0 %"
+        == "1 phiên LIVE có bán sản phẩm · CTOR 5.0 %"
     )
     assert _of(sink, "assistant.text")[0].payload.text.startswith(
         "Quy tắc của bạn: Trần giảm giá 10 %"

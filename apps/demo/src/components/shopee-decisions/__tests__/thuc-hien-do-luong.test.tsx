@@ -37,7 +37,7 @@ describe("Thực hiện", () => {
     expect(screen.getByTestId("sd-th-detail-b")).toHaveTextContent("3/4 đã điền");
     expect(screen.getByTestId("sd-th-detail-c")).toHaveTextContent("Đo từ 14/11 · 30 ngày");
     expect(screen.getByTestId("sd-th-state-d")).toHaveTextContent("Lệch Seller Centre");
-    expect(screen.getByTestId("sd-th-detail-d")).toHaveTextContent("Seller Centre 100.000 đ/ngày · thẻ 80.000 đ/ngày");
+    expect(screen.getByTestId("sd-th-detail-d")).toHaveTextContent("Seller Centre 100,000 đ/ngày · thẻ 80,000 đ/ngày");
     expect(screen.getByTestId("sd-th-step-d-4").className).toContain("sd-th-step--bad");
     expect(screen.getByTestId("sd-th-step-c-4").className).toContain("sd-th-step--done");
     expect(screen.getByTestId("sd-th-step-a-2").className).not.toContain("--done");
@@ -76,8 +76,8 @@ describe("Thực hiện", () => {
   });
 
   it("formats values by field", () => {
-    expect(valueText("daily_budget", 80000)).toBe("80.000 đ/ngày");
-    expect(valueText("min_spend", 90000)).toBe("90.000 đ");
+    expect(valueText("daily_budget", 80000)).toBe("80,000 đ/ngày");
+    expect(valueText("min_spend", 90000)).toBe("90,000 đ");
     expect(valueText("title", "A")).toBe("A");
     expect(detailOf(exec({ state: "da_dien", not_seen: true }))).toBe("Chưa thấy thay đổi");
   });
@@ -108,15 +108,15 @@ describe("Đo lường", () => {
     expect(screen.getByTestId("sd-dl-verdict-in")).toHaveTextContent("Trong khoảng");
     expect(screen.getByTestId("sd-dl-verdict-low")).toHaveTextContent("Dưới khoảng");
     const row = screen.getByTestId("sd-dl-in");
-    expect(screen.getByTestId("sd-dl-ac-in-profit")).toHaveTextContent("Thực tế: 2.100.000 đ · hiện tại: 1.900.000 đ · +200.000 đ (+10,5 %)");
-    expect(screen.getByTestId("sd-dl-ac-in-gmv")).toHaveTextContent("Thực tế: 9.000.000 đ · hiện tại: 8.000.000 đ · +1.000.000 đ (+12,5 %)");
+    expect(screen.getByTestId("sd-dl-ac-in-profit")).toHaveTextContent("Thực tế: 2,100,000 đ · hiện tại: 1,900,000 đ · +200,000 đ (+10.5 %)");
+    expect(screen.getByTestId("sd-dl-ac-in-gmv")).toHaveTextContent("Thực tế: 9,000,000 đ · hiện tại: 8,000,000 đ · +1,000,000 đ (+12.5 %)");
     expect(screen.getByTestId("sd-dl-ac-in-label")).toHaveTextContent("Đã đo 30/30 ngày");
     expect(screen.getByTestId("sd-dl-ac-in-with")).toHaveTextContent("đo chung với GIA-1, DS-01b");
     expect(screen.queryByTestId("sd-dl-ac-low-with")).toBeNull();
     expect(row).not.toHaveTextContent("Khoảng");
     expect(row).toHaveTextContent("AOV");
-    expect(row).toHaveTextContent("▲ 8,0 %");
-    expect(screen.getByTestId("sd-dl-low")).toHaveTextContent("▼ 4,0 %");
+    expect(row).toHaveTextContent("▲ 8.0 %");
+    expect(screen.getByTestId("sd-dl-low")).toHaveTextContent("▼ 4.0 %");
   });
 
   it("gives the Tối ưu row only to finished cards, with the builder prefilled", async () => {
@@ -148,8 +148,8 @@ describe("Thực hiện · dự kiến", () => {
   it("a card with a forecast shows the amounts and one Số liệu đến dd/mm for the list", async () => {
     const forecast = { data_through: "2026-11-18", metrics: { profit: { hien_tai: 162572, du_kien: 153500, delta: -9072, delta_pct: -5.6, days: 14 } } };
     renderReco(<ThucHienView />, fakeReco({ execution: states([exec({ card_id: "f", forecast, data_through: "2026-11-18" }), exec({ card_id: "g" })]) }));
-    expect(await screen.findByTestId("sd-th-fc-f-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (14 ngày): 153.500 đ");
-    expect(screen.getByTestId("sd-th-fc-f-profit-sub")).toHaveTextContent("hiện tại: 162.572 đ · −9.072 đ (−5,6 %)");
+    expect(await screen.findByTestId("sd-th-fc-f-profit")).toHaveTextContent("Lợi nhuận đóng góp dự kiến (14 ngày): 153,500 đ");
+    expect(screen.getByTestId("sd-th-fc-f-profit-sub")).toHaveTextContent("hiện tại: 162,572 đ · −9,072 đ (−5.6 %)");
     expect(screen.getByTestId("sd-th-through")).toHaveTextContent("Số liệu đến 18/11");
     expect(screen.queryByTestId("sd-th-fc-g")).toBeNull();
   });
