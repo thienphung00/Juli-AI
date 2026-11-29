@@ -928,60 +928,60 @@
  },
  "goal": {
   "none": {
-   "accent": "nên làm gì (none)",
-   "no_accent": "nen lam gi (none)",
-   "typo": "nên làm gì (none)",
-   "english_mix": "nên làm what to do none",
-   "shorthand": "nên làm gì (none)"
+   "accent": "nên làm gì",
+   "no_accent": "nen lam gi",
+   "typo": "nên làm gì",
+   "english_mix": "nên what to do",
+   "shorthand": "nên làm gì"
   },
   "plan_week": {
-   "accent": "nên làm gì (plan week)",
-   "no_accent": "nen lam gi (plan week)",
-   "typo": "nên làm gì (plan week)",
-   "english_mix": "nên làm what to do plan_week",
-   "shorthand": "nên làm gì (plan week)"
+   "accent": "kế hoạch cho shop",
+   "no_accent": "ke hoach cho shop",
+   "typo": "kế hoạchh cho shopp",
+   "english_mix": "kế hoạch weekly plan",
+   "shorthand": "kế hoạch cho shop"
   },
   "prioritise": {
-   "accent": "nên làm gì (prioritise)",
-   "no_accent": "nen lam gi (prioritise)",
-   "typo": "nên làm gì (prioritise)",
-   "english_mix": "nên làm what to do prioritise",
-   "shorthand": "nên làm gì (prioritise)"
+   "accent": "nên ưu tiên việc gì trước",
+   "no_accent": "nen uu tien viec gi truoc",
+   "typo": "nên ưu tiênn việcc gì trướcc",
+   "english_mix": "nên ưu tiên what first",
+   "shorthand": "nên ưu tiên việc gì trước"
   },
   "ads": {
-   "accent": "nên làm gì (ads)",
-   "no_accent": "nen lam gi (ads)",
-   "typo": "nên làm gì (ads)",
-   "english_mix": "nên làm what to do ads",
-   "shorthand": "nên làm gì (ads)"
+   "accent": "nên làm gì với quảng cáo",
+   "no_accent": "nen lam gi voi quang cao",
+   "typo": "nên làm gì với quảngg cáo",
+   "english_mix": "nên làm gì about ads",
+   "shorthand": "nên làm gì với qc"
   },
   "profit": {
-   "accent": "nên làm gì (profit)",
-   "no_accent": "nen lam gi (profit)",
-   "typo": "nên làm gì (profit)",
-   "english_mix": "nên làm what to do profit",
-   "shorthand": "nên làm gì (profit)"
+   "accent": "nên làm gì để tăng lợi nhuận",
+   "no_accent": "nen lam gi de tang loi nhuan",
+   "typo": "nên làm gì để tăngg lợi nhuậnn",
+   "english_mix": "nên làm gì for profit",
+   "shorthand": "nên làm gì để tăng ln"
   },
   "traffic": {
-   "accent": "nên làm gì (traffic)",
-   "no_accent": "nen lam gi (traffic)",
-   "typo": "nên làm gì (traffic)",
-   "english_mix": "nên làm what to do traffic",
-   "shorthand": "nên làm gì (traffic)"
+   "accent": "nên làm gì để tăng lượt xem",
+   "no_accent": "nen lam gi de tang luot xem",
+   "typo": "nên làm gì để tăngg lượtt xem",
+   "english_mix": "nên làm gì for traffic",
+   "shorthand": "nên làm gì để tăng lượt xem"
   },
   "pricing_promo": {
-   "accent": "nên làm gì (pricing promo)",
-   "no_accent": "nen lam gi (pricing promo)",
-   "typo": "nên làm gì (pricing promo)",
-   "english_mix": "nên làm what to do pricing_promo",
-   "shorthand": "nên làm gì (pricing promo)"
+   "accent": "nên làm gì với giá và khuyến mãi",
+   "no_accent": "nen lam gi voi gia va khuyen mai",
+   "typo": "nên làm gì với giá và khuyếnn mãi",
+   "english_mix": "nên làm gì với pricing and promotions",
+   "shorthand": "nên làm gì với giá và khuyến mãi"
   },
   "product": {
-   "accent": "nên làm gì (product)",
-   "no_accent": "nen lam gi (product)",
-   "typo": "nên làm gì (product)",
-   "english_mix": "nên làm what to do product",
-   "shorthand": "nên làm gì (product)"
+   "accent": "nên làm gì với sản phẩm",
+   "no_accent": "nen lam gi voi san pham",
+   "typo": "nên làm gì với sản phẩmm",
+   "english_mix": "nên làm gì for products",
+   "shorthand": "nên làm gì với sp"
   }
  }
 }

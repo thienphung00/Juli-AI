@@ -628,6 +628,42 @@ async def parse_intents(
     return None, Usage(cost_usd=cost)
 
 
+#: a chain of asks: "A và B và C", "A, B; C" (folded text)
+_ASK_SPLIT = re.compile(r"\s+(?:va|and)\s+|\s*[,;]\s*", re.I)
+_SLOTS = ("product_phrase", "entity_phrase", "source_phrase")
+
+
+def split_asks(intent: dict[str, Any], text: str) -> list[dict[str, Any]] | None:
+    """The parser merged a chain of asks into one intent (paid sample 29/11: "gmv ... và đơn
+    hàng ... và aov ..." answered GMV only): when the seller's message splits on "và" / "," /
+    ";" into two or more parts that each name their own metric, one intent per part, in order
+    (the caller keeps the intent cap; the rest are offered). A part's typed slot (product,
+    entity, source) stays where its words are, or on every part when no part has them. None
+    when the message is one ask ("doanh thu tuần này và tuần trước")."""
+    if intent.get("question_type") not in ("status", "why_changed", "compare"):
+        return None
+    if wants_advice(intent) or ranking_of(intent) != "none":
+        return None
+    parts = [x for x in _ASK_SPLIT.split(fold(text or "").strip(" ?.!")) if x.strip()]
+    if len(parts) < 2:
+        return None
+    found = [metric_from_phrase(x) for x in parts]
+    metrics = [m for m in found if m is not None]
+    if len(metrics) < len(parts) or len(set(metrics)) < 2:
+        return None
+    agent_to_registry = {a: r for r, a in REGISTRY_TO_AGENT.items()}
+    out: list[dict[str, Any]] = []
+    for part, m in zip(parts, metrics, strict=True):
+        it = {**intent, "metric_phrase": part, "metric_key": agent_to_registry.get(m, m)}
+        it.pop("raw_text", None)
+        for slot in _SLOTS:
+            said = fold(str(intent.get(slot) or "")).strip()
+            if said and any(said in x for x in parts) and said not in part:
+                it[slot] = None
+        out.append(it)
+    return out
+
+
 # ------------------------------------------------------------------ Jev request
 
 
@@ -778,12 +814,35 @@ def choice_ok(a: dict[str, Any]) -> tuple[bool, dict[str, Any]]:
     }
 
 
+#: "phân tích tuần vừa rồi": the shop analysed as a whole (accents or not); "đánh giá" /
+#: "hiệu quả" also name a voucher's or a product's own figures, so they are not here
+_ANALYSE_SHOP = folded(r"phân tích|\banaly[sz]|tổng hợp|tổng kết")
+
+
+def analysis_only(intent: dict[str, Any]) -> bool:
+    """An analysis request that names no metric, product, ranking, entity or card (paid sample
+    29/11: "Phân tích tuần vừa rồi" asked "which number?"): the weekly analysis, as a plan."""
+    if intent.get("question_type") in ("plan", "create_card", "explain_card"):
+        return False
+    said = " ".join(str(intent.get(k) or "") for k in ("raw_text", "metric_phrase"))
+    if not _ANALYSE_SHOP.search(fold(said)):
+        return False
+    if named_metric_of(intent) or names_product(intent) or ranking_of(intent) != "none":
+        return False
+    if intent.get("card_kind") not in (None, "", "none"):
+        return False
+    return entity_kind(intent) is None and not programme_of(said)
+
+
 def wants_advice(intent: dict[str, Any]) -> bool:
-    """The parser's typed slots decide (no word list): a plan, or needs_advice, over the shop's
-    own data. A create request is never advice."""
+    """The parser's typed slots decide: a plan, or needs_advice, over the shop's own data; an
+    analysis word with nothing else named is the weekly analysis (`analysis_only`). A create
+    request is never advice."""
     if intent.get("question_type") == "create_card":
         return False
-    return intent.get("question_type") == "plan" or intent.get("needs_advice") is True
+    if intent.get("question_type") == "plan" or intent.get("needs_advice") is True:
+        return True
+    return analysis_only(intent)
 
 
 def _mode_of(intent: dict[str, Any]) -> str:
@@ -1081,45 +1140,85 @@ def resume(pending: dict[str, Any], choice: dict[str, Any]) -> dict[str, Any]:
 # ------------------------------------------------------------------ product resolution (J3)
 
 
+#: at most this many word pairs of the seller's message are looked up in the catalog
+_TEXT_PAIRS = 16
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text)
+
+
+def _run_in(run: list[str], name_words: list[str]) -> bool:
+    n = len(run)
+    return any(name_words[i : i + n] == run for i in range(len(name_words) - n + 1))
+
+
+async def product_in_text(data: DataPort, intent: dict[str, Any]) -> str | None:
+    """The product the seller's own words name when the parser left it in no slot (paid sample
+    29/11: "don hang gang tay tuan nay" answered the shop's 15 orders, not the product's 6):
+    the longest run of two or more consecutive words (accent-insensitive) that is also a run of
+    words in a listing's name, in the seller's spelling. Only for a one-intent data question
+    with no product, ranking or advice; None when no listing's name has such a run."""
+    if (
+        intent.get("question_type") not in ("status", "why_changed", "compare")
+        or names_product(intent)
+        or intent.get("item_id")
+        or ranking_of(intent) != "none"
+        or wants_advice(intent)
+    ):
+        return None
+    said = _words(str(intent.get("raw_text") or ""))
+    keys = [fold(w) for w in said]
+    pairs = [
+        i
+        for i in range(len(keys) - 1)
+        if not (keys[i].isdigit() or keys[i + 1].isdigit())
+        and len(keys[i]) >= 2
+        and len(keys[i + 1]) >= 2
+    ][:_TEXT_PAIRS]
+    hit: dict[int, list[list[str]]] = {}  # pair start -> the matching listings' name words
+    for i in pairs:
+        names = [
+            _words(fold(str(c.get("name") or "")))
+            for c in await data.catalog_search(f"{said[i]} {said[i + 1]}")
+        ]
+        names = [n for n in names if _run_in(keys[i : i + 2], n)]
+        if names:
+            hit[i] = names
+    best: tuple[int, int] | None = None  # (start, length)
+    for i in sorted(hit):
+        n = 2  # extend the pair while one listing's name still has the longer run
+        while i + n < len(keys) and any(_run_in(keys[i : i + n + 1], w) for w in hit[i]):
+            n += 1
+        if best is None or n > best[1]:
+            best = (i, n)
+    if best is None or _NOT_A_PRODUCT.search(" ".join(keys[best[0] : best[0] + best[1]])):
+        return None
+    return " ".join(said[best[0] : best[0] + best[1]])
+
+
 async def resolve_product(
     data: DataPort, jev: JevPort, intent: dict[str, Any]
 ) -> tuple[dict[str, Any], Usage]:
-    """catalog search in code: 1 match -> use; 2+ -> Jev Choice among candidates; 0 -> closest 3."""
+    """catalog search in code: 1 match -> use; 2+ -> the seller picks (a listing named exactly
+    is the one); 0 -> closest 3. Paid sample 29/11: two listings matched "tự hủy" and the
+    router's sure pick answered one of them; a phrase two products share is the seller's to
+    choose, never a guess (`jev` stays in the signature for the ports)."""
+    del jev
     phrase = (intent.get("product_phrase") or "").strip()
     cands = await data.catalog_search(phrase) if phrase else []
-    if len(cands) == 1:
-        return {
-            "status": "found",
-            "item_id": cands[0]["item_id"],
-            "name": cands[0]["name"],
-        }, Usage()
+    exact = [c for c in cands if fold(str(c.get("name") or "")).strip() == fold(phrase)]
+    if len(cands) == 1 or len(exact) == 1:
+        hit = cands[0] if len(cands) == 1 else exact[0]
+        return {"status": "found", "item_id": hit["item_id"], "name": hit["name"]}, Usage()
     if len(cands) >= 2:
-        crit = {c["item_id"]: (c.get("name") or c["item_id"])[:200] for c in cands}
-        ans, u = await jev.ask(
-            {"product_phrase": phrase},
-            {
-                "product": {
-                    "type": "choice",
-                    "instructions": "Which product does `product_phrase` mean?",
-                    "criteria": crit,
-                }
-            },
-        )
-        ok, info = choice_ok(ans["product"])
-        if ok:
-            return {
-                "status": "found",
-                "item_id": info["pick"],
-                "name": crit.get(info["pick"]),
-                "check": info,
-            }, u
-        top3 = [i for i in (info["top2"] + [c["item_id"] for c in cands]) if i in crit]
-        top3 = list(dict.fromkeys(top3))[:3]
         return {
             "status": "ambiguous",
-            "options": [{"item_id": i, "name": crit[i]} for i in top3],
-            "check": info,
-        }, u
+            "options": [
+                {"item_id": c["item_id"], "name": (c.get("name") or c["item_id"])[:200]}
+                for c in cands[:3]
+            ],
+        }, Usage()
     words = sorted(re.split(r"\s+", phrase), key=len, reverse=True)[:1]
     near = await data.catalog_search(words[0]) if words and words[0] else []
     return {

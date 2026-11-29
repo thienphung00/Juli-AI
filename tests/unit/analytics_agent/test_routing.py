@@ -300,21 +300,19 @@ async def test_product_resolution_one_many_none() -> None:
         FakeData([], catalog=[{"item_id": "p1", "name": "A"}]), jev, intent(product_phrase="a")
     )
     assert one["status"] == "found" and not jev.calls
+    two = [{"item_id": "p1", "name": "Túi A"}, {"item_id": "p2", "name": "Túi B"}]
+    # paid sample 29/11: a phrase two listings share is asked, even when the router is sure
     many, _ = await routing.resolve_product(
-        FakeData([], catalog=[{"item_id": "p1", "name": "A"}, {"item_id": "p2", "name": "B"}]),
-        jev,
-        intent(product_phrase="a"),
+        FakeData([], catalog=two), jev, intent(product_phrase="túi")
     )
-    assert many["item_id"] == "p2" and len(jev.calls) == 1
+    assert many["status"] == "ambiguous" and not jev.calls
+    assert [o["item_id"] for o in many["options"]] == ["p1", "p2"]
+    exact, _ = await routing.resolve_product(
+        FakeData([], catalog=two), jev, intent(product_phrase="tui b")
+    )
+    assert exact["status"] == "found" and exact["item_id"] == "p2"  # a listing named exactly
     none, _ = await routing.resolve_product(FakeData([]), FakeJev({}), intent(product_phrase="zzz"))
     assert none["status"] == "none"
-    unsure = FakeJev({"product": ch("p2", 0.5, "p1")})
-    amb, _ = await routing.resolve_product(
-        FakeData([], catalog=[{"item_id": "p1", "name": "A"}, {"item_id": "p2", "name": "B"}]),
-        unsure,
-        intent(product_phrase="a"),
-    )
-    assert amb["status"] == "ambiguous" and len(amb["options"]) == 2
 
 
 def test_fits_boundaries_07_goes_and_03_is_unsupported() -> None:

@@ -104,8 +104,28 @@ class _Out:
         self.meta: dict[str, Any] | None = None
 
     async def emit(self, event: dict[str, Any]) -> None:
+        event = _seller_words(event)
         self.result.events.append(event)
         await self.sink.emit(event)
+
+
+#: event keys that are not seller text (state, step-4 data, links)
+_NOT_SELLER_TEXT = frozenset({"pending", "figures", "link", "routing", "templates"})
+
+
+def _seller_words(v: Any) -> Any:
+    """Every seller string of an event without "ước tính" (`writer.no_estimate_word`), at the one
+    place every event passes; state the next turn reads (`pending`) is left as it is. The event
+    itself is returned when nothing changes (callers may still hold it)."""
+    if isinstance(v, str):
+        return writer.no_estimate_word(v)
+    if isinstance(v, dict):
+        new = {k: x if k in _NOT_SELLER_TEXT else _seller_words(x) for k, x in v.items()}
+        return v if all(new[k] is v[k] for k in v) else new
+    if isinstance(v, list):
+        items = [_seller_words(x) for x in v]
+        return v if all(a is b for a, b in zip(items, v, strict=True)) else items
+    return v
 
 
 class _Held(_Out):
@@ -339,9 +359,17 @@ async def _run(
             await _unsupported(out, result, req.platform, text=req.text)
             return
         restated = parsed["restated"]
+        if len(parsed["intents"]) == 1 and (
+            split := routing.split_asks(parsed["intents"][0], req.text or "")
+        ):  # a chain of asks the parser merged: one intent per ask (the cap below holds)
+            parsed["intents"] = split
         intents = parsed["intents"][: max_intents or routing.MAX_INTENTS]
         if len(parsed["intents"]) == 1:  # the seller's own words, for entity / decline words
             intents[0]["raw_text"] = req.text or ""
+            if applies.scope_of(intents[0]) == "shop" and (
+                named := await routing.product_in_text(data, intents[0])
+            ):  # a product in the seller's words, in no slot: it scopes the figure
+                intents[0]["product_phrase"] = named
         else:  # several intents: the whole message is context only (routing.entity_kind)
             for i in intents:
                 i["msg_text"] = req.text or ""

@@ -1503,7 +1503,7 @@
    "id": "paid.advise.none.plan.week_summary.typo",
    "combo_id": "advise.none.plan.week_summary",
    "text_kind": "typo",
-   "question": "nên làm gì (none) tuần tới?",
+   "question": "nên làm gì tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1522,7 +1522,7 @@
    "id": "paid.advise.plan_week.plan.week_summary.english_mix",
    "combo_id": "advise.plan_week.plan.week_summary",
    "text_kind": "english_mix",
-   "question": "nên làm what to do plan_week tuần tới?",
+   "question": "kế hoạch weekly plan tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1541,7 +1541,7 @@
    "id": "paid.advise.prioritise.plan.week_summary.shorthand",
    "combo_id": "advise.prioritise.plan.week_summary",
    "text_kind": "shorthand",
-   "question": "nên làm gì (prioritise) tuần tới?",
+   "question": "nên ưu tiên việc gì trước tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1560,7 +1560,7 @@
    "id": "paid.advise.ads.plan.week_summary.accent",
    "combo_id": "advise.ads.plan.week_summary",
    "text_kind": "accent",
-   "question": "nên làm gì (ads) tuần tới?",
+   "question": "nên làm gì với quảng cáo tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1579,7 +1579,7 @@
    "id": "paid.advise.profit.plan.week_summary.no_accent",
    "combo_id": "advise.profit.plan.week_summary",
    "text_kind": "no_accent",
-   "question": "nen lam gi (profit) tuần tới?",
+   "question": "nen lam gi de tang loi nhuan tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1598,7 +1598,7 @@
    "id": "paid.advise.traffic.plan.week_summary.typo",
    "combo_id": "advise.traffic.plan.week_summary",
    "text_kind": "typo",
-   "question": "nên làm gì (traffic) tuần tới?",
+   "question": "nên làm gì để tăngg lượtt xem tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1617,7 +1617,7 @@
    "id": "paid.advise.pricing_promo.plan.week_summary.english_mix",
    "combo_id": "advise.pricing_promo.plan.week_summary",
    "text_kind": "english_mix",
-   "question": "nên làm what to do pricing_promo tuần tới?",
+   "question": "nên làm gì với pricing and promotions tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1636,7 +1636,7 @@
    "id": "paid.advise.product.plan.week_summary.shorthand",
    "combo_id": "advise.product.plan.week_summary",
    "text_kind": "shorthand",
-   "question": "nên làm gì (product) tuần tới?",
+   "question": "nên làm gì với sp tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1716,7 +1716,7 @@
     "stop": [
      "needs_choice"
     ],
-    "needs_choice_item": "chain",
+    "needs_choice_item": "window",
     "no_events": [
      "data_answer"
     ]
