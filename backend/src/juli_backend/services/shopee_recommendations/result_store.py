@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.core.observability.error_where import describe
+from juli_backend.core.observability import describe_error as describe
 from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import (
     STATUS_APPROVED,

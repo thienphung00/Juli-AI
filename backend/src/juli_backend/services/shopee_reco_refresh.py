@@ -26,7 +26,7 @@ from typing import Any, TypeVar
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.core.observability.error_where import describe
+from juli_backend.core.observability import describe_error as describe
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.services.ops.overview import list_shops
 from juli_backend.services.shopee_recommendations import result_store, stale

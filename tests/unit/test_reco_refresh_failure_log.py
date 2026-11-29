@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from juli_backend.core.observability.error_where import describe
+from juli_backend.core.observability import describe_error as describe
 from juli_backend.services import shopee_reco_refresh as refresh
 
 SECRET = "secret 123"
