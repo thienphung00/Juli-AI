@@ -8,7 +8,7 @@ The scope is read from the parser's typed slots (`entity_phrase`, `source_phrase
 `product_phrase`); of the seller's own words only a shop programme's name counts (the parser may
 leave it in no slot), never a voucher or a channel word: those also name a metric ("chi phí
 voucher"). The metric is the parser's `metric_key`, else a registry label the words name
-(accents, shorthand such as "dt thực" folded first).
+(accents, shorthand such as "dt thực" folded first), else the metric the phrase names.
 """
 
 from __future__ import annotations
@@ -93,7 +93,8 @@ def kind_of(intent: dict[str, Any]) -> str | None:
     return None
 
 
-#: seller shorthand -> the registry label's words (matched on folded text)
+#: seller shorthand -> the registry label's words (matched on folded text); English words for
+#: the stock labels the parser leaves without a key ("restock units", "units per day")
 _SHORTHAND = tuple(
     (routing.folded(rx), routing.fold(full))
     for rx, full in (
@@ -101,15 +102,25 @@ _SHORTHAND = tuple(
         (r"\bdt\b", "doanh thu"),
         (r"\bcp\b", "chi phí"),
         (r"\bln\b", "lợi nhuận"),
+        (r"\brestock(ing)?\b", "cần nhập thêm"),
+        (r"\bunits? (sold )?per day\b", "bán / ngày"),
+        (r"\bdays? (of stock )?left\b", "còn bán được (ngày)"),
     )
 )
-#: the registry's percentage labels, longest first: the ones sellers shorten ("đóng gói (% dt
-#: thực)") and the parser most often leaves without a key. Short labels ("Combo", "Voucher")
-#: also name a programme or a card, so they never stand in for a metric here
+#: the registry's percentage labels and the stock labels, longest first: the ones sellers shorten
+#: ("đóng gói (% dt thực)", "bán / ngày") and the parser most often leaves without a key. Short
+#: labels ("Combo", "Voucher", "Quảng cáo", "Khuyến mãi") also name a programme, a channel or a
+#: card, so they never stand in for a metric here
 _LABELS = sorted(
-    ((routing.fold(m.label_vi), k) for k, m in METRICS.items() if "%" in m.label_vi),
+    (
+        (routing.fold(m.label_vi), k)
+        for k, m in METRICS.items()
+        if "%" in m.label_vi or k in cap.STOCK
+    ),
     key=lambda lk: -len(lk[0]),
 )
+#: the agent's metric key -> the registry key (routing.REGISTRY_TO_AGENT reversed)
+_AGENT_TO_REGISTRY = {a: r for r, a in routing.REGISTRY_TO_AGENT.items()}
 
 
 def _norm(text: str) -> str:
@@ -119,9 +130,16 @@ def _norm(text: str) -> str:
     return re.sub(r"\(\s*", "(", t)
 
 
+def _label_in(text: str, label: str) -> bool:
+    """`label` as whole words of `text` (both normalised): "ctr" is not inside "ctor"."""
+    return re.search(rf"(?<!\w){re.escape(_norm(label))}(?!\w)", text) is not None
+
+
 def metric_of(intent: dict[str, Any]) -> str | None:
     """The registry key the intent asks about: the parser's typed `metric_key`, else the longest
-    registry label in the seller's words (one-intent message) or the metric phrase."""
+    registry label in the seller's words (one-intent message) or the metric phrase, else the
+    metric the phrase names (`routing.named_metric_of`, the router's own safety net). Paid
+    sample 29/11: "lợi nhuận combo" with no key answered the shop's profit."""
     mk = intent.get("metric_key")
     if mk and mk != "none" and mk in METRICS:
         return str(mk)
@@ -130,9 +148,13 @@ def metric_of(intent: dict[str, Any]) -> str | None:
     for text in (intent.get("raw_text"), intent.get("metric_phrase")):
         t = _norm(str(text or ""))
         for label, key in _LABELS:
-            if _norm(label) in t:
+            if t and _label_in(t, label):
                 return key
-    return None
+    agent = routing.named_metric_of(intent)
+    if agent is None:
+        return None
+    key = _AGENT_TO_REGISTRY.get(agent, agent)
+    return key if key in METRICS else None
 
 
 _metric = metric_of

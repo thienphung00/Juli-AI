@@ -146,9 +146,8 @@
      "error"
     ]
    },
-   "status": "xfail",
-   "reason": "no card-explain path (Session A #15)",
-   "paid": true
+   "paid": true,
+   "note": "Session A #15; xfail off: XPASS in the tag 3 paid run (explain_card answers it)"
   },
   {
    "id": "paid-what-first",

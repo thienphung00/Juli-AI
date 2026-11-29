@@ -54,6 +54,7 @@ from juli_backend.services.ingest.affiliate_commission import seller_commission
 from juli_backend.services.ingest.combo_discount_check import log_combo_discount_mismatches
 from juli_backend.services.ingest.combo_parent import keep_named_combos
 from juli_backend.services.ingest.income import resplit_order_vouchers
+from juli_backend.services.ingest.item_ids import UNRESOLVED_PREFIX
 from juli_backend.services.ingest.kol_key import kol_key
 from juli_backend.services.ingest.precedence import count_gap_fills, log_gap_fills
 from juli_backend.services.ingest.rank_guard import (
@@ -74,8 +75,6 @@ from juli_backend.services.ingest.schemas import (
 logger = logging.getLogger(__name__)
 
 CHUNK = 400
-#: ``item_id`` of an order line whose SKU the catalogue does not know yet.
-UNRESOLVED_PREFIX = "sku:"
 MAX_ITEM_ID = 64
 
 

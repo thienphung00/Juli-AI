@@ -14,6 +14,7 @@ LLM / router credentials. Estimate the cost first and ask before running (owner 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from contextlib import asynccontextmanager
 from typing import Any, cast
@@ -26,6 +27,7 @@ from juli_backend.core.config.runtime import async_database_url
 from juli_backend.services.analytics_agent import AskRequest, run, shopee_labels
 from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
 from juli_backend.services.analytics_agent.data_service import ServiceData
+from juli_backend.services.analytics_agent.types import LLMPort
 from juli_backend.services.juli_agent_api.ports import open_ports
 from tests.support.consent import grant_llm_consent, grant_service_consent
 from tests.support.postgres import requires_postgres
@@ -86,16 +88,45 @@ async def world():
         await engine.dispose()
 
 
+class _ParseLog:
+    """The real parser's output of each paid case, printed when the case fails (test output
+    only), so the next paid run shows the parse a failure came from."""
+
+    def __init__(self, llm: Any) -> None:
+        self._llm = llm
+        self.parses: list[Any] = []
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._llm, name)
+
+    async def parse(self, system: str, tool: dict[str, Any], user: str) -> Any:
+        out, usage = await self._llm.parse(system, tool, user)
+        self.parses.append(out)
+        return out, usage
+
+
+def _parsed(log: _ParseLog) -> str:
+    keep = ("raw_text", "msg_text")
+    shown = [
+        {**p, "intents": [{k: v for k, v in i.items() if k not in keep} for i in p["intents"]]}
+        if isinstance(p, dict) and isinstance(p.get("intents"), list)
+        else p
+        for p in log.parses
+    ]
+    return "\n  parsed: " + json.dumps(shown, ensure_ascii=False, default=str)
+
+
 @pytest.mark.parametrize("case", [_param(c) for c in CASES])
 async def test_paid_case(case: dict[str, Any], world: Any) -> None:
     sid, factory, write = world
-    llm, jev = await open_ports(write, sid)
+    real, jev = await open_ports(write, sid)
+    llm = _ParseLog(real)
     sink = ListSink()
     res = await run(
         AskRequest(
             shop_id=sid, platform="shopee", text=case["question"], as_of=runner.DEFAULT_AS_OF
         ),
-        llm=llm,
+        llm=cast(LLMPort, llm),
         jev=jev,
         sink=sink,
         labels=shopee_labels(),
@@ -104,8 +135,10 @@ async def test_paid_case(case: dict[str, Any], world: Any) -> None:
     )
     out = runner.Outcome(sink.events, list(res.stop_reasons), [])
     problems = await runner.check(out, case, factory, sid)
-    assert not problems, f"{case['id']} ({case['question']!r}) cost ${res.cost_usd:.4f}:\n  - " + (
-        "\n  - ".join(problems)
+    assert not problems, (
+        f"{case['id']} ({case['question']!r}) cost ${res.cost_usd:.4f}:\n  - "
+        + ("\n  - ".join(problems))
+        + _parsed(llm)
     )
 
 
@@ -114,13 +147,14 @@ async def test_paid_sample(case: dict[str, Any], world: Any) -> None:
     """The real parse of a generated combination in a seller's wording; the free bank's oracle
     and gap rules judge it (a known gap xfails as in the free bank)."""
     sid, factory, write = world
-    llm, jev = await open_ports(write, sid)
+    real, jev = await open_ports(write, sid)
+    llm = _ParseLog(real)
     sink = ListSink()
     res = await run(
         AskRequest(
             shop_id=sid, platform="shopee", text=case["question"], as_of=runner.DEFAULT_AS_OF
         ),
-        llm=llm,
+        llm=cast(LLMPort, llm),
         jev=jev,
         sink=sink,
         labels=shopee_labels(),
@@ -133,10 +167,12 @@ async def test_paid_sample(case: dict[str, Any], world: Any) -> None:
     v = combo_eval.judge(combo, out, problems)
     if v.status == "mismatch":
         if v.bucket != "correct_refusal":  # the mismatch rule (combos.MISMATCH_RULE)
-            pytest.xfail(f"mismatch outcome: {v.bucket}")
+            pytest.xfail(f"mismatch outcome: {v.bucket}" + _parsed(llm))
         return
-    assert v.status != "fail", f"{case['id']} ({case['question']!r}) ${res.cost_usd:.4f}:\n  - " + (
-        "\n  - ".join(v.unexplained)
+    assert v.status != "fail", (
+        f"{case['id']} ({case['question']!r}) ${res.cost_usd:.4f}:\n  - "
+        + ("\n  - ".join(v.unexplained))
+        + _parsed(llm)
     )
     if v.status == "gap":
         pytest.xfail("gap: " + ", ".join(v.rules))

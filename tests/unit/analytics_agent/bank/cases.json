@@ -11144,6 +11144,606 @@
     "max_jev_calls": 0
    },
    "note": "tag 2 paid sample 27/11: parsed once as 'other' -> unsupported (C3)"
+  },
+  {
+   "id": "r3-campaign-loss-parsed-as-profit",
+   "area": "multi",
+   "question": "Quảng cáo tuần trước: chi phí, ROAS và chiến dịch nào lỗ?",
+   "note": "tag 3 paid sa06/sa07: the 3rd ask parsed as profit on a campaign; ads profit (#121) is measurable on a campaign (the table of each campaign vs break-even)",
+   "intents": [
+    {
+     "metric_phrase": "ad spend",
+     "time_phrase": "last week",
+     "metric_key": "cost_ads"
+    },
+    {
+     "metric_phrase": "ROAS",
+     "time_phrase": "last week",
+     "metric_key": "roas"
+    },
+    {
+     "metric_phrase": "which campaigns are losing money",
+     "time_phrase": "last week",
+     "metric_key": "profit",
+     "entity_phrase": "campaign"
+    }
+   ],
+   "jev": [
+    {
+     "metric": "ads_spend",
+     "window": "last_full_week_vs_week_before"
+    },
+    {
+     "metric": "roas",
+     "window": "last_full_week_vs_week_before"
+    },
+    {
+     "metric": [
+      [
+       "roas",
+       0.4
+      ],
+      [
+       "ads_spend",
+       0.35
+      ]
+     ],
+     "fits": 0.55,
+     "metric_named": 0.25,
+     "mode": [
+      [
+       "lookup",
+       0.5
+      ],
+      [
+       "why",
+       0.45
+      ]
+     ],
+     "window": "last_full_week_vs_week_before"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "data_answer",
+     "data_answer",
+     "data_answer"
+    ],
+    "n_intent_blocks": 3,
+    "answers": [
+     {
+      "screen": "overview.ad_spend",
+      "from": "2026-09-28",
+      "to": "2026-10-04"
+     },
+     {
+      "screen": "overview.ads_roas_placed",
+      "from": "2026-09-28",
+      "to": "2026-10-04"
+     },
+     {
+      "rows_have": [
+       "Chiến dịch nhóm"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "r3-product-named-in-text-only",
+   "area": "scope",
+   "question": "don hang gang tay tuan nay so voi ky truoc the nao?",
+   "note": "tag 3 paid product_name.orders: the parser left the product in no slot; the product named in the seller's words (no accents) scopes the figure, never the shop total",
+   "intents": [
+    {
+     "question_type": "compare",
+     "metric_phrase": "orders",
+     "metric_key": "orders",
+     "time_phrase": "this week compared with last period"
+    }
+   ],
+   "jev": {
+    "metric": "orders",
+    "window": "this_week_vs_same_days_last_week",
+    "scope": "shop",
+    "product_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "05/10–07/10",
+      "screen": "metric_view_total.orders@1001",
+      "from": "2026-10-05",
+      "to": "2026-10-07"
+     }
+    ]
+   }
+  },
+  {
+   "id": "r3-combo-profit-phrase-no-key",
+   "area": "mismatch",
+   "question": "lợi profit combo combo deal tháng this month bao how much?",
+   "note": "tag 3 paid combo.profit: no metric_key, the metric only in the phrase; the capability check reads it (routing.named_metric_of)",
+   "intents": [
+    {
+     "metric_phrase": "profit",
+     "time_phrase": "this month",
+     "entity_phrase": "combo deal"
+    }
+   ],
+   "jev": {
+    "metric": "profit",
+    "window": "mtd_vs_same_days_last_month"
+   },
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   }
+  },
+  {
+   "id": "r3-combo-ctr-why-phrase-no-key",
+   "area": "mismatch",
+   "question": "ctr combo khuyen mai thang 11 vi sao thay doi?",
+   "note": "tag 3 paid combo.ctr.why: CTR named in the phrase only",
+   "intents": [
+    {
+     "question_type": "why_changed",
+     "metric_phrase": "CTR",
+     "named_month": "2026-11",
+     "entity_phrase": "combo khuyen mai",
+     "claimed_direction": "changed"
+    }
+   ],
+   "jev": {
+    "metric": "ctr",
+    "mode": "why",
+    "chain": "ctr_change",
+    "window": "named_month_vs_previous"
+   },
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   }
+  },
+  {
+   "id": "r3-combo-units-per-day-label",
+   "area": "mismatch",
+   "question": "bán / ngày combo khuyến mãi ngày 3/10 so với kỳ trước thế nào?",
+   "note": "tag 3 paid combo.units_per_day: the registry label 'Bán / ngày' in the seller's words, no key",
+   "intents": [
+    {
+     "question_type": "compare",
+     "metric_phrase": "units sold per day",
+     "explicit_from": "2026-10-03",
+     "explicit_to": "2026-10-03",
+     "entity_phrase": "combo khuyến mãi"
+    }
+   ],
+   "jev": {
+    "metric": "units"
+   },
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   }
+  },
+  {
+   "id": "r3-programme-restock-english",
+   "area": "mismatch",
+   "question": "cần restock units chương trình shop programme hôm yesterday theo by channel?",
+   "note": "tag 3 paid programme.restock_units: 'restock' in English, no key",
+   "intents": [
+    {
+     "metric_phrase": "restock units by channel",
+     "time_phrase": "yesterday",
+     "entity_phrase": "chương trình shop"
+    }
+   ],
+   "jev": {
+    "fits": 0.2,
+    "metric_named": 0.2
+   },
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   }
+  },
+  {
+   "id": "r3-analysis-week-no-metric",
+   "area": "analysis",
+   "question": "Phân tích tuần vừa rồi",
+   "note": "tag 3 paid analysis.none: an analysis word with no metric is the weekly analysis, never 'which number?'",
+   "intents": [
+    {
+     "question_type": "status",
+     "time_phrase": "last week"
+    }
+   ],
+   "jev": {
+    "fits": 0.5,
+    "metric_named": 0.1,
+    "window": "last_full_week_vs_week_before"
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "events": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error",
+     "needs_choice"
+    ]
+   }
+  },
+  {
+   "id": "r3-analysis-week-other",
+   "area": "analysis",
+   "question": "phan tich tuan vua roi giup minh",
+   "note": "tag 3 paid analysis.none, parsed as 'other'",
+   "intents": [
+    {
+     "question_type": "other",
+     "time_phrase": "last week"
+    }
+   ],
+   "jev": {
+    "fits": 0.4,
+    "metric_named": 0.1
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "events": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error",
+     "needs_choice"
+    ]
+   }
+  },
+  {
+   "id": "r3-product-two-match-router-sure",
+   "area": "ambiguous",
+   "question": "Doanh thu tự hủy 7 ngày qua bao nhiêu?",
+   "note": "tag 3 paid ambiguous.product: two listings match 'tự hủy'; the router's sure pick does not choose for the seller: ask",
+   "intents": [
+    {
+     "metric_phrase": "revenue",
+     "time_phrase": "last 7 days",
+     "product_phrase": "tự hủy",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "scope": "product",
+    "product_named": 0.95
+   },
+   "jev_product": {
+    "pick": [
+     [
+      "1001",
+      0.95
+     ],
+     [
+      "1003",
+      0.05
+     ]
+    ]
+   },
+   "expect": {
+    "stop": [
+     "needs_choice"
+    ],
+    "needs_choice_item": "product",
+    "no_events": [
+     "data_answer"
+    ]
+   }
+  },
+  {
+   "id": "r3-three-asks-merged",
+   "area": "multi",
+   "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu và aov cả shop tuần trước bao nhiêu?",
+   "note": "tag 3 paid intents.mixed.3: the parser merged three asks into one intent; each part names its own metric -> one intent each",
+   "intents": [
+    {
+     "metric_phrase": "GMV, orders and AOV",
+     "time_phrase": "last week",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "window": "last_full_week_vs_week_before"
+   },
+   "expect": {
+    "stop": [
+     "data_answer",
+     "data_answer",
+     "data_answer"
+    ],
+    "n_intent_blocks": 3,
+    "answers": [
+     {
+      "screen": "overview.gmv",
+      "from": "2026-09-28",
+      "to": "2026-10-04"
+     },
+     {
+      "screen": "overview.orders",
+      "from": "2026-09-28",
+      "to": "2026-10-04"
+     },
+     {
+      "screen": "overview.aov",
+      "from": "2026-09-28",
+      "to": "2026-10-04"
+     }
+    ]
+   }
+  },
+  {
+   "id": "r3-five-asks-merged-cap",
+   "area": "multi",
+   "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu và aov cả shop tuần trước bao nhiêu và ctr cả shop tuần trước bao nhiêu và roas cả shop tuần trước bao nhiêu?",
+   "note": "tag 3 paid intents.mixed.5: five merged asks split; three answered, two offered (the intent cap)",
+   "intents": [
+    {
+     "metric_phrase": "GMV, orders, AOV, CTR and ROAS",
+     "time_phrase": "last week",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "window": "last_full_week_vs_week_before"
+   },
+   "expect": {
+    "stop": [
+     "data_answer",
+     "data_answer",
+     "data_answer"
+    ],
+    "n_intent_blocks": 3,
+    "more_items": 2
+   }
+  },
+  {
+   "id": "r3-one-ask-two-periods-not-split",
+   "area": "multi",
+   "question": "doanh thu tuần này và tuần trước thế nào?",
+   "note": "a 'và' between two periods is one ask: not split (each part must name its own metric)",
+   "intents": [
+    {
+     "question_type": "compare",
+     "metric_phrase": "revenue",
+     "time_phrase": "this week compared with last week",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "window": "this_week_vs_same_days_last_week"
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "screen": "overview.gmv",
+      "from": "2026-10-05",
+      "to": "2026-10-07"
+     }
+    ]
+   }
+  },
+  {
+   "id": "r3-advice-no-estimate-word",
+   "area": "advise",
+   "question": "Tuần tới nên làm gì về giá và khuyến mãi?",
+   "intents": [
+    {
+     "question_type": "plan",
+     "needs_advice": true,
+     "goal": "pricing_promo",
+     "metric_phrase": null
+    }
+   ],
+   "jev": null,
+   "agent_script": [
+    [
+     {
+      "type": "tool_use",
+      "id": "t1",
+      "name": "product_margins",
+      "input": {}
+     },
+     {
+      "type": "tool_use",
+      "id": "d1",
+      "name": "draft_card",
+      "input": {
+       "kind": "ads_budget",
+       "item": "1001"
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Lợi nhuận ước tính tuần này ổn định.",
+       "actions": [
+        {
+         "lever": "ads_budget",
+         "card_ref": "$ref:d1",
+         "why": "Ước tính theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Lợi nhuận ước tính tuần này ổn định.",
+       "actions": [
+        {
+         "lever": "ads_budget",
+         "card_ref": "$ref:d1",
+         "why": "Ước tính theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ],
+    [
+     {
+      "type": "tool_use",
+      "id": "p1",
+      "name": "emit_plan",
+      "input": {
+       "lead": "Lợi nhuận ước tính tuần này ổn định.",
+       "actions": [
+        {
+         "lever": "ads_budget",
+         "card_ref": "$ref:d1",
+         "why": "Ước tính theo số liệu của shop."
+        }
+       ]
+      }
+     }
+    ]
+   ],
+   "expect": {
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "advise",
+      "goal": "pricing_promo"
+     }
+    ],
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "require": [
+     "Lợi nhuận dự kiến tuần này ổn định."
+    ]
+   },
+   "note": "tag 3 paid advise.pricing_promo: advice text never reads \"ước tính\" (rephrased at the emit)"
+  },
+  {
+   "id": "r3-scope-colon-list-one-parse",
+   "area": "multi",
+   "question": "Quảng cáo tuần này so với tuần trước: chi phí, ROAS, chiến dịch nào đang lỗ?",
+   "note": "paid re-check 29/11 (paid-sa07): the parser returned ONE compare intent; '<scope/time>: A, B, C' is one ask per item with the shared scope and time (an item 'nào lỗ / lãi' is the scope's profit), cap 3",
+   "intents": [
+    {
+     "question_type": "compare",
+     "metric_phrase": "chi phí quảng cáo",
+     "time_phrase": "this week vs last week",
+     "source_phrase": "quảng cáo"
+    }
+   ],
+   "jev": [
+    {
+     "metric": "ads_spend",
+     "window": "this_week_vs_same_days_last_week"
+    },
+    {
+     "metric": "roas",
+     "window": "this_week_vs_same_days_last_week"
+    },
+    {
+     "metric": [
+      [
+       "roas",
+       0.4
+      ],
+      [
+       "ads_spend",
+       0.35
+      ]
+     ],
+     "fits": 0.55,
+     "metric_named": 0.25,
+     "mode": [
+      [
+       "lookup",
+       0.5
+      ],
+      [
+       "why",
+       0.45
+      ]
+     ],
+     "window": "this_week_vs_same_days_last_week"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "data_answer",
+     "data_answer",
+     "data_answer"
+    ],
+    "n_intent_blocks": 3,
+    "answers": [
+     {
+      "window": "05/10–07/10",
+      "screen": "overview.ad_spend",
+      "from": "2026-10-05",
+      "to": "2026-10-07"
+     },
+     {
+      "window": "05/10–07/10",
+      "screen": "overview.ads_roas_placed",
+      "from": "2026-10-05",
+      "to": "2026-10-07"
+     },
+     {
+      "rows_have": [
+       "Chiến dịch nhóm"
+      ]
+     }
+    ]
+   }
   }
  ]
 }
