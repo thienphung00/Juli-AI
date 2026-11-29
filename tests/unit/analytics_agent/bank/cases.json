@@ -11668,6 +11668,82 @@
     ]
    },
    "note": "tag 3 paid advise.pricing_promo: advice text never reads \"ước tính\" (rephrased at the emit)"
+  },
+  {
+   "id": "r3-scope-colon-list-one-parse",
+   "area": "multi",
+   "question": "Quảng cáo tuần này so với tuần trước: chi phí, ROAS, chiến dịch nào đang lỗ?",
+   "note": "paid re-check 29/11 (paid-sa07): the parser returned ONE compare intent; '<scope/time>: A, B, C' is one ask per item with the shared scope and time (an item 'nào lỗ / lãi' is the scope's profit), cap 3",
+   "intents": [
+    {
+     "question_type": "compare",
+     "metric_phrase": "chi phí quảng cáo",
+     "time_phrase": "this week vs last week",
+     "source_phrase": "quảng cáo"
+    }
+   ],
+   "jev": [
+    {
+     "metric": "ads_spend",
+     "window": "this_week_vs_same_days_last_week"
+    },
+    {
+     "metric": "roas",
+     "window": "this_week_vs_same_days_last_week"
+    },
+    {
+     "metric": [
+      [
+       "roas",
+       0.4
+      ],
+      [
+       "ads_spend",
+       0.35
+      ]
+     ],
+     "fits": 0.55,
+     "metric_named": 0.25,
+     "mode": [
+      [
+       "lookup",
+       0.5
+      ],
+      [
+       "why",
+       0.45
+      ]
+     ],
+     "window": "this_week_vs_same_days_last_week"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "data_answer",
+     "data_answer",
+     "data_answer"
+    ],
+    "n_intent_blocks": 3,
+    "answers": [
+     {
+      "window": "05/10–07/10",
+      "screen": "overview.ad_spend",
+      "from": "2026-10-05",
+      "to": "2026-10-07"
+     },
+     {
+      "window": "05/10–07/10",
+      "screen": "overview.ads_roas_placed",
+      "from": "2026-10-05",
+      "to": "2026-10-07"
+     },
+     {
+      "rows_have": [
+       "Chiến dịch nhóm"
+      ]
+     }
+    ]
+   }
   }
  ]
 }

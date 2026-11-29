@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 257,
-  "passing": 225,
+  "count": 258,
+  "passing": 226,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -259,7 +259,8 @@
    "r3-three-asks-merged": "8209590f37cdb1ea",
    "r3-five-asks-merged-cap": "773e40fa8ab02e37",
    "r3-one-ask-two-periods-not-split": "74c50926c0bc377e",
-   "r3-advice-no-estimate-word": "50bca012c3a24f1d"
+   "r3-advice-no-estimate-word": "50bca012c3a24f1d",
+   "r3-scope-colon-list-one-parse": "151015af0b8bb758"
   }
  },
  "advisor": {

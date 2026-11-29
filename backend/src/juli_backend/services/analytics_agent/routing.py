@@ -633,6 +633,34 @@ _ASK_SPLIT = re.compile(r"\s+(?:va|and)\s+|\s*[,;]\s*", re.I)
 _SLOTS = ("product_phrase", "entity_phrase", "source_phrase")
 
 
+#: "chiến dịch nào đang lỗ" / "sản phẩm nào lãi": the scope's profit, one ask of the list
+_LOSS_OR_GAIN = re.compile(r"\bnao\b.*\b(lo|lai)\b|\b(lo|lai)\b.*\bnao\b")
+#: at most this many asks from one "<scope / time>: A, B, C" list
+SCOPE_LIST_CAP = 3
+
+
+def _scope_list(folded: str) -> tuple[list[str], list[str]] | None:
+    """``"quang cao tuan nay so voi tuan truoc: chi phi, roas, chien dich nao dang lo"``: a shared
+    scope / time before the colon and a list of metrics after it. Each item is read alone, else
+    with the head's words ("chi phi" + "quang cao ..." = ads spend); "nào lỗ / lãi" is the scope's
+    profit. None unless there are two or more items and every item names a metric."""
+    head, sep, tail = folded.partition(":")
+    if not sep or not head.strip():
+        return None
+    items = [x.strip() for x in _ASK_SPLIT.split(tail) if x.strip()][:SCOPE_LIST_CAP]
+    if len(items) < 2:
+        return None
+    metrics: list[str] = []
+    for item in items:
+        m = metric_from_phrase(item) or metric_from_phrase(f"{item} {head.strip()}")
+        if m is None and _LOSS_OR_GAIN.search(item):
+            m = "profit"
+        if m is None:
+            return None
+        metrics.append(m)
+    return (items, metrics) if len(set(metrics)) >= 2 else None
+
+
 def split_asks(intent: dict[str, Any], text: str) -> list[dict[str, Any]] | None:
     """The parser merged a chain of asks into one intent (paid sample 29/11: "gmv ... và đơn
     hàng ... và aov ..." answered GMV only): when the seller's message splits on "và" / "," /
@@ -644,13 +672,18 @@ def split_asks(intent: dict[str, Any], text: str) -> list[dict[str, Any]] | None
         return None
     if wants_advice(intent) or ranking_of(intent) != "none":
         return None
-    parts = [x for x in _ASK_SPLIT.split(fold(text or "").strip(" ?.!")) if x.strip()]
-    if len(parts) < 2:
-        return None
-    found = [metric_from_phrase(x) for x in parts]
-    metrics = [m for m in found if m is not None]
-    if len(metrics) < len(parts) or len(set(metrics)) < 2:
-        return None
+    folded = fold(text or "").strip(" ?.!")
+    listed = _scope_list(folded)
+    if listed is not None:
+        parts, metrics = listed
+    else:
+        parts = [x for x in _ASK_SPLIT.split(folded) if x.strip()]
+        if len(parts) < 2:
+            return None
+        found = [metric_from_phrase(x) for x in parts]
+        metrics = [m for m in found if m is not None]
+        if len(metrics) < len(parts) or len(set(metrics)) < 2:
+            return None
     agent_to_registry = {a: r for r, a in REGISTRY_TO_AGENT.items()}
     out: list[dict[str, Any]] = []
     for part, m in zip(parts, metrics, strict=True):
