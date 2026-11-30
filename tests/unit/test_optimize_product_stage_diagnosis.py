@@ -350,7 +350,7 @@ def test_ranking_and_open_slots_and_copy() -> None:
     assert sum(c.within_open_slots for c in cards) == CONFIG.max_open_cards_per_shop
     first = cards[0]
     assert first.main_kpi == "CTOR" and first.angle == Angle.ANH_BIA.value
-    assert "ước tính" in first.reason and "so với trung bình shop" in first.reason
+    assert "ước tính" not in first.reason and "so với trung bình shop" in first.reason
     assert "Juli đánh giá" in first.action and "TikTok" not in first.action
     for pattern in _load_banned_patterns():
         assert not pattern.search(first.reason), pattern.pattern

@@ -39,7 +39,6 @@ from juli_backend.services.shop_diagnosis.report import (
 from juli_backend.services.shop_diagnosis.timeline import ChannelTimeline, RollingPoint
 
 NOT_PROVIDED = "TikTok không cung cấp"
-ESTIMATED = "ước tính"
 BUY_NOW = "khách mua ngay"
 CTOR_DIRECT = "gồm khách mua thẳng"
 SALE_DAY = "Ngày sale nền tảng"
@@ -320,7 +319,7 @@ def _funnel_boxes(channel: Channel, c: FunnelComparison) -> str:
     if p.sku_orders is None or q.sku_orders is None:
         boxes += [_box(k, "—", "—", "", na=True) for k in ("Đơn hàng SKU", "CTOR", "AOV (SKU)")]
     else:
-        orders_note = _note(ESTIMATED) if p.orders_estimated else ""
+        orders_note = ""
         if channel in (Channel.SELLER_VIDEO, Channel.SELLER_LIVE):
             orders_note = _note(f"đơn trên thêm giỏ: {BUY_NOW}")
         ctor_note = (
@@ -661,7 +660,7 @@ def _voucher_section(summary: VoucherSummary) -> str:
 đơn</th><th>Thời gian</th>
 <th>Mức giảm so với giá một món</th><th>Đơn sát dưới ngưỡng</th><th>Đơn đạt ngưỡng: trước → sau
 khi bắt đầu</th>
-<th>Số lượt dùng tối đa (ước tính)</th><th>Ghi
+<th>Số lượt dùng tối đa</th><th>Ghi
 chú</th></tr></thead><tbody>{rows}</tbody></table></div>
 <p class="note">Dữ liệu đơn không cho biết đơn nào dùng voucher nào, nên số lượt dùng và chi
 phí là mức tối đa:
@@ -803,9 +802,7 @@ def _channel_table(profile: HeroProfile) -> str:
             cart = NOT_PROVIDED
         else:
             cart = _cell(p.add_to_cart_rate, q.add_to_cart_rate, pct)
-        orders = _cell(p.sku_orders, q.sku_orders, num) + (
-            f" ({ESTIMATED})" if p.orders_estimated else ""
-        )
+        orders = _cell(p.sku_orders, q.sku_orders, num)
         ctor = _cell(p.ctor, q.ctor, pct)
         if r.channel in (Channel.SELLER_VIDEO, Channel.SELLER_LIVE):
             ctor += f" ({CTOR_DIRECT})"
@@ -1005,9 +1002,8 @@ NOTES = (
     "Thay đổi GMV được tách thành bốn phần theo tỷ lệ lôgarit của từng yếu tố; bốn phần cộng "
     "lại đúng bằng "
     "thay đổi GMV.",
-    "Tab Cửa hàng không có số liệu thêm vào giỏ hàng; đơn hàng SKU của kênh này được ước tính "
-    "bằng CTOR nhân "
-    "lượt nhấp. Kênh này trùng một phần với các kênh khác nên không cộng vào tổng shop.",
+    "Tab Cửa hàng không có số liệu thêm vào giỏ hàng; đơn hàng SKU của kênh này tính bằng CTOR "
+    "nhân lượt nhấp. Kênh này trùng một phần với các kênh khác nên không cộng vào tổng shop.",
     "Ở Video và LIVE, khách thường mua ngay không qua giỏ hàng, nên CTOR gồm cả khách mua thẳng.",
     'Mức tin cậy: "Rõ" khi mỗi kỳ có từ 30 đơn trở lên và khoảng tin cậy 90 % của chênh lệch '
     "không chứa 0; "

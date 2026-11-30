@@ -289,7 +289,7 @@ async def test_preview_reports_each_row_and_writes_nothing(session, shop):
     pl1 = by_ref["PL1"].card
     assert pl1["measurement_plan"]["planned_days"] == 7
     assert pc.importer._brief(pl1)["estimated"] is False
-    assert pc.importer._brief(pl1)["note"] == "không ước tính"
+    assert pc.importer._brief(pl1)["note"] == "—"
     assert (await session.scalars(select(ShopProposal))).first() is None
     assert (await session.scalars(select(PlannedChangeImport))).first() is None
 
@@ -540,7 +540,7 @@ async def test_demo_template_overview_preview_apply_and_versions(session, shop, 
     bad = next(x for x in data["rows"] if x["ref"] == "BAD2")
     assert bad["problems"][0]["kind"] == "title_too_long" and bad["problems"][0]["label"]
     ok = next(x for x in data["rows"] if x["ref"] == "PL1")
-    assert ok["card"]["note"] == "không ước tính" and ok["card"]["page"]["item_deep_link"]
+    assert ok["card"]["note"] == "—" and ok["card"]["page"]["item_deep_link"]
     apply_body = {**body, "reason": "Kế hoạch", "file_hash": data["file_hash"]}
     await _fresh(session, shop)
     wrong = await seller.post(f"{DEMO}/apply", json={**apply_body, "file_hash": "1" * 64})

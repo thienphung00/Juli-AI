@@ -1,5 +1,5 @@
 /**
- * T3 (owner #124 Q6/Q7): a Chat card the engine cannot estimate reads "Chưa ước tính được" and its
+ * T3 (owner #124 Q6/Q7): a Chat card the engine cannot estimate reads "—" and its
  * one line of why; a card with no versions has no Send; a lever's Shopee steps render as text.
  */
 import { render, screen } from "@testing-library/react";
@@ -8,7 +8,6 @@ import type { JuliCardData } from "@juli/contracts";
 
 import { CardBlock } from "../card-block";
 
-const NOT_ESTIMABLE_TEXT = "Chưa ước tính được";
 
 const base: JuliCardData = {
   draft_ref: "d_t3",
@@ -24,10 +23,11 @@ function show(card: JuliCardData) {
 }
 
 describe("T3 Chat card fields", () => {
-  it("an unestimable card reads Chưa ước tính được + the reason, with no Send when it has no versions", () => {
+  it("an unestimable card reads — + the reason, with no Send when it has no versions", () => {
     show({ ...base, estimable: false, not_estimable_reason_vi: "Chưa đủ số liệu của shop để tính phương án này.", profit_p50: null });
     const line = screen.getByTestId("juli-card-not-estimable");
-    expect(line).toHaveTextContent(NOT_ESTIMABLE_TEXT);
+    expect(line).toHaveTextContent(/^— Chưa đủ số liệu/);
+    expect(line).not.toHaveTextContent("ước tính");
     expect(line).toHaveTextContent("Chưa đủ số liệu của shop để tính phương án này.");
     expect(screen.queryByRole("button", { name: "Gửi vào Đề xuất" })).toBeNull();
     expect(screen.getByRole("button", { name: "Bỏ qua" })).toBeInTheDocument();

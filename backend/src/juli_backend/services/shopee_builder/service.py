@@ -789,7 +789,7 @@ SORT_BASIS: dict[str, str] = {
     "label": "Δ lợi nhuận mỗi ngày trong các ngày đã đặt",
     "detail": (
         "Xếp theo Δ lợi nhuận (khả năng cao) của từng phương án chia cho số ngày của chính nó; "
-        "phương án chưa ước tính được lợi nhuận xếp cuối."
+        "phương án chưa tính được lợi nhuận xếp cuối."
     ),
 }
 

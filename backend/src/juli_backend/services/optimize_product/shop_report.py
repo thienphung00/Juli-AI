@@ -2719,8 +2719,7 @@ def render_html(report: ShopReport) -> str:
         + _rest_table(report)
         + _diagnosis_table(report)
         + _tech(report)
-        + "<footer>Mọi con số là ước tính trên dữ liệu TikTok cập nhật trễ một ngày. Không có thay "
-        "đổi nào được ghi lên TikTok khi lập báo cáo này.</footer></div>"
+        + "</div>"
     )
     title = f"<title>Báo cáo tối ưu {_e(report.shop_name)}</title>"
     return f"{title}\n{_FONTS}\n<style>\n{_STYLE}</style>\n{markup}\n"

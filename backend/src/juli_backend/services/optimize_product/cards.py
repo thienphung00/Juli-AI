@@ -100,11 +100,11 @@ def gap_reason_sentence(gap: Gap, trigger: Trigger, *, full_median_peers: int = 
     if trigger is Trigger.SHOP_MEDIAN:
         if gap.median_peers < full_median_peers:
             return (
-                f"{kpi} ước tính thấp hơn {pct} so với {gap.median_peers} sản phẩm đủ dữ liệu "
+                f"{kpi} thấp hơn {pct} so với {gap.median_peers} sản phẩm đủ dữ liệu "
                 "của shop trong 14 ngày qua"
             )
-        return f"{kpi} ước tính thấp hơn {pct} so với trung bình shop trong 14 ngày qua"
-    return f"{kpi} ước tính giảm {pct} so với 4 tuần trước"
+        return f"{kpi} thấp hơn {pct} so với trung bình shop trong 14 ngày qua"
+    return f"{kpi} giảm {pct} so với 4 tuần trước"
 
 
 def reason_sentence(diag: Diagnosis, *, full_median_peers: int = 5) -> str:

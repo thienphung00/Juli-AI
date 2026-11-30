@@ -54,7 +54,6 @@ from juli_backend.services.shopee_recommendations import kinds as reco_kinds
 ZERO = Decimal(0)
 ONE = Decimal(1)
 DEFAULT_HORIZON_DAYS = 30
-NOT_ESTIMABLE_TEXT = "chưa ước tính được"
 
 
 def _label(spec: sp.VersionSpec, fallback: str) -> str:
@@ -267,7 +266,7 @@ def _listing_combo(label: str, facts: ListingComboFacts) -> OptionInput:
                     "views",
                     CARD_SOURCES,
                     "not_estimable",
-                    note=f"{NOT_ESTIMABLE_TEXT} — {common.NOTE_NO_PACK_EVIDENCE}",
+                    note=common.NOTE_NO_PACK_EVIDENCE,
                 )
             ]
             note = None  # the driver's note says it once
@@ -411,7 +410,7 @@ def _promo_note(
         return None
     return (
         f"Số lượng sản phẩm khuyến mãi ({spec.promo_qty}) hết sau khoảng {int(cap)} đơn: "
-        "ước tính chỉ tính phần thời gian còn giá khuyến mãi."
+        "Chỉ tính phần thời gian còn giá khuyến mãi."
     )
 
 

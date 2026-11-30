@@ -144,7 +144,7 @@ async def test_a_not_estimable_card_says_so_with_nulls(session, shop, monkeypatc
     detail = await reco.card_detail(session, seeded.shop_id, card_id, audience="seller")
     ps = detail["predicted_summary"]
     assert ps["not_estimable"] is True and ps["reason"] == "no_spec"
-    assert ps["message"] == "Chưa ước tính được"
+    assert ps["message"] == "—"
     assert ps["dprofit"] == {"p10": None, "p50": None, "p90": None}
 
 

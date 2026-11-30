@@ -229,9 +229,9 @@ def test_a_card_starting_after_its_group_ends_counts_nothing():
 
 def test_the_total_still_says_which_cards_it_leaves_out():
     j = pa.Joint(frozenset(), {}, {}, {}, [], None, [], [], [], not_estimable=["x"])
-    assert pa._totals_note(j, []) == "Tổng chưa gồm 1 thẻ chưa ước tính được."
+    assert pa._totals_note(j, []) == "Tổng chưa gồm 1 thẻ chưa có kết quả."
     merged = pa._merge_note({"not_estimable_cards": ["x"], "unavailable_cards": []}, True)
-    assert merged == "Tổng chưa gồm 1 thẻ chưa ước tính được."
+    assert merged == "Tổng chưa gồm 1 thẻ chưa có kết quả."
 
 
 # ------------------------------------------------------------- owner notes (verifier round)

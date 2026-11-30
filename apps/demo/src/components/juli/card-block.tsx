@@ -12,6 +12,12 @@ import { cardAnchor } from "./frame";
 const NOT_ENOUGH = "Chưa đủ dữ liệu";
 export const CARD_REFUSED_TEXT = "Juli chưa tạo được thẻ này";
 
+/** A card with no result reads "—" and one short reason; a leading lead-in from the backend is dropped. */
+function notEstimableLine(text: string | null | undefined): string {
+  const reason = (text ?? "").replace(/^(Chưa ước\s+tính\s+được|—)[.:]?\s*/i, "").trim();
+  return reason ? `— ${reason}` : "—";
+}
+
 function initialSelection(versions: readonly JuliCardVersion[]): number | null {
   const i = versions.findIndex((v) => v.recommended && v.estimable); // U6d: an unestimable version is never preselected
   return i >= 0 ? i : null;
@@ -118,7 +124,7 @@ export function CardBlock({
       {notEstimable ? (
         // the backend's not-estimable line + its reason (#124 Q7); the UI writes no copy of its own
         <p className="juli-p juli-p--small" data-testid="juli-card-not-estimable">
-          {card.recommendation_vi || card.not_estimable_reason_vi}
+          {notEstimableLine(card.not_estimable_reason_vi || card.recommendation_vi)}
         </p>
       ) : (
         <p className="juli-p juli-p--small">{card.recommendation_vi}</p>

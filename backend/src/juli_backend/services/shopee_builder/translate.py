@@ -701,7 +701,7 @@ def _variation_set(spec: sp.VariationSetSpec, ctx: BuilderContext) -> Translatio
         }
     notes = []
     if estimate is None:
-        notes.append("Chưa có phân loại nào rẻ hơn đơn giá hiện tại nên chưa ước tính được AOV.")
+        notes.append("Chưa có phân loại nào rẻ hơn đơn giá hiện tại nên chưa tính được AOV.")
     return Translation(
         variant,
         "variation_restructure",

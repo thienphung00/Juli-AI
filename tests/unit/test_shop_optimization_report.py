@@ -249,7 +249,7 @@ def test_not_asked_card_when_gap_fires_without_evidence(pending_report: ShopRepo
     weak = next(c for c in pending_report.cards if c.product_id == "weak")
     assert weak.status == STATUS_NOT_ASKED
     assert weak.main_kpi == "CTOR"
-    assert weak.reason.startswith("CTR thẻ sản phẩm ước tính thấp hơn")
+    assert weak.reason.startswith("CTR thẻ sản phẩm thấp hơn")
     assert weak.change == "Thay ảnh bìa, nếu TikTok chỉ ra lỗi"
     assert len(pending_report.cards) <= CONFIG.max_open_cards_per_shop
 
@@ -437,7 +437,7 @@ def test_discount_cap_needed_card_when_ctr_is_healthy(tmp_path: Path) -> None:
     [card] = [c for c in report.cards if c.product_id == "weak"]
     assert card.status == STATUS_NEEDS_CAP
     assert card.change == "Giảm giá sản phẩm, sau khi shop đặt mức giảm giá tối đa"
-    assert card.reason.startswith("CTOR ước tính")
+    assert card.reason.startswith("CTOR thấp hơn")
     _write(snap / "meta.json", {"as_of": "2026-10-05", "max_discount_percent": 15})
     capped = build_shop_report(snap)
     [card] = [c for c in capped.cards if c.product_id == "weak"]

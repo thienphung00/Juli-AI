@@ -71,7 +71,7 @@ AT_APPROVAL = "result_at_approval"
 #: bump = every stored result is recomputed by the refresh job (the start-up / daily job), the
 #: cards themselves are not re-issued; until then the stored one keeps showing
 RESULT_SCHEMA = "card-result/2"  # F1 / F2: hiện tại = the last 30 days, forecast/2
-NOT_ESTIMABLE_TEXT = "Chưa ước tính được"
+NOT_ESTIMABLE_TEXT = "—"
 #: C1: estimable, but the expected change is smaller than the metric's normal swing (F5)
 WITHIN_NOISE_TEXT = "Trong biên dao động"
 NOT_COMPUTED = "not_computed"
