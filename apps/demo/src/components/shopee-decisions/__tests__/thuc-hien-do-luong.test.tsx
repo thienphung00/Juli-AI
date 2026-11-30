@@ -142,6 +142,47 @@ describe("Đo lường", () => {
     expect(screen.queryByTestId("sd-dl-ac-run-verdict")).toBeNull();
     expect(screen.getByTestId("sd-dl-verdict-run")).toHaveTextContent("Đang đo");
   });
+
+  // B4 (owner 30/11): an applied ads card reads Thực tế against Dự kiến on its campaign's own days
+  const adsActual = (profitReal: number) => {
+    const m = (thuc_te: number | null, du_kien: number | null) => ({ thuc_te, du_kien, delta: thuc_te === null || du_kien === null ? null : thuc_te - du_kien, days_measured: 4, days: 7 });
+    return {
+      kind: "ads", card_id: "ads", campaign_key: "c1",
+      metrics: { spend: m(240_000, 200_000.4), orders: m(9, 7.6), gmv: m(1_800_000, 1_520_000), cpa: m(26_667, 26_316), profit: m(profitReal, 180_000) },
+      profit_per_order: 50_000, profit_per_order_basis: "stored", days_measured: 4, days: 7, label: "Đã đo 4/7 ngày", final: false, from: "2026-11-12", to: "2026-11-15",
+    };
+  };
+
+  it("B4: an ads card shows Chi phí, Đơn, GMV, CPA and Lợi nhuận sau quảng cáo, Thực tế against Dự kiến", async () => {
+    const card = measure({ card_id: "ads", family: "ads", family_label: "Quảng cáo", change_kind: "roas_target", title: "ROAS mục tiêu 7.2", ads_actual: adsActual(210_000) });
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([card]) }));
+    const ads = await screen.findByTestId("sd-dl-ads-ads");
+    expect(screen.getByTestId("sd-dl-ads-ads-spend")).toHaveTextContent("Chi phí: Thực tế 240,000 đ · dự kiến 200,000 đ");
+    expect(screen.getByTestId("sd-dl-ads-ads-orders")).toHaveTextContent("Đơn quảng cáo: Thực tế 9 đơn · dự kiến 8 đơn");
+    expect(screen.getByTestId("sd-dl-ads-ads-gmv")).toHaveTextContent("GMV: Thực tế 1,800,000 đ · dự kiến 1,520,000 đ");
+    expect(screen.getByTestId("sd-dl-ads-ads-cpa")).toHaveTextContent("CPA: Thực tế 26,667 đ · dự kiến 26,316 đ");
+    expect(screen.getByTestId("sd-dl-ads-ads-profit")).toHaveTextContent("Lợi nhuận sau quảng cáo: Thực tế 210,000 đ · dự kiến 180,000 đ");
+    expect(screen.getByTestId("sd-dl-ads-ads-label")).toHaveTextContent("Đã đo 4/7 ngày");
+    // one block per card: the ads lines replace the product lines; no basis / explanation text
+    expect(screen.queryByTestId("sd-dl-ac-ads")).toBeNull();
+    expect(ads).not.toHaveTextContent(/stored|current|lợi nhuận mỗi đơn|ước tính/i);
+  });
+
+  it("B4: a loss after ads reads red; a missing figure reads —", async () => {
+    const a = adsActual(-40_000);
+    const card = measure({ card_id: "ads", family: "ads", ads_actual: { ...a, metrics: { ...a.metrics, cpa: { thuc_te: null, du_kien: 26_316, delta: null, days_measured: 4, days: 7 } } } });
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([card]) }));
+    const profit = await screen.findByTestId("sd-dl-ads-ads-profit");
+    expect(profit).toHaveTextContent("Thực tế −40,000 đ");
+    expect(profit.querySelector(".sa-tone--down")).not.toBeNull();
+    expect(screen.getByTestId("sd-dl-ads-ads-cpa")).toHaveTextContent("CPA: Thực tế — · dự kiến 26,316 đ");
+  });
+
+  it("B4: a card without ads_actual keeps the product lines", async () => {
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([measure({ card_id: "run", actual: actual(500_000, 450_000, false), ads_actual: null })]) }));
+    expect(await screen.findByTestId("sd-dl-ac-run")).toBeInTheDocument();
+    expect(screen.queryByTestId("sd-dl-ads-run")).toBeNull();
+  });
 });
 
 describe("Thực hiện · dự kiến", () => {
