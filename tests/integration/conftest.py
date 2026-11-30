@@ -334,17 +334,16 @@ async def app_role_factory(owner_engine):
     from sqlalchemy.pool import NullPool
 
     from juli_backend.core.config.runtime import async_database_url
+    from tests.support.postgres import RUNTIME_ROLE
 
+    # The role is a startup setting, so every pooled connection gets it (#1891), as in
+    # tests.support.postgres.juli_app_async_sessionmaker; the recorder below needs its own engine.
     engine = create_async_engine(
-        async_database_url(os.environ.get("DATABASE_URL", "").strip()), poolclass=NullPool
+        async_database_url(os.environ.get("DATABASE_URL", "").strip()),
+        poolclass=NullPool,
+        connect_args={"server_settings": {"role": RUNTIME_ROLE}},
     )
     factory = AppRoleFactory(engine)
-
-    @event.listens_for(engine.sync_engine, "connect")
-    def _as_app_role(dbapi_connection, _record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("SET ROLE juli_app")
-        cursor.close()
 
     @event.listens_for(engine.sync_engine, "before_cursor_execute")
     def _record(_conn, _cursor, statement, parameters, _context, _many):
