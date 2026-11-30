@@ -21,7 +21,11 @@ export function opsShopeeBase(shopId: string): string {
   return `/v1/ops/shops/${encodeURIComponent(shopId)}/shopee/analytics`;
 }
 
-export type PeriodKind = "7d" | "30d" | "90d" | "month" | "custom" | "plan";
+/** `auto` = nothing chosen: the screen's default period (owner #85/#94), resolved and named by the API (`default_period`). */
+export type PeriodKind = "auto" | "7d" | "30d" | "90d" | "month" | "custom" | "plan";
+
+/** The product page: the default period (`auto`, 30 days) or one of its three periods. */
+export type ProductPeriod = "auto" | "7d" | "30d" | "90d";
 
 /** The window the API resolves (ending on the newest day with data unless `asOf`). */
 export interface WindowQuery {
@@ -63,7 +67,7 @@ export interface ShopeeApi {
   metricView(q: MetricViewQuery): Promise<MetricView>;
   /** P100 Phân tích: Tiếp thị liên kết theo KOL (always on, no flag). */
   kolSection(q: WindowQuery): Promise<KolSection>;
-  product(itemId: string, period: "7d" | "30d" | "90d"): Promise<ProductPage>;
+  product(itemId: string, period: ProductPeriod): Promise<ProductPage>;
   /** P92 B-10: where the "Giá thị trường" call goes (same token and shop as this client). */
   readonly marketScope?: MarketScope;
 }
