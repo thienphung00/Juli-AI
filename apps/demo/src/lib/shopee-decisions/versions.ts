@@ -1,4 +1,4 @@
-import { DASH, fmt, vnCount, vnd, type Tone } from "../shopee-analytics/format";
+import { DASH, fmt, vnd, type Tone } from "../shopee-analytics/format";
 import { metricLabel, roundHalfAway } from "../metrics";
 import { parseServerIso } from "../vn-format";
 import { NOISE_TAG, deltaOf, reasonLine, strategyOf } from "./card-rows";
@@ -6,7 +6,7 @@ import { vnWhen } from "./model";
 import { shopeeOf, withShopee, type OptionResult } from "./option-result";
 import { sm, um } from "./units";
 import type { Breach, Card, CardDetail, CardSummary, CardVersion, N, ProductMeasuring, VersionBrief } from "./types";
-import { formatRoas } from "../number-format";
+import { formatRoas, formatUses } from "../number-format";
 
 /**
  * Versions inside a card (P91 D-2) and everything the P91 screens say about them: the side-by-side
@@ -527,7 +527,7 @@ function voucherRows(per: readonly (Per | { readonly v: CardVersion; readonly c:
         const q = v.inputs?.quantity;
         const hasLimit = num(q);
         const capped = hasLimit && o.expected_uses >= q;
-        return { v: `Dùng ${vnCount(o.expected_uses)} / ${hasLimit ? fmt(q, 0) : "không giới hạn"} lượt`, d: hasLimit ? (capped ? "chạm giới hạn" : "chưa chạm giới hạn") : "", tone: capped ? "down" : "plain", bad: false };
+        return { v: `Dùng ${formatUses(o.expected_uses)} / ${hasLimit ? fmt(q, 0) : "không giới hạn"} lượt`, d: hasLimit ? (capped ? "chạm giới hạn" : "chưa chạm giới hạn") : "", tone: capped ? "down" : "plain", bad: false };
       }),
     ),
     rowFrom(

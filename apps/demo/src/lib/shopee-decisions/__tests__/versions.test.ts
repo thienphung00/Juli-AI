@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { formatUses } from "../../number-format";
+
 import { VOUCHER_PER_BUYER_DEFAULT, ackText, breachNoun, breachVerb, breachWarnLines, breachesOf, cardOfVersion, measuringDaysLeft, queueLabel, rangeK, rangeTone, svk, titleCount, versionCode, versionFlag, versionTable, versionTag, versionsOf, vnWhenFull } from "../versions";
 import type { CardVersion } from "../types";
 import { ABSOLUTE_BREACH, OPERATING_BREACH, RESULT_A, titleCard, versionOf, versionedVoucher, voucherCard } from "./fixtures";
@@ -199,6 +201,16 @@ describe("the side-by-side table", () => {
     expect(by("chi").cells[0]).toMatchObject({ v: "63,000 đ", d: "30 ngày" });
     expect(by("exp").cells[0]!.d).toContain("30 ngày: +57,000 đ");
     expect(rows.some((r) => r.label.includes("tháng") || r.sub.includes("tháng"))).toBe(false);
+  });
+
+  it("the usage row shows uses like the Số liệu panel: one decimal when not whole, never rounded (A 30/11)", () => {
+    const by = voucherCols(
+      { inputs: { value: 5000, quantity: 78 }, result: withOffer(R, offer({ expected_uses: 10.9278 })) },
+      { inputs: { value: 5000, quantity: 78 }, result: withOffer(R, offer({ expected_uses: 1.2307 })) },
+      { inputs: { value: 5000, quantity: 1 }, result: withOffer(R, offer({ expected_uses: 0.4 })) },
+    );
+    expect(by("usage").map((c) => c.v)).toEqual(["Dùng 10.9 / 78 lượt", "Dùng 1.2 / 78 lượt", "Dùng 0.4 / 1 lượt"]);
+    expect(by("usage")[0]!.v).toContain(formatUses(10.9278));
   });
 
   it("voucher rows read the version's own offer and inputs: uses against the limit, capped, under the limit, no limit", () => {
