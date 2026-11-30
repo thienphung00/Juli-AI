@@ -588,6 +588,8 @@ def test_the_brief_template_and_pipeline_carry_the_w48_rows_and_rules():
         "state.py decide",
         "state.py handover",
         "suite-lock",
-        "~6 h of work",
+        "context_guard.py",
+        "state.py ready",
     ):
         assert rule in pipe
+    assert "~6 h of work" not in pipe  # W49: sessions rotate on context size
