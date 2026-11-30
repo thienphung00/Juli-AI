@@ -184,6 +184,21 @@ describe("ConnectShopView", () => {
     expect(readActiveShop()).toEqual({ id: "shop-2", name: "Shop Minh Anh" });
   });
 
+  it("carries no explanatory sentence about sample data (no-explanations rule, B-connect-text 30/11)", async () => {
+    const loadShops = vi.fn().mockResolvedValue([
+      { id: "shop-1", shop_name: "Cửa hàng của Lan", tiktok_shop_id: "tt-1", is_active: true },
+    ]);
+
+    const { container } = render(<ConnectShopView loadShops={loadShops} session={session} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Đi tới Quyết định" })).toBeInTheDocument();
+    });
+    expect(container).not.toHaveTextContent(/dữ liệu mẫu/i);
+    expect(container).not.toHaveTextContent(/thay đổi shop thật/i);
+    expect(container.querySelector(".connect-shop__disclaimer")).toBeNull();
+  });
+
   it("offers a real path onward to Decisions once a shop is selected (issue #1909)", async () => {
     const loadShops = vi.fn().mockResolvedValue([
       { id: "shop-1", shop_name: "Cửa hàng của Lan", tiktok_shop_id: "tt-1", is_active: true },

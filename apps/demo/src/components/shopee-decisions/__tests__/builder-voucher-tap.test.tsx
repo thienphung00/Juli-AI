@@ -105,6 +105,26 @@ describe("voucher tap-for-numbers panel", () => {
     expect(t).not.toContain("23.331");
   });
 
+  it("N3: uses that are not whole show one decimal, never rounded to a whole number (B-tap 30/11)", () => {
+    render(
+      <ResultCard
+        forecast={forecast}
+        name="V"
+        result={result({}, [
+          offer({ expected_uses: 10.9278, per_use: 5_000, total: 54_639 }),
+          offer({ label: "Giảm 10.000đ", expected_uses: 1.2307, per_use: 10_000, total: 12_307 }),
+          offer({ label: "Giảm 2.000đ", expected_uses: 0.4, per_use: 2_000, total: 800 }),
+          offer({ label: "Giảm 1.000đ", expected_uses: 1_250, per_use: 1_000, total: 1_250_000 }),
+        ])}
+      />,
+    );
+    open();
+    expect(screen.getByTestId("p3-offer-0")).toHaveTextContent("10.9 × 5,000 đ = 54,639 đ");
+    expect(screen.getByTestId("p3-offer-1")).toHaveTextContent("1.2 × 10,000 đ = 12,307 đ");
+    expect(screen.getByTestId("p3-offer-2")).toHaveTextContent("0.4 × 2,000 đ = 800 đ");
+    expect(screen.getByTestId("p3-offer-3")).toHaveTextContent("1,250 × 1,000 đ = 1,250,000 đ");
+  });
+
   it("N4: no method, range or explanation words", () => {
     render(<ResultCard forecast={forecast} name="V" result={result({}, [offer({ max_discount: { cap: 20_000, binding_orders: 2, qualifying_orders: 9 } })])} />);
     open();

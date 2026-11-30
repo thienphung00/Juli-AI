@@ -498,6 +498,9 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
   return rows;
 }
 
+/** Per-buyer uses the fill sheet sends when a version sets none (backend sheet.VOUCHER_PER_BUYER_DEFAULT); the card shows the same. */
+export const VOUCHER_PER_BUYER_DEFAULT = 1;
+
 /** One row for a version that could not be priced. */
 const NOT_COMPUTED = "Không tính được";
 
@@ -534,7 +537,7 @@ function voucherRows(per: readonly (Per | { readonly v: CardVersion; readonly c:
       null,
       cells((v) => {
         const l = v.inputs?.per_user_limit;
-        return { v: num(l) ? `${fmt(l, 0)} lượt/người` : "Không đặt", d: num(l) ? "chưa tính vào kết quả: đơn hàng không cho biết người mua" : "", tone: "muted", bad: false };
+        return { v: `${fmt(num(l) && l > 0 ? l : VOUCHER_PER_BUYER_DEFAULT, 0)} lượt/người`, d: "chưa tính vào kết quả: đơn hàng không cho biết người mua", tone: "muted", bad: false };
       }),
     ),
     rowFrom(
