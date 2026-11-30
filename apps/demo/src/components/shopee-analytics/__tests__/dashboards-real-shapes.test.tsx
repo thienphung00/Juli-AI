@@ -79,8 +79,11 @@ describe("the seller's Demo pages parse the real answers", () => {
     const second = real.products.products[1]!;
     const struck = within(screen.getByTestId(`price-${second.item_id}`)).getByText(/60,000/);
     expect(struck.tagName).toBe("S");
-    expect(within(row).getByTestId(`margin-${first.item_id}`)).toHaveTextContent(first.margin_basis);
+    // the real answer's basis is the estimate key: the number shows, the key never does (owner #151,
+    // live check 30/11: "ước tính" under Biên on Luồng sản phẩm)
+    expect(first.margin_basis).toBe("ước tính");
     expect(within(row).getByTestId(`margin-${first.item_id}`)).toHaveTextContent("42.5 %");
+    expect(document.body.textContent).not.toMatch(/ước tính/);
     expect(screen.getAllByText("GMV theo luồng").length).toBeGreaterThan(0);
     expect(screen.queryByRole("alert")).toBeNull();
   });

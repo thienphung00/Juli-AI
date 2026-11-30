@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { DASH, pp, vnd, type Chip, type Tone } from "../../lib/shopee-analytics/format";
+import { marginBasisHint, marginKnown } from "../../lib/shopee-analytics/margin-basis";
 import type { ApiRefusal } from "../../lib/shopee-analytics/client";
 import { shopeeImageSrc } from "../../lib/shopee-analytics/image-src";
 import { useSampleShopReviewer } from "../../lib/reviewer/mode";
@@ -247,7 +248,7 @@ export function priceText(p: { readonly price_min?: number | null; readonly pric
 
 export function PriceMargin({ p, margin }: { readonly p: { readonly price_min?: number | null; readonly price_max?: number | null; readonly list_price?: number | null; readonly margin_basis?: string }; readonly margin?: number | null }) {
   const struck = p.list_price != null && p.price_max != null && Math.round(p.list_price) > Math.round(p.price_max);
-  const basis = p.margin_basis ?? "chưa tính";
+  const hint = marginBasisHint(p.margin_basis);
   return (
     <span className="sa-pm" data-testid="sa-price-margin">
       <span className="sa-pm__price">
@@ -257,8 +258,8 @@ export function PriceMargin({ p, margin }: { readonly p: { readonly price_min?: 
       </span>
       <span className="sa-pm__margin">
         <span className="sa-fcell__label">Biên</span>
-        <b>{basis === "chưa tính" || margin == null ? "chưa tính" : pp(margin, 1)}</b>
-        {basis === "ước tính" ? null : <span className="sa-hint">{basis}</span>}
+        <b>{marginKnown(p.margin_basis, margin) ? pp(margin ?? null, 1) : "chưa tính"}</b>
+        {hint ? <span className="sa-hint">{hint}</span> : null}
       </span>
     </span>
   );

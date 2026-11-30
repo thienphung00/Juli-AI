@@ -375,7 +375,7 @@ def allocate_ads(
         label = (
             "Báo cáo chiến dịch (đơn đã đặt) đúng kỳ."
             if exact
-            else "Báo cáo chiến dịch khác kỳ, chia theo số ngày trùng (ước tính)."
+            else "Báo cáo chiến dịch khác kỳ, chia theo số ngày trùng."
         )
     elif sources <= {SOURCE_DAILY}:
         basis, label = "connector_daily", "Số liệu chiến dịch theo ngày của Connector (đơn đã đặt)."
@@ -383,7 +383,7 @@ def allocate_ads(
         basis = "daily_and_report"
         label = (
             "Số liệu chiến dịch theo ngày của Connector (đơn đã đặt); ngày Connector chưa đọc "
-            "chia theo báo cáo chiến dịch (ước tính)."
+            "chia theo báo cáo chiến dịch."
         )
     product_spend, figures = _product_figures(window, rows, resolved, product_ads)
     return AdsAllocation(

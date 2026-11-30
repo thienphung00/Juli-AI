@@ -74,7 +74,7 @@ CORE_FORMAT = {"profit": MONEY, "gmv": MONEY, "orders": INT, "aov": MONEY}
 PHASES = ("hiện tại", "dự kiến", "thực tế", "chênh lệch")
 #: one cell per card, after the amounts. Only these three words are printed (batch 2, row IF).
 PREDICTION_COLUMN = "Loại dự kiến"
-PREDICTION_TYPES = ("ước tính", "dữ liệu shop", "Juli")
+PREDICTION_TYPES = ("dữ liệu shop", "Juli")  # owner #151: never "ước tính"
 TAIL = ("Chi phí", "Đã đo", "Đo chung với", "Kết luận")
 
 

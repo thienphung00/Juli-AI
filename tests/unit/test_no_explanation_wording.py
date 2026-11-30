@@ -62,3 +62,35 @@ def test_scan_covers_the_demo_and_the_reviewer_text():
 def test_no_banned_explanation_wording_on_screens():
     hits = _hits()
     assert hits == [], "\n".join(hits)
+
+
+#: the bare word, as a whole word (tag 5, live check 30/11: "ước tính" under Biên on Luồng sản
+#: phẩm and "GMV dự kiến … · ước tính" on a Quyết định group). Allowed only where it is a key the
+#: screens compare against and never print.
+_ESTIMATE = re.compile(r"(?<!\w)ước tính(?!\w)")
+_ESTIMATE_KEY_FILES = {
+    "apps/demo/src/lib/shopee-analytics/margin-basis.ts",  # marginBasisHint hides it
+    "apps/demo/src/lib/shopee-analytics/types.ts",  # the margin_basis type
+}
+
+
+def _estimate_hits() -> list[str]:
+    out = []
+    for path in _screen_files():
+        rel = str(path.relative_to(ROOT))
+        if rel in _ESTIMATE_KEY_FILES:
+            continue
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if not _COMMENT.match(line) and _ESTIMATE.search(line):
+                out.append(f"{rel}:{n}")
+    return out
+
+
+def test_the_estimate_word_is_never_screen_text():
+    hits = _estimate_hits()
+    assert hits == [], "\n".join(hits)
+
+
+def test_the_estimate_scan_matches_whole_words_only():
+    assert _ESTIMATE.search("Biên · ước tính")
+    assert not _ESTIMATE.search("khi kỳ trước tính kênh")
