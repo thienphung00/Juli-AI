@@ -1,0 +1,294 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "fu-cpa",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "CPA của QC/01 là bao nhiêu?",
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-ads",
+    "require": [
+     "CPA của QC/01 trong 23/11–28/11 là",
+     "mỗi đơn (17.5 đơn, chi 728,884 đ)",
+     "thấp hơn mức hoà vốn 54,306 đ"
+    ],
+    "shown": [
+     "728,884 đ",
+     "54,306 đ",
+     "17.5"
+    ]
+   }
+  },
+  {
+   "id": "fu-why-break-even",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "Sao QC/02 hoà vốn thấp hơn?",
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-ads",
+    "require": [
+     "Vì sản phẩm của QC/02 lãi nhiều hơn mỗi đơn (60,375 đ so với 54,306 đ của QC/01), nên chỉ cần ROAS 2.40 là hoà vốn."
+    ],
+    "shown": [
+     "60,375 đ",
+     "54,306 đ",
+     "2.40"
+    ]
+   }
+  },
+  {
+   "id": "fu-share-at-minimum",
+   "area": "followup",
+   "previous": [
+    "mock-voucher-plan"
+   ],
+   "question": "Đơn từ 150k chiếm bao nhiêu?",
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-voucher-plan",
+    "require": [
+     "35.0 % đơn trong 27/10–25/11 đạt từ 150,000 đ (20 trên 57 đơn)."
+    ],
+    "shown": [
+     "35.0 %"
+    ]
+   }
+  },
+  {
+   "id": "fu-other-campaign",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "Còn QC/02 thì sao?",
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-ads",
+    "require": [
+     "QC/02 trong 23/11–28/11: ROAS 3.48, hoà vốn 2.40, lãi 168,448 đ sau quảng cáo."
+    ],
+    "shown": [
+     "3.48",
+     "2.40",
+     "168,448 đ"
+    ]
+   }
+  },
+  {
+   "id": "fu-option-b",
+   "area": "followup",
+   "previous": [
+    "mock-voucher-plan"
+   ],
+   "question": "Phương án B cần bao nhiêu đơn mới?",
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-voucher-plan",
+    "require": [
+     "Phương án B (giảm 20k, đơn từ 250k)",
+     "cần khoảng 2 đơn mới để có lãi"
+    ]
+   }
+  },
+  {
+   "id": "fu-breakdown-table",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "Cho xem chi tiết từng chiến dịch",
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-ads",
+    "table": [
+     "Chiến dịch",
+     "ROAS",
+     "Hoà vốn",
+     "Lãi sau QC"
+    ]
+   }
+  },
+  {
+   "id": "fu-compare-campaigns-table",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "So sánh các chiến dịch quảng cáo theo từng chỉ số",
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-ads",
+    "table": [
+     "Chiến dịch",
+     "ROAS",
+     "Hoà vốn",
+     "Lãi sau QC"
+    ]
+   }
+  },
+  {
+   "id": "fu-named-earlier-answer",
+   "area": "followup",
+   "previous": [
+    "mock-ads",
+    "mock-voucher-plan"
+   ],
+   "question": "Thẻ voucher lúc nãy có mấy phương án?",
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-voucher-plan",
+    "require": [
+     "Thẻ voucher có 2 phương án: A (giảm 10k, đơn từ 150k), B (giảm 20k, đơn từ 250k)."
+    ]
+   }
+  },
+  {
+   "id": "fu-same-period-named",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "decision": {
+    "window": "last_7d_vs_prev_7d"
+   },
+   "question": "ROAS của QC/01 7 ngày qua?",
+   "intents": {
+    "time_phrase": "last 7 days",
+    "metric_key": "roas"
+   },
+   "expect": {
+    "kind": "follow_up",
+    "of": "mock-ads",
+    "require": [
+     "ROAS của QC/01 trong 23/11–28/11 là 4.26 (Shopee: 4.64), hoà vốn 3.17."
+    ],
+    "shown": [
+     "4.26 (Shopee: 4.64)",
+     "3.17"
+    ]
+   }
+  },
+  {
+   "id": "fresh-rerun",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "Phân tích lại quảng cáo giúp tôi",
+   "expect": {
+    "kind": "fresh"
+   }
+  },
+  {
+   "id": "fresh-other-period",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "decision": {
+    "window": "last_7d_vs_prev_7d"
+   },
+   "question": "Còn 30 ngày qua thì sao?",
+   "intents": {
+    "time_phrase": "last 30 days"
+   },
+   "expect": {
+    "kind": "fresh"
+   }
+  },
+  {
+   "id": "fresh-ads-then-voucher",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "Voucher nào được dùng nhiều nhất?",
+   "expect": {
+    "kind": "fresh"
+   }
+  },
+  {
+   "id": "fresh-ads-then-voucher-plan",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "Lập phương án voucher cho tuần sau",
+   "expect": {
+    "kind": "fresh"
+   }
+  },
+  {
+   "id": "fresh-product-a-then-b",
+   "area": "followup",
+   "previous": [
+    "mock-week"
+   ],
+   "question": "Còn Hộp nhựa B thì sao?",
+   "intents": {
+    "product_phrase": "Hộp nhựa B"
+   },
+   "expect": {
+    "kind": "fresh"
+   }
+  },
+  {
+   "id": "fresh-product-of-the-picture",
+   "area": "followup",
+   "previous": [
+    "mock-week"
+   ],
+   "question": "Hộp nhựa A bán bao nhiêu đơn?",
+   "intents": {
+    "product_phrase": "Hộp nhựa A",
+    "metric_key": "orders"
+   },
+   "expect": {
+    "kind": "fresh"
+   }
+  },
+  {
+   "id": "fresh-ambiguous",
+   "area": "followup",
+   "previous": [
+    "mock-ads"
+   ],
+   "question": "Thế còn cái kia?",
+   "expect": {
+    "kind": "fresh"
+   }
+  },
+  {
+   "id": "fresh-metric-not-in-result",
+   "area": "followup",
+   "previous": [
+    "mock-voucher-plan"
+   ],
+   "question": "CTR thế nào?",
+   "intents": {
+    "metric_key": "ctr"
+   },
+   "expect": {
+    "kind": "fresh"
+   }
+  },
+  {
+   "id": "fresh-new-main-question",
+   "area": "followup",
+   "previous": [
+    "mock-voucher-plan"
+   ],
+   "question": "Giúp tôi tối ưu chiến dịch quảng cáo",
+   "expect": {
+    "kind": "fresh"
+   }
+  }
+ ]
+}

@@ -149,3 +149,27 @@ def test_the_buttons_of_a_card_goal_are_the_kinds_that_move_it() -> None:
 )
 def test_a_pairing_that_applies_is_answered(intent: dict[str, Any]) -> None:
     assert applies.refusal(intent, shopee_labels()) is None
+
+
+@pytest.mark.parametrize(
+    "intent",
+    [
+        # #137 (11): parsed as "other" (a yes/no about a change), the pairing still decides
+        _intent(question_type="other", metric_key="aov", card_kind="title"),
+        # the parser left the kind out: the seller's own words name it
+        _intent(
+            question_type="other",
+            metric_key="aov",
+            raw_text="Tiêu đề sản phẩm có giúp tăng AOV không?",
+        ),
+        _intent(metric_key="aov", raw_text="Đổi ảnh bìa có làm tăng AOV không?"),
+    ],
+)
+def test_a_kind_that_does_not_move_the_metric_is_refused_whatever_the_type(
+    intent: dict[str, Any],
+) -> None:
+    r = applies.refusal(intent, shopee_labels())
+    assert r is not None
+    assert "không tác động AOV" in r.line
+    assert r.buttons and all("AOV" in b["text"] for b in r.buttons)
+    assert "kỳ nào" not in r.line

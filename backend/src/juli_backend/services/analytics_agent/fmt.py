@@ -50,6 +50,22 @@ def value(metric: str, v: float | None) -> str:
     return integer(v)
 
 
+def count(v: float | None) -> str:
+    """#137 (2): a count the maths keeps in decimals (orders attributed to a campaign, orders a
+    voucher needs) shows one decimal ("17.5"), a whole count none ("17"). None = "—"."""
+    if v is None:
+        return NODATA
+    return integer(v) if abs(v - round(v)) < 0.05 else decimal(v, 1)
+
+
+def short_money(v: float | None) -> str:
+    """A voucher's amounts as sellers say them: 10000 -> "10k", 7500 -> "7.5k", 150000 -> "150k"."""
+    if v is None:
+        return NODATA
+    k = float(v) / 1000
+    return (integer(k) if abs(k - round(k)) < 0.05 else decimal(k, 1)) + "k"
+
+
 POINT_METRICS = {"ctr", "ctor", "margin", "cost_ratio"}
 
 

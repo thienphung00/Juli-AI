@@ -103,14 +103,17 @@ WEEKLY = frozenset(
 )
 
 
-def sale_days_vi(w: Windows) -> str | None:
-    """The sale days inside the compared windows, for the answer's marker line."""
-    days = sorted(
-        set(campaign_days(*w.cur))
-        | (set(campaign_days(*w.sale_prev)) if w.sale_prev else set())
-        | (set(campaign_days(*w.prev)) if w.prev else set())
-    )
-    return "Ngày sale: " + ", ".join(f"{d:%d/%m}" for d in days) if days else None
+def sale_days_vi(w: Windows, *, with_sale_prev: bool = False) -> str | None:
+    """The sale days inside the windows ON SCREEN (`label()`: the current one and the one it is
+    compared with), for the answer's marker line. #137 (9): window membership only -- the sale
+    week moved out of the baseline (`sale_prev`) is not on screen, so its days are not named
+    unless the answer shows that week too (`with_sale_prev`: then with its own dates)."""
+    days = sorted(set(campaign_days(*w.cur)) | (set(campaign_days(*w.prev)) if w.prev else set()))
+    parts = [", ".join(f"{d:%d/%m}" for d in days)] if days else []
+    if with_sale_prev and w.sale_prev and (sp := campaign_days(*w.sale_prev)):
+        a, b = w.sale_prev
+        parts.append(f"tuần {a:%d/%m}–{b:%d/%m} có " + ", ".join(f"{d:%d/%m}" for d in sp))
+    return "Ngày sale: " + "; ".join(parts) if parts else None
 
 
 def anchor_for(preset: str, as_of: date, latest: date | None) -> date:

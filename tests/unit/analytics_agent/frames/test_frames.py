@@ -138,12 +138,14 @@ async def test_a_bad_pick_falls_back_to_the_default_order() -> None:
     assert [b["name"] for b in s5.event["blocks"]] == ["data", "cards"]
 
 
-async def test_a_code_text_is_kept_and_a_rejected_slot_leaves_the_frame() -> None:
+async def test_a_code_lead_replaces_the_text_and_no_slot_is_asked() -> None:
+    """#137 (6): the ads frame's lead is code's (verdict + one action); no model slot call."""
     case = next(c for c in bank.CASES if c["id"] == "fair-a-q6")
-    llm = FakeLLM(None, text=case["slot"])
+    llm = FakeLLM(None, text="Câu do model viết.")
     s5 = await fw.step5(bank.record_of(case), llm, text="Lead do code viết.", text_by_model=False)
-    assert s5.replace is None and s5.event is not None
-    assert "slot" not in [b["name"] for b in s5.event["blocks"]] and s5.meta["rejected"]
+    assert s5.replace is not None and s5.replace.startswith("NHOM/02 dưới hoà vốn")
+    assert s5.event is not None and "slot" not in [b["name"] for b in s5.event["blocks"]]
+    assert not llm.text_calls
 
 
 async def test_engine_emits_the_frame_after_a_campaign_answer() -> None:
@@ -158,7 +160,10 @@ async def test_engine_emits_the_frame_after_a_campaign_answer() -> None:
     sink, res = await go(_REQ, llm=llm, jev=_lookup_jev("roas"), data=data)
     frames = sink.of("frame")
     assert len(frames) == 1 and frames[0]["frame"] == "ads"
-    assert frames[0]["blocks"][0]["name"] == "ads_roas"
+    assert frames[0]["blocks"][0]["name"] == "ads_main"
+    # owner #136/#138: the answer's step-4 result is kept with it, after the frame
+    kept = sink.of("kept")
+    assert len(kept) == 1 and kept[0]["kept"]["topic"] == "ads" and kept[0]["kept"]["entities"]
     step = next(r for r in res.routing if r.get("step") == "frame")
     assert step["frame"] == "ads"
     types = [e["type"] for e in sink.events]
@@ -194,5 +199,5 @@ async def test_card_rows_carry_their_card() -> None:
     case = next(c for c in bank.CASES if c["id"] == "frame-next-steps")
     s5, _ = await bank.run_case(case)
     assert s5.event is not None
-    steps = next(b for b in s5.event["blocks"] if b["name"] == "next_steps")
+    steps = next(b for b in s5.event["blocks"] if b["name"] == "next_cards")
     assert steps["refs"] == ["d_x", "JC-0001-0002"]

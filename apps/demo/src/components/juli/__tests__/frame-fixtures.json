@@ -4,67 +4,66 @@
   "frame": "ads",
   "blocks": [
    {
-    "name": "ads_roas",
+    "name": "ads_main",
     "kind": "campaigns",
-    "title": "1. ROAS so với hoà vốn",
+    "title": "",
     "columns": [
      "Chiến dịch",
      "ROAS",
-     "ROAS hoà vốn",
-     ""
+     "Hoà vốn",
+     "Lãi sau QC"
     ],
     "rows": [
      [
       "Nhóm A - Bán chạy",
       "3.99 (Shopee: 5.81)",
       "3.21",
-      "Trên hoà vốn"
+      "+224,000 đ"
      ],
      [
       "Nhóm B - Ít lượt bán",
       "1.80",
       "3.00",
-      "Dưới hoà vốn"
+      "−60,000 đ"
      ]
-    ],
-    "note": "ROAS = GMV sản phẩm của chiến dịch ÷ chi phí; trong ngoặc là ROAS Shopee."
+    ]
    },
    {
-    "name": "ads_profit",
+    "name": "ads_detail",
     "kind": "campaigns",
-    "title": "2. Lợi nhuận quảng cáo từng chiến dịch",
+    "title": "",
     "columns": [
      "Chiến dịch",
-     "Chi phí QC",
-     "Đơn SP chiến dịch",
-     "Lợi nhuận / đơn",
-     "CPA",
-     "Lợi nhuận QC"
+     "Chi phí",
+     "Đơn",
+     "Lợi nhuận/đơn",
+     "CPA"
     ],
     "rows": [
      [
-      "Nhóm A - Bán chạy",
+      "Nhóm A",
       "400,000 đ",
       "12",
       "52,000 đ",
-      "33,333 đ",
-      "+224,000 đ"
+      "33,333 đ"
      ],
      [
-      "Nhóm B - Ít lượt bán",
+      "Nhóm B",
       "150,000 đ",
       "2",
       "45,000 đ",
-      "75,000 đ",
-      "−60,000 đ"
+      "75,000 đ"
      ]
     ],
-    "note": "Lợi nhuận QC = đơn SP chiến dịch × (lợi nhuận mỗi đơn − CPA)."
+    "lines": [
+     "Nhóm A ngày 18/10: chi 15,000 đ / ngân sách 200,000 đ."
+    ],
+    "fold": "Xem chi tiết"
    },
    {
-    "name": "ads_changes",
+    "name": "ads_cards",
     "kind": "cards",
-    "title": "3. Thay đổi đề xuất",
+    "title": "",
     "columns": [
      "Thẻ",
      "Δ lợi nhuận / ngày",
@@ -73,7 +72,7 @@
     "rows": [
      [
       "Tạm dừng quảng cáo — Nhóm B",
-      "+2,000 đ",
+      "Δ lợi nhuận +2,000 đ/ngày",
       "Nháp"
      ],
      [
@@ -85,39 +84,6 @@
     "lines": [
      "Ngân sách quảng cáo — Nhóm A: Chưa đủ ngày chạy để so sánh."
     ]
-   },
-   {
-    "name": "under_budget",
-    "kind": "text",
-    "title": "4. Ngày chi dưới ngân sách",
-    "lines": [
-     "Nhóm A - Bán chạy · 18/10: chi 15,000 đ / ngân sách 200,000 đ"
-    ]
-   },
-   {
-    "name": "recommendation",
-    "kind": "text",
-    "title": "5. Juli gợi ý",
-    "lines": [
-     "Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán."
-    ]
-   },
-   {
-    "name": "slot",
-    "kind": "slot",
-    "title": "Vấn đề chính",
-    "lines": [
-     "Nhóm B - Ít lượt bán đang lỗ −60,000 đ vì ROAS 1.80 dưới hoà vốn 3.00. Nhóm A - Bán chạy có lãi +224,000 đ."
-    ]
-   },
-   {
-    "name": "assumptions",
-    "kind": "assumptions",
-    "title": "6. Giả định",
-    "lines": [
-     "Kỳ: 01/10–30/10 so với 01/09–30/09. Số liệu đến hết 30/10.",
-     "Chi phí đã biết: 88 % GMV."
-    ]
    }
   ]
  },
@@ -126,141 +92,71 @@
   "frame": "voucher_plan",
   "blocks": [
    {
-    "name": "voucher_facts",
-    "kind": "facts",
-    "title": "1. Số liệu shop",
+    "name": "vp_options",
+    "kind": "options",
+    "title": "",
     "columns": [
-     "",
-     ""
+     "Phương án",
+     "Đơn đạt mức",
+     "Lãi/đơn có voucher",
+     "Δ lợi nhuận tuần"
     ],
     "rows": [
      [
-      "Đơn",
-      "120"
+      "A · giảm 10k, đơn từ 200k",
+      "35.0 %",
+      "52,500 đ",
+      "−20,000 đ"
      ],
      [
-      "AOV",
-      "180,000 đ"
-     ],
-     [
-      "Đơn từ 200,000 đ trở lên",
-      "35.0 %"
-     ],
-     [
-      "Đơn từ 300,000 đ trở lên",
-      "12.0 %"
-     ],
-     [
-      "Lợi nhuận sau phí (trước quảng cáo)",
-      "30.0 %"
-     ],
-     [
-      "Đơn đã dùng voucher shop",
-      "10"
-     ],
-     [
-      "Chi phí voucher shop đã chịu",
-      "90,000 đ"
-     ]
-    ]
-   },
-   {
-    "name": "voucher_cost",
-    "kind": "text",
-    "title": "2. Chi phí voucher tính thế nào",
-    "lines": [
-     "Phí sàn tính trên số tiền khách trả: 25.0 %.",
-     "Phương án A: giảm 10,000 đ cho đơn từ 200,000 đ.",
-     "Phương án B: giảm 18,000 đ cho đơn từ 300,000 đ."
-    ]
-   },
-   {
-    "name": "voucher_per_order",
-    "kind": "per_order",
-    "title": "3. Lợi nhuận một đơn đúng mức tối thiểu",
-    "columns": [
-     "Đơn",
-     "Không voucher",
-     "Có voucher"
-    ],
-    "rows": [
-     [
-      "A: đơn 200,000 đ",
-      "60,000 đ",
-      "52,500 đ"
-     ],
-     [
-      "B: đơn 300,000 đ",
-      "90,000 đ",
-      "76,500 đ"
-     ]
-    ]
-   },
-   {
-    "name": "voucher_groups",
-    "kind": "by_group",
-    "title": "4. Tổng lợi nhuận theo nhóm đơn",
-    "columns": [
-     "PA",
-     "Nhóm",
-     "Đơn",
-     "Δ lợi nhuận"
-    ],
-    "rows": [
-     [
-      "A",
-      "Đã trên mức tối thiểu",
-      "10",
-      "−75,000 đ"
-     ],
-     [
-      "A",
-      "Tăng giỏ lên mức tối thiểu",
-      "3",
-      "+30,000 đ"
-     ],
-     [
-      "A",
-      "Đơn mới",
-      "1 (để hoà vốn)",
+      "B · giảm 18k, đơn từ 300k",
+      "12.0 %",
+      "76,500 đ",
       "—"
      ]
     ],
-    "note": "Hoà vốn = số đơn mới cần có để bù phần giảm ở hai nhóm đầu."
+    "lines": [
+     "Phương án B: chưa có Δ lợi nhuận, Shop chưa chạy voucher mức này."
+    ]
    },
    {
-    "name": "voucher_options",
-    "kind": "options",
-    "title": "5. Phương án (1 thẻ, các phiên bản)",
+    "name": "vp_groups",
+    "kind": "by_group",
+    "title": "",
+    "columns": [
+     "Nhóm đơn",
+     "A",
+     "B"
+    ],
     "rows": [
      [
-      "Phiên bản A",
-      "Giảm 10,000 đ, đơn từ 200,000 đ",
-      "−20,000 đ",
-      "−60,000 đ … +15,000 đ"
-     ],
+      "Khách mới vì voucher",
+      "+52,500 đ/đơn",
+      "+76,500 đ/đơn"
+     ]
+    ],
+    "fold": "Xem cách tính"
+   },
+   {
+    "name": "vp_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Thẻ",
+     "Trạng thái"
+    ],
+    "rows": [
      [
-      "Phiên bản B",
-      "Giảm 18,000 đ, đơn từ 300,000 đ",
-      "Chưa ước tính được",
-      "Shop chưa chạy voucher mức này."
+      "Mã Giảm Giá · 2 phương án",
+      "Nháp · A / B"
      ]
     ]
    },
    {
-    "name": "slot",
-    "kind": "slot",
-    "title": "Vì sao",
-    "lines": [
-     "Phiên bản A giảm 10,000 đ cho đơn từ 200,000 đ."
-    ]
-   },
-   {
-    "name": "assumptions",
+    "name": "assumption_line",
     "kind": "assumptions",
-    "title": "6. Giả định",
+    "title": "",
     "lines": [
-     "Kỳ: 01/10–30/10 so với 01/09–30/09. Số liệu đến hết 30/10.",
      "Mọi đơn đã trên mức tối thiểu đều dùng mã."
     ]
    }
@@ -271,9 +167,9 @@
   "frame": "next_steps",
   "blocks": [
    {
-    "name": "next_steps",
+    "name": "next_cards",
     "kind": "cards",
-    "title": "1. Việc nên làm",
+    "title": "",
     "columns": [
      "Việc",
      "Thẻ",
@@ -281,12 +177,12 @@
     ],
     "rows": [
      [
-      "1. Tên sản phẩm",
+      "Tên sản phẩm",
       "Thẻ nháp",
       "+5,000 đ"
      ],
      [
-      "2. Ảnh bìa",
+      "Ảnh bìa",
       "Đã có thẻ JC-0001-0002",
       "—"
      ]
@@ -295,21 +191,288 @@
      "d_x",
      "JC-0001-0002"
     ]
-   },
+   }
+  ]
+ },
+ "mock-ads": {
+  "type": "frame",
+  "frame": "ads",
+  "blocks": [
    {
-    "name": "slot",
-    "kind": "slot",
-    "title": "Vì sao",
-    "lines": [
-     "Tên sản phẩm làm trước vì thẻ có Δ lợi nhuận +5.000đ mỗi ngày."
+    "name": "ads_main",
+    "kind": "campaigns",
+    "title": "",
+    "columns": [
+     "Chiến dịch",
+     "ROAS",
+     "Hoà vốn",
+     "Lãi sau QC"
+    ],
+    "rows": [
+     [
+      "QC/01 – Bán chạy",
+      "4.26 (Shopee: 4.64)",
+      "3.17",
+      "+221,471 đ"
+     ],
+     [
+      "QC/02 – Ít lượt bán",
+      "3.48",
+      "2.40",
+      "+168,448 đ"
+     ]
     ]
    },
    {
-    "name": "assumptions",
-    "kind": "assumptions",
-    "title": "2. Giả định",
+    "name": "ads_detail",
+    "kind": "campaigns",
+    "title": "",
+    "columns": [
+     "Chiến dịch",
+     "Chi phí",
+     "Đơn",
+     "Lợi nhuận/đơn",
+     "CPA"
+    ],
+    "rows": [
+     [
+      "QC/01",
+      "728,884 đ",
+      "17.5",
+      "54,306 đ",
+      "41,651 đ"
+     ],
+     [
+      "QC/02",
+      "417,189 đ",
+      "9.7",
+      "60,375 đ",
+      "43,009 đ"
+     ]
+    ],
     "lines": [
-     "Kỳ: 01/10–30/10 so với 01/09–30/09. Số liệu đến hết 30/10."
+     "QC/02 ngày 28/11: chi 5,890 đ / ngân sách 100,000 đ."
+    ],
+    "fold": "Xem chi tiết"
+   },
+   {
+    "name": "ads_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Thẻ",
+     "Δ lợi nhuận / ngày",
+     "Trạng thái"
+    ],
+    "rows": [
+     [
+      "Ngân sách quảng cáo · JC-0000-0305",
+      "Chưa ước tính được",
+      "Đã có"
+     ]
+    ],
+    "lines": [
+     "Ngân sách quảng cáo: Dự báo xem trên thẻ đã có trong Đề xuất"
+    ],
+    "refs": [
+     "JC-0000-0305"
+    ]
+   }
+  ]
+ },
+ "mock-voucher-plan": {
+  "type": "frame",
+  "frame": "voucher_plan",
+  "blocks": [
+   {
+    "name": "vp_options",
+    "kind": "options",
+    "title": "",
+    "columns": [
+     "Phương án",
+     "Đơn đạt mức",
+     "Lãi/đơn có voucher"
+    ],
+    "rows": [
+     [
+      "A · giảm 10k, đơn từ 150k",
+      "35.0 %",
+      "38,800 đ"
+     ],
+     [
+      "B · giảm 20k, đơn từ 250k",
+      "25.0 %",
+      "62,400 đ"
+     ]
+    ],
+    "lines": [
+     "Phương án A: chưa có Δ lợi nhuận, Chưa đủ dữ liệu",
+     "Phương án B: chưa có Δ lợi nhuận, Chưa đủ dữ liệu"
+    ]
+   },
+   {
+    "name": "vp_groups",
+    "kind": "by_group",
+    "title": "",
+    "columns": [
+     "Nhóm đơn",
+     "A",
+     "B"
+    ],
+    "rows": [
+     [
+      "Đơn vốn đã đạt mức (chỉ mất phần giảm)",
+      "−7,200 đ/đơn",
+      "−14,400 đ/đơn"
+     ],
+     [
+      "Khách mua thêm để đạt mức",
+      "lãi khi thêm ≥ 23,500 đ",
+      "lãi khi thêm ≥ 47,000 đ"
+     ],
+     [
+      "Khách mới vì voucher",
+      "+38,800 đ/đơn",
+      "+62,400 đ/đơn"
+     ]
+    ],
+    "fold": "Xem cách tính"
+   },
+   {
+    "name": "vp_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Thẻ",
+     "Trạng thái"
+    ],
+    "rows": [
+     [
+      "Mã Giảm Giá · 2 phương án",
+      "Nháp · A / B"
+     ],
+     [
+      "JC-0000-0290",
+      "Đã có trong Đề xuất"
+     ]
+    ],
+    "refs": [
+     "d_0001",
+     "JC-0000-0290"
+    ]
+   },
+   {
+    "name": "assumption_line",
+    "kind": "assumptions",
+    "title": "",
+    "lines": [
+     "Tỉ lệ dùng voucher 40 % (mặc định của Juli, shop chưa đủ 20 đơn có voucher)."
+    ]
+   }
+  ]
+ },
+ "mock-week": {
+  "type": "frame",
+  "frame": "week",
+  "blocks": [
+   {
+    "name": "week_main",
+    "kind": "facts",
+    "title": "",
+    "columns": [
+     "",
+     "Tuần này",
+     "Tuần trước",
+     "Thay đổi"
+    ],
+    "rows": [
+     [
+      "GMV",
+      "6,183,840 đ",
+      "2,258,280 đ",
+      "▲ 173.8 %"
+     ],
+     [
+      "Đơn",
+      "37",
+      "11",
+      "▲ 236.4 %"
+     ],
+     [
+      "Chi phí QC",
+      "1,146,073 đ",
+      "402,000 đ",
+      "▲ 185.1 %"
+     ]
+    ]
+   },
+   {
+    "name": "week_detail",
+    "kind": "text",
+    "title": "",
+    "lines": [
+     "Hộp nhựa A: 2,906,000 đ · 47 % GMV · ▼ 3.1 điểm %",
+     "QC/01: ROAS 4.26 (Shopee: 4.64), hoà vốn 3.17, lãi sau QC +221,471 đ",
+     "QC/02: ROAS 3.48, hoà vốn 2.40, lãi sau QC +168,448 đ"
+    ],
+    "fold": "Xem chi tiết"
+   },
+   {
+    "name": "next_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Việc",
+     "Thẻ",
+     "Δ lợi nhuận / ngày"
+    ],
+    "rows": [
+     [
+      "Hoa hồng tiếp thị liên kết",
+      "Đã có thẻ JC-0000-0290",
+      "—"
+     ]
+    ],
+    "refs": [
+     "JC-0000-0290"
+    ]
+   }
+  ]
+ },
+ "mock-voucher-analysis": {
+  "type": "frame",
+  "frame": "voucher_analysis",
+  "blocks": [
+   {
+    "name": "va_main",
+    "kind": "by_group",
+    "title": "",
+    "columns": [
+     "Mã",
+     "Ngày",
+     "Lượt dùng"
+    ],
+    "rows": [
+     [
+      "SHOPKM10K",
+      "27/11–29/11",
+      "3"
+     ],
+     [
+      "SHOPKM20K",
+      "27/11–29/11",
+      "2"
+     ],
+     [
+      "VC 15K ngày sale 11.11",
+      "10/11–11/11",
+      "2 · 2"
+     ],
+     [
+      "Các mã còn lại (3)",
+      "20/12/2025–15/11",
+      "0–1"
+     ]
     ]
    }
   ]

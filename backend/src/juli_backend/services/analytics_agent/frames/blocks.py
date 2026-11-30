@@ -65,6 +65,8 @@ class Block:
     name: str = ""  # the library name
     #: per row of a `cards` block: the card it is (a draft_ref, or an open card's code), or None
     refs: list[str | None] = field(default_factory=list)
+    #: #137 (6): the block is folded under this link ("Xem chi tiết"); None = shown
+    fold: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"name": self.name, "kind": self.kind, "title": self.title}
@@ -78,11 +80,15 @@ class Block:
             d["note"] = self.note
         if any(self.refs):
             d["refs"] = self.refs
+        if self.fold:
+            d["fold"] = self.fold
         return d
 
     def strings(self) -> list[str]:
-        return [self.title, *self.columns, *(c for r in self.rows for c in r), *self.lines] + (
-            [self.note] if self.note else []
+        return (
+            [self.title, *self.columns, *(c for r in self.rows for c in r), *self.lines]
+            + ([self.note] if self.note else [])
+            + ([self.fold] if self.fold else [])
         )
 
 
@@ -90,7 +96,10 @@ def render_text(blocks: list[Block]) -> str:
     """Plain text of a framed answer (the bank / a log)."""
     out: list[str] = []
     for b in blocks:
-        out.append(f"## {b.title}")
+        if b.title:
+            out.append(f"## {b.title}")
+        if b.fold:
+            out.append(f"[{b.fold}]")
         if b.rows:
             if any(b.columns):
                 out.append(" | ".join(b.columns))
@@ -264,9 +273,6 @@ def ads_roas(v: View) -> Block | None:
             "ROAS so với hoà vốn",
             ["Chiến dịch", "ROAS", "ROAS hoà vốn", ""],
             rows,
-            note="ROAS = GMV sản phẩm của chiến dịch ÷ chi phí; trong ngoặc là ROAS Shopee."
-            if any("Shopee:" in x[1] for x in rows)
-            else None,
         )
     )
 
@@ -310,7 +316,6 @@ def ads_profit(v: View) -> Block | None:
                     "Lợi nhuận QC",
                 ],
                 rows,
-                note="Lợi nhuận QC = đơn SP chiến dịch × (lợi nhuận mỗi đơn − CPA).",
             )
         )
     for row in v.campaign_rows():
@@ -580,7 +585,6 @@ def voucher_groups(v: View) -> Block | None:
             "Tổng lợi nhuận theo nhóm đơn",
             ["PA", "Nhóm", "Đơn", "Δ lợi nhuận"],
             rows,
-            note="Hoà vốn = số đơn mới cần có để bù phần giảm ở hai nhóm đầu.",
         )
     )
 
@@ -897,6 +901,734 @@ def cards(v: View) -> Block | None:
     )
 
 
+# ------------------------------------------------------------------ #137: lead-first layout
+#
+# The approved mock (30/11): the lead (verdict + one action + its value) first, ONE headed table
+# with only the columns the verdict rests on, the details folded, the cards, and one assumptions
+# line only when there is one. No numbered titles, no formula footnotes, no empty block.
+
+DETAIL_VI = "Xem chi tiết"
+HOW_VI = "Xem cách tính"
+
+
+def short_name(name: str) -> str:
+    """A campaign's code part ("QC/01 – Bán chạy" -> "QC/01"), else the name (shortened)."""
+    head = re.split(r"\s[–—-]\s", name, maxsplit=1)[0].strip()
+    if head and head != name and (re.search(r"[\d/]", head) or len(head) <= 12):
+        return head
+    return _short(name, 30)
+
+
+_NUMBERED = re.compile(r"^\d+\.\s+")
+
+
+def unnumbered(label: Any) -> str:
+    """ "1. Tên sản phẩm" -> "Tên sản phẩm" (#137 5: no numbered titles)."""
+    return _NUMBERED.sub("", str(label or ""))
+
+
+def count(v: Any) -> str:
+    return fmt.count(None if v is None else float(v))
+
+
+def drop_empty_columns(
+    columns: list[str], rows: list[list[str]], keep: int = 1
+) -> tuple[list[str], list[list[str]]]:
+    """#137 (8): a column whose every cell is "—" (or empty) is left out; the first `keep`
+    columns (the row's name) always stay."""
+    if not rows:
+        return columns, rows
+    width = max(len(columns), *(len(r) for r in rows))
+    live = [
+        i
+        for i in range(width)
+        if i < keep or any((r[i] if i < len(r) else "").strip() not in ("", NODATA) for r in rows)
+    ]
+    cols = [columns[i] if i < len(columns) else "" for i in live]
+    return cols, [[r[i] if i < len(r) else "" for i in live] for r in rows]
+
+
+def _running(v: View) -> list[dict[str, Any]]:
+    return [c for c in _ads(v).get("campaigns") or [] if c.get("running", True) is not False]
+
+
+def ads_main(v: View) -> Block | None:
+    """The one table of the ads answer: ROAS vs hoà vốn and the profit after ads per campaign."""
+    camps = _ads(v).get("campaigns") or []
+    if not camps:
+        b = ads_roas(v)
+        if b is not None:
+            b.title, b.columns = "", ["Chiến dịch", "ROAS", "Hoà vốn", "Kết quả"]
+        return b
+    r = v.rules
+    rows: list[list[str]] = []
+    for c in camps:
+        own, be, ap = c.get("roas_own"), c.get("break_even_roas"), c.get("ads_profit")
+        name = str(c.get("name") or "")
+        verdict = None if own is None or be is None else ("neg" if own < be else "pos")
+        if ap is not None:
+            verdict = "neg" if ap < 0 else "pos"
+        r.entity(name, verdict, campaign=True)
+        r.entity(short_name(name), verdict, campaign=True)
+        r.any_loss = r.any_loss or verdict == "neg"
+        cell = roas_cell(own, c.get("roas_shopee"))
+        r.figure(cell, "roas")
+        r.figure(show("roas", be), "break_even")
+        r.figure(signed(ap), "profit")
+        rows.append(
+            [
+                _short(name) + ("" if c.get("running", True) is not False else " (đã dừng)"),
+                cell,
+                show("roas", be),
+                signed(ap),
+            ]
+        )
+    cols, rows = drop_empty_columns(["Chiến dịch", "ROAS", "Hoà vốn", "Lãi sau QC"], rows)
+    r.metrics |= {"roas", "profit"}
+    return v.hand(Block("campaigns", "", cols, rows))
+
+
+def _budget_days(v: View) -> list[tuple[str, str]]:
+    """(campaign short name, "28/11: chi 5,890 đ / ngân sách 100,000 đ") per under-budget day."""
+    out: list[tuple[str, str]] = []
+    for c in _running(v):
+        for d in c.get("under_budget_days") or []:
+            day = str(d.get("day") or "")
+            dd = f"{day[8:10]}/{day[5:7]}" if len(day) >= 10 else day
+            spend, budget = show("ads_spend", d.get("spend")), show("ads_spend", d.get("budget"))
+            out.append(
+                (short_name(str(c.get("name") or "")), f"{dd}: chi {spend} / ngân sách {budget}")
+            )
+    if not out:  # the advisor's idle-budget tool (no `ads` figures)
+        for res in v.rec.tools.get("idle_budget_days") or []:
+            for d in (res.get("ngày") or []) if isinstance(res, dict) else []:
+                out.append(
+                    (
+                        "Quảng cáo",
+                        f"{d.get('ngày')}: chi {d.get('chi')} / ngân sách {d.get('ngân_sách')}",
+                    )
+                )
+    return out
+
+
+def ads_detail(v: View) -> Block | None:
+    """Folded: spend, own orders (1 decimal), profit / order, CPA per campaign; idle days."""
+    camps = _ads(v).get("campaigns") or []
+    rows: list[list[str]] = []
+    r = v.rules
+    for c in camps:
+        spend = show("ads_spend", c.get("spend"))
+        r.figure(spend, "spend")
+        r.figure(show("profit", c.get("cpa")), "cpa")
+        rows.append(
+            [
+                short_name(str(c.get("name") or "")),
+                spend,
+                count(c.get("own_orders")),
+                show("profit", c.get("profit_per_order")),
+                show("profit", c.get("cpa")),
+            ]
+        )
+    cols, rows = drop_empty_columns(["Chiến dịch", "Chi phí", "Đơn", "Lợi nhuận/đơn", "CPA"], rows)
+    lines = [f"{n} ngày {txt}." for n, txt in _budget_days(v)]
+    if not camps:
+        for row in v.campaign_rows():
+            c2 = _cells(row)
+            rows.append([c2["name"], c2["spend"], c2["gmv"]])
+        cols = ["Chiến dịch", "Chi phí", "GMV"]
+    if not rows and not lines:
+        return None
+    if len(cols) <= 1:
+        cols, rows = [], []
+    r.metrics |= {"spend", "orders", "cpa", "profit", "gmv"}
+    return v.hand(Block("campaigns", "", cols, rows, lines, fold=DETAIL_VI))
+
+
+def _change_rows(v: View) -> tuple[list[list[str]], list[str | None], list[str]]:
+    b = ads_changes(v)
+    if b is None:
+        return [], [], []
+    return b.rows, b.refs, b.lines
+
+
+def ads_cards(v: View) -> Block | None:
+    """The cards behind the recommended changes: title · Δ lợi nhuận / ngày · status."""
+    b = ads_changes(v)
+    if b is None:
+        return None
+    b.title = ""
+    b.rows = [
+        [
+            unnumbered(t) + (f" · {ref}" if ref and str(ref).startswith("JC-") else ""),
+            f"Δ lợi nhuận {d}/ngày" if d not in (NOT_ESTIMABLE_VI, NODATA) else d,
+            s,
+        ]
+        for (t, d, s), ref in zip(b.rows, b.refs or [None] * len(b.rows), strict=False)
+    ]
+    b.lines = [unnumbered(x) for x in b.lines]
+    return v.hand(b)
+
+
+def assumption_line(v: View) -> Block | None:
+    """#137 (3/6): ONE assumptions line, only when step 4 handed one (never the window or the sale
+    days: the header shows them)."""
+    parts: list[str] = []
+    for fr in ("voucher_plan", "ads"):
+        parts += [str(x).rstrip(".") for x in v.rec.figures(fr).get("assumptions_vi") or [] if x]
+    parts = list(dict.fromkeys(p for p in parts if p.strip()))
+    if not parts:
+        return None
+    return v.hand(Block("assumptions", "", lines=["; ".join(parts) + "."]))
+
+
+def ads_lead(v: View) -> str | None:
+    """Verdict, the profit after ads per campaign, the budget reading, the first change."""
+    camps = _running(v)
+    if not camps:
+        return _ads_lead_rows(v)
+    known = [
+        c
+        for c in camps
+        if c.get("ads_profit") is not None
+        or (c.get("roas_own") is not None and c.get("break_even_roas") is not None)
+    ]
+    losers = [c for c in known if _losing(c)]
+    winners = [c for c in known if not _losing(c)]
+    out: list[str] = []
+    n = len(camps)
+    if known and not losers:
+        out.append(
+            f"{short_name(str(camps[0].get('name')))} đang lãi."
+            if n == 1
+            else ("Cả hai" if n == 2 else f"Cả {n}") + " chiến dịch đang lãi."
+            if len(winners) == n
+            else ", ".join(short_name(str(c.get("name"))) for c in winners) + " đang lãi."
+        )
+    elif losers:
+        out.append(
+            ", ".join(short_name(str(c.get("name"))) for c in losers)
+            + " đang lỗ sau quảng cáo"
+            + (
+                "; " + ", ".join(short_name(str(c.get("name"))) for c in winners) + " đang lãi."
+                if winners
+                else "."
+            )
+        )
+    profits = [
+        f"{short_name(str(c.get('name')))} {'lỗ' if c['ads_profit'] < 0 else 'lãi'} "
+        f"{show('profit', abs(float(c['ads_profit'])))}"
+        for c in camps
+        if c.get("ads_profit") is not None
+    ]
+    if profits:
+        out.append(" và ".join(profits) + " sau quảng cáo.")
+    elif known:
+        out.append(
+            "; ".join(
+                f"{short_name(str(c.get('name')))} ROAS {show('roas', c.get('roas_own'))}, "
+                f"hoà vốn {show('roas', c.get('break_even_roas'))}"
+                for c in known
+            )
+            + "."
+        )
+    idle = list(dict.fromkeys(n for n, _ in _budget_days(v)))
+    if idle:
+        out.append(
+            ", ".join(idle) + " chưa tiêu hết ngân sách, nên tăng ngân sách lúc này chưa giúp được."
+        )
+    first = next(iter(_ads(v).get("changes") or []), None)
+    if first is not None and first.get("title_vi"):
+        d = first.get("delta_profit_per_day")
+        val = f" (Δ lợi nhuận {signed(d)}/ngày)" if d is not None else ""
+        out.append(f"Nên làm trước: {unnumbered(first['title_vi'])}{val}.")
+    elif act := _first_action(v):
+        out.append(act)
+    return " ".join(out) or None
+
+
+def _first_action(v: View) -> str | None:
+    plan = v.plan_rows()
+    if not plan:
+        return None
+    return f"Nên làm trước: {unnumbered(plan[0].get('label_vi'))}."
+
+
+def _ads_lead_rows(v: View) -> str | None:
+    """The lead from step 4's campaign rows (no `ads` figures): the verdict per campaign."""
+    rows = [_cells(r) for r in v.campaign_rows()]
+    if not rows:
+        return None
+    losers = [c["name"] for c in rows if c["verdict"] == "Lỗ"]
+    winners = [c["name"] for c in rows if c["verdict"] == "Lãi"]
+    out: list[str] = []
+    if losers:
+        out.append(
+            ", ".join(short_name(n) for n in losers)
+            + " dưới hoà vốn"
+            + (
+                "; " + ", ".join(short_name(n) for n in winners) + " trên hoà vốn."
+                if winners
+                else "."
+            )
+        )
+    elif winners:
+        out.append(
+            (
+                "Cả hai"
+                if len(winners) == 2 == len(rows)
+                else ", ".join(short_name(n) for n in winners)
+            )
+            + (" chiến dịch" if len(winners) == 2 == len(rows) else "")
+            + " trên hoà vốn."
+        )
+    if act := _first_action(v):
+        out.append(act)
+    return " ".join(out) or None
+
+
+# ------------------------------------------------------------------ voucher plan (#137 7)
+
+
+def _opt_name(o: dict[str, Any]) -> str:
+    return (
+        f"giảm {fmt.short_money(o.get('discount'))}, đơn từ {fmt.short_money(o.get('min_spend'))}"
+    )
+
+
+def _new_group(v: View, option: str) -> dict[str, Any]:
+    return next(
+        (
+            g
+            for g in _vp(v).get("groups") or []
+            if g.get("option") == option and g.get("group") == "new"
+        ),
+        {},
+    )
+
+
+def _week_vi(v: View) -> str:
+    pw = _vp(v).get("plan_window") or {}
+    days = None
+    try:
+        from datetime import date as _d
+
+        days = (_d.fromisoformat(pw["end"]) - _d.fromisoformat(pw["start"])).days + 1
+    except (KeyError, TypeError, ValueError):
+        days = None
+    return "tuần" if days in (None, 7) else f"{days} ngày"
+
+
+def _vp_options(v: View) -> list[dict[str, Any]]:
+    opts = list(_vp(v).get("options") or [])
+    if opts:
+        return opts
+    out = []
+    for c in v.card_events():
+        if c.get("kind") not in VOUCHER_KINDS:
+            continue
+        for i, ver in enumerate(c.get("versions") or []):
+            inp = ver.get("inputs") or {}
+            p = ver.get("profit_p50")
+            out.append(
+                {
+                    "option": chr(ord("A") + i),
+                    "discount": inp.get("value"),
+                    "min_spend": inp.get("min_spend"),
+                    "delta_profit": p if ver.get("estimable") and p is not None else None,
+                    "days": ver.get("days"),
+                    "reason_vi": ver.get("cost_text_vi"),
+                }
+            )
+        break
+    return out
+
+
+def vp_options(v: View) -> Block | None:
+    """One table: per option, the share of orders at the minimum, profit / order with the
+    voucher, Δ lợi nhuận over the plan window (the engine's), "—" when not estimable."""
+    opts = _vp_options(v)
+    if not opts:
+        return None  # the lead says plainly that no option could be priced
+    th = {t.get("option"): t for t in _vp(v).get("thresholds") or []}
+    rows: list[list[str]] = []
+    deltas: list[float] = []
+    for o in opts:
+        t = th.get(o.get("option")) or {}
+        d = o.get("delta_profit")
+        if d is not None:
+            deltas.append(float(d))
+        rows.append(
+            [
+                f"{o.get('option')} · {_opt_name(o)}",
+                show("margin", t.get("share_at_or_above")),
+                show("profit", t.get("profit_per_order_with")),
+                signed(d),
+            ]
+        )
+    span = _week_vi(v)
+    cols, rows = drop_empty_columns(
+        ["Phương án", "Đơn đạt mức", "Lãi/đơn có voucher", f"Δ lợi nhuận {span}"], rows
+    )
+    lines = [
+        f"Phương án {o.get('option')}: chưa có Δ lợi nhuận, {o['reason_vi']}"
+        if not str(o["reason_vi"]).startswith(NOT_ESTIMABLE_VI)
+        else f"Phương án {o.get('option')}: {o['reason_vi']}"
+        for o in opts
+        if o.get("delta_profit") is None and o.get("reason_vi")
+    ]
+    if deltas:
+        v.rules.profit_direction = "pos" if max(deltas) > 0 else "neg"
+    v.rules.metrics |= {"profit", "voucher", "orders"}
+    return v.hand(Block("options", "", cols, rows, lines[:2]))
+
+
+def vp_groups(v: View) -> Block | None:
+    """Folded "Xem cách tính": per group of orders, what one order of it does, per option."""
+    th = list(_vp(v).get("thresholds") or [])
+    if not th:
+        return None
+    names = [str(t.get("option")) for t in th]
+    above, moving, new = [], [], []
+    for t in th:
+        w0, w1 = t.get("profit_per_order_without"), t.get("profit_per_order_with")
+        cost = t.get("cost_per_order_above")
+        above.append(f"{signed(cost)}/đơn" if cost is not None else NODATA)
+        need = t.get("break_even_added_basket")  # step 4's; never computed here
+        moving.append(f"lãi khi thêm ≥ {show('gmv', need)}" if need is not None else NODATA)
+        new.append(f"{signed(w1)}/đơn" if w1 is not None and w0 is not None else NODATA)
+    rows = [
+        ["Đơn vốn đã đạt mức (chỉ mất phần giảm)", *above],
+        ["Khách mua thêm để đạt mức", *moving],
+        ["Khách mới vì voucher", *new],
+    ]
+    rows = [r for r in rows if any(c != NODATA for c in r[1:])]
+    if not rows:
+        return None
+    v.rules.metrics |= {"profit", "orders", "gmv"}
+    return v.hand(Block("by_group", "", ["Nhóm đơn", *names], rows, fold=HOW_VI))
+
+
+def _existing(v: View) -> list[str]:
+    """Open cards of the kind the advisor met while drafting ("open:JC-…")."""
+    out: list[str] = []
+    for res in v.rec.tools.get("draft_card") or []:
+        if not isinstance(res, dict):
+            continue
+        for k in ("đã_có_thẻ_cùng_loại", "card_ref"):
+            ref = str(res.get(k) or "")
+            if ref.startswith("open:") and ref[5:] not in out:
+                out.append(ref[5:])
+    return out
+
+
+def vp_cards(v: View) -> Block | None:
+    """ONE voucher card with its versions (A / B ...) and, beside it, an open card of the kind:
+    the options never replace it and it never replaces the options (#137 7)."""
+    opts = _vp_options(v)
+    card = next((c for c in v.card_events() if c.get("kind") in VOUCHER_KINDS), None)
+    rows: list[list[str]] = []
+    refs: list[str | None] = []
+    if card is not None or opts:
+        label = str((card or {}).get("kind_vi") or "Mã Giảm Giá")
+        letters = " / ".join(str(o.get("option")) for o in opts)
+        rows.append(
+            [
+                f"{label} · {len(opts)} phương án" if opts else label,
+                f"Nháp · {letters}" if letters else "Nháp",
+            ]
+        )
+        refs.append((card or {}).get("draft_ref"))
+    for code in _existing(v):
+        rows.append([code, "Đã có trong Đề xuất"])
+        refs.append(code)
+    if not rows:
+        return None
+    return v.hand(Block("cards", "", ["Thẻ", "Trạng thái"], rows, refs=refs))
+
+
+def vp_lead(v: View) -> str | None:
+    """The better option and the new orders it needs; plainly "none pays" when every estimable
+    option loses profit."""
+    opts = _vp_options(v)
+    if not opts:
+        if not any(d.get("kind") in VOUCHER_KINDS for d in v.rec.drafts):
+            return None
+        # the engine's reason is internal wording: the seller reads one plain line
+        why = "chưa đủ dữ liệu để tính"
+        have = _existing(v)
+        return f"Juli chưa tính được phương án voucher mới: {why}." + (
+            f" Thẻ voucher đang có: {', '.join(have)}." if have else ""
+        )
+    est = [o for o in opts if o.get("delta_profit") is not None]
+    if est and all(float(o["delta_profit"]) <= 0 for o in est):
+        top = max(est, key=lambda o: float(o["delta_profit"]))
+        head = (
+            "Chưa phương án voucher nào có lãi"
+            if len(est) == len(opts)
+            else "Trong các phương án tính được, chưa phương án nào có lãi"
+        )
+        return (
+            f"{head}: phương án tốt nhất "
+            f"({_opt_name(top)}) vẫn {signed(top['delta_profit'])}, nên chưa nên chạy voucher "
+            "lúc này."
+        )
+    span = _week_vi(v)
+
+    def be(o: dict[str, Any]) -> float | None:
+        x = _new_group(v, str(o.get("option"))).get("break_even_orders")
+        return None if x is None else float(x)
+
+    if est:
+        best = max(est, key=lambda o: float(o["delta_profit"]))
+    else:
+        known = [o for o in opts if be(o) is not None]
+        if not known:
+            return None
+        best = min(known, key=lambda o: float(be(o) or 0.0))
+    out = [
+        f"{_opt_name(best)[0].upper()}{_opt_name(best)[1:]} là phương án tốt hơn"
+        + (f" (Δ lợi nhuận {signed(best['delta_profit'])}/{span})." if est else ".")
+    ]
+    b0 = be(best)
+    if b0 is not None:
+        tail = f"Cần thêm khoảng {count(b0)} đơn mới trong {span} để có lãi"
+        others = [o for o in opts if o is not best and be(o) is not None]
+        if others:
+            tail += "; " + "; ".join(
+                f"phương án {fmt.short_money(o.get('discount'))}/"
+                f"{fmt.short_money(o.get('min_spend'))} cần khoảng {count(be(o))} đơn"
+                for o in others
+            )
+        out.append(tail + ".")
+    return " ".join(out)
+
+
+# ------------------------------------------------------------------ voucher analysis (#137 8)
+
+
+def _when(start: str, end: str, year: int | None) -> str:
+    def one(d: str) -> str:
+        if len(d) < 10:
+            return d
+        y = int(d[:4])
+        return f"{d[8:10]}/{d[5:7]}" + ("" if year is None or y == year else f"/{y}")
+
+    if not start:
+        return ""
+    return one(start) if not end or end == start else f"{one(start)}–{one(end)}"
+
+
+_SALE_SUFFIX = re.compile(r"\s*\((?:có )?ngày sale[^)]*\)", re.I)
+MAX_RUN_ROWS = 4
+
+
+def va_main(v: View) -> Block | None:
+    """The vouchers that ran: same-name vouchers merged, the tail grouped, columns that are all
+    "—" left out (#107: no result per voucher), dates with the year when not the window's."""
+    f = v.rec.figures("voucher_analysis")
+    runs = list(f.get("runs") or [])
+    if not runs:
+        return None
+    end = str((f.get("window") or {}).get("end") or (f.get("total") or {}).get("end") or "")
+    year = int(end[:4]) if len(end) >= 4 and end[:4].isdigit() else None
+    merged: dict[str, dict[str, Any]] = {}
+    for x in runs:
+        name = _SALE_SUFFIX.sub("", str(x.get("name") or "")).strip() or "Voucher"
+        m = merged.setdefault(name, {"name": name, "starts": [], "ends": [], "uses": [], "res": []})
+        m["res"].append(x)
+        if x.get("start"):
+            m["starts"].append(str(x["start"]))
+        if x.get("end") or x.get("start"):
+            m["ends"].append(str(x.get("end") or x.get("start")))
+        m["uses"].append(x.get("uses"))
+    groups = sorted(
+        merged.values(),
+        key=lambda m: -max((float(u) for u in m["uses"] if u is not None), default=-1),
+    )
+
+    def uses_vi(us: list[Any]) -> str:
+        return " · ".join(count(u) for u in us) if any(u is not None for u in us) else NODATA
+
+    rows: list[list[str]] = []
+    head, tail = (
+        (groups, [])
+        if len(groups) <= MAX_RUN_ROWS
+        else (groups[: MAX_RUN_ROWS - 1], groups[MAX_RUN_ROWS - 1 :])
+    )
+
+    def total(m: dict[str, Any], key: str) -> float | None:
+        got = [float(x[key]) for x in m["res"] if x.get(key) is not None]
+        return sum(got) if got else None
+
+    for m in head:
+        rows.append(
+            [
+                m["name"],
+                _when(min(m["starts"], default=""), max(m["ends"], default=""), year),
+                uses_vi(m["uses"]),
+                count(total(m, "orders")),
+                show("gmv", total(m, "gmv")),
+                show("cost", total(m, "cost")),
+                signed(total(m, "profit")),
+            ]
+        )
+        p = total(m, "profit")
+        if p is not None and p < 0:
+            v.rules.any_loss = True
+    if tail:
+        us = [float(u) for m in tail for u in m["uses"] if u is not None]
+        rng_vi = (
+            (f"{count(min(us))}–{count(max(us))}" if min(us) != max(us) else count(us[0]))
+            if us
+            else NODATA
+        )
+        starts = [s for m in tail for s in m["starts"]]
+        ends = [e for m in tail for e in m["ends"]]
+        rows.append(
+            [
+                f"Các mã còn lại ({len(tail)})",
+                _when(min(starts, default=""), max(ends, default=""), year),
+                rng_vi,
+                NODATA,
+                NODATA,
+                NODATA,
+                NODATA,
+            ]
+        )
+    cols, rows = drop_empty_columns(
+        ["Mã", "Ngày", "Lượt dùng", "Đơn", "GMV", "Chi phí", "Δ lợi nhuận"], rows
+    )
+    v.rules.metrics |= {"voucher", "orders"}
+    return v.hand(Block("by_group", "", cols, rows))
+
+
+def va_lead(v: View) -> str | None:
+    f = v.rec.figures("voucher_analysis")
+    t = f.get("total") or {}
+    if t.get("orders") is None:
+        return None
+    out = f"{count(t.get('orders'))} đơn dùng voucher, GMV {show('gmv', t.get('gmv'))}"
+    if t.get("cost") is not None:
+        out += f", shop chi {show('cost', t.get('cost'))}"
+        if t.get("gmv"):
+            share = float(t["cost"]) / float(t["gmv"])  # the cost over those orders' own GMV
+            out += f" ({show('margin', share)} GMV của các đơn này)"
+    out += "."
+    if t.get("profit") is not None:
+        out += f" Δ lợi nhuận so với không chạy: {signed(t['profit'])}."
+    uses = [float(x["uses"]) for x in f.get("runs") or [] if x.get("uses") is not None]
+    if uses:
+        top = max(uses)
+        out += f" Mã được dùng nhiều nhất {'chỉ ' if top < 5 else ''}{count(top)} lượt."
+    return out
+
+
+# ------------------------------------------------------------------ week = the shop picture
+
+
+def _week_rows(v: View) -> list[dict[str, Any]]:
+    for res in v.rec.tools.get("week_summary") or []:
+        if isinstance(res, dict) and res.get("dòng"):
+            return list(res["dòng"])
+    return []
+
+
+def _before_of(cell: str) -> str:
+    """ "16–21/11 2,258,280 đ" / "09–15/11 31 (có ngày sale) · 02–08/11 9" -> the last figure."""
+    last = cell.split(" · ")[-1]
+    m = re.search(r"([-−]?\d[\d.,]*(?:\s?đ)?)\s*(?:\(.*\))?$", last.strip())
+    return m.group(1) if m else (cell or NODATA)
+
+
+def week_main(v: View) -> Block | None:
+    """This week vs last week: GMV, orders, ads spend (the shop, not one campaign)."""
+    rows: list[list[str]] = []
+    for r in _week_rows(v):
+        rows.append(
+            [
+                str(r.get("chỉ_số") or ""),
+                str(r.get("tuần_này") or NODATA),
+                _before_of(str(r.get("tuần_trước") or "")),
+                str(r.get("thay_đổi") or ""),
+            ]
+        )
+    if not rows:
+        for e in v.answers():
+            if e.get("rows") and "so với" in str(e.get("title_vi") or ""):
+                for r in e["rows"]:
+                    rows.append(
+                        [
+                            str(r.get("label_vi") or ""),
+                            str(r.get("value_vi") or ""),
+                            _before_of(str(r.get("detail_vi") or "")),
+                            str((r.get("delta") or {}).get("text_vi") or ""),
+                        ]
+                    )
+                break
+    if not rows:
+        return None
+    _pairs(v, [(r[0], r[2], r[1], r[3], None, None, "") for r in rows])
+    v.rules.metrics |= {"gmv", "orders", "spend", "roas"}
+    return v.hand(Block("facts", "", ["", "Tuần này", "Tuần trước", "Thay đổi"], rows))
+
+
+def week_detail(v: View) -> Block | None:
+    """Folded: products that changed most, ads by campaign, the other sections step 4 read."""
+    lines: list[str] = []
+    for res in v.rec.tools.get("product_margins") or []:
+        for p in (res.get("sản_phẩm") or [])[:3] if isinstance(res, dict) else []:
+            bits = [str(p.get(k)) for k in ("GMV", "tỷ_trọng", "biên") if p.get(k)]
+            lines.append(f"{_short(str(p.get('tên') or ''), 40)}: " + " · ".join(bits))
+    for c in _ads(v).get("campaigns") or []:
+        lines.append(
+            f"{short_name(str(c.get('name') or ''))}: ROAS "
+            f"{roas_cell(c.get('roas_own'), c.get('roas_shopee'))}, hoà vốn "
+            f"{show('roas', c.get('break_even_roas'))}, lãi sau QC {signed(c.get('ads_profit'))}"
+        )
+    for e in v.answers():
+        title = str(e.get("title_vi") or "")
+        if not e.get("rows") or "so với" in title or "Việc nên làm" in title:
+            continue
+        for r in (e.get("rows") or [])[:3]:
+            lines.append(
+                f"{_short(str(r.get('label_vi') or ''), 40)}: {r.get('value_vi') or ''}"
+                + (f" · {r['detail_vi']}" if r.get("detail_vi") else "")
+            )
+    if not lines:
+        return None
+    for c in _ads(v).get("campaigns") or []:
+        ap = c.get("ads_profit")
+        v.rules.entity(
+            str(c.get("name") or ""),
+            None if ap is None else "neg" if ap < 0 else "pos",
+            campaign=True,
+        )
+    return v.hand(Block("text", "", lines=lines[:9], fold=DETAIL_VI))
+
+
+def next_cards(v: View) -> Block | None:
+    b = next_steps(v)
+    if b is None:
+        return None
+    b.title = ""
+    b.rows = [[unnumbered(r[0]), *r[1:]] for r in b.rows]
+    return b
+
+
+def week_lead(v: View) -> str | None:
+    """Code's lead when no checked advisor lead exists (run_weekly): GMV's change, the first
+    action."""
+    rows = _week_rows(v)
+    gmv = next((r for r in rows if str(r.get("chỉ_số")) == "GMV"), None)
+    out: list[str] = []
+    if gmv:
+        out.append(f"GMV kỳ này {gmv.get('tuần_này')} ({gmv.get('thay_đổi')} so với kỳ trước).")
+    plan = v.plan_rows()
+    if plan:
+        out.append(f"Việc nên làm trước: {str(plan[0].get('label_vi')).split('. ', 1)[-1]}.")
+    return " ".join(out) or None
+
+
 def _ref(plan_row: dict[str, Any], card: dict[str, Any] | None) -> str | None:
     """The card a plan row points to: its draft, else the open card's code ("Đã có thẻ JC-…")."""
     if card is not None and card.get("draft_ref"):
@@ -924,6 +1656,25 @@ LIBRARY: dict[str, Builder] = {
     "cards": cards,
     "recommendation": recommendation,
     "assumptions": assumptions,
+    # #137
+    "ads_main": ads_main,
+    "ads_detail": ads_detail,
+    "ads_cards": ads_cards,
+    "assumption_line": assumption_line,
+    "vp_options": vp_options,
+    "vp_groups": vp_groups,
+    "vp_cards": vp_cards,
+    "va_main": va_main,
+    "week_main": week_main,
+    "week_detail": week_detail,
+    "next_cards": next_cards,
+}
+#: #137 (6): the lead of a frame, built by code (verdict + one action + its value)
+LEADS: dict[str, Callable[[View], str | None]] = {
+    "ads": ads_lead,
+    "voucher_plan": vp_lead,
+    "voucher_analysis": va_lead,
+    "week": week_lead,
 }
 
 

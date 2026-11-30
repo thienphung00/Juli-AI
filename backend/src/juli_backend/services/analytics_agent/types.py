@@ -50,6 +50,9 @@ class AskRequest:
     pending: dict[str, Any] | None = None
     as_of: date | None = None
     open_card: str | None = None  # code of the card the seller has open (T4 explain)
+    #: owner #136/#138: the conversation's recent answers' kept step-4 results, latest first
+    #: (`followup.keep`); a follow-up is answered from the one it refers to
+    previous: list[dict[str, Any]] | None = None
 
 
 class LLMPort(Protocol):

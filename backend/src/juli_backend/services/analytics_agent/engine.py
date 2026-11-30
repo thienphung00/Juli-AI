@@ -24,6 +24,7 @@ from juli_backend.services.analytics_agent import (
     create_card,
     entities,
     explain,
+    followup,
     lookup,
     present,
     readable,
@@ -110,7 +111,7 @@ class _Out:
 
 
 #: event keys that are not seller text (state, step-4 data, links)
-_NOT_SELLER_TEXT = frozenset({"pending", "figures", "link", "routing", "templates"})
+_NOT_SELLER_TEXT = frozenset({"pending", "figures", "link", "routing", "templates", "kept"})
 
 
 def _seller_words(v: Any) -> Any:
@@ -359,6 +360,18 @@ async def _run(
             await _unsupported(out, result, req.platform, text=req.text)
             return
         restated = parsed["restated"]
+        if req.previous and (pick := followup.classify(req.text or "", parsed, req.previous)):
+            got = followup.answer(req.text or "", pick.kept)
+            if got is not None:  # #136: 1-3 sentences from the kept result, no re-run, no frame
+                await out.emit({"type": "restated", "text_vi": restated})
+                for ev in got:
+                    await out.emit(ev)
+                await out.emit({"type": followup.KEPT_EVENT, "kept": pick.kept})
+                result.stop_reasons.append(followup.STOP)
+                result.routing.append(
+                    {"step": "follow_up", "reason": pick.reason, "of": pick.kept.get("question")}
+                )
+                return
         if len(parsed["intents"]) == 1 and (
             split := routing.split_asks(parsed["intents"][0], req.text or "")
         ):  # a chain of asks the parser merged: one intent per ask (the cap below holds)
@@ -650,6 +663,10 @@ async def _frame(
     if s5.replace is not None:
         await out.emit({"type": "text_replace", "text": s5.replace})
     await out.emit(s5.event)
+    # owner #136/#138: the result's key + the figures the frame showed, kept with the answer
+    kept = followup.keep(rec, s5.event, s5.replace if s5.replace is not None else text)
+    if kept is not None:
+        await out.emit({"type": followup.KEPT_EVENT, "kept": kept})
     result.routing.append(
         {
             "step": "frame",

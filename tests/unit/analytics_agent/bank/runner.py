@@ -245,7 +245,7 @@ class Outcome:
                 out.append(v)
 
         for e in self.events:
-            if e.get("type") in ("done", "status") or (
+            if e.get("type") in ("done", "status", "kept") or (
                 e.get("type") == "restated" and not restated
             ):
                 continue
@@ -706,7 +706,8 @@ async def check(
     leaks = sorted({m for s in seller for m in SNAKE.findall(s) if m not in handles})
     leaks += sorted({m for s in seller for m in INTERNAL_WORDS.findall(s)})
     r.need(not campaign_called_product(out.events), "a campaign called 'sản phẩm'")
-    r.need(not leaks, f"internal keys in seller text: {leaks}")
+    where = [s[:120] for s in seller if any(m in s for m in leaks)][:2]
+    r.need(not leaks, f"internal keys in seller text: {leaks} in {where}")
     said = out.seller_strings(restated=False)
     for w in exp.get("require") or []:
         r.need(w in "\n".join(said), f"seller text lacks {w!r}")

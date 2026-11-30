@@ -134,7 +134,11 @@ class ServiceCardEngine:
         env, cands = await self._env(as_of)
         if env is None:
             return {"ok": False, "reason": "no_shopee_data"}
-        kept = await self._stored(env, kind, item)
+        from juli_backend.services.analytics_agent.step4 import VOUCHER_KINDS
+
+        # #137 (7): a voucher plan is new options for the plan window, priced now; the stored
+        # card of the kind is named beside them (resolve_action), never instead of them
+        kept = None if kind in VOUCHER_KINDS else await self._stored(env, kind, item)
         if kept is not None:  # F2: the forecast the seller's screens show, never a second one
             return {"ok": True, "kind": kind, "item": item, "source": "stored_card", "card": kept}
         try:

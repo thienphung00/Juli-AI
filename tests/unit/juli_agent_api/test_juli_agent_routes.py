@@ -35,7 +35,7 @@ from juli_backend.services.agent.abuse_limits import (
     set_agent_abuse_limit_gate,
 )
 from juli_backend.services.juli_agent_api import runner
-from tests.unit.juli_agent_api.fakes import FakeEngine, fake_ports
+from tests.unit.juli_agent_api.fakes import FakeEngine, answer_events, fake_ports
 
 pytestmark = pytest.mark.asyncio
 
@@ -684,3 +684,29 @@ async def test_enabled_answers_200_whether_the_flag_is_on_or_off(app_for, world,
     assert (off.status_code, off.json()) == (200, {"enabled": False})
     assert templates_off.status_code == 404  # the tab's own routes stay 404 when off
     assert other_only.json() == {"enabled": False}
+
+
+async def test_the_kept_result_is_stored_hidden_and_handed_to_the_next_ask(app_for, world, session):
+    """Owner #136/#138: the answer's step-4 result (`kept`) is stored with the answer, never sent
+    to the seller (stream, history), and the next question of the conversation receives it."""
+    kept = {"v": 1, "topic": "ads", "question": "Giúp tôi tối ưu quảng cáo", "entities": ["QC/01"]}
+    events = answer_events(with_card=False)
+    events.insert(-1, {"type": "kept", "payload": {"kept": kept}})
+    fake = FakeEngine(events=events)
+    async with _client(app_for(world["owner"], world["shop"], fake)) as c:
+        r = await _ask(c, text="Giúp tôi tối ưu quảng cáo")
+        await _wait_runs()
+        mid, conv = r.json()["message_id"], r.json()["conversation_id"]
+        stream = await c.get(f"/v1/demo/juli/messages/{mid}/events", headers={"X-Shop-Id": "x"})
+        thread = (await c.get(f"/v1/demo/juli/conversations/{conv}")).json()
+        second = await _ask(c, conversation_id=conv, text="CPA của QC/01 là bao nhiêu?")
+        await _wait_runs()
+    assert second.status_code == 202
+    session.expire_all()
+    stored = await session.get(AgentMessage, uuid.UUID(mid))
+    assert "kept" in [e["type"] for e in stored.events]
+    assert "kept" not in [f.get("event") for f in _frames(stream.text)]
+    shown = [e["type"] for m in thread["messages"] for e in m.get("events") or []]
+    assert "kept" not in shown
+    assert "previous" not in fake.requests[0]
+    assert fake.requests[1]["previous"] == [kept]
