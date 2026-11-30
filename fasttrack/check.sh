@@ -381,6 +381,19 @@ SELECTED="$(
                 fi
                 find tests -type f \( -name "test_${mod}.py" -o -name "test_${mod}_*.py" \) 2>/dev/null
             done
+        # W49 A3 (#2367 class): every beat job / backfill runs as juli_app on 2+2 tenants when
+        # a job, a backfill, an RLS-relevant migration or the app-role fixtures change.
+        printf '%s\n' "${CHANGED_FILES}" | while IFS= read -r f; do
+            case "${f}" in
+                (backend/src/juli_backend/workers/* | backend/src/juli_backend/services/*backfill* \
+                    | tests/integration/two_tenant.py | tests/integration/conftest.py)
+                    echo "tests/integration/test_jobs_run_as_app_role.py"; break ;;
+                (backend/src/juli_backend/database/migrations/*.py)
+                    if grep -qiE 'POLICY|ROW LEVEL SECURITY|SECURITY DEFINER|enumerate_' "${f}"; then
+                        echo "tests/integration/test_jobs_run_as_app_role.py"; break
+                    fi ;;
+            esac
+        done
     } | grep . | sort -u || true
 )"
 if [ "${SHARD_M}" -gt 1 ] && [ -n "${SELECTED}" ]; then

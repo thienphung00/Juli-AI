@@ -258,3 +258,99 @@ def shopee_tenants(owner_engine, two_tenants):
                 {"id": str(uuid.uuid4()), "shop": str(tenant.shop_id)},
             )
     return two_tenants
+
+
+# --------------------------------------------------------------------------
+# App-role job fixtures (W49 A3, the 2026-11-25 #2367 outage class).
+#
+# Added beside the two-tenant fixtures above, reusing their mechanism: a superuser connection
+# that runs `SET ROLE juli_app` (NOLOGIN in git, ADR-086 d.7), so RLS governs every row the job
+# reads. Unlike `two_tenant.juli_app_session` (one bound session), a job takes a FACTORY and
+# opens many sessions, so the role is set on every new connection (`connect` event, NullPool:
+# no connection is reused, so none can come back without the role). Each `SET` of
+# `app.current_shop_id` is recorded, which is what "the job reached this tenant" means.
+# --------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def tenants_by_platform(owner_engine):
+    """Two TikTok and two Shopee tenants: the minimum each job's platform filter needs."""
+    from tests.integration.two_tenant import seed_tenant
+
+    tiktok = (
+        seed_tenant(owner_engine, label="tt-a"),
+        seed_tenant(owner_engine, label="tt-b"),
+    )
+    shopee = (
+        seed_tenant(owner_engine, label="sp-a"),
+        seed_tenant(owner_engine, label="sp-b"),
+    )
+    with owner_engine.begin() as conn:
+        for tenant in tiktok:
+            conn.execute(
+                text("UPDATE public.shops SET platform = 'tiktok' WHERE id = :id"),
+                {"id": str(tenant.shop_id)},
+            )
+            # A usable read credential: what `enumerate_pollable_shops` (074) requires.
+            conn.execute(
+                text(
+                    "UPDATE public.tiktok_credentials SET capability = 'seller_connect', "
+                    " merchant_authorization_id = :merchant WHERE shop_id = :id"
+                ),
+                {"id": str(tenant.shop_id), "merchant": f"m-{tenant.shop_id.hex[:10]}"},
+            )
+        for tenant in shopee:
+            conn.execute(
+                text("UPDATE public.shops SET platform = 'shopee' WHERE id = :id"),
+                {"id": str(tenant.shop_id)},
+            )
+    return {"tiktok": tiktok, "shopee": shopee}
+
+
+class AppRoleFactory:
+    """`async with factory() as session` as `juli_app`; records the shop scopes entered."""
+
+    def __init__(self, engine) -> None:
+        self.engine = engine
+        self._maker = async_sessionmaker(engine, expire_on_commit=False)
+        self.scoped: set[uuid.UUID] = set()
+
+    def __call__(self):
+        return self._maker()
+
+    def record(self, statement: str, parameters) -> None:
+        if "current_shop_id" not in statement:
+            return
+        values = parameters.values() if isinstance(parameters, dict) else (parameters or ())
+        for value in values:
+            try:
+                self.scoped.add(uuid.UUID(str(value)))
+            except ValueError:
+                continue
+
+
+@pytest_asyncio.fixture
+async def app_role_factory(owner_engine):
+    """A fresh `AppRoleFactory` per test (its `scoped` set starts empty)."""
+    from sqlalchemy import event
+    from sqlalchemy.pool import NullPool
+
+    from juli_backend.core.config.runtime import async_database_url
+
+    engine = create_async_engine(
+        async_database_url(os.environ.get("DATABASE_URL", "").strip()), poolclass=NullPool
+    )
+    factory = AppRoleFactory(engine)
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def _as_app_role(dbapi_connection, _record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("SET ROLE juli_app")
+        cursor.close()
+
+    @event.listens_for(engine.sync_engine, "before_cursor_execute")
+    def _record(_conn, _cursor, statement, parameters, _context, _many):
+        factory.record(statement, parameters)
+
+    try:
+        yield factory
+    finally:
+        await engine.dispose()

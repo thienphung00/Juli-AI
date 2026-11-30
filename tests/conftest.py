@@ -382,6 +382,7 @@ _SHARED_STATE_MODULES = frozenset(
         "test_sample_shop_postgres.py",
         "test_reviewer_sample_writes_postgres.py",
         "test_sample_shop_reset_postgres.py",
+        "test_jobs_run_as_app_role.py",  # Reason 2: W49 A3 seeds 2 Shopee + 2 TikTok tenants.
     }
 )
 
