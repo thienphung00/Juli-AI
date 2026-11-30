@@ -34,6 +34,15 @@ Commands (all print a short human summary; --json for machine output):
   handover --from S0 --to S --approved-by WHO
                                          move S0's open batches + migration claims to S and mark
                                          S0 inactive (W47: a stale claim blocked a push)
+  ready SLICE --report P (--pr N | --sha MERGE_SHA) [--batch B] [--branch BR] [--session S]
+                                         record the slice "ready" ONLY if gate_status says VALID for
+                                         the PR's merge commit tree (CI or a full local run) and every row of the report's
+                                         `## Acceptance` table has evidence (LIVE excepted); a PLATFORM
+                                         row needs an existing capture older than the slice's first
+                                         commit (or "waived: <reason>"). Exit 1 and say why otherwise.
+  done SLICE --report P --tag TAG        record "done": needs "ready" recorded, TAG's tag-result =
+                                         success, and the LIVE row filled. Only these two lines may be
+                                         quoted to the owner as ready / done; otherwise "in progress".
   suite-lock acquire|release --session S [--what TEXT]
                                          one full test suite on this Mac at a time (W47: two
                                          suites at once cost ~4 h); `check` reports the holder
@@ -61,7 +70,7 @@ STALE_HOURS = 24
 MIGRATIONS_DIR = "backend/src/juli_backend/database/migrations/versions"
 BATCH_STATUSES = ("building", "ready", "pr-open", "merged", "abandoned")
 MIGRATION_STATUSES = ("claimed", "merged", "live", "released")
-ROTATE_HOURS = 6  # a coordinator writes the handoff and starts fresh after this (W47 M21a)
+SLICE_STATES = ("in progress", "ready", "done")
 SUITE_LOCK_STALE_HOURS = 6
 AB_FIELDS = (
     "owner_defects",
@@ -116,6 +125,7 @@ def empty_state() -> dict[str, Any]:
         "ab": {},
         "decisions": [],
         "suite_lock": None,
+        "slices": {},
     }
 
 
@@ -353,12 +363,6 @@ def blockers(st: dict[str, Any], session: str, branch: str | None) -> tuple[list
             f"full test suite running: {lock.get('session')} since {lock.get('at')} ({lock.get('what', '')}) "
             "— don't start another (`suite-lock acquire` refuses)"
         )
-    started = me.get("started_at")
-    if started and hours_since(started) > ROTATE_HOURS:
-        adv.append(
-            f"session {session} started {hours_since(started):.0f} h ago (> {ROTATE_HOURS} h): write the handoff "
-            "(fasttrack-handoff) and continue in a fresh session"
-        )
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=STALE_HOURS)
     for name, b in st["batches"].items():
         if b.get("status") in ("building", "ready", "pr-open") and b.get("updated_at"):
@@ -439,6 +443,245 @@ def ab_assign(st: dict[str, Any], batch: str, slice_id: str, session: str) -> st
     return arm
 
 
+# --------------------------------------------------------------------------------------
+# slice states: "ready" and "done" are recorded only when the evidence checks out (W49 G1)
+# --------------------------------------------------------------------------------------
+
+_ROW_RE = re.compile(r"^\s*\|(.*)\|\s*$")
+_SEP_RE = re.compile(r"^[\s:|-]+$")
+_PATH_TOKEN = re.compile(r"""[`'"(),;<>\[\]]""")
+
+
+def split_cells(row: str) -> list[str]:
+    """Split a table row on pipes that are neither escaped (`\\|`, unescaped in the cell) nor
+    inside backticks."""
+    cells, cur, tick, i = [], [], False, 0
+    while i < len(row):
+        ch = row[i]
+        if ch == "\\" and i + 1 < len(row) and row[i + 1] == "|":
+            cur.append("|")
+            i += 2
+            continue
+        if ch == "`":
+            tick = not tick
+        if ch == "|" and not tick:
+            cells.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    cells.append("".join(cur).strip())
+    return cells
+
+
+def parse_acceptance(text: str) -> list[dict[str, str]]:
+    """Rows of the report's `## Acceptance` table: {id, evidence, cells}. The evidence column
+    is found by its header name (case-insensitive); a row shorter than that column has empty
+    evidence. Raises ValueError when there is no table, no header or no evidence column."""
+    rows: list[dict[str, str]] = []
+    in_section = False
+    ev_idx: int | None = None
+    seen_header = False
+    for line in text.splitlines():
+        if re.match(r"^##\s+Acceptance\b", line):
+            in_section = True
+            continue
+        if in_section and re.match(r"^##\s", line):
+            break
+        if not in_section:
+            continue
+        m = _ROW_RE.match(line)
+        if not m or _SEP_RE.match(m.group(1)):
+            continue
+        cells = split_cells(m.group(1))
+        if not seen_header:
+            seen_header = True
+            names = [c.strip().lower() for c in cells]
+            if "evidence" not in names:
+                raise ValueError("the `## Acceptance` table has no evidence column in its header")
+            ev_idx = names.index("evidence")
+            continue
+        assert ev_idx is not None
+        rows.append(
+            {
+                "id": cells[0],
+                "evidence": cells[ev_idx] if ev_idx < len(cells) else "",
+                "cells": cells,
+            }
+        )
+    if not seen_header:
+        raise ValueError("the report has no `## Acceptance` table with an evidence column")
+    return rows
+
+
+def _load_gate_status() -> Any:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "fasttrack_gate_status", Path(__file__).resolve().parent / "gate_status.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def pr_merge_sha_and_tree(pr: int, get: Any) -> tuple[str | None, str | None, str | None]:
+    """(merge commit sha, its tree, problem) for a PR, from GitHub: the gate artifact is keyed
+    by the tree of the PR's MERGE commit (fasttrack-pr.yml), not of its head."""
+    data = get(f"/repos/{REPO}/pulls/{pr}")
+    merge = data.get("merge_commit_sha")
+    if not merge:
+        return (
+            None,
+            None,
+            f"PR #{pr} has no merge_commit_sha yet (conflicts, or GitHub is still computing it)",
+        )
+    tree = ((get(f"/repos/{REPO}/git/commits/{merge}") or {}).get("tree") or {}).get("sha")
+    if not tree:
+        return merge, None, f"could not read the tree of merge commit {merge[:12]}"
+    return merge, tree, None
+
+
+def gate_problem(sha: str | None, get: Any, pr: int | None = None) -> tuple[str | None, str | None]:
+    """(problem or None, the merge sha checked). None = gate_status says VALID for the tree
+    (CI run, or a full non-fast local run: gate_status.gate decides that, not this function).
+    `sha` must be a MERGE commit sha; with `pr` it is resolved from GitHub."""
+    gs = _load_gate_status()
+    if pr is not None:
+        sha, tree, problem = pr_merge_sha_and_tree(pr, get)
+        if problem:
+            return problem, sha
+    else:
+        assert sha
+        tree = gs.resolve_tree(sha)
+    local_ok, rows = gs.gate(tree, state_dir())
+    ci_ok, detail = False, ""
+    try:
+        ci_ok, detail = gs.ci_gate(tree, get, REPO)
+    except Exception as exc:  # network / token: a full local record can still stand
+        detail = f"could not check GitHub: {str(exc)[:160]}"
+    if ci_ok or local_ok:
+        return None, sha
+    hint = (
+        ""
+        if pr is not None
+        else ". The gate is keyed by the tree of the PR's merge commit: if this is a PR head sha, use --pr N"
+    )
+    return (
+        f"gate is not VALID for sha {str(sha)[:12]} (tree {tree[:12]}): ci {detail}; "
+        f"local {rows[0][1] if rows else 'no record'}{hint}"
+    ), sha
+
+
+def is_waived(evidence: str) -> bool:
+    return bool(re.match(r"(?i)^waived\b[\s:,;.—–-]*\w", evidence.strip()))
+
+
+def _paths_in(evidence: str) -> list[Path]:
+    out = []
+    for tok in _PATH_TOKEN.sub(" ", evidence).split():
+        tok = tok.rstrip(".:")
+        if "://" in tok or not ("/" in tok or tok.startswith("~")):
+            continue
+        out.append(Path(os.path.expanduser(tok)))
+    return out
+
+
+def newest_mtime(p: Path) -> float:
+    """mtime of a file, or of the newest non-hidden file under a directory."""
+    if p.is_dir():
+        times = [
+            f.stat().st_mtime
+            for f in p.rglob("*")
+            if f.is_file() and not any(x.startswith(".") for x in f.relative_to(p).parts)
+        ]
+        return max(times) if times else p.stat().st_mtime
+    return p.stat().st_mtime
+
+
+def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
+    base = None
+    for ref in (batch_ref, f"origin/{batch_ref}"):
+        base = git("merge-base", branch, ref, check=False)
+        if base:
+            break
+    if not base:
+        return None
+    first = git("log", "--reverse", "--format=%ct", f"{base}..{branch}", check=False).splitlines()
+    return int(first[0]) if first else None
+
+
+def evidence_problems(
+    rows: list[dict[str, str]], branch: str, batch_ref: str | None, *, for_ready: bool
+) -> list[str]:
+    problems: list[str] = []
+    if not rows:
+        return ["the report has no `## Acceptance` table rows"]
+    for r in rows:
+        rid, ev = r["id"], r["evidence"]
+        if rid.upper() == "LIVE" and for_ready:
+            continue  # filled after the deploy; `done` checks it
+        if not ev:
+            problems.append(f"row {rid}: evidence cell is empty")
+            continue
+        if rid.upper().startswith("PLATFORM"):
+            if is_waived(ev):
+                continue
+            if ev.lower().startswith("waived"):
+                problems.append(f"row {rid}: 'waived' needs a reason after it")
+                continue
+            paths = _paths_in(ev)
+            if not paths:
+                problems.append(
+                    f"row {rid}: evidence must be a capture/probe path (or 'waived: <reason>')"
+                )
+                continue
+            if not batch_ref:
+                problems.append(
+                    f"row {rid}: batch unknown, so 'before the first commit' cannot be checked (--batch)"
+                )
+                continue
+            ct = first_slice_commit_time(branch, batch_ref)
+            if ct is None:
+                problems.append(
+                    f"row {rid}: no slice commits to compare against (commit before the evidence is checked)"
+                )
+                continue
+            for path in paths:
+                if not path.exists():
+                    problems.append(f"row {rid}: {path} does not exist")
+                elif int(newest_mtime(path)) > ct:
+                    problems.append(
+                        f"row {rid}: {path} is newer than the slice's first commit (evidence must predate the code)"
+                    )
+    return problems
+
+
+def slice_batch(st: dict[str, Any], slice_id: str, override: str | None) -> str | None:
+    if override:
+        return override
+    for batch, sl in st["ab"].items():
+        if slice_id in sl:
+            return batch
+    return None
+
+
+def render_slices(st: dict[str, Any]) -> list[str]:
+    seen = dict(st.get("slices", {}))
+    for batch, sl in st["ab"].items():
+        for sid in sl:
+            seen.setdefault(f"{batch}/{sid}", {"state": "in progress"})
+    if not seen:
+        return []
+    lines = ["slices:"]
+    for k, v in sorted(seen.items()):
+        extra = f" sha={str(v.get('sha'))[:8]}" if v.get("sha") else ""
+        extra += f" tag={v['tag']}" if v.get("tag") else ""
+        lines.append(f"  {k:40} {v.get('state', 'in progress')}{extra}")
+    return lines
+
+
 def render(st: dict[str, Any]) -> str:
     lines = []
     db = st["deploy_branch"]
@@ -456,6 +699,7 @@ def render(st: dict[str, Any]) -> str:
         lines.append(
             f"  {n:40} {b.get('status', ''):9} {b.get('session', ''):14} head={str(b.get('head'))[:8]} pr={b.get('pr')}"
         )
+    lines.extend(render_slices(st))
     lines.append("migrations:")
     for n, m in sorted(st["migrations"].items(), key=lambda x: int(x[0])):
         lines.append(f"  {n} {m.get('name', '')} {m.get('status')} by {m.get('session')}")
@@ -481,6 +725,81 @@ def render(st: dict[str, Any]) -> str:
 # --------------------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------------------
+
+
+def slice_command(args: argparse.Namespace) -> int:
+    """`ready` / `done`: every check runs first (outside the state lock: the gate may call
+    GitHub); the record is written only when none failed. Prints one line to quote."""
+    if not args.report.is_file():
+        print(f"REFUSED {args.cmd} {args.slice}: report {args.report} not found", file=sys.stderr)
+        return 1
+    try:
+        rows = parse_acceptance(args.report.read_text())
+    except ValueError as exc:
+        print(f"REFUSED {args.cmd} {args.slice}: {exc}", file=sys.stderr)
+        return 1
+    with locked_state(write=False) as st:
+        batch = slice_batch(st, args.slice, args.batch)
+        key = f"{batch or '?'}/{args.slice}"
+        rec = st["slices"].get(key, {})
+        tags = {t["tag"]: t for t in st["tags"]}
+    problems: list[str] = []
+    if args.cmd == "ready":
+        try:
+            gp, merge_sha = gate_problem(args.sha, lambda path: github_get(path), args.pr)
+        except Exception as exc:  # network / token while resolving the PR
+            gp, merge_sha = f"could not resolve PR #{args.pr}: {str(exc)[:160]}", None
+        if gp:
+            problems.append(gp)
+        problems += evidence_problems(rows, args.branch, batch, for_ready=True)
+    else:
+        if rec.get("state") not in ("ready", "done"):
+            problems.append(f"slice {key} has no recorded 'ready' (run state.py ready first)")
+        live = [r for r in rows if r["id"].upper() == "LIVE"]
+        if not live or not live[0]["evidence"]:
+            problems.append("the LIVE row is missing or its evidence cell is empty")
+        elif any(not r["evidence"] for r in rows):
+            problems.append(
+                "an acceptance row has an empty evidence cell: "
+                + ", ".join(r["id"] for r in rows if not r["evidence"])
+            )
+        t = tags.get(args.tag)
+        if not t:
+            problems.append(f"tag {args.tag} is not recorded (state.py tag-record)")
+        elif t.get("conclusion") != "success":
+            problems.append(f"tag {args.tag} result is {t.get('conclusion')}, not success")
+    if problems:
+        for pr in problems:
+            print(f"REFUSED {args.cmd} {key}: {pr}", file=sys.stderr)
+        print(f"{args.cmd}: REFUSED {key} (in progress)")
+        return 1
+    with locked_state() as st:
+        cur = st["slices"].setdefault(key, {})
+        cur.update(
+            state=args.cmd,
+            report=str(args.report),
+            at=now(),
+            session=args.session or cur.get("session", ""),
+        )
+        if args.cmd == "ready":
+            cur.update(sha=merge_sha, pr=args.pr, branch=args.branch)
+        else:
+            cur.update(tag=args.tag)
+        event(f"slice-{args.cmd}", slice=key, sha=cur.get("sha"), tag=cur.get("tag"))
+    if args.cmd == "ready":
+        via = (
+            f"pr #{args.pr} merge {str(merge_sha)[:12]}"
+            if args.pr
+            else f"sha {str(merge_sha)[:12]}"
+        )
+        print(
+            f"ready: {key} {via} gate VALID, {len(rows)} acceptance rows with evidence (LIVE after deploy)"
+        )
+    else:
+        print(
+            f"done: {key} tag {args.tag} success, LIVE row filled, {len(rows)} acceptance rows with evidence"
+        )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -551,6 +870,29 @@ def main(argv: list[str] | None = None) -> int:
     sl.add_argument("action", choices=("acquire", "release"))
     sl.add_argument("--session", required=True)
     sl.add_argument("--what", default="")
+    for name in ("ready", "done"):
+        rd = sub.add_parser(name)
+        rd.add_argument("slice")
+        rd.add_argument("--report", type=Path, required=True)
+        rd.add_argument(
+            "--batch", help="batch branch (default: the one the slice was ab-assigned in)"
+        )
+        rd.add_argument("--session", default="")
+        if name == "ready":
+            g = rd.add_mutually_exclusive_group(required=True)
+            g.add_argument(
+                "--pr",
+                type=int,
+                help="PR number: its merge commit's tree is looked up on GitHub (use this one)",
+            )
+            g.add_argument(
+                "--sha",
+                help="a MERGE commit sha (the gate is keyed by the merge commit's tree; a PR "
+                "head sha is refused when the base has moved: use --pr)",
+            )
+            rd.add_argument("--branch", default="HEAD", help="the slice branch (default HEAD)")
+        else:
+            rd.add_argument("--tag", required=True)
     ar = sub.add_parser("ab-result")
     ar.add_argument("slice")
     for fld in AB_FIELDS:
@@ -583,6 +925,9 @@ def main(argv: list[str] | None = None) -> int:
         print("check: BLOCKED" if block else "check: OK")
         event("check", session=args.session, branch=args.branch, blocked=len(block))
         return 1 if block else 0
+
+    if args.cmd in ("ready", "done"):
+        return slice_command(args)
 
     with locked_state() as st:
         if args.cmd == "session":

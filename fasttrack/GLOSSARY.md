@@ -90,3 +90,10 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **7 ngày qua** | the last 7 complete days. |
 | **Đề xuất card** | a card in the seller's Đề xuất tab. Chat points to an existing one (flagging duplicates) or drafts a Draft card; it never sends or executes one. |
 | **Ngày chi dưới ngân sách** (tạm, chờ owner) | a day when the shop's ad spend is below its summed daily budget AND it had 0 orders (weekly analysis, Juli Chat). |
+
+## Pipeline states (W49, owner decision 2026-11-30)
+| Term | Means |
+|---|---|
+| **Slice** | one executor track of a batch (`<batch>/<slice>`, e.g. `t1`), with its own worktree, branch and acceptance table |
+| **Ready** | a recorded state: `state.py ready` found the gate VALID for the PR's merge commit tree and every acceptance row with evidence. Saying "ready" without that command's `ready:` line is "in progress". |
+| **Done** | a recorded state: `state.py done` found the slice ready, its deploy tag recorded as success and the LIVE row filled |

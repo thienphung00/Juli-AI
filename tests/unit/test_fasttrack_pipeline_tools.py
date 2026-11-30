@@ -497,7 +497,7 @@ def test_a_stale_suite_lock_can_be_taken(repo):
     assert st["suite_lock"]["session"] == "s2"
 
 
-def test_check_says_to_rotate_a_session_past_six_hours(repo):
+def test_check_prints_no_rotation_note_for_an_old_session(repo):
     st = _base_state(repo)
     st["sessions"] = {
         "s1": {"started_at": "2020-01-01T00:00:00Z"},
@@ -505,8 +505,8 @@ def test_check_says_to_rotate_a_session_past_six_hours(repo):
     }
     _, adv_old = state.blockers(st, "s1", None)
     _, adv_new = state.blockers(st, "s2", None)
-    assert any("write the handoff" in a for a in adv_old)
-    assert not any("write the handoff" in a for a in adv_new)
+    # W49 G6: sessions rotate on context size (context_guard.py), never on age
+    assert not any("write the handoff" in a or "started" in a for a in adv_old + adv_new)
 
 
 def test_session_fresh_resets_the_start(repo, tmp_path):
@@ -588,6 +588,8 @@ def test_the_brief_template_and_pipeline_carry_the_w48_rows_and_rules():
         "state.py decide",
         "state.py handover",
         "suite-lock",
-        "~6 h of work",
+        "context_guard.py",
+        "state.py ready",
     ):
         assert rule in pipe
+    assert "~6 h of work" not in pipe  # W49: sessions rotate on context size

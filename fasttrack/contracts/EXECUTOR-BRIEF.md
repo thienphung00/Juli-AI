@@ -19,7 +19,8 @@ In 3–5 bullets: what each domain term in this brief means (check `fasttrack/GL
 |---|---|---|---|---|
 | A1 | | | | |
 | R1… | apply each standing rule `fasttrack/bin/brief_rules.py <this brief>` prints (memory notes + `state.py decide` decisions) | standing rule (W47 M9) | verifier checks the diff against each note | |
-| PLATFORM | (when brief_rules.py prints it) real page capture or sandbox probe + the doc it was checked against, **before the first edit** | standing rule (W47 M10) | capture/probe path + doc URL in `## Sources` | |
+| PLATFORM | (when brief_rules.py prints it) real page capture or sandbox probe + the doc it was checked against, **before the first edit** | standing rule (W47 M10) | the evidence cell is the capture/probe path (a `capture_cache.py get <key>` hit counts) or `waived: <reason>`; `state.py ready` refuses a path that is missing or newer than the slice's first commit | |
+| DATAJOB | (when brief_rules.py prints it) read-only dry run of each backfill / job / migration with `fasttrack/bin/dryrun_job.py` | standing rule (W49 G2) | dry-run output path in the evidence cell | |
 | LIB | (when brief_rules.py prints it) Context7 lookup for each library API touched | standing rule (W47 M8a) | lookup cited in `## Sources` | |
 | LIVE | after deploy, the live numbers this slice touches are right | standing rule (deploy ≠ correct) | sample shop + 1 real shop (read-only): dashboard GMV, đơn, AOV, ads, profit, both margins vs a direct read-only SQL/API query, same window; every mismatch listed with its cause | |
 
@@ -48,3 +49,5 @@ no explanatory captions or "ước tính" badges; Shop = all products (the defau
 ## Owner asks     questions that need the owner (also `state.py ask`)
 ```
 "Done" with an empty evidence cell is a failed slice.
+
+**Ready and done are recorded, not claimed (W49).** Save the report to a file, then the coordinator runs `state.py ready <slice> --report <file> --pr <N>` (or `--sha <MERGE sha>`: the gate is keyed by the PR merge commit's tree); after the deploy, `state.py done <slice> --report <file> --tag <tag>`. The report's `## Acceptance` table needs: every evidence cell non-empty (LIVE is filled after the deploy and checked by `done`), a PLATFORM cell that is an existing capture path older than your first commit (or `waived: <reason>`). Only the `ready:` / `done:` line those commands print may be reported as ready / done; until then the slice is "in progress".
