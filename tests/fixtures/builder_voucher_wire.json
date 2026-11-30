@@ -5,7 +5,7 @@
  ],
  "saved": false,
  "sort_basis": {
-  "detail": "Xếp theo Δ lợi nhuận (khả năng cao) của từng phương án chia cho số ngày của chính nó; phương án chưa ước tính được lợi nhuận xếp cuối.",
+  "detail": "Xếp theo Δ lợi nhuận (khả năng cao) của từng phương án chia cho số ngày của chính nó; phương án chưa tính được lợi nhuận xếp cuối.",
   "key": "delta_profit_per_day",
   "label": "Δ lợi nhuận mỗi ngày trong các ngày đã đặt"
  },
@@ -142,9 +142,9 @@
     "scope": "shop"
    },
    "basis": {
-    "detail": "Mức ước tính chung, chưa có đủ lịch sử của shop.",
+    "detail": "Mức chung, chưa có đủ lịch sử của shop.",
     "key": "prior",
-    "label": "ước tính chung",
+    "label": "mức chung",
     "previous": "prior",
     "reason_code": null,
     "reason_text": null,
@@ -873,7 +873,7 @@
        "mid": 0.4,
        "n": 0,
        "products": 0,
-       "text": "Tỉ lệ dùng voucher: ước tính chung",
+       "text": "Tỉ lệ dùng voucher: mức chung",
        "unit": "đơn",
        "widen": 1.0
       },
@@ -886,7 +886,7 @@
        "mid": 0.2,
        "n": 0,
        "products": 0,
-       "text": "Tỉ lệ đơn mua thêm để đủ đơn tối thiểu: ước tính chung",
+       "text": "Tỉ lệ đơn mua thêm để đủ đơn tối thiểu: mức chung",
        "unit": "đơn",
        "widen": 1.0
       }

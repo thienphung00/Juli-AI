@@ -18,6 +18,7 @@ import pytest
 
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
+from juli_backend.services.analytics_agent.step4 import VOUCHER_KINDS
 from juli_backend.services.exports.collect import forecast_block
 from juli_backend.services.shopee_analytics import channel_split, forecast_base, funnel, materialize
 from juli_backend.services.shopee_analytics.windows import Window
@@ -356,8 +357,13 @@ async def test_contract_every_surface_shows_one_forecast(session, shop, kind):
 
     item = next(iter(integrate.scope_items(spec)), None) if not kind.startswith("ads") else None
     chat = await ServiceCardEngine(factory, sid).engine_card(card["change_kind"], item, AS_OF)
-    assert chat["ok"] and chat["source"] == "stored_card", chat
-    surfaces["chat"] = chat["card"]["forecast"]
+    if card["change_kind"] in VOUCHER_KINDS:
+        # owner #137 (7): a voucher plan in Chat is new options priced now, the stored card is
+        # named beside them, never instead of them
+        assert chat["ok"] and chat["source"] != "stored_card", chat
+    else:
+        assert chat["ok"] and chat["source"] == "stored_card", chat
+        surfaces["chat"] = chat["card"]["forecast"]
     for name, got in surfaces.items():
         for m in ("gmv", "orders", "aov", "profit"):
             for f in ("hien_tai", "du_kien", "delta"):
