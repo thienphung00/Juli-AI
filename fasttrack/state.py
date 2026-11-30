@@ -71,7 +71,6 @@ MIGRATIONS_DIR = "backend/src/juli_backend/database/migrations/versions"
 BATCH_STATUSES = ("building", "ready", "pr-open", "merged", "abandoned")
 MIGRATION_STATUSES = ("claimed", "merged", "live", "released")
 SLICE_STATES = ("in progress", "ready", "done")
-ROTATE_HOURS = 6  # a coordinator writes the handoff and starts fresh after this (W47 M21a)
 SUITE_LOCK_STALE_HOURS = 6
 AB_FIELDS = (
     "owner_defects",
@@ -363,12 +362,6 @@ def blockers(st: dict[str, Any], session: str, branch: str | None) -> tuple[list
         adv.append(
             f"full test suite running: {lock.get('session')} since {lock.get('at')} ({lock.get('what', '')}) "
             "— don't start another (`suite-lock acquire` refuses)"
-        )
-    started = me.get("started_at")
-    if started and hours_since(started) > ROTATE_HOURS:
-        adv.append(
-            f"session {session} started {hours_since(started):.0f} h ago (> {ROTATE_HOURS} h): write the handoff "
-            "(fasttrack-handoff) and continue in a fresh session"
         )
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=STALE_HOURS)
     for name, b in st["batches"].items():
