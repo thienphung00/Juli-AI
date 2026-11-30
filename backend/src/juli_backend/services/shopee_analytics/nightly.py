@@ -21,11 +21,8 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import select
-
 from juli_backend.core.observability import describe_error as describe
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.models.models import Shop
 from juli_backend.services.shopee_analytics import materialize
 
 logger = logging.getLogger(__name__)
@@ -69,10 +66,12 @@ def failure_text(exc: BaseException, default_step: str) -> str:
 
 
 async def active_shopee_shops(session: Any) -> list[uuid.UUID]:
-    found = await session.execute(
-        select(Shop.id).where(Shop.platform == SHOPEE, Shop.is_active.is_(True)).order_by(Shop.id)
-    )
-    return list(found.scalars().all())
+    """Every active Shopee shop, through the Ops listing (a SECURITY DEFINER function): the worker
+    role runs with RLS on, and a plain ``shops`` read outside a shop scope sees no row (#2367)."""
+    from juli_backend.services.ops.overview import list_shops
+
+    listed = await list_shops(session)
+    return sorted((s.shop_id for s in listed if s.platform == SHOPEE and s.is_active), key=str)
 
 
 async def rebuild_shop(session: Any, shop_id: uuid.UUID, *, today: date, days: int) -> int:

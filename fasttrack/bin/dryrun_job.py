@@ -213,6 +213,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.product_history_fanout": _pollable,
     "juli_backend.content_runs_poll": _pollable,
     "juli_backend.card_events_backfill_fanout": _history,
+    "juli_backend.shopee_layer4_rebuild": _shopee,
     "juli_backend.shopee_reco_refresh": _shopee,
     "juli_backend.shopee_daily_cards": _shopee,
     "juli_backend.card_change_verification": _shopee,
