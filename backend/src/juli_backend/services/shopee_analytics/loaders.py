@@ -193,6 +193,10 @@ async def _service_rate(session: AsyncSession, shop_id: uuid.UUID) -> Decimal | 
     )
 
 
+#: public name: the stored rows stamp the rate a day's fee estimate used (``materialize``)
+service_rate = _service_rate
+
+
 async def load_context(session: AsyncSession, shop_id: uuid.UUID) -> ShopContext:
     items = await PlatformItemsRepo(session).all_items(shop_id)
     snaps = await PlatformItemSnapshotsRepo(session).latest_per_item(shop_id)

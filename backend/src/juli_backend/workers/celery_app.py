@@ -267,6 +267,14 @@ celery_app.conf.update(
             "task": "juli_backend.tiktok_layer4_rebuild",
             "schedule": crontab(hour=22, minute=9),
         },
+        # Tag 4 (owner #134): rebuild every active Shopee shop's stored days of the last 14
+        # days -- a late settlement / status change a hook missed never stays stale. 22:27 UTC
+        # = 05:27 UTC+7, after the TikTok rebuild; minute 27 is not a multiple of 5 and no
+        # slot above uses it. Default queue.
+        "shopee-layer4-rebuild": {
+            "task": "juli_backend.shopee_layer4_rebuild",
+            "schedule": crontab(hour=22, minute=27),
+        },
         "businesses-backfill": {
             "task": "juli_backend.businesses_backfill",
             "schedule": crontab(minute="6-59/10"),

@@ -78,7 +78,10 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   screen reads: the stored daily rows when every day of the window is complete, else the raw tables.
 - `stored.py` (read), `materialize.py` (build) -- `shop_metrics_daily` /
   `product_metrics_daily` (migration 123; the `shopee_*` names until 134). `after_ingest` is the
-  gateway hook;
+  gateway hook (tag 4: the payload period, the order days of the orders a post wrote, and the
+  days stamped `detail.fee_rate` with an older learned phí dịch vụ rate; past `HOOK_MAX_DAYS`
+  they are marked outdated for `rebuild_outdated`); `nightly.py` (`shopee-layer4-rebuild` beat)
+  rebuilds every active Shopee shop's last 14 data days;
   `scripts/backfill_shopee_metrics.py` backfills a shop.
 - `windows.choose_anchor` / `loaders.load_anchor` -- the one window end: the last day every live daily
   dataset posted (or the last complete materialized day); the payload names it.

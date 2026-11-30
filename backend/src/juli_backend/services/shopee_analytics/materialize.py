@@ -46,7 +46,11 @@ from juli_backend.models.shopee_metrics import (
     ShopeeShopMetricsDaily,
     ShopeeSourceMetricsDaily,
 )
-from juli_backend.models.shopee_profit import ShopeeOrderLine
+from juli_backend.models.shopee_profit import (
+    ShopeeAffiliateLine,
+    ShopeeOrderIncome,
+    ShopeeOrderLine,
+)
 from juli_backend.repositories import PlatformDailyMetricsRepo
 from juli_backend.services.shopee_analytics import (
     funnel_check,
@@ -90,8 +94,18 @@ ROWS_VERSION_KEY = "rows_v"
 
 #: ingest datasets that cannot change a day's shop or product numbers
 IGNORED_DATASETS = frozenset({"market_search", "shop_health", "ads_change_log", "item_snapshot"})
-#: the hook rebuilds at most this many of the newest days inline; the backfill covers older ones
+#: the hook rebuilds at most this many of the newest days inline (the payload period, the days
+#: of the orders it wrote, the days built with an older fee rate); the older ones are marked
+#: outdated (:func:`rebuild_outdated` takes them the next day)
 HOOK_MAX_DAYS = 45
+#: tag 4 (owner #134): ``detail`` key of a day that has an order without a settlement, whose fee
+#: estimate used the shop's learned phí dịch vụ rate (``loaders.service_rate``, from the newest
+#: settlements): a new settlement moves the rate, so a day stamped with another rate is stale
+FEE_RATE_KEY = "fee_rate"
+#: ``rows_v`` of a day marked outdated (never a real version): the daily rebuild takes it
+OUTDATED_MARK = 0
+#: order refs per ``IN (...)`` read
+REFS_PER_READ = 500
 DAILY_DATASETS = ("shop_overview", "traffic_overview", "shop_traffic")
 #: the source the "trong đó Quảng cáo" share sits on (ADR-122 d.3)
 ADS_SOURCE = "the_san_pham_khac"
@@ -640,6 +654,11 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
             period_spread.for_view(view, day, shop_days),
         )
         rows = _with_analytics(rows, analytics, analytics_known, shop_id, day)
+        if not settlement_only and tiktok_days.unsettled_items(view):
+            rows.shop["detail"] = {
+                **(rows.shop.get("detail") or {}),
+                FEE_RATE_KEY: rate_text(ctx0.service_rate),
+            }
         if settlement_only:
             rows = tiktok_days.settled_profit_only(rows, tiktok_days.unsettled_items(view))
             rows = tiktok_days.without_ads_profit(rows)  # owner W3-Q5 = a
@@ -738,17 +757,93 @@ async def _upsert_sources(
     )
 
 
+def rate_text(rate: Decimal | None) -> str:
+    """The stamp of a fee rate (``"none"``: the shop is not enrolled / no rate learned)."""
+    return "none" if rate is None else str(rate)
+
+
+def _is_outdated(detail: Mapping[str, Any] | None, rate: str) -> bool:
+    found = detail or {}
+    if found.get(ROWS_VERSION_KEY) != ROWS_VERSION:
+        return True
+    return FEE_RATE_KEY in found and found[FEE_RATE_KEY] != rate
+
+
 async def outdated_days(session: AsyncSession, shop_id: uuid.UUID) -> list[date]:
-    """The stored days built by an older rule (``detail.rows_v`` below :data:`ROWS_VERSION`)."""
+    """The stored days built by an older rule (``detail.rows_v`` below :data:`ROWS_VERSION`, or
+    marked outdated by a capped hook), or (tag 4) whose fee estimate used another phí dịch vụ
+    rate than the shop's current one (``detail.fee_rate``)."""
     rows = await session.execute(
         select(ShopeeShopMetricsDaily.day, ShopeeShopMetricsDaily.detail).where(
             ShopeeShopMetricsDaily.shop_id == shop_id,
             ShopeeShopMetricsDaily.order_type == ORDER_TYPE,
         )
     )
-    return sorted(
-        d for d, detail in rows.all() if (detail or {}).get(ROWS_VERSION_KEY) != ROWS_VERSION
+    found = rows.all()
+    if not found:
+        return []
+    rate = rate_text(await loaders.service_rate(session, shop_id))
+    return sorted(d for d, detail in found if _is_outdated(detail, rate))
+
+
+async def mark_outdated(session: AsyncSession, shop_id: uuid.UUID, days: Iterable[date]) -> int:
+    """Mark these stored days outdated (``rows_v`` = :data:`OUTDATED_MARK`), so the daily
+    :func:`rebuild_outdated` rebuilds them; a day with no stored row has nothing stale."""
+    wanted = sorted(set(days))
+    if not wanted:
+        return 0
+    rows = (
+        await session.execute(
+            select(ShopeeShopMetricsDaily).where(
+                ShopeeShopMetricsDaily.shop_id == shop_id,
+                ShopeeShopMetricsDaily.order_type == ORDER_TYPE,
+                ShopeeShopMetricsDaily.day.in_(wanted),
+            )
+        )
+    ).scalars()
+    marked = 0
+    for row in rows:
+        row.detail = {**(row.detail or {}), ROWS_VERSION_KEY: OUTDATED_MARK}
+        marked += 1
+    await session.flush()
+    return marked
+
+
+async def order_days(
+    session: AsyncSession, shop_id: uuid.UUID, order_refs: Iterable[str]
+) -> list[date]:
+    """The shop-time days the orders were placed on: their order lines' and affiliate lines'
+    ``day`` (GMT+7) and their settlements' ``ordered_on``. An unknown ref adds nothing."""
+    refs = sorted(set(order_refs))
+    out: set[date] = set()
+    for i in range(0, len(refs), REFS_PER_READ):
+        part = refs[i : i + REFS_PER_READ]
+        for column, ref in (
+            (ShopeeOrderLine.day, ShopeeOrderLine.order_ref),
+            (ShopeeAffiliateLine.day, ShopeeAffiliateLine.order_ref),
+            (ShopeeOrderIncome.ordered_on, ShopeeOrderIncome.order_ref),
+        ):
+            table = ref.class_
+            found = await session.execute(
+                select(column).where(table.shop_id == shop_id, ref.in_(part)).distinct()
+            )
+            out.update(d for d in found.scalars().all() if d is not None)
+    return sorted(out)
+
+
+async def rate_stale_days(session: AsyncSession, shop_id: uuid.UUID) -> list[date]:
+    """The stored days whose fee estimate used another rate than the shop's current one."""
+    rows = await session.execute(
+        select(ShopeeShopMetricsDaily.day, ShopeeShopMetricsDaily.detail).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == ORDER_TYPE,
+        )
     )
+    stamped = [(d, detail) for d, detail in rows.all() if FEE_RATE_KEY in (detail or {})]
+    if not stamped:
+        return []
+    rate = rate_text(await loaders.service_rate(session, shop_id))
+    return sorted(d for d, detail in stamped if detail[FEE_RATE_KEY] != rate)
 
 
 async def rebuild_outdated(
@@ -807,18 +902,33 @@ async def after_ingest(
     dataset: str,
     start: date,
     end: date,
+    order_refs: Iterable[str] = (),
 ) -> None:
     """The hook the ingest gateway calls after a (non-duplicate) write: rebuild the affected
-    days. Never raises into the ingest: a failed rebuild is logged and the backfill repairs it."""
+    days. Never raises into the ingest: a failed rebuild is logged and the backfill repairs it.
+
+    Tag 4 (owner #134): the affected days are the payload period AND, for a post of orders
+    (``order_refs``: settlements, order lines, affiliate lines, their status changes), the days
+    those orders were placed on (a late settlement's period is its capture day, not its order's
+    day), AND the stored days whose fee estimate used an older phí dịch vụ rate (the
+    settlements just written may have moved it). The newest :data:`HOOK_MAX_DAYS` are rebuilt
+    inline; the older ones are marked outdated for the daily :func:`rebuild_outdated`."""
     if (
         platform not in MATERIALIZED_PLATFORMS
         or dataset in IGNORED_DATASETS
         or (dataset.endswith("_period") and dataset not in PRODUCT_AD_DATASETS)
     ):
         return
+    refs = sorted(set(order_refs))
     days = days_between(start, end)[-HOOK_MAX_DAYS:]
     try:
         async with session.begin_nested():
+            if refs:
+                wanted = set(days) | set(await order_days(session, shop_id, refs))
+                wanted |= set(await rate_stale_days(session, shop_id))
+                ordered = sorted(wanted)
+                days = ordered[-HOOK_MAX_DAYS:]
+                await mark_outdated(session, shop_id, ordered[:-HOOK_MAX_DAYS])
             await rebuild_days(session, shop_id, days)
     except (SQLAlchemyError, RuntimeError, ArithmeticError, LookupError, TypeError, ValueError):
         # the ingest must not fail because a derived table did
@@ -962,7 +1072,13 @@ __all__ = [
     "after_rules_change",
     "backfill_shop",
     "day_rows",
+    "mark_outdated",
+    "order_days",
+    "outdated_days",
+    "rate_stale_days",
+    "rate_text",
     "rebuild_days",
+    "rebuild_outdated",
     "rebuild_recent",
     "source_rows",
     "split_sources",

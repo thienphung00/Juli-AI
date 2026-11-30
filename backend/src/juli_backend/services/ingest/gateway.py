@@ -902,6 +902,13 @@ async def _write(
     return []
 
 
+def _order_refs(rows: list[DatasetRow]) -> list[str]:
+    """The orders a post wrote (every row model that names an ``order_ref``: settlements, order
+    lines, affiliate order lines); none for a dataset of days or periods."""
+    found = (getattr(row, "order_ref", None) for row in rows)
+    return sorted({ref for ref in found if isinstance(ref, str)})
+
+
 async def ingest(
     session: AsyncSession,
     *,
@@ -987,6 +994,8 @@ async def ingest(
             dataset=dataset,
             start=body.period.start,
             end=body.period.end,
+            # tag 4: the days of the orders written, not only the payload period
+            order_refs=_order_refs(rows),
         )
     if status is not None:
         clear_superseded_drift(status, body.source_version, now)
