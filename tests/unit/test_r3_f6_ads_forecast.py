@@ -262,4 +262,4 @@ def test_hint_warning_reads_the_settings_snapshot_target():
 
 
 def test_engine_version_for_f6():
-    assert config.ENGINE_VERSION == "2026-11-28.2"  # tag 3 (F3 + F6, then the screen format)
+    assert config.ENGINE_VERSION == "2026-11-30.1"  # tag 3 F3 + F6 / screen format; tag 4 #151
