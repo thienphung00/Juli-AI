@@ -162,7 +162,13 @@ async def _one_shop(sc: ShopCards, kind: str) -> tuple[str, str]:
                 return status, f"NO TRIGGER, top-product card: {detail}"
         return check_card(resp)
     except Exception as exc:  # one broken kind must not hide the others
-        return FAIL, f"raised {type(exc).__name__}: {str(exc)[:120]}"
+        return FAIL, _raised(exc)
+
+
+def _raised(exc: BaseException) -> str:
+    """Type and SQLSTATE only: a DB message can carry row values or the host."""
+    code = getattr(exc, "sqlstate", None) or getattr(getattr(exc, "orig", None), "sqlstate", None)
+    return f"raised {type(exc).__name__}" + (f" (sqlstate {code})" if code else "")
 
 
 def _combine(results: list[tuple[str, str, str]]) -> tuple[str, str]:
@@ -201,7 +207,7 @@ async def run_smoke(
                 status, detail = check_template(answer, terms)
             except Exception as exc:
                 answer, cost = "", 0.0
-                status, detail = FAIL, f"raised {type(exc).__name__}: {str(exc)[:120]}"
+                status, detail = FAIL, _raised(exc)
             rows.append(Row("template", t.key, status, detail, cost))
     return rows
 
@@ -333,6 +339,8 @@ async def build_top_product_card(
             card["versions"] = versions.build_versions(
                 env, manual.candidate_of(variant), card, now=now
             )
+            # Runs the real store path inside a READ ONLY transaction that is always rolled
+            # back below: a write the engine attempts surfaces here as a FAIL, never as data.
             await service.store_results(s, shop, env, [card], now=now)
             return {"ok": True, "kind": kind, "item": item, "source": "tu_tao_top_product",
                     "card": _brief(card)}  # fmt: skip

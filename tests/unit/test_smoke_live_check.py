@@ -535,3 +535,12 @@ def test_variant_carries_the_listing_inputs() -> None:
     assert v["inputs"]["title"] == "Real title" and v["extra"]["current_title"] == "Real title"
     other = smoke.top_product_variant("keyword", "ITEM1", None, listing)
     assert other["inputs"]["promote"] == "k1"
+
+
+def test_a_raised_error_prints_type_and_sqlstate_only() -> None:
+    class _DbError(Exception):
+        sqlstate = "25006"
+
+    detail = smoke._raised(_DbError("row value 123 at host db.example"))
+    assert detail == "raised _DbError (sqlstate 25006)"
+    assert "db.example" not in smoke._raised(ValueError("db.example"))
