@@ -12,7 +12,6 @@ import {
   type ContentAnalysisClients,
 } from "../../lib/content-analysis/types";
 import { SAMPLE_ANALYSES } from "../../lib/content-analysis/sample";
-import { REVIEWER_VIDEO_SIMULATED_NOTE } from "../../lib/reviewer/copy";
 import { useReviewer } from "../../lib/reviewer/mode";
 import { SimulatedLabel } from "../app-shell/simulated-label";
 
@@ -81,9 +80,6 @@ export function AnalysisResultView({ result }: { readonly result: AnalysisResult
           </ul>
         </div>
       ) : null}
-      <p className="qv-va__note">
-        Juli chỉ giữ kết quả phân tích; tệp video đã được xoá. Kịch bản Juli soạn cho sản phẩm này sẽ dựa trên các phân tích này.
-      </p>
     </div>
   );
 }
@@ -194,7 +190,7 @@ export function VideoAnalysis({ clients, target, compact = false }: VideoAnalysi
 
       {simulated ? (
         <SimulatedLabel>
-          {simulatedFile ? `${simulatedFile} · ${REVIEWER_VIDEO_SIMULATED_NOTE}` : REVIEWER_VIDEO_SIMULATED_NOTE}
+          {simulatedFile}
         </SimulatedLabel>
       ) : null}
       {loading ? (

@@ -280,8 +280,8 @@ function rowFrom(key: string, label: string, sub: string, today: string | null, 
   return { key, label, sub, today, cells };
 }
 
-/** "Chưa ước tính được": a version without an estimable result. */
-export const NOT_ESTIMABLE = "Chưa ước tính được";
+/** "—": a version without an estimable result (#151: no "ước tính" wording). */
+export const NOT_ESTIMABLE = "—";
 
 /** The versions as columns next to "Hôm nay". U1 (2026-11-17): the rows follow the card's kind (`card-rows.ts`): a listing change has its field and no money rows, an offer has Δ GMV · Δ lợi nhuận · Δ đơn · biên (and Chi phí / hoà vốn only when it costs), ads and affiliate their own; a row that cannot be computed is one line saying why. */
 export function versionTable(card: Card, versions: readonly CardVersion[]): TableRow[] {
@@ -420,7 +420,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
       }
     } else {
       // one line saying why, not nine rows of "Không tính được"
-      rows.push(rowFrom("why", "Kết quả", "chưa ước tính được", null, cellOf((p) => muted(reasonLine(p.v.result?.option ?? null) || NOT_ESTIMABLE))));
+      rows.push(rowFrom("why", "Kết quả", "", null, cellOf((p) => muted(reasonLine(p.v.result?.option ?? null) || NOT_ESTIMABLE))));
     }
     return rows;
   }

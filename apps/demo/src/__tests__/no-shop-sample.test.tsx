@@ -86,7 +86,7 @@ describe("signed in, no TikTok Shop → the sample under the connect strip", () 
     const loadAnalysis = renderInShell(<HomePage />);
 
     await expectStrip();
-    expect(screen.getByTestId("mock-data-notice")).toHaveTextContent(SAMPLE_SHOP.name);
+    expect(screen.getByTestId("mock-data-notice")).toHaveTextContent("Dữ liệu mẫu");
     expect(screen.getByRole("region", { name: "Ma trận 5 luồng truy cập" })).toBeInTheDocument();
     expect(screen.queryByText(/Bạn chưa chọn shop/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Xem thử với dữ liệu mẫu, không cần tài khoản →" })).toBeNull();
@@ -102,7 +102,7 @@ describe("signed in, no TikTok Shop → the sample under the connect strip", () 
 
     await expectStrip();
     expect(await screen.findByTestId("ranking-table")).toBeInTheDocument();
-    expect(screen.getByTestId("mock-data-notice")).toHaveTextContent(SAMPLE_SHOP.name);
+    expect(screen.getByTestId("mock-data-notice")).toHaveTextContent("Dữ liệu mẫu");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Thẻ sản phẩm: CTOR giảm/);
     expect(screen.queryByText(/Bạn chưa chọn shop/)).toBeNull();
     expect(loadAnalysis).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ describe("signed in, no TikTok Shop → the sample under the connect strip", () 
     renderInShell(<DecisionsPageClient />);
 
     await expectStrip();
-    expect(await screen.findByTestId("mock-data-notice")).toHaveTextContent(SAMPLE_SHOP.name);
+    expect(await screen.findByTestId("mock-data-notice")).toHaveTextContent("Dữ liệu mẫu");
     // The cards render after the notice; under load that is a later tick (CI flake 2026-11-03).
     await waitFor(() =>
       expect(document.querySelector('[data-decision-id="sample-sm-012"]')).not.toBeNull(),

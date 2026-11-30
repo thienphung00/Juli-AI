@@ -80,7 +80,7 @@ describe("signed-out Quyết định (dữ liệu mẫu)", () => {
   it("Đề xuất shows the P10 cards with the sample notice; Xem thêm expands in place", async () => {
     renderSample();
     await waitFor(() => expect(screen.getAllByTestId("recommendation-card").length).toBeGreaterThanOrEqual(4));
-    expect(screen.getByTestId("mock-data-notice")).toHaveTextContent("Dữ liệu mẫu · Cửa hàng Mẫu Hoa Mai là shop mẫu");
+    expect(screen.getByTestId("mock-data-notice")).toHaveTextContent("Dữ liệu mẫu");
     const main = cardOf("Son môi số 12");
     expect(main).toHaveTextContent("SKU · SM-012");
     expect(main).toHaveTextContent("5.4 %");

@@ -86,7 +86,7 @@ export function isContentCard(item: DemoDecisionItem): boolean {
 
 /** ContentCards.dc.html's heading. */
 export function contentGroupTitle(count: number): string {
-  return `${count} thẻ nội dung: Juli soạn, bạn quay hoặc LIVE`;
+  return `${count} kịch bản`;
 }
 
 function text(value: unknown): string | null {

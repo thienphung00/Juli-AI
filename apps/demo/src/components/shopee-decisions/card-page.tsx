@@ -649,7 +649,7 @@ function CardBody({ detail, initial, onChanged, onRefresh }: { readonly detail: 
 /**
  * Kết quả (one card, one number, 2026-11-14): the card's stored engine result drawn exactly as Tự tạo's
  * step ③ card — Lợi nhuận / GMV / Đơn / AOV dự kiến (one amount, hiện tại and the change under it), Chi phí, ROI, biên a → b,
- * "Lỗ" only when the profit forecast is below 0 and "Hoà vốn cần ≥ N đơn". Not estimable: "Chưa ước tính được" and Chi phí.
+ * "Lỗ" only when the profit forecast is below 0 and "Hoà vốn cần ≥ N đơn". Not estimable: "—" and Chi phí.
  */
 export function CardResultBlock({ block, name, forecast }: { readonly block: ResultBlock | null; readonly name: string; readonly forecast?: ForecastBlock | null }) {
   if (block?.option && block.estimable) return <ResultCard breakEven forecast={forecast} name={name} result={block.option} />;
@@ -658,7 +658,7 @@ export function CardResultBlock({ block, name, forecast }: { readonly block: Res
     <div className="p3-result" data-testid="sd-not-estimable">
       <div className="p3-result__head">
         <b>{name}</b>
-        <span className="p3-verdict p3-verdict--flat">Chưa ước tính được</span>
+        <span className="p3-verdict p3-verdict--flat">—</span>
       </div>
       <table className="p3-rows">
         <tbody>

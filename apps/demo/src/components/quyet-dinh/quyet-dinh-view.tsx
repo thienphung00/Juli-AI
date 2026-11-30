@@ -45,7 +45,7 @@ import { afterConfirmation, buildRunTimeline, type RunKind } from "../../lib/quy
 import type { RevertQuestion, RunChanges, ShopRules } from "../../lib/quyet-dinh/types";
 import { RUN_LEDGER_POLL_INTERVAL_MS } from "../../lib/run-ledger/panel-config";
 import { groupRunsIntoLedgerSections } from "../../lib/run-ledger/sections";
-import { REVIEWER_FAST_FORWARD_COPY, REVIEWER_SAMPLE_NOTICE } from "../../lib/reviewer/copy";
+import { REVIEWER_FAST_FORWARD_COPY } from "../../lib/reviewer/copy";
 import { useGuideMark } from "../../lib/reviewer/guide-context";
 import { useSandboxReviewer } from "../../lib/reviewer/mode";
 import { AppPageHeader } from "../app-shell/page-header";
@@ -108,7 +108,7 @@ const RUN_HEADER: Readonly<Record<RunKind, { eyebrow: string; title: string }>> 
   photo: { eyebrow: "Quyết định · Đang thực hiện · Ảnh bìa", title: "Juli tải ảnh của bạn lên TikTok Shop" },
   manual: { eyebrow: "Quyết định · Đang thực hiện · Khuyến mãi", title: "Bạn áp dụng trên Seller Center, Juli theo dõi" },
   revert: { eyebrow: "Quyết định · Đang thực hiện · Hoàn tác", title: "Khôi phục nội dung cũ" },
-  content: { eyebrow: "Quyết định · Đang thực hiện", title: "Juli soạn kịch bản, bạn quay hoặc LIVE" },
+  content: { eyebrow: "Quyết định · Đang thực hiện", title: "Kịch bản" },
   create: { eyebrow: "Quyết định · Đang thực hiện · Tạo sản phẩm", title: "Juli tạo sản phẩm mới trên TikTok Shop" },
   promotion: { eyebrow: "Quyết định · Đang thực hiện · Khuyến mãi", title: "Juli tạo khuyến mãi giảm giá trên TikTok Shop" },
 };
@@ -560,10 +560,10 @@ export function QuyetDinhView({
   return (
     <section aria-labelledby="qd-title" className="qd-page">
       <AppPageHeader eyebrow={eyebrow} title={title} titleId="qd-title" />
-      {simulated ? <SimulatedLabel>{REVIEWER_SAMPLE_NOTICE}</SimulatedLabel> : null}
+      {simulated ? <SimulatedLabel /> : null}
       {sample && !simulated ? (
         <p className="demo-notice sample-notice" data-testid="mock-data-notice">
-          Dữ liệu mẫu · {shop.name} là shop mẫu · không ghi gì lên TikTok Shop.
+          Dữ liệu mẫu
         </p>
       ) : null}
 

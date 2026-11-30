@@ -77,10 +77,10 @@ describe("shop: null from /v1/reviewer/me", () => {
     expect(readReviewerRecord()).toEqual({ platform: "shopee", expiresAt: EXPIRES, sample: true });
   });
 
-  it("the banner says thao tác chỉ mô phỏng in sample mode, ẩn tên when pinned", () => {
+  it("the banner says Mô phỏng in sample mode, ẩn tên when pinned", () => {
     const { rerender } = render(<ReviewerBanner reviewer={{ platform: "shopee", expiresAt: EXPIRES, sample: true }} />);
     expect(screen.getByTestId("reviewer-banner")).toHaveTextContent(REVIEWER_SAMPLE_BANNER_COPY);
-    expect(screen.getByTestId("reviewer-banner")).toHaveTextContent("thao tác chỉ mô phỏng");
+    expect(screen.getByTestId("reviewer-banner")).toHaveTextContent("Tài khoản đối tác · Mô phỏng");
     expect(screen.getByTestId("reviewer-banner")).toHaveTextContent("Đối tác Shopee");
     rerender(<ReviewerBanner reviewer={{ platform: "shopee", expiresAt: EXPIRES }} />);
     expect(screen.getByTestId("reviewer-banner")).toHaveTextContent(REVIEWER_BANNER_COPY);
@@ -123,8 +123,8 @@ describe("the sample shop for a reviewer, in the real shell", () => {
     expect(await within(panel).findByText("Đã duyệt (mô phỏng)")).toBeInTheDocument();
     await userEvent.click(within(panel).getByRole("button", { name: "Thực thi (mô phỏng)" }));
     const change = await within(panel).findByTestId("reviewer-simulation-change");
-    // P41 (D47.7): Trước/Sau and one short line — no endpoint, no second disclaimer.
-    expect(change).toHaveTextContent("Với shop thật, Juli ghi thay đổi này lên TikTok Shop sau khi bạn xác nhận, rồi đo ở ngày 7 và 14.");
+    // #151: Trước/Sau only — no explanation line, no endpoint.
+    expect(change).not.toHaveTextContent("Với shop thật");
     expect(panel).not.toHaveTextContent("/product/");
     expect(panel).not.toHaveTextContent("update_product_listing");
     expect(panel).not.toHaveTextContent("Không có thay đổi nào được gửi tới TikTok Shop.");

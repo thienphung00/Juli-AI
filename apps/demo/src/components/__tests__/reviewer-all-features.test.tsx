@@ -13,7 +13,6 @@ import {
 } from "../../lib/quyet-dinh/sample-data";
 import {
   REVIEWER_RESET_LABEL,
-  REVIEWER_SAMPLE_NOTICE,
   REVIEWER_SIMULATED_LABEL,
   REVIEWER_SIMULATED_SETTINGS_LABEL,
 } from "../../lib/reviewer/copy";
@@ -130,7 +129,7 @@ describe("P32-E — every feature simulated for the reviewer in the sample shop"
     await waitFor(() => expect(screen.getAllByTestId("recommendation-card").length).toBeGreaterThanOrEqual(4));
     const pageLabel = screen.getAllByTestId("simulated-label")[0];
     expect(pageLabel).toHaveTextContent(REVIEWER_SIMULATED_LABEL);
-    expect(pageLabel).toHaveTextContent(REVIEWER_SAMPLE_NOTICE);
+    expect(pageLabel.textContent).toBe(REVIEWER_SIMULATED_LABEL);
     // Nothing is read-only in the sample shop.
     expect(document.querySelector("[data-read-only]")).toBeNull();
 
