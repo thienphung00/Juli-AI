@@ -334,3 +334,107 @@ def test_decisions_are_capped_at_top_n():
     brief = " ".join(f"alpha{i} beta{i}" for i in range(10))
     got = brief_rules.rank_decisions(brief_rules.words(brief), ds)
     assert len(got) == brief_rules.DECISION_MAX
+
+
+# ---- verifier fixes -----------------------------------------------------------------------
+
+
+def _table(header: str, *rows: str) -> str:
+    sep = "|" + "---|" * (header.count("|") - 1)
+    return "\n".join(["## Acceptance", header, sep, *rows, "", "## Tests", "x"]) + "\n"
+
+
+def test_a_short_row_has_empty_evidence_and_is_refused(repo, tmp_path, monkeypatch, capsys):
+    text = _table(
+        "| id | requirement | source | verification | evidence |",
+        "| A1 | r | s | v | ok |",
+        "| A3 | short |",
+    )
+    rows = state.parse_acceptance(text)
+    assert [(r["id"], r["evidence"]) for r in rows] == [("A1", "ok"), ("A3", "")]
+    p = tmp_path / "r.md"
+    p.write_text(text)
+    assert _ready(monkeypatch, p) == 1
+    assert "row A3: evidence cell is empty" in capsys.readouterr().err
+
+
+def test_evidence_is_found_by_header_name_not_by_position():
+    text = _table("| id | Evidence | requirement |", "| A1 | test_x passes | r |")
+    assert state.parse_acceptance(text)[0]["evidence"] == "test_x passes"
+
+
+def test_a_table_without_an_evidence_column_is_refused(repo, tmp_path, monkeypatch, capsys):
+    text = _table("| id | requirement | result |", "| A1 | r | ok |")
+    with pytest.raises(ValueError, match="evidence column"):
+        state.parse_acceptance(text)
+    p = tmp_path / "r.md"
+    p.write_text(text)
+    assert _ready(monkeypatch, p) == 1
+    assert "evidence column" in capsys.readouterr().err
+
+
+def test_escaped_pipes_and_pipes_inside_backticks_do_not_split_cells():
+    text = _table(
+        "| id | requirement | evidence |",
+        "| A1 | a \\| b | test_a passes |",
+        "| A2 | r | `x | y` shown |",
+    )
+    rows = state.parse_acceptance(text)
+    assert rows[0]["evidence"] == "test_a passes" and rows[0]["cells"][1] == "a | b"
+    assert rows[1]["evidence"] == "`x | y` shown"
+
+
+def _pr_get(*, head_tree: str, merge_tree: str):
+    """GitHub where the gate artifact exists only for the PR MERGE commit's tree."""
+
+    def get(path: str):
+        if path.endswith("/pulls/7"):
+            return {"merge_commit_sha": "m" * 40, "head": {"sha": "h" * 40}}
+        if path.endswith(f"/git/commits/{'m' * 40}"):
+            return {"tree": {"sha": merge_tree}}
+        if "/actions/artifacts?" in path:
+            if path.split("fasttrack-gate-")[1].split("&")[0] != merge_tree:
+                return {"artifacts": []}
+            return _fake_get(valid=True)(path)
+        return _fake_get(valid=True)(path)
+
+    return get
+
+
+def test_ready_pr_resolves_the_merge_commit_tree_and_a_head_sha_is_refused(
+    repo, tmp_path, monkeypatch, capsys
+):
+    head = _git(repo, "rev-parse", "HEAD")
+    head_tree = _git(repo, "rev-parse", "HEAD^{tree}")
+    monkeypatch.setattr(state, "github_get", _pr_get(head_tree=head_tree, merge_tree="9" * 40))
+    rep = _report(tmp_path, {"A1": "ok"})
+    base = ["ready", "s1", "--report", str(rep), "--batch", "main"]
+    assert state.main([*base, "--sha", head]) == 1
+    err = capsys.readouterr().err
+    assert "use --pr" in err and "merge commit" in err
+    assert state.main([*base, "--pr", "7"]) == 0
+    assert capsys.readouterr().out.startswith("ready: main/s1 pr #7")
+    assert _slices()["main/s1"]["pr"] == 7
+
+
+def test_ready_needs_exactly_one_of_sha_and_pr(repo, tmp_path, capsys):
+    rep = _report(tmp_path, {"A1": "ok"})
+    with pytest.raises(SystemExit):
+        state.main(["ready", "s1", "--report", str(rep)])
+    with pytest.raises(SystemExit):
+        state.main(["ready", "s1", "--report", str(rep), "--sha", "a" * 40, "--pr", "7"])
+
+
+def test_a_pr_without_a_merge_commit_yet_is_refused(repo, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(state, "github_get", lambda path: {"merge_commit_sha": None})
+    rep = _report(tmp_path, {"A1": "ok"})
+    assert state.main(["ready", "s1", "--report", str(rep), "--batch", "main", "--pr", "7"]) == 1
+    assert "no merge_commit_sha" in capsys.readouterr().err
+
+
+def test_a_platform_path_with_no_slice_commits_is_refused(repo, tmp_path, monkeypatch, capsys):
+    _git(repo, "checkout", "-q", "main")  # the slice branch == the batch: nothing to compare to
+    cap = _capture(tmp_path, T0 - 3600)
+    rep = _report(tmp_path, {"A1": "ok", "PLATFORM": str(cap)})
+    assert _ready(monkeypatch, rep) == 1
+    assert "no slice commits to compare against" in capsys.readouterr().err

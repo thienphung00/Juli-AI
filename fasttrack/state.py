@@ -34,9 +34,9 @@ Commands (all print a short human summary; --json for machine output):
   handover --from S0 --to S --approved-by WHO
                                          move S0's open batches + migration claims to S and mark
                                          S0 inactive (W47: a stale claim blocked a push)
-  ready SLICE --report P --sha SHA [--batch B] [--branch BR] [--session S]
+  ready SLICE --report P (--pr N | --sha MERGE_SHA) [--batch B] [--branch BR] [--session S]
                                          record the slice "ready" ONLY if gate_status says VALID for
-                                         SHA (CI or a full local run) and every row of the report's
+                                         the PR's merge commit tree (CI or a full local run) and every row of the report's
                                          `## Acceptance` table has evidence (LIVE excepted); a PLATFORM
                                          row needs an existing capture older than the slice's first
                                          commit (or "waived: <reason>"). Exit 1 and say why otherwise.
@@ -452,11 +452,36 @@ _SEP_RE = re.compile(r"^[\s:|-]+$")
 _PATH_TOKEN = re.compile(r"""[`'"(),;<>\[\]]""")
 
 
+def split_cells(row: str) -> list[str]:
+    """Split a table row on pipes that are neither escaped (`\\|`, unescaped in the cell) nor
+    inside backticks."""
+    cells, cur, tick, i = [], [], False, 0
+    while i < len(row):
+        ch = row[i]
+        if ch == "\\" and i + 1 < len(row) and row[i + 1] == "|":
+            cur.append("|")
+            i += 2
+            continue
+        if ch == "`":
+            tick = not tick
+        if ch == "|" and not tick:
+            cells.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    cells.append("".join(cur).strip())
+    return cells
+
+
 def parse_acceptance(text: str) -> list[dict[str, str]]:
-    """Rows of the report's `## Acceptance` table: {id, evidence, cells}. The header and the
-    separator are skipped; evidence is the last cell."""
+    """Rows of the report's `## Acceptance` table: {id, evidence, cells}. The evidence column
+    is found by its header name (case-insensitive); a row shorter than that column has empty
+    evidence. Raises ValueError when there is no table, no header or no evidence column."""
     rows: list[dict[str, str]] = []
     in_section = False
+    ev_idx: int | None = None
+    seen_header = False
     for line in text.splitlines():
         if re.match(r"^##\s+Acceptance\b", line):
             in_section = True
@@ -468,12 +493,24 @@ def parse_acceptance(text: str) -> list[dict[str, str]]:
         m = _ROW_RE.match(line)
         if not m or _SEP_RE.match(m.group(1)):
             continue
-        cells = [c.strip() for c in re.split(r"(?<!\\)\|", m.group(1))]
-        if cells and cells[0].lower() == "id":
+        cells = split_cells(m.group(1))
+        if not seen_header:
+            seen_header = True
+            names = [c.strip().lower() for c in cells]
+            if "evidence" not in names:
+                raise ValueError("the `## Acceptance` table has no evidence column in its header")
+            ev_idx = names.index("evidence")
             continue
+        assert ev_idx is not None
         rows.append(
-            {"id": cells[0], "evidence": cells[-1] if len(cells) > 1 else "", "cells": cells}
+            {
+                "id": cells[0],
+                "evidence": cells[ev_idx] if ev_idx < len(cells) else "",
+                "cells": cells,
+            }
         )
+    if not seen_header:
+        raise ValueError("the report has no `## Acceptance` table with an evidence column")
     return rows
 
 
@@ -489,11 +526,35 @@ def _load_gate_status() -> Any:
     return mod
 
 
-def gate_problem(sha: str, get: Any) -> str | None:
-    """None when gate_status says VALID for the sha's tree (CI run, or a full non-fast local
-    run — gate_status.gate decides that, not this function), else why not."""
+def pr_merge_sha_and_tree(pr: int, get: Any) -> tuple[str | None, str | None, str | None]:
+    """(merge commit sha, its tree, problem) for a PR, from GitHub: the gate artifact is keyed
+    by the tree of the PR's MERGE commit (fasttrack-pr.yml), not of its head."""
+    data = get(f"/repos/{REPO}/pulls/{pr}")
+    merge = data.get("merge_commit_sha")
+    if not merge:
+        return (
+            None,
+            None,
+            f"PR #{pr} has no merge_commit_sha yet (conflicts, or GitHub is still computing it)",
+        )
+    tree = ((get(f"/repos/{REPO}/git/commits/{merge}") or {}).get("tree") or {}).get("sha")
+    if not tree:
+        return merge, None, f"could not read the tree of merge commit {merge[:12]}"
+    return merge, tree, None
+
+
+def gate_problem(sha: str | None, get: Any, pr: int | None = None) -> tuple[str | None, str | None]:
+    """(problem or None, the merge sha checked). None = gate_status says VALID for the tree
+    (CI run, or a full non-fast local run: gate_status.gate decides that, not this function).
+    `sha` must be a MERGE commit sha; with `pr` it is resolved from GitHub."""
     gs = _load_gate_status()
-    tree = gs.resolve_tree(sha)
+    if pr is not None:
+        sha, tree, problem = pr_merge_sha_and_tree(pr, get)
+        if problem:
+            return problem, sha
+    else:
+        assert sha
+        tree = gs.resolve_tree(sha)
     local_ok, rows = gs.gate(tree, state_dir())
     ci_ok, detail = False, ""
     try:
@@ -501,8 +562,16 @@ def gate_problem(sha: str, get: Any) -> str | None:
     except Exception as exc:  # network / token: a full local record can still stand
         detail = f"could not check GitHub: {str(exc)[:160]}"
     if ci_ok or local_ok:
-        return None
-    return f"gate is not VALID for sha {sha[:12]} (tree {tree[:12]}): ci {detail}; local {rows[0][1] if rows else 'no record'}"
+        return None, sha
+    hint = (
+        ""
+        if pr is not None
+        else ". The gate is keyed by the tree of the PR's merge commit: if this is a PR head sha, use --pr N"
+    )
+    return (
+        f"gate is not VALID for sha {str(sha)[:12]} (tree {tree[:12]}): ci {detail}; "
+        f"local {rows[0][1] if rows else 'no record'}{hint}"
+    ), sha
 
 
 def is_waived(evidence: str) -> bool:
@@ -574,10 +643,15 @@ def evidence_problems(
                 )
                 continue
             ct = first_slice_commit_time(branch, batch_ref)
+            if ct is None:
+                problems.append(
+                    f"row {rid}: no slice commits to compare against (commit before the evidence is checked)"
+                )
+                continue
             for path in paths:
                 if not path.exists():
                     problems.append(f"row {rid}: {path} does not exist")
-                elif ct is not None and int(newest_mtime(path)) > ct:
+                elif int(newest_mtime(path)) > ct:
                     problems.append(
                         f"row {rid}: {path} is newer than the slice's first commit (evidence must predate the code)"
                     )
@@ -659,7 +733,11 @@ def slice_command(args: argparse.Namespace) -> int:
     if not args.report.is_file():
         print(f"REFUSED {args.cmd} {args.slice}: report {args.report} not found", file=sys.stderr)
         return 1
-    rows = parse_acceptance(args.report.read_text())
+    try:
+        rows = parse_acceptance(args.report.read_text())
+    except ValueError as exc:
+        print(f"REFUSED {args.cmd} {args.slice}: {exc}", file=sys.stderr)
+        return 1
     with locked_state(write=False) as st:
         batch = slice_batch(st, args.slice, args.batch)
         key = f"{batch or '?'}/{args.slice}"
@@ -667,7 +745,10 @@ def slice_command(args: argparse.Namespace) -> int:
         tags = {t["tag"]: t for t in st["tags"]}
     problems: list[str] = []
     if args.cmd == "ready":
-        gp = gate_problem(args.sha, lambda path: github_get(path))
+        try:
+            gp, merge_sha = gate_problem(args.sha, lambda path: github_get(path), args.pr)
+        except Exception as exc:  # network / token while resolving the PR
+            gp, merge_sha = f"could not resolve PR #{args.pr}: {str(exc)[:160]}", None
         if gp:
             problems.append(gp)
         problems += evidence_problems(rows, args.branch, batch, for_ready=True)
@@ -701,13 +782,18 @@ def slice_command(args: argparse.Namespace) -> int:
             session=args.session or cur.get("session", ""),
         )
         if args.cmd == "ready":
-            cur.update(sha=args.sha, branch=args.branch)
+            cur.update(sha=merge_sha, pr=args.pr, branch=args.branch)
         else:
             cur.update(tag=args.tag)
         event(f"slice-{args.cmd}", slice=key, sha=cur.get("sha"), tag=cur.get("tag"))
     if args.cmd == "ready":
+        via = (
+            f"pr #{args.pr} merge {str(merge_sha)[:12]}"
+            if args.pr
+            else f"sha {str(merge_sha)[:12]}"
+        )
         print(
-            f"ready: {key} sha {args.sha[:12]} gate VALID, {len(rows)} acceptance rows with evidence (LIVE after deploy)"
+            f"ready: {key} {via} gate VALID, {len(rows)} acceptance rows with evidence (LIVE after deploy)"
         )
     else:
         print(
@@ -793,7 +879,17 @@ def main(argv: list[str] | None = None) -> int:
         )
         rd.add_argument("--session", default="")
         if name == "ready":
-            rd.add_argument("--sha", required=True, help="the PR head sha")
+            g = rd.add_mutually_exclusive_group(required=True)
+            g.add_argument(
+                "--pr",
+                type=int,
+                help="PR number: its merge commit's tree is looked up on GitHub (use this one)",
+            )
+            g.add_argument(
+                "--sha",
+                help="a MERGE commit sha (the gate is keyed by the merge commit's tree; a PR "
+                "head sha is refused when the base has moved: use --pr)",
+            )
             rd.add_argument("--branch", default="HEAD", help="the slice branch (default HEAD)")
         else:
             rd.add_argument("--tag", required=True)

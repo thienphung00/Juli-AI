@@ -95,5 +95,5 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | Term | Means |
 |---|---|
 | **Slice** | one executor track of a batch (`<batch>/<slice>`, e.g. `t1`), with its own worktree, branch and acceptance table |
-| **Ready** | a recorded state: `state.py ready` found the gate VALID for the PR head sha and every acceptance row with evidence. Saying "ready" without that command's `ready:` line is "in progress". |
+| **Ready** | a recorded state: `state.py ready` found the gate VALID for the PR's merge commit tree and every acceptance row with evidence. Saying "ready" without that command's `ready:` line is "in progress". |
 | **Done** | a recorded state: `state.py done` found the slice ready, its deploy tag recorded as success and the LIVE row filled |
