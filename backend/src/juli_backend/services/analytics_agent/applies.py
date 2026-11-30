@@ -206,6 +206,8 @@ def refusal(intent: dict[str, Any], labels: LabelTable) -> Refusal | None:
     if intent.get("question_type") == "other" and kind is None:
         return None  # not about the shop's data; a named change + metric still pairs (#137 11)
     when = _period_vi(intent)
+    if kind is not None and routing.ranking_of(intent) != "none":
+        kind = None  # a list ("chiến dịch nào đang lỗ", "top sản phẩm") is a data question
     if kind is not None:
         if cap.moves(kind, metric):
             return None

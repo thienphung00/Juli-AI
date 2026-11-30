@@ -173,3 +173,13 @@ def test_a_kind_that_does_not_move_the_metric_is_refused_whatever_the_type(
     assert "không tác động AOV" in r.line
     assert r.buttons and all("AOV" in b["text"] for b in r.buttons)
     assert "kỳ nào" not in r.line
+
+
+def test_a_list_question_is_never_refused_for_the_kind_the_parser_guessed() -> None:
+    # "chiến dịch nào đang lỗ": a ranking of campaigns by profit is a data question, even when the
+    # parser also filled card_kind (ads_purpose does not move profit, which would refuse it).
+    listed = _intent(metric_key="profit", card_kind="ads_purpose", ranking="decline")
+    assert applies.refusal(listed, shopee_labels()) is None
+    asked = _intent(metric_key="profit", card_kind="ads_purpose")
+    refused = applies.refusal(asked, shopee_labels())
+    assert refused is not None and refused.line.endswith("không tác động Lợi nhuận ròng.")
