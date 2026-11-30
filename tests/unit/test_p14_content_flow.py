@@ -224,19 +224,22 @@ async def test_the_stored_rankings_are_read_when_none_are_given(session):
 
 @pytest.mark.asyncio
 async def test_open_cards_are_rescored_in_place_and_at_most_five_new_ones_a_week(session):
+    # a fixed Wednesday noon (Asia/Ho_Chi_Minh): "an hour later" stays in the same shop week; with
+    # the wall clock the test failed whenever it ran in the last hour of a Sunday (CI 29/11)
+    now = datetime(2026, 11, 25, 5, tzinfo=UTC)
     shop, _ = await seed_shop(session)
     ids = [(f"p{i}", f"SKU-{i}") for i in range(7)]
     await _products(session, shop, ids)
     rows = [_row(f"v{i}", 0.01, 300, -1_000 * (10 - i), [f"p{i}"]) for i in range(7)]
     first = await emission.emit_content_cards(
-        session, shop.id, now=NOW, rankings={"video": _video_table(rows)}
+        session, shop.id, now=now, rankings={"video": _video_table(rows)}
     )
     assert [d.suppressed_reason for d in first].count(None) == 5
     assert [d.suppressed_reason for d in first][5:] == ["content_weekly_cap"] * 2
     cards = await _cards(session, shop.id)
     assert len(cards) == 5
     rows[0] = _row("v0", 0.012, 300, -20_000, ["p0"])
-    later = NOW + timedelta(hours=1)
+    later = now + timedelta(hours=1)
     await emission.emit_content_cards(
         session, shop.id, now=later, rankings={"video": _video_table(rows)}
     )
