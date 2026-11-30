@@ -197,7 +197,8 @@ class Outcome:
             "writes: none (read-only transaction, rolled back)",
         ]
         out.append(
-            f"result: {'OK' if self.code == 0 else 'FAIL'}{' - ' + self.reason if self.reason else ''}"
+            f"result: {'OK' if self.code == 0 else 'FAIL'}"
+            + (f" - {self.reason}" if self.reason else "")
         )
         return out
 
