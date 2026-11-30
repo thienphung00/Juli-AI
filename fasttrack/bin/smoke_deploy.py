@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""fasttrack/bin/smoke_deploy.py --shop ID [--base-url URL] [--templates]
+
+Post-deploy smoke: does every card kind and every Chat template produce real CONTENT on a shop?
+PASS is decided on content, never on the HTTP status.
+
+Catalogue (imported, never listed here): kinds = `analytics_agent.levers.card_kinds()`,
+templates = `analytics_agent.types.TEMPLATES`.
+
+Two modes (read-only unless --templates):
+- in-process (default when JULI_API_TOKEN is unset): calls `ServiceCardEngine.engine_card`, the
+  same function Chat's draft_card uses, at THIS checkout's code, over the read-only DSN
+  (`~/.juli-prod-ro.dsn`) with `default_transaction_read_only=on`. Nothing is written or saved.
+- HTTP (`--base-url`, token in env JULI_API_TOKEN, never printed): GET only. Card kinds are read
+  from `/demo/shopee/recommendations` (a kind with no card there is FAIL: use in-process).
+
+Templates (`--templates`, HTTP only, PAID): POST /demo/juli/ask once per template, read the SSE
+stream. Each run is one cheap-model answer (about 0.004 USD, estimate; the printed total is the sum
+of `done.cost_usd`). It also writes a conversation row on the target, so it needs the owner's OK.
+
+Exit 1 on any FAIL. Live output holds shop data: keep it under ~/Juli-AI-v2/fasttrack-notes/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+import uuid
+from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+VN = ZoneInfo("Asia/Ho_Chi_Minh")
+DSN_FILE = Path("~/.juli-prod-ro.dsn").expanduser()
+#: estimate per template run (USD, cheap model); printed beside the measured total
+EST_USD_PER_TEMPLATE = 0.004
+#: keys that carry the engine's internal spec, not a figure shown to the seller
+_NOT_FIGURES = frozenset({"_spec"})
+
+PASS, FAIL = "PASS", "FAIL"
+
+
+@dataclass(frozen=True)
+class Row:
+    group: str  # "card" | "template"
+    name: str
+    status: str
+    detail: str
+    cost_usd: float = 0.0
+
+
+# ------------------------------------------------------------------ catalogue (imported)
+def load_catalogue() -> tuple[list[str], list[Any]]:
+    """The kinds and templates the deployed code knows. Imported, so a new kind is covered."""
+    from juli_backend.services.analytics_agent.levers import card_kinds
+    from juli_backend.services.analytics_agent.types import TEMPLATES
+
+    return card_kinds(), list(TEMPLATES)
+
+
+def metric_terms() -> list[str]:
+    """Words that show an answer talks about a metric: registry Vietnamese labels + metric ids."""
+    from juli_backend.services.metrics.registry import METRICS
+
+    terms = {m.label_vi.casefold() for m in METRICS.values() if len(m.label_vi) >= 3}
+    return sorted(terms)
+
+
+# ------------------------------------------------------------------ content checks (pure)
+def figures(obj: Any) -> list[float]:
+    """Every number inside a card, internal `_spec` blocks left out (bools are not figures)."""
+    out: list[float] = []
+    if isinstance(obj, bool):
+        return out
+    if isinstance(obj, int | float):
+        return [float(obj)]
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k not in _NOT_FIGURES:
+                out += figures(v)
+    elif isinstance(obj, list | tuple):
+        for v in obj:
+            out += figures(v)
+    return out
+
+
+def check_card(resp: dict[str, Any] | None) -> tuple[str, str]:
+    """A card passes when it has a title, at least one version with a result, and figures that are
+    not all zero. A refusal (`ok: False`) fails with its reason code."""
+    if not resp or not resp.get("ok"):
+        return FAIL, f"no card: {(resp or {}).get('reason', 'empty response')}"
+    card = resp.get("card") or {}
+    if not card.get("title"):
+        return FAIL, "card has no title"
+    versions = [v for v in card.get("versions") or [] if v.get("result")]
+    if not versions:
+        return FAIL, "no version with a result"
+    nums = figures([v.get("result") for v in versions]) + figures(card.get("predicted"))
+    if not nums:
+        return FAIL, "no figures in the card's results"
+    if all(n == 0 for n in nums):
+        return FAIL, f"all {len(nums)} figures are 0"
+    return (
+        PASS,
+        f"{len(versions)} version(s), {len(nums)} figures, source={resp.get('source', '?')}",
+    )
+
+
+def check_template(answer: str, terms: Iterable[str]) -> tuple[str, str]:
+    """A template answer passes when it is non-empty and names at least one registry metric."""
+    text = (answer or "").strip()
+    if not text:
+        return FAIL, "empty answer"
+    low = text.casefold()
+    hit = next((t for t in terms if t in low), None)
+    if hit is None:
+        return FAIL, "answer names no metric"
+    return PASS, f"{len(text)} chars, mentions '{hit}'"
+
+
+# ------------------------------------------------------------------ orchestration (pure)
+CardFetch = Callable[[str], Awaitable[dict[str, Any]]]
+TemplateRun = Callable[[str], Awaitable[tuple[str, float]]]
+
+
+async def run_smoke(
+    kinds: list[str],
+    templates: list[Any],
+    fetch_card: CardFetch,
+    run_template: TemplateRun | None,
+    terms: list[str],
+) -> list[Row]:
+    rows: list[Row] = []
+    for kind in kinds:
+        try:
+            status, detail = check_card(await fetch_card(kind))
+        except Exception as exc:  # one broken kind must not hide the others
+            status, detail = FAIL, f"raised {type(exc).__name__}: {str(exc)[:120]}"
+        rows.append(Row("card", kind, status, detail))
+    if run_template is not None:
+        for t in templates:
+            try:
+                answer, cost = await run_template(t.key)
+                status, detail = check_template(answer, terms)
+            except Exception as exc:
+                answer, cost = "", 0.0
+                status, detail = FAIL, f"raised {type(exc).__name__}: {str(exc)[:120]}"
+            rows.append(Row("template", t.key, status, detail, cost))
+    return rows
+
+
+def render(rows: list[Row], templates_run: bool, n_templates: int) -> str:
+    w = max((len(r.name) for r in rows), default=10)
+    lines = [f"{'group':9} {'name':{w}} {'status':6} detail"]
+    lines += [f"{r.group:9} {r.name:{w}} {r.status:6} {r.detail}" for r in rows]
+    fails = sum(r.status == FAIL for r in rows)
+    spent = sum(r.cost_usd for r in rows)
+    if templates_run:
+        cost = f"LLM cost measured {spent:.4f} USD ({n_templates} template runs)"
+    else:
+        cost = (
+            f"LLM cost 0.0000 USD (templates not run; one run per template would be about "
+            f"{n_templates * EST_USD_PER_TEMPLATE:.3f} USD estimated)"
+        )
+    lines.append(
+        f"SMOKE cards={sum(r.group == 'card' for r in rows)} "
+        f"templates={sum(r.group == 'template' for r in rows)} fail={fails} | {cost}"
+    )
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ read-only database (shared)
+def ro_engine() -> Any:
+    """Async engine over the read-only DSN; every transaction defaults to READ ONLY."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    dsn = DSN_FILE.read_text().strip()
+    dsn = dsn.replace("postgresql://", "postgresql+asyncpg://", 1).split("?")[0]
+    return create_async_engine(
+        dsn,
+        connect_args={
+            "ssl": "require",
+            "statement_cache_size": 0,
+            "server_settings": {"default_transaction_read_only": "on"},
+        },
+    )
+
+
+async def assert_read_only(session: Any) -> None:
+    from sqlalchemy import text
+
+    got = (await session.execute(text("show transaction_read_only"))).scalar_one()
+    if got != "on":
+        raise SystemExit("refusing to run: the session is not READ ONLY")
+
+
+def yesterday_vn(now: datetime | None = None) -> date:
+    return ((now or datetime.now(VN)).astimezone(VN) - timedelta(days=1)).date()
+
+
+# ------------------------------------------------------------------ in-process cards
+async def in_process_cards(shop: uuid.UUID, as_of: date) -> tuple[CardFetch, Callable[[], Any]]:
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
+
+    eng = ro_engine()
+    factory = async_sessionmaker(eng, expire_on_commit=False)
+    async with factory() as s:
+        await assert_read_only(s)
+        top = (
+            await s.execute(
+                text(
+                    "select item_id from product_metrics_daily where shop_id=:s and "
+                    "day between :a and :b group by item_id order by sum(gmv) desc limit 1"
+                ),
+                {"s": shop, "a": as_of - timedelta(days=27), "b": as_of},
+            )
+        ).scalar()
+        await s.rollback()
+    engine = ServiceCardEngine(factory, shop)
+
+    async def fetch(kind: str) -> dict[str, Any]:
+        item = top if engine.needs_item(kind) else None
+        out = await engine.engine_card(kind, item, as_of)
+        if not out.get("ok") and out.get("reason") == "needs_a_product" and top:
+            out = await engine.engine_card(kind, top, as_of)
+        return out
+
+    return fetch, eng.dispose
+
+
+# ------------------------------------------------------------------ HTTP
+def _headers(shop: str, token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}", "X-Shop-Id": shop}
+
+
+def _cards_in(body: Any) -> list[dict[str, Any]]:
+    if isinstance(body, list):
+        return [c for c in body if isinstance(c, dict)]
+    if isinstance(body, dict):
+        for k in ("cards", "items", "recommendations", "data"):
+            if isinstance(body.get(k), list):
+                return [c for c in body[k] if isinstance(c, dict)]
+    return []
+
+
+def http_cards(base_url: str, shop: str, token: str) -> tuple[CardFetch, Callable[[], Any]]:
+    import httpx
+
+    client = httpx.AsyncClient(base_url=base_url, headers=_headers(shop, token), timeout=60)
+    cache: dict[str, Any] = {}
+
+    async def fetch(kind: str) -> dict[str, Any]:
+        if "list" not in cache:
+            r = await client.get("/demo/shopee/recommendations", params={"queue": "all"})
+            r.raise_for_status()
+            cache["list"] = _cards_in(r.json())
+        for c in cache["list"]:
+            if kind in (c.get("change_kind"), c.get("kind")):
+                cid = c.get("id") or c.get("card_id")
+                detail = c
+                if cid:
+                    d = await client.get(f"/demo/shopee/recommendations/{cid}")
+                    d.raise_for_status()
+                    detail = d.json()
+                return {"ok": True, "kind": kind, "source": "http_card", "card": detail}
+        return {"ok": False, "reason": "no card of this kind on the shop (use in-process)"}
+
+    return fetch, client.aclose
+
+
+def http_templates(base_url: str, shop: str, token: str) -> tuple[TemplateRun, Callable[[], Any]]:
+    import httpx
+
+    client = httpx.AsyncClient(base_url=base_url, headers=_headers(shop, token), timeout=180)
+
+    async def run(key: str) -> tuple[str, float]:
+        r = await client.post("/demo/juli/ask", json={"template": key})
+        r.raise_for_status()
+        mid = r.json()["message_id"]
+        return await read_stream(client, mid)
+
+    return run, client.aclose
+
+
+def parse_sse(lines: Iterable[str]) -> Iterable[tuple[str, dict[str, Any]]]:
+    """`event:` / `data:` pairs of the Juli answer stream."""
+    event = None
+    for line in lines:
+        if line.startswith("event:"):
+            event = line[6:].strip()
+        elif line.startswith("data:") and event:
+            try:
+                yield event, json.loads(line[5:].strip() or "{}")
+            except json.JSONDecodeError:
+                yield event, {}
+        elif not line.strip():
+            event = None
+
+
+def answer_of(events: Iterable[tuple[str, dict[str, Any]]]) -> tuple[str, float]:
+    """The final text (text_replace wins over deltas) and the run's cost from `done`."""
+    text, cost = "", 0.0
+    for etype, data in events:
+        payload = data.get("payload", data)
+        if etype == "text_delta":
+            text += str(payload.get("text", ""))
+        elif etype == "text_replace":
+            text = str(payload.get("text", ""))
+        elif etype == "done":
+            cost = float(payload.get("cost_usd", 0.0) or 0.0)
+        elif etype == "error":
+            raise RuntimeError(f"stream error: {payload.get('code', 'unknown')}")
+    return text, cost
+
+
+async def read_stream(client: Any, message_id: str) -> tuple[str, float]:
+    lines: list[str] = []
+    terminal = False
+    async with client.stream("GET", f"/demo/juli/messages/{message_id}/events") as resp:
+        resp.raise_for_status()
+        async for line in resp.aiter_lines():
+            lines.append(line)
+            if line.startswith(("event: done", "event: error")):
+                terminal = True
+            elif terminal and line.startswith("data:"):
+                break  # the terminal event's payload has arrived
+    return answer_of(parse_sse(lines))
+
+
+# ------------------------------------------------------------------ main
+async def amain(args: argparse.Namespace) -> int:
+    kinds, templates = load_catalogue()
+    token = os.environ.get("JULI_API_TOKEN", "")
+    http = bool(args.base_url) and bool(token)
+    if args.base_url and not token:
+        print("JULI_API_TOKEN is not set: running in-process instead of HTTP", file=sys.stderr)
+    if args.templates and not http:
+        print("--templates needs --base-url and JULI_API_TOKEN (HTTP only)", file=sys.stderr)
+        return 2
+    closers: list[Callable[[], Any]] = []
+    if http:
+        fetch, close = http_cards(args.base_url, args.shop, token)
+    else:
+        as_of = date.fromisoformat(args.as_of) if args.as_of else yesterday_vn()
+        fetch, close = await in_process_cards(uuid.UUID(args.shop), as_of)
+        print(f"mode=in-process as_of={as_of} (Asia/Ho_Chi_Minh), READ ONLY")
+    closers.append(close)
+    run_t: TemplateRun | None = None
+    if args.templates:
+        run_t, close_t = http_templates(args.base_url, args.shop, token)
+        closers.append(close_t)
+    try:
+        rows = await run_smoke(kinds, templates, fetch, run_t, metric_terms())
+    finally:
+        for c in closers:
+            await c()
+    report = render(rows, args.templates, len(templates))
+    print(report)
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(report + "\n")
+    return 1 if any(r.status == FAIL for r in rows) else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("--shop", required=True, help="shop id (from state.py facts, never source)")
+    ap.add_argument("--base-url", help="deployed API; omit for in-process")
+    ap.add_argument("--as-of", help="YYYY-MM-DD, in-process only (default: yesterday, Vietnam)")
+    ap.add_argument("--templates", action="store_true", help="PAID: run each Chat template once")
+    ap.add_argument("--out", help="write the table here (under ~/Juli-AI-v2/fasttrack-notes/)")
+    return asyncio.run(amain(ap.parse_args(argv)))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
