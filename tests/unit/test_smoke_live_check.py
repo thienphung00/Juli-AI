@@ -84,7 +84,7 @@ def test_status_alone_never_passes_a_forced_empty_card() -> None:
     async def fetch(kind: str) -> dict[str, Any]:
         return forced_empty if kind == "bad" else GOOD_CARD
 
-    rows = run(smoke.run_smoke(["good", "bad"], [], fetch, None, []))
+    rows = run(smoke.run_smoke(["good", "bad"], [], [smoke.ShopCards("s", fetch)], None, []))
     assert [r.status for r in rows] == [smoke.PASS, smoke.FAIL]
 
 
@@ -94,7 +94,7 @@ def test_a_raising_kind_fails_but_others_still_run() -> None:
             raise RuntimeError("x")
         return GOOD_CARD
 
-    rows = run(smoke.run_smoke(["boom", "ok"], [], fetch, None, []))
+    rows = run(smoke.run_smoke(["boom", "ok"], [], [smoke.ShopCards("s", fetch)], None, []))
     assert rows[0].status == smoke.FAIL and "RuntimeError" in rows[0].detail
     assert rows[1].status == smoke.PASS
 
@@ -118,7 +118,7 @@ def test_templates_run_once_each_and_cost_is_summed() -> None:
         seen.append(key)
         return ("" if key == templates[0].key else "GMV tăng"), 0.004
 
-    rows = run(smoke.run_smoke([], templates, fetch, tpl, ["gmv"]))
+    rows = run(smoke.run_smoke([], templates, [smoke.ShopCards("s", fetch)], tpl, ["gmv"]))
     assert seen == [t.key for t in templates]
     assert rows[0].status == smoke.FAIL and all(r.status == smoke.PASS for r in rows[1:])
     text = smoke.render(rows, True, len(templates))
@@ -289,3 +289,82 @@ def test_summary_line_counts_mismatches_and_holds_no_ids() -> None:
 def test_ro_engine_pins_read_only_and_never_prints_the_dsn() -> None:
     src = (BIN / "smoke_deploy.py").read_text()
     assert "default_transaction_read_only" in src and "print(dsn" not in src
+
+
+# ------------------------------------------------------------------ owner decisions #1-#3
+NO_GEN = {"ok": False, "reason": "no_generator_for_kind"}
+NO_TRIGGER = {"ok": False, "reason": "generator_returned_none"}
+ZERO_CARD = {"ok": True, "card": {"title": "t", "versions": [{"result": {"profit": 0}}]}}
+
+
+def one(kind: str, shops: list[Any]) -> Any:
+    return run(smoke.run_smoke([kind], [], shops, None, []))[0]
+
+
+def shop(label: str, resp: dict[str, Any], fallback: Any = None) -> Any:
+    async def fetch(kind: str) -> dict[str, Any]:
+        return resp
+
+    return smoke.ShopCards(label, fetch, fallback)
+
+
+def fb(resp: dict[str, Any]) -> Any:
+    async def build(kind: str) -> dict[str, Any]:
+        return resp
+
+    return build
+
+
+def test_no_generator_is_a_deferred_gap_and_not_a_failure() -> None:
+    row = one("k", [shop("s", NO_GEN)])
+    assert row.status == smoke.GAP and "deferred" in row.detail
+    text = smoke.render([row], False, 5)
+    assert "fail=0" in text and "gap=1" in text
+
+
+def test_no_trigger_builds_the_top_product_card_and_passes() -> None:
+    row = one("k", [shop("s", NO_TRIGGER, fb(GOOD_CARD))])
+    assert row.status == smoke.PASS and "NO TRIGGER" in row.detail
+
+
+@pytest.mark.parametrize(
+    "built", [{"ok": False, "reason": "engine_refused"}, ZERO_CARD], ids=["refused", "empty"]
+)
+def test_no_trigger_fails_only_when_the_card_cannot_be_built_or_is_empty(built: Any) -> None:
+    row = one("k", [shop("s", NO_TRIGGER, fb(built))])
+    assert row.status == smoke.FAIL and "NO TRIGGER" in row.detail
+
+
+def test_no_trigger_without_a_builder_fails_and_says_so() -> None:
+    row = one("k", [shop("s", NO_TRIGGER)])
+    assert row.status == smoke.FAIL and "no builder" in row.detail
+
+
+def test_other_reasons_still_fail() -> None:
+    row = one("k", [shop("s", {"ok": False, "reason": "kind_needs_a_product"})])
+    assert row.status == smoke.FAIL
+
+
+def test_a_kind_passes_if_it_passes_on_any_shop_and_the_table_shows_each() -> None:
+    row = one("k", [shop("shop1", NO_GEN), shop("shop2", GOOD_CARD)])
+    assert row.status == smoke.PASS
+    assert "shop1" in row.detail and "shop2" in row.detail
+
+
+def test_multi_shop_status_rules() -> None:
+    assert one("k", [shop("a", NO_GEN), shop("b", NO_GEN)]).status == smoke.GAP
+    assert one("k", [shop("a", NO_GEN), shop("b", ZERO_CARD)]).status == smoke.FAIL
+    assert one("k", [shop("a", ZERO_CARD), shop("b", ZERO_CARD)]).status == smoke.FAIL
+
+
+def test_top_product_variant_uses_slider_midpoints_and_the_top_item() -> None:
+    from juli_backend.services.shopee_recommendations.kinds import KINDS
+
+    item_kind = next(k for k, s in KINDS.items() if s.subject_type == "item" and s.sliders)
+    v = smoke.top_product_variant(item_kind, "ITEM1", None)
+    assert v["change_kind"] == item_kind and v["items"] == ["ITEM1"]
+    for sl in KINDS[item_kind].sliders:
+        assert sl.minimum <= v["inputs"][sl.key] <= sl.maximum
+    shop_kind = next((k for k, s in KINDS.items() if s.subject_type == "shop"), None)
+    if shop_kind:
+        assert smoke.top_product_variant(shop_kind, "ITEM1", None)["items"] == []

@@ -43,7 +43,7 @@ EST_USD_PER_TEMPLATE = 0.004
 #: keys that carry the engine's internal spec, not a figure shown to the seller
 _NOT_FIGURES = frozenset({"_spec"})
 
-PASS, FAIL = "PASS", "FAIL"
+PASS, FAIL, GAP = "PASS", "FAIL", "GAP"
 
 
 @dataclass(frozen=True)
@@ -128,20 +128,67 @@ def check_template(answer: str, terms: Iterable[str]) -> tuple[str, str]:
 CardFetch = Callable[[str], Awaitable[dict[str, Any]]]
 TemplateRun = Callable[[str], Awaitable[tuple[str, float]]]
 
+#: owner decisions (state.py decide): a kind with no generator is a deferred GAP, never a failure
+NO_SPEC_BUILDER = "no_generator_for_kind"
+#: the generator found no trigger on this shop: build the kind the Tu tao way instead
+NOTHING_FOUND = "generator_returned_none"
+
+
+@dataclass(frozen=True)
+class ShopCards:
+    """One shop's card source: `fetch(kind)` through the daily job's path, and `fallback(kind)`
+    that builds the kind from the shop's top product (None where the mode cannot)."""
+
+    label: str
+    fetch: CardFetch
+    fallback: CardFetch | None = None
+
+
+async def _one_shop(sc: ShopCards, kind: str) -> tuple[str, str]:
+    try:
+        resp = await sc.fetch(kind)
+        if resp and not resp.get("ok"):
+            reason = resp.get("reason")
+            if reason == NO_SPEC_BUILDER:
+                return GAP, "GAP (deferred): no generator for this kind"
+            if reason == NOTHING_FOUND:
+                if sc.fallback is None:
+                    return FAIL, "NO TRIGGER, and this mode has no builder (use in-process)"
+                status, detail = check_card(await sc.fallback(kind))
+                return status, f"NO TRIGGER, top-product card: {detail}"
+        return check_card(resp)
+    except Exception as exc:  # one broken kind must not hide the others
+        return FAIL, f"raised {type(exc).__name__}: {str(exc)[:120]}"
+
+
+def _combine(results: list[tuple[str, str, str]]) -> tuple[str, str]:
+    """A kind PASSes if it passes on any shop; GAP only when every shop says GAP."""
+    statuses = {s for _, s, _ in results}
+    if PASS in statuses:
+        status = PASS
+    elif statuses == {GAP}:
+        status = GAP
+    else:
+        status = FAIL
+    if len(results) == 1:
+        return status, results[0][2]
+    return status, " | ".join(f"{lab}: {st} {d}" for lab, st, d in results)
+
 
 async def run_smoke(
     kinds: list[str],
     templates: list[Any],
-    fetch_card: CardFetch,
+    shops: list[ShopCards],
     run_template: TemplateRun | None,
     terms: list[str],
 ) -> list[Row]:
     rows: list[Row] = []
     for kind in kinds:
-        try:
-            status, detail = check_card(await fetch_card(kind))
-        except Exception as exc:  # one broken kind must not hide the others
-            status, detail = FAIL, f"raised {type(exc).__name__}: {str(exc)[:120]}"
+        per = []
+        for sc in shops:
+            st, d = await _one_shop(sc, kind)
+            per.append((sc.label, st, d))
+        status, detail = _combine(per)
         rows.append(Row("card", kind, status, detail))
     if run_template is not None:
         for t in templates:
@@ -160,6 +207,7 @@ def render(rows: list[Row], templates_run: bool, n_templates: int) -> str:
     lines = [f"{'group':9} {'name':{w}} {'status':6} detail"]
     lines += [f"{r.group:9} {r.name:{w}} {r.status:6} {r.detail}" for r in rows]
     fails = sum(r.status == FAIL for r in rows)
+    gaps = sum(r.status == GAP for r in rows)
     spent = sum(r.cost_usd for r in rows)
     if templates_run:
         cost = f"LLM cost measured {spent:.4f} USD ({n_templates} template runs)"
@@ -170,9 +218,77 @@ def render(rows: list[Row], templates_run: bool, n_templates: int) -> str:
         )
     lines.append(
         f"SMOKE cards={sum(r.group == 'card' for r in rows)} "
-        f"templates={sum(r.group == 'template' for r in rows)} fail={fails} | {cost}"
+        f"templates={sum(r.group == 'template' for r in rows)} fail={fails} gap={gaps} | {cost}"
     )
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ top-product (Tu tao) variant
+def top_product_variant(kind: str, item: str | None, campaign_key: str | None) -> dict[str, Any]:
+    """A Tu tao variant of `kind` on the shop's top product: every slider at its midpoint (snapped
+    to its step); the acceptance defaults then move them, as for a generated card. A shop-level
+    kind takes no item; a campaign kind takes the campaign the product is in."""
+    from juli_backend.services.shopee_recommendations.kinds import spec
+
+    s = spec(kind)
+    inputs: dict[str, Any] = {}
+    for sl in s.sliders:
+        mid = sl.minimum + (sl.maximum - sl.minimum) / 2
+        step = sl.step or 1
+        v = round(mid / step) * step
+        v = min(max(v, sl.minimum), sl.maximum)
+        inputs[sl.key] = int(v) if float(v).is_integer() else v
+    return {
+        "label": None,
+        "change_kind": kind,
+        "items": [item] if item and s.subject_type != "shop" else [],
+        "inputs": inputs,
+        "campaign_key": campaign_key if s.subject_type == "campaign" else None,
+    }
+
+
+async def build_top_product_card(
+    factory: Any, shop: uuid.UUID, as_of: date, kind: str, item: str | None
+) -> dict[str, Any]:
+    """The seller-created path (`manual.build_variant` + `versions.build_versions`, as
+    `ServiceCardEngine.build_custom` does) on the top product with the acceptance defaults, then
+    `service.store_results`. Read-only: the session is rolled back, nothing is saved."""
+    from juli_backend.services.analytics_agent.cards_service import _brief
+    from juli_backend.services.shopee_recommendations import manual, service, versions
+    from juli_backend.services.shopee_recommendations.loader import load_env
+
+    now = datetime(as_of.year, as_of.month, as_of.day, 12)
+    async with factory() as s:
+        try:
+            await assert_read_only(s)
+            env = await load_env(s, shop, as_of=as_of, now=now)
+            if env is None:
+                return {"ok": False, "reason": "no_shopee_data"}
+            camp = None
+            if env.view.ads.campaigns:
+                camp = next((c.key for c in env.view.ads.campaigns if item in c.products), None)
+                camp = camp or env.view.ads.campaigns[0].key
+            variant = top_product_variant(kind, item, camp)
+            from juli_backend.services.shopee_recommendations.kinds import spec
+
+            if spec(kind).subject_type == "item" and not item:
+                return {"ok": False, "reason": "no_input: the shop has no product with sales"}
+            if spec(kind).subject_type == "campaign" and not camp:
+                return {"ok": False, "reason": "no_input: the shop has no ads campaign"}
+            cand = manual.candidate_of(variant)
+            service.apply_acceptance_defaults(env, cand)
+            variant["inputs"] = dict(cand.inputs)
+            card, why = manual.build_variant(env, variant, now=now)
+            if card is None:
+                return {"ok": False, "reason": f"refused:{(why or {}).get('code', '?')}"}
+            card["versions"] = versions.build_versions(
+                env, manual.candidate_of(variant), card, now=now
+            )
+            await service.store_results(s, shop, env, [card], now=now)
+            return {"ok": True, "kind": kind, "item": item, "source": "tu_tao_top_product",
+                    "card": _brief(card)}  # fmt: skip
+        finally:
+            await s.rollback()
 
 
 # ------------------------------------------------------------------ read-only database (shared)
@@ -205,13 +321,12 @@ def yesterday_vn(now: datetime | None = None) -> date:
 
 
 # ------------------------------------------------------------------ in-process cards
-async def in_process_cards(shop: uuid.UUID, as_of: date) -> tuple[CardFetch, Callable[[], Any]]:
+async def in_process_cards(eng: Any, shop: uuid.UUID, as_of: date, label: str) -> ShopCards:
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
 
-    eng = ro_engine()
     factory = async_sessionmaker(eng, expire_on_commit=False)
     async with factory() as s:
         await assert_read_only(s)
@@ -230,11 +345,14 @@ async def in_process_cards(shop: uuid.UUID, as_of: date) -> tuple[CardFetch, Cal
     async def fetch(kind: str) -> dict[str, Any]:
         item = top if engine.needs_item(kind) else None
         out = await engine.engine_card(kind, item, as_of)
-        if not out.get("ok") and out.get("reason") == "needs_a_product" and top:
+        if not out.get("ok") and out.get("reason") == "kind_needs_a_product" and top:
             out = await engine.engine_card(kind, top, as_of)
         return out
 
-    return fetch, eng.dispose
+    async def fallback(kind: str) -> dict[str, Any]:
+        return await build_top_product_card(factory, shop, as_of, kind, top)
+
+    return ShopCards(label, fetch, fallback)
 
 
 # ------------------------------------------------------------------ HTTP
@@ -252,7 +370,9 @@ def _cards_in(body: Any) -> list[dict[str, Any]]:
     return []
 
 
-def http_cards(base_url: str, shop: str, token: str) -> tuple[CardFetch, Callable[[], Any]]:
+def http_cards(
+    base_url: str, shop: str, token: str, label: str
+) -> tuple[ShopCards, Callable[[], Any]]:
     import httpx
 
     client = httpx.AsyncClient(base_url=base_url, headers=_headers(shop, token), timeout=60)
@@ -274,7 +394,7 @@ def http_cards(base_url: str, shop: str, token: str) -> tuple[CardFetch, Callabl
                 return {"ok": True, "kind": kind, "source": "http_card", "card": detail}
         return {"ok": False, "reason": "no card of this kind on the shop (use in-process)"}
 
-    return fetch, client.aclose
+    return ShopCards(label, fetch), client.aclose
 
 
 def http_templates(base_url: str, shop: str, token: str) -> tuple[TemplateRun, Callable[[], Any]]:
@@ -347,19 +467,25 @@ async def amain(args: argparse.Namespace) -> int:
         print("--templates needs --base-url and JULI_API_TOKEN (HTTP only)", file=sys.stderr)
         return 2
     closers: list[Callable[[], Any]] = []
+    shops: list[ShopCards] = []
     if http:
-        fetch, close = http_cards(args.base_url, args.shop, token)
+        for i, sid in enumerate(args.shop, 1):
+            sc, close = http_cards(args.base_url, sid, token, f"shop{i}")
+            shops.append(sc)
+            closers.append(close)
     else:
         as_of = date.fromisoformat(args.as_of) if args.as_of else yesterday_vn()
-        fetch, close = await in_process_cards(uuid.UUID(args.shop), as_of)
-        print(f"mode=in-process as_of={as_of} (Asia/Ho_Chi_Minh), READ ONLY")
-    closers.append(close)
+        eng = ro_engine()
+        closers.append(eng.dispose)
+        for i, sid in enumerate(args.shop, 1):
+            shops.append(await in_process_cards(eng, uuid.UUID(sid), as_of, f"shop{i}"))
+        print(f"mode=in-process as_of={as_of} (Asia/Ho_Chi_Minh), READ ONLY, shops={len(shops)}")
     run_t: TemplateRun | None = None
     if args.templates:
-        run_t, close_t = http_templates(args.base_url, args.shop, token)
+        run_t, close_t = http_templates(args.base_url, args.shop[0], token)
         closers.append(close_t)
     try:
-        rows = await run_smoke(kinds, templates, fetch, run_t, metric_terms())
+        rows = await run_smoke(kinds, templates, shops, run_t, metric_terms())
     finally:
         for c in closers:
             await c()
@@ -373,7 +499,12 @@ async def amain(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--shop", required=True, help="shop id (from state.py facts, never source)")
+    ap.add_argument(
+        "--shop",
+        action="append",
+        required=True,
+        help="shop id (state.py facts, never source); repeat for several",
+    )
     ap.add_argument("--base-url", help="deployed API; omit for in-process")
     ap.add_argument("--as-of", help="YYYY-MM-DD, in-process only (default: yesterday, Vietnam)")
     ap.add_argument("--templates", action="store_true", help="PAID: run each Chat template once")
