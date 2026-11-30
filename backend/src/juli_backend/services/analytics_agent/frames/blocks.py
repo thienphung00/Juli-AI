@@ -19,7 +19,8 @@ from juli_backend.services.analytics_agent.frames.contract import Step4
 from juli_backend.services.analytics_agent.frames.validator import SlotRules
 
 NODATA = fmt.NODATA
-NOT_ESTIMABLE_VI = "Chưa ước tính được"
+#: owner #151: a value Juli cannot work out reads "—" (no "ước tính")
+NOT_ESTIMABLE_VI = "—"
 VOUCHER_KINDS = {
     "min_spend_voucher",
     "voucher",

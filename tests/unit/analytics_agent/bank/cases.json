@@ -10861,11 +10861,10 @@
      "data_answer"
     ],
     "text_has": [
-     "Chưa ước tính được",
-     "Chưa đủ đơn"
+     "— Chưa đủ đơn"
     ]
    },
-   "note": "T4: non-estimable card"
+   "note": "T4: non-estimable card (#151: — + reason)"
   },
   {
    "id": "t4-explain-foreign-card",

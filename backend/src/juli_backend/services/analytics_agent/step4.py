@@ -29,7 +29,8 @@ ADS_PREFIX = "ads_"
 VOUCHER_KINDS = ("min_spend_voucher", "review_voucher", "voucher_cap")
 STATUS_DRAFT_VI = "Nháp"
 STATUS_OPEN_VI = "Đã có"
-NOT_ESTIMABLE_VI = "Chưa ước tính được"
+#: owner #151: a value Juli cannot work out reads "—" (as `result_store.NOT_ESTIMABLE_TEXT`)
+NOT_ESTIMABLE_VI = "—"
 OPEN_CARD_VI = "Dự báo xem trên thẻ đã có trong Đề xuất"
 #: the advisor's voucher line when no version of the card adds profit (never a positive claim)
 NONE_PAYS_VI = (

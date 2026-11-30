@@ -44,8 +44,8 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 - One card path (owner #112, every kind): a Chat card is the daily job's card -- the daily
   candidate of exactly that kind, else the kind's generator (`generators.candidates_for`), then
   `service.build_one` + `service.store_results`; kind == lever, title by the kind's own rule.
-  At most 3 cards, estimable by Δ profit first; a card with no estimate reads "Chưa ước tính
-  được" + one line of why; a kind with no spec builder is text with the Shopee steps
+  At most 3 cards, estimable by Δ profit first; a card with no estimate reads "—" + one
+  line of why (#151); a kind with no spec builder is text with the Shopee steps
   (`levers.steps_vi`), never a card (#124 Q5-Q7). A draft is Nháp until "Gửi vào Đề xuất".
 - Stock-outs are mentioned, never a card. COGS, fees, shipping and packaging are mentioned in
   `cost_change`, never a card.

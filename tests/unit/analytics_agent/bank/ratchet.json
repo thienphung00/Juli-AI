@@ -236,7 +236,7 @@
    "c1-fault-voucher-no-min-title": "33df3e2216d6ed12",
    "t4-explain-open-card": "a74eaabb0446ea0a",
    "t4-explain-pasted-code": "139d7be0efd8aaa2",
-   "t4-explain-not-estimable": "29f6da8d09a5a1a7",
+   "t4-explain-not-estimable": "0d4b496d2be4567a",
    "t4-explain-foreign-card": "c0dc3370daac4b69",
    "c1-cost-metric-by-channel": "c810ba3b42aad0fc",
    "c1-ads-cost-by-channel": "ddcd69c5a084ec7a",
@@ -296,7 +296,7 @@
   "count": 26,
   "passing": 26,
   "cases": {
-   "frame-ads-full": "8f1570736496e020",
+   "frame-ads-full": "51e64fd986df53e5",
    "frame-ads-missing-fields": "f5ca1c0616e49421",
    "frame-voucher-plan-full": "c279f0226c42830a",
    "frame-voucher-analysis": "f2b4defb00d85b5a",

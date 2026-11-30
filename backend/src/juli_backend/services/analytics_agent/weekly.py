@@ -222,7 +222,7 @@ async def resolve_action(
     code = theirs.get("code") if theirs else None
     if not card:
         return {"status": "none", "code": code, "event": None, "ref": None, "reason": reason}
-    # #124 Q7: a card with no estimate is drafted too ("Chưa ước tính được" + why, ranked below)
+    # #124 Q7: a card with no estimate is drafted too ("—" + why, #151; ranked below)
     ev = await cardstage.draft_event(out, data, jev, labels, kind, item, card)
     return {"status": "draft", "code": code, "event": ev, "ref": out.accepted[-1]["ref"]}
 

@@ -12,7 +12,7 @@ them) into a structured dict; ``render_vi`` writes it in Vietnamese (code, never
 4. range: low - high and what widens it,
 5. assumptions.
 
-A card that is not estimable reads "Chưa ước tính được" and its reason. The model writes at most
+A card that is not estimable reads "—" and its reason (#151). The model writes at most
 one lead sentence with no number of its own (``lead_ok``). Pure: no I/O besides ``run_explain``'s
 card lookup through the engine port.
 """
@@ -224,7 +224,8 @@ def render_vi(x: dict[str, Any]) -> list[str]:
     title = f"{x.get('code') or ''} {x.get('title') or ''}".strip()
     if not x.get("estimable"):
         reason = x.get("reason_vi")
-        return [f"{title}: Chưa ước tính được" + (f" ({reason})." if reason else ".")]
+        # owner #151: "—" and the short reason, no "ước tính"
+        return [f"{title}: — {str(reason).rstrip('.')}." if reason else f"{title}: —"]
     b = x["base"]
     lines = [title]
     if b["from"]:

@@ -168,9 +168,10 @@ def _label_internal_keys(text: str) -> str:
     return re.sub(r"\b[^\W\d_]+(?:_[^\W\d_]+)+\b", word, out)
 
 
-#: owner (no "ước tính" on screens): the word is rephrased in every seller string; the one fixed
-#: line of a card with no estimate ("Chưa ước tính được", #124 Q7) stays
-NOT_ESTIMABLE_VI = "Chưa ước tính được"
+#: owner (no "ước tính" on screens, #151): the word is rephrased in every seller string; a value
+#: Juli cannot work out reads "—" (`step4.NOT_ESTIMABLE_VI`), so no fixed line keeps the word.
+#: The patterns below only match model text; they are never shown (guard test allowlist).
+_ESTIMATE_WORD = "ước tính"
 _ESTIMATE_REWRITES = tuple(
     (re.compile(rx, re.I), to)
     for rx, to in (
@@ -184,17 +185,12 @@ _ESTIMATE_REWRITES = tuple(
 
 def no_estimate_word(text: str) -> str:
     """`text` without "ước tính" (paid sample 29/11: advice read "ước tính"): "Lợi nhuận ước
-    tính" -> "Lợi nhuận dự kiến", "chưa ước tính được" -> "chưa tính được"; the fixed line
-    "Chưa ước tính được" is kept as is."""
-    if "ước tính" not in text.casefold():
+    tính" -> "Lợi nhuận dự kiến", "chưa ước tính được" -> "chưa tính được"."""
+    if _ESTIMATE_WORD not in text.casefold():
         return text
-    parts = text.split(NOT_ESTIMABLE_VI)
-    out = []
-    for part in parts:
-        for rx, to in _ESTIMATE_REWRITES:
-            part = rx.sub(to, part)
-        out.append(part)
-    fixed = NOT_ESTIMABLE_VI.join(out)
+    fixed = text
+    for rx, to in _ESTIMATE_REWRITES:
+        fixed = rx.sub(to, fixed)
     return fixed[:1].upper() + fixed[1:] if text[:1].isupper() else fixed
 
 

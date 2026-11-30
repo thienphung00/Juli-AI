@@ -15,7 +15,7 @@ const base: JuliCardData = {
   kind_vi: "Đổi ngân sách ngày",
   title_vi: "Đổi ngân sách ngày — Chiến dịch nhóm",
   versions: [],
-  recommendation_vi: "Chưa ước tính được. Chưa đủ số liệu của shop để tính phương án này.",
+  recommendation_vi: "— Chưa đủ số liệu của shop để tính phương án này.",
 };
 
 function show(card: JuliCardData) {

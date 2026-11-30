@@ -365,8 +365,8 @@ async def _engine_and_overlap(
         }.get(eng.get("reason", ""), "Juli chưa tạo được phương án cho đòn bẩy này.")
         return {}, (reason, None)
     card: dict[str, Any] = eng["card"]
-    # #124 Q7 (was J9's refusal): a card with no estimate is still drafted, reading "Chưa ước tính
-    # được" + why; `card_stage` prefers an estimable candidate and ranks it below
+    # #124 Q7 (was J9's refusal): a card with no estimate is still drafted, reading "—" + why
+    # (#151); `card_stage` prefers an estimable candidate and ranks it below
     open_cards = await data.open_cards()
     exact = [
         c
@@ -620,15 +620,15 @@ async def draft_event(
     }
     if not any(v["estimable"] for v in rendered):
         # create_not_estimable_silent + #124 Q7: a card the engine cannot estimate is still the
-        # card; it reads "Chưa ước tính được" and one line of why, and ranks below the others
+        # card; it reads "—" and one line of why (#151), and ranks below the others
         from juli_backend.services.shopee_recommendations.result_store import NOT_ESTIMABLE_TEXT
 
         why = not_estimable_reason(card, reason)
         ev["estimable"] = False
         ev["not_estimable_reason_vi"] = why
-        ev["recommendation_vi"] = (
-            why if why.startswith(NOT_ESTIMABLE_TEXT) else f"{NOT_ESTIMABLE_TEXT}. {why}"
-        )
+        # owner #151: "— <reason>", never "—. <reason>"
+        short = why.removeprefix(NOT_ESTIMABLE_TEXT).lstrip(" .")
+        ev["recommendation_vi"] = f"{NOT_ESTIMABLE_TEXT} {short}" if short else NOT_ESTIMABLE_TEXT
     else:
         ev["estimable"] = True
     if not rendered or not ev["estimable"]:

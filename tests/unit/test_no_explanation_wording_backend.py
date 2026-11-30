@@ -17,6 +17,7 @@ DIRS = [
     SERVICES / "shop_diagnosis",
     SERVICES / "planned_changes",
     SERVICES / "optimize_product",
+    SERVICES / "analytics_agent",  # Chat text (owner #151 on top of r4-chat)
 ]
 FILES = [SERVICES / "content_analysis" / "costs.py"]
 
@@ -30,8 +31,16 @@ BANNED = (
     "Mọi con số là",
 )
 
-#: (relative file, literal) pairs that are matched against, never shown
-ALLOW: set[tuple[str, str]] = set()
+_WRITER = "backend/src/juli_backend/services/analytics_agent/writer.py"
+#: (relative file, literal) pairs that are matched against, never shown: the Chat writer's
+#: rewrite of the word in model text (`writer.no_estimate_word`), patterns and probe only
+ALLOW: set[tuple[str, str]] = {
+    (_WRITER, "ước tính"),
+    (_WRITER, r"\bchưa ước tính được\b"),
+    (_WRITER, r"\b(không|chưa|để) ước tính\b"),
+    (_WRITER, r"\s*\(ước tính\)"),
+    (_WRITER, r"\bước tính\b"),
+}
 
 
 def _docstring_nodes(tree: ast.AST) -> set[int]:
@@ -72,7 +81,14 @@ def _hits() -> list[str]:
 
 def test_scan_covers_the_owned_dirs():
     names = {p.name for p in _files()}
-    assert {"reasons.py", "result_store.py", "render.py", "costs.py"} <= names
+    assert {
+        "reasons.py",
+        "result_store.py",
+        "render.py",
+        "costs.py",
+        "step4.py",
+        "blocks.py",
+    } <= names
 
 
 def test_the_scan_catches_a_reintroduced_phrase():

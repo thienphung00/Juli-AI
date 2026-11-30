@@ -14,8 +14,7 @@ results, names / ids / money / ROAS changed; the repo is public). Per case `expe
 - `rejected_has`: words a rejection reason holds.
 
 Every case is also checked for: no internal key (snake_case, "lever"), no campaign called
-"sản phẩm", "—" never "0" for a missing figure (`require`), "ước tính" only as
-"Chưa ước tính được"."""
+"sản phẩm", "—" never "0" for a missing figure (`require`), never "ước tính" (#151)."""
 
 from __future__ import annotations
 
@@ -95,10 +94,10 @@ async def test_frame_case(case: dict[str, Any]) -> None:
         assert w in blob, f"lacks {w!r}"
     for w in exp.get("forbid") or []:
         assert w not in blob, f"holds {w!r}"
-    # F3: no internal key, no campaign called "sản phẩm"; "ước tính" only as #124 Q7's phrase
+    # F3: no internal key, no campaign called "sản phẩm"; never "ước tính" (#151)
     assert not runner.SNAKE.findall("\n".join(seller))
     assert not runner.INTERNAL_WORDS.findall("\n".join(seller))
-    assert "ước tính" not in "\n".join(seller).replace(runner.NOT_ESTIMABLE_VI, "")
+    assert "ước tính" not in "\n".join(seller)
     assert not runner.campaign_called_product([*record_of(case).events, *_texts(kept_text)])
     if "slot" in exp:
         assert ("slot" in names) == (exp["slot"] == "kept"), s5.meta["rejected"]
