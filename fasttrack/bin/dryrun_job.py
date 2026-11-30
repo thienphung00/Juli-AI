@@ -18,15 +18,18 @@ shops / rows it would touch and the wall time. It never writes:
   jobs list shops with; then each such call is INLINED from the function's own stored body
   (``pg_proc.prosrc``, LANGUAGE sql only), so the predicate is prod's, not a copy.
 
-Exit 0: > 0 rows. Exit 1: 0 rows, the limit was hit, or a write was attempted (SQLSTATE
-25006). Exit 2: usage / connection / other error. Output goes to stdout only. The DSN is
-never printed; shop ids are printed only when ``--shop`` names one (local notes, never commits).
+Exit 0: > 0 rows, or the job is in ``NOT_DRY_RUNNABLE`` (its reason is printed). Exit 1: 0
+rows, the limit was hit, a write was attempted (SQLSTATE 25006), or any other error (only its
+type and SQLSTATE are printed: no traceback, no message, never the DSN). Exit 2: usage (unknown
+job, unreadable DSN file, bad --shop). Output goes to stdout only. The DSN is never printed,
+and no shop id is printed (only counts).
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import os
 import re
 import sys
@@ -149,7 +152,60 @@ async def _shopee(session: Any) -> list[uuid.UUID]:
     return [s.shop_id for s in await list_shops(session) if s.platform == "shopee"]
 
 
+async def _active_runs(session: Any) -> list[uuid.UUID]:
+    """The reaper's three enumerations (stale runs, expired approvals, expired externals)."""
+    from juli_backend.workers.tasks import reaper
+
+    status = reaper.WorkflowRunStatus
+
+    statuses = tuple(
+        s.value
+        for s in (
+            status.QUEUED,
+            status.RUNNING,
+            status.WAITING_APPROVAL,
+            status.WAITING_EXTERNAL,
+        )
+    )
+    return [shop_id for _run, shop_id in await reaper._enumerate_active_runs(session, statuses)]
+
+
+async def _measurable(session: Any) -> list[uuid.UUID]:
+    from juli_backend.workers.impact_reader import queries
+
+    return [e.shop_id for e in await queries.load_measurable_executions(session)]
+
+
+async def _expiring(session: Any) -> list[uuid.UUID]:
+    """The beat's own cycle; its refresh seam records the shop and refreshes nothing."""
+    from sqlalchemy import text
+
+    from juli_backend.workers.tasks import credential_refresh_beat
+
+    seen: list[uuid.UUID] = []
+
+    async def _record(scoped: Any, *_a: Any, **_k: Any) -> Any:
+        shop = await scoped.scalar(text("SELECT current_setting('app.current_shop_id', true)"))
+        seen.append(uuid.UUID(str(shop)))
+        raise RuntimeError("dry run: no refresh")
+
+    await credential_refresh_beat.run_credential_refresh_cycle(
+        session, auth=None, refresh_fn=_record
+    )
+    return seen
+
+
+async def _kpi_contracts(session: Any) -> list[uuid.UUID]:
+    from juli_backend.services import shopee_kpi_daily
+
+    return await shopee_kpi_daily.contract_shop_ids(session)
+
+
 JOBS: dict[str, ReadPath] = {
+    "juli_backend.reap_abandoned_workflow_runs": _active_runs,
+    "juli_backend.daily_impact_reader": _measurable,
+    "juli_backend.credential_refresh_beat": _expiring,
+    "juli_backend.shopee_kpi_daily": _kpi_contracts,
     "juli_backend.shop_poll_fanout": _pollable,
     "juli_backend.shop_history_extend": _pollable,
     "juli_backend.tiktok_canonical_reconcile": _pollable,
@@ -164,12 +220,34 @@ JOBS: dict[str, ReadPath] = {
 }
 
 
+_BUSINESSES = (
+    "one SECURITY DEFINER batch call (businesses_backfill_batch) selects and writes together; "
+    "no separate read path (A3 runs it as juli_app)"
+)
+
+#: Registered jobs with no shop / row enumeration to dry-run, and why.
+NOT_DRY_RUNNABLE: dict[str, str] = {
+    "juli_backend.businesses_backfill": _BUSINESSES,
+    "worker_ready:juli_backend.workers.tasks.businesses_backfill._backfill_at_worker_start": (
+        _BUSINESSES
+    ),
+    "juli_backend.cdp_batch_staggered_reconcile": "flag off by default; env allowlist of shops",
+    "juli_backend.content_analysis_sweep": "deletes upload files from storage; no database read",
+    "juli_backend.ops_audit_retention": "Ops audit retention as juli_ops; no shop enumeration",
+    "juli_backend.processed_events_retention": "ETL dedup ledger retention; no shop rows",
+    "juli_backend.privacy_account_purge": "juli_ops function over due accounts; no shop list",
+    "juli_backend.ops_openai_system_alert": "system-wide spend alert; no shop rows",
+    "juli_backend.card_events_backfill": "per-shop task: dry-run card_events_backfill_fanout",
+    "juli_backend.shop_history_backfill": "per-shop task: dry-run shop_poll_fanout",
+}
+
+
 def resolve_job(name: str) -> str | None:
     """Accept the task name or its short form (``shop_history_extend``)."""
-    if name in JOBS:
-        return name
-    full = f"juli_backend.{name}"
-    return full if full in JOBS else None
+    for known in (*JOBS, *NOT_DRY_RUNNABLE):
+        if name in (known, known.removeprefix("juli_backend.")):
+            return known
+    return None
 
 
 # --------------------------------------------------------------------------------------
@@ -221,27 +299,29 @@ async def run(
     shop: uuid.UUID | None = None,
     limit_seconds: float = DEFAULT_LIMIT_SECONDS,
 ) -> Outcome:
-    from sqlalchemy import event, text
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-    from sqlalchemy.pool import NullPool
-
-    from juli_backend.core.config.runtime import async_database_url
-
-    engine = create_async_engine(async_database_url(url), poolclass=NullPool)
     started = time.monotonic()
-    out = Outcome(code=2)
+    out = Outcome(code=1)
     fns: dict[str, InlineFn] = {}
     inlined: list[str] = []
-
-    @event.listens_for(engine.sync_engine, "before_cursor_execute", retval=True)
-    def _inline(_conn, _cursor, statement, parameters, _context, _many):
-        if not fns:
-            return statement, parameters
-        statement, used = inline_calls(statement, fns)
-        inlined.extend(u for u in used if u not in inlined)
-        return statement, parameters
+    engine = None
 
     try:
+        from sqlalchemy import event, text
+        from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+        from sqlalchemy.pool import NullPool
+
+        from juli_backend.core.config.runtime import async_database_url
+
+        engine = create_async_engine(async_database_url(url), poolclass=NullPool)
+
+        @event.listens_for(engine.sync_engine, "before_cursor_execute", retval=True)
+        def _inline(_conn, _cursor, statement, parameters, _context, _many):
+            if not fns:
+                return statement, parameters
+            statement, used = inline_calls(statement, fns)
+            inlined.extend(u for u in used if u not in inlined)
+            return statement, parameters
+
         async with engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))
             await conn.execute(
@@ -258,20 +338,18 @@ async def run(
             except Exception:
                 await savepoint.rollback()
             out.role = str((await conn.execute(text("SELECT current_user"))).scalar())
-            fns.update(
-                parse_inline_fns(list((await conn.execute(text(_NOT_EXECUTABLE_SQL))).all()))
-            )
+            if out.role != APP_ROLE:  # as juli_app the job calls its functions like the worker
+                rows = (await conn.execute(text(_NOT_EXECUTABLE_SQL))).all()
+                fns.update(parse_inline_fns(list(rows)))
             session = AsyncSession(bind=conn)
             try:
                 found = await asyncio.wait_for(read_path(session), timeout=limit_seconds)
             finally:
                 await session.close()
                 await conn.rollback()
-        ids = set(found)
-        if shop is not None:
-            ids &= {shop}
-        out.shops = out.rows = len(ids)
-        out.code, out.reason = (0, "") if ids else (1, "0 rows: the job would touch nothing")
+        rows = [i for i in found if shop is None or i == shop]
+        out.rows, out.shops = len(rows), len(set(rows))
+        out.code, out.reason = (0, "") if rows else (1, "0 rows: the job would touch nothing")
     except TimeoutError:
         out.code, out.reason = 1, f"limit {limit_seconds:g}s reached"
     except Exception as exc:  # classified by SQLSTATE; the message can carry values, so no text
@@ -281,11 +359,13 @@ async def run(
         elif state == SQLSTATE_TIMEOUT:
             out.code, out.reason = 1, f"limit {limit_seconds:g}s reached (statement_timeout)"
         else:
-            out.code, out.reason = 2, f"error {type(exc).__name__} sqlstate={state}"
+            out.code, out.reason = 1, f"error {type(exc).__name__} sqlstate={state}"
     finally:
         out.inlined = tuple(inlined)
         out.seconds = time.monotonic() - started
-        await engine.dispose()
+        if engine is not None:
+            with contextlib.suppress(Exception):  # a failed dispose must not print the DSN
+                await engine.dispose()
     return out
 
 
@@ -310,6 +390,9 @@ def main(argv: list[str] | None = None) -> int:
     if job is None:
         print(f"unknown job {args.job!r}; known: {', '.join(sorted(JOBS))}", file=sys.stderr)
         return 2
+    if job in NOT_DRY_RUNNABLE:
+        print(f"job: {job}\nnot dry-runnable: {NOT_DRY_RUNNABLE[job]}")
+        return 0
     try:
         shop = uuid.UUID(args.shop) if args.shop else None
         dsn = read_dsn(args.dsn_file)

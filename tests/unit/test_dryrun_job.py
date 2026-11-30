@@ -198,3 +198,62 @@ async def test_inlined_enumeration_returns_what_the_function_returns():
                 assert (await conn.execute(text(inlined_sql), params)).all() == direct
     finally:
         await engine.dispose()
+
+
+def test_every_discovered_job_is_dry_runnable_or_named_not():
+    """Fail-closed like A3: every job discover_jobs() finds has a read path or a reason."""
+    from tests.integration.test_jobs_run_as_app_role import discover_jobs
+
+    discovered = discover_jobs()
+    missing = sorted(discovered - dryrun.JOBS.keys() - dryrun.NOT_DRY_RUNNABLE.keys())
+    assert not missing, f"no dry-run read path and no NOT_DRY_RUNNABLE reason: {missing}"
+    assert not dryrun.JOBS.keys() & dryrun.NOT_DRY_RUNNABLE.keys()
+    assert all(reason.strip() for reason in dryrun.NOT_DRY_RUNNABLE.values())
+    assert set(dryrun.JOBS) | set(dryrun.NOT_DRY_RUNNABLE) <= discovered
+
+
+def test_a3_adapters_with_an_enumeration_are_dry_runnable():
+    for short in (
+        "reap_abandoned_workflow_runs",
+        "daily_impact_reader",
+        "credential_refresh_beat",
+        "shopee_kpi_daily",
+    ):
+        assert dryrun.resolve_job(short) == f"juli_backend.{short}"
+
+
+def test_not_dry_runnable_job_prints_its_reason_and_exits_0(tmp_path, capsys):
+    name = next(iter(sorted(dryrun.NOT_DRY_RUNNABLE)))
+    missing_dsn = tmp_path / "absent.dsn"
+    assert dryrun.main([name, "--dsn-file", str(missing_dsn)]) == 0
+    out = capsys.readouterr().out
+    assert f"not dry-runnable: {dryrun.NOT_DRY_RUNNABLE[name]}" in out
+
+
+@pytest.mark.parametrize(
+    "dsn",
+    [
+        "postgresql://reader:s3cret-pw@db.example.invalid:notaport/postgres",  # engine build
+        "postgresql://reader:s3cret-pw@127.0.0.1:1/postgres",  # connect refused
+    ],
+)
+def test_bad_dsn_exits_1_with_type_and_sqlstate_only(tmp_path, capfd, dsn):
+    path = tmp_path / "ro.dsn"
+    path.write_text(dsn)
+    assert (
+        dryrun.main(["shop_history_extend", "--dsn-file", str(path), "--limit-seconds", "5"]) == 1
+    )
+    captured = capfd.readouterr()
+    text_out = captured.out + captured.err
+    assert "s3cret-pw" not in text_out and "reader@" not in text_out
+    assert "Traceback" not in text_out
+    assert "result: FAIL - error " in captured.out and "sqlstate=" in captured.out
+
+
+@requires_postgres
+@pytest.mark.parametrize("job", sorted(dryrun.JOBS))
+async def test_every_read_path_runs_read_only_without_error(job):
+    """Each read path runs in the read-only transaction: rows found or 0 rows, never an error
+    (a write would be SQLSTATE 25006, a wrong signature a TypeError)."""
+    out = await dryrun.run(PG_URL, dryrun.JOBS[job], limit_seconds=30)
+    assert out.code in (0, 1) and not out.reason.startswith(("error", "write", "limit")), out
