@@ -3,8 +3,11 @@
 /**
  * Step 5's frame (owner #128): the answer's figures laid out in the backend's blocks. Every figure
  * arrives formatted ("1,188,134 đ", "ROAS 3.99 (Shopee: 5.81)"): this component renders strings and
- * never computes one. A block of 3 or more rows is a table, fewer rows are bullets; the card list
- * links each row to its card; the assumptions are folded; an unknown block kind shows its text.
+ * never computes one. #137 (approved mock 30/11): the lead arrives as the answer's text, above the
+ * frame; a block with column headers is a headed table whatever its row count (a block without
+ * headers: a table from 3 rows, bullets below); a block with `fold` sits under its link
+ * ("Xem chi tiết"); a `cards` block is a list of cards linked to their card; the assumptions are
+ * one plain line; an empty title is no heading; an unknown block kind shows its text.
  */
 import type { JuliFrameBlock, JuliFrameData } from "@juli/contracts";
 
@@ -62,7 +65,9 @@ function Rows({ block }: { readonly block: JuliFrameBlock }) {
       text
     );
   };
-  if (rows.length < TABLE_MIN_ROWS) {
+  const headed = (block.columns ?? []).some((c) => c.trim() !== "");
+  if (block.kind === "cards") return <CardRows block={block} />;
+  if (rows.length < TABLE_MIN_ROWS && !headed) {
     return (
       <ul className="juli-frame__bullets">
         {rows.map((row, i) => (
@@ -102,6 +107,37 @@ function Rows({ block }: { readonly block: JuliFrameBlock }) {
   );
 }
 
+/** #137: each card row is a card: its first cell names it (linked), the rest is its status. */
+function CardRows({ block }: { readonly block: JuliFrameBlock }) {
+  const refs = block.refs ?? [];
+  return (
+    <ul className="juli-frame__cards">
+      {(block.rows ?? []).map((row, i) => {
+        const href = cardRowHref(refs[i]);
+        const [name, ...rest] = row;
+        return (
+          <li key={i} className="juli-frame__card">
+            {href ? (
+              <a className="juli-frame__card-link" href={href}>
+                {name}
+              </a>
+            ) : (
+              <span className="juli-frame__card-name">{name}</span>
+            )}
+            {rest.filter((c) => c.trim() !== "").length > 0 ? (
+              <span className="juli-frame__card-meta">{rest.filter((c) => c.trim() !== "").join(" · ")}</span>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Title({ title }: { readonly title: string }) {
+  return title ? <h4 className="juli-frame__title">{title}</h4> : null;
+}
+
 function Lines({ lines }: { readonly lines: readonly string[] }) {
   if (lines.length === 0) return null;
   if (lines.length === 1) return <p className="juli-p">{lines[0]}</p>;
@@ -123,37 +159,51 @@ export function blockText(block: JuliFrameBlock): string[] {
   ].filter((s) => s !== "");
 }
 
+function BlockBody({ block }: { readonly block: JuliFrameBlock }) {
+  if (block.kind === "slot") return <p className="juli-p">{(block.lines ?? []).join(" ")}</p>;
+  return (
+    <>
+      <Rows block={block} />
+      <Lines lines={block.lines ?? []} />
+      {block.note ? <p className="juli-frame__note">{block.note}</p> : null}
+    </>
+  );
+}
+
 export function FrameBlock({ block }: { readonly block: JuliFrameBlock }) {
   if (!KNOWN_KINDS.has(block.kind)) {
     return (
       <section className="juli-frame__block" data-block={block.name} data-kind="unknown">
-        <h4 className="juli-frame__title">{block.title}</h4>
+        <Title title={block.title} />
         <Lines lines={blockText(block)} />
       </section>
     );
   }
-  if (block.kind === "assumptions") {
+  if (block.kind === "assumptions" && !block.title) {
+    // #137: one plain line, only when the backend sent one
     return (
-      <details className="juli-frame__block juli-frame__assumptions" data-block={block.name}>
-        <summary className="juli-frame__title">{block.title}</summary>
-        <Lines lines={block.lines ?? []} />
+      <p className="juli-frame__block juli-frame__assumption juli-p" data-block={block.name} data-kind="assumptions">
+        {(block.lines ?? []).join(" ")}
+      </p>
+    );
+  }
+  if (block.kind === "assumptions" || block.fold) {
+    return (
+      <details className="juli-frame__block juli-frame__fold" data-block={block.name} data-kind={block.kind}>
+        <summary className="juli-frame__title">{block.fold ?? block.title}</summary>
+        {block.fold ? <Title title={block.title} /> : null}
+        <BlockBody block={block} />
       </details>
     );
   }
-  if (block.kind === "slot") {
-    return (
-      <section className="juli-frame__block juli-frame__slot" data-block={block.name}>
-        <h4 className="juli-frame__title">{block.title}</h4>
-        <p className="juli-p">{(block.lines ?? []).join(" ")}</p>
-      </section>
-    );
-  }
   return (
-    <section className="juli-frame__block" data-block={block.name} data-kind={block.kind}>
-      <h4 className="juli-frame__title">{block.title}</h4>
-      <Rows block={block} />
-      <Lines lines={block.lines ?? []} />
-      {block.note ? <p className="juli-frame__note">{block.note}</p> : null}
+    <section
+      className={`juli-frame__block${block.kind === "slot" ? " juli-frame__slot" : ""}`}
+      data-block={block.name}
+      data-kind={block.kind}
+    >
+      <Title title={block.title} />
+      <BlockBody block={block} />
     </section>
   );
 }

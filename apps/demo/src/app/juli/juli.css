@@ -208,6 +208,14 @@
 .juli-frame__title { margin: 0; font: 600 14px var(--juli-font-sans); color: var(--juli-foreground); }
 .juli-frame__bullets { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .juli-frame__note { margin: 0; font-size: 13px; color: var(--juli-muted-foreground); }
-.juli-frame__assumptions summary { cursor: pointer; min-height: 24px; }
-.juli-frame__assumptions[open] summary { margin-bottom: 4px; }
+.juli-frame__assumptions summary,
+.juli-frame__fold summary { cursor: pointer; min-height: 24px; }
+.juli-frame__assumptions[open] summary,
+.juli-frame__fold[open] summary { margin-bottom: 4px; }
+.juli-frame__fold summary { font-weight: 500; color: var(--juli-primary-text); }
+.juli-frame__assumption { margin: 0; font-size: 13px; color: var(--juli-muted-foreground); }
+.juli-frame__cards { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.juli-frame__card { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 12px; border: 1px solid var(--juli-border); border-radius: 8px; }
+.juli-frame__card-name, .juli-frame__card-link { font-weight: 600; }
+.juli-frame__card-meta { font-size: 13px; color: var(--juli-muted-foreground); }
 .juli-frame .juli-table td.juli-num { text-align: right; }

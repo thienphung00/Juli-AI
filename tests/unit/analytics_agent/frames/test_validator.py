@@ -157,3 +157,54 @@ def test_a_campaign_called_a_product_and_internal_keys_are_rejected() -> None:
     assert not check("Sản phẩm NHOM/02 - Ít lượt bán đang chi 18.443đ.", r).ok
     assert not check("Chiến dịch NHOM/02 kỳ_này chi 18.443đ.", r).ok
     assert not check("Lever của NHOM/02 là tạm dừng.", r).ok
+
+
+# ------------------------------------------------------------------ #137 (12)
+
+
+def _week_rules() -> SlotRules:
+    """23/11-28/11 vs 16/11-21/11, sale day 25/11, a handed under-budget day 28/11."""
+    r = SlotRules(metrics={"gmv", "orders", "spend", "profit"})
+    r.window("23/11–28/11 so với 16/11–21/11")
+    r.sale("Ngày sale: 25/11")
+    r.hand("6,183,840 đ", "2,258,280 đ", "28/11")
+    return r
+
+
+def test_rejects_a_single_date_outside_the_frame_window() -> None:
+    v = check("GMV tăng mạnh từ ngày 12/11.", _week_rules())
+    assert not v.ok
+    v = check("Ngày sale 15.11 kéo GMV lên.", _week_rules())  # a date written with a dot
+    assert not v.ok and any("15/11" in r for r in v.reasons)
+
+
+def test_accepts_a_handed_date_inside_the_window() -> None:
+    v = check("Ngày 28/11 GMV vẫn có đơn.", _week_rules())
+    assert v.ok, v.reasons
+
+
+def test_rejects_a_sale_day_given_to_the_wrong_window() -> None:
+    v = check("Kỳ trước có ngày sale 15/11 nên không dùng làm nền.", _week_rules())
+    assert not v.ok
+    v = check("Kỳ trước có ngày sale 25/11.", _week_rules())  # 25/11 is in this window
+    assert not v.ok and any("kỳ trước" in r for r in v.reasons)
+    v = check("Kỳ này có ngày sale 25/11.", _week_rules())
+    assert v.ok, v.reasons
+
+
+def test_rejects_tuan_truoc_tuan_nay_mislabels() -> None:
+    v = check("Tuần trước 23/11–28/11 GMV đạt 6,183,840 đ.", _week_rules())
+    assert not v.ok and any("nhãn kỳ" in r for r in v.reasons)
+    v = check("Tuần này 16/11–21/11 GMV đạt 2,258,280 đ.", _week_rules())
+    assert not v.ok and any("nhãn kỳ" in r for r in v.reasons)
+
+
+def test_rejects_a_claim_with_no_handed_figure_behind_it() -> None:
+    r = _week_rules()
+    v = check("Chiến dịch chưa tiêu hết ngân sách.", r)
+    assert not v.ok and any("không có số liệu" in x for x in v.reasons)
+    r.evidence.add("under_budget")
+    assert check("Chiến dịch chưa tiêu hết ngân sách.", r).ok
+    no_sale = SlotRules(metrics={"gmv"})
+    no_sale.window("02/11–08/11")
+    assert not check("GMV tăng nhờ ngày sale.", no_sale).ok

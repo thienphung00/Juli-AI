@@ -11744,6 +11744,62 @@
      }
     ]
    }
+  },
+  {
+   "id": "refuse-title-aov-other",
+   "area": "refuse",
+   "question": "Tiêu đề sản phẩm có giúp tăng giá trị đơn không?",
+   "intents": [
+    {
+     "question_type": "other",
+     "metric_phrase": "average order value",
+     "metric_key": "aov"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer",
+     "error",
+     "unsupported"
+    ],
+    "require": [
+     "Tên sản phẩm tác động lượt xem và CTR, không tác động AOV."
+    ],
+    "forbid": [
+     "kỳ nào"
+    ]
+   },
+   "note": "#137 (11): live 29/11 answered 'Bạn muốn xem kỳ nào?' with template buttons; parsed as 'other' with no card kind"
+  },
+  {
+   "id": "refuse-title-aov-kind",
+   "area": "refuse",
+   "question": "Đổi tên sản phẩm có làm tăng AOV không?",
+   "intents": [
+    {
+     "question_type": "other",
+     "metric_phrase": "AOV",
+     "metric_key": "aov",
+     "card_kind": "title"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer",
+     "error",
+     "unsupported"
+    ],
+    "require": [
+     "Tên sản phẩm tác động lượt xem và CTR, không tác động AOV."
+    ]
+   },
+   "note": "#137 (11): the parser's card kind on an 'other' question"
   }
  ]
 }

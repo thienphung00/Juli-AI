@@ -76,12 +76,29 @@ def _product_named(intent: dict[str, Any]) -> bool:
     return bool(intent.get("item_id")) or routing.names_product(intent)
 
 
+#: #137 (11): a listing change the seller names in words the parser left in no slot ("Tiêu đề
+#: sản phẩm có giúp tăng AOV không?"); only the unambiguous listing parts (never "giá")
+_KIND_WORDS = tuple(
+    (routing.folded(rx), kind)
+    for rx, kind in (
+        (r"tiêu đề|tên sản phẩm|\btitle\b", "title"),
+        (r"ảnh bìa|ảnh đại diện|ảnh chính|cover", "cover_image"),
+        (r"dòng đầu (của )?mô tả|mô tả", "description_first_line"),
+    )
+)
+
+
 def kind_of(intent: dict[str, Any]) -> str | None:
     """The card kind the seller asks about: the parser's `card_kind`, else the kind a create
-    request builds."""
+    request builds, else a listing part the seller's own words name (one-intent message)."""
     k = intent.get("card_kind")
     if k and k != "none" and k in cap.MOVES:
         return str(k)
+    said = routing.fold(str(intent.get("raw_text") or ""))
+    if said and intent.get("question_type") != "create_card":
+        for rx, kind in _KIND_WORDS:
+            if rx.search(said) and kind in cap.MOVES:
+                return kind
     if intent.get("question_type") == "create_card":
         from juli_backend.services.analytics_agent.create_card import ENGINE_KIND
 
@@ -183,10 +200,12 @@ def _scope_button(metric: str, scope: str, when: str) -> dict[str, str]:
 def refusal(intent: dict[str, Any], labels: LabelTable) -> Refusal | None:
     """The one line + buttons when the intent's pairing does not apply, else None."""
     metric = _metric(intent)
-    if metric is None or intent.get("question_type") in ("other", "explain_card"):
-        return None  # nothing named, or not about the shop's data (J11 offers instead)
-    when = _period_vi(intent)
     kind = kind_of(intent)
+    if metric is None or intent.get("question_type") == "explain_card":
+        return None  # nothing named (J11 offers instead)
+    if intent.get("question_type") == "other" and kind is None:
+        return None  # not about the shop's data; a named change + metric still pairs (#137 11)
+    when = _period_vi(intent)
     if kind is not None:
         if cap.moves(kind, metric):
             return None

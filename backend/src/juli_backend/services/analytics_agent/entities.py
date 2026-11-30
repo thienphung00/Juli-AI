@@ -194,6 +194,21 @@ def coverage_vi(t: dict[str, Any]) -> str:
     return f"trên {int(t['known_orders'])} đơn có chi phí, {share} % GMV"
 
 
+def cost_title(title: str, t: dict[str, Any]) -> str:
+    """#137 (8): the voucher cost as a share of the GMV of the orders it was measured on (the known
+    ones), then the coverage only when some orders lack a cost -- a coverage of 100 % is not a
+    share of anything the seller asked about."""
+    share = t.get("known_gmv_share_pct")
+    gmv = _f(t.get("gmv"))
+    known_gmv = gmv * float(share) / 100 if gmv is not None and share is not None else gmv
+    parts = [title]
+    if t.get("cost") is not None and known_gmv:
+        parts.append(f"{fmt.value('margin', float(t['cost']) / known_gmv)} GMV của các đơn này")
+    if share is None or float(share) < 99.95:
+        parts.append(coverage_vi(t))
+    return " · ".join(parts)
+
+
 def _span_vi(a: date, b: date | None) -> str:
     if b is None:
         return f"từ {a:%d/%m}"
@@ -275,7 +290,7 @@ async def _voucher_answers(
             b = before if before is not None and before.get("cost") is not None else None
             out.append(
                 _total_answer(
-                    "cost", f"{titles['cost']} · {cov}", w, latest, now, b,
+                    "cost", cost_title(titles["cost"], now), w, latest, now, b,
                     thin=thin, coverage_vi=cov,
                 )
             )  # fmt: skip
@@ -435,7 +450,7 @@ async def run_entity(
                     rows=[campaign_row(c) for c in pick[:TOP_ROWS]],
                     stop="data_answer",
                 ),
-                step4.ads_figures(sorted(camps, key=campaign_order), w),  # D1: every campaign
+                step4.ads_figures(sorted(camps, key=campaign_order), w, latest=latest),  # D1
             )
         ]
     if kind == "product_loss" and not item_id:

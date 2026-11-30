@@ -71,8 +71,9 @@ def without_figures(res: Any) -> Any:
 # ------------------------------------------------------------------ ads (D1)
 
 
-def ads_campaign(c: dict[str, Any]) -> dict[str, Any]:
-    """One campaign (contract `AdsCampaign`) from a merged `campaign_rows` row."""
+def ads_campaign(c: dict[str, Any], latest: date | None = None) -> dict[str, Any]:
+    """One campaign (contract `AdsCampaign`) from a merged `campaign_rows` row. An under-budget
+    day after `latest` (the newest complete day) is still being spent: never evidence (#137 10)."""
     spend = _f(c.get("spend"))
     own = _f(c.get("own_orders"))
     ppo = _f(c.get("profit_per_order"))
@@ -102,8 +103,23 @@ def ads_campaign(c: dict[str, Any]) -> dict[str, Any]:
         "under_budget_days": [
             {"day": _iso(d["day"]), "spend": _f(d.get("spend")), "budget": _f(d.get("budget"))}
             for d in c.get("under_budget_days") or []
+            if _settled(d["day"], latest)
         ],
     }
+
+
+def _day_of(d: Any) -> date | None:
+    if isinstance(d, date):
+        return d
+    try:
+        return date.fromisoformat(str(d)[:10])
+    except ValueError:
+        return None
+
+
+def _settled(d: Any, latest: date | None) -> bool:
+    day = _day_of(d)
+    return latest is None or day is None or day <= latest
 
 
 def _iso(d: Any) -> str:
@@ -111,13 +127,16 @@ def _iso(d: Any) -> str:
 
 
 def ads_figures(
-    camps: list[dict[str, Any]], w: Any, changes: list[dict[str, Any]] | None = None
+    camps: list[dict[str, Any]],
+    w: Any,
+    changes: list[dict[str, Any]] | None = None,
+    latest: date | None = None,
 ) -> dict[str, Any]:
     """The `ads` frame's figures: every campaign of the window, the changes so far."""
     out: dict[str, Any] = {
         "frame": "ads",
         "window": window_of(w),
-        "campaigns": [ads_campaign(c) for c in camps],
+        "campaigns": [ads_campaign(c, latest) for c in camps],
         "changes": list(changes or []),
     }
     known = next((c.get("known_cost_vi") for c in camps if c.get("known_cost_vi")), None)
@@ -331,6 +350,38 @@ def _option_reason(r: dict[str, Any], est: bool, value: Any) -> str | None:
     return None
 
 
+def threshold_of(
+    name: str,
+    opt: dict[str, Any],
+    t: dict[str, Any],
+    orders: float | None,
+    margin_rate: float | None,
+) -> dict[str, Any]:
+    """One option's minimum order value with what one order of each group does (#137 7): an
+    order already at the minimum loses the voucher's cost to profit (with − without); a
+    customer who adds to the basket to reach it pays it back from `break_even_added_basket` on
+    (the cost ÷ the profit rate); the count of the base's orders at or above the minimum."""
+    w0, w1 = _f(t.get("profit_per_order_without")), _f(t.get("profit_per_order_with"))
+    share = _f(t.get("share_at_or_above"))
+    cost = None if w0 is None or w1 is None else w1 - w0
+    need = (
+        -cost / margin_rate
+        if cost is not None and cost < 0 and margin_rate is not None and margin_rate > 0
+        else None
+    )
+    return {
+        "option": name,
+        "min_spend": opt["min_spend"],
+        "discount": _f(t.get("per_use", opt["discount"])),
+        "share_at_or_above": share,
+        "orders_at_or_above": None if share is None or orders is None else share * orders,
+        "profit_per_order_without": w0,
+        "profit_per_order_with": w1,
+        "cost_per_order_above": cost,
+        "break_even_added_basket": need,
+    }
+
+
 def voucher_plan_figures(card: dict[str, Any], base: dict[str, Any] | None) -> dict[str, Any]:
     """The `voucher_plan` frame's figures: the base (`base`: what the card engine read on the
     card's own window) and, per version (A, B, ...), its threshold, groups and Δ lợi nhuận."""
@@ -345,14 +396,7 @@ def voucher_plan_figures(card: dict[str, Any], base: dict[str, Any] | None) -> d
         groups += voucher_groups(name, (v.get("result") or {}).get("option") or {})
         t = per.get(str(v.get("label"))) or {}
         thresholds.append(
-            {
-                "option": name,
-                "min_spend": opt["min_spend"],
-                "discount": _f(t.get("per_use", opt["discount"])),
-                "share_at_or_above": _f(t.get("share_at_or_above")),
-                "profit_per_order_without": _f(t.get("profit_per_order_without")),
-                "profit_per_order_with": _f(t.get("profit_per_order_with")),
-            }
+            threshold_of(name, opt, t, _f(base.get("orders")), _f(base.get("margin_rate")))
         )
         dates = ((v.get("result") or {}).get("own") or {}).get("dates") or {}
         if plan_window is None and dates.get("from") and dates.get("to"):

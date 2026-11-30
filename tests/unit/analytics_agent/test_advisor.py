@@ -463,3 +463,39 @@ async def test_the_second_turn_body_passes_the_real_gate_inspection() -> None:
         if isinstance(m["content"], list)
         for b in m["content"]
     )
+
+
+# ------------------------------------------------------------------ #137 (10)
+
+
+def test_an_unspent_budget_is_not_a_reason_to_raise_it() -> None:
+    ctx_tools = {
+        "campaigns": [
+            {
+                "figures": {
+                    "frame": "ads",
+                    "campaigns": [{"name": "QC/02", "under_budget_days": [{"day": "2026-11-21"}]}],
+                }
+            }  # fmt: skip
+        ]
+    }
+    why = "QC/02 có ROAS cao, nên tăng ngân sách để có thêm đơn."
+    got = advisor.budget_why(why, ctx_tools)
+    assert "tăng ngân sách" not in got.replace("tăng ngân sách lúc này chưa giúp", "")
+    assert got == advisor.UNSPENT_BUDGET_VI
+    # no under-budget day: the model's reason stays
+    assert advisor.budget_why(why, {"campaigns": [{"figures": {"frame": "ads", "campaigns": [
+        {"name": "QC/02", "under_budget_days": []}]}}]}) == why  # fmt: skip
+    assert advisor.budget_why(why, {"idle_budget_days": [{"ngày": [{"ngày": "21/11"}]}]}) == (
+        advisor.UNSPENT_BUDGET_VI
+    )
+
+
+def test_the_main_problem_agrees_with_the_first_action() -> None:
+    lead = "GMV tăng 20 %. Vấn đề chính là ảnh bìa chưa thu hút. Tên sản phẩm còn ghi deal đã hết."
+    got = advisor.agree_lead(lead, "Tên sản phẩm", ["Ảnh bìa"])
+    assert "Vấn đề chính là ảnh bìa" not in got
+    assert got.startswith("GMV tăng 20 %.") and "Tên sản phẩm còn ghi deal" in got
+    # a problem sentence about the first action stays
+    ok = "Vấn đề chính là tên sản phẩm còn deal cũ."
+    assert advisor.agree_lead(ok, "Tên sản phẩm", ["Ảnh bìa"]) == ok

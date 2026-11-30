@@ -147,7 +147,7 @@ def _section(w: Any, latest: date, title: str, rows: list[dict[str, Any]]) -> di
         "rows": rows,
         "stop": "data_answer",
     }
-    if sale := sale_days_vi(w):
+    if sale := sale_days_vi(w, with_sale_prev=True):  # the sale week is in its table
         out["sale_vi"] = sale
     return out
 
@@ -176,6 +176,9 @@ def _same_change(open_card: dict[str, Any], kind: str, item: str | None, title: 
     same = open_card["kind"] == kind and bool(title) and open_card.get("change_after") == title
     return "same" if same else "kind"
 
+
+#: the voucher kinds whose answer is a plan of options (`step4.VOUCHER_KINDS`)
+VOUCHER_PLAN_KINDS = frozenset({"min_spend_voucher", "review_voucher", "voucher_cap"})
 
 #: #124 Q5a: one card per recommended action, at most this many in one answer
 MAX_CARDS = 3
@@ -211,9 +214,11 @@ async def resolve_action(
     match = [(c, _same_change(c, kind, item, card_title)) for c in open_cards]
     match = [(c, m) for c, m in match if m]
     same = next((c for c, m in match if m == "same"), None)
-    if same is not None:
+    if same is not None and kind not in VOUCHER_PLAN_KINDS:
         return {"status": "same", "code": same.get("code"), "event": None, "ref": None}
-    theirs = next((c for c, _ in match), None)
+    # #137 (7): a voucher plan keeps its options (one card, its versions) beside an open card of
+    # the kind -- the open card is named, never a reason to show no options
+    theirs = same or next((c for c, _ in match), None)
     code = theirs.get("code") if theirs else None
     if not card:
         return {"status": "none", "code": code, "event": None, "ref": None, "reason": reason}

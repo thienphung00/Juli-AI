@@ -45,6 +45,13 @@ DEFAULT_HEARTBEAT_INTERVAL_S = 15.0
 FOLLOW_GRACE_S = 5.0
 
 _PRIVATE_FIELDS: dict[str, tuple[str, ...]] = {"done": ("routing",), "needs_choice": ("pending",)}
+#: events stored with the answer for the next turn and never sent to the seller: ``kept`` = the
+#: answer's step-4 result a follow-up is answered from (owner #136/#138, ``followup.keep``)
+PRIVATE_EVENT_TYPES: frozenset[str] = frozenset({"kept"})
+
+
+def public_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [e for e in events if e.get("type") not in PRIVATE_EVENT_TYPES]
 
 
 def _utcnow() -> datetime:
@@ -228,6 +235,9 @@ async def event_stream(
         for event in events:
             if event["seq"] <= last:
                 continue
+            if event["type"] in PRIVATE_EVENT_TYPES:  # stored for the next turn only
+                last = event["seq"]
+                continue
             yield _frame(event)
             last = event["seq"]
             quiet = 0.0
@@ -249,10 +259,12 @@ __all__ = [
     "DEFAULT_HEARTBEAT_INTERVAL_S",
     "DEFAULT_POLL_INTERVAL_S",
     "FOLLOW_GRACE_S",
+    "PRIVATE_EVENT_TYPES",
     "TERMINAL_EVENT_TYPES",
     "CancelRequested",
     "PersistingSink",
     "event_stream",
+    "public_events",
     "resolve_after",
     "split_private",
     "to_wire",
