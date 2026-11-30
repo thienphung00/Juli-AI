@@ -14,11 +14,12 @@ from __future__ import annotations
 import math
 import uuid
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from functools import partial
+from typing import Any, TypeVar
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,6 +52,7 @@ from juli_backend.services.shopee_recommendations import (
     change_sets,
     config,
     impact,
+    isolation,
     learning,
     product_queue,
     result_store,
@@ -69,6 +71,7 @@ CANCEL_RATE_DAYS = 90
 STREAMS = ("product_card", "seller_live", "seller_video", "affiliate")
 #: metrics read from traffic rows (their data must be fresh too, F2)
 TRAFFIC_METRICS = ("views", "ctr", "ctor")
+T = TypeVar("T")
 MEASURABLE = ("ctr", "ctor", "views", "orders", "aov", "ads_gmv", "roas", "gmv")
 
 
@@ -251,6 +254,8 @@ class LearningReport:
     skipped: dict[str, int] = field(default_factory=dict)
     observations_total: int = 0
     states: int = 0
+    #: r4: the steps / items that failed and were rolled back alone (counts only)
+    failures: isolation.Failures = field(default_factory=lambda: isolation.Failures())
 
     def skip(self, why: str) -> None:
         self.skipped[why] = self.skipped.get(why, 0) + 1
@@ -263,6 +268,8 @@ class LearningReport:
             "skipped": self.skipped,
             "observations_total": self.observations_total,
             "calibration_rows": self.states,
+            "failed": self.failures.total,
+            "failed_steps": dict(self.failures.by_step),
         }
 
 
@@ -549,16 +556,21 @@ async def _read_card(
 
 
 async def read_cards(
-    session: AsyncSession, shop_id: uuid.UUID, today: date, report: LearningReport
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    today: date,
+    report: LearningReport,
+    failures: isolation.Failures | None = None,
 ) -> list[Observation]:
     """Final readings of executed cards whose plan has ended -- the cards executed before change
     sets existed (they carry no ``change_set``); every other card is read with its change set
-    (:func:`read_change_sets`)."""
+    (:func:`read_change_sets`). Each card in its own SAVEPOINT (r4)."""
     out: list[Observation] = []
-    for p, card in await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED]):
+
+    async def one(p: Any, card: dict[str, Any]) -> Observation | None:
         meta = await store.card_meta(session, shop_id, p.id)
         if meta.get("change_set"):
-            continue
+            return None
         got = await _read_card(
             session,
             shop_id,
@@ -568,8 +580,15 @@ async def read_cards(
             report,
             plan_days=meta.get("window_days") or card["measurement_plan"]["planned_days"],
         )
-        if got.observation is not None:
-            out.append(got.observation)
+        return got.observation
+
+    for p, card in await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED]):
+        pid = p.id  # read before the savepoint: a rollback expires ``p``
+        _, obs = await isolation.isolated(
+            session, failures, "read_cards", partial(one, p, card), shop_id=shop_id, item=pid
+        )
+        if obs is not None:
+            out.append(obs)
     return out
 
 
@@ -624,6 +643,7 @@ async def read_change_sets(
     today: date,
     report: LearningReport,
     skip: set[uuid.UUID] | None = None,
+    failures: isolation.Failures | None = None,
 ) -> list[Observation]:
     """Read every change set that is due (P91 D-7). Returns the observations to calibrate with:
 
@@ -633,61 +653,84 @@ async def read_change_sets(
       weight 1) and counts for each member's change_kind at ``MULTI_CARD_WEIGHT`` (0.25): the
       joint measured / predicted ratio is applied to each card's own predicted range;
     - a set cut by a later change ("đo được N ngày", at least 3 days) is read at the days it ran,
-      shown, and never calibrates; "không kết luận" is not read at all."""
+      shown, and never calibrates; "không kết luận" is not read at all.
+
+    r4: each set in its own SAVEPOINT (its impact events and result together)."""
     out: list[Observation] = []
     for cs in await change_sets.sets_for(
         session, shop_id, status=[change_sets.SET_MEASURING, change_sets.SET_CUT]
     ):
         if skip and cs.id in skip:  # read as a group (:func:`read_groups`)
             continue
-        cut = cs.status == change_sets.SET_CUT
-        if cut and (
-            (cs.result or {}).get("state") != change_sets.STATE_KEPT
-            or (cs.result or {}).get("read")
-        ):
-            continue
-        cards = await _set_cards(session, shop_id, cs)
-        if not cards:
-            continue
-        days = int(cs.cut_days or 0) if cut else cs.window_days
-        if cut and days < config.CUT_MIN_DAYS:
-            continue
-        t, how = await _set_clock(session, shop_id, cards)
-        if t is None:
-            report.skip(how)
-            continue
-        if len(cards) == 1:
-            p, card = cards[0]
-            got = await _read_card(
-                session, shop_id, p, card, today, report, plan_days=days,
-                extra_bundle=cs.with_shop_wide, partial=cut, change_set=str(cs.id),
-            )  # fmt: skip
-            if got.post_days is None or got.reading is None:
-                continue
-            lo, hi = _lift_range(card)
-            cs.result = {
-                **(cs.result or {}),
-                "state": change_sets.STATE_KEPT if cut else change_sets.STATE_MEASURED,
-                "label": change_sets.kept_label(days) if cut else f"Đo xong sau {days} ngày",
-                "joint": False,
-                "with_shop_wide": cs.with_shop_wide,
-                "predicted_range": [lo, hi],
-                "in_range": _in_range(got.reading.impact_pct, lo, hi),
-                "read": True,
-                "measurement": got.measurement,
-                "clean": bool((got.measurement or {}).get("clean")),
-                "clean_reasons": (got.measurement or {}).get("clean_reasons", []),
-                **_reading_json(got.reading, got.post_days),
-            }
-            if not cut:
-                cs.status = change_sets.SET_DONE
-            if got.observation is not None:
-                out.append(got.observation)
-            continue
-        obs = await _read_joint(
-            session, shop_id, cs, cards, today, report, days=days, t=t, how=how, cut=cut
+        set_id = cs.id  # read before the savepoint: a rollback expires ``cs``
+        _, got = await isolation.isolated(
+            session,
+            failures,
+            "read_change_sets",
+            partial(_read_one_set, session, shop_id, cs, today, report),
+            shop_id=shop_id,
+            item=set_id,
         )
-        out.extend(obs)
+        out.extend(got or [])
+    return out
+
+
+async def _read_one_set(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    cs: ShopRecoChangeSet,
+    today: date,
+    report: LearningReport,
+) -> list[Observation]:
+    """One change set of :func:`read_change_sets`: its observations (none = not read)."""
+    out: list[Observation] = []
+    cut = cs.status == change_sets.SET_CUT
+    if cut and (
+        (cs.result or {}).get("state") != change_sets.STATE_KEPT or (cs.result or {}).get("read")
+    ):
+        return out
+    cards = await _set_cards(session, shop_id, cs)
+    if not cards:
+        return out
+    days = int(cs.cut_days or 0) if cut else cs.window_days
+    if cut and days < config.CUT_MIN_DAYS:
+        return out
+    t, how = await _set_clock(session, shop_id, cards)
+    if t is None:
+        report.skip(how)
+        return out
+    if len(cards) == 1:
+        p, card = cards[0]
+        got = await _read_card(
+            session, shop_id, p, card, today, report, plan_days=days,
+            extra_bundle=cs.with_shop_wide, partial=cut, change_set=str(cs.id),
+        )  # fmt: skip
+        if got.post_days is None or got.reading is None:
+            return out
+        lo, hi = _lift_range(card)
+        cs.result = {
+            **(cs.result or {}),
+            "state": change_sets.STATE_KEPT if cut else change_sets.STATE_MEASURED,
+            "label": change_sets.kept_label(days) if cut else f"Đo xong sau {days} ngày",
+            "joint": False,
+            "with_shop_wide": cs.with_shop_wide,
+            "predicted_range": [lo, hi],
+            "in_range": _in_range(got.reading.impact_pct, lo, hi),
+            "read": True,
+            "measurement": got.measurement,
+            "clean": bool((got.measurement or {}).get("clean")),
+            "clean_reasons": (got.measurement or {}).get("clean_reasons", []),
+            **_reading_json(got.reading, got.post_days),
+        }
+        if not cut:
+            cs.status = change_sets.SET_DONE
+        if got.observation is not None:
+            out.append(got.observation)
+        return out
+    obs = await _read_joint(
+        session, shop_id, cs, cards, today, report, days=days, t=t, how=how, cut=cut
+    )
+    out.extend(obs)
     return out
 
 
@@ -697,39 +740,59 @@ async def read_groups(
     today: date,
     report: LearningReport,
     grouping: running.Grouping,
+    failures: isolation.Failures | None = None,
 ) -> list[Observation]:
     """F7.6: read every group of overlapping change sets once its LAST window has ended -- one
     joint result for all members, copied to each set (``done``). A group result is not clean:
-    it is shown, never calibrates (no observation)."""
+    it is shown, never calibrates (no observation). r4: each group in its own SAVEPOINT."""
     out: list[Observation] = []
     for g in grouping.multi:
-        cards: list[tuple[Any, dict[str, Any]]] = []
-        for cs in g.sets:
-            cards += await _set_cards(session, shop_id, cs)
-        if not cards:
-            continue
-        starts: list[date] = []
-        how = "verified"
-        for p, _ in cards:
-            t_at, how = await verified_time(session, shop_id, p.id)
-            if t_at is None:
-                break
-            starts.append(t_at.date())
-        else:
-            t = min(starts)
-            days = max((g.end_excl - t).days, 1)
-            out += await _read_joint(
-                session, shop_id, g.primary, cards, today, report,
-                days=days, t=t, how=how, cut=False, group=True,
-            )  # fmt: skip
-            if g.primary.status == change_sets.SET_DONE:
-                for cs in g.sets[1:]:
-                    reset = {k: v for k, v in (cs.result or {}).items() if k == "reset_card_ids"}
-                    cs.result = {**(g.primary.result or {}), **reset}
-                    cs.status = change_sets.SET_DONE
-                    cs.updated_at = g.primary.updated_at
-            continue
-        report.skip(how)
+        group_id = g.primary.id  # read before the savepoint: a rollback expires the sets
+        _, got = await isolation.isolated(
+            session,
+            failures,
+            "read_groups",
+            partial(_read_one_group, session, shop_id, g, today, report),
+            shop_id=shop_id,
+            item=group_id,
+        )
+        out.extend(got or [])
+    return out
+
+
+async def _read_one_group(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    g: running.Group,
+    today: date,
+    report: LearningReport,
+) -> list[Observation]:
+    """One group of :func:`read_groups`."""
+    cards: list[tuple[Any, dict[str, Any]]] = []
+    for cs in g.sets:
+        cards += await _set_cards(session, shop_id, cs)
+    if not cards:
+        return []
+    starts: list[date] = []
+    how = "verified"
+    for p, _ in cards:
+        t_at, how = await verified_time(session, shop_id, p.id)
+        if t_at is None:
+            report.skip(how)
+            return []
+        starts.append(t_at.date())
+    t = min(starts)
+    days = max((g.end_excl - t).days, 1)
+    out = await _read_joint(
+        session, shop_id, g.primary, cards, today, report,
+        days=days, t=t, how=how, cut=False, group=True,
+    )  # fmt: skip
+    if g.primary.status == change_sets.SET_DONE:
+        for cs in g.sets[1:]:
+            reset = {k: v for k, v in (cs.result or {}).items() if k == "reset_card_ids"}
+            cs.result = {**(g.primary.result or {}), **reset}
+            cs.status = change_sets.SET_DONE
+            cs.updated_at = g.primary.updated_at
     return out
 
 
@@ -1095,23 +1158,82 @@ def _from_reset(ref: str, reset: set[str]) -> bool:
     return bool(reset) and any(part in reset for part in str(ref).split(":"))
 
 
+async def rebuild_outdated_isolated(
+    session: AsyncSession, shop_id: uuid.UUID, failures: isolation.Failures | None
+) -> int:
+    """F7.10 at the learning job's call site: the stored days an older rule built are rebuilt in
+    one SAVEPOINT; when that fails it is logged (type / step / frames) and each day is retried in
+    its own SAVEPOINT, so one bad day never holds back the rest (r4: Jan-Feb stayed v4/v5)."""
+    days = (await materialize.outdated_days(session, shop_id))[-materialize.OUTDATED_DAYS_PER_RUN :]
+    if not days:
+        return 0
+    ok, n = await isolation.isolated(
+        session,
+        failures,
+        "rebuild_outdated",
+        partial(materialize.rebuild_days, session, shop_id, days),
+        shop_id=shop_id,
+        item=f"{len(days)}_days",
+    )
+    if ok:
+        return n or 0
+    done = 0
+    for day in days:
+        ok, n = await isolation.isolated(
+            session,
+            failures,
+            "rebuild_outdated_day",
+            partial(materialize.rebuild_days, session, shop_id, [day]),
+            shop_id=shop_id,
+            item=day.isoformat(),
+        )
+        done += n or 0
+    return done
+
+
 async def run_learning(
-    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime, include_natural: bool = True
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    now: datetime,
+    include_natural: bool = True,
+    checkpoint: Callable[[], Awaitable[None]] | None = None,
 ) -> LearningReport:
     """Score every finished plan, pool with the stored natural experiments, recompute the
-    shop's calibration (per change_kind and metric; bundles excluded) and coverage."""
+    shop's calibration (per change_kind and metric; bundles excluded) and coverage.
+
+    r4: every step and every item (card / change set / group / running Thực tế target) runs in
+    its own SAVEPOINT (:mod:`.isolation`): a failure is rolled back alone, counted in
+    ``report.failures`` and logged with type / step / frames, and the rest goes on. The daily job
+    passes ``checkpoint`` (commit + re-apply the shop scope): it runs right after the running
+    Thực tế, so the measured actuals are durable whatever a later step does."""
     report = LearningReport()
-    await materialize.rebuild_outdated(session, shop_id)  # F7.10: rows built by an older rule
-    card_obs = await read_cards(session, shop_id, now.date(), report)
+    failures = report.failures
+    today = now.date()
+
+    async def step(name: str, run: Callable[[], Awaitable[T]]) -> T | None:
+        return (await isolation.isolated(session, failures, name, run, shop_id=shop_id))[1]
+
+    await rebuild_outdated_isolated(session, shop_id, failures)
+    card_obs = await read_cards(session, shop_id, today, report, failures)
     # F7.6: overlapping sets (and the sets an older release cut) are one group, read together
-    grouping = await running.regroup(session, shop_id, now)
-    await running.refresh_actuals(session, shop_id, now, grouping)  # F7.5: running Thực tế
+    grouping = await step("regroup", partial(running.regroup, session, shop_id, now))
+    if grouping is None:  # the regroup's writes failed: group the same sets without them
+        rows = await change_sets.sets_for(
+            session, shop_id, status=[change_sets.SET_MEASURING, change_sets.SET_CUT]
+        )
+        grouping = running.Grouping(running.group_sets(rows))
+    await running.refresh_actuals(session, shop_id, now, grouping, failures)  # F7.5: Thực tế
+    if checkpoint is not None:
+        await checkpoint()
+        await isolation.reload_expired(session)
     card_obs += await read_change_sets(
-        session, shop_id, now.date(), report, skip=grouping.grouped_ids
+        session, shop_id, today, report, skip=grouping.grouped_ids, failures=failures
     )
-    card_obs += await read_groups(session, shop_id, now.date(), report, grouping)
-    await read_plan_totals(session, shop_id, now.date(), report)
-    await ads_readback.refresh_shop(session, shop_id, now.date())  # P99b: new-campaign read-back
+    card_obs += await read_groups(session, shop_id, today, report, grouping, failures)
+    await step("read_plan_totals", partial(read_plan_totals, session, shop_id, today, report))
+    # P99b: new-campaign read-back
+    await step("ads_readback", partial(ads_readback.refresh_shop, session, shop_id, today))
     old = await store.load_observations(session, shop_id)
     natural = [o for o in old if o.source == "natural"] if include_natural else []
     prior_cards = {o.ref: o for o in old if o.source == "card"}
@@ -1121,10 +1243,13 @@ async def run_learning(
     all_obs = [*natural, *(o for o in merged.values() if not _from_reset(o.ref, reset))]
     states = learning.calibrate_all(all_obs)
     report.observations_total = len(all_obs)
-    report.states = await store.save_calibrations(session, shop_id, states, all_obs, now=now)
-    await product_queue.requeue_shop(
-        session, shop_id, now
-    )  # a read-back or reading may close a card
+    saved = await step(
+        "save_calibrations",
+        partial(store.save_calibrations, session, shop_id, states, all_obs, now=now),
+    )
+    report.states = saved or 0
+    # a read-back or reading may close a card
+    await step("requeue_shop", partial(product_queue.requeue_shop, session, shop_id, now))
     return report
 
 
