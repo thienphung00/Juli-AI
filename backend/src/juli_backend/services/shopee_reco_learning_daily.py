@@ -12,8 +12,9 @@ any id listed in ``RECO_LEARNING_SHOP_IDS`` (comma separated; empty by default).
 is left alone: nobody else has executed cards to learn from yet. Ops can still run it by hand
 (``POST .../recommendations/learning/run``).
 
-Each shop runs in its own session and transaction: a failure is counted and logged and never stops
-the rest. Logs carry counts and shop ids only, never values.
+Each shop runs in its own session: a failure is counted and logged and never stops the rest. Inside
+a shop every step and item has its own SAVEPOINT and the running Thực tế is committed before the
+later steps (r4). Logs carry counts, step names, exception types and package frames, never values.
 """
 
 from __future__ import annotations
@@ -21,21 +22,20 @@ from __future__ import annotations
 import logging
 import os
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 
-from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.database.tenant_context import reapply_shop_scope, with_shop_scope
 from juli_backend.models.models import Shop
 from juli_backend.models.ops import STAGE_PILOT, OpsShopSettings
 from juli_backend.models.shop_proposals import STATUS_EXECUTED, ShopProposal
 from juli_backend.services.ops import ops_role
 from juli_backend.services.ops.overview import list_shops
-from juli_backend.services.shopee_analytics import materialize
-from juli_backend.services.shopee_recommendations import measure
+from juli_backend.services.shopee_recommendations import isolation, measure
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,8 @@ class DailyLearningSummary:
     observations: int = 0
     calibration_rows: int = 0
     rebuilt_days: int = 0
+    #: r4: cards / sets / steps that failed and were rolled back alone (the shop still committed)
+    items_failed: int = 0
 
 
 def _extra_ids() -> set[uuid.UUID]:
@@ -83,20 +85,23 @@ async def pilot_shop_ids(session: Any) -> list[uuid.UUID]:
         )
     # F7 (owner: "everything automatic"): every real Shopee shop with an executed card is measured
     # too, not only the Ops "pilot" stage (ORY had no stage row, so its cards were never measured).
-    # Cards are read inside each shop's own scope (RLS), never under the Ops role. The sample shop
-    # stays out (its rows are reloaded, never learned from).
-    kinds = dict(
-        (await session.execute(select(Shop.id, Shop.kind).where(Shop.id.in_(shopee)))).all()
-    )
+    # The shop's kind and cards are read inside each shop's own scope (RLS), never under the Ops
+    # role. The sample shop stays out (its rows are reloaded, never learned from).
+    # r4 (30/11): the kind was read once for every shop OUTSIDE any scope; as the worker role
+    # (no bypass) RLS on ``shops`` returned 0 rows, so no real shop was ever chosen (the nightly
+    # summary said learning_shops 0). ``shops_shop_scope_select`` lets a shop read its own row.
     executed: set[uuid.UUID] = set()
     for shop_id in sorted(shopee - staged, key=str):
-        if kinds.get(shop_id) != "real":
-            continue
         async with with_shop_scope(session, shop_id):
-            hit = await session.scalar(
-                select(ShopProposal.id)
-                .where(ShopProposal.shop_id == shop_id, ShopProposal.status == STATUS_EXECUTED)
-                .limit(1)
+            kind = await session.scalar(select(Shop.kind).where(Shop.id == shop_id))
+            hit = (
+                None
+                if kind != "real"
+                else await session.scalar(
+                    select(ShopProposal.id)
+                    .where(ShopProposal.shop_id == shop_id, ShopProposal.status == STATUS_EXECUTED)
+                    .limit(1)
+                )
             )
         if hit is not None:
             executed.add(shop_id)
@@ -117,14 +122,27 @@ async def _rebuild_outdated_days(factory: SessionFactory, shop_ids: list[uuid.UU
         try:
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
-                    days += await materialize.rebuild_outdated(session, shop_id)
+                    # r4: the batch, then day by day on failure, each failure logged with frames
+                    days += await measure.rebuild_outdated_isolated(session, shop_id, None)
                     await session.commit()
         except Exception as exc:
             logger.error(
-                "shopee_outdated_rebuild_shop_failed",
+                "shopee_outdated_rebuild_shop_failed %s",
+                isolation.failure_line(exc, "rebuild_outdated_shop"),
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
     return days
+
+
+def _checkpoint(session: Any, shop_id: uuid.UUID) -> Callable[[], Awaitable[None]]:
+    """Commit the work so far (the running Thực tế) and put the shop scope back: ``SET LOCAL``
+    dies with the commit, and every later statement would otherwise be refused by RLS."""
+
+    async def go() -> None:
+        await session.commit()
+        await reapply_shop_scope(session, shop_id)
+
+    return go
 
 
 async def run_daily_learning(
@@ -134,27 +152,39 @@ async def run_daily_learning(
     moment = now if now is not None else datetime.now(UTC).replace(tzinfo=None)
     async with factory() as session:
         shop_ids = await pilot_shop_ids(session)
-    failed = observations = rows = 0
+    failed = observations = rows = items_failed = 0
     for shop_id in shop_ids:
         try:
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
-                    report = await measure.run_learning(session, shop_id, now=moment)
+                    report = await measure.run_learning(
+                        session, shop_id, now=moment, checkpoint=_checkpoint(session, shop_id)
+                    )
                     await session.commit()
         except Exception as exc:
             failed += 1
-            # Type only: a message can carry row values (client data).
+            # Type, step and package frames only: a message can carry row values (client data).
             logger.error(
-                "shopee_reco_learning_shop_failed",
+                "shopee_reco_learning_shop_failed %s",
+                isolation.failure_line(exc, "run_learning"),
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
             continue
         observations += report.observations_total
         rows += report.states
+        items_failed += report.failures.total
+        if report.failures.total:
+            logger.warning(
+                "shopee_reco_learning_shop_partial failed=%s steps=%s types=%s",
+                report.failures.total,
+                ",".join(f"{k}:{v}" for k, v in sorted(report.failures.by_step.items())),
+                ",".join(f"{k}:{v}" for k, v in sorted(report.failures.by_type.items())),
+                extra={"shop_id": str(shop_id)},
+            )
     async with factory() as session:
         every_shop = await shopee_shop_ids(session)
     rebuilt = await _rebuild_outdated_days(factory, every_shop)
-    summary = DailyLearningSummary(len(shop_ids), failed, observations, rows, rebuilt)
+    summary = DailyLearningSummary(len(shop_ids), failed, observations, rows, rebuilt, items_failed)
     logger.info(
         "shopee_reco_learning_daily",
         extra={
@@ -163,6 +193,7 @@ async def run_daily_learning(
             "rebuilt_days": summary.rebuilt_days,
             "observations": summary.observations,
             "calibration_rows": summary.calibration_rows,
+            "items_failed": summary.items_failed,
         },
     )
     return summary

@@ -12,6 +12,7 @@ import pytest
 
 from juli_backend.models.ops import OpsShopSettings
 from juli_backend.services import shopee_reco_learning_daily as daily
+from juli_backend.services.shopee_recommendations import isolation
 from tests.unit.test_shop_inputs import _proposal
 from tests.unit.test_shopee_file_datasets import _shop
 
@@ -56,18 +57,18 @@ def stubs(monkeypatch: pytest.MonkeyPatch):
         if shop_id in state.raises:
             raise state.raises[shop_id]
         state.ran.append(shop_id)
-        return SimpleNamespace(observations_total=5, states=2)
+        return SimpleNamespace(observations_total=5, states=2, failures=isolation.Failures())
 
     async def every(_session):
         return list(state.every)
 
-    async def rebuild_outdated(_session, shop_id, **_kw):
+    async def rebuild_outdated(_session, shop_id, *_a, **_kw):
         state.rebuilt.append(shop_id)
         return 7
 
     monkeypatch.setattr(daily, "pilot_shop_ids", ids)
     monkeypatch.setattr(daily, "shopee_shop_ids", every)
-    monkeypatch.setattr(daily.materialize, "rebuild_outdated", rebuild_outdated)
+    monkeypatch.setattr(daily.measure, "rebuild_outdated_isolated", rebuild_outdated)
     monkeypatch.setattr(daily.measure, "run_learning", run_learning)
     monkeypatch.setattr(daily, "with_shop_scope", lambda _s, shop_id: _Scope(shop_id, state.log))
     state.factory = lambda: _Session(state.log)
