@@ -1436,10 +1436,10 @@ def build_report(
 #: rather than reconciled away. Regenerate with
 #: ``python -m eval.quality_detectors scan`` and update both numbers together.
 MEASURED_ZERO_ASSERTION_TESTS = 49
-MEASURED_TEST_FUNCTIONS = 11839
+MEASURED_TEST_FUNCTIONS = 12120
 #: Test modules the corpus figure is spread over. Like the corpus it is a
 #: denominator, not a claim, so it is held to a tolerance rather than pinned.
-MEASURED_TEST_MODULES = 1118
+MEASURED_TEST_MODULES = 1142
 
 #: The measured decomposition that reconciles the two figures. Each layer
 #: subtracts one kind of evidence that a test *can* fail; the prior ~97 lands on
@@ -1511,10 +1511,10 @@ RECONCILIATION_LAYERS: dict[str, int] = {
     # layers did not move.
     # P100 canvas (Tổng quan / Phân tích / Quyết định / exports): +1 no_assert_statement (a
     # refusal checked only via `pytest.raises`); the later layers did not move.
-    "no_assert_statement": 572,
-    "and_no_pytest_raises": 132,
-    "and_no_mock_assert_called": 117,
-    "and_no_unittest_self_assert": 117,
+    "no_assert_statement": 575,
+    "and_no_pytest_raises": 133,
+    "and_no_mock_assert_called": 118,
+    "and_no_unittest_self_assert": 118,
     "and_no_asserting_helper": 53,
     "and_no_raise_assertionerror": 49,
 }
@@ -1600,13 +1600,13 @@ RECONCILIATION: dict[str, Any] = {
     "note": (
         "Neither figure is wrong; they count different things, and the layer "
         "decomposition above shows exactly where they part. Measured here: 49 "
-        "zero-assertion tests in a corpus of 11,839 test functions over tests/ "
-        "backend/ scripts/ agent-runtime/ eval/ (1118 test modules). The prior "
+        "zero-assertion tests in a corpus of 12,120 test functions over tests/ "
+        "backend/ scripts/ agent-runtime/ eval/ (1142 test modules). The prior "
         "~97-of-4,048 reading corresponds to the `and_no_mock_assert_called` "
         "layer — a detector that credits `pytest.raises` and `mock.assert_called*` "
         "as assertions but not delegation to an asserting helper. That "
-        "layer reads 117 today over the whole corpus, but the claim is about a fixed set: "
-        "less the 11 helper-credited tests that are not in the recorded set "
+        "layer reads 118 today over the whole corpus, but the claim is about a fixed set: "
+        "less the 12 helper-credited tests that are not in the recorded set "
         "(`eval/quality_prior_figure_set.json`, the layer's helper-credited members at the "
         "fast-track branch point), "
         "it reads 106, a difference of 9 tests from the prior reading. "
@@ -1618,9 +1618,9 @@ RECONCILIATION: dict[str, Any] = {
         "diverges "
         "mechanically as the repository grows and says nothing about the code "
         "(#1682). The rates are recorded beside it as readings, not as the claim "
-        "(2.40% then, 0.99% now). "
+        "(2.40% then, 0.97% now). "
         "So the prior measurement "
-        "reproduces, and the gap between 117 and 49 is 64 tests whose only "
+        "reproduces, and the gap between 118 and 49 is 65 tests whose only "
         "assertion is inside a "
         "same-file or imported test-support asserting helper "
         "plus 4 that raise AssertionError directly. "
