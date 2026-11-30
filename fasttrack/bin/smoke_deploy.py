@@ -43,7 +43,7 @@ EST_USD_PER_TEMPLATE = 0.004
 #: keys that carry the engine's internal spec, not a figure shown to the seller
 _NOT_FIGURES = frozenset({"_spec"})
 
-PASS, FAIL, GAP = "PASS", "FAIL", "GAP"
+PASS, FAIL, GAP, NO_DATA = "PASS", "FAIL", "GAP", "NO DATA"
 
 
 @dataclass(frozen=True)
@@ -154,7 +154,11 @@ async def _one_shop(sc: ShopCards, kind: str) -> tuple[str, str]:
             if reason == NOTHING_FOUND:
                 if sc.fallback is None:
                     return FAIL, "NO TRIGGER, and this mode has no builder (use in-process)"
-                status, detail = check_card(await sc.fallback(kind))
+                built = await sc.fallback(kind)
+                code = str((built or {}).get("refusal") or "").split(":", 1)[0]
+                if not (built or {}).get("ok") and code in no_source_data_codes():
+                    return NO_DATA, f"NO DATA: the shop has no source data for this kind ({code})"
+                status, detail = check_card(built)
                 return status, f"NO TRIGGER, top-product card: {detail}"
         return check_card(resp)
     except Exception as exc:  # one broken kind must not hide the others
@@ -166,8 +170,8 @@ def _combine(results: list[tuple[str, str, str]]) -> tuple[str, str]:
     statuses = {s for _, s, _ in results}
     if PASS in statuses:
         status = PASS
-    elif statuses == {GAP}:
-        status = GAP
+    elif statuses <= {GAP, NO_DATA}:
+        status = NO_DATA if NO_DATA in statuses else GAP
     else:
         status = FAIL
     if len(results) == 1:
@@ -208,6 +212,7 @@ def render(rows: list[Row], templates_run: bool, n_templates: int) -> str:
     lines += [f"{r.group:9} {r.name:{w}} {r.status:6} {r.detail}" for r in rows]
     fails = sum(r.status == FAIL for r in rows)
     gaps = sum(r.status == GAP for r in rows)
+    nodata = sum(r.status == NO_DATA for r in rows)
     spent = sum(r.cost_usd for r in rows)
     if templates_run:
         cost = f"LLM cost measured {spent:.4f} USD ({n_templates} template runs)"
@@ -218,13 +223,43 @@ def render(rows: list[Row], templates_run: bool, n_templates: int) -> str:
         )
     lines.append(
         f"SMOKE cards={sum(r.group == 'card' for r in rows)} "
-        f"templates={sum(r.group == 'template' for r in rows)} fail={fails} gap={gaps} | {cost}"
+        f"templates={sum(r.group == 'template' for r in rows)} fail={fails} gap={gaps} no_data={nodata} | {cost}"
     )
     return "\n".join(lines)
 
 
+def no_source_data_codes() -> set[str]:
+    """Refusal codes that mean "no source data" (not a bad input), read from the engine."""
+    from juli_backend.services.shopee_recommendations.manual import NO_SOURCE_DATA
+
+    return set(NO_SOURCE_DATA)
+
+
+def listing_inputs(kind: str, listing: Any) -> tuple[dict[str, Any], dict[str, Any], str | None]:
+    """Inputs the title / keyword kinds need, taken from the shop's own listing data (read-only):
+    the product's real title, a real keyword. Returns (inputs, extra, refusal_code); a shop without
+    keyword data gives the engine's no-source-data code, which the smoke reports as NO DATA."""
+    if kind == "title":
+        title = getattr(listing, "title", None)
+        if not title:
+            return {}, {}, "no_listing"
+        core = [k.keyword for k in listing.core()]
+        return {"title": title}, {"current_title": title, "core": core}, None
+    if kind == "keyword":
+        kws = list(getattr(listing, "keywords", None) or ())
+        if not kws:
+            return {}, {}, "no_keywords"
+        core = [k.keyword for k in listing.core()]
+        side = [k for k in kws if k.role != "chinh"]
+        promote = (side or kws)[0].keyword
+        return {"promote": promote, "demote": None}, {"core_before": core}, None
+    return {}, {}, None
+
+
 # ------------------------------------------------------------------ top-product (Tu tao) variant
-def top_product_variant(kind: str, item: str | None, campaign_key: str | None) -> dict[str, Any]:
+def top_product_variant(
+    kind: str, item: str | None, campaign_key: str | None, listing: Any = None
+) -> dict[str, Any]:
     """A Tu tao variant of `kind` on the shop's top product: every slider at its midpoint (snapped
     to its step); the acceptance defaults then move them, as for a generated card. A shop-level
     kind takes no item; a campaign kind takes the campaign the product is in."""
@@ -238,10 +273,13 @@ def top_product_variant(kind: str, item: str | None, campaign_key: str | None) -
         v = round(mid / step) * step
         v = min(max(v, sl.minimum), sl.maximum)
         inputs[sl.key] = int(v) if float(v).is_integer() else v
+    extra_in, extra, _ = listing_inputs(kind, listing)
+    inputs.update(extra_in)
     return {
         "label": None,
         "change_kind": kind,
         "items": [item] if item and s.subject_type != "shop" else [],
+        "extra": extra,
         "inputs": inputs,
         "campaign_key": campaign_key if s.subject_type == "campaign" else None,
     }
@@ -268,7 +306,11 @@ async def build_top_product_card(
             if env.view.ads.campaigns:
                 camp = next((c.key for c in env.view.ads.campaigns if item in c.products), None)
                 camp = camp or env.view.ads.campaigns[0].key
-            variant = top_product_variant(kind, item, camp)
+            listing = env.listings.get(item) if item else None
+            _, _, why_not = listing_inputs(kind, listing)
+            if why_not:
+                return {"ok": False, "reason": f"refused:{why_not}", "refusal": why_not}
+            variant = top_product_variant(kind, item, camp, listing)
             from juli_backend.services.shopee_recommendations.kinds import spec
 
             if spec(kind).subject_type == "item" and not item:
@@ -280,7 +322,8 @@ async def build_top_product_card(
             variant["inputs"] = dict(cand.inputs)
             card, why = manual.build_variant(env, variant, now=now)
             if card is None:
-                return {"ok": False, "reason": f"refused:{(why or {}).get('code', '?')}"}
+                code = (why or {}).get("code", "?")
+                return {"ok": False, "reason": f"refused:{code}", "refusal": code}
             card["versions"] = versions.build_versions(
                 env, manual.candidate_of(variant), card, now=now
             )

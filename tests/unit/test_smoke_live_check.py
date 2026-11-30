@@ -440,3 +440,86 @@ def test_top_product_variant_uses_slider_midpoints_and_the_top_item() -> None:
     shop_kind = next((k for k, s in KINDS.items() if s.subject_type == "shop"), None)
     if shop_kind:
         assert smoke.top_product_variant(shop_kind, "ITEM1", None)["items"] == []
+
+
+# ------------------------------------------------------------------ owner Q7: NO DATA, real inputs
+def refused(code: str) -> dict[str, Any]:
+    return {"ok": False, "reason": f"refused:{code}", "refusal": code}
+
+
+def test_no_data_codes_come_from_the_engine_not_the_smoke() -> None:
+    from juli_backend.services.shopee_recommendations import manual
+
+    codes = smoke.no_source_data_codes()
+    assert codes == set(manual.NO_SOURCE_DATA)
+    assert {"no_campaign_report", "no_kol_data"} <= codes
+    assert "invalid_inputs" not in codes and "title_length" not in codes
+    for forbidden in ("no_campaign_report", "no_kol_data"):
+        assert forbidden not in (BIN / "smoke_deploy.py").read_text()
+
+
+def test_a_data_missing_refusal_is_no_data_and_does_not_fail() -> None:
+    for code in sorted(smoke.no_source_data_codes()):
+        row = one("k", [shop("s", NO_TRIGGER, fb(refused(code)))])
+        assert row.status == smoke.NO_DATA and code in row.detail
+    text = smoke.render([row], False, 5)
+    assert "fail=0" in text and "no_data=1" in text
+
+
+@pytest.mark.parametrize("code", ["invalid_inputs", "title_length", "no_keyword", "engine_refused"])
+def test_any_other_refusal_stays_a_failure(code: str) -> None:
+    row = one("k", [shop("s", NO_TRIGGER, fb(refused(code)))])
+    assert row.status == smoke.FAIL
+
+
+def test_a_forced_empty_result_still_fails_after_no_data_handling() -> None:
+    assert one("k", [shop("s", NO_TRIGGER, fb(ZERO_CARD))]).status == smoke.FAIL
+
+
+def test_no_data_combines_with_gap_and_never_hides_a_failure() -> None:
+    nd = refused(sorted(smoke.no_source_data_codes())[0])
+    assert one("k", [shop("a", NO_GEN), shop("b", NO_TRIGGER, fb(nd))]).status == smoke.NO_DATA
+    assert one("k", [shop("a", ZERO_CARD), shop("b", NO_TRIGGER, fb(nd))]).status == smoke.FAIL
+    assert one("k", [shop("a", GOOD_CARD), shop("b", NO_TRIGGER, fb(nd))]).status == smoke.PASS
+
+
+class _Kw:
+    def __init__(self, keyword: str, role: str) -> None:
+        self.keyword, self.role = keyword, role
+
+
+class _Listing:
+    def __init__(self, title: str | None, keywords: tuple[Any, ...]) -> None:
+        self.title, self.keywords = title, keywords
+
+    def core(self) -> list[Any]:
+        return [k for k in self.keywords if k.role == "chinh"]
+
+
+def test_title_input_is_the_products_real_title() -> None:
+    listing = _Listing("Real product title from the shop", ())
+    inputs, extra, code = smoke.listing_inputs("title", listing)
+    assert code is None and inputs["title"] == "Real product title from the shop"
+    assert extra["current_title"] == "Real product title from the shop"
+
+
+def test_keyword_input_is_a_real_keyword_of_the_shop() -> None:
+    listing = _Listing("t", (_Kw("core one", "chinh"), _Kw("side two", "phu")))
+    inputs, extra, code = smoke.listing_inputs("keyword", listing)
+    assert code is None and inputs["promote"] == "side two"
+    assert extra["core_before"] == ["core one"]
+
+
+def test_a_shop_without_keyword_data_is_no_data_not_a_fail() -> None:
+    _, _, code = smoke.listing_inputs("keyword", _Listing("t", ()))
+    assert code in smoke.no_source_data_codes()
+    _, _, code2 = smoke.listing_inputs("keyword", None)
+    assert code2 in smoke.no_source_data_codes()
+
+
+def test_variant_carries_the_listing_inputs() -> None:
+    listing = _Listing("Real title", (_Kw("k1", "phu"),))
+    v = smoke.top_product_variant("title", "ITEM1", None, listing)
+    assert v["inputs"]["title"] == "Real title" and v["extra"]["current_title"] == "Real title"
+    other = smoke.top_product_variant("keyword", "ITEM1", None, listing)
+    assert other["inputs"]["promote"] == "k1"

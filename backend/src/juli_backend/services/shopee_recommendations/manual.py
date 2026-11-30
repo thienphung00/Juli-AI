@@ -102,6 +102,13 @@ _REFUSAL_TEXT = {
 }
 
 
+#: Refusal codes that say "the shop has no source data for this kind", not "the input is wrong".
+#: The post-deploy smoke (fasttrack/bin/smoke_deploy.py) reads this: NO DATA, not a failure.
+NO_SOURCE_DATA: frozenset[str] = frozenset(
+    {"no_campaign_report", "no_kol_data", "no_keywords", "voucher_scope_no_data"}
+)
+
+
 def _vnd(raw: str) -> str:
     return f"{int(raw):,}".replace(",", ".") + "đ"
 
