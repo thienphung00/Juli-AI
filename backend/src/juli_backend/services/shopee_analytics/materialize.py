@@ -85,9 +85,11 @@ logger = logging.getLogger(__name__)
 #: #50): doanh thu thực subtracts only the shop voucher the seller bore (settlement); 5 (owners
 #: #99 / #103): a product leaves out its cancelled lines, whose share is the shop row's
 #: ``detail.cancelled_gmv`` / ``cancelled_orders``; 6 (owner #85/#94, 3a):
-#: ``detail.known_cost_gmv``, the day's known-cost GMV the default period is chosen on.
+#: ``detail.known_cost_gmv``, the day's known-cost GMV the default period is chosen on; 7 (owner
+#: 30/11, tag 4): ``detail.fee_rate`` stamp, and every stored day is rebuilt once so a late
+#: settlement that arrived before the order-day rebuild existed heals its order's day.
 #: Bump it to rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 6
+ROWS_VERSION = 7
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"

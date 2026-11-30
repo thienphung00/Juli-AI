@@ -38,7 +38,9 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1130 r4 (owner #134, tag 4): the 12 shop rows with an unsettled delivered
 #: order gain ``detail.fee_rate`` = "none" (the rate their fee estimate used); with that key
 #: stripped the digest is the previous pin's (ead7d6e1…130dd4). Nothing else moved.
-BASE_DIGEST = "c6a2eaaa0b02db7da7de61e124fc6ec77ccad6238bf4614abc555e79884f3530"
+#: Re-pinned again (owner 30/11, tag 4): ROWS_VERSION 6 -> 7 moves only every shop row's
+#: ``detail.rows_v`` (the previous pin is c6a2eaaa…79884f3530 at 6).
+BASE_DIGEST = "29a29e40f9338a79cd9af13989f240af581e448abfdb11d76c261da66daae7c7"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
