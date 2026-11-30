@@ -15,14 +15,14 @@ from typing import Any
 #: code -> the sentence a person reads. Never says "thiếu phí hoặc giá vốn" unless that is true.
 REASON_TEXT: dict[str, str] = {
     # -- no estimate at all (the result carries cost and break-even only) --
-    "needs_trial_run": "Chưa có số liệu để ước tính; sẽ đo sau khi chạy thử.",
-    "measure_after_run": "Chưa có số liệu để ước tính; sẽ đo sau khi chạy.",
-    "kol_first_sample": "Chưa ước tính được; sẽ đo sau lần gửi mẫu đầu tiên.",
+    "needs_trial_run": "Sẽ đo sau khi chạy thử.",
+    "measure_after_run": "Sẽ đo sau khi chạy.",
+    "kol_first_sample": "Sẽ đo sau lần gửi mẫu đầu tiên.",
     "no_keyword_data": "Chưa có dữ liệu từ khoá của sản phẩm này.",
-    "no_keyword_gain": "Không thêm từ khoá nào so với hiện tại nên không có thay đổi để ước tính.",
+    "no_keyword_gain": "Không thêm từ khoá nào so với hiện tại.",
     "combo_few_orders": "Chưa đủ đơn gần đây để đo số đơn lên mức combo.",
     "combo_no_history": "Shop chưa chạy combo nên chưa đo được số đơn mua thêm để lên mức combo.",
-    "set_not_cheaper": "Chưa có set nào rẻ hơn mua lẻ nên chưa ước tính được.",
+    "set_not_cheaper": "Chưa có set nào rẻ hơn mua lẻ.",
     "no_pack_evidence": "Chưa có dữ liệu bán của quy cách này.",
     "pack_already_sold": "Shop đang bán quy cách này: khách chuyển sang listing mới.",
     "followers_unknown": "Chưa biết tỉ lệ người theo dõi của shop.",
@@ -31,9 +31,9 @@ REASON_TEXT: dict[str, str] = {
     "ads_no_product_rows": "Chưa có báo cáo quảng cáo theo sản phẩm để tách phần của sản phẩm.",
     "ads_no_cpa": "Chưa đo được CPA của chiến dịch hoặc sản phẩm này.",
     "ads_no_incremental": "Chưa đủ ngày có và không có quảng cáo để đo số đơn tăng thêm.",
-    "ads_roas_system": "Shopee tự đặt mục tiêu ROAS nên Juli không ước tính mức chi mới.",
-    "attach_few_orders": "Sản phẩm chính chưa đủ 10 đơn để ước tính mua kèm.",
-    "no_driver_data": "Chưa có dữ liệu của nguồn lưu lượng này để ước tính.",
+    "ads_roas_system": "Shopee tự đặt mục tiêu ROAS nên chưa đo được mức chi mới.",
+    "attach_few_orders": "Chưa đủ 10 đơn của sản phẩm chính.",
+    "no_driver_data": "Chưa có dữ liệu của nguồn lưu lượng này.",
     "no_estimate": "Chưa đủ số liệu của shop để tính phương án này.",
     # -- profit is "—" while the rest has a figure --
     "profit_no_cost_data": (
@@ -48,7 +48,7 @@ REASON_TEXT: dict[str, str] = {
 _NOTE_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(p), c)
     for p, c in (
-        (r"chưa đủ \d+ đơn để ước tính mua kèm", "attach_few_orders"),
+        (r"chưa đủ \d+ đơn của sản phẩm chính", "attach_few_orders"),
         (r"không thêm từ khoá", "no_keyword_gain"),
         (r"từ khoá", "no_keyword_data"),
         (r"cần chạy thử", "needs_trial_run"),

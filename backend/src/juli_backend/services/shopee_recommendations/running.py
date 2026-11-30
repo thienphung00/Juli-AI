@@ -24,6 +24,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from functools import partial
 from typing import Any
 
 from sqlalchemy import func, select
@@ -38,7 +39,12 @@ from juli_backend.models.shopee_plans import (
     ShopRecoChangeSet,
 )
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
-from juli_backend.services.shopee_recommendations import change_sets, result_store, store
+from juli_backend.services.shopee_recommendations import (
+    change_sets,
+    isolation,
+    result_store,
+    store,
+)
 
 METRICS = ("profit", "gmv", "orders", "aov", "margin_pct")
 VERDICT_IN = "trong_khoang"
@@ -601,10 +607,17 @@ async def _cards_of(
 
 
 async def refresh_actuals(
-    session: AsyncSession, shop_id: uuid.UUID, now: datetime, grouping: Grouping
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    now: datetime,
+    grouping: Grouping,
+    failures: isolation.Failures | None = None,
 ) -> int:
     """Recompute the running Thực tế of every running set / group (daily, as data arrives) and
-    of a finished set whose last days had not arrived when it closed. Returns the sets written."""
+    of a finished set whose last days had not arrived when it closed. Returns the sets written.
+
+    r4: each set / group runs in its own SAVEPOINT; one that fails is rolled back alone, counted
+    in ``failures`` and logged (type / step / frames), and the others are still written."""
     n_written = 0
     in_group = grouping.grouped_ids
     targets: list[tuple[list[ShopRecoChangeSet], date, int]] = [
@@ -619,30 +632,55 @@ async def refresh_actuals(
                 continue
         targets.append(([cs], cs.started_at.date(), cs.window_days))
     for sets, start, n in targets:
-        ids = [c for s in sets for c in s.card_ids or []]
-        cards = await _cards_of(session, shop_id, ids)
-        actual = await actual_for(
-            session, shop_id, product_id=sets[0].product_id, start=start, n=n, cards=cards
+        set_id = sets[0].id  # read before the savepoint: a rollback expires the sets
+        ok, written = await isolation.isolated(
+            session,
+            failures,
+            "refresh_actuals",
+            partial(_refresh_target, session, shop_id, now, sets, start, n),
+            shop_id=shop_id,
+            item=set_id,
         )
-        # F6 (owner #121): an applied ads card is also read on its campaign's own days
-        ads_actual = await _ads_actuals(session, shop_id, cards, start=start, n=n)
-        if actual is None and not ads_actual:
-            continue
-        for cs in sets:
-            cs.result = dict(cs.result or {})
-            if actual is not None:
-                cs.result["actual"] = actual
-            if ads_actual:
-                cs.result["ads_actual"] = ads_actual
-            label = (actual or ads_actual[0])["label"]
-            if cs.status == SET_MEASURING:
-                result = cs.result
-                result.setdefault("state", "running")
-                result.setdefault("label", label)
-                if result.get("state") == "running":
-                    result["label"] = label
-            cs.updated_at = now
-            n_written += 1
+        if ok and written:
+            n_written += written
+    await session.flush()
+    return n_written
+
+
+async def _refresh_target(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    now: datetime,
+    sets: list[ShopRecoChangeSet],
+    start: date,
+    n: int,
+) -> int:
+    """One set / group's running Thực tế; returns the sets written."""
+    n_written = 0
+    ids = [c for s in sets for c in s.card_ids or []]
+    cards = await _cards_of(session, shop_id, ids)
+    actual = await actual_for(
+        session, shop_id, product_id=sets[0].product_id, start=start, n=n, cards=cards
+    )
+    # F6 (owner #121): an applied ads card is also read on its campaign's own days
+    ads_actual = await _ads_actuals(session, shop_id, cards, start=start, n=n)
+    if actual is None and not ads_actual:
+        return 0
+    for cs in sets:
+        cs.result = dict(cs.result or {})
+        if actual is not None:
+            cs.result["actual"] = actual
+        if ads_actual:
+            cs.result["ads_actual"] = ads_actual
+        label = (actual or ads_actual[0])["label"]
+        if cs.status == SET_MEASURING:
+            result = cs.result
+            result.setdefault("state", "running")
+            result.setdefault("label", label)
+            if result.get("state") == "running":
+                result["label"] = label
+        cs.updated_at = now
+        n_written += 1
     await session.flush()
     return n_written
 

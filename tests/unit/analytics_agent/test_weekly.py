@@ -129,7 +129,8 @@ async def test_weekly_analysis_sections_from_a_free_question() -> None:
     # 1. this week vs last week vs a NORMAL week (the sale week is not the baseline)
     s1 = sections["16–22/11 so với 09–15/11 và tuần thường 02–08/11"]
     assert s1["window_vi"] == "16/11–22/11 so với 02/11–08/11"
-    assert s1["sale_vi"].startswith("Ngày sale: 11/11")
+    # #137 (9): the sale week is named with its own dates (it is not 16-22/11 nor 02-08/11)
+    assert s1["sale_vi"] == "Ngày sale: tuần 09/11–15/11 có 11/11, 15/11"
     gmv = s1["rows"][0]
     assert gmv["label_vi"] == "GMV" and "(có ngày sale)" in gmv["detail_vi"]
     assert gmv["delta"]["dir"] == "up"  # 10.500 vs the normal week 7.000, not a collapse vs 21.000
@@ -177,3 +178,39 @@ def test_ended_deal_titles() -> None:
     assert weekly.ended_deal_in("Găng tay sale 11.11 giá sốc", today) == "11.11"
     assert weekly.ended_deal_in("Combo 12.12", today) is None  # still ahead
     assert weekly.ended_deal_in("Túi 500ml", today) is None
+
+
+async def test_a_voucher_plan_drafts_its_options_beside_an_identical_open_card() -> None:
+    """#137 (7): an open voucher card of the same change never replaces the options: the draft
+    (one card, its versions) is made and the open card is named beside it. Other kinds keep the
+    duplicate rule (no second identical card)."""
+    from juli_backend.services.analytics_agent import cards as cardstage
+
+    card = {**engine_card(), "title": "Mã giảm giá cho cả shop"}
+    open_cards = [
+        {
+            "code": "JC-0000-0009",
+            "kind": "min_spend_voucher",
+            "item_id": None,
+            "change_after": "Mã giảm giá cho cả shop",
+        },  # fmt: skip
+        {
+            "code": "JC-0000-0010",
+            "kind": "title",
+            "item_id": None,
+            "change_after": "Mã giảm giá cho cả shop",
+        },  # fmt: skip
+    ]
+    eng = FakeCardEngine({"ok": True, "card": card})
+    data = FakeEntityData(full())
+    jev = FakeJev(lambda s, q: {k: ch("Nhẹ") for k in q})
+    out = cardstage.CardOutcome()
+    res = await weekly.resolve_action(
+        out, data, eng, jev, L, date(2026, 11, 22), open_cards, "min_spend_voucher", None
+    )
+    assert res["status"] == "draft" and res["code"] == "JC-0000-0009"
+    assert res["event"]["versions"]
+    same = await weekly.resolve_action(
+        cardstage.CardOutcome(), data, eng, jev, L, date(2026, 11, 22), open_cards, "title", None
+    )
+    assert same["status"] == "same" and same["code"] == "JC-0000-0010"

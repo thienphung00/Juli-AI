@@ -65,7 +65,7 @@ SLOT_VI = {
     "start_hour": "khung giờ",
 }
 #: `CardEnginePort.engine_card` reasons that mean "the engine has no estimate for this", not
-#: "this cannot be created": the draft is still made, reading "Chưa ước tính được" + why
+#: "this cannot be created": the draft is still made, reading "—" + why (#151)
 NOT_ESTIMABLE_REASONS = frozenset({"generator_returned_none", "engine_refused", "generator_error"})
 #: #124 Q6: the kind has no spec builder (`generators.NO_SPEC_BUILDER`): text with the Shopee
 #: steps, never a card (of this or another kind)
@@ -444,8 +444,8 @@ async def run_create(
         await emit({"type": "text_delta", "text": "Juli chưa tạo được phương án cho yêu cầu này."})
         return "refused"
     # create_not_estimable_silent (owner 26/11): a card the engine cannot estimate -- no option
-    # of its own, or no estimable version -- is still created; the draft reads "Chưa ước tính
-    # được" (`cards.draft_event`). A no_card box here was hidden by #110 rule 7: the seller saw
+    # of its own, or no estimable version -- is still created; the draft reads "—" + why
+    # (`cards.draft_event`, #151). A no_card box here was hidden by #110 rule 7: the seller saw
     # nothing at all.
     card: dict[str, Any] = (
         built["card"] if built.get("ok") else {"title": _title(kind, s), "versions": []}

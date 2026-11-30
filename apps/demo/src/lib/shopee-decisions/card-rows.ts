@@ -65,7 +65,7 @@ export function metricsFor(results: readonly (OptionResult | null)[]): Metric[] 
 /** One line saying why a result has no figures (never one "Không tính được" per row). */
 export function reasonLine(r: Pick<OptionResult, "estimable" | "reason_text" | "notes" | "delta"> | null | undefined): string {
   if (!r) return "Chưa tính được phương án này.";
-  return r.reason_text || r.delta.orders.note || r.notes[0] || "Chưa ước tính được.";
+  return r.reason_text || r.delta.orders.note || r.notes[0] || "—";
 }
 
 type MoneyMetric = "gmv" | "orders" | "profit";
@@ -88,7 +88,7 @@ export function deltaOf(r: OptionResult, m: MoneyMetric): { readonly value: numb
 
 /** "Có lãi" only when Δ lợi nhuận > 0. */
 export function profitVerdict(r: OptionResult): { readonly text: string; readonly tone: "up" | "down" | "flat" } {
-  if (!r.estimable) return { text: "Chưa ước tính", tone: "flat" };
+  if (!r.estimable) return { text: "—", tone: "flat" };
   const { value: v, noise } = deltaOf(r, "profit");
   if (noise) return { text: "Trong dao động", tone: "flat" };
   if (v === null || v === undefined) return { text: "—", tone: "flat" };

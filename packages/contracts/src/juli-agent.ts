@@ -180,9 +180,11 @@ export interface JuliFrameBlock {
   readonly note?: string;
   /** A `cards` block: per row, the card it is (a draft_ref or an open card's code), or null. */
   readonly refs?: readonly (string | null)[];
+  /** #137: the block is folded under this link ("Xem chi tiết", "Xem cách tính"). */
+  readonly fold?: string;
 }
 export interface JuliFrameData {
-  /** voucher_plan | voucher_analysis | ads | comparison | next_steps | generic */
+  /** voucher_plan | voucher_analysis | ads | week | comparison | next_steps | generic | follow_up */
   readonly frame: string;
   readonly blocks: readonly JuliFrameBlock[];
 }

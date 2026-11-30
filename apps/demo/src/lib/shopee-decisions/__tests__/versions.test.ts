@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
-import { ackText, breachNoun, breachVerb, breachWarnLines, breachesOf, cardOfVersion, measuringDaysLeft, queueLabel, rangeK, rangeTone, svk, titleCount, versionCode, versionFlag, versionTable, versionTag, versionsOf, vnWhenFull } from "../versions";
+import { formatUses } from "../../number-format";
+
+import { VOUCHER_PER_BUYER_DEFAULT, ackText, breachNoun, breachVerb, breachWarnLines, breachesOf, cardOfVersion, measuringDaysLeft, queueLabel, rangeK, rangeTone, svk, titleCount, versionCode, versionFlag, versionTable, versionTag, versionsOf, vnWhenFull } from "../versions";
 import type { CardVersion } from "../types";
 import { ABSOLUTE_BREACH, OPERATING_BREACH, RESULT_A, titleCard, versionOf, versionedVoucher, voucherCard } from "./fixtures";
 
@@ -198,6 +203,16 @@ describe("the side-by-side table", () => {
     expect(rows.some((r) => r.label.includes("tháng") || r.sub.includes("tháng"))).toBe(false);
   });
 
+  it("the usage row shows uses like the Số liệu panel: one decimal when not whole, never rounded (A 30/11)", () => {
+    const by = voucherCols(
+      { inputs: { value: 5000, quantity: 78 }, result: withOffer(R, offer({ expected_uses: 10.9278 })) },
+      { inputs: { value: 5000, quantity: 78 }, result: withOffer(R, offer({ expected_uses: 1.2307 })) },
+      { inputs: { value: 5000, quantity: 1 }, result: withOffer(R, offer({ expected_uses: 0.4 })) },
+    );
+    expect(by("usage").map((c) => c.v)).toEqual(["Dùng 10.9 / 78 lượt", "Dùng 1.2 / 78 lượt", "Dùng 0.4 / 1 lượt"]);
+    expect(by("usage")[0]!.v).toContain(formatUses(10.9278));
+  });
+
   it("voucher rows read the version's own offer and inputs: uses against the limit, capped, under the limit, no limit", () => {
     const o = withOffer(R, offer({ expected_uses: 6 }));
     const by = voucherCols(
@@ -213,7 +228,15 @@ describe("the side-by-side table", () => {
   it("the per-buyer limit comes from the version's inputs", () => {
     const o = withOffer(R, offer());
     const by = voucherCols({ inputs: { per_user_limit: 2 }, result: o }, { inputs: {}, result: o });
-    expect(by("peruser").map((c) => c.v)).toEqual(["2 lượt/người", "Không đặt"]);
+    expect(by("peruser").map((c) => c.v)).toEqual(["2 lượt/người", "1 lượt/người"]);
+  });
+
+  it("an unset per-buyer limit shows what the fill sheet sends, never Không đặt (B-perbuyer 30/11)", () => {
+    const o = withOffer(R, offer());
+    const by = voucherCols({ inputs: {}, result: o }, { inputs: { per_user_limit: null }, result: o });
+    expect(by("peruser").map((c) => c.v)).toEqual([`${VOUCHER_PER_BUYER_DEFAULT} lượt/người`, `${VOUCHER_PER_BUYER_DEFAULT} lượt/người`]);
+    const py = readFileSync(resolve(__dirname, "../../../../../../backend/src/juli_backend/services/shopee_recommendations/sheet.py"), "utf-8");
+    expect(py).toMatch(new RegExp(`^VOUCHER_PER_BUYER_DEFAULT = ${VOUCHER_PER_BUYER_DEFAULT}$`, "m"));
   });
 
   it("a percent voucher's cap binds or not from the offer's max_discount", () => {

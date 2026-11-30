@@ -276,7 +276,7 @@ async def test_a_card_that_is_not_estimable_counts_for_its_cost_only(session, sh
     both = out["aggregate"]
     by = {c["change_kind"]: c for c in both["cards"]}
     assert by["min_spend_voucher"]["result"]["estimable"] is False
-    assert by["min_spend_voucher"]["result"]["message"] == "chưa ước tính được"
+    assert by["min_spend_voucher"]["result"]["message"] == "—"
     assert by["min_spend_voucher"]["result"]["delta"] is None
     assert both["not_estimable_cards"] == [str(cid)]
     # left out of the sums ...
@@ -291,7 +291,7 @@ async def test_a_card_that_is_not_estimable_counts_for_its_cost_only(session, sh
     assert both["cost"]["delta_per_month"] == pytest.approx(
         only_discount["cost"]["delta_per_month"]
     )
-    assert both["totals_partial"] is True and "chưa ước tính được" in both["totals_note"]
+    assert both["totals_partial"] is True and "chưa có kết quả" in both["totals_note"]
 
 
 async def test_a_plan_with_no_estimable_card_still_answers(session, shop, monkeypatch):
@@ -304,7 +304,7 @@ async def test_a_plan_with_no_estimable_card_still_answers(session, shop, monkey
     assert agg["dgmv_month"]["total"]["p50"] is None
     assert agg["after"]["gmv_30d"] is None
     assert agg["totals_estimable"] is False
-    assert agg["totals_partial"] is True and "Chưa ước tính được" in agg["totals_note"]
+    assert agg["totals_partial"] is True and "chưa có kết quả" in agg["totals_note"]
 
 
 GIFT_SPEC = sp.GiftSpec(

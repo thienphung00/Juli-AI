@@ -17,6 +17,9 @@ from juli_backend.services.shopee_recommendations.kinds import spec
 
 BASE_URL = "https://banhang.shopee.vn"
 SAVE_HINT = "Juli không bấm Lưu thay bạn."
+#: Per-buyer uses sent when the card sets none; the voucher card shows the same
+#: (apps/demo ``VOUCHER_PER_BUYER_DEFAULT``).
+VOUCHER_PER_BUYER_DEFAULT = 1
 #: Seller Centre pages the Connector already opens (``fill_queue``): the new-object forms.
 VOUCHER_NEW_PATH = "/portal/marketing/vouchers/new?usecase={usecase}"
 COMBO_NEW_PATH = "/portal/marketing/bundle/new"
@@ -390,7 +393,12 @@ def _voucher_steps(
         ("discount", "Mức giảm", off, None),
         ("min_spend", "Đơn tối thiểu", after.get("min_spend"), "VND"),
         ("quantity", "Tổng lượt sử dụng", after.get("quantity"), "lượt"),
-        ("per_user", "Mỗi người mua dùng tối đa", inputs.get("per_user_limit") or 1, "lượt"),
+        (
+            "per_user",
+            "Mỗi người mua dùng tối đa",
+            inputs.get("per_user_limit") or VOUCHER_PER_BUYER_DEFAULT,
+            "lượt",
+        ),
         ("period", "Thời gian sử dụng", period, None),
         (
             "display",

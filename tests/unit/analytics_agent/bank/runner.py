@@ -46,8 +46,9 @@ FORBIDDEN = ("ước tính", "số minh hoạ", "số minh họa", "None", "null
 SNAKE = re.compile(r"\b[^\W\d_]+(?:_[^\W\d_]+)+\b")
 #: internal words a seller never reads (F3)
 INTERNAL_WORDS = re.compile(r"\b(lever|card_ref|draft_ref)\b", re.I)
-#: owner #124 Q7: a card the engine cannot estimate reads exactly this (C4), never "ước tính" else
-NOT_ESTIMABLE_VI = "Chưa ước tính được"
+#: owner #124 Q7 + #151: a card the engine cannot estimate reads "—" + its reason (C4); the
+#: seller never reads "ước tính" anywhere
+NOT_ESTIMABLE_VI = "—"
 SELLER_KEYS = (
     "text",
     "text_vi",
@@ -245,7 +246,7 @@ class Outcome:
                 out.append(v)
 
         for e in self.events:
-            if e.get("type") in ("done", "status") or (
+            if e.get("type") in ("done", "status", "kept") or (
                 e.get("type") == "restated" and not restated
             ):
                 continue
@@ -501,7 +502,7 @@ def card_problems(out: Outcome, want: dict[str, Any]) -> list[str]:
     """`"cards": {"kinds_in": [...], "max": n, "min": n}` (owner #112, #124 Q5-Q7): every card
     Chat drafts is of a kind asked for, titled by its kind's own rule (the label of another kind
     is never its title), at most 3, the estimable ones first, a card with no estimate reading
-    "Chưa ước tính được" + one line of why."""
+    "—" + one line of why (#151)."""
     from juli_backend.services.shopee_recommendations.kinds import KINDS, VOUCHER_NAME
 
     cards = out.of("card") + (out.followup.of("card") if out.followup else [])
@@ -525,7 +526,7 @@ def card_problems(out: Outcome, want: dict[str, Any]) -> list[str]:
             bad.append(f"card {kind} titled {title!r} (its kind's rule: {head!r})")
         if c.get("estimable") is False:
             rec = str(c.get("recommendation_vi") or "")
-            if not (rec.startswith("Chưa ước tính được") and c.get("not_estimable_reason_vi")):
+            if not (rec.startswith(NOT_ESTIMABLE_VI) and c.get("not_estimable_reason_vi")):
                 bad.append(f"card {kind} with no estimate lacks the reason line: {rec!r}")
     flags = [c.get("estimable") is not False for c in out.of("card")]
     if flags != sorted(flags, reverse=True):
@@ -699,14 +700,15 @@ async def check(
     if "n_answers_min" in exp:
         r.need(len(answers) >= exp["n_answers_min"], f"{len(answers)} data answers")
     seller = out.seller_strings()
-    blob = "\n".join(seller).replace(NOT_ESTIMABLE_VI, "")
+    blob = "\n".join(seller)
     for w in FORBIDDEN + tuple(exp.get("forbid") or ()):
-        r.need(w not in blob.replace("Chưa ước tính được", ""), f"forbidden {w!r} in seller text")
+        r.need(w not in blob, f"forbidden {w!r} in seller text")
     handles = await creator_handles(factory, shop_id)
     leaks = sorted({m for s in seller for m in SNAKE.findall(s) if m not in handles})
     leaks += sorted({m for s in seller for m in INTERNAL_WORDS.findall(s)})
     r.need(not campaign_called_product(out.events), "a campaign called 'sản phẩm'")
-    r.need(not leaks, f"internal keys in seller text: {leaks}")
+    where = [s[:120] for s in seller if any(m in s for m in leaks)][:2]
+    r.need(not leaks, f"internal keys in seller text: {leaks} in {where}")
     said = out.seller_strings(restated=False)
     for w in exp.get("require") or []:
         r.need(w in "\n".join(said), f"seller text lacks {w!r}")

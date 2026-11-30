@@ -27,38 +27,24 @@ from juli_backend.services.analytics_agent.frames.validator import (
 )
 from juli_backend.services.analytics_agent.types import LLMPort
 
+#: #137 (6): lead first (code), ONE headed table, the details folded, the cards, one
+#: assumptions line only when there is one; no numbered title, no formula note, no empty block
 FRAMES: dict[str, list[str]] = {
-    "voucher_plan": [
-        "voucher_facts",
-        "voucher_cost",
-        "voucher_per_order",
-        "voucher_groups",
-        "voucher_options",
-        "recommendation",
-        "assumptions",
-    ],
-    "voucher_analysis": ["voucher_runs", "recommendation", "assumptions"],
-    "ads": [
-        "ads_roas",
-        "ads_profit",
-        "ads_changes",
-        "under_budget",
-        "recommendation",
-        "assumptions",
-    ],
-    "comparison": ["headline", "drivers", "sale_days"],
-    "next_steps": ["next_steps", "assumptions"],
+    "voucher_plan": ["vp_options", "vp_groups", "vp_cards", "assumption_line"],
+    "voucher_analysis": ["va_main", "assumption_line"],
+    "ads": ["ads_main", "ads_detail", "ads_cards", "assumption_line"],
+    "week": ["week_main", "week_detail", "next_cards"],
+    "comparison": ["headline", "drivers"],
+    "next_steps": ["next_cards", "assumption_line"],
 }
+#: the frames whose lead is code's (verdict + one action + its value): the model's text goes
+CODE_LEAD = frozenset({"ads", "voucher_plan", "voucher_analysis"})
 #: the blocks a non-framed answer may use; the model orders them (#125)
 GENERIC = ["data", "headline", "drivers", "cards", "sale_days"]
 DATA_BLOCKS = {"data", "headline", "drivers"}
-#: frame -> (slot title, what the one model sentence says); placed after the recommendation
-SLOTS: dict[str, tuple[str, str]] = {
-    "ads": ("Vấn đề chính", "vấn đề chính của quảng cáo (một câu)"),
-    "voucher_plan": ("Vì sao", "vì sao Juli gợi ý như vậy (một câu)"),
-    "voucher_analysis": ("Kết luận", "voucher đã chạy có lợi hay không (một câu)"),
-    "next_steps": ("Vì sao", "vì sao việc đầu tiên nên làm trước (một câu)"),
-}
+#: frame -> (slot title, what the one model sentence says). #137: the lead is code's (or the
+#: advisor's checked lead), so no frame asks the model for a slot sentence any more
+SLOTS: dict[str, tuple[str, str]] = {}
 MAX_SLOT_SENTENCES = 2
 
 SLOT_SYSTEM = (
@@ -80,9 +66,71 @@ class Written:
     rules: SlotRules
     slot: tuple[str, str] | None = None
     candidates: list[str] = field(default_factory=list)
+    #: #137 (6): code's lead (verdict + one action + its value); None = the text stays the lead
+    lead: str | None = None
 
     def event(self) -> dict[str, Any]:
         return {"type": "frame", "frame": self.frame, "blocks": [b.as_dict() for b in self.blocks]}
+
+
+_F = re.IGNORECASE
+_VOUCHER = re.compile(r"voucher|m[aã] gi[aả]m|ma giam", _F)
+_PLAN = re.compile(
+    r"l[aậ]p|ph[uư][oơ]ng [aá]n|tu[aầ]n (sau|t[oớ]i)|s[aắ]p t[oớ]i|n[eê]n ch[aạ]y|t[aạ]o|"
+    r"k[eế] ho[aạ]ch|cho ng[aà]y|th[eế] n[aà]o",
+    _F,
+)
+_PAST = re.compile(r"ph[aâ]n t[ií]ch|hi[eệ]u qu[aả]|[dđ][aã] ch[aạ]y|k[eế]t qu[aả]|qua\b", _F)
+_ADS = re.compile(
+    r"qu[aả]ng c[aá]o|chi[eế]n d[iị]ch|\broas\b|\bads\b|ng[aâ]n s[aá]ch|\bcpa\b|\bdvht\b|"
+    r"d[iị]ch v[uụ] hi[eể]n th[iị]",
+    _F,
+)
+_WEEK = re.compile(
+    r"ph[aâ]n t[ií]ch (tu[aầ]n|shop|c[uử]a h[aà]ng|t[iì]nh h[iì]nh)|tu[aầ]n v[uừ]a r[oồ]i|"
+    r"t[iì]nh h[iì]nh|t[oổ]ng quan|t[oó]m t[aắ]t",
+    _F,
+)
+_NEXT = re.compile(
+    r"n[eê]n l[aà]m g[iì]|l[aà]m g[iì]|[uư]u ti[eê]n|vi[eệ]c n[aà]o|b[aắ]t [dđ][aầ]u", _F
+)
+_COMPARE = re.compile(r"so s[aá]nh|v[iì] sao|t[aạ]i sao|sao l[aạ]i", _F)
+
+
+def question_type(rec: Step4) -> str | None:
+    """#137 (1): the QUESTION picks the frame (ads / voucher plan / voucher analysis / the shop's
+    week / comparison / next steps), never the figures step 4 happened to attach (the advisor
+    reads the campaigns for every question). None = the question names no frame."""
+    q = " ".join((rec.question or "").split())
+    mode = str((rec.decision or {}).get("mode") or "")
+    if _VOUCHER.search(q):
+        if _PLAN.search(q) and not (
+            _PAST.search(q)
+            and not re.search(r"tu[aầ]n (sau|t[oớ]i)|l[aậ]p|ph[uư][oơ]ng [aá]n", q, _F)
+        ):
+            return "voucher_plan"
+        if _PAST.search(q):
+            return "voucher_analysis"
+        return None
+    if _ADS.search(q):
+        return "ads"
+    if _WEEK.search(q) or mode == "analysis":
+        return "week"
+    if _NEXT.search(q):
+        return "next_steps"
+    if _COMPARE.search(q) or mode == "why":
+        return (
+            "comparison"
+            if (rec.chains or any(e.get("type") == "path" for e in rec.events))
+            else None
+        )
+    return None
+
+
+def _week_ready(v: B.View) -> bool:
+    return bool(B._week_rows(v)) or any(
+        "so với" in str(e.get("title_vi") or "") and e.get("rows") for e in v.answers()
+    )
 
 
 def _has_answer(rec: Step4) -> bool:
@@ -94,11 +142,30 @@ def pick_frame(rec: Step4) -> str | None:
     """The frame for this record; None = steps 1-3 stopped (render as today)."""
     if not _has_answer(rec):
         return None
+    v = B.View(rec)
+    levers = v.levers()
+    qt = question_type(rec)
+    chain = bool(rec.chains or any(e.get("type") == "path" for e in rec.events))
+    ready = {
+        "voucher_analysis": bool(rec.figures("voucher_analysis")),
+        "voucher_plan": bool(rec.figures("voucher_plan"))
+        or any(lv in B.VOUCHER_KINDS for lv in levers),
+        "ads": bool(rec.figures("ads")) or bool(v.campaign_rows()),
+        "week": _week_ready(v),
+        "next_steps": bool(v.plan_rows()) or bool(v.card_events()),
+        "comparison": chain,
+    }
+    if qt is not None:
+        if ready.get(qt):
+            return qt
+        # the question's frame has nothing to show: never another topic's frame (an ads table
+        # under a voucher question); the plan, the chain, or the data as step 4 produced it
+        if qt in ("week", "next_steps") and v.plan_rows():
+            return "next_steps"
+        return "comparison" if chain and qt == "comparison" else "generic"
     for fr in ("voucher_analysis", "voucher_plan", "ads", "comparison"):
         if rec.figures(fr):
             return fr
-    v = B.View(rec)
-    levers = v.levers()
     first = levers[0] if levers else ""
     if first in B.VOUCHER_KINDS:
         return "voucher_plan"
@@ -142,23 +209,50 @@ def build(rec: Step4, order: list[str] | None = None) -> Written | None:
             b.name = n
             blocks.append(b)
             built.append(n)
-    if not blocks:
+    lead_of = B.LEADS.get(name)
+    if not blocks and not (lead_of and lead_of(v)):
         return None
     _scrub(blocks)
-    for i, b in enumerate(blocks, 1):
-        if name != "generic":
-            b.title = f"{i}. {b.title}"
+    if name != "generic":  # #137 (5): no numbered section titles; the table speaks for itself
+        for b in blocks:
+            b.title = ""
+            if name == "comparison" and b.name == "drivers":
+                b.fold = B.DETAIL_VI
+    lead = lead_of(v) if lead_of else None
+    if lead:
+        lead = _label_internal(lead)
     r = v.rules
     if name == "comparison":
         r.window(v.window_label())
     elif v.current_window():
         r.window(v.current_window())
+    if v.meta().get("sale_vi"):  # #137 (12): the sale days on screen are the only ones
+        r.sale(str(v.meta()["sale_vi"]))
+    if B._budget_days(v) or any(
+        (res.get("ngày") if isinstance(res, dict) else None)
+        for res in rec.tools.get("idle_budget_days") or []
+    ):
+        r.evidence.add("under_budget")
     for pat in WINDOW_WORDS:  # the seller's own period words are the frame's
         for m in re.finditer(pat, rec.question.casefold()):
             r.windows.add(m.group(0).strip())
     text = " ".join(s for b in blocks for s in b.strings()).casefold()
     r.metrics |= {k for k, pat in METRIC_WORDS.items() if re.search(pat, text)}
-    return Written(name, blocks, r, SLOTS.get(name), built if name == "generic" else [])
+    return Written(name, blocks, r, SLOTS.get(name), built if name == "generic" else [], lead)
+
+
+def _label_internal(text: str) -> str:
+    from juli_backend.services.analytics_agent.writer import _label_internal_keys
+
+    return _label_internal_keys(text)
+
+
+#: the advisor's lead opens with the window and the freshness line: the header shows them
+_HEAD = re.compile(r"^\s*[^.·]*\d{2}/\d{2}[^.·]*·\s*Số liệu đến hết \d{2}/\d{2}\.\s*")
+
+
+def strip_head(text: str) -> str:
+    return _HEAD.sub("", text, count=1).strip()
 
 
 async def pick_order(llm: LLMPort, rec: Step4, question: str) -> tuple[list[str] | None, float]:
@@ -266,7 +360,17 @@ async def step5(rec: Step4, llm: LLMPort, *, text: str, text_by_model: bool) -> 
     meta["frame"] = w.frame
     meta["blocks"] = [b.name for b in w.blocks]
     out = Step5(meta=meta)
-    if text.strip() and text_by_model:
+    if w.lead and (w.frame in CODE_LEAD or not text.strip()):
+        # #137 (6): code's lead first; the model's text (or the advisor's) does not repeat it
+        meta["lead"] = "code"
+        out.replace = w.lead
+        if text.strip() and text_by_model:  # what the model got wrong stays in the log
+            meta["rejected"] = prune(text, w.rules)[1]
+    elif text.strip() and not text_by_model and w.frame != "generic":
+        head = strip_head(text)  # the advisor's checked lead stays the lead, its header goes
+        if head != text.strip():
+            out.replace = head
+    elif text.strip() and text_by_model:
         kept, rejected = prune(text, w.rules)
         meta["rejected"] = rejected
         if kept != text.strip():
@@ -282,7 +386,10 @@ async def step5(rec: Step4, llm: LLMPort, *, text: str, text_by_model: bool) -> 
 
 
 __all__ = [
+    "CODE_LEAD",
     "FRAMES",
+    "question_type",
+    "strip_head",
     "Step5",
     "step5",
     "GENERIC",

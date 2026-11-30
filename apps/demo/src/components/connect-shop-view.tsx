@@ -287,15 +287,6 @@ function ConnectShopReady({
         </p>
       )}
 
-      {/* Narrowed by #1970, not deleted. The half that said connecting a real
-          shop "đang được hoàn thiện" is no longer true — this screen connects
-          it. The half that matters downstream still is: the Actions surface is
-          replay, so nothing the seller does after this changes their shop. */}
-      <p className="connect-shop__disclaimer">
-        Các thao tác ở {ACTIONS_DESTINATION_LABEL} vẫn chạy trên dữ liệu mẫu, chưa có
-        thao tác nào thay đổi shop thật của bạn.
-      </p>
-
       <Link className="juli-btn juli-btn--primary juli-btn--default" href="/decisions">
         Đi tới {ACTIONS_DESTINATION_LABEL}
       </Link>

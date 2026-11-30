@@ -21,7 +21,8 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 | `cards` | G1-G5, Jev picks actionable / kind / product / version, engine values via `CardEnginePort` |
 | `writer` | writer prompt, alignment check, sanitiser, code template |
 | `step4` | owner #128: every figure a frame shows, built by code in the contract's names and carried as `figures` (with `frame`) on the data answer / advisor tool result: `ads` (own vs Shopee ROAS, own orders = Shopee direct_order, profit / order, CPA, ads profit #121, under-budget days, F6 Δ / day per change), `voucher_plan` (thresholds on `adapters.order_values`, groups from the engine's one draw #116, options), `voucher_analysis` (the tabs' voucher view); the model never reads them |
-| `frames/` | step 5 (owner #128): `contract` (the `Step4` record + the step-4 `figures` field names), `blocks` (the block library), `writer` (frame pick, fixed orders, the model's checked pick for other answers, slot, `step5`), `validator` (number / metric / window / role / claim checks) |
+| `frames/` | step 5 (owner #128, layout #137): `contract` (the `Step4` record + the step-4 `figures` field names), `blocks` (the block library + the code leads), `writer` (the QUESTION picks the frame: `question_type`; fixed orders; lead first, one headed table, details folded, cards, one assumptions line; the model's checked pick for other answers; `step5`), `validator` (number / metric / window / role / claim checks; single dates outside the window, a sale day or "tuần trước / này" on the wrong side, a claim with no handed evidence) |
+| `followup` | owner #136/#138: `keep` = the answer's step-4 result (topic, scope, entities, period, metrics, card refs, the figures the frame showed), emitted as a `kept` event and stored with the answer (never streamed); `classify` picks the kept result a question refers to (question-scoped: another topic / scope / metric / period, "phân tích lại" or unsure -> fresh); `answer` = 1-3 sentences from it by code, a small table only for a breakdown |
 | `present` | path row, stop labels, status lines |
 | `fmt`, `windows`, `mathx`, `labels` | Vietnamese formats + direction, comparison windows, formulas, per-platform labels |
 | `data_service`, `cards_service` | the real adapters over the analytics services and the recommendation engine |
@@ -43,8 +44,8 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 - One card path (owner #112, every kind): a Chat card is the daily job's card -- the daily
   candidate of exactly that kind, else the kind's generator (`generators.candidates_for`), then
   `service.build_one` + `service.store_results`; kind == lever, title by the kind's own rule.
-  At most 3 cards, estimable by Δ profit first; a card with no estimate reads "Chưa ước tính
-  được" + one line of why; a kind with no spec builder is text with the Shopee steps
+  At most 3 cards, estimable by Δ profit first; a card with no estimate reads "—" + one
+  line of why (#151); a kind with no spec builder is text with the Shopee steps
   (`levers.steps_vi`), never a card (#124 Q5-Q7). A draft is Nháp until "Gửi vào Đề xuất".
 - Stock-outs are mentioned, never a card. COGS, fees, shipping and packaging are mentioned in
   `cost_change`, never a card.

@@ -250,7 +250,7 @@ def _roas(spec: sp.AdsSpec, f: AdsEditFacts, now: _Flow, days: Decimal) -> _Afte
             return _After(
                 None,
                 "not_estimable",
-                f"Chưa có lịch sử ở {target}: chưa ước tính được; chi phí tối đa là tiêu "
+                f"Chưa có lịch sử ở {target}; chi phí tối đa là tiêu "
                 f"hết ngân sách {vnd(budget)}/ngày.",
                 max(ZERO, budget - now.spend) * days,
             )
@@ -273,7 +273,7 @@ def _roas(spec: sp.AdsSpec, f: AdsEditFacts, now: _Flow, days: Decimal) -> _Afte
         return _After(
             None,
             "not_estimable",
-            "Chưa có chiến dịch nào chạy ROAS mục tiêu: chưa ước tính được"
+            "Chưa có chiến dịch nào chạy ROAS mục tiêu"
             + (
                 "."
                 if budget is None or budget <= 0

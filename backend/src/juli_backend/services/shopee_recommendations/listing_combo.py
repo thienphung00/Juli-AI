@@ -52,7 +52,7 @@ ASSUMPTION = (
 )
 NO_BASKETS = (
     "Chưa có đơn nào trong 30 ngày qua mua đủ các sản phẩm này cùng nhau, nên chưa có đơn nào để "
-    "chuyển sang combo. Listing mới phải tự tạo nhu cầu; Juli không ước tính điều đó."
+    "chuyển sang combo. Listing mới phải tự tạo nhu cầu."
 )
 
 

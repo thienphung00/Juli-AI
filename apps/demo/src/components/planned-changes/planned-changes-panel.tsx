@@ -85,7 +85,7 @@ function RowView({ r }: { readonly r: PlannedRow }) {
         <div data-testid="planned-card" style={{ fontSize: 13, color: COLOR.muted }}>
           {r.card.estimated && r.card.dprofit_p50 !== null
             ? `Dự kiến lợi nhuận/tháng: ${fmtVnd(r.card.dprofit_p10 ?? 0)} … ${fmtVnd(r.card.dprofit_p90 ?? 0)} (giữa ${fmtVnd(r.card.dprofit_p50)})`
-            : "Không ước tính"}
+            : "—"}
         </div>
       ) : null}
       {r.problems.map((p) => (

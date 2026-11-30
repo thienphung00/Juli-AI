@@ -14,6 +14,9 @@ import {
   type MetricKey,
   isNoisy,
 } from "../../lib/shopee-decisions/forecast-display";
+import { METRIC_NAME } from "../../lib/metrics";
+import { DASH, fmt } from "../../lib/shopee-analytics/format";
+import type { AdsActualBlock, AdsActualKey } from "../../lib/shopee-decisions/types";
 
 /** F7.8: one amount per metric — headline "… dự kiến: X đ", grey "hiện tại: Y đ · −Z (−p %)". No range, no caption. */
 
@@ -97,5 +100,43 @@ export function MetricCell({ forecast, metric, testId, fallbackWhy }: { readonly
         </div>
       ) : null}
     </>
+  );
+}
+
+/** B4: the five figures of an applied ads card, in the ads result card's order and words. */
+const ADS_ROWS: readonly (readonly [AdsActualKey, string])[] = [
+  ["spend", "Chi phí"],
+  ["orders", "Đơn quảng cáo"],
+  ["gmv", METRIC_NAME.gmv],
+  ["cpa", "CPA"],
+  ["profit", "Lợi nhuận sau quảng cáo"],
+];
+
+function adsAmount(key: AdsActualKey, n: number | null | undefined): string {
+  if (typeof n !== "number" || !Number.isFinite(n)) return DASH;
+  return key === "orders" ? `${fmt(Math.round(n), 0)} đơn` : `${fmt(Math.round(n), 0)} đ`;
+}
+
+/** Đo lường of an applied ads card (B4): "Chi phí: Thực tế X · dự kiến Y" per figure, then "Đã đo k/N ngày". A loss after ads reads red. No basis, no caption. */
+export function AdsActualLines({ ads, testId = "ads" }: { readonly ads: AdsActualBlock; readonly testId?: string }) {
+  const label = ads.label ?? (ads.days ? `Đã đo ${fmt(ads.days_measured, 0)}/${fmt(ads.days, 0)} ngày` : null);
+  return (
+    <div className="fc fc--actual" data-testid={testId}>
+      {ADS_ROWS.map(([key, name]) => {
+        const m = ads.metrics[key];
+        const real = m?.thuc_te;
+        const loss = key === "profit" && typeof real === "number" && Math.round(real) < 0;
+        return (
+          <div className="fc__row" data-testid={`${testId}-${key}`} key={key}>
+            {name}: Thực tế <b className={loss ? "sa-tone--down" : undefined}>{adsAmount(key, real)}</b> · dự kiến {adsAmount(key, m?.du_kien)}
+          </div>
+        );
+      })}
+      {label ? (
+        <div className="fc__sub" data-testid={`${testId}-label`}>
+          {label}
+        </div>
+      ) : null}
+    </div>
   );
 }

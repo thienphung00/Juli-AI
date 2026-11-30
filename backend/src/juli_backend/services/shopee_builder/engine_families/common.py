@@ -14,23 +14,21 @@ CASHBACK_AFFILIATES: tuple[str, ...] = ("accesstradevn", "shopbackvn_", "shopbac
 CASHBACK_LABEL = "trang hoàn tiền / mã giảm giá"
 
 #: Ads / affiliate notes (Vietnamese, shown on the card).
-NOTE_ADS_NOT_ESTIMABLE = "chưa ước tính được — cần chạy thử"
+NOTE_ADS_NOT_ESTIMABLE = "cần chạy thử"
 NOTE_NO_GAIN = "Không thêm từ khoá nào so với hiện tại: không dự kiến thêm lượt xem hay đơn."
 NOTE_NOT_MEASURED = NOTE_ADS_NOT_ESTIMABLE  # F5: title / cover, until measured
-NOTE_KOL_NOT_ESTIMABLE = "chưa ước tính được — đo sau lần gửi mẫu đầu"
+NOTE_KOL_NOT_ESTIMABLE = "đo sau lần gửi mẫu đầu"
 NOTE_NO_PACK_EVIDENCE = "chưa có dữ liệu cho quy cách này"
 #: Deal Sốc (Mua kèm / Quà tặng): the attach rate is read off the main product's own order lines, so
 #: it needs far fewer events than a funnel metric (``forecast_base.MIN_EVENTS``)
 MIN_ATTACH_ORDERS = 10
-NOTE_ATTACH_FEW_ORDERS = f"Sản phẩm chính chưa đủ {MIN_ATTACH_ORDERS} đơn để ước tính mua kèm."
+NOTE_ATTACH_FEW_ORDERS = f"Chưa đủ {MIN_ATTACH_ORDERS} đơn của sản phẩm chính."
 NOTE_FOLLOWER = "chưa biết tỉ lệ người theo dõi"
 #: P100-C (B.10): too few orders to measure who moves up to a tier -> cost and break-even only
-NOTE_COMBO_REACH = "chưa ước tính được — chưa đủ đơn để đo số đơn lên mức combo"
-NOTE_COMBO_NO_HISTORY = (
-    "chưa ước tính được — shop chưa chạy combo, chưa đo được số đơn sẽ mua thêm để lên mức combo"
-)
+NOTE_COMBO_REACH = "chưa đủ đơn để đo số đơn lên mức combo"
+NOTE_COMBO_NO_HISTORY = "shop chưa chạy combo, chưa đo được số đơn sẽ mua thêm để lên mức combo"
 #: Phân loại / set: no new variation is cheaper per unit than buying single units
-NOTE_SET_NOT_CHEAPER = "chưa ước tính được — chưa có set nào rẻ hơn mua lẻ"
+NOTE_SET_NOT_CHEAPER = "chưa có set nào rẻ hơn mua lẻ"
 NOTE_PACK_SOLD = "Shop đang bán quy cách này: khách chuyển sang listing mới, không thêm đơn."
 
 #: Priors tagged "prior" (ước tính chung) until the shop's own results calibrate them (ADR-121).

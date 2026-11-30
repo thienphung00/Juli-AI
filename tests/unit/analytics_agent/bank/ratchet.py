@@ -21,6 +21,8 @@ from tests.unit.analytics_agent.bank.runner import ADVISOR_FILE, BANK_DIR, CASES
 
 #: the frame bank (owner #128): recorded step-4 results laid out by step 5
 FRAME_FILE = BANK_DIR / "frame_cases.json"
+#: the follow-up bank (owner #136 / #138): kept results and the questions about them
+FOLLOWUP_FILE = BANK_DIR / "followup_cases.json"
 
 RATCHET_FILE = BANK_DIR / "ratchet.json"
 #: keys that do not change what a case asks or expects
@@ -52,8 +54,9 @@ def update(allow_remove: list[str]) -> dict[str, Any]:
         "bank": snapshot(CASES_FILE),
         "advisor": snapshot(ADVISOR_FILE),
         "frames": snapshot(FRAME_FILE),
+        "followups": snapshot(FOLLOWUP_FILE),
     }
-    for part in ("bank", "advisor", "frames"):
+    for part in ("bank", "advisor", "frames", "followups"):
         gone = set((old.get(part) or {}).get("cases", {})) - set(new[part]["cases"])
         refused = sorted(gone - set(allow_remove))
         if refused:
@@ -70,7 +73,8 @@ def main() -> None:
     if args.update:
         new = update(args.allow_remove)
         print(f"bank {new['bank']['count']} cases ({new['bank']['passing']} passing), "
-              f"advisor {new['advisor']['count']}, frames {new['frames']['count']}")  # fmt: skip
+              f"advisor {new['advisor']['count']}, frames {new['frames']['count']}, "
+              f"followups {new['followups']['count']}")  # fmt: skip
 
 
 if __name__ == "__main__":

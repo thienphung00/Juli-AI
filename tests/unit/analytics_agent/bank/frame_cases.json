@@ -90,27 +90,30 @@
    "expect": {
     "frame": "ads",
     "blocks": [
-     "ads_roas",
-     "ads_profit",
-     "ads_changes",
-     "under_budget",
-     "recommendation",
-     "slot",
-     "assumptions"
+     "ads_main",
+     "ads_detail",
+     "ads_cards"
     ],
     "require": [
      "3.99 (Shopee: 5.81)",
      "1.80",
-     "Chưa ước tính được",
+     "—",
      "−60,000 đ",
-     "Chưa đủ ngày chạy để so sánh.",
-     "Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán."
+     "Chưa đủ ngày chạy để so sánh."
     ],
     "forbid": [
      "1.80 (Shopee"
     ],
-    "slot": "kept"
-   }
+    "lead_has": [
+     "Nhóm B đang lỗ sau quảng cáo",
+     "Nên làm trước: Tạm dừng quảng cáo — Nhóm B (Δ lợi nhuận +2,000 đ/ngày)."
+    ]
+   },
+   "note_137": [
+    "blocks: #137 layout (lead first, one headed table, details folded, no slot / numbered title / empty assumptions)",
+    "slot: #137 no model slot (the lead is code's)",
+    "require dropped ['Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán.']: #137 layout"
+   ]
   },
   {
    "id": "frame-ads-missing-fields",
@@ -186,25 +189,22 @@
    "expect": {
     "frame": "ads",
     "blocks": [
-     "ads_roas",
-     "ads_profit",
-     "under_budget",
-     "recommendation",
-     "assumptions"
+     "ads_main",
+     "ads_detail"
     ],
     "require": [
-     "—",
-     "3.99",
-     "Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán."
+     "3.99"
     ],
     "forbid": [
      "Shopee:"
-    ],
-    "slot": "dropped",
-    "rejected_has": [
-     "không phải roas"
     ]
-   }
+   },
+   "note_137": [
+    "blocks: #137 layout (lead first, one headed table, details folded, no slot / numbered title / empty assumptions)",
+    "slot: #137 no model slot (the lead is code's)",
+    "require dropped ['—', 'Chiến dịch dưới hoà vốn: Nhóm B - Ít lượt bán.']: #137 layout",
+    "rejected_has dropped ['không phải roas']: the slot / text is no longer written by the model here"
+   ]
   },
   {
    "id": "frame-voucher-plan-full",
@@ -308,27 +308,26 @@
    "expect": {
     "frame": "voucher_plan",
     "blocks": [
-     "voucher_facts",
-     "voucher_cost",
-     "voucher_per_order",
-     "voucher_groups",
-     "voucher_options",
-     "slot",
-     "assumptions"
+     "vp_options",
+     "vp_groups",
+     "vp_cards",
+     "assumption_line"
     ],
     "require": [
      "35.0 %",
-     "25.0 %",
-     "1 (để hoà vốn)",
-     "Chưa ước tính được",
      "Shop chưa chạy voucher mức này.",
      "−20,000 đ"
     ],
-    "slot": "kept",
-    "rejected_has": [
-     "mọi Δ lợi nhuận <= 0"
+    "lead_has": [
+     "Trong các phương án tính được, chưa phương án nào có lãi"
     ]
-   }
+   },
+   "note_137": [
+    "blocks: #137 layout (lead first, one headed table, details folded, no slot / numbered title / empty assumptions)",
+    "slot: #137 no model slot (the lead is code's)",
+    "require dropped ['25.0 %', '1 (để hoà vốn)', 'Chưa ước tính được']: #137 layout",
+    "rejected_has dropped ['mọi Δ lợi nhuận <= 0']: the slot / text is no longer written by the model here"
+   ]
   },
   {
    "id": "frame-voucher-analysis",
@@ -391,21 +390,20 @@
    "expect": {
     "frame": "voucher_analysis",
     "blocks": [
-     "voucher_runs",
-     "slot",
-     "assumptions"
+     "va_main"
     ],
     "require": [
      "03/10–09/10",
      "3,100,000 đ",
-     "−40,000 đ",
-     "Tổng"
-    ],
-    "slot": "kept",
-    "rejected_has": [
-     "khoảng thời gian khác khung"
+     "−40,000 đ"
     ]
-   }
+   },
+   "note_137": [
+    "blocks: #137 layout (lead first, one headed table, details folded, no slot / numbered title / empty assumptions)",
+    "slot: #137 no model slot (the lead is code's)",
+    "require dropped ['Tổng']: #137 layout",
+    "rejected_has dropped ['khoảng thời gian khác khung']: the slot / text is no longer written by the model here"
+   ]
   },
   {
    "id": "frame-comparison-chain",
@@ -470,13 +468,11 @@
     "frame": "comparison",
     "blocks": [
      "headline",
-     "drivers",
-     "sale_days"
+     "drivers"
     ],
     "require": [
      "5.000.000đ",
-     "4.000.000đ",
-     "Ngày sale: 25/10"
+     "4.000.000đ"
     ],
     "forbid": [
      "coverage_orders"
@@ -487,7 +483,11 @@
     "dropped": [
      "Doanh thu giảm 30%."
     ]
-   }
+   },
+   "note_137": [
+    "blocks: #137 layout (lead first, one headed table, details folded, no slot / numbered title / empty assumptions)",
+    "require dropped ['Ngày sale: 25/10']: #137 layout"
+   ]
   },
   {
    "id": "frame-next-steps",
@@ -549,19 +549,18 @@
    "expect": {
     "frame": "next_steps",
     "blocks": [
-     "next_steps",
-     "slot",
-     "assumptions"
+     "next_cards"
     ],
     "require": [
-     "+5.000đ",
      "Đã có thẻ JC-0001-0002"
-    ],
-    "slot": "kept",
-    "rejected_has": [
-     "từ nội bộ: Lever"
     ]
-   }
+   },
+   "note_137": [
+    "blocks: #137 layout (lead first, one headed table, details folded, no slot / numbered title / empty assumptions)",
+    "slot: #137 no model slot (the lead is code's)",
+    "require dropped ['+5.000đ']: #137 layout",
+    "rejected_has dropped ['từ nội bộ: Lever']: the slot / text is no longer written by the model here"
+   ]
   },
   {
    "id": "frame-generic-lookup",
@@ -627,11 +626,11 @@
     "frame": "ads",
     "dropped": [
      "Sản phẩm [Deal] Bình nước 1L đang lỗ vì chi 51.000đ."
-    ],
-    "kept": [
-     "Chiến dịch [Deal] Bình nước 1L có ROAS 0,00 dưới hoà vốn 2,91."
     ]
-   }
+   },
+   "note_137": [
+    "kept: #137 code's lead replaces the model text"
+   ]
   },
   {
    "id": "frame-passthrough-unsupported",
@@ -942,23 +941,23 @@
    "slot": "Chiến dịch NHOM/02 - Ít lượt bán chi 18,443 đ nhưng GMV 0 đ, ROAS 0.00 thấp hơn hòa vốn 3.37, đang lỗ nên cần tạm dừng.",
    "expect": {
     "frame": "ads",
-    "slot": "kept",
     "blocks": [
-     "ads_roas",
-     "ads_profit",
-     "ads_changes",
-     "under_budget",
-     "recommendation",
-     "slot",
-     "assumptions"
+     "ads_main",
+     "ads_detail",
+     "ads_cards"
     ],
     "require": [
      "18.443đ",
      "3,37 (cả shop)",
-     "Ngày chi dưới ngân sách"
+     "Quảng cáo ngày 18/11: chi 13.057đ / ngân sách 2.146.380đ."
     ]
    },
-   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed",
+   "note_137": [
+    "blocks: #137 layout (lead first, one headed table, details folded, no slot / numbered title / empty assumptions)",
+    "slot: #137 no model slot (the lead is code's)",
+    "require dropped ['Ngày chi dưới ngân sách']: #137 layout"
+   ]
   },
   {
    "id": "fair-a-q2",
@@ -1704,13 +1703,13 @@
    },
    "slot": "Juli gợi ý Mã Giảm Giá vì mã theo đơn tối thiểu chiếm 75 % GMV, kéo giá trị đơn trước ngày sale 12/12, và nên chạy thử trước.",
    "expect": {
-    "frame": "voucher_plan",
-    "slot": "dropped",
-    "rejected_has": [
-     "mọi Δ lợi nhuận <= 0"
-    ]
+    "frame": "voucher_plan"
    },
-   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed",
+   "note_137": [
+    "slot: #137 no model slot (the lead is code's)",
+    "rejected_has dropped ['mọi Δ lợi nhuận <= 0']: the slot / text is no longer written by the model here"
+   ]
   },
   {
    "id": "fair-a-q3",
@@ -2492,13 +2491,13 @@
    },
    "slot": "Vấn đề chính: nhóm NHOM/02 - Ít lượt bán chi 18,443 đ nhưng doanh thu 0 đ, đang Lỗ.",
    "expect": {
-    "frame": "ads",
-    "slot": "dropped",
-    "rejected_has": [
-     "chỉ số ngoài khung: net_revenue"
-    ]
+    "frame": "ads"
    },
-   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed",
+   "note_137": [
+    "slot: #137 no model slot (the lead is code's)",
+    "rejected_has dropped ['chỉ số ngoài khung: net_revenue']: the slot / text is no longer written by the model here"
+   ]
   },
   {
    "id": "fair-a-q7",
@@ -2549,12 +2548,12 @@
     "frame": "ads",
     "dropped": [
      "Bạn đang lỗ ở sản phẩm [Deal 15.11] Nước rửa chén thảo mộc 500ml, dịu da: đã chi 20.873đ nhưng doanh thu 0đ, tỷ suất hoàn vốn 0,00."
-    ],
-    "kept": [
-     "Mức hoà vốn chung của cả shop là 3,11, nên chiến dịch này đang nằm dưới ngưỡng đó."
     ]
    },
-   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed",
+   "note_137": [
+    "kept: #137 code's lead replaces the model text"
+   ]
   },
   {
    "id": "fair-a-q8",
@@ -2608,11 +2607,6 @@
    "writer": "Với bạn, cả hai chiến dịch đều có lãi. Chiến dịch Bán chạy chi 461.514đ, đạt GMV 1.843.413đ, ROAS 4,27 và hoà vốn 3,43. Chiến dịch Ít lượt bán chi 194.245đ, đạt GMV 796.800đ, ROAS 4,39 và hoà vốn 2,39. NHOM/02 - Ít lượt bán đạt 2.39, thấp hơn NHOM/01 - Bán chạy với 3.43, dù cả hai chiến dịch đều đang lãi.",
    "expect": {
     "frame": "ads",
-    "kept": [
-     "Với bạn, cả hai chiến dịch đều có lãi.",
-     "Chiến dịch Bán chạy chi 461.514đ, đạt GMV 1.843.413đ, ROAS 4,27 và hoà vốn 3,43.",
-     "Chiến dịch Ít lượt bán chi 194.245đ, đạt GMV 796.800đ, ROAS 4,39 và hoà vốn 2,39."
-    ],
     "dropped": [
      "NHOM/02 - Ít lượt bán đạt 2.39, thấp hơn NHOM/01 - Bán chạy với 3.43, dù cả hai chiến dịch đều đang lãi."
     ],
@@ -2620,7 +2614,10 @@
      "trình bày như kết quả"
     ]
    },
-   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed",
+   "note_137": [
+    "kept: #137 code's lead replaces the model text"
+   ]
   },
   {
    "id": "fair-b-q1",
@@ -2925,14 +2922,13 @@
    },
    "slot": "Vấn đề chính là chiến dịch Nhà bếp giảm từ 4.84 xuống 3.76, cần kiểm tra lại hiệu quả chi tiêu. Vấn đề chính là chiến dịch Nhà bếp có ROAS 3.76, thấp hơn 4.84 của chính nó, dù vẫn đang lãi.",
    "expect": {
-    "frame": "ads",
-    "slot": "dropped",
-    "rejected_has": [
-     "không phải một thay đổi khung đưa",
-     "số 3.76 không phải roas"
-    ]
+    "frame": "ads"
    },
-   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed",
+   "note_137": [
+    "slot: #137 no model slot (the lead is code's)",
+    "rejected_has dropped ['không phải một thay đổi khung đưa', 'số 3.76 không phải roas']: the slot / text is no longer written by the model here"
+   ]
   },
   {
    "id": "fair-b-q2",
@@ -3133,24 +3129,1071 @@
    "slot": "Juli gợi ý vì giai đoạn 09–12/11 có ROAS 7.47 và 46 đơn, cao hơn 02–05/11, nhưng chưa ước tính được mức chi tối thiểu voucher.",
    "expect": {
     "frame": "voucher_plan",
-    "slot": "dropped",
-    "rejected_has": [
-     "khoảng ngày khác khung"
-    ],
-    "blocks": [
-     "voucher_facts",
-     "voucher_options",
-     "assumptions"
-    ],
-    "require": [
-     "Juli chưa tạo được thẻ nháp"
-    ],
+    "blocks": [],
     "forbid": [
      "ROAS",
      "02/11–05/11 |"
+    ],
+    "lead_has": [
+     "Juli chưa tính được phương án voucher mới"
     ]
    },
-   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed"
+   "note": "fair-compare 28/11 replay: recorded step-4 result, names / ids / money / ROAS changed",
+   "note_137": [
+    "blocks: #137 layout (lead first, one headed table, details folded, no slot / numbered title / empty assumptions)",
+    "slot: #137 no model slot (the lead is code's)",
+    "require dropped ['Juli chưa tạo được thẻ nháp']: #137 layout",
+    "rejected_has dropped ['khoảng ngày khác khung']: the slot / text is no longer written by the model here"
+   ]
+  },
+  {
+   "id": "mock-ads",
+   "area": "frames",
+   "question": "Giúp tôi tối ưu chiến dịch quảng cáo",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "23/11–28/11 so với 16/11–21/11",
+      "fresh_vi": "Số liệu đến hết 28/11",
+      "sale_vi": "Ngày sale: 25/11"
+     }
+    ],
+    "tools": {
+     "week_summary": [
+      {
+       "kỳ": "23/11–28/11 so với 16/11–21/11",
+       "số_liệu_đến": "Số liệu đến hết 28/11",
+       "ngày_sale_sắp_tới": [
+        "12/12"
+       ],
+       "ngày_sale_trong_kỳ": [
+        "25/11"
+       ],
+       "so_với": "16–21/11",
+       "ngày_sale_kỳ_so_với": [],
+       "dòng": [
+        {
+         "chỉ_số": "GMV",
+         "tuần_này": "6,183,840 đ",
+         "tuần_trước": "16–21/11 2,258,280 đ",
+         "thay_đổi": "▲ 173.8 %"
+        },
+        {
+         "chỉ_số": "Đơn",
+         "tuần_này": "37",
+         "tuần_trước": "16–21/11 11",
+         "thay_đổi": "▲ 236.4 %"
+        },
+        {
+         "chỉ_số": "Chi phí QC",
+         "tuần_này": "1,146,073 đ",
+         "tuần_trước": "16–21/11 402,000 đ",
+         "thay_đổi": "▲ 185.1 %"
+        }
+       ]
+      }
+     ],
+     "campaigns": [
+      {
+       "kỳ": "23/11–28/11 so với 16/11–21/11",
+       "figures": {
+        "frame": "ads",
+        "window": {
+         "start": "2026-11-23",
+         "end": "2026-11-28",
+         "phrase_vi": "tuần này"
+        },
+        "campaigns": [
+         {
+          "key": "c1",
+          "name": "QC/01 – Bán chạy",
+          "running": true,
+          "roas_own": 4.26,
+          "roas_shopee": 4.64,
+          "break_even_roas": 3.17,
+          "spend": 728884,
+          "gmv_own": 3105045.84,
+          "own_orders": 17.5,
+          "profit_per_order": 54306,
+          "cpa": 41650.514285714286,
+          "break_even_cpa": 54306,
+          "ads_profit": 221471.0,
+          "under_budget_days": []
+         },
+         {
+          "key": "c2",
+          "name": "QC/02 – Ít lượt bán",
+          "running": true,
+          "roas_own": 3.48,
+          "roas_shopee": 3.48,
+          "break_even_roas": 2.4,
+          "spend": 417189,
+          "gmv_own": 1451817.72,
+          "own_orders": 9.7,
+          "profit_per_order": 60375,
+          "cpa": 43009.175257731964,
+          "break_even_cpa": 60375,
+          "ads_profit": 168448.49999999994,
+          "under_budget_days": [
+           {
+            "day": "2026-11-28",
+            "spend": 5890,
+            "budget": 100000
+           }
+          ]
+         }
+        ],
+        "changes": [
+         {
+          "kind": "ads_budget",
+          "campaign_key": "c2",
+          "title_vi": "Ngân sách quảng cáo",
+          "delta_profit_per_day": null,
+          "reason_vi": "Dự báo xem trên thẻ đã có trong Đề xuất",
+          "status_vi": "Đã có",
+          "draft_ref": null,
+          "card_code": "JC-0000-0305"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "writer": "Kỳ trước có ngày sale 15/11 nên GMV cao. ROAS = GMV ÷ chi phí.",
+   "expect": {
+    "frame": "ads",
+    "blocks": [
+     "ads_main",
+     "ads_detail",
+     "ads_cards"
+    ],
+    "lead_has": [
+     "Cả hai chiến dịch đang lãi.",
+     "QC/01 lãi 221,471 đ và QC/02 lãi 168,448 đ sau quảng cáo.",
+     "QC/02 chưa tiêu hết ngân sách, nên tăng ngân sách lúc này chưa giúp được.",
+     "Nên làm trước: Ngân sách quảng cáo."
+    ],
+    "columns": {
+     "ads_main": [
+      "Chiến dịch",
+      "ROAS",
+      "Hoà vốn",
+      "Lãi sau QC"
+     ],
+     "ads_detail": [
+      "Chiến dịch",
+      "Chi phí",
+      "Đơn",
+      "Lợi nhuận/đơn",
+      "CPA"
+     ]
+    },
+    "folded": [
+     "ads_detail"
+    ],
+    "require": [
+     "4.26 (Shopee: 4.64)",
+     "17.5",
+     "9.7",
+     "QC/02 ngày 28/11: chi 5,890 đ / ngân sách 100,000 đ.",
+     "JC-0000-0305"
+    ],
+    "forbid": [
+     "ROAS =",
+     "Lợi nhuận QC =",
+     "Giả định",
+     "Vấn đề chính",
+     "1. ",
+     "Kỳ trước có ngày sale 15/11",
+     "Tuần này"
+    ],
+    "rejected_has": [
+     "ngày sale 15/11 không thuộc kỳ trước"
+    ]
+   }
+  },
+  {
+   "id": "mock-voucher-plan",
+   "area": "frames",
+   "question": "Giúp tôi lập các phương án cho voucher cho tuần sau.",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "27/10–25/11",
+      "fresh_vi": "Số liệu đến hết 28/11"
+     },
+     {
+      "type": "card",
+      "draft_ref": "d_0001",
+      "kind": "min_spend_voucher",
+      "kind_vi": "Mã Giảm Giá",
+      "title_vi": "Mã Giảm Giá cho cả shop",
+      "versions": []
+     }
+    ],
+    "tools": {
+     "campaigns": [
+      {
+       "kỳ": "23/11–28/11 so với 16/11–21/11",
+       "figures": {
+        "frame": "ads",
+        "window": {
+         "start": "2026-11-23",
+         "end": "2026-11-28",
+         "phrase_vi": "tuần này"
+        },
+        "campaigns": [
+         {
+          "key": "c1",
+          "name": "QC/01 – Bán chạy",
+          "running": true,
+          "roas_own": 4.26,
+          "roas_shopee": 4.64,
+          "break_even_roas": 3.17,
+          "spend": 728884,
+          "gmv_own": 3105045.84,
+          "own_orders": 17.5,
+          "profit_per_order": 54306,
+          "cpa": 41650.514285714286,
+          "break_even_cpa": 54306,
+          "ads_profit": 221471.0,
+          "under_budget_days": []
+         },
+         {
+          "key": "c2",
+          "name": "QC/02 – Ít lượt bán",
+          "running": true,
+          "roas_own": 3.48,
+          "roas_shopee": 3.48,
+          "break_even_roas": 2.4,
+          "spend": 417189,
+          "gmv_own": 1451817.72,
+          "own_orders": 9.7,
+          "profit_per_order": 60375,
+          "cpa": 43009.175257731964,
+          "break_even_cpa": 60375,
+          "ads_profit": 168448.49999999994,
+          "under_budget_days": [
+           {
+            "day": "2026-11-28",
+            "spend": 5890,
+            "budget": 100000
+           }
+          ]
+         }
+        ],
+        "changes": [
+         {
+          "kind": "ads_budget",
+          "campaign_key": "c2",
+          "title_vi": "Ngân sách quảng cáo",
+          "delta_profit_per_day": null,
+          "reason_vi": "Dự báo xem trên thẻ đã có trong Đề xuất",
+          "status_vi": "Đã có",
+          "draft_ref": null,
+          "card_code": "JC-0000-0305"
+         }
+        ]
+       }
+      }
+     ],
+     "draft_card": [
+      {
+       "kết_quả": "đã tạo thẻ nháp",
+       "card_ref": "draft:d_0001",
+       "đã_có_thẻ_cùng_loại": "open:JC-0000-0290",
+       "figures": {
+        "frame": "voucher_plan",
+        "window": {
+         "start": "2026-10-27",
+         "end": "2026-11-25",
+         "phrase_vi": "30 ngày"
+        },
+        "plan_window": {
+         "start": "2026-12-01",
+         "end": "2026-12-07"
+        },
+        "orders": 57,
+        "aov": 160000,
+        "margin_rate": 0.31,
+        "fee_rate": 0.12,
+        "thresholds": [
+         {
+          "option": "A",
+          "min_spend": 150000,
+          "discount": 10000,
+          "share_at_or_above": 0.35,
+          "orders_at_or_above": 20,
+          "profit_per_order_without": 46000,
+          "profit_per_order_with": 38800,
+          "cost_per_order_above": -7200,
+          "break_even_added_basket": 23500
+         },
+         {
+          "option": "B",
+          "min_spend": 250000,
+          "discount": 20000,
+          "share_at_or_above": 0.25,
+          "orders_at_or_above": 14.25,
+          "profit_per_order_without": 76800,
+          "profit_per_order_with": 62400,
+          "cost_per_order_above": -14400,
+          "break_even_added_basket": 47000
+         }
+        ],
+        "groups": [
+         {
+          "option": "A",
+          "group": "new",
+          "orders": null,
+          "delta_profit": null,
+          "break_even_orders": 1.0
+         },
+         {
+          "option": "B",
+          "group": "new",
+          "orders": null,
+          "delta_profit": null,
+          "break_even_orders": 2.0
+         }
+        ],
+        "options": [
+         {
+          "option": "A",
+          "min_spend": 150000,
+          "discount": 10000,
+          "delta_profit": null,
+          "low": null,
+          "high": null,
+          "days": 7,
+          "reason_vi": "Chưa đủ dữ liệu"
+         },
+         {
+          "option": "B",
+          "min_spend": 250000,
+          "discount": 20000,
+          "delta_profit": null,
+          "low": null,
+          "high": null,
+          "days": 7,
+          "reason_vi": "Chưa đủ dữ liệu"
+         }
+        ],
+        "assumptions_vi": [
+         "Tỉ lệ dùng voucher 40 % (mặc định của Juli, shop chưa đủ 20 đơn có voucher)"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "frame": "voucher_plan",
+    "blocks": [
+     "vp_options",
+     "vp_groups",
+     "vp_cards",
+     "assumption_line"
+    ],
+    "lead_has": [
+     "Giảm 10k, đơn từ 150k là phương án tốt hơn.",
+     "Cần thêm khoảng 1 đơn mới trong tuần để có lãi; phương án 20k/250k cần khoảng 2 đơn."
+    ],
+    "columns": {
+     "vp_options": [
+      "Phương án",
+      "Đơn đạt mức",
+      "Lãi/đơn có voucher"
+     ],
+     "vp_groups": [
+      "Nhóm đơn",
+      "A",
+      "B"
+     ]
+    },
+    "folded": [
+     "vp_groups"
+    ],
+    "require": [
+     "A · giảm 10k, đơn từ 150k",
+     "35.0 %",
+     "38,800 đ",
+     "−7,200 đ/đơn",
+     "lãi khi thêm ≥ 23,500 đ",
+     "Mã Giảm Giá · 2 phương án",
+     "Nháp · A / B",
+     "JC-0000-0290",
+     "Tỉ lệ dùng voucher 40 % (mặc định của Juli, shop chưa đủ 20 đơn có voucher)."
+    ],
+    "forbid": [
+     "ROAS",
+     "Hoà vốn",
+     "Giả định"
+    ]
+   }
+  },
+  {
+   "id": "mock-voucher-plan-none-pays",
+   "area": "frames",
+   "question": "Lập phương án voucher cho tuần sau",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "27/10–25/11",
+      "fresh_vi": "Số liệu đến hết 28/11"
+     },
+     {
+      "type": "card",
+      "draft_ref": "d_0001",
+      "kind": "min_spend_voucher",
+      "kind_vi": "Mã Giảm Giá",
+      "title_vi": "Mã Giảm Giá cho cả shop",
+      "versions": []
+     }
+    ],
+    "tools": {
+     "draft_card": [
+      {
+       "kết_quả": "đã tạo thẻ nháp",
+       "card_ref": "draft:d_0001",
+       "figures": {
+        "frame": "voucher_plan",
+        "window": {
+         "start": "2026-10-27",
+         "end": "2026-11-25",
+         "phrase_vi": "30 ngày"
+        },
+        "plan_window": {
+         "start": "2026-12-01",
+         "end": "2026-12-07"
+        },
+        "orders": 57,
+        "aov": 160000,
+        "margin_rate": 0.31,
+        "fee_rate": 0.12,
+        "thresholds": [
+         {
+          "option": "A",
+          "min_spend": 150000,
+          "discount": 10000,
+          "share_at_or_above": 0.35,
+          "orders_at_or_above": 20,
+          "profit_per_order_without": 46000,
+          "profit_per_order_with": 38800,
+          "cost_per_order_above": -7200,
+          "break_even_added_basket": 23500
+         },
+         {
+          "option": "B",
+          "min_spend": 250000,
+          "discount": 20000,
+          "share_at_or_above": 0.25,
+          "orders_at_or_above": 14.25,
+          "profit_per_order_without": 76800,
+          "profit_per_order_with": 62400,
+          "cost_per_order_above": -14400,
+          "break_even_added_basket": 47000
+         }
+        ],
+        "groups": [
+         {
+          "option": "A",
+          "group": "new",
+          "orders": null,
+          "delta_profit": null,
+          "break_even_orders": 1.0
+         },
+         {
+          "option": "B",
+          "group": "new",
+          "orders": null,
+          "delta_profit": null,
+          "break_even_orders": 2.0
+         }
+        ],
+        "options": [
+         {
+          "option": "A",
+          "min_spend": 150000,
+          "discount": 10000,
+          "delta_profit": -12000,
+          "low": null,
+          "high": null,
+          "days": 7,
+          "reason_vi": "Chưa đủ dữ liệu"
+         },
+         {
+          "option": "B",
+          "min_spend": 250000,
+          "discount": 20000,
+          "delta_profit": -30000,
+          "low": null,
+          "high": null,
+          "days": 7,
+          "reason_vi": "Chưa đủ dữ liệu"
+         }
+        ],
+        "assumptions_vi": [
+         "Tỉ lệ dùng voucher 40 % (mặc định của Juli, shop chưa đủ 20 đơn có voucher)"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "frame": "voucher_plan",
+    "lead_has": [
+     "Chưa phương án voucher nào có lãi: phương án tốt nhất (giảm 10k, đơn từ 150k) vẫn −12,000 đ, nên chưa nên chạy voucher lúc này."
+    ],
+    "require": [
+     "−30,000 đ"
+    ],
+    "forbid": [
+     "là phương án tốt hơn"
+    ]
+   }
+  },
+  {
+   "id": "mock-week",
+   "area": "frames",
+   "question": "Phân tích tuần vừa rồi",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "23/11–28/11 so với 16/11–21/11",
+      "fresh_vi": "Số liệu đến hết 28/11",
+      "sale_vi": "Ngày sale: 25/11"
+     },
+     {
+      "type": "text_delta",
+      "text": "23/11–28/11 so với 16/11–21/11 · Số liệu đến hết 28/11. GMV tăng mạnh, chủ yếu nhờ ngày sale 25/11. Việc nên làm trước: Hoa hồng tiếp thị liên kết."
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Việc nên làm, theo thứ tự ưu tiên",
+      "window_vi": "23/11–28/11 so với 16/11–21/11",
+      "fresh_vi": "Số liệu đến hết 28/11",
+      "rows": [
+       {
+        "label_vi": "1. Hoa hồng tiếp thị liên kết",
+        "value_vi": "Đã có thẻ JC-0000-0290",
+        "detail_vi": "Biên sản phẩm chỉ 4.7 %.",
+        "lever": "affiliate_commission"
+       }
+      ],
+      "stop": "data_answer"
+     }
+    ],
+    "tools": {
+     "week_summary": [
+      {
+       "kỳ": "23/11–28/11 so với 16/11–21/11",
+       "số_liệu_đến": "Số liệu đến hết 28/11",
+       "ngày_sale_sắp_tới": [
+        "12/12"
+       ],
+       "ngày_sale_trong_kỳ": [
+        "25/11"
+       ],
+       "so_với": "16–21/11",
+       "ngày_sale_kỳ_so_với": [],
+       "dòng": [
+        {
+         "chỉ_số": "GMV",
+         "tuần_này": "6,183,840 đ",
+         "tuần_trước": "16–21/11 2,258,280 đ",
+         "thay_đổi": "▲ 173.8 %"
+        },
+        {
+         "chỉ_số": "Đơn",
+         "tuần_này": "37",
+         "tuần_trước": "16–21/11 11",
+         "thay_đổi": "▲ 236.4 %"
+        },
+        {
+         "chỉ_số": "Chi phí QC",
+         "tuần_này": "1,146,073 đ",
+         "tuần_trước": "16–21/11 402,000 đ",
+         "thay_đổi": "▲ 185.1 %"
+        }
+       ]
+      }
+     ],
+     "campaigns": [
+      {
+       "kỳ": "23/11–28/11 so với 16/11–21/11",
+       "figures": {
+        "frame": "ads",
+        "window": {
+         "start": "2026-11-23",
+         "end": "2026-11-28",
+         "phrase_vi": "tuần này"
+        },
+        "campaigns": [
+         {
+          "key": "c1",
+          "name": "QC/01 – Bán chạy",
+          "running": true,
+          "roas_own": 4.26,
+          "roas_shopee": 4.64,
+          "break_even_roas": 3.17,
+          "spend": 728884,
+          "gmv_own": 3105045.84,
+          "own_orders": 17.5,
+          "profit_per_order": 54306,
+          "cpa": 41650.514285714286,
+          "break_even_cpa": 54306,
+          "ads_profit": 221471.0,
+          "under_budget_days": []
+         },
+         {
+          "key": "c2",
+          "name": "QC/02 – Ít lượt bán",
+          "running": true,
+          "roas_own": 3.48,
+          "roas_shopee": 3.48,
+          "break_even_roas": 2.4,
+          "spend": 417189,
+          "gmv_own": 1451817.72,
+          "own_orders": 9.7,
+          "profit_per_order": 60375,
+          "cpa": 43009.175257731964,
+          "break_even_cpa": 60375,
+          "ads_profit": 168448.49999999994,
+          "under_budget_days": [
+           {
+            "day": "2026-11-28",
+            "spend": 5890,
+            "budget": 100000
+           }
+          ]
+         }
+        ],
+        "changes": [
+         {
+          "kind": "ads_budget",
+          "campaign_key": "c2",
+          "title_vi": "Ngân sách quảng cáo",
+          "delta_profit_per_day": null,
+          "reason_vi": "Dự báo xem trên thẻ đã có trong Đề xuất",
+          "status_vi": "Đã có",
+          "draft_ref": null,
+          "card_code": "JC-0000-0305"
+         }
+        ]
+       }
+      }
+     ],
+     "product_margins": [
+      {
+       "kỳ": "23/11–28/11 so với 16/11–21/11",
+       "sản_phẩm": [
+        {
+         "id": "p1",
+         "tên": "Hộp nhựa A",
+         "GMV": "2,906,000 đ",
+         "tỷ_trọng": "47 % GMV",
+         "biên": "▼ 3.1 điểm %"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "advisor_text": true,
+   "expect": {
+    "frame": "week",
+    "blocks": [
+     "week_main",
+     "week_detail",
+     "next_cards"
+    ],
+    "lead_has": [
+     "GMV tăng mạnh, chủ yếu nhờ ngày sale 25/11. Việc nên làm trước: Hoa hồng tiếp thị liên kết."
+    ],
+    "columns": {
+     "week_main": [
+      "",
+      "Tuần này",
+      "Tuần trước",
+      "Thay đổi"
+     ]
+    },
+    "folded": [
+     "week_detail"
+    ],
+    "require": [
+     "6,183,840 đ",
+     "2,258,280 đ",
+     "Hộp nhựa A: 2,906,000 đ · 47 % GMV",
+     "JC-0000-0290"
+    ],
+    "forbid": [
+     "Số liệu đến hết 28/11.",
+     "1. Hoa hồng"
+    ]
+   }
+  },
+  {
+   "id": "mock-voucher-analysis",
+   "area": "frames",
+   "question": "Phân tích voucher 30 ngày qua",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "31/10–28/11",
+      "fresh_vi": "Số liệu đến hết 28/11",
+      "sale_vi": "Ngày sale: 11/11, 15/11, 25/11"
+     },
+     {
+      "type": "data_answer",
+      "kind": "metric_total",
+      "title_vi": "Đơn dùng voucher",
+      "value": "38",
+      "figures": {
+       "frame": "voucher_analysis",
+       "window": {
+        "start": "2026-10-31",
+        "end": "2026-11-28",
+        "phrase_vi": "30 ngày qua"
+       },
+       "runs": [
+        {
+         "name": "SHOPKM10K",
+         "start": "2026-11-27",
+         "end": "2026-11-29",
+         "uses": 3,
+         "orders": null,
+         "gmv": null,
+         "cost": null,
+         "profit": null
+        },
+        {
+         "name": "SHOPKM20K",
+         "start": "2026-11-27",
+         "end": "2026-11-29",
+         "uses": 2,
+         "orders": null,
+         "gmv": null,
+         "cost": null,
+         "profit": null
+        },
+        {
+         "name": "VC 15K ngày sale 11.11 (có ngày sale 11/11)",
+         "start": "2026-11-10",
+         "end": "2026-11-11",
+         "uses": 2,
+         "orders": null,
+         "gmv": null,
+         "cost": null,
+         "profit": null
+        },
+        {
+         "name": "VC 15K ngày sale 11.11",
+         "start": "2026-11-10",
+         "end": "2026-11-11",
+         "uses": 2,
+         "orders": null,
+         "gmv": null,
+         "cost": null,
+         "profit": null
+        },
+        {
+         "name": "Mã cuối năm",
+         "start": "2025-12-20",
+         "end": "2025-12-31",
+         "uses": null,
+         "orders": null,
+         "gmv": null,
+         "cost": null,
+         "profit": null
+        },
+        {
+         "name": "Mã tháng 11",
+         "start": "2026-11-07",
+         "end": "2026-11-15",
+         "uses": 1,
+         "orders": null,
+         "gmv": null,
+         "cost": null,
+         "profit": null
+        },
+        {
+         "name": "Mã khách mới",
+         "start": "2026-11-08",
+         "end": "2026-11-09",
+         "uses": 0,
+         "orders": null,
+         "gmv": null,
+         "cost": null,
+         "profit": null
+        }
+       ],
+       "total": {
+        "name": "Tất cả voucher của shop",
+        "start": "2026-10-31",
+        "end": "2026-11-28",
+        "uses": 38,
+        "orders": 38,
+        "gmv": 6943200,
+        "cost": 105000,
+        "profit": null
+       }
+      }
+     }
+    ]
+   },
+   "expect": {
+    "frame": "voucher_analysis",
+    "blocks": [
+     "va_main"
+    ],
+    "lead_has": [
+     "38 đơn dùng voucher, GMV 6,943,200 đ, shop chi 105,000 đ (1.5 % GMV của các đơn này). Mã được dùng nhiều nhất chỉ 3 lượt."
+    ],
+    "columns": {
+     "va_main": [
+      "Mã",
+      "Ngày",
+      "Lượt dùng"
+     ]
+    },
+    "require": [
+     "SHOPKM10K",
+     "27/11–29/11",
+     "VC 15K ngày sale 11.11",
+     "2 · 2",
+     "Các mã còn lại (3)",
+     "20/12/2025"
+    ],
+    "forbid": [
+     "100.0 % GMV",
+     "(có ngày sale",
+     "Đơn |",
+     "GMV |",
+     "Δ lợi nhuận"
+    ]
+   }
+  },
+  {
+   "id": "checker-dates-and-labels",
+   "area": "frames",
+   "question": "Vì sao GMV tuần này tăng?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "23/11–28/11 so với 16/11–21/11",
+      "fresh_vi": "Số liệu đến hết 28/11",
+      "sale_vi": "Ngày sale: 25/11"
+     },
+     {
+      "type": "path",
+      "steps": []
+     }
+    ],
+    "chains": [
+     {
+      "metric": "gmv",
+      "stop_reason": "explained",
+      "findings": [
+       {
+        "node": "gmv",
+        "node_vi": "GMV",
+        "level": "shop",
+        "before": 2258280,
+        "now": 6183840,
+        "contribution_pct": null
+       },
+       {
+        "node": "orders",
+        "node_vi": "Đơn",
+        "level": "formula",
+        "before": 11,
+        "now": 37,
+        "contribution_pct": 80.0,
+        "metric": "orders"
+       }
+      ]
+     }
+    ]
+   },
+   "writer": "GMV tăng mạnh từ ngày 12/11. Tuần trước 23/11–28/11 GMV cao hơn. Kỳ trước có ngày sale 15.11. Chiến dịch chưa tiêu hết ngân sách. Đơn tăng nhờ ngày sale 25/11.",
+   "expect": {
+    "frame": "comparison",
+    "blocks": [
+     "headline",
+     "drivers"
+    ],
+    "folded": [
+     "drivers"
+    ],
+    "kept": [
+     "Đơn tăng nhờ ngày sale 25/11."
+    ],
+    "dropped": [
+     "GMV tăng mạnh từ ngày 12/11.",
+     "Tuần trước 23/11–28/11 GMV cao hơn.",
+     "Kỳ trước có ngày sale 15.11.",
+     "Chiến dịch chưa tiêu hết ngân sách."
+    ],
+    "rejected_has": [
+     "ngày ngoài khung: 12/11",
+     "nhãn kỳ sai",
+     "ngày ngoài khung: 15/11",
+     "nhận định không có số liệu đi kèm"
+    ]
+   }
+  },
+  {
+   "id": "type-next-steps-not-ads",
+   "area": "frames",
+   "question": "Tuần sau shop nên làm gì?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "23/11–28/11 so với 16/11–21/11",
+      "fresh_vi": "Số liệu đến hết 28/11",
+      "sale_vi": "Ngày sale: 25/11"
+     },
+     {
+      "type": "data_answer",
+      "kind": "top_products",
+      "title_vi": "Việc nên làm, theo thứ tự ưu tiên",
+      "window_vi": "23/11–28/11 so với 16/11–21/11",
+      "fresh_vi": "Số liệu đến hết 28/11",
+      "rows": [
+       {
+        "label_vi": "1. Hoa hồng tiếp thị liên kết",
+        "value_vi": "Đã có thẻ JC-0000-0290",
+        "detail_vi": "Biên sản phẩm chỉ 4.7 %.",
+        "lever": "affiliate_commission"
+       }
+      ],
+      "stop": "data_answer"
+     }
+    ],
+    "tools": {
+     "campaigns": [
+      {
+       "kỳ": "23/11–28/11 so với 16/11–21/11",
+       "figures": {
+        "frame": "ads",
+        "window": {
+         "start": "2026-11-23",
+         "end": "2026-11-28",
+         "phrase_vi": "tuần này"
+        },
+        "campaigns": [
+         {
+          "key": "c1",
+          "name": "QC/01 – Bán chạy",
+          "running": true,
+          "roas_own": 4.26,
+          "roas_shopee": 4.64,
+          "break_even_roas": 3.17,
+          "spend": 728884,
+          "gmv_own": 3105045.84,
+          "own_orders": 17.5,
+          "profit_per_order": 54306,
+          "cpa": 41650.514285714286,
+          "break_even_cpa": 54306,
+          "ads_profit": 221471.0,
+          "under_budget_days": []
+         },
+         {
+          "key": "c2",
+          "name": "QC/02 – Ít lượt bán",
+          "running": true,
+          "roas_own": 3.48,
+          "roas_shopee": 3.48,
+          "break_even_roas": 2.4,
+          "spend": 417189,
+          "gmv_own": 1451817.72,
+          "own_orders": 9.7,
+          "profit_per_order": 60375,
+          "cpa": 43009.175257731964,
+          "break_even_cpa": 60375,
+          "ads_profit": 168448.49999999994,
+          "under_budget_days": [
+           {
+            "day": "2026-11-28",
+            "spend": 5890,
+            "budget": 100000
+           }
+          ]
+         }
+        ],
+        "changes": [
+         {
+          "kind": "ads_budget",
+          "campaign_key": "c2",
+          "title_vi": "Ngân sách quảng cáo",
+          "delta_profit_per_day": null,
+          "reason_vi": "Dự báo xem trên thẻ đã có trong Đề xuất",
+          "status_vi": "Đã có",
+          "draft_ref": null,
+          "card_code": "JC-0000-0305"
+         }
+        ]
+       }
+      }
+     ],
+     "week_summary": [
+      {
+       "kỳ": "23/11–28/11 so với 16/11–21/11",
+       "số_liệu_đến": "Số liệu đến hết 28/11",
+       "ngày_sale_sắp_tới": [
+        "12/12"
+       ],
+       "ngày_sale_trong_kỳ": [
+        "25/11"
+       ],
+       "so_với": "16–21/11",
+       "ngày_sale_kỳ_so_với": [],
+       "dòng": [
+        {
+         "chỉ_số": "GMV",
+         "tuần_này": "6,183,840 đ",
+         "tuần_trước": "16–21/11 2,258,280 đ",
+         "thay_đổi": "▲ 173.8 %"
+        },
+        {
+         "chỉ_số": "Đơn",
+         "tuần_này": "37",
+         "tuần_trước": "16–21/11 11",
+         "thay_đổi": "▲ 236.4 %"
+        },
+        {
+         "chỉ_số": "Chi phí QC",
+         "tuần_này": "1,146,073 đ",
+         "tuần_trước": "16–21/11 402,000 đ",
+         "thay_đổi": "▲ 185.1 %"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "expect": {
+    "frame": "next_steps",
+    "blocks": [
+     "next_cards"
+    ],
+    "forbid": [
+     "Hoà vốn",
+     "Lãi sau QC"
+    ]
+   }
   }
  ]
 }

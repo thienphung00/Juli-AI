@@ -319,8 +319,8 @@ def test_mask_replaces_titles_in_free_text_brand_words_urls_and_long_ids():
 
 
 @pytest.mark.parametrize("executor", ["juli", "juli_with_photo", "juli_drafts", "seller_center"])
-def test_simulation_note_is_one_short_line_without_internals(executor):
-    """P41 (D47.7): one short line, no endpoint / method / operation name."""
+def test_simulation_has_no_note_and_no_internals(executor):
+    """#151 (owner 30/11): no explanation note; no internals in the fields."""
     item = {
         "id": "c1",
         "recommendation": {
@@ -331,13 +331,12 @@ def test_simulation_note_is_one_short_line_without_internals(executor):
         },
     }
     change = simulate(item, "execute")["change"]
-    note = change["note"]
-    assert len(note) <= 120
-    for internal in ("/product/", "PUT", "update_", "upload_", "Tài khoản dùng thử", "Không có"):
-        assert internal not in note
+    assert change["note"] is None
     after = change["fields"][0]["after"]
-    if executor == "seller_center":
-        assert after == "Bạn áp dụng trên Seller Center"
+    for internal in ("/product/", "PUT", "update_", "upload_"):
+        assert internal not in after
+    expected = {"juli": "Nội dung mới", "juli_with_photo": "Ảnh mới", "juli_drafts": "Kịch bản"}
+    assert after == expected.get(executor, "Seller Center")
 
 
 async def test_simulated_approve_then_execute(session, world):

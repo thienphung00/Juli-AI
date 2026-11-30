@@ -339,8 +339,8 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
       ) : null}
       {sel.cost.label ? (
         <Notice testId="sa-assumed-cost">
-          Giá vốn của {sel.sku} là <b>{sel.cost.label}</b>
-          {sel.cost.cogs_per_unit !== null ? ` (${vnd(sel.cost.cogs_per_unit)}/sản phẩm)` : ""}, chưa phải giá vốn thật. Biên và giá sàn bên dưới chỉ mang tính ước tính cho đến khi nhập giá vốn.
+          Giá vốn {sel.sku}: <b>{sel.cost.label}</b>
+          {sel.cost.cogs_per_unit !== null ? ` (${vnd(sel.cost.cogs_per_unit)}/sản phẩm)` : ""}
         </Notice>
       ) : null}
       <div className="sa-cost">

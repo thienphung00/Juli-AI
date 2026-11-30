@@ -519,7 +519,10 @@ async def _week_summary(ctx: Ctx, _a: dict[str, Any]) -> dict[str, Any]:
     return {
         **ctx.head(w),
         "ngày_sale_sắp_tới": [f"{d:%d/%m}" for d in ahead],
+        # #137 (9): which window holds which sale day (membership by dates, never a guess)
+        "ngày_sale_trong_kỳ": [f"{d:%d/%m}" for d in campaign_days(*w.cur)],
         "so_với": weekly.rng(last),
+        "ngày_sale_kỳ_so_với": [f"{d:%d/%m}" for d in campaign_days(*last)],
         "dòng": [
             {
                 "chỉ_số": r["label_vi"],
@@ -556,7 +559,11 @@ async def _campaigns(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             row["sản_phẩm_chạy_quảng_cáo"] = [{"id": i, "tên": names.get(i, i)} for i in ids]
         out.append(row)
     # D1: every figure the ads frame shows, for code (the model never reads them)
-    return {**ctx.head(w), "chiến_dịch": out, "figures": step4.ads_figures(camps, w, ctx.changes)}
+    return {
+        **ctx.head(w),
+        "chiến_dịch": out,
+        "figures": step4.ads_figures(camps, w, ctx.changes, ctx.latest),
+    }
 
 
 async def _idle(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
@@ -1034,6 +1041,9 @@ async def render(
             used.add(c.ref)
         why, why_drop = guard_text(c.why, fact_set, ctx.names, names)
         dropped += why_drop
+        if c.lever == "ads_budget" and (fixed := budget_why(why, ctx.by_tool)) != why:
+            why = fixed
+            dropped.append("budget_raise_vs_unspent")
         if (
             c.acc is not None
             and c.lever in step4.VOUCHER_KINDS
@@ -1070,6 +1080,15 @@ async def render(
     accepted = [by_ref[e["draft_ref"]] for e in cards if e["draft_ref"] in by_ref]
     lead_text, lead_drop = guard_text(str(plan.get("lead") or ""), fact_set, ctx.names, names)
     dropped += lead_drop
+    if first_action:  # #137 (10): the main problem is the one the first action fixes
+        others = [ctx.labels.kind(str(r.get("lever"))) for r in rows[1:] if r.get("lever")]
+        agreed = agree_lead(lead_text, first_action, others)
+        if agreed != lead_text:
+            dropped.append("lead_problem_vs_first_action")
+        lead_text = agreed
+    if _under_budget(ctx.by_tool):
+        kept = [x for x in _SENTENCE.split(lead_text) if x.strip() and not _RAISE.search(x)]
+        lead_text = " ".join(x.strip() for x in kept)
     if not rows and not lead_text:
         raise AdviceAborted("empty", ";".join(dropped))
     labels = list(ctx.windows)
@@ -1085,12 +1104,65 @@ async def render(
             "rows": rows,
             "stop": "data_answer",
         }
-        if sale := next((v for v in ctx.windows.values() if v), None):
+        # #137 (9): the sale note of the windows on screen only (never another tool's window)
+        if sale := _sale_of(ctx, labels[:2]):
             section["sale_vi"] = sale
         events = [section, *cards]
     lead = f"{window_vi} · {ctx.fresh()}. " + (f"{lead_text} " if lead_text else "")
     lead += f"Việc nên làm trước: {first_action}." if first_action else ""
     return Advice(events=events, accepted=accepted, lead=lead.strip(), dropped=dropped)
+
+
+#: #137 (10): the advisor's reason for a budget card when a campaign left its budget unspent
+UNSPENT_BUDGET_VI = (
+    "Chiến dịch chưa tiêu hết ngân sách, nên tăng ngân sách lúc này chưa giúp được; xem lại "
+    "giá thầu hoặc ROAS mục tiêu trước."
+)
+_RAISE = re.compile(r"(tăng|nâng|thêm|mở rộng) (thêm )?ngân sách", re.I)
+_PROBLEM = re.compile(r"vấn đề chính|quan trọng nhất|trước tiên|ưu tiên (số )?(1|một)", re.I)
+
+
+def _under_budget(tools: dict[str, list[Any]]) -> bool:
+    """Step 4 read an under-budget day (a day already over: `step4.ads_campaign` drops the rest)."""
+    for res in tools.get("campaigns") or []:
+        f = (res or {}).get("figures") if isinstance(res, dict) else None
+        if any(c.get("under_budget_days") for c in (f or {}).get("campaigns") or []):
+            return True
+    return any(isinstance(r, dict) and r.get("ngày") for r in tools.get("idle_budget_days") or [])
+
+
+def budget_why(why: str, tools: dict[str, list[Any]]) -> str:
+    """An unspent budget is never a reason to raise it (#137 10): code's reason instead."""
+    if _RAISE.search(why or "") and _under_budget(tools):
+        return UNSPENT_BUDGET_VI
+    return why
+
+
+def agree_lead(lead: str, first: str, others: list[str]) -> str:
+    """The lead's "vấn đề chính" names what the first action fixes: a problem sentence that names
+    another action (and not the first) goes (#137 10)."""
+    f = first.casefold()
+    kept = []
+    for sent in (x.strip() for x in _SENTENCE.split((lead or "").strip())):
+        if not sent:
+            continue
+        low = sent.casefold()
+        if _PROBLEM.search(sent) and f not in low and any(o.casefold() in low for o in others):
+            continue
+        kept.append(sent)
+    return " ".join(kept)
+
+
+def _sale_of(ctx: Ctx, labels: list[str]) -> str | None:
+    """The sale days of the shown windows, once each, in date order ("Ngày sale: 25/11")."""
+    days: list[str] = []
+    for lab in labels:
+        note = ctx.windows.get(lab) or ""
+        for d in note.removeprefix("Ngày sale: ").split(", "):
+            if d and d not in days:
+                days.append(d)
+    days.sort(key=lambda d: (d[3:5], d[:2]))
+    return "Ngày sale: " + ", ".join(days) if days else None
 
 
 # ------------------------------------------------------------------ the loop

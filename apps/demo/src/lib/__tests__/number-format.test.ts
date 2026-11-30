@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DASH,
+  formatUses,
   formatDongText,
   formatFractionPercent,
   formatNumber,
@@ -115,5 +116,19 @@ describe("no screen formatter glues a unit to a number or uses a hyphen minus", 
     }
     expect(sa.vnd(1188134)).toBe("1,188,134 đ");
     expect(sa.pp(10.94)).toBe("10.9 %");
+  });
+});
+
+describe("formatUses (expected voucher uses: Số liệu panel and version table)", () => {
+  it("whole stays whole, otherwise one decimal, never rounded to a whole number", () => {
+    expect(formatUses(11)).toBe("11");
+    expect(formatUses(1250)).toBe("1,250");
+    expect(formatUses(10.9278)).toBe("10.9");
+    expect(formatUses(1.2307)).toBe("1.2");
+    expect(formatUses(0.4)).toBe("0.4");
+    expect(formatUses(10.96)).toBe("11");
+    expect(formatUses(0)).toBe("0");
+    expect(formatUses(null)).toBe(DASH);
+    expect(formatUses(Number.NaN)).toBe(DASH);
   });
 });

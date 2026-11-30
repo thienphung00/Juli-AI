@@ -527,7 +527,7 @@ async def test_the_basis_label_is_product_history_then_shop_then_prior_then_insu
         variations=[{"variation_id": "", "discount_pct": 20}],
     )
     prior, _ = builder.evaluate_version(ctx, spec, 0, NOW)
-    assert prior["basis"]["key"] == "prior" and prior["basis"]["label"] == "ước tính chung"
+    assert prior["basis"]["key"] == "prior" and prior["basis"]["label"] == "mức chung"
     ctx.env.response_shop = DiscountResponse(0.01, 0.02, "shop_products", 30, 30, 4)
     shop_level, _ = builder.evaluate_version(ctx, spec, 0, NOW)
     assert shop_level["basis"]["key"] == "shop" and shop_level["basis"]["label"] == "của shop"

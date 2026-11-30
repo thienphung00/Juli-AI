@@ -15,9 +15,7 @@ import {
 import type { QdRun } from "../../lib/quyet-dinh/p10-types";
 import { buildRunTimeline } from "../../lib/quyet-dinh/timeline";
 import {
-  REVIEWER_SAMPLE_NOTICE,
   REVIEWER_SIMULATED_LABEL,
-  REVIEWER_SIMULATION_NOTES,
 } from "../../lib/reviewer/copy";
 import { simulateSampleDecision } from "../../lib/reviewer/sample-simulation";
 import { resetReviewerSample } from "../../lib/reviewer/sample-store";
@@ -60,21 +58,19 @@ afterEach(() => {
 });
 
 describe("P41 — the simulated Thực thi", () => {
-  it("every sample card: one short note per executor, no endpoint in the note or the fields", async () => {
+  it("every sample card: no explanation note (#151), no endpoint in the fields", async () => {
     for (const spec of [...SAMPLE_CARDS, ...SAMPLE_CONTENT_CARDS]) {
       const result = await simulateSampleDecision(spec.id, "execute");
-      const note = result.change.note ?? "";
-      expect(Object.values(REVIEWER_SIMULATION_NOTES)).toContain(note);
-      expect(note.length).toBeLessThanOrEqual(120);
-      expectNoInternals([note, ...result.change.fields.flatMap((f) => [f.label, f.before ?? "", f.after ?? ""])].join(" "));
+      expect(result.change.note).toBeNull();
+      expectNoInternals(result.change.fields.flatMap((f) => [f.label, f.before ?? "", f.after ?? ""]).join(" "));
     }
   });
 
-  it("a promotion card's Sau cell says the seller applies it, not that Juli drafts content", async () => {
+  it("a promotion card's Sau cell names Seller Center, not that Juli drafts content", async () => {
     const promo = SAMPLE_CARDS.find((card) => card.lever === "product_discount")!;
     const result = await simulateSampleDecision(promo.id, "execute");
-    expect(result.change.fields[0]?.after).toBe("Bạn áp dụng trên Seller Center");
-    expect(result.change.note).toBe(REVIEWER_SIMULATION_NOTES.seller_center);
+    expect(result.change.fields[0]?.after).toBe("Seller Center");
+    expect(result.change.note).toBeNull();
   });
 });
 
@@ -131,7 +127,7 @@ describe("P41 — the run chip follows the run's events, not a stale list row", 
 
     // The page label: one short line.
     await waitFor(() => expect(screen.getAllByTestId("recommendation-card").length).toBeGreaterThanOrEqual(4));
-    expect(screen.getAllByTestId("simulated-label")[0].textContent).toBe(`${REVIEWER_SIMULATED_LABEL} · ${REVIEWER_SAMPLE_NOTICE}`);
+    expect(screen.getAllByTestId("simulated-label")[0].textContent).toBe(REVIEWER_SIMULATED_LABEL);
 
     const card = screen
       .getAllByTestId("recommendation-card")
@@ -142,7 +138,7 @@ describe("P41 — the run chip follows the run's events, not a stale list row", 
     const change = await within(dialog).findByTestId("reviewer-simulation-change");
     expect(within(change).getByRole("table")).toHaveTextContent("Trước");
     expectNoInternals(dialog.textContent ?? "");
-    expect(dialog.textContent?.match(/không gửi tới TikTok|Không có thay đổi nào được gửi/gi)?.length).toBe(1);
+    expect(dialog.textContent).not.toMatch(/không gửi tới TikTok|Không có thay đổi nào được gửi/i);
     await userEvent.click(within(dialog).getByRole("button", { name: "Theo dõi lượt chạy (mô phỏng) ›" }));
 
     await screen.findByTestId("consent-block");

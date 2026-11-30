@@ -105,6 +105,38 @@ class _ParseLog:
         return out, usage
 
 
+class _JevLog:
+    """The real router's questions and answers of each paid case, printed with the parse when the
+    case fails (or always with JULI_CHAT_BANK_TRACE=1), so a router veto shows which intent and
+    which answer it came from."""
+
+    def __init__(self, jev: Any) -> None:
+        self._jev = jev
+        self.calls: list[dict[str, Any]] = []
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._jev, name)
+
+    async def ask(self, state: dict[str, Any], questions: dict[str, dict[str, Any]]) -> Any:
+        answers, usage = await self._jev.ask(state, questions)
+        self.calls.append({"state": state, "questions": sorted(questions), "answers": answers})
+        return answers, usage
+
+
+def _routed(jev: _JevLog, res: Any) -> str:
+    return (
+        "\n  router: " + json.dumps(jev.calls, ensure_ascii=False, default=str)
+        + "\n  routing: " + json.dumps(res.routing, ensure_ascii=False, default=str)
+    )  # fmt: skip
+
+
+def _trace(case_id: str, llm: _ParseLog, jev: _JevLog, res: Any) -> None:
+    if os.environ.get("JULI_CHAT_BANK_TRACE") == "1":
+        print(
+            f"\nTRACE {case_id} stops={list(res.stop_reasons)}" + _parsed(llm) + _routed(jev, res)
+        )
+
+
 def _parsed(log: _ParseLog) -> str:
     keep = ("raw_text", "msg_text")
     shown = [
@@ -119,26 +151,29 @@ def _parsed(log: _ParseLog) -> str:
 @pytest.mark.parametrize("case", [_param(c) for c in CASES])
 async def test_paid_case(case: dict[str, Any], world: Any) -> None:
     sid, factory, write = world
-    real, jev = await open_ports(write, sid)
+    real, real_jev = await open_ports(write, sid)
     llm = _ParseLog(real)
+    jev = _JevLog(real_jev)
     sink = ListSink()
     res = await run(
         AskRequest(
             shop_id=sid, platform="shopee", text=case["question"], as_of=runner.DEFAULT_AS_OF
         ),
         llm=cast(LLMPort, llm),
-        jev=jev,
+        jev=cast(Any, jev),
         sink=sink,
         labels=shopee_labels(),
         data=ServiceData(factory, sid),
         card_engine=ServiceCardEngine(factory, sid),
     )
     out = runner.Outcome(sink.events, list(res.stop_reasons), [])
+    _trace(case["id"], llm, jev, res)
     problems = await runner.check(out, case, factory, sid)
     assert not problems, (
         f"{case['id']} ({case['question']!r}) cost ${res.cost_usd:.4f}:\n  - "
         + ("\n  - ".join(problems))
         + _parsed(llm)
+        + _routed(jev, res)
     )
 
 
@@ -147,21 +182,23 @@ async def test_paid_sample(case: dict[str, Any], world: Any) -> None:
     """The real parse of a generated combination in a seller's wording; the free bank's oracle
     and gap rules judge it (a known gap xfails as in the free bank)."""
     sid, factory, write = world
-    real, jev = await open_ports(write, sid)
+    real, real_jev = await open_ports(write, sid)
     llm = _ParseLog(real)
+    jev = _JevLog(real_jev)
     sink = ListSink()
     res = await run(
         AskRequest(
             shop_id=sid, platform="shopee", text=case["question"], as_of=runner.DEFAULT_AS_OF
         ),
         llm=cast(LLMPort, llm),
-        jev=jev,
+        jev=cast(Any, jev),
         sink=sink,
         labels=shopee_labels(),
         data=ServiceData(factory, sid),
         card_engine=ServiceCardEngine(factory, sid),
     )
     out = runner.Outcome(sink.events, list(res.stop_reasons), [])
+    _trace(case["id"], llm, jev, res)
     combo = {**combo_eval.case_of(case["combo_id"]), "expect": case["expect"]}
     problems = await runner.check(out, combo, factory, sid)
     v = combo_eval.judge(combo, out, problems)
@@ -173,6 +210,7 @@ async def test_paid_sample(case: dict[str, Any], world: Any) -> None:
         f"{case['id']} ({case['question']!r}) ${res.cost_usd:.4f}:\n  - "
         + ("\n  - ".join(v.unexplained))
         + _parsed(llm)
+        + _routed(jev, res)
     )
     if v.status == "gap":
         pytest.xfail("gap: " + ", ".join(v.rules))

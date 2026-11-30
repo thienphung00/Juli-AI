@@ -85,7 +85,7 @@ def _num(value: Any) -> float | None:
 
 def _impact_sentence(value: float) -> str:
     vnd = f"{round(value):,}"
-    return f"Có thể lấy lại khoảng {vnd} ₫ GMV mỗi ngày (ước tính)"
+    return f"Có thể lấy lại khoảng {vnd} ₫ GMV mỗi ngày"
 
 
 def rescore_legacy_payload(

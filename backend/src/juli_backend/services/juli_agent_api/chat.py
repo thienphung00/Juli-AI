@@ -29,6 +29,7 @@ from juli_backend.models.agent_chat import (
 from juli_backend.services.agent.abuse_limits import AbuseLimitDecision
 from juli_backend.services.juli_agent_api import config, reviewer_limits
 from juli_backend.services.juli_agent_api.engine import TemplateInfo
+from juli_backend.services.juli_agent_api.events import public_events
 
 ERROR_BAD_ASK = "juli_ask_invalid"
 ERROR_UNKNOWN_TEMPLATE = "juli_unknown_template"
@@ -176,6 +177,32 @@ async def _last_pending(session: AsyncSession, conversation_id: uuid.UUID) -> di
     return pending or None
 
 
+#: owner #138: how many earlier answers a follow-up may refer to
+PREVIOUS_ANSWERS = 5
+
+
+async def _recent_kept(session: AsyncSession, conversation_id: uuid.UUID) -> list[dict[str, Any]]:
+    """The kept step-4 results of the conversation's recent answers, latest first (each answer's
+    own ``kept`` events, its last intent first)."""
+    rows = await session.scalars(
+        select(AgentMessage.events)
+        .where(
+            AgentMessage.conversation_id == conversation_id,
+            AgentMessage.role == ROLE_ASSISTANT,
+            AgentMessage.status == STATUS_DONE,
+        )
+        .order_by(AgentMessage.created_at.desc())
+        .limit(PREVIOUS_ANSWERS)
+    )
+    out: list[dict[str, Any]] = []
+    for events in rows:
+        kept = [
+            (e.get("payload") or {}).get("kept") for e in events or [] if e.get("type") == "kept"
+        ]
+        out += [k for k in reversed(kept) if isinstance(k, dict)]
+    return out[:PREVIOUS_ANSWERS]
+
+
 async def start_ask(
     session: AsyncSession,
     *,
@@ -218,6 +245,9 @@ async def start_ask(
     elif choice is not None:
         raise ChatError(ERROR_NO_PENDING_CHOICE, 422, "a choice answers a conversation")
 
+    previous: list[dict[str, Any]] | None = None
+    if text is not None and conversation_id is not None:
+        previous = await _recent_kept(session, conv.id) or None
     pending = None
     if choice is not None:
         pending = await _last_pending(session, conv.id)
@@ -299,6 +329,7 @@ async def start_ask(
             "choice": choice,
             "pending": pending,
             "as_of": None,
+            **({"previous": previous} if previous else {}),
         },
     )
 
@@ -368,7 +399,7 @@ def _message_json(row: AgentMessage, drafts: list[AgentCardDraft]) -> dict[str, 
         events = list(row.events or [])
         out.update(
             {
-                "events": events,
+                "events": public_events(events),
                 "stop_reasons": row.stop_reasons,
                 "cost_usd": float(row.cost_usd) if row.cost_usd is not None else None,
                 "ms": row.ms,

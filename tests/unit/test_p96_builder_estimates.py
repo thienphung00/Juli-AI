@@ -212,7 +212,7 @@ async def test_follower_and_livestream_vouchers_are_refused_without_their_orders
             session, shop, kind="voucher", scope=scope, discount_type="amount", value=5000
         )
         assert v["ok"] is False and v["refusal"]["code"] == "voucher_scope_no_data"
-        assert v["refusal"]["message"] == "Chưa có dữ liệu đơn theo loại voucher này để ước tính."
+        assert v["refusal"]["message"] == "Chưa có dữ liệu đơn theo loại voucher này."
 
 
 async def test_an_amount_voucher_at_or_above_its_minimum_spend_is_refused(session, shop):

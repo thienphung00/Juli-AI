@@ -481,6 +481,8 @@ async def measurement_states(
                 "group": m.get("group"),
                 "measured_with": m.get("measured_with") or [],
                 "clean": m.get("clean"),
+                # B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days
+                "ads_actual": m.get("ads_actual"),
             }
         )
     return {"platform": "shopee", "cards": cards}

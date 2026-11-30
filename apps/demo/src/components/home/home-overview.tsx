@@ -66,8 +66,7 @@ function MatrixCell({ cell, row }: { readonly cell: HomeMetricCell; readonly row
       <b className="num">{value}</b>
       <span className="matrix-cell__delta">
         {delta}
-        {cell.estimated ? " · ước tính" : ""}
-      </span>
+              </span>
     </>
   );
   return (
@@ -190,7 +189,7 @@ export function HomeOverview({ envelope, sample = false }: HomeOverviewProps) {
       />
       {sample ? (
         <p className="demo-notice sample-notice" data-testid="mock-data-notice">
-          Dữ liệu mẫu · {model.shopName} là shop mẫu, không phải shop của bạn.
+          Dữ liệu mẫu
         </p>
       ) : null}
 

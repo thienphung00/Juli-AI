@@ -296,10 +296,6 @@ def write_report(
         for text, count in caveats.most_common():
             lines.append(f"- {text} ({count} card)")
         lines.append("")
-    lines.append(
-        "Mọi con số là ước tính trên dữ liệu D-1 của TikTok. Card chỉ là đề xuất thử nghiệm; "
-        "không có thay đổi nào được ghi lên TikTok trong lần quét này."
-    )
     (out_dir / "report.md").write_text("\n".join(lines))
 
 

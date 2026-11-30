@@ -20,36 +20,16 @@ Step = Literal["approve", "execute"]
 #: equal).
 PRODUCT_EDIT_PATH = "/product/202309/products/{product_id}"
 
-SIMULATED_LABEL = "Mô phỏng · không gửi tới TikTok"
-NOTE_DRAFT_AFTER_APPROVAL = "Juli soạn nội dung mới sau khi duyệt"
+SIMULATED_LABEL = "Mô phỏng"
+NOTE_DRAFT_AFTER_APPROVAL = "Nội dung mới"
 _STEP_LABELS = (("approve", "Duyệt"), ("execute", "Thực thi"))
 
-#: P41 (D47.7, owner 2026-10-16): one short line per executor, no endpoint or
-#: method name -- the label is the single "simulation" disclaimer. Mirrored in
-#: apps/demo/src/lib/reviewer/copy.ts `REVIEWER_SIMULATION_NOTES`.
-_NOTES: Mapping[str, str] = {
-    "juli": (
-        "Với shop thật, Juli ghi thay đổi này lên TikTok Shop sau khi bạn xác nhận, "
-        "rồi đo ở ngày 7 và 14."
-    ),
-    "juli_with_photo": (
-        "Với shop thật, Juli đổi ảnh bìa trên TikTok Shop sau khi bạn gửi ảnh và xác nhận, "
-        "rồi đo ở ngày 7 và 14."
-    ),
-    "juli_drafts": (
-        "Với shop thật, Juli soạn kịch bản, bạn quay và đăng; Juli không ghi gì lên TikTok, "
-        "chỉ đo ở ngày 7 và 14."
-    ),
-    "seller_center": (
-        "Bạn tự áp dụng trên Seller Center; Juli không ghi gì lên TikTok, chỉ đo ở ngày 7 và 14."
-    ),
-}
 #: The "Sau" cell when the card has no proposal yet, per executor (P41).
 _AFTER_DEFAULT: Mapping[str, str] = {
     "juli": NOTE_DRAFT_AFTER_APPROVAL,
-    "juli_with_photo": "Ảnh mới bạn gửi, sau khi Juli kiểm tra",
-    "juli_drafts": "Juli soạn kịch bản sau khi duyệt",
-    "seller_center": "Bạn áp dụng trên Seller Center",
+    "juli_with_photo": "Ảnh mới",
+    "juli_drafts": "Kịch bản",
+    "seller_center": "Seller Center",
 }
 
 
@@ -112,7 +92,7 @@ def simulate(card_item: Mapping[str, Any], step: Step) -> dict[str, Any]:
             },
             "request": _request(executor, first_field),
             "fields": fields,
-            "note": _NOTES.get(executor, _NOTES["seller_center"]),
+            "note": None,
         },
         "enqueued": False,
         "tiktok_write": False,
@@ -120,7 +100,7 @@ def simulate(card_item: Mapping[str, Any], step: Step) -> dict[str, Any]:
 
 
 #: P100 S2-F: the Shopee Duyệt on the sample shop -- nothing reaches Shopee or the shop's tables.
-SHOPEE_SIMULATED_LABEL = "Mô phỏng · không gửi tới Shopee"
+SHOPEE_SIMULATED_LABEL = "Mô phỏng"
 
 
 def simulate_shopee_approve(

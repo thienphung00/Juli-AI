@@ -892,7 +892,7 @@ def _eval_ads_keywords(env: RecoEnv, cand: Candidate, inputs: Mapping[str, Any])
         after={"keywords": [{"keyword": r["keyword"], "bid": r["bid"]} for r in rows]},
         target={"campaign_key": cand.campaign_key, "item_id": item},
         spend_check=_spend_check(env, ZERO),
-        notes=["Từ khoá và giá thầu: chưa ước tính được lượt bấm và doanh thu."],
+        notes=["Từ khoá và giá thầu: chưa đo được lượt bấm và doanh thu."],
     )
 
 
@@ -977,8 +977,8 @@ def eval_ads(
         before_view = {"daily_budget": num(budget_before), "spend_per_day": num(spend_now)}
         after_view = {"daily_budget": None, "unlimited": True}
         ads_notes.append(
-            "Ngân sách không giới hạn: chi thực tế do ROAS mục tiêu quyết định, Juli không "
-            "ước tính mức tăng chi; theo dõi sau khi chạy."
+            "Ngân sách không giới hạn: chi thực tế do ROAS mục tiêu quyết định; "
+            "theo dõi sau khi chạy."
         )
     elif kind == "ads_budget":
         b1 = D(inputs["daily_budget"])
@@ -990,9 +990,7 @@ def eval_ads(
         roas_after = None
         before_view = {"roas_target": num(roas_before)}
         after_view = {"roas_target": None, "roas_mode": "system"}
-        ads_notes.append(
-            "ROAS tối ưu bởi hệ thống: Shopee tự đặt mục tiêu, Juli không ước tính mức chi mới."
-        )
+        ads_notes.append("ROAS tối ưu bởi hệ thống: Shopee tự đặt mục tiêu.")
     elif kind == "ads_roas_target":
         roas_after = D(inputs["roas_target"])
         before_view = {"roas_target": num(roas_before)}
@@ -2018,7 +2016,7 @@ def eval_listing(
         if reason:
             return _refuse(reason)
         if spec(kind).target_metric == "none" and kind != "listing_hide":
-            notes.append("Không ước tính: thay đổi này chưa có căn cứ để dự kiến lượt xem hay đơn.")
+            notes.append("Thay đổi này chưa có căn cứ để dự kiến lượt xem hay đơn.")
     before, after = _listing_before_after(kind, cand, inputs)
     gmv_day, base_label = listing_base(env, item, kind)
     pp = env.product(item)

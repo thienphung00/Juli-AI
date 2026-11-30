@@ -43,10 +43,7 @@ def test_option_card_money() -> None:
 def test_optimize_product_card_sentences() -> None:
     assert op_cards._vnd(Decimal(1188134)) == "1,188,134 ₫"
     assert promotions._money(Decimal(259000)) == "259,000 ₫"
-    assert (
-        rescore._impact_sentence(1234567.0)
-        == "Có thể lấy lại khoảng 1,234,567 ₫ GMV mỗi ngày (ước tính)"
-    )
+    assert rescore._impact_sentence(1234567.0) == "Có thể lấy lại khoảng 1,234,567 ₫ GMV mỗi ngày"
     assert decision_cards._rate_text("aov", 123456) == "123,456 ₫"
     assert decision_cards._rate_text("ctr", 0.0507) == "5.07 %"
     assert decision_cards._vnd_text(1234567) == "1,235,000 ₫"

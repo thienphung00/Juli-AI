@@ -123,7 +123,7 @@ async def test_a_variation_card_lists_target_rows_dependencies_and_the_listings_
     assert change["change_kind"] == "variations"
     assert [v["name"] for v in change["expected"]["variations"]] == ["Hộp 10 cái", "Hộp 5 cái"]
     assert card["predicted"]["money_per_month"]["certain"]["dprofit"] == 0.0
-    assert any("Không ước tính" in n for n in card["notes"])
+    assert any("căn cứ để dự kiến" in n for n in card["notes"])
 
 
 async def test_hide_and_relist_are_status_changes_relist_adds_stock(env):

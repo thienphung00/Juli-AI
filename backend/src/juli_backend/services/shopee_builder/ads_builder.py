@@ -29,7 +29,7 @@ from juli_backend.services.shopee_recommendations import loader
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 
 DEFAULT_DAYS = 30  # a setup without an end date: the "30 ngày đầu" horizon
-NO_ADS = "Sản phẩm này chưa có số liệu quảng cáo trong 30 ngày: chưa ước tính được, cần chạy thử"
+NO_ADS = "Sản phẩm này chưa có số liệu quảng cáo trong 30 ngày: cần chạy thử"
 
 
 def product_ad_facts(env: RecoEnv, item: str) -> dict[str, Any]:

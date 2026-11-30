@@ -35,6 +35,8 @@ export function PeriodBar({
   const [open, setOpen] = useState(false);
   const [from, setFrom] = useState(q.from ?? win?.from ?? "");
   const [to, setTo] = useState(q.to ?? win?.to ?? "");
+  /** The default period (nothing chosen) is 30 days: its segment is on, the range shows its dates. */
+  const on = (kind: PeriodKind): boolean => q.period === kind || (kind === "30d" && q.period === "auto");
   const kinds: readonly (readonly [PeriodKind, string])[] = [
     ["7d", PERIOD_LABEL["7"]],
     ["30d", PERIOD_LABEL["30"]],
@@ -46,8 +48,8 @@ export function PeriodBar({
       <div aria-label="Kỳ xem" className="sa-seg sa-seg--round" role="group">
         {kinds.map(([kind, label]) => (
           <Link
-            aria-current={q.period === kind ? "true" : undefined}
-            className={`sa-seg__item${q.period === kind ? " sa-seg__item--on" : ""}`}
+            aria-current={on(kind) ? "true" : undefined}
+            className={`sa-seg__item${on(kind) ? " sa-seg__item--on" : ""}`}
             href={hrefFor({ ...state, query: { period: kind } })}
             key={kind}
           >

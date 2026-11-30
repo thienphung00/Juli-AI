@@ -508,12 +508,12 @@ WIRE_KEYS = {
     "reason_code": "str | None  # G5: why there is no estimate (None when estimable)",
     "reason_text": "str | None  # G5: the Vietnamese sentence for the code (the '—' hover text)",
     "basis": "'measured'|'product_history'|'shop'|'pooled'|'prior'|'not_estimable'",
-    "basis_weak": "bool  # tag 'ước tính chung' (prior) shown",
+    "basis_weak": "bool  # tag 'mức chung' (prior) shown",
     "within_noise": "list['gmv'|'orders'|'profit']  # F5: those delta values are null",
     "stale": "{dataset: 'orders'|'traffic', through: 'YYYY-MM-DD'} | None  # F2: no numbers",
     "delta": {
-        "profit": "{value, pct, low, high, basis: 'contribution'} | None (None = chưa tính / "
-        "chưa ước tính được); #42: Δ Lợi nhuận đóng góp, unrounded đồng",
+        "profit": "{value, pct, low, high, basis: 'contribution'} | None (None = chưa tính); #42"
+        ": Δ Lợi nhuận đóng góp, unrounded đồng",
         "gmv": "{value, pct}",
         "orders": "{value, pct, note}  # note e.g. 'voucher tăng giá trị đơn, không tăng số đơn'",
     },

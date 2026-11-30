@@ -99,7 +99,7 @@ def test_each_family_explains_all_five_parts(family):
     assert "27/10 - 25/11" in text and "28/30 ngày" in text  # base: 30 days with dates
     assert "Yếu tố tác động" in text and "căn cứ" in text
     assert "Chi phí" in text and "Khoảng dự kiến" in text and "Giả định" in text
-    assert "Chưa ước tính được" not in text
+    assert "ước tính" not in text and ": —" not in text
 
 
 def test_voucher_cost_is_per_use_times_uses_equals_total():
@@ -136,7 +136,8 @@ def test_old_engine_result_without_forecast_reads_wire_detail():
 def test_title_not_estimable_gives_reason():
     b = {"estimable": False, "reason": "x", "forecast": {"reason_text": "Chưa đủ đơn để ước tính"}}
     out = explain.render_vi(explain.explain(card(b)))
-    assert len(out) == 1 and "Chưa ước tính được" in out[0] and "Chưa đủ đơn" in out[0]
+    # owner #151: "—" and the short reason, never "ước tính" (the engine phrase is the writer's)
+    assert len(out) == 1 and ": — Chưa đủ đơn" in out[0]
 
 
 def test_code_in_text():

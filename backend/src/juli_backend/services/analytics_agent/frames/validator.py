@@ -125,6 +125,90 @@ def _ranges(text: str) -> set[tuple[int, int, int, int]]:
     return out
 
 
+def _span(text: str) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """ "23/11–28/11" / "28/11" -> ((23, 11), (28, 11))."""
+    rg = _ranges(text)
+    if rg:
+        d1, m1, d2, m2 = sorted(rg)[0]
+        return (d1, m1), (d2, m2)
+    ds = _DATE.findall(text)
+    if ds:
+        d, m = (int(x) for x in ds[0].split("/")[:2])
+        return (d, m), (d, m)
+    return None
+
+
+def _ord(dm: tuple[int, int]) -> int:
+    return dm[1] * 32 + dm[0]
+
+
+def _inside(dm: tuple[int, int], span: tuple[tuple[int, int], tuple[int, int]] | None) -> bool:
+    if span is None:
+        return False
+    a, b, x = _ord(span[0]), _ord(span[1]), _ord(dm)
+    return a <= x <= b if a <= b else (x >= a or x <= b)  # a window across the new year
+
+
+#: "ngày sale 15.11", "deal 11.11": a date written with a dot (a number otherwise)
+_DOT_DATE = re.compile(r"(?:ngày|sale|deal|hôm)\s+(?:sale\s+)?(\d{1,2})\.(\d{1,2})\b", re.I)
+#: "kỳ trước có ngày sale 15/11" -> (side, day, month)
+_SIDE_SALE = re.compile(
+    r"(kỳ|tuần) (trước|này|qua|vừa rồi)[^.;]{0,30}?ngày sale (\d{1,2})[/.](\d{1,2})", re.I
+)
+_SIDE_RANGE = re.compile(
+    r"(kỳ|tuần) (trước|này|qua|vừa rồi)\s*(?:\(|từ\s+)?(\d{1,2})(?:/(\d{1,2}))?\s*[–—-]\s*"
+    r"(\d{1,2})/(\d{1,2})",
+    re.I,
+)
+#: claims that need step 4's evidence behind them
+EVIDENCE_CLAIMS: dict[str, re.Pattern[str]] = {
+    "under_budget": re.compile(
+        r"chưa (tiêu|chi) hết ngân sách|chi dưới ngân sách|dư ngân sách|không tiêu hết", re.I
+    ),
+    "sale": re.compile(r"ngày sale|mega sale", re.I),
+}
+
+
+def _side(word: str) -> str:
+    return "prev" if word.casefold() == "trước" else "cur"
+
+
+def _windows_check(sentence: str, rules: SlotRules) -> list[str]:
+    """#137 (12): single dates outside the frame's window, a sale day given to the wrong side,
+    "tuần trước / tuần này" naming the other side's dates, a claim with no handed evidence."""
+    out: list[str] = []
+    spans = [s for s in (rules.cur, rules.prev) if s]
+    for m in _DOT_DATE.finditer(sentence):
+        dm = (int(m.group(1)), int(m.group(2)))
+        if 1 <= dm[1] <= 12 and spans and not any(_inside(dm, s) for s in spans):
+            out.append(f"ngày ngoài khung: {dm[0]:02d}/{dm[1]:02d}")
+    if spans:
+        for d in _DATE.findall(_RANGE.sub(" ", sentence)):
+            dd, mm = (int(x) for x in d.split("/")[:2])
+            if not any(_inside((dd, mm), s) for s in spans) and (dd, mm) not in rules.sale_days:
+                out.append(f"ngày ngoài khung: {dd:02d}/{mm:02d}")
+    for m in _SIDE_SALE.finditer(sentence):
+        side, dm = _side(m.group(2)), (int(m.group(3)), int(m.group(4)))
+        span = rules.prev if side == "prev" else rules.cur
+        if not _inside(dm, span) or dm not in rules.sale_days:
+            where = f"{m.group(1)} {m.group(2)}".casefold()
+            out.append(f"ngày sale {dm[0]:02d}/{dm[1]:02d} không thuộc {where}")
+    for m in _SIDE_RANGE.finditer(sentence):
+        side = _side(m.group(2))
+        a = (int(m.group(3)), int(m.group(4) or m.group(6)))
+        b = (int(m.group(5)), int(m.group(6)))
+        other = rules.cur if side == "prev" else rules.prev
+        own = rules.prev if side == "prev" else rules.cur
+        if other is not None and (a, b) == other and (a, b) != own:
+            out.append(f"nhãn kỳ sai: '{m.group(1)} {m.group(2)}' cho {a[0]:02d}/{a[1]:02d}–"
+                       f"{b[0]:02d}/{b[1]:02d}")  # fmt: skip
+    for need, pat in EVIDENCE_CLAIMS.items():
+        hit = pat.search(sentence)
+        if hit and need not in rules.evidence:
+            out.append(f"nhận định không có số liệu đi kèm: {hit.group(0)}")
+    return out
+
+
 def _key(s: str) -> str:
     return " ".join(s.casefold().split())
 
@@ -154,6 +238,22 @@ class SlotRules:
     #: "neg" when every handed Δ lợi nhuận is <= 0, "pos" when one is > 0, None = none handed
     profit_direction: str | None = None
     pairs: set[tuple[float, float]] = field(default_factory=set)
+    #: #137 (12): the frame's current / compared window as (day, month) bounds
+    cur: tuple[tuple[int, int], tuple[int, int]] | None = None
+    prev: tuple[tuple[int, int], tuple[int, int]] | None = None
+    #: the sale days on screen, (day, month)
+    sale_days: set[tuple[int, int]] = field(default_factory=set)
+    #: what step 4 handed evidence for ("under_budget", "sale")
+    evidence: set[str] = field(default_factory=set)
+
+    def sale(self, note: str) -> None:
+        """The sale-day note on screen ("Ngày sale: 25/11"): its days are evidence."""
+        for d in _DATE.findall(note):
+            dd, mm = d.split("/")[:2]
+            self.sale_days.add((int(dd), int(mm)))
+            self.dates.add(d)
+        if self.sale_days:
+            self.evidence.add("sale")
 
     def entity(self, name: str, verdict: str | None, *, campaign: bool = False) -> None:
         """Hand one entity's verdict under its name and its name parts ("CDN/01", "Bán chạy")."""
@@ -169,9 +269,15 @@ class SlotRules:
         self.hand(name)  # a name's own digits ("15.11", "CDN/01") are not figures
 
     def window(self, label: str) -> None:
-        """The frame's own window: its phrase, its dates and ranges."""
+        """The frame's own window: its phrase, its dates and ranges (and its two sides)."""
         self.windows.add(_key(label))
         self.hand(label)
+        cur, _, prev = label.partition(" so với ")
+        spans = [_span(cur), _span(prev) if prev else None]
+        if spans[0] and self.cur is None:
+            self.cur = spans[0]
+        if spans[1] and self.prev is None:
+            self.prev = spans[1]
 
     def hand(self, *rendered: str) -> None:
         for r in rendered:
@@ -262,6 +368,7 @@ def check(sentence: str, rules: SlotRules) -> Verdict:
         if key not in rules.metrics and re.search(pat, low):
             reasons.append(f"chỉ số ngoài khung: {key}")
     reasons += _claims(low, rules)
+    reasons += _windows_check(sentence, rules)
     return Verdict(not reasons, tuple(dict.fromkeys(reasons)))
 
 

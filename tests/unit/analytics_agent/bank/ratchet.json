@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 258,
-  "passing": 226,
+  "count": 260,
+  "passing": 228,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -236,7 +236,7 @@
    "c1-fault-voucher-no-min-title": "33df3e2216d6ed12",
    "t4-explain-open-card": "a74eaabb0446ea0a",
    "t4-explain-pasted-code": "139d7be0efd8aaa2",
-   "t4-explain-not-estimable": "29f6da8d09a5a1a7",
+   "t4-explain-not-estimable": "0d4b496d2be4567a",
    "t4-explain-foreign-card": "c0dc3370daac4b69",
    "c1-cost-metric-by-channel": "c810ba3b42aad0fc",
    "c1-ads-cost-by-channel": "ddcd69c5a084ec7a",
@@ -260,7 +260,9 @@
    "r3-five-asks-merged-cap": "773e40fa8ab02e37",
    "r3-one-ask-two-periods-not-split": "74c50926c0bc377e",
    "r3-advice-no-estimate-word": "50bca012c3a24f1d",
-   "r3-scope-colon-list-one-parse": "151015af0b8bb758"
+   "r3-scope-colon-list-one-parse": "151015af0b8bb758",
+   "refuse-title-aov-other": "7dad862842532a3e",
+   "refuse-title-aov-kind": "c0dc97f3c2e51d8a"
   }
  },
  "advisor": {
@@ -291,28 +293,59 @@
   }
  },
  "frames": {
-  "count": 19,
-  "passing": 19,
+  "count": 26,
+  "passing": 26,
   "cases": {
-   "frame-ads-full": "0d130bc56884bfdd",
-   "frame-ads-missing-fields": "d6fb0806f769512a",
-   "frame-voucher-plan-full": "13240f2dd69019c4",
-   "frame-voucher-analysis": "f53000cc9b03bff0",
-   "frame-comparison-chain": "9d6f7ff5e931a481",
-   "frame-next-steps": "bc9e8c680451a223",
+   "frame-ads-full": "51e64fd986df53e5",
+   "frame-ads-missing-fields": "f5ca1c0616e49421",
+   "frame-voucher-plan-full": "c279f0226c42830a",
+   "frame-voucher-analysis": "f2b4defb00d85b5a",
+   "frame-comparison-chain": "40424f68768e0298",
+   "frame-next-steps": "08132c881b20d705",
    "frame-generic-lookup": "c3e1ed748b18eee7",
-   "frame-campaign-not-product": "3745026247e0b1ba",
+   "frame-campaign-not-product": "01e9a47a33639ff4",
    "frame-passthrough-unsupported": "760192dd2c8d2f1c",
-   "fair-a-q1": "98a02c4a6f2024db",
-   "fair-a-q2": "eea4f17870e776bb",
+   "fair-a-q1": "e3f2567942ada2d9",
+   "fair-a-q2": "881bb0d8554e5da5",
    "fair-a-q3": "720cf6b681028b21",
    "fair-a-q4": "f6e989a5e9c559c1",
    "fair-a-q5": "ae47f192e208b895",
-   "fair-a-q6": "ea99acf6fca93d82",
-   "fair-a-q7": "b3c0a843edb06bf6",
-   "fair-a-q8": "42b26e5af046a19f",
-   "fair-b-q1": "6c3950bcb0bb8aba",
-   "fair-b-q2": "47509086d2944413"
+   "fair-a-q6": "6a4d89428b7a0da9",
+   "fair-a-q7": "4e032e828d3fc3e1",
+   "fair-a-q8": "14dcc625a9920dae",
+   "fair-b-q1": "0f5ab85b463c3da1",
+   "fair-b-q2": "99ad284a6620f081",
+   "mock-ads": "b49a5520be29f679",
+   "mock-voucher-plan": "3d6af62a8a76c4be",
+   "mock-voucher-plan-none-pays": "16df2103654534c8",
+   "mock-week": "1acfe98068bdfbf9",
+   "mock-voucher-analysis": "52dcfcd52d467998",
+   "checker-dates-and-labels": "15f0ca66001713be",
+   "type-next-steps-not-ads": "e2e7e01b71abe1cb"
+  }
+ },
+ "followups": {
+  "count": 18,
+  "passing": 18,
+  "cases": {
+   "fu-cpa": "b4c86c00cfe77d14",
+   "fu-why-break-even": "8335b18ef47ec4cd",
+   "fu-share-at-minimum": "f24e29633f2b07a0",
+   "fu-other-campaign": "51be2834dd98cf91",
+   "fu-option-b": "694317053839af06",
+   "fu-breakdown-table": "6a89b67ba00d927a",
+   "fu-compare-campaigns-table": "5d7cc244d23e4704",
+   "fu-named-earlier-answer": "efe5c1b2b060d96a",
+   "fu-same-period-named": "e781a57d002deec8",
+   "fresh-rerun": "295018b11cdf53f4",
+   "fresh-other-period": "428ec077e8bdfef8",
+   "fresh-ads-then-voucher": "5cf6b63ac56b9751",
+   "fresh-ads-then-voucher-plan": "8c0e9668b1022923",
+   "fresh-product-a-then-b": "d3bc60f074634b4c",
+   "fresh-product-of-the-picture": "c94587f5850e65bd",
+   "fresh-ambiguous": "b855d02cc3d8e3d5",
+   "fresh-metric-not-in-result": "b2b3fba6634576ff",
+   "fresh-new-main-question": "2b11e84e535a28e7"
   }
  }
 }

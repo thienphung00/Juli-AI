@@ -159,7 +159,7 @@ describe("Cài đặt › Mẫu KOL (CaiDatMauKOL.dc.html)", () => {
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Mẫu và tải lên", "Kiểm tra", "So sánh", "Áp dụng"]);
     await waitFor(() => expect(screen.getByTestId("ks-count")).toHaveTextContent("3 lần gửi mẫu · 2 cặp KOL × sản phẩm đã ghi"));
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["KOL (tay cầm)", "Sản phẩm (mã SP hoặc SKU)", "Số lượng mẫu", "Ngày gửi", "Phí ship gửi mẫu", "Giá vốn dùng"]);
-    expect(screen.getByText(/Không có cột phí book KOL/)).toBeInTheDocument();
+    expect(screen.queryByText(/Không có cột phí book KOL/)).toBeNull();
     expect(screen.getAllByText("giá vốn thực").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Tải file mẫu (điền sẵn KOL và sản phẩm đang có)" }));
     await waitFor(() => expect(api.calls.some((c) => c.name === "template")).toBe(true));

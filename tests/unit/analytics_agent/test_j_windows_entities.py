@@ -90,7 +90,13 @@ def test_a_sale_week_is_never_the_baseline() -> None:
     assert w.sale_prev == (date(2026, 11, 9), date(2026, 11, 15))  # 11.11 + 15.11
     assert w.prev == (date(2026, 11, 2), date(2026, 11, 8))  # the nearest normal week
     assert "baseline_off_sale" in w.flags
-    assert windows.sale_days_vi(w) == "Ngày sale: 11/11, 15/11"
+    # #137 (9): the note names only the sale days of the windows on screen (16-22/11 vs
+    # 02-08/11 hold none); the sale week moved out of the baseline is named with its own dates
+    assert windows.sale_days_vi(w) is None
+    assert (
+        windows.sale_days_vi(w, with_sale_prev=True)
+        == "Ngày sale: tuần 09/11–15/11 có 11/11, 15/11"
+    )
     quiet = windows.build_windows(
         "last_full_week_vs_week_before", date(2026, 11, 8), sale_aware=True
     )
@@ -117,7 +123,8 @@ async def test_answer_marks_sale_days_and_compares_with_a_normal_week() -> None:
         data=FakeData(shop),
     )
     da = sink.of("data_answer")[0]
-    assert da["sale_vi"].startswith("Ngày sale: 11/11")
+    # #137 (9): 11/11 and 15/11 are in neither window on screen: no sale note under this label
+    assert "sale_vi" not in da
     assert da["window_vi"] == "16/11–22/11 so với 02/11–08/11"
     assert da["delta"]["dir"] == "flat"  # vs the normal week, not "▼ 80 %" vs the 11.11 week
 
@@ -206,10 +213,29 @@ async def test_voucher_cost_is_the_known_orders_seller_voucher_with_its_coverage
         ),
     )
     (tot,) = sink.of("data_answer")
-    assert tot["title_vi"].startswith(
-        "Chi phí voucher (Ưu đãi) · trên 12 đơn có chi phí, 85.7 % GMV"
+    # #137 (8): the cost as a share of those orders' own GMV (120 / (2,800 x 85.7 %) = 5.0 %),
+    # then the coverage (a coverage is never shown as if it were the cost)
+    assert tot["title_vi"] == (
+        "Chi phí voucher (Ưu đãi) · 5.0 % GMV của các đơn này · trên 12 đơn có chi phí, 85.7 % GMV"
     )
     assert tot["value"] == "120 đ"  # 6 known days x 20, the unknown day is not 0-costed
+
+
+async def test_a_full_cost_coverage_is_not_shown_as_a_share_of_gmv() -> None:
+    """#137 (8): live 29/11 "100.0 % GMV" was the cost coverage, read as the cost's share."""
+    data = FakeEntityData(_shop(), entity={"voucher": _week_rows(2.0, 400.0, 20.0)})
+    sink, _ = await _ask(
+        data,
+        intent(
+            question_type="status",
+            metric_phrase="voucher cost",
+            entity_phrase="voucher",
+            time_phrase="last week",
+        ),
+    )
+    (tot,) = sink.of("data_answer")
+    assert tot["title_vi"] == "Chi phí voucher (Ưu đãi) · 5.0 % GMV của các đơn này"
+    assert "100.0 % GMV" not in tot["title_vi"]
 
 
 async def test_voucher_cost_with_no_known_order_is_missing_never_zero() -> None:
@@ -657,3 +683,19 @@ async def test_j9_existing_card_without_a_code_never_blocks_and_a_star_always_la
     assert ev["type"] == "card"  # "Đã có thẻ" is shown only with the card's code
     stars = [v["label_vi"] for v in ev["versions"] if v["recommended"]]
     assert stars == ["Vừa"] and "Vừa" in ev["recommendation_vi"]
+
+
+def test_the_sale_note_is_window_membership_only() -> None:
+    """#137 (9): 23/11-28/11 vs 16/11-21/11 holds 25/11 only; 15/11 is in neither window."""
+    w = windows.Windows(
+        "last_full_week_vs_week_before",
+        (date(2026, 11, 23), date(2026, 11, 28)),
+        (date(2026, 11, 16), date(2026, 11, 21)),
+    )
+    assert windows.sale_days_vi(w) == "Ngày sale: 25/11"
+    w2 = windows.Windows(
+        "last_7d_vs_prev_7d",
+        (date(2026, 11, 16), date(2026, 11, 21)),
+        (date(2026, 11, 9), date(2026, 11, 14)),
+    )
+    assert windows.sale_days_vi(w2) == "Ngày sale: 11/11"

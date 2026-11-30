@@ -23,7 +23,6 @@ import {
 } from "../../lib/quyet-dinh/off-api-rules";
 import { vnDate } from "../../lib/quyet-dinh/timeline";
 import { bandDefault, type RuleKey, type RuleValueItem, type SetBy, type ShopRules } from "../../lib/quyet-dinh/types";
-import { REVIEWER_SIMULATED_SETTINGS_NOTE } from "../../lib/reviewer/copy";
 import { SimulatedLabel } from "../app-shell/simulated-label";
 import { useRulesControl } from "../seller-view-context";
 import { parseNumberInput } from "../../lib/number-format";
@@ -650,7 +649,7 @@ export function RulesEditor({
 
   return (
     <section aria-labelledby="qd-rules-editor" className="card qd-rules-editor" data-testid="rules-editor">
-      <SimulatedLabel kind="settings">{REVIEWER_SIMULATED_SETTINGS_NOTE}</SimulatedLabel>
+      <SimulatedLabel kind="settings" />
       <div className="qd-rules-editor__head">
         <div>
           <Heading className="qd-side-card__title" id="qd-rules-editor">

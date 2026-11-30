@@ -76,7 +76,7 @@ DRIVERS: dict[str, tuple[str, ...]] = {
 BASIS_LABELS: dict[str, str] = {
     "product_history": "từ lịch sử sản phẩm",
     "shop": "của shop",
-    "prior": "ước tính chung",
+    "prior": "mức chung",
     "insufficient": "không đủ dữ liệu",
 }
 #: Lift source (``Lift.source``) -> estimate basis.
@@ -159,7 +159,7 @@ def basis_of(card: Mapping[str, Any]) -> dict[str, Any]:
     detail = {
         "product_history": "Đơn của chính sản phẩm khi từng giảm giá trước đây.",
         "shop": "Kết quả đã đo của các sản phẩm khác trong shop.",
-        "prior": "Mức ước tính chung, chưa có đủ lịch sử của shop.",
+        "prior": "Mức chung, chưa có đủ lịch sử của shop.",
     }[key]
     return {
         "key": key,
@@ -760,11 +760,11 @@ RESULT_BASIS: dict[str, tuple[str, str, str]] = {
         "Đơn của chính sản phẩm khi từng giảm giá trước đây.",
     ),
     "shop": ("shop", BASIS_LABELS["shop"], "Kết quả đã đo của các sản phẩm khác trong shop."),
-    "prior": ("prior", BASIS_LABELS["prior"], "Mức ước tính chung, chưa có đủ lịch sử của shop."),
+    "prior": ("prior", BASIS_LABELS["prior"], "Mức chung, chưa có đủ lịch sử của shop."),
     "not_estimable": (
         "insufficient",
         BASIS_LABELS["insufficient"],
-        "Chưa ước tính được: chỉ có chi phí và điểm hoà vốn.",
+        "Chỉ có chi phí và điểm hoà vốn.",
     ),
 }
 _DRIVER_UNITS = {"views": "count", "ctr": "pct", "ctor": "pct", "aov": "vnd", "orders": "count"}
@@ -860,7 +860,7 @@ def result_basis(result: Mapping[str, Any] | None, old: Mapping[str, Any]) -> di
         return {
             "key": "insufficient",
             "label": BASIS_LABELS["insufficient"],
-            "detail": "Chưa ước tính được cho phương án này.",
+            "detail": "Chưa đủ số liệu cho phương án này.",
             "volume_estimate": False,
             **reason_fields("no_estimate"),
         }

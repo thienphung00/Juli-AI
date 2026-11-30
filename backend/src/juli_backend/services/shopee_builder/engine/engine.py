@@ -569,7 +569,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
         if d.metric in base.low_data:  # F2: no window has enough events: "ít dữ liệu"
             estimable = False
             carriers.append([])
-            notes.append(f"Ít dữ liệu để ước tính {DRIVER_LABELS[d.metric]}.")
+            notes.append(f"Ít dữ liệu để đo {DRIVER_LABELS[d.metric]}.")
             continue
         c = _carriers(srcs, d)
         carriers.append(c)

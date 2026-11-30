@@ -175,6 +175,13 @@ async def _daily_cards(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
+async def _shopee_layer4(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.services.shopee_analytics import nightly
+
+    await nightly.run_shopee_rebuild(ctx.factory, today=datetime.now(UTC).date())
+    return ctx.factory.scoped
+
+
 async def _kpi_daily(ctx: Ctx) -> set[uuid.UUID]:
     from juli_backend.workers.tasks import shopee_kpi_daily
 
@@ -216,6 +223,7 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shopee_reco_refresh": (_reco_refresh, ("shopee",)),
     "juli_backend.shopee_daily_cards": (_daily_cards, ("shopee",)),
     "juli_backend.shopee_kpi_daily": (_kpi_daily, ("shopee",)),
+    "juli_backend.shopee_layer4_rebuild": (_shopee_layer4, ("shopee",)),
     "juli_backend.businesses_backfill": (_businesses, BOTH),
     "worker_ready:juli_backend.workers.tasks.businesses_backfill._backfill_at_worker_start": (
         _businesses,
