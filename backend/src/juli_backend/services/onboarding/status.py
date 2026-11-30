@@ -32,6 +32,8 @@ from juli_backend.models.ingestion import (
     QUICK_SCAN_SKIPPED,
     ShopIngestionState,
 )
+from juli_backend.models.models import Shop
+from juli_backend.services.capabilities.registry import Route, can
 from juli_backend.services.onboarding.history import connect_days, history_target_days
 
 STEP_PENDING = "pending"
@@ -233,27 +235,62 @@ def build_onboarding_status(
     }
 
 
+def no_onboarding_status(shop_id: uuid.UUID) -> dict[str, Any]:
+    """Owner #135: a shop whose reads do not go through the platform API poll (a Shopee shop:
+    the Connector reads it) has no onboarding steps; ``shop_ingestion_state`` is the API poll's
+    row, so reading it would hold the strip at "bước 1/3" forever. Pure."""
+    return {
+        "shop_id": str(shop_id),
+        "active": False,
+        "current_step": None,
+        "total_steps": TOTAL_STEPS,
+        "label": None,
+        "poll_interval_seconds": None,
+        "steps": [],
+        "history_days_available": 0,
+        "history_target_days": 0,
+        "history_days_remaining": 0,
+        "history_complete": False,
+        "window_90d_available": False,
+    }
+
+
+def has_onboarding(platform: str | None) -> bool:
+    """The steps follow the API poll (``read_orders`` routed through the platform API)."""
+    return platform is None or can(platform, "read_orders").route is Route.api
+
+
 async def onboarding_status(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
 ) -> dict[str, Any]:
-    """Read the state and the report flag under the caller's shop scope, then build.
+    """Read the shop's platform, its state and the report flag under the caller's shop scope,
+    then build.
 
-    P69b: one statement (the state row carries the report flag) on the usual path,
-    ~197 ms less per poll from the VPS; a second only while the shop has no state row.
+    P69b: one statement (the shop row carries the state and the report flag) on the usual
+    path; a second only when the shop row is not visible.
     """
     from juli_backend.models.shop_diagnosis import ShopDiagnosisReport
 
     report_exists = exists().where(ShopDiagnosisReport.shop_id == shop_id)
     row = (
         await session.execute(
-            select(ShopIngestionState, report_exists).where(ShopIngestionState.shop_id == shop_id)
+            select(Shop.platform, ShopIngestionState, report_exists)
+            .select_from(Shop)
+            .outerjoin(ShopIngestionState, ShopIngestionState.shop_id == Shop.id)
+            .where(Shop.id == shop_id)
         )
     ).first()
     if row is not None:
-        state: ShopIngestionState | None = row[0]
-        has_report = bool(row[1])
+        if not has_onboarding(row[0]):
+            return no_onboarding_status(shop_id)
+        state: ShopIngestionState | None = row[1]
+        has_report = bool(row[2])
     else:
-        state = None
+        state = (
+            await session.execute(
+                select(ShopIngestionState).where(ShopIngestionState.shop_id == shop_id)
+            )
+        ).scalar_one_or_none()
         has_report = bool((await session.execute(select(report_exists))).scalar_one())
     return build_onboarding_status(state, shop_id=shop_id, report_exists=has_report, now=now)
 
@@ -266,6 +303,8 @@ __all__ = [
     "HistoryProgress",
     "build_onboarding_status",
     "history_days_available",
+    "has_onboarding",
     "history_progress",
+    "no_onboarding_status",
     "onboarding_status",
 ]
