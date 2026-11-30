@@ -228,17 +228,23 @@ def render(rows: list[Row], templates_run: bool, n_templates: int) -> str:
     return "\n".join(lines)
 
 
+#: the smoke's own reason: the shop has no keyword data (or no listing), decided BEFORE the engine
+#: is called. An engine "no keywords chosen" refusal is an input fault and stays a FAIL.
+SMOKE_NO_KEYWORD_DATA = "smoke_no_keyword_data"
+
+
 def no_source_data_codes() -> set[str]:
-    """Refusal codes that mean "no source data" (not a bad input), read from the engine."""
+    """Refusal codes that mean "no source data" (not a bad input): the engine's own set plus the
+    smoke's pre-engine reason."""
     from juli_backend.services.shopee_recommendations.manual import NO_SOURCE_DATA
 
-    return set(NO_SOURCE_DATA)
+    return {*NO_SOURCE_DATA, SMOKE_NO_KEYWORD_DATA}
 
 
 def listing_inputs(kind: str, listing: Any) -> tuple[dict[str, Any], dict[str, Any], str | None]:
     """Inputs the title / keyword kinds need, taken from the shop's own listing data (read-only):
     the product's real title, a real keyword. Returns (inputs, extra, refusal_code); a shop without
-    keyword data gives the engine's no-source-data code, which the smoke reports as NO DATA."""
+    keyword data gives the smoke's own `smoke_no_keyword_data` reason (NO DATA), decided before the engine runs."""
     if kind == "title":
         title = getattr(listing, "title", None)
         if not title:
@@ -248,7 +254,7 @@ def listing_inputs(kind: str, listing: Any) -> tuple[dict[str, Any], dict[str, A
     if kind == "keyword":
         kws = list(getattr(listing, "keywords", None) or ())
         if not kws:
-            return {}, {}, "no_keywords"
+            return {}, {}, SMOKE_NO_KEYWORD_DATA
         core = [k.keyword for k in listing.core()]
         side = [k for k in kws if k.role != "chinh"]
         promote = (side or kws)[0].keyword

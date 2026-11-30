@@ -451,7 +451,8 @@ def test_no_data_codes_come_from_the_engine_not_the_smoke() -> None:
     from juli_backend.services.shopee_recommendations import manual
 
     codes = smoke.no_source_data_codes()
-    assert codes == set(manual.NO_SOURCE_DATA)
+    assert codes == set(manual.NO_SOURCE_DATA) | {smoke.SMOKE_NO_KEYWORD_DATA}
+    assert "no_keywords" not in codes  # the engine's input refusal is never "no data"
     assert {"no_campaign_report", "no_kol_data"} <= codes
     assert "invalid_inputs" not in codes and "title_length" not in codes
     for forbidden in ("no_campaign_report", "no_kol_data"):
@@ -466,7 +467,9 @@ def test_a_data_missing_refusal_is_no_data_and_does_not_fail() -> None:
     assert "fail=0" in text and "no_data=1" in text
 
 
-@pytest.mark.parametrize("code", ["invalid_inputs", "title_length", "no_keyword", "engine_refused"])
+@pytest.mark.parametrize(
+    "code", ["invalid_inputs", "title_length", "no_keyword", "no_keywords", "engine_refused"]
+)
 def test_any_other_refusal_stays_a_failure(code: str) -> None:
     row = one("k", [shop("s", NO_TRIGGER, fb(refused(code)))])
     assert row.status == smoke.FAIL
@@ -510,11 +513,20 @@ def test_keyword_input_is_a_real_keyword_of_the_shop() -> None:
     assert extra["core_before"] == ["core one"]
 
 
-def test_a_shop_without_keyword_data_is_no_data_not_a_fail() -> None:
+def test_a_shop_without_keyword_data_is_no_data_decided_before_the_engine() -> None:
     _, _, code = smoke.listing_inputs("keyword", _Listing("t", ()))
-    assert code in smoke.no_source_data_codes()
+    assert code == smoke.SMOKE_NO_KEYWORD_DATA
     _, _, code2 = smoke.listing_inputs("keyword", None)
-    assert code2 in smoke.no_source_data_codes()
+    assert code2 == smoke.SMOKE_NO_KEYWORD_DATA
+    # the fallback reports it as NO DATA, and it came from the smoke, not from an engine refusal
+    row = one("keyword", [shop("s", NO_TRIGGER, fb(refused(smoke.SMOKE_NO_KEYWORD_DATA)))])
+    assert row.status == smoke.NO_DATA
+
+
+def test_the_builder_never_calls_the_engine_for_a_shop_without_keyword_data() -> None:
+    src = (BIN / "smoke_deploy.py").read_text()
+    guard = src.index("listing_inputs(kind, listing)")
+    assert guard < src.index("manual.build_variant(env, variant")
 
 
 def test_variant_carries_the_listing_inputs() -> None:
