@@ -12,7 +12,8 @@ What it does, for one executor brief:
   2. PLATFORM row: when the brief touches vendor behaviour (Shopee / TikTok pages, fills,
      readers, fees, API fields), the slice needs a real page capture or sandbox probe plus
      the doc it was checked against, BEFORE the first edit.
-  3. LIB row: when the brief touches a library API, a Context7 lookup (`npx ctx7@latest`)
+  3. DATAJOB row: backfill / job / migration terms need a read-only dry run (dryrun_job.py).
+  4. LIB row: when the brief touches a library API, a Context7 lookup (`npx ctx7@latest`)
      cited in `## Sources`.
 
 The output is local: notes can name clients, so never paste it into a committed file or PR
@@ -78,6 +79,9 @@ LIB_TERMS = (
     "new dependency",
     "library",
 )
+DATAJOB_TERMS = ("backfill", "job", "migration", "recompute", "alembic")
+DECISION_MAX = 5  # decisions printed per brief (A11)
+DECISION_MIN_SHARED = 2  # distinct SPECIFIC words a decision must share with the brief
 STOP = set(
     "the a an and or of to in on for is are be with as by at it this that from not no never "
     "when each every one all any its into than then only before after over under per via use "
@@ -161,6 +165,31 @@ def rank(brief: set[str], notes: list[dict], top: int) -> list[dict]:
     return [dict(n, score=s) for s, n in scored[:top]]
 
 
+def rank_decisions(brief: set[str], decisions: list[dict], top: int = DECISION_MAX) -> list[dict]:
+    """Owner decisions related to the brief, best first. A word that occurs in more than
+    ~5 % of all decisions is generic ("keep", "stays", "shows") and counts for nothing: the
+    old rule (>= 2 shared words) matched 109-127 of 139 decisions. A decision needs
+    DECISION_MIN_SHARED specific shared words; the score is their summed rarity (ln N/df)."""
+    import math
+
+    n = len(decisions)
+    if not n:
+        return []
+    sets = [words(d["text"]) for d in decisions]
+    df: dict[str, int] = {}
+    for ws in sets:
+        for w in ws:
+            df[w] = df.get(w, 0) + 1
+    cap = max(2, n // 20)
+    scored = []
+    for d, ws in zip(decisions, sets, strict=True):
+        shared = [w for w in brief & ws if df[w] <= cap]
+        if len(shared) >= DECISION_MIN_SHARED:
+            scored.append((sum(math.log(n / df[w]) + 1 for w in shared), d["id"], d))
+    scored.sort(key=lambda x: (-x[0], -int(x[1])))
+    return [dict(d, score=round(sc, 1)) for sc, _, d in scored[:top]]
+
+
 def hits(text: str, terms: tuple[str, ...]) -> list[str]:
     low = text.lower()
     return [t for t in terms if re.search(r"(?<![a-z])" + re.escape(t), low)]
@@ -172,6 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("brief", type=Path)
     ap.add_argument("--top", type=int, default=8)
+    ap.add_argument("--top-decisions", type=int, default=DECISION_MAX)
     ap.add_argument("--memory-dir", type=Path, default=None)
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
@@ -180,8 +210,9 @@ def main(argv: list[str] | None = None) -> int:
     notes = load_notes(mem) if mem.is_dir() else []
     bw = words(text)
     chosen = rank(bw, notes, a.top)
-    decisions = [d for d in load_decisions() if len(bw & words(d["text"])) >= 2]
+    decisions = rank_decisions(bw, load_decisions(), a.top_decisions)
     plat, lib = hits(text, PLATFORM_TERMS), hits(text, LIB_TERMS)
+    datajob = hits(text, DATAJOB_TERMS)
     if a.json:
         print(
             json.dumps(
@@ -192,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
                     "decisions": decisions,
                     "platform": plat,
                     "library": lib,
+                    "datajob": datajob,
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -213,13 +245,17 @@ def main(argv: list[str] | None = None) -> int:
         )
     if plat:
         print(
-            f"| PLATFORM | real page capture or sandbox probe of the vendor behaviour, plus the doc it was checked against, BEFORE the first edit (terms: {', '.join(plat[:6])}) | standing rule (W47 M10) | capture/probe path + doc URL in `## Sources` | |"
+            f"| PLATFORM | real page capture or sandbox probe of the vendor behaviour, plus the doc it was checked against, BEFORE the first edit (terms: {', '.join(plat[:6])}) | standing rule (W47 M10) | capture/probe path + doc URL in `## Sources`; the path must predate the slice's first commit (`state.py ready` checks). Reuse first: `fasttrack/bin/capture_cache.py get <key>` (hit < 14 days = valid evidence), then `put <key> <files>` after a new capture | |"
         )
     if lib:
         print(
             f"| LIB | Context7 lookup (`npx ctx7@latest docs <lib> <topic>`) for each library API touched (terms: {', '.join(lib[:6])}) | standing rule (W47 M8a) | lookup cited in `## Sources` | |"
         )
-    if not (chosen or decisions or plat or lib):
+    if datajob:
+        print(
+            f"| DATAJOB | dry run of every backfill / job / migration on the read-only DSN with `fasttrack/bin/dryrun_job.py` (built by track t2), output path as evidence; owner runs the real write (terms: {', '.join(datajob[:6])}) | standing rule (W49 G2) | dry-run output path in `## Sources` | |"
+        )
+    if not (chosen or decisions or plat or lib or datajob):
         print("| — | no standing rule matched: the coordinator confirms none applies | | | |")
     print("\n### §4 memory notes to read")
     for n in chosen:

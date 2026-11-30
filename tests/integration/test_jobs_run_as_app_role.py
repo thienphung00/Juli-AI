@@ -1,0 +1,322 @@
+"""Every registered job and backfill reaches both seeded tenants as `juli_app` (W49 A3, G2).
+
+The 2026-11-25 outage (#2367, reverted): a backfill listed shops with a plain
+`select(Shop.id)` outside any shop scope. Under RLS, as the runtime role, that query sees no
+rows. The backfill finished "green" with `shops: 0` and nothing was ever rebuilt. The suite
+ran it as the table owner, which RLS exempts, so nothing failed before the deploy.
+
+This module runs each job's own entry point (or, for the vendor-bound fan-outs, its shop
+enumeration step) as `juli_app` with RLS on, against 2 Shopee + 2 TikTok tenants, and fails
+when the job does not reach both tenants of the platform it serves.
+
+THE LIST COMES FROM CODE. `discover_jobs()` reads the Celery beat schedule, the `worker_ready`
+receivers and every registered task whose name contains "backfill". A discovered job that has
+neither an adapter in `ADAPTERS` nor a reason in `EXEMPT` fails `test_every_registered_job_is_
+classified`, so a new beat entry or backfill cannot ship unchecked. That test needs no database.
+
+"REACHED" is measured, not reported. A job reaches a tenant when it enters that shop's scope
+(every `set_config('app.current_shop_id', ...)` on the app-role factory is recorded, see
+`tests/integration/conftest.py::AppRoleFactory`), or, for the enumeration-only fan-outs, when
+the enumeration returns that shop. A job's returned counters are not trusted.
+"""
+
+from __future__ import annotations
+
+import importlib
+import os
+import uuid
+import weakref
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from sqlalchemy import select, text
+
+requires_postgres = pytest.mark.skipif(
+    not os.environ.get("DATABASE_URL", "").strip().startswith("postgresql"),
+    reason="DATABASE_URL is not set to a Postgres instance",
+)
+
+# The first test pays the module's isolated migrate-to-head (about 30-60 s locally).
+pytestmark = pytest.mark.timeout(300)
+
+BOTH = ("tiktok", "shopee")
+
+
+@dataclass(frozen=True)
+class Ctx:
+    factory: Any  # tests.integration.conftest.AppRoleFactory
+    owner_engine: Any
+    tenants: dict[str, tuple[Any, Any]]
+
+
+Adapter = Callable[[Ctx], Awaitable[set[uuid.UUID]]]
+
+
+# --------------------------------------------------------------------------------------
+# Discovery (from code)
+# --------------------------------------------------------------------------------------
+def discover_jobs() -> set[str]:
+    """Beat tasks, `worker_ready` receivers and `*backfill*` tasks, by name."""
+    from celery.signals import worker_ready
+
+    from juli_backend.workers.celery_app import celery_app
+
+    importlib.import_module("juli_backend.workers.tasks")  # registers every task module
+    names = {entry["task"] for entry in celery_app.conf.beat_schedule.values()}
+    names |= {
+        name for name in celery_app.tasks if name.startswith("juli_backend.") and "backfill" in name
+    }
+    for _key, receiver in worker_ready.receivers:
+        fn = receiver() if isinstance(receiver, weakref.ReferenceType) else receiver
+        module = getattr(fn, "__module__", "") or ""
+        if fn is not None and module.startswith("juli_backend."):
+            names.add(f"worker_ready:{module}.{fn.__name__}")
+    return names
+
+
+# --------------------------------------------------------------------------------------
+# Adapters: the job's own entry point (run) or its enumeration step (enumerate)
+# --------------------------------------------------------------------------------------
+def _now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+async def _pollable(ctx: Ctx) -> set[uuid.UUID]:
+    """Enumeration step of the TikTok fan-outs (vendor-bound after it): the default
+    `enumerate_fn` of `shop_ingestion.run_*_fanout` and `product_history.run_fanout`."""
+    from juli_backend.workers.services.polling.ingestion import enumerate_pollable_shops
+
+    async with ctx.factory() as session:
+        return {shop.shop_id for shop in await enumerate_pollable_shops(session)}
+
+
+async def _card_events_fanout(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.tasks import card_events_backfill
+
+    queued: list[str] = []
+    async with ctx.factory() as session:
+        await card_events_backfill.run_fanout(session, enqueue=queued.append)
+    return {uuid.UUID(s) for s in queued}
+
+
+async def _reaper(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.tasks import reaper
+
+    async with ctx.factory() as session:
+        await reaper.reap_workflow_runs(
+            session, now=datetime.now(UTC), has_live_task=lambda _r: False
+        )
+        await session.commit()
+    return ctx.factory.scoped
+
+
+async def _impact_reader(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.impact_reader.pipeline import run_daily_impact_reader
+
+    async with ctx.factory() as session:
+        await run_daily_impact_reader(session, datetime.now(UTC).date())
+        await session.commit()
+    return ctx.factory.scoped
+
+
+async def _credential_refresh(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.tasks import credential_refresh_beat
+
+    async def _no_vendor(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("A3 never calls TikTok")  # counted as failed; the scope is recorded
+
+    async with ctx.factory() as session:
+        await credential_refresh_beat.run_credential_refresh_cycle(
+            session, auth=None, now=_now(), refresh_fn=_no_vendor
+        )
+    return ctx.factory.scoped
+
+
+async def _content_runs(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.tasks import content_runs
+
+    async def _no_resources(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("A3 never builds vendor resources")
+
+    await content_runs.run_content_runs_poll(
+        ctx.factory, enqueue=lambda _r: None, resources_for=_no_resources
+    )
+    return ctx.factory.scoped
+
+
+async def _card_change_verification(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.services import card_change_verification
+
+    await card_change_verification.run_verification(ctx.factory)
+    return ctx.factory.scoped
+
+
+async def _stock_alert(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.services.stock_alert import job
+
+    await job.run_all(ctx.factory)
+    return ctx.factory.scoped
+
+
+async def _reco_refresh(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.services import shopee_reco_refresh
+
+    await shopee_reco_refresh.run_refresh_all(ctx.factory, "a3_app_role")
+    return ctx.factory.scoped
+
+
+async def _daily_cards(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.services.shopee_recommendations import daily_generation
+
+    await daily_generation.run_all(ctx.factory, "a3_app_role")
+    return ctx.factory.scoped
+
+
+async def _kpi_daily(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.tasks import shopee_kpi_daily
+
+    await shopee_kpi_daily._run(ctx.factory)
+    return ctx.factory.scoped
+
+
+async def _businesses(ctx: Ctx) -> set[uuid.UUID]:
+    """Fleet-wide SQL batch (no per-shop scope): reached = the shop now has a business."""
+    from juli_backend.services.businesses import run_backfill
+
+    ids = [str(t.shop_id) for pair in ctx.tenants.values() for t in pair]
+    await run_backfill(ctx.factory)
+    with ctx.owner_engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT id FROM public.shops "
+                "WHERE business_id IS NOT NULL AND id = ANY(CAST(:ids AS uuid[]))"
+            ),
+            {"ids": ids},
+        )
+        return {uuid.UUID(str(row[0])) for row in rows}
+
+
+# job name -> (adapter, platforms whose two tenants it must reach)
+ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
+    "juli_backend.shop_poll_fanout": (_pollable, ("tiktok",)),
+    "juli_backend.shop_history_extend": (_pollable, ("tiktok",)),
+    "juli_backend.tiktok_canonical_reconcile": (_pollable, ("tiktok",)),
+    "juli_backend.tiktok_layer4_rebuild": (_pollable, ("tiktok",)),
+    "juli_backend.product_history_fanout": (_pollable, ("tiktok",)),
+    "juli_backend.card_events_backfill_fanout": (_card_events_fanout, ("tiktok",)),
+    "juli_backend.reap_abandoned_workflow_runs": (_reaper, BOTH),
+    "juli_backend.daily_impact_reader": (_impact_reader, BOTH),
+    "juli_backend.credential_refresh_beat": (_credential_refresh, BOTH),
+    "juli_backend.content_runs_poll": (_content_runs, ("tiktok",)),
+    "juli_backend.card_change_verification": (_card_change_verification, ("shopee",)),
+    "juli_backend.stock_alert_daily": (_stock_alert, ("shopee",)),
+    "juli_backend.shopee_reco_refresh": (_reco_refresh, ("shopee",)),
+    "juli_backend.shopee_daily_cards": (_daily_cards, ("shopee",)),
+    "juli_backend.shopee_kpi_daily": (_kpi_daily, ("shopee",)),
+    "juli_backend.businesses_backfill": (_businesses, BOTH),
+    "worker_ready:juli_backend.workers.tasks.businesses_backfill._backfill_at_worker_start": (
+        _businesses,
+        BOTH,
+    ),
+}
+
+# job name -> why it is not run here (each reason names what covers it instead, if anything)
+EXEMPT: dict[str, str] = {
+    "juli_backend.cdp_batch_staggered_reconcile": (
+        "flag CDP_BATCH_STAGGERED_RECONCILE_ENABLED defaults off; works only an env allowlist "
+        "of shop ids, no fleet enumeration"
+    ),
+    "juli_backend.content_analysis_sweep": "deletes upload files from storage; no database",
+    "juli_backend.ops_audit_retention": "Ops table, not tenant data; runs as juli_ops",
+    "juli_backend.processed_events_retention": "ETL dedup ledger, no shop rows; owner function",
+    "juli_backend.privacy_account_purge": "accounts past export window via juli_ops function",
+    "juli_backend.ops_openai_system_alert": "system-wide OpenAI spend alert; no shop rows",
+    "juli_backend.card_events_backfill": (
+        "per-shop task, given its shop id by card_events_backfill_fanout (covered above)"
+    ),
+    "juli_backend.shop_history_backfill": (
+        "per-shop task, given its shop id by bootstrap / shop_poll_fanout (covered above)"
+    ),
+}
+
+
+# --------------------------------------------------------------------------------------
+# The reach check, and the #2367 control it must reject
+# --------------------------------------------------------------------------------------
+def check_reach(name: str, reached: set[uuid.UUID], platforms: tuple[str, ...], tenants) -> None:
+    missing = [
+        f"{platform}:{tenant.shop_id}"
+        for platform in platforms
+        for tenant in tenants[platform]
+        if tenant.shop_id not in reached
+    ]
+    assert not missing, (
+        f"{name} ran as juli_app (RLS on) and did not reach {len(missing)} seeded tenant(s): "
+        f"{missing}. A shop list read outside a shop scope sees 0 rows under RLS (#2367); "
+        "enumerate through a SECURITY DEFINER enumerate_* / ops_* function."
+    )
+
+
+async def _unscoped_2367_copy(ctx: Ctx) -> set[uuid.UUID]:
+    """#2367's `facts_backfill.real_shopee_shops` + per-shop loop, copied as the red control."""
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.models.models import Shop
+
+    async with ctx.factory() as session:
+        found = await session.execute(select(Shop.id).where(Shop.platform == "shopee"))
+        shops = list(found.scalars().all())
+    for shop_id in shops:
+        async with ctx.factory() as session:
+            async with with_shop_scope(session, shop_id):
+                await session.execute(text("SELECT 1"))
+    return ctx.factory.scoped
+
+
+def test_every_registered_job_is_classified():
+    """Fail-closed: a new beat entry / worker_ready hook / backfill needs an adapter or a reason."""
+    discovered = discover_jobs()
+    unclassified = sorted(discovered - ADAPTERS.keys() - EXEMPT.keys())
+    assert not unclassified, (
+        f"registered job(s) with no app-role adapter and no exemption: {unclassified}. "
+        "Add an adapter to ADAPTERS (run it as juli_app) or a reason to EXEMPT."
+    )
+    stale = sorted((ADAPTERS.keys() | EXEMPT.keys()) - discovered)
+    assert not stale, f"adapter / exemption for a job no longer registered: {stale}"
+    assert all(reason.strip() for reason in EXEMPT.values())
+
+
+@requires_postgres
+@pytest.mark.migration_heavy
+@pytest.mark.parametrize("name", sorted(ADAPTERS))
+async def test_job_reaches_both_tenants_as_app_role(
+    name, app_role_factory, owner_engine, tenants_by_platform
+):
+    adapter, platforms = ADAPTERS[name]
+    ctx = Ctx(app_role_factory, owner_engine, tenants_by_platform)
+    reached = await adapter(ctx)
+    check_reach(name, reached, platforms, tenants_by_platform)
+
+
+@requires_postgres
+@pytest.mark.migration_heavy
+async def test_reach_check_rejects_the_2367_unscoped_copy(
+    app_role_factory, owner_engine, tenants_by_platform
+):
+    ctx = Ctx(app_role_factory, owner_engine, tenants_by_platform)
+    reached = await _unscoped_2367_copy(ctx)
+    with pytest.raises(AssertionError) as excinfo:
+        check_reach("unscoped_2367_copy", reached, ("shopee",), tenants_by_platform)
+    assert "did not reach 2 seeded tenant(s)" in str(excinfo.value)
+
+
+@requires_postgres
+@pytest.mark.migration_heavy
+async def test_app_role_factory_is_under_rls(app_role_factory, tenants_by_platform):
+    """The fixture really is juli_app: without a scope it sees no shop at all."""
+    async with app_role_factory() as session:
+        user = (await session.execute(text("SELECT current_user"))).scalar()
+        shops = (await session.execute(text("SELECT count(*) FROM public.shops"))).scalar()
+    assert (user, shops) == ("juli_app", 0)
