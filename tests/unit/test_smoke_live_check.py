@@ -157,21 +157,28 @@ def test_yesterday_uses_vietnam_time() -> None:
 # ------------------------------------------------------------------ live_check
 WIN = live.window_of("7d", date(2026, 11, 29))
 PLAT = {"gmv": 1_000_000, "orders": 10, "days": 7}
+#: stored day rows summed over the window: only columns that have a writer (materialize.py)
 DAILY = {
-    "ads_spend": 50_000, "net_revenue_known": 900_000, "cogs": 300_000, "packaging": 10_000,
-    "fees": 90_000, "shipping_net": 40_000, "ads_spend_known": 50_000,
-    "affiliate_commission_known": 20_000, "other_marketing": 0, "cogs_known_gmv": 1_000_000,
-    "days": 7,
+    "gmv": 1_000_000, "orders": 10, "ads_spend": 50_000, "profit": 400_000,
+    "buyer_paid_known": 900_000, "line_gmv": 1_000_000, "line_orders": 10,
+    "known_cost_gmv": 950_000, "key_days": 7, "line_days": 7, "profit_days": 7, "days": 7,
 }  # fmt: skip
 
 
 def good_api() -> dict[str, Decimal | None]:
     ref = live.reference_from_rows(PLAT, DAILY, WIN)
-    return {k: ref[k] for k, _, _ in live.METRICS}
+    api = {k: ref[k] for k, _, _ in live.METRICS}
+    api["margin_gross"] = Decimal("60.0")  # the ladder components have no stored writer
+    api["margin_contribution"] = Decimal("45.0")
+    return api
 
 
 def by(checks: list[Any]) -> dict[str, Any]:
     return {c.metric: c for c in checks}
+
+
+def cmp(api: dict[str, Any], plat: dict[str, Any] = PLAT, daily: dict[str, Any] = DAILY) -> Any:
+    return by(live.compare(api, live.reference_from_rows(plat, daily, WIN)))
 
 
 def test_window_is_inclusive_and_printed() -> None:
@@ -180,83 +187,119 @@ def test_window_is_inclusive_and_printed() -> None:
     assert live.window_of("28d", date(2026, 11, 29)).days == 28
 
 
-def test_reference_follows_the_registry_formulas() -> None:
+def test_reference_uses_stored_written_columns_only() -> None:
     ref = live.reference_from_rows(PLAT, DAILY, WIN)
     assert ref["aov"] == Decimal(100_000)
-    assert ref["profit"] == Decimal(900_000 - 300_000 - 10_000 - 90_000 - 40_000 - 50_000 - 20_000)
-    assert ref["margin_gross"] == Decimal(590_000) / Decimal(900_000) * 100
-    assert ref["margin_contribution"] == Decimal(460_000) / Decimal(900_000) * 100
-    assert ref["gated"] is False
+    assert ref["profit"] == Decimal(400_000)  # sum of the stored raw day profits
+    assert ref["margin"] == Decimal(400_000) / Decimal(900_000) * 100  # / buyer_paid_known
+    assert ref["margin_gross"] is None and ref["margin_contribution"] is None
+    assert ref["gated"] is False and ref["gate_unverifiable"] is False
+    for col in ("cogs_known_gmv", "net_revenue_known", "ads_spend_known"):
+        assert col not in live.SQL_DAILY  # no writer: never read
 
 
-def test_matching_numbers_all_ok() -> None:
-    checks = live.compare(good_api(), live.reference_from_rows(PLAT, DAILY, WIN))
-    assert {c.status for c in checks} == {live.OK}
+def test_matching_numbers_are_ok_and_unwritten_margins_are_unverifiable() -> None:
+    c = cmp(good_api())
+    assert {
+        k: v.status for k, v in c.items() if k not in ("margin_gross", "margin_contribution")
+    } == {k: live.OK for k in c if k not in ("margin_gross", "margin_contribution")}
+    assert c["margin_gross"].status == live.UNVERIFIABLE
+    assert "writer" in c["margin_gross"].cause
 
 
 def test_rounding_inside_tolerance_is_not_a_mismatch() -> None:
     api = good_api()
-    api["gmv"] = api["gmv"] + Decimal("0.6")
-    api["margin"] = api["margin"] + Decimal("0.09")
-    checks = live.compare(api, live.reference_from_rows(PLAT, DAILY, WIN))
-    assert all(c.status == live.OK for c in checks)
+    api["gmv"] += Decimal("0.6")
+    api["margin"] += Decimal("0.09")
+    api["profit"] += Decimal("3")  # per-day stored rounding: up to 0.5 per day
+    c = cmp(api)
+    assert c["gmv"].status == c["margin"].status == c["profit"].status == live.OK
 
 
 def test_orders_must_match_exactly() -> None:
     api = good_api()
     api["orders"] = Decimal(11)
-    c = by(live.compare(api, live.reference_from_rows(PLAT, DAILY, WIN)))["orders"]
+    c = cmp(api)["orders"]
     assert c.status == live.MISMATCH and c.cause
 
 
 def test_gmv_mismatch_is_caught_and_labelled_with_coverage_cause() -> None:
-    plat = {**PLAT, "days": 6}
-    api = good_api()
-    api["gmv"] = Decimal(1_000_000)
-    ref = live.reference_from_rows({**plat, "gmv": 850_000}, DAILY, WIN)
-    c = by(live.compare(api, ref))["gmv"]
+    plat = {"gmv": 850_000, "orders": 10, "days": 6}
+    daily = {**DAILY, "line_days": 6}  # the lines do not cover the window: totals stand
+    c = cmp(good_api(), plat, daily)["gmv"]
     assert c.status == live.MISMATCH and "coverage" in c.cause and "6 of 7" in c.cause
 
 
 def test_one_day_off_is_labelled_window_or_timezone() -> None:
     api = good_api()
     api["gmv"] = Decimal(1_000_000) + Decimal(1_000_000) / 7
-    c = by(live.compare(api, live.reference_from_rows(PLAT, DAILY, WIN)))["gmv"]
+    c = cmp(api)["gmv"]
     assert c.status == live.MISMATCH and "time zone" in c.cause
 
 
 def test_missing_vs_zero_is_labelled() -> None:
     api = good_api()
     api["ads"] = None
-    c = by(live.compare(api, live.reference_from_rows(PLAT, DAILY, WIN)))["ads"]
+    c = cmp(api)["ads"]
     assert c.status == live.MISMATCH and "missing vs zero" in c.cause
 
 
-def test_profit_mismatch_names_coverage_when_costs_are_partial() -> None:
-    daily = {**DAILY, "cogs_known_gmv": 800_000}
-    ref = live.reference_from_rows(PLAT, daily, WIN)
+def test_profit_mismatch_is_labelled() -> None:
     api = good_api()
-    api["profit"] = ref["profit"] + 5_000
-    c = by(live.compare(api, ref))["profit"]
-    assert c.status == live.MISMATCH and "coverage" in c.cause
+    api["profit"] += 5_000
+    c = cmp(api)["profit"]
+    assert c.status == live.MISMATCH and c.cause
 
 
-def test_r1_gate_withholds_profit_and_margins_and_is_not_a_mismatch() -> None:
-    daily = {**DAILY, "cogs_known_gmv": 500_000}  # 50 % known share: outside 70-100 %
-    ref = live.reference_from_rows(PLAT, daily, WIN)
-    assert ref["gated"] is True
+def test_r1_gate_uses_stored_known_cost_gmv_over_headline_gmv() -> None:
+    low = {**DAILY, "known_cost_gmv": 500_000}  # 50 %: outside 70-100
+    ref = live.reference_from_rows(PLAT, low, WIN)
+    assert ref["gated"] is True and ref["share_pct"] == Decimal("50.0")
     api = {
         **good_api(),
         "profit": None,
+        "margin": None,
         "margin_gross": None,
         "margin_contribution": None,
-        "margin": None,
     }
-    checks = by(live.compare(api, ref))
-    assert checks["profit"].status == live.WITHHELD and checks["margin"].status == live.WITHHELD
-    assert checks["gmv"].status == live.OK
+    c = cmp(api, PLAT, low)
+    assert c["profit"].status == live.WITHHELD and c["margin"].status == live.WITHHELD
     api["margin"] = Decimal(10)  # the screen shows what the gate withholds
-    assert by(live.compare(api, ref))["margin"].status == live.MISMATCH
+    assert cmp(api, PLAT, low)["margin"].status == live.MISMATCH
+    edge = {**DAILY, "known_cost_gmv": 700_000}  # exactly 70.0 passes
+    assert live.reference_from_rows(PLAT, edge, WIN)["gated"] is False
+
+
+def test_rows_without_known_cost_gmv_are_unverifiable_not_a_mismatch() -> None:
+    old = {**DAILY, "key_days": 5}  # two days predate the key
+    ref = live.reference_from_rows(PLAT, old, WIN)
+    assert ref["gate_unverifiable"] is True
+    c = cmp(good_api(), PLAT, old)
+    assert c["profit"].status == live.UNVERIFIABLE and "known_cost_gmv" in c["profit"].cause
+    assert c["gmv"].status == live.OK
+
+
+def test_partial_daily_totals_with_lines_covering_the_window_is_a_fallback() -> None:
+    plat = {"gmv": 600_000, "orders": 6, "days": 5}  # totals for 5 of 7 days
+    api = good_api()  # the API shows the line sums (1 000 000 / 10)
+    c = cmp(api, plat, DAILY)
+    assert c["gmv"].status == live.FALLBACK and "partial_daily" in c["gmv"].cause
+    assert c["orders"].status == live.FALLBACK
+    assert c["aov"].status in (live.FALLBACK, live.OK)
+
+
+def test_partial_daily_totals_without_line_cover_a_higher_api_is_a_real_mismatch() -> None:
+    plat = {"gmv": 600_000, "orders": 6, "days": 5}
+    daily = {**DAILY, "line_days": 5}
+    c = cmp(good_api(), plat, daily)
+    assert c["gmv"].status == live.MISMATCH and "coverage" in c["gmv"].cause
+
+
+def test_partial_daily_fallback_still_fails_when_the_api_differs_from_the_lines() -> None:
+    plat = {"gmv": 600_000, "orders": 6, "days": 5}
+    api = good_api()
+    api["gmv"] = Decimal(700_000)
+    assert cmp(api, plat, DAILY)["gmv"].status == live.MISMATCH
 
 
 def test_api_values_read_the_dashboard_payloads() -> None:
@@ -270,20 +313,49 @@ def test_api_values_read_the_dashboard_payloads() -> None:
     assert live.api_values({}, {})["gmv"] is None
 
 
-def test_summary_line_counts_mismatches_and_holds_no_ids() -> None:
+def _bad_and_ok() -> list[Any]:
     api = good_api()
     api["gmv"] = Decimal(5)
-    bad = live.ShopResult(
-        "shop 1 (shopee)", live.compare(api, live.reference_from_rows(PLAT, DAILY, WIN))
-    )
-    ok = live.ShopResult(
-        "shop 2 (shopee)", live.compare(good_api(), live.reference_from_rows(PLAT, DAILY, WIN))
-    )
-    text = live.render(WIN, [bad, ok], "in-process")
-    last = text.splitlines()[-1]
-    assert last.startswith("LIVE_CHECK window=2026-11-23..2026-11-29 shops=2 metrics=16 mismatch=")
-    assert "mismatch=1" in last or "mismatch=2" in last  # gmv, and aov unaffected
-    assert "MISMATCH" in text
+    ref = live.reference_from_rows(PLAT, DAILY, WIN)
+    return [
+        live.ShopResult("shop 1 (shopee)", live.compare(api, ref)),
+        live.ShopResult("shop 2 (shopee)", live.compare(good_api(), ref)),
+    ]
+
+
+def test_summary_line_counts_new_and_pre_existing_separately() -> None:
+    results = _bad_and_ok()
+    last = live.render(WIN, results, "in-process").splitlines()[-1]
+    assert last.startswith("LIVE_CHECK window=2026-11-23..2026-11-29 shops=2 metrics=16 ")
+    assert "new=1 pre_existing=0" in last
+    base = live.baseline_of(results)
+    live.apply_baseline(results, base)
+    last = live.render(WIN, results, "in-process").splitlines()[-1]
+    assert "new=0 pre_existing=1" in last
+    assert "PRE-EXISTING" in live.render(WIN, results, "in-process")
+
+
+def test_baseline_matches_on_shop_metric_and_cause_only() -> None:
+    results = _bad_and_ok()
+    base = live.baseline_of(results)
+    assert base == [
+        {"shop": "shop 1 (shopee)", "metric": "gmv", "cause": results[0].checks[0].cause}
+    ]
+    other_cause = [{**base[0], "cause": "something else"}]
+    live.apply_baseline(results, other_cause)
+    assert results[0].mismatches  # a changed cause is a NEW mismatch
+    live.apply_baseline(results, base)
+    assert not results[0].mismatches
+
+
+def test_baseline_file_roundtrip_and_exit_code(tmp_path: Path) -> None:
+    results = _bad_and_ok()
+    path = tmp_path / "baseline.json"
+    live.write_baseline(path, results)
+    assert live.exit_code(results) == 1
+    live.apply_baseline(results, live.read_baseline(path))
+    assert live.exit_code(results) == 0
+    assert live.read_baseline(tmp_path / "missing.json") == []
 
 
 def test_ro_engine_pins_read_only_and_never_prints_the_dsn() -> None:

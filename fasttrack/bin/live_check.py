@@ -5,20 +5,22 @@ After a deploy: do the headline numbers the dashboard shows (GMV, đơn, AOV, ad
 margins) equal a direct READ ONLY SQL read of the stored facts for the same window? Every mismatch
 is listed with its likely cause.
 
-Formulas: `services/metrics/registry.py` + `docs/architecture/metric-registry.md` §5.
-- T8: GMV and đơn = the Seller Centre shop totals (`platform_daily_metrics`, shop_overview,
-  confirmed). AOV = GMV / đơn.
-- Profit ladder on the known-cost orders: gross = net_revenue_known - cogs - packaging;
-  contribution = gross - fees - shipping_net; profit = contribution - ads - affiliate - other
-  marketing. The three margins are all / net_revenue_known (doanh thu thực).
-- R1 gate: profit and margins are withheld ("—") unless the known-cost share of GMV is 70-100 %.
+Reference (the stored layer the screens read; only columns with a writer, see SQL_DAILY):
+- GMV and đơn = the Seller Centre shop totals (`platform_daily_metrics`, shop_overview, confirmed);
+  with partial_daily totals and order lines covering the window, the stored line sums.
+- Profit = the sum of the stored raw day profits; margin = profit / buyer_paid_known.
+- Biên gộp / Biên đóng góp need ladder components no code writes yet: UNVERIFIABLE.
+- R1 gate (`share_passes`): sum(detail.known_cost_gmv) / headline GMV, rounded 0.1, 70..100.
 
 API side: in-process (default; the same service functions the routes call, at this checkout's
 code, over `~/.juli-prod-ro.dsn` with READ ONLY transactions) or HTTP (`--base-url`, token in env
 JULI_API_TOKEN, never printed). One window: end date (default yesterday, Asia/Ho_Chi_Minh), the same
 dates for the API and the SQL; it is printed.
 
-Tolerances: money +-1 đồng, margins +-0.1 pp, đơn exact. Exit 1 on any mismatch beyond them.
+Tolerances: money +-1 đồng (profit: +0.5 per day, it sums stored rounded days), margins +-0.1 pp,
+đơn exact. Exit 1 on a NEW mismatch only; one listed in `--baseline` (same shop, metric, cause)
+prints PRE-EXISTING. Statuses: OK, MISMATCH, PRE-EXISTING, WITHHELD (R1), FALLBACK (partial_daily
+totals, order lines stand in), UNVERIFIABLE (the stored layer cannot answer).
 Output holds shop data: keep `--out` under ~/Juli-AI-v2/fasttrack-notes/.
 """
 
@@ -45,7 +47,7 @@ _spec.loader.exec_module(smoke)
 
 TOL_MONEY = Decimal(1)
 TOL_PP = Decimal("0.1")
-GATE_LOW, GATE_HIGH = Decimal("0.70"), Decimal("1.00")
+GATE_LOW, GATE_HIGH = Decimal(70), Decimal(100)  # percent, shop_profit.share_passes
 
 #: (key, label, kind) kind: money | count | pp
 METRICS = (
@@ -61,6 +63,16 @@ METRICS = (
 _PROFIT_LEVEL = {"profit", "margin_gross", "margin_contribution", "margin"}
 
 OK, MISMATCH, WITHHELD = "OK", "MISMATCH", "WITHHELD"
+PRE_EXISTING = "PRE-EXISTING"  # a mismatch the baseline already lists: shown, never fails
+FALLBACK = "FALLBACK"  # partial_daily totals, order lines stand in (loaders / compute.py)
+UNVERIFIABLE = "UNVERIFIABLE"  # the stored layer cannot answer: not a mismatch
+#: stored day-row columns this check reads. Every one has a writer (materialize.py). The registry's
+#: ladder components (net_revenue_known, cogs, fees, shipping_net, packaging, ads_spend_known,
+#: affiliate_commission_known, other_marketing, cogs_known_gmv) have none yet: never read.
+SQL_DAILY = (
+    "gmv", "orders", "ads_spend", "profit", "buyer_paid_known", "line_gmv", "line_orders",
+)  # fmt: skip
+_LADDER_ONLY = {"margin_gross", "margin_contribution"}
 
 
 @dataclass(frozen=True)
@@ -112,41 +124,54 @@ def _d(v: Any) -> Decimal | None:
 def reference_from_rows(
     platform: dict[str, Any], daily: dict[str, Any], win: Window
 ) -> dict[str, Any]:
-    """Expected values (registry formulas) from two aggregate rows. Missing stays None, never 0."""
-    gmv, orders = _d(platform.get("gmv")), _d(platform.get("orders"))
-    has_platform = int(platform.get("days") or 0) > 0
-    if not has_platform:
-        gmv = orders = None
-    nrk = _d(daily.get("net_revenue_known"))
-    parts = {k: _d(daily.get(k)) for k in ("cogs", "packaging", "fees", "shipping_net")}
-    ads_known = _d(daily.get("ads_spend_known"))
-    aff = _d(daily.get("affiliate_commission_known"))
-    other = _d(daily.get("other_marketing")) or Decimal(0)
-    known_gmv = _d(daily.get("cogs_known_gmv"))
-    coverage = None if not gmv or known_gmv is None else known_gmv / gmv
+    """Expected values from the stored layer the screens read. Missing stays None, never 0.
+
+    - GMV / đơn: the platform shop totals (T8). With partial_daily totals (fewer total days than
+      the window) and the order lines covering every day, the dashboard stands the line sums in
+      (`loaders` + `compute.py`): the reference is then the stored line sums.
+    - Profit: the sum of the stored raw day profits (`shop_profit_raw`, what `materialize` writes);
+      margin = profit / `buyer_paid_known` (the known-cost orders' revenue). The gross and
+      contribution margins need ladder components nothing writes: not verifiable.
+    - R1 gate (`share_passes`): sum(detail.known_cost_gmv) / headline GMV rounded to 0.1, 70..100.
+    """
+    wd = win.days
+    p_days = int(platform.get("days") or 0)
+    gmv, orders = (_d(platform.get("gmv")), _d(platform.get("orders"))) if p_days else (None, None)
+    line_days = int(daily.get("line_days") or 0)
+    partial = 0 < p_days < wd
+    lines_stand_in = (partial or p_days == 0) and line_days == wd
+    if lines_stand_in:
+        gmv, orders = _d(daily.get("line_gmv")), _d(daily.get("line_orders"))
     ref: dict[str, Any] = {
         "gmv": gmv,
         "orders": orders,
-        "aov": None if not orders else gmv / orders,
+        "aov": None if not orders or gmv is None else gmv / orders,
         "ads": _d(daily.get("ads_spend")),
-        "coverage": coverage,
-        "platform_days": int(platform.get("days") or 0),
+        "platform_days": p_days,
         "daily_days": int(daily.get("days") or 0),
-        "window_days": win.days,
+        "window_days": wd,
+        "fallback": lines_stand_in and partial,
         "profit": None,
         "margin_gross": None,
         "margin_contribution": None,
         "margin": None,
     }
-    if nrk and nrk > 0 and all(v is not None for v in parts.values()):
-        gross = nrk - parts["cogs"] - parts["packaging"]  # type: ignore[operator]
-        contrib = gross - parts["fees"] - parts["shipping_net"]  # type: ignore[operator]
-        profit = contrib - (ads_known or Decimal(0)) - (aff or Decimal(0)) - other
+    if int(daily.get("profit_days") or 0) > 0:
+        profit = _d(daily.get("profit"))
         ref["profit"] = profit
-        ref["margin_gross"] = gross / nrk * 100
-        ref["margin_contribution"] = contrib / nrk * 100
-        ref["margin"] = profit / nrk * 100
-    ref["gated"] = coverage is None or not (GATE_LOW <= coverage <= GATE_HIGH)
+        base = _d(daily.get("buyer_paid_known"))
+        if profit is not None and base and base > 0:
+            ref["margin"] = profit / base * 100
+    # the gate
+    ref["gate_unverifiable"] = int(daily.get("key_days") or 0) < int(daily.get("days") or 0)
+    known = _d(daily.get("known_cost_gmv"))
+    share = None
+    if not ref["gate_unverifiable"] and known is not None and gmv and gmv > 0:
+        share = (known * 100 / gmv).quantize(Decimal("0.1"))
+    ref["share_pct"] = share
+    ref["gated"] = (not ref["gate_unverifiable"]) and (
+        share is None or not (GATE_LOW <= share <= GATE_HIGH)
+    )
     return ref
 
 
@@ -172,7 +197,9 @@ def api_values(overview: dict[str, Any], split: dict[str, Any]) -> dict[str, Dec
 
 
 # ------------------------------------------------------------------ comparison
-def _tol(kind: str) -> Decimal:
+def _tol(kind: str, metric: str, ref: dict[str, Any]) -> Decimal:
+    if metric == "profit":  # a sum of per-day rounded stored values: up to 0.5 đồng per day
+        return TOL_MONEY + Decimal("0.5") * ref["window_days"]
     return {"money": TOL_MONEY, "count": Decimal(0), "pp": TOL_PP}[kind]
 
 
@@ -187,10 +214,10 @@ def likely_cause(
         return ""
     diff = api - sql
     if metric in ("gmv", "orders", "aov"):
-        if ref["platform_days"] < ref["window_days"]:
+        if ref["platform_days"] < ref["window_days"] and not ref["fallback"]:
             return (
                 f"coverage: SQL has platform totals for {ref['platform_days']} of "
-                f"{ref['window_days']} days"
+                f"{ref['window_days']} days and the order lines do not cover the window"
             )
         if metric != "aov" and sql and abs(diff) / abs(sql) < Decimal("0.5") and diff:
             per_day = sql / ref["window_days"]
@@ -198,47 +225,87 @@ def likely_cause(
                 return "window/time zone: the difference is about one day of the average"
         if metric == "aov":
             return "follows gmv / đơn above (AOV = GMV / đơn); else rounding"
-        return (
-            "source: the API reads another basis than platform_daily_metrics (line vs shop totals)"
-        )
-    cov = ref.get("coverage")
-    if cov is not None and cov < 1:
-        return f"coverage: known-cost share of GMV is {cov * 100:.1f} %, a day or an order may be uncosted"
+        return "source: the API reads another basis than the stored totals / line sums"
     if ref["daily_days"] < ref["window_days"]:
         return f"coverage: stored daily rows for {ref['daily_days']} of {ref['window_days']} days"
     if metric == "ads":
         return "ads resolver: stored ads_spend vs the API's one resolver (registry §5)"
-    return "formula: known vs total ads / affiliate in the SQL reference, or rounding of an input"
+    return "stored day profits differ from the window's figure (per-day vs window ads share)"
 
 
 def compare(api: dict[str, Decimal | None], ref: dict[str, Any]) -> list[Check]:
     out: list[Check] = []
     for key, label, kind in METRICS:
         a, s = api.get(key), ref.get(key)
-        if key in _PROFIT_LEVEL and ref["gated"]:
-            # R1: the known-cost share is outside 70-100 %, so "—" is the right answer
-            if a is None:
-                out.append(
-                    Check(key, label, a, s, WITHHELD, "R1 gate: known-cost share outside 70-100 %")
-                )
+
+        def add(status: str, cause: str = "") -> None:
+            out.append(Check(key, label, a, s, status, cause))
+
+        if key in _PROFIT_LEVEL:
+            if ref["gate_unverifiable"]:
+                add(UNVERIFIABLE, "stored rows lack known_cost_gmv (built before ROWS_VERSION 5)")
                 continue
-            out.append(
-                Check(
-                    key, label, a, s, MISMATCH, "R1 gate: the API shows a value the gate withholds"
-                )
-            )
-            continue
+            if ref["gated"]:  # R1: the known-cost share is outside 70-100 %
+                if a is None:
+                    add(WITHHELD, "R1 gate: known-cost share outside 70-100 %")
+                else:
+                    add(MISMATCH, "R1 gate: the API shows a value the gate withholds")
+                continue
+            if key in _LADDER_ONLY:
+                add(UNVERIFIABLE, "no stored writer for the ladder components (cogs, fees, ...)")
+                continue
         if a is None and s is None:
-            out.append(Check(key, label, a, s, OK, "both empty"))
-            continue
-        if a is None or s is None:
-            out.append(Check(key, label, a, s, MISMATCH, likely_cause(key, kind, a, s, ref)))
-            continue
-        if abs(a - s) <= _tol(kind):
-            out.append(Check(key, label, a, s, OK))
+            add(OK, "both empty")
+        elif a is None or s is None:
+            add(MISMATCH, likely_cause(key, kind, a, s, ref))
+        elif abs(a - s) <= _tol(kind, key, ref):
+            if ref["fallback"] and key in ("gmv", "orders", "aov"):
+                add(FALLBACK, "FALLBACK (partial_daily, lines stand in)")
+            else:
+                add(OK)
         else:
-            out.append(Check(key, label, a, s, MISMATCH, likely_cause(key, kind, a, s, ref)))
+            add(MISMATCH, likely_cause(key, kind, a, s, ref))
     return out
+
+
+# ------------------------------------------------------------------ baseline
+def baseline_of(results: list[ShopResult]) -> list[dict[str, str]]:
+    """The mismatches (new and already-baselined) as plain records: shop, metric, cause."""
+    return [
+        {"shop": r.name, "metric": c.metric, "cause": c.cause}
+        for r in results
+        for c in r.checks
+        if c.status in (MISMATCH, PRE_EXISTING)
+    ]
+
+
+def apply_baseline(results: list[ShopResult], baseline: list[dict[str, str]]) -> None:
+    """A mismatch whose (shop, metric, cause) is in the baseline becomes PRE-EXISTING."""
+    known = {(b["shop"], b["metric"], b["cause"]) for b in baseline}
+    for r in results:
+        for c in r.checks:
+            if c.status == MISMATCH and (r.name, c.metric, c.cause) in known:
+                c.status = PRE_EXISTING
+
+
+def read_baseline(path: Path | None) -> list[dict[str, str]]:
+    import json
+
+    if path is None or not Path(path).exists():
+        return []
+    return list(json.loads(Path(path).read_text()))
+
+
+def write_baseline(path: Path, results: list[ShopResult]) -> None:
+    import json
+
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(baseline_of(results), indent=2, ensure_ascii=False) + "\n")
+
+
+def exit_code(results: list[ShopResult]) -> int:
+    """1 only for a NEW mismatch; PRE-EXISTING ones do not fail."""
+    return 1 if any(r.mismatches for r in results) else 0
 
 
 def _fmt(v: Decimal | None, kind: str) -> str:
@@ -253,13 +320,15 @@ def render(win: Window, results: list[ShopResult], mode: str) -> str:
         lines.append(f"-- {r.name}")
         for c, (_, _, kind) in zip(r.checks, METRICS, strict=True):
             lines.append(
-                f"  {c.label:16} api={_fmt(c.api, kind):>18} sql={_fmt(c.sql, kind):>18} {c.status:8} {c.cause}"
+                f"  {c.label:16} api={_fmt(c.api, kind):>18} sql={_fmt(c.sql, kind):>18} "
+                f"{c.status:12} {c.cause}"
             )
-    bad = sum(len(r.mismatches) for r in results)
+    new = sum(len(r.mismatches) for r in results)
+    old = sum(c.status == PRE_EXISTING for r in results for c in r.checks)
     total = sum(len(r.checks) for r in results)
     lines.append(
         f"LIVE_CHECK window={win.start}..{win.end} shops={len(results)} metrics={total} "
-        f"mismatch={bad} tolerance=money1/pp0.1/orders0 mode={mode}"
+        f"new={new} pre_existing={old} tolerance=money1/pp0.1/orders0 mode={mode}"
     )
     return "\n".join(lines)
 
@@ -288,13 +357,14 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
         (
             await session.execute(
                 text(
-                    "select sum(ads_spend) ads_spend, sum(net_revenue_known) net_revenue_known, "
-                    "sum(cogs) cogs, sum(packaging) packaging, sum(fees) fees, "
-                    "sum(shipping_net) shipping_net, sum(ads_spend_known) ads_spend_known, "
-                    "sum(affiliate_commission_known) affiliate_commission_known, "
-                    "sum(other_marketing) other_marketing, sum(cogs_known_gmv) cogs_known_gmv, "
-                    "count(*) days from shop_metrics_daily where shop_id=:s and "
-                    "order_type='confirmed' and day between :a and :b"
+                    "select sum(gmv) gmv, sum(orders) orders, sum(ads_spend) ads_spend, "
+                    "sum(profit) profit, sum(buyer_paid_known) buyer_paid_known, "
+                    "sum(line_gmv) line_gmv, sum(line_orders) line_orders, "
+                    "sum((detail->>'known_cost_gmv')::numeric) known_cost_gmv, "
+                    "count(*) filter (where detail->>'known_cost_gmv' is not null) key_days, "
+                    "count(line_gmv) line_days, count(profit) profit_days, count(*) days "
+                    "from shop_metrics_daily where shop_id=:s and order_type='confirmed' "
+                    "and day between :a and :b"
                 ),
                 p,
             )
@@ -375,12 +445,16 @@ async def amain(args: argparse.Namespace) -> int:
             )
     finally:
         await eng.dispose()
+    apply_baseline(results, read_baseline(Path(args.baseline) if args.baseline else None))
+    if args.write_baseline:  # record today's mismatches as the accepted state
+        write_baseline(Path(args.write_baseline), results)
+        apply_baseline(results, baseline_of(results))
     report = render(win, results, mode)
     print(report)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(report + "\n")
-    return 1 if any(r.mismatches for r in results) else 0
+    return exit_code(results)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -389,6 +463,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--window", choices=("7d", "28d"), default="7d")
     ap.add_argument("--end", help="last day YYYY-MM-DD (default: yesterday, Vietnam)")
     ap.add_argument("--base-url", help="deployed API; omit for in-process")
+    ap.add_argument("--baseline", help="JSON of accepted mismatches: those print PRE-EXISTING")
+    ap.add_argument("--write-baseline", help="record this run's mismatches as the baseline")
     ap.add_argument("--out", help="write the report here (under ~/Juli-AI-v2/fasttrack-notes/)")
     return asyncio.run(amain(ap.parse_args(argv)))
 
