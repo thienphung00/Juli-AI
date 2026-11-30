@@ -27,7 +27,7 @@ LEVER_NAME = {
     "views": "tăng lượt xem",
     "ctr": "tăng tỉ lệ nhấp",
 }
-NO_DATA = "Chưa đủ dữ liệu để ước tính."
+NO_DATA = "Chưa đủ dữ liệu."
 
 
 def _row(key: str, label: str, unit: str, before: float | None, after: Mapping[str, Any] | None,
@@ -147,7 +147,7 @@ def _wrap(base: Mapping[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]
         "rows": rows,
         "range": "P10 – P90, giữa là P50",
         "note": "Trước = số liệu 30 ngày gần nhất của cùng phạm vi; sau = trước cộng thay đổi dự "
-        "kiến. Chỉ số mô hình không ước tính được ghi “không đổi” kèm lý do.",
+        "kiến.",
     }
 
 

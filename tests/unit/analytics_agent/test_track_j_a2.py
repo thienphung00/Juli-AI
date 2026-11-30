@@ -140,9 +140,7 @@ async def test_weekly_action_without_estimate_is_drafted_reading_chua_uoc_tinh_d
     est = [c.get("estimable") is not False for c in cards]
     assert est == sorted(est, reverse=True)  # the estimable ones first
     budget = next(c for c in cards if c["kind"] == "ads_budget")
-    assert budget["estimable"] is False and budget["recommendation_vi"].startswith(
-        "Chưa ước tính được"
-    )
+    assert budget["estimable"] is False and budget["recommendation_vi"].startswith("—")
 
 
 # ---- J-A7: window stops at the freshness day; J5 Ưu đãi cost + per-voucher fallback

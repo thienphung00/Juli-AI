@@ -74,7 +74,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 RESULT_BASIS = "option_result"
-NOT_ESTIMABLE_TEXT = "chưa ước tính được"
+NOT_ESTIMABLE_TEXT = "—"
 HORIZON_DAYS = 30
 RESULT_QUANTILES = ("p10", "p50", "p90")
 RESULT_METRICS = ("dgmv", "dorders", "dprofit", "dviews", "dclicks", "drevoffer")
@@ -1557,7 +1557,7 @@ def _card_result_json(
         "partial": partial,
         "partial_note": None
         if not partial
-        else f"{len(leaves) - len(ok)}/{len(leaves)} mục chưa ước tính được, chưa cộng vào.",
+        else f"{len(leaves) - len(ok)}/{len(leaves)} mục chưa có kết quả, chưa cộng vào.",
         "message": OUTSIDE_TEXT if outside else None,
         "reason": "outside_horizon" if outside else None,
         "basis": max(
@@ -1998,12 +1998,9 @@ def _totals_note(j: Joint, unavailable: Sequence[str]) -> str | None:
     """Says which cards the totals leave out (never a silent partial sum)."""
     parts = []
     if j.none_estimable:
-        return (
-            f"Chưa ước tính được: {len(j.not_estimable)} thẻ chưa có kết quả ước tính "
-            "(chỉ có chi phí và điểm hoà vốn)."
-        )
+        return f"{len(j.not_estimable)} thẻ chưa có kết quả (chỉ có chi phí và điểm hoà vốn)."
     if j.not_estimable:
-        parts.append(f"{len(j.not_estimable)} thẻ chưa ước tính được")
+        parts.append(f"{len(j.not_estimable)} thẻ chưa có kết quả")
     if unavailable:
         parts.append(f"{len(unavailable)} thẻ không tính lại được")
     if not parts:
@@ -2252,13 +2249,10 @@ def _merge_cost(
 def _merge_note(out: Mapping[str, Any], estimable: bool) -> str | None:
     n_bad = len(out.get("not_estimable_cards") or [])
     if not estimable:
-        return (
-            f"Chưa ước tính được: {n_bad} thẻ chưa có kết quả ước tính "
-            "(chỉ có chi phí và điểm hoà vốn)."
-        )
+        return f"{n_bad} thẻ chưa có kết quả (chỉ có chi phí và điểm hoà vốn)."
     parts = []
     if n_bad:
-        parts.append(f"{n_bad} thẻ chưa ước tính được")
+        parts.append(f"{n_bad} thẻ chưa có kết quả")
     if out.get("unavailable_cards"):
         parts.append(f"{len(out['unavailable_cards'])} thẻ không tính lại được")
     return "Tổng chưa gồm " + " và ".join(parts) + "." if parts else None

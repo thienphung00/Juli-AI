@@ -96,7 +96,7 @@ async def test_c2_c4_at_most_three_cards_estimable_by_profit_then_no_estimate() 
     assert [c["kind"] for c in res.cards] == kinds  # the drafts stored = the cards shown
     no_est = cards[-1]
     assert no_est["estimable"] is False
-    assert no_est["recommendation_vi"].startswith("Chưa ước tính được")
+    assert no_est["recommendation_vi"].startswith("—")
     assert no_est["not_estimable_reason_vi"]
     # #124 Q6: the card itself carries its Shopee steps (shown wherever the card is opened)
     from juli_backend.services.analytics_agent.levers import steps_vi

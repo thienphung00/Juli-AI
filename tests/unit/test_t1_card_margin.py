@@ -196,10 +196,10 @@ def test_only_the_sale_is_in_net_revenue_and_in_the_covered_gmv():
 
 # -- a result that is not estimable shows ONE label to the seller (owner 2026-11-19) -------------
 
-LABEL = "Chưa ước tính được"
+LABEL = "—"
 NOT_ESTIMABLE_NOTES = {
     "no_driver_data": "Chưa có dữ liệu để đòn bẩy Lượt xem chưa có dữ liệu",
-    "no_estimate": "Ít dữ liệu để ước tính CTR",
+    "no_estimate": "Ít dữ liệu để đo CTR",
     "needs_trial_run": "Cần chạy thử trước",
     "measure_after_run": "Sẽ đo sau khi chạy",
     "kol_first_sample": "Đo sau lần gửi mẫu đầu tiên",
@@ -217,7 +217,7 @@ NOT_ESTIMABLE_NOTES = {
     "ads_no_cpa": "Chưa đo được CPA",
     "ads_no_incremental": "Chưa đủ ngày có và không có quảng cáo",
     "ads_roas_system": "Shopee tự đặt mục tiêu ROAS",
-    "attach_few_orders": "Chưa đủ 10 đơn để ước tính mua kèm",
+    "attach_few_orders": "Chưa đủ 10 đơn của sản phẩm chính",
 }
 
 

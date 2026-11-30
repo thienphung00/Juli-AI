@@ -39,7 +39,7 @@ READ_ONLY_CODE = "shop_read_only"
 
 def cap_message(spent: float, cap: float) -> str:
     return (
-        f"Shop đã dùng hết hạn mức phân tích bằng AI của tháng này "
+        f"Shop đã dùng hết hạn mức phân tích video của tháng này "
         f"({spent:.2f} / {cap:.2f} USD). Juli chưa phân tích thêm video cho tới tháng sau "
         "hoặc khi đội Juli nâng hạn mức."
     )

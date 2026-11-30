@@ -113,7 +113,7 @@ _LEVEL_TEXT: dict[EvidenceLevelName, str] = {
     "similar": "sản phẩm tương tự (cùng ngành hàng, giá ±30%)",
     "shop": "cả shop",
     "pooled": "các shop Shopee",
-    "prior": "ước tính chung",
+    "prior": "mức chung",
 }
 _DRIVER_TEXT = {
     "voucher_takeup": "Tỉ lệ dùng voucher",

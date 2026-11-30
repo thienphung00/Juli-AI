@@ -447,7 +447,7 @@ def evaluation_of(env: RecoEnv, cand: Candidate, inputs: dict[str, Any]) -> Eval
     if f.low_data:
         notes.append(
             f"{LOW_DATA_LABEL}: cặp KOL × sản phẩm này có {f.pair_orders} đơn "
-            f"(dưới {ORDERS_THRESHOLD}); Juli kéo ước tính về mức trung bình của shop "
+            f"(dưới {ORDERS_THRESHOLD}); số liệu được kéo về mức trung bình của shop "
             "và để khoảng rộng."
         )
     if f.sample is not None and f.sample.ship_source != "kol":

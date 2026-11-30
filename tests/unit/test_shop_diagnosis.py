@@ -601,7 +601,7 @@ def test_page_is_vietnamese_with_no_code_identifiers(report) -> None:
     for label in (*KPI_LABELS, *CHANNEL_NAMES):
         assert label in html, label
     assert "TikTok không cung cấp" in html
-    assert "ước tính" in html
+    assert "ước tính" not in html
     assert re.findall(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b", html) == []
     for forbidden in ("/api", ".json", "endpoint", "<script", "http://", "https://"):
         assert forbidden not in html.lower(), forbidden

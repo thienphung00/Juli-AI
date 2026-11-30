@@ -23,7 +23,7 @@ AOV_ONLY_NOTE = "Đòn bẩy này tăng giá trị mỗi đơn, không tăng s�
 #: the ONE visible text of a result that is not estimable (owner 2026-11-19); the detail
 #: stays in ``reason_code`` / ``reason_text`` (the G5 hover) and in the stored core's ``notes``
 #: (internal use, the Excel export)
-NOT_ESTIMABLE_NOTE = "Chưa ước tính được"
+NOT_ESTIMABLE_NOTE = "—"
 #: G4: registry id + label of the card figure (kept equal to metrics.registry by a test)
 CARD_RETURN_ID = "card_return"
 CARD_RETURN_LABEL = "ΔGMV / chi phí"

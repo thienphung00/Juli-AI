@@ -364,7 +364,7 @@ def _brief(card: dict[str, Any] | None) -> dict[str, Any] | None:
         "dprofit_p10": band.get("p10") if estimated else None,
         "dprofit_p50": band.get("p50") if estimated else None,
         "dprofit_p90": band.get("p90") if estimated else None,
-        "note": None if estimated else "không ước tính",
+        "note": None if estimated else "—",
         "page": card["execution_sheet"]["page"],
         "steps": card["execution_sheet"]["steps"],
     }
