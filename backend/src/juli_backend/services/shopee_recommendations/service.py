@@ -517,8 +517,18 @@ async def measurement_states(
                         if m.get("code") and m.get("card_id") != str(cid)
                     ],
                     "clean": (cs.result or {}).get("clean"),
+                    "ads_actual": _own_ads_actual(cs.result, str(cid)),
                 }
     return out
+
+
+def _own_ads_actual(result: dict[str, Any] | None, card_id: str) -> dict[str, Any] | None:
+    """B4: the card's own entry of the set's ``ads_actual`` (``running.build_ads_actual``, one per
+    applied ads card), ``None`` for any other card or a set without one."""
+    for entry in (result or {}).get("ads_actual") or []:
+        if isinstance(entry, dict) and str(entry.get("card_id")) == card_id:
+            return entry
+    return None
 
 
 def _summary(

@@ -11,7 +11,7 @@ import { useSampleShopReviewer } from "../../lib/reviewer/mode";
 import { MetricChip, Shift } from "../metrics/metric-chip";
 import { TextChip } from "../shopee-analytics/ui";
 import { finalVerdict } from "../../lib/shopee-decisions/forecast-display";
-import { ActualLines } from "./forecast-lines";
+import { ActualLines, AdsActualLines } from "./forecast-lines";
 import { NavLink, RecoState } from "./ui";
 
 /**
@@ -67,7 +67,11 @@ function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name
           </div>
         </div>
         <div className="sd-dl-range" data-testid={`sd-dl-actual-${c.card_id}`}>
-          <ActualLines actual={c.actual} showVerdict={false} measurement={{ label: c.label, measured_with: c.measured_with }} testId={`sd-dl-ac-${c.card_id}`} />
+          {c.ads_actual ? (
+            <AdsActualLines ads={c.ads_actual} testId={`sd-dl-ads-${c.card_id}`} />
+          ) : (
+            <ActualLines actual={c.actual} showVerdict={false} measurement={{ label: c.label, measured_with: c.measured_with }} testId={`sd-dl-ac-${c.card_id}`} />
+          )}
         </div>
         <div className="sd-dl-metrics">
           {c.metrics

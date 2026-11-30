@@ -833,6 +833,34 @@ export interface MeasurementCard {
   readonly metrics: readonly { readonly metric: string; readonly change_pct: number }[];
   readonly partial: boolean;
   readonly label: string | null;
+  /** B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days (backend `running.build_ads_actual`); null / absent otherwise. */
+  readonly ads_actual?: AdsActualBlock | null;
+}
+
+export type AdsActualKey = "spend" | "orders" | "gmv" | "cpa" | "profit";
+
+export interface AdsActualMetric {
+  readonly thuc_te: N;
+  readonly du_kien: N;
+  readonly delta: N;
+  readonly days_measured: number;
+  readonly days: number;
+}
+
+export interface AdsActualBlock {
+  readonly kind: "ads" | string;
+  readonly card_id: string | null;
+  readonly campaign_key: string | null;
+  readonly metrics: Partial<Record<AdsActualKey, AdsActualMetric>>;
+  readonly profit_per_order: N;
+  /** "stored" (the card's own) | "current" (a card approved before it was stored): data only, never shown. */
+  readonly profit_per_order_basis: string;
+  readonly days_measured: number;
+  readonly days: number;
+  readonly label: string | null;
+  readonly final: boolean;
+  readonly from: string;
+  readonly to: string;
 }
 
 export interface MeasurementStates {
