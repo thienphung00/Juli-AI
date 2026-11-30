@@ -14,7 +14,8 @@ import { SignedInHome } from "./home/signed-in-home";
 export function HomePageClient() {
   const { state } = useShopReport();
   // W3: a TikTok shop's Tổng quan is the shared /tong-quan; this ADR-108 Home stays behind one switch (decision #8).
-  const leaving = useTiktokSharedRedirect(state, "/tong-quan");
+  // Owner #135: a Shopee shop always goes to /tong-quan (this Home is TikTok's).
+  const leaving = useTiktokSharedRedirect(state, "/tong-quan", { shopee: true });
 
   if (state.status === "resolving" || leaving) {
     return <p className="text-muted">Đang tải…</p>;

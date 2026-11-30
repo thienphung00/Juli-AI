@@ -152,6 +152,24 @@ describe("Tổng quan (P100 board)", () => {
     expect(q(row).get("channel")).toBe("lien_ket");
   });
 
+  it("B-3a: with no period chosen it asks for the default period and shows that window's dates under 30 ngày", async () => {
+    const split = channelSplit({ from: "2026-10-01", to: "2026-10-30" });
+    const api = fakeApi({ split });
+    renderWith(<TongQuanView params={params()} />, api);
+    const bar = await screen.findByTestId("sa-period");
+    expect(await screen.findByTestId("sa-range")).toHaveTextContent("01/10–30/10");
+    expect(within(bar).getByText("30 ngày").getAttribute("aria-current")).toBe("true");
+    expect(api.calls.filter((c) => c.startsWith("channelSplit:")).every((c) => c.includes('"period":"auto"'))).toBe(true);
+    expect(api.calls.some((c) => c.startsWith("channelSplit:"))).toBe(true);
+  });
+
+  it("B-3a: a chosen 30 ngày is sent as 30d, not the default", async () => {
+    const api = fakeApi();
+    renderWith(<TongQuanView params={params("ky=30d")} />, api);
+    await screen.findByTestId("sa-period");
+    expect(api.calls.filter((c) => c.startsWith("channelSplit:")).every((c) => c.includes('"period":"30d"'))).toBe(true);
+  });
+
   it("the picker has 7 / 30 / 90 ngày and Tùy chọn, no Tháng này; Tùy chọn opens the date fields", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi());
     const bar = await screen.findByTestId("sa-period");
@@ -213,13 +231,13 @@ describe("Tổng quan (P100 board)", () => {
     await userEvent.click(screen.getByTestId("sa-export"));
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("exportTongQuan:"))).toBe(true));
     const sent = (): Record<string, unknown>[] => api.calls.filter((c) => c.startsWith("exportTongQuan:")).map((c) => JSON.parse(c.slice("exportTongQuan:".length)));
-    expect(sent()[0]).toMatchObject({ period: "30d", productId: null });
+    expect(sent()[0]).toMatchObject({ period: "auto", productId: null });
     await userEvent.click(screen.getByRole("button", { name: "Sản phẩm" }));
     await screen.findByTestId("sa-product-pick");
     await waitFor(() => expect(api.calls.some((c) => c.startsWith("channelSplit:") && c.includes('"productId":"1001"'))).toBe(true));
     await userEvent.click(await screen.findByTestId("sa-export"));
     await waitFor(() => expect(sent()).toHaveLength(2));
-    expect(sent()[1]).toMatchObject({ period: "30d", productId: "1001" });
+    expect(sent()[1]).toMatchObject({ period: "auto", productId: "1001" });
   });
 
   it("Sản phẩm level: picker, product-level rows, no Shop+ row", async () => {

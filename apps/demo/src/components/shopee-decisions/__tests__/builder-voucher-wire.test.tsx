@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { vnCount, vnd } from "../../../lib/shopee-analytics/format";
+import { formatNumber } from "../../../lib/number-format";
+import { vnd } from "../../../lib/shopee-analytics/format";
 import type { BuilderEvaluation } from "../../../lib/shopee-decisions/builder-api";
 import type { OptionResult } from "../../../lib/shopee-decisions/option-result";
 import { ResultCard } from "../builder-p92/results";
@@ -47,6 +48,6 @@ describe("builder wire: cost.offers end to end", () => {
     fireEvent.click(screen.getByRole("button", { name: /số liệu/i }));
     const row = within(screen.getByTestId("p3-numbers")).getByTestId("p3-offer-0");
     expect(row).toHaveTextContent("Voucher");
-    expect(row).toHaveTextContent(`${vnCount(o.expected_uses)} × ${vnd(o.per_use)} = ${vnd(o.total)}`);
+    expect(row).toHaveTextContent(`${formatNumber(o.expected_uses, 1)} × ${vnd(o.per_use)} = ${vnd(o.total)}`);
   });
 });

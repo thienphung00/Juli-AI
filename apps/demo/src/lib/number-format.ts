@@ -43,6 +43,13 @@ export function formatFractionPercent(x: number | null | undefined, d = 1): stri
   return isShown(x) ? `${formatNumber(x * 100, d)} %` : DASH;
 }
 
+/** Expected voucher uses (Số liệu panel and version table): whole stays whole ("11", "1,250"), else one decimal ("10.9", "0.4"); never rounded to a whole number. */
+export function formatUses(n: number | null | undefined): string {
+  if (!isShown(n)) return DASH;
+  const one = Number(n.toFixed(1));
+  return Number.isInteger(one) ? formatNumber(one) : formatNumber(n, 1);
+}
+
 /** A return on ad spend always has two decimals: 3.99 -> "3.99". */
 export function formatRoas(x: number | null | undefined): string {
   return formatNumber(x, 2);

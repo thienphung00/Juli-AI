@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { opsTabShopeeLinks, sellerLinks, viewAsShopeeLinks } from "../links";
-import { apiRankingArgs, defaultKind, readRanking, readWindow, windowParams } from "../params";
+import { apiRankingArgs, defaultKind, periodLabel, productPeriod, readRanking, readWindow, windowParams } from "../params";
+import { windowParams as apiWindowParams } from "../client";
 
 const q = (href: string) => new URLSearchParams(href.split("?")[1] ?? "");
 const path = (href: string) => href.split("?")[0];
@@ -74,10 +75,27 @@ describe("link parameters follow the VERIFY.md table", () => {
 });
 
 describe("window and ranking state from the URL", () => {
-  it("defaults to 30 days with comparison on", () => {
+  it("defaults to the screen's default period (auto) with comparison on (B-3a, owner #85/#94)", () => {
     const w = readWindow(new URLSearchParams());
-    expect(w.query).toEqual({ period: "30d" });
+    expect(w.query).toEqual({ period: "auto" });
     expect(w.compare).toBe(true);
+    expect(apiWindowParams(w.query).get("period")).toBe("auto");
+    expect(periodLabel(w.query)).toBe("30 ngày");
+  });
+
+  it("a chosen 30 days stays chosen: ky=30d round-trips and is sent as 30d, never auto", () => {
+    const w = readWindow(new URLSearchParams("ky=30d"));
+    expect(w.query).toEqual({ period: "30d" });
+    expect(windowParams(w).toString()).toBe("ky=30d");
+    expect(apiWindowParams(w.query).get("period")).toBe("30d");
+    expect(windowParams(readWindow(new URLSearchParams())).toString()).toBe("");
+  });
+
+  it("the product page opens on auto unless 7 / 30 / 90 days was chosen", () => {
+    expect(productPeriod(new URLSearchParams())).toBe("auto");
+    expect(productPeriod(new URLSearchParams("ky=30d"))).toBe("30d");
+    expect(productPeriod(new URLSearchParams("ky=7d"))).toBe("7d");
+    expect(productPeriod(new URLSearchParams("ky=tuy-chon"))).toBe("auto");
   });
 
   it("reads a month, a custom window and the compare switch", () => {
@@ -86,10 +104,10 @@ describe("window and ranking state from the URL", () => {
     expect(readWindow(new URLSearchParams("cmp=0")).compare).toBe(false);
   });
 
-  it("falls back to 30 days for an incomplete month or window", () => {
-    expect(readWindow(new URLSearchParams("ky=thang")).query).toEqual({ period: "30d" });
-    expect(readWindow(new URLSearchParams("ky=tuy-chon&tu=2026-10-01")).query).toEqual({ period: "30d" });
-    expect(readWindow(new URLSearchParams("ky=thang&thang=oops")).query).toEqual({ period: "30d" });
+  it("falls back to the default period for an incomplete month or window", () => {
+    expect(readWindow(new URLSearchParams("ky=thang")).query).toEqual({ period: "auto" });
+    expect(readWindow(new URLSearchParams("ky=tuy-chon&tu=2026-10-01")).query).toEqual({ period: "auto" });
+    expect(readWindow(new URLSearchParams("ky=thang&thang=oops")).query).toEqual({ period: "auto" });
   });
 
   it("round-trips the window parameters", () => {

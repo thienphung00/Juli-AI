@@ -48,7 +48,7 @@ describe("the seller routes of the Shopee screens", () => {
     render(<SellerShopeePage screen="tong-quan" />);
     expect(await screen.findByTestId("sa-tile-gmv")).toBeInTheDocument();
     const first = calls.find((c) => c.url.startsWith("/v1/demo/shopee/channel-split?"))!;
-    expect(first.url).toBe("/v1/demo/shopee/channel-split?period=30d");
+    expect(first.url).toBe("/v1/demo/shopee/channel-split?period=auto");
     expect(first.headers.authorization).toBe("Bearer tok");
     expect(first.headers["x-shop-id"]).toBe("shop-9");
   });
@@ -70,7 +70,7 @@ describe("the seller routes of the Shopee screens", () => {
     l.unmount();
     render(<SellerShopeeProductPage />);
     expect(await screen.findByTestId("sa-san-pham")).toBeInTheDocument();
-    expect(calls.some((c) => c.url === "/v1/demo/shopee/products/BEP-S5?period=30d")).toBe(true);
+    expect(calls.some((c) => c.url === "/v1/demo/shopee/products/BEP-S5?period=auto")).toBe(true);
   });
 
   it("carries the window in the URL to the API", async () => {

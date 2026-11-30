@@ -3,7 +3,8 @@
 import { useId, useState } from "react";
 
 import { metricLabel } from "../../../lib/metrics";
-import { DASH, vnCount, vnd } from "../../../lib/shopee-analytics/format";
+import { formatUses } from "../../../lib/number-format";
+import { DASH, vnd } from "../../../lib/shopee-analytics/format";
 import { amountText, type ForecastBlock, type MetricKey } from "../../../lib/shopee-decisions/forecast-display";
 import type { OptionResult } from "../../../lib/shopee-decisions/option-result";
 
@@ -15,7 +16,7 @@ const offerLabel = (label: string): string => (label === "voucher" ? "Voucher" :
 
 const ok = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 const money = (n: unknown): string => (ok(n) ? vnd(n) : DASH);
-const count = (n: unknown): string => (ok(n) ? vnCount(n) : DASH);
+const count = (n: unknown): string => (ok(n) ? formatUses(n) : DASH);
 
 const ROWS: readonly { readonly key: MetricKey; readonly label: string }[] = [
   { key: "profit", label: metricLabel("contribution") },

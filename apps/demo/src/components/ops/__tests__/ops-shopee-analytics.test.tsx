@@ -60,7 +60,7 @@ describe("Xem như shop on a Shopee shop", () => {
     for (const name of ["Trang chủ", "Juli"]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(screen.getByRole("button", { name: "Tổng quan" })).toHaveAttribute("aria-current", "page");
     const first = calls.find((c) => c.url.startsWith(`${BASE}/channel-split?`))!;
-    expect(first.url).toBe(`${BASE}/channel-split?period=30d`);
+    expect(first.url).toBe(`${BASE}/channel-split?period=auto`);
     expect(first.headers.authorization).toBe("Bearer t");
     expect(first.headers["x-shop-id"]).toBeUndefined();
     expect(calls.every((c) => !c.url.startsWith("/v1/demo/shopee"))).toBe(true);
@@ -91,7 +91,7 @@ describe("Xem như shop on a Shopee shop", () => {
     const { fn, calls } = opsFetch();
     const { unmount } = render(<OpsViewAs api={{ viewSession: async () => SHOPEE_SESSION }} baseFetch={fn} me={ME} shopId={SHOP_ID} />);
     expect(await screen.findByTestId("sa-tab-cp")).toBeInTheDocument();
-    expect(calls.some((c) => c.url === `${BASE}/products/BEP-S5?period=30d`)).toBe(true);
+    expect(calls.some((c) => c.url === `${BASE}/products/BEP-S5?period=auto`)).toBe(true);
     unmount();
     search = "trang=xep-hang&kpi=ctr&src=live";
     render(<OpsViewAs api={{ viewSession: async () => SHOPEE_SESSION }} baseFetch={fn} me={ME} shopId={SHOP_ID} />);
@@ -140,7 +140,7 @@ describe("Ops analytics tab (/ops/shops/{id}/shopee/phan-tich)", () => {
     const tabs = screen.getByTestId("sa-screen-tabs");
     for (const name of ["Tổng quan", "Phân tích", "Sản phẩm"]) expect(within(tabs).getByRole("link", { name })).toBeInTheDocument();
     expect(new URLSearchParams(within(tabs).getByRole("link", { name: "Phân tích" }).getAttribute("href")!.split("?")[1]).get("man")).toBe("phan-tich");
-    expect(calls.some((c) => c.url === `${BASE}/channel-split?period=30d`)).toBe(true);
+    expect(calls.some((c) => c.url === `${BASE}/channel-split?period=auto`)).toBe(true);
   });
 
   it("shows the screen named by ?man=", async () => {

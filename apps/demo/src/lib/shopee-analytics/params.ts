@@ -1,5 +1,5 @@
 import { OFFER_NAME_TABLE, sourceName } from "../platform-labels";
-import type { PeriodKind, WindowQuery } from "./client";
+import type { PeriodKind, ProductPeriod, WindowQuery } from "./client";
 
 /**
  * The URL state of the Shopee shop screens. Link parameters follow the artboards'
@@ -123,6 +123,7 @@ const PERIOD_URL: Readonly<Record<string, PeriodKind>> = {
   "ke-hoach": "plan",
 };
 const PERIOD_KEY: Readonly<Record<PeriodKind, string>> = {
+  auto: "",
   "7d": "7d",
   "30d": "30d",
   "90d": "90d",
@@ -147,14 +148,15 @@ function validDay(v: string | null): string | null {
 }
 
 export function readWindow(params: URLSearchParams): WindowState {
-  const kind = PERIOD_URL[params.get("ky") ?? ""] ?? "30d";
+  // Nothing chosen = the screen's default period (owner #85/#94): the API picks the window and names its dates.
+  const kind = PERIOD_URL[params.get("ky") ?? ""] ?? "auto";
   const month = validMonth(params.get("thang"));
   const from = validDay(params.get("tu"));
   const to = validDay(params.get("den"));
   let query: WindowQuery = { period: kind };
-  // A month or custom window without its bounds falls back to the default 30 days.
-  if (kind === "month") query = month ? { period: "month", month } : { period: "30d" };
-  if (kind === "custom") query = from && to ? { period: "custom", from, to } : { period: "30d" };
+  // A month or custom window without its bounds falls back to the default period.
+  if (kind === "month") query = month ? { period: "month", month } : { period: "auto" };
+  if (kind === "custom") query = from && to ? { period: "custom", from, to } : { period: "auto" };
   return { query, compare: params.get("cmp") !== "0" };
 }
 
@@ -162,7 +164,7 @@ export function readWindow(params: URLSearchParams): WindowState {
 export function windowParams(state: WindowState): URLSearchParams {
   const p = new URLSearchParams();
   const q = state.query;
-  if (q.period !== "30d") p.set("ky", PERIOD_KEY[q.period]);
+  if (q.period !== "auto") p.set("ky", PERIOD_KEY[q.period]);
   if (q.period === "month" && q.month) p.set("thang", q.month);
   if (q.period === "custom") {
     if (q.from) p.set("tu", q.from);
@@ -180,6 +182,7 @@ export function periodLabel(q: WindowQuery): string {
   switch (q.period) {
     case "7d":
       return "7 ngày";
+    case "auto":
     case "30d":
       return "30 ngày";
     case "90d":
@@ -193,10 +196,10 @@ export function periodLabel(q: WindowQuery): string {
   }
 }
 
-/** The product page only knows 7 / 30 / 90 days. */
-export function productPeriod(params: URLSearchParams): "7d" | "30d" | "90d" {
+/** The product page only knows 7 / 30 / 90 days; nothing chosen opens on the default period. */
+export function productPeriod(params: URLSearchParams): ProductPeriod {
   const k = params.get("ky");
-  return k === "7d" || k === "90d" ? k : "30d";
+  return k === "7d" || k === "30d" || k === "90d" ? k : "auto";
 }
 
 export type RankingKind = "products" | "campaigns" | "kols" | "vouchers" | "keywords";
