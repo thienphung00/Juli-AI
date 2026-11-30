@@ -71,7 +71,7 @@ const MEASURE_TARGET_LABEL = {
  * The card's GMV line, copied from the backend's `_GMV_METHOD_VI` (`demo_decisions/card_view.py`).
  * D61: a plain sentence, never Juli's formula, window or rules.
  */
-const GMV_SENTENCE = "Juli ước tính GMV có thể lấy lại từ lượt hiển thị, CTR, CTOR và giá trị đơn hiện tại của sản phẩm";
+const GMV_SENTENCE = "Lượt xem × CTR × CTOR × AOV";
 const GMV_METHOD = { ctr: GMV_SENTENCE, ctor: GMV_SENTENCE, aov: GMV_SENTENCE } as const;
 
 export interface SampleCardSpec {
@@ -614,7 +614,7 @@ export function sampleSimulatedMeasurement(base: Measurement, stage: "day7" | "f
   };
 }
 
-// -- P14-E content cards ("Juli soạn · bạn làm", ContentCards.dc.html / ContentRun.dc.html) --
+// -- P14-E content cards ("Kịch bản", ContentCards.dc.html / ContentRun.dc.html) --
 
 export type SampleContentKind = "video" | "live";
 
@@ -733,7 +733,7 @@ export function sampleContentDecision(spec: SampleContentSpec, nowMs: number, st
         content: {
           kind: spec.kind,
           action_label: spec.actionLabel,
-          chip: "Juli soạn · bạn làm",
+          chip: "Kịch bản",
           will_draft: spec.willDraft,
           measure: spec.measure,
           sources: [

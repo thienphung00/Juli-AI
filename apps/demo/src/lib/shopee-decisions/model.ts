@@ -148,7 +148,7 @@ export function tabOfCard(card: Pick<CardSummary, "status" | "verification">): D
 }
 
 export const STATUS_LABEL: Readonly<Record<string, string>> = {
-  draft: "Nháp (chưa gửi shop)",
+  draft: "Nháp",
   sent: "Chờ duyệt",
   changes_requested: "Đã yêu cầu chỉnh",
   approved: "Đã duyệt · chờ làm",

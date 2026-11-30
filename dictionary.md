@@ -459,24 +459,20 @@ missing, draft per Design context, then add a keyed entry here in the same chang
 - Definition: Tooltip of every disabled write control in a partner trial account pinned to a real shop (Từ chối, Hoàn tác, Quy tắc, Sửa…). Only a card's "Duyệt" stays enabled, and it runs `reviewer.simulated`. P32-E: not used in the sample shop, where nothing is read-only.
 
 **`reviewer.simulated`**
-- EN: Simulation · nothing sent to TikTok
-- VI: Mô phỏng · không gửi tới TikTok
+- EN: Simulation
+- VI: Mô phỏng
 - Definition: Label of the simulated Duyệt → Thực thi screen: "Đã duyệt (mô phỏng)", then "Thực thi (mô phỏng)" (`reviewer.execute`) shows "Thay đổi Juli sẽ gửi" — operation, product (masked), each field before → after (columns "Mục" / "Trước" / "Sau") — and one line, `reviewer.simulation_note`. P41 (D47.7): this label is the screen's single "simulation" disclaimer; no endpoint, method or operation name is shown (the API response still carries `request`). P32-E (D42 amendment 2): in the sample shop also the label of every other simulated write — Quyết định's page notice (with `reviewer.sample_notice`), the Từ chối / Không thực hiện / Hoàn tác dialogs, Đo lường's `reviewer.fast_forward`, "Phân tích video" (with `reviewer.video_simulated`).
 
 **`reviewer.simulated_settings`**
-- EN: Simulation · not saved
-- VI: Mô phỏng · không lưu
-- Definition: P32-E: label of the rules editor (Quyết định's "Sửa" and Cài đặt) for a partner trial account in the sample shop, followed by "· chỉ giữ trong phiên này" (P41; was "Quy tắc chỉ giữ trong phiên này, không gửi đi đâu."). Rules are kept in the tab's in-memory sample store.
+- EN: Simulation
+- VI: Mô phỏng
+- Definition: P32-E: label of the rules editor (Quyết định's "Sửa" and Cài đặt) for a partner trial account in the sample shop (#151: no trailing note). Rules are kept in the tab's in-memory sample store.
 
 **`reviewer.simulation_note`**
-- VI: juli: "Với shop thật, Juli ghi thay đổi này lên TikTok Shop sau khi bạn xác nhận, rồi đo ở ngày 7 và 14." / juli_with_photo: "Với shop thật, Juli đổi ảnh bìa trên TikTok Shop sau khi bạn gửi ảnh và xác nhận, rồi đo ở ngày 7 và 14." / juli_drafts: "Với shop thật, Juli soạn kịch bản, bạn quay và đăng; Juli không ghi gì lên TikTok, chỉ đo ở ngày 7 và 14." / seller_center: "Bạn tự áp dụng trên Seller Center; Juli không ghi gì lên TikTok, chỉ đo ở ngày 7 và 14."
-- EN: For a real shop, Juli writes this change to TikTok Shop after you confirm, then measures on day 7 and 14. (and the photo / script / Seller Center variants)
-- Definition: P41 (D47.7, owner 2026-10-16): the one line under the simulated Thực thi, per lever executor; `change.note` of the simulate response (backend `services/reviewer/simulation.py` `_NOTES`, sample `lib/reviewer/copy.ts` `REVIEWER_SIMULATION_NOTES`). Replaces the long "Với seller thật: … Tài khoản đối tác chỉ hiển thị yêu cầu — không có gì được gửi." paragraphs.
+- Retired. #151 (owner 30/11): no explanation lines on screen; the label alone.
 
 **`reviewer.sample_notice`**
-- EN: changes no real data
-- VI: không thay đổi dữ liệu thật
-- Definition: P32-E: Quyết định's notice after `reviewer.simulated` in the sample shop, one line: "Mô phỏng · không gửi tới TikTok · không thay đổi dữ liệu thật" (replaces the signed-out "Dữ liệu mẫu · …" notice for the reviewer). P41 (D47.7): shortened from "Mọi thao tác ở đây — duyệt, từ chối, sửa nội dung, ảnh, Seller Center, kịch bản, hoàn tác — chạy trong trình duyệt trên dữ liệu mẫu."
+- Retired. #151 (owner 30/11): no explanation lines on screen; the label alone.
 
 **`reviewer.continue_run`**
 - EN: Follow the run (simulation) ›
@@ -489,9 +485,7 @@ missing, draft per Design context, then add a keyed entry here in the same chang
 - Definition: P32-E: Đo lường's control in the sample shop — moves every measured sample run to an invented day-7 reading or day-14 verdict ("Đạt"), so the reviewer sees both views on their own simulated results.
 
 **`reviewer.video_simulated`**
-- EN: the file is not uploaded, this is a simulated analysis
-- VI: tệp không được tải lên, đây là phân tích mô phỏng
-- Definition: P32-E: "Phân tích video" in the sample shop: picking a file shows the canned sample analysis (P15) under its name; the file is never read or sent.
+- Retired. #151 (owner 30/11): no explanation lines on screen; the label alone.
 
 **`reviewer.reset`**
 - EN: Reset simulation
@@ -509,8 +503,8 @@ missing, draft per Design context, then add a keyed entry here in the same chang
 - Definition: P74-A (D77): the shop menu's entry to the reviewer's other pinned shop. The masked shop (Fujiwa, the default) is read-only with the simulated Duyệt / Thực thi; Juli's sandbox shop writes for real (D73). Shown only with two or more pins. The masked shop's name is "Shop TikTok (ẩn danh)" (never "Demo …").
 
 **`reviewer.banner_sample_shop`**
-- EN: Partner account · Sample data · saved in Juli, nothing sent to Shopee
-- VI: Tài khoản đối tác · Dữ liệu mẫu · lưu trong Juli, không gửi tới Shopee
+- EN: Partner account · Sample data
+- VI: Tài khoản đối tác · Dữ liệu mẫu
 - Definition: P100 S2-B, S2-G: `reviewer.banner` on the synthetic Shopee sample shop (pin mode `sample`): names are synthetic, so nothing is hidden. S2-G (owner Option A): the reviewer's Duyệt, Kế hoạch, what-if, Bỏ qua, Đã làm, Tự tạo "Chọn" and Loại trừ are real writes to Juli's own rows of that shop; nothing goes to Shopee (no fill job, no Connector, no platform call, no LLM). The shop menu names it "Shop Shopee Dữ liệu mẫu". Never "demo".
 
 **`reviewer.sample_switch_shop`**
@@ -519,8 +513,8 @@ missing, draft per Design context, then add a keyed entry here in the same chang
 - Definition: P100 S2-C: the sample shop's avatar menu holds only this entry (to the other pin, the TikTok sandbox) and "Đăng xuất"; no Cài đặt.
 
 **`reviewer.simulated_shopee`**
-- EN: Simulation · nothing sent to Shopee
-- VI: Mô phỏng · không gửi tới Shopee
+- EN: Simulation
+- VI: Mô phỏng
 - Definition: P100 S2-F: `label` of the simulated Shopee Duyệt (`services/reviewer/simulation.py` `SHOPEE_SIMULATED_LABEL`): an approve-shaped answer, nothing written, one audit row. S2-G: the sample shop takes the REAL approve instead; the simulation is kept only as the fail-closed answer for a pin that is not the sample shop (the gate does not admit the route there today).
 
 **`reviewer.sample_llm_off`**

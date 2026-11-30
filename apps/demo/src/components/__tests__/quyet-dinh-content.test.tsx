@@ -22,7 +22,7 @@ import { resolveMeasureTab, type QdQuery } from "../quyet-dinh/quyet-dinh-view";
 import { SampleQuyetDinh } from "../quyet-dinh/sample-quyet-dinh";
 
 /**
- * P14-E "Juli soạn · bạn làm" (`fasttrack/contracts/p14-content-cards.md`,
+ * P14-E "Kịch bản" (`fasttrack/contracts/p14-content-cards.md`,
  * `ContentCards.dc.html`, `ContentRun.dc.html`): the content card, its group,
  * the content run panel, and the signed-out sample flow (no network, no model).
  */
@@ -48,7 +48,7 @@ describe("content card model", () => {
     expect(view.content).toEqual({
       kind: "video",
       actionLabel: "Kịch bản video mới",
-      chip: "Juli soạn · bạn làm",
+      chip: "Kịch bản",
       willDraft:
         "Hook 3 giây và 2 phương án mở đầu\nKịch bản 25–35 giây theo cảnh, sản phẩm xuất hiện trước giây 3\nLời kêu gọi bấm giỏ, gợi ý hashtag và nhạc đang lên",
       measure: "CTR trên các video mới gắn MN-015 trong 7 và 14 ngày, so với video cũ.",
@@ -66,7 +66,7 @@ describe("content card model", () => {
     const two = contentSourceText({
       kind: "video",
       action_label: base.actionLabel,
-      chip: "Juli soạn · bạn làm",
+      chip: "Kịch bản",
       will_draft: [],
       measure: "",
       sources: [
@@ -89,8 +89,8 @@ describe("content card model", () => {
     expect(items.map(isContentCard)).toEqual([false, true, true]);
     const groups = groupDecisions(items);
     const content = groups.find((group) => group.key === CONTENT_GROUP_KEY)!;
-    expect(content.title).toBe("2 thẻ nội dung: Juli soạn, bạn quay hoặc LIVE");
-    expect(contentGroupTitle(1)).toBe("1 thẻ nội dung: Juli soạn, bạn quay hoặc LIVE");
+    expect(content.title).toBe("2 kịch bản");
+    expect(contentGroupTitle(1)).toBe("1 kịch bản");
     expect(content.content).toBe(true);
     expect(content.cards.map((card) => card.id)).toEqual([SAMPLE_CONTENT_VIDEO.id, SAMPLE_CONTENT_LIVE.id]);
     expect(content.gmvPerMonth).toBe(2_600_000);
@@ -159,7 +159,7 @@ describe("ContentRunPanel (ContentRun.dc.html)", () => {
     const props = renderPanel(detail());
     expect(screen.getByTestId("run-chip")).toHaveTextContent("Đang chờ bạn");
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("MN-015 · Mặt nạ đất sét 100g · kịch bản video");
-    expect(screen.getByTestId("run-detail")).toHaveTextContent("Juli soạn · bạn làm");
+    expect(screen.getByTestId("run-detail")).toHaveTextContent("Kịch bản");
     const steps = within(screen.getByTestId("content-steps")).getAllByRole("listitem");
     expect(steps).toHaveLength(6);
     expect(steps.map((step) => step.getAttribute("data-state"))).toEqual(["done", "done", "done", "current", "todo", "todo"]);
@@ -279,14 +279,14 @@ describe("signed-out sample — content cards", () => {
     render(<Harness clients={createSampleQdClients({ stepMs: 0 })} />);
     await waitFor(() => expect(contentGroup()).toBeDefined());
     const group = contentGroup();
-    expect(group).toHaveTextContent("2 thẻ nội dung: Juli soạn, bạn quay hoặc LIVE");
+    expect(group).toHaveTextContent("2 kịch bản");
     expect(within(group).queryByRole("button", { name: /^Duyệt \d+ thẻ/ })).toBeNull();
     const video = contentCard("Mặt nạ đất sét 100g");
     expect(video).toHaveTextContent("SKU · MN-015");
     expect(video).toHaveTextContent("Tối ưu nội dung · Video");
     expect(video).toHaveTextContent("CTR - Video");
-    expect(within(video).getByTestId("drafts-chip")).toHaveTextContent("Juli soạn · bạn làm");
-    expect(within(contentCard("Son môi số 12")).getByTestId("drafts-chip")).toHaveTextContent("Juli soạn · bạn làm");
+    expect(within(video).getByTestId("drafts-chip")).toHaveTextContent("Kịch bản");
+    expect(within(contentCard("Son môi số 12")).getByTestId("drafts-chip")).toHaveTextContent("Kịch bản");
     await userEvent.click(within(video).getByRole("button", { name: "Xem thêm" }));
     expect(video).toHaveTextContent("Juli sẽ soạn");
     expect(video).toHaveTextContent("Đo kết quả");

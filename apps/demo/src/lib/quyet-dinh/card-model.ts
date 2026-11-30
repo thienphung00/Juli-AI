@@ -54,7 +54,7 @@ export const EXECUTOR_COPY: Readonly<Record<LeverExecutor, { chip: string; after
     notice: "Đã tạo lượt chạy. Juli hỏi ảnh → bạn tải ảnh → xác nhận → Juli thay ảnh bìa.",
   },
   juli_drafts: {
-    chip: "Juli soạn · bạn làm",
+    chip: "Kịch bản",
     after: "Duyệt → Juli đọc số liệu và soạn kịch bản → bạn chọn → bạn quay hoặc LIVE → Juli đo.",
     notice: "Đã tạo lượt chạy. Juli đọc số liệu và soạn kịch bản. Bạn xem, chọn rồi quay hoặc LIVE.",
   },
@@ -89,7 +89,7 @@ export interface CardContentView {
   readonly kind: "video" | "live";
   /** The action chip in the action row ("Kịch bản video mới"). */
   readonly actionLabel: string;
-  /** "Juli soạn · bạn làm". */
+  /** "Kịch bản". */
   readonly chip: string;
   /** "Juli sẽ soạn", one line per item (rendered pre-line). */
   readonly willDraft: string;
@@ -134,7 +134,7 @@ export interface CardView {
   readonly executor: LeverExecutor;
   /** Built from the P10-A card (false = degraded from the P7-B diagnosis). */
   readonly fromContract: boolean;
-  /** P14-E: set for a "Juli soạn · bạn làm" content card. */
+  /** P14-E: set for a "Kịch bản" content card. */
   readonly content: CardContentView | null;
   /** P17 (D26): set for a quick-scan card ("Đề xuất nhanh · dựa trên 14 ngày", confidence "Tham khảo"). */
   readonly quickScan?: QuickScanView | null;

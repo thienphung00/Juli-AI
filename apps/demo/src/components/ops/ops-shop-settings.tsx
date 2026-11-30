@@ -426,7 +426,7 @@ export function OpsShopSettings({ me, shopId, api = opsApi }: { readonly me: Ops
             </SettingRow>
             <SettingRow
               disabled={!canEdit}
-              help="Juli soạn · bạn làm"
+              help="Kịch bản"
               onDefault={() => change({ content_cards_enabled: null })}
               overridden={isSet("content_cards_enabled")}
               summary={content ? "Bật" : "Tắt"}

@@ -168,7 +168,7 @@ describe("Cài đặt › Đề xuất kế hoạch", () => {
     expect(rows[0]).toHaveTextContent("TD1");
     expect(rows[0]).toHaveTextContent("Tạo thẻ mới");
     expect(within(rows[0] as HTMLElement).getByTestId("planned-card")).toHaveTextContent("Dự kiến lợi nhuận/tháng");
-    expect(within(rows[1] as HTMLElement).getByTestId("planned-card")).toHaveTextContent("Không ước tính");
+    expect(within(rows[1] as HTMLElement).getByTestId("planned-card")).toHaveTextContent("—");
     expect(rows[1]).toHaveTextContent("sau TD1");
     expect(rows[1]).toHaveTextContent("Hai thay đổi cách nhau dưới 3 ngày");
     expect(rows[2]).toHaveTextContent("Sản phẩm lạ: 404404");

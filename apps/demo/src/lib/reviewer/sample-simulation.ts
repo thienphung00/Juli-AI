@@ -9,25 +9,23 @@
  */
 
 import { SAMPLE_CARDS, SAMPLE_CONTENT_CARDS, sampleContentDecision, sampleDecision } from "../quyet-dinh/sample-data";
-import { REVIEWER_SIMULATED_LABEL, REVIEWER_SIMULATION_NOTES } from "./copy";
+import { REVIEWER_SIMULATED_LABEL } from "./copy";
 import type { SimulatedField, SimulatedRequest, SimulationResult, SimulationStep } from "./simulation-types";
 
 /** `integrations.tiktok.constants.product_edit_path("{product_id}")` (D13). */
 export const SAMPLE_PRODUCT_EDIT_PATH = "/product/202309/products/{product_id}";
-const NOTE_DRAFT_AFTER_APPROVAL = "Juli soạn nội dung mới sau khi duyệt";
+const NOTE_DRAFT_AFTER_APPROVAL = "Nội dung mới";
 const STEP_LABELS = [
   ["approve", "Duyệt"],
   ["execute", "Thực thi"],
 ] as const;
 
-/** P41 (D47.7): one short line per executor, the same as the backend's `_NOTES`. */
-const NOTES = REVIEWER_SIMULATION_NOTES;
 /** The "Sau" cell when the card has no proposal yet (the backend's `_AFTER_DEFAULT`). */
 const AFTER_DEFAULT: Readonly<Record<string, string>> = {
   juli: NOTE_DRAFT_AFTER_APPROVAL,
-  juli_with_photo: "Ảnh mới bạn gửi, sau khi Juli kiểm tra",
-  juli_drafts: "Juli soạn kịch bản sau khi duyệt",
-  seller_center: "Bạn áp dụng trên Seller Center",
+  juli_with_photo: "Ảnh mới",
+  juli_drafts: "Kịch bản",
+  seller_center: "Seller Center",
 };
 
 type Loose = Record<string, unknown>;
@@ -93,7 +91,7 @@ export function simulateItem(item: unknown, step: SimulationStep): SimulationRes
       },
       request: request(executor, firstField),
       fields,
-      note: NOTES[executor] ?? NOTES.seller_center,
+      note: null,
     },
     enqueued: false,
     tiktok_write: false,

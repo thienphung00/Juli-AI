@@ -58,11 +58,12 @@ describe("thẻ voucher · phép thử 'nếu đổi'", () => {
     expect(within(block).getByTestId("ac-with")).toHaveTextContent("đo chung với GIA-1");
   });
 
-  it("a card without an estimable result says Chưa ước tính được and keeps its Chi phí", async () => {
+  it("a card without an estimable result says — and keeps its Chi phí", async () => {
     const card = voucherCard({ result: { estimable: false, not_estimable: true, reason: "no_spec", message: "Chưa ước tính được", cost_total: 63000, option: null } });
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: detailOf(card) }));
     const block = await screen.findByTestId("sd-not-estimable");
-    expect(block).toHaveTextContent("Chưa ước tính được");
+    expect(block).toHaveTextContent("—");
+    expect(block).not.toHaveTextContent("ước tính");
     expect(block).toHaveTextContent("63,000 đ");
   });
 

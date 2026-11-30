@@ -450,7 +450,7 @@ describe("Phân tích — signed in", () => {
         <AnalysisPageClient />
       </ShopReportProvider>,
     );
-    expect(await screen.findByTestId("mock-data-notice")).toHaveTextContent("Cửa hàng Mẫu Hoa Mai");
+    expect(await screen.findByTestId("mock-data-notice")).toHaveTextContent("Dữ liệu mẫu");
     expect(await screen.findByTestId("ranking-table")).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
   });

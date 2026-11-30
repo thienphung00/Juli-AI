@@ -7,14 +7,14 @@ import type { ReviewerPinMode } from "./session";
 
 /** dictionary.md `reviewer.banner` — the persistent strip on every page. */
 export const REVIEWER_BANNER_COPY =
-  "Tài khoản đối tác · dữ liệu shop thật đã ẩn tên · chỉ xem, duyệt chỉ mô phỏng";
+  "Tài khoản đối tác · Ẩn tên";
 
 /**
  * dictionary.md `reviewer.banner_sample` — the strip when no shop is pinned
  * (P32-D, D42 amendment): the reviewer sees the bundled sample shop.
  */
 export const REVIEWER_SAMPLE_BANNER_COPY =
-  "Tài khoản đối tác · thao tác chỉ mô phỏng";
+  "Tài khoản đối tác · Mô phỏng";
 
 /**
  * dictionary.md `reviewer.banner_sample_shop` — P100 S2-B / S2-G: the strip on the synthetic
@@ -22,13 +22,13 @@ export const REVIEWER_SAMPLE_BANNER_COPY =
  * Bỏ qua … are saved in Juli (owner Option A), nothing reaches Shopee.
  */
 export const REVIEWER_SAMPLE_SHOP_BANNER_COPY =
-  "Tài khoản đối tác · Dữ liệu mẫu · lưu trong Juli, không gửi tới Shopee";
+  "Tài khoản đối tác · Dữ liệu mẫu";
 
 /** dictionary.md `reviewer.read_only_title` — tooltip of a write control. */
-export const REVIEWER_READ_ONLY_TITLE = "Tài khoản đối tác: thao tác chỉ mô phỏng";
+export const REVIEWER_READ_ONLY_TITLE = "Mô phỏng";
 
 /** dictionary.md `reviewer.simulated` — the label of every simulated result. */
-export const REVIEWER_SIMULATED_LABEL = "Mô phỏng · không gửi tới TikTok";
+export const REVIEWER_SIMULATED_LABEL = "Mô phỏng";
 
 /** dictionary.md `reviewer.execute` — the simulated execute button. */
 export const REVIEWER_EXECUTE_LABEL = "Thực thi (mô phỏng)";
@@ -51,14 +51,7 @@ export function platformLabel(platform: string): string {
  * dictionary.md `reviewer.simulated_settings` — P32-E (D42 amendment 2): the
  * label of a simulated settings save (Quy tắc) in the sample shop.
  */
-export const REVIEWER_SIMULATED_SETTINGS_LABEL = "Mô phỏng · không lưu";
-
-/**
- * dictionary.md `reviewer.sample_notice` — P32-E: Quyết định's notice in the
- * sample shop, after `reviewer.simulated` ("Mô phỏng · không gửi tới TikTok ·
- * không thay đổi dữ liệu thật"). P41 (D47.7): short, one line.
- */
-export const REVIEWER_SAMPLE_NOTICE = "không thay đổi dữ liệu thật";
+export const REVIEWER_SIMULATED_SETTINGS_LABEL = "Mô phỏng";
 
 /** dictionary.md `reviewer.reset` — P32-E: start the sample shop over. */
 export const REVIEWER_RESET_LABEL = "Đặt lại mô phỏng";
@@ -68,25 +61,6 @@ export const REVIEWER_CONTINUE_LABEL = "Theo dõi lượt chạy (mô phỏng) �
 
 /** dictionary.md `reviewer.fast_forward` — P32-E: Đo lường's day-7 / day-14 preview. */
 export const REVIEWER_FAST_FORWARD_COPY = "Xem trước kết quả đo:";
-
-/** dictionary.md `reviewer.video_simulated` — P32-E: the canned "Phân tích video". */
-export const REVIEWER_VIDEO_SIMULATED_NOTE = "tệp không được tải lên, đây là phân tích mô phỏng";
-
-/** dictionary.md `reviewer.simulated_settings_note` — P41 (D47.7): after "Mô phỏng · không lưu" on Quy tắc. */
-export const REVIEWER_SIMULATED_SETTINGS_NOTE = "chỉ giữ trong phiên này";
-
-/**
- * dictionary.md `reviewer.simulation_note` — P41 (D47.7): the one line under the
- * simulated Thực thi, per executor (mirrors the backend's
- * `services/reviewer/simulation.py` `_NOTES`). No endpoint, no method name: the
- * dialog's label is the single "simulation" disclaimer.
- */
-export const REVIEWER_SIMULATION_NOTES: Readonly<Record<string, string>> = {
-  juli: "Với shop thật, Juli ghi thay đổi này lên TikTok Shop sau khi bạn xác nhận, rồi đo ở ngày 7 và 14.",
-  juli_with_photo: "Với shop thật, Juli đổi ảnh bìa trên TikTok Shop sau khi bạn gửi ảnh và xác nhận, rồi đo ở ngày 7 và 14.",
-  juli_drafts: "Với shop thật, Juli soạn kịch bản, bạn quay và đăng; Juli không ghi gì lên TikTok, chỉ đo ở ngày 7 và 14.",
-  seller_center: "Bạn tự áp dụng trên Seller Center; Juli không ghi gì lên TikTok, chỉ đo ở ngày 7 và 14.",
-};
 
 /**
  * P64 (D73): the strip when the reviewer is pinned to Juli's live TikTok

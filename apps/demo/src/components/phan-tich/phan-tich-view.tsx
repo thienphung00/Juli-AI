@@ -220,7 +220,7 @@ export function PhanTichView({ report, loadRanking, loadDecisions, query, onNavi
       </header>
       {sample ? (
         <p className="demo-notice sample-notice pa-sample" data-testid="mock-data-notice">
-          Dữ liệu mẫu · {report.shop_name} là shop mẫu, không phải shop của bạn.
+          Dữ liệu mẫu
         </p>
       ) : null}
 
@@ -357,10 +357,7 @@ export function PhanTichView({ report, loadRanking, loadDecisions, query, onNavi
         {tab === "noi-dung" && !sandboxNoContent ? (
           <p className="pa-foot">
             Ô xám: CTOR và AOV của video phụ thuộc trang sản phẩm, xem ở tab Sản phẩm.
-            {sample ? " Số liệu là ví dụ minh hoạ." : ""}
           </p>
-        ) : sample ? (
-          <p className="pa-foot">Số liệu là ví dụ minh hoạ.</p>
         ) : null}
       </div>
     </section>

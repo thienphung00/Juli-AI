@@ -129,7 +129,7 @@ export const STEP_COPY = {
   sellerWaiting: "Đang chờ bạn",
   sellerApplied: "Bạn báo đã áp dụng",
   sellerDeclined: "Bạn chọn không áp dụng",
-  revertNoConflict: "Không ai sửa · an toàn để khôi phục",
+  revertNoConflict: "Không ai sửa",
   revertTerminal: 'Thay đổi ghi nhận "Đã hoàn tác"',
 } as const;
 

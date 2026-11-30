@@ -414,7 +414,7 @@ describe("the recommendation card (Main.dc.html)", () => {
     expect(card).toHaveClass("qv-card--mobile");
     expect(card).toHaveTextContent("Chỉ số chính · CTOR Thẻ sản phẩm");
     expect(card).toHaveTextContent("5.4 % → 5.9 %");
-    expect(card).toHaveTextContent("ước tính");
+    expect(card).not.toHaveTextContent("ước tính");
     expect(card).toHaveTextContent("Khách thêm giỏ rồi bỏ: Đơn/thêm giỏ của sản phẩm là 38,9 %, thấp hơn các sản phẩm tương tự trong shop");
     expect(card).toHaveTextContent("Tiêu đề: “Son môi số 12” → “Son môi lì cao cấp số 12, màu đỏ ruby”");
     expect(card).toHaveTextContent("Mô tả: 180 → 640 ký tự, chia mục Thành phần · Cách dùng · Bảo quản");

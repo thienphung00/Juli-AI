@@ -258,7 +258,7 @@ export function TitlePanel({ form, set, ctx }: P<"title">) {
         </button>
         {draft.status === "ready" && draft.data.source === "seeded" && (draft.data.live_left ?? 0) > 0 ? (
           <button className="sa-btn" data-testid="p2-title-regenerate" disabled={form.ticked.length === 0} onClick={() => write(true)} type="button">
-            Viết lại bằng AI (còn {draft.data.live_left} lần)
+            Viết lại (còn {draft.data.live_left} lần)
           </button>
         ) : null}
         {form.ticked.length === 0 ? <span className="sa-hint">Tick ít nhất một từ khoá.</span> : null}
@@ -279,7 +279,7 @@ export function TitlePanel({ form, set, ctx }: P<"title">) {
           {draft.data.drafts.map((d, i) => (
             <li data-source={d.source} key={i}>
               <span>
-                {d.source === "llm" ? <b className="p2-ai-tag">AI</b> : null}
+                
                 {d.title}
               </span>
               <span className="sa-hint">

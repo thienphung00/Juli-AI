@@ -13,7 +13,7 @@ import { ReasonDialog, ReasonDone, SKIP_DIALOG_BODY } from "./reason-dialog";
 import { useSellerHref, useWriteControl } from "../seller-view-context";
 
 /**
- * One "Juli soạn · bạn làm" run in Đang thực hiện (P14-E, `ContentRun.dc.html`,
+ * One "Kịch bản" run in Đang thực hiện (P14-E, `ContentRun.dc.html`,
  * contract `p14-content-cards.md` §2): the six steps, the drafted script
  * (bản 1 / 2, editable in place) with Dùng kịch bản này / Soạn lại / Sao chép /
  * Không thực hiện, the wait for the seller's video or LIVE, then the
@@ -24,7 +24,7 @@ import { useSellerHref, useWriteControl } from "../seller-view-context";
 
 export type ContentPhase = ContentStage;
 
-const DRAFTS_CHIP = "Juli soạn · bạn làm";
+const DRAFTS_CHIP = "Kịch bản";
 /** Steps the seller does (ContentRun.dc.html: "Đang chờ bạn" while current). */
 const SELLER_STEPS = new Set([3, 4]);
 /** Where the current step sits for each stage (the artboard's `pos`). */

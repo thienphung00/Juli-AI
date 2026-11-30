@@ -69,7 +69,7 @@ export function rangeText(q: { readonly p10: number | null; readonly p90: number
 /** The card's own days (the Δ totals stand on them). */
 export const cardDays = (c: Pick<CardSummary, "predicted_summary">): number => Math.max(1, c.predicted_summary.effect_days || 30);
 
-export const NOT_ESTIMABLE_TEXT = "Chưa ước tính được";
+export const NOT_ESTIMABLE_TEXT = "—";
 
 /** One card, one number: the stored result's Δ bands (its own days); `null` when not estimable. */
 export function cardBands(c: Pick<CardSummary, "predicted_summary">): { readonly profit: Quantiles; readonly gmv: Quantiles } | null {

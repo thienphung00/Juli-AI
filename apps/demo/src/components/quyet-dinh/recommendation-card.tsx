@@ -531,7 +531,7 @@ function MobileCard({
             <div className="qv-kpi__row">
               <span className="qv-kpi__label">GMV dự kiến</span>
               <span className="qv-kpi__money">
-                {card.gmvPerMonth} <span className="qv-estimate">ước tính</span>
+                {card.gmvPerMonth}
               </span>
               <QuickScanConfidence card={card} />
             </div>

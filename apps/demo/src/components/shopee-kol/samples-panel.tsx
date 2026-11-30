@@ -158,7 +158,6 @@ export function KolSamplesPanel({ api, canEdit = true }: { readonly api: ShopInp
               </div>
             ))}
           </div>
-          <p className="sa-hint">Chi phí mẫu = số lượng × (giá vốn + đóng gói của sản phẩm) + phí ship. Giá vốn lấy từ sheet sản phẩm. Không có cột phí book KOL: phí này không tính vào chi phí mẫu. Bỏ trống một sản phẩm của KOL nghĩa là chưa gửi mẫu.</p>
         </section>
       ) : null}
 
