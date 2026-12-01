@@ -476,9 +476,10 @@ async def test_the_sample_shop_can_be_the_default_pin(session, world, monkeypatc
 
 
 async def test_shopee_reads_are_admitted_on_the_sample_pin_only(session, world):
-    """P100 S2-F: the reviewed sample-only list (``SAMPLE_SHOP_ENDPOINTS``) admits the Shopee
-    screens' reads on the sample pin; the masked pin still gets 403 ``read_only``. The full
-    proof (every route, no write, simulated Duyệt) is ``test_reviewer_sample_shopee.py``.
+    """P100 S2-F: the reviewed sample-only list (``SAMPLE_SHOP_ENDPOINTS``) admits Quyết định
+    on the sample pin; the masked pin still gets 403 ``read_only``. The analytics reads are on
+    every pin (batch-1201). The full proof (every route, no write, simulated Duyệt) is
+    ``test_reviewer_sample_shopee.py``.
     """
     seller, sample, _sandbox, reviewer_id = world
     async with client_for(build_app(session)) as client:
@@ -486,6 +487,10 @@ async def test_shopee_reads_are_admitted_on_the_sample_pin_only(session, world):
             "/v1/demo/shopee/overview", headers=_headers(reviewer_id, sample.shop.id)
         )
         masked = await client.get(
+            "/v1/demo/shopee/recommendations",
+            headers=_headers(reviewer_id, shop_alias_id(seller.shop.id)),
+        )
+        masked_overview = await client.get(
             "/v1/demo/shopee/overview", headers=_headers(reviewer_id, shop_alias_id(seller.shop.id))
         )
         keywords = await client.get(
@@ -495,6 +500,7 @@ async def test_shopee_reads_are_admitted_on_the_sample_pin_only(session, world):
     assert "x-juli-reviewer-denied" not in overview.headers, overview.text
     assert masked.status_code == 403
     assert masked.headers["x-juli-reviewer-denied"] == "read_only"
+    assert "x-juli-reviewer-denied" not in masked_overview.headers, masked_overview.text
     # ``GET /keywords`` commits: never on the list.
     assert keywords.status_code == 403
     assert keywords.headers["x-juli-reviewer-denied"] == "read_only"

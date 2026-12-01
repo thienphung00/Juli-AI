@@ -128,20 +128,10 @@ SANDBOX_ONLY_ENDPOINTS: frozenset[tuple[str, str]] = SANDBOX_RUN_ENDPOINTS | SAN
 #: route that is not listed here stays refused (:data:`SAMPLE_SHOP_REFUSED` names the reviewed
 #: ones).
 SAMPLE_SHOP_ROUTES: dict[tuple[str, str], tuple[Literal["read", "write"], str]] = {
-    # Tổng quan / Phân tích / Sản phẩm: the read model (``services/shopee_analytics``).
-    (_GET, _R + "demo_shopee_analytics:shopee_overview"): ("read", "Tổng quan"),
-    (_GET, _R + "demo_shopee_analytics:shopee_matrix"): ("read", "Phân tích"),
-    (_GET, _R + "demo_shopee_analytics:shopee_critical"): ("read", "Tổng quan"),
-    (_GET, _R + "demo_shopee_analytics:shopee_channel_split"): ("read", "Tổng quan"),
-    (_GET, _R + "demo_shopee_analytics:shopee_channel_split_products"): ("read", "Tổng quan"),
+    # Tổng quan: the two Excel exports. The screens' JSON reads are on every pin
+    # (:data:`ANALYTICS_READ_ENDPOINTS`); a file cannot be masked, so these stay here.
     (_GET, _R + "demo_shopee_analytics:shopee_export_tong_quan"): ("read", "Tổng quan: Excel"),
     (_GET, _R + "demo_shopee_analytics:shopee_export_ke_hoach"): ("read", "Kế hoạch: Excel"),
-    (_GET, _R + "demo_shopee_analytics:shopee_ranking"): ("read", "Phân tích"),
-    (_GET, _R + "demo_shopee_analytics:shopee_product"): ("read", "Sản phẩm"),
-    (_GET, _R + "demo_shopee_analytics:shopee_metric_view"): ("read", "Phân tích"),
-    (_GET, _R + "demo_shopee_analytics:shopee_kol_section"): ("read", "Phân tích"),
-    (_GET, _R + "demo_shopee_analytics:shopee_kols"): ("read", "Phân tích › KOL"),
-    (_GET, _R + "demo_shopee_analytics:shopee_product_kols"): ("read", "Sản phẩm › KOL"),
     # "Giá thị trường" from a stored capture (no outbound fetch).
     (_GET, _R + "demo_shopee_market:product_market_price"): ("read", "Sản phẩm"),
     # Quyết định: the cards, the variant compare (pure compute), the plan and change sets.
@@ -269,6 +259,29 @@ JULI_PIN_WRITE_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
 JULI_SAMPLE_REFUSED: frozenset[tuple[str, str]] = frozenset({("POST", _R + "juli_agent:send_card")})
 
 
+#: batch-1201 (owner 2026-12-01; #159 Q4, #160): the JSON reads of Tổng quan / Phân tích / Sản phẩm,
+#: on EVERY pin. W3 serves a TikTok shop through these routes, so a sample-only list left the
+#: reviewer's TikTok pins without numbers (403, 2026-11-30). They write nothing; a masked pin reads
+#: them through the identity mask and names a product by its alias (:func:`reviewer_item_id`). The
+#: Excel exports are not here (:data:`SAMPLE_SHOP_ROUTES`).
+ANALYTICS_READ_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
+    (_GET, _R + "demo_shopee_analytics:" + name)
+    for name in (
+        "shopee_overview",
+        "shopee_matrix",
+        "shopee_critical",
+        "shopee_ranking",
+        "shopee_product",
+        "shopee_channel_split",
+        "shopee_channel_split_products",
+        "shopee_metric_view",
+        "shopee_kol_section",
+        "shopee_kols",
+        "shopee_product_kols",
+    )
+)
+
+
 #: Contract §2. Keyed by the matched endpoint (``module:function``) and method:
 #: unambiguous whatever router prefix a route sits under (FastAPI ≥ 0.13x keeps
 #: only the innermost router's prefix in ``route.path``). A renamed or moved
@@ -305,6 +318,7 @@ ALLOWED_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
     }
     | JULI_PIN_ENDPOINTS
     | SANDBOX_ONLY_ENDPOINTS
+    | ANALYTICS_READ_ENDPOINTS
 )
 
 
@@ -870,6 +884,21 @@ async def require_sandbox_pin(
     return shop
 
 
+async def reviewer_item_id(
+    request: Request, session: AsyncSession, shop_id: uuid.UUID, value: str | None
+) -> str | None:
+    """The product id a route should read for ``value``.
+
+    A masked pin only ever receives product aliases, so an alias it sends back is turned into the
+    shop's own item id (its own tenant scope). Every other request, and an alias that names no
+    product of the shop, keeps ``value`` (the latter is then simply not found).
+    """
+    context = reviewer_context(request)
+    if value is None or context is None or not context.mask_enabled:
+        return value
+    return await reviewer_service.catalog.item_id_for_alias(session, shop_id, value)
+
+
 def juli_pin_admitted(context: ReviewerContext) -> bool:
     """The pin has the Juli tab: the sample shop or Juli's writable sandbox."""
     return (context.pin is not None and context.pin.sample) or _sandbox_writable(context)
@@ -1089,6 +1118,7 @@ def install(app: FastAPI) -> None:
 
 __all__ = [
     "ALLOWED_ENDPOINTS",
+    "ANALYTICS_READ_ENDPOINTS",
     "JULI_PIN_ENDPOINTS",
     "JULI_PIN_WRITE_ENDPOINTS",
     "JULI_SAMPLE_REFUSED",
@@ -1119,5 +1149,6 @@ __all__ = [
     "refuse_sample_llm_quota",
     "reviewer_context",
     "reviewer_gate",
+    "reviewer_item_id",
     "reviewer_started_run",
 ]

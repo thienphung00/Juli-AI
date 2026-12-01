@@ -71,6 +71,12 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
 - P86: free text is scrubbed of brand words (catalog-derived, shop name, `REVIEWER_MASK_TERMS`,
   payload `brand` values) behind the structural mask; generic product words never are
   (`tests/unit/test_p86_reviewer_brand_scrub.py`). Reviewer display only.
+- batch-1201: the JSON reads of Tổng quan / Phân tích / Sản phẩm are on every pin
+  (`api/reviewer.ANALYTICS_READ_ENDPOINTS`); the Excel exports are not. On a masked pin the mask
+  also covers `item_id`, `kol_key`, `kol_handle`, `voucher_code`, ranking rows' `id` / `label`,
+  and `name` inside `vouchers` / `campaigns` lists; `catalog.item_id_for_alias` turns a product
+  alias the reviewer sends back into the shop's own id
+  (`tests/unit/test_reviewer_analytics_reads.py`).
 - Nothing here writes a tenant row; the only writes are `ops_reviewer_accounts` and
   `ops_audit_log`. The P64 live sandbox writes to TikTok (the sandbox shop only), never to a
   Juli table.
