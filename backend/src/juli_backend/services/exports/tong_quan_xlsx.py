@@ -647,6 +647,21 @@ DAY_HEADER = [
 DAY_FIRST = 4  # first data row
 
 
+#: the days' channel GMV and the period's differ by float rounding only below this (đ)
+DAY_ROUNDING = 0.5
+
+
+def _days_add_up(data: TongQuanData, key: str) -> bool:
+    """The days' ``key`` GMV adds up to the period's figure (the one Theo kênh and the screen
+    show). Otherwise the Theo ngày "Tổng" of that channel is a dash: the period figure is unknown,
+    a selling day lacks the channel, or the days are not reconciled to it (never a second
+    figure for the same window)."""
+    period = data.now.channel(key).gmv
+    if period is None or any(d.total_gmv and d.gmv.get(key) is None for d in data.days):
+        return False
+    return abs(sum(d.gmv.get(key) or 0.0 for d in data.days) - period) < DAY_ROUNDING
+
+
 def _days(wb: Workbook, data: TongQuanData) -> None:
     ws = wb.create_sheet(SHEET_DAY)
     put(ws, 1, 1, title_of(data)).font = TITLE
@@ -664,12 +679,7 @@ def _days(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, 8, _dash(d.profit), MONEY)
     total = r + 1
     put(ws, total, 1, "Tổng", bold=True)
-    partial = {  # a channel column that lacks the period figure or a selling day: no total
-        2 + i
-        for i, key in enumerate(CHANNELS)
-        if data.now.channel(key).gmv is None
-        or any(d.total_gmv and d.gmv.get(key) is None for d in data.days)
-    }
+    partial = {2 + i for i, key in enumerate(CHANNELS) if not _days_add_up(data, key)}
     for c in range(2, 9):
         L = col(c)
         v = f"=SUM({L}{DAY_FIRST}:{L}{r})" if data.days else DASH  # no rows: never its own cell
@@ -708,6 +718,28 @@ def _product_formulas(ws, r: int, total: int, gmv: float | str | None = None) ->
     put(ws, r, 13, f'=IFERROR(R{r}/R${total},"{DASH}")', PCT)
 
 
+def _product_own_totals(data: TongQuanData) -> dict[int, float | None]:
+    """The Theo sản phẩm "Tổng" cells that are the shop's own figure, not the column's sum: a
+    column where a row's figure is unknown (its sum would be a part of the shop's). The shop's
+    figure is the one Tổng quan / Theo kênh show (``None`` = unknown, a dash). The cancelled-order
+    row carries GMV / đơn only: its blank channel, profit and cost cells are not unknown parts."""
+    rows = [p.now for p in data.products if p.product_id != CANCELLED_ROW_ID]
+    own: dict[int, float | None] = {}
+    if any(
+        p.now.gmv is None and any(p.now.channel(k).gmv is None for k in CHANNELS)
+        for p in data.products
+    ):  # the row's GMV is then a sum of its known channels
+        own[3] = data.now.gmv
+    for c, key in zip((15, 16, 17), CHANNELS, strict=True):
+        if data.now.channel(key).gmv is None or any(f.channel(key).gmv is None for f in rows):
+            own[c] = data.now.channel(key).gmv
+    if any(f.profit is None for f in rows):
+        own[5] = data.now.profit
+    if any(None in (f.ads_cost, f.aff_cost, f.offer_cost) for f in rows):
+        own[18] = cost_of(data.now)
+    return own
+
+
 def _products(wb: Workbook, data: TongQuanData) -> None:
     ws = wb.create_sheet(SHEET_PRODUCT)
     put(ws, 1, 1, title_of(data)).font = TITLE
@@ -729,18 +761,18 @@ def _products(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, P_ISSUE_COL + 1, p.fix)
         _product_formulas(ws, r, total, p.now.gmv)
     put(ws, total, 1, "Tổng", bold=True)
-    columns = zip((15, 16, 17), CHANNELS, strict=True)
-    # the shop's channel is unknown: the products' figures do not add up to it
-    unknown = {c for c, key in columns if data.now.channel(key).gmv is None}
+    own = _product_own_totals(data)
     for c in (5, 15, 16, 17, 18):
         L = col(c)
         v = f"=SUM({L}{P_FIRST}:{L}{r})" if data.products else DASH  # no rows: never its own cell
-        put(ws, total, c, DASH if c in unknown else v, MONEY, bold=True)
-    prev_total = _sum(
-        *((p.prev.gmv if p.prev.gmv is not None else gmv_of(p.prev)) for p in data.products)
-    )
+        put(ws, total, c, _dash(own[c]) if c in own else v, MONEY, bold=True)
+    prev_gmvs = [p.prev.gmv if p.prev.gmv is not None else gmv_of(p.prev) for p in data.products]
+    prev_total = data.prev.gmv if None in prev_gmvs else _sum(*prev_gmvs)
     put(ws, total, 4, _change_vs(f"C{total}", prev_total), PCT)
-    _product_formulas(ws, total, total, f"=SUM(C{P_FIRST}:C{r})" if data.products else DASH)
+    gmv_total: float | str | None = f"=SUM(C{P_FIRST}:C{r})" if data.products else DASH
+    if 3 in own:
+        gmv_total = _dash(own[3])
+    _product_formulas(ws, total, total, gmv_total)
     widths(ws, {1: 16, 2: 44, 19: 44, 20: 36}, 15)
     _hide(ws, *P_HELP)
     finish(ws, "C4")

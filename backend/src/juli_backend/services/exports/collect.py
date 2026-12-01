@@ -188,10 +188,12 @@ def with_cancelled_row(
 
 
 def _residual(shop: tq.Figures, parts: list[tq.Figures]) -> tq.Figures:
-    """Shop minus the products, field by field (``None`` where the shop has none)."""
+    """Shop minus the products, field by field. ``None`` where the shop has none or where any
+    product's figure is unknown: the remainder of an unknown part is unknown, never the shop's
+    figure less the known parts (an unknown product counted as 0)."""
 
     def sub(a: float | None, vals: list[float | None]) -> float | None:
-        return None if a is None else a - sum(v for v in vals if v is not None)
+        return None if a is None or None in vals else a - sum(v for v in vals if v is not None)
 
     def sub_channel(a: float | None, vals: list[float | None]) -> float | None:
         # a channel's products can add up past the shop (the product rows and the shop row come

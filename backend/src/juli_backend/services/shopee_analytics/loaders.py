@@ -622,20 +622,22 @@ _LISTED_PRODUCT_ADS = ("ads_roas_custom", "ads_auto_bid")
 _COST_ROUNDING = Decimal(1)
 
 
-def _same_ad_figures(a: Any, b: Any) -> bool:
-    """Every figure both rows state is the same (the cost to the đồng)."""
+def _repeats_ad_figures(raw: Any, listed: Any) -> bool:
+    """``listed`` states every figure ``raw`` states, each the same (the cost to the đồng): dropping
+    ``raw`` loses no figure. A raw row stating a figure the listed row leaves empty, or states
+    differently, is not a repeat (its figure would be lost or the two are different ads)."""
     for attr in ("impressions", "clicks", "orders", "gmv"):
-        x, y = getattr(a, attr), getattr(b, attr)
-        if x is not None and y is not None and x != y:
+        x, y = getattr(raw, attr), getattr(listed, attr)
+        if x is not None and (y is None or x != y):
             return False
-    x, y = ((r.extra or {}).get("ads_expense") for r in (a, b))
-    return x is None or y is None or abs(Decimal(str(x)) - Decimal(str(y))) < _COST_ROUNDING
+    x, y = ((r.extra or {}).get("ads_expense") for r in (raw, listed))
+    return x is None or (y is not None and abs(Decimal(str(x)) - Decimal(str(y))) < _COST_ROUNDING)
 
 
 def unique_ad_rows(rows: Iterable[Any]) -> list[Any]:
-    """The ads-stream rows with a type counted once: a raw ``o:productgmvmax_`` row repeating the
-    listed row of the same day and order type is dropped (the listed one keeps its type class). A
-    raw row with figures of its own stays. Pure."""
+    """The ads-stream rows with a type counted once: a raw ``o:productgmvmax_`` row whose every
+    stated figure a listed row of the same day and order type repeats is dropped (the listed one
+    keeps its type class). A raw row with a figure of its own stays. Pure."""
     rows = list(rows)
     listed: dict[tuple[Any, str], list[Any]] = defaultdict(list)
     for r in rows:
@@ -645,7 +647,7 @@ def unique_ad_rows(rows: Iterable[Any]) -> list[Any]:
         r
         for r in rows
         if r.segment != _RAW_PRODUCT_ADS
-        or not any(_same_ad_figures(r, k) for k in listed.get((r.day, r.order_type), ()))
+        or not any(_repeats_ad_figures(r, k) for k in listed.get((r.day, r.order_type), ()))
     ]
 
 

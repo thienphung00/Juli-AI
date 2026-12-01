@@ -137,6 +137,10 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
 - **R12 one ads source.** `ads_days.resolve_ad_days`: a day the daily Shopee report (CSV) has takes the
   report; the Connector fills only days the report lacks; then the period spread. A day after the newest
   Connector read with no report row stays missing (B.3). `day_sources` says which source each day used.
+  A type stored twice (raw `o:productgmvmax_` beside `ads_auto_bid` / `ads_roas_custom` of the same
+  day and order type) counts once via `loaders.unique_ad_rows`, in the loaders and in materialize: the
+  raw row is dropped only when the listed row states every figure the raw row states, equal (cost to
+  the đồng); a raw row with a figure of its own stays, so no stated figure is lost.
 - **C4 product channels.** `Catalog.name` never returns "unknown" (`sku:unknown` = "Đơn không khớp sản
   phẩm"); the picker (`channel_split_products`) and Phân tích product list drop unmatched `sku:` ids
   (picker returns them as `unmatched`, `selectable: false`). Product channel GMV partitions the product

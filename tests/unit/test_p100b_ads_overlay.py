@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
+from juli_backend.services.shopee_analytics.loaders import unique_ad_rows
 from juli_backend.services.shopee_analytics.materialize import ads_overlay
 
 D = Decimal
@@ -149,3 +150,25 @@ def test_a_raw_code_row_with_its_own_figures_is_not_a_duplicate():
     assert a is not None and (a.views, a.orders, a.gmv, a.spend) == (800, 2, D(1_400), D(1050))
     alone = ads_overlay(_auto_pair("placed")[1:], [])
     assert alone is not None and alone.gmv == D(500)
+
+
+def test_a_raw_code_row_beside_an_empty_listed_row_keeps_its_figures():
+    # the two rows state no figure in common: not "the same" figures, so nothing is dropped
+    empty = _r("placed", "ads_auto_bid", cost=None)
+    raw = _r("placed", "o:productgmvmax_", impressions=400, orders=2, gmv=900, cost=50)
+    assert unique_ad_rows([empty, raw]) == [empty, raw]
+    a = ads_overlay([empty, raw], [])
+    assert a is not None and (a.orders, a.gmv, a.spend) == (2, D(900), D(50))
+
+
+def test_a_raw_code_row_keeps_its_gmv_beside_a_listed_row_stating_only_a_zero_cost():
+    listed = _r("placed", "ads_auto_bid", cost=0)
+    raw = _r("placed", "o:productgmvmax_", orders=1, gmv=500, cost=0)
+    a = ads_overlay([listed, raw], [])
+    assert a is not None and (a.orders, a.gmv, a.spend) == (1, D(500), D(0))
+
+
+def test_a_raw_code_row_stating_more_than_the_listed_row_is_kept():
+    listed = _r("placed", "ads_auto_bid", impressions=400, cost=None)
+    raw = _r("placed", "o:productgmvmax_", impressions=400, orders=1, gmv=500, cost=None)
+    assert unique_ad_rows([listed, raw]) == [listed, raw]

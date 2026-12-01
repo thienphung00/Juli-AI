@@ -17,7 +17,7 @@ from juli_backend.models.platform_data import PlatformPeriodMetric
 from juli_backend.services.exports import report_calc as calc
 from juli_backend.services.exports import tong_quan_xlsx as tq
 from juli_backend.services.exports._style import save_bytes
-from juli_backend.services.exports.collect import collect_tong_quan
+from juli_backend.services.exports.collect import _residual, collect_tong_quan
 from juli_backend.services.shopee_analytics import channel_split, loaders, materialize, metric_view
 from juli_backend.services.shopee_analytics.funnel import (
     FunnelRows,
@@ -341,3 +341,93 @@ async def test_the_export_carries_the_unknown_profit_split_without_a_formula_err
     assert data.now.channel("affiliate").profit == split["rows"]["affiliate"]["profit"]
     assert data.now.split_profit == split["total"]["profit"]
     assert len(save_bytes(tq.build(data), strict=True)) > 0
+
+
+# -- fix 1: an unknown part never leaves an invented remainder or total -----------------------
+
+
+def _product(pid: str, organic: float | None, *, profit: float | None = 10.0) -> tq.ProductRow:
+    channels = {
+        "organic": tq.Channel(gmv=organic, orders=None if organic is None else 1.0),
+        "ads": tq.Channel(gmv=None if organic is None else 5.0, cost=2.0),
+        "affiliate": tq.Channel(gmv=0.0, orders=0.0),
+    }
+    fig = tq.Figures(channels, gmv=20.0, orders=2.0, profit=profit, ads_cost=2.0)
+    return tq.ProductRow(pid, pid, fig, fig)
+
+
+def _shop_figures() -> tq.Figures:
+    channels = {
+        "organic": tq.Channel(gmv=100.0, orders=10.0),
+        "ads": tq.Channel(gmv=50.0, orders=5.0, cost=8.0),
+        "affiliate": tq.Channel(gmv=0.0, orders=0.0),
+    }
+    return tq.Figures(channels, gmv=150.0, orders=15.0, profit=40.0, ads_cost=8.0)
+
+
+def test_the_shop_row_is_unknown_for_a_channel_a_product_does_not_know():
+    a, b = _product("A", None, profit=None), _product("B", 10.0)
+    rest = _residual(_shop_figures(), [a.now, b.now])
+    # Organic 100 with product A unknown and B 10: never 90 on the "Cả shop" row
+    assert rest.channel("organic").gmv is None and rest.channel("organic").orders is None
+    assert rest.channel("ads").gmv is None
+    assert rest.profit is None  # product A's profit is unknown too
+    # the figures every product knows stay shop minus the products
+    assert rest.gmv == 110.0 and rest.channel("ads").cost == 4.0
+    assert rest.channel("affiliate").gmv == 0.0
+    full = _residual(_shop_figures(), [b.now])
+    assert full.channel("organic").gmv == 90.0 and full.profit == 30.0
+
+
+def _products_data(*products: tq.ProductRow) -> tq.TongQuanData:
+    data = _data()
+    shop = _shop_figures()
+    rest = tq.ProductRow(
+        tq.SHOP_ROW_LABEL, "", _residual(shop, [p.now for p in products]),
+        _residual(shop, [p.prev for p in products]),
+    )  # fmt: skip
+    data.now, data.prev, data.products = shop, shop, [*products, rest]
+    return data
+
+
+def test_the_product_sheet_total_is_the_shop_figure_when_a_row_is_unknown():
+    data = _products_data(_product("A", None, profit=None), _product("B", 10.0))
+    ws = tq.build(data)[tq.SHEET_PRODUCT]
+    total = tq.P_FIRST + len(data.products)
+    rest = total - 1
+    assert ws.cell(rest, 15).value == DASH and ws.cell(rest, 5).value == DASH
+    # Organic / Quảng cáo / Lợi nhuận: the shop's own figure, never a sum of the known rows
+    assert ws.cell(total, 15).value == 100.0 and ws.cell(total, 16).value == 50.0
+    assert ws.cell(total, 5).value == 40.0
+    assert ws.cell(total, 17).value.startswith("=SUM(")  # every row knows TTLK
+
+
+def test_the_product_sheet_total_sums_the_rows_when_every_row_is_known():
+    data = _products_data(_product("A", 30.0), _product("B", 10.0))
+    ws = tq.build(data)[tq.SHEET_PRODUCT]
+    total = tq.P_FIRST + len(data.products)
+    for c in (5, 15, 16, 17):
+        assert ws.cell(total, c).value.startswith("=SUM("), c
+    assert ws.cell(total - 1, 15).value == 60.0
+
+
+def test_the_day_sheet_total_never_differs_from_the_channel_sheet():
+    data = _data()
+    channels = dict(data.now.channels)
+    # the days add up to 3,000,000 Organic; the channel sheet says 2,500,000
+    channels["organic"] = replace(channels["organic"], gmv=2_500_000.0)
+    data.now = replace(data.now, channels=channels)
+    wb = tq.build(data)
+    days = wb[tq.SHEET_DAY]
+    total = tq.DAY_FIRST + len(data.days)
+    assert days.cell(total, 2).value == DASH
+    assert days.cell(total, 3).value.startswith("=SUM(")  # Quảng cáo: the days add up to it
+    assert days.cell(total, 4).value.startswith("=SUM(")
+    assert wb[tq.SHEET_CHANNEL]["B4"].value == 2_500_000.0
+
+
+def test_the_day_sheet_total_sums_the_days_when_they_add_up_to_the_channel():
+    ws = tq.build(_data())[tq.SHEET_DAY]
+    total = tq.DAY_FIRST + 30
+    for c in (2, 3, 4):
+        assert ws.cell(total, c).value.startswith("=SUM("), c
