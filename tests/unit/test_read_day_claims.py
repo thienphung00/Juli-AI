@@ -65,7 +65,7 @@ async def test_another_shop_is_never_blocked():
 
 
 class _Unavailable:
-    async def claim(self, keys, holder, ttl_seconds):
+    async def claim(self, keys, holder, ttl_seconds, *, now=0.0, released=None):
         return None
 
 
@@ -78,8 +78,8 @@ class _FakePipe:
     def __init__(self, data: dict, fail: bool, ttls: set[int]):
         self.data, self.fail, self.ttls, self.ops = data, fail, ttls, []
 
-    def set(self, key, value, nx, ex):
-        assert nx is True
+    def set(self, key, value, ex, nx=False):
+        # batch-1201-c R14: a lease freed by its holder's run report is overwritten (nx off)
         self.ttls.add(ex)
         self.ops.append(("set", key, value, nx, ex))
 
@@ -92,8 +92,8 @@ class _FakePipe:
         out = []
         for op in self.ops:
             if op[0] == "set":
-                _, key, value, _nx, _ex = op
-                if key in self.data:
+                _, key, value, nx, _ex = op
+                if nx and key in self.data:
                     out.append(None)
                 else:
                     self.data[key] = value

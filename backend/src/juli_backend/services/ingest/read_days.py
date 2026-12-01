@@ -3,7 +3,11 @@
 ``GET /v1/connector/shopee/read-days`` hands this to the Connector so it re-reads only the holes
 (yesterday first, then oldest first). A day counts as read when an accepted extension post
 (``ingest_raw_payloads``, source ``extension``) covers it, an empty page included. File imports
-do not count: the Connector is asked for the days it has not read itself.
+do not count: the Connector is asked for the days it has not read itself. A per-day dataset
+(:data:`PER_DAY_DATASETS`) counts only 1-day posts: a 3, 7 or 9-day post is one total for its
+whole period and holds no single day (batch-1201-c C4). Payments (``order_income``) are judged by
+the settlements, not by post dates (C11): an order day is a hole only while it holds an order due
+for its payment with no settlement.
 ``traffic_overview`` is checked against the stored rows: it counts only when
 the day has level-2 source rows (Trang shop, Tìm kiếm ...),
 so days stored before F4.1 with totals only show as missing. ``flash_sale`` (F6.4) is judged by
@@ -60,6 +64,26 @@ DAILY_DATASETS: tuple[str, ...] = (
     "order_lines",
     "order_income",
 )
+#: batch-1201-c C4: datasets whose post holds one period's totals, not day rows: only a post of
+#: exactly one day marks its day read. A multi-day post (the ads page's 3, 7 or 9-day windows)
+#: marks none of its days. ``shop_overview`` (7 / 30-day posts with day rows), ``order_lines``
+#: (an order list over a range) and the 30-day ``product_period`` table keep counting their span.
+PER_DAY_DATASETS = frozenset(
+    {
+        "ads_campaign_period",
+        "item_performance",
+        "item_by_source",
+        "item_traffic_sources",
+        "affiliate_shop_period",
+        "affiliate_commission_period",
+        "affiliate_partner_period",
+        "affiliate_product_period",
+        "affiliate_content_period",
+    }
+)
+#: batch-1201-c C11: payments are judged by the settlements (``order_settlements``), not by the
+#: date of the post (a payment post is dated the day it was read, not the order day).
+_BY_SETTLEMENTS = "order_income"
 #: Datasets judged by their stored rows instead of by the posts.
 _BY_ROWS = frozenset({"traffic_overview", "flash_sale"})
 #: F6.4 (Connector 0.3.30): ``flash_sale`` is the Connector's name for the Flash Sale day read; it
@@ -106,9 +130,11 @@ async def covered_days(
     *,
     extension_only: bool = True,
     unresolved_is_hole: bool = False,
+    now: datetime | None = None,
 ) -> dict[str, set[date]]:
     """Per daily dataset the window days read. ``extension_only=False`` (C2, "held"): a day any
-    source brought counts (a file import included)."""
+    source brought counts (a file import included). ``order_income`` is the same either way: the
+    window days with no order due for its payment and still unsettled (``now`` sets "due")."""
     first, last = today - timedelta(days=WINDOW_DAYS), today - timedelta(days=1)
     covered: dict[str, set[date]] = {}
     by_source = (IngestRawPayload.source == SOURCE_EXTENSION,) if extension_only else ()
@@ -126,7 +152,11 @@ async def covered_days(
         )
     )
     for dataset, start, end in posts:
+        if dataset == _BY_SETTLEMENTS or (dataset in PER_DAY_DATASETS and start != end):
+            continue
         covered.setdefault(dataset, set()).update(_span(start, end, first, last))
+    unpaid = await _unpaid_days(session, shop_id, platform, now or datetime.now(UTC), first, last)
+    covered[_BY_SETTLEMENTS] = _span(first, last, first, last) - unpaid
     for dataset in _BY_ROWS:
         covered[dataset] = set()
     rows = await session.execute(
@@ -276,6 +306,28 @@ def _unsettled_condition(shop_id: uuid.UUID, platform: str, now: datetime):
     )
 
 
+async def _unpaid_days(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    now: datetime,
+    first: date,
+    last: date,
+) -> set[date]:
+    """C11: the order days in ``first..last`` holding an order due for its payment with no
+    settlement (:func:`_unsettled_condition`); every other day is covered for ``order_income``."""
+    rows = await session.execute(
+        select(ShopeeOrderLine.day)
+        .where(
+            *_unsettled_condition(shop_id, platform, now),
+            ShopeeOrderLine.day >= first,
+            ShopeeOrderLine.day <= last,
+        )
+        .distinct()
+    )
+    return {d for (d,) in rows}
+
+
 async def unsettled_orders(
     session: AsyncSession, shop_id: uuid.UUID, platform: str, *, now: datetime | None = None
 ) -> list[tuple[str, date]]:
@@ -331,11 +383,29 @@ async def unsettled_status(
     }
 
 
+#: batch-1201-c R1: a Connector below this version treats the ``order_income_unsettled`` day list
+#: as "re-read these order days" and queues every completed order since then for its payment
+#: page again, settled or not (its scheduler's ``orderBackfill``). Older versions get only the
+#: ``unsettled_orders`` refs: the orders it lists in its read window are still picked up by ref.
+UNSETTLED_DAY_LIST_VERSION = (0, 3, 38)
+
+
+def lists_unsettled_days(connector_version: str | None) -> bool:
+    """True when the asking Connector may get the ``order_income_unsettled`` day list."""
+    parsed = min_version.parse(connector_version)
+    return parsed is not None and parsed >= UNSETTLED_DAY_LIST_VERSION
+
+
 async def read_days(
-    session: AsyncSession, shop_id: uuid.UUID, platform: str, *, now: datetime | None = None
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    *,
+    now: datetime | None = None,
+    connector_version: str | None = None,
 ) -> dict[str, object]:
     today = vietnam_today(now)
-    covered = await covered_days(session, shop_id, platform, today)
+    covered = await covered_days(session, shop_id, platform, today, now=now)
     datasets = missing_by_dataset(covered, today)
     backfill = await order_lines_backfill_days(session, shop_id, platform, today)
     if backfill:
@@ -350,7 +420,8 @@ async def read_days(
         refs: dict[str, list[str]] = {}
         for ref, day in unsettled:
             refs.setdefault(day.isoformat(), []).append(ref)
-        datasets[ORDER_INCOME_UNSETTLED] = {"missing": sorted(refs)}
+        if lists_unsettled_days(connector_version):
+            datasets[ORDER_INCOME_UNSETTLED] = {"missing": sorted(refs)}
         answer["unsettled_orders"] = refs
     return answer
 
@@ -379,8 +450,8 @@ async def progress(
     session: AsyncSession, shop_id: uuid.UUID, platform: str, *, now: datetime | None = None
 ) -> dict[str, dict[str, str | None]]:
     today = vietnam_today(now)
-    held = await covered_days(session, shop_id, platform, today, extension_only=False)
-    read = await covered_days(session, shop_id, platform, today, unresolved_is_hole=True)
+    held = await covered_days(session, shop_id, platform, today, extension_only=False, now=now)
+    read = await covered_days(session, shop_id, platform, today, unresolved_is_hole=True, now=now)
     return progress_of(held, read, today)
 
 
