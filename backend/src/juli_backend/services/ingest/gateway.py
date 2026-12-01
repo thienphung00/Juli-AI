@@ -40,7 +40,7 @@ from decimal import Decimal
 from typing import Any, TypeVar
 
 from pydantic import ValidationError
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import (
@@ -196,6 +196,32 @@ _PROMOTION_KEY_COLUMNS = (
 ADS_ONLY_DATASETS = frozenset({"ads_campaign_daily", "ads_campaign_period", "ads_keyword_period"})
 
 
+#: batch-1201-c C9: the Connector (0.3.37) posts the promotion programme list as a snapshot --
+#: names, types and run times, no numbers -- with no order type (``promotion-map.ts``). Such a
+#: post is accepted (order type ``none``); a post that carries numbers still needs one.
+PROGRAMME_SNAPSHOT_DATASETS = frozenset({"promotions"})
+_PROGRAMME_NUMBERS = ("sales", "orders", "units", "buyers", "sales_per_buyer")
+
+
+def _no_numbers(rows: list[dict[str, Any]]) -> bool:
+    return all(
+        isinstance(row, dict) and all(row.get(k) is None for k in _PROGRAMME_NUMBERS)
+        for row in rows
+    )
+
+
+def _promotion_period(
+    row: ShopeePromotionRow, body: IngestBody, order_type: str
+) -> tuple[date, date]:
+    """The key period of a programme row. A numbers-free snapshot (order type ``none``, C9) is
+    keyed by the programme's own start day, so the same programme posted every day stays ONE
+    row (its status and end time follow the newest capture); a results row keeps its period."""
+    if order_type == ORDER_TYPE_NONE:
+        day = row.starts_at.date()
+        return day, day
+    return body.period.start, body.period.end
+
+
 class IngestRejected(Exception):
     def __init__(self, code: str, errors: list[dict[str, Any]] | None = None, status: int = 422):
         super().__init__(code)
@@ -258,7 +284,11 @@ def validate_rows(spec: DatasetSpec, body: IngestBody, now: datetime) -> list[Da
     """The validated rows, or ``IngestRejected`` naming what is wrong."""
     if body.period.granularity != spec.granularity:
         raise IngestRejected("granularity_mismatch")
-    if spec.has_order_type and body.order_type is None:
+    if (
+        spec.has_order_type
+        and body.order_type is None
+        and not (spec.name in PROGRAMME_SNAPSHOT_DATASETS and _no_numbers(body.rows))
+    ):
         raise IngestRejected("order_type_required")
     if not spec.has_order_type and body.order_type is not None:
         raise IngestRejected("order_type_not_allowed")
@@ -511,10 +541,18 @@ async def _record_status(
     # the last_* fields only move forward: an older capture uploaded late changes none of them
     # (a NULL stored capture counts as older); the ingest time is always the latest ingest
     forward = not_older(status_table.c.last_captured_at, stmt.excluded.last_captured_at)
+    # batch-1201-c C14: the period is the NEWEST one held: a history day read today (an older
+    # period, a newer capture) never moves it backwards (a NULL stored period counts as older)
+    newest = or_(
+        status_table.c.last_period_end.is_(None),
+        status_table.c.last_period_end <= stmt.excluded.last_period_end,
+    )
     set_: dict[str, Any] = {}
     for k in values:
         if k in ("last_ingest_at", "updated_at"):
             set_[k] = stmt.excluded[k]
+        elif k in ("last_period_start", "last_period_end"):
+            set_[k] = case((newest, stmt.excluded[k]), else_=status_table.c[k])
         else:
             set_[k] = case((forward, stmt.excluded[k]), else_=status_table.c[k])
     await session.execute(
@@ -843,8 +881,8 @@ async def _write(
                 "starts_at": row.starts_at.replace(tzinfo=None),
                 "ends_at": row.ends_at.replace(tzinfo=None) if row.ends_at else None,
                 "ordinal": row.ordinal,
-                "period_start": body.period.start,
-                "period_end": body.period.end,
+                "period_start": _promotion_period(row, body, order_type)[0],
+                "period_end": _promotion_period(row, body, order_type)[1],
                 "status": row.status,
                 "order_type": order_type,
                 "gmv": row.sales,
@@ -1031,6 +1069,7 @@ async def ingest(
             "period_start": body.period.start.isoformat(),
             "period_end": body.period.end.isoformat(),
             "rows": len(rows),
+            "complete": body.is_complete,
             "duplicate": duplicate,
             "content_hash": hashed[:16],
             "token_id": str(token_id) if token_id else None,
