@@ -67,6 +67,7 @@ from juli_backend.services.shopee_recommendations import (
     freshness,
     job_view,
     manual,
+    measurement_view,
     plan_codes,
     product_queue,
     result_store,
@@ -538,6 +539,18 @@ async def measurement_states(
     return out
 
 
+async def shown_measurements(
+    session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID]
+) -> dict[str, dict[str, Any]]:
+    """:func:`measurement_states` as the seller may see it (:mod:`.measurement_view`): no set
+    figure, label or closed window on a card with no confirmed start, a reverted card, or from
+    another card's start (b1201d-fix1 D2)."""
+    got = await measurement_view.views(
+        session, shop_id, card_ids, await measurement_states(session, shop_id, card_ids)
+    )
+    return {str(c): v.meta for c, v in got.items() if v.meta is not None}
+
+
 def _own_ads_actual(result: dict[str, Any] | None, card_id: str) -> dict[str, Any] | None:
     """B4: the card's own entry of the set's ``ads_actual`` (``running.build_ads_actual``, one per
     applied ads card), ``None`` for any other card or a set without one."""
@@ -789,7 +802,7 @@ async def list_cards(
         _naive(now or datetime.now(UTC)),
         None if product_id is None else [product_id],
     )
-    measured = await measurement_states(session, shop_id, [p.id for p, _ in rows])
+    measured = await shown_measurements(session, shop_id, [p.id for p, _ in rows])
     plan_codes_ = await plan_codes.plan_codes_for(
         session, shop_id, [p.lever_plan_id for p, _ in rows]
     )
@@ -915,6 +928,11 @@ async def card_detail(
             .order_by(CardEvent.occurred_at)
         )
     ).all()
+    view = (
+        await measurement_view.views(
+            session, shop_id, [p.id], await measurement_states(session, shop_id, [p.id])
+        )
+    )[p.id]
     full = {**card, "code": p.code, "product_queue": p.product_queue}
     full["versions"] = versions.versions_of(full)
     if full.get("execution_sheet") and p.status in (STATUS_APPROVED, STATUS_EXECUTED):
@@ -931,7 +949,7 @@ async def card_detail(
                 session, shop_id, _naive(datetime.now(UTC)), [p.item_id] if p.item_id else []
             ),
             await plan_codes.plan_codes_for(session, shop_id, [p.lever_plan_id]),
-            (await measurement_states(session, shop_id, [p.id])).get(str(p.id)),
+            view.meta,
         ),
         "reverted": meta.get("reverted"),
         "revert": await revert_fill.revert_state(session, shop_id, card_id),
@@ -945,6 +963,9 @@ async def card_detail(
                 "payload": journey_payload(e.event_type, e.payload),
             }
             for e in events
+            # a reading the card may not show (unconfirmed, reverted, another card's start)
+            if e.event_type not in measurement_view.IMPACT_EVENTS
+            or view.shows_reading(e.occurred_at, e.payload)
         ],
     }
     approved = await _approved_with(session, shop_id, card_id)

@@ -14,17 +14,16 @@ Progress is per fill job (a page of the card), not per field: the Connector repo
 never "3 of 4 fields". ``derive_state`` and ``measurement_row`` are pure; the ``*_states`` functions
 read the rows.
 
-Đo lường lists every executed card that is not in Thực hiện (read-back still running) and not
-reverted, so the tab's count is the rows. A card is measured only from its confirmed start
-(:mod:`.verification`); an unconfirmed one is listed with no start, no figure and no verdict. A
-reading or running figure stored from a day no covering card started on is not shown.
+Đo lường lists every executed card that is not in Thực hiện (read-back still running), so the
+tab's count is the rows; a reverted one is listed with dashes. A card is measured only from its
+confirmed start (:mod:`.verification`); an unconfirmed one is listed with no start, no figure and
+no verdict. What of its change set it may show is :mod:`.measurement_view`'s.
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -33,12 +32,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.card_events import (
     EVENT_EXECUTED,
-    EVENT_IMPACT_FINAL,
-    EVENT_IMPACT_PRELIMINARY,
     EVENT_MISMATCH,
     EVENT_NOT_SEEN,
     EVENT_VERIFIED,
-    CardEvent,
 )
 from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED, STATUS_MEASURED
 from juli_backend.models.shopee_fill import (
@@ -56,12 +52,11 @@ from juli_backend.services.shopee_recommendations import (
     connector_state,
     fill_queue,
     job_view,
+    measurement_view,
     result_store,
-    running,
     service,
     store,
 )
-from juli_backend.services.shopee_recommendations import verification as card_clock
 
 STATE_WAITING = "cho_dien"
 STATE_FILLED = "da_dien"
@@ -305,25 +300,7 @@ def measurement_row(
 # ------------------------------------------------------------------------------------ reading
 
 
-async def _events_by_card(
-    session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID], types: Sequence[str]
-) -> dict[uuid.UUID, list[CardEvent]]:
-    out: dict[uuid.UUID, list[CardEvent]] = {}
-    if not card_ids:
-        return out
-    rows = await session.scalars(
-        select(CardEvent)
-        .where(
-            CardEvent.shop_id == shop_id,
-            CardEvent.card_id.in_(list(card_ids)),
-            CardEvent.event_type.in_(list(types)),
-        )
-        .order_by(CardEvent.occurred_at)
-    )
-    for e in rows:
-        if e.card_id is not None:
-            out.setdefault(e.card_id, []).append(e)
-    return out
+_events_by_card = measurement_view.events_by_card
 
 
 def _head(p: Any, card: Mapping[str, Any]) -> dict[str, Any]:
@@ -390,7 +367,14 @@ async def execution_states(
     """Thực hiện: every approved (and executed, not yet measured) card with its state."""
     rows = await store.list_cards(session, shop_id, statuses=[STATUS_APPROVED, STATUS_EXECUTED])
     ids = [p.id for p, _ in rows]
-    measured = await service.measurement_states(session, shop_id, ids)
+    measured = {
+        str(c): v.meta or {}
+        for c, v in (
+            await measurement_view.views(
+                session, shop_id, ids, await service.measurement_states(session, shop_id, ids)
+            )
+        ).items()
+    }
     # Same rule as the tab badge (`tabOfCard`): an executed card stays in Thực hiện only while
     # its read-back is pending; verified, mismatch, not_seen or never read back (an imported
     # card) → it is measured in Đo lường and leaves this list.
@@ -468,80 +452,25 @@ async def execution_states(
     }
 
 
-@dataclass(frozen=True)
-class _Shown:
-    """What of a card's change set may be shown: the start days it covers, the confirmed cards."""
-
-    days: frozenset[date]
-    cards: frozenset[str]
-
-
-def _covering(
-    card_id: str,
-    meta: Mapping[str, Mapping[str, Any]],
-    clocks: Mapping[uuid.UUID, card_clock.Clock],
-) -> _Shown:
-    """The confirmed cards measured with ``card_id`` (its change set and group) and their start
-    days: a stored figure or reading is theirs only when read from one of those days."""
-    mine = meta.get(card_id) or {}
-    members = {str(m.get("card_id")) for m in (mine.get("group") or {}).get("members", [])}
-    own_set = mine.get("change_set")
-    together = {card_id, *members}
-    together |= {c for c, m in meta.items() if own_set and m.get("change_set") == own_set}
-    days: set[date] = set()
-    confirmed: set[str] = set()
-    for c in together:
-        got = clocks.get(uuid.UUID(c))
-        if got is not None and got.day is not None:
-            days.add(got.day)
-            confirmed.add(c)
-    return _Shown(frozenset(days), frozenset(confirmed))
-
-
-def _own_figures(m: Mapping[str, Any], start: date, shown: _Shown) -> dict[str, Any]:
-    """The stored running figures of the card's set, only those read from a covered start and
-    holding a day on or after the card's own."""
-    actual = m.get("actual")
-    ran_from = running.actual_start(actual)
-    if actual is not None and ran_from is not None:
-        if ran_from not in shown.days or str(actual.get("to") or start.isoformat()) < (
-            start.isoformat()
-        ):
-            actual = None
-    ads = m.get("ads_actual")
-    if ads is not None and shown.days:
-        first = min(shown.days).isoformat()
-        if str(ads.get("from") or first) < first:
-            ads = None
-    return {"actual": actual, "ads_actual": ads}
-
-
 async def measurement_states(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime
 ) -> dict[str, Any]:
-    """Đo lường: every executed card that is not reverted and not still being read back -- the
-    tab's count. Running or finished from its confirmed start; unmeasured without one."""
+    """Đo lường: every executed card that is not still being read back -- the tab's count
+    (`tabOfCard`). Running or finished from its confirmed start; unmeasured (dashes) without one,
+    and when reverted (listed, never measured nor learned from, b1201d-fix1 D4). What of the set
+    may be shown is :mod:`.measurement_view`'s, the same on the card list and the card page."""
     rows = await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED, STATUS_MEASURED])
     ids = [p.id for p, _ in rows]
     meta = await service.measurement_states(session, shop_id, ids)
     readback = await service.verification_states(session, shop_id, ids)
-    # the cards measured with these ones may be among them only: one clock read for all
-    clocks = await card_clock.clocks(session, shop_id, ids)
-    events = await _events_by_card(
-        session, shop_id, ids, (EVENT_IMPACT_PRELIMINARY, EVENT_IMPACT_FINAL)
-    )
-    codes = {str(p.id): p.code for p, _ in rows}
+    shown = await measurement_view.views(session, shop_id, ids, meta)
     cards: list[dict[str, Any]] = []
-    reverted = await store.reverted_card_ids(session, shop_id)
     for p, card in rows:
-        if str(p.id) in reverted:  # a reverted card is not measured (nor learned from)
+        view = shown[p.id]
+        m = view.meta or {}
+        if readback.get(p.id) == "pending" and not view.window_closed:  # still in Thực hiện
             continue
-        m = meta.get(str(p.id)) or {}
-        closed = bool(m.get("window_closed"))
-        if readback.get(p.id) == "pending" and not closed:  # still in Thực hiện (`tabOfCard`)
-            continue
-        clock = clocks[p.id]
-        if clock.start is None:
+        if view.started is None:
             row = measurement_row(
                 card,
                 started=None,
@@ -551,66 +480,30 @@ async def measurement_states(
                 reading=None,
                 final=False,
             )
-            extra: dict[str, Any] = {
-                "label": None,
-                "actual": None,
-                "group": None,
-                "measured_with": [],
-                "clean": None,
-                "ads_actual": None,
-            }
         else:
-            shown = _covering(str(p.id), meta, clocks)
-            stored = events.get(p.id, [])
-            ev = [
-                e
-                for e in stored
-                if card_clock.reading_day(e.occurred_at, e.payload) in (None, *shown.days)
-            ]
-            final = [e for e in ev if e.event_type == EVENT_IMPACT_FINAL]
-            prelim = [e for e in ev if e.event_type == EVENT_IMPACT_PRELIMINARY]
-            newest = (final or prelim)[-1] if (final or prelim) else None
-            figures = _own_figures(m, clock.start.date(), shown)
-            actual = figures["actual"]
+            actual = m.get("actual")
             verdict = (actual or {}).get("verdict") if (actual or {}).get("final") else None
-            # a set closed on readings of another start day is open again for this card
-            outdated = bool(stored) and not ev
-            closed = closed and not outdated
-            hidden = outdated or (m.get("actual") is not None and actual is None)
             row = measurement_row(
                 card,
-                started=clock.start,
+                started=view.started,
                 today=now.date(),
                 window_days=m.get("window_days"),
-                window_closed=closed,
-                reading=None if newest is None else newest.payload,
-                final=bool(final),
+                window_closed=view.window_closed,
+                reading=view.reading,
+                final=view.final,
                 actual_verdict=(verdict or {}).get("key"),
             )
-            group = m.get("group")
-            members = [
-                x for x in (group or {}).get("members", []) if str(x.get("card_id")) in shown.cards
-            ]
-            if group is not None:
-                group = None if len(members) < 2 else {**group, "members": members}
-            with_ids = [
-                str(x.get("card_id")) for x in members if str(x.get("card_id")) != str(p.id)
-            ]
-            extra = {
-                # the set's label counts the days of the figure: gone with a hidden one
-                "label": None if hidden else m.get("label"),
-                # F7.5 / F7.6: the running Thực tế per metric, the group it is measured in
-                "actual": actual,
-                "group": group,
-                "measured_with": [
-                    code
-                    for code in m.get("measured_with") or []
-                    if code in {codes.get(i) for i in with_ids}
-                ],
-                "clean": m.get("clean"),
-                # B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days
-                "ads_actual": figures["ads_actual"],
-            }
+        extra = {
+            "label": m.get("label"),
+            # F7.5 / F7.6: the running Thực tế per metric, the group it is measured in
+            "actual": m.get("actual"),
+            "group": m.get("group"),
+            "measured_with": list(m.get("measured_with") or []),
+            "clean": m.get("clean"),
+            # B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days
+            "ads_actual": m.get("ads_actual"),
+            "reverted": view.reverted,
+        }
         cards.append({**_head(p, card), **row, **extra})
     return {"platform": "shopee", "cards": cards}
 

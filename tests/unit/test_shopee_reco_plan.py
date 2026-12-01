@@ -1039,6 +1039,13 @@ async def test_list_and_detail_expose_version_breach_ack_origin_plan_code_and_me
     )
     assert row["status"] == "approved" and row["measurement"] is None
     await _execute(session, seeded, ids[0], NOW + timedelta(hours=1))
+    # b1201d-fix1 D2: only a card with a confirmed start reads "measured" (an unconfirmed one in
+    # a closed set stays "executed"), so the Connector reads this change back first
+    for e in await session.scalars(
+        select(CardEvent).where(CardEvent.card_id == ids[0], CardEvent.event_type == EVENT_EXECUTED)
+    ):
+        ref = {"execution_ref": e.dedup_key}
+        await _event(session, sid, e.card_id, EVENT_VERIFIED, e.occurred_at, ref)
     (cs,) = await change_sets.sets_for(session, sid)
     cs.status = "done"  # the window closed (the learning job does this when it reads the set)
     cs.result = {"state": "measured", "label": "Đo xong sau 14 ngày"}

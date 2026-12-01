@@ -429,7 +429,7 @@ async def _read_card(
             event_type=event_type,
             actor=ACTOR_SYSTEM,
             occurred_at=datetime.combine(t + timedelta(days=days), datetime.min.time()),
-            dedup_key=await _impact_key(session, shop_id, event_type, p.id, t),
+            dedup_key=await _impact_key(session, shop_id, event_type, p.id, t, days),
             code=p.code,
             family=card["family"],
             card=card,
@@ -529,10 +529,18 @@ async def _read_card(
 
 
 async def _impact_key(
-    session: AsyncSession, shop_id: uuid.UUID, event_type: str, card_id: uuid.UUID, t: date
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    event_type: str,
+    card_id: uuid.UUID,
+    t: date,
+    days: int | None = None,
 ) -> str:
-    """One reading per card and kind; a reading from another start day (the card's start was
-    confirmed after an older rule read it) gets a key of its own, so it is written."""
+    """One reading per card, kind, start day and window. The first reading keeps the plain key;
+    a reading from another start day (the card's start was confirmed after an older rule read it)
+    gets ``:<start>``, and one over another window (a group read again over a longer window after
+    a late confirmation, b1201d-fix1 D1) ``:<start>:<days>d`` -- so it is written, and the same
+    reading read again is deduplicated."""
     key = f"{event_type}:{card_id}"
     old = (
         await session.execute(
@@ -541,9 +549,13 @@ async def _impact_key(
             )
         )
     ).first()
-    if old is None or verification.reading_day(old.occurred_at, old.payload) in (None, t):
+    if old is None:
         return key
-    return f"{key}:{t.isoformat()}"
+    old_days = (old.payload or {}).get("post_days")
+    same_window = days is None or old_days is None or old_days == days
+    if verification.reading_day(old.occurred_at, old.payload) in (None, t):
+        return key if same_window else f"{key}:{t.isoformat()}:{days}d"
+    return f"{key}:{t.isoformat()}" if same_window else f"{key}:{t.isoformat()}:{days}d"
 
 
 async def read_cards(
@@ -881,7 +893,7 @@ async def _read_joint(
             event_type=EVENT_IMPACT_FINAL,
             actor=ACTOR_SYSTEM,
             occurred_at=datetime.combine(t + timedelta(days=days), datetime.min.time()),
-            dedup_key=await _impact_key(session, shop_id, EVENT_IMPACT_FINAL, p.id, t),
+            dedup_key=await _impact_key(session, shop_id, EVENT_IMPACT_FINAL, p.id, t, days),
             code=p.code,
             family=card["family"],
             card=card,

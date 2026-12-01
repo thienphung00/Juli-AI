@@ -228,12 +228,17 @@ async def test_the_tab_count_equals_the_rows(session, shop):
     assert [c["card_id"] for c in doing] == [str(ids[3])]
 
 
-async def test_a_reverted_card_is_left_out_as_before(session, shop):
+async def test_a_reverted_card_is_listed_with_dashes(session, shop):
+    """Changed by b1201d-fix1 D4: the web tab (`tabOfCard`) counts a reverted executed card in Đo
+    lường, so it is a row there too (dashes, never measured); before, it was left out and the
+    tab's count was one more than the rows."""
     seeded, ids = shop
     await _executed(session, seeded, ids[1], readback=False)
     await store.set_meta(session, seeded.shop_id, ids[1], {"reverted": {"by": "user:x"}})
     await session.commit()
-    assert await _row(session, seeded, ids[1]) is None
+    row = await _row(session, seeded, ids[1])
+    _unmeasured(row)
+    assert row["reverted"] is True
 
 
 # ------------------------------------------------------------------ F3: a joint reading is GMV

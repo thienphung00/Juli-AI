@@ -616,7 +616,7 @@ def _reading_start(result: Mapping[str, Any]) -> date | None:
     return None if not first else date.fromisoformat(str(first)) - timedelta(days=1)
 
 
-def _lacks_a_card(cs: ShopRecoChangeSet, days: Mapping[str, date]) -> bool:
+def lacks_a_card(cs: ShopRecoChangeSet, days: Mapping[str, date]) -> bool:
     """A finished reading taken without a card that is confirmed now (``days``: the set's
     confirmed cards): a group's result lists its members; a set's own reading starts the day
     all of them run."""
@@ -687,7 +687,7 @@ async def regroup(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> G
     late: set[uuid.UUID] = set()
     for cs in rows:
         got = confirmed[cs.id].days
-        if _lacks_a_card(cs, {c: d for c, d in got.items() if c in readable}):
+        if lacks_a_card(cs, {c: d for c, d in got.items() if c in readable}):
             ids = ((cs.result or {}).get("group") or {}).get("change_sets") or []
             late |= {cs.id, *(uuid.UUID(str(i)) for i in ids)}  # a group is read again whole
     for cs in rows:
@@ -843,6 +843,7 @@ __all__ = [
     "actual_start",
     "build_actual",
     "group_sets",
+    "lacks_a_card",
     "profit_band",
     "refresh_actuals",
     "regroup",

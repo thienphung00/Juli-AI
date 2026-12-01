@@ -182,7 +182,9 @@ async def test_a_reverted_card_leaves_thuc_hien_and_measurement(session, shop):
             "cards"
         ]
     }
-    assert str(ids[2]) not in measured
+    # changed by b1201d-fix1 D4: a reverted card is a dashes row in Đo lường (the web tab counts
+    # it there); it is still never measured nor learned from
+    assert str(ids[2]) in measured
     assert str(ids[2]) in await store.reset_card_ids(session, seeded.shop_id)  # not learned from
     assert (await session.get(ShopProposal, ids[2])).status == STATUS_EXECUTED  # status unchanged
     detail = await reco.card_detail(session, seeded.shop_id, ids[2], audience="seller")
