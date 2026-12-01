@@ -101,6 +101,7 @@ _TITLE_LABELS: Mapping[str, str] = {
     "campaign": "Chiến dịch",
     "voucher": "Mã giảm giá",
     "keyword": "Từ khóa",
+    "variation": "Phân loại",
 }
 _FILE_LABEL = "Tệp"
 
@@ -136,6 +137,8 @@ _TITLE_KEYS: Mapping[str, str] = {
     "shop_title": "shop",
     "live_name": "live",
     "video_name": "video",
+    "variation_name": "variation",
+    "model_name": "variation",
 }
 _ID_KEYS: Mapping[str, str] = {
     "tiktok_shop_id": "shop",
@@ -170,6 +173,15 @@ _ID_KEYS: Mapping[str, str] = {
     "item_id": "product",
     "kol_key": "creator",
     "voucher_code": "voucher",
+    # batch-1201: a listing's variations (11-digit ids the digit rule does not catch).
+    "variation_id": "variation",
+    "variation_ids": "variation",
+    "model_id": "variation",
+    "model_ids": "variation",
+    "base_sku": "sku",
+    "variation_sku": "sku",
+    "model_sku": "sku",
+    "parent_sku": "sku",
 }
 #: P75: ``{product id: title}`` maps (the shop diagnosis report's ``titles``) and
 #: ``{product id: seller SKU}`` maps (its ``seller_skus``): their VALUES are identities.
@@ -187,6 +199,7 @@ _OWN_ID_KEYS: Mapping[str, tuple[str, ...]] = {
     "video": ("tiktok_video_id", "video_id"),
     "live": ("tiktok_livestream_id", "live_id", "room_id"),
     "creator": ("tiktok_creator_id", "creator_id"),
+    "variation": ("variation_id", "model_id"),
 }
 #: Keys marking a dict as a record of a shop entity, so its ``title`` / ``name``
 #: is that entity's title. ``product_id`` only counts when it is not a Juli UUID.
@@ -203,6 +216,9 @@ _ENTITY_MARKERS: Mapping[str, str] = {
     "tiktok_sku_id": "product",
     "sku": "product",
     "item_id": "product",
+    # last: a row that names its product keeps the product alias
+    "variation_id": "variation",
+    "model_id": "variation",
 }
 #: P75: a ranking table (``{"stream": …, "down": [rows], "up": [rows]}``) names its rows
 #: ``{"id", "name"}`` only: the stream says what a row is.
@@ -225,7 +241,16 @@ _RANKING_ROW_KIND: Mapping[str, str] = {
 }
 #: batch-1201: lists whose rows name a seller's voucher programme or ad campaign by ``name``
 #: alone (Tổng quan › Voucher, Sản phẩm › Quảng cáo).
-_NAMED_LISTS: Mapping[str, str] = {"vouchers": "voucher", "campaigns": "campaign"}
+_NAMED_LISTS: Mapping[str, str] = {
+    "vouchers": "voucher",
+    "campaigns": "campaign",
+    "variations": "variation",
+}
+#: batch-1201: kinds whose names are ordinary words ("Trắng", "Size M"): aliased where a key names
+#: them, never swapped inside other text.
+_BY_KEY_ONLY = frozenset({"variation"})
+#: A variation id shorter than this ("0") is aliased by its key only, never swapped elsewhere.
+_MIN_VARIATION_ID = 6
 #: P86: payload keys holding a product's brand (a string, or ``{"name": …}``).
 _BRAND_KEYS = frozenset({"brand", "brand_name"})
 _ENTITY_TITLE_KEYS = ("title", "name", "caption", "product_title")
@@ -248,7 +273,8 @@ def _is_uuid(value: str) -> bool:
 
 #: An alias the mask itself produced (a second pass, or an already-masked shop list).
 _ALIAS = re.compile(
-    r"^(an-[a-z]+-[0-9a-f]{8}|id-[0-9a-f]{8}|(Sản phẩm|Video|LIVE|Nhà sáng tạo|Tệp) \d{3})$"
+    r"^(an-[a-z]+-[0-9a-f]{8}|id-[0-9a-f]{8}|"
+    r"(Sản phẩm|Video|LIVE|Nhà sáng tạo|Phân loại|Tệp) \d{3})$"
 )
 
 
@@ -370,7 +396,7 @@ class ReviewerMasker:
         if kind == "shop" and text == REVIEWER_SHOP_LABEL:
             # Already masked (P74-A: the shop list masks each masked pin itself).
             return
-        if not text or _is_alias(text):
+        if not text or _is_alias(text) or kind in _BY_KEY_ONLY:
             return
         self._title_texts.add(text)
         if identity is not None:
@@ -461,7 +487,9 @@ class ReviewerMasker:
         if isinstance(raw, bool) or not isinstance(raw, (str, int)):
             return
         text = str(raw).strip()
-        if not text or _is_uuid(text) or text in self._replacements:
+        if not text or _is_uuid(text) or _is_alias(text) or text in self._replacements:
+            return
+        if kind == "variation" and len(text) < _MIN_VARIATION_ID:
             return
         self._replacements[text] = id_alias(kind, text)
 
@@ -529,7 +557,12 @@ class ReviewerMasker:
                         self._add_id(_ID_KEYS[name], one)
                 else:
                     self._add_id(_ID_KEYS[name], item)
-            elif entity_kind and name in _ENTITY_TITLE_KEYS and isinstance(item, str):
+            elif (
+                entity_kind
+                and self._list_kind not in _BY_KEY_ONLY
+                and name in _ENTITY_TITLE_KEYS
+                and isinstance(item, str)
+            ):
                 self._add_title(entity_kind, item, self._identity(entity_kind, value))
             if name == "product_id" and isinstance(item, (str, int)):
                 self._add_id("product", item)

@@ -42,6 +42,8 @@ VOUCHER_CODE = "ZETAXQ50K"
 SKU = "ZQSKU-N1"
 #: the fixture's group ad campaign
 CAMPAIGN_NAME = "Chiến dịch nhóm"
+VARIATION_ID = "79000000101"
+VARIATION_NAME = "Xanh Zuvia 900ml"
 
 READS: tuple[tuple[str, dict[str, str]], ...] = (
     ("overview", {}),
@@ -104,6 +106,21 @@ async def world(session, tiktok):
         update(ShopeeOrderLine)
         .where(ShopeeOrderLine.shop_id == shop.id, ShopeeOrderLine.sku == "N1")
         .values(sku=SKU, item_id=f"sku:{SKU}")
+    )
+    session.add(
+        PlatformItem(
+            shop_id=shop.id,
+            platform="tiktok",
+            item_id=ITEM,
+            variation_id=VARIATION_ID,
+            variation_name=VARIATION_NAME,
+            extra={},
+            source="api",
+            source_rank=1,
+            source_version="test",
+            captured_at=utc_now_naive(),
+            updated_at=utc_now_naive(),
+        )
     )
     reviewer_id = await rv.make_reviewer(session)
     await session.commit()
@@ -201,6 +218,8 @@ async def test_a_masked_pin_never_sees_a_real_identity(session, world, monkeypat
     }
     assert programmes, "the fixture names its voucher programmes"
     secrets |= {str(shop.id), str(shop.tiktok_shop_id), SKU, CAMPAIGN_NAME, *programmes}
+    secrets |= {VARIATION_ID, VARIATION_NAME}
+    listed_variations = 0
     async with client_for(build_app(session)) as client:
         listed = await client.get(
             f"{DEMO}/channel-split/products",
@@ -229,6 +248,9 @@ async def test_a_masked_pin_never_sees_a_real_identity(session, world, monkeypat
             for key, value in _strings(response.json()):
                 if key in ("product_id", "item_id"):
                     assert not re.fullmatch(r"(sku:)?\w{2,}", value), (route, key, value)
+            if route.startswith("products/") and not route.endswith("/kols"):
+                listed_variations += len(response.json()["header"]["variations"])
+    assert listed_variations, "the fixture lists a variation on a product page"
 
 
 async def test_a_masked_pin_opens_a_product_by_its_alias_with_the_real_numbers(
