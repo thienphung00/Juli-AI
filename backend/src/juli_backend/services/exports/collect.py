@@ -133,21 +133,47 @@ def zero_affiliate_cost(
     return None if any(ln.affiliate for ln, _ in pairs) else 0.0
 
 
+def product_without_order(view: PeriodView, rows: funnel.FunnelRows, product_id: str) -> bool:
+    """The product had no order in a window the order data covers: no order line, no order on its
+    stored days and none in Shopee's product totals of a period inside the window. Its order costs
+    (affiliate, ưu đãi) are then a true 0, as on a quiet day."""
+    if any(ln.product_id == product_id for ln, _ in view.pairs):
+        return False
+    covered = order_data_days(view)
+    start, n = view.window.start, view.window.days
+    if covered is not None and any(start + timedelta(days=k) not in covered for k in range(n)):
+        return False
+    flows = view.data.product_flows
+    inside = flows.totals_basis.basis in ("exact", "contained")  # its orders are the window's
+    if inside and flows.totals.get(product_id, (0, 0))[1] > 0:
+        return False  # Shopee counts orders whose lines never arrived: unread, not none
+    return not any(d.orders for d in rows.product_days if d.item_id == product_id)
+
+
 def with_true_zeros(
-    fig: tq.Figures, pairs: Sequence[tuple[Any, Any]], *, no_ads: bool = False
+    fig: tq.Figures,
+    pairs: Sequence[tuple[Any, Any]],
+    *,
+    no_ads: bool = False,
+    quiet: bool = False,
 ) -> tq.Figures:
     """``fig`` with 0 where an unstated cost is truly 0 (no affiliate line; a shop that runs no
-    ads), in the scope's costs and in its channels'. Every other unknown cost stays unknown."""
+    ads; ``quiet``: a scope without an order), in the scope's costs and in its channels'. Every
+    other unknown cost stays unknown."""
     zeroed = {
         "ads": 0.0 if fig.ads_cost is None and no_ads else fig.ads_cost,
-        "affiliate": zero_affiliate_cost(fig.aff_cost, pairs),
+        "affiliate": zero_affiliate_cost(fig.aff_cost, pairs, quiet_is_zero=quiet),
     }
     channels = dict(fig.channels)
     for key, cost in zeroed.items():
         ch = fig.channel(key)
         if cost == 0 and ch.cost is None and not ch.split_unknown:
             channels[key] = replace(ch, cost=0.0)
-    return replace(fig, channels=channels, ads_cost=zeroed["ads"], aff_cost=zeroed["affiliate"])
+    offer = 0.0 if fig.offer_cost is None and quiet else fig.offer_cost
+    return replace(
+        fig, channels=channels, ads_cost=zeroed["ads"], aff_cost=zeroed["affiliate"],
+        offer_cost=offer,
+    )  # fmt: skip
 
 
 def _figures(split: dict[str, Any]) -> tq.Figures:
@@ -449,7 +475,8 @@ async def collect_tong_quan(
             return tq.Figures()
         fig = _figures(await channel_split.split_figures(session, shop_id, v, w, pid))
         pairs = [(ln, pb) for ln, pb in v.pairs if pid is None or ln.product_id == pid]
-        fig = with_true_zeros(fig, pairs, no_ads=no_ads)
+        quiet = pid is not None and product_without_order(v, rows_, pid)
+        fig = with_true_zeros(fig, pairs, no_ads=no_ads, quiet=quiet)
         base = _net_revenue_known(v, pid)
         return partition(
             replace(fig, ads_basis=_ads_basis(rows_, shop_id, pid), net_revenue_known=base),

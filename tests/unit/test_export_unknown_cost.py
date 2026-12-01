@@ -14,6 +14,7 @@ from sqlalchemy import delete
 
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.platform_data import PlatformPeriodMetric
+from juli_backend.models.shopee_profit import ShopeeOrderLine
 from juli_backend.services.exports import _cached_values as cv
 from juli_backend.services.exports import collect
 from juli_backend.services.exports import report_sheets as rs
@@ -309,3 +310,48 @@ async def test_a_shop_that_runs_no_ads_has_zero_ad_cost_on_every_day(session, un
         if None not in (day.aff_cost, day.offer_cost):
             shown = _shown(wb, values, tq.SHEET_DAY, tq.DAY_FIRST + i, 7)
             assert shown == pytest.approx(day.aff_cost + day.offer_cost)
+
+
+async def _without_the_orders_of_one_product(session, *, totals_too: bool):
+    """Product 1003 (SKU T1) loses its order lines, and with ``totals_too`` its product totals as
+    well; its ads report stays."""
+    shop_id = (await seed_shopee_shop(session, materialized=False)).shop_id
+    await session.execute(delete(ShopeeOrderLine).where(ShopeeOrderLine.sku == "T1"))
+    if totals_too:
+        await session.execute(
+            delete(PlatformPeriodMetric).where(
+                PlatformPeriodMetric.item_id == "1003",
+                PlatformPeriodMetric.dataset.in_(("product_period", "item_by_source_period")),
+            )
+        )
+    await materialize.backfill_shop(session, shop_id)
+    return shop_id
+
+
+async def _export(session, shop_id, product_id: str | None = None) -> tq.TongQuanData:
+    return await collect_tong_quan(
+        session, shop_id, shop_name="Mẫu", now=NOW, period="custom", start=CUR_START,
+        end=CUR_END, product_id=product_id,
+    )  # fmt: skip
+
+
+async def test_a_product_with_no_order_in_the_period_costs_its_ad_spend(session, ungated_profit):
+    shop_id = await _without_the_orders_of_one_product(session, totals_too=True)
+    data = await _export(session, shop_id)
+    rows = {p.product_id: (tq.P_FIRST + i, p.now) for i, p in enumerate(data.products)}
+    row, fig = rows["1003"]
+    assert (fig.ads_cost, fig.aff_cost, fig.offer_cost) == (15_000, 0, 0)
+    wb = tq.build(data)
+    assert _shown(wb, _values(wb), tq.SHEET_PRODUCT, row, COST) == 15_000
+    one = tq.build(await _export(session, shop_id, "1003"))
+    assert _shown(one, _values(one), tq.SHEET_OVERVIEW, tq.OV["cost"], 2) == 15_000
+
+
+async def test_a_product_with_orders_and_no_order_line_keeps_an_unknown_cost(
+    session, ungated_profit
+):
+    shop_id = await _without_the_orders_of_one_product(session, totals_too=False)
+    data = await _export(session, shop_id)
+    fig = next(p.now for p in data.products if p.product_id == "1003")
+    assert (fig.aff_cost, fig.offer_cost) == (None, None)
+    assert tq.cost_of(fig) is None
