@@ -148,6 +148,7 @@ async def world(session, monkeypatch):
     seller = await rv.seed_reference_shop(session)
     sample = await seed_reco_shop(session)
     sample.shop.shop_name = "Dữ liệu mẫu"
+    sample.shop.kind = "sample"
     sample.shop.tiktok_shop_id = None
     sandbox = await seed_reco_shop(session)
     await session.commit()

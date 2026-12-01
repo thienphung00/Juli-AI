@@ -221,6 +221,7 @@ async def world(session, monkeypatch) -> World:
     masked = await rv.seed_reference_shop(session)
     sample = await seed_reco_shop(session)
     sample.shop.shop_name = "Dữ liệu mẫu"
+    sample.shop.kind = "sample"
     sample.shop.tiktok_shop_id = None
     sample.shop.tiktok_numeric_shop_id = None
     sample_product = Product(

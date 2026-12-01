@@ -40,6 +40,7 @@ from juli_backend.services.reviewer.sandbox import (
     MODE_MASKED,
     MODE_SAMPLE,
     REASON_SAMPLE_FACTS_MISSING,
+    REASON_SAMPLE_NOT_SAMPLE_KIND,
     REASON_SAMPLE_NOT_SHOPEE,
     REASON_SAMPLE_PRODUCTION_WRITE,
     REASON_SAMPLE_REFUSED_SHOP,
@@ -57,7 +58,7 @@ from tests.support.builders import utc_now_naive
 FUJIWA = uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f")
 SAMPLE_SHOP_NAME = "Dữ liệu mẫu"
 SAMPLE_TITLE = "Hộp đựng gia vị Nhà Mây 6 ngăn"
-CLEAN = PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0)
+CLEAN = PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0, kind="sample")
 
 
 @pytest.fixture(autouse=True)
@@ -146,29 +147,49 @@ def test_a_sample_listed_id_that_is_not_pinned_is_not_sample(monkeypatch):
     [
         (None, {}, REASON_SAMPLE_FACTS_MISSING),
         (
-            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=1),
+            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=1, kind="sample"),
             {},
             REASON_SAMPLE_TIKTOK_CREDENTIAL,
         ),
         (
-            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=1),
+            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=1, kind="sample"),
             {"capabilities": {TikTokCapability.SELLER_CONNECT.value}},
             REASON_SAMPLE_TIKTOK_CREDENTIAL,
         ),
         (CLEAN, {"production_write_row": True}, REASON_SAMPLE_PRODUCTION_WRITE),
         (CLEAN, {"owner": "self"}, REASON_SAMPLE_SANDBOX_OWNER),
         (
-            PinShopFacts(platform="tiktok", tiktok_linked=False, credential_rows=0),
+            PinShopFacts(platform="tiktok", tiktok_linked=False, credential_rows=0, kind="sample"),
             {},
             REASON_SAMPLE_NOT_SHOPEE,
         ),
         (
-            PinShopFacts(platform="shopee", tiktok_linked=True, credential_rows=0),
+            PinShopFacts(platform="shopee", tiktok_linked=True, credential_rows=0, kind="sample"),
             {},
             REASON_SAMPLE_TIKTOK_LINKED,
         ),
+        (
+            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0, kind="real"),
+            {},
+            REASON_SAMPLE_NOT_SAMPLE_KIND,
+        ),
+        (
+            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0),
+            {},
+            REASON_SAMPLE_NOT_SAMPLE_KIND,
+        ),
     ],
-    ids=["no-facts", "credential", "seller-connect", "pw-row", "sandbox-owner", "tiktok", "linked"],
+    ids=[
+        "no-facts",
+        "credential",
+        "seller-connect",
+        "pw-row",
+        "sandbox-owner",
+        "tiktok",
+        "linked",
+        "real-kind",
+        "kind-unknown",
+    ],
 )
 def test_every_failing_check_is_masked_with_a_warning_naming_the_reason(
     monkeypatch, caplog, facts, kw, reason
@@ -225,6 +246,7 @@ async def _sample_shop(session) -> rv.ReferenceShop:
         seller_sku="NM-GV-06",
     )
     ref.shop.platform = "shopee"
+    ref.shop.kind = "sample"
     ref.shop.tiktok_shop_id = None
     ref.shop.shopee_shop_id = "990000000001"
     session.add(

@@ -78,6 +78,17 @@ async def maybe_poll_tiktok_data(session: AsyncSession, shop_id: uuid.UUID) -> N
         )
         return
 
+    from juli_backend.services.reviewer import reviewer_work_allowed
+
+    if not await reviewer_work_allowed(session, shop_id):
+        # batch-1201 s4 (#174): a reviewer's refresh of any shop but Juli's writable sandbox
+        # scores from Juli's rows; no TikTok credential is resolved or refreshed.
+        logger.info(
+            "action_card_refresh_poll_skipped",
+            extra={"shop_id": str(shop_id), "reason": "reviewer_off_sandbox"},
+        )
+        return
+
     from juli_backend.core.security import resolve_read_credential_for_shop
 
     # NO try/except. `NoReadCredentialForShop` propagates to the caller.
