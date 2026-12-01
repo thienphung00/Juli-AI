@@ -27,10 +27,11 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from operator import attrgetter
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -87,9 +88,11 @@ logger = logging.getLogger(__name__)
 #: ``detail.cancelled_gmv`` / ``cancelled_orders``; 6 (owner #85/#94, 3a):
 #: ``detail.known_cost_gmv``, the day's known-cost GMV the default period is chosen on; 7 (owner
 #: 30/11, tag 4): ``detail.fee_rate`` stamp, and every stored day is rebuilt once so a late
-#: settlement that arrived before the order-day rebuild existed heals its order's day.
+#: settlement that arrived before the order-day rebuild existed heals its order's day; 8
+#: (decision #163): the ads overlay takes the types when Shopee's ``all`` row is empty, what no
+#: row states is NULL (never a 0 spend) and a type stored twice counts once.
 #: Bump it to rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 7
+ROWS_VERSION = 8
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -518,15 +521,27 @@ def _product_ads(view: PeriodView, item_id: str) -> AdsDay | None:
     return AdsDay(None, None, None, fig.direct_gmv if fig else None, spend)
 
 
-def _whole_of(rows: list[Any]) -> list[Any]:
-    """The day's ads total of one order type: Shopee's own ``all`` row, else its types."""
-    total = [r for r in rows if r.segment == "all"]
-    return total or rows
+def _stated(rows: Iterable[Any], value: Callable[[Any], Any]) -> Decimal | None:
+    """The sum of what the rows state; None when none does (never 0)."""
+    found = [Decimal(str(v)) for r in rows if (v := value(r)) is not None]
+    return sum(found, ZERO) if found else None
+
+
+def _day_total(rows: list[Any], value: Callable[[Any], Any]) -> Decimal | None:
+    """The day's ads total of one metric and order type: Shopee's own ``all`` row where it states
+    the metric, else the sum of the types. A type is never added to a stated total."""
+    total = _stated((r for r in rows if r.segment == "all"), value)
+    if total is not None:
+        return total
+    return _stated((r for r in rows if r.segment != "all"), value)
 
 
 def _sum_attr(rows: Iterable[Any], attr: str) -> Decimal | None:
-    values = [getattr(r, attr) for r in rows if getattr(r, attr) is not None]
-    return sum(values, ZERO) if values else None
+    return _stated(rows, attrgetter(attr))
+
+
+def _ads_expense(row: Any) -> Any:
+    return (row.extra or {}).get("ads_expense")
 
 
 def _ratio(confirmed: Decimal | None, placed: Decimal | None) -> Decimal | None:
@@ -539,38 +554,48 @@ def ads_overlay(rows: list[Any], card_rows: list[Any]) -> AdsDay | None:
     ``rows``: the day's ``traffic_overview`` ads-stream rows (both order types); ``card_rows``:
     its product-card ``all`` rows (both order types).
 
+    Every metric is read on its own (:func:`_day_total`): Shopee posts an ``all`` row with
+    nothing on it beside the type rows, and that row must not hide them. A type stored twice
+    counts once (:func:`loaders.unique_ad_rows`). A metric no row states is None, never 0.
+
     P100 B.4b -- **one order basis, confirmed** (the sources' ShopMetrics basis): the confirmed
-    ads row when Shopee posted one; else the placed row put on the confirmed basis by the card's
-    own confirmed ÷ placed ratio (orders by orders, GMV by GMV); else the placed figure as read.
-    Views / clicks are the overlay's own (traffic-overview base), never borrowed from another
-    report: when they are missing the Quảng cáo row takes both from the ads report at read time
-    (:func:`channel_split.split_rows`), so its CTR stays on one basis. A type row is never added
-    to the day's own total row."""
+    đơn / GMV when Shopee states them; else the placed figure put on the confirmed basis by the
+    card's own confirmed ÷ placed ratio (orders by orders, GMV by GMV); else the placed figure
+    as read. Views / clicks are the overlay's own (traffic-overview base), never borrowed from
+    another report: when they are missing the Quảng cáo row takes both from the ads report at
+    read time (:func:`channel_split.split_rows`), so its CTR stays on one basis."""
     if not rows:
         return None
-    confirmed = _whole_of([r for r in rows if r.order_type == loaders.CONFIRMED])
-    placed = _whole_of([r for r in rows if r.order_type == loaders.PLACED])
-    seen = confirmed or placed
+    rows = loaders.unique_ad_rows(rows)
+    confirmed = [r for r in rows if r.order_type == loaders.CONFIRMED]
+    placed = [r for r in rows if r.order_type == loaders.PLACED]
+    card_c = [r for r in card_rows if r.order_type == loaders.CONFIRMED]
+    card_p = [r for r in card_rows if r.order_type == loaders.PLACED]
+
+    def either(first: list[Any], then: list[Any], value: Callable[[Any], Any]) -> Decimal | None:
+        found = _day_total(first, value)
+        return _day_total(then, value) if found is None else found
+
+    def on_confirmed(attr: str) -> Decimal | None:
+        found = _day_total(confirmed, attrgetter(attr))
+        if found is not None:
+            return found
+        found = _day_total(placed, attrgetter(attr))
+        k = _ratio(_sum_attr(card_c, attr), _sum_attr(card_p, attr))
+        return found if found is None or k is None else found * k
 
     def whole(value: Decimal | None) -> int | None:
-        return None if value is None else int(value)
+        return None if value is None else int(value.quantize(Decimal(1)))
 
-    views, clicks = _sum_attr(seen, "impressions"), _sum_attr(seen, "clicks")
-    if confirmed:
-        orders, gmv = _sum_attr(confirmed, "orders"), _sum_attr(confirmed, "gmv")
-    else:
-        orders, gmv = _sum_attr(placed, "orders"), _sum_attr(placed, "gmv")
-        card_c = [r for r in card_rows if r.order_type == loaders.CONFIRMED]
-        card_p = [r for r in card_rows if r.order_type == loaders.PLACED]
-        k_orders = _ratio(_sum_attr(card_c, "orders"), _sum_attr(card_p, "orders"))
-        k_gmv = _ratio(_sum_attr(card_c, "gmv"), _sum_attr(card_p, "gmv"))
-        if orders is not None and k_orders is not None:
-            orders = (orders * k_orders).quantize(Decimal(1))
-        if gmv is not None and k_gmv is not None:
-            gmv = gmv * k_gmv
-    spend_rows = placed or confirmed
-    spend = sum((Decimal(str((r.extra or {}).get("ads_expense") or 0)) for r in spend_rows), ZERO)
-    return AdsDay(whole(views), whole(clicks), whole(orders), gmv, spend)
+    views = either(confirmed, placed, attrgetter("impressions"))
+    clicks = either(confirmed, placed, attrgetter("clicks"))
+    return AdsDay(
+        whole(views),
+        whole(clicks),
+        whole(on_confirmed("orders")),
+        on_confirmed("gmv"),
+        either(placed, confirmed, _ads_expense),
+    )
 
 
 async def _ads_day(session: AsyncSession, shop_id: uuid.UUID, day: date) -> AdsDay | None:

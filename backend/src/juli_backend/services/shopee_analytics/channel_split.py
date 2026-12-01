@@ -46,8 +46,12 @@ Rules (the owner's, ORY 11/10-09/11 as the sanity shape):
   by a period file) leaves them ``None``. At Sản phẩm level there is no Shop+ row
   and the Quảng cáo row itself is the ads-report base (per-product ad GMV and spend only).
 - Tiếp thị liên kết has no views (``None``); clicks and orders only.
+- The KPI marketing costs (Quảng cáo, Tiếp thị liên kết, Ưu đãi, Chi phí marketing) follow
+  ``cost_rules``, as the Tổng quan workbook does: unknown stays unknown (never a partial sum), 0
+  only when truly 0 (the zeros on Shopee; "runs no ads" is judged over both periods read).
 - A figure with no data is ``None``, never 0. An ad overlay that is missing at shop level makes
-  Organic ``None`` (nothing to subtract).
+  Organic ``None`` (nothing to subtract); so does a window with a selling day that has no ad
+  figures (``funnel.ADS_UNKNOWN``), for Organic and Quảng cáo alike.
 """
 
 from __future__ import annotations
@@ -72,7 +76,7 @@ from juli_backend.services.metrics.registry import (
     counts_in_total,
     metric_reason,
 )
-from juli_backend.services.shopee_analytics import funnel, loaders, service
+from juli_backend.services.shopee_analytics import cost_rules, funnel, loaders, service
 from juli_backend.services.shopee_analytics.catalog import UNMATCHED_LABEL, Catalog
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.data_through import ads_last_day, data_through
@@ -246,8 +250,10 @@ def overlay_cells(
     without overlay clicks the Quảng cáo views AND clicks come from the ads report's product
     ads; organic views = card - overlay views (else - report impressions), organic clicks =
     card - the Quảng cáo clicks; every organic cell clamped at 0. Shared by Tổng quan
-    (:func:`split_rows`) and Phân tích (``metric_view``), so both show the same cells."""
-    if a is None:
+    (:func:`split_rows`) and Phân tích (``metric_view``), so both show the same cells.
+    No overlay, or one that does not speak for the window (``funnel.ADS_UNKNOWN``): both
+    unknown, and the ads report never stands in."""
+    if a is None or a == funnel.ADS_UNKNOWN:
         return None, None
     report_imp = product_ads.get("impressions") if product_ads else None
     report_clk = product_ads.get("clicks") if product_ads else None
@@ -776,6 +782,11 @@ SPLIT_COLUMNS = (
     "profit",
 )  # fmt: skip
 SPLIT_CHANNELS = ("organic", "ads", "affiliate")
+#: the Organic and Quảng cáo cells that are unknown while an advertised product has no ad sales
+#: figure (owner 01/12); Quảng cáo keeps its cost, a channel's own zero costs stay 0
+UNKNOWN_WITHOUT_AD_SALES = (
+    "gmv", "orders", "net_revenue", "cost_offers", "contribution", "profit",
+)  # fmt: skip
 #: the shop's remainder no product owns: ads of no product, other marketing (its own row)
 UNATTRIBUTED = "unattributed"
 
@@ -883,6 +894,24 @@ def _reconcile_to_kpi(
         rows["organic"][col] = organic or ZERO_D
 
 
+def _ad_sales(view: PeriodView, product_id: str) -> Decimal | None:
+    """The product's ads-report sales (direct, else broad); ``None`` = the report gives none."""
+    fig = view.ads.product_figures.get(product_id)
+    if fig is None:
+        return None
+    return fig.direct_gmv if fig.direct_gmv is not None else fig.gmv
+
+
+def _ad_sales_unknown(view: PeriodView, product_id: str | None) -> bool:
+    """A product of the scope (sold or not) has ad spend and no ad sales figure, so how much of
+    the non-affiliate sales its ads brought is unknown. A figure of 0 is known."""
+    return any(
+        pp.ad_spend > 0 and _ad_sales(view, pid) is None
+        for pid, pp in view.profit.products.items()
+        if product_id is None or pid == product_id
+    )
+
+
 def profit_split(
     view: PeriodView,
     product_id: str | None = None,
@@ -898,7 +927,11 @@ def profit_split(
     owns (total campaign spend − the products' ad cost) and the other marketing costs -- stated
     as its own row, never dropped. ``total`` = the rows' sum. With ``kpi_gmv`` / ``kpi_orders``
     (the Tổng quan KPI totals of the same scope) the GMV and đơn columns are reconciled to them
-    (:func:`_reconcile_to_kpi`)."""
+    (:func:`_reconcile_to_kpi`).
+
+    While a product of the scope has ad spend and no ad sales figure, Organic and Quảng cáo are
+    ``None`` in :data:`UNKNOWN_WITHOUT_AD_SALES` (never a share of 0). TTLK, the unattributed row
+    and the total are unaffected."""
     by_product: dict[str, list[tuple[Any, Any]]] = {}
     for ln, pb in view.pairs:
         if product_id is None or ln.product_id == product_id:
@@ -908,8 +941,7 @@ def profit_split(
     rows = {ch: _zero_row() for ch in SPLIT_CHANNELS}
     claimed = ZERO_D
     for pid, pairs in sorted(by_product.items()):
-        fig = view.ads.product_figures.get(pid)
-        gmv = None if fig is None else (fig.direct_gmv if fig.direct_gmv is not None else fig.gmv)
+        gmv = _ad_sales(view, pid)
         pp = view.profit.products.get(pid)
         spend = None if pp is None else pp.ad_spend
         claimed += spend or ZERO_D
@@ -932,10 +964,14 @@ def profit_split(
     def js(row: Mapping[str, Decimal]) -> dict[str, Any]:
         return {k: num(v) for k, v in row.items()}
 
+    shown = {ch: js(r) for ch, r in rows.items()}
+    if _ad_sales_unknown(view, product_id):  # after the totals, so they are the known figures
+        for ch in ("organic", "ads"):
+            shown[ch].update(dict.fromkeys(UNKNOWN_WITHOUT_AD_SALES))
     return {
         "level": "shop" if product_id is None else "product",
         "columns": list(SPLIT_COLUMNS),
-        "rows": {ch: js(r) for ch, r in rows.items()},
+        "rows": shown,
         UNATTRIBUTED: None if product_id is not None else js(unattributed),
         "total": js(total),
     }
@@ -951,12 +987,12 @@ def kpis_of(
     ladder: Ladder | None = None,
 ) -> dict[str, Any]:
     """Tổng quan's KPIs (decision #44). ``cost_marketing`` = Quảng cáo (ads report) + Tiếp thị
-    liên kết + Ưu đãi (the known ones; ``None`` when none is known). With the scope's ``ladder``
+    liên kết + Ưu đãi (``None`` when any of the three is unknown). With the scope's ``ladder``
     (the registry's ladder on its covered lines): Lợi nhuận gộp / đóng góp, the three margins,
     ``cost_total`` = Tổng chi phí (giá vốn + đóng gói + phí + vận chuyển + QC + AFF + Ưu đãi +
     khác) and ROI = Lợi nhuận ròng ÷ Tổng chi phí. No ladder: ``cost_total`` / ROI are ``None``
     (never ÷ the marketing costs)."""
-    marketing = _sum([cost_ads, cost_affiliate, cost_offers])
+    marketing = cost_rules.marketing_cost(cost_ads, cost_affiliate, cost_offers)
 
     def lv(mid: str) -> Decimal | None:
         return None if ladder is None else ladder.get(mid)
@@ -992,8 +1028,17 @@ WITHHELD_KPIS = (
 
 
 def _kpis(
-    view: PeriodView, base: FunnelBase, product_id: str | None, platform: str = "shopee"
+    view: PeriodView,
+    base: FunnelBase,
+    product_id: str | None,
+    platform: str = "shopee",
+    *,
+    no_ads: bool = False,
+    quiet: bool = False,
 ) -> dict[str, Any]:
+    """The KPIs of one scope. ``no_ads`` / ``quiet``: the true-zero facts of ``cost_rules`` (the
+    shop runs no ads; a product without an order). The ladder (Tổng chi phí, ROI, margins) keeps
+    its own inputs: the rule is about the four marketing figures."""
     base = total_base(base, platform)
     withheld = False
     if product_id is None:
@@ -1013,13 +1058,21 @@ def _kpis(
         if pairs
         else None
     )
+    shown_ads = cost_rules.read_ads_cost(view, ads_cost)
+    shown_affiliate = affiliate_cost(pairs, basis=view.pairs)
+    shown_offers = _offers_cost(view, product_id)
+    if platform == Platform.shopee:  # the zeros stand on Shopee's affiliate mark and ads report
+        shown_ads, shown_affiliate, shown_offers = cost_rules.true_zero_costs(
+            shown_ads, shown_affiliate, shown_offers, pairs,
+            zero=ZERO_D, no_ads=no_ads, quiet=quiet,
+        )  # fmt: skip
     out = kpis_of(
         base.total("gmv"),
         base.total("orders"),
         profit,
-        ads_cost,
-        affiliate_cost(pairs, basis=view.pairs),
-        _offers_cost(view, product_id),
+        shown_ads,
+        shown_affiliate,
+        shown_offers,
         ladder,
     )
     if withheld:  # R1: the ladder would recompute its own net profit, margin and ROI
@@ -1080,17 +1133,22 @@ async def _plan_block(
     return plan_block_of(r)
 
 
-async def _figures(
-    session: AsyncSession,
+async def _funnel_rows(
+    session: AsyncSession, shop_id: uuid.UUID, view: PeriodView, window: Window
+) -> funnel.FunnelRows:
+    rows = view.data.funnel
+    return rows if rows is not None else await funnel.load_rows(session, shop_id, window)
+
+
+def _figures(
     shop_id: uuid.UUID,
     view: PeriodView,
-    window: Window,
+    rows: funnel.FunnelRows,
     product_id: str | None,
     platform: str = "shopee",
+    *,
+    no_ads: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    rows = view.data.funnel
-    if rows is None:
-        rows = await funnel.load_rows(session, shop_id, window)
     ids = (product_id,) if product_id else ()
     base = funnel.base_from_rows(
         rows, str(shop_id), item_ids=ids, day_totals=platform == Platform.shopee
@@ -1107,7 +1165,8 @@ async def _figures(
         platform=platform,
         ads_total=None if product_id else view.profit.total_ad_spend,
     )
-    return body, _kpis(view, base, product_id, platform)
+    quiet = product_id is not None and cost_rules.product_without_order(view, rows, product_id)
+    return body, _kpis(view, base, product_id, platform, no_ads=no_ads, quiet=quiet)
 
 
 async def split_figures(
@@ -1117,10 +1176,14 @@ async def split_figures(
     window: Window,
     product_id: str | None = None,
     platform: str = "shopee",
+    *,
+    no_ads: bool = False,
 ) -> dict[str, Any]:
     """``{"rows", "kpis"}`` of ``channel_split`` for a view the caller already loaded (no second
-    read of the window, no previous period, no plan block): what a per-product loop needs."""
-    body_rows, kpis = await _figures(session, shop_id, view, window, product_id, platform)
+    read of the window, no previous period, no plan block): what a per-product loop needs.
+    ``no_ads``: the caller's :func:`cost_rules.runs_no_ads` over the periods it reads."""
+    rows = await _funnel_rows(session, shop_id, view, window)
+    body_rows, kpis = _figures(shop_id, view, rows, product_id, platform, no_ads=no_ads)
     split = _split_of(view, product_id, kpis, platform)
     return {"rows": body_rows, "kpis": kpis, "profit_split": split}
 
@@ -1182,18 +1245,22 @@ async def channel_split(
         session, shop_id, period=period, month=month, start=start, end=end, as_of=as_of
     )
     ctx, view, window, pick = loaded
-    body_rows, kpis = await _figures(session, shop_id, view, window, product_id, platform)
-    prev_rows: dict[str, dict[str, Any]] = {}
-    prev_kpis: dict[str, Any] | None = None
+    rows = await _funnel_rows(session, shop_id, view, window)
+    prev: tuple[PeriodView, funnel.FunnelRows] | None = None
     prev_window = window.previous()
     try:
         prev_view = await service.load_view(session, shop_id, ctx, prev_window, funnel=True)
-        p_rows, prev_kpis = await _figures(
-            session, shop_id, prev_view, prev_window, product_id, platform
-        )
-        prev_rows = {r["key"]: r for r in p_rows}
+        prev = prev_view, await _funnel_rows(session, shop_id, prev_view, prev_window)
     except RowsNotMaterialized:
-        prev_kpis = None
+        prev = None
+    # "the shop runs no ads" is one fact of the periods read: both periods' costs use it
+    no_ads = cost_rules.runs_no_ads((view, rows), prev or (None, None))
+    body_rows, kpis = _figures(shop_id, view, rows, product_id, platform, no_ads=no_ads)
+    prev_rows: dict[str, dict[str, Any]] = {}
+    prev_kpis: dict[str, Any] | None = None
+    if prev is not None:
+        p_rows, prev_kpis = _figures(shop_id, *prev, product_id, platform, no_ads=no_ads)
+        prev_rows = {r["key"]: r for r in p_rows}
     for r in body_rows:
         before = prev_rows.get(r["key"])
         r["prev"] = None if before is None else {k: before[k] for k in (*_CELLS, "share")}

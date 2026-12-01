@@ -21,7 +21,8 @@ the engine's :class:`FunnelBase`:
 - A non-residual source with no traffic rows and no đơn over the whole window, while the scope
   has traffic elsewhere, is a source with nothing in it: its views / clicks are 0, not unknown.
 - Ads (``AdShare``) sit on ``the_san_pham_khac`` only; a field Shopee never posted for the scope is
-  ``None`` (product rows carry spend and GMV only).
+  ``None`` (product rows carry spend and GMV only). Shop scope: a window with a selling day that
+  has no ad figures has :data:`ADS_UNKNOWN`, never the other days' sum.
 
 ``contribution_rate`` -- the profit of one extra đồng of GMV at today's prices -- is the scope's
 contribution before ads ÷ its order-line GMV over the window (the ``profit_per_gmv`` the voucher
@@ -90,6 +91,9 @@ ALL_SOURCES_NOTE = "Sản phẩm chưa có số theo từng nguồn: dùng phễ
 ALL_SOURCES_KEY: Source = "the_san_pham_khac"
 ADS_SOURCE: Source = "the_san_pham_khac"
 _ADS_FIELDS = ("views", "clicks", "orders", "gmv", "spend")
+#: the shop ran ads in the window but a day with product-card sales has no ad figures: every
+#: figure of the overlay is unknown, so Organic and Quảng cáo are "—" (decision #163)
+ADS_UNKNOWN = AdShare(None, None, None, None, None)
 
 
 # -- stored rows -------------------------------------------------------------------------------
@@ -431,6 +435,40 @@ def _ads(acc: _Acc) -> AdShare | None:
     )
 
 
+def _selling_card_rows(rows: FunnelRows) -> list[SourceDay | None]:
+    """One entry per shop day with product-card sales (Thẻ sản phẩm + residual, or a day with
+    sales and no source row yet): the card row that carries the day's ads overlay, if any."""
+    shop = [r for r in rows.sources if r.item_id is None]
+    card = {r.day: r for r in shop if r.source == ADS_SOURCE}
+    sold = {r.day for r in shop if r.source in (ADS_SOURCE, RESIDUAL) and (r.orders or r.gmv)}
+    covered = {r.day for r in shop}
+    sold |= {d.day for d in rows.shop_days if d.day not in covered and (d.orders or d.gmv)}
+    return [card.get(day) for day in sorted(sold)]
+
+
+def _whole_window_ads(
+    rows: FunnelRows, sources: tuple[SourceFunnel, ...]
+) -> tuple[SourceFunnel, ...]:
+    """The shop's ads overlay only where it speaks for the window: a selling day without ad GMV
+    or đơn makes the whole overlay :data:`ADS_UNKNOWN`; a count one selling day lacks is None
+    (never the other days' sum). A window with no ad figure at all stays without an overlay."""
+    sold = _selling_card_rows(rows)
+
+    def whole(share: AdShare) -> AdShare:
+        have = [r for r in sold if r is not None]
+        if len(have) < len(sold) or any(r.ads_gmv is None or r.ads_orders is None for r in have):
+            return ADS_UNKNOWN
+        return AdShare(
+            None if any(r.ads_views is None for r in have) else share.views,
+            None if any(r.ads_clicks is None for r in have) else share.clicks,
+            share.orders,
+            share.gmv,
+            None if any(r.ads_spend is None for r in have) else share.spend,
+        )
+
+    return tuple(s if s.ads is None else replace(s, ads=whole(s.ads)) for s in sources)
+
+
 def _days(scope: _Scope) -> tuple[int, int]:
     """(days with a known profit, days with any row) over the scope's sources."""
     known: set[date] = set()
@@ -489,13 +527,16 @@ def base_from_rows(
     profit_days, days = _days(scope)
     if rows.shop_days:  # P100-A (A.7): the window's days with order data, the same for any scope
         days = len({d.day for d in rows.shop_days})
+    sources = _sources(scope)
+    if not item_ids:  # a product's ads come from the ads report: no row there is no ad
+        sources = _whole_window_ads(rows, sources)
     return FunnelBase(
         shop_id=shop_id,
         scope="products" if item_ids else "shop",
         item_ids=tuple(item_ids),
         window_start=rows.window.start,
         window_end=rows.window.end,
-        sources=_reconciled(rows, item_ids, _sources(scope)) if day_totals else _sources(scope),
+        sources=_reconciled(rows, item_ids, sources) if day_totals else sources,
         contribution_rate=contribution_rate,
         source_detail=scope.detail,
         profit_days=profit_days,
@@ -701,6 +742,7 @@ async def load_funnel_base(
 
 
 __all__ = [
+    "ADS_UNKNOWN",
     "ALL_SOURCES_NOTE",
     "CTOR_NOTE",
     "FALLBACK_NOTE",

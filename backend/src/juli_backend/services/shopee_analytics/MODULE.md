@@ -18,6 +18,7 @@ Read-only: nothing here writes.
 | `engine` | order lines -> `OrderLine` + cost + fee context -> waterfall; cost coverage split real / assumed |
 | `compute` | one window's `PeriodView` (profit, flows, ads allocation, levers) shared by every builder |
 | `overview`, `matrix`, `product`, `critical`, `rankings` | pure builders -> JSON-ready dicts |
+| `cost_rules` | pure: Chi phí marketing and its three parts, unknown vs true 0 (the Tổng quan screen and its workbook) |
 | `queries` | one async function per screen (the routes call these) |
 
 Routes: `api/routes/demo_shopee_analytics.py` (seller scope, `/v1/demo/shopee/*`) and
@@ -93,6 +94,13 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (`stored.load_stored`), the funnel base (`funnel.load_rows`) and the spread series leave it out;
   `ShopMetrics.coverage()` says "N/30 ngày có dữ liệu" on Tổng quan, Sản phẩm and Luồng.
 - A day with orders and no costed line has a NULL profit (shop and product), never 0.
+- Tổng quan screen (`channel_split` `kpis` / `kpis_prev`) and Excel (`services/exports`), one
+  rule (`cost_rules`): Chi phí marketing is unknown ("—") when any of its three parts is unknown,
+  and so are the workbook's ratios and totals on it. Ads of a window without ad-cost data are
+  unknown. True zeros only (`cost_rules.true_zero_costs`, Shopee): no affiliate-marked order line
+  in the scope, a covered day without an order, a product without an order in a covered period
+  (no line, no stored order, no Shopee product total inside the period), a shop that runs no ads
+  over the periods read. Tổng chi phí, ROI, profit and margins keep the ladder's own inputs.
 - A product row never counts more đơn / GMV than its shop's day; rows on days without order data
   (stale pre-P99 stamps) are ignored on read and rewritten by the backfill.
 
@@ -137,6 +145,10 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
 - **R12 one ads source.** `ads_days.resolve_ad_days`: a day the daily Shopee report (CSV) has takes the
   report; the Connector fills only days the report lacks; then the period spread. A day after the newest
   Connector read with no report row stays missing (B.3). `day_sources` says which source each day used.
+  A type stored twice (raw `o:productgmvmax_` beside `ads_auto_bid` / `ads_roas_custom` of the same
+  day and order type) counts once via `loaders.unique_ad_rows`, in the loaders and in materialize: the
+  raw row is dropped only when the listed row states every figure the raw row states, equal (cost to
+  the đồng); a raw row with a figure of its own stays, so no stated figure is lost.
 - **C4 product channels.** `Catalog.name` never returns "unknown" (`sku:unknown` = "Đơn không khớp sản
   phẩm"); the picker (`channel_split_products`) and Phân tích product list drop unmatched `sku:` ids
   (picker returns them as `unmatched`, `selectable: false`). Product channel GMV partitions the product
