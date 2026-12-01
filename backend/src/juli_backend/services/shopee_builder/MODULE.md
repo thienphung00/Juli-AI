@@ -101,6 +101,18 @@ estimate basis, warnings).
   columns are only the history's spread (`OptionInput.ends`: the used-target neighbours, or the day-to-day own ROAS
   spread `measure.own_roas_spread`), no draws.
 - `ads_new_campaign` (`families.ads_option`): every ad order counts; range = the spend band × the CPM band.
+  Batch 1201-f (owner #281-#283, #289): CPM and CTR come from the ad history; conversion and order value are the
+  chosen products' OWN (`forecast_base.own_conversion`: own orders over source-row clicks on the same days, the
+  shortest 14 / 30 / 60-day window with 30 own orders, never the product table's clicks; under 30, no clicks or
+  orders > clicks = no estimate). Several products: every one must pass; the bought clicks split by each product's
+  own clicks per day (`measure.own_rates`). Profit per order = the product's contribution rate × its own order value.
+  F2: the money is the expected spend minus the products' current ad spend over the same days
+  (`integrate.current_ad_spend`, the one product ad cost rule); lower = fewer orders, the scope never below 0
+  (`AddedTraffic.signed`). Current spend unknown = the version has no result (`ads_spend_unknown`).
+- Why there is no estimate (F6): the engine puts the BLOCKING note first (`OptionInput.blocking_note`, else the
+  blocking driver's note); `reasons.reason_of` is the one selector of `engine.wire` and the card's forecast. Old
+  data (F5b) comes before everything: `data_stale` / `traffic_stale`, "Đơn hàng đến dd/mm" (`reasons.stale_reason`,
+  with `shopee_recommendations.loader.forecast_stale` for other callers).
 - `RecoEnv.cancel_rate` = 1 − confirmed ÷ placed orders of Tổng quan's `shop_overview` days that have both bases
   (`loaders.load_cancel_rate`, loaded with the env); None -> the ad orders stay placed orders and the card says so.
 - P99: the `affiliate` kind (a commission rate, no KOL picked) has a result: cost = commission % × the product's

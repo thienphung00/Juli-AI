@@ -54,6 +54,7 @@ from juli_backend.services.shopee_builder.engine.vn import (
     signed_orders,
     vnd,
 )
+from juli_backend.services.shopee_builder.reasons import stale_reason
 
 Z90 = 1.2815515655446004  # standard normal quantile at 0.90 (config.Z_P90)
 DEFAULT_DAYS = 30
@@ -279,7 +280,25 @@ def _scenario(
         os_.append(o)
         gs.append(g)
         ps.append(p)
-    if added is not None and eff.added_idx is not None:
+    if added is not None and eff.added_idx is not None and added.signed and eff.added_views < 0:
+        i = eff.added_idx
+        # F2: less money than the product spends today: its clicks and their orders go away, the
+        # card source first, then the others; the scope's orders and GMV stop at 0
+        lost_views = -eff.added_views
+        wanted = lost_views * float(added.ctr) * float(added.ctor) * eff.added_share
+        lost = min(wanted, sum(os_))
+        lost_gmv = sum(gs) if lost >= sum(os_) else min(lost * float(added.aov), sum(gs))
+        os_ = _take_away(os_, i, lost)
+        gs = _take_away(gs, i, lost_gmv)
+        if vs[i] is not None:
+            vs[i] = max(0.0, (vs[i] or 0.0) - lost_views)
+        if ks[i] is not None:
+            ks[i] = max(0.0, (ks[i] or 0.0) - lost_views * float(added.ctr))
+        if added.profit_per_order is not None:
+            t = -lost * float(added.profit_per_order)
+            orders_term += t
+            ps[i] += t
+    elif added is not None and eff.added_idx is not None:
         i = eff.added_idx
         # P100 B.15: an Ads edit can take traffic away (a lower budget): never below zero views
         av = max(eff.added_views, -(vs[i] or 0.0))
@@ -328,6 +347,20 @@ def _scenario(
         rev_offer,
         up_uses,
     )
+
+
+def _take_away(values: list[float], first: int, amount: float) -> list[float]:
+    """``values`` less ``amount``: from ``first``, then from the others in proportion to what they
+    hold; no value goes below 0."""
+    out = list(values)
+    cut = min(amount, max(0.0, out[first]))
+    out[first] -= cut
+    rest = amount - cut
+    others = sum(v for j, v in enumerate(out) if j != first and v > 0)
+    if rest > 0 and others > 0:
+        k = min(1.0, rest / others)
+        out = [v if j == first or v <= 0 else v - v * k for j, v in enumerate(out)]
+    return out
 
 
 def _mean(xs: list[float]) -> float:
@@ -557,6 +590,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
     basis = _weakest(option.drivers)
 
     estimable = True
+    blockers: list[str] = []  # F6: the notes that take the estimate away, in driver order
     carriers: list[list[int]] = []
     aov_idx: set[int] = set()
     for d in option.drivers:
@@ -565,11 +599,14 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
         if d.basis == "not_estimable":
             estimable = False
             carriers.append([])
+            if d.note:
+                blockers.append(d.note)
             continue
         if d.metric in base.low_data:  # F2: no window has enough events: "ít dữ liệu"
             estimable = False
             carriers.append([])
             notes.append(f"Ít dữ liệu để đo {DRIVER_LABELS[d.metric]}.")
+            blockers.append(notes[-1])
             continue
         c = _carriers(srcs, d)
         carriers.append(c)
@@ -578,6 +615,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
             notes.append(
                 f"Chưa có dữ liệu để đòn bẩy {DRIVER_LABELS[d.metric]} tác động lên nguồn đã chọn."
             )
+            blockers.append(notes[-1])
             continue
         if d.metric == "aov":
             aov_idx.update(c)
@@ -611,9 +649,21 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
     before = _to_scenario(before_draw, keys)
     ppo_be = _break_even_ppo(option, added, before_draw, srcs)
 
+    ads_eval = option.ads
     if base.stale is not None:  # F2: the newest data is too old: no forecast numbers
         estimable = False
     if not estimable:
+        # F5b / F6: the blocking reason leads the notes; old data before every other reason
+        lead = (
+            stale_reason(base.stale)["reason_text"]
+            if base.stale is not None
+            else option.blocking_note or next(iter(blockers), None)
+        )
+        if lead:
+            notes = [lead, *(n for n in notes if n != lead)]
+        if base.stale is not None and ads_eval and ads_eval.spend_basis == "not_estimable":
+            # old data shows no ad-history sentence (owner #288)
+            ads_eval = replace(ads_eval, spend_text=notes[0])
         mid = _neutral(len(srcs), len(option.offers))
         mid.use_shares = [
             float(o.use_share.p50) + (0.0 if o.upgrade is None else float(o.upgrade.share.p50))
@@ -643,7 +693,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
                 cost, 0.0, 0.0, srcs, aov_idx, before_draw.aov_orders, cr, has_aov
             ),
             notes=tuple(notes),
-            ads=option.ads,
+            ads=ads_eval,
             stale=base.stale,
             margin_basis=base.margin_basis,
             data_through=base.window_end,
@@ -791,7 +841,9 @@ def _bounds_result(
         eff = _neutral(len(srcs), len(option.offers))
         eff.added_idx = idx[0]
         v = float(views)
-        eff.added_views = min(0.0, v) if lower else max(0.0, v)
+        if not added.signed:  # F2's net traffic keeps its sign at every end
+            v = min(0.0, v) if lower else max(0.0, v)
+        eff.added_views = v
         eff.added_share = _clamp01(float(added.extra_share.p50))
         return _scenario(
             srcs, eff, replace(option, fixed_cost=cost), cr, profit_known, aov_idx, added, True
@@ -813,7 +865,9 @@ def _bounds_result(
         if likely.profit is None or before_draw.profit is None
         else likely.profit - before_draw.profit
     )
-    flagged = _within_noise(base, option, before_draw, d90, days)
+    # F2: a change that takes traffic away is judged on how big it is, not on its sign
+    shrinking = pool if added.signed and added.views.p50 < 0 else None
+    flagged = _within_noise(base, option, before_draw, d90, days, shrinking)
     if (d_profit is not None and d_profit < 0) or (likely.profit is not None and likely.profit < 0):
         flagged = tuple(m for m in flagged if m != "profit")
     build_up = (
@@ -858,7 +912,12 @@ def _bounds_result(
 
 
 def _within_noise(
-    base: FunnelBase, option: OptionInput, before: _Draw, d90: _Draw, days: int
+    base: FunnelBase,
+    option: OptionInput,
+    before: _Draw,
+    d90: _Draw,
+    days: int,
+    shrinking: list[_Draw] | None = None,
 ) -> tuple[str, ...]:
     """F5: the shown metrics (gmv, orders, profit) whose effect P90 is below that metric's period
     noise band (F3, the product's own daily history in its F2 window). The scenarios stay."""
@@ -870,9 +929,20 @@ def _within_noise(
         if d90.profit is None or before.profit is None
         else d90.profit - before.profit,
     }
+    if shrinking:  # F2: the largest change of any column, as a size
+        for m in effects:
+            changes = [_change(x, before, m) for x in shrinking]
+            effects[m] = (
+                None if any(c is None for c in changes) else max(abs(c or 0) for c in changes)
+            )
     return tuple(
         m for m, e in effects.items() if within_noise(e, history.get(m), days, option.kind)
     )
+
+
+def _change(x: _Draw, before: _Draw, metric: str) -> float | None:
+    a, b = getattr(x, metric), getattr(before, metric)
+    return None if a is None or b is None else a - b
 
 
 def _break_even_ppo(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from decimal import Decimal
 
+from juli_backend.services.shopee_analytics import forecast_base
 from juli_backend.services.shopee_builder.engine.contract import Band, OptionInput
 from juli_backend.services.shopee_recommendations import kinds as reco_kinds
 
@@ -15,6 +16,14 @@ CASHBACK_LABEL = "trang hoàn tiền / mã giảm giá"
 
 #: Ads / affiliate notes (Vietnamese, shown on the card).
 NOTE_ADS_NOT_ESTIMABLE = "cần chạy thử"
+#: new ads (F1 / F2 / F4, owner #281-#283): the note that blocks orders, GMV and profit
+NOTE_ADS_NO_HISTORY = "Chưa có lịch sử quảng cáo để đo giá hiển thị và CTR."
+NOTE_ADS_FEW_ORDERS = (
+    f"Sản phẩm chưa đủ {forecast_base.MIN_EVENTS} đơn trong {forecast_base.WINDOWS[-1]} ngày."
+)
+NOTE_ADS_NO_CLICKS = "Sản phẩm chưa có lượt nhấp theo ngày để tính tỉ lệ chuyển đổi."
+NOTE_ADS_CONVERSION_OVER = "Đơn nhiều hơn lượt nhấp nên chưa tính được tỉ lệ chuyển đổi."
+NOTE_ADS_SPEND_UNKNOWN = "Chưa biết chi phí quảng cáo hiện tại của sản phẩm."
 NOTE_NO_GAIN = "Không thêm từ khoá nào so với hiện tại: không dự kiến thêm lượt xem hay đơn."
 NOTE_NOT_MEASURED = NOTE_ADS_NOT_ESTIMABLE  # F5: title / cover, until measured
 NOTE_KOL_NOT_ESTIMABLE = "đo sau lần gửi mẫu đầu"

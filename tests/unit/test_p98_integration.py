@@ -443,7 +443,9 @@ async def test_ads_and_kol_setups_carry_a_result(seller):
     ).json()
     r = body["setups"][0]["result"]
     assert r["kind"] == "ads_new_campaign" and r["days"] == 7 and body["compare"] == [0]
-    # ADR-122 d.8: the cost is exact (the budget, Shopee-optimised) whether or not it is estimable
-    assert r["cost"]["total"] == pytest.approx(150_000 * 7)
+    # ADR-122 d.8: the cost is exact whether or not it is estimable. Owner #283 (batch 1201-f F2):
+    # 1001 is already advertised at 8.400đ a day, so only the money above that is new (was the
+    # whole budget, which counted today's ads twice)
+    assert r["cost"]["total"] == pytest.approx((150_000 - 8_400) * 7)
     if not r["estimable"]:
         assert r["delta"]["profit"] is None and r["delta"]["orders"]["note"] == "—"

@@ -16,7 +16,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
     Scenario,
 )
 from juli_backend.services.shopee_builder.engine.vn import DRIVER_LABELS, count, vnd, vs_shopee
-from juli_backend.services.shopee_builder.reasons import code_for_note, text_for
+from juli_backend.services.shopee_builder.reasons import reason_of
 from juli_backend.services.shopee_profit.money import pct_points, safe_div
 
 AOV_ONLY_NOTE = "Đòn bẩy này tăng giá trị mỗi đơn, không tăng số đơn."
@@ -177,7 +177,7 @@ def result_json(r: OptionResult) -> dict[str, Any]:
         note = None
 
     # G5: the real reason there is no estimate; the UI shows "—" with this text on hover
-    reason_code = None if r.estimable else code_for_note(r.notes[0] if r.notes else None)
+    reason_code, reason_text = (None, None) if r.estimable else reason_of(r.notes)
 
     n_cost = r.cost_total
     if n_cost > 0:
@@ -210,7 +210,7 @@ def result_json(r: OptionResult) -> dict[str, Any]:
         "drivers": list(r.drivers),
         "estimable": r.estimable,
         "reason_code": reason_code,
-        "reason_text": text_for(reason_code),  # G5: the hover keeps the real reason
+        "reason_text": reason_text,  # G5: the hover keeps the real reason
         "basis": r.basis,
         "basis_weak": r.basis == "prior",
         # F5: the metrics ("gmv" | "orders" | "profit") whose delta is null (within normal swing)

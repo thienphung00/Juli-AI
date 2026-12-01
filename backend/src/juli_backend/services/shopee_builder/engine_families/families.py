@@ -480,13 +480,19 @@ def simple_option(spec: sp.VersionSpec, facts: SimpleFacts) -> OptionInput:
 
 
 def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
-    """Driver ``views`` on the ad share of Thẻ sản phẩm: spend ÷ the measured CPM; CTR / CTOR /
-    AOV of the ad traffic (the products' past campaigns, else the same ad type shop-wide).
-    Owner #121: every ad order counts (Δ profit = orders × profit per order − spend), no
-    incrementality share. A ROAS target spends the share of the budget Shopee spent at the
-    targets the shop used (between them interpolated, outside them extrapolated with a wider
-    band). The range is only the history's spread: the spend band and the CPM band
-    (``OptionInput.ends``). No ad rates at all -> ``not_estimable`` with the cost."""
+    """Driver ``views`` on the ad share of Thẻ sản phẩm: bought clicks = new money ÷ the measured
+    CPM x 1000 x CTR (the products' past campaigns, else the same ad type shop-wide), then the
+    chosen products' OWN conversion and order value (F1, owner #281 / #282; ``measure.own_rates``).
+    New money = the expected spend minus what the products spend on ads today over the same days
+    (F2, owner #283; an unknown current spend refuses the version). Owner #121: every ad order
+    counts (Δ profit = orders × profit per order − new money), no incrementality share. A ROAS
+    target spends the share of the budget Shopee spent at the targets the shop used (between them
+    interpolated, outside them extrapolated with a wider band). The range is only the history's
+    spread: the spend band and the CPM band (``OptionInput.ends``). No ad history, or a product
+    without an own conversion -> ``not_estimable`` with the cost."""
+    current = facts.current_spend
+    if current is None:
+        raise FamilyRefused("ads_spend_unknown", common.NOTE_ADS_SPEND_UNKNOWN)
     days = setup.days
     budget = setup.daily_budget * days
     notes: list[str] = []
@@ -510,26 +516,31 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
                 )
     rates = measure.ad_rates(facts.campaigns, setup.item_ids, setup.ad_type)
     label = setup.label or "Quảng cáo Hiển thị Sản phẩm"
-    if rates is None or rates.ctr is None or rates.ctor is None or rates.aov is None:
+    own = measure.own_rates(setup.item_ids, facts.own)
+    blocked: str | None = None
+    if rates is None or rates.ctr is None:
+        blocked = common.NOTE_ADS_NO_HISTORY
+    elif isinstance(own, str):
+        blocked = own
+    if rates is None or rates.ctr is None or isinstance(own, str):
         return OptionInput(
             kind="ads_new_campaign",
             label=label,
-            drivers=(
-                DriverEffect(
-                    "views", CARD_SOURCES, "not_estimable", note=common.NOTE_ADS_NOT_ESTIMABLE
-                ),
-            ),
+            drivers=(DriverEffect("views", CARD_SOURCES, "not_estimable", note=blocked),),
             duration_days=days,
-            fixed_cost=spend,
+            fixed_cost=spend - current,
             note=" ".join(notes) or None,
+            blocking_note=blocked,
         )
-    views = spend / rates.cpm_mid * 1000
+
+    def views_of(money: Decimal, cpm: Decimal) -> Decimal:
+        return money / cpm * 1000
+
     # the cheapest / dearest CPM of the history at the low / high spend
-    ends = (
-        BoundEnd(spend_band.p10 / rates.cpm_high * 1000, spend_band.p10),
-        BoundEnd(spend_band.p10 / rates.cpm_low * 1000, spend_band.p10),
-        BoundEnd(spend_band.p90 / rates.cpm_high * 1000, spend_band.p90),
-        BoundEnd(spend_band.p90 / rates.cpm_low * 1000, spend_band.p90),
+    ends = tuple(
+        BoundEnd(views_of(money - current, cpm), money - current)
+        for money in (spend_band.p10, spend_band.p90)
+        for cpm in (rates.cpm_high, rates.cpm_low)
     )
     basis: Basis = "measured" if rates.scope == "product" else "shop"
     if rates.scope != "product":
@@ -543,17 +554,18 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
                 CARD_SOURCES,
                 basis,
                 added=AddedTraffic(
-                    point(views),
+                    point(views_of(spend - current, rates.cpm_mid)),
                     rates.ctr,
-                    rates.ctor,
-                    rates.aov,
+                    own.ctor,
+                    own.aov,
                     point(Decimal(1)),
-                    facts.profit_per_order,
+                    own.profit_per_order,
+                    signed=current > 0,
                 ),
             ),
         ),
         duration_days=days,
-        fixed_cost=spend,
+        fixed_cost=spend - current,
         note=" ".join(notes) or None,
         ends=ends,
     )
@@ -699,8 +711,10 @@ def affiliate_rate_option(spec: sp.AffiliateSpec, facts: AffiliateRateFacts) -> 
     )
     cost = rate * gmv + (facts.sample_cost or ZERO)
     notes: list[str] = []
+    no_orders: str | None = None
     if facts.affiliate_gmv <= 0:
-        notes.append(NOTE_NO_AFFILIATE_ORDERS.format(days=facts.window_days))
+        no_orders = NOTE_NO_AFFILIATE_ORDERS.format(days=facts.window_days)
+        notes.append(no_orders)
     if facts.sample_qty > 0 and facts.sample_cost is None:
         notes.append("Chi phí mẫu chưa tính: thiếu giá vốn.")
     return OptionInput(
@@ -714,4 +728,5 @@ def affiliate_rate_option(spec: sp.AffiliateSpec, facts: AffiliateRateFacts) -> 
         duration_days=None,
         fixed_cost=cost,
         note=" ".join(notes) or None,
+        blocking_note=no_orders,
     )

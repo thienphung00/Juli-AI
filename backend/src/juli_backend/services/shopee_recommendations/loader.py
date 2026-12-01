@@ -16,9 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services import shop_rules
-from juli_backend.services.shopee_analytics import funnel, kol, loaders, service
+from juli_backend.services.shopee_analytics import forecast_base, funnel, kol, loaders, service
 from juli_backend.services.shopee_analytics.windows import Window
-from juli_backend.services.shopee_recommendations import config, store
+from juli_backend.services.shopee_builder.engine.contract import StaleMarker
+from juli_backend.services.shopee_recommendations import config, current, store
 from juli_backend.services.shopee_recommendations.env import (
     CampaignSetting,
     RecoEnv,
@@ -182,6 +183,17 @@ def listing_from(src: loaders.ListingSource, env: RecoEnv) -> Listing:
         price=price,
         keywords=tuple(sorted(keywords, key=lambda k: (k.role, k.keyword))),
     )
+
+
+def forecast_stale(env: RecoEnv) -> StaleMarker | None:
+    """F5b (owner #288): the one old-data rule the builder and Chat use -- the newest order day
+    more than ``forecast_base.STALE_GRACE_DAYS`` days before ``env.today`` (traffic: one more
+    day of expected lag). Load ``env`` with the real clock as ``now``: an ``env`` loaded without
+    it takes ``as_of`` as its today. The sentence: ``shopee_builder.reasons.stale_reason``."""
+    rows = current.rows_of(env)
+    if rows is None:
+        return None
+    return forecast_base.stale_marker(forecast_base.last_days(rows), env.today)
 
 
 async def load_env(

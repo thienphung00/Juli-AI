@@ -12,6 +12,23 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from juli_backend.services.shopee_builder.engine.contract import StaleMarker
+
+#: Batch 1201-f (F5b / F6): a result without an estimate carries the note that BLOCKS it as
+#: ``notes[0]`` (the engine puts it there) and :func:`reason_of` reads it. Old data has a dated
+#: sentence ("Đơn hàng đến dd/mm"): its codes are not in :data:`REASON_TEXT` (a table rewrite
+#: would lose the day), the note is the text.
+#: F5b: dataset of a :class:`StaleMarker` -> (code, sentence before the day)
+_STALE: dict[str, tuple[str, str]] = {
+    "orders": ("data_stale", "Đơn hàng đến"),
+    "traffic": ("traffic_stale", "Lưu lượng đến"),
+}
+#: a dated code read without its note (a refused version stores the code only)
+_UNDATED: dict[str, str] = {
+    "data_stale": "Đơn hàng chưa đủ mới để dự báo.",
+    "traffic_stale": "Lưu lượng chưa đủ mới để dự báo.",
+}
+
 #: code -> the sentence a person reads. Never says "thiếu phí hoặc giá vốn" unless that is true.
 REASON_TEXT: dict[str, str] = {
     # -- no estimate at all (the result carries cost and break-even only) --
@@ -35,6 +52,15 @@ REASON_TEXT: dict[str, str] = {
     "attach_few_orders": "Chưa đủ 10 đơn của sản phẩm chính.",
     "no_driver_data": "Chưa có dữ liệu của nguồn lưu lượng này.",
     "no_estimate": "Chưa đủ số liệu của shop để tính phương án này.",
+    "low_data": "Ít dữ liệu để tính phương án này.",
+    # new ads (F1 / F2 / F4) and the other blocking notes (F6)
+    "ads_few_orders": "Sản phẩm chưa đủ 30 đơn trong 60 ngày.",
+    "ads_no_clicks": "Sản phẩm chưa có lượt nhấp theo ngày để tính tỉ lệ chuyển đổi.",
+    "ads_conversion_over_100": "Đơn nhiều hơn lượt nhấp nên chưa tính được tỉ lệ chuyển đổi.",
+    "ads_spend_unknown": "Chưa biết chi phí quảng cáo hiện tại của sản phẩm.",
+    "ads_no_roas_target": "Chưa có chiến dịch nào chạy ROAS mục tiêu.",
+    "ads_budget_full": "Chiến dịch đang tiêu hết ngân sách nên chưa đo được phần chia lại.",
+    "affiliate_no_orders": "Chưa có đơn Liên kết trong kỳ nên chưa có hoa hồng.",
     # the card's kind has no forecast (live check 30/11: these read "Chưa đủ số liệu của shop",
     # which blamed the shop's data), and a card the daily job has not computed yet
     "no_spec": "Loại đề xuất này chưa có dự báo; sẽ đo sau khi chạy.",
@@ -52,6 +78,16 @@ REASON_TEXT: dict[str, str] = {
 _NOTE_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(p), c)
     for p, c in (
+        (r"^đơn hàng đến \d", "data_stale"),
+        (r"^lưu lượng đến \d", "traffic_stale"),
+        (r"ít dữ liệu để đo", "low_data"),
+        (r"sản phẩm chưa đủ \d+ đơn trong", "ads_few_orders"),
+        (r"chưa có lượt nhấp theo ngày", "ads_no_clicks"),
+        (r"đơn nhiều hơn lượt nhấp", "ads_conversion_over_100"),
+        (r"chưa biết chi phí quảng cáo hiện tại", "ads_spend_unknown"),
+        (r"chưa có chiến dịch nào chạy roas mục tiêu", "ads_no_roas_target"),
+        (r"chỉ chia lại ngân sách", "ads_budget_full"),
+        (r"chưa có đơn liên kết", "affiliate_no_orders"),
         (r"chưa đủ \d+ đơn của sản phẩm chính", "attach_few_orders"),
         (r"không thêm từ khoá", "no_keyword_gain"),
         (r"từ khoá", "no_keyword_data"),
@@ -66,11 +102,11 @@ _NOTE_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"người theo dõi", "followers_unknown"),
         (r"không giới hạn ngân sách", "ads_budget_unlimited"),
         (r"báo cáo quảng cáo theo sản phẩm", "ads_no_product_rows"),
-        (r"chưa có lịch sử ở|chưa đo được mức chi", "ads_no_history"),
+        (r"chưa có lịch sử quảng cáo|chưa có lịch sử ở|chưa đo được mức chi", "ads_no_history"),
         (r"đo được cpa|chưa có chi phí và đơn", "ads_no_cpa"),
         (r"ngày có và không có quảng cáo", "ads_no_incremental"),
         (r"shopee tự đặt mục tiêu", "ads_roas_system"),
-        (r"chưa có dữ liệu để đòn bẩy|chưa có dữ liệu nên không tính", "no_driver_data"),
+        (r"chưa có dữ liệu để đòn bẩy", "no_driver_data"),
     )
 )
 
@@ -88,7 +124,23 @@ def text_for(code: str | None) -> str | None:
     """The sentence of ``code``; ``None`` for no code. An unknown code gets the general sentence."""
     if code is None:
         return None
-    return REASON_TEXT.get(code, REASON_TEXT["no_estimate"])
+    return REASON_TEXT.get(code) or _UNDATED.get(code) or REASON_TEXT["no_estimate"]
+
+
+def stale_reason(marker: StaleMarker) -> dict[str, str]:
+    """F5b (owner #288): old data's own code and sentence, "Đơn hàng đến dd/mm" -- the one
+    wording the builder and Chat show (with ``shopee_recommendations.loader.forecast_stale``)."""
+    code, lead = _STALE[marker.dataset]
+    return {"reason_code": code, "reason_text": f"{lead} {marker.through:%d/%m}"}
+
+
+def reason_of(notes: tuple[str, ...]) -> tuple[str, str]:
+    """(code, sentence) of a result without an estimate, from ``notes[0]``, its blocking note."""
+    note = notes[0] if notes else None
+    code = code_for_note(note)
+    if code in _UNDATED and note:
+        return code, note
+    return code, text_for(code) or REASON_TEXT["no_estimate"]
 
 
 def profit_reason(result: Mapping[str, Any] | None, *, cost_known: bool) -> str:
