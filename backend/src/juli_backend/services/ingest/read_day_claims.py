@@ -18,10 +18,23 @@ batch-1201-c R14: a computer that cannot read must not sit on days a healthy one
   it was claimed for is over, so what it did not read is free again). The lease value is
   ``<token>|<claim time, epoch seconds>``; the holder's last report time is the token's
   ``reader_blocks_at`` (written by every run report, ``connector_state.record_reader_blocks``).
-- A computer whose last run report today (VN) ended ``budget_spent`` gets no hole day at all, and
-  one whose report blocked some pages gets none of those pages' datasets; neither is leased.
+- A computer with a run report ``budget_spent`` for today's run gets no hole day at all. fix1
+  (F3): "today's run" is the report's own ``day`` (a run of yesterday that crossed midnight spent
+  yesterday's budget, not today's), and every run report of the computer since the start of the
+  VN day counts, not only its last one (a later stock report does not clear a spent budget).
+- A computer whose report today blocked some pages still gets those pages' holes (its re-read
+  after the block cleared needs them), but never leases them and is not handed a day another
+  computer holds; so it holds nothing a healthy one could read (fix1 F3).
 - The ``unsettled_orders`` refs are leased per order day (key dataset ``order_income_unsettled``)
   whether or not the day list itself is in the answer (Connector < 0.3.38 gets refs only).
+
+A run report (tick audit row) names no computer. A report is that computer's when its time is the
+computer's last report time (``reader_blocks_at``), or when it is the only computer whose last
+report is that late (a computer can have reported at ``t`` only if its last report is at or after
+``t``); a report that fits several computers is left out (it never starts a pause or a spent day).
+
+fix1 (F9): a freed lease is taken over with a compare-and-set (a Lua script): a key another
+computer claimed between the read and the takeover stays that computer's.
 """
 
 from __future__ import annotations
@@ -51,6 +64,15 @@ BUDGET_SPENT = "budget_spent"
 #: imports the ingest package).
 _TICK_ACTION = "system_connector_tick"
 _VN = timedelta(hours=7)
+#: Run reports older than this are not read (an unpaid-order offer lives at most this long).
+REPORTS_KEPT = timedelta(days=3)
+#: Compare-and-set of one lease: replace KEYS[1] by ARGV[2] (TTL ARGV[3] s) only while it still
+#: holds ARGV[1], the freed value that was read.
+_TAKEOVER = (
+    "if redis.call('GET', KEYS[1]) == ARGV[1] then "
+    "redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3])) return 1 "
+    "else return 0 end"
+)
 
 
 def _value(holder: str, now: float) -> str:
@@ -86,6 +108,10 @@ class ReadDayClaimStore(Protocol):
         holder that has reported since: ``released`` = token -> its last report, epoch seconds);
         ``None`` when the store cannot answer."""
 
+    async def holders(self, keys: list[str]) -> dict[str, str] | None:
+        """key -> its lease value for the keys held; nothing is claimed. ``None`` when the store
+        cannot answer."""
+
 
 class InMemoryReadDayClaims:
     """For tests and single-process runs: no expiry clock beyond what the test sets."""
@@ -111,6 +137,9 @@ class InMemoryReadDayClaims:
             elif _parse(current)[0] == holder:
                 mine.add(key)
         return mine
+
+    async def holders(self, keys: list[str]) -> dict[str, str] | None:
+        return {k: self.held[k] for k in keys if k in self.held}
 
 
 class RedisReadDayClaims:
@@ -144,20 +173,37 @@ class RedisReadDayClaims:
                 for key in rest:
                     pipe.get(key)
                 owners = await pipe.execute()
-            # R14: a lease whose holder has reported a run since claiming it is taken over
-            freed = [k for k, o in zip(rest, owners, strict=True) if _free(o, holder, gone)]
+            # R14: a lease whose holder has reported a run since claiming it is taken over, only
+            # while it still holds the value read (F9: another computer may have taken it since)
+            freed = [(k, o) for k, o in zip(rest, owners, strict=True) if _free(o, holder, gone)]
+            won: list[Any] = []
             if freed:
                 pipe = self._redis.pipeline(transaction=False)
-                for key in freed:
-                    pipe.set(key, value, ex=ttl_seconds)
-                await pipe.execute()
+                for key, old in freed:
+                    pipe.eval(_TAKEOVER, 1, key, old, value, ttl_seconds)
+                won = await pipe.execute()
         except (RedisError, OSError) as exc:
             logger.warning("read_day_claims_unavailable", extra={"error_type": type(exc).__name__})
             return None
         mine = {k for k, ok in zip(keys, taken, strict=True) if ok}
         mine.update(k for k, owner in zip(rest, owners, strict=True) if _parse(owner)[0] == holder)
-        mine.update(freed)
+        mine.update(k for (k, _old), ok in zip(freed, won, strict=True) if ok)
         return mine
+
+    async def holders(self, keys: list[str]) -> dict[str, str] | None:
+        from redis.exceptions import RedisError
+
+        if not keys:
+            return {}
+        try:
+            pipe = self._redis.pipeline(transaction=False)
+            for key in keys:
+                pipe.get(key)
+            got = await pipe.execute()
+        except (RedisError, OSError) as exc:
+            logger.warning("read_day_claims_unavailable", extra={"error_type": type(exc).__name__})
+            return None
+        return {k: v for k, v in zip(keys, got, strict=True) if v is not None}
 
 
 class _DefaultStore:
@@ -181,6 +227,14 @@ class _DefaultStore:
         return await RedisReadDayClaims(client).claim(
             keys, holder, ttl_seconds, now=now, released=released
         )
+
+    async def holders(self, keys: list[str]) -> dict[str, str] | None:
+        from juli_backend.services.kpi_cache.redis_client import get_shared_redis_client
+
+        client = get_shared_redis_client()
+        if client is None:
+            return None
+        return await RedisReadDayClaims(client).holders(keys)
 
 
 _store: ReadDayClaimStore | None = None
@@ -214,24 +268,44 @@ class Computers:
     released: dict[str, float] = field(default_factory=dict)
     #: token -> the datasets it cannot read now (``EVERYTHING`` when out of budget)
     unavailable: dict[str, frozenset[str]] = field(default_factory=dict)
+    #: token -> its run reports of the last :data:`REPORTS_KEPT` (naive UTC time, tick body),
+    #: oldest first (F1: the evidence of an unpaid order's try)
+    reports: dict[str, list[tuple[datetime, dict[str, Any]]]] = field(default_factory=dict)
 
 
 def _vn_day(moment: datetime) -> date:
     return (moment + _VN).date()
 
 
+def _owner(at: datetime, after: dict[str, Any], last: dict[str, datetime]) -> str | None:
+    """The computer that sent the run report at ``at`` (see the module doc), or ``None``."""
+    named = after.get("token_id")
+    if isinstance(named, str) and named in last:
+        return named
+    exact = [t for t, when in last.items() if when == at]
+    if len(exact) == 1:
+        return exact[0]
+    later = [t for t, when in last.items() if when >= at]
+    return later[0] if len(later) == 1 else None
+
+
 async def computers(
-    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+    today: date | None = None,
 ) -> Computers:
-    """The shop's per-computer rows (``shopee_connector_token_state``) and, for a computer whose
-    last run report came today (VN), whether that run spent the budget (its tick audit row, the
-    one written at the same moment as ``reader_blocks_at``) or blocked pages."""
+    """The shop's per-computer rows (``shopee_connector_token_state``), each computer's run reports
+    (tick audit rows) of the last :data:`REPORTS_KEPT`, and from them which computer spent the
+    budget of today's run (``today``: VN, the run day the Connector names) or has pages blocked by
+    a report of today."""
     from juli_backend.services.ingest.read_days import blocked_by_dataset
     from juli_backend.services.ops.access import ops_role
     from juli_backend.services.shopee_recommendations.connector_state import READER_DATASETS
 
     moment = (now or datetime.now(UTC)).astimezone(UTC).replace(tzinfo=None)
-    today = _vn_day(moment)
+    run_day = (today or _vn_day(moment)).isoformat()
     rows = (
         await session.execute(
             select(
@@ -243,35 +317,44 @@ async def computers(
     ).all()
     released: dict[str, float] = {}
     unavailable: dict[str, frozenset[str]] = {}
-    reported_today: dict[datetime, str] = {}
+    last: dict[str, datetime] = {}
     for token_id, blocks, at in rows:
         if at is None:
             continue
-        released[str(token_id)] = at.replace(tzinfo=UTC).timestamp()
-        if _vn_day(at) != today:
+        token = str(token_id)
+        released[token] = at.replace(tzinfo=UTC).timestamp()
+        last[token] = at
+        if _vn_day(at) != _vn_day(moment):
             continue
-        reported_today[at] = str(token_id)
         blocked = set(blocked_by_dataset(blocks, READER_DATASETS))
         if "order_income" in blocked:
             blocked.add(UNSETTLED)
         if blocked:
-            unavailable[str(token_id)] = frozenset(blocked)
-    if reported_today:
+            unavailable[token] = frozenset(blocked)
+    reports: dict[str, list[tuple[datetime, dict[str, Any]]]] = {}
+    if last:
         async with ops_role(session):
             ticks = (
                 await session.execute(
-                    select(OpsAuditLog.at, OpsAuditLog.after).where(
+                    select(OpsAuditLog.at, OpsAuditLog.after)
+                    .where(
                         OpsAuditLog.shop_id == shop_id,
                         OpsAuditLog.action == _TICK_ACTION,
-                        OpsAuditLog.at.in_(list(reported_today)),
+                        OpsAuditLog.at >= moment - REPORTS_KEPT,
                     )
+                    .order_by(OpsAuditLog.at)
                 )
             ).all()
         for at, after in ticks:
-            token = reported_today.get(at)
-            if token and isinstance(after, dict) and after.get("result") == BUDGET_SPENT:
-                unavailable[token] = EVERYTHING
-    return Computers(released=released, unavailable=unavailable)
+            if not isinstance(after, dict) or after.get("kind") != "run":
+                continue
+            owner = _owner(at, after, last)
+            if owner is None:
+                continue
+            reports.setdefault(owner, []).append((at, after))
+            if after.get("result") == BUDGET_SPENT and after.get("day") == run_day:
+                unavailable[owner] = EVERYTHING
+    return Computers(released=released, unavailable=unavailable, reports=reports)
 
 
 async def claim_holes(
@@ -283,45 +366,61 @@ async def claim_holes(
     released: Mapping[str, float] | None = None,
     unavailable: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """``answer`` (``read_days.read_days``) with only the hole days this token holds, the
-    ``unsettled_orders`` refs of the order days it holds, and nothing of ``unavailable`` (the
-    datasets this computer cannot read now; never leased). Unfiltered by leases when the claim
-    store cannot answer."""
+    """``answer`` (``read_days.read_days``) with only the hole days this token holds and the
+    ``unsettled_orders`` refs of the order days it holds. ``unavailable``: the datasets whose pages
+    this computer had blocked today (``EVERYTHING``: its budget is spent, nothing at all); their
+    days are handed out unleased, minus the days another computer holds. Unfiltered by leases
+    when the claim store cannot answer."""
     datasets: dict[str, dict[str, list[str]]] = answer.get("datasets") or {}
     refs = answer.get("unsettled_orders")
-    spent = unavailable == EVERYTHING
-
-    def readable(dataset: str) -> bool:
-        return not spent and dataset not in unavailable
-
-    wanted = {ds: entry["missing"] for ds, entry in datasets.items() if readable(ds)}
-    ref_days = sorted(refs) if isinstance(refs, dict) and readable(UNSETTLED) else []
+    if unavailable == EVERYTHING:
+        out = {**answer, "datasets": {}}
+        out.pop("unsettled_orders", None)
+        return out
+    holder = str(token_id)
+    gone = released or {}
+    wanted = {ds: entry["missing"] for ds, entry in datasets.items()}
+    ref_days = sorted(refs) if isinstance(refs, dict) else []
     keys = [_key(shop_id, ds, day) for ds, days in wanted.items() for day in days]
     keys += [
         _key(shop_id, UNSETTLED, day) for day in ref_days if day not in wanted.get(UNSETTLED, [])
     ]
+    blocked = {
+        _key(shop_id, ds, day) for ds, days in wanted.items() if ds in unavailable for day in days
+    }
+    if UNSETTLED in unavailable:
+        blocked |= {_key(shop_id, UNSETTLED, day) for day in ref_days}
+    store = get_read_day_claim_store()
     moment = (now or datetime.now(UTC)).timestamp()
-    mine = await get_read_day_claim_store().claim(
-        keys,
-        str(token_id),
+    mine = await store.claim(
+        [k for k in keys if k not in blocked],
+        holder,
         int(READ_DAY_LEASE.total_seconds()),
         now=moment,
-        released=released or {},
+        released=gone,
     )
     if mine is None:
-        mine = set(keys)  # no store: every readable day, as before
+        mine = set(keys)  # no store: every day, as before
+    elif blocked:
+        held = await store.holders(sorted(blocked))
+        if held is None:
+            mine |= blocked
+        else:
+            mine |= {
+                k
+                for k in blocked
+                if k not in held or _parse(held[k])[0] == holder or _free(held[k], holder, gone)
+            }
     kept: dict[str, dict[str, list[str]]] = {}
     for ds, days in wanted.items():
-        held = [d for d in days if _key(shop_id, ds, d) in mine]
-        if held:
-            kept[ds] = {"missing": held}
+        mine_days = [d for d in days if _key(shop_id, ds, d) in mine]
+        if mine_days:
+            kept[ds] = {"missing": mine_days}
     out = {**answer, "datasets": kept}
     out.pop("unsettled_orders", None)
     if isinstance(refs, dict):
         # 7b: the refs of the order days this token did not claim stay with the one that did
-        held_refs = {
-            d: r for d, r in refs.items() if d in ref_days and _key(shop_id, UNSETTLED, d) in mine
-        }
+        held_refs = {d: r for d, r in refs.items() if _key(shop_id, UNSETTLED, d) in mine}
         if held_refs:
             out["unsettled_orders"] = held_refs
     return out

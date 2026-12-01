@@ -6,8 +6,12 @@
 do not count: the Connector is asked for the days it has not read itself. A per-day dataset
 (:data:`PER_DAY_DATASETS`) counts only 1-day posts: a 3, 7 or 9-day post is one total for its
 whole period and holds no single day (batch-1201-c C4). Payments (``order_income``) are judged by
-the settlements, not by post dates (C11): an order day is a hole only while it holds an order due
-for its payment with no settlement.
+the settlements, not by post dates (C11): an order day is read when its order list was read and
+it holds no order due for its payment with no settlement (fix1 F4: a day whose orders were never
+read is not held: unknown stays unknown).
+fix1 (F5): the per-day rule (R6) is for the hole list and the "read" side of the status; what Juli
+*holds* (``extension_only=False``, the screen's "Số liệu đến ngày") still counts a multi-day post
+or file import over its whole period. A ``complete=false`` post (batch-1201-c C14a) marks no day.
 ``traffic_overview`` is checked against the stored rows: it counts only when
 the day has level-2 source rows (Trang shop, Tìm kiếm ...),
 so days stored before F4.1 with totals only show as missing. ``flash_sale`` (F6.4) is judged by
@@ -17,6 +21,7 @@ its stored ``promotion_daily`` row of segment ``flash_sale``.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import exists, func, or_, select
@@ -81,6 +86,18 @@ PER_DAY_DATASETS = frozenset(
         "affiliate_content_period",
     }
 )
+#: fix1 (F5): datasets the installed Connector (up to 0.3.37) has no re-read path for (C8: the
+#: affiliate period pages are read only for the newest report day). Their holes stay in the hole
+#: list (R6), but the status never shows them as "being read" (it would stay so for ever).
+NO_REREAD_PATH = frozenset(
+    {
+        "affiliate_shop_period",
+        "affiliate_commission_period",
+        "affiliate_partner_period",
+        "affiliate_product_period",
+        "affiliate_content_period",
+    }
+)
 #: batch-1201-c C11: payments are judged by the settlements (``order_settlements``), not by the
 #: date of the post (a payment post is dated the day it was read, not the order day).
 _BY_SETTLEMENTS = "order_income"
@@ -133,15 +150,21 @@ async def covered_days(
     now: datetime | None = None,
 ) -> dict[str, set[date]]:
     """Per daily dataset the window days read. ``extension_only=False`` (C2, "held"): a day any
-    source brought counts (a file import included). ``order_income`` is the same either way: the
-    window days with no order due for its payment and still unsettled (``now`` sets "due")."""
+    source brought counts (a file import included) and a multi-day post covers its whole period.
+    ``order_income``: the window days whose order list was read (``order_lines``, same rule; on
+    the held side a payment file import's period too) with no order due for its payment and still
+    unsettled (``now`` sets "due")."""
     first, last = today - timedelta(days=WINDOW_DAYS), today - timedelta(days=1)
     covered: dict[str, set[date]] = {}
     by_source = (IngestRawPayload.source == SOURCE_EXTENSION,) if extension_only else ()
     rows_by_source = (PlatformDailyMetric.source == SOURCE_EXTENSION,) if extension_only else ()
     posts = await session.execute(
         select(
-            IngestRawPayload.dataset, IngestRawPayload.period_start, IngestRawPayload.period_end
+            IngestRawPayload.dataset,
+            IngestRawPayload.period_start,
+            IngestRawPayload.period_end,
+            IngestRawPayload.source,
+            IngestRawPayload.payload["complete"],
         ).where(
             IngestRawPayload.shop_id == shop_id,
             IngestRawPayload.platform == platform,
@@ -151,12 +174,21 @@ async def covered_days(
             IngestRawPayload.period_start <= last,
         )
     )
-    for dataset, start, end in posts:
-        if dataset == _BY_SETTLEMENTS or (dataset in PER_DAY_DATASETS and start != end):
+    paid: set[date] = set()
+    for dataset, start, end, source, complete in posts:
+        if complete is not None and not complete:
+            continue  # C14a: a partial read marks no day (SQLite returns the JSON false as 0)
+        if dataset == _BY_SETTLEMENTS:
+            # a payment file import covers its own period (a Connector payment post is dated the
+            # day it was read, C11, so it covers nothing); held side only
+            if not extension_only and source != SOURCE_EXTENSION:
+                paid |= _span(start, end, first, last)
+            continue
+        if extension_only and dataset in PER_DAY_DATASETS and start != end:
             continue
         covered.setdefault(dataset, set()).update(_span(start, end, first, last))
     unpaid = await _unpaid_days(session, shop_id, platform, now or datetime.now(UTC), first, last)
-    covered[_BY_SETTLEMENTS] = _span(first, last, first, last) - unpaid
+    covered[_BY_SETTLEMENTS] = (set(covered.get("order_lines", set())) | paid) - unpaid
     for dataset in _BY_ROWS:
         covered[dataset] = set()
     rows = await session.execute(
@@ -278,7 +310,7 @@ SETTLE_AFTER = timedelta(days=1)
 DELIVERED_NO_COMPLETION_DAYS = 7
 #: The freshness signal counts an order unpaid this long after its completion (Tổng quan flag).
 UNSETTLED_FLAG_AFTER = timedelta(days=2)
-#: At most this many refs are handed out in one answer, oldest order day first.
+#: At most this many refs are handed out in one answer (after the pause filter, fix1 F2).
 UNSETTLED_REFS_MAX = 300
 
 
@@ -403,7 +435,12 @@ async def read_days(
     *,
     now: datetime | None = None,
     connector_version: str | None = None,
+    pick_refs: Callable[[list[tuple[str, date]]], Awaitable[Sequence[tuple[str, date]]]]
+    | None = None,
 ) -> dict[str, object]:
+    """The answer of ``GET /v1/connector/shopee/read-days``. ``pick_refs`` (the route: the unpaid
+    orders not paused, least-tried first) filters the unsettled refs BEFORE the
+    :data:`UNSETTLED_REFS_MAX` cap (fix1 F2); the day list follows the refs kept."""
     today = vietnam_today(now)
     covered = await covered_days(session, shop_id, platform, today, now=now)
     datasets = missing_by_dataset(covered, today)
@@ -415,7 +452,12 @@ async def read_days(
         "window_days": WINDOW_DAYS,
         "datasets": datasets,
     }
-    unsettled = (await unsettled_orders(session, shop_id, platform, now=now))[:UNSETTLED_REFS_MAX]
+    unsettled: Sequence[tuple[str, date]] = await unsettled_orders(
+        session, shop_id, platform, now=now
+    )
+    if pick_refs is not None:
+        unsettled = await pick_refs(list(unsettled))
+    unsettled = unsettled[:UNSETTLED_REFS_MAX]
     if unsettled:
         refs: dict[str, list[str]] = {}
         for ref, day in unsettled:
@@ -432,13 +474,18 @@ def progress_of(
     """C2, per daily dataset: ``held_through`` -- the newest window day Juli holds (any source);
     ``reading_through`` -- while the Connector still has a hole in the window, the day before
     its oldest hole (it reads holes oldest first, so its catch-up has reached that day), else
-    ``None``. Ops shows "Đang đọc đến dd/mm" from it."""
+    ``None``; always ``None`` for a dataset in :data:`NO_REREAD_PATH` (fix1 F5: nothing reads
+    those holes). Ops shows "Đang đọc đến dd/mm" from it."""
     days = window_days(today)
     out: dict[str, dict[str, str | None]] = {}
     for dataset in DAILY_DATASETS:
         have = held.get(dataset, set())
         newest = max(have) if have else None
-        holes = [d for d in days if d not in read.get(dataset, set())]
+        holes = (
+            []
+            if dataset in NO_REREAD_PATH
+            else [d for d in days if d not in read.get(dataset, set())]
+        )
         out[dataset] = {
             "held_through": newest.isoformat() if newest else None,
             "reading_through": (holes[0] - timedelta(days=1)).isoformat() if holes else None,

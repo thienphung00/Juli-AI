@@ -105,11 +105,9 @@ async def test_the_market_keywords_are_served_with_no_manual_role_step(session):
             )
         ).scalars()
     }
-    assert stored == {
-        "găng tay cao su": "chinh",
-        "mẫu găng tay": "thuong_hieu",
-        "găng tay bếp": None,
-    }
+    # fix1 (F7): the GET is a read path and writes nothing (this assertion pinned the roles being
+    # stored by it); the roles are stored by an accepted market post or by seed generation
+    assert stored == {"găng tay cao su": None, "mẫu găng tay": None, "găng tay bếp": None}
 
 
 @pytest.mark.parametrize(("value", "on"), [(None, True), ("1", True), ("0", False), ("off", False)])

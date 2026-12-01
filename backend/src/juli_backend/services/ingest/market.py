@@ -13,8 +13,10 @@ Safeguards, because a shop token writes a shared table:
 - server switch ``CONNECTOR_MARKET_SEARCH`` (owner 21/11, batch-1201-c: on unless set to
   ``0`` / ``false`` / ``no`` / ``off``) and an optional shop allowlist ``CONNECTOR_MARKET_SHOP_IDS``
   (comma-separated Juli shop ids; empty = every shop);
-- a seed with no role gets one by fixed rules before the keywords are served
-  (``services.shop_keywords.roles``, owner D8): no manual role step;
+- a seed with no role is served with the role the fixed rules give it
+  (``services.shop_keywords.roles``, owner D8): no manual role step. The read paths (the
+  Connector's keyword list, the builder's market price) only compute it and write nothing; an
+  accepted ``market_search`` post stores it (fix1 F7);
 - no buyer field exists in the row model; the raw copy is cut to the row model's fields.
 
 Source ranking is the other datasets': ``collector`` holds the post's ``source`` and a row of the
@@ -66,27 +68,12 @@ def fold(text: str) -> str:
 async def shop_keywords(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, list[str]]:
     """``{item_id: [keyword, ...]}``: each product's 1-3 main keywords (core role first, then the
     other kept roles), from the shop's enabled seeds. Tenant scope must be set by the caller.
-    Seeds with no role get one first (C10: without a role nothing was ever served)."""
-    from juli_backend.services.shop_keywords import roles
-
-    await roles.assign_missing(
-        session, shop_id, PLATFORM, now=datetime.now(UTC).replace(tzinfo=None)
-    )
-    rows = (
-        await session.scalars(
-            select(ShopKeywordSeed).where(
-                ShopKeywordSeed.shop_id == shop_id,
-                ShopKeywordSeed.platform == PLATFORM,
-                ShopKeywordSeed.enabled.is_(True),
-                ShopKeywordSeed.role.is_not(None),
-                ShopKeywordSeed.role != EXCLUDED_ROLE,
-            )
-        )
-    ).all()
+    A seed with no role counts with the role the fixed rules give it (C10: without a role nothing
+    was ever served); read only (fix1 F7)."""
     per_item: dict[str, list[tuple[int, str]]] = defaultdict(list)
-    for seed in rows:
+    for seed, role in await _kept_seeds(session, shop_id):
         items = [seed.item_scope] if seed.item_scope else list(seed.item_ids or [])
-        rank = 0 if seed.role == "chinh" else 1
+        rank = 0 if role == "chinh" else 1
         for item in items:
             per_item[str(item)].append((rank, seed.keyword))
     out: dict[str, list[str]] = {}
@@ -105,19 +92,25 @@ async def shop_keywords(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, 
 
 
 async def allowed_keywords(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
-    """Every keyword the shop's seeds allow (folded), kept roles only."""
-    rows = (
-        await session.scalars(
-            select(ShopKeywordSeed.keyword).where(
-                ShopKeywordSeed.shop_id == shop_id,
-                ShopKeywordSeed.platform == PLATFORM,
-                ShopKeywordSeed.enabled.is_(True),
-                ShopKeywordSeed.role.is_not(None),
-                ShopKeywordSeed.role != EXCLUDED_ROLE,
-            )
-        )
-    ).all()
-    return {fold(k) for k in rows}
+    """Every keyword the shop's seeds allow (folded), kept roles only (read only)."""
+    return {fold(seed.keyword) for seed, _role in await _kept_seeds(session, shop_id)}
+
+
+async def _kept_seeds(
+    session: AsyncSession, shop_id: uuid.UUID
+) -> list[tuple[ShopKeywordSeed, str]]:
+    """The shop's enabled seeds with their role (stored, or the automatic one), ``loai_tru``
+    left out. Writes nothing."""
+    from juli_backend.services.shop_keywords import roles
+
+    seeds = await roles.shop_seeds(session, shop_id, PLATFORM)
+    effective = roles.effective(seeds)
+    out: list[tuple[ShopKeywordSeed, str]] = []
+    for seed in seeds:
+        role = effective.get(seed.id)
+        if seed.enabled and role is not None and role != EXCLUDED_ROLE:
+            out.append((seed, role))
+    return out
 
 
 async def last_collected(session: AsyncSession, keywords: list[str]) -> dict[str, date]:

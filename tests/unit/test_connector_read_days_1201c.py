@@ -2,7 +2,7 @@
 
 - R1: Connector < 0.3.38 gets no ``order_income_unsettled`` day list (it re-queues every completed
   order from it); the unsettled refs stay, and a settled order is never among them
-- R2: an unpaid order is handed out again after 1, 2, 4, 7 days, then every 7, never dropped
+- R2: an unpaid order is handed out again 1, 2, 4, 7 days after a try, then every 7, never dropped
 - R6: a multi-day post marks no day of a per-day dataset
 - R13: payment coverage is judged by settlements, not by post dates
 - R14: a computer that spent its budget or is blocked holds no hole day a healthy one could read
@@ -104,48 +104,31 @@ async def test_r1_the_route_reads_the_version_header(session, monkeypatch):
 
 
 # -- R2 -------------------------------------------------------------------------------------------
-
-
-def _answer_with(refs: dict[str, list[str]], *, day_list: bool = True) -> dict:
-    datasets = {"shop_overview": {"missing": ["2026-11-18"]}}
-    if day_list:
-        datasets["order_income_unsettled"] = {"missing": sorted(refs)}
-    return {
-        "as_of": "2026-11-19",
-        "window_days": 30,
-        "datasets": datasets,
-        "unsettled_orders": refs,
-    }
+# fix1 (F1): a hand-out is no longer a try (``due_only`` / ``note_handed_out`` are gone); a try is
+# counted on evidence (``note_tries``, see test_connector_read_days_1201c_fix1.py). The pause rules
+# themselves are unchanged and pinned here on the new functions.
 
 
 async def test_r2_an_unpaid_order_is_handed_out_after_1_2_4_7_days_then_every_7():
     start = date(2026, 11, 1)
     handed: list[int] = []
+    refs = [("r1", date(2026, 10, 30))]
     for offset in range(30):
         today = start + timedelta(days=offset)
-        got = await unpaid_retry.due_only(
-            _answer_with({"2026-10-30": ["r1"]}), shop_id=SHOP, today=today
-        )
-        if "unsettled_orders" in got:
+        if await unpaid_retry.due_refs(refs, shop_id=SHOP, today=today):
             handed.append(offset)
-            await unpaid_retry.note_handed_out(got, shop_id=SHOP, today=today)
-        else:
-            assert "order_income_unsettled" not in got["datasets"]  # its day leaves the list too
-            assert got["datasets"]["shop_overview"] == {"missing": ["2026-11-18"]}
+            await unpaid_retry.note_tries(["r1"], shop_id=SHOP, day=today)
     # gaps 1, 2, 4, 7, 7, 7: never stopped inside the 30 days
     assert handed == [0, 1, 3, 7, 14, 21, 28]
 
 
 async def test_r2_each_order_keeps_its_own_pause_and_a_new_one_is_due_at_once():
     today = date(2026, 11, 10)
-    first = await unpaid_retry.due_only(
-        _answer_with({"2026-11-01": ["r1"]}), shop_id=SHOP, today=today
-    )
-    await unpaid_retry.note_handed_out(first, shop_id=SHOP, today=today)
-    both = _answer_with({"2026-11-01": ["r1"], "2026-11-02": ["r2"]})
-    got = await unpaid_retry.due_only(both, shop_id=SHOP, today=today)
-    assert got["unsettled_orders"] == {"2026-11-02": ["r2"]}
-    assert got["datasets"]["order_income_unsettled"] == {"missing": ["2026-11-02"]}
+    await unpaid_retry.note_tries(["r1"], shop_id=SHOP, day=today)
+    both = [("r1", date(2026, 11, 1)), ("r2", date(2026, 11, 2))]
+    assert await unpaid_retry.due_refs(both, shop_id=SHOP, today=today) == [
+        ("r2", date(2026, 11, 2))
+    ]
 
 
 class _NoStore:
@@ -155,11 +138,14 @@ class _NoStore:
     async def save(self, values, ttl_seconds):
         raise AssertionError("never called without a store")  # pragma: no cover
 
+    async def delete(self, keys):
+        raise AssertionError("never called without a store")  # pragma: no cover
+
 
 async def test_r2_without_redis_nothing_is_paused():
     unpaid_retry.set_unpaid_retry_store(_NoStore())
-    answer = _answer_with({"2026-11-01": ["r1"]})
-    assert await unpaid_retry.due_only(answer, shop_id=SHOP, today=date(2026, 11, 10)) == answer
+    refs = [("r1", date(2026, 11, 1))]
+    assert await unpaid_retry.due_refs(refs, shop_id=SHOP, today=date(2026, 11, 10)) == refs
 
 
 class _FakeRedis:
@@ -174,6 +160,10 @@ class _FakeRedis:
         if self.fail:
             raise RedisConnectionError("down")
         return [self.data.get(k) for k in keys]
+
+    async def delete(self, *keys):
+        for key in keys:
+            self.data.pop(key, None)
 
     def pipeline(self, transaction):
         redis = self
@@ -198,21 +188,16 @@ async def test_r2_redis_keeps_the_tries_past_the_window_and_degrades_on_an_error
     redis = _FakeRedis()
     unpaid_retry.set_unpaid_retry_store(unpaid_retry.RedisUnpaidRetries(redis))
     today = date(2026, 11, 10)
-    got = await unpaid_retry.due_only(
-        _answer_with({"2026-11-01": ["r1"]}), shop_id=SHOP, today=today
-    )
-    await unpaid_retry.note_handed_out(got, shop_id=SHOP, today=today)
+    refs = [("r1", date(2026, 11, 1))]
+    assert await unpaid_retry.due_refs(refs, shop_id=SHOP, today=today) == refs
+    await unpaid_retry.note_tries(["r1"], shop_id=SHOP, day=today)
     assert list(redis.data.values()) == ["1|2026-11-11"]
     assert redis.ttls == {int(unpaid_retry.RECORD_TTL.total_seconds())}
     assert unpaid_retry.RECORD_TTL > timedelta(days=read_days.WINDOW_DAYS)
-    paused = await unpaid_retry.due_only(
-        _answer_with({"2026-11-01": ["r1"]}), shop_id=SHOP, today=today
-    )
-    assert "unsettled_orders" not in paused
+    assert await unpaid_retry.due_refs(refs, shop_id=SHOP, today=today) == []
     unpaid_retry.set_unpaid_retry_store(unpaid_retry.RedisUnpaidRetries(_FakeRedis(fail=True)))
-    answer = _answer_with({"2026-11-01": ["r1"]})
     with caplog.at_level("WARNING"):
-        assert await unpaid_retry.due_only(answer, shop_id=SHOP, today=today) == answer
+        assert await unpaid_retry.due_refs(refs, shop_id=SHOP, today=today) == refs
     assert any(r.getMessage() == "unpaid_retry_unavailable" for r in caplog.records)
 
 
@@ -257,6 +242,8 @@ async def test_r13_payment_days_are_judged_by_settlements_not_post_dates(session
     await _seed_unsettled(session, shop.id)  # unpaid and due: a (10/11), d (9/11)
     # payment posts are dated the day they were read, never the order day
     session.add(_post(shop.id, "order_income", date(2026, 11, 18), date(2026, 11, 18)))
+    # fix1 (F4): a payment day counts only once its order list was read (here: the whole window)
+    session.add(_post(shop.id, "order_lines", date(2026, 10, 20), date(2026, 11, 18)))
     await session.commit()
     covered = await read_days.covered_days(session, shop.id, "shopee", TODAY, now=NOW_UTC)
     missing = read_days.missing_by_dataset(covered, TODAY)
@@ -276,6 +263,7 @@ async def test_r13_an_order_not_yet_due_is_no_hole(session, monkeypatch):
     _user, shop = await _shopee_tenant(session)
     d = datetime
     session.add(_order_line(shop.id, "c" * 64, d(2026, 11, 17, 9), completed=d(2026, 11, 18, 20)))
+    session.add(_post(shop.id, "order_lines", date(2026, 10, 20), date(2026, 11, 18)))  # F4
     await session.commit()
     covered = await read_days.covered_days(session, shop.id, "shopee", TODAY, now=NOW_UTC)
     assert "order_income" not in read_days.missing_by_dataset(covered, TODAY)
@@ -312,11 +300,13 @@ async def test_r14_a_holder_that_reported_since_its_claim_frees_its_days():
     assert taken["unsettled_orders"] == {"2026-11-05": ["r1"]}
 
 
-async def test_r14_a_spent_computer_gets_and_leases_nothing_a_blocked_one_skips_its_pages():
+async def test_r14_a_spent_computer_gets_and_leases_nothing_a_blocked_one_leases_no_page():
     spent = await claims.claim_holes(
         _holes(), shop_id=SHOP, token_id=A, now=T0, unavailable=claims.EVERYTHING
     )
     assert spent["datasets"] == {} and "unsettled_orders" not in spent
+    # fix1 (F3): a blocked computer still gets its blocked pages' holes (a cleared block gives
+    # them back) but never leases them, so a healthy computer still gets them below
     blocked = await claims.claim_holes(
         _holes(),
         shop_id=SHOP,
@@ -324,8 +314,8 @@ async def test_r14_a_spent_computer_gets_and_leases_nothing_a_blocked_one_skips_
         now=T0,
         unavailable=frozenset({"item_traffic_sources", claims.UNSETTLED}),
     )
-    assert blocked["datasets"] == {"shop_overview": {"missing": ["2026-11-17", "2026-11-18"]}}
-    assert "unsettled_orders" not in blocked
+    assert blocked["datasets"] == _holes()["datasets"]
+    assert blocked["unsettled_orders"] == {"2026-11-05": ["r1"]}
     healthy = await claims.claim_holes(_holes(), shop_id=SHOP, token_id=B, now=T0)
     assert healthy["datasets"] == {"item_traffic_sources": {"missing": ["2026-11-10"]}}
     assert healthy["unsettled_orders"] == {"2026-11-05": ["r1"]}
@@ -395,4 +385,5 @@ async def test_r14_two_tokens_a_spent_or_blocked_computer_hands_its_days_to_the_
         assert again["datasets"] == {}
     else:
         assert "item_traffic_sources" in healthy["datasets"]
+        # B holds them now; blocked A gets no day another computer holds (fix1 F3)
         assert "item_traffic_sources" not in again["datasets"]

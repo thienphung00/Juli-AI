@@ -12,6 +12,10 @@ the market search had no keyword at all. Every enabled seed with no role now get
 
 A role already set (by Ops, or the sample shop's own) is never changed and counts towards the
 products' core limit; ``loai_tru`` is never given automatically; a disabled seed keeps no role.
+
+batch-1201-c fix1 (F7): read paths (the Connector's keyword list, the builder's market price) use
+:func:`effective`, which computes the roles without writing anything; the roles are stored
+(:func:`assign_missing`) only on paths that commit (seed generation, an accepted market post).
 Runs under the caller's shop scope; no commit.
 """
 
@@ -42,27 +46,43 @@ def _priority(seed: ShopKeywordSeed) -> tuple[int, int, str]:
     return rank, -len(_items(seed)), seed.keyword
 
 
-def assign(seeds: list[ShopKeywordSeed]) -> list[ShopKeywordSeed]:
-    """Set the role of each enabled seed that has none (in place); the seeds changed."""
+def _plan(seeds: list[ShopKeywordSeed]) -> list[tuple[ShopKeywordSeed, str]]:
+    """The role each enabled seed with none would get, in priority order (nothing is changed)."""
     core = Counter(item for s in seeds if s.role == CORE for item in _items(s))
-    changed: list[ShopKeywordSeed] = []
+    planned: list[tuple[ShopKeywordSeed, str]] = []
     for seed in sorted((s for s in seeds if s.enabled and s.role is None), key=_priority):
         if seed.pattern.startswith("brand_"):
-            seed.role = BRAND
+            role = BRAND
         elif _items(seed) and all(core[item] < MAX_CORE for item in _items(seed)):
-            seed.role = CORE
+            role = CORE
             core.update(_items(seed))
         else:
-            seed.role = SECONDARY
+            role = SECONDARY
+        planned.append((seed, role))
+    return planned
+
+
+def effective(seeds: list[ShopKeywordSeed]) -> dict[uuid.UUID, str | None]:
+    """Seed id -> its role, the stored one or the one :func:`assign` would give; no write."""
+    out: dict[uuid.UUID, str | None] = {s.id: s.role for s in seeds}
+    out.update({seed.id: role for seed, role in _plan(seeds)})
+    return out
+
+
+def assign(seeds: list[ShopKeywordSeed]) -> list[ShopKeywordSeed]:
+    """Set the role of each enabled seed that has none (in place); the seeds changed."""
+    changed: list[ShopKeywordSeed] = []
+    for seed, role in _plan(seeds):
+        seed.role = role
         changed.append(seed)
     return changed
 
 
-async def assign_missing(
-    session: AsyncSession, shop_id: uuid.UUID, platform: str, *, now: datetime | None = None
-) -> int:
-    """Give the shop's enabled seeds with no role one (:func:`assign`); how many were set."""
-    seeds = list(
+async def shop_seeds(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str
+) -> list[ShopKeywordSeed]:
+    """Every keyword seed of the shop on ``platform`` (read only)."""
+    return list(
         (
             await session.scalars(
                 select(ShopKeywordSeed).where(
@@ -71,6 +91,14 @@ async def assign_missing(
             )
         ).all()
     )
+
+
+async def assign_missing(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, *, now: datetime | None = None
+) -> int:
+    """Give the shop's enabled seeds with no role one (:func:`assign`); how many were set.
+    Writes (flush): only on a path that commits."""
+    seeds = await shop_seeds(session, shop_id, platform)
     if not any(s.enabled and s.role is None for s in seeds):
         return 0
     changed = assign(seeds)

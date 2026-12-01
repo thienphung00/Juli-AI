@@ -26,7 +26,6 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import ValidationError
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
@@ -473,13 +472,14 @@ async def _keep_refusal(
     code: str,
 ) -> None:
     """The refused post where Ops looks (C14). A few an hour per shop and dataset, so a client
-    that keeps retrying cannot flood the audit log; a failed write never changes the answer."""
-    decision = await ingest_service.get_ingest_rate_gate().hit(
-        f"ingest-refused:{principal.shop_id}:{dataset}", *_REFUSALS_KEPT
-    )
-    if not decision.allowed:
-        return
+    that keeps retrying cannot flood the audit log; a failed write never changes the answer
+    (fix1 F6: whatever the failure, the gate or the write: logged by type, no PII)."""
     try:
+        decision = await ingest_service.get_ingest_rate_gate().hit(
+            f"ingest-refused:{principal.shop_id}:{dataset}", *_REFUSALS_KEPT
+        )
+        if not decision.allowed:
+            return
         async with with_shop_scope(session, principal.shop_id):
             await ingest_service.record_refusal(
                 session,
@@ -493,10 +493,20 @@ async def _keep_refusal(
                 now=utc_now_naive(),
             )
         await session.commit()
-    except SQLAlchemyError:
-        await session.rollback()
+    except Exception as exc:  # the audit copy is best effort: the refusal answer stands
+        try:
+            await session.rollback()
+        except Exception as rollback_exc:
+            logger.warning(
+                "ingest_refusal_rollback_failed",
+                extra={"error_type": type(rollback_exc).__name__},
+            )
         logger.warning(
             "ingest_refusal_not_kept",
-            extra={"shop_id": str(principal.shop_id), "dataset": dataset, "code": code},
-            exc_info=True,
+            extra={
+                "shop_id": str(principal.shop_id),
+                "dataset": dataset,
+                "code": code,
+                "error_type": type(exc).__name__,
+            },
         )

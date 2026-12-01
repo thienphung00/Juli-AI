@@ -264,6 +264,10 @@ def content_hash(platform: str, dataset: str, body: IngestBody) -> str:
             "period": body.period.model_dump(mode="json"),
             "order_type": body.order_type,
             "rows": body.rows,
+            # fix1 (F8): a partial read is not the same post as the complete re-read of the same
+            # rows (that re-read must land and mark its day read); absent for a complete post, so
+            # the hash of every complete post is unchanged
+            **({"complete": False} if not body.is_complete else {}),
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -372,9 +376,7 @@ async def _store_raw(
             content_hash=hashed,
             row_count=len(body.rows),
             token_id=token_id,
-            payload=allowlist_payload(
-                platform, ingest_endpoint(dataset), body.model_dump(mode="json")
-            ),
+            payload=_raw_copy(platform, dataset, body),
         )
         .on_conflict_do_nothing(index_elements=["shop_id", "content_hash"])
         .returning(IngestRawPayload.id)
@@ -390,6 +392,15 @@ async def _store_raw(
         )
     ).scalar_one()
     return existing, True
+
+
+def _raw_copy(platform: str, dataset: str, body: IngestBody) -> dict[str, Any]:
+    """The allowlisted raw copy; a partial read (``complete=false``) says so (fix1 F8:
+    ``read_days`` marks no day read from it). A complete post's copy is unchanged."""
+    copy = allowlist_payload(platform, ingest_endpoint(dataset), body.model_dump(mode="json"))
+    if not body.is_complete:
+        copy["complete"] = False
+    return copy
 
 
 #: Columns that describe the post itself, not the shop: they follow the row's winning writer.
@@ -538,14 +549,16 @@ async def _record_status(
         id=uuid.uuid4(), shop_id=shop_id, platform=platform, dataset=dataset, **values
     )
     status_table = IngestDatasetStatus.__table__
-    # the last_* fields only move forward: an older capture uploaded late changes none of them
-    # (a NULL stored capture counts as older); the ingest time is always the latest ingest
+    # the other last_* fields only move forward: an older capture uploaded late changes none of
+    # them (a NULL stored capture counts as older); the ingest time is always the latest ingest
     forward = not_older(status_table.c.last_captured_at, stmt.excluded.last_captured_at)
-    # batch-1201-c C14: the period is the NEWEST one held: a history day read today (an older
-    # period, a newer capture) never moves it backwards (a NULL stored period counts as older)
+    # batch-1201-c C14 + fix1 F8: the period is the NEWEST one held: a history day read today (an
+    # older period, a newer capture) never moves it backwards, and for the same newest day an
+    # older capture never replaces it (a NULL stored period counts as older)
     newest = or_(
         status_table.c.last_period_end.is_(None),
-        status_table.c.last_period_end <= stmt.excluded.last_period_end,
+        status_table.c.last_period_end < stmt.excluded.last_period_end,
+        (status_table.c.last_period_end == stmt.excluded.last_period_end) & forward,
     )
     set_: dict[str, Any] = {}
     for k in values:
@@ -969,6 +982,11 @@ async def ingest(
     if spec.writes == WRITE_MARKET_SEARCH:
         if not market_search.enabled(shop_id):
             raise IngestRejected("market_search_disabled", status=403)
+        # fix1 (F7): the seeds' automatic roles are stored here, on a path that commits; the read
+        # paths only compute them
+        from juli_backend.services.shop_keywords import roles
+
+        await roles.assign_missing(session, shop_id, platform, now=now)
         allowed = await market_search.allowed_keywords(session, shop_id)
         unknown = sorted(
             {r.keyword for r in _typed(rows, ShopeeMarketSearchRow)} if rows else set()
