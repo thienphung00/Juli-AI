@@ -327,6 +327,7 @@ async def test_the_refusal_leaves_the_rest_of_a_0337_run_working(session, header
                 "source": "extension",
                 "source_version": "0.3.37",
                 "period": {"start": "2026-10-01", "end": "2026-10-01", "granularity": "day"},
+                "order_type": "confirmed",
                 "rows": [
                     {
                         "date": "2026-10-01",
