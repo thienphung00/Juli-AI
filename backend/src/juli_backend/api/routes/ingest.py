@@ -26,6 +26,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
@@ -44,6 +45,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
 _PLATFORMS = ("shopee", "tiktok")
+#: refused posts kept in the audit log: (how many, per how many seconds), per shop and dataset
+_REFUSALS_KEPT = (10, 3600)
 
 
 def _error(status_code: int, code: str, **more: Any) -> HTTPException:
@@ -455,6 +458,45 @@ async def post_dataset(
                 "errors": len(exc.errors),
             },
         )
+        await _keep_refusal(session, principal, platform, dataset, body, exc.code)
         raise _error(exc.status, exc.code, errors=exc.errors) from None
     await session.commit()
     return result.to_json()
+
+
+async def _keep_refusal(
+    session: AsyncSession,
+    principal: ingest_service.IngestPrincipal,
+    platform: str,
+    dataset: str,
+    body: ingest_service.IngestBody,
+    code: str,
+) -> None:
+    """The refused post where Ops looks (C14). A few an hour per shop and dataset, so a client
+    that keeps retrying cannot flood the audit log; a failed write never changes the answer."""
+    decision = await ingest_service.get_ingest_rate_gate().hit(
+        f"ingest-refused:{principal.shop_id}:{dataset}", *_REFUSALS_KEPT
+    )
+    if not decision.allowed:
+        return
+    try:
+        async with with_shop_scope(session, principal.shop_id):
+            await ingest_service.record_refusal(
+                session,
+                shop_id=principal.shop_id,
+                platform=platform,
+                dataset=dataset,
+                code=code,
+                source=body.source,
+                source_version=body.source_version,
+                token_id=principal.token_id,
+                now=utc_now_naive(),
+            )
+        await session.commit()
+    except SQLAlchemyError:
+        await session.rollback()
+        logger.warning(
+            "ingest_refusal_not_kept",
+            extra={"shop_id": str(principal.shop_id), "dataset": dataset, "code": code},
+            exc_info=True,
+        )

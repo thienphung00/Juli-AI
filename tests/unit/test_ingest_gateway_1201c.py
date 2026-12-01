@@ -23,6 +23,9 @@ from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.platform_data import PlatformPromotion
 from juli_backend.services import ingest as svc
 from juli_backend.services.ingest import status as ingest_status
+from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
+from tests.support.api import client_for
+from tests.unit.test_ingest_gateway import _paired_client, _shopee_tenant
 from tests.unit.test_shopee_file_datasets import OCTOBER, _body, _ingest, _program, _rows, _shop
 
 NOW = datetime(2026, 10, 30, 3, 0)  # naive UTC, as in test_shopee_file_datasets
@@ -184,3 +187,40 @@ async def test_c14a_a_refused_post_is_kept_as_an_audit_event(session):
         "source_version": "0.3.37",
         "token_id": None,
     }
+
+
+async def test_c14a_a_refused_post_through_the_route_is_audited_a_few_times_an_hour(
+    session, monkeypatch
+):
+    monkeypatch.setenv("CONNECTOR_MIN_VERSION", "0.0.0")
+    set_ingest_rate_gate(InMemoryRateGate())
+    try:
+        user, shop = await _shopee_tenant(session)
+        shop_id = shop.id
+        app, code = await _paired_client(session, shop, user)
+        body = _connector_body("2026-10-28", [_connector_programme("2026-10-28", sales=1000)])
+        async with client_for(app) as ext:
+            paired = await ext.post("/v1/ingest/pair", json={"code": code, "platform": "shopee"})
+            auth = {"Authorization": f"Bearer {paired.json()['token']}"}
+            answers = [
+                await ext.post("/v1/ingest/shopee/promotions", json=body, headers=auth)
+                for _ in range(12)
+            ]
+    finally:
+        set_ingest_rate_gate(None)
+    assert [a.json()["detail"]["code"] for a in answers] == ["order_type_required"] * 12
+    kept = (
+        (
+            await session.execute(
+                select(OpsAuditLog).where(
+                    OpsAuditLog.shop_id == shop_id,
+                    OpsAuditLog.action == ingest_status.ACTION_INGEST_REFUSED,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(kept) == 10
+    assert kept[0].after["dataset"] == "promotions"
+    assert kept[0].after["source_version"] == "0.3.37"

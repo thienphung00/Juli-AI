@@ -54,7 +54,12 @@ from juli_backend.services.ingest.schemas import (
     PairRequest,
 )
 from juli_backend.services.ingest.shops import connect_shopee_shop
-from juli_backend.services.ingest.status import dataset_status, record_connector_event, report_drift
+from juli_backend.services.ingest.status import (
+    dataset_status,
+    record_connector_event,
+    record_refusal,
+    report_drift,
+)
 from juli_backend.services.ingest.tiktok_canonical import (
     ORDER_REFETCH_ERRORS,
     CanonicalApplyResult,
@@ -107,6 +112,7 @@ __all__ = [
     "dataset_spec",
     "dataset_status",
     "record_connector_event",
+    "record_refusal",
     "get_ingest_rate_gate",
     "ingest",
     "list_tokens",
