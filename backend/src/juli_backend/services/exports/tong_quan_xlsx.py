@@ -96,6 +96,9 @@ class Channel:
     #: P7 (#46 / #49): the channel's Lợi nhuận ròng from the profit split (``channel_split.
     #: profit_split``); ``None`` = no split (the sheet then uses the shop-margin formula)
     profit: float | None = None
+    #: the split says this channel's cost and profit are unknown (ad spend without ad sales):
+    #: "—", never 0 and never the shop-margin formula
+    split_unknown: bool = field(default=False, kw_only=True)
 
 
 @dataclass
@@ -125,6 +128,9 @@ class Figures:
     #: and its profit (−cost); ``None`` = no profit split
     rest_cost: float | None = None
     rest_profit: float | None = None
+    #: the split's own total cost and profit (the "Tổng" row while a channel's are unknown)
+    split_cost: float | None = None
+    split_profit: float | None = None
 
     def channel(self, key: str) -> Channel:
         return self.channels.get(key) or Channel()
@@ -202,6 +208,9 @@ class TongQuanData:
     analysis: list[rs.AnalysisRow] = field(default_factory=list)
     #: the "Lợi nhuận" sheet (shop level only; ``None`` = no sheet)
     bridge: ProfitBridge | None = None
+    #: neither period has any ad cost or ad figure: the shop runs no ads, so a blank Quảng cáo
+    #: cell is not an unknown figure in the all-shops total
+    no_ads: bool = False
 
 
 def _d(x: date) -> str:
@@ -550,8 +559,23 @@ def _channels(wb: Workbook, data: TongQuanData) -> None:
     ws = wb.create_sheet(SHEET_CHANNEL)
     put(ws, 1, 1, title_of(data)).font = TITLE
     header(ws, 3, CH_HEADER)
-    prev_total = _sum(*(data.prev.channel(k).gmv for k in CHANNELS))
+    prev_gmvs = [data.prev.channel(k).gmv for k in CHANNELS]
+    prev_total = data.prev.gmv if None in prev_gmvs else _sum(*prev_gmvs)
+    #: the GMV / Đơn totals stay the shop's own when a channel is unknown (never a part's sum)
+    own_total = {
+        c: total
+        for c, total, parts in (
+            (2, data.now.gmv, [data.now.channel(k).gmv for k in CHANNELS]),
+            (5, data.now.orders, [data.now.channel(k).orders for k in CHANNELS]),
+        )
+        if None in parts
+    }
     split = data.now.rest_cost is not None
+    parts = [data.now.channel(k) for k in CHANNELS]
+    if any(c.split_unknown for c in parts):
+        own_total[7] = data.now.split_cost
+    if any(c.split_unknown or (split and c.profit is None) for c in parts):
+        own_total[10] = data.now.split_profit
     differs = basis_differs(data.now, data.prev)
     ov = f"'{SHEET_OVERVIEW}'!"
     margin0 = f"({ov}$B${OV['profit']}+{ov}$B${OV['cost']})/{ov}$B${OV['gmv']}"
@@ -563,10 +587,10 @@ def _channels(wb: Workbook, data: TongQuanData) -> None:
         comparable = not (differs and key in ("organic", "ads"))
         put(ws, r, 4, _change_vs(f"B{r}", data.prev.channel(key).gmv) if comparable else DASH, PCT)
         put(ws, r, 5, _dash(ch.orders), INT)
-        put(
-            ws, r, 7, ch.cost if ch.cost is not None else (0.0 if key == "organic" else DASH), MONEY
-        )
-        if split:  # P7: the channel's own lợi nhuận ròng (đóng góp − QC/AFF of the channel)
+        no_cost = 0.0 if key == "organic" and not ch.split_unknown else DASH
+        put(ws, r, 7, ch.cost if ch.cost is not None else no_cost, MONEY)
+        # P7: the channel's own lợi nhuận ròng (đóng góp − QC/AFF of the channel)
+        if split or ch.split_unknown:
             put(ws, r, 10, _dash(ch.profit), MONEY)
         else:
             put(
@@ -601,7 +625,8 @@ def _channels(wb: Workbook, data: TongQuanData) -> None:
         last = (
             CH_OFFER if c in (7, 10) else CH_OFFER - 1
         )  # the cost and profit rows take the offers
-        put(ws, CH_TOTAL, c, f"=SUM({L}{CH_FIRST}:{L}{last})", fmt, bold=True)
+        value = _dash(own_total[c]) if c in own_total else f"=SUM({L}{CH_FIRST}:{L}{last})"
+        put(ws, CH_TOTAL, c, value, fmt, bold=True)
     put(ws, CH_TOTAL, 4, DASH if differs else _change_vs(f"B{CH_TOTAL}", prev_total), PCT)
     put(ws, CH_TOTAL, 8, f"={ov}B{OV['roi']}", POINTS)
     for r in (*range(CH_FIRST, CH_OFFER), CH_TOTAL):
@@ -639,10 +664,16 @@ def _days(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, 8, _dash(d.profit), MONEY)
     total = r + 1
     put(ws, total, 1, "Tổng", bold=True)
+    partial = {  # a channel column that lacks the period figure or a selling day: no total
+        2 + i
+        for i, key in enumerate(CHANNELS)
+        if data.now.channel(key).gmv is None
+        or any(d.total_gmv and d.gmv.get(key) is None for d in data.days)
+    }
     for c in range(2, 9):
         L = col(c)
         v = f"=SUM({L}{DAY_FIRST}:{L}{r})" if data.days else DASH  # no rows: never its own cell
-        put(ws, total, c, v, INT if c == 6 else MONEY, bold=True)
+        put(ws, total, c, DASH if c in partial else v, INT if c == 6 else MONEY, bold=True)
     widths(ws, {1: 12}, 15)
     finish(ws, "B4")
 
@@ -698,10 +729,13 @@ def _products(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, P_ISSUE_COL + 1, p.fix)
         _product_formulas(ws, r, total, p.now.gmv)
     put(ws, total, 1, "Tổng", bold=True)
+    columns = zip((15, 16, 17), CHANNELS, strict=True)
+    # the shop's channel is unknown: the products' figures do not add up to it
+    unknown = {c for c, key in columns if data.now.channel(key).gmv is None}
     for c in (5, 15, 16, 17, 18):
         L = col(c)
         v = f"=SUM({L}{P_FIRST}:{L}{r})" if data.products else DASH  # no rows: never its own cell
-        put(ws, total, c, v, MONEY, bold=True)
+        put(ws, total, c, DASH if c in unknown else v, MONEY, bold=True)
     prev_total = _sum(
         *((p.prev.gmv if p.prev.gmv is not None else gmv_of(p.prev)) for p in data.products)
     )
@@ -863,8 +897,10 @@ def _multi(wb: Workbook, datas: list[TongQuanData]) -> None:
         r = OV["base"] + 1 + i
         put(ws, r, 1, f"GMV {CHANNEL_LABELS[key]} (đ)")
         for j, d in enumerate(datas):
-            put(ws, r, 2 + j, d.now.channel(key).gmv, MONEY)
-        put(ws, r, total_col, f"=SUM({col(2)}{r}:{col(1 + n)}{r})", MONEY, bold=True)
+            put(ws, r, 2 + j, _dash(d.now.channel(key).gmv), MONEY)
+        partial = any(d.now.channel(key).gmv is None and not d.no_ads for d in datas)
+        whole = f"=SUM({col(2)}{r}:{col(1 + n)}{r})"
+        put(ws, r, total_col, DASH if partial else whole, MONEY, bold=True)
     widths(ws, {1: 40}, 20)
     finish(ws, "B4")
 

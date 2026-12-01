@@ -47,7 +47,8 @@ Rules (the owner's, ORY 11/10-09/11 as the sanity shape):
   and the Quảng cáo row itself is the ads-report base (per-product ad GMV and spend only).
 - Tiếp thị liên kết has no views (``None``); clicks and orders only.
 - A figure with no data is ``None``, never 0. An ad overlay that is missing at shop level makes
-  Organic ``None`` (nothing to subtract).
+  Organic ``None`` (nothing to subtract); so does a window with a selling day that has no ad
+  figures (``funnel.ADS_UNKNOWN``), for Organic and Quảng cáo alike.
 """
 
 from __future__ import annotations
@@ -246,8 +247,10 @@ def overlay_cells(
     without overlay clicks the Quảng cáo views AND clicks come from the ads report's product
     ads; organic views = card - overlay views (else - report impressions), organic clicks =
     card - the Quảng cáo clicks; every organic cell clamped at 0. Shared by Tổng quan
-    (:func:`split_rows`) and Phân tích (``metric_view``), so both show the same cells."""
-    if a is None:
+    (:func:`split_rows`) and Phân tích (``metric_view``), so both show the same cells.
+    No overlay, or one that does not speak for the window (``funnel.ADS_UNKNOWN``): both
+    unknown, and the ads report never stands in."""
+    if a is None or a == funnel.ADS_UNKNOWN:
         return None, None
     report_imp = product_ads.get("impressions") if product_ads else None
     report_clk = product_ads.get("clicks") if product_ads else None
@@ -776,6 +779,11 @@ SPLIT_COLUMNS = (
     "profit",
 )  # fmt: skip
 SPLIT_CHANNELS = ("organic", "ads", "affiliate")
+#: the Organic and Quảng cáo cells that are unknown while an advertised product has no ad sales
+#: figure (owner 01/12); Quảng cáo keeps its cost, a channel's own zero costs stay 0
+UNKNOWN_WITHOUT_AD_SALES = (
+    "gmv", "orders", "net_revenue", "cost_offers", "contribution", "profit",
+)  # fmt: skip
 #: the shop's remainder no product owns: ads of no product, other marketing (its own row)
 UNATTRIBUTED = "unattributed"
 
@@ -883,6 +891,24 @@ def _reconcile_to_kpi(
         rows["organic"][col] = organic or ZERO_D
 
 
+def _ad_sales(view: PeriodView, product_id: str) -> Decimal | None:
+    """The product's ads-report sales (direct, else broad); ``None`` = the report gives none."""
+    fig = view.ads.product_figures.get(product_id)
+    if fig is None:
+        return None
+    return fig.direct_gmv if fig.direct_gmv is not None else fig.gmv
+
+
+def _ad_sales_unknown(view: PeriodView, product_id: str | None) -> bool:
+    """A product of the scope (sold or not) has ad spend and no ad sales figure, so how much of
+    the non-affiliate sales its ads brought is unknown. A figure of 0 is known."""
+    return any(
+        pp.ad_spend > 0 and _ad_sales(view, pid) is None
+        for pid, pp in view.profit.products.items()
+        if product_id is None or pid == product_id
+    )
+
+
 def profit_split(
     view: PeriodView,
     product_id: str | None = None,
@@ -898,7 +924,11 @@ def profit_split(
     owns (total campaign spend − the products' ad cost) and the other marketing costs -- stated
     as its own row, never dropped. ``total`` = the rows' sum. With ``kpi_gmv`` / ``kpi_orders``
     (the Tổng quan KPI totals of the same scope) the GMV and đơn columns are reconciled to them
-    (:func:`_reconcile_to_kpi`)."""
+    (:func:`_reconcile_to_kpi`).
+
+    While a product of the scope has ad spend and no ad sales figure, Organic and Quảng cáo are
+    ``None`` in :data:`UNKNOWN_WITHOUT_AD_SALES` (never a share of 0). TTLK, the unattributed row
+    and the total are unaffected."""
     by_product: dict[str, list[tuple[Any, Any]]] = {}
     for ln, pb in view.pairs:
         if product_id is None or ln.product_id == product_id:
@@ -908,8 +938,7 @@ def profit_split(
     rows = {ch: _zero_row() for ch in SPLIT_CHANNELS}
     claimed = ZERO_D
     for pid, pairs in sorted(by_product.items()):
-        fig = view.ads.product_figures.get(pid)
-        gmv = None if fig is None else (fig.direct_gmv if fig.direct_gmv is not None else fig.gmv)
+        gmv = _ad_sales(view, pid)
         pp = view.profit.products.get(pid)
         spend = None if pp is None else pp.ad_spend
         claimed += spend or ZERO_D
@@ -932,10 +961,14 @@ def profit_split(
     def js(row: Mapping[str, Decimal]) -> dict[str, Any]:
         return {k: num(v) for k, v in row.items()}
 
+    shown = {ch: js(r) for ch, r in rows.items()}
+    if _ad_sales_unknown(view, product_id):  # after the totals, so they are the known figures
+        for ch in ("organic", "ads"):
+            shown[ch].update(dict.fromkeys(UNKNOWN_WITHOUT_AD_SALES))
     return {
         "level": "shop" if product_id is None else "product",
         "columns": list(SPLIT_COLUMNS),
-        "rows": {ch: js(r) for ch, r in rows.items()},
+        "rows": shown,
         UNATTRIBUTED: None if product_id is not None else js(unattributed),
         "total": js(total),
     }

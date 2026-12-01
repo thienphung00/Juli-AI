@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 from juli_backend.services.shopee_profit.ladder import ladder_of
 from juli_backend.services.shopee_profit.order_profit import line_profit
-from juli_backend.services.shopee_profit.shop_profit import product_profits
+from juli_backend.services.shopee_profit.shop_profit import AdsFigures, product_profits
 from tests.unit.test_shopee_profit import COST, SCHEDULE, line
 
 
@@ -109,7 +109,8 @@ def test_the_ladder_and_the_split_still_add_up_with_a_funded_voucher():
     assert lad.get("cost_offers") == sum(pb.offer_cost for _, pb in pairs)
     view = NS(
         pairs=pairs,
-        ads=NS(product_figures={}),
+        # P1's ad sales are known (0): with spend and no figure Organic / Quảng cáo are unknown
+        ads=NS(product_figures={"P1": AdsFigures(D(10000), D(0), D(0))}),
         profit=NS(products={"P1": pp}, total_ad_spend=D(10000), other_marketing_costs=D(0)),
     )
     split = profit_split(view, "P1")

@@ -129,22 +129,33 @@ def _figures(split: dict[str, Any]) -> tq.Figures:
         r = by.get(key) or {}
         cost = {"ads": _f(k["cost_ads"]), "affiliate": _f(k["cost_affiliate"])}.get(key)
         profit = None
+        unknown = False
         if ps is not None:
             pr = ps["rows"][key]
             # one combined Chi phí marketing per channel: its QC / AFF + its Ưu đãi
-            cost = float(pr["cost_ads"] + pr["cost_affiliate"] + pr["cost_offers"])
+            parts = [pr["cost_ads"], pr["cost_affiliate"], pr["cost_offers"]]
+            unknown = None in parts
+            cost = None if unknown else float(sum(parts))
             profit = _f(pr["profit"])
         channels[key] = tq.Channel(
             _f(r.get("views")), _f(r.get("clicks")), _f(r.get("orders")), _f(r.get("gmv")),
-            cost, profit,
+            cost, profit, split_unknown=unknown,
         )  # fmt: skip
     rest = None if ps is None else ps.get("unattributed")
     rest_cost = None if rest is None else float(rest["cost_ads"] + rest.get("other_marketing", 0))
+    total = None if ps is None else ps["total"]
+    split_cost = None
+    if total is not None:
+        other = 0 if rest is None else rest.get("other_marketing", 0)
+        split_cost = float(
+            total["cost_ads"] + total["cost_affiliate"] + total["cost_offers"] + other
+        )
     return tq.Figures(
         channels=channels, gmv=_f(k["gmv"]), orders=_f(k["orders"]), profit=_f(k["profit"]),
         ads_cost=_f(k["cost_ads"]), aff_cost=_f(k["cost_affiliate"]),
         offer_cost=_f(k["cost_offers"]), cost_total=_f(k.get("cost_total")),
         rest_cost=rest_cost, rest_profit=None if rest is None else _f(rest["profit"]),
+        split_cost=split_cost, split_profit=None if total is None else _f(total["profit"]),
         gross_profit=_f(k.get("gross_profit")), contribution=_f(k.get("contribution")),
     )  # fmt: skip
 
@@ -282,11 +293,30 @@ def _ads_basis(rows: funnel.FunnelRows, shop_id: uuid.UUID, pid: str | None) -> 
     return "overlay" if card is not None and card.ads is not None else "report"
 
 
-def partition(fig: tq.Figures) -> tq.Figures:
+def runs_no_ads(*periods: tuple[PeriodView | None, funnel.FunnelRows | None]) -> bool:
+    """No period read has an ad cost or an ad figure of any kind: the shop runs no ads."""
+    return all(
+        view.ads.known_spend is None
+        and view.data.ads_daily.days_covered == 0
+        and all(
+            v is None
+            for r in rows.sources
+            for v in (r.ads_views, r.ads_clicks, r.ads_orders, r.ads_gmv, r.ads_spend)
+        )
+        for view, rows in periods
+        if view is not None and rows is not None
+    )
+
+
+def partition(fig: tq.Figures, *, no_ads: bool = False) -> tq.Figures:
     """``fig`` with its channels' GMV made to add up to its GMV (``report_calc.partition_channels``:
-    Organic = GMV - Quảng cáo - Tiếp thị liên kết)."""
+    Organic = GMV - Quảng cáo - Tiếp thị liên kết; unknown ads leave it unknown)."""
     got = calc.partition_channels(
-        fig.gmv, fig.channel("ads").gmv, fig.channel("affiliate").gmv, fig.channel("organic").gmv
+        fig.gmv,
+        fig.channel("ads").gmv,
+        fig.channel("affiliate").gmv,
+        fig.channel("organic").gmv,
+        no_ads=no_ads,
     )
     channels = {
         key: replace(fig.channel(key), gmv=g) for key, g in zip(tq.CHANNELS, got, strict=True)
@@ -379,6 +409,8 @@ async def collect_tong_quan(
         if i.startswith(UNMATCHED_PREFIX):
             names[i] = UNMATCHED_LABEL
 
+    no_ads = runs_no_ads((view, frows), (pview, prev_rows))
+
     async def figures(
         v: PeriodView | None, w: Window, pid: str | None, rows_: funnel.FunnelRows | None
     ) -> tq.Figures:
@@ -387,7 +419,8 @@ async def collect_tong_quan(
         fig = _figures(await channel_split.split_figures(session, shop_id, v, w, pid))
         base = _net_revenue_known(v, pid)
         return partition(
-            replace(fig, ads_basis=_ads_basis(rows_, shop_id, pid), net_revenue_known=base)
+            replace(fig, ads_basis=_ads_basis(rows_, shop_id, pid), net_revenue_known=base),
+            no_ads=no_ads,
         )
 
     shop_now = await figures(view, cur, None, frows)
@@ -472,7 +505,7 @@ async def collect_tong_quan(
         platform, product_name=names.get(product_id, product_id) if product_id else None,
         product_id=product_id, skus=skus, prev_kind=prev_kind, goal_gmv=goal_gmv,
         goal_profit=goal_profit, months=months, koc=koc, affiliate_share=share,
-        analysis=analysis, bridge=None if product_id else profit_bridge(view),
+        analysis=analysis, bridge=None if product_id else profit_bridge(view), no_ads=no_ads,
     )  # fmt: skip
 
 
