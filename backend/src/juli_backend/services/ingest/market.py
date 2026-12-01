@@ -10,9 +10,11 @@ Safeguards, because a shop token writes a shared table:
 
 - the keyword of every row must be one of THAT shop's own keyword seeds (``shop_keyword_seeds``,
   enabled, with a role other than ``loai_tru``): a token cannot plant arbitrary keywords;
-- server switch ``CONNECTOR_MARKET_SEARCH`` (default off) and an optional shop allowlist
-  ``CONNECTOR_MARKET_SHOP_IDS`` (comma-separated Juli shop ids; empty = any shop once the switch
-  is on). The pilot is ORY only;
+- server switch ``CONNECTOR_MARKET_SEARCH`` (owner 21/11, batch-1201-c: on unless set to
+  ``0`` / ``false`` / ``no`` / ``off``) and an optional shop allowlist ``CONNECTOR_MARKET_SHOP_IDS``
+  (comma-separated Juli shop ids; empty = every shop);
+- a seed with no role gets one by fixed rules before the keywords are served
+  (``services.shop_keywords.roles``, owner D8): no manual role step;
 - no buyer field exists in the row model; the raw copy is cut to the row model's fields.
 
 Source ranking is the other datasets': ``collector`` holds the post's ``source`` and a row of the
@@ -47,8 +49,11 @@ DUE_AFTER_DAYS = 6
 EXCLUDED_ROLE = "loai_tru"
 
 
+_OFF = frozenset({"0", "false", "no", "off"})
+
+
 def enabled(shop_id: uuid.UUID | str | None = None) -> bool:
-    if os.environ.get(ENV_FLAG, "").strip().lower() not in {"1", "true", "yes", "on"}:
+    if os.environ.get(ENV_FLAG, "").strip().lower() in _OFF:
         return False
     allowed = {s.strip() for s in os.environ.get(ENV_SHOPS, "").split(",") if s.strip()}
     return not allowed or (shop_id is not None and str(shop_id) in allowed)
@@ -60,7 +65,13 @@ def fold(text: str) -> str:
 
 async def shop_keywords(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, list[str]]:
     """``{item_id: [keyword, ...]}``: each product's 1-3 main keywords (core role first, then the
-    other kept roles), from the shop's enabled seeds. Tenant scope must be set by the caller."""
+    other kept roles), from the shop's enabled seeds. Tenant scope must be set by the caller.
+    Seeds with no role get one first (C10: without a role nothing was ever served)."""
+    from juli_backend.services.shop_keywords import roles
+
+    await roles.assign_missing(
+        session, shop_id, PLATFORM, now=datetime.now(UTC).replace(tzinfo=None)
+    )
     rows = (
         await session.scalars(
             select(ShopKeywordSeed).where(
