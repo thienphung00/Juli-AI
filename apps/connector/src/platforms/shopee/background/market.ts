@@ -1,8 +1,9 @@
 // The market search schedule (P92 B-10): once a day the Connector asks Juli which of the shop's
 // product keywords are due (weekly per keyword), opens the PUBLIC Shopee search page for each in a
 // background tab, one at a time, lets the page make its own search call, keeps its answer
-// (page 1), posts it and closes the tab. No login, never clicks, ORY pilot only. It stops, and
-// records `blocked`, on a CAPTCHA / verification / login page or an anti-fraud answer.
+// (page 1), posts it and closes the tab. No login, never clicks, the paired shop only. It stops, and
+// records `blocked`, on a CAPTCHA / verification / login page or an anti-fraud answer. Every run
+// that ends tells Juli what it read and saved (`outcomes.market_search` of the Connector tick).
 //
 // Same shape as ReaderScheduler: a state machine in chrome.storage.local advanced by events
 // (alarm, tab ready, page answer, tab closed); Chrome is injected so it is unit-tested with fakes.
@@ -20,16 +21,50 @@ import {
   READER_PAGE_GAP_MS,
   READER_WATCHDOG_ALARM_MINUTES,
 } from "../config";
-import { classifyAnswer, marketBlockedPath, type MarketPlan, pickKeywords, sameKeyword, searchPageUrl } from "../market";
+import { classifyAnswer, marketBlockedPath, marketCardCount, type MarketPlan, pickKeywords, sameKeyword, searchPageUrl } from "../market";
 import { gmt7Date } from "../../../core/time";
-import { loadState, type MarketRun, type MarketSchedule, type ReaderBlockReason, saveState, type State, stoppedFor } from "./state";
+import { loadState, type MarketRun, type MarketSchedule, type MarketTally, type ReaderBlockReason, saveState, type State, stoppedFor } from "./state";
 import type { CaptureOutcome } from "./connector";
-import type { SchedulerAlarms, SchedulerTabs } from "./scheduler";
+import type { SchedulerAlarms, SchedulerTabs, TickReport } from "./scheduler";
 
 export const MARKET_RUN_ALARM = "juli-market-run";
 export const MARKET_WATCHDOG_ALARM = "juli-market-watch";
 const RUN_MAX_AGE_MS = 3 * 3_600_000;
 const LAST_READ_KEPT = 200;
+const NO_TALLY: MarketTally = { read: 0, cards: 0, saved: 0, queued: 0 };
+/** Job outcomes of a keyword that gave nothing to keep (not a stop of the whole run). */
+const FAILED_JOB = /^(timeout|closed|open_failed|redirected|error_|rejected)/;
+
+/** Why a post ended the run, in the report's words. */
+function stopReason(outcome: CaptureOutcome, unexpected: readonly string[]): string {
+  if (outcome === "stopped") return "dataset_stopped";
+  if (outcome !== "drift") return outcome;
+  if (unexpected.includes("market:price_scale_unverified")) return "price_scale_unverified";
+  return unexpected.includes("market:price_scale") ? "price_scale" : "drift";
+}
+
+/**
+ * The run's note for the Connector tick: how it ended (a head Juli folds into ok / empty / blocked /
+ * error), then what it read and saved. Counts and reasons only, never a keyword. The wall reasons
+ * carry `market_` so a public-search wall never shows as a blocked Seller Centre section.
+ */
+function runNote(run: MarketRun, stop: string | undefined, blocked?: ReaderBlockReason): { result: string; note: string } {
+  const tally = run.tally ?? NO_TALLY;
+  const jobs = Object.values(run.outcomes);
+  const failed = jobs.filter((job) => FAILED_JOB.test(job)).length;
+  const kept = ["posted", "queued", "ignored"].find((job) => jobs.includes(job));
+  const wall = blocked ? `blocked:market_${blocked}` : undefined;
+  const head = wall ?? (stop ? `error:market:${stop}` : kept ? `done:market_search=${kept}` : "error:market:nothing_saved");
+  const counts = [
+    `keywords=${tally.read}/${run.keywords.length}`,
+    `cards_read=${tally.cards}`,
+    `cards_saved=${tally.saved}`,
+    `stopped=${stop ?? "none"}`,
+    ...(tally.queued ? [`queued=${tally.queued}`] : []),
+    ...(failed ? [`failed=${failed}`] : []),
+  ];
+  return { result: wall ?? stop ?? "finished", note: `${head}|${counts.join(",")}` };
+}
 
 export interface MarketDeps {
   storage: import("./state").Storage;
@@ -37,7 +72,10 @@ export interface MarketDeps {
   alarms: SchedulerAlarms;
   /** The server's keyword list for the paired shop; rejects (or returns null) when unavailable. */
   plan: (token: string) => Promise<MarketPlan | null>;
-  sink: { postMarket(keyword: string, body: unknown, capturedAt: number): Promise<CaptureOutcome> };
+  sink: {
+    postMarket(keyword: string, body: unknown, capturedAt: number): Promise<CaptureOutcome>;
+    reportTick(report: TickReport): Promise<void>;
+  };
   /** The Seller Centre reader run or the backfill holds the pace budget: do not start. */
   otherBusy: () => Promise<boolean>;
   version: string;
@@ -171,7 +209,13 @@ export class MarketScheduler {
     return outcome;
   }
 
-  private async finishRun(sched: MarketSchedule, run: MarketRun, blocked?: ReaderBlockReason, outcome = "finished"): Promise<string> {
+  private async finishRun(
+    sched: MarketSchedule,
+    run: MarketRun,
+    blocked?: ReaderBlockReason,
+    outcome = "finished",
+    stop: string | undefined = blocked ?? (outcome === "finished" ? undefined : outcome),
+  ): Promise<string> {
     if (run.current) await this.deps.tabs.close(run.current.tabId).catch(() => undefined);
     await this.save({
       ...sched,
@@ -180,6 +224,11 @@ export class MarketScheduler {
       lastRun: { day: run.day, at: this.iso(), outcomes: run.outcomes, ...(blocked ? { blocked } : {}) },
     });
     await this.deps.alarms.clear(MARKET_WATCHDOG_ALARM).catch(() => undefined);
+    const { result, note } = runNote(run, stop, blocked);
+    // best effort, after the run is saved as ended: a report that cannot be sent changes nothing
+    await this.deps.sink
+      .reportTick({ kind: "run", trigger: "market", result, day: run.day, at: this.iso(), outcomes: { market_search: note } })
+      .catch(() => undefined);
     return blocked ? `blocked:${blocked}` : outcome;
   }
 
@@ -242,15 +291,28 @@ export class MarketScheduler {
       }
       const capturedAt = typeof message.capturedAt === "number" ? message.capturedAt : this.deps.now();
       const outcome = await this.deps.sink.postMarket(keyword, message.body, capturedAt);
+      const { state } = await this.load(); // after the post: what Juli accepted, or why it stopped
+      const cards = marketCardCount(message.body);
+      const before = run.tally ?? NO_TALLY;
+      const counted: MarketRun = {
+        ...run,
+        tally: {
+          read: before.read + 1,
+          cards: before.cards + cards,
+          saved: before.saved + (outcome === "posted" ? (state.lastPosts.market_search?.rows ?? 0) : 0),
+          queued: before.queued + (outcome === "queued" ? cards : 0),
+        },
+      };
       // The dataset was paused (drift), the shop is unpaired or refused: the rest of the run is pointless.
       if (outcome === "drift" || outcome === "stopped" || outcome === "unpaired" || outcome === "refused") {
-        await this.finishRun(sched, { ...run, outcomes: { ...run.outcomes, [keyword]: outcome } }, undefined, outcome);
+        const why = stopReason(outcome, state.stopped.market_search?.unexpected ?? []);
+        await this.finishRun(sched, { ...counted, outcomes: { ...run.outcomes, [keyword]: outcome } }, undefined, outcome, why);
         return true;
       }
       const read = outcome === "posted" || outcome === "queued" || outcome === "ignored";
       const lastRead = read ? { ...sched.lastRead, [keyword]: run.day } : sched.lastRead;
       const trimmed = Object.fromEntries(Object.entries(lastRead).slice(-LAST_READ_KEPT));
-      await this.finishJob({ ...sched, lastRead: trimmed }, run, outcome);
+      await this.finishJob({ ...sched, lastRead: trimmed }, counted, outcome);
       return true;
     });
   }

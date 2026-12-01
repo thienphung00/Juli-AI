@@ -546,8 +546,8 @@ export const FILL_JOB_PAGES = {
 // keeps the page's OWN search answer (page 1, relevancy) and posts the cards to the dataset
 // `market_search`. No login, no buyer data, never clicks. For the paired shop; Juli's server
 // decides per shop whether it has keywords to read (`market.enabled`, else an empty list).
-// Everything marked "to verify" below is a recon GUESS to confirm on a real capture
-// (docs/integrations/shopee/market-search-recon.md).
+// The current answer's field paths come from the 01/12 read-only capture; everything marked
+// "to verify" or "unverified" is not on any capture (docs/integrations/shopee/market-search-recon.md).
 
 export const MARKET_ORIGIN = "https://shopee.vn";
 /** The window.postMessage channel between the market hook and its relay (not the Seller Centre one). */
@@ -556,8 +556,15 @@ export const MARKET_CHANNEL = "juli-connector/market/v1";
 export const MARKET_SEARCH_PATH = "/api/v4/search/search_items";
 /** The public search page the tab is opened on: `${MARKET_ORIGIN}${MARKET_PAGE_PATH}?keyword=...`. */
 export const MARKET_PAGE_PATH = "/search";
-/** Shopee v4 sends money as VND x 100 000, e.g. 12900000000 = 129 000 d (to verify). */
+/** The old `item_basic` answer: money as VND x 100 000, e.g. 12900000000 = 129 000 d (to verify). */
 export const MARKET_PRICE_DIVISOR = 100_000;
+/**
+ * The current answer's `item_data.item_card_display_price.price`: what one VND is in that number.
+ * UNVERIFIED (the 01/12 capture shows the path, not the unit), so null: the Connector posts nothing
+ * from this answer and reports `market:price_scale_unverified`. Set it only after a read-only
+ * capture records raw prices beside the prices on screen, and the ad marker.
+ */
+export const MARKET_CARD_PRICE_DIVISOR: number | null = null;
 /** A page whose cards have a median price below this is read as a wrong scale -> drift. */
 export const MARKET_MIN_PLAUSIBLE_VND = 100;
 /** Cards kept from page 1 (Shopee shows about 60). */

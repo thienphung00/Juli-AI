@@ -273,6 +273,16 @@ export interface MarketRun {
   current?: { tabId: number; openedAt: number };
   nextAt?: number;
   outcomes: Record<string, string>;
+  /** What the run read and saved so far, for its report (absent in a run an older version began). */
+  tally?: MarketTally;
+}
+
+/** Counts only: keywords whose answer was read, their cards, cards Juli accepted, cards queued. */
+export interface MarketTally {
+  read: number;
+  cards: number;
+  saved: number;
+  queued: number;
 }
 
 export interface State {

@@ -1,0 +1,73 @@
+{
+ "error": null,
+ "total_count": 3,
+ "items": [
+  {
+   "itemid": 2000001,
+   "shopid": 666001,
+   "item_basic": null,
+   "item_card_displayed_asset": {
+    "name": "Hộp đựng mẫu loại 1",
+    "unlisted_asset_field": "x"
+   },
+   "item_data": {
+    "item_card_display_price": {
+     "price": 1300000,
+     "unlisted_price_field": 9
+    },
+    "item_card_display_sold_count": {
+     "historical_sold_count": 1201,
+     "monthly_sold_count": 95
+    },
+    "shop_data": {
+     "unlisted_shop_field": "Shop mẫu 1"
+    },
+    "liked_count": 7,
+    "catid": 100001,
+    "is_sold_out": false
+   },
+   "user_secret": "x"
+  },
+  {
+   "itemid": 2000002,
+   "shopid": 666002,
+   "item_basic": null,
+   "item_card_displayed_asset": {
+    "name": "Hộp đựng mẫu loại 2"
+   },
+   "item_data": {
+    "item_card_display_price": {
+     "price": 1310000
+    },
+    "item_card_display_sold_count": {
+     "historical_sold_count": 0,
+     "monthly_sold_count": 0
+    },
+    "shop_data": {},
+    "liked_count": 0,
+    "catid": 100001,
+    "is_sold_out": false
+   }
+  },
+  {
+   "itemid": 2000003,
+   "shopid": 666003,
+   "item_basic": null,
+   "item_card_displayed_asset": {
+    "name": "Hộp đựng mẫu loại 3"
+   },
+   "item_data": {
+    "item_card_display_price": {
+     "price": 1320000
+    },
+    "shop_data": {},
+    "liked_count": 1,
+    "catid": 100001,
+    "is_sold_out": true
+   }
+  }
+ ],
+ "extra_tracking": {
+  "uid": "nobody"
+ }
+}

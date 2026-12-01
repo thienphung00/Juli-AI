@@ -5,7 +5,9 @@ import { loadState, saveState } from "../src/platforms/shopee/background/state";
 import { MARKET_JOB_TIMEOUT_MS, READER_BLOCK_CAPTCHA_MS, READER_PAGE_GAP_JITTER_MS, READER_PAGE_GAP_MS } from "../src/platforms/shopee/config";
 import { GatewayClient, type IngestBody } from "../src/platforms/shopee/ingest/client";
 import type { MarketPlan } from "../src/platforms/shopee/market";
+import type { TickReport } from "../src/platforms/shopee/background/scheduler";
 import fixture from "./fixtures/market/search_items.json";
+import current from "./fixtures/market/search_items_current.json";
 
 const PILOT = "5b0c1d2e-3f40-4a51-8b62-7c83d94e0a15";
 const T0 = Date.UTC(2026, 10, 5, 3, 0, 0); // 2026-11-05 10:00 GMT+7
@@ -39,6 +41,13 @@ class MemoryStorage {
 class FakeClient extends GatewayClient {
   posts: { dataset: string; body: IngestBody }[] = [];
   drifts: string[] = [];
+  ticks: TickReport[] = [];
+  tickFails = false;
+  async connectorTick(_t: string, report: TickReport) {
+    if (this.tickFails) throw new Error("net");
+    this.ticks.push(report);
+    return {};
+  }
   async post(_t: string, dataset: string, body: IngestBody) {
     this.posts.push({ dataset, body });
     return { rows: body.rows.length, duplicate: false };
@@ -82,7 +91,7 @@ function setup(opts: { shop?: string; plan?: MarketPlan | null | Error; otherBus
       if (opts.plan instanceof Error) throw opts.plan;
       return opts.plan === undefined ? PLAN : opts.plan;
     },
-    sink: { postMarket: (k, b, at) => connector.postMarket(k, b, at) },
+    sink: { postMarket: (k, b, at) => connector.postMarket(k, b, at), reportTick: (r) => connector.reportTick(r) },
     otherBusy: async () => opts.otherBusy ?? false,
   });
   return { storage, client, connector, market, clock, opened, closed, alarms, calls, inspection };
@@ -229,6 +238,158 @@ describe("MarketScheduler", () => {
     // a new extension version tries again
     const state = await loadState(s.storage);
     expect(state.stopped.market_search?.version).toBe("0.3.5");
+  });
+});
+
+describe("the market run report (outcomes.market_search of the Connector tick)", () => {
+  /** What POST /v1/ingest/connector-ticks accepts (api/routes/ingest_connector_ticks.py). */
+  function expectAccepted(tick: TickReport) {
+    expect(tick.trigger).toMatch(/^[a-z_]{1,32}$/);
+    expect(tick.trigger).not.toBe("daily"); // "daily" replaces the reader blocks and queues new cards
+    expect(tick.result).toMatch(/^[A-Za-z0-9_.:\-]{1,80}$/);
+    for (const [key, value] of Object.entries(tick.outcomes ?? {})) {
+      expect(key).toMatch(/^[a-z_]{1,48}$/);
+      expect(value.length).toBeLessThanOrEqual(160);
+    }
+  }
+  const ticksOf = (s: ReturnType<typeof setup>) => s.client.ticks;
+  const next = async (s: ReturnType<typeof setup>) => {
+    s.clock.now += GAP;
+    await s.market.tick();
+  };
+
+  it("a finished run reports once: keywords read, cards read and saved, no stop", async () => {
+    const s = setup();
+    await s.market.tick();
+    await s.market.onResult(50, answer("gang tay"));
+    await next(s);
+    await s.market.onResult(51, answer("gang y te"));
+    expect(ticksOf(s)).toEqual([]); // only when the run ends
+    await next(s);
+    await s.market.onResult(52, answer("hop dung"));
+    expect(ticksOf(s)).toEqual([
+      {
+        kind: "run",
+        trigger: "market",
+        result: "finished",
+        day: "2026-11-05",
+        at: new Date(s.clock.now).toISOString(),
+        outcomes: { market_search: "done:market_search=posted|keywords=3/3,cards_read=9,cards_saved=9,stopped=none" },
+      },
+    ]);
+    expectAccepted(ticksOf(s)[0]!);
+  });
+
+  it("a CAPTCHA stops the run, is reported, and no further page is opened or retried", async () => {
+    const s = setup();
+    await s.market.tick();
+    await s.market.onResult(50, answer("gang tay"));
+    await next(s);
+    await s.market.onResult(51, answer("gang y te", { status: 403, body: null }));
+    expect(ticksOf(s)).toHaveLength(1);
+    expect(ticksOf(s)[0]).toMatchObject({
+      result: "blocked:market_captcha",
+      outcomes: { market_search: "blocked:market_captcha|keywords=1/3,cards_read=3,cards_saved=3,stopped=captcha" },
+    });
+    expectAccepted(ticksOf(s)[0]!);
+    for (let i = 0; i < 3; i++) await next(s);
+    expect(s.opened).toHaveLength(2);
+    expect(ticksOf(s)).toHaveLength(1);
+  });
+
+  it("a login wall is reported as its own stop reason", async () => {
+    const s = setup();
+    await s.market.tick();
+    await s.market.onTabReady(50, "https://shopee.vn/buyer/login");
+    expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_search: "blocked:market_login|keywords=0/3,cards_read=0,cards_saved=0,stopped=login",
+    });
+  });
+
+  it("the current answer: one page is opened, nothing is posted, the unverified price unit is reported", async () => {
+    const s = setup();
+    await s.market.tick();
+    await s.market.onResult(50, answer("gang tay", { body: current }));
+    expect(s.client.posts).toEqual([]);
+    expect(s.client.drifts).toEqual(["market_search"]);
+    expect(ticksOf(s)[0]).toMatchObject({
+      result: "price_scale_unverified",
+      outcomes: {
+        market_search: "error:market:price_scale_unverified|keywords=1/3,cards_read=3,cards_saved=0,stopped=price_scale_unverified",
+      },
+    });
+    expectAccepted(ticksOf(s)[0]!);
+    await next(s);
+    expect(s.opened).toHaveLength(1);
+  });
+
+  it("any other drift is reported as drift", async () => {
+    const s = setup();
+    await s.market.tick();
+    await s.market.onResult(50, answer("gang tay", { body: { error: null, nothing: true } }));
+    expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_search: "error:market:drift|keywords=1/3,cards_read=0,cards_saved=0,stopped=drift",
+    });
+  });
+
+  it("a run in which no page answered is an error with the failed count", async () => {
+    const s = setup();
+    await s.market.tick();
+    for (let i = 0; i < 3; i++) {
+      s.clock.now += MARKET_JOB_TIMEOUT_MS + 1;
+      await s.market.tick();
+      if (i < 2) await next(s);
+    }
+    expect(ticksOf(s)[0]).toMatchObject({
+      result: "finished",
+      outcomes: { market_search: "error:market:nothing_saved|keywords=0/3,cards_read=0,cards_saved=0,stopped=none,failed=3" },
+    });
+  });
+
+  it("empty answers are a read with nothing to save", async () => {
+    const s = setup({ plan: { ...PLAN, due_keywords: ["hop dung"] } });
+    await s.market.tick();
+    await s.market.onResult(50, answer("hop dung", { body: { error: null, items: [] } }));
+    expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_search: "done:market_search=ignored|keywords=1/1,cards_read=0,cards_saved=0,stopped=none",
+    });
+  });
+
+  it("cards waiting in the retry queue are not counted as saved", async () => {
+    const s = setup({ plan: { ...PLAN, due_keywords: ["hop dung"] } });
+    s.client.post = async () => {
+      throw new Error("net");
+    };
+    await s.market.tick();
+    await s.market.onResult(50, answer("hop dung"));
+    expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_search: "done:market_search=queued|keywords=1/1,cards_read=3,cards_saved=0,stopped=none,queued=3",
+    });
+  });
+
+  it("an expired run is reported; a report that cannot be sent changes nothing", async () => {
+    const s = setup();
+    await s.market.tick();
+    s.clock.now += 4 * 3_600_000;
+    expect(await s.market.tick()).toBe("expired");
+    expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_search: "error:market:expired|keywords=0/3,cards_read=0,cards_saved=0,stopped=expired",
+    });
+
+    const down = setup();
+    down.client.tickFails = true;
+    await down.market.tick();
+    await down.market.onResult(50, answer("gang tay", { status: 403, body: null }));
+    expect((await loadState(down.storage)).market?.blocked?.reason).toBe("captcha");
+    expect((await loadState(down.storage)).market?.run).toBeUndefined();
+  });
+
+  it("no run, no report", async () => {
+    for (const opts of [{ otherBusy: true }, { plan: { ...PLAN, enabled: false } }, { plan: { ...PLAN, due_keywords: [] } }]) {
+      const s = setup(opts);
+      await s.market.tick();
+      expect(ticksOf(s)).toEqual([]);
+    }
   });
 });
 

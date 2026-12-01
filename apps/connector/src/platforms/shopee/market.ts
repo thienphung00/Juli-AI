@@ -3,11 +3,16 @@
 //
 // Public data only: a card's item/shop ids, name, shop name, prices, sold counts, rating, image id.
 // Nothing else leaves the page (trimSearchBody keeps ONLY those fields), no buyer data exists on
-// a search card. Field names and units are recon GUESSES (docs/integrations/shopee/
-// market-search-recon.md, "to verify on a real capture"); a card list that does not look like
-// them is DRIFT: the dataset is paused for this extension version and nothing is posted.
+// a search card. Two card shapes (docs/integrations/shopee/market-search-recon.md):
+//  - current (01/12 capture): ids, name, price and sold counts at the captured paths. Rating,
+//    discount, shop name, image and ad marker are on no capture: left out of the row. The price
+//    unit is unverified (MARKET_CARD_PRICE_DIVISOR), so nothing is posted until it is set;
+//  - old (`item_basic`): recon GUESSES, never seen on a real answer.
+// A card list that cannot be read or trusted is DRIFT: the dataset is paused for this extension
+// version and nothing is posted.
 
 import {
+  MARKET_CARD_PRICE_DIVISOR,
   MARKET_MAX_CARDS,
   MARKET_MAX_KEYWORDS_PER_RUN,
   MARKET_MAX_PER_PRODUCT,
@@ -145,6 +150,27 @@ function cardsOf(body: unknown): Record<string, unknown>[] | null {
 const basicOf = (card: Record<string, unknown>): Record<string, unknown> =>
   isRecord(card.item_basic) ? card.item_basic : card;
 
+const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
+
+/** A card of the current answer: no `item_basic`, its fields under the two newer objects. */
+const isCurrentCard = (card: Record<string, unknown>): boolean =>
+  !isRecord(card.item_basic) && (isRecord(card.item_card_displayed_asset) || isRecord(card.item_data));
+
+/** The captured paths of a current card beside its top-level `itemid` / `shopid`. */
+function currentFields(card: Record<string, unknown>) {
+  const data = record(card.item_data);
+  return {
+    name: record(card.item_card_displayed_asset).name,
+    price: record(data.item_card_display_price).price,
+    sold: record(data.item_card_display_sold_count),
+  };
+}
+
+/** How many page-1 cards an answer holds (0 when it has no card list). */
+export function marketCardCount(body: unknown): number {
+  return Math.min(cardsOf(body)?.length ?? 0, MARKET_MAX_CARDS);
+}
+
 /** An ad card carries an ad id / campaign / keyword next to (not inside) the item (to verify). */
 function isAd(card: Record<string, unknown>): boolean {
   const basic = basicOf(card);
@@ -177,6 +203,21 @@ export function trimSearchBody(body: unknown): unknown {
   const out: Record<string, unknown> = { error: body.error ?? null };
   if (cards === null) return out;
   out.items = cards.slice(0, MARKET_MAX_CARDS).map((card) => {
+    const ad = isAd(card) ? { adsid: 1 } : {};
+    if (isCurrentCard(card)) {
+      const { name, price, sold } = currentFields(card);
+      const { monthly_sold_count, historical_sold_count } = sold;
+      return {
+        itemid: card.itemid,
+        shopid: card.shopid,
+        item_card_displayed_asset: { name },
+        item_data: {
+          item_card_display_price: { price },
+          item_card_display_sold_count: { monthly_sold_count, historical_sold_count },
+        },
+        ...ad,
+      };
+    }
     const basic = basicOf(card);
     const kept: Record<string, unknown> = {};
     for (const key of BASIC_KEYS) if (basic[key] !== undefined) kept[key] = basic[key];
@@ -190,7 +231,7 @@ export function trimSearchBody(body: unknown): unknown {
         display_sold_count_text: typeof sold.display_sold_count_text === "string" ? sold.display_sold_count_text : undefined,
       };
     }
-    return { item_basic: kept, ...(isAd(card) ? { adsid: 1 } : {}) };
+    return { item_basic: kept, ...ad };
   });
   return out;
 }
@@ -207,21 +248,54 @@ function median(values: number[]): number {
 }
 
 /** The ingest post for one keyword's page-1 answer. `rows` is empty with `drift` set when it is not trusted. */
-export function mapMarketSearch(keyword: string, body: unknown, capturedAt: number): Mapped {
+export function mapMarketSearch(
+  keyword: string,
+  body: unknown,
+  capturedAt: number,
+  cardPriceDivisor: number | null = MARKET_CARD_PRICE_DIVISOR,
+): Mapped {
   const date = gmt7Date(Math.floor(capturedAt / 1000));
   const missing: string[] = [];
   const unexpected: string[] = [];
   const rows: Row[] = [];
   const cards = cardsOf(body);
   if (cards === null) missing.push("items");
+  /** Names the required fields a card lacks (once each). */
+  const need = (fields: Record<string, unknown>) => {
+    for (const [field, value] of Object.entries(fields)) {
+      if (value === undefined && !missing.includes(`items[].${field}`)) missing.push(`items[].${field}`);
+    }
+  };
   for (const [index, card] of (cards ?? []).slice(0, MARKET_MAX_CARDS).entries()) {
+    if (isCurrentCard(card)) {
+      const fields = currentFields(card);
+      const itemId = digits(card.itemid);
+      const name = text(fields.name, 500);
+      const raw = nonNeg(fields.price) || undefined; // a zero price is no price
+      need({ itemid: itemId, name, price: raw });
+      if (cardPriceDivisor === null) {
+        // a wrong price is worse than no price: nothing is posted on an unverified unit
+        if (!unexpected.length) unexpected.push("market:price_scale_unverified");
+        continue;
+      }
+      if (itemId === undefined || name === undefined || raw === undefined) continue;
+      const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, item_id: itemId, title: name, price: Math.round(raw / cardPriceDivisor) };
+      // the ad marker is on no capture of this shape: never claimed false, only passed on when seen
+      if (isAd(card)) row.is_ad = true;
+      const optional = {
+        shop_id: digits(card.shopid),
+        sold_monthly: nonNeg(fields.sold.monthly_sold_count),
+        sold_lifetime: nonNeg(fields.sold.historical_sold_count),
+      };
+      for (const [key, value] of Object.entries(optional)) if (value !== undefined) row[key] = value;
+      rows.push(row);
+      continue;
+    }
     const basic = basicOf(card);
     const itemId = digits(basic.itemid);
     const name = text(basic.name, 500);
     const price = vnd(basic.price) ?? vnd(basic.price_min);
-    for (const [field, value] of [["itemid", itemId], ["name", name], ["price", price]] as const) {
-      if (value === undefined && !missing.includes(`items[].${field}`)) missing.push(`items[].${field}`);
-    }
+    need({ itemid: itemId, name, price });
     if (itemId === undefined || name === undefined || price === undefined) continue;
     const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card), item_id: itemId, title: name, price };
     const put = (key: string, value: unknown) => {

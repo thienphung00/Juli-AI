@@ -2,11 +2,12 @@
 // (docs/integrations/shopee/market-search-recon.md): not a real capture.
 import { describe, expect, it } from "vitest";
 import { isMarketMessage } from "../src/platforms/shopee/content/messages";
-import { MARKET_CHANNEL, MARKET_ORIGIN, marketActive } from "../src/platforms/shopee/config";
+import { MARKET_CARD_PRICE_DIVISOR, MARKET_CHANNEL, MARKET_ORIGIN, marketActive } from "../src/platforms/shopee/config";
 import { ingestBody } from "../src/platforms/shopee/ingest/client";
 import {
   classifyAnswer,
   mapMarketSearch,
+  marketCardCount,
   marketBlockedPath,
   pickKeywords,
   sameKeyword,
@@ -15,10 +16,16 @@ import {
   trimSearchBody,
 } from "../src/platforms/shopee/market";
 import fixture from "./fixtures/market/search_items.json";
+// Made-up values on the field paths of the 01/12 read-only capture (probe row P7). The capture
+// records no price unit: TEST_DIVISOR is arbitrary and claims nothing about Shopee's.
+import current from "./fixtures/market/search_items_current.json";
 
 const NOW = Date.UTC(2026, 10, 5, 3, 0, 0);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const clone = (): any => JSON.parse(JSON.stringify(fixture));
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const cloneCurrent = (): any => JSON.parse(JSON.stringify(current));
+const TEST_DIVISOR = 10;
 
 describe("mapMarketSearch", () => {
   it("maps page-1 cards to rows with true positions, VND and the ad flag", () => {
@@ -92,6 +99,102 @@ describe("mapMarketSearch", () => {
     const small = clone();
     for (const it of small.items) it.item_basic.price = 129000; // sent as plain VND: 1 d after the divisor
     expect(mapMarketSearch("k", small, NOW).drift?.unexpected).toEqual(["market:price_scale"]);
+  });
+});
+
+describe("mapMarketSearch: Shopee's current answer (item_basic null)", () => {
+  it("posts nothing while the price unit is unverified, and says why", () => {
+    expect(MARKET_CARD_PRICE_DIVISOR).toBeNull();
+    const post = mapMarketSearch("k", current, NOW);
+    expect(post.rows).toEqual([]);
+    expect(post.drift).toEqual({ unexpected: ["market:price_scale_unverified"], missing: [] });
+  });
+
+  it("reads ids, name, price and sold counts from the captured paths; what it cannot read is absent", () => {
+    const post = mapMarketSearch("k", current, NOW, TEST_DIVISOR);
+    expect(post.drift).toBeNull();
+    expect(post.rows).toEqual([
+      {
+        keyword: "k",
+        sort: "relevancy",
+        page: 1,
+        pos: 1,
+        item_id: "2000001",
+        shop_id: "666001",
+        title: "Hộp đựng mẫu loại 1",
+        price: 130000,
+        sold_monthly: 95,
+        sold_lifetime: 1201,
+      },
+      {
+        keyword: "k",
+        sort: "relevancy",
+        page: 1,
+        pos: 2,
+        item_id: "2000002",
+        shop_id: "666002",
+        title: "Hộp đựng mẫu loại 2",
+        price: 131000,
+        sold_monthly: 0,
+        sold_lifetime: 0,
+      },
+      // no sold counts on the card: absent, never 0
+      {
+        keyword: "k",
+        sort: "relevancy",
+        page: 1,
+        pos: 3,
+        item_id: "2000003",
+        shop_id: "666003",
+        title: "Hộp đựng mẫu loại 3",
+        price: 132000,
+      },
+    ]);
+  });
+
+  it("a card without name or price is drift; a zero price is no price", () => {
+    const body = cloneCurrent();
+    delete body.items[0].item_card_displayed_asset.name;
+    body.items[1].item_data.item_card_display_price.price = 0;
+    delete body.items[2].itemid;
+    const post = mapMarketSearch("k", body, NOW, TEST_DIVISOR);
+    expect(post.drift?.missing.sort()).toEqual(["items[].itemid", "items[].name", "items[].price"]);
+    expect(post.rows).toEqual([]);
+    // the missing fields are reported beside the unverified unit too
+    expect(mapMarketSearch("k", body, NOW).drift?.missing.sort()).toEqual(["items[].itemid", "items[].name", "items[].price"]);
+  });
+
+  it("never reads a current card's price from an old-shape key", () => {
+    const body = cloneCurrent();
+    for (const card of body.items) {
+      delete card.item_data.item_card_display_price;
+      card.price = 13000000000;
+    }
+    const post = mapMarketSearch("k", body, NOW, TEST_DIVISOR);
+    expect(post.drift?.missing).toEqual(["items[].price"]);
+    expect(post.rows).toEqual([]);
+  });
+
+  it("an implausible price under the given unit is still drift", () => {
+    const post = mapMarketSearch("k", current, NOW, 1_000_000);
+    expect(post.drift?.unexpected).toEqual(["market:price_scale"]);
+    expect(post.rows).toEqual([]);
+  });
+
+  it("counts the cards of an answer", () => {
+    expect(marketCardCount(current)).toBe(3);
+    expect(marketCardCount(fixture)).toBe(3);
+    expect(marketCardCount({ error: null })).toBe(0);
+  });
+
+  it("the page hook keeps only the mapped paths", () => {
+    const trimmed = trimSearchBody(current);
+    const out = JSON.stringify(trimmed);
+    for (const dropped of ["user_secret", "extra_tracking", "unlisted_", "shop_data", "liked_count", "catid", "is_sold_out", "item_basic"]) {
+      expect(out).not.toContain(dropped);
+    }
+    expect(mapMarketSearch("k", trimmed, NOW, TEST_DIVISOR).rows).toEqual(mapMarketSearch("k", current, NOW, TEST_DIVISOR).rows);
+    expect(mapMarketSearch("k", trimmed, NOW).drift).toEqual(mapMarketSearch("k", current, NOW).drift);
   });
 });
 
