@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState } from "react";
 
 import { opsApi, type OpsApi } from "../../../lib/ops/api";
 import { pp } from "../../../lib/shopee-analytics/format";
+import { marginBasisHint, marginKnown } from "../../../lib/shopee-analytics/margin-basis";
 import type { OpsMe, ShopeeFlows, ShopeeOrderType, ShopeeProduct, ShopeeProducts } from "../../../lib/ops/types";
 import { C, OpsHeader, OpsPage } from "../ops-shell";
 import { OpsSkeleton } from "../ops-skeleton";
@@ -300,8 +301,8 @@ function PriceMarginCells({ product }: { readonly product: ShopeeProduct }) {
   const hi = product.price_max ?? null;
   const price = lo === null && hi === null ? "—" : lo !== null && hi !== null && Math.round(lo) !== Math.round(hi) ? `${fmtVnd(lo)} – ${fmtVnd(hi)}` : fmtVnd(lo ?? hi);
   const struck = product.list_price != null && hi != null && Math.round(product.list_price) > Math.round(hi);
-  const basis = product.margin_basis ?? "chưa tính";
-  const known = basis !== "chưa tính" && product.margin_pct != null;
+  const hint = marginBasisHint(product.margin_basis);
+  const known = marginKnown(product.margin_basis, product.margin_pct);
   return (
     <>
       <td data-testid={`price-${product.item_id}`} style={TD}>
@@ -310,7 +311,7 @@ function PriceMarginCells({ product }: { readonly product: ShopeeProduct }) {
       </td>
       <td data-testid={`margin-${product.item_id}`} style={TD}>
         {known ? pp(product.margin_pct ?? null, 1) : "chưa tính"}
-        <div style={{ fontSize: 11, color: C.muted }}>{basis}</div>
+        {hint ? <div style={{ fontSize: 11, color: C.muted }}>{hint}</div> : null}
       </td>
     </>
   );

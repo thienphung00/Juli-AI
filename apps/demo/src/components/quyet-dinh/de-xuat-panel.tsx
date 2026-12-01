@@ -8,7 +8,6 @@ import {
   BANDS_MISSING_BODY,
   BANDS_MISSING_PROMPT,
   LEVER_LABELS,
-  RULE_BASED_ESTIMATE,
   bandMetricLabel,
   setByLabel,
 } from "../../lib/quyet-dinh/copy";
@@ -179,7 +178,7 @@ export function DeXuatPanel({
                 </h2>
                 {gmv ? (
                   <span className="qv-group__sub" data-testid="group-gmv">
-                    GMV dự kiến {gmv} · {RULE_BASED_ESTIMATE}
+                    GMV dự kiến {gmv}
                   </span>
                 ) : null}
               </div>

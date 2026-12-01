@@ -154,6 +154,15 @@ describe("Sản phẩm + luồng", () => {
     expect(screen.getByTestId("margin-222")).toHaveTextContent("chưa tính");
   });
 
+  it("never prints the estimate basis under biên (owner #151)", async () => {
+    const estimated = { ...PRODUCTS, products: [{ ...PRODUCTS.products[0]!, margin_pct: 4.5, margin_basis: "ước tính" }] };
+    const api = { shopeeFlows: vi.fn().mockResolvedValue(FLOWS), shopeeProducts: vi.fn().mockResolvedValue(estimated) };
+    render(<OpsShopeeProducts api={api} me={ME} shopId={SHOP_ID} />);
+    const cell = await screen.findByTestId("margin-111");
+    expect(cell).toHaveTextContent("4.5 %");
+    expect(document.body.textContent).not.toMatch(/ước tính/);
+  });
+
   it("asks again with the chosen order type and period", async () => {
     const api = { shopeeFlows: vi.fn().mockResolvedValue(FLOWS), shopeeProducts: vi.fn().mockResolvedValue(PRODUCTS) };
     render(<OpsShopeeProducts api={api} me={ME} shopId={SHOP_ID} />);

@@ -241,7 +241,11 @@ def test_not_estimable_result_without_a_note_shows_the_label_too():
 def test_every_no_estimate_reason_code_is_covered():
     from juli_backend.services.shopee_builder import reasons
 
-    codes = [c for c in reasons.REASON_TEXT if not c.startswith("profit_")]
+    # no_spec / not_computed are set by the result store (no result at all), never by a note
+    result_level = {"no_spec", "not_computed"}
+    codes = [
+        c for c in reasons.REASON_TEXT if not c.startswith("profit_") and c not in result_level
+    ]
     assert sorted(codes) == sorted(NOT_ESTIMABLE_NOTES)
 
 

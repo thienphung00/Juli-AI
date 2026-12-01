@@ -68,7 +68,6 @@ export const RANKING_LABELS: Record<string, string> = {
 };
 
 export const NOT_PROVIDED = "TikTok không cung cấp";
-export const ESTIMATED = "ước tính";
 export const BUY_NOW = "khách mua ngay";
 export const CTOR_DIRECT = "gồm khách mua thẳng";
 export const NO_DATA = "Chưa có dữ liệu";

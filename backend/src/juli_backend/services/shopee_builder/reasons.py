@@ -35,6 +35,10 @@ REASON_TEXT: dict[str, str] = {
     "attach_few_orders": "Chưa đủ 10 đơn của sản phẩm chính.",
     "no_driver_data": "Chưa có dữ liệu của nguồn lưu lượng này.",
     "no_estimate": "Chưa đủ số liệu của shop để tính phương án này.",
+    # the card's kind has no forecast (live check 30/11: these read "Chưa đủ số liệu của shop",
+    # which blamed the shop's data), and a card the daily job has not computed yet
+    "no_spec": "Loại đề xuất này chưa có dự báo; sẽ đo sau khi chạy.",
+    "not_computed": "Chưa tính xong; sẽ có sau lần cập nhật tới.",
     # -- profit is "—" while the rest has a figure --
     "profit_no_cost_data": (
         "Chưa tính được lợi nhuận: các đơn gần đây chưa có đủ giá vốn và phí để tính."
