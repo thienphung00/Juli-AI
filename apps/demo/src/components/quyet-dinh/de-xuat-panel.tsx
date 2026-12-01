@@ -38,6 +38,8 @@ export interface DeXuatPanelProps {
   readonly statusOverrides: Readonly<Record<string, CardStatus>>;
   /** Run created by this visit's approve, by card id. */
   readonly runByCard: Readonly<Record<string, string>>;
+  /** #181: cards whose Duyệt the API refused as a used-up partner draft. */
+  readonly spentCards?: ReadonlySet<string>;
   readonly busy: boolean;
   readonly progress: string | null;
   readonly cardErrors: Readonly<Record<string, string>>;
@@ -66,6 +68,7 @@ export function DeXuatPanel({
   rulesStatus,
   statusOverrides,
   runByCard,
+  spentCards,
   busy,
   progress,
   cardErrors,
@@ -137,6 +140,7 @@ export function DeXuatPanel({
           return (
             <RecommendationCard
               analysisHref={analysisHrefForDecision(group.cards.find((c) => c.id === view.id)?.item ?? group.cards[0].item)}
+              approveSpent={spentCards?.has(view.id) ?? false}
               blockedReason={cardBlock}
               focused={highlight === `card:${view.id}`}
               rejectReason={rejectReasons[view.id] ?? null}

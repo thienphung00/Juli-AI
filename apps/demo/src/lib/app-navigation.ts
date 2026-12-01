@@ -87,10 +87,8 @@ export const APP_DESTINATIONS_WITH_JULI: readonly AppDestination[] = railFor("ti
 export const SHOPEE_DESTINATIONS_WITH_JULI: readonly AppDestination[] = railFor("shopee", true);
 
 /**
- * P100 S2-C (owner, 2026-11-11): on the reviewer's sample shop ("Dữ liệu mẫu") the rail shows only
- * the screens that work there. The other Shopee pages are hidden (not greyed out, no "sắp có") and a
- * direct link to one goes to Tổng quan (`sampleShopRedirect`). The API refuses their routes on its
- * own (S2-F allowlist) — this list is presentation only.
+ * P100 S2-C (owner, 2026-11-11): the reviewer's sample shop ("Dữ liệu mẫu") rail. Since batch-1201
+ * (#177) it holds every Shopee destination: the API admits all their pages on that shop.
  */
 export const SAMPLE_SHOP_DESTINATION_KEYS: readonly AppDestinationIcon[] = ["overview", "analytics", "decisions", "juli", "data"];
 
@@ -118,18 +116,11 @@ export function destinationsFor(
 }
 
 /**
- * Where a sample-shop reviewer is sent instead of `pathname`, or null to stay: the hidden Shopee
- * pages and `/` (the TikTok Trang chủ; P100 S2-D2) go to Tổng quan. Cài đặt is open since
- * batch-1201 (rules and the data download).
+ * Where a sample-shop reviewer is sent instead of `pathname`, or null to stay: only `/` (the TikTok
+ * Trang chủ; P100 S2-D2) goes to Tổng quan. Every Shopee page and Cài đặt are open (batch-1201).
  */
 export function sampleShopRedirect(pathname: string): string | null {
-  // Dữ liệu shop: only its Sản phẩm sub-tab works on the sample shop; the other four go home.
-  const hidden = [
-    "/",
-    ...SHOPEE_DESTINATIONS.filter((d) => !SAMPLE_SHOP_DESTINATION_KEYS.includes(d.key)).map((d) => d.href),
-    ...DATA_SHOP_SUB_HREFS,
-  ];
-  return hidden.some((href) => isDestinationActive(pathname, href)) ? SAMPLE_SHOP_HOME_HREF : null;
+  return isDestinationActive(pathname, "/") ? SAMPLE_SHOP_HOME_HREF : null;
 }
 
 export function isDestinationOn(pathname: string, destination: AppDestination): boolean {

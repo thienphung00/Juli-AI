@@ -9,6 +9,7 @@
  */
 
 import { QdApiError, type AuthedOptions } from "../quyet-dinh/client-types";
+import { draftQuotaDenial } from "../reviewer/session";
 import { contentTypeOf, type AnalysisTarget, type ContentAnalysis, type ContentAnalysisClients } from "./types";
 
 const BASE = "/v1/demo/content-analysis";
@@ -19,9 +20,12 @@ async function parse<T>(response: Response): Promise<T> {
     let code: string | null = null;
     let message: string | null = null;
     let raw: unknown = null;
+    const quota = draftQuotaDenial(response);
     try {
       raw = await response.json();
       const detail = (raw as { detail?: unknown }).detail;
+      // A partner account's used-up draft (#181): the code is in the header, the detail a sentence.
+      if (quota && typeof detail === "string") message = detail;
       if (detail && typeof detail === "object") {
         const d = detail as { code?: unknown; message?: unknown };
         code = typeof d.code === "string" ? d.code : null;
@@ -30,7 +34,7 @@ async function parse<T>(response: Response): Promise<T> {
     } catch {
       // status only
     }
-    throw new QdApiError(response.status, code, message, raw);
+    throw new QdApiError(response.status, quota ?? code, message, raw);
   }
   return (await response.json()) as T;
 }

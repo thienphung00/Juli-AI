@@ -494,11 +494,18 @@ the S2-A loader creates (contract `p100-s2-demo.md`).
   the simulation. Sample pin: no Duyệt on an agent card (`agent_card_approve: false`).
 - **Cài đặt.** Live pins (sample, writable sandbox): Quy tắc and Quyền riêng tư; the latter holds the
   data download only, which sends the selected shop as `X-Shop-Id`. Cài đặt is back in the sample
-  shop's menu, and its rules save there.
+  shop's menu, and its rules save there. The sample shop also has Thông số shop, Loại trừ and Đề xuất
+  kế hoạch (s3b); no partner account has the Juli Connector tab.
 - **Board** (sample pin): "Nhập thẻ đã làm ngoài Juli" and "Xoá bảng" are shown.
 - **Connection card**: Tổng quan on the sandbox pin (a TikTok shop's `/` opens `/tong-quan`).
 - **Guide**: an account holding the sample pin reads the sample-shop guide on both pins; steps 1, 2
   and 5 open `/tong-quan` / `/phan-tich`. This replaces the "Open" note of S2-B about the guide.
 - **Upload**: a last chunk sent again while the first request is still committing also answers 409
   `not_uploading` and keeps the analysis (verifier N1); the app reads the analysis back.
-
+- **Writable sandbox** (s3b, #177 / #181): every Quyết định control the API admits works as the shop
+  seller's (Từ chối, content Dùng / Soạn lại / đã đăng, Tôi đã áp dụng, Giữ thay đổi, video upload).
+  Not offered: "Hoàn tác" on a run the account did not start; a Duyệt, "Soạn lại" or upload the API
+  has refused as a used-up draft (and an upload after its one success), until the panel is mounted
+  again -- no payload field says the allowance beforehand. A sandbox with writes off is read-only.
+- **Sample shop pages** (s3b): Từ khóa, Dịch vụ hiển thị, Đơn hàng and Luồng are open, which replaces
+  the "stay hidden" of S2-C / S2-D2. Only `/` redirects (to Tổng quan).

@@ -29,10 +29,9 @@ export interface SellerViewMode {
    */
   readonly simulateApprove: boolean;
   /**
-   * P64 (D73.4): the partner account on Juli's live TikTok sandbox shop — the
-   * run controls (Duyệt, confirm / edit / skip a run's change, the run's photo,
-   * and since P70 "Hoàn tác" on its own run) work exactly as a seller's; every
-   * other write stays read-only.
+   * P64 (D73.4): in a read-only view, the run controls (Duyệt, confirm / edit /
+   * skip a run's change, the run's photo, "Hoàn tác") stay enabled. No screen
+   * sets it since batch-1201 s3b: the live sandbox is not read-only at all.
    */
   readonly runActions: boolean;
   /**

@@ -76,7 +76,7 @@ function DemoShellContent({ children }: { children: ReactNode }) {
   const reviewer = useReviewer();
   const entry = useLandingEntry();
   const markGuide = useGuideMark();
-  // P100 S2-C: the sample shop shows only the screens that work there; a hidden page goes to Tổng quan.
+  // P100 S2-C: on the sample shop `/` (the TikTok Trang chủ) goes to Tổng quan.
   const sampleShop = isSampleShopReviewer(reviewer);
   const sampleRedirect = sampleShop ? sampleShopRedirect(pathname) : null;
 

@@ -217,6 +217,7 @@ export function RunPanel(props: RunPanelProps) {
               kind={kind}
               measureHref={props.measureHref}
               onOpenMeasure={props.onOpenMeasure}
+              ownRun={run.started_by_viewer !== false}
               onRevert={() => {
                 setDialogError(null);
                 setDialog("revert");
@@ -905,6 +906,7 @@ function DonePanel({
   revertReasonLabel,
   simulated,
   writeSummary = null,
+  ownRun,
 }: {
   readonly kind: RunKind;
   readonly card: CardView | null;
@@ -921,6 +923,8 @@ function DonePanel({
   readonly simulated: boolean;
   /** The write step's one-line result (P64: TikTok's read-back of the new product). */
   readonly writeSummary?: string | null;
+  /** P66: false when a partner account did not start this run (the revert route answers 404). */
+  readonly ownRun: boolean;
 }) {
   const sellerHref = useSellerHref();
   const write = useWriteControl();
@@ -1018,7 +1022,7 @@ function DonePanel({
           <span className="qv-done__note">
             Không có nút Hoàn tác: muốn dừng, bạn tắt khuyến mãi trên Seller Center, Juli tự ghi nhận.
           </span>
-        ) : !hideRefused && changes && !changes.reverts_run_id && changes.changes.length > 0 ? (
+        ) : !hideRefused && ownRun && changes && !changes.reverts_run_id && changes.changes.length > 0 ? (
           <button
             aria-describedby={revert && !revert.available && revert.message ? "qv-revert-why" : undefined}
             className="qv-btn qv-btn--secondary"

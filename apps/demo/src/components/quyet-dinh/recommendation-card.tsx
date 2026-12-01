@@ -59,6 +59,8 @@ export interface RecommendationCardProps {
   readonly progressHref: string | null;
   readonly onToggle: () => void;
   readonly onApprove: () => void;
+  /** #181: the API refused this card's Duyệt as a used-up partner draft — not offered again. */
+  readonly approveSpent?: boolean;
   readonly onReject: () => void;
   readonly onOpenProgress?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   /** "Xem phân tích ›" (ADR-109 Amendment 2 d.4, PtFlow): Phân tích on the card's stream, metric and row. */
@@ -267,7 +269,9 @@ function ContentActions({
   onApprove,
   onReject,
   onToggle,
+  approveSpent = false,
 }: {
+  readonly approveSpent?: boolean;
   readonly status: CardStatus;
   readonly blockedReason?: string | null;
   readonly blockId: string;
@@ -282,7 +286,7 @@ function ContentActions({
   const approveWrite = useApproveControl();
   // batch-1201: no button the API refuses a reviewer (read-only pin; #58 the sample's agent card)
   const hideRefused = useHideRefused();
-  const approveOff = useAgentCardApproveOff();
+  const approveOff = useAgentCardApproveOff() || approveSpent;
   return (
     <div className="qv-card__actions qv-card__actions--content">
       {status === "pending" ? (
@@ -332,12 +336,13 @@ function DesktopCard({
   analysisHref,
   focused = false,
   rejectReason = null,
+  approveSpent = false,
 }: RecommendationCardProps) {
   const write = useWriteControl();
   const approveWrite = useApproveControl();
   // batch-1201: no button the API refuses a reviewer (read-only pin; #58 the sample's agent card)
   const hideRefused = useHideRefused();
-  const approveOff = useAgentCardApproveOff();
+  const approveOff = useAgentCardApproveOff() || approveSpent;
   const titleId = useId();
   const blockId = useId();
   const showWho = card.executor !== "juli" && card.content === null;
@@ -433,6 +438,7 @@ function DesktopCard({
 
       {card.content ? (
         <ContentActions
+          approveSpent={approveSpent}
           blockId={blockId}
           blockedReason={blockedReason}
           busy={busy}
@@ -501,12 +507,13 @@ function MobileCard({
   analysisHref,
   focused = false,
   rejectReason = null,
+  approveSpent = false,
 }: RecommendationCardProps) {
   const write = useWriteControl();
   const approveWrite = useApproveControl();
   // batch-1201: no button the API refuses a reviewer (read-only pin; #58 the sample's agent card)
   const hideRefused = useHideRefused();
-  const approveOff = useAgentCardApproveOff();
+  const approveOff = useAgentCardApproveOff() || approveSpent;
   const titleId = useId();
   const blockId = useId();
   const showWho = card.executor !== "juli" && card.content === null;

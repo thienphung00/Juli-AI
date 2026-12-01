@@ -54,6 +54,17 @@ export function parseReviewerShops(value: unknown): ReviewerShopOption[] {
 }
 
 
+/** A used-up AI draft (#181): the API's 403 `sample_llm_quota` / `sandbox_llm_quota`. */
+export function isDraftQuotaCode(code: string | null | undefined): boolean {
+  return code?.endsWith("_llm_quota") === true;
+}
+
+/** That code from a refused response: it is named only in the header (`detail` is a sentence). */
+export function draftQuotaDenial(response: { readonly headers?: Pick<Headers, "get"> }): string | null {
+  const denial = response.headers?.get("X-Juli-Reviewer-Denied") ?? null;
+  return isDraftQuotaCode(denial) ? denial : null;
+}
+
 export interface ReviewerRecord {
   readonly platform: string;
   readonly expiresAt: string | null;

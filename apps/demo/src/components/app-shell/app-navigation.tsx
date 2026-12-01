@@ -74,7 +74,7 @@ export function AppNavigation({
   readonly activePath: string;
   /** Which platform's routes the shared rail uses. */
   readonly platform?: NavPlatform;
-  /** P100 S2-C: the reviewer's sample shop — only the four screens that work there. */
+  /** P100 S2-C: the reviewer's sample shop rail (every Shopee destination since batch-1201). */
   readonly sampleShop?: boolean;
   /** `GET /v1/demo/juli/enabled` for the acting shop: the Juli entry shows only when true. */
   readonly juliEnabled?: boolean;

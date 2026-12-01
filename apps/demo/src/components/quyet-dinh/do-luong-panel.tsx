@@ -258,7 +258,7 @@ function MeasurePanel({
   const write = useWriteControl();
   // P70 (owner, 2026-10-28): "Hoàn tác" is a run control -- on the live sandbox the partner
   // account reverts its own run like a seller (a new run, same confirmation before any write).
-  // "Giữ thay đổi" stays a plain write: the sandbox shop is never measured, so it never shows.
+  // batch-1201 (#177): "Giữ thay đổi" works there too, whenever the API asks the question.
   const revertControl = useRunControl();
   // batch-1201: a read-only partner pin is refused "Hoàn tác" and "Giữ thay đổi", so neither shows
   const hideRefused = useHideRefused();
@@ -387,7 +387,7 @@ function MeasurePanel({
             </div>
           ) : null}
 
-          {!sandboxShop && !m && item.question && !answered ? (
+          {!m && item.question && !answered ? (
             <div className="qv-orange qv-ask" data-testid="day7-ask">
               <div className="qv-orange__title">Hoàn tác?</div>
               <div className="qv-orange__text">

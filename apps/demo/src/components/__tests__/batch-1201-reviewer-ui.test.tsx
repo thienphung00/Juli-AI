@@ -112,12 +112,12 @@ describe("U2 · Cài đặt → Quyền riêng tư for a partner account", () =>
   });
 
   it.each([
-    ["sample", SAMPLE],
-    ["sandbox", SANDBOX],
-  ])("%s pin: the download block only, sent with the selected shop", async (_name, reviewer) => {
+    ["sample", SAMPLE, ["Quy tắc", "Thông số shop", "Loại trừ sản phẩm", "Đề xuất kế hoạch", "Quyền riêng tư"]],
+    ["sandbox", SANDBOX, ["Quy tắc", "Quyền riêng tư"]],
+  ])("%s pin: the download block only, sent with the selected shop", async (_name, reviewer, tabs) => {
     mount(reviewer, <SettingsPageClient />);
     await userEvent.click(await screen.findByRole("tab", { name: "Quyền riêng tư" }));
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Quy tắc", "Quyền riêng tư"]);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(tabs);
     expect(screen.queryByRole("switch")).toBeNull();
     expect(button("Xoá tài khoản")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Tải dữ liệu của tôi" }));

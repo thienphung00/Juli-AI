@@ -119,6 +119,8 @@ export interface ContentRunPanelProps {
   readonly onOpenMeasure: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   readonly onUse: (version: number, editedBlocks: Readonly<Record<string, string>> | null) => Promise<void>;
   readonly onRedraft: () => Promise<void>;
+  /** #181: the API said the partner account's redraft is used up — Soạn lại is not offered. */
+  readonly redraftSpent?: boolean;
   readonly onPublished: () => Promise<void>;
   readonly onDecline: (choice: ReasonChoice) => Promise<void>;
   /** P15: the "Phân tích video" block (upload + result) for this run's product. */
@@ -191,6 +193,7 @@ export function ContentRunPanel(props: ContentRunPanelProps) {
           canRedraft={detail.can_redraft}
           key={detail.script.version}
           onRedraft={props.onRedraft}
+          redraftSpent={props.redraftSpent}
           onSkip={() => {
             setDialogError(null);
             setDialog(true);
@@ -267,10 +270,12 @@ function ScriptBox({
   canRedraft,
   onUse,
   onRedraft,
+  redraftSpent = false,
   onSkip,
 }: {
   readonly script: ContentScript;
   readonly canRedraft: boolean;
+  readonly redraftSpent?: boolean;
   readonly onUse: ContentRunPanelProps["onUse"];
   readonly onRedraft: ContentRunPanelProps["onRedraft"];
   readonly onSkip: () => void;
@@ -346,7 +351,7 @@ function ScriptBox({
             {busy === "use" ? "Đang gửi…" : "Dùng kịch bản này"}
           </button>
         )}
-        {hideRefused ? null : (
+        {hideRefused || redraftSpent ? null : (
           <button
             className="qv-btn qv-btn--secondary"
             onClick={() => run("redraft", onRedraft)}
