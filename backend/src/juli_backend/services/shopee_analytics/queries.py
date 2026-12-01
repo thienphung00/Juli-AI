@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.repositories import PlatformItemSnapshotsRepo
 from juli_backend.services.capabilities import Route, can
 from juli_backend.services.ingest import read_days
+from juli_backend.services.metrics.registry import Platform
 from juli_backend.services.shopee_analytics import (
     ads_gate,
     default_period,
@@ -27,7 +28,7 @@ from juli_backend.services.shopee_analytics import (
     stored,
 )
 from juli_backend.services.shopee_analytics import kol_compare as kol_compare_mod
-from juli_backend.services.shopee_analytics.compute import PeriodView
+from juli_backend.services.shopee_analytics.compute import ROWS_PARTIAL, PeriodView
 from juli_backend.services.shopee_analytics.critical import build_critical
 from juli_backend.services.shopee_analytics.default_period import DefaultPick
 from juli_backend.services.shopee_analytics.fmt import pct
@@ -401,24 +402,30 @@ async def product_page(
         raise NoShopeeData(str(shop_id))
     ctx = await loaders.load_context(session, shop_id)
     ctx = replace(ctx, rules=ctx.rules.for_month(f"{anchor:%Y-%m}"))
+    # S6 (owner #72), TikTok only: a period with a data day missing its stored row shows the days
+    # it has; a Shopee page keeps the missing-rows state (None = the screen's "require")
+    tiktok = platform == Platform.tiktok
+    rows = ROWS_PARTIAL if tiktok else None
     views: dict[str, tuple[PeriodView, PeriodView]] = {}
     for key in PRODUCT_PERIODS:
         window = await service.resolve(session, shop_id, period=key, as_of=anchor)
         assert isinstance(window, Window)
         views[key] = (
-            await service.load_view(session, shop_id, ctx, window, funnel=True),
+            await service.load_view(session, shop_id, ctx, window, funnel=True, rows=rows),
             await service.load_view(
                 session, shop_id, ctx, window.previous(), funnel=True, rows="soft"
             ),
         )
+    snap = await loaders.load_item_header(session, shop_id, item_id)
     known = (
         item_id in ctx.catalog.items
+        # S3: a TikTok product the shop lists opens even when it sold nothing
+        or (tiktok and snap is not None)
         or any(item_id in v[0].matrix.totals for v in views.values())
         or any(item_id in v[0].data.product_flows.totals for v in views.values())
     )
     if not known:
         raise ProductNotFound(item_id)
-    snap = await loaders.load_item_header(session, shop_id, item_id)
     history = await PlatformItemSnapshotsRepo(session).history(shop_id, item_id)
     selected_window = views[period][0].window
     daily = await loaders.load_product_daily(session, shop_id, item_id, selected_window)

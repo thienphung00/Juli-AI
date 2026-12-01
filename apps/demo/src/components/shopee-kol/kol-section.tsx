@@ -22,7 +22,8 @@ export function KolSection({
   readonly data: KolSectionData;
   readonly mode: ValueMode;
   readonly decisionsHref: (row: KolSectionRow) => string;
-  readonly builderHref: (row: KolSectionRow) => string;
+  /** Absent = the host has no builder (a TikTok shop): a row without cards has no link. */
+  readonly builderHref?: (row: KolSectionRow) => string;
 }) {
   const t = data.totals;
   const sum = (v: number | null) => money(inMode(v, data.days, mode));
@@ -88,10 +89,12 @@ export function KolSection({
               <Link className="jp-cta jp-cta--on" href={decisionsHref(r)}>
                 Đề xuất ({r.cards}) ›
               </Link>
-            ) : (
+            ) : builderHref ? (
               <Link className="jp-cta" href={builderHref(r)}>
                 Tự tạo ›
               </Link>
+            ) : (
+              <span />
             )}
           </div>
         );

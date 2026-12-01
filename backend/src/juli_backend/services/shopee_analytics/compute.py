@@ -79,6 +79,8 @@ if TYPE_CHECKING:
     from juli_backend.services.shopee_analytics.metrics import ShopMetrics
 
 SHOP_KEY = "__shop__"
+#: S6 (owner #72): a screen's window that shows the stored days it has, missing days and all
+ROWS_PARTIAL = "partial"
 
 
 @dataclass
@@ -104,7 +106,9 @@ class PeriodData:
     funnel: Any = None
     #: P99b: how a window without stored daily rows is treated -- "require" (a screen's window:
     #: :class:`stored.RowsNotMaterialized`), "soft" (a comparison window: the raw tables, but it
-    #: is not comparable), "raw" (the metrics rebuild and direct callers: the raw tables)
+    #: is not comparable), "raw" (the metrics rebuild and direct callers: the raw tables),
+    #: :data:`ROWS_PARTIAL` (a TikTok product page's window: the stored rows of the days it has,
+    #: never the raw tables)
     rows_policy: str = "raw"
     #: the window's data days (``stored.data_days_in``); None = not loaded
     data_days: frozenset[Any] | None = None
@@ -514,6 +518,12 @@ class PeriodView:
         stored_days = frozenset() if d.stored is None else d.stored.days
         return any(day not in stored_days for day in d.data_days)
 
+    @property
+    def stored_days_only(self) -> bool:
+        """S6: a :data:`ROWS_PARTIAL` window with a data day missing its row. Only what the stored
+        rows give stands; every figure the raw tables would be needed for is unknown."""
+        return self.data.rows_policy == ROWS_PARTIAL and self.rows_missing
+
 
 def _active_items(ctx: ShopContext) -> dict[str, str]:
     """Active (not unlisted / banned / deleted) listings that are not excluded."""
@@ -628,7 +638,11 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
         shop_gmv=shop_gmv,
         shop_orders=shop_orders,
         gmv_from_totals=use_totals,
-        names={i: ctx.catalog.name(i) for i in item_ids},
+        # S2: also every ``products`` name (TikTok), for the items only the stored rows hold
+        names={
+            **ctx.catalog.product_names,
+            **{i: ctx.catalog.display_name(i) for i in item_ids},
+        },
         excluded=dict(ctx.rules.excluded),
         item_prices={
             i: (info.current_price, info.list_price) for i, info in ctx.catalog.items.items()
