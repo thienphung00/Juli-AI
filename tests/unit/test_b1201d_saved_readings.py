@@ -494,8 +494,10 @@ def test_an_import_starts_at_the_saved_reading():
     assert (got.start, got.how, got.learns) == (at(14), clock.HOW_SAVED, True)
 
 
-@pytest.mark.parametrize("kind", ["add_on", "affiliate_commission", "ads_add_product"])
+@pytest.mark.parametrize("kind", ["add_on", "gift", "ads_add_product"])
 def test_a_kind_without_a_read_back_starts_at_da_lam(kind):
+    """``affiliate_commission`` left this list: owner #270 (2026-12-01), it waits for the
+    Connector's confirmation (``test_b1201d_combo_affiliate``)."""
     got = clock.clock_of([ev("executed", at(10), change=kind, readback=False)], {})
     assert (got.start, got.how, got.learns) == (at(10), clock.HOW_EXECUTED, True)
 

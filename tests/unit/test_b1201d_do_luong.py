@@ -197,7 +197,9 @@ async def test_a_failed_read_back_confirmed_later_is_measured_from_that_reading(
 async def test_a_verified_card_and_a_kind_without_read_back_keep_their_start(session, shop):
     seeded, ids = shop
     await _executed(session, seeded, ids[1], events=((EVENT_VERIFIED, T0 + timedelta(hours=20)),))
-    await _executed(session, seeded, ids[2], change="affiliate_commission", readback=False)
+    # a kind the Connector cannot read (this was affiliate_commission until owner #270, which
+    # makes the commission wait for a saved reading)
+    await _executed(session, seeded, ids[2], change="add_on", readback=False)
     assert (await _row(session, seeded, ids[1]))["started"] == "2026-11-11"
     assert (await _row(session, seeded, ids[2]))["started"] == "2026-11-10"
 

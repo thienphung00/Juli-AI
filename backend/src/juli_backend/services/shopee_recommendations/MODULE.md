@@ -184,6 +184,7 @@ goal_profit, baseline_*, uplift_*, mtd_*, day, days_in_month) for scope `running
 
 ## batch-1118g F3 (revert-fill, read-back)
 
+- b1201d-t3: "Đã làm" on an `affiliate_commission` change now queues its read-back job (`readback:affiliate:<first item>`, open campaign, every product of the filled form); before, `_readback_of_change` read only `product_ids`, which an executed change does not carry.
 - `revert_fill`: `revert_fill()` queues the undo of an EXECUTED card (`target_key` `revert:<kind>:<id>`, `payload.mode = "revert"`; text kinds keep their kind, `voucher_end` / `combo_end` only highlight Kết thúc / Xóa, affiliate puts the before commission back; no before value = `failed` `revert_value_unknown`). `queue_readback_after_executed` / `_after_revert` queue `readback:` jobs (`payload.mode = "readback"`, datasets `item_catalog` / `voucher_list` / `combo_list` (batch-1124-a C4)). `revert_state` is `card_detail.revert` `{jobs, ready}`; `mark_reverted` refuses 409 `revert_not_confirmed` while `ready` is false unless `manual`. `fill_queue._servable_card_jobs` is the one serving rule (executed cards serve only `revert:` / `readback:` jobs); `auto_execute` ignores both.
 - The read-back ingest (`item_catalog`, `voucher_settings`) calls `verification.verify_objects` at once; `connector_state.request_reconcile` also queues read-backs of every pending executed card. `item_catalog` rows may carry `description_first_line` / `commission_pct` -> `platform_items.extra` (`description_first_line`, `affiliate_commission_pct` + `_at`), shown as `current_first_line` / `current_commission_pct` on the builder picker (`GET .../builder/products`) and used as the card's before.
 
@@ -201,7 +202,8 @@ start.
 
 | Executed change | Start | Learns |
 |---|---|---|
-| kind without a read-back (not in `card_events.verification.CHANGE_KINDS`) | "Đã làm" | yes |
+| kind without a Connector reading (not `verification.confirmable`) | "Đã làm" | yes |
+| combo (`bundle_deal`, `combo_multi`, `combo`) or `affiliate_commission` (owner #270; `verification.SAVED_ONLY_KINDS`), done in Juli or imported | first saved Connector reading showing the new setting; else none. Never "Đã làm" | yes, once confirmed |
 | read-back kind, `verified` | the Connector's confirming reading | yes |
 | read-back `mismatch` / `not_seen` | first later saved reading showing the new setting; else none | never |
 | import (`readback = False`) | first saved Connector reading showing the new setting; else none. Never the recorded date | yes, once confirmed |
@@ -211,6 +213,7 @@ start.
   daily job (`measure.run_learning` -> `verification.confirm_saved_readings`) searches them and
   stores the answer in the card's metadata (`saved_readings`; bump `verification.RULE` to search
   again). No migration.
+- Combo readings: `platform_promotions` bundle rows with a `combo_id`, compared by the combo read-back's own rule (`readback_compare.confirms` = `compare` says `match` on the tiers) against the filled form (`filled_form`, `job_view.forward_payload`), else the change's tiers / type / product count. Commission readings: `item_catalog` posts that read `commission_pct`, compared by `readback_compare.same_commission` (also the revert read-back's), on every product of the card. Neither kind gets a `verified` / `mismatch` / `not_seen` event, so it is never "pending" in Thực hiện: it is listed here unmeasured until a reading confirms it. The `combos` reader and the open-campaign read run only for a read-back job (queued at "Đã làm"), not daily. Details and ambiguous cases: the `verification` docstring.
 - Unconfirmed card: listed in Đo lường with `started` / `ends` / `days_measured` null, verdict
   `chua_ket_luan`, no figure; left out of its change set's and group's reading; no observation.
 - Đo lường rows = every executed card not reverted and not still being read back.

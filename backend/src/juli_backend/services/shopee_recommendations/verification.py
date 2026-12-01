@@ -5,14 +5,18 @@ The screen, the measuring job, the running Thực tế and learning all read :fu
 =================================  =============================================  ========
 executed change                    start                                          learns
 =================================  =============================================  ========
-kind without a read-back           "Đã làm" (the ``executed`` event)              yes
+kind without a Connector reading   "Đã làm" (the ``executed`` event)              yes
 read-back kind, ``verified``       the Connector's confirming reading             yes
 read-back failed (``mismatch`` /   the first later saved reading showing the      never
 ``not_seen``)                      new setting; none = unconfirmed
-imported (``readback = False``)    the first saved Connector reading showing      yes, once
-                                   the new setting; none = unconfirmed            confirmed
+imported (``readback = False``),   the first saved Connector reading showing      yes, once
+combo, affiliate commission        the new setting; none = unconfirmed            confirmed
 read-back still running            none yet                                       --
 =================================  =============================================  ========
+
+Combo and affiliate-commission changes (owner #270, :data:`SAVED_ONLY_KINDS`) have no
+``verified`` event (the Ops read-back does not judge them): only a saved reading confirms them,
+for a card done in Juli as for an import.
 
 A card with several changes starts when ALL of them are confirmed (the latest). An unconfirmed
 card is shown but not measured: no start, no figure, no verdict, no learning input. An import's
@@ -32,6 +36,10 @@ daily budget, ROAS     ``ingest_raw_payloads`` ``ads_campaign_daily`` posts (the
 target                 campaign's rows, by its id, else by the card's campaign key; a
                        change naming neither = the shop-level target row)
 voucher                ``platform_promotions`` voucher rows (one per voucher per day)
+combo                  ``platform_promotions`` bundle rows with a ``combo_id`` (the
+                       ``combos`` reader; one per combo per day)
+affiliate commission   ``ingest_raw_payloads`` ``item_catalog`` posts that read the
+                       product's ``commission_pct`` (the open campaign page)
 =====================  ===============================================================
 
 "Shows the new setting" is the read-back's own comparison (``card_events.verification.matches``).
@@ -45,6 +53,19 @@ for a card with a start date, the voucher with these settings that starts within
 not have these settings before. Another voucher that had them before = ambiguous; two that
 fit = ambiguous. A voucher reading counts only while the voucher has not ended.
 
+A combo "shows the new setting" when the combo read-back's own comparison says Khớp on its
+tiers (``readback_compare.confirms``) against what Juli filled; without a filled form (done by
+hand, or an import, whose form was never saved on Shopee) against the change's tiers, discount
+type and product count. It is identified by its id, else the name in the change or the filled
+form, else (neither) as a new voucher is: by the card's start date, without which it cannot be.
+Ambiguous: it already showed the setting before; two combos fit; another running combo holds
+the same name. A reading counts only while the combo has not ended; a row without tiers is
+unreadable, never "not seen".
+
+A commission is the revert read-back's comparison (``readback_compare.same_commission``) on
+every product of the card; a post that does not read the rate says nothing. Ambiguous: the
+newest earlier reading, or the card's own old rate, already equals the new one.
+
 Posts that disagree with themselves show nothing. The daily job stores what it found in the
 card's metadata
 (``saved_readings``); a "not found yet" ads / catalogue search resumes after the last post it
@@ -55,7 +76,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from functools import partial
@@ -75,10 +96,18 @@ from juli_backend.models.ingest import SOURCE_EXTENSION, IngestRawPayload
 from juli_backend.models.models import ActionCard
 from juli_backend.models.platform_data import PlatformItem, PlatformPromotion
 from juli_backend.models.shop_proposals import STATUS_EXECUTED
+from juli_backend.models.shopee_fill import ShopeeFillJob
 from juli_backend.models.shopee_profit import PlatformItemSnapshot
 from juli_backend.services.card_events import verification as readback
 from juli_backend.services.ingest.mapping import SHOPEE_PROMO_TYPES, campaign_segment
-from juli_backend.services.shopee_recommendations import ads_readback, isolation, store
+from juli_backend.services.shopee_recommendations import (
+    ads_readback,
+    isolation,
+    job_view,
+    readback_compare,
+    revert_fill,
+    store,
+)
 
 HOW_VERIFIED = "verified"
 HOW_EXECUTED = "executed_no_readback"
@@ -105,8 +134,17 @@ _RAW_DATASET = {
     "variations": "item_catalog",
     "daily_budget": "ads_campaign_daily",
     "roas_target": "ads_campaign_daily",
+    "affiliate_commission": "item_catalog",
 }
 _SNAPSHOT_KINDS = ("price", "stock", "images", "listing_status")
+KIND_AFFILIATE = "affiliate_commission"
+#: kinds the Connector reads that no card event ever judges: confirmed by saved readings only
+SAVED_ONLY_KINDS = (*revert_fill.COMBO_CHANGE_KINDS, KIND_AFFILIATE)
+_PROMO_COMBO = SHOPEE_PROMO_TYPES["Combo Khuyến Mãi"]
+#: ``platform_promotions.status`` of a combo the list shows as ended (its ``time_status``)
+_COMBO_ENDED = "3"
+
+Matches = Callable[[Mapping[str, Any], Mapping[str, Any]], bool]
 
 
 @dataclass(frozen=True)
@@ -167,10 +205,10 @@ def _naive(value: datetime) -> datetime:
 
 
 def confirmable(change_kind: Any) -> bool:
-    """A change the Connector's readings can show (the read-back's own kind list)."""
+    """A change the Connector's readings can show (the read-back's own kind lists)."""
     if change_kind == "description_first_line" and not readback.DESCRIPTION_READBACK_ACTIVE:
         return False
-    return change_kind in readback.CHANGE_KINDS
+    return change_kind in readback.CHANGE_KINDS or change_kind in SAVED_ONLY_KINDS
 
 
 def _change(e: Event) -> Mapping[str, Any]:
@@ -180,6 +218,11 @@ def _change(e: Event) -> Mapping[str, Any]:
 
 def _imported(e: Event) -> bool:
     return e.payload.get(readback.NO_READBACK_FLAG) is False
+
+
+def _saved_only(e: Event) -> bool:
+    """No read-back event will ever judge this execution: an import, or a saved-only kind."""
+    return _imported(e) or _change(e).get("change_kind") in SAVED_ONLY_KINDS
 
 
 def _stored_at(meta: Mapping[str, Any], ref: str) -> datetime | None:
@@ -218,10 +261,10 @@ def _confirmations(
                 spare_failed += 1
     spare.sort()
     for e in executed:
-        if spare and e.dedup_key not in verified and not _imported(e):
+        if spare and e.dedup_key not in verified and not _saved_only(e):
             verified[e.dedup_key] = spare.pop(0)
     for e in executed:
-        if spare_failed and e.dedup_key not in failed and not _imported(e):
+        if spare_failed and e.dedup_key not in failed and not _saved_only(e):
             failed.add(e.dedup_key)
             spare_failed -= 1
     return executed, verified, failed
@@ -235,6 +278,11 @@ def clock_of(events: Sequence[Event], meta: Mapping[str, Any]) -> Clock:
     executed, verified, failed = _confirmations(events)
     if not executed:
         return Clock(min(e.occurred_at for e in done), HOW_EXECUTED, True)
+    if any(
+        e.dedup_key not in verified and e.dedup_key not in failed and not _saved_only(e)
+        for e in executed
+    ):
+        return Clock(None, HOW_WAITING)
     times: list[datetime] = []
     how = HOW_VERIFIED
     for e in executed:
@@ -242,11 +290,9 @@ def clock_of(events: Sequence[Event], meta: Mapping[str, Any]) -> Clock:
         if ref in verified:
             times.append(verified[ref])
             continue
-        if not _imported(e) and ref not in failed:
-            return Clock(None, HOW_WAITING)
         found = _stored_at(meta, ref)
         if found is None:
-            return Clock(None, HOW_UNCONFIRMED if _imported(e) else HOW_FAILED)
+            return Clock(None, HOW_UNCONFIRMED if _saved_only(e) else HOW_FAILED)
         times.append(found)
         how = HOW_SAVED
     return Clock(max(times), how, not failed)
@@ -323,7 +369,11 @@ def _cover_change(expected: Mapping[str, Any]) -> list[Any] | None:
     return None
 
 
-def check_before(expected: Mapping[str, Any], before: SavedReading | None) -> Resolution | None:
+def check_before(
+    expected: Mapping[str, Any],
+    before: SavedReading | None,
+    matches: Matches = readback.matches,
+) -> Resolution | None:
     """Why no later reading can confirm the change, judged on the newest reading before it."""
     old = _cover_change(expected)
     if old is not None:
@@ -331,23 +381,25 @@ def check_before(expected: Mapping[str, Any], before: SavedReading | None) -> Re
             return Resolution(STATE_AMBIGUOUS, "old_value_unknown")
         if before is None:
             return Resolution(STATE_AMBIGUOUS, "no_earlier_reading")
-    if before is not None and readback.matches(expected, before.values):
+    if before is not None and matches(expected, before.values):
         return Resolution(STATE_AMBIGUOUS, "matched_before")
     return None
 
 
-def first_voucher(
+def first_object(
     expected: Mapping[str, Any],
     readings: Sequence[SavedReading],
     since: datetime,
     *,
     card_starts: date | None = None,
     known: bool = False,
+    noun: str = "voucher",
+    matches: Matches = readback.matches,
 ) -> Resolution:
-    """The first reading of the card's own voucher with the new settings (module doc).
-    ``known``: the readings are of the voucher the change names."""
+    """The first reading of the card's own new voucher / combo with the new settings (module
+    doc). ``known``: the readings are of the voucher the change names."""
     matching = sorted(
-        (r for r in readings if readback.matches(expected, r.values)),
+        (r for r in readings if matches(expected, r.values)),
         key=lambda r: (r.at, r.object_id),
     )
     #: the day the card's new voucher starts (``None``: not identified by its day)
@@ -376,14 +428,14 @@ def first_voucher(
             first.setdefault(r.object_id, r.at)
     if not first:
         if ended:
-            return Resolution(STATE_NONE, "voucher_ended")
+            return Resolution(STATE_NONE, f"{noun}_ended")
         if other_before:
             return Resolution(STATE_AMBIGUOUS, "matched_before")
         return Resolution(STATE_NONE, "no_matching_reading")
     at = min(first.values())
     together = [seen for seen in first.values() if dated or seen <= at + readback.VERIFY_WINDOW]
     if len(together) > 1:
-        return Resolution(STATE_AMBIGUOUS, "several_vouchers_match")
+        return Resolution(STATE_AMBIGUOUS, f"several_{noun}s_match")
     return Resolution(STATE_FOUND, "reading", at)
 
 
@@ -403,6 +455,20 @@ def _post_values(
     """What one ``item_catalog`` / ``ads_campaign_daily`` post shows of the target; ``None`` =
     the post does not name it, ``{}`` = it disagrees with itself."""
     rows = [r for r in rows if isinstance(r, Mapping)]
+    if kind == KIND_AFFILIATE:
+        item = str(target.get("item_id") or "")
+        seen = [
+            r["commission_pct"]
+            for r in rows
+            if str(r.get("item_id")) == item
+            and not r.get("variation_id")
+            and r.get("commission_pct") is not None
+        ]
+        if not seen:
+            return None
+        if any(not readback.same_value(seen[0], v) for v in seen[1:]):
+            return {}
+        return {"commission_pct": seen[0]}
     if kind in ("daily_budget", "roas_target"):
         campaign = str(target.get("campaign_id") or "")
         name = "daily_budget"
@@ -517,6 +583,7 @@ async def _from_posts(
     since: datetime,
     cursor: datetime | None,
     campaign_key: str,
+    matches: Matches = readback.matches,
 ) -> Resolution:
     dataset = _RAW_DATASET[kind]
     snaps: list[PlatformItemSnapshot] = []
@@ -539,7 +606,7 @@ async def _from_posts(
         ):
             before = shows(post)
             if before is not None:
-                stop = check_before(expected, before)
+                stop = check_before(expected, before, matches)
                 if stop is not None:
                     return stop
                 break
@@ -548,7 +615,7 @@ async def _from_posts(
         received = _naive(post.received_at)
         newest = received if newest is None else max(newest, received)
         got = shows(post)
-        if got is not None and readback.matches(expected, got.values):
+        if got is not None and matches(expected, got.values):
             return Resolution(STATE_FOUND, "reading", got.at)
     return Resolution(STATE_NONE, "no_matching_reading", cursor=newest)
 
@@ -650,7 +717,174 @@ async def _from_vouchers(
         at = _naive(row.captured_at)
         ended = row.ends_at is not None and at + LOCAL_OFFSET > row.ends_at
         readings.append(SavedReading(at, seen, vid, row.starts_at.date(), ended))
-    return first_voucher(expected, readings, since, card_starts=card_starts, known=bool(wanted))
+    return first_object(expected, readings, since, card_starts=card_starts, known=bool(wanted))
+
+
+def _commission_matches(expected: Mapping[str, Any], seen: Mapping[str, Any]) -> bool:
+    return readback_compare.same_commission(
+        expected.get("commission_pct"), seen.get("commission_pct")
+    )
+
+
+def _commission_targets(
+    target: Mapping[str, Any], expected: Mapping[str, Any], card: Mapping[str, Any]
+) -> dict[str, Any]:
+    """``product id -> new rate`` of every product the card changed: the change's own, and (a
+    card over several products, whose change names the first) each other target's."""
+    first = str(target.get("item_id") or "")
+    out = {first: expected.get("commission_pct")}
+    for row in card.get("targets") or []:
+        if not isinstance(row, Mapping) or not row.get("ok", True) or row.get("kind") != "item":
+            continue
+        item = str(row.get("id") or "")
+        if item and item != first:
+            own = ((row.get("variant") or {}).get("inputs") or {}).get("commission_pct")
+            out[item] = expected.get("commission_pct") if own is None else own
+    return out
+
+
+async def _from_commission(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    target: Mapping[str, Any],
+    expected: Mapping[str, Any],
+    since: datetime,
+    cursor: datetime | None,
+    card: Mapping[str, Any],
+) -> Resolution:
+    wanted = _commission_targets(target, expected, card)
+    if any(rate is None for rate in wanted.values()):
+        return Resolution(STATE_NONE, "setting_not_readable")
+    old = ((card.get("change") or {}).get("before") or {}).get("commission_pct")
+    if readback_compare.same_commission(expected.get("commission_pct"), old):
+        return Resolution(STATE_AMBIGUOUS, "matched_before")
+    found: list[Resolution] = []
+    for item, rate in wanted.items():
+        got = await _from_posts(
+            session,
+            shop_id,
+            KIND_AFFILIATE,
+            {"item_id": item},
+            {"commission_pct": rate},
+            since,
+            # one search position cannot stand for several products
+            cursor if len(wanted) == 1 else None,
+            "",
+            _commission_matches,
+        )
+        if got.state == STATE_AMBIGUOUS:
+            return got
+        found.append(got)
+    missing = [r for r in found if r.state != STATE_FOUND]
+    if missing:
+        return Resolution(
+            STATE_NONE, missing[0].reason, cursor=missing[0].cursor if len(wanted) == 1 else None
+        )
+    return Resolution(STATE_FOUND, "reading", max(r.at for r in found if r.at is not None))
+
+
+def _combo_wanted(
+    target: Mapping[str, Any],
+    expected: Mapping[str, Any],
+    card: Mapping[str, Any],
+    filled: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """The card's side of the combo read-back comparison: what Juli filled, else the change's
+    tiers, discount type and products (no run times: nothing filled them)."""
+    want = readback_compare.expected_of("combo", dict(filled or {}))
+    if "tiers" in want:
+        return want
+    tiers = [
+        {"qty": t.get("units", t.get("qty")), "value": t.get("value", t.get("discount_pct"))}
+        for t in expected.get("tiers") or []
+        if isinstance(t, Mapping)
+    ]
+    products = target.get("item_ids") or (card.get("scope") or {}).get("product_ids")
+    return readback_compare.expected_of(
+        "combo",
+        {
+            "tiers": tiers,
+            "discount_type": (card.get("inputs") or {}).get("discount_type") or "pct",
+            "product_ids": products,
+        },
+    )
+
+
+async def _from_combos(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    target: Mapping[str, Any],
+    expected: Mapping[str, Any],
+    since: datetime,
+    card: Mapping[str, Any],
+    filled: Mapping[str, Any] | None,
+) -> Resolution:
+    want = _combo_wanted(target, expected, card, filled)
+    if "tiers" not in want:
+        return Resolution(STATE_NONE, "setting_not_readable")
+    combo_id = str(target.get("combo_id") or target.get("id") or "")
+    name = str(target.get("combo_name") or target.get("name") or (filled or {}).get("name") or "")
+    name = "" if combo_id else name.casefold().strip()
+    starts = None if combo_id or name else ads_readback.card_start(card)
+    if not (combo_id or name or starts):
+        return Resolution(STATE_AMBIGUOUS, "combo_not_identified")
+    p = PlatformPromotion
+    rows = await session.scalars(
+        select(p)
+        .where(
+            p.shop_id == shop_id,
+            p.platform == readback.PLATFORM,
+            p.promo_type == _PROMO_COMBO,
+            p.source == SOURCE_EXTENSION,
+            p.captured_at >= since - readback.LOOKBACK,
+        )
+        .order_by(p.captured_at)
+    )
+    readings: list[SavedReading] = []
+    for row in rows:
+        cid = str((row.extra or {}).get("combo_id") or "")
+        if not cid or (combo_id and cid != combo_id):
+            continue
+        if name and row.program_name.casefold().strip() != name:
+            continue
+        at = _naive(row.captured_at)
+        ended = row.status == _COMBO_ENDED or (
+            row.ends_at is not None and at + LOCAL_OFFSET > row.ends_at
+        )
+        seen = readback_compare.observed_of("combo", row)
+        readings.append(SavedReading(at, seen, cid, row.starts_at.date(), ended))
+    live = [r for r in readings if not r.ended]
+    if live and not any("tiers" in r.values for r in live):
+        return Resolution(STATE_NONE, "setting_not_readable")
+    got = first_object(
+        want,
+        readings,
+        since,
+        card_starts=starts,
+        noun="combo",
+        matches=lambda e, o: readback_compare.confirms(dict(e), dict(o)),
+    )
+    if name and got.at is not None:
+        # each same-name combo as it stood when the card's was first seen
+        stood = {r.object_id: r for r in readings if r.at <= got.at}
+        if sum(not r.ended for r in stood.values()) > 1:
+            return Resolution(STATE_AMBIGUOUS, "same_name_twice")
+    return got
+
+
+async def filled_form(
+    session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, change_kind: str, imported: bool
+) -> dict[str, Any] | None:
+    """The combo form Juli filled for the card (what the combo read-back compares); ``None``
+    for another kind, an import (its form was never saved on Shopee) or a card done by hand."""
+    if imported or change_kind not in revert_fill.COMBO_CHANGE_KINDS:
+        return None
+    rows = await session.scalars(
+        select(ShopeeFillJob).where(
+            ShopeeFillJob.shop_id == shop_id, ShopeeFillJob.proposal_id == card_id
+        )
+    )
+    return job_view.forward_payload(list(rows), "combo")
 
 
 async def resolve(
@@ -664,11 +898,12 @@ async def resolve(
     imported: bool,
     card: Mapping[str, Any] | None = None,
     cursor: datetime | None = None,
+    filled: Mapping[str, Any] | None = None,
 ) -> Resolution:
     """The first saved Connector reading that shows one change's new setting (module table).
     Reads only; ``executed_at`` of an import recorded as a date means that day from 00:00
     GMT+7. ``card``: its start date and campaign key identify a new voucher / a campaign the
-    change does not name."""
+    change does not name. ``filled``: the combo form Juli filled (:func:`filled_form`)."""
     since = _naive(executed_at)
     if imported and since.time() == time.min:
         since -= LOCAL_OFFSET
@@ -677,9 +912,14 @@ async def resolve(
     if change_kind == "voucher":
         starts = None if card is None else ads_readback.card_start(card)
         return await _from_vouchers(session, shop_id, target, expected, since, starts)
+    if change_kind in revert_fill.COMBO_CHANGE_KINDS:
+        saved_form = None if imported else filled  # an import's form was never saved on Shopee
+        return await _from_combos(session, shop_id, target, expected, since, card or {}, saved_form)
     campaign_key = str(((card or {}).get("scope") or {}).get("campaign_key") or "")
     if not target.get("item_id") and change_kind not in ("daily_budget", "roas_target"):
         return Resolution(STATE_NONE, "target_unknown")
+    if change_kind == KIND_AFFILIATE:
+        return await _from_commission(session, shop_id, target, expected, since, cursor, card or {})
     if change_kind in _SNAPSHOT_KINDS:
         return await _from_snapshots(session, shop_id, change_kind, target, expected, since)
     if change_kind in _RAW_DATASET:
@@ -693,13 +933,13 @@ async def resolve(
 
 
 def pending_refs(events: Sequence[Event], meta: Mapping[str, Any]) -> list[Event]:
-    """The executed changes that need a saved reading and have no final answer yet: imports and
-    failed read-backs. Pure."""
+    """The executed changes that need a saved reading and have no final answer yet: imports,
+    saved-only kinds and failed read-backs. Pure."""
     executed, verified, failed = _confirmations(events)
     stored = meta.get(META_KEY) or {}
     out = []
     for e in executed:
-        if e.dedup_key in verified or not (_imported(e) or e.dedup_key in failed):
+        if e.dedup_key in verified or not (_saved_only(e) or e.dedup_key in failed):
             continue
         entry = stored.get(e.dedup_key) or {}
         if entry.get("rule") == RULE and entry.get("state") in (STATE_FOUND, STATE_AMBIGUOUS):
@@ -723,16 +963,18 @@ async def _confirm_card(
         change = _change(e)
         old = stored.get(e.dedup_key) or {}
         cursor = old.get("cursor") if old.get("rule") == RULE else None
+        kind = str(change.get("change_kind"))
         got = await resolve(
             session,
             shop_id,
-            change_kind=str(change.get("change_kind")),
+            change_kind=kind,
             target=change.get("target") or {},
             expected=change.get("expected") or {},
             executed_at=e.occurred_at,
             imported=_imported(e),
             card=card,
             cursor=None if cursor is None else datetime.fromisoformat(cursor),
+            filled=await filled_form(session, shop_id, card_id, kind, _imported(e)),
         )
         found += got.state == STATE_FOUND
         stored[e.dedup_key] = {
@@ -820,12 +1062,14 @@ __all__ = [
     "Event",
     "META_KEY",
     "Resolution",
+    "SAVED_ONLY_KINDS",
     "SavedReading",
     "SetStart",
     "clock_of",
     "clocks",
     "confirm_saved_readings",
     "confirmable",
+    "filled_form",
     "reading_day",
     "resolve",
     "set_starts",

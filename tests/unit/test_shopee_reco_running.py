@@ -161,8 +161,9 @@ async def _set(session, sid, start, days, **kw):
     session.add(cs)
     await session.flush()
     # owner 2026-12-01: a set is measured only from a confirmed start, so its card has one: a
-    # change of a kind without a read-back starts at "Đã làm"
-    change = {"change": {"change_kind": "affiliate_commission"}}
+    # change of a kind without a Connector reading starts at "Đã làm" (this was
+    # affiliate_commission until owner #270, which makes the commission wait for a reading)
+    change = {"change": {"change_kind": "add_on"}}
     await _event(session, sid, uuid.UUID(cs.card_ids[0]), EVENT_EXECUTED, start, change)
     return cs
 
