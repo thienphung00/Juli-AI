@@ -13,12 +13,18 @@ read-back already write:
 Progress is per fill job (a page of the card), not per field: the Connector reports a job status,
 never "3 of 4 fields". ``derive_state`` and ``measurement_row`` are pure; the ``*_states`` functions
 read the rows.
+
+Đo lường lists every executed card that is not in Thực hiện (read-back still running) and not
+reverted, so the tab's count is the rows. A card is measured only from its confirmed start
+(:mod:`.verification`); an unconfirmed one is listed with no start, no figure and no verdict. A
+reading or running figure stored from a day no covering card started on is not shown.
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -34,7 +40,7 @@ from juli_backend.models.card_events import (
     EVENT_VERIFIED,
     CardEvent,
 )
-from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED
+from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED, STATUS_MEASURED
 from juli_backend.models.shopee_fill import (
     STATUS_CANCELLED,
     STATUS_CAPTURED,
@@ -51,9 +57,11 @@ from juli_backend.services.shopee_recommendations import (
     fill_queue,
     job_view,
     result_store,
+    running,
     service,
     store,
 )
+from juli_backend.services.shopee_recommendations import verification as card_clock
 
 STATE_WAITING = "cho_dien"
 STATE_FILLED = "da_dien"
@@ -205,21 +213,48 @@ def verdict_of(impact_pct: float | None, p10: float | None, p90: float | None) -
     return VERDICT_INSIDE
 
 
+def _unmeasured_row(card: Mapping[str, Any], days: int | None) -> dict[str, Any]:
+    """An unconfirmed card: shown, not measured -- every figure unknown (a dash), no verdict."""
+    nothing = {q: None for q in ("p10", "p50", "p90")}
+    return {
+        "started": None,
+        "ends": None,
+        "days": None if not days else int(days),
+        "days_measured": None,
+        "done": False,
+        "verdict": VERDICT_NONE,
+        "impact_pct": None,
+        "lift": nothing,
+        "band": dict(nothing),
+        "estimable": bool((result_store.measured_block(card) or {}).get("estimable")),
+        "actual": None,
+        "metrics": [],
+        "partial": False,
+    }
+
+
 def measurement_row(
     card: Mapping[str, Any],
     *,
-    started: datetime,
+    started: datetime | None,
     today: date,
     window_days: int | None,
     window_closed: bool,
     reading: Mapping[str, Any] | None,
     final: bool,
+    actual_verdict: str | None = None,
 ) -> dict[str, Any]:
     """One Đo lường row: days measured, the card's Δ lợi nhuận band over the period against the
     reading, and the verdict. ``reading`` is the newest ``impact_*`` payload (``impact_pct`` is a
     fraction); the actual in đồng is the card's p50 profit scaled by how far the reading is from
-    the predicted lift p50 (the card holds no measured profit)."""
+    the predicted lift p50 (the card holds no measured profit). ``started`` None: unconfirmed.
+
+    A ``joint`` reading (a multi-card set or a group) is the GMV change: it is labelled GMV, never
+    compared with the card metric's range nor turned into đồng; its verdict is the running
+    Thực tế's own (``actual_verdict``), else "Chưa kết luận"."""
     days = window_days or (card.get("measurement_plan") or {}).get("planned_days")
+    if started is None:
+        return _unmeasured_row(card, days)
     start = started.date()
     measured = max(0, (today - start).days)
     if days:
@@ -234,15 +269,20 @@ def measurement_row(
         ((card.get("predicted") or {}).get("lift") or {}).get("lift") or {}
     )
     impact = None if reading is None else reading.get("impact_pct")
+    joint = bool(reading and reading.get("joint"))
+    if joint:
+        lift = {}
     p50, lift50 = band["p50"], lift.get("p50")
     actual = None
     if impact is not None and p50 is not None and lift50 is not None and abs(lift50) >= 1e-6:
         actual = p50 * float(impact) / float(lift50)
     done = final or window_closed
     verdict = verdict_of(impact, lift.get("p10"), lift.get("p90")) if final else VERDICT_RUNNING
+    if final and joint:
+        verdict = actual_verdict or VERDICT_NONE
     if done and not final:
         verdict = VERDICT_NONE
-    chip = CHIP_METRIC.get((card.get("metric") or {}).get("key") or "none")
+    chip = "gmv" if joint else CHIP_METRIC.get(metric_key or "none")
     return {
         "started": start.isoformat(),
         "ends": None if not days else (start + timedelta(days=int(days))).isoformat(),
@@ -428,63 +468,150 @@ async def execution_states(
     }
 
 
+@dataclass(frozen=True)
+class _Shown:
+    """What of a card's change set may be shown: the start days it covers, the confirmed cards."""
+
+    days: frozenset[date]
+    cards: frozenset[str]
+
+
+def _covering(
+    card_id: str,
+    meta: Mapping[str, Mapping[str, Any]],
+    clocks: Mapping[uuid.UUID, card_clock.Clock],
+) -> _Shown:
+    """The confirmed cards measured with ``card_id`` (its change set and group) and their start
+    days: a stored figure or reading is theirs only when read from one of those days."""
+    mine = meta.get(card_id) or {}
+    members = {str(m.get("card_id")) for m in (mine.get("group") or {}).get("members", [])}
+    own_set = mine.get("change_set")
+    together = {card_id, *members}
+    together |= {c for c, m in meta.items() if own_set and m.get("change_set") == own_set}
+    days: set[date] = set()
+    confirmed: set[str] = set()
+    for c in together:
+        got = clocks.get(uuid.UUID(c))
+        if got is not None and got.day is not None:
+            days.add(got.day)
+            confirmed.add(c)
+    return _Shown(frozenset(days), frozenset(confirmed))
+
+
+def _own_figures(m: Mapping[str, Any], start: date, shown: _Shown) -> dict[str, Any]:
+    """The stored running figures of the card's set, only those read from a covered start and
+    holding a day on or after the card's own."""
+    actual = m.get("actual")
+    ran_from = running.actual_start(actual)
+    if actual is not None and ran_from is not None:
+        if ran_from not in shown.days or str(actual.get("to") or start.isoformat()) < (
+            start.isoformat()
+        ):
+            actual = None
+    ads = m.get("ads_actual")
+    if ads is not None and shown.days:
+        first = min(shown.days).isoformat()
+        if str(ads.get("from") or first) < first:
+            ads = None
+    return {"actual": actual, "ads_actual": ads}
+
+
 async def measurement_states(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime
 ) -> dict[str, Any]:
-    """Đo lường: every executed card whose clock has started (verified, or executed for kinds with
-    no read-back), running or finished."""
-    rows = await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED])
+    """Đo lường: every executed card that is not reverted and not still being read back -- the
+    tab's count. Running or finished from its confirmed start; unmeasured without one."""
+    rows = await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED, STATUS_MEASURED])
     ids = [p.id for p, _ in rows]
     meta = await service.measurement_states(session, shop_id, ids)
+    readback = await service.verification_states(session, shop_id, ids)
+    # the cards measured with these ones may be among them only: one clock read for all
+    clocks = await card_clock.clocks(session, shop_id, ids)
     events = await _events_by_card(
-        session,
-        shop_id,
-        ids,
-        (EVENT_EXECUTED, EVENT_VERIFIED, EVENT_IMPACT_PRELIMINARY, EVENT_IMPACT_FINAL),
+        session, shop_id, ids, (EVENT_IMPACT_PRELIMINARY, EVENT_IMPACT_FINAL)
     )
+    codes = {str(p.id): p.code for p, _ in rows}
     cards: list[dict[str, Any]] = []
     reverted = await store.reverted_card_ids(session, shop_id)
     for p, card in rows:
         if str(p.id) in reverted:  # a reverted card is not measured (nor learned from)
             continue
-        ev = events.get(p.id, [])
-        verified = [e for e in ev if e.event_type == EVENT_VERIFIED]
-        executed = [e for e in ev if e.event_type == EVENT_EXECUTED]
-        if verified:
-            started = max(_naive(e.occurred_at) for e in verified)
-        elif executed and not any(
-            ((e.payload or {}).get("change") or {}).get("change_kind") in verification.CHANGE_KINDS
-            for e in executed
-        ):
-            started = min(_naive(e.occurred_at) for e in executed)
-        else:
-            continue
-        final = [e for e in ev if e.event_type == EVENT_IMPACT_FINAL]
-        prelim = [e for e in ev if e.event_type == EVENT_IMPACT_PRELIMINARY]
-        newest = (final or prelim)[-1] if (final or prelim) else None
         m = meta.get(str(p.id)) or {}
-        cards.append(
-            {
-                **_head(p, card),
-                **measurement_row(
-                    card,
-                    started=started,
-                    today=now.date(),
-                    window_days=m.get("window_days"),
-                    window_closed=bool(m.get("window_closed")),
-                    reading=None if newest is None else newest.payload,
-                    final=bool(final),
-                ),
-                "label": m.get("label"),
+        closed = bool(m.get("window_closed"))
+        if readback.get(p.id) == "pending" and not closed:  # still in Thực hiện (`tabOfCard`)
+            continue
+        clock = clocks[p.id]
+        if clock.start is None:
+            row = measurement_row(
+                card,
+                started=None,
+                today=now.date(),
+                window_days=m.get("window_days"),
+                window_closed=False,
+                reading=None,
+                final=False,
+            )
+            extra: dict[str, Any] = {
+                "label": None,
+                "actual": None,
+                "group": None,
+                "measured_with": [],
+                "clean": None,
+                "ads_actual": None,
+            }
+        else:
+            shown = _covering(str(p.id), meta, clocks)
+            stored = events.get(p.id, [])
+            ev = [
+                e
+                for e in stored
+                if card_clock.reading_day(e.occurred_at, e.payload) in (None, *shown.days)
+            ]
+            final = [e for e in ev if e.event_type == EVENT_IMPACT_FINAL]
+            prelim = [e for e in ev if e.event_type == EVENT_IMPACT_PRELIMINARY]
+            newest = (final or prelim)[-1] if (final or prelim) else None
+            figures = _own_figures(m, clock.start.date(), shown)
+            actual = figures["actual"]
+            verdict = (actual or {}).get("verdict") if (actual or {}).get("final") else None
+            # a set closed on readings of another start day is open again for this card
+            outdated = bool(stored) and not ev
+            closed = closed and not outdated
+            hidden = outdated or (m.get("actual") is not None and actual is None)
+            row = measurement_row(
+                card,
+                started=clock.start,
+                today=now.date(),
+                window_days=m.get("window_days"),
+                window_closed=closed,
+                reading=None if newest is None else newest.payload,
+                final=bool(final),
+                actual_verdict=(verdict or {}).get("key"),
+            )
+            group = m.get("group")
+            members = [
+                x for x in (group or {}).get("members", []) if str(x.get("card_id")) in shown.cards
+            ]
+            if group is not None:
+                group = None if len(members) < 2 else {**group, "members": members}
+            with_ids = [
+                str(x.get("card_id")) for x in members if str(x.get("card_id")) != str(p.id)
+            ]
+            extra = {
+                # the set's label counts the days of the figure: gone with a hidden one
+                "label": None if hidden else m.get("label"),
                 # F7.5 / F7.6: the running Thực tế per metric, the group it is measured in
-                "actual": m.get("actual"),
-                "group": m.get("group"),
-                "measured_with": m.get("measured_with") or [],
+                "actual": actual,
+                "group": group,
+                "measured_with": [
+                    code
+                    for code in m.get("measured_with") or []
+                    if code in {codes.get(i) for i in with_ids}
+                ],
                 "clean": m.get("clean"),
                 # B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days
-                "ads_actual": m.get("ads_actual"),
+                "ads_actual": figures["ads_actual"],
             }
-        )
+        cards.append({**_head(p, card), **row, **extra})
     return {"platform": "shopee", "cards": cards}
 
 

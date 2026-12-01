@@ -191,3 +191,37 @@ goal_profit, baseline_*, uplift_*, mtd_*, day, days_in_month) for scope `running
 
 - C3: `fill_queue.release_token_leases` frees the fill-job leases of a token that just died (revoked, superseded by a re-pair of the same install) at once; on a rotation it moves them to the new token (same browser). `services/ingest/pairing.py` calls it from `revoke_token`, `revoke_inactive`, `_supersede_install` and `rotate_token`.
 - C4: Combo Khuyến Mãi is read back. `READBACK_OF_KIND["combo"] = "combo_list"`; `revert_fill._readback_of_change` queues `readback:combo:<id or name>` for `combo` / `bundle_deal` / `combo_multi` changes (open path the bundle list, dataset `combo_list`, `forward_kind` `combo`); a saved combo shows "Đã lưu · chờ xác minh" until it is read. The Connector's read-back-only `combos` reader (the discount list's Combo tab plus each upcoming / running combo's detail) posts ingest `combo_settings`, which lands in `platform_promotions` (`bundle`, `extra` `{combo_id, tiers [{qty, value}], discount_type, product_count, usage_limit}`). `readback_compare.observed_row` reads a combo only from rows that carry `combo_id`, the newest id first among same-name combos (the save path is not captured, so a new combo is usually found by its name). `job_view.readback_result` gives Khớp / Lệch (`Mức ưu đãi`, `Thời gian`, `Số sản phẩm`).
+
+## Đo lường: one start rule (batch-1201-d, owner 2026-12-01)
+
+`verification.clocks` is the ONE start of a card's measurement; the screen
+(`execution_state.measurement_states`), the measuring job (`measure`), the running Thực tế
+(`running`) and learning read it. Do not read `change_sets.started_at` or an `executed` event as a
+start.
+
+| Executed change | Start | Learns |
+|---|---|---|
+| kind without a read-back (not in `card_events.verification.CHANGE_KINDS`) | "Đã làm" | yes |
+| read-back kind, `verified` | the Connector's confirming reading | yes |
+| read-back `mismatch` / `not_seen` | first later saved reading showing the new setting; else none | never |
+| import (`readback = False`) | first saved Connector reading showing the new setting; else none. Never the recorded date | yes, once confirmed |
+| read-back pending | none (the card is in Thực hiện) | -- |
+
+- Saved readings, "matches" and every "ambiguous" case: the `verification` module docstring. The
+  daily job (`measure.run_learning` -> `verification.confirm_saved_readings`) searches them and
+  stores the answer in the card's metadata (`saved_readings`; bump `verification.RULE` to search
+  again). No migration.
+- Unconfirmed card: listed in Đo lường with `started` / `ends` / `days_measured` null, verdict
+  `chua_ket_luan`, no figure; left out of its change set's and group's reading; no observation.
+- Đo lường rows = every executed card not reverted and not still being read back.
+- A change set is measured from the latest start of its confirmed cards; groups
+  (`running.group_sets(sets, starts)`) overlap on those days. A figure or finished reading stored
+  from a day that is no covering card's start is withdrawn (`running.regroup`), a finished set
+  runs again, a new `impact_final` gets a dated dedup key, and observations stored from the old
+  reading are dropped (`measure.unlearnable`).
+- A group of newly executed cards shows from the next daily run: `service.mark_executed` calls
+  `running.regroup` before it writes the `executed` events, so the new card has no start yet.
+- A card confirmed after its set closed (the finished reading lacks it) reopens that set, or its
+  whole group, in the same run; it is grouped again and read from the later start.
+- A `joint` reading (multi-card set or group) is the GMV change: chip `gmv`; no verdict from the
+  card metric's range (the running Thực tế's profit verdict, else "Chưa kết luận").

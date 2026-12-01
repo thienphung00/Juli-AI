@@ -3,7 +3,9 @@ natural-experiment backfill (d.5).
 
 DB side: daily series per product (and per campaign) from the stored Shopee data, the verified
 time of each execution from ``card_events``, the frozen prediction from the `proposed` payload.
-Pure side: :mod:`.impact` (ADR-077 DiD), :mod:`.learning` (calibration math).
+Pure side: :mod:`.impact` (ADR-077 DiD), :mod:`.learning` (calibration math). When a card's
+clock starts is :mod:`.verification`'s one rule: an unconfirmed card is neither read nor learned
+from, and a card whose read-back failed is never learned from.
 
 Nothing here changes a card or a proposal's text; it appends `impact_final` events and rewrites
 the shop's own calibration rows. No row of ORY ever reaches another shop's calibration.
@@ -26,12 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.card_events import (
     ACTOR_SYSTEM,
-    EVENT_EXECUTED,
     EVENT_IMPACT_FINAL,
     EVENT_IMPACT_PRELIMINARY,
     EVENT_VERIFIED,
     CardEvent,
 )
+from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import STATUS_EXECUTED
 from juli_backend.models.shopee_plans import PLAN_EXECUTED, ShopRecoChangeSet, ShopRecoPlan
 from juli_backend.models.shopee_profit import AdsChangeLog
@@ -59,6 +61,7 @@ from juli_backend.services.shopee_recommendations import (
     running,
     store,
     verdict,
+    verification,
 )
 from juli_backend.services.shopee_recommendations.kinds import KINDS, spec
 from juli_backend.services.shopee_recommendations.learning import Observation
@@ -276,42 +279,9 @@ class LearningReport:
 async def verified_time(
     session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID
 ) -> tuple[datetime | None, str]:
-    """When the clock starts: the first `verified` event of the card (all of its executions
-    verified -> the latest of them); kinds without a read-back start at `executed`."""
-    ver = (
-        await session.scalars(
-            select(CardEvent).where(
-                CardEvent.shop_id == shop_id,
-                CardEvent.card_id == card_id,
-                CardEvent.event_type == EVENT_VERIFIED,
-            )
-        )
-    ).all()
-    exe = (
-        await session.scalars(
-            select(CardEvent).where(
-                CardEvent.shop_id == shop_id,
-                CardEvent.card_id == card_id,
-                CardEvent.event_type == EVENT_EXECUTED,
-            )
-        )
-    ).all()
-    if not exe:
-        return None, "not_executed"
-    # an execution recorded after the fact (``readback = False``: an import) is never read back,
-    # so its clock starts at the execution like a kind without a reader
-    readable = [
-        e
-        for e in exe
-        if (e.payload or {}).get("change", {}).get("change_kind")
-        in ("title", "price", "images", "stock", "daily_budget", "roas_target", "voucher")
-        and (e.payload or {}).get("readback") is not False
-    ]
-    if readable:
-        if len(ver) < len(readable):
-            return None, "awaiting_verification"
-        return max(v.occurred_at for v in ver).replace(tzinfo=None), "verified"
-    return min(e.occurred_at for e in exe).replace(tzinfo=None), "executed_no_readback"
+    """When the card's clock starts and why (:func:`verification.clocks`, the one rule)."""
+    got = (await verification.clocks(session, shop_id, [card_id]))[card_id]
+    return got.start, got.how
 
 
 #: The first look at a running change, shown as "sơ bộ" until the plan ends (same shape as final).
@@ -415,7 +385,8 @@ async def _read_card(
     if metric not in MEASURABLE:
         report.skip("metric_not_measurable")
         return CardReading(skipped="metric_not_measurable")
-    t_at, how = await verified_time(session, shop_id, p.id)
+    clock = (await verification.clocks(session, shop_id, [p.id]))[p.id]
+    t_at, how = clock.start, clock.how
     if t_at is None:
         report.skip(how)
         return CardReading(skipped=how)
@@ -458,7 +429,7 @@ async def _read_card(
             event_type=event_type,
             actor=ACTOR_SYSTEM,
             occurred_at=datetime.combine(t + timedelta(days=days), datetime.min.time()),
-            dedup_key=f"{event_type}:{p.id}",
+            dedup_key=await _impact_key(session, shop_id, event_type, p.id, t),
             code=p.code,
             family=card["family"],
             card=card,
@@ -528,6 +499,8 @@ async def _read_card(
         session, shop_id, source.treated_days, t=t, days=plan_days, pre=pre,
         stacked=stacked or bool(card.get("bundle")),
     )  # fmt: skip
+    if not clock.learns:  # its read-back failed: shown once confirmed, never learned from
+        why = ["read_back_failed", *why]
     meas["clean"] = not why
     meas["clean_reasons"] = why
     if why:  # L-3 / L-5: only a clean result calibrates; the reading is still shown
@@ -553,6 +526,24 @@ async def _read_card(
     if not meas["calibrates"]:
         report.skip(f"not_calibrating_{meas['calibration_skip']}")
     return CardReading(obs, reading, plan_days, stacked=stacked, measurement=meas)
+
+
+async def _impact_key(
+    session: AsyncSession, shop_id: uuid.UUID, event_type: str, card_id: uuid.UUID, t: date
+) -> str:
+    """One reading per card and kind; a reading from another start day (the card's start was
+    confirmed after an older rule read it) gets a key of its own, so it is written."""
+    key = f"{event_type}:{card_id}"
+    old = (
+        await session.execute(
+            select(CardEvent.occurred_at, CardEvent.payload).where(
+                CardEvent.shop_id == shop_id, CardEvent.dedup_key == key
+            )
+        )
+    ).first()
+    if old is None or verification.reading_day(old.occurred_at, old.payload) in (None, t):
+        return key
+    return f"{key}:{t.isoformat()}"
 
 
 async def read_cards(
@@ -624,17 +615,24 @@ async def _set_cards(
 
 async def _set_clock(
     session: AsyncSession, shop_id: uuid.UUID, cards: list[tuple[Any, dict[str, Any]]]
-) -> tuple[date | None, str]:
-    """The set's clock starts when ALL its cards are verified (the latest of them)."""
+) -> tuple[date | None, str, list[tuple[Any, dict[str, Any]]]]:
+    """The set's confirmed cards and its clock: the day all of them are running (the latest of
+    their starts). Unconfirmed cards are left out of the reading; ``None`` = none confirmed
+    (the reason of the last one)."""
+    clocks = await verification.clocks(session, shop_id, [p.id for p, _ in cards])
+    ready: list[tuple[Any, dict[str, Any]]] = []
     days: list[date] = []
-    how = "verified"
-    for p, _ in cards:
-        t_at, h = await verified_time(session, shop_id, p.id)
-        if t_at is None:
-            return None, h
-        days.append(t_at.date())
-        how = h
-    return (max(days) if days else None), how
+    how = verification.HOW_NOT_EXECUTED
+    for p, card in cards:
+        got = clocks[p.id]
+        if got.day is None:
+            if not ready:
+                how = got.how
+            continue
+        ready.append((p, card))
+        days.append(got.day)
+        how = got.how
+    return (max(days) if days else None), how, ready
 
 
 async def read_change_sets(
@@ -695,15 +693,21 @@ async def _read_one_set(
     days = int(cs.cut_days or 0) if cut else cs.window_days
     if cut and days < config.CUT_MIN_DAYS:
         return out
-    t, how = await _set_clock(session, shop_id, cards)
+    t, how, ready = await _set_clock(session, shop_id, cards)
     if t is None:
         report.skip(how)
         return out
-    if len(cards) == 1:
-        p, card = cards[0]
+    if cut:  # the days it ran are counted from the confirmed start
+        days -= max((t - cs.started_at.date()).days, 0)
+        if days < config.CUT_MIN_DAYS:
+            return out
+    if len(ready) == 1:
+        p, card = ready[0]
+        # another change ran with it (a shop-wide one, or an unconfirmed card of the set)
         got = await _read_card(
             session, shop_id, p, card, today, report, plan_days=days,
-            extra_bundle=cs.with_shop_wide, partial=cut, change_set=str(cs.id),
+            extra_bundle=cs.with_shop_wide or len(cards) > 1, partial=cut,
+            change_set=str(cs.id),
         )  # fmt: skip
         if got.post_days is None or got.reading is None:
             return out
@@ -728,7 +732,7 @@ async def _read_one_set(
             out.append(got.observation)
         return out
     obs = await _read_joint(
-        session, shop_id, cs, cards, today, report, days=days, t=t, how=how, cut=cut
+        session, shop_id, cs, ready, today, report, days=days, t=t, how=how, cut=cut
     )
     out.extend(obs)
     return out
@@ -773,15 +777,15 @@ async def _read_one_group(
         cards += await _set_cards(session, shop_id, cs)
     if not cards:
         return []
-    starts: list[date] = []
-    how = "verified"
-    for p, _ in cards:
-        t_at, how = await verified_time(session, shop_id, p.id)
-        if t_at is None:
-            report.skip(how)
-            return []
-        starts.append(t_at.date())
-    t = min(starts)
+    last, how, cards = await _set_clock(session, shop_id, cards)
+    if last is None:
+        report.skip(how)
+        return []
+    if g.starts:
+        t = g.start
+    else:
+        clocks = await verification.clocks(session, shop_id, [p.id for p, _ in cards])
+        t = min(c.day for c in clocks.values() if c.day is not None)
     days = max((g.end_excl - t).days, 1)
     out = await _read_joint(
         session, shop_id, g.primary, cards, today, report,
@@ -877,7 +881,7 @@ async def _read_joint(
             event_type=EVENT_IMPACT_FINAL,
             actor=ACTOR_SYSTEM,
             occurred_at=datetime.combine(t + timedelta(days=days), datetime.min.time()),
-            dedup_key=f"{EVENT_IMPACT_FINAL}:{p.id}",
+            dedup_key=await _impact_key(session, shop_id, EVENT_IMPACT_FINAL, p.id, t),
             code=p.code,
             family=card["family"],
             card=card,
@@ -1071,8 +1075,25 @@ async def executed_days_other(
             )
         )
     ).all()
-    return learning.executed_change_days(
-        [(r.occurred_at.replace(tzinfo=None), 1) for r in rows], first, last
+    moments = [r.occurred_at.replace(tzinfo=None) for r in rows]
+    # changes confirmed by a saved reading (no ``verified`` event)
+    skip = {card_id, *siblings}
+    saved = await _saved_cards(session, shop_id)
+    for cid, got in (await verification.clocks(session, shop_id, saved - skip)).items():
+        if got.how == verification.HOW_SAVED and got.start is not None:
+            moments.append(got.start)
+    return learning.executed_change_days([(m, 1) for m in moments], first, last)
+
+
+async def _saved_cards(session: AsyncSession, shop_id: uuid.UUID) -> set[uuid.UUID]:
+    """The shop's cards with a stored saved-reading search."""
+    return set(
+        await session.scalars(
+            select(ActionCard.id).where(
+                ActionCard.shop_id == shop_id,
+                ActionCard.metadata_json.like(f'%"{verification.META_KEY}"%'),
+            )
+        )
     )
 
 
@@ -1097,8 +1118,13 @@ async def stacked_with_other(
         when = meta.get("executed_at")
         if when is None:
             continue
-        day = datetime.fromisoformat(when).date()
-        if start - timedelta(days=int(meta.get("plan_days") or 14)) <= day <= end:
+        # either day counts: when it was recorded, and when it was confirmed
+        days = [datetime.fromisoformat(when).date()]
+        confirmed = (await verification.clocks(session, shop_id, [p.id]))[p.id].day
+        if confirmed is not None:
+            days.append(confirmed)
+        first = start - timedelta(days=int(meta.get("plan_days") or 14))
+        if any(first <= day <= end for day in days):
             return True
     return False
 
@@ -1125,7 +1151,11 @@ async def read_plan_totals(
         sets = await change_sets.sets_for(session, shop_id, plan_id=plan_row.id)
         if not sets or any(cs.status == change_sets.SET_MEASURING for cs in sets):
             continue
-        t = min(cs.executed_on for cs in sets)
+        confirmed = await verification.set_starts(session, shop_id, sets)
+        starts = [c.start for c in confirmed.values()]
+        if any(day is None for day in starts):  # an unconfirmed change: no plan figure
+            continue
+        t = min(day for day in starts if day is not None)
         window = max(
             cs.window_days if cs.status != change_sets.SET_CUT else (cs.cut_days or 0)
             for cs in sets
@@ -1191,6 +1221,36 @@ async def rebuild_outdated_isolated(
     return done
 
 
+async def unlearnable(session: AsyncSession, shop_id: uuid.UUID) -> tuple[set[str], set[str]]:
+    """``(never, outdated)`` observation refs. ``never``: executed cards that are unconfirmed or
+    whose read-back failed -- nothing they produced is learned from. ``outdated``: cards whose
+    stored readings were all read from another day than their start (an older rule): what was
+    stored from them goes, a new reading may teach again. Both include the change sets holding
+    such a card (an older release's joint refs name the set)."""
+    ids = [p.id for p, _ in await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED])]
+    clocks = await verification.clocks(session, shop_id, ids)
+    rows = await session.execute(
+        select(CardEvent.card_id, CardEvent.occurred_at, CardEvent.payload).where(
+            CardEvent.shop_id == shop_id,
+            CardEvent.event_type == EVENT_IMPACT_FINAL,
+            CardEvent.card_id.in_(ids),
+        )
+    )
+    read: dict[uuid.UUID, set[date | None]] = defaultdict(set)
+    for r in rows:
+        read[r.card_id].add(verification.reading_day(r.occurred_at, r.payload))
+    never = {str(i) for i, c in clocks.items() if c.day is None or not c.learns}
+    outdated = {
+        str(i) for i, days in read.items() if None not in days and clocks[i].day not in days
+    }
+    sets = await change_sets.sets_for(session, shop_id)
+
+    def with_sets(cards: set[str]) -> set[str]:
+        return cards | {str(cs.id) for cs in sets if cards & {str(c) for c in cs.card_ids or []}}
+
+    return with_sets(never), with_sets(outdated)
+
+
 async def run_learning(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -1215,6 +1275,14 @@ async def run_learning(
         return (await isolation.isolated(session, failures, name, run, shop_id=shop_id))[1]
 
     await rebuild_outdated_isolated(session, shop_id, failures)
+    # imports and failed read-backs: the first saved reading that shows the new setting
+    await step(
+        "confirm_saved_readings",
+        partial(verification.confirm_saved_readings, session, shop_id, failures),
+    )
+    # judged before this run reads: what is stored from a reading of another start day goes
+    barred = await step("unlearnable", partial(unlearnable, session, shop_id))
+    outdated = set() if barred is None else barred[1]
     card_obs = await read_cards(session, shop_id, today, report, failures)
     # F7.6: overlapping sets (and the sets an older release cut) are one group, read together
     grouping = await step("regroup", partial(running.regroup, session, shop_id, now))
@@ -1222,7 +1290,9 @@ async def run_learning(
         rows = await change_sets.sets_for(
             session, shop_id, status=[change_sets.SET_MEASURING, change_sets.SET_CUT]
         )
-        grouping = running.Grouping(running.group_sets(rows))
+        confirmed = await verification.set_starts(session, shop_id, rows)
+        starts = {i: c.start for i, c in confirmed.items() if c.start is not None}
+        grouping = running.Grouping(running.group_sets(rows, starts))
     await running.refresh_actuals(session, shop_id, now, grouping, failures)  # F7.5: Thực tế
     if checkpoint is not None:
         await checkpoint()
@@ -1236,12 +1306,25 @@ async def run_learning(
     await step("ads_readback", partial(ads_readback.refresh_shop, session, shop_id, today))
     old = await store.load_observations(session, shop_id)
     natural = [o for o in old if o.source == "natural"] if include_natural else []
-    prior_cards = {o.ref: o for o in old if o.source == "card"}
+    prior_cards = {o.ref: o for o in old if o.source == "card" and not _from_reset(o.ref, outdated)}
     merged = {**prior_cards, **{o.ref: o for o in card_obs}}
     # a card the owner's board reset withdrew never calibrates (the shop's rows feed the pool)
     reset = await store.reset_card_ids(session, shop_id)
+    # nor one an unconfirmed or failed card produced (stored by an older rule). When that check
+    # fails nothing is saved: the stored calibration stays as it was
+    after = await step("unlearnable", partial(unlearnable, session, shop_id))
+    if barred is None or after is None:
+        await step("requeue_shop", partial(product_queue.requeue_shop, session, shop_id, now))
+        return report
+    reset |= after[0]
     all_obs = [*natural, *(o for o in merged.values() if not _from_reset(o.ref, reset))]
     states = learning.calibrate_all(all_obs)
+    # a (kind, metric) whose last observation was just dropped is saved empty, not left as it was
+    kept = {o.ref for o in all_obs}
+    for o in old:
+        if o.source == "card" and o.ref not in kept:
+            key = (o.change_kind, o.metric)
+            states.setdefault(key, learning.CalibrationState(*key))
     report.observations_total = len(all_obs)
     saved = await step(
         "save_calibrations",
