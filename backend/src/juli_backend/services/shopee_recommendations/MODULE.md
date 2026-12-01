@@ -74,7 +74,7 @@ Migration 115 adds only `shopee_sim_prior_runs` and `shopee_reco_calibrations` (
 Status: `draft` (Ops) -> `sent` (Ops publishes) -> `approved` / `changes_requested` / `rejected`
 (the client in Demo) -> `executed` ("Đã làm") -> measured. Events: `proposed`, `whatif_adjusted`,
 `accepted` (carries the final inputs when the client moved them), `edited` (request a change),
-`dismissed` (ADR-107 reason), `expired` (7 days), `executed` (one per change in the sheet, with
+`dismissed` (ADR-107 reason), `expired` (7 days, see "Expiry and the daily run"), `executed` (one per change in the sheet, with
 `change`), `impact_preliminary` (T+7, never calibrates), `impact_final`; `verified` / `mismatch` / `not_seen` come from the Connector read-back.
 
 ## P91: all cards, versions, codes
@@ -88,6 +88,26 @@ Status: `draft` (Ops) -> `sent` (Ops publishes) -> `approved` / `changes_request
 - `card["versions"]`: version 1 = default (the only ranked one); refused / floor-breaching ones are
   kept and marked. What-if takes `version`; approve takes `chosen_version` (snapshot + events).
 - Codes are assigned in `store.save_card`; `service.card_by_code` is the read for the later export.
+
+## Expiry and the daily run (batch-1201-d, owner #184 / #185)
+
+- A `sent` card with no decision for 7 days expires (`service.expire_old`): one `expired` event, and
+  the proposal closes as `withdrawn` with `withdrawn.reason_code = "expired"`
+  (`store.EXPIRED_REASON`; there is no `expired` proposal status). Every reader of open cards (Đề
+  xuất, locks, duplicates, product queue, plan, refresh job) therefore drops it with no check of its
+  own. `service.list_cards` / `card_detail` / `card_by_code` report it as `status = "expired"` and
+  show it to the seller as history; a card Ops withdrew stays hidden. `planned`, `approved` and
+  `changes_requested` cards never expire. The same change can be proposed again afterwards
+  (ADR-107 d.4).
+- `daily_generation.run_shop` calls it on every run of a real shop, before generating, and writes one
+  `ops_audit_log` row per run (`system_shopee_daily_cards`: day, trigger, status, generated, sent,
+  expired, `skipped` counts per reason, `held_products`, reason). Expiry and generation each have
+  a SAVEPOINT. Candidates on a held product are never built (`generators.generate`), so a held
+  day shows in `held_products`, not in `skipped`.
+- Hover text (#185): `result_store.apply` re-reads every stored `reason_text` (and the
+  `profit_unknown` warning message) from its saved `reason_code`
+  (`shopee_builder.reasons.current_texts`). Changing a sentence needs no recompute and no
+  `ENGINE_VERSION` bump; an unknown code keeps its stored text.
 
 ## KOL cards (P91 D-9, D-11)
 

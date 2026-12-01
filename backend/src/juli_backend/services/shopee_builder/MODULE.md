@@ -26,6 +26,7 @@ estimate basis, warnings).
 | `copurchase` | "Sản phẩm hay mua cùng" from order lines |
 | `response` | the product's own (then the other products') orders response to a price cut -> `prediction` |
 | `keywords` | the keyword table of a product: title seeds, suggestions, competitor phrases, ads report |
+| `reasons` | the one table of "—" hover sentences (code -> Vietnamese). Cards store the code and the sentence of their day; `current_texts` re-reads the sentence from the code on every card read (`shopee_recommendations.result_store.apply`, owner #185) |
 | `drafts`, `llm` | LLM drafts (titles, cover overlay concepts, description first lines) behind `LLMClient` |
 | `unit_price`, `market_price` | B-10 "Giá thị trường": pack-normalised price per unit (hộp / 100 cái / 500 ml / 100 g / cuộn) of the public search cards the Connector collects (`market_search`), per-unit median / P25 / P75, the 5 closest similar cards, stale after 14 days; absent (never invented) without a capture. Public tables are read in an `ops_role` block |
 | `service` | loading, `evaluate_versions`, `choose` (through `manual.create_manual`), draft facts |

@@ -1,16 +1,21 @@
 """New Shopee cards every day: one shop gets cards sent to the seller, a same-day rerun adds
-none, a stale shop and a sample / sandbox shop are skipped, the Connector's daily run enqueues
-the task (stock and skip ticks do not), and the 02:03 UTC beat entry exists. SQLite; synthetic."""
+none, a stale shop and a sample / sandbox shop are skipped, every run leaves one audit record and
+expires the unanswered cards first, the Connector's daily run enqueues the task (stock and skip
+ticks do not), and the 02:03 UTC beat entry exists. SQLite; synthetic."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.services.shopee_recommendations import daily_generation as daily
+from juli_backend.services.shopee_recommendations import ranking, service
 from juli_backend.workers.celery_app import celery_app
 from juli_backend.workers.tasks import shopee_daily_cards as task_module
 from tests.support.api import client_for
@@ -115,6 +120,179 @@ async def test_a_broker_failure_never_fails_the_tick(session, monkeypatch):
         auth = await _token_headers(ext, code)
         r = await ext.post("/v1/ingest/connector-ticks", json=TICK, headers=auth)
     assert r.status_code == 202
+
+
+# ------------------------------------------------------------- one record per run (F6a)
+
+
+async def _records(session, shop_id) -> list[dict]:
+    rows = await session.scalars(
+        select(OpsAuditLog)
+        .where(OpsAuditLog.shop_id == shop_id, OpsAuditLog.action == daily.ACTION_DAILY_CARDS)
+        .order_by(OpsAuditLog.at)
+    )
+    return [row.after for row in rows]
+
+
+async def test_every_run_leaves_one_record_with_its_counts(session):
+    seeded = await seed_reco_shop(session)
+    await session.commit()
+    sid = seeded.shop_id
+    first = await daily.run_shop(session, sid, now=NOW, trigger="connector_daily_run")
+    await session.commit()
+    [record] = await _records(session, sid)
+    assert record == {
+        "day": daily.local_day(NOW).isoformat(),
+        "trigger": "connector_daily_run",
+        "status": "done",
+        "generated": first.generated,
+        "sent": first.sent,
+        "expired": 0,
+        "skipped": first.skipped,
+        "held_products": 0,
+        "reason": None,
+    }
+    assert first.generated >= 1 and all(n > 0 for n in first.skipped.values())
+    await daily.run_shop(session, sid, now=NOW + timedelta(minutes=5))
+    await session.commit()
+    _, again = await _records(session, sid)
+    assert (again["status"], again["generated"], again["sent"]) == ("already_done", 0, 0)
+
+
+async def test_a_run_that_makes_no_card_still_leaves_a_record(session, monkeypatch):
+    seeded = await seed_reco_shop(session)
+    await session.commit()
+    sid = seeded.shop_id
+    await daily.run_shop(session, sid, now=NOW + timedelta(days=30))
+    await session.commit()
+    [stale] = await _records(session, sid)
+    assert (stale["status"], stale["generated"], stale["sent"]) == ("stale", 0, 0)
+    assert stale["reason"].startswith("orders_through_")
+    # the next day the cards already out hold their products: 0 new cards, and the record says so
+    first = await daily.run_shop(session, sid, now=NOW)
+    monkeypatch.setattr(daily.forecast_base, "stale_marker", lambda *a: None)
+    second = await daily.run_shop(session, sid, now=NOW + timedelta(days=1))
+    await session.commit()
+    assert first.generated >= 1 and (second.status, second.generated) == ("done", 0)
+    day = daily.local_day(NOW + timedelta(days=1)).isoformat()
+    [last] = [r for r in await _records(session, sid) if r["day"] == day]
+    assert (last["status"], last["generated"]) == ("done", 0)
+    assert last["held_products"] == second.held_products >= 1
+
+
+def test_the_skip_counts_name_each_reason_once_and_leave_out_zeros():
+    report = service.GenerationReport(as_of=AS_OF)
+    report.skipped_refusals.update({"price": 2, "below_band:flash_sale": 1, "below_band:title": 2})
+    report.rank = ranking.RankResult([], [], {"locked_by_plan": 4, "out_of_stock": 0}, {}, "x")
+    report.skipped_duplicates, report.over_limit = 1, 3
+    assert report.skip_counts() == {
+        "below_band": 3,
+        "duplicate_open": 1,
+        "locked_by_plan": 4,
+        "over_daily_limit": 3,
+        "refused": 2,
+    }
+
+
+async def test_a_sample_shop_leaves_no_record(session):
+    seeded = await seed_reco_shop(session)
+    seeded.shop.kind = "sample"
+    await session.commit()
+    await daily.run_shop(session, seeded.shop_id, now=NOW)
+    await session.commit()
+    assert await _records(session, seeded.shop_id) == []
+
+
+# ----------------------------------------------------- unanswered cards expire in the run (F6b)
+
+
+async def test_the_daily_run_expires_unanswered_cards_even_with_stale_data(session):
+    seeded = await seed_reco_shop(session)
+    await session.commit()
+    sid = seeded.shop_id
+    first = await daily.run_shop(session, sid, now=NOW)
+    await session.commit()
+    day6 = await daily.run_shop(session, sid, now=NOW + timedelta(days=6, hours=23))
+    assert day6.expired == 0
+    day7 = await daily.run_shop(session, sid, now=NOW + timedelta(days=7))
+    await session.commit()
+    assert (day7.status, day7.expired) == ("stale", first.sent)
+    assert await _count(session, sid, status="sent") == 0
+    assert (await _records(session, sid))[-1]["expired"] == first.sent
+
+
+async def test_the_run_expires_first_and_then_makes_the_next_cards(session, monkeypatch):
+    seeded = await seed_reco_shop(session)
+    await session.commit()
+    sid = seeded.shop_id
+    first = await daily.run_shop(session, sid, now=NOW)
+    await session.commit()
+    monkeypatch.setattr(daily.forecast_base, "stale_marker", lambda *a: None)
+    week = await daily.run_shop(session, sid, now=NOW + timedelta(days=7))
+    await session.commit()
+    assert week.expired == first.sent
+    # no lock and no open duplicate is left, so the same changes can be proposed again
+    assert week.generated >= 1 and week.sent == week.generated
+    assert await _count(session, sid, status="sent") == week.sent
+
+
+async def test_a_failed_generation_keeps_the_expiry_and_records_the_failure(engine, monkeypatch):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        seeded = await seed_reco_shop(session)
+        sid = seeded.shop_id
+        await session.commit()
+    first = await daily.run_one(factory, sid, "daily_beat", now=NOW)
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("a value that must not be logged")
+
+    monkeypatch.setattr(daily.service, "generate_cards", broken)
+    monkeypatch.setattr(daily.forecast_base, "stale_marker", lambda *a: None)
+    result = await daily.run_one(factory, sid, "daily_beat", now=NOW + timedelta(days=7))
+    assert (result.status, result.reason, result.expired) == ("failed", "RuntimeError", first.sent)
+    async with factory() as session:
+        assert await _count(session, sid, status="sent") == 0
+        last = (await _records(session, sid))[-1]
+    assert (last["status"], last["reason"], last["generated"]) == ("failed", "RuntimeError", 0)
+    assert last["expired"] == first.sent
+
+
+async def test_a_failed_expiry_still_makes_the_days_cards_and_records_the_failure(
+    session, monkeypatch
+):
+    seeded = await seed_reco_shop(session)
+    await session.commit()
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(daily.service, "expire_old", broken)
+    result = await daily.run_shop(session, seeded.shop_id, now=NOW)
+    await session.commit()
+    assert (result.status, result.reason, result.expired) == ("failed", "RuntimeError", 0)
+    assert result.sent == await _count(session, seeded.shop_id, status="sent") >= 1
+    [record] = await _records(session, seeded.shop_id)
+    assert (record["status"], record["sent"]) == ("failed", result.sent)
+
+
+async def test_the_fleet_run_counts_a_failed_shop(engine, monkeypatch):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        seeded = await seed_reco_shop(session)
+        sid = seeded.shop_id
+        await session.commit()
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("boom")
+
+    async def one_shop(_session):
+        return [SimpleNamespace(shop_id=sid, platform="shopee")]
+
+    monkeypatch.setattr(daily.service, "generate_cards", broken)
+    monkeypatch.setattr(daily, "list_shops", one_shop)
+    summary = await daily.run_all(factory, now=NOW)
+    assert (summary.shops, summary.done, summary.failed) == (1, 0, 1)
 
 
 def test_the_beat_entry_runs_at_0203_utc():

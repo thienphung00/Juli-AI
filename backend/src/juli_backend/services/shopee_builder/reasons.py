@@ -3,13 +3,15 @@ short Vietnamese sentence. The UI shows "—" and the sentence on hover (Alignme
 
 Codes are stable (clients may switch on them); the sentences are the hover text. A note the
 evaluators wrote for a not-estimable driver is mapped to its code by :func:`code_for_note`; the
-profit reasons come from what the result itself says (:func:`profit_reason`). Pure.
+profit reasons come from what the result itself says (:func:`profit_reason`). A card stores the
+code and the sentence of its day; every read takes the sentence from the code again
+(:func:`current_texts`, owner #185), so changing the table needs no recompute. Pure.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, MutableMapping
 from typing import Any
 
 #: code -> the sentence a person reads. Never says "thiếu phí hoặc giá vốn" unless that is true.
@@ -103,3 +105,21 @@ def profit_reason(result: Mapping[str, Any] | None, *, cost_known: bool) -> str:
 
 def reason_fields(code: str | None) -> dict[str, str | None]:
     return {"reason_code": code, "reason_text": text_for(code)}
+
+
+def current_texts(node: Any) -> None:
+    """Rewrite, in place, every stored sentence under ``node`` from the ``reason_code`` saved
+    beside it: ``reason_text``, and the ``message`` of a ``profit_unknown`` warning. A code this
+    table does not hold (retired, or another table's) keeps its stored text; no key is added."""
+    if isinstance(node, MutableMapping):
+        code = node.get("reason_code")
+        if isinstance(code, str) and code in REASON_TEXT:
+            if "reason_text" in node:
+                node["reason_text"] = REASON_TEXT[code]
+            if node.get("type") == "profit_unknown" and "message" in node:
+                node["message"] = REASON_TEXT[code]
+        for value in node.values():
+            current_texts(value)
+    elif isinstance(node, list):
+        for value in node:
+            current_texts(value)
