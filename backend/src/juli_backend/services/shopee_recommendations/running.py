@@ -10,6 +10,12 @@ P9). Nothing
 is estimated: the figures are the stored days' sums. At ``k == N`` the profit Δ is judged against
 the forecast band (Trong / Vượt / Dưới khoảng, G16).
 
+**Start (owner 2026-12-01).** A set is measured from the day all its CONFIRMED cards are
+running (``verification``: the Connector's confirming reading, else "Đã làm" for a kind without
+a read-back), never from an unconfirmed card's date; a set with no confirmed card has no figure,
+and a figure or finished reading an older rule read from another day is withdrawn
+(:func:`_withdraw_stale`) and measured again.
+
 **Groups (F7.6).** A change that starts while another set of the same product (or both shop-wide)
 is measuring joins it: the sets are ONE group, measured over the first start to the last end,
 members listed. Groups are derived from the sets themselves (same scope and product, windows
@@ -44,6 +50,7 @@ from juli_backend.services.shopee_recommendations import (
     isolation,
     result_store,
     store,
+    verification,
 )
 
 METRICS = ("profit", "gmv", "orders", "aov", "margin_pct")
@@ -73,19 +80,24 @@ class Group:
     """Sets of one scope / product measured together (``sets`` is ordered by start)."""
 
     sets: list[ShopRecoChangeSet]
+    #: set id -> its confirmed start; empty = the sets' own ``started_at``
+    starts: Mapping[uuid.UUID, date] = field(default_factory=dict)
 
     @property
     def primary(self) -> ShopRecoChangeSet:
         return self.sets[0]
 
+    def start_of(self, cs: ShopRecoChangeSet) -> date:
+        return self.starts.get(cs.id) or cs.started_at.date()
+
     @property
     def start(self) -> date:
-        return min(s.started_at.date() for s in self.sets)
+        return min(self.start_of(s) for s in self.sets)
 
     @property
     def end_excl(self) -> date:
         """The day after the last measured day (the latest member window's end)."""
-        return max(s.started_at.date() + timedelta(days=s.window_days) for s in self.sets)
+        return max(self.start_of(s) + timedelta(days=s.window_days) for s in self.sets)
 
     @property
     def days(self) -> int:
@@ -109,20 +121,26 @@ def _is_candidate(cs: ShopRecoChangeSet) -> bool:
     return cs.status == SET_CUT and bool((cs.result or {}).get("cut_by_change_set"))
 
 
-def group_sets(sets: Sequence[ShopRecoChangeSet]) -> list[Group]:
+def group_sets(
+    sets: Sequence[ShopRecoChangeSet], starts: Mapping[uuid.UUID, date] | None = None
+) -> list[Group]:
     """Group the running / cut-by-overlap sets: same scope and product, the next set starting
-    before the group's last day is over, or linked by ``cut_by_change_set``. Pure."""
+    before the group's last day is over, or linked by ``cut_by_change_set``. Pure.
+
+    ``starts``: each set's confirmed start; a set without one is in no group. ``None``: the
+    sets' own ``started_at``."""
     by_key: dict[tuple[str, str | None], list[ShopRecoChangeSet]] = {}
     for cs in sets:
-        if _is_candidate(cs):
+        if _is_candidate(cs) and (starts is None or cs.id in starts):
             by_key.setdefault((cs.scope, cs.product_id), []).append(cs)
+    known = dict(starts or {})
     out: list[Group] = []
     for rows in by_key.values():
-        rows.sort(key=lambda c: (c.started_at, str(c.id)))
+        rows.sort(key=lambda c: (known.get(c.id) or c.started_at.date(), c.started_at, str(c.id)))
         current: list[ShopRecoChangeSet] = []
         end: date | None = None
         for cs in rows:
-            s = cs.started_at.date()
+            s = known.get(cs.id) or cs.started_at.date()
             linked = any(
                 str((c.result or {}).get("cut_by_change_set")) == str(cs.id)
                 or str((cs.result or {}).get("cut_by_change_set")) == str(c.id)
@@ -133,11 +151,11 @@ def group_sets(sets: Sequence[ShopRecoChangeSet]) -> list[Group]:
                 end = max(end, s + timedelta(days=cs.window_days))
             else:
                 if current:
-                    out.append(Group(current))
+                    out.append(Group(current, known))
                 current = [cs]
                 end = s + timedelta(days=cs.window_days)
         if current:
-            out.append(Group(current))
+            out.append(Group(current, known))
     return out
 
 
@@ -541,17 +559,23 @@ class Grouping:
         return [g for g in self.groups if len(g.sets) > 1]
 
 
-async def _members(session: AsyncSession, shop_id: uuid.UUID, group: Group) -> list[dict[str, Any]]:
+async def _members(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    group: Group,
+    confirmed: Mapping[uuid.UUID, verification.SetStart],
+) -> list[dict[str, Any]]:
+    """The group's confirmed cards, each with the day it started."""
     out: list[dict[str, Any]] = []
     for cs in group.sets:
-        for cid in cs.card_ids or []:
-            p = await session.get(ShopProposal, uuid.UUID(str(cid)))
+        for cid, day in confirmed[cs.id].days.items():
+            p = await session.get(ShopProposal, uuid.UUID(cid))
             out.append(
                 {
-                    "card_id": str(cid),
+                    "card_id": cid,
                     "code": None if p is None else p.code,
                     "change_set": str(cs.id),
-                    "started_on": cs.started_at.date().isoformat(),
+                    "started_on": day.isoformat(),
                 }
             )
     return out
@@ -570,13 +594,118 @@ def group_json(group: Group, members: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+#: a set result's figures, all read from its start; ``reset_card_ids`` / ``cut_by_change_set``
+#: are history and stay
+FIGURE_KEYS = (
+    "actual", "ads_actual", "group", "clean", "clean_reasons", "measurement", "impact_pct",
+    "confidence", "reason", "se_rel", "post_days", "in_range", "predicted_range", "joint",
+    "read", "state", "label", "with_shop_wide",
+)  # fmt: skip
+
+
+def actual_start(actual: Mapping[str, Any] | None) -> date | None:
+    """The day a stored running Thực tế was read from (the day after its baseline)."""
+    last = (actual or {}).get("base_to")
+    return None if not last else date.fromisoformat(str(last)) + timedelta(days=1)
+
+
+def _reading_start(result: Mapping[str, Any]) -> date | None:
+    """The day a stored final reading was read from (its window starts the day after)."""
+    window = (result.get("measurement") or {}).get("window") or {}
+    first = window.get("from")
+    return None if not first else date.fromisoformat(str(first)) - timedelta(days=1)
+
+
+def _lacks_a_card(cs: ShopRecoChangeSet, days: Mapping[str, date]) -> bool:
+    """A finished reading taken without a card that is confirmed now (``days``: the set's
+    confirmed cards): a group's result lists its members; a set's own reading starts the day
+    all of them run."""
+    result = cs.result or {}
+    read_from = _reading_start(result)
+    if cs.status != SET_DONE or read_from is None:
+        return False
+    members = (result.get("group") or {}).get("members")
+    if members:
+        return bool(set(days) - {str(m["card_id"]) for m in members})
+    return max(days.values(), default=read_from) > read_from
+
+
+def _withdraw_stale(
+    cs: ShopRecoChangeSet, confirmed: frozenset[date], now: datetime, *, late: bool = False
+) -> None:
+    """Drop what a set shows when none of its cards is confirmed, a figure / finished reading
+    was read from a day no card (of the set or its group) started on, or (``late``) a card was
+    confirmed after the reading; a finished set then runs again, so the daily job reads it from
+    the confirmed start."""
+    result = dict(cs.result or {})
+    read_from = _reading_start(result)
+    stale = late or not confirmed or (read_from is not None and read_from not in confirmed)
+    if stale:
+        for key in FIGURE_KEYS:
+            result.pop(key, None)
+    else:
+        ran_from = actual_start(result.get("actual"))
+        if ran_from is not None and ran_from not in confirmed:
+            result.pop("actual")
+        first = min(confirmed).isoformat()
+        if any(str(a.get("from") or first) < first for a in result.get("ads_actual") or []):
+            result.pop("ads_actual")
+    if result == (cs.result or {}) and not (stale and cs.status == SET_DONE):
+        return
+    cs.result = result or None
+    if stale and cs.status == SET_DONE:
+        cs.status = SET_MEASURING
+    cs.updated_at = now
+
+
 async def regroup(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> Grouping:
-    """Group the shop's running sets; a set an older release cut because of a later change
-    comes back to measuring inside its group (its cut result and mark go)."""
-    rows = await change_sets.sets_for(session, shop_id, status=[SET_MEASURING, SET_CUT])
-    grouping = Grouping(group_sets(rows))
+    """Group the shop's running sets on their confirmed starts; a set an older release cut
+    because of a later change comes back to measuring inside its group (its cut result and mark
+    go); a figure read from a day that is no card's start, or without a card confirmed since,
+    is withdrawn."""
+    rows = await change_sets.sets_for(session, shop_id, status=[SET_MEASURING, SET_CUT, SET_DONE])
+    confirmed = await verification.set_starts(session, shop_id, rows)
+    starts = {i: c.start for i, c in confirmed.items() if c.start is not None}
+    grouping = Grouping(group_sets([c for c in rows if c.status != SET_DONE], starts))
+    covers: dict[uuid.UUID, frozenset[date]] = {
+        i: frozenset(c.days.values()) for i, c in confirmed.items()
+    }
+    # the sets read together share their starts (running groups, and the finished ones' own)
+    together: list[list[uuid.UUID]] = [[s.id for s in g.sets] for g in grouping.multi]
+    for cs in rows:
+        ids = ((cs.result or {}).get("group") or {}).get("change_sets") or []
+        if cs.status == SET_DONE and ids:
+            together.append([cs.id, *(uuid.UUID(str(i)) for i in ids)])
+    for ids in together:
+        shared = frozenset(d for i in ids if i in confirmed for d in confirmed[i].days.values())
+        for i in ids:
+            if i in covers and confirmed[i].days:
+                covers[i] = covers[i] | shared
+    readable = {
+        str(p.id) for p, _ in await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED])
+    }
+    late: set[uuid.UUID] = set()
+    for cs in rows:
+        got = confirmed[cs.id].days
+        if _lacks_a_card(cs, {c: d for c, d in got.items() if c in readable}):
+            ids = ((cs.result or {}).get("group") or {}).get("change_sets") or []
+            late |= {cs.id, *(uuid.UUID(str(i)) for i in ids)}  # a group is read again whole
+    for cs in rows:
+        if cs.card_ids and cs.status != SET_CUT:
+            _withdraw_stale(cs, covers[cs.id], now, late=cs.id in late)
+    # a set that runs again is grouped in this run, before anything reads it on its own
+    grouping = Grouping(group_sets([c for c in rows if c.status != SET_DONE], starts))
+    grouped = grouping.grouped_ids
+    for cs in rows:
+        if not cs.card_ids:
+            continue
+        if cs.status == SET_MEASURING and cs.id not in grouped and (cs.result or {}).get("group"):
+            cs.result = {
+                k: v for k, v in (cs.result or {}).items() if k not in ("group", "clean")
+            } or None
+            cs.updated_at = now
     for g in grouping.multi:
-        members = await _members(session, shop_id, g)
+        members = await _members(session, shop_id, g, confirmed)
         info = group_json(g, members)
         for cs in g.sets:
             if cs.status == SET_CUT:
@@ -620,17 +749,15 @@ async def refresh_actuals(
     in ``failures`` and logged (type / step / frames), and the others are still written."""
     n_written = 0
     in_group = grouping.grouped_ids
-    targets: list[tuple[list[ShopRecoChangeSet], date, int]] = [
+    targets: list[tuple[list[ShopRecoChangeSet], date | None, int]] = [
         (g.sets, g.start, g.days) for g in grouping.multi
     ]
     for cs in await change_sets.sets_for(session, shop_id, status=[SET_MEASURING, SET_DONE]):
         if cs.id in in_group or not cs.card_ids:
             continue
-        if cs.status == SET_DONE:
-            prev = ((cs.result or {}).get("actual") or {}).get("final")
-            if prev or (cs.result or {}).get("group"):
-                continue
-        targets.append(([cs], cs.started_at.date(), cs.window_days))
+        if cs.status == SET_DONE and (cs.result or {}).get("group"):
+            continue
+        targets.append(([cs], None, cs.window_days))
     for sets, start, n in targets:
         set_id = sets[0].id  # read before the savepoint: a rollback expires the sets
         ok, written = await isolation.isolated(
@@ -652,13 +779,30 @@ async def _refresh_target(
     shop_id: uuid.UUID,
     now: datetime,
     sets: list[ShopRecoChangeSet],
-    start: date,
+    start: date | None,
     n: int,
 ) -> int:
-    """One set / group's running Thực tế; returns the sets written."""
+    """One set / group's running Thực tế over its confirmed cards (``start`` None: the single
+    set's confirmed start); returns the sets written."""
     n_written = 0
-    ids = [c for s in sets for c in s.card_ids or []]
-    cards = await _cards_of(session, shop_id, ids)
+    confirmed = await verification.set_starts(session, shop_id, sets)
+    days = {cid: d for c in confirmed.values() for cid, d in c.days.items()}
+    if start is None:
+        start = max(days.values(), default=None)
+    if start is None or not days:  # nothing confirmed: no figure
+        for cs in sets:
+            if cs.result and {"actual", "ads_actual"} & set(cs.result):
+                cs.result = {
+                    k: v for k, v in cs.result.items() if k not in ("actual", "ads_actual")
+                } or None
+                cs.updated_at = now
+        await session.flush()
+        return 0
+    if all(s.status == SET_DONE for s in sets):  # a closed figure read from this start stays
+        prev = (sets[0].result or {}).get("actual") or {}
+        if prev.get("final") and actual_start(prev) in {start, *days.values()}:
+            return 0
+    cards = await _cards_of(session, shop_id, list(days))
     actual = await actual_for(
         session, shop_id, product_id=sets[0].product_id, start=start, n=n, cards=cards
     )
@@ -672,6 +816,8 @@ async def _refresh_target(
             cs.result["actual"] = actual
         if ads_actual:
             cs.result["ads_actual"] = ads_actual
+        else:
+            cs.result.pop("ads_actual", None)
         label = (actual or ads_actual[0])["label"]
         if cs.status == SET_MEASURING:
             result = cs.result
@@ -694,6 +840,7 @@ __all__ = [
     "Group",
     "Grouping",
     "actual_for",
+    "actual_start",
     "build_actual",
     "group_sets",
     "profit_band",
