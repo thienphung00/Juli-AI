@@ -9,7 +9,10 @@ content upload, content redraft and the first content draft after Duyệt on the
 A new reviewer account (``cli reset`` gives a new user id) starts with a fresh allowance. Each
 attempt is one ``shop_rules`` row of the pinned shop (``rule_key`` per type, ``scope_ref`` =
 ``<account>:<product>:<n>``, ``n`` in 1..3), and a success one more (``…:ok``), so the table's
-unique key holds the cap under concurrency. No migration; no seller rule reads these keys and the
+unique key holds the cap under concurrency. A claim first takes a transaction-scoped advisory
+lock on (shop, type, account, product) and only then reads the taken slots, so a concurrent
+claim waits for the first request's transaction to end and sees its success (s4 verifier F3):
+one paid successful draft, never two. No migration; no seller rule reads these keys and the
 data export leaves them out (:func:`is_quota_rule`). ``scripts.sample_shop --reset`` frees the
 sample shop's rows with the rest of its rows.
 """
@@ -20,7 +23,7 @@ import hashlib
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -136,6 +139,18 @@ async def _insert(
     return True
 
 
+async def _lock(
+    session: AsyncSession, shop_id: uuid.UUID, kind: str, ref: str, user_id: uuid.UUID
+) -> None:
+    """Serialise the claims of one allowance for this transaction (Postgres only)."""
+    if session.get_bind().dialect.name != "postgresql":
+        return
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+        {"k": f"reviewer_draft:{shop_id}:{_rule_key(kind)}:{_scope(user_id, ref, '')}"},
+    )
+
+
 async def claim(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -145,7 +160,12 @@ async def claim(
     user_id: uuid.UUID,
     now: datetime,
 ) -> int | None:
-    """Take the next attempt (no commit): its number, or None when the allowance is spent."""
+    """Take the next attempt (no commit): its number, or None when the allowance is spent.
+
+    Holds the (shop, type, account, product) lock until the caller's transaction ends -- through
+    the model call when the caller makes it in the same transaction -- so a second claim reads
+    the first one's outcome, never a stale count."""
+    await _lock(session, shop_id, kind, ref, user_id)
     taken = await _rows(session, shop_id, kind, ref, user_id)
     if _DONE in taken:
         return None

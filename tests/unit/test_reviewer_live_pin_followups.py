@@ -598,3 +598,282 @@ async def test_the_sandbox_reviewer_answers_like_its_seller_but_for_the_named_di
             if not same:
                 differing.add(f"{method} {name}")
     assert differing == set(NAMED_SANDBOX_DIFFERENCES), differing
+
+
+# -- X4 (verifier F6): every live-pin write, the sandbox's seller against the sandbox reviewer ---
+
+#: Live-pin writes where the sandbox reviewer may answer differently from the shop's seller, each
+#: by name (owner #56). None today: every one of the writes answers alike.
+NAMED_SANDBOX_WRITE_DIFFERENCES: dict[str, str] = {}
+
+_CONTENT_SCRIPT = {
+    "scenes": [{"visual": "a", "t_from": 0, "t_to": 3, "voiceover": "b"}],
+    "hook_options": ["h"],
+    "cta": "c",
+    "hashtags": [],
+}
+
+
+@asynccontextmanager
+async def _second_database():
+    """An independent in-memory database, built like ``tests/unit/conftest.py``'s."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from juli_backend.database.database import Base
+
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        execution_options={
+            "schema_translate_map": {"ops": None, "bronze": None, "gold": None, "silver": None}
+        },
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+            yield session
+            await session.rollback()
+    finally:
+        await engine.dispose()
+
+
+async def _seed_sandbox_records(session: Any, world: Any) -> dict[str, str]:
+    """Real records on the sandbox shop for the writes to act on: a card, content runs waiting
+    on the seller (choice, choice, publish), a finished run, a creator."""
+    from juli_backend.models.models import ActionCard, Creator, Product, WorkflowRun
+
+    sid = world.sandbox_id
+    product = (await session.execute(select(Product).where(Product.shop_id == sid))).scalar_one()
+    card = ActionCard(
+        id=uuid.uuid4(),
+        shop_id=sid,
+        workflow_key="optimize_product_1",
+        subject_type="product",
+        subject_id=str(product.id),
+        priority=1,
+        severity="medium",
+        title="Thẻ",
+        description="Thẻ",
+        recommendation_payload=rv.card_payload(),
+        status="active",
+        surfaced_at=rv.naive_now(),
+        computed_at=rv.naive_now(),
+        revision=1,
+    )
+    session.add(card)
+    runs: dict[str, uuid.UUID] = {}
+    for name, key, waiting, status in (
+        ("use", "content_video", "content_choice", "waiting_external"),
+        ("redraft", "content_live", "content_choice", "waiting_external"),
+        ("published", "content_video_x", "content_publish", "waiting_external"),
+        ("applied", "optimize_product_2", None, "completed"),
+    ):
+        state: dict[str, Any] = {}
+        if key.startswith("content_"):
+            state = {
+                "content_run": {
+                    "kind": "video",
+                    "stage": "choice",
+                    "requested_version": 1,
+                    "drafts": [{"version": 1, "script": _CONTENT_SCRIPT}],
+                    "label": "x",
+                    "title": "t",
+                    "step_at": {},
+                    "reads": {},
+                    "readings": {},
+                    "detect_rounds": 0,
+                }
+            }
+        run = WorkflowRun(
+            id=uuid.uuid4(),
+            shop_id=sid,
+            product_id=product.id,
+            state=state,
+            status=status,
+            workflow_key=key,
+            prompt_version="v1",
+            prompt_sha256="0" * 64,
+            external_wait_reason=waiting,
+        )
+        session.add(run)
+        runs[name] = run.id
+    creator = Creator(id=uuid.uuid4(), shop_id=sid, tiktok_creator_id="creator-1", name="c")
+    session.add(creator)
+    await session.commit()
+    return {
+        "card": str(card.id),
+        "product": str(product.id),
+        "creator": str(creator.id),
+        **{f"run_{k}": str(v) for k, v in runs.items()},
+    }
+
+
+def _write_call(name: str, path: str, ids: dict[str, str]) -> tuple[str, dict[str, Any] | None]:
+    """The URL and a body that validates, for one live-pin write."""
+    run = {
+        "demo_content_runs:use_content_script": ids["run_use"],
+        "demo_content_runs:redraft_content_script": ids["run_redraft"],
+        "demo_content_runs:mark_content_published": ids["run_published"],
+        "demo_run_flows:mark_run_applied": ids["run_applied"],
+    }.get(name, str(uuid.uuid4()))
+    url = _fill(path, {"action_card_id": ids["card"], "run_id": run, "order_id": "123"})
+    bodies: dict[str, dict[str, Any]] = {
+        "outcomes:record_outcome": {
+            "idempotency_key": "k-1",
+            "creator_id": ids["creator"],
+            "product_ids": [ids["product"]],
+            "realized_gmv": "1000",
+        },
+        "executions:enqueue_execution": {
+            "approval_id": "a-1",
+            "tool_name": "noop.ping",
+            "payload": {},
+        },
+        "demo_execution:reject_demo_decision": {"reason_code": "editing_myself"},
+        "demo_content_runs:use_content_script": {"version": 1},
+        "demo_shop_inputs:restore_shop_input": {"scope_ref": "x", "version": 1},
+        "demo_stock_alert:set_tracking": {"tracked": True},
+        "demo_shopee_reco_plan:add_card": {"card_id": ids["card"]},
+        "demo_shopee_reco_plan:move_card": {"position": 1},
+        "demo_shopee_reco_plan:switch_version": {"version": 1},
+        "demo_shopee_reco_plan:create_group": {"members": []},
+        "demo_shopee_reco_plan:group_remove_member": {"card_id": ids["card"], "version": 1},
+        "demo_shopee_reco_plan:change_set_window": {"days": 7},
+        "demo_shopee_recommendations:approve_recommendation": {
+            "chosen_version": 1,
+            "acknowledge_breaches": True,
+        },
+        "demo_shopee_recommendations:request_change": {"note": "x"},
+        "demo_shopee_reco_manual:create_manual_card": {"variants": []},
+        "demo_shopee_builder:builder_choose": {"versions": []},
+        "demo_shopee_builder:builder_group": {"versions": [], "members": []},
+        "demo_shopee_builder:builder_title_drafts": {"item_id": "1001", "count": 3},
+        "demo_shopee_builder:builder_cover_drafts": {"item_id": "1001"},
+        "demo_shopee_builder:builder_description_drafts": {"item_id": "1001"},
+        "demo_shopee_builder:builder_banner_save": {"item_id": "1001", "spec": {}},
+        "demo_shopee_builder:add_exclusion": {"reason": "khac"},
+        "demo_shopee_board:reset_board": {"confirm": True},
+    }
+    return url, bodies.get(name, {})
+
+
+async def _template_of(client: Any, url: str, headers: dict[str, str]) -> dict[str, str]:
+    """The shop's own template as the file (a Shopee-only template answers 409 here: then any
+    file, the apply answers the same 409)."""
+    import base64
+
+    template = await client.get(url, headers=headers)
+    content = template.content if template.status_code == 200 else b"x"
+    return {"file_b64": base64.b64encode(content).decode()}
+
+
+async def _drive_writes(
+    session: Any, world: Any, headers: dict[str, str], ids: dict[str, str]
+) -> dict[str, tuple[int, str | None]]:
+    """Every live-pin write once, in the served order: (status, reviewer refusal header)."""
+    import base64
+
+    from tests.unit.test_reviewer_seller_routes import VIDEO, _upload_body
+    from tests.unit.test_shopee_reco_board_sync import _xlsx
+
+    out: dict[str, tuple[int, str | None]] = {}
+    writes = [r for r in _served() if r.key in reviewer_gate.LIVE_PIN_WRITE_ENDPOINTS]
+    async with client_for(_app(session)) as client:
+        files = {
+            "demo_shop_inputs:apply_shop_inputs": await _template_of(
+                client, "/v1/demo/shop-inputs/template", headers
+            ),
+            "demo_planned_changes:apply": await _template_of(
+                client, "/v1/demo/shop-inputs/planned-changes/template", headers
+            ),
+            "demo_shopee_board:commit_external": {
+                "file_b64": base64.b64encode(_xlsx()).decode(),
+                "token": "t",
+            },
+        }
+        opened: Any = None
+        for route in writes:
+            name = route.endpoint.removeprefix(_R)
+            if name == "demo_content_analysis:create_content_upload":
+                response = await client.post(
+                    route.path, json=_upload_body(base.SANDBOX_PRODUCT), headers=headers
+                )
+                opened = response
+            elif name == "demo_content_analysis:upload_content_chunk":
+                upload = opened.json()["data"]["upload"]
+                response = await client.put(
+                    f"{upload['url']}?offset=0",
+                    content=VIDEO,
+                    headers={**headers, "X-Upload-Token": upload["token"]},
+                )
+            else:
+                url, body = _write_call(name, route.path, ids)
+                if name in files:
+                    body = {**files[name], **({"reason": "x"} if "apply" in name else {})}
+                response = await client.request(
+                    route.method,
+                    url,
+                    headers=headers,
+                    json=None if route.method in ("GET", "DELETE") else body,
+                )
+            out[name] = (response.status_code, response.headers.get("x-juli-reviewer-denied"))
+            await session.rollback()  # the end of the request: whatever it did not commit
+    return out
+
+
+async def test_every_live_pin_write_answers_the_sandbox_reviewer_like_its_seller(
+    session, world, published, monkeypatch, tmp_path
+):
+    """F6 / X4: the 50 live-pin writes, each with a real record and a body that validates, as
+    the sandbox shop's seller (one database) and as the sandbox reviewer (an identical second
+    one): the same status everywhere but for :data:`NAMED_SANDBOX_WRITE_DIFFERENCES`."""
+    from juli_backend.api.routes import demo_content_analysis, demo_execution, demo_run_flows
+    from juli_backend.services.action_cards.refresh_cooldown import (
+        InMemoryRefreshCooldownGate,
+        set_refresh_cooldown_gate,
+    )
+    from juli_backend.services.reviewer import sandbox as reviewer_sandbox
+
+    monkeypatch.setenv("CONTENT_ANALYSIS_UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setenv("CONTENT_ANALYSIS_MAX_IN_FLIGHT", "20")
+    monkeypatch.setattr(demo_content_analysis, "_enqueue", lambda analysis_id, shop_id: "t")
+    monkeypatch.setattr(demo_run_flows, "_enqueue_resume_lever_flow", lambda run_id: "t")
+    monkeypatch.setattr(demo_execution, "_enqueue_run_agent_workflow", lambda run_id: "t")
+    monkeypatch.setattr(demo_execution, "_enqueue_approval_baseline", lambda *a: None)
+
+    owner = {
+        "Authorization": f"Bearer {rv.token(world.sandbox_owner_id, platform=None)}",
+        "X-Shop-Id": str(world.sandbox_id),
+    }
+    seller = await _drive_writes(session, world, owner, await _seed_sandbox_records(session, world))
+
+    async with _second_database() as second:
+        twin = await base.build_world(second, monkeypatch)
+        set_refresh_cooldown_gate(InMemoryRefreshCooldownGate(cooldown_seconds=60))
+        reviewer_sandbox.forget_sync_slots()
+        mine = await _drive_writes(
+            second, twin, twin.headers("sandbox"), await _seed_sandbox_records(second, twin)
+        )
+
+    names = {f"{m} {e.removeprefix(_R)}" for m, e in reviewer_gate.LIVE_PIN_WRITE_ENDPOINTS}
+    assert {f"{r.method} {r.endpoint.removeprefix(_R)}" for r in _served()} >= names
+    assert set(seller) == set(mine) == {n.split(" ", 1)[1] for n in names}
+    assert len(seller) == 50
+    refused = {n: v for n, (_, v) in mine.items() if v is not None}
+    differing = {n for n in seller if seller[n][0] != mine[n][0]}
+    assert differing | set(refused) <= set(NAMED_SANDBOX_WRITE_DIFFERENCES), {
+        n: (seller[n], mine[n]) for n in differing | set(refused)
+    }
+    # the bodies are real: the writes the sandbox (a TikTok shop) serves do their work
+    done = {n for n, (code, _) in seller.items() if 200 <= code < 300}
+    assert {
+        "action_cards:refresh_action_cards",
+        "recommendations:list_recommendations",
+        "executions:enqueue_execution",
+        "demo_execution:reject_demo_decision",
+        "demo_content_runs:use_content_script",
+        "demo_content_runs:redraft_content_script",
+        "demo_content_runs:mark_content_published",
+        "demo_content_analysis:create_content_upload",
+        "demo_content_analysis:upload_content_chunk",
+    } <= done, seller

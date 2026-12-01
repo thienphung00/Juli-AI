@@ -216,6 +216,11 @@ class World:
 @pytest.fixture
 async def world(session, monkeypatch) -> World:
     """A masked seller shop (first), the synthetic Shopee sample shop, the TikTok sandbox."""
+    return await build_world(session, monkeypatch)
+
+
+async def build_world(session, monkeypatch) -> World:
+    """The ``world`` fixture's body: also used to build a second, independent world."""
     masked = await rv.seed_reference_shop(session)
     sample = await seed_reco_shop(session)
     sample.shop.shop_name = "Dữ liệu mẫu"

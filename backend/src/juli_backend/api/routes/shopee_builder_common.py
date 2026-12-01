@@ -126,6 +126,25 @@ def breach_refusal(exc: manual.BreachNotAcknowledged) -> HTTPException:
     return HTTPException(422, detail=detail(exc.code, exc.detail, breaches=exc.breaches))
 
 
+#: ``LLMUnavailable`` reasons raised once the model was called (a billed call that yielded
+#: nothing): a reviewer's draft attempt counts (s4 verifier F2). The others (switch off, no key,
+#: no consent) are raised before any call.
+MODEL_CALLED_REASONS = frozenset({llm.REASON_PROVIDER, llm.REASON_BAD_OUTPUT})
+
+
+def model_was_called(exc: HTTPException) -> bool:
+    """A draft route's error answer that followed a model call: 422 (no valid draft) or the 503
+    "LLM tắt" for a provider error or an unusable answer."""
+    if exc.status_code == 422:
+        return True
+    found: dict[str, Any] = exc.detail if isinstance(exc.detail, dict) else {}
+    return (
+        exc.status_code == 503
+        and found.get("code") == "llm_off"
+        and str(found.get("reason")) in MODEL_CALLED_REASONS
+    )
+
+
 def llm_off(exc: llm.LLMUnavailable) -> HTTPException:
     return HTTPException(
         503, detail=detail("llm_off", llm.OFF_MESSAGE, reason=exc.reason, hint=exc.detail or None)
@@ -377,14 +396,16 @@ async def h_sample_title_drafts(
         client = await get_client(session, shop_id)
         out = await drafts.draft_titles(client, facts, kws, count=body.count)
     except llm.LLMUnavailable as exc:
-        await draft_quota.release(
-            session, shop_id, draft_quota.TITLE, body.item_id, attempt, user_id=user_id
-        )
+        if exc.reason not in MODEL_CALLED_REASONS:
+            await draft_quota.release(
+                session, shop_id, draft_quota.TITLE, body.item_id, attempt, user_id=user_id
+            )
         raise llm_off(exc) from None
-    except HTTPException:
-        await draft_quota.release(
-            session, shop_id, draft_quota.TITLE, body.item_id, attempt, user_id=user_id
-        )
+    except HTTPException as exc:
+        if not model_was_called(exc):
+            await draft_quota.release(
+                session, shop_id, draft_quota.TITLE, body.item_id, attempt, user_id=user_id
+            )
         raise
     except drafts.NoValidDraft as exc:
         raise no_valid_draft(exc) from None  # the model was called: the attempt counts
@@ -520,8 +541,9 @@ async def h_sample_drafts(
     """#181 / #52 / #57: Ảnh bìa / Mô tả drafts on the sample shop -- per reviewer account, per
     product, per type: one successful draft or three model calls, the same limit as the titles;
     after that ``refuse_quota()`` (403 ``sample_llm_quota``) with no model call. ``draft`` is the
-    seller's handler. A refusal before the model is called (no data, unknown product, model off)
-    gives the attempt back; a call that yields nothing (422) keeps it.
+    seller's handler. A refusal before the model is called (no data, unknown product, model switched
+    off, no key, no consent) gives the attempt back; a call that yields nothing (422), a provider
+    error or an answer that is not JSON (503, :data:`MODEL_CALLED_REASONS`) keeps it.
     """
     attempt = await draft_quota.claim(
         session, shop_id, kind, body.item_id, user_id=user_id, now=now
@@ -532,7 +554,7 @@ async def h_sample_drafts(
         client = await get_client(session, shop_id)
         out = await draft(session, shop_id, body, client, now=now)
     except HTTPException as exc:
-        if exc.status_code != 422:
+        if not model_was_called(exc):
             await draft_quota.release(
                 session, shop_id, kind, body.item_id, attempt, user_id=user_id
             )

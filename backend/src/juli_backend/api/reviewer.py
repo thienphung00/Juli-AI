@@ -748,6 +748,7 @@ async def enter_reviewer_shop(
             path=None,
         )
         raise deny("sandbox_only")
+    audited = False
     if (
         context.sample_write
         and not context.sample_write_audited
@@ -755,6 +756,7 @@ async def enter_reviewer_shop(
         and context.pin.sample
     ):
         await _audit_sample_write(session, context)
+        audited = True
     if (
         context.live_write
         and not context.sample_write_audited
@@ -763,9 +765,12 @@ async def enter_reviewer_shop(
         and context.pin.writes_enabled
     ):
         await _audit_sample_write(session, context, action=audit.ACTION_REVIEWER_SANDBOX_WRITE)
-        # Committed now (the route has written nothing yet): several of these routes only queue
-        # work and never commit, which would drop the row. The commit ends the transaction's
-        # tenant scope, so it is applied again before the route runs.
+        audited = True
+    if audited:
+        # Committed now, on both live pins (the route has written nothing yet): several of these
+        # routes only queue work, answer without a commit or roll back a refusal, which would
+        # drop the row (s4 verifier F5, owner #67). The commit ends the transaction's tenant
+        # scope, so it is applied again before the route runs.
         await session.commit()
         await _apply_tenant_context_to_session(session, shop.id, shop.user_id)
     return shop
@@ -872,9 +877,10 @@ async def _audit_sample_write(
     (batch-1201 s4, #51) one ``reviewer_sandbox_write`` row for a newly opened write on the
     sandbox pin.
 
-    Joins the route's own transaction (no commit), like the sandbox run actions: committed with
-    the write, gone with its rollback. Written before the route writes anything, so nothing of
-    the route's is flushed as ``juli_ops`` (P72). Route and shop only -- no name, no e-mail body.
+    No commit here: :func:`enter_reviewer_shop` commits it before the route runs (s4 fix, F5),
+    so it stays whatever the route answers; ``admit_juli_pin``'s row joins the route's
+    transaction. Written before the route writes anything, so nothing of the route's is flushed
+    as ``juli_ops`` (P72). Route and shop only -- no name, no e-mail body.
     """
     assert context.pin is not None and (context.pin.sample or context.pin.sandbox)
     await session.flush()

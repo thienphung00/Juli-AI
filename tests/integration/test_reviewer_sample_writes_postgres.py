@@ -354,6 +354,116 @@ async def test_concurrent_failing_drafts_never_pass_three_model_calls(app, world
     assert markers == 3
 
 
+@pytest.mark.parametrize("kind", ["title", "cover", "description"])
+async def test_concurrent_drafts_make_one_paid_success_per_product_and_account(
+    app, world, monkeypatch, kind
+):
+    """X3 (verifier F3): six drafts at once for one product, type and account, the model
+    succeeding: one model call, one 200, five 403s (the claim waits for the first to commit)."""
+    import asyncio
+
+    from httpx import ASGITransport, AsyncClient
+
+    from juli_backend.api.routes import shopee_builder_common
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+    from juli_backend.services.shopee_builder import drafts
+
+    calls: list[int] = []
+
+    async def get_client(_session, _shop_id):
+        class Model:
+            model = "fake-model"
+
+        return Model()
+
+    async def draft(_client, facts, *_: object, **__: object) -> dict[str, object]:
+        calls.append(1)
+        await asyncio.sleep(0.2)
+        if kind == "title":
+            title = str(facts.title)
+            return {"drafts": [{"title": title, "note": "live", "chars": len(title)}]}
+        return {"drafts": [{"text": "bản nháp"}]}
+
+    monkeypatch.setattr(shopee_builder_common, "get_client", get_client)
+    for name in ("draft_overlays", "draft_descriptions", "draft_titles"):
+        monkeypatch.setattr(drafts, name, draft)
+    shop, reviewer = world["shop"], world["reviewer"]
+    headers = _headers(reviewer, shop)
+    url = f"/v1/demo/shopee/builder/drafts/{kind}"
+    body = {"item_id": PRODUCTS[3].item_id, "count": 3, "as_of": END.isoformat()}
+    if kind == "title":
+        body["regenerate"] = True
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        answers = await asyncio.gather(
+            *(client.post(url, json=body, headers=headers) for _ in range(6))
+        )
+    assert set(app.state.test_roles) == {"juli_app"}
+    codes = sorted(a.status_code for a in answers)
+    assert codes == [200, 403, 403, 403, 403, 403], [a.text[:160] for a in answers]
+    assert len(calls) == 1
+    with owner_sync_engine() as owner, owner.connect() as conn:
+        markers = conn.execute(
+            text(
+                "SELECT scope_ref FROM public.shop_rules WHERE shop_id = :s AND rule_key = :k "
+                "AND scope_ref LIKE :scope"
+            ),
+            {
+                "s": shop,
+                "k": f"reviewer_draft_{kind}",
+                "scope": f"{reviewer.hex}:{PRODUCTS[3].item_id}:%",
+            },
+        ).all()
+    assert sorted(m.scope_ref.rsplit(":", 1)[1] for m in markers) == ["1", "ok"]
+
+
+async def test_failing_drafts_at_once_never_pass_three_model_calls_for_title_and_description(
+    app, world, monkeypatch
+):
+    """X3: the cap under concurrency for the other two types (cover is above)."""
+    import asyncio
+
+    from httpx import ASGITransport, AsyncClient
+
+    from juli_backend.api.routes import shopee_builder_common
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+    from juli_backend.services.shopee_builder import drafts, llm
+
+    calls: list[int] = []
+
+    async def get_client(_session, _shop_id):
+        class Model:
+            model = "fake-model"
+
+        return Model()
+
+    async def draft(*_: object, **__: object) -> dict[str, object]:
+        calls.append(1)
+        await asyncio.sleep(0.05)
+        raise llm.LLMUnavailable(llm.REASON_BAD_OUTPUT, "not JSON")
+
+    monkeypatch.setattr(shopee_builder_common, "get_client", get_client)
+    for name in ("draft_descriptions", "draft_titles"):
+        monkeypatch.setattr(drafts, name, draft)
+    headers = _headers(world["reviewer"], world["shop"])
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        for kind in ("title", "description"):
+            calls.clear()
+            body = {"item_id": PRODUCTS[4].item_id, "count": 3, "as_of": END.isoformat()}
+            if kind == "title":
+                body["regenerate"] = True
+            answers = await asyncio.gather(
+                *(
+                    client.post(
+                        f"/v1/demo/shopee/builder/drafts/{kind}", json=body, headers=headers
+                    )
+                    for _ in range(6)
+                )
+            )
+            codes = sorted(a.status_code for a in answers)
+            assert codes == [403, 403, 403, 503, 503, 503], (kind, [a.text[:160] for a in answers])
+            assert len(calls) == 3, kind
+
+
 async def test_the_sample_reviewers_card_import_runs_in_its_own_session_as_juli_app(
     app, world, monkeypatch
 ):
