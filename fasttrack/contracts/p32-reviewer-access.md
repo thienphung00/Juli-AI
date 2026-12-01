@@ -472,10 +472,14 @@ the S2-A loader creates (contract `p100-s2-demo.md`).
 - **Board** (#50): reset and imported cards (preview, commit, status) for the sample reviewer on the
   sample shop only; the Connector re-check stays held.
 - **Audit**: a newly opened write on the sandbox pin: one `reviewer_sandbox_write` row (config kind,
-  route + shop); on the sample pin `reviewer_sample_write` as before.
+  route + shop); on the sample pin `reviewer_sample_write` as before. Both are committed at the
+  shop entry, before the route runs, so a route that answers without a commit or refuses keeps it.
 - **AI drafts** (#52 / #57): per reviewer account, per product, per type (title, cover, description,
   content upload, content redraft, first content draft after Duyệt): one success or three model calls.
-  A queued draft (upload, redraft, first draft) counts as its success. 403 `sample_llm_quota` /
+  A provider error or an answer that is not JSON is a model call and counts; only a refusal before
+  the call (switch off, no key, no consent, no data) gives the attempt back. A queued draft (upload,
+  redraft, first draft) counts as its success. Concurrent requests wait on a per-allowance lock:
+  one paid successful draft. A chunk sent again after an upload ended gets the seller's 409. 403 `sample_llm_quota` /
   `sandbox_llm_quota`; an upload refused there ends `failed` (`reviewer_draft_limit`).
 - **Named exceptions kept (#56)** — the sandbox reviewer differs from the shop's seller only in:
   its runs list (own runs and the shop's since its account, P66); "Hoàn tác" only for a run it started

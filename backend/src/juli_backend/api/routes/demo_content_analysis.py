@@ -47,7 +47,6 @@ from juli_backend.api.routes import demo_run_flows as _flows
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
 from juli_backend.services.content_analysis import STATUS_QUEUED, settings, storage, uploads
-from juli_backend.services.content_analysis.pipeline import STATUS_AWAITING
 from juli_backend.services.reviewer import draft_quota
 
 logger = logging.getLogger(__name__)
@@ -199,7 +198,7 @@ async def upload_content_chunk(
     # #181: the draft is taken when the upload is complete (that queues the paid analysis).
     reviewer = live_pin_reviewer(request)
     ref = ""
-    if reviewer is not None and row.status == STATUS_AWAITING:
+    if reviewer is not None and row.status == uploads.STATUS_AWAITING:
         # Only an upload still waiting for chunks is closed by the limit. A chunk sent again
         # after the upload ended (its answer was lost) gets the seller's 409 below and leaves
         # the file and the analysis as they are (s4 verifier F1).

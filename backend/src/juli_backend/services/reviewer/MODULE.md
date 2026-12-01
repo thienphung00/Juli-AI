@@ -76,7 +76,9 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
   `content_draft` -- the first draft a Duyệt queues -- on a live pin): at most `MAX_ATTEMPTS` (3)
   model calls, and a success ends it. One `shop_rules` row per attempt (`reviewer_draft_<type>`,
   scope `<account hex>:<product>:<n>`) and one for the success (`…:ok`): the unique key holds the
-  cap under concurrency. A queued draft counts as its success. A new account (`cli reset`) starts
+  cap under concurrency, and `claim` first takes a transaction-scoped advisory lock per (shop, type,
+  account, product), so a concurrent claim sees the first one's success (s4 fix). A provider error
+  or an unusable answer counts as an attempt; only a refusal before the call is released. A queued draft counts as its success. A new account (`cli reset`) starts
   fresh; `scripts.sample_shop --reset` clears the sample shop's rows. The data export leaves them
   out.
 - `enter_shop_read_scope` — re-export of `services/ops/view_as`.
