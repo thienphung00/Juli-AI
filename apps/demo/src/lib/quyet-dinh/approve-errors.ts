@@ -47,6 +47,9 @@ export function describeApproveError(error: unknown): string {
     if (error.status === 401) {
       return "Phiên đăng nhập của bạn không còn hiệu lực. Vui lòng đăng nhập với Google lại, rồi duyệt.";
     }
+    if (error.status === 403 && code?.endsWith("_llm_quota") && error.detail?.message) {
+      return `${error.detail.message}.`;
+    }
     if (error.status === 403) {
       return "Tài khoản này chỉ được thao tác trên shop sandbox của Juli. Juli không ghi gì lên shop này.";
     }

@@ -8,7 +8,7 @@ import { useSampleShopReviewer } from "../../lib/reviewer/mode";
 import { useReco } from "../../lib/shopee-decisions/context";
 import { READBACK_LABEL, countdownOf, readbackOf, readingsOf, stepText, vnWhen, type Readback } from "../../lib/shopee-decisions/model";
 import type { CardDetail, ExecutionSheet, ExecutionStep, SheetPage } from "../../lib/shopee-decisions/types";
-import { capturedVoucherId, FILL_JOB_KINDS, FillJobsChecklist, fillJobHref, isForwardJob, isRevertJob, ListingSheetExtras, useFillJobs, type FillJobRow } from "../planned-changes/listing-extras";
+import { capturedVoucherId, FILL_JOB_KINDS, FillJobsChecklist, fillJobHref, isForwardJob, isRevertJob, ListingSheetExtras, useFillJobs, useReviewerFillOff, type FillJobRow } from "../planned-changes/listing-extras";
 import { TextChip } from "../shopee-analytics/ui";
 import { jobHref, jobWord, jobDiffLines, markDoneBody, type CardJob } from "../../lib/shopee-decisions/card-job";
 import { CopyButton, errorText } from "./ui";
@@ -219,7 +219,8 @@ function RevertBlock({ detail, sheet, onChanged, revertJobs, onQueued }: { reado
   const [error, setError] = useState<string | null>(null);
   const reverted = detail.reverted ?? null;
   const ready = detail.revert?.ready === true;
-  const canFill = !sample && !!host.reco.revertFill;
+  const fillOff = useReviewerFillOff();
+  const canFill = !sample && !fillOff && !!host.reco.revertFill;
   const confirm = async (manual: boolean) => {
     setBusy(true);
     setError(null);
@@ -321,12 +322,15 @@ export function ExecutionPanel({ detail, sheet, onExecuted, onReverted, onRefres
   // P97 D85.6: after the person saves, the Connector captures the new voucher id itself.
   // P100 S2-D4: no Connector (so no fill queue, which the sample pin refuses) on the reviewer's sample shop.
   const sample = useSampleShopReviewer();
+  const fillOff = useReviewerFillOff();
+  // no Connector fill queue for this viewer: the sample shop, or a partner account with the fill off (#55)
+  const noQueue = sample || fillOff;
   // P100 S2-F2: the sample shop has no Seller Centre voucher to copy a code from; the server
   // gives the sample voucher its own code, so the field is not asked for there.
   const needsVoucherId = !sample && sheet.changes.some((c) => c.change_kind === "voucher");
-  const fillActive = !sample && detail.status === "approved" && FILL_JOB_KINDS.has(detail.change_kind);
+  const fillActive = !noQueue && detail.status === "approved" && FILL_JOB_KINDS.has(detail.change_kind);
   // F3: an executed card also lists its revert and read-back jobs (the server sends them whatever the card's status)
-  const fill = useFillJobs(detail.id, fillActive || (!sample && executed));
+  const fill = useFillJobs(detail.id, fillActive || (!noQueue && executed));
   const forwardJobs = fill.jobs.filter(isForwardJob);
   const revertJobs = fill.jobs.filter(isRevertJob);
   const captured = capturedVoucherId(fill.jobs);
@@ -344,7 +348,7 @@ export function ExecutionPanel({ detail, sheet, onExecuted, onReverted, onRefres
   const blocked = !!host.readOnly || busy || detail.can_mark_done === false || (needsVoucherId && voucherId.trim() === "" && !captured && !detail.job);
   // ONE page button: "Mở và điền" opens the card's current job (K3), else the page itself
   const openJob = fill.enabled && !executed ? forwardJobs.find((j) => j.status === "queued" || j.status === "opened" || j.status === "filled") : undefined;
-  const fillHref = (detail.job?.role === "forward" ? jobHref(detail.job) : null) ?? (openJob ? fillJobHref(openJob) : null);
+  const fillHref = fillOff ? null : ((detail.job?.role === "forward" ? jobHref(detail.job) : null) ?? (openJob ? fillJobHref(openJob) : null));
 
   const markDone = async () => {
     setBusy(true);

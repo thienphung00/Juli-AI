@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useReco } from "../../lib/shopee-decisions/context";
 import { FILLABLE_CHANGE_KINDS } from "../../lib/shopee-decisions/model";
 import type { CardDetail, ExecutionSheet } from "../../lib/shopee-decisions/types";
-import { useSampleShopReviewer } from "../../lib/reviewer/mode";
+import { useReviewer, useSampleShopReviewer } from "../../lib/reviewer/mode";
 import { readAuthSession } from "../../lib/supabase-auth";
 import { TextChip } from "../shopee-analytics/ui";
 import { formatNumber } from "../../lib/number-format";
@@ -67,6 +67,20 @@ export function useConnectorFillFlag(active: boolean, fetchImpl?: typeof fetch):
     };
   }, [active, shopKey, fetchImpl]);
   return enabled;
+}
+
+/**
+ * #55: a partner reviewer for whom `connector-fill` has not said `enabled: true` (the server says
+ * false in every reviewer session). The fill buttons ("Mở và điền", "Hoàn tác: điền lại") are then
+ * not shown. A seller: always false, and nothing is requested. The sample shop already has no
+ * Connector, so it asks nothing either.
+ */
+export function useReviewerFillOff(fetchImpl?: typeof fetch): boolean {
+  const reviewer = useReviewer();
+  const sample = useSampleShopReviewer();
+  const ask = reviewer !== null && !sample;
+  const enabled = useConnectorFillFlag(ask, fetchImpl);
+  return ask && !enabled;
 }
 
 export function ListingSheetExtras({ detail, sheet }: { readonly detail: DetailWithCode; readonly sheet: ExecutionSheet }) {

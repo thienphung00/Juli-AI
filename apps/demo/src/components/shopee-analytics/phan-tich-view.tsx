@@ -85,7 +85,7 @@ export function PhanTichPageView({ params }: { readonly params: URLSearchParams 
       <ResourceState resource={kol}>
         {(k) => (
           <KolSection
-            builderHref={(r) => host.links.builder("quyet-dinh", r.item_id)}
+            builderHref={host.noBuilder ? undefined : (r) => host.links.builder("quyet-dinh", r.item_id)}
             data={k}
             decisionsHref={(r) => host.links.decisions({ product: r.item_id }, state)}
             mode={sel.mode}
@@ -137,7 +137,8 @@ function MetricChips({ sel, href, total }: { readonly sel: MetricKey; readonly h
 }
 
 function Cta({ row, metric, product, channel, state }: { readonly state: WindowState; readonly row: MetricViewRow; readonly metric: MetricKey; readonly product: string | null; readonly channel: string | null }) {
-  const { links } = useShopee();
+  const { links, noBuilder } = useShopee();
+  if (row.cards <= 0 && noBuilder) return <span />; // no builder here; the column stays
   return row.cards > 0 ? (
     <Link className="jp-cta jp-cta--on" href={links.decisions({ metric, product, channel }, state)}>
       Đề xuất ({row.cards}) ›

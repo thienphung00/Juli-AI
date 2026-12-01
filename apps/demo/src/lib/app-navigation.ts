@@ -119,7 +119,8 @@ export function destinationsFor(
 
 /**
  * Where a sample-shop reviewer is sent instead of `pathname`, or null to stay: the hidden Shopee
- * pages, Cài đặt (not in its avatar menu) and `/` (the TikTok Trang chủ; P100 S2-D2) go to Tổng quan.
+ * pages and `/` (the TikTok Trang chủ; P100 S2-D2) go to Tổng quan. Cài đặt is open since
+ * batch-1201 (rules and the data download).
  */
 export function sampleShopRedirect(pathname: string): string | null {
   // Dữ liệu shop: only its Sản phẩm sub-tab works on the sample shop; the other four go home.
@@ -127,7 +128,6 @@ export function sampleShopRedirect(pathname: string): string | null {
     "/",
     ...SHOPEE_DESTINATIONS.filter((d) => !SAMPLE_SHOP_DESTINATION_KEYS.includes(d.key)).map((d) => d.href),
     ...DATA_SHOP_SUB_HREFS,
-    SETTINGS_HREF,
   ];
   return hidden.some((href) => isDestinationActive(pathname, href)) ? SAMPLE_SHOP_HOME_HREF : null;
 }

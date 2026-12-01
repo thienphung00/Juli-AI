@@ -813,11 +813,14 @@ export interface MeasurementCard {
   readonly family_label: string;
   readonly change_kind: string;
   readonly product_id: string | null;
-  readonly started: string;
+  /** null: no confirmed start yet (or reverted) — nothing is measured, every figure is a dash. */
+  readonly started: string | null;
   readonly ends: string | null;
   readonly days: number | null;
-  readonly days_measured: number;
+  readonly days_measured: number | null;
   readonly done: boolean;
+  /** "Đã hoàn tác": the row is listed, never measured. Absent while the API leaves such cards out. */
+  readonly reverted?: boolean;
   readonly verdict: MeasureVerdict;
   /** A fraction (0.08 = +8 %). */
   readonly impact_pct: number | null;

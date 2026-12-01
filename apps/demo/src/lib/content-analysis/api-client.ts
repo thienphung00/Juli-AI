@@ -2,8 +2,10 @@
  * Signed-in client of the P15 content analysis (`p15-content-analysis.md`):
  * bearer + `X-Shop-Id`, same-origin relative paths (#397). The upload is
  * chunked (≤ the slot's `chunk_bytes`, 32 MB — under Cloudflare's request
- * limit) and resumes at `expected_offset` after a 409. Never imported by the
- * anonymous path (the sample door uses `sample.ts`).
+ * limit) and resumes at `expected_offset` after a 409; a last chunk sent again
+ * after the upload ended (409 `not_uploading`) is "already uploaded": the
+ * analysis is read back. Never imported by the anonymous path (the sample door
+ * uses `sample.ts`).
  */
 
 import { QdApiError, type AuthedOptions } from "../quyet-dinh/client-types";
@@ -119,9 +121,19 @@ export async function uploadVideo(
         retries += 1;
         continue;
       }
+      // The last chunk sent again after the upload had ended (its answer was lost): not an error.
+      if (error instanceof QdApiError && error.code === "not_uploading" && offset + piece.size >= file.size) {
+        const current = await getAnalysis(auth, latest.id).catch(() => null);
+        if (current && current.status !== "awaiting_upload") {
+          onProgress?.(1);
+          return current;
+        }
+      }
       throw error;
     }
   }
+  // The server already held every byte (`expected_offset` = the size): its answer is on the analysis.
+  if (latest.status === "awaiting_upload") return getAnalysis(auth, latest.id).catch(() => latest);
   return latest;
 }
 

@@ -24,6 +24,8 @@ export interface ShopeeHost {
   readonly platform: NavPlatform;
   /** Juli Ops: reading only (no copy-to-seller actions). */
   readonly readOnly?: boolean;
+  /** batch-1201: the viewer cannot build a card (a partner account on a read-only pin): no "Tự tạo ›". */
+  readonly noBuilder?: boolean;
   /** P91: the shop's recommendation cards, for the product page's "Đề xuất" tab; absent = the tab is not shown. */
   readonly reco?: RecoApi;
   /** P92 B-2: the builder API, for the product page's "So sánh phân loại" expand; absent = no expand. */

@@ -9,7 +9,8 @@ import { kindLabel } from "../../lib/shopee-decisions/model";
 /**
  * Thực hiện, owner only (2026-11-16): sync the board with work done outside Juli.
  * "Nhập thẻ đã làm ngoài Juli": xlsx → preview table → Nhập. "Xoá bảng": one confirm step.
- * Labels only, no explanations (owner rule). The host hides this on the reviewer sample shop.
+ * Labels only, no explanations (owner rule). A partner reviewer has them on its sample shop only
+ * (batch-1201, #50).
  */
 
 const dm = (iso: string | null): string => {

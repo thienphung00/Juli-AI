@@ -64,6 +64,7 @@ export function ReviewerProvider({
           sample,
           ...(result.me.mode ? { mode: result.me.mode } : {}),
           ...(result.me.writesEnabled ? { writesEnabled: true } : {}),
+          ...(result.me.agentCardApprove === undefined ? {} : { agentCardApprove: result.me.agentCardApprove }),
           ...(result.me.shops && result.me.shops.length > 0 ? { shops: result.me.shops } : {}),
         };
         storeReviewerRecord(next);

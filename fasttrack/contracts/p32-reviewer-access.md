@@ -485,3 +485,20 @@ the S2-A loader creates (contract `p100-s2-demo.md`).
   its runs list (own runs and the shop's since its account, P66); "Hoàn tác" only for a run it started
   (P70, else 404); the create-product cards in its decisions (P64). On the sample pin an
   `all_shops=true` Excel export holds the sample shop only.
+
+## Amendment batch-1201 s3 (2026-12-02) — the screens per pin
+- **UI rule (A11).** No button the API refuses is rendered, with no added caption. Every partner
+  account: no connect / invite / privacy-change / deletion / Connector pairing control, no "Đối chiếu
+  ngay", no Connector fill button while `connector-fill` says `enabled: false`. Read-only pin
+  (masked, or a sandbox with writes off): no seller write, draft or download button; "Duyệt" stays as
+  the simulation. Sample pin: no Duyệt on an agent card (`agent_card_approve: false`).
+- **Cài đặt.** Live pins (sample, writable sandbox): Quy tắc and Quyền riêng tư; the latter holds the
+  data download only, which sends the selected shop as `X-Shop-Id`. Cài đặt is back in the sample
+  shop's menu, and its rules save there.
+- **Board** (sample pin): "Nhập thẻ đã làm ngoài Juli" and "Xoá bảng" are shown.
+- **Connection card**: Tổng quan on the sandbox pin (a TikTok shop's `/` opens `/tong-quan`).
+- **Guide**: an account holding the sample pin reads the sample-shop guide on both pins; steps 1, 2
+  and 5 open `/tong-quan` / `/phan-tich`. This replaces the "Open" note of S2-B about the guide.
+- **Upload**: a last chunk sent again while the first request is still committing also answers 409
+  `not_uploading` and keeps the analysis (verifier N1); the app reads the analysis back.
+

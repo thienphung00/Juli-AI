@@ -119,7 +119,10 @@ export async function approveDemoDecision(
     } catch {
       body = null;
     }
-    throw new DemoDecisionApproveError(response.status, approveRefusalDetail(body));
+    // A partner account's used-up content draft is named only in the header (its `detail` is a sentence).
+    const refusal = approveRefusalDetail(body);
+    const denial = response.headers?.get("X-Juli-Reviewer-Denied") ?? null;
+    throw new DemoDecisionApproveError(response.status, refusal && denial?.endsWith("_llm_quota") ? { ...refusal, code: denial } : refusal);
   }
 
   let runId: unknown;

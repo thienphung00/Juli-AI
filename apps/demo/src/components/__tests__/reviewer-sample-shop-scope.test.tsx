@@ -77,11 +77,12 @@ describe("S2-C · rail and redirect", () => {
     expect(within(screen.getByTestId("dashboard-tabs")).getAllByRole("link").map((a) => a.textContent)).toEqual(["Sản phẩm", "Từ khóa", "Dịch vụ hiển thị", "Đơn hàng", "Luồng"]);
   });
 
-  it("a hidden page (and Cài đặt) goes to Tổng quan; the four screens stay", () => {
-    for (const path of ["/", "/tu-khoa", "/quang-cao", "/don-hang", "/luong-san-pham", "/luong-san-pham/x", "/settings"]) {
+  it("a hidden page goes to Tổng quan; the four screens and Cài đặt stay", () => {
+    for (const path of ["/", "/tu-khoa", "/quang-cao", "/don-hang", "/luong-san-pham", "/luong-san-pham/x"]) {
       expect(sampleShopRedirect(path)).toBe("/tong-quan");
     }
-    for (const path of ["/tong-quan", "/phan-tich", "/xep-hang", "/san-pham/BEP-S5", "/decisions"]) {
+    // batch-1201 (#49): Cài đặt holds the rules and the data download.
+    for (const path of ["/tong-quan", "/phan-tich", "/xep-hang", "/san-pham/BEP-S5", "/decisions", "/settings"]) {
       expect(sampleShopRedirect(path)).toBeNull();
     }
   });
@@ -90,13 +91,13 @@ describe("S2-C · rail and redirect", () => {
 describe("S2-C · avatar menu", () => {
   const state = { status: "ready", token: "t", shop: { id: "s-1", name: "Dữ liệu mẫu" }, envelope: { report: { shop_name: "Dữ liệu mẫu" }, built_at: null } };
 
-  it("the sample shop's menu holds only Đổi shop and Đăng xuất", async () => {
+  it("the sample shop's menu holds Cài đặt, Đổi shop and Đăng xuất", async () => {
     const onSwitchShop = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     render(<ShopHeader googleHref="x" onRefreshDemo={vi.fn()} onSignOut={vi.fn()} onSwitchShop={onSwitchShop} platform="shopee" reviewer reviewerShops={[SAMPLE_PIN, SANDBOX_PIN]} sampleShop state={state as any} />);
     await userEvent.click(screen.getByRole("button", { name: /Menu shop/ }));
     const items = within(screen.getByRole("list")).getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toEqual([SAMPLE_SHOP_SWITCH_LABEL, "Đăng xuất"]);
+    expect(items).toEqual(["Cài đặt", SAMPLE_SHOP_SWITCH_LABEL, "Đăng xuất"]);
     await userEvent.click(screen.getByText("Đổi shop"));
     expect(onSwitchShop).toHaveBeenCalledWith(SANDBOX_PIN);
   });

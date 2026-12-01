@@ -13,6 +13,8 @@ import {
   SANDBOX_SYNC_UNAVAILABLE,
 } from "../../lib/reviewer/copy";
 import { useGuideMark } from "../../lib/reviewer/guide-context";
+import { useSandboxReviewer } from "../../lib/reviewer/mode";
+import { useShopReportOptional } from "../../lib/shop-report/shop-report-context";
 import { parseServerIso } from "../../lib/vn-format";
 import { fetchSandboxShop, syncSandboxShop, type SandboxShop, type SyncResult } from "../../lib/reviewer/sandbox-client";
 
@@ -20,8 +22,8 @@ import { fetchSandboxShop, syncSandboxShop, type SandboxShop, type SyncResult } 
  * P64 (D73): the partner reviewer's TikTok connection card — the live sandbox
  * shop, "Đã kết nối", when it was authorised, the scopes, when its data last
  * synced, and "Đồng bộ ngay". The sync is rate limited by the API (one per
- * 60 s): a 429 disables the button with a countdown. Shown on Trang chủ only
- * when `mode == "sandbox"`.
+ * 60 s): a 429 disables the button with a countdown. Shown only when
+ * `mode == "sandbox"`: on Tổng quan, and on the older Trang chủ (`?adr108=1`).
  */
 
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
@@ -251,6 +253,18 @@ export function SandboxConnectionCard({
           {notice === "unavailable" ? SANDBOX_SYNC_UNAVAILABLE : SANDBOX_SYNC_ERROR}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/** Tổng quan's connection card (batch-1201: a TikTok shop's `/` now opens `/tong-quan`); a seller gets nothing. */
+export function SellerSandboxConnection() {
+  const sandbox = useSandboxReviewer();
+  const state = useShopReportOptional()?.state;
+  if (!sandbox || !state || !("shop" in state)) return null;
+  return (
+    <div className="sa-page">
+      <SandboxConnectionCard shopId={state.shop.id} token={state.token} />
     </div>
   );
 }

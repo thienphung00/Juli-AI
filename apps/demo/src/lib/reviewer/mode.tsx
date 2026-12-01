@@ -47,6 +47,39 @@ export function useSampleShopReviewer(): boolean {
   return isSampleShopReviewer(useReviewer());
 }
 
+/**
+ * batch-1201: a pin that takes the seller's own routes — the sample shop, or Juli's writable
+ * sandbox (backend `api/reviewer._is_live`).
+ */
+export function isLivePinReviewer(reviewer: ReviewerRecord | null): boolean {
+  return isSampleShopReviewer(reviewer) || (isSandboxReviewer(reviewer) && reviewer?.writesEnabled === true);
+}
+
+/**
+ * A reviewer pinned to a shop the API keeps read-only (a masked pin, or a sandbox with writes off):
+ * the seller's write, draft and download buttons are hidden. Not the no-pin bundled sample.
+ */
+export function isReadOnlyPinReviewer(reviewer: ReviewerRecord | null): boolean {
+  return reviewer !== null && reviewer.sample !== true && !isLivePinReviewer(reviewer);
+}
+
+export function useReadOnlyPinReviewer(): boolean {
+  return isReadOnlyPinReviewer(useReviewer());
+}
+
+/**
+ * #58: `/v1/reviewer/me` says `agent_card_approve: false` and Duyệt on an agent card would call the
+ * approve route (a live pin), so the button is hidden. A masked pin's Duyệt is the simulation.
+ */
+export function isAgentCardApproveOff(reviewer: ReviewerRecord | null): boolean {
+  if (!reviewer || reviewer.sample === true || reviewer.agentCardApprove !== false) return false;
+  return reviewer.mode === "sample" || reviewer.mode === "sandbox";
+}
+
+export function useAgentCardApproveOff(): boolean {
+  return isAgentCardApproveOff(useReviewer());
+}
+
 /** Test seam: render a fixed reviewer without storage or network. */
 export function StaticReviewerProvider({
   reviewer,

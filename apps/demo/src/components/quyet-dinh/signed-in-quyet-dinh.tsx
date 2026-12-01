@@ -41,7 +41,7 @@ import { fetchDemoRuns } from "../../lib/run-ledger/api-client";
 import { submitConfirmationDecision } from "../../lib/run-surface/confirmation-client";
 import { useRunStream } from "../../lib/run-surface/use-run-stream";
 import { REVIEWER_READ_ONLY_TITLE, REVIEWER_SANDBOX_READ_ONLY_TITLE } from "../../lib/reviewer/copy";
-import { isSandboxReviewer, useReviewer } from "../../lib/reviewer/mode";
+import { isReadOnlyPinReviewer, isSandboxReviewer, useReviewer } from "../../lib/reviewer/mode";
 import { AppPageHeader } from "../app-shell/page-header";
 import { SellerViewProvider } from "../seller-view-context";
 import { QuyetDinhView, type QdQuery } from "./quyet-dinh-view";
@@ -152,9 +152,10 @@ export function SignedInQuyetDinh({
   }
   if (reviewer) {
     // P32-A (D42): the partner trial account — every write read-only, "Duyệt"
-    // runs the simulated Duyệt → Thực thi. The API refuses the rest anyway.
+    // runs the simulated Duyệt → Thực thi. The API refuses the rest anyway, so (batch-1201) a
+    // read-only pin shows none of those buttons.
     return (
-      <SellerViewProvider readOnly readOnlyTitle={REVIEWER_READ_ONLY_TITLE} simulateApprove>
+      <SellerViewProvider hideRefused={isReadOnlyPinReviewer(reviewer)} readOnly readOnlyTitle={REVIEWER_READ_ONLY_TITLE} simulateApprove>
         <QuyetDinhView
           platform={platform}
           cardsRefresh={cardsRefresh}

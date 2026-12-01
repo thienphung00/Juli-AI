@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 import { fmt } from "../../lib/shopee-analytics/format";
 
@@ -24,7 +24,7 @@ import {
 import { vnDate } from "../../lib/quyet-dinh/timeline";
 import { bandDefault, type RuleKey, type RuleValueItem, type SetBy, type ShopRules } from "../../lib/quyet-dinh/types";
 import { SimulatedLabel } from "../app-shell/simulated-label";
-import { useRulesControl } from "../seller-view-context";
+import { useHideRefused, useRulesControl } from "../seller-view-context";
 import { parseNumberInput } from "../../lib/number-format";
 
 /**
@@ -198,7 +198,7 @@ function NumberRule({
         {...write()}
       />
       <span className="qd-rule__suffix">{suffix}</span>
-      <button
+      <RuleButton
         className="btn-secondary qd-rule__save"
         onClick={() =>
           void save(async () => {
@@ -206,20 +206,18 @@ function NumberRule({
             await onSave(ruleKey, value, setBy, scopeRef);
           })
         }
-        type="button"
-        {...write(saving)}
+        saving={saving}
       >
         Lưu
-      </button>
+      </RuleButton>
       {item?.set_by ? (
-        <button
+        <RuleButton
           className="qd-rule__clear"
           onClick={() => void save(() => onDelete(ruleKey, scopeRef))}
-          type="button"
-          {...write(saving)}
+          saving={saving}
         >
           Bỏ đặt
-        </button>
+        </RuleButton>
       ) : null}
     </RuleRow>
   );
@@ -270,14 +268,13 @@ function ScopedRule({
                 {names?.[ref] ? <b>{names[ref]}</b> : `${scopeLabel} ${ref}`}: {scopeValueText(item.value, suffix)}
               </span>
               <span className="qd-rule__by"> · {provenance(item)}</span>
-              <button
+              <RuleButton
                 className="qd-rule__clear"
                 onClick={() => void save(() => onDelete(ruleKey, ref))}
-                type="button"
-                {...write(saving)}
+                saving={saving}
               >
                 Bỏ đặt
-              </button>
+              </RuleButton>
             </li>
           ))}
         </ul>
@@ -296,7 +293,7 @@ function ScopedRule({
           value={value}
           {...write()}
         />
-        <button
+        <RuleButton
           className="btn-secondary qd-rule__save"
           onClick={() =>
             void save(async () => {
@@ -305,11 +302,10 @@ function ScopedRule({
               setValue("");
             })
           }
-          type="button"
-          {...write(saving)}
+          saving={saving}
         >
           Thêm
-        </button>
+        </RuleButton>
       </div>
     </RuleRow>
   );
@@ -326,6 +322,22 @@ const OFF_API_HELP: Readonly<Record<OffApiRuleKey, string>> = Object.freeze(
   Object.fromEntries(OFF_API_FIELDS.map((field) => [field.key, field.help])) as Record<OffApiRuleKey, string>,
 );
 
+/** A rule's own button (Lưu / Thêm / Bỏ đặt): not shown where the API refuses the write (batch-1201). */
+function RuleButton({
+  saving,
+  children,
+  ...props
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & { readonly saving: boolean }) {
+  const write = useRulesControl();
+  const hideRefused = useHideRefused();
+  if (hideRefused) return null;
+  return (
+    <button {...props} type="button" {...write(saving)}>
+      {children}
+    </button>
+  );
+}
+
 function ClearButton({
   item,
   saving,
@@ -335,12 +347,11 @@ function ClearButton({
   readonly saving: boolean;
   readonly onClear: () => void;
 }) {
-  const write = useRulesControl();
   if (!item?.set_by) return null;
   return (
-    <button className="qd-rule__clear" onClick={onClear} type="button" {...write(saving)}>
+    <RuleButton className="qd-rule__clear" onClick={onClear} saving={saving}>
       Bỏ đặt
-    </button>
+    </RuleButton>
   );
 }
 
@@ -367,7 +378,7 @@ function CampaignOptIn({ rules, setBy, onSave, onDelete, platform }: FieldProps 
         <option value="yes">Có</option>
         <option value="no">Không</option>
       </select>
-      <button
+      <RuleButton
         className="btn-secondary qd-rule__save"
         onClick={() =>
           void save(async () => {
@@ -375,11 +386,10 @@ function CampaignOptIn({ rules, setBy, onSave, onDelete, platform }: FieldProps 
             await onSave("joins_platform_campaigns", draft === "yes", setBy, null);
           })
         }
-        type="button"
-        {...write(saving)}
+        saving={saving}
       >
         Lưu
-      </button>
+      </RuleButton>
       <ClearButton item={item} onClear={() => void save(() => onDelete("joins_platform_campaigns", null))} saving={saving} />
     </RuleRow>
   );
@@ -423,14 +433,13 @@ function TextAreaRule({
         value={draft}
         {...write()}
       />
-      <button
+      <RuleButton
         className="btn-secondary qd-rule__save"
         onClick={() => void save(() => onSave(ruleKey, toValue(draft), setBy, null))}
-        type="button"
-        {...write(saving)}
+        saving={saving}
       >
         Lưu
-      </button>
+      </RuleButton>
       <ClearButton item={item} onClear={() => void save(() => onDelete(ruleKey, null))} saving={saving} />
     </RuleRow>
   );
@@ -478,7 +487,7 @@ function ContentVoiceFields({ rules, setBy, onSave, onDelete }: FieldProps) {
           value={toneDraft}
           {...write()}
         />
-        <button
+        <RuleButton
           className="btn-secondary qd-rule__save"
           onClick={() =>
             void toneSaver.save(async () => {
@@ -486,11 +495,10 @@ function ContentVoiceFields({ rules, setBy, onSave, onDelete }: FieldProps) {
               await onSave("content_tone", toneDraft.trim(), setBy, null);
             })
           }
-          type="button"
-          {...write(toneSaver.saving)}
+          saving={toneSaver.saving}
         >
           Lưu
-        </button>
+        </RuleButton>
         <ClearButton item={tone} onClear={() => void toneSaver.save(() => onDelete("content_tone", null))} saving={toneSaver.saving} />
       </RuleRow>
       <RuleRow
@@ -512,7 +520,7 @@ function ContentVoiceFields({ rules, setBy, onSave, onDelete }: FieldProps) {
           value={bannedDraft}
           {...write()}
         />
-        <button
+        <RuleButton
           className="btn-secondary qd-rule__save"
           onClick={() =>
             void bannedSaver.save(async () => {
@@ -521,11 +529,10 @@ function ContentVoiceFields({ rules, setBy, onSave, onDelete }: FieldProps) {
               await onSave("banned_terms", terms, setBy, null);
             })
           }
-          type="button"
-          {...write(bannedSaver.saving)}
+          saving={bannedSaver.saving}
         >
           Lưu
-        </button>
+        </RuleButton>
         <ClearButton item={banned} onClear={() => void bannedSaver.save(() => onDelete("banned_terms", null))} saving={bannedSaver.saving} />
       </RuleRow>
     </fieldset>
@@ -730,14 +737,13 @@ export function RulesEditor({
             ))}
           </div>
           <span className="qd-muted">Giá không bao giờ tự thực thi.</span>
-          <button
+          <RuleButton
             className="btn-secondary qd-rule__save"
             onClick={() => void leverSaver.save(() => onSave("auto_levers", [...leverDraft], setBy, null))}
-            type="button"
-            {...write(leverSaver.saving)}
+            saving={leverSaver.saving}
           >
             Lưu
-          </button>
+          </RuleButton>
         </RuleRow>
         <RuleRow error={termsSaver.error} item={rules.protected_terms} label={RULE_LABELS.protected_terms} testId="rule-protected_terms">
           <label className="qd-sr" htmlFor={termsId}>
@@ -752,7 +758,7 @@ export function RulesEditor({
             value={termsDraft}
             {...write()}
           />
-          <button
+          <RuleButton
             className="btn-secondary qd-rule__save"
             onClick={() =>
               void termsSaver.save(() =>
@@ -764,11 +770,10 @@ export function RulesEditor({
                 ),
               )
             }
-            type="button"
-            {...write(termsSaver.saving)}
+            saving={termsSaver.saving}
           >
             Lưu
-          </button>
+          </RuleButton>
         </RuleRow>
       </fieldset>
 

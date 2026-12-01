@@ -5,8 +5,8 @@ import { useId } from "react";
 import { ACTION_ROW_LABEL, cardStatusLabel, EXECUTOR_COPY, REJECTED_NOTICE, type CardView } from "../../lib/quyet-dinh/card-model";
 import type { CardStatus, LeverExecutor } from "../../lib/quyet-dinh/p10-types";
 import { REJECT_REASONS, reasonOption } from "../../lib/quyet-dinh/reasons";
-import { useSandboxReviewer } from "../../lib/reviewer/mode";
-import { useApproveControl, useSellerHref, useWriteControl } from "../seller-view-context";
+import { useAgentCardApproveOff, useSandboxReviewer } from "../../lib/reviewer/mode";
+import { useApproveControl, useHideRefused, useSellerHref, useWriteControl } from "../seller-view-context";
 import { ReasonDone } from "./reason-dialog";
 
 /**
@@ -280,22 +280,29 @@ function ContentActions({
 }) {
   const write = useWriteControl();
   const approveWrite = useApproveControl();
+  // batch-1201: no button the API refuses a reviewer (read-only pin; #58 the sample's agent card)
+  const hideRefused = useHideRefused();
+  const approveOff = useAgentCardApproveOff();
   return (
     <div className="qv-card__actions qv-card__actions--content">
       {status === "pending" ? (
         <>
-          <button
-            aria-describedby={blockedReason ? blockId : undefined}
-            className="qv-btn qv-btn--primary"
-            onClick={onApprove}
-            {...approveWrite(Boolean(blockedReason) || busy)}
-            type="button"
-          >
-            Duyệt
-          </button>
-          <button className="qv-btn qv-btn--secondary" onClick={onReject} type="button" {...write(busy)}>
-            Từ chối
-          </button>
+          {approveOff ? null : (
+            <button
+              aria-describedby={blockedReason ? blockId : undefined}
+              className="qv-btn qv-btn--primary"
+              onClick={onApprove}
+              {...approveWrite(Boolean(blockedReason) || busy)}
+              type="button"
+            >
+              Duyệt
+            </button>
+          )}
+          {hideRefused ? null : (
+            <button className="qv-btn qv-btn--secondary" onClick={onReject} type="button" {...write(busy)}>
+              Từ chối
+            </button>
+          )}
         </>
       ) : null}
       <AnalysisLink href={analysisHref} />
@@ -328,6 +335,9 @@ function DesktopCard({
 }: RecommendationCardProps) {
   const write = useWriteControl();
   const approveWrite = useApproveControl();
+  // batch-1201: no button the API refuses a reviewer (read-only pin; #58 the sample's agent card)
+  const hideRefused = useHideRefused();
+  const approveOff = useAgentCardApproveOff();
   const titleId = useId();
   const blockId = useId();
   const showWho = card.executor !== "juli" && card.content === null;
@@ -437,18 +447,22 @@ function DesktopCard({
       <div className="qv-card__actions">
         {status === "pending" ? (
           <div className="qv-card__buttons">
-            <button
-              aria-describedby={blockedReason ? blockId : undefined}
-              className="qv-btn qv-btn--primary"
-              onClick={onApprove}
-              {...approveWrite(Boolean(blockedReason) || busy)}
-              type="button"
-            >
-              Duyệt
-            </button>
-            <button className="qv-btn qv-btn--secondary" onClick={onReject} type="button" {...write(busy)}>
-              Từ chối
-            </button>
+            {approveOff ? null : (
+              <button
+                aria-describedby={blockedReason ? blockId : undefined}
+                className="qv-btn qv-btn--primary"
+                onClick={onApprove}
+                {...approveWrite(Boolean(blockedReason) || busy)}
+                type="button"
+              >
+                Duyệt
+              </button>
+            )}
+            {hideRefused ? null : (
+              <button className="qv-btn qv-btn--secondary" onClick={onReject} type="button" {...write(busy)}>
+                Từ chối
+              </button>
+            )}
           </div>
         ) : null}
         <button aria-expanded={expanded} className="qv-btn qv-btn--ghost qv-card__toggle" onClick={onToggle} type="button">
@@ -490,6 +504,9 @@ function MobileCard({
 }: RecommendationCardProps) {
   const write = useWriteControl();
   const approveWrite = useApproveControl();
+  // batch-1201: no button the API refuses a reviewer (read-only pin; #58 the sample's agent card)
+  const hideRefused = useHideRefused();
+  const approveOff = useAgentCardApproveOff();
   const titleId = useId();
   const blockId = useId();
   const showWho = card.executor !== "juli" && card.content === null;
@@ -584,18 +601,22 @@ function MobileCard({
 
       {status === "pending" ? (
         <div className="qv-card__grid-buttons">
-          <button
-            aria-describedby={blockedReason ? blockId : undefined}
-            className="qv-btn qv-btn--primary"
-            onClick={onApprove}
-            {...approveWrite(Boolean(blockedReason) || busy)}
-            type="button"
-          >
-            Duyệt
-          </button>
-          <button className="qv-btn qv-btn--secondary" onClick={onReject} type="button" {...write(busy)}>
-            Từ chối
-          </button>
+          {approveOff ? null : (
+            <button
+              aria-describedby={blockedReason ? blockId : undefined}
+              className="qv-btn qv-btn--primary"
+              onClick={onApprove}
+              {...approveWrite(Boolean(blockedReason) || busy)}
+              type="button"
+            >
+              Duyệt
+            </button>
+          )}
+          {hideRefused ? null : (
+            <button className="qv-btn qv-btn--secondary" onClick={onReject} type="button" {...write(busy)}>
+              Từ chối
+            </button>
+          )}
         </div>
       ) : null}
       {status === "pending" && blockedReason ? (

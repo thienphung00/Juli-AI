@@ -346,6 +346,22 @@ Invariants below.
   never "Có mã"); `runPhase` says "queued" only while the events show no tool or
   consent. Proof: `sim-copy-p41.test.tsx` (no `/product/`, `PUT`,
   `update_product`, `gpt-`, "Có mã" anywhere in the reviewer's session).
+- batch-1201 (owner #49–#58): the screens follow the pin. `lib/reviewer/mode.tsx`:
+  live = the Shopee sample shop or the writable sandbox, read-only = every other
+  pinned shop. No button the API refuses is rendered, with no added caption:
+  read-only pins lose the run, rule, Đo lường and content buttons
+  (`SellerViewProvider hideRefused`), both Excel downloads, the builder entries,
+  "Theo dõi", the market price and the KOL comparison; `agent_card_approve:
+  false` hides Duyệt on a sample agent card; a partner account never gets
+  "Đối chiếu ngay", the invite page or (while `connector-fill` says off) a
+  Connector fill button; the sample reviewer gets "Nhập thẻ" / "Xoá bảng", Cài
+  đặt (Quy tắc, and Quyền riêng tư with the data download only, sent with
+  `X-Shop-Id`; the sandbox pin too) and loses the description draft button once
+  its one draft is used. The sandbox connection card is on `/tong-quan`. The guide
+  (`guide-copy.ts`, `public/reviewer-guide.html`) speaks of the sample shop when
+  the account holds it. An upload's resent last chunk answering 409
+  `not_uploading` re-reads the analysis. Proof:
+  `batch-1201-reviewer-ui.test.tsx`.
 - `ConnectShopView`'s "Kết nối TikTok Shop" control is LIVE from issue #1970,
   where it used to be `aria-disabled` beside a disclaimer saying it did
   nothing. It calls `lib/tiktok-connect-client.ts`'s bearer-authenticated

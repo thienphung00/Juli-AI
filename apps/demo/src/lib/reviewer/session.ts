@@ -69,6 +69,8 @@ export interface ReviewerRecord {
    */
   readonly mode?: ReviewerPinMode;
   readonly writesEnabled?: boolean;
+  /** batch-1201 (#58): `me.agent_card_approve` of the selected pin; absent when the API did not say. */
+  readonly agentCardApprove?: boolean;
   /**
    * P74-A (D77): every pinned shop, default first — the shop menu offers a
    * switch when there are two or more. Absent / empty: nothing to switch to.
@@ -95,6 +97,7 @@ export function readReviewerRecord(): ReviewerRecord | null {
       ...(parsed.sample === true ? { sample: true } : {}),
       ...(mode ? { mode } : {}),
       ...(parsed.writesEnabled === true ? { writesEnabled: true } : {}),
+      ...(typeof parsed.agentCardApprove === "boolean" ? { agentCardApprove: parsed.agentCardApprove } : {}),
       ...(Array.isArray(parsed.shops) && parsed.shops.length > 0 ? { shops: parseReviewerShops(parsed.shops) } : {}),
     };
   } catch {

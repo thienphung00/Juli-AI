@@ -13,7 +13,7 @@ import { SAMPLE_SHOP, SAMPLE_TOKEN } from "../../lib/quyet-dinh/sample-data";
 import type { ShopRules } from "../../lib/quyet-dinh/types";
 import { reviewerRulesPlatform, type RulesPlatform } from "../../lib/quyet-dinh/off-api-rules";
 import { DEMO_BUILDER_BASE, createBuilderApi } from "../../lib/shopee-decisions/builder-api";
-import { useReviewer } from "../../lib/reviewer/mode";
+import { isLivePinReviewer, useReviewer } from "../../lib/reviewer/mode";
 import { reviewerSampleClients, reviewerSampleEpoch, subscribeReviewerSample } from "../../lib/reviewer/sample-store";
 import { probeShopPlatform } from "../../lib/shopee-analytics/platform";
 import { readActiveShop } from "../../lib/shop-session";
@@ -33,7 +33,8 @@ import { RulesEditor, type RulesEditorProps } from "./rules-editor";
  * the existing sign-in placeholder, no request. P32-E (D42 amendment 2): the
  * partner trial account in the sample shop edits the sample's rules in the
  * session's in-memory store ("Mô phỏng · không lưu"), the same rules
- * Quyết định's "Sửa" shows — no request.
+ * Quyết định's "Sửa" shows — no request. batch-1201 (#49): on a live pin the
+ * partner account also has Quyền riêng tư, with the data download only.
  */
 export function SettingsPageClient() {
   const reviewer = useReviewer();
@@ -70,16 +71,22 @@ export function SettingsPageClient() {
   if (reviewer?.sample) return <ReviewerSampleRulesSettings />;
   if (auth === undefined) return <p className="demo-kicker">Đang tải…</p>;
   if (auth === null) return <SettingsView />;
-  // P50 (D68.6): Quyền riêng tư is the seller's own; a partner trial account keeps the rules only.
+  // P50 (D68.6) / batch-1201 (#49): a partner trial account has the rules and, on a live pin, the data
+  // download. Every other privacy right is the seller's own.
   if (reviewer) {
-    return auth.shop ? (
-      platform === null ? (
-        <p className="demo-kicker">Đang tải…</p>
-      ) : (
-        <SignedInRulesSettings auth={{ token: auth.token, shopId: auth.shop.shopId }} platform={platform} shopName={auth.shop.shopName} />
-      )
+    if (!auth.shop) return <SettingsView />;
+    if (platform === null) return <p className="demo-kicker">Đang tải…</p>;
+    const download = isLivePinReviewer(reviewer);
+    const shown: SettingsTab = download && tab === "privacy" ? "privacy" : "rules";
+    const pick = (next: SettingsTab) => {
+      setTab(next);
+      writeSettingsTab(next);
+    };
+    const reviewerTabs = download ? <SettingsTabs active={shown} onChange={pick} showShopData={false} /> : undefined;
+    return shown === "privacy" ? (
+      <PrivacySettings downloadShopId={auth.shop.shopId} tabs={reviewerTabs} token={auth.token} />
     ) : (
-      <SettingsView />
+      <SignedInRulesSettings auth={{ token: auth.token, shopId: auth.shop.shopId }} platform={platform} shopName={auth.shop.shopName} tabs={reviewerTabs} />
     );
   }
   // Signed in without a shop yet: no rules to edit, but the account's privacy rights still apply.
@@ -186,11 +193,14 @@ export function SettingsTabs({
   active,
   onChange,
   showConnector = false,
+  showShopData = true,
 }: {
   readonly active: SettingsTab;
   readonly onChange: (tab: SettingsTab) => void;
   /** P96: a Shopee shop gets the Juli Connector tab. */
   readonly showConnector?: boolean;
+  /** false (a TikTok shop): no Thông số shop, Loại trừ or Đề xuất kế hoạch tab. */
+  readonly showShopData?: boolean;
 }) {
   const tab = (key: SettingsTab, label: string) => (
     <button
@@ -208,9 +218,9 @@ export function SettingsTabs({
     <div className="settings-tabs">
       <div aria-label="Phần cài đặt" className="settings-view__tabs" role="tablist">
         {tab("rules", "Quy tắc")}
-        {tab("inputs", SHOP_INPUTS_TAB_LABEL)}
-        {tab("exclusions", EXCLUSIONS_TAB_LABEL)}
-        {tab("plan", PLANNED_CHANGES_TAB_LABEL)}
+        {showShopData ? tab("inputs", SHOP_INPUTS_TAB_LABEL) : null}
+        {showShopData ? tab("exclusions", EXCLUSIONS_TAB_LABEL) : null}
+        {showShopData ? tab("plan", PLANNED_CHANGES_TAB_LABEL) : null}
         {showConnector ? tab("connector", "Juli Connector") : null}
         {tab("privacy", PRIVACY_TAB_LABEL)}
       </div>

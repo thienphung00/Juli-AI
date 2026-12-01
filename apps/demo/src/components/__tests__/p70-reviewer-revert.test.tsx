@@ -13,7 +13,7 @@ import { SellerViewProvider } from "../seller-view-context";
  * 1. On Juli's live TikTok sandbox shop the partner account reverts ("Hoàn tác") a run it
  *    started, like a seller -- the API allows it there only (`SANDBOX_RUN_ENDPOINTS`).
  *    A run it did not start offers no Hoàn tác (P66); a read-only partner account
- *    (any other pin) keeps it disabled.
+ *    (any other pin) is not shown it (batch-1201 U1; it was disabled before).
  * 2. A tool call the model proposed in its wrap-up turn after a decline is the runner talking
  *    to the model: no row, and never "The seller declined this change; …".
  */
@@ -110,17 +110,15 @@ describe("P70 — Hoàn tác for the reviewer on the sandbox shop", () => {
     expect(within(screen.getByTestId("measure-panel")).queryByRole("button", { name: "Hoàn tác" })).toBeNull();
   });
 
-  it("stays disabled for the read-only partner account (not the sandbox pin)", () => {
+  it("is not shown to the read-only partner account (not the sandbox pin; batch-1201 U1)", () => {
     render(
       <StaticReviewerProvider reviewer={MASKED}>
-        <SellerViewProvider readOnly readOnlyTitle="chỉ xem" simulateApprove>
+        <SellerViewProvider hideRefused readOnly readOnlyTitle="chỉ xem" simulateApprove>
           {panel([measureItem(true)])}
         </SellerViewProvider>
       </StaticReviewerProvider>,
     );
-    const button = within(screen.getByTestId("measure-panel")).getByRole("button", { name: "Hoàn tác" });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("data-read-only");
+    expect(within(screen.getByTestId("measure-panel")).queryByRole("button", { name: "Hoàn tác" })).toBeNull();
   });
 
   it("stays disabled in Juli Ops' read-only view-as", () => {
