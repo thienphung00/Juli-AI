@@ -40,7 +40,10 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: stripped the digest is the previous pin's (ead7d6e1…130dd4). Nothing else moved.
 #: Re-pinned again (owner 30/11, tag 4): ROWS_VERSION 6 -> 7 moves only every shop row's
 #: ``detail.rows_v`` (the previous pin is c6a2eaaa…79884f3530 at 6).
-BASE_DIGEST = "29a29e40f9338a79cd9af13989f240af581e448abfdb11d76c261da66daae7c7"
+#: Re-pinned on batch-1201-a (decision #163): ROWS_VERSION 7 -> 8. Dump diff against the previous
+#: pin (29a29e40…daae7c7), all three tables, 139 rows: only ``detail.rows_v`` of the 14 shop rows;
+#: rebuilt with the version forced back to 7 the digest is the previous pin.
+BASE_DIGEST = "040a3953235bcd4a7ba59d7c34b3b2701b6fbce36102146c8dc4547f6bd03058"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it

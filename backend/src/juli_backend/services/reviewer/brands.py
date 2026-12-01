@@ -42,6 +42,14 @@ GENERIC_WORDS = frozenset(
     ml l lit kg g gr mg cm mm m inch w v ah mah hz
     """.split()
 ) | frozenset({"thuong", "hieu", "pham", "ban", "demo", "live", "video", "tep", "shop", "tiktok"})
+#: batch-1201: the words of Juli's own metric labels ("Lợi nhuận" must never read "Thương hiệu
+#: nhuận" because a product title capitalises the same word).
+GENERIC_WORDS |= frozenset(
+    """
+    loi nhuan doanh thu chi phi don von bien gop dong rong quang cao tiep thi lien ket luot xem
+    nhap chuyen doi ty le khach phan loai
+    """.split()
+)
 
 _TOKEN = re.compile(r"[^\W\d_]+", re.UNICODE)
 _ALNUM_EDGE = r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])"

@@ -63,6 +63,21 @@ EXPECTED_TEMPLATES: dict[tuple[str, str], str] = {
     ("GET", "/v1/shops/me/onboarding"): "shops:get_current_shop_onboarding",
     ("GET", "/v1/demo/analysis"): "demo_analysis:get_demo_analysis",
     ("GET", "/v1/demo/analysis/rankings"): "demo_analysis:get_demo_metric_ranking",
+    # batch-1201: the analytics screens' reads, on every pin.
+    ("GET", "/v1/demo/shopee/overview"): "demo_shopee_analytics:shopee_overview",
+    ("GET", "/v1/demo/shopee/matrix"): "demo_shopee_analytics:shopee_matrix",
+    ("GET", "/v1/demo/shopee/critical"): "demo_shopee_analytics:shopee_critical",
+    ("GET", "/v1/demo/shopee/ranking"): "demo_shopee_analytics:shopee_ranking",
+    ("GET", "/v1/demo/shopee/products/{item_id}"): "demo_shopee_analytics:shopee_product",
+    ("GET", "/v1/demo/shopee/channel-split"): "demo_shopee_analytics:shopee_channel_split",
+    (
+        "GET",
+        "/v1/demo/shopee/channel-split/products",
+    ): "demo_shopee_analytics:shopee_channel_split_products",
+    ("GET", "/v1/demo/shopee/metric-view"): "demo_shopee_analytics:shopee_metric_view",
+    ("GET", "/v1/demo/shopee/kol-section"): "demo_shopee_analytics:shopee_kol_section",
+    ("GET", "/v1/demo/shopee/kols"): "demo_shopee_analytics:shopee_kols",
+    ("GET", "/v1/demo/shopee/products/{item_id}/kols"): "demo_shopee_analytics:shopee_product_kols",
     ("GET", "/v1/demo/decisions"): "demo_decisions:list_demo_decisions",
     ("GET", "/v1/demo/decisions/{action_card_id}"): "demo_decisions:get_demo_decision",
     ("GET", "/v1/demo/runs"): "agent_runs:list_demo_runs",
@@ -534,6 +549,8 @@ async def test_two_tenant_reviewer_never_sees_the_other_shop(session, world, jul
         "action_card_id": str(ref.card.id),
         "run_id": str(run.id),
         "analysis_id": str(uuid.uuid4()),
+        # batch-1201: the real TikTok product id, which no masked answer may echo.
+        "item_id": ref.product.tiktok_product_id,
         **juli_thread,
     }
     async with client_for(build_app(session)) as client:
