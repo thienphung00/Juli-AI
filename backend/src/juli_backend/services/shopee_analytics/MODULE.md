@@ -93,6 +93,9 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (`stored.load_stored`), the funnel base (`funnel.load_rows`) and the spread series leave it out;
   `ShopMetrics.coverage()` says "N/30 ngày có dữ liệu" on Tổng quan, Sản phẩm and Luồng.
 - A day with orders and no costed line has a NULL profit (shop and product), never 0.
+- Tổng quan Excel (`services/exports`): Chi phí marketing is "—" when any of its three parts is
+  unknown, and so are the ratios and totals on it. True zeros only (`collect.with_true_zeros`): no
+  affiliate-marked line in the scope, a covered day without an order, a shop that runs no ads.
 - A product row never counts more đơn / GMV than its shop's day; rows on days without order data
   (stale pre-P99 stamps) are ignored on read and rewritten by the backfill.
 

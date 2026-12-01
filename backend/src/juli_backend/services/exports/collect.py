@@ -41,7 +41,7 @@ from juli_backend.services.shopee_analytics import (
     service,
 )
 from juli_backend.services.shopee_analytics.compute import PeriodView
-from juli_backend.services.shopee_analytics.shared import shop_profit_of
+from juli_backend.services.shopee_analytics.shared import order_data_days, shop_profit_of
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.ladder import offers_cost, unknown_orders
 from juli_backend.services.shopee_profit.shop_profit import stored_day_profit_trusted
@@ -117,6 +117,37 @@ def _aff_cost_day(view: PeriodView, day: date, product: str | None = None) -> fl
         basis=view.pairs,
     )
     return None if cost is None else float(cost)
+
+
+def zero_affiliate_cost(
+    cost: float | None, pairs: Sequence[tuple[Any, Any]], *, quiet_is_zero: bool = False
+) -> float | None:
+    """The affiliate cost with its true zero: ``affiliate_cost`` states no figure when no affiliate
+    line is in the basis. A scope whose order lines carry no affiliate mark has no commission (0, as
+    the profit counts them); with a marked line it stays unknown. No order line states nothing,
+    unless the caller knows the scope had no order (``quiet_is_zero``)."""
+    if cost is not None:
+        return cost
+    if not pairs:
+        return 0.0 if quiet_is_zero else None
+    return None if any(ln.affiliate for ln, _ in pairs) else 0.0
+
+
+def with_true_zeros(
+    fig: tq.Figures, pairs: Sequence[tuple[Any, Any]], *, no_ads: bool = False
+) -> tq.Figures:
+    """``fig`` with 0 where an unstated cost is truly 0 (no affiliate line; a shop that runs no
+    ads), in the scope's costs and in its channels'. Every other unknown cost stays unknown."""
+    zeroed = {
+        "ads": 0.0 if fig.ads_cost is None and no_ads else fig.ads_cost,
+        "affiliate": zero_affiliate_cost(fig.aff_cost, pairs),
+    }
+    channels = dict(fig.channels)
+    for key, cost in zeroed.items():
+        ch = fig.channel(key)
+        if cost == 0 and ch.cost is None and not ch.split_unknown:
+            channels[key] = replace(ch, cost=0.0)
+    return replace(fig, channels=channels, ads_cost=zeroed["ads"], aff_cost=zeroed["affiliate"])
 
 
 def _figures(split: dict[str, Any]) -> tq.Figures:
@@ -327,8 +358,8 @@ def partition(fig: tq.Figures, *, no_ads: bool = False) -> tq.Figures:
 
 
 async def _month_rows(
-    session: AsyncSession, shop_id: uuid.UUID, cur: Window, cur_view: PeriodView,
-    others: dict[tuple[date, date], PeriodView],
+    session: AsyncSession, shop_id: uuid.UUID, cur: Window,
+    loaded: dict[tuple[date, date], tuple[PeriodView, funnel.FunnelRows]], no_ads: bool,
 ) -> list[rs.MonthRow]:  # fmt: skip
     """ "Theo tháng": the calendar month before the period, then each month of it (clipped to the
     period). A month that the stored days do not cover is a row of "—"."""
@@ -339,16 +370,14 @@ async def _month_rows(
         )  # fmt: skip
         win = Window(first, last)
         try:
-            if (first, last) == (cur.start, cur.end):
-                view = cur_view
-            elif (first, last) in others:
-                view = others[(first, last)]
-            else:
-                view = (await _view(session, shop_id, win))[0]
+            read = loaded.get((first, last)) or await _view(session, shop_id, win)
+            view, rows = read
             fig = _figures(await channel_split.split_figures(session, shop_id, view, win, None))
         except RowsNotMaterialized:
             out.append(rs.MonthRow(label))
             continue
+        # "runs no ads" must hold for the shop's periods and for the month's own read
+        fig = with_true_zeros(fig, view.pairs, no_ads=no_ads and runs_no_ads(read))
         out.append(rs.MonthRow(label, fig.gmv, fig.orders, fig.profit, tq.cost_of(fig)))
     return out
 
@@ -419,6 +448,8 @@ async def collect_tong_quan(
         if v is None or rows_ is None:
             return tq.Figures()
         fig = _figures(await channel_split.split_figures(session, shop_id, v, w, pid))
+        pairs = [(ln, pb) for ln, pb in v.pairs if pid is None or ln.product_id == pid]
+        fig = with_true_zeros(fig, pairs, no_ads=no_ads)
         base = _net_revenue_known(v, pid)
         return partition(
             replace(fig, ads_basis=_ads_basis(rows_, shop_id, pid), net_revenue_known=base),
@@ -466,6 +497,7 @@ async def collect_tong_quan(
     shop_days = {d.day: d for d in frows.shop_days}
     prod_days = {d.day: d for d in frows.product_days if d.item_id == product_id}
     spend = view.data.ads_daily.spend_by_day
+    covered = order_data_days(view)  # None = the order data speaks for every day
     days: list[tq.DayRow] = []
     for k in range(cur.days):
         d = cur.start + timedelta(days=k)
@@ -480,6 +512,17 @@ async def collect_tong_quan(
         sd = prod_days.get(d) if product_id else shop_days.get(d)
         # no traffic-source rows that day: the channel split is unknown (not "all affiliate")
         traffic = any(by.get(key, {}).get("gmv") is not None for key in tq.CHANNELS)
+        pairs = [
+            (ln, pb)
+            for ln, pb in view.pairs
+            if ln.order_date == d and (product_id is None or ln.product_id == product_id)
+        ]
+        # a day the order data speaks for, with no order: its order costs are a true 0
+        quiet = (covered is None or d in covered) and not (sd and sd.orders)
+        if product_id:
+            ads = _f(sd.ads_spend) if sd else None
+        else:
+            ads = _f(spend.get(d))
         gmv_by = {key: _f(by[key]["gmv"]) if traffic else None for key in tq.CHANNELS}
         orders_by = {key: _f(by[key]["orders"]) if traffic else None for key in tq.CHANNELS}
         days.append(
@@ -487,9 +530,9 @@ async def collect_tong_quan(
                 d,
                 gmv_by,
                 orders_by,
-                _f(sd.ads_spend) if product_id and sd else None if product_id else _f(spend.get(d)),
-                _aff_cost_day(view, d, product_id),
-                _offer_cost(view, product_id, d),
+                0.0 if ads is None and no_ads else ads,
+                zero_affiliate_cost(_aff_cost_day(view, d, product_id), pairs, quiet_is_zero=quiet),
+                _offer_cost(view, product_id, d) if pairs or quiet else None,
                 _stored_day_profit(view, sd, d, product=bool(product_id)),
                 total_gmv=None if sd is None else _f(sd.gmv),
                 total_orders=None if sd is None else _f(sd.orders),
@@ -497,9 +540,10 @@ async def collect_tong_quan(
         )
     skus = await _sku_rows(session, shop_id, view, cur, list(ids), names, now)
     goal_gmv, goal_profit = await _goal(session, shop_id, cur, view, now, product_id)
-    months = await _month_rows(
-        session, shop_id, cur, view, {(prv.start, prv.end): pview} if pview else {}
-    )
+    loaded = {(cur.start, cur.end): (view, frows)}
+    if pview is not None and prev_rows is not None:
+        loaded[(prv.start, prv.end)] = (pview, prev_rows)
+    months = await _month_rows(session, shop_id, cur, loaded, no_ads)
     koc, share = await _koc(session, shop_id, cur, product_id, shop_now, shop_prev)
     analysis = await _analysis(session, shop_id, critical_items, names, now, shop_name, platform)
     return tq.TongQuanData(

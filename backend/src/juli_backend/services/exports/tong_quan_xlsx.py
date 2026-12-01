@@ -241,6 +241,11 @@ def _sum(*vals: float | None) -> float | None:
     return sum(known) if known else None
 
 
+def _sum_whole(*vals: float | None) -> float | None:
+    """The sum of every part; ``None`` when any part is unknown (a part's sum is not the total)."""
+    return None if None in vals else sum(v for v in vals if v is not None)
+
+
 def _div(a: float | None, b: float | None) -> float | None:
     return None if a is None or not b else a / b
 
@@ -262,8 +267,9 @@ def gmv_of(fig: Figures) -> float | None:
 
 
 def cost_of(fig: Figures) -> float | None:
-    """Chi phí marketing (registry ``cost_marketing``) = quảng cáo + tiếp thị liên kết + ưu đãi."""
-    return _sum(fig.ads_cost, fig.aff_cost, fig.offer_cost)
+    """Chi phí marketing (registry ``cost_marketing``) = quảng cáo + tiếp thị liên kết + ưu đãi;
+    ``None`` ("—") when any of the three is unknown (a true 0 counts as 0)."""
+    return _sum_whole(fig.ads_cost, fig.aff_cost, fig.offer_cost)
 
 
 # ----------------------------------------------------------------------------- Tổng quan
@@ -572,10 +578,29 @@ def _channels(wb: Workbook, data: TongQuanData) -> None:
     }
     split = data.now.rest_cost is not None
     parts = [data.now.channel(k) for k in CHANNELS]
-    if any(c.split_unknown for c in parts):
+    split_unknown = any(c.split_unknown for c in parts)
+    #: each channel's cost; ``None`` = unknown. Organic has none (0) unless the split says unknown
+    costs = [
+        c.cost
+        if c.cost is not None
+        else (0.0 if key == "organic" and not c.split_unknown else None)
+        for key, c in zip(CHANNELS, parts, strict=True)
+    ]
+    rest_cost = data.now.rest_cost if split else data.now.offer_cost  # the CH_OFFER row's cost
+    if split_unknown:
         own_total[7] = data.now.split_cost
-    if any(c.split_unknown or (split and c.profit is None) for c in parts):
-        own_total[10] = data.now.split_profit
+    elif None in (*costs, rest_cost):
+        own_total[7] = None
+    if split_unknown or split:
+        if split_unknown or data.now.rest_profit is None or any(c.profit is None for c in parts):
+            own_total[10] = data.now.split_profit
+    elif not data.now.gmv or None in (
+        data.now.profit,
+        cost_of(data.now),
+        *costs,
+        *(c.gmv for c in parts),
+    ):  # a channel's profit is then unknown: the total stays the shop's own
+        own_total[10] = data.now.profit
     differs = basis_differs(data.now, data.prev)
     ov = f"'{SHEET_OVERVIEW}'!"
     margin0 = f"({ov}$B${OV['profit']}+{ov}$B${OV['cost']})/{ov}$B${OV['gmv']}"
@@ -587,16 +612,15 @@ def _channels(wb: Workbook, data: TongQuanData) -> None:
         comparable = not (differs and key in ("organic", "ads"))
         put(ws, r, 4, _change_vs(f"B{r}", data.prev.channel(key).gmv) if comparable else DASH, PCT)
         put(ws, r, 5, _dash(ch.orders), INT)
-        no_cost = 0.0 if key == "organic" and not ch.split_unknown else DASH
-        put(ws, r, 7, ch.cost if ch.cost is not None else no_cost, MONEY)
+        put(ws, r, 7, _dash(costs[i]), MONEY)
         # P7: the channel's own lợi nhuận ròng (đóng góp − QC/AFF of the channel)
         if split or ch.split_unknown:
             put(ws, r, 10, _dash(ch.profit), MONEY)
         else:
             put(
                 ws, r, 10,
-                f'=IF(AND(ISNUMBER({ov}$B${OV["profit"]}),ISNUMBER(B{r})),'
-                f'IFERROR(B{r}*{margin0}-N(G{r}),"{DASH}"),"{DASH}")',
+                f'=IF(AND(ISNUMBER({ov}$B${OV["profit"]}),ISNUMBER(B{r}),ISNUMBER(G{r})),'
+                f'IFERROR(B{r}*{margin0}-G{r},"{DASH}"),"{DASH}")',
                 MONEY,
             )  # fmt: skip
         has_cost = key != "organic"
@@ -662,6 +686,11 @@ def _days_add_up(data: TongQuanData, key: str) -> bool:
     return abs(sum(d.gmv.get(key) or 0.0 for d in data.days) - period) < DAY_ROUNDING
 
 
+def cost_of_day(d: DayRow) -> float | None:
+    """One day's Chi phí marketing, by the rule of :func:`cost_of`."""
+    return _sum_whole(d.ads_cost, d.aff_cost, d.offer_cost)
+
+
 def _days(wb: Workbook, data: TongQuanData) -> None:
     ws = wb.create_sheet(SHEET_DAY)
     put(ws, 1, 1, title_of(data)).font = TITLE
@@ -675,11 +704,13 @@ def _days(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, 5, gmv, MONEY)
         orders = d.total_orders if d.total_orders is not None else _sum(*d.orders.values())
         put(ws, r, 6, _dash(orders), INT)
-        put(ws, r, 7, _dash(_sum(d.ads_cost, d.aff_cost, d.offer_cost)), MONEY)
+        put(ws, r, 7, _dash(cost_of_day(d)), MONEY)
         put(ws, r, 8, _dash(d.profit), MONEY)
     total = r + 1
     put(ws, total, 1, "Tổng", bold=True)
     partial = {2 + i for i, key in enumerate(CHANNELS) if not _days_add_up(data, key)}
+    if any(cost_of_day(d) is None for d in data.days):
+        partial.add(7)
     for c in range(2, 9):
         L = col(c)
         v = f"=SUM({L}{DAY_FIRST}:{L}{r})" if data.days else DASH  # no rows: never its own cell
@@ -735,7 +766,7 @@ def _product_own_totals(data: TongQuanData) -> dict[int, float | None]:
             own[c] = data.now.channel(key).gmv
     if any(f.profit is None for f in rows):
         own[5] = data.now.profit
-    if any(None in (f.ads_cost, f.aff_cost, f.offer_cost) for f in rows):
+    if any(cost_of(f) is None for f in rows):
         own[18] = cost_of(data.now)
     return own
 
@@ -756,7 +787,7 @@ def _products(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, 5, _dash(p.now.profit), MONEY)
         for c, key in zip((15, 16, 17), CHANNELS, strict=True):
             put(ws, r, c, _dash(p.now.channel(key).gmv), MONEY)
-        put(ws, r, 18, cost_of(p.now), MONEY)
+        put(ws, r, 18, _dash(cost_of(p.now)), MONEY)
         put(ws, r, P_ISSUE_COL, p.cause)
         put(ws, r, P_ISSUE_COL + 1, p.fix)
         _product_formulas(ws, r, total, p.now.gmv)
@@ -867,8 +898,8 @@ def file_name_multi(datas: list[TongQuanData]) -> str:
 
 def _multi(wb: Workbook, datas: list[TongQuanData]) -> None:
     """One sheet: a column per shop and a Tổng column. Tổng = the SUM of the shops for a metric the
-    registry marks summable; a ratio (AOV, ROI) is recomputed from the Tổng parts, never averaged;
-    anything else stays empty (per shop only)."""
+    registry marks summable, "—" when a shop's figure is unknown; a ratio (AOV, ROI) is recomputed
+    from the Tổng parts, never averaged; anything else stays empty (per shop only)."""
     ws = wb.create_sheet(SHEET_OVERVIEW)
     put(ws, 1, 1, title_multi(datas)).font = TITLE
     n = len(datas)
@@ -907,7 +938,7 @@ def _multi(wb: Workbook, datas: list[TongQuanData]) -> None:
                 src = row["gross" if key == "margin_gross" else "contribution"]
                 v = f'=IFERROR({L}{src}/{L}{row["base"]},"")'
             else:
-                v = values[j][key]
+                v = _dash(values[j][key])  # a blank would read as 0 in the ratios below
             put(ws, r, 2 + j, v, fmt)
         T, first, last = col(total_col), col(2), col(1 + n)
         if key == "aov":
@@ -919,8 +950,9 @@ def _multi(wb: Workbook, datas: list[TongQuanData]) -> None:
         elif key in ("margin_gross", "margin_contribution"):
             src = row["gross" if key == "margin_gross" else "contribution"]
             total = f'=IFERROR({T}{src}/{T}{row["base"]},"")'
-        elif summable_row(key):
-            total = f"=SUM({first}{r}:{last}{r})"
+        elif summable_row(key):  # a SUM skips a shop's "—": the total of the rest is no total
+            unknown = any(v[key] is None for v in values)
+            total = DASH if unknown else f"=SUM({first}{r}:{last}{r})"
         else:
             total = None
         put(ws, r, total_col, total, fmt, bold=True)
