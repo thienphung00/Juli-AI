@@ -53,9 +53,12 @@ def _empty_list(ev: dict[str, Any]) -> bool:
 
 
 def lead_vi(events: list[dict[str, Any]]) -> str | None:
-    """The one answer sentence: the first figure of the answer, said plainly."""
+    """The one answer sentence: the first figure of the answer, said plainly. An answer that
+    brings its own sentence (`lead_vi`, a verdict code wrote) says that one."""
     for ev in events:
         if ev.get("type") == "data_answer":
+            if ev.get("lead_vi"):
+                return str(ev["lead_vi"])
             title = str(ev.get("title_vi") or "")
             if ev.get("kind") in ("metric_total", "metric_list") and ev.get("value") is not None:
                 value = str(ev.get("value"))

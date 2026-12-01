@@ -23,6 +23,7 @@ from juli_backend.services.analytics_agent.frames.validator import (
     WINDOW_WORDS,
     SlotRules,
     check,
+    orphan_leadins,
     split_sentences,
 )
 from juli_backend.services.analytics_agent.types import LLMPort
@@ -33,6 +34,7 @@ FRAMES: dict[str, list[str]] = {
     "voucher_plan": ["vp_options", "vp_groups", "vp_cards", "assumption_line"],
     "voucher_analysis": ["va_main", "assumption_line"],
     "ads": ["ads_main", "ads_detail", "ads_cards", "assumption_line"],
+    "ads_total": ["ads_total_main"],
     "week": ["week_main", "week_detail", "next_cards"],
     "comparison": ["headline", "drivers"],
     "next_steps": ["next_cards", "assumption_line"],
@@ -143,6 +145,8 @@ def pick_frame(rec: Step4) -> str | None:
     if not _has_answer(rec):
         return None
     v = B.View(rec)
+    if rec.figures("ads_total"):  # the whole ads: their own table, whatever the words
+        return "ads_total"
     levers = v.levers()
     qt = question_type(rec)
     chain = bool(rec.chains or any(e.get("type") == "path" for e in rec.events))
@@ -286,17 +290,40 @@ def checked_order(raw: str, candidates: list[str]) -> list[str] | None:
     return out if any(n in DATA_BLOCKS for n in out) else None
 
 
+#: a line's list marker ("- ", "• ", "1. "): not a sentence of its own
+_MARKER = re.compile(r"^\s*(?:[-•*+]|\d{1,2}[.)])\s+")
+LEAD_IN_REASON = "câu dẫn không còn nội dung"
+
+
 def prune(text: str, rules: SlotRules) -> tuple[str, list[dict[str, Any]]]:
-    """A model text checked sentence by sentence: a rejected sentence is dropped."""
+    """A model text checked sentence by sentence: a rejected sentence is dropped, and with it a
+    lead-in ("…:") whose content was dropped."""
     rejected: list[dict[str, Any]] = []
-    kept = text
-    for s in split_sentences(text):
-        v = check(s, rules)
-        if not v.ok:
-            rejected.append({"sentence": s, "reasons": list(v.reasons)})
-            kept = kept.replace(s, "")
-    kept = "\n".join(" ".join(line.split()) for line in kept.splitlines())
-    kept = re.sub(r"\n{3,}", "\n\n", kept).strip()
+    lines = text.splitlines()
+    units: list[tuple[int, str, bool, bool]] = []  # (line, sentence, kept, list item)
+    for i, line in enumerate(lines):
+        marker = _MARKER.match(line)
+        body = line[marker.end() :] if marker else line
+        for s in split_sentences(body):
+            v = check(s, rules)
+            if not v.ok:
+                rejected.append({"sentence": s, "reasons": list(v.reasons)})
+            units.append((i, s, v.ok, bool(marker)))
+    orphans = orphan_leadins([(s, ok, item) for _, s, ok, item in units])
+    rejected += [{"sentence": units[j][1], "reasons": [LEAD_IN_REASON]} for j in sorted(orphans)]
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if not line.strip():
+            out.append("")  # the text's own blank lines stay; a dropped line leaves none
+            continue
+        kept_here = [
+            s for j, (n, s, ok, _) in enumerate(units) if n == i and ok and j not in orphans
+        ]
+        if kept_here:
+            marker = _MARKER.match(line)
+            head = marker.group(0).strip() + " " if marker else ""
+            out.append(head + " ".join(" ".join(s.split()) for s in kept_here))
+    kept = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
     return kept, rejected
 
 

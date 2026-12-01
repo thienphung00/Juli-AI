@@ -71,6 +71,53 @@ def without_figures(res: Any) -> Any:
 
 # ------------------------------------------------------------------ ads (D1)
 
+#: an ads line's Vietnamese name (Tổng quan's Quảng cáo rows)
+AD_LINE_VI = {
+    "ads_product": "Dịch vụ hiển thị Sản phẩm",
+    "ads_shop": "Dịch vụ hiển thị Shop+",
+    "ads_livestream": "Livestream",
+    "ads_other": "Khác",
+}
+ADS_TOTAL_VI = "Tổng chi phí quảng cáo"
+#: the whole ads' figures of one period (`DataPort.ads_period`): key, format, label
+ADS_PERIOD_ROWS = (
+    ("spend", "ads_spend", "Chi phí quảng cáo"),
+    ("gmv", "ads_gmv", "GMV từ quảng cáo"),
+    ("roas", "roas", "ROAS"),
+    ("profit_after_ads", "profit", "Lợi nhuận sau quảng cáo"),
+)
+
+
+def ads_total_figures(w: Any, now: dict[str, Any], before: dict[str, Any] | None) -> dict[str, Any]:
+    """The `ads_total` frame's figures: the whole ads in the window and in the window before."""
+    keys = [k for k, *_ in ADS_PERIOD_ROWS]
+    out: dict[str, Any] = {
+        "frame": "ads_total",
+        "window": window_of(w),
+        "now": {k: now.get(k) for k in keys},
+    }
+    if before is not None:
+        out["before"] = {k: before.get(k) for k in keys}
+    return out
+
+
+def ads_lines(period: dict[str, Any], camps: list[dict[str, Any]]) -> dict[str, Any]:
+    """The ads cost outside the campaigns and the shop's ads cost of the same days, so the
+    campaigns plus these lines add up to it: the ads report's Shop+ / Livestream / Khác lines,
+    with any spend neither a campaign nor a line explains counted in Khác. Spend of a period
+    the ads report does not fully cover is None."""
+    total = _f(period.get("spend"))
+    spend = {str(x["key"]): _f(x.get("spend")) for x in period.get("lines") or []}
+    if total is not None:
+        listed = sum(float(c["spend"]) for c in camps if c.get("spend") is not None)
+        rest = total - listed - sum(v or 0 for v in spend.values())
+        if rest >= 1:
+            spend["ads_other"] = (spend.get("ads_other") or 0) + rest
+    return {
+        "lines": [{"label_vi": AD_LINE_VI[k], "spend": v} for k, v in spend.items()],
+        "total_spend": total,
+    }
+
 
 def ads_campaign(c: dict[str, Any], latest: date | None = None) -> dict[str, Any]:
     """One campaign (contract `AdsCampaign`) from a merged `campaign_rows` row. An under-budget
@@ -132,8 +179,10 @@ def ads_figures(
     w: Any,
     changes: list[dict[str, Any]] | None = None,
     latest: date | None = None,
+    period: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The `ads` frame's figures: every campaign of the window, the changes so far."""
+    """The `ads` frame's figures: every campaign of the window, the changes so far, and the
+    ads cost outside the campaigns with the total (`ads_lines`, from `period`)."""
     out: dict[str, Any] = {
         "frame": "ads",
         "window": window_of(w),
@@ -143,6 +192,8 @@ def ads_figures(
     known = next((c.get("known_cost_vi") for c in camps if c.get("known_cost_vi")), None)
     if known:
         out["known_cost_vi"] = f"đã biết chi phí {known}"
+    if period is not None:
+        out.update(ads_lines(period, camps))
     return out
 
 

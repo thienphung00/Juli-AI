@@ -11,6 +11,7 @@ call.
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date
 from typing import Any
 
@@ -111,7 +112,7 @@ METRIC_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"lợi nhuận|profit", "profit"),
         (r"average order value|\baov\b|giá trị đơn trung bình|đơn trung bình", "aov"),
         (r"doanh thu|\bgmv\b|revenue|sales value", "gmv"),
-        (r"đơn hàng|số đơn|\borders?\b", "orders"),
+        (r"đơn hàng|số đơn|\borders?\b|(giảm|mất|tụt) (nhiều )?đơn\b", "orders"),
         (r"\bctor\b|chuyển đổi|conversion", "ctor"),
         (r"\bctr\b|click[- ]through", "ctr"),
         (r"lượt xem|\bviews?\b", "views"),
@@ -119,8 +120,23 @@ METRIC_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 )
 DECLINE_WORDS = folded(
     r"biggest (decline|drop|fall)|fell (the )?most|declin|(dropped|fallen|falling) (the )?most|"
-    r"giảm (mạnh|nhiều) nhất|giảm mạnh|tụt (mạnh|nhiều)|tụt nhất|worst"
+    r"giảm (mạnh|nhiều) nhất|giảm mạnh|tụt (mạnh|nhiều)|tụt nhất|worst|"
+    r"(giảm|mất|tụt) (số )?đơn( hàng)? (mạnh|nhiều) nhất|mất nhiều đơn( hàng)? nhất"
 )
+#: a ranking of the orders lost, in the seller's words or the parser's English phrase
+_LOST_ORDERS = folded(
+    r"(giảm|mất|tụt|rớt) (nhiều |mạnh )?(số )?đơn\b(?! giá)|\bđơn( hàng)? (bị )?(giảm|tụt|mất)\b|"
+    r"lost (the most )?orders|orders? (declin|drop|fell|loss)|(declin|drop|fall|loss)\w* "
+    r"(in|of) orders"
+)
+
+
+def lost_orders(intent: dict[str, Any]) -> bool:
+    """The seller asks which product lost ORDERS (never answered by a GMV ranking)."""
+    said = " ".join(str(intent.get(k) or "") for k in ("metric_phrase", "raw_text"))
+    return bool(_LOST_ORDERS.search(fold(said)))
+
+
 #: a top list named in words (the parser's `ranking` slot left none): best sellers, top by a metric
 TOP_WORDS = folded(
     r"best[- ]sell|sell(s|ing)? (the )?best|top (\d+ )?(products?|sellers?)|bán (chạy|tốt) nhất|"
@@ -157,6 +173,80 @@ _CAMPAIGN = folded(r"campaign|chiến dịch")
 _PRODUCT_LOSS = folded(
     r"(sản phẩm|products?).{0,40}(lỗ|losing|loss|lose)|(lỗ|losing|loss).{0,40}(sản phẩm|products?)"
 )
+#: "quảng cáo ... lãi hay lỗ": the ads' own profit, accented words (matched on the casefolded
+#: text) so "lại" / "lô" never read as "lãi" / "lỗ"
+_ADS_VI = r"(?:quảng cáo|\bqc\b|dvht|dịch vụ hiển thị|\bads?\b)"
+_ADS_PROFIT_VI = re.compile(
+    rf"{_ADS_VI}[^,.;?!:]{{0,40}}?(?:\blãi\b|\blỗ\b|\bcó lời\b|\blời (?:hay|không)\b|"
+    rf"lợi nhuận bao nhiêu)|"
+    rf"(?:\blãi (?:hay|hoặc) lỗ|\blỗ (?:hay|hoặc) lãi|lợi nhuận)"
+    rf"(?: (?:từ|của|nhờ))? {_ADS_VI}"
+)
+#: the same without accents (only the unambiguous pairs) and the parser's English phrases
+_ADS_PLAIN = r"(?:quang cao|\bqc\b|dvht|dich vu hien thi|\bads?\b|advertising)"
+_ADS_PROFIT_PLAIN = re.compile(
+    rf"{_ADS_PLAIN}[^,.;?!:]{{0,40}}?(?:\blai (?:hay|hoac) lo\b|\blo (?:hay|hoac) lai\b|"
+    rf"\bco (?:lai|loi|lo) (?:khong|ko)\b|\bprofit|\bloss\b|\blos(?:e|es|ing) money)|"
+    rf"(?:\blai (?:hay|hoac) lo|\blo (?:hay|hoac) lai|loi nhuan|"
+    rf"\bprofit (?:of|from|after|on))(?: (?:tu|cua|nho|the))? {_ADS_PLAIN}"
+)
+#: "lợi nhuận sau quảng cáo" is the ads' figure unless the words name the shop (then the
+#: shop's own profit, which is after ads too)
+_PROFIT_AFTER_ADS = re.compile(rf"loi nhuan sau {_ADS_PLAIN}")
+_SHOP_WORD = re.compile(r"\bshop\b|cua hang")
+_ORGANIC_WORDS = folded(r"organic|tự nhiên")
+#: the parser's `metric_key` an ads verdict question may carry (none = not said)
+_ADS_VERDICT_METRICS = frozenset(
+    {None, "", "none", "profit", "channel_profit_ads", "roas", "cost_ads"}
+)
+_PROFIT_PHRASE = re.compile(r"\bprofit|\bloss\b|loi nhuan|\blai\b.*\blo\b|\blo\b.*\blai\b")
+
+
+def _asks_ads_verdict(said: Any) -> bool:
+    """These words ask whether the ads made or lost money."""
+    text = unicodedata.normalize("NFC", str(said or "")).casefold()
+    plain = fold(text)
+    return bool(
+        _ADS_PROFIT_VI.search(text)
+        or _ADS_PROFIT_PLAIN.search(plain)
+        or (_PROFIT_AFTER_ADS.search(plain) and not _SHOP_WORD.search(plain))
+    )
+
+
+def ads_total_of(intent: dict[str, Any]) -> bool:
+    """The question asks whether the shop's ads as a whole made or lost money: answered from
+    the ads' own figures, never the shop's profit. A campaign, one ads line, one product, the
+    products losing after ads, a voucher or the affiliate channel keep their own readers. The
+    seller's words asking the ads verdict decide it (also in a "why" question), whatever
+    metric the parser keyed; the parser's phrases count only with a key that fits an ads
+    verdict, its typed slots alone only for a status / compare question."""
+    slots = ("entity_phrase", "metric_phrase", "source_phrase", "raw_text")
+    blob = fold(" ".join(str(intent.get(k) or "") for k in slots))
+    if any(rx.search(blob) for rx in (_CAMPAIGN, _PRODUCT_LOSS, _ORGANIC_WORDS)):
+        return False
+    if names_product(intent) and not _AD_WORDS.search(
+        fold(str(intent.get("product_phrase") or ""))
+    ):
+        return False
+    if ad_line_of(intent) or any(rx.search(blob) for rx, _ in ENTITY_WORDS):
+        return False
+    if _asks_ads_verdict(intent.get("raw_text")):
+        return True
+    if intent.get("metric_key") not in _ADS_VERDICT_METRICS:
+        return False  # another metric was asked: its own reader (or its refusal)
+    if any(_asks_ads_verdict(intent.get(k)) for k in slots):
+        return True
+    # the parser's typed slots: an ads entity asked for its profit
+    return bool(
+        intent.get("question_type") in ("status", "compare")
+        and _AD_WORDS.search(fold(str(intent.get("entity_phrase") or "")))
+        and (
+            intent.get("metric_key") in ("profit", "channel_profit_ads")
+            or _PROFIT_PHRASE.search(fold(str(intent.get("metric_phrase") or "")))
+        )
+    )
+
+
 #: one ads line of Tổng quan's Quảng cáo split (channel_split's ad rows), named beside an ad word
 AD_LINE_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (folded(rx), k)
@@ -229,12 +319,12 @@ def metric_from_phrase(phrase: str | None) -> str | None:
 
 
 def entity_kind(intent: dict[str, Any]) -> str | None:
-    """voucher | affiliate | campaign | program when the question names one (not a product: that
-    is `scope`). Scans the seller's own words (`raw_text`) as well as the parsed phrases, accented
-    or not. In a message split into several intents, the whole message (`msg_text`) is context
-    only: "chiến dịch nào lỗ" beside "Quảng cáo tuần trước: ..." is an ad campaign, "tốn bao nhiêu
-    hoa hồng" beside "Tiếp thị liên kết" is the affiliate's commission -- the intent's own words
-    still name the entity."""
+    """voucher | affiliate | campaign | program | ads_total (the whole ads' profit) when the
+    question names one (not a product: that is `scope`). Scans the seller's own words
+    (`raw_text`) as well as the parsed phrases, accented or not. In a message split into several
+    intents, the whole message (`msg_text`) is context only: "chiến dịch nào lỗ" beside
+    "Quảng cáo tuần trước: ..." is an ad campaign, "tốn bao nhiêu hoa hồng" beside "Tiếp thị
+    liên kết" is the affiliate's commission -- the intent's own words still name the entity."""
     # the parser's own entity slot wins; the word lists are only a safety net
     first = fold(str(intent.get("entity_phrase") or ""))
     for rx, k in ENTITY_WORDS:
@@ -254,6 +344,8 @@ def entity_kind(intent: dict[str, Any]) -> str | None:
             return k
     if ad_line_of(intent):
         return "ad_line"
+    if ads_total_of(intent):
+        return "ads_total"
     if _CAMPAIGN.search(blob) and _AD_WORDS.search(context):  # a campaign means an ad campaign
         return "campaign"
     if _PRODUCT_LOSS.search(blob) and _AD_WORDS.search(context):  # "sản phẩm nào lỗ sau quảng cáo"
@@ -927,6 +1019,8 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
         )
         dec["window"] = window_of(intent)
         dec["metric"] = named_metric_of(intent) or "gmv"
+        if rank == "decline" and lost_orders(intent):
+            dec["metric"] = "orders"
         return dec if dec["window"] else _ask_period(dec)
     ranking = False  # a ranking question needs no metric: it defaults to GMV decline
     if "mode" in answers and "lookup" in answers:
@@ -1030,6 +1124,8 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
         unclear.append(
             ("metric", ["gmv", "orders", "ctr", "ctor", "profit"])
         )  # vague lookup asks which number
+    if dec.get("lookup") == "top_decliners" and lost_orders(intent):
+        dec["metric"] = "orders"
     if (
         dec.get("mode") == "lookup"
     ):  # a data answer needs lookup kind + window (+ metric), never chain / scope
@@ -1175,6 +1271,12 @@ def resume(pending: dict[str, Any], choice: dict[str, Any]) -> dict[str, Any]:
 
 #: at most this many word pairs of the seller's message are looked up in the catalog
 _TEXT_PAIRS = 16
+#: words of the question itself (period, ads, lãi / lỗ), without accents: a pair made only of
+#: them never names a product ("7 ngày qua lãi hay lỗ" matched a listing holding "qua lại")
+_QUESTION_WORDS = frozenset(
+    "bao nhieu chi dang dich dvht hay hien hom khong kia lai lo loi ngay nay nhuan phi qc qua "
+    "quang cao sau shop thang thi truoc tu tuan vu".split()
+)
 
 
 def _words(text: str) -> list[str]:
@@ -1206,6 +1308,7 @@ async def product_in_text(data: DataPort, intent: dict[str, Any]) -> str | None:
         i
         for i in range(len(keys) - 1)
         if not (keys[i].isdigit() or keys[i + 1].isdigit())
+        and not {keys[i], keys[i + 1]} <= _QUESTION_WORDS
         and len(keys[i]) >= 2
         and len(keys[i + 1]) >= 2
     ][:_TEXT_PAIRS]

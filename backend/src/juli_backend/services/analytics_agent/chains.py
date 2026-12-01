@@ -24,6 +24,7 @@ from juli_backend.services.analytics_agent.windows import (
     anchor_for,
     build_windows,
     campaign_days,
+    clip_to_freshness,
 )
 from juli_backend.services.metrics.compute import raw_value
 
@@ -261,8 +262,13 @@ async def run_chain(
         )
     anchor = anchor_for(preset, as_of, latest)
     w = build_windows(preset, anchor, explicit=explicit, named_month=named_month, sale_aware=True)
+    stale_yesterday = preset == "yesterday_vs_same_weekday" and latest < as_of
+    # the same days as a data answer of the same question (`lookup`), both sides; a window that
+    # starts after the data keeps its dates and reads as missing
+    if not stale_yesterday and w.cur[0] <= latest:
+        w = clip_to_freshness(w, latest)
     steps = [f"step0: latest complete day {latest}; window {w.label()} ({w.preset})"]
-    if preset == "yesterday_vs_same_weekday" and latest < as_of:
+    if stale_yesterday:
         return ChainResult(
             chain,
             metric,

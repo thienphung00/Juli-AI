@@ -337,13 +337,58 @@ async def _window(
     return clip_to_freshness(w, latest), latest
 
 
-#: an ads line's Vietnamese name (Tổng quan's Quảng cáo rows)
-AD_LINE_VI = {
-    "ads_product": "Dịch vụ hiển thị Sản phẩm",
-    "ads_shop": "Dịch vụ hiển thị Shop+",
-    "ads_livestream": "Livestream",
-    "ads_other": "Khác",
-}
+def _ads_verdict(profit: float | None) -> str:
+    """Lãi / lỗ from the sign of the profit after ads, and nothing else."""
+    if profit is None or round(profit) == 0:
+        shown = fmt.value("profit", None if profit is None else 0)
+        return f"Lợi nhuận sau quảng cáo: {shown}."
+    return f"Quảng cáo {'lãi' if profit > 0 else 'lỗ'} {fmt.value('profit', abs(profit))}."
+
+
+async def _ads_total_answers(data: DataPort, w: Any, latest: date) -> list[dict[str, Any]]:
+    """The whole ads in the window and the window before: spend, ads GMV, ROAS, profit after
+    ads (`DataPort.ads_period`). Never the shop's profit; the verdict is code's."""
+    now = await data.ads_period(*w.cur)
+    if now is None:
+        return []
+    before = await data.ads_period(*w.prev) if w.prev else None
+    rows = [
+        {
+            "label_vi": label,
+            "value_vi": fmt.value(metric, now.get(key)),
+            **(
+                {"detail_vi": f"Kỳ trước {fmt.value(metric, (before or {}).get(key))}"}
+                if w.prev
+                else {}
+            ),
+        }
+        for key, metric, label in step4.ADS_PERIOD_ROWS
+    ]
+    answer = _answer(
+        "metric_list",
+        "Quảng cáo",
+        w,
+        latest,
+        rows=rows,
+        lead_vi=_ads_verdict(now.get("profit_after_ads")),
+        stop="data_answer",
+    )
+    return [step4.carry(answer, step4.ads_total_figures(w, now, before))]
+
+
+def _ads_line_rows(figures: dict[str, Any]) -> list[dict[str, Any]]:
+    """The ads cost outside the campaigns and the total, as rows of a campaign answer."""
+    got = [(x["label_vi"], x["spend"]) for x in figures.get("lines") or []]
+    if "total_spend" in figures:
+        got.append((step4.ADS_TOTAL_VI, figures["total_spend"]))
+    return [
+        {
+            "label_vi": label,
+            "value_vi": "chi " + fmt.value("ads_spend", spend),
+            "ads_line": True,
+        }
+        for label, spend in got
+    ]
 
 
 async def _ad_line_answers(
@@ -369,7 +414,7 @@ async def _ad_line_answers(
     return [
         _answer(
             "metric_total",
-            f"{title} {AD_LINE_VI[key]}",
+            f"{title} {step4.AD_LINE_VI[key]}",
             w,
             latest,
             value=fmt.value(mkey, n),
@@ -403,6 +448,8 @@ async def run_entity(
     blob = _intent_blob(intent)
     if kind == "ad_line":
         return await _ad_line_answers(data, intent, metric, w, latest)
+    if kind == "ads_total":
+        return await _ads_total_answers(data, w, latest)
     if kind == "voucher":
         return await _voucher_answers(data, intent, metric, w, latest, item_id)
     if kind == "affiliate":
@@ -440,6 +487,12 @@ async def run_entity(
             title = f"Chưa thấy chiến dịch nào lỗ trong số đã rõ · {rest}"
         else:
             title = "Chưa có chiến dịch nào lỗ"
+        figures = step4.ads_figures(  # D1
+            sorted(camps, key=campaign_order),
+            w,
+            latest=latest,
+            period=await data.ads_period(*w.cur),
+        )
         return [
             step4.carry(
                 _answer(
@@ -447,10 +500,10 @@ async def run_entity(
                     title,
                     w,
                     latest,
-                    rows=[campaign_row(c) for c in pick[:TOP_ROWS]],
+                    rows=[campaign_row(c) for c in pick[:TOP_ROWS]] + _ads_line_rows(figures),
                     stop="data_answer",
                 ),
-                step4.ads_figures(sorted(camps, key=campaign_order), w, latest=latest),  # D1
+                figures,
             )
         ]
     if kind == "product_loss" and not item_id:

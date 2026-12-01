@@ -16,11 +16,12 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 | `routing` | intent parse (strict tool schema, restatement guard, cap 3), Jev routing questions, thresholds, cross-checks, lookup rules, `needs_choice` + resume from `pending`, product resolution |
 | `applies` | owner #115: before routing, a metric the named scope cannot carry or a card kind asked to move a metric it does not move gets ONE line + buttons for what applies (`metrics.capabilities`), stop `not_applicable` |
 | `chains` | orders / CTR / CTOR / GMV / profit+margin / ads / `cost_change`; step 0 freshness + coverage, formula (LMDI, rate/mix), scope, time, bottom-up fallback; `within_noise` decided at the bottom |
-| `lookup` | data answers rendered by code (metric_total, top_products, daily_trend, channel_breakdown) |
+| `lookup` | data answers rendered by code (metric_total, top_products, daily_trend, channel_breakdown). A decline ranking of an ORDERS question ranks by orders lost; with none it says so (`lead_vi`) and no why chain runs |
+| `entities` | answers about a named voucher, affiliate, campaign, ads line or the whole ads. Whole ads "lãi hay lỗ" (`ads_total`): spend, ads GMV, ROAS, profit after ads, both periods (`DataPort.ads_period`), never the shop profit; a campaign answer adds the Shop+ / Livestream / Khác lines and the shop's ads cost |
 | `advisor`, `levers` | the advise loop (#52/#53): `emit_plan` = lead + actions {lever, card_ref, why}; `levers` is the finding -> lever table as data (enum from `kinds.py` minus the out-set, tool-result tags); code validates schema, refs, card kind == lever and numbers only |
 | `cards` | G1-G5, Jev picks actionable / kind / product / version, engine values via `CardEnginePort` |
 | `writer` | writer prompt, alignment check, sanitiser, code template |
-| `step4` | owner #128: every figure a frame shows, built by code in the contract's names and carried as `figures` (with `frame`) on the data answer / advisor tool result: `ads` (own vs Shopee ROAS, own orders = Shopee direct_order, profit / order, CPA, ads profit #121, under-budget days, F6 Δ / day per change), `voucher_plan` (thresholds on `adapters.order_values`, groups from the engine's one draw #116, options), `voucher_analysis` (the tabs' voucher view); the model never reads them |
+| `step4` | owner #128: every figure a frame shows, built by code in the contract's names and carried as `figures` (with `frame`) on the data answer / advisor tool result: `ads` (own vs Shopee ROAS, own orders = Shopee direct_order, profit / order, CPA, ads profit #121, under-budget days, F6 Δ / day per change; `lines` + `total_spend` = the ads cost outside the campaigns and the shop's ads cost), `ads_total` (the whole ads, two periods), `voucher_plan` (thresholds on `adapters.order_values`, groups from the engine's one draw #116, options), `voucher_analysis` (the tabs' voucher view); the model never reads them |
 | `frames/` | step 5 (owner #128, layout #137): `contract` (the `Step4` record + the step-4 `figures` field names), `blocks` (the block library + the code leads), `writer` (the QUESTION picks the frame: `question_type`; fixed orders; lead first, one headed table, details folded, cards, one assumptions line; the model's checked pick for other answers; `step5`), `validator` (number / metric / window / role / claim checks; single dates outside the window, a sale day or "tuần trước / này" on the wrong side, a claim with no handed evidence) |
 | `followup` | owner #136/#138: `keep` = the answer's step-4 result (topic, scope, entities, period, metrics, card refs, the figures the frame showed), emitted as a `kept` event and stored with the answer (never streamed); `classify` picks the kept result a question refers to (question-scoped: another topic / scope / metric / period, "phân tích lại" or unsure -> fresh); `answer` = 1-3 sentences from it by code, a small table only for a breakdown |
 | `present` | path row, stop labels, status lines |
@@ -47,5 +48,13 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   At most 3 cards, estimable by Δ profit first; a card with no estimate reads "—" + one
   line of why (#151); a kind with no spec builder is text with the Shopee steps
   (`levers.steps_vi`), never a card (#124 Q5-Q7). A draft is Nháp until "Gửi vào Đề xuất".
+- Whole-ads profit after ads (#121 on every credited order) = ads GMV x (1 − cancel rate) ÷ ROAS
+  hoà vốn of that window − spend (`data_service.ads_total_profit`). Lãi / lỗ is read from its sign
+  only, never from ROAS vs ROAS hoà vốn. A window with a day the ads report does not cover shows
+  no ads figure ("—"), never a partial sum.
+- Days compared: every period reader clips to the newest complete day (`windows.clip_to_freshness`,
+  lookup, entities, chains, advisor), the same number of days both sides.
+- A lead-in ("…:") goes with the content it introduced (`frames.validator.orphan_leadins`); a row
+  combining several vouchers shows no date range.
 - Stock-outs are mentioned, never a card. COGS, fees, shipping and packaging are mentioned in
   `cost_change`, never a card.
