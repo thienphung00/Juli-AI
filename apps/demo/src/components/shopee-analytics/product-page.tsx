@@ -94,6 +94,8 @@ function Loaded({ id, page, params }: { readonly id: string; readonly page: Prod
   const skus = page.cost_and_floor.skus;
   const [selSku, setSelSku] = useState<string | null>(skus[0]?.sku ?? null);
   const sel = skus.find((s) => s.sku === selSku) ?? skus[0] ?? null;
+  // undefined = the order lines' list price (Shopee); on TikTok only the stored one, or null ("—")
+  const listPrice = tiktok ? storedListPrice(h, skus) : undefined;
 
   const carry = { kpi, src, sub, row, from, card };
   const tabHref = (t: string) => links.product(id, { ...carry, tab: t }, w);
@@ -171,7 +173,7 @@ function Loaded({ id, page, params }: { readonly id: string; readonly page: Prod
       {tab === "dx" && reco ? <ProposalsTab builderHref={links.builder("product", id)} cards={proposalCards ?? []} historyHref={tabHref("ls")} links={links} reco={reco} /> : null}
       {tab === "kl" && host.kol ? <ProductKolTab productId={id} productName={h.title ?? id} /> : null}
       {tab === "kw" ? <KeywordsTab id={id} page={page} /> : null}
-      {tab === "cp" ? <CostTab onPick={setSelSku} page={page} sel={sel} /> : null}
+      {tab === "cp" ? <CostTab listPrice={listPrice} onPick={setSelSku} page={page} sel={sel} /> : null}
       {tab === "ls" ? <HistoryTab page={page} /> : null}
     </>
   );
@@ -402,12 +404,12 @@ function StockBlock({ h, page }: { readonly h: ProductHeader; readonly page: Pro
         {stock === null && tiktok ? null : <span className="sa-hint">{stock === null ? "Shopee chưa cho số tồn" : "sản phẩm"}</span>}
       </div>
       <div className="sa-price__lines">
-        {sellOut !== null ? (
+        {tiktok ? null : sellOut !== null ? (
           <span data-testid="sa-sellout">
             Bán đều như {days} ngày qua: còn đủ khoảng <b>{fmt(sellOut, sellOut < 10 ? 1 : 0)} ngày</b>
             {sellOut < 14 ? <TextChip tone="warn">sắp hết</TextChip> : null}
           </span>
-        ) : tiktok ? null : (
+        ) : (
           <span className="sa-hint">Chưa tính được số ngày bán hết (thiếu tồn kho hoặc chưa có đơn).</span>
         )}
       </div>
@@ -513,6 +515,11 @@ export function variationRows(h: ProductHeader, skus: readonly SkuCost[]): reado
   return h.variations.filter((v) => !anySku || !!v.seller_sku || skuOfVariation(v, skus) !== undefined);
 }
 
+/** A TikTok product has one list price to show: the stored one, and only with exactly one variation. */
+export function storedListPrice(h: ProductHeader, skus: readonly SkuCost[]): number | null {
+  return variationRows(h, skus).length === 1 ? h.price.list : null;
+}
+
 function Variations({
   h,
   skus,
@@ -563,7 +570,7 @@ function Variations({
                   <b>{v.name ?? v.seller_sku ?? "Phiên bản"}</b>
                   {skuChip(v, s) ? <TextChip tone="pink">{skuChip(v, s)}</TextChip> : null}
                 </span>
-                <span>{s ? vnd(s.list_price) : DASH}</span>
+                <span>{s ? vnd(tiktok ? storedListPrice(h, skus) : s.list_price) : DASH}</span>
                 <span data-testid="sa-var-orders">
                   {s ? fmt(ordersOf(s)) : DASH}
                   {s ? <span className="sa-hint sa-block">{fmt(s.units)} sản phẩm</span> : null}

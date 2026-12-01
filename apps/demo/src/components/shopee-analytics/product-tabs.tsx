@@ -276,10 +276,10 @@ export function KeywordsTab({ page }: { readonly id: string; readonly page: Prod
   );
 }
 
-function wfRows(sku: SkuCost) {
+function wfRows(sku: SkuCost, list: number | null) {
   const w = sku.waterfall_per_unit;
   const rows: [string, number | null, "pos" | "neg" | "total"][] = [
-    ["Giá niêm yết", w.list, "pos"],
+    ["Giá niêm yết", list, "pos"],
     ["− Khuyến mãi", w.promo_discount, "neg"],
     ["− Voucher shop", w.shop_voucher, "neg"],
     ["− Combo", w.combo, "neg"],
@@ -295,7 +295,18 @@ function wfRows(sku: SkuCost) {
   return rows;
 }
 
-export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; readonly sel: SkuCost | null; readonly onPick: (sku: string) => void }) {
+export function CostTab({
+  page,
+  sel,
+  onPick,
+  listPrice,
+}: {
+  readonly page: ProductPage;
+  readonly sel: SkuCost | null;
+  readonly onPick: (sku: string) => void;
+  /** Replaces the order lines' list price wherever it is named (TikTok: the stored one, null = "—"). */
+  readonly listPrice?: number | null;
+}) {
   const host = useShopee();
   const c = page.cost_and_floor;
   if (!sel) {
@@ -308,13 +319,14 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
   const floor = sel.floor;
   const noCost = sel.cost.cogs_per_unit === null || !floor || (floor.absolute === null && floor.operating === null);
   const pay = floor?.net_revenue_per_unit ?? null;
+  const list = listPrice === undefined ? sel.list_price : listPrice;
   const gauge = (() => {
     if (!floor || floor.absolute === null || floor.operating === null || sel.list_price === null) return null;
-    const pts = [floor.absolute, floor.operating, sel.list_price, ...(pay !== null ? [pay] : [])];
+    const pts = [floor.absolute, floor.operating, ...(list !== null ? [list] : []), ...(pay !== null ? [pay] : [])];
     const lo = Math.min(...pts) * 0.9;
     const hi = Math.max(...pts) * 1.02;
     const pos = (x: number) => ((x - lo) / (hi - lo)) * 100;
-    return { abs: pos(floor.absolute), op: pos(floor.operating), pay: pay === null ? null : pos(pay), list: pos(sel.list_price) };
+    return { abs: pos(floor.absolute), op: pos(floor.operating), pay: pay === null ? null : pos(pay), list: list === null ? null : pos(list) };
   })();
   return (
     <Section hint="Mỗi đơn · chọn phiên bản" testId="sa-tab-cp" title="Chi phí và giá sàn">
@@ -330,7 +342,7 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
         <div className="sa-nocost" data-testid="sa-nocost">
           <b>Chưa có giá vốn cho {sel.sku}</b>
           <span>Không có giá vốn, Juli chưa tính được biên lợi nhuận và giá sàn của phiên bản này.</span>
-          {host.readOnly ? null : (
+          {host.readOnly || host.platform === "tiktok" ? null : (
             <Link className="sa-btn sa-btn--primary" href={host.links.costImport(sel.sku, "san-pham")}>
               Nhập giá vốn ở Cài đặt ›
             </Link>
@@ -347,7 +359,7 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
         <div>
           <h3 className="sa-h3">Một đơn {sel.sku}</h3>
           <div className="sa-wf" data-testid="sa-waterfall">
-            {wfRows(sel).map(([label, v, kind]) => (
+            {wfRows(sel, listPrice === undefined ? sel.waterfall_per_unit.list : listPrice).map(([label, v, kind]) => (
               <div className={`sa-wf__row sa-wf__row--${kind}`} key={label}>
                 <span>{label}</span>
                 <b>{v === null ? DASH : vnd(Math.abs(v) < 0.5 ? 0 : v)}</b>
@@ -390,13 +402,13 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
                 <span className="sa-gauge__tick sa-gauge__tick--abs" style={{ left: `${gauge.abs}%` }} />
                 <span className="sa-gauge__tick sa-gauge__tick--op" style={{ left: `${gauge.op}%` }} />
                 {gauge.pay !== null ? <span className="sa-gauge__tick sa-gauge__tick--pay" style={{ left: `${gauge.pay}%` }} /> : null}
-                <span className="sa-gauge__tick sa-gauge__tick--list" style={{ left: `${gauge.list}%` }} />
+                {gauge.list !== null ? <span className="sa-gauge__tick sa-gauge__tick--list" style={{ left: `${gauge.list}%` }} /> : null}
               </div>
               <div className="sa-gauge__legend">
                 <span>▎ tuyệt đối</span>
                 <span>▎ vận hành</span>
                 <span>▎ khách trả {vnd(pay)}</span>
-                <span>▎ niêm yết {vnd(sel.list_price)}</span>
+                <span>▎ niêm yết {vnd(list)}</span>
               </div>
             </div>
           ) : null}
