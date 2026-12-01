@@ -128,7 +128,8 @@ def test_uncovered_days_take_only_their_own_share_of_the_report():
     assert c.key == "a" and c.source == "mixed" and c.report_keys == frozenset({"old"})
     assert c.spend == D(600) + D(300) * 4 / 30
     assert c.gmv == D(3000) + D(900) * 4 / 30
-    assert alloc.basis == "daily_and_report" and "ước tính" in alloc.label
+    assert alloc.basis == "daily_and_report" and "ước tính" not in alloc.label  # owner #151
+    assert "chia theo báo cáo chiến dịch" in alloc.label
     assert campaign_of(alloc.campaigns, "old") is c  # a saved card may still carry the report's key
 
 

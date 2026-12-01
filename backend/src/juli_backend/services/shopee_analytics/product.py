@@ -58,9 +58,7 @@ def _lines_of(view: PeriodView, product_id: str) -> list[tuple[OrderLine, Profit
 
 
 PRICE_MARGIN_NAME = "Biên ở giá bán"
-PRICE_MARGIN_LABEL = "chắc chắn"
 FINAL_MARGIN_NAME = "Biên cuối"
-FINAL_MARGIN_LABEL = "ước tính"
 FINAL_FROM_PRODUCT = "theo tỉ lệ của sản phẩm"
 NOT_COUNTED = "chưa tính"
 #: the product page states no assumed giá vốn (ADR-122 d.12, as the builder, P92 B-7.1)
@@ -162,11 +160,9 @@ def margins_json(
         "selling_price": num(selling),
         "price_margin_pct": pct(pct_points(margin)),
         "price_margin_name": PRICE_MARGIN_NAME,
-        "price_margin_label": PRICE_MARGIN_LABEL,
         "price_margin_reason": reason,
         "final_margin_pct": final,
         "final_margin_name": FINAL_MARGIN_NAME,
-        "final_margin_label": FINAL_MARGIN_LABEL,
         "final_margin_basis": basis,
         "final_margin_note": FINAL_FROM_PRODUCT if basis == "product" else None,
         "final_margin_rates": None if rates is None else rates.json(),
@@ -765,8 +761,8 @@ def build_product_page(
                 rates_view=views["30d"][0] if "30d" in views else now,
             ),
             "coverage_label": COST_MISSING_LABEL,
-            "margin_note": "Biên ở giá bán (chắc chắn): một đơn ở giá bán hôm nay sau phí sàn, giá "
-            "vốn, đóng gói. Biên cuối (ước tính): trừ thêm tỉ lệ voucher shop, hoa hồng tiếp thị "
+            "margin_note": "Biên ở giá bán: một đơn ở giá bán hôm nay sau phí sàn, giá "
+            "vốn, đóng gói. Biên cuối: trừ thêm tỉ lệ voucher shop, hoa hồng tiếp thị "
             "liên kết và quảng cáo đo được trong 30 ngày.",
             "floor_note": "Giá sàn tuyệt đối = (giá vốn + đóng gói + phí cố định/đơn) ÷ (1 − phí "
             "sàn %); "

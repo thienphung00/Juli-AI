@@ -68,3 +68,15 @@ def test_g7_price_display_default_is_per_measure_or_empty() -> None:
     kilo = price_per_measure(D(90_000), 1, "Hạt 1kg")
     assert kilo is not None and kilo[0] == D(9_000) and kilo[1] == "100 g"
     assert price_per_measure(D(90_000), 1, "Găng tay Size M") is None
+
+
+def test_a_card_kind_without_a_forecast_does_not_blame_the_shops_data():
+    """Live check 30/11: 8 sample cards of kinds without a forecast blamed the shop's data."""
+    from juli_backend.services.shopee_builder.reasons import REASON_TEXT, text_for
+    from juli_backend.services.shopee_recommendations.result_store import NOT_COMPUTED
+
+    for code in ("no_spec", NOT_COMPUTED):
+        assert code in REASON_TEXT
+        assert text_for(code) != REASON_TEXT["no_estimate"]
+        assert "số liệu của shop" not in text_for(code)
+    assert text_for("an_unknown_code") == REASON_TEXT["no_estimate"]

@@ -326,8 +326,9 @@ async def test_product_page_skus_carry_orders_and_both_margins(session):
     page = await queries.product_page(session, seeded.shop_id, "1001", period="30d")
     sku = next(s for s in page["cost_and_floor"]["skus"] if s["sku"] == "G1")
     assert 0 < sku["orders"] <= sku["units"]  # distinct orders; units stay in "units"
-    assert sku["price_margin_name"] == "Biên ở giá bán" and sku["price_margin_label"] == "chắc chắn"
-    assert sku["final_margin_name"] == "Biên cuối" and sku["final_margin_label"] == "ước tính"
+    assert sku["price_margin_name"] == "Biên ở giá bán" and sku["final_margin_name"] == "Biên cuối"
+    # owner #151: no "chắc chắn" / "ước tính" caption beside a margin
+    assert "price_margin_label" not in sku and "final_margin_label" not in sku
     assert sku["price_margin_pct"] is not None and sku["final_margin_basis"] == "variation"
     r = sku["final_margin_rates"]
     want = sku["price_margin_pct"] - (r["voucher_pct"] + r["commission_pct"] + r["ads_pct"])

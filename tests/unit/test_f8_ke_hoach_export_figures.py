@@ -105,7 +105,8 @@ def _history_col(ws, title: str) -> int:
 
 
 def test_history_and_kind_sheets_print_the_forecast_type_once():
-    """Batch 2 row IF: the Excel column prints "ước tính" / "dữ liệu shop" / "Juli".
+    """Batch 2 row IF: the Excel column prints "dữ liệu shop" / "Juli" (owner #151: never
+    "ước tính", which prints as an empty cell).
 
     The type sits beside the amounts, once per card. Nguồn stays the card's origin.
     A missing type and any other word are an empty cell.
@@ -132,7 +133,7 @@ def test_history_and_kind_sheets_print_the_forecast_type_once():
         assert head[head.index("Loại dự kiến") - 1] == "AOV chênh lệch"
         assert head[head.index("Loại dự kiến") + 1] == "Chi phí"
         col = _history_col(ws, "Loại dự kiến")
-        assert [ws.cell(r, col).value for r in (4, 5, 6)] == ["dữ liệu shop", "ước tính", None]
+        assert [ws.cell(r, col).value for r in (4, 5, 6)] == ["dữ liệu shop", None, None]
     history = wb[kh.SHEET_HISTORY]
     assert history.cell(4, _history_col(history, "Nguồn")).value == "Tự tạo"
 

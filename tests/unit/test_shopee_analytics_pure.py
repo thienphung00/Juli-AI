@@ -315,7 +315,7 @@ def test_a_report_the_size_of_the_window_is_used_whole_and_never_scaled_to_the_d
     assert alloc.product_figures["1"].roas_broad == D(5)
 
 
-def test_a_longer_report_is_prorated_by_overlapping_days_and_labelled_an_estimate():
+def test_a_longer_report_is_prorated_by_overlapping_days():
     w = Window(date(2026, 10, 1), date(2026, 10, 10))
     report = (date(2026, 9, 21), date(2026, 10, 20))  # 30 days, 10 of them in the window
     rows = [_ads_row("g", "1", 300, 900, report)]
@@ -330,7 +330,8 @@ def test_a_longer_report_is_prorated_by_overlapping_days_and_labelled_an_estimat
         and round(alloc.total_spend) == D(100)
         and not alloc.exact_window
     )
-    assert "ước tính" in alloc.label
+    assert "ước tính" not in alloc.label  # owner #151: the label names the method only
+    assert "chia theo số ngày trùng" in alloc.label
 
 
 def test_with_no_report_only_the_daily_total_is_known_and_it_says_so():
