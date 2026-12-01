@@ -52,14 +52,23 @@ def months_of(start: date, end: date) -> list[tuple[date, date]]:
 
 
 def partition_channels(
-    total: float | None, ads: float | None, aff: float | None, organic: float | None
+    total: float | None,
+    ads: float | None,
+    aff: float | None,
+    organic: float | None,
+    *,
+    no_ads: bool = False,
 ) -> tuple[float | None, float | None, float | None]:
     """(organic, ads, aff) GMV that add up to ``total``: Organic = total - ads - aff (never
     negative); when ads + aff exceed the total, ads gives way first (the affiliate GMV is the
-    order lines' own). ``total`` unknown: the three as they are."""
+    order lines' own). ``total`` unknown: the three as they are. ``ads`` unknown: Organic is
+    not what is left of the total, it stays the screen's own figure (``None`` when the screen has
+    none), unless the shop runs no ads (``no_ads``)."""
     if total is None:
         return organic, ads, aff
     f = None if aff is None else min(max(aff, 0.0), total)
+    if ads is None and not no_ads:
+        return organic, None, f
     a = None if ads is None else min(max(ads, 0.0), max(total - (f or 0.0), 0.0))
     if a is None and f is None:
         return organic, ads, aff

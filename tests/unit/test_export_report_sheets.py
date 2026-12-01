@@ -194,7 +194,8 @@ def test_channel_sheet_has_cost_to_revenue_profit_and_ratio_per_channel():
     assert ws["I5"].value == "=IFERROR(G5/'Tổng quan'!$B$4,\"—\")"
     assert ws["H5"].value == '=IF(ISNUMBER(G5),IFERROR(J5/G5,"—"),"—")'
     assert ws["H4"].value == DASH  # Organic has no cost
-    assert ws["J5"].value.endswith('-N(G5),"—"),"—")')
+    # an unknown channel cost ("—") leaves the profit unknown: never N(G5), which reads it as 0
+    assert "ISNUMBER(G5)" in ws["J5"].value and ws["J5"].value.endswith('-G5,"—"),"—")')
     assert ws["J7"].value == '=IF(ISNUMBER(G7),-G7,"—")'  # the ưu đãi row takes the offers
     assert ws["J8"].value == "=SUM(J4:J7)"  # the rows add up to the shop's profit
     assert ws["G8"].value == "=SUM(G4:G7)"  # chi phí marketing incl. ưu đãi
