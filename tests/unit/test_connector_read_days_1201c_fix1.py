@@ -130,9 +130,16 @@ def _order_post(shop_id, token_id, start: date, end: date) -> IngestRawPayload:
     )
 
 
+#: fix2 (V1): this was ``"done:order_income=posted|income_not_final"``, a string 0.3.37 never sends
+#: for an unpaid order (its error head leads, ``mergeOutcome``). Replaced with the real page-path
+#: outcome of an unpaid and a paid order in one run, produced by the Connector's own reader,
+#: ``postReader``, ``jobOutcome`` and ``mergeOutcome`` (see test_connector_read_days_1201c_fix2).
 READ_AND_NOT_FINAL = {
     "orders": "done:order_lines=posted",
-    "order_income": "done:order_income=posted|income_not_final",
+    "order_income": (
+        "error:order_income:0_rows:income_final_not_shown:3:gia san pham/phi co dinh/phi dich vu"
+        "|done:order_income=posted"
+    ),
 }
 
 

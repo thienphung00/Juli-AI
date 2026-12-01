@@ -7,6 +7,15 @@ the same payment pages night after night. Now an order that was TRIED is paused:
 window (never dropped inside it). The days are VN days, so a run a few minutes earlier than the
 day before is not pushed back a whole day.
 
+Limit (fix2 V2): the pause decides only which refs the SERVER names; it does not stop the
+installed Connector 0.3.37 from opening an order again. Once 0.3.37 has queued a named order in its
+own income queue (``incomeQueue``), it reopens that order page on its next runs with no ref from
+Juli (scheduler.ts 1585-1617): an order whose page showed no final amount (page path, no answer
+seen) stays queued until it leaves the Connector's 30-day queue horizon; one whose income answer
+came back not final (replay path) is reopened once a day for up to 3 failed days. So the 1, 2, 4,
+7-day gaps hold only for orders that are not in that computer's queue (an older order, or another
+computer); for queued orders they need a Connector change (0.3.38) or an owner decision.
+
 fix1 (F1): handing a ref out is NOT a try. A computer may be blocked, out of budget, too old to
 know the refs (below :data:`REFS_VERSION`), or its list read may not reach the order; none of that
 may pause the order for another computer. A hand-out is kept as an *offer* of that computer
@@ -14,11 +23,11 @@ may pause the order for another computer. A hand-out is kept as an *offer* of th
 installed Connector already sends:
 
 - the computer's run report after the offer (``connector-ticks``) shows its order list ran
-  (``orders`` done) and its payment page opened an order that is not final yet (the
-  ``order_income`` outcome carries ``income_not_final``; a ref still unsettled after a run whose
-  payment answers were all final was never opened), from a Connector at least
-  :data:`REFS_VERSION`;
-- the order's day is covered by that computer's own ``order_lines`` post of that run (0.3.37 queues
+  (``orders`` done) and its merged ``order_income`` outcome proves every order page it opened was
+  read, at least one with no final amount yet (fix2 V1, the strings 0.3.37 really sends, see
+  :func:`_income_read_unpaid`), from a Connector at least :data:`REFS_VERSION`;
+- the order's day is covered by that computer's own complete ``order_lines`` post of that run
+  (fix2 V5: a ``complete=false`` post is no evidence; 0.3.37 queues
   a ref only when its order is in its normal order-list read);
 - at most :data:`REFS_PER_RUN` (the Connector's ``UNSETTLED_MAX_PER_RUN``) a run, oldest order day
   first, as the Connector picks them.
@@ -61,8 +70,16 @@ OFFER_TTL = timedelta(days=3)
 REFS_VERSION = (0, 3, 37)
 #: The Connector queues at most this many listed orders a run (``UNSETTLED_MAX_PER_RUN``).
 REFS_PER_RUN = 40
-#: The run outcome note of a payment page that opened an order with no final amount yet.
+#: Replay path (reader.ts ``INCOME_NOT_FINAL``): the page's income answer had no final amount.
 NOT_FINAL = "income_not_final"
+#: Page path (reader.ts ``INCOME_NOT_SHOWN``): ``income_final_not_shown:<rows>[:<labels>]``.
+NOT_SHOWN = "income_final_not_shown"
+#: The zero-row head ``jobOutcome`` gives an order page that posted no income (scheduler.ts 380).
+_ZERO_ROWS = "error:order_income:0_rows:"
+#: The replay path's zero-row head, always followed by :data:`NOT_FINAL` for an unpaid order.
+_REPLAY_HEAD = f"{_ZERO_ROWS}no_mappable_order"
+#: The Connector cuts a merged outcome at this length (scheduler.ts ``OUTCOME_MAX``).
+OUTCOME_MAX = 160
 _KEY_PREFIX = "juli:ingest:unpaid:"
 _OFFER_PREFIX = "juli:ingest:unpaid_offer:"
 
@@ -285,19 +302,71 @@ def _parts(outcome: Any) -> list[str]:
     return [p for p in str(outcome or "").split("|") if p]
 
 
+def _shown_rows(part: str) -> int | None:
+    """The row count of a page-path ``income_final_not_shown:<rows>[:<labels>]`` part (with or
+    without the ``error:order_income:0_rows:`` head), else ``None``."""
+    rest = part.removeprefix(_ZERO_ROWS)
+    if not rest.startswith(f"{NOT_SHOWN}:"):
+        return None
+    rows = rest[len(NOT_SHOWN) + 1 :].split(":", 1)[0]
+    return int(rows) if rows.isdigit() else None
+
+
+def _income_read_unpaid(outcome: str) -> bool:
+    """True when the merged ``order_income`` outcome of a 0.3.37 run proves that every order page
+    it opened was read, and at least one of them showed an order with no final amount yet.
+
+    The Connector keys its report by reader and merges one outcome per order page
+    (``mergeOutcome``, scheduler.ts 1781-1786: the worst head first, every other job's outcome
+    after ``|``), so each part must be one of:
+
+    - a paid order: a ``done`` part (its income posted, scheduler.ts 390-405);
+    - page path, read and not final: ``income_final_not_shown:<rows>`` with ``rows`` >= 1, the
+      page drew its "Doanh thu" rows but no "Doanh Thu Đơn Hàng" (reader.ts 1444, 1473-1476).
+      ``rows`` = 0 means the block never drew (the page showed its product lines only), so
+      nothing says the order was read for its payment: not proof;
+    - replay path, read and not final: ``income_not_final``, said only after the page's own income
+      answer came back without a final amount (reader.ts 1556-1575), and the zero-row head right
+      before it (``error:order_income:0_rows:no_mappable_order``, orders-map.ts 554-560).
+
+    Anything else (``waiting_budget``, ``blocked:...``, a stop, a lines note that hides the income
+    note, a refusal) means some page was not proven read: nothing counts. An outcome at the
+    Connector's 160-character cap (``OUTCOME_MAX``) may have lost parts after the cut: nothing
+    counts either."""
+    if len(outcome) >= OUTCOME_MAX:
+        return False
+    parts = _parts(outcome)
+    proof = False
+    for index, part in enumerate(parts):
+        rows = _shown_rows(part)
+        if rows is not None:
+            if rows < 1:
+                return False
+            proof = True
+        elif part == NOT_FINAL:
+            proof = True
+        elif part == _REPLAY_HEAD:
+            if index + 1 >= len(parts) or parts[index + 1] != NOT_FINAL:
+                return False
+        elif not (part == "done" or part.startswith("done:")):
+            return False
+    return proof
+
+
 def read_orders(after: Mapping[str, Any]) -> bool | None:
-    """From one run report: ``True`` when its payment page opened an order that is not final, on a
-    Connector that reads refs; ``False`` when its order jobs ran without that proof; ``None`` when
-    the run did not plan the order jobs (a stock run): it says nothing either way."""
+    """From one run report: ``True`` when its order list ran and its payment pages prove a read of
+    an order not final yet (:func:`_income_read_unpaid`), on a Connector that reads refs;
+    ``False`` when its order jobs ran without that proof; ``None`` when the run did not plan the
+    order jobs (a stock run): it says nothing either way."""
     outcomes = after.get("outcomes")
     if not isinstance(outcomes, dict) or "order_income" not in outcomes:
         return None
     if not reads_refs(str(after.get("source_version") or "")):
         return False
     orders = _parts(outcomes.get("orders"))
-    income = _parts(outcomes.get("order_income"))
-    ran = bool(orders) and orders[0].startswith("done") and bool(income)
-    return ran and income[0].startswith("done") and NOT_FINAL in income
+    if not orders or not orders[0].startswith("done"):
+        return False
+    return _income_read_unpaid(str(outcomes.get("order_income") or ""))
 
 
 async def settle_offers(
@@ -380,7 +449,11 @@ async def _read_refs(
     if not days:
         return []
     posts = await session.execute(
-        select(IngestRawPayload.period_start, IngestRawPayload.period_end).where(
+        select(
+            IngestRawPayload.period_start,
+            IngestRawPayload.period_end,
+            IngestRawPayload.payload["complete"],
+        ).where(
             IngestRawPayload.shop_id == shop_id,
             IngestRawPayload.platform == platform,
             IngestRawPayload.source == SOURCE_EXTENSION,
@@ -392,7 +465,8 @@ async def _read_refs(
             IngestRawPayload.period_start <= days[-1],
         )
     )
-    spans = list(posts)
+    # fix2 V5: a partial order-list post (``complete=false``) is no evidence the order was listed
+    spans = [(start, end) for start, end, complete in posts if complete is None or complete]
     read = [
         (day, ref)
         for day in days

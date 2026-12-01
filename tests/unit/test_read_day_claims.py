@@ -79,7 +79,9 @@ class _FakePipe:
         self.data, self.fail, self.ttls, self.ops = data, fail, ttls, []
 
     def set(self, key, value, ex, nx=False):
-        # batch-1201-c R14: a lease freed by its holder's run report is overwritten (nx off)
+        # every plain SET of a lease is NX (never overwrites a live lease); batch-1201-c R14 / fix1
+        # F9: a freed lease is taken over only by the atomic compare-and-set script (EVAL)
+        assert nx is True
         self.ttls.add(ex)
         self.ops.append(("set", key, value, nx, ex))
 

@@ -23,6 +23,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -139,6 +140,41 @@ def _span(start: date, end: date, first: date, last: date) -> set[date]:
     return {lo + timedelta(days=n) for n in range((hi - lo).days + 1)} if lo <= hi else set()
 
 
+def _read(complete: object) -> bool:
+    """C14a: a post with ``complete=false`` marks no day read (SQLite returns the JSON false as
+    0); a post without the field (every complete post, file imports) does."""
+    return complete is None or bool(complete)
+
+
+async def _row_days(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    dataset: str,
+    segment: Any,
+    rows_by_source: tuple[Any, ...],
+    first: date,
+    last: date,
+) -> set[date]:
+    """The window days with a stored ``dataset`` row of ``segment`` written by a post that was not
+    partial (fix2 V5: the row's ``raw_payload_id`` names its winning post; a row with none, or
+    from a complete post, counts)."""
+    rows = await session.execute(
+        select(PlatformDailyMetric.day, IngestRawPayload.payload["complete"])
+        .outerjoin(IngestRawPayload, IngestRawPayload.id == PlatformDailyMetric.raw_payload_id)
+        .where(
+            PlatformDailyMetric.shop_id == shop_id,
+            PlatformDailyMetric.platform == platform,
+            PlatformDailyMetric.dataset == dataset,
+            *rows_by_source,
+            segment,
+            PlatformDailyMetric.day >= first,
+            PlatformDailyMetric.day <= last,
+        )
+    )
+    return {day for day, complete in rows if _read(complete)}
+
+
 async def covered_days(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -176,8 +212,8 @@ async def covered_days(
     )
     paid: set[date] = set()
     for dataset, start, end, source, complete in posts:
-        if complete is not None and not complete:
-            continue  # C14a: a partial read marks no day (SQLite returns the JSON false as 0)
+        if not _read(complete):
+            continue  # C14a: a partial read marks no day
         if dataset == _BY_SETTLEMENTS:
             # a payment file import covers its own period (a Connector payment post is dated the
             # day it was read, C11, so it covers nothing); held side only
@@ -191,34 +227,26 @@ async def covered_days(
     covered[_BY_SETTLEMENTS] = (set(covered.get("order_lines", set())) | paid) - unpaid
     for dataset in _BY_ROWS:
         covered[dataset] = set()
-    rows = await session.execute(
-        select(PlatformDailyMetric.day)
-        .where(
-            PlatformDailyMetric.shop_id == shop_id,
-            PlatformDailyMetric.platform == platform,
-            PlatformDailyMetric.dataset == "traffic_overview",
-            *rows_by_source,
-            PlatformDailyMetric.segment != SEGMENT_ALL,
-            PlatformDailyMetric.day >= first,
-            PlatformDailyMetric.day <= last,
-        )
-        .distinct()
+    covered["traffic_overview"] = await _row_days(
+        session,
+        shop_id,
+        platform,
+        "traffic_overview",
+        PlatformDailyMetric.segment != SEGMENT_ALL,
+        rows_by_source,
+        first,
+        last,
     )
-    covered["traffic_overview"] = {d for (d,) in rows}
-    flash = await session.execute(
-        select(PlatformDailyMetric.day)
-        .where(
-            PlatformDailyMetric.shop_id == shop_id,
-            PlatformDailyMetric.platform == platform,
-            PlatformDailyMetric.dataset == "promotion_daily",
-            *rows_by_source,
-            PlatformDailyMetric.segment == _FLASH_SEGMENT,
-            PlatformDailyMetric.day >= first,
-            PlatformDailyMetric.day <= last,
-        )
-        .distinct()
+    covered["flash_sale"] = await _row_days(
+        session,
+        shop_id,
+        platform,
+        "promotion_daily",
+        PlatformDailyMetric.segment == _FLASH_SEGMENT,
+        rows_by_source,
+        first,
+        last,
     )
-    covered["flash_sale"] = {d for (d,) in flash}
     if extension_only:
         # C1: a day the Connector read only from the order list, with lines that name no item
         # (``sku:unknown``), is read again (the order reader then opens each order's detail).
@@ -282,6 +310,7 @@ async def order_lines_backfill_days(
             IngestRawPayload.period_start,
             IngestRawPayload.period_end,
             IngestRawPayload.source_version,
+            IngestRawPayload.payload["complete"],
         ).where(
             IngestRawPayload.shop_id == shop_id,
             IngestRawPayload.platform == platform,
@@ -292,7 +321,9 @@ async def order_lines_backfill_days(
         )
     )
     new: set[date] = set()
-    for start, end, version in posts:
+    for start, end, version, complete in posts:
+        if not _read(complete):
+            continue  # fix2 V5: a partial re-read does not close the day
         parsed = min_version.parse(version)
         if parsed is not None and parsed >= ORDER_DISCOUNTS_VERSION:
             new.update(_span(start, end, first, last))
