@@ -695,6 +695,51 @@ async def test_11_concurrent_uploads_of_one_product_queue_one_analysis(
     assert sorted(m.scope_ref.rsplit(":", 1)[1] for m in markers) == ["1", "ok"]
 
 
+async def test_14_a_duplicate_last_chunk_in_flight_keeps_the_first_ones_analysis(
+    app, world, queued, monkeypatch, tmp_path
+):
+    """N1 (s4fix verifier): the duplicate reads the row while it still waits for the file, the
+    first request then commits, and only then the duplicate asks about the draft limit: the
+    seller's 409 ``not_uploading``; the analysis stays queued and its file stays."""
+    import asyncio
+
+    from juli_backend.services.reviewer import draft_quota
+
+    headers = _headers(world["reviewer"], world["sandbox"])
+    async with await _client(app) as client:
+        opened = await client.post("/v1/demo/content-analysis", json=_UPLOAD, headers=headers)
+        assert opened.status_code == 201, opened.text
+        product_ref = draft_quota.product_ref
+        loaded, first_done = asyncio.Event(), asyncio.Event()
+        held: list[int] = []
+
+        async def hold_the_first_caller(*args: Any, **kwargs: Any) -> str:
+            if not held:  # the duplicate: its row is loaded, the draft limit not yet read
+                held.append(1)
+                loaded.set()
+                await first_done.wait()
+            return await product_ref(*args, **kwargs)
+
+        monkeypatch.setattr(draft_quota, "product_ref", hold_the_first_caller)
+        duplicate = asyncio.create_task(_send(client, headers, opened))
+        await asyncio.wait_for(loaded.wait(), timeout=30)
+        first = await _send(client, headers, opened)
+        first_done.set()
+        late = await asyncio.wait_for(duplicate, timeout=30)
+    _assert_real_postgres_as_juli_app(app)
+    assert first.status_code == 200, first.text
+    assert late.status_code == 409, late.text
+    assert late.json()["detail"]["code"] == "not_uploading"
+    assert "x-juli-reviewer-denied" not in late.headers
+    [row] = _owner_rows(
+        "SELECT status, error_code, storage_key FROM public.content_analyses WHERE shop_id = :s",
+        s=world["sandbox"],
+    )
+    assert (row.status, row.error_code) == ("queued", None) and row.storage_key is not None
+    assert (tmp_path / row.storage_key).is_file()
+    assert len(queued["analysis"]) == 1
+
+
 def _content_run(world: dict[str, Any], key: str) -> uuid.UUID:
     run_id = uuid.uuid4()
     script = {

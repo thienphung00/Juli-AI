@@ -206,7 +206,12 @@ async def upload_content_chunk(
         if await draft_quota.used(
             session, shop.id, draft_quota.CONTENT_UPLOAD, ref, user_id=reviewer.account.user_id
         ):
-            raise await _refuse_upload(session, reviewer, row, conf)
+            # The spent allowance may be this very upload's: a first request committed after
+            # this one loaded the row. Close it only while the database still has it waiting
+            # (s4fix verifier N1); else the seller's 409 below.
+            await session.refresh(row)
+            if row.status == uploads.STATUS_AWAITING:
+                raise await _refuse_upload(session, reviewer, row, conf)
     data = await _read_body(request, conf.chunk_bytes)
     try:
         uploads.receive_chunk(row, offset=offset, data=data, conf=conf)
