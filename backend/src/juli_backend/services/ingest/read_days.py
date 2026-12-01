@@ -450,13 +450,12 @@ async def unsettled_status(
 #: as "re-read these order days" and queues every completed order since then for its payment
 #: page again, settled or not (its scheduler's ``orderBackfill``). Older versions get only the
 #: ``unsettled_orders`` refs: the orders it lists in its read window are still picked up by ref.
-UNSETTLED_DAY_LIST_VERSION = (0, 3, 38)
+UNSETTLED_DAY_LIST_VERSION = min_version.VERSION_0_3_38
 
 
 def lists_unsettled_days(connector_version: str | None) -> bool:
     """True when the asking Connector may get the ``order_income_unsettled`` day list."""
-    parsed = min_version.parse(connector_version)
-    return parsed is not None and parsed >= UNSETTLED_DAY_LIST_VERSION
+    return min_version.at_least(connector_version, UNSETTLED_DAY_LIST_VERSION)
 
 
 async def read_days(

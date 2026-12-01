@@ -8,7 +8,7 @@ the shared public lane (``market_listing_snapshots`` / ``market_keyword_snapshot
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -22,9 +22,23 @@ from juli_backend.services.ingest.gateway import IngestRejected
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from juli_backend.services.market_stats import median, percentile
 from juli_backend.services.privacy.payload_allowlist import allowlist_payload, ingest_endpoint
+from tests.support.api import client_for
+from tests.unit.test_ingest_gateway import _paired_client, _shopee_tenant
 from tests.unit.test_shopee_file_datasets import _ingest, _shop
 
 KW = "găng tay cao su"
+KEYWORDS_URL = "/v1/ingest/market/keywords"
+POST_URL = "/v1/ingest/shopee/market_search"
+#: batch-1201-c M1: the first Connector that reads Shopee's current search answer.
+SUPPORTED = "0.3.38"
+#: The answer Connector 0.3.37 already treats as "nothing to read" (``plan.enabled !== true``).
+NOTHING_TO_READ = {
+    "enabled": False,
+    "max_per_product": 3,
+    "products": [],
+    "due_keywords": [],
+    "last_collected": {},
+}
 
 
 @pytest.fixture(autouse=True)
@@ -56,7 +70,8 @@ def _card(pos: int, price: int, **over: Any) -> dict[str, Any]:
 def _body(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "source": "extension",
-        "source_version": "0.3.5",
+        # batch-1201-c M1: was "0.3.5"; a post from a Connector below 0.3.38 is now refused
+        "source_version": SUPPORTED,
         "captured_at": "2026-10-30T09:30:00+07:00",
         "period": {"start": "2026-10-30", "end": "2026-10-30", "granularity": "period"},
         "rows": rows,
@@ -202,3 +217,125 @@ async def test_an_older_read_uploaded_later_does_not_replace_the_days_summary(se
     await session.refresh(summary)
     assert summary.n_cards == 1
     assert summary.median_price_page1 == Decimal("5000")
+
+
+# -- batch-1201-c M1: only Connector 0.3.38 or newer gets keywords or posts them ------------------
+
+
+async def _computer(session, *, role: str | None = "chinh"):
+    """A shop with one seed and a paired token (no label: it may call without a version)."""
+    user, shop = await _shopee_tenant(session)
+    await _seed(session, shop, role=role)
+    await session.commit()
+    app, code = await _paired_client(session, shop, user)
+    return shop, app, code
+
+
+async def _auth(ext, code: str) -> dict[str, str]:
+    paired = await ext.post("/v1/ingest/pair", json={"code": code, "platform": "shopee"})
+    assert paired.status_code == 200, paired.text
+    return {"Authorization": f"Bearer {paired.json()['token']}"}
+
+
+def _version(value: str | None) -> dict[str, str]:
+    return {} if value is None else {"X-Connector-Version": value}
+
+
+def _live(body: dict[str, Any]) -> dict[str, Any]:
+    return {**body, "captured_at": datetime.now(UTC).isoformat()}
+
+
+@pytest.mark.parametrize(
+    "version",
+    ["0.3.37", "0.3.31", None, "", "abc", "0.3", "latest"],
+    ids=["0.3.37", "0.3.31", "missing", "empty", "word", "two-part", "latest"],
+)
+async def test_an_older_or_unnamed_computer_gets_no_keyword(session, monkeypatch, version):
+    monkeypatch.delenv(market.ENV_FLAG, raising=False)  # on by default: nothing to flip by hand
+    _shop_row, app, code = await _computer(session)
+    async with client_for(app) as ext:
+        auth = await _auth(ext, code)
+        res = await ext.get(KEYWORDS_URL, headers={**auth, **_version(version)})
+    assert res.status_code == 200, res.text
+    assert res.json() == NOTHING_TO_READ
+
+
+@pytest.mark.parametrize("version", ["0.3.38", "0.3.39", "0.4.0", "1.0.0"])
+async def test_connector_0338_or_newer_gets_the_keywords(session, monkeypatch, version):
+    monkeypatch.delenv(market.ENV_FLAG, raising=False)
+    _shop_row, app, code = await _computer(session)
+    async with client_for(app) as ext:
+        auth = await _auth(ext, code)
+        res = await ext.get(KEYWORDS_URL, headers={**auth, **_version(version)})
+    assert res.status_code == 200, res.text
+    assert res.json()["enabled"] is True
+    assert res.json()["products"] == [{"item_id": "1001", "keywords": [KW]}]
+    assert res.json()["due_keywords"] == [KW]
+
+
+@pytest.mark.parametrize("off", ["switch", "allowlist"])
+async def test_the_off_switches_still_hold_for_a_supported_computer(session, monkeypatch, off):
+    if off == "switch":
+        monkeypatch.setenv(market.ENV_FLAG, "0")
+    else:
+        monkeypatch.setenv(market.ENV_SHOPS, str(uuid.uuid4()))
+    _shop_row, app, code = await _computer(session)
+    async with client_for(app) as ext:
+        auth = await _auth(ext, code)
+        res = await ext.get(KEYWORDS_URL, headers={**auth, **_version(SUPPORTED)})
+    assert res.json() == NOTHING_TO_READ
+
+
+@pytest.mark.parametrize("version", ["0.3.37", "0.3.5", "loader"])
+async def test_a_market_post_below_0338_is_refused_and_stores_nothing(session, version):
+    shop = await _shop(session)
+    await _seed(session, shop, role=None)
+    body = {**_body([_card(1, 1000)]), "source_version": version}
+    with pytest.raises(IngestRejected) as err:
+        await _ingest(session, shop, "market_search", body)
+    assert (err.value.status, err.value.code) == (403, "market_search_version")
+    assert (await session.execute(select(MarketListingSnapshot))).first() is None
+    assert (await session.execute(select(MarketKeywordSnapshot))).first() is None
+    seed = (await session.execute(select(ShopKeywordSeed))).scalar_one()
+    assert seed.role is None  # a refused post stores no role either
+
+
+@pytest.mark.parametrize("version", ["0.3.38", "0.4.0"])
+async def test_a_market_post_from_0338_or_newer_is_stored_with_its_role(session, version):
+    shop = await _shop(session)
+    await _seed(session, shop, role=None)
+    body = {**_body([_card(1, 1000)]), "source_version": version}
+    assert (await _ingest(session, shop, "market_search", body)).rows == 1
+    seed = (await session.execute(select(ShopKeywordSeed))).scalar_one()
+    assert seed.role == "chinh"
+
+
+@pytest.mark.parametrize("header", ["0.3.37", "0.3.38"], ids=["live-post", "queued-then-upgraded"])
+async def test_the_refusal_leaves_the_rest_of_a_0337_run_working(session, header):
+    """0.3.37 ends or stops work on 401, 426, consent_required and dataset_in_drift, and queues
+    429 / 5xx for a retry: the refusal is none of those, and the same token goes on posting. A post
+    0.3.37 queued and a newer version sends later is refused by the body's own version."""
+    shop, app, code = await _computer(session)
+    old = _live({**_body([_card(1, 1000)]), "source_version": "0.3.37"})
+    async with client_for(app) as ext:
+        auth = {**await _auth(ext, code), **_version(header)}
+        refused = await ext.post(POST_URL, json=old, headers=auth)
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["detail"]["code"] == "market_search_version"
+        other = _live(
+            {
+                "source": "extension",
+                "source_version": "0.3.37",
+                "period": {"start": "2026-10-01", "end": "2026-10-01", "granularity": "day"},
+                "rows": [
+                    {
+                        "date": "2026-10-01",
+                        "source": "psd_label_product_card",
+                        "product_impressions": 10,
+                    }
+                ],
+            }
+        )
+        after = await ext.post("/v1/ingest/shopee/traffic_overview", json=other, headers=auth)
+        assert after.status_code == 200, after.text
+    assert (await session.execute(select(MarketListingSnapshot))).first() is None

@@ -8,6 +8,10 @@ is untouched.
 
 Safeguards, because a shop token writes a shared table:
 
+- only Connector 0.3.38 or newer is given keywords or may post them (batch-1201-c M1,
+  :func:`reads_market`): an older computer, or a request naming no parseable version, gets the
+  switched-off answer, and its post is refused (``market_search_version``). Nothing to flip by
+  hand; the switch and the allowlist below only turn the search off;
 - the keyword of every row must be one of THAT shop's own keyword seeds (``shop_keyword_seeds``,
   enabled, with a role other than ``loai_tru``): a token cannot plant arbitrary keywords;
 - server switch ``CONNECTOR_MARKET_SEARCH`` (owner 21/11, batch-1201-c: on unless set to
@@ -38,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.models.ingest import SOURCE_RANK
 from juli_backend.models.market import MarketKeywordSnapshot, MarketListingSnapshot
 from juli_backend.models.shop_keywords import ShopKeywordSeed
+from juli_backend.services.ingest import min_version
 from juli_backend.services.market_stats import median, percentile
 from juli_backend.services.ops.access import ops_role
 
@@ -59,6 +64,12 @@ def enabled(shop_id: uuid.UUID | str | None = None) -> bool:
         return False
     allowed = {s.strip() for s in os.environ.get(ENV_SHOPS, "").split(",") if s.strip()}
     return not allowed or (shop_id is not None and str(shop_id) in allowed)
+
+
+def reads_market(connector_version: str | None) -> bool:
+    """True for a Connector that may search: 0.3.38 or newer. Older ones cannot read Shopee's
+    current search answer; a missing or malformed version counts as older."""
+    return min_version.at_least(connector_version, min_version.VERSION_0_3_38)
 
 
 def fold(text: str) -> str:
@@ -320,6 +331,7 @@ __all__ = [
     "enabled",
     "keyword_summaries",
     "last_collected",
+    "reads_market",
     "shop_keywords",
     "write_market_search",
 ]

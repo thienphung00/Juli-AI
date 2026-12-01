@@ -982,6 +982,10 @@ async def ingest(
     if spec.writes == WRITE_MARKET_SEARCH:
         if not market_search.enabled(shop_id):
             raise IngestRejected("market_search_disabled", status=403)
+        # batch-1201-c M1: judged by the version that read the page (a queued post keeps it).
+        # A plain 403: the Connector drops this post and goes on with its run.
+        if body.source == SOURCE_EXTENSION and not market_search.reads_market(body.source_version):
+            raise IngestRejected("market_search_version", status=403)
         # fix1 (F7): the seeds' automatic roles are stored here, on a path that commits; the read
         # paths only compute them
         from juli_backend.services.shop_keywords import roles

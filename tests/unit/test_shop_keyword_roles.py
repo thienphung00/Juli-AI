@@ -86,7 +86,12 @@ async def test_the_market_keywords_are_served_with_no_manual_role_step(session):
     app, code = await _paired_client(session, shop, user)
     async with client_for(app) as ext:
         paired = await ext.post("/v1/ingest/pair", json={"code": code, "platform": "shopee"})
-        auth = {"Authorization": f"Bearer {paired.json()['token']}"}
+        # batch-1201-c M1: the version header is new here; a request that names none, or one below
+        # 0.3.38, now gets no keyword
+        auth = {
+            "Authorization": f"Bearer {paired.json()['token']}",
+            "X-Connector-Version": "0.3.38",
+        }
         res = await ext.get("/v1/ingest/market/keywords", headers=auth)
     assert res.status_code == 200, res.text
     body = res.json()

@@ -483,7 +483,8 @@ async def test_f7_serving_keywords_writes_nothing_and_an_accepted_market_post_st
     assert seed.role is None and not session.dirty
     body = {
         "source": "extension",
-        "source_version": "0.3.37",
+        # batch-1201-c M1: was "0.3.37"; a market post from below 0.3.38 is now refused
+        "source_version": "0.3.38",
         "captured_at": "2026-10-30T09:30:00+07:00",
         "period": {"start": "2026-10-30", "end": "2026-10-30", "granularity": "period"},
         "rows": [
