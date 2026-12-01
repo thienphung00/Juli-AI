@@ -53,7 +53,8 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
   sandbox leg. P100 S2-B: a third mode `sample` (the synthetic Shopee shop "Dữ liệu mẫu"):
   listed in `REVIEWER_SAMPLE_SHOP_IDS`, not Fujiwa, no `tiktok_credentials` row of any
   capability, no `production_write_shops` row, not the sandbox credential's shop, `platform`
-  shopee with no TikTok shop id (an ingest token is fine: it cannot write to Shopee). Mask off,
+  shopee with no TikTok shop id (an ingest token is fine: it cannot write to Shopee), and (batch-1201
+  s4) `shops.kind = 'sample'`. Mask off,
   platform writes off (batch-1201: the seller routes write Juli rows only; the audit-only
   simulation stays answerable); any failing check → masked + `reviewer_pin_sample_refused`.
 - `brands` — P86: pure brand-word helpers for the mask's free-text pass: `derive_from_titles`
@@ -66,13 +67,18 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
 - `worker_mark` (batch-1201, #174) — `stamp_task_headers` / `enter_task_scope` /
   `leave_task_scope` carry the reviewer mark of a request onto the tasks it queues (connected by
   `workers/reviewer_mark`); `reviewer_work_allowed(session, shop_id)`: inside a reviewer's work,
-  true only for Juli's writable sandbox shop.
-- `draft_quota` (batch-1201, #181) — `claim` / `used` / `release` / `product_ref`: one live AI
-  draft per product per type (`cover`, `description` on the sample pin; `content_upload`,
-  `content_redraft` on a live pin), one `shop_rules` row each (`reviewer_draft_<type>`, scope =
-  product; uploads naming no product of the shop share `""`). The title keeps its P100 S2-D
-  count. Per shop, not per account: `scripts.sample_shop --reset` frees the sample shop's; a
-  reviewer `reset` does not.
+  true only for Juli's writable sandbox shop. batch-1201 s4: also consulted before any TikTok
+  credential is resolved by the card refresh (catalog sync and poll), the content analysis's
+  product read and the "Hoàn tác" live read, so the sample pin never touches a credential.
+- `draft_quota` (batch-1201, #181; s4 #52 / #57) — `claim` / `succeeded` / `used` / `left` /
+  `release` / `product_ref` / `is_quota_rule`: per reviewer ACCOUNT, per product, per type
+  (`title`, `cover`, `description` on the sample pin; `content_upload`, `content_redraft`,
+  `content_draft` -- the first draft a Duyệt queues -- on a live pin): at most `MAX_ATTEMPTS` (3)
+  model calls, and a success ends it. One `shop_rules` row per attempt (`reviewer_draft_<type>`,
+  scope `<account hex>:<product>:<n>`) and one for the success (`…:ok`): the unique key holds the
+  cap under concurrency. A queued draft counts as its success. A new account (`cli reset`) starts
+  fresh; `scripts.sample_shop --reset` clears the sample shop's rows. The data export leaves them
+  out.
 - `enter_shop_read_scope` — re-export of `services/ops/view_as`.
 
 ## Invariants

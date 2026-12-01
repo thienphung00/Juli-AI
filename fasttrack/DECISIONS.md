@@ -1882,3 +1882,15 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   5. **AI drafts (#181).** One live draft per product per type: title (as before), cover and
      description on the sample shop; content upload and redraft on a live pin. Masked unchanged.
   6. **Masked pin** unchanged in this PR.
+  7. **Slice 4 (owner 2026-12-01, #49-#58).** Opened: the data export (`GET /v1/me/export`, own
+     account + the selected live pin's shop; masked and no pin refused; draft-limit rows left out
+     of every export), board reset and the imported cards for the sample reviewer on the sample
+     shop. Still held: privacy read, business list, TikTok debug check, Connector ingest status,
+     the Connector re-check. Closed by name: "Hoàn tác: điền lại" (the fill is off for reviewers;
+     `/v1/demo/connector-fill` says off). Duyệt on a sample agent card: 403 `sample_agent_card`
+     before any run. A sample pin needs `shops.kind = 'sample'`; nothing it does resolves a TikTok
+     credential. Sandbox writes opened here are audited `reviewer_sandbox_write`. AI drafts (5
+     above) are counted per reviewer account: one success or three model calls per product per
+     type, the first content draft after Duyệt included. Kept as named exceptions: own runs list
+     and Hoàn tác of own runs (P66 / P70), create-product cards (P64), sample `all_shops` export
+     of the sample shop only.

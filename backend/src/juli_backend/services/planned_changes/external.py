@@ -171,9 +171,12 @@ async def preview_import(
     user_id: uuid.UUID,
     reviewer: bool,
     now: datetime,
+    sample_reviewer: bool = False,
 ) -> Preview:
     """Read and map the file; writes nothing."""
-    await board_reset.require_owner(session, shop, user_id, reviewer=reviewer)
+    await board_reset.require_owner(
+        session, shop, user_id, reviewer=reviewer, sample_reviewer=sample_reviewer
+    )
     now = _naive(now)
     file_hash = hashlib.sha256(data).hexdigest()
     token = token_of(shop.id, file_hash)
@@ -428,10 +431,19 @@ async def commit_import(
     user_id: uuid.UUID,
     reviewer: bool,
     now: datetime,
+    sample_reviewer: bool = False,
 ) -> CommitResult:
     """Create the preview's new cards (see the module docstring). Never commits."""
     now = _naive(now)
-    preview = await preview_import(session, shop, data, user_id=user_id, reviewer=reviewer, now=now)
+    preview = await preview_import(
+        session,
+        shop,
+        data,
+        user_id=user_id,
+        reviewer=reviewer,
+        now=now,
+        sample_reviewer=sample_reviewer,
+    )
     if token != preview.token:
         raise ProposalError(ERROR_TOKEN, 409, "the file is not the one that was previewed")
     if preview.missing_columns:

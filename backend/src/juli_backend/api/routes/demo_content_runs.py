@@ -107,19 +107,18 @@ async def redraft_content_script(
         actions.redraft(run)
     except actions.ContentActionRefused as exc:
         raise _refused(exc) from None
-    # #181: a reviewer's one redraft per product -- taken with the run's change, or neither.
+    # #181 / #52 / #57: a reviewer account's redraft per product -- taken with the run's change,
+    # or neither. A queued redraft is the account's draft (its outcome is the worker's).
     reviewer = live_pin_reviewer(request)
     if reviewer is not None:
         product = await session.get(Product, run.product_id) if run.product_id else None
-        if not await draft_quota.claim(
-            session,
-            shop.id,
-            draft_quota.CONTENT_REDRAFT,
-            product.tiktok_product_id if product is not None else "",
-            user_id=reviewer.account.user_id,
-            now=datetime.now(UTC).replace(tzinfo=None),
-        ):
+        ref = product.tiktok_product_id if product is not None else ""
+        now = datetime.now(UTC).replace(tzinfo=None)
+        user_id = reviewer.account.user_id
+        kind = draft_quota.CONTENT_REDRAFT
+        if await draft_quota.claim(session, shop.id, kind, ref, user_id=user_id, now=now) is None:
             raise await refuse_queued_draft(session, reviewer)
+        await draft_quota.succeeded(session, shop.id, kind, ref, user_id=user_id, now=now)
     return await _resume(session, shop, run.id, "drafting")
 
 

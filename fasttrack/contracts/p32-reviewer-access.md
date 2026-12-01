@@ -454,3 +454,30 @@ the S2-A loader creates (contract `p100-s2-demo.md`).
   (`SAMPLE_SHOP_LLM_ENDPOINTS`, one live title draft per product), the write audit, and the loader.
 - The sample shop is granted `llm_processing` by the loader (`SAMPLE_CONSENT_SCOPES`), so S2-D's one
   live title draft passes the LLM gate; a shop loaded before S2-D2 gets the grant on its next load.
+
+## Amendment batch-1201 (2026-12-01) — live pins do what a seller does (owner #159 Q5, #177, #180, #49-#58)
+- **Lists** (`api/reviewer.py`). A live pin (the sample shop, or Juli's writable TikTok sandbox) takes
+  every seller route of `LIVE_PIN_ROUTES` beside the every-pin `ALLOWED_ENDPOINTS`. `CLOSED_ROUTES`
+  (#180, plus "Hoàn tác: điền lại" #55) and `HELD_ROUTES` are refused on every pin; a new seller route
+  is refused until it is on a list (`tests/unit/test_reviewer_seller_routes.py`). Each route's read /
+  write label is pinned (`tests/unit/test_reviewer_live_pin_followups.py`).
+- **Sample pin**: also requires `shops.kind = 'sample'`; any other kind is masked, writes off,
+  `reviewer_pin_sample_refused` logged (reason `sample_kind_not_sample`).
+- **Nothing outbound from the sample pin**: no TikTok credential is resolved or refreshed by its
+  requests or queued work (card refresh, content analysis, "Hoàn tác" live read); Duyệt on a sample
+  agent card is 403 `sample_agent_card` before any run (`/v1/reviewer/me` `agent_card_approve`).
+- **Data export** (`GET /v1/me/export`, #49 / #54): sample and sandbox pins export the reviewer's own
+  account and the selected pin's shop only; masked pin 403 `read_only`, no pin 403 `shop`. Every
+  export leaves out the AI draft-limit rows (`shop_rules.rule_key` `reviewer_draft_*`).
+- **Board** (#50): reset and imported cards (preview, commit, status) for the sample reviewer on the
+  sample shop only; the Connector re-check stays held.
+- **Audit**: a newly opened write on the sandbox pin: one `reviewer_sandbox_write` row (config kind,
+  route + shop); on the sample pin `reviewer_sample_write` as before.
+- **AI drafts** (#52 / #57): per reviewer account, per product, per type (title, cover, description,
+  content upload, content redraft, first content draft after Duyệt): one success or three model calls.
+  A queued draft (upload, redraft, first draft) counts as its success. 403 `sample_llm_quota` /
+  `sandbox_llm_quota`; an upload refused there ends `failed` (`reviewer_draft_limit`).
+- **Named exceptions kept (#56)** — the sandbox reviewer differs from the shop's seller only in:
+  its runs list (own runs and the shop's since its account, P66); "Hoàn tác" only for a run it started
+  (P70, else 404); the create-product cards in its decisions (P64). On the sample pin an
+  `all_shops=true` Excel export holds the sample shop only.

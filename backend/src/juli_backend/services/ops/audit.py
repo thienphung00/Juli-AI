@@ -64,9 +64,13 @@ ACTION_REVIEWER_SANDBOX_CREATE_PRODUCT = "reviewer_sandbox_create_product"
 ACTION_REVIEWER_SANDBOX_CREATE_PROMOTION = "reviewer_sandbox_create_promotion"
 #: P70 (owner, 2026-10-28): the reviewer started a "Hoàn tác" run on the sandbox shop.
 ACTION_REVIEWER_SANDBOX_REVERT = "reviewer_sandbox_revert"
+#: batch-1201 s4 (owner #51): any other seller write a reviewer makes on the sandbox pin (the
+#: routes ``api/reviewer.LIVE_PIN_ROUTES`` opened): route and shop only, no PII.
+ACTION_REVIEWER_SANDBOX_WRITE = "reviewer_sandbox_write"
 REVIEWER_SANDBOX_ACTIONS: frozenset[str] = frozenset(
     {
         ACTION_REVIEWER_SANDBOX_REVERT,
+        ACTION_REVIEWER_SANDBOX_WRITE,
         ACTION_REVIEWER_SANDBOX_APPROVE,
         ACTION_REVIEWER_SANDBOX_EXECUTE,
         ACTION_REVIEWER_SANDBOX_SYNC,

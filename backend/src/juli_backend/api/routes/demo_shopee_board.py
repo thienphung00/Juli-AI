@@ -63,6 +63,12 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def _sample_reviewer(request: Request) -> bool:
+    """batch-1201 s4 (owner #50): a reviewer whose entered pin is the sample shop."""
+    context = reviewer_context(request)
+    return context is not None and context.pin is not None and context.pin.sample
+
+
 def _refused(exc: ProposalError) -> HTTPException:
     return HTTPException(
         status_code=exc.status, detail={"code": exc.code, "message": exc.detail or exc.code}
@@ -86,6 +92,7 @@ async def reset_board(
             reviewer=reviewer_context(request) is not None,
             now=_now(),
             note=body.note,
+            sample_reviewer=_sample_reviewer(request),
         )
     except ProposalError as exc:
         await session.rollback()
@@ -116,6 +123,7 @@ async def preview_external(
             user_id=user.id,
             reviewer=reviewer_context(request) is not None,
             now=_now(),
+            sample_reviewer=_sample_reviewer(request),
         )
     except ProposalError as exc:
         raise _refused(exc) from None
@@ -133,9 +141,14 @@ async def commit_external(
     """F6.2: answers at once with the job; the import runs in the background (poll ``/status``)."""
     shop_id, user_id = shop.id, user.id
     data = common.decode_file(body.file_b64)
+    sample_reviewer = _sample_reviewer(request)
     try:
         await board_reset.require_owner(
-            session, shop, user_id, reviewer=reviewer_context(request) is not None
+            session,
+            shop,
+            user_id,
+            reviewer=reviewer_context(request) is not None,
+            sample_reviewer=sample_reviewer,
         )
     except ProposalError as exc:
         raise _refused(exc) from None
@@ -148,7 +161,10 @@ async def commit_external(
         factory = db._session_factory
         if factory is None:  # no session factory (never in the running API)
             raise HTTPException(status_code=503, detail={"code": "import_unavailable"})
-        import_job.spawn(factory, shop_id, user_id, job, data, body.token)
+        if sample_reviewer:
+            import_job.spawn(factory, shop_id, user_id, job, data, body.token, sample_reviewer=True)
+        else:
+            import_job.spawn(factory, shop_id, user_id, job, data, body.token)
         logger.info(
             "shopee_external_import_started",
             extra={"shop_id": str(shop_id), "user_id": str(user_id), "job_id": job["job_id"]},
@@ -166,7 +182,11 @@ async def external_import_status(
     """The shop's last import job (running, done with the per-card result, or failed)."""
     try:
         await board_reset.require_owner(
-            session, shop, user.id, reviewer=reviewer_context(request) is not None
+            session,
+            shop,
+            user.id,
+            reviewer=reviewer_context(request) is not None,
+            sample_reviewer=_sample_reviewer(request),
         )
     except ProposalError as exc:
         raise _refused(exc) from None

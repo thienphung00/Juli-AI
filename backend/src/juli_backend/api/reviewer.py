@@ -186,10 +186,6 @@ LIVE_PIN_ROUTES: dict[tuple[str, str], tuple[Literal["read", "write"], str]] = {
     ("POST", _R + "demo_shopee_recommendations:dismiss_recommendation"): ("write", "Bỏ qua"),
     ("POST", _R + "demo_shopee_recommendations:recommendation_executed"): ("write", "Đã làm"),
     ("POST", _R + "demo_shopee_recommendations:recommendation_reverted"): ("write", "Đã hoàn tác"),
-    ("POST", _R + "demo_shopee_recommendations:recommendation_revert_fill"): (
-        "write",
-        "Hoàn tác: điền lại",
-    ),
     ("POST", _R + "demo_shopee_reco_manual:compare_variants"): ("read", "Tự tạo: compare"),
     ("POST", _R + "demo_shopee_reco_manual:create_manual_card"): ("write", "Tự tạo: Chọn"),
     (_GET, _R + "demo_shopee_reco_plan:get_plan"): ("read", "Kế hoạch"),
@@ -213,6 +209,16 @@ LIVE_PIN_ROUTES: dict[tuple[str, str], tuple[Literal["read", "write"], str]] = {
     ("POST", _R + "demo_shopee_reco_plan:plan_window"): ("write", "Đo lường: cửa sổ"),
     ("POST", _R + "demo_shopee_reco_plan:change_set_window"): ("write", "Đo lường: cửa sổ"),
     (_GET, _R + "demo_shopee_reco_execution:get_execution"): ("read", "Thực hiện"),
+    # batch-1201 s4 (owner #50): board reset and imported cards; ``board_reset.require_owner``
+    # admits the reviewer whose pin is the sample shop (Juli rows only; Shopee-only: 409 on
+    # the TikTok sandbox).
+    ("POST", _R + "demo_shopee_board:reset_board"): ("write", "Thực hiện: đặt lại bảng"),
+    ("POST", _R + "demo_shopee_board:preview_external"): ("read", "Thực hiện: nhập thẻ, xem trước"),
+    ("POST", _R + "demo_shopee_board:commit_external"): ("write", "Thực hiện: nhập thẻ"),
+    (_GET, _R + "demo_shopee_board:external_import_status"): (
+        "read",
+        "Thực hiện: nhập thẻ, trạng thái",
+    ),
     (_GET, _R + "demo_shopee_reco_execution:get_measurements"): ("read", "Đo lường"),
     # -- Tự tạo (AI drafts are capped: one per product per type, #181)
     (_GET, _R + "demo_shopee_builder:builder_products"): ("read", "Tự tạo"),
@@ -300,29 +306,21 @@ CLOSED_ROUTES: dict[tuple[str, str], str] = {
     (_GET, _R + "ingest:list_ingest_tokens"): "Connector tokens",
     ("POST", _R + "ingest:revoke_inactive_ingest_tokens"): "Connector token revoke",
     ("DELETE", _R + "ingest:revoke_ingest_token"): "Connector token revoke (disconnect)",
+    # batch-1201 s4 (owner #55): the Connector fill is off in every reviewer session, so "Hoàn
+    # tác: điền lại" is refused by name here instead of the fill queue's incidental 404.
+    ("POST", _R + "demo_shopee_recommendations:recommendation_revert_fill"): (
+        "Hoàn tác: điền lại (Connector fill is off for reviewers)"
+    ),
 }
 #: Seller routes neither day-to-day shop work nor named on the closed list, kept refused on
 #: every pin until the owner decides -- and the two the owning module refuses a reviewer.
 HELD_ROUTES: dict[tuple[str, str], str] = {
     (_GET, _R + "me:get_privacy"): "owner ask: privacy read",
-    (_GET, _R + "me:get_export"): "owner ask: personal data export",
     (_GET, _R + "businesses:list_businesses"): "owner ask: business list",
     (_GET, _R + "debug_tiktok:verify_tiktok_connection"): "owner ask: TikTok debug check",
     (_GET, _R + "ingest:get_shop_ingest_status"): "owner ask: Connector ingest status",
-    ("POST", _R + "demo_shopee_board:reset_board"): (
-        "shopee_recommendations.board_reset refuses a reviewer and the sample shop"
-    ),
-    ("POST", _R + "demo_shopee_board:preview_external"): (
-        "same board_reset owner check (external import)"
-    ),
-    ("POST", _R + "demo_shopee_board:commit_external"): (
-        "same board_reset owner check (external import)"
-    ),
-    (_GET, _R + "demo_shopee_board:external_import_status"): (
-        "same board_reset owner check (external import)"
-    ),
     ("POST", _R + "demo_shopee_reco_execution:post_reconcile"): (
-        "connector_state.request_reconcile refuses a reviewer; it queues Connector work"
+        "Connector re-check (owner #50: stays refused); it queues Connector work"
     ),
 }
 
@@ -401,6 +399,9 @@ ALLOWED_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
         (_GET, _R + "demo_content_analysis:list_content_analyses"),  # /v1/demo/content-analysis
         (_GET, _R + "demo_content_analysis:get_content_analysis"),  # …/{analysis_id}
         (_GET, _R + "reviewer:reviewer_me"),  # /v1/reviewer/me
+        # batch-1201 s4 (owner #49 / #54): the data export; the route itself admits only a live
+        # pin (``enter_export_shop``), a masked pin and no pin are refused there.
+        (_GET, _R + "me:get_export"),  # /v1/me/export
         ("POST", _R + "reviewer:simulate_decision"),  # /v1/reviewer/decisions/{id}/simulate
     }
     | {
@@ -422,6 +423,11 @@ SAMPLE_AUDITED_ENDPOINTS: frozenset[tuple[str, str]] = LIVE_PIN_WRITE_ENDPOINTS 
 )
 
 
+#: batch-1201 s4 (#58): Duyệt on an agent card, refused on the sample pin by the route itself
+#: (:func:`refuse_sample_agent_card`) before any run; never audited as a sample write.
+SAMPLE_REFUSED_APPROVE: tuple[str, str] = ("POST", _R + "demo_execution:approve_demo_decision")
+
+
 _DENIED_DETAIL = {
     "unknown": "Tài khoản đối tác không hợp lệ",
     "revoked": "Tài khoản đối tác này đã bị thu hồi",
@@ -436,6 +442,8 @@ _DENIED_DETAIL = {
     # P100 S2-D / #181: the pin's one live draft of this type for this product is used.
     "sample_llm_quota": "Dữ liệu mẫu: đã dùng lượt viết lại bằng AI cho sản phẩm này",
     "sandbox_llm_quota": "Đã dùng lượt soạn bằng AI cho sản phẩm này",
+    # batch-1201 s4 (#58): Duyệt on an agent card of the sample shop (no run is created).
+    "sample_agent_card": "Dữ liệu mẫu: thẻ này không chạy được",
 }
 
 
@@ -469,6 +477,9 @@ class ReviewerContext:
     #: P100 S2-G: the request writes (:data:`SAMPLE_AUDITED_ENDPOINTS`) -- audited once by the
     #: shop entry (``reviewer_sample_write``) when the pin is the sample shop.
     sample_write: bool = False
+    #: batch-1201 s4 (#51): the request is a newly opened live-pin write
+    #: (:data:`LIVE_PIN_WRITE_ENDPOINTS`) -- audited ``reviewer_sandbox_write`` on the sandbox pin.
+    live_write: bool = False
     #: The request path (the write audit names it; ids only, no PII).
     path: str | None = None
     sample_write_audited: bool = field(default=False, repr=False)
@@ -675,7 +686,9 @@ async def reviewer_gate(request: Request, session: AsyncSession, token: Verified
             ),
             sandbox_only=(method, template) in SANDBOX_ONLY_ENDPOINTS,
             live_only=live_route,
-            sample_write=key in SAMPLE_AUDITED_ENDPOINTS,
+            # #58: Duyệt on a sample agent card is refused by the route, never audited as a write
+            sample_write=key in SAMPLE_AUDITED_ENDPOINTS and key != SAMPLE_REFUSED_APPROVE,
+            live_write=key in LIVE_PIN_WRITE_ENDPOINTS,
             path=request.url.path,
             method=method,
             endpoint=template,
@@ -742,6 +755,19 @@ async def enter_reviewer_shop(
         and context.pin.sample
     ):
         await _audit_sample_write(session, context)
+    if (
+        context.live_write
+        and not context.sample_write_audited
+        and context.pin is not None
+        and context.pin.sandbox
+        and context.pin.writes_enabled
+    ):
+        await _audit_sample_write(session, context, action=audit.ACTION_REVIEWER_SANDBOX_WRITE)
+        # Committed now (the route has written nothing yet): several of these routes only queue
+        # work and never commit, which would drop the row. The commit ends the transaction's
+        # tenant scope, so it is applied again before the route runs.
+        await session.commit()
+        await _apply_tenant_context_to_session(session, shop.id, shop.user_id)
     return shop
 
 
@@ -781,6 +807,54 @@ async def refuse_queued_draft(session: AsyncSession, context: ReviewerContext) -
     return refusal
 
 
+async def refuse_sample_agent_card(
+    session: AsyncSession, context: ReviewerContext
+) -> HTTPException:
+    """#58: Duyệt on an agent card of the sample shop -- refused before the route writes anything
+    (the shop entry wrote no ``reviewer_sample_write`` row for it): audits the refusal (committed)
+    and returns 403 ``sample_agent_card``; the card is unchanged."""
+    await _audit_refusal(
+        session,
+        context.account,
+        shop_id=context.shop_id,
+        method=context.method,
+        endpoint=context.endpoint,
+        path=context.path,
+        reason="sample_agent_card",
+    )
+    logger.info("reviewer_sample_agent_card_refused", extra={"endpoint": context.endpoint})
+    return deny("sample_agent_card")
+
+
+async def enter_export_shop(
+    session: AsyncSession, request: Request, x_shop_id: str | None
+) -> Shop | None:
+    """batch-1201 s4 (owner #49 / #54): the shop a reviewer's data export holds.
+
+    None for a seller (the export is unchanged). A reviewer: the selected pin's shop, entered in
+    its tenant scope, only when the pin is live (the sample shop or Juli's writable sandbox); a
+    masked pin is refused (403 ``read_only``, audited) until its own batch, and no pin is 403
+    ``shop``.
+    """
+    context = reviewer_context(request)
+    if context is None:
+        return None
+    shop = await enter_reviewer_shop(session, context, x_shop_id)
+    if not _is_live(context.pin):
+        logger.warning("reviewer_export_refused", extra={"platform": context.platform})
+        await _audit_refusal(
+            session,
+            context.account,
+            shop_id=context.shop_id,
+            method=context.method,
+            endpoint=context.endpoint,
+            path=context.path,
+            reason="export_masked_pin",
+        )
+        raise deny("read_only")
+    return shop
+
+
 def live_pin_reviewer(request: Request) -> ReviewerContext | None:
     """The reviewer context of a request that entered a live pin; None for a seller (and for a
     reviewer on any other pin, which the gate never lets reach a capped draft)."""
@@ -788,19 +862,26 @@ def live_pin_reviewer(request: Request) -> ReviewerContext | None:
     return context if context is not None and _is_live(context.pin) else None
 
 
-async def _audit_sample_write(session: AsyncSession, context: ReviewerContext) -> None:
-    """P100 S2-G: one ``reviewer_sample_write`` row for an admitted sample-shop write.
+async def _audit_sample_write(
+    session: AsyncSession,
+    context: ReviewerContext,
+    *,
+    action: str = audit.ACTION_REVIEWER_SAMPLE_WRITE,
+) -> None:
+    """P100 S2-G: one ``reviewer_sample_write`` row for an admitted sample-shop write -- and
+    (batch-1201 s4, #51) one ``reviewer_sandbox_write`` row for a newly opened write on the
+    sandbox pin.
 
     Joins the route's own transaction (no commit), like the sandbox run actions: committed with
     the write, gone with its rollback. Written before the route writes anything, so nothing of
     the route's is flushed as ``juli_ops`` (P72). Route and shop only -- no name, no e-mail body.
     """
-    assert context.pin is not None and context.pin.sample  # checked by the caller
+    assert context.pin is not None and (context.pin.sample or context.pin.sandbox)
     await session.flush()
     await audit.record(
         session,
         context.account.actor,
-        audit.ACTION_REVIEWER_SAMPLE_WRITE,
+        action,
         shop_id=context.shop_id,
         after={
             "platform": context.platform,
@@ -811,7 +892,7 @@ async def _audit_sample_write(session: AsyncSession, context: ReviewerContext) -
     )
     context.sample_write_audited = True
     logger.info(
-        "reviewer_sample_write",
+        action,
         extra={
             "platform": context.platform,
             "method": context.method,

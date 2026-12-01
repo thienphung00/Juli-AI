@@ -39,19 +39,28 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop, require_writable_shop
-from juli_backend.api.reviewer import audit_reviewer_run_action, reviewer_context
+from juli_backend.api.reviewer import (
+    ReviewerContext,
+    audit_reviewer_run_action,
+    refuse_queued_draft,
+    refuse_sample_agent_card,
+    reviewer_context,
+)
 from juli_backend.api.routes.agent_runs import _enqueue_run_agent_workflow
 from juli_backend.api.routes.demo_run_changes import SellerReasonRequest, invalid_reason
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
 from juli_backend.models.decision_reasons import ACTION_REJECT
 from juli_backend.models.history import PHASE_APPROVAL
+from juli_backend.models.models import Product
 from juli_backend.repositories import utc_now_naive
 from juli_backend.services import card_events, decision_reasons
 from juli_backend.services.agent import abuse_limits as agent_abuse_limits
 from juli_backend.services.agent import approval as approval_module
+from juli_backend.services.content_cards import CONTENT_WORKFLOW_KEYS
 from juli_backend.services.demo_decisions import DecisionNotFound, get_surfaced_decision
 from juli_backend.services.ops import audit
+from juli_backend.services.reviewer import draft_quota
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +125,19 @@ def _sandbox_cap_refusal(exc: approval_module.SandboxCreateCapReached) -> HTTPEx
     )
 
 
+async def _claim_content_draft(
+    session: AsyncSession, context: ReviewerContext, shop_id: uuid.UUID, product_id: uuid.UUID
+) -> None:
+    product = await session.get(Product, product_id)
+    ref = product.tiktok_product_id if product is not None else ""
+    user_id = context.account.user_id
+    now = datetime.now(UTC).replace(tzinfo=None)
+    kind = draft_quota.CONTENT_DRAFT
+    if await draft_quota.claim(session, shop_id, kind, ref, user_id=user_id, now=now) is None:
+        raise await refuse_queued_draft(session, context)
+    await draft_quota.succeeded(session, shop_id, kind, ref, user_id=user_id, now=now)
+
+
 def _on_sandbox_pin(request: Request) -> bool:
     context = reviewer_context(request)
     return context is not None and context.pin is not None and context.pin.sandbox
@@ -148,6 +170,10 @@ async def approve_demo_decision(
     its derived `product_id`, and the Celery task id on success.
     """
     shop_id = shop.id
+    context = reviewer_context(request)
+    if context is not None and context.pin is not None and context.pin.sample:
+        # batch-1201 s4 (#58): the sample shop's agent cards do not run; refused before any run.
+        raise await refuse_sample_agent_card(session, context)
 
     # ADR-075 decision 4 / #1223: approve is run creation, so it carries the
     # "approve / run creation" bucket -- 5/hour, burst 2, per shop, checked
@@ -187,6 +213,10 @@ async def approve_demo_decision(
             # does not).
             allow_create_product=_on_sandbox_pin(request),
         )
+        if context is not None and result.workflow_key in CONTENT_WORKFLOW_KEYS:
+            # #57: the run drafts the content script -- the reviewer account's first content
+            # draft for this product; refused (nothing kept) once the allowance is spent.
+            await _claim_content_draft(session, context, shop_id, result.product_id)
         # P64 (D73.4): a reviewer's Duyệt on the sandbox pin is this same approve.
         await audit_reviewer_run_action(
             session,

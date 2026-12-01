@@ -189,9 +189,11 @@ ALSO_OPENED_TEMPLATES: dict[tuple[str, str], str] = {
     ("POST", f"{REC}/{{card_id}}/reverted"): (
         "demo_shopee_recommendations:recommendation_reverted"
     ),
-    ("POST", f"{REC}/{{card_id}}/revert-fill"): (
-        "demo_shopee_recommendations:recommendation_revert_fill"
-    ),
+    # batch-1201 s4 (owner #50): board reset and the imported cards (sample pin only)
+    ("POST", f"{DEMO}/board/reset"): "demo_shopee_board:reset_board",
+    ("POST", f"{DEMO}/board/external-import/preview"): "demo_shopee_board:preview_external",
+    ("POST", f"{DEMO}/board/external-import/commit"): "demo_shopee_board:commit_external",
+    ("GET", f"{DEMO}/board/external-import/status"): "demo_shopee_board:external_import_status",
 }
 #: The opened routes that write (or commit): audited on the sample pin.
 OPENED_WRITES = (
@@ -199,7 +201,8 @@ OPENED_WRITES = (
     "ingest_fill:seller_fill_jobs",
     "ingest_fill:seller_cancel_fill_job",
     "demo_shopee_recommendations:recommendation_reverted",
-    "demo_shopee_recommendations:recommendation_revert_fill",
+    "demo_shopee_board:reset_board",
+    "demo_shopee_board:commit_external",
 )
 LLM_TEMPLATES: dict[tuple[str, str], str] = {
     ("POST", f"{DEMO}/builder/drafts/cover"): "demo_shopee_builder:builder_cover_drafts",
@@ -985,8 +988,11 @@ async def test_the_fill_queue_and_hidden_screens_answer_and_nothing_leaves_juli(
     assert await _audits(session, "reviewer_read_refused") == []
 
 
-async def test_with_the_model_off_the_drafts_say_so_and_use_no_quota(session, world, monkeypatch):
+async def test_with_the_model_off_the_drafts_say_so_and_use_no_quota(
+    session, world, tripwire, monkeypatch
+):
     from juli_backend.services.shopee_builder import llm
+    from tests.unit.test_reviewer_no_write import _snapshot
 
     _seller, sample, _sandbox, reviewer_id, _ids = world
 
@@ -994,6 +1000,7 @@ async def test_with_the_model_off_the_drafts_say_so_and_use_no_quota(session, wo
         raise shopee_builder_common.llm_off(llm.LLMUnavailable(llm.REASON_SWITCH))
 
     monkeypatch.setattr(shopee_builder_common, "get_client", off)
+    before = await _snapshot(session, reviewer_id=reviewer_id)
     async with client_for(build_app(session)) as client:
         for method, template in [*LLM_TEMPLATES, *LLM_TEMPLATES]:
             response = await client.request(
@@ -1005,6 +1012,9 @@ async def test_with_the_model_off_the_drafts_say_so_and_use_no_quota(session, wo
             assert response.status_code == 503, (template, response.text)
             assert response.json()["detail"]["code"] == "llm_off"
     assert await _refusals(session, "reviewer_write_refused") == []
+    # nothing stored (no draft row, no quota row) and no platform or network client built
+    assert await _snapshot(session, reviewer_id=reviewer_id) == before
+    assert not tripwire.hits
 
 
 # -- P100 S2-D: Tiêu đề drafts -- the pre-written titles, then one live draft per product --------
@@ -1129,4 +1139,48 @@ async def test_a_masked_pin_keeps_refusing_the_title_drafts(session, world, trip
         )
     assert response.status_code == 403
     assert response.headers["x-juli-reviewer-denied"] == "read_only"
+    assert not tripwire.hits
+
+
+# -- batch-1201 s4 (FX6, A17, owner #55): "Đã hoàn tác" and "Hoàn tác: điền lại", a real card
+
+
+async def test_reverted_and_revert_fill_on_a_real_card_of_the_sample_pin(
+    session, world, tripwire, monkeypatch
+):
+    """ "Đã hoàn tác" works for the reviewer as for a seller; "Hoàn tác: điền lại" (a Connector
+    fill) is refused by name on the gate, never the fill queue's 404, and the fill flag says off."""
+    from juli_backend.models.shopee_fill import ShopeeFillJob
+
+    monkeypatch.setenv("CONNECTOR_FILL_LISTING", "1")
+    _seller, sample, _sandbox, reviewer_id, ids = world
+    sid = sample.shop_id
+    card = ids["min_spend_voucher"]
+    headers = _headers(reviewer_id, sid)
+    before = await _rows(session, reviewer_id=reviewer_id)
+    async with client_for(build_app(session)) as client:
+        approved = await client.post(
+            f"{REC}/{card}/approve",
+            json={"chosen_version": 1, "acknowledge_breaches": True},
+            headers=headers,
+        )
+        assert approved.status_code == 200, approved.text
+        executed = await client.post(f"{REC}/{card}/executed", json={}, headers=headers)
+        assert executed.status_code in (200, 201), executed.text
+        flag = await client.get("/v1/demo/connector-fill", headers=headers)
+        fill_back = await client.post(f"{REC}/{card}/revert-fill", headers=headers)
+        reverted = await client.post(
+            f"{REC}/{card}/reverted", json={"manual": True}, headers=headers
+        )
+    assert flag.json()["data"]["enabled"] is False
+    assert fill_back.status_code == 403
+    assert fill_back.headers["x-juli-reviewer-denied"] == "read_only"
+    assert reverted.status_code in (200, 201), reverted.text
+    after = await _rows(session, reviewer_id=reviewer_id)
+    assert _foreign_changes(before, after, sid) == []
+    assert (await session.execute(select(ShopeeFillJob))).scalars().all() == []
+    refused = await _audits(session, "reviewer_write_refused")
+    assert [r.after["endpoint"] for r in refused] == [
+        "juli_backend.api.routes.demo_shopee_recommendations:recommendation_revert_fill"
+    ]
     assert not tripwire.hits

@@ -37,7 +37,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop, require_writable_shop
-from juli_backend.api.reviewer import live_pin_reviewer, refuse_queued_draft
+from juli_backend.api.reviewer import (
+    ReviewerContext,
+    live_pin_reviewer,
+    refuse_llm_quota,
+    refuse_queued_draft,
+)
 from juli_backend.api.routes import demo_run_flows as _flows
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
@@ -107,7 +112,9 @@ async def create_content_upload(
     reviewer = live_pin_reviewer(request)
     if reviewer is not None:
         ref = await draft_quota.product_ref(session, shop.id, row.tiktok_product_id)
-        if await draft_quota.used(session, shop.id, draft_quota.CONTENT_UPLOAD, ref):
+        if await draft_quota.used(
+            session, shop.id, draft_quota.CONTENT_UPLOAD, ref, user_id=reviewer.account.user_id
+        ):
             raise await refuse_queued_draft(session, reviewer)
     token = storage.sign(row.id, shop.id, row.upload_expires_at)
     await session.commit()
@@ -193,8 +200,10 @@ async def upload_content_chunk(
     ref = ""
     if reviewer is not None:
         ref = await draft_quota.product_ref(session, shop.id, row.tiktok_product_id)
-        if await draft_quota.used(session, shop.id, draft_quota.CONTENT_UPLOAD, ref):
-            raise await refuse_queued_draft(session, reviewer)
+        if await draft_quota.used(
+            session, shop.id, draft_quota.CONTENT_UPLOAD, ref, user_id=reviewer.account.user_id
+        ):
+            raise await _refuse_upload(session, reviewer, row, conf)
     data = await _read_body(request, conf.chunk_bytes)
     try:
         uploads.receive_chunk(row, offset=offset, data=data, conf=conf)
@@ -202,15 +211,13 @@ async def upload_content_chunk(
         await session.commit()  # keep an expiry / a refused first chunk
         raise _refused(exc) from None
     if reviewer is not None and row.status == STATUS_QUEUED:
-        if not await draft_quota.claim(
-            session,
-            shop.id,
-            draft_quota.CONTENT_UPLOAD,
-            ref,
-            user_id=reviewer.account.user_id,
-            now=datetime.now(UTC).replace(tzinfo=None),
-        ):
-            raise await refuse_queued_draft(session, reviewer)
+        # The analysis is queued, so the model call is made: it is the account's draft (#57).
+        now = datetime.now(UTC).replace(tzinfo=None)
+        user_id = reviewer.account.user_id
+        kind = draft_quota.CONTENT_UPLOAD
+        if await draft_quota.claim(session, shop.id, kind, ref, user_id=user_id, now=now) is None:
+            raise await _refuse_upload(session, reviewer, row, conf)
+        await draft_quota.succeeded(session, shop.id, kind, ref, user_id=user_id, now=now)
     await session.commit()
     if row.status == STATUS_QUEUED:
         task_id = _enqueue(row.id, shop.id)
@@ -219,6 +226,17 @@ async def upload_content_chunk(
             extra={"shop_id": str(shop.id), "analysis_id": str(row.id), "task_id": task_id},
         )
     return {"data": uploads.view(row)}
+
+
+async def _refuse_upload(
+    session: AsyncSession, reviewer: ReviewerContext, row: Any, conf: Any
+) -> HTTPException:
+    """The reviewer's draft limit refused this upload: it ends ``failed`` (no longer waiting or in
+    flight, verifier finding 9), the refusal is audited, and the 403 is returned."""
+    uploads.close_refused(row, conf)
+    refusal = await refuse_llm_quota(session, reviewer)
+    await session.commit()
+    return refusal
 
 
 @router.get("/content-analysis")

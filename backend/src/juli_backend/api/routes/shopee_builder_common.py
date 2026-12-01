@@ -338,8 +338,9 @@ async def h_sample_title_drafts(
     refuse_quota: Callable[[], Awaitable[HTTPException]],
 ) -> dict[str, Any]:
     """P100 S2-D: Tiêu đề drafts on the sample shop -- the seeded titles first (no LLM call),
-    then at most ``SAMPLE_LIVE_TITLES_PER_PRODUCT`` live draft per product; after that
-    ``refuse_quota()`` (403 ``sample_llm_quota``). Every title passes ``drafts.screen_titles``."""
+    then the reviewer account's live draft (``draft_quota``: one success or three attempts per
+    product, #52 / #57); after that ``refuse_quota()`` (403 ``sample_llm_quota``) with no model
+    call. Every title passes ``drafts.screen_titles``."""
     from juli_backend.services.sample_shop import content_specs as cs
 
     try:
@@ -356,27 +357,40 @@ async def h_sample_title_drafts(
     if not body.regenerate and (seeded is not None or live is not None):
         # Owner 2026-11-15 (option A): the pre-written titles stay, and the AI draft, once made,
         # sits beside them -- a live draft never replaces the seeded set.
-        used = await cs.live_titles_used(session, shop_id, body.item_id)
-        return _sample_titles(
-            body.item_id,
-            facts,
-            kws,
-            seeded,
-            live,
-            live_left=cs.SAMPLE_LIVE_TITLES_PER_PRODUCT - used,
+        live_left = (
+            await draft_quota.left(
+                session, shop_id, draft_quota.TITLE, body.item_id, user_id=user_id
+            )
+            if user_id is not None
+            else 0
         )
-    await lock_product(session, shop_id, body.item_id)
-    if await cs.live_titles_used(session, shop_id, body.item_id) >= (
-        cs.SAMPLE_LIVE_TITLES_PER_PRODUCT
-    ):
+        return _sample_titles(body.item_id, facts, kws, seeded, live, live_left=min(1, live_left))
+    if user_id is None:
         raise await refuse_quota()
-    client = await get_client(session, shop_id)
+    await lock_product(session, shop_id, body.item_id)
+    attempt = await draft_quota.claim(
+        session, shop_id, draft_quota.TITLE, body.item_id, user_id=user_id, now=now
+    )
+    if attempt is None:
+        raise await refuse_quota()
     try:
+        client = await get_client(session, shop_id)
         out = await drafts.draft_titles(client, facts, kws, count=body.count)
     except llm.LLMUnavailable as exc:
+        await draft_quota.release(
+            session, shop_id, draft_quota.TITLE, body.item_id, attempt, user_id=user_id
+        )
         raise llm_off(exc) from None
+    except HTTPException:
+        await draft_quota.release(
+            session, shop_id, draft_quota.TITLE, body.item_id, attempt, user_id=user_id
+        )
+        raise
     except drafts.NoValidDraft as exc:
-        raise no_valid_draft(exc) from None
+        raise no_valid_draft(exc) from None  # the model was called: the attempt counts
+    await draft_quota.succeeded(
+        session, shop_id, draft_quota.TITLE, body.item_id, user_id=user_id, now=now
+    )
     row = cs.llm_title_row(
         shop_id,
         body.item_id,
@@ -503,18 +517,28 @@ async def h_sample_drafts(
     now: datetime,
     refuse_quota: Callable[[], Awaitable[HTTPException]],
 ) -> dict[str, Any]:
-    """#181: Ảnh bìa / Mô tả drafts on the sample shop -- one live draft per product per type,
-    the same limit as the titles; after that ``refuse_quota()`` (403 ``sample_llm_quota``) with
-    no model call. ``draft`` is the seller's handler; a call that yields nothing is not counted.
+    """#181 / #52 / #57: Ảnh bìa / Mô tả drafts on the sample shop -- per reviewer account, per
+    product, per type: one successful draft or three model calls, the same limit as the titles;
+    after that ``refuse_quota()`` (403 ``sample_llm_quota``) with no model call. ``draft`` is the
+    seller's handler. A refusal before the model is called (no data, unknown product, model off)
+    gives the attempt back; a call that yields nothing (422) keeps it.
     """
-    if not await draft_quota.claim(session, shop_id, kind, body.item_id, user_id=user_id, now=now):
+    attempt = await draft_quota.claim(
+        session, shop_id, kind, body.item_id, user_id=user_id, now=now
+    )
+    if attempt is None:
         raise await refuse_quota()
     try:
         client = await get_client(session, shop_id)
-        return await draft(session, shop_id, body, client, now=now)
-    except Exception:
-        await draft_quota.release(session, shop_id, kind, body.item_id)
+        out = await draft(session, shop_id, body, client, now=now)
+    except HTTPException as exc:
+        if exc.status_code != 422:
+            await draft_quota.release(
+                session, shop_id, kind, body.item_id, attempt, user_id=user_id
+            )
         raise
+    await draft_quota.succeeded(session, shop_id, kind, body.item_id, user_id=user_id, now=now)
+    return out
 
 
 async def get_client(session: AsyncSession, shop_id: uuid.UUID) -> llm.LLMClient:

@@ -80,18 +80,16 @@ CLOSED = _keys(
     "GET ingest:list_ingest_tokens",
     "POST ingest:revoke_inactive_ingest_tokens",
     "DELETE ingest:revoke_ingest_token",
+    # owner #55 (batch-1201 s4): "Hoàn tác: điền lại", the Connector fill is off for reviewers
+    "POST demo_shopee_recommendations:recommendation_revert_fill",
 )
-#: Refused until the owner decides (or until the owning module opens it).
+#: Refused until the owner decides (or until the owning module opens it). batch-1201 s4 (owner
+#: #49 / #50): the data export and the board routes opened; the Connector re-check stays.
 HELD = _keys(
     "GET me:get_privacy",
-    "GET me:get_export",
     "GET businesses:list_businesses",
     "GET debug_tiktok:verify_tiktok_connection",
     "GET ingest:get_shop_ingest_status",
-    "POST demo_shopee_board:reset_board",
-    "POST demo_shopee_board:preview_external",
-    "POST demo_shopee_board:commit_external",
-    "GET demo_shopee_board:external_import_status",
     "POST demo_shopee_reco_execution:post_reconcile",
 )
 #: A6: disconnect, delete, member removal, token revoke.
@@ -553,13 +551,18 @@ async def test_the_sample_pin_admits_every_seller_route_and_nothing_leaves_juli(
             response = await client.request(
                 route.method, _fill(route.path, values), headers=world.headers("sample"), **kwargs
             )
+            if route.endpoint == _R + "demo_execution:approve_demo_decision":
+                # owner #58 (batch-1201 s4): Duyệt on a sample agent card is refused by name
+                assert response.headers["x-juli-reviewer-denied"] == "sample_agent_card"
+                answered[route.endpoint.removeprefix(_R)] = response.status_code
+                continue
             assert "x-juli-reviewer-denied" not in response.headers, (route.path, response.text)
             assert response.status_code != 500, (route.path, response.text)
             answered[route.endpoint.removeprefix(_R)] = response.status_code
     after = await _rows(session, reviewer_id=world.reviewer_id)
     # an approval row has no shop column: it belongs to the shop of its card
     approvals = (await session.execute(select(ActionCardApproval.action_card_id))).scalars().all()
-    assert approvals == [world.sample_card_id]
+    assert approvals == []  # owner #58: the sample agent card is never approved
     del before["action_card_approvals"], after["action_card_approvals"]
     assert _foreign_changes(before, after, sid) == []
     assert not tripwire.hits, tripwire.hits
@@ -568,7 +571,9 @@ async def test_the_sample_pin_admits_every_seller_route_and_nothing_leaves_juli(
         if table in after:
             assert set(after[table]) == set(before[table]), table
     # no route below the gate refuses the reviewer either (membership, sample-only blocks)
-    assert [name for name, code in answered.items() if code == 403] == []
+    assert [name for name, code in answered.items() if code == 403] == [
+        "demo_execution:approve_demo_decision"
+    ]
     for name in (
         "demo_shopee_analytics:shopee_kols_compare",
         "demo_shop_inputs:get_shop_inputs",
@@ -580,9 +585,8 @@ async def test_the_sample_pin_admits_every_seller_route_and_nothing_leaves_juli(
     # the queued work really was published, and every message says it is a reviewer's
     assert answered["executions:enqueue_execution"] == 202
     assert answered["action_cards:refresh_action_cards"] == 202
-    assert answered["demo_execution:approve_demo_decision"] == 202
     assert answered["demo_stock_alert:set_tracking"] == 200
-    assert len(published) >= 3
+    assert len(published) >= 2
     assert [h for h in published if h.get(MARK_HEADER) is not True] == []
     assert await _audits(session, "reviewer_sandbox_approve") == []
     audited = {r.after["endpoint"].removeprefix(_R) for r in await _audits(
@@ -591,9 +595,9 @@ async def test_the_sample_pin_admits_every_seller_route_and_nothing_leaves_juli(
     assert {
         "executions:enqueue_execution",
         "action_cards:refresh_action_cards",
-        "demo_execution:approve_demo_decision",
         "demo_stock_alert:set_tracking",
     } <= audited
+    assert "demo_execution:approve_demo_decision" not in audited
 
 
 async def test_a_read_on_the_sample_pin_listed_as_a_read_writes_nothing(

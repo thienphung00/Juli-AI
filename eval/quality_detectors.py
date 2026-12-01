@@ -55,9 +55,10 @@ import os
 import subprocess
 import sys
 from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Iterator, Mapping, Sequence
+from typing import Any
 
 from eval.ratchets import (
     IDENTITY_CLASS,
@@ -1436,10 +1437,10 @@ def build_report(
 #: rather than reconciled away. Regenerate with
 #: ``python -m eval.quality_detectors scan`` and update both numbers together.
 MEASURED_ZERO_ASSERTION_TESTS = 49
-MEASURED_TEST_FUNCTIONS = 12201
+MEASURED_TEST_FUNCTIONS = 12238
 #: Test modules the corpus figure is spread over. Like the corpus it is a
 #: denominator, not a claim, so it is held to a tolerance rather than pinned.
-MEASURED_TEST_MODULES = 1153
+MEASURED_TEST_MODULES = 1156
 
 #: The measured decomposition that reconciles the two figures. Each layer
 #: subtracts one kind of evidence that a test *can* fail; the prior ~97 lands on
@@ -1600,8 +1601,8 @@ RECONCILIATION: dict[str, Any] = {
     "note": (
         "Neither figure is wrong; they count different things, and the layer "
         "decomposition above shows exactly where they part. Measured here: 49 "
-        "zero-assertion tests in a corpus of 12,201 test functions over tests/ "
-        "backend/ scripts/ agent-runtime/ eval/ (1153 test modules). The prior "
+        "zero-assertion tests in a corpus of 12,238 test functions over tests/ "
+        "backend/ scripts/ agent-runtime/ eval/ (1156 test modules). The prior "
         "~97-of-4,048 reading corresponds to the `and_no_mock_assert_called` "
         "layer — a detector that credits `pytest.raises` and `mock.assert_called*` "
         "as assertions but not delegation to an asserting helper. That "
@@ -1618,7 +1619,7 @@ RECONCILIATION: dict[str, Any] = {
         "diverges "
         "mechanically as the repository grows and says nothing about the code "
         "(#1682). The rates are recorded beside it as readings, not as the claim "
-        "(2.40% then, 0.97% now). "
+        "(2.40% then, 0.96% now). "
         "So the prior measurement "
         "reproduces, and the gap between 118 and 49 is 65 tests whose only "
         "assertion is inside a "

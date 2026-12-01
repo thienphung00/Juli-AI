@@ -249,9 +249,9 @@ async def test_the_sample_title_drafts_run_as_juli_app_and_the_quota_holds(app, 
 
 
 async def test_the_sample_cover_draft_quota_holds_as_juli_app(app, world, monkeypatch):
-    """#181 under RLS as ``juli_app``: one live cover draft per product (the marker row is
-    written in the shop's scope), a draft that yields nothing is given back, the second is 403
-    with no model call."""
+    """#181 / #52 / #57 under RLS as ``juli_app``: per reviewer account and product, a draft that
+    yields nothing is one attempt, a successful one ends the allowance (the marker rows are written
+    in the shop's scope), the next is 403 with no model call."""
     from httpx import ASGITransport, AsyncClient
 
     from juli_backend.api.routes import shopee_builder_common
@@ -297,4 +297,114 @@ async def test_the_sample_cover_draft_quota_holds_as_juli_app(app, world, monkey
             ),
             {"s": shop},
         ).all()
-    assert [(m.scope_ref, m.set_by_user_id) for m in markers] == [(PRODUCTS[1].item_id, reviewer)]
+    prefix = f"{reviewer.hex}:{PRODUCTS[1].item_id}:"
+    assert sorted((m.scope_ref, m.set_by_user_id) for m in markers) == [
+        (prefix + "1", reviewer),
+        (prefix + "2", reviewer),
+        (prefix + "ok", reviewer),
+    ]
+
+
+async def test_concurrent_failing_drafts_never_pass_three_model_calls(app, world, monkeypatch):
+    """#57: six cover drafts at once for one product and account, each yielding nothing: three
+    model calls (the unique key of ``shop_rules`` holds the cap), three 403s."""
+    import asyncio
+
+    from httpx import ASGITransport, AsyncClient
+
+    from juli_backend.api.routes import shopee_builder_common
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+    from juli_backend.services.shopee_builder import drafts
+
+    calls: list[int] = []
+
+    async def get_client(_session, _shop_id):
+        class Model:
+            model = "fake-model"
+
+        return Model()
+
+    async def draft_overlays(_client, _facts, **_: object) -> dict[str, object]:
+        calls.append(1)
+        await asyncio.sleep(0.05)
+        raise drafts.NoValidDraft([])
+
+    monkeypatch.setattr(shopee_builder_common, "get_client", get_client)
+    monkeypatch.setattr(drafts, "draft_overlays", draft_overlays)
+    shop, reviewer = world["shop"], world["reviewer"]
+    headers = _headers(reviewer, shop)
+    url = "/v1/demo/shopee/builder/drafts/cover"
+    body = {"item_id": PRODUCTS[2].item_id, "count": 3, "as_of": END.isoformat()}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        answers = await asyncio.gather(
+            *(client.post(url, json=body, headers=headers) for _ in range(6))
+        )
+    codes = sorted(a.status_code for a in answers)
+    assert codes == [403, 403, 403, 422, 422, 422], [a.text for a in answers]
+    assert len(calls) == 3
+    with owner_sync_engine() as owner, owner.connect() as conn:
+        markers = conn.execute(
+            text(
+                "SELECT count(*) FROM public.shop_rules "
+                "WHERE shop_id = :s AND rule_key = 'reviewer_draft_cover' "
+                "AND scope_ref LIKE :scope"
+            ),
+            {"s": shop, "scope": f"{reviewer.hex}:{PRODUCTS[2].item_id}:%"},
+        ).scalar_one()
+    assert markers == 3
+
+
+async def test_the_sample_reviewers_card_import_runs_in_its_own_session_as_juli_app(
+    app, world, monkeypatch
+):
+    """A14 (#50): the import commit answers at once; the background job opens its own session
+    (as ``juli_app``), stays in the sample shop's tenant scope and writes that shop's rows only."""
+    import base64
+
+    from httpx import ASGITransport, AsyncClient
+
+    from juli_backend.database import database as db
+    from juli_backend.integrations.tiktok.reviewer_scope import reviewer_session
+    from juli_backend.services.planned_changes import import_job
+    from tests.support.postgres import juli_app_async_sessionmaker
+    from tests.unit.test_shopee_reco_board_sync import _xlsx
+
+    started: list[tuple[tuple, dict]] = []
+    async with juli_app_async_sessionmaker() as factory:  # the API's own role, real COMMITs
+        monkeypatch.setattr(db, "_session_factory", factory)
+        monkeypatch.setattr(import_job, "spawn", lambda *a, **kw: started.append((a, kw)))
+        shop, reviewer = world["shop"], world["reviewer"]
+        headers = _headers(reviewer, shop)
+        body = {"file_b64": base64.b64encode(_xlsx()).decode()}
+        board = "/v1/demo/shopee/board"
+
+        def _foreign() -> int:
+            with owner_sync_engine() as owner, owner.connect() as conn:
+                return conn.execute(
+                    text(
+                        "SELECT (SELECT count(*) FROM public.shop_proposals WHERE shop_id <> :s) + "
+                        "(SELECT count(*) FROM public.shop_rules WHERE shop_id <> :s)"
+                    ),
+                    {"s": shop},
+                ).scalar_one()
+
+        foreign = _foreign()
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            preview = await client.post(
+                f"{board}/external-import/preview", json=body, headers=headers
+            )
+            assert preview.status_code == 200, preview.text
+            commit = await client.post(
+                f"{board}/external-import/commit",
+                json={**body, "token": preview.json()["data"]["token"]},
+                headers=headers,
+            )
+            assert commit.status_code == 202, commit.text
+            [(args, kwargs)] = started
+            assert kwargs == {"sample_reviewer": True}
+            with reviewer_session():
+                done = await import_job.run(*args, **kwargs)
+            status = await client.get(f"{board}/external-import/status", headers=headers)
+    assert done["status"] == "done", done
+    assert status.json()["data"]["status"] == "done"
+    assert _foreign() == foreign

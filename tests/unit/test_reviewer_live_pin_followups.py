@@ -258,3 +258,343 @@ async def test_a_sample_revert_of_a_run_with_write_values_builds_no_sandbox_clie
         .all()
     )
     assert reverts == []
+
+
+# -- FX5: every route open to a reviewer, with its read / write label, pinned ---------------------
+
+#: ``api/reviewer.LIVE_PIN_ROUTES`` as reviewed: a new route, a removed one or a changed label fails
+#: here (a write labelled "read" would lose its reviewer audit row unnoticed).
+LIVE_PIN_LABELS: dict[str, str] = {
+    "GET action_cards:get_action_card_inputs": "read",
+    "GET action_cards:list_action_cards": "read",
+    "POST action_cards:refresh_action_cards": "write",
+    "GET connector_fill_flag:demo_connector_fill": "read",
+    "GET creators:get_creator_content": "read",
+    "GET creators:list_creators": "read",
+    "POST demo_content_analysis:create_content_upload": "write",
+    "PUT demo_content_analysis:upload_content_chunk": "write",
+    "POST demo_content_runs:mark_content_published": "write",
+    "POST demo_content_runs:redraft_content_script": "write",
+    "POST demo_content_runs:use_content_script": "write",
+    "POST demo_execution:reject_demo_decision": "write",
+    "POST demo_planned_changes:apply": "write",
+    "GET demo_planned_changes:download_template": "read",
+    "GET demo_planned_changes:get_overview": "read",
+    "GET demo_planned_changes:get_version": "read",
+    "GET demo_planned_changes:list_versions": "read",
+    "POST demo_planned_changes:preview": "read",
+    "POST demo_run_changes:dismiss_revert_question": "write",
+    "POST demo_run_flows:mark_run_applied": "write",
+    "POST demo_shop_inputs:apply_shop_inputs": "write",
+    "GET demo_shop_inputs:download_template": "read",
+    "GET demo_shop_inputs:get_shop_inputs": "read",
+    "GET demo_shop_inputs:get_versions": "read",
+    "POST demo_shop_inputs:preview_shop_inputs": "read",
+    "POST demo_shop_inputs:restore_shop_input": "write",
+    "GET demo_shopee_analytics:shopee_export_ke_hoach": "read",
+    "GET demo_shopee_analytics:shopee_export_tong_quan": "read",
+    "GET demo_shopee_analytics:shopee_kols_compare": "read",
+    "POST demo_shopee_board:commit_external": "write",
+    "GET demo_shopee_board:external_import_status": "read",
+    "POST demo_shopee_board:preview_external": "read",
+    "POST demo_shopee_board:reset_board": "write",
+    "PUT demo_shopee_builder:add_exclusion": "write",
+    "GET demo_shopee_builder:builder_banner": "read",
+    "POST demo_shopee_builder:builder_banner_save": "write",
+    "GET demo_shopee_builder:builder_campaigns": "read",
+    "POST demo_shopee_builder:builder_choose": "write",
+    "GET demo_shopee_builder:builder_co_purchase": "read",
+    "POST demo_shopee_builder:builder_compare": "read",
+    "POST demo_shopee_builder:builder_cover_drafts": "write",
+    "POST demo_shopee_builder:builder_description_drafts": "write",
+    "POST demo_shopee_builder:builder_evaluate": "read",
+    "POST demo_shopee_builder:builder_group": "write",
+    "GET demo_shopee_builder:builder_keywords": "read",
+    "GET demo_shopee_builder:builder_products": "read",
+    "POST demo_shopee_builder:builder_title_drafts": "write",
+    "GET demo_shopee_builder:builder_variations": "read",
+    "GET demo_shopee_builder:list_exclusions": "read",
+    "DELETE demo_shopee_builder:undo_exclusion": "write",
+    "POST demo_shopee_builder_p98:ads_setup": "read",
+    "POST demo_shopee_builder_p98:combo_options": "read",
+    "POST demo_shopee_builder_p98:kol_setup": "read",
+    "GET demo_shopee_market:builder_market_range": "read",
+    "GET demo_shopee_market:product_market_price": "read",
+    "GET demo_shopee_pages:seller_ads": "read",
+    "GET demo_shopee_pages:seller_flows": "read",
+    "GET demo_shopee_pages:seller_keywords": "write",
+    "GET demo_shopee_pages:seller_orders": "read",
+    "GET demo_shopee_pages:seller_products": "read",
+    "GET demo_shopee_pages:seller_promotions": "read",
+    "GET demo_shopee_reco_execution:get_execution": "read",
+    "GET demo_shopee_reco_execution:get_measurements": "read",
+    "POST demo_shopee_reco_manual:compare_variants": "read",
+    "POST demo_shopee_reco_manual:create_manual_card": "write",
+    "POST demo_shopee_reco_plan:add_card": "write",
+    "POST demo_shopee_reco_plan:change_set_window": "write",
+    "POST demo_shopee_reco_plan:confirm_plan": "write",
+    "POST demo_shopee_reco_plan:create_group": "write",
+    "GET demo_shopee_reco_plan:export_plan": "read",
+    "GET demo_shopee_reco_plan:get_aggregate": "read",
+    "GET demo_shopee_reco_plan:get_plan": "read",
+    "GET demo_shopee_reco_plan:get_plan_by_id": "read",
+    "POST demo_shopee_reco_plan:group_cancel": "write",
+    "POST demo_shopee_reco_plan:group_period": "write",
+    "POST demo_shopee_reco_plan:group_remove_member": "write",
+    "GET demo_shopee_reco_plan:list_change_sets": "read",
+    "GET demo_shopee_reco_plan:list_plans": "read",
+    "POST demo_shopee_reco_plan:move_card": "write",
+    "GET demo_shopee_reco_plan:plan_by_code": "read",
+    "POST demo_shopee_reco_plan:plan_whatif": "write",
+    "POST demo_shopee_reco_plan:plan_window": "write",
+    "POST demo_shopee_reco_plan:refresh_base": "write",
+    "POST demo_shopee_reco_plan:remove_card": "write",
+    "POST demo_shopee_reco_plan:switch_version": "write",
+    "POST demo_shopee_recommendations:approve_recommendation": "write",
+    "POST demo_shopee_recommendations:dismiss_recommendation": "write",
+    "GET demo_shopee_recommendations:list_recommendations": "read",
+    "GET demo_shopee_recommendations:recommendation_detail": "read",
+    "POST demo_shopee_recommendations:recommendation_executed": "write",
+    "POST demo_shopee_recommendations:recommendation_reverted": "write",
+    "POST demo_shopee_recommendations:recommendation_whatif": "write",
+    "POST demo_shopee_recommendations:request_change": "write",
+    "PUT demo_stock_alert:set_tracking": "write",
+    "GET demo_stock_alert:stock_list": "read",
+    "POST executions:enqueue_execution": "write",
+    "GET executions:get_execution_status": "read",
+    "POST ingest_fill:seller_cancel_fill_job": "write",
+    "GET ingest_fill:seller_fill_jobs": "write",
+    "POST orders:confirm_shipment": "write",
+    "GET orders:list_orders": "read",
+    "POST outcomes:record_outcome": "write",
+    "GET products:list_products": "read",
+    "GET recommendations:list_recommendations": "write",
+    "GET tiktok_sync_status:get_current_shop_sync_status": "read",
+    "GET workflow_outcomes:get_workflow_outcome_metrics": "read",
+}
+
+
+def test_the_live_pin_table_and_its_labels_are_pinned():
+    got = {
+        f"{method} {endpoint.removeprefix(_R)}": kind
+        for (method, endpoint), (kind, _) in reviewer_gate.LIVE_PIN_ROUTES.items()
+    }
+    assert got == LIVE_PIN_LABELS
+    # every write is audited on the sample pin, and (A15) on the sandbox pin
+    assert reviewer_gate.LIVE_PIN_WRITE_ENDPOINTS <= reviewer_gate.SAMPLE_AUDITED_ENDPOINTS
+    assert {f"{m} {e.removeprefix(_R)}" for m, e in reviewer_gate.LIVE_PIN_WRITE_ENDPOINTS} == {
+        key for key, kind in LIVE_PIN_LABELS.items() if kind == "write"
+    }
+
+
+#: The POST routes labelled "read" (each computes and stores nothing).
+_POST_READS = {
+    "demo_shop_inputs:preview_shop_inputs",
+    "demo_planned_changes:preview",
+    "demo_shopee_board:preview_external",
+    "demo_shopee_reco_manual:compare_variants",
+    "demo_shopee_builder:builder_evaluate",
+    "demo_shopee_builder:builder_compare",
+    "demo_shopee_builder_p98:ads_setup",
+    "demo_shopee_builder_p98:combo_options",
+    "demo_shopee_builder_p98:kol_setup",
+}
+
+
+async def _xlsx_of(client: Any, url: str, headers: dict[str, str]) -> dict[str, str]:
+    import base64
+
+    template = await client.get(url, headers=headers)
+    assert template.status_code == 200, (url, template.text[:200])
+    return {"file_b64": base64.b64encode(template.content).decode()}
+
+
+async def test_every_route_labelled_read_writes_nothing_on_the_sample_pin(
+    session, world, published, tripwire
+):
+    """GET and POST alike, with bodies that validate: a "read" that stores a row fails here (the
+    GET-only sweep of slice 1 could not see a POST labelled read)."""
+    import base64
+
+    from tests.unit.test_reviewer_sample_shopee import _body
+    from tests.unit.test_shopee_reco_board_sync import _xlsx
+
+    reads = [
+        r
+        for r in _served()
+        if r.key in reviewer_gate.LIVE_PIN_ENDPOINTS
+        and r.key not in reviewer_gate.LIVE_PIN_WRITE_ENDPOINTS
+    ]
+    posts = [r for r in reads if r.method != "GET"]
+    assert {r.endpoint.removeprefix(_R) for r in posts} == _POST_READS
+    headers = world.headers("sample")
+    before = await _snapshot(session, reviewer_id=world.reviewer_id)
+    async with client_for(_app(session)) as client:
+        files = {
+            "demo_shop_inputs:preview_shop_inputs": await _xlsx_of(
+                client, "/v1/demo/shop-inputs/template", headers
+            ),
+            "demo_planned_changes:preview": await _xlsx_of(
+                client, "/v1/demo/shop-inputs/planned-changes/template", headers
+            ),
+            "demo_shopee_board:preview_external": {"file_b64": base64.b64encode(_xlsx()).decode()},
+        }
+        for route in reads:
+            name = route.endpoint.removeprefix(_R)
+            body = files.get(name) or _body(route.method, route.path)
+            response = await client.request(
+                route.method, _fill(route.path), headers=headers, json=body
+            )
+            assert response.status_code != 500, (route.path, response.text)
+            if route.method != "GET":
+                # no KOL in this fixture: the KOL setup answers its own 404 (as for a seller)
+                expected = 404 if route.path.endswith("/kol/setup") else 200
+                assert response.status_code == expected, (route.path, response.text[:300])
+            assert await _snapshot(session, reviewer_id=world.reviewer_id) == before, route.path
+    assert published == [] and not tripwire.hits
+
+
+# -- FX6 / A18: the sandbox pin like for like, with real records and valid bodies -----------------
+
+#: The differences between the sandbox shop's seller and the sandbox reviewer the owner keeps
+#: (#56, batch-1201 s4), each by name. Anything else that differs fails the test.
+NAMED_SANDBOX_DIFFERENCES: dict[str, str] = {
+    "GET /v1/demo/runs": "P66: the reviewer lists its own runs and the shop's since its account",
+    "POST /v1/demo/runs/{run}/revert": "P70: Hoàn tác only for a run the reviewer started (404)",
+    "GET /v1/demo/decisions": "P64: the sandbox reviewer also sees the create-product cards",
+}
+
+
+async def test_the_sandbox_reviewer_answers_like_its_seller_but_for_the_named_differences(
+    session, world, published, monkeypatch
+):
+    from juli_backend.api.routes import demo_run_changes
+    from juli_backend.models.models import ActionCard, ActionCardApproval, Product, WorkflowRun
+    from juli_backend.models.run_changes import RunWriteValue
+
+    sid = world.sandbox_id
+    product = (await session.execute(select(Product).where(Product.shop_id == sid))).scalar_one()
+    cards = []
+    for n, (key, state) in enumerate(
+        (("optimize_product_1", "active"), ("optimize_product_3", "consumed")), 1
+    ):
+        card = ActionCard(
+            id=uuid.uuid4(),
+            shop_id=sid,
+            workflow_key=key,
+            subject_type="product",
+            subject_id=str(product.id),
+            priority=n,
+            severity="medium",
+            title=f"Thẻ {n}",
+            description="Thẻ",
+            recommendation_payload=rv.card_payload(),
+            status=state,
+            surfaced_at=rv.naive_now(),
+            computed_at=rv.naive_now(),
+            revision=n,
+        )
+        cards.append(card)
+        session.add(card)
+    run = WorkflowRun(
+        id=uuid.uuid4(),
+        shop_id=sid,
+        product_id=product.id,
+        state={},
+        status="completed",
+        workflow_key="optimize_product_2",
+        prompt_version="v1",
+        prompt_sha256="0" * 64,
+        action_card_id=cards[1].id,
+    )
+    session.add(run)
+    session.add(
+        ActionCardApproval(
+            id=uuid.uuid4(),
+            action_card_id=cards[1].id,
+            approved_by_user_id=world.sandbox_owner_id,
+            approved_at=rv.naive_now(),
+            card_snapshot={},
+        )
+    )
+    await session.flush()
+    session.add(
+        RunWriteValue(
+            shop_id=sid,
+            workflow_run_id=run.id,
+            tool_call_id="call_w1",
+            tool_name="update_product_listing",
+            tiktok_product_id=product.tiktok_product_id,
+            field="title",
+            before_value="A",
+            after_value="B",
+            after_source="read_back",
+        )
+    )
+    await session.commit()
+    run_id, card_id = run.id, cards[0].id
+    band = {"scope_ref": "ctr", "value": 12.5, "set_by": "seller"}
+    calls: list[tuple[str, str, str, Any]] = [
+        ("GET", "/v1/shops/me", "/v1/shops/me", None),
+        ("GET", "/v1/shops/me/permissions", "/v1/shops/me/permissions", None),
+        ("GET", "/v1/shops/me/onboarding", "/v1/shops/me/onboarding", None),
+        ("GET", "/v1/shops/me/term", "/v1/shops/me/term", None),
+        ("GET", "/v1/products", "/v1/products", None),
+        ("GET", "/v1/orders", "/v1/orders", None),
+        ("GET", "/v1/action-cards", "/v1/action-cards", None),
+        ("GET", "/v1/demo/decisions", "/v1/demo/decisions", None),
+        ("GET", f"/v1/demo/decisions/{card_id}", "/v1/demo/decisions/{card}", None),
+        ("GET", "/v1/demo/runs", "/v1/demo/runs", None),
+        ("GET", f"/v1/demo/runs/{run_id}", "/v1/demo/runs/{run}", None),
+        ("GET", f"/v1/demo/runs/{run_id}/changes", "/v1/demo/runs/{run}/changes", None),
+        ("GET", "/v1/demo/rules", "/v1/demo/rules", None),
+        ("GET", "/v1/demo/shop-inputs", "/v1/demo/shop-inputs", None),
+        ("GET", "/v1/demo/content-analysis", "/v1/demo/content-analysis", None),
+        ("GET", "/v1/shops/me/sync-status", "/v1/shops/me/sync-status", None),
+        ("GET", "/v1/demo/juli/enabled", "/v1/demo/juli/enabled", None),
+        ("PUT", "/v1/demo/rules/stability_band", "/v1/demo/rules/stability_band", band),
+        (
+            "DELETE",
+            "/v1/demo/rules/stability_band?scope_ref=ctr",
+            "/v1/demo/rules/stability_band",
+            None,
+        ),
+        (
+            "POST",
+            f"/v1/demo/runs/{run_id}/revert",
+            "/v1/demo/runs/{run}/revert",
+            {"reason_code": "metrics_dropped"},
+        ),
+    ]
+
+    async def _read(_session: Any, _shop_id: Any, product_id: str, write_mode: Any = None) -> Any:
+        return {"id": product_id, "title": "B"}
+
+    app = _app(session)
+    app.dependency_overrides[demo_run_changes.get_live_product_reader] = lambda: _read
+    monkeypatch.setattr(demo_run_changes, "_enqueue_run_agent_workflow", lambda run_id: "t")
+    owner = {
+        "Authorization": f"Bearer {rv.token(world.sandbox_owner_id, platform=None)}",
+        "X-Shop-Id": str(sid),
+    }
+    reviewer = world.headers("sandbox")
+    differing: set[str] = set()
+    async with client_for(app) as client:
+        for method, url, name, body in calls:
+            # the reviewer goes first on the revert, so a seller's revert cannot mask it
+            order = (reviewer, owner) if name.endswith("/revert") else (owner, reviewer)
+            answers = {}
+            for headers in order:
+                if method == "DELETE":
+                    await client.put("/v1/demo/rules/stability_band", json=band, headers=headers)
+                kwargs = {"json": body} if body is not None else {}
+                response = await client.request(method, url, headers=headers, **kwargs)
+                answers["reviewer" if headers is reviewer else "owner"] = response
+            seller, mine = answers["owner"], answers["reviewer"]
+            assert "x-juli-reviewer-denied" not in mine.headers, (url, mine.text)
+            same = seller.status_code == mine.status_code and (
+                method != "GET" or seller.content == mine.content
+            )
+            if not same:
+                differing.add(f"{method} {name}")
+    assert differing == set(NAMED_SANDBOX_DIFFERENCES), differing

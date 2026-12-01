@@ -402,7 +402,8 @@ async def test_the_sandboxs_own_routes_are_refused_on_the_sample_pin(session, wo
 
 async def test_the_run_and_rule_routes_are_the_sample_reviewers_too(session, world, enqueued):
     """batch-1201 (#177): the sample pin takes the seller's run and rule routes, on its own
-    rows; each admitted write is audited ``reviewer_sample_write``."""
+    rows; each admitted write is audited ``reviewer_sample_write``. Owner #58 (slice 4): Duyệt
+    on a sample agent card is refused by name before any run exists."""
     _seller, sample, sandbox, reviewer_id = world
     sample_id, other_id = sample.shop.id, sandbox.shop.id
     card_id, run_id = sample.card.id, uuid.uuid4()
@@ -420,22 +421,23 @@ async def test_the_run_and_rule_routes_are_the_sample_reviewers_too(session, wor
             json={"scope_ref": "ctr", "value": 12.5, "set_by": "seller"},
             headers=headers,
         )
-    assert approve.status_code == 202, approve.text
+    assert approve.status_code == 403, approve.text
+    assert approve.headers["x-juli-reviewer-denied"] == "sample_agent_card"
     for response in (confirm, revert):
         assert "x-juli-reviewer-denied" not in response.headers, response.text
         assert response.status_code in (404, 422), response.text
     assert rule.status_code == 200, rule.text
-    assert [kind for kind, _ in enqueued] == ["run"]
+    assert enqueued == []
     session.expire_all()
     runs = (await session.execute(select(WorkflowRun))).scalars().all()
-    assert [r.shop_id for r in runs] == [sample_id]
+    assert runs == []
     rules = (await session.execute(select(ShopRule))).scalars().all()
     assert [r.shop_id for r in rules] == [sample_id]
     assert other_id not in {r.shop_id for r in rules}
     audits = (await session.execute(select(OpsAuditLog))).scalars().all()
     written = {a.after["endpoint"].rsplit(":", 1)[1] for a in audits
                if a.action == "reviewer_sample_write"}  # fmt: skip
-    assert {"approve_demo_decision", "put_shop_rule"} <= written
+    assert "put_shop_rule" in written and "approve_demo_decision" not in written
     assert [a for a in audits if a.action.startswith("reviewer_sandbox_")] == []
 
 
