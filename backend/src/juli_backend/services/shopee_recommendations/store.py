@@ -63,6 +63,9 @@ from juli_backend.services.shopee_recommendations.sim_priors import SimPriors
 CARD_STATUS = "shopee_reco"
 #: ``shop_proposals.cycle.REASON_RESET``: the owner's board reset withdrew the card
 RESET_REASON = "reset"
+#: ``withdrawn.reason_code`` of a card that waited for approval until it expired
+#: (``service.expire_old``, owner #184): it reads as ``expired`` and stays in the seller's history
+EXPIRED_REASON = "expired"
 ORIGIN_ENGINE = "engine"
 WORKFLOW_PREFIX = "shopee_reco"
 #: Proposal statuses that hold their products against a new card.
@@ -369,9 +372,8 @@ async def reverted_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[st
     return {str(card_id) for card_id, raw in rows.all() if json.loads(raw or "{}").get("reverted")}
 
 
-async def reset_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
-    """Ids of the cards that never calibrate: the owner's board reset withdrew them
-    (``withdrawn.reason_code``) or a person reverted them (``reverted`` meta)."""
+async def _withdrawn_for(session: AsyncSession, shop_id: uuid.UUID, reason: str) -> set[str]:
+    """Ids of the shop's ``withdrawn`` cards whose ``withdrawn.reason_code`` is ``reason``."""
     rows = await session.execute(
         select(ActionCard.id, ActionCard.metadata_json)
         .join(ShopProposal, ShopProposal.id == ActionCard.id)
@@ -384,9 +386,21 @@ async def reset_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
     out: set[str] = set()
     for card_id, raw in rows.all():
         meta = json.loads(raw or "{}")
-        if (meta.get("withdrawn") or {}).get("reason_code") == RESET_REASON:
+        if (meta.get("withdrawn") or {}).get("reason_code") == reason:
             out.add(str(card_id))
-    return out | await reverted_card_ids(session, shop_id)
+    return out
+
+
+async def reset_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
+    """Ids of the cards that never calibrate: the owner's board reset withdrew them
+    (``withdrawn.reason_code``) or a person reverted them (``reverted`` meta)."""
+    withdrawn = await _withdrawn_for(session, shop_id, RESET_REASON)
+    return withdrawn | await reverted_card_ids(session, shop_id)
+
+
+async def expired_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
+    """Ids of the shop's cards that expired unanswered (history, not an Ops removal)."""
+    return await _withdrawn_for(session, shop_id, EXPIRED_REASON)
 
 
 def provenance(card: Mapping[str, Any]) -> dict[str, Any]:

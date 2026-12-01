@@ -209,6 +209,21 @@ class GenerationReport:
     card_ids: list[str] = field(default_factory=list)
     skipped_refusals: Counter[str] = field(default_factory=Counter)
     skipped_duplicates: int = 0
+    #: ranked cards beyond ``max_cards``
+    over_limit: int = 0
+
+    def skip_counts(self) -> dict[str, int]:
+        """Why candidates made no new card, one count per reason, zeros left out: ``refused`` (the
+        card builder), ``below_band``, a ranking filter (the first one failed, e.g.
+        ``locked_by_plan``), ``duplicate_open`` and ``over_daily_limit``."""
+        out: Counter[str] = Counter()
+        for key, n in self.skipped_refusals.items():
+            out["below_band" if key.startswith("below_band:") else "refused"] += n
+        if self.rank is not None:
+            out.update(self.rank.counts)
+        out["duplicate_open"] += self.skipped_duplicates
+        out["over_daily_limit"] += self.over_limit
+        return {key: n for key, n in sorted(out.items()) if n}
 
     def json(self) -> dict[str, Any]:
         return {
@@ -383,6 +398,7 @@ async def generate_cards(
         report.mega["dropped_by"] = None if mega_drop is None else mega_drop["reasons"]
     cycle_name = cycle or f"{env.as_of:%Y-%m}"
     kept_all = result.ordered if max_cards is None else result.ordered[:max_cards]
+    report.over_limit = len(result.ordered) - len(kept_all)
     if persist:
         await codes.backfill_codes(session, shop_id, now)  # cards that predate migration 116
     queued: set[str] = set()
@@ -531,6 +547,17 @@ def _own_ads_actual(result: dict[str, Any] | None, card_id: str) -> dict[str, An
     return None
 
 
+def _is_expired(p: ShopProposal, meta: Mapping[str, Any] | None) -> bool:
+    if p.status != STATUS_WITHDRAWN:
+        return False
+    return ((meta or {}).get("withdrawn") or {}).get("reason_code") == store.EXPIRED_REASON
+
+
+def _hidden_from_seller(p: ShopProposal, expired: bool) -> bool:
+    """A draft, a superseded card or one Ops took off; an expired card stays, as history."""
+    return p.status in SELLER_HIDDEN and not expired
+
+
 def _summary(
     p: ShopProposal,
     card: dict[str, Any],
@@ -562,7 +589,11 @@ def _summary(
             measuring.get(product) if measuring and product and p.status in OPEN_STATUSES else None
         ),
         "versions": [_version_brief(v) for v in versions.versions_of(card)],
-        "status": "measured" if (measurement or {}).get("window_closed") else p.status,
+        "status": "expired"
+        if _is_expired(p, meta)
+        else "measured"
+        if (measurement or {}).get("window_closed")
+        else p.status,
         "execution_status": p.status,
         "cycle": p.cycle,
         "family": card["family"],
@@ -750,6 +781,7 @@ async def list_cards(
     if queue not in ("top", "all"):
         raise ProposalError(ERROR_BAD_INPUT, 422, 'Hàng đợi chỉ nhận "top" hoặc "all".')
     rows = await store.list_cards(session, shop_id)
+    expired = await store.expired_card_ids(session, shop_id)
     states = await verification_states(session, shop_id, [p.id for p, _ in rows])
     measuring = await product_queue.measuring(
         session,
@@ -777,7 +809,8 @@ async def list_cards(
         for p, _ in rows
     }
     for p, card in rows:
-        if audience == "seller" and p.status in SELLER_HIDDEN:
+        gone = str(p.id) in expired
+        if audience == "seller" and _hidden_from_seller(p, gone):
             continue
         if product_id is not None and p.item_id != product_id:
             continue
@@ -788,7 +821,7 @@ async def list_cards(
             continue
         if section and card.get("wiring_key") != section:
             continue
-        if status and p.status != status:
+        if status and status != ("expired" if gone else p.status):
             continue
         meta = await store.card_meta(session, shop_id, p.id)
         summary = _summary(p, card, meta, measuring, plan_codes_, measured.get(str(p.id)))
@@ -867,9 +900,9 @@ async def card_detail(
     session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, *, audience: str
 ) -> dict[str, Any]:
     p, card = await _proposal(session, shop_id, card_id)
-    if audience == "seller" and p.status in SELLER_HIDDEN:
-        raise ProposalError(ERROR_UNKNOWN_CARD, 404)
     meta = await store.card_meta(session, shop_id, card_id)
+    if audience == "seller" and _hidden_from_seller(p, _is_expired(p, meta)):
+        raise ProposalError(ERROR_UNKNOWN_CARD, 404)
     events = (
         await session.execute(
             select(
@@ -1545,29 +1578,50 @@ async def _decide(
 async def expire_old(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime, days: int = 7
 ) -> int:
-    """A card sent more than ``days`` ago with no decision gets an `expired` event (ADR-107 4)."""
+    """A card sent ``days`` ago or more with no decision expires (ADR-107 4, owner #184): an
+    ``expired`` journey event, and the proposal closes as ``withdrawn`` with reason ``expired``.
+    So every reader of open cards (Đề xuất, locks, duplicates, the product queue, the plan, the
+    refresh job) drops it, and the card reads ``expired`` in the seller's history. Only ``sent``
+    cards: planned, approved and sent-back ones stay. Returns how many expired."""
     now = _naive(now)
     n = 0
     for p, card in await store.list_cards(session, shop_id, statuses=[STATUS_SENT]):
-        if p.sent_at is not None and now - p.sent_at >= timedelta(days=days):
-            ok = await store.write_event(
-                session,
-                shop_id,
-                p.id,
-                event_type=EVENT_EXPIRED,
-                actor=ACTOR_SYSTEM,
-                occurred_at=now,
-                dedup_key=keys.expired(p.id),
-                code=p.code,
-                payload={"sent_at": p.sent_at.isoformat()},
-                family=card["family"],
-                card=card,
-                change_kind=card["change_kind"],
-                subject=_subject_of(card, p.id),
-            )
-            n += int(ok)
-            if ok:
-                await _requeue(session, p, now)
+        if p.sent_at is None or now - p.sent_at < timedelta(days=days):
+            continue
+        await session.refresh(p, with_for_update=True)
+        if p.status != STATUS_SENT:  # answered while this run was reading
+            continue
+        await store.write_event(
+            session,
+            shop_id,
+            p.id,
+            event_type=EVENT_EXPIRED,
+            actor=ACTOR_SYSTEM,
+            occurred_at=now,
+            dedup_key=keys.expired(p.id),
+            code=p.code,
+            payload={"sent_at": p.sent_at.isoformat()},
+            family=card["family"],
+            card=card,
+            change_kind=card["change_kind"],
+            subject=_subject_of(card, p.id),
+        )
+        await proposals.withdraw(session, p, now=now)
+        await store.set_meta(
+            session,
+            shop_id,
+            p.id,
+            {
+                "withdrawn": {
+                    "reason_code": store.EXPIRED_REASON,
+                    "note": None,
+                    "by": ACTOR_SYSTEM,
+                    "at": now.isoformat(),
+                }
+            },
+        )
+        await _requeue(session, p, now)
+        n += 1
     return n
 
 
@@ -1906,7 +1960,11 @@ async def card_by_code(
         select(ShopProposal).where(ShopProposal.shop_id == shop_id, ShopProposal.code == base)
     )
     payload = await store.card_payload(session, shop_id, p.id) if p is not None else None
-    if p is None or payload is None or (audience == "seller" and p.status in SELLER_HIDDEN):
+    if p is None or payload is None:
+        raise ProposalError(ERROR_UNKNOWN_CARD, 404)
+    meta = await store.card_meta(session, shop_id, p.id)
+    expired = _is_expired(p, meta)
+    if audience == "seller" and _hidden_from_seller(p, expired):
         raise ProposalError(ERROR_UNKNOWN_CARD, 404)
     card = {**payload, "code": base, "product_queue": p.product_queue}
     vlist = versions.versions_of(card)
@@ -1927,7 +1985,6 @@ async def card_by_code(
     ).all()
     chosen_n, chosen_code = await _chosen(session, shop_id, p.id)
     approved = await _approved_with(session, shop_id, p.id)
-    meta = await store.card_meta(session, shop_id, p.id)
     shown = vlist[(chosen_n or 1) - 1] if 0 < (chosen_n or 1) <= len(vlist) else vlist[0]
     verification_ = (await verification_states(session, shop_id, [p.id])).get(p.id)
     history = [
@@ -1947,7 +2004,7 @@ async def card_by_code(
     out: dict[str, Any] = {
         "code": base,
         "id": str(p.id),
-        "status": p.status,
+        "status": "expired" if expired else p.status,
         "cycle": p.cycle,
         "family": card["family"],
         "change_kind": card["change_kind"],

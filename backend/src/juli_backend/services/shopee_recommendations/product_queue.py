@@ -5,8 +5,9 @@ best first; ``product_queue`` 1 is the card the Quyết định list shows, the 
 Sản phẩm page. When the first card closes the next one moves up.
 
 Closed for the queue (the card gives its place up, all at once): ``rejected`` (dismissed),
-``withdrawn``, ``superseded``, ``executed`` (owner 2026-11-04: the next card is up right away),
-``measured``, and a ``sent`` card with an ``expired`` event. ``planned`` (D-6, the draft plan)
+``withdrawn`` (an unanswered card that expired closes so, owner #184: ``service.expire_old``),
+``superseded``, ``executed`` (owner 2026-11-04: the next card is up right away), ``measured``,
+and a ``sent`` card with an ``expired`` event. ``planned`` (D-6, the draft plan)
 also takes a card out of the queue and gives it back when it leaves the plan (removed) or when the
 plan is confirmed (the card is then ``approved``). A card the seller approved goes ahead of
 waiting cards.
