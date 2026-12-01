@@ -563,3 +563,21 @@ async def test_8_a_production_pin_refuses_the_reviewers_rule_write(app, world):
             {"s": world["sandbox"]},
         ).scalar_one()
     assert written == 0 and refused == 1
+
+
+async def test_9_a_reviewers_queued_work_is_allowed_only_for_the_sandbox_shop(world):
+    """batch-1201 (#174), the worker's question as ``juli_app`` with no tenant scope held: the
+    pin facts are read under the shop's own scope; any other shop is refused."""
+    from juli_backend.integrations.tiktok import reviewer_session
+    from juli_backend.services.execution import refuse_reviewer_off_sandbox
+    from juli_backend.services.execution.production_write_resolver import PreconditionFailure
+
+    other = _seed_shop_without_credentials()
+    async with juli_app_async_sessionmaker() as factory, factory() as session:
+        assert (await session.execute(text("SELECT current_user"))).scalar_one() == "juli_app"
+        with reviewer_session():
+            await refuse_reviewer_off_sandbox(session, world["sandbox"])
+            for shop_id in (world["production"], other):
+                with pytest.raises(PreconditionFailure, match="reviewer_session"):
+                    await refuse_reviewer_off_sandbox(session, shop_id)
+        await refuse_reviewer_off_sandbox(session, world["production"])  # not a reviewer

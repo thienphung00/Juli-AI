@@ -116,6 +116,11 @@ def _sandbox_cap_refusal(exc: approval_module.SandboxCreateCapReached) -> HTTPEx
     )
 
 
+def _on_sandbox_pin(request: Request) -> bool:
+    context = reviewer_context(request)
+    return context is not None and context.pin is not None and context.pin.sandbox
+
+
 @router.post(
     "/{action_card_id}/approve",
     response_model=DemoDecisionApproveResponse,
@@ -177,9 +182,10 @@ async def approve_demo_decision(
             shop_id=shop_id,
             action_card_id=action_card_id,
             approved_by_user_id=user.id,
-            # P64 (D73.3): "Tạo sản phẩm" exists only for a partner reviewer, whose run
-            # routes are reachable only on the writable sandbox pin (``api/reviewer.py``).
-            allow_create_product=reviewer_context(request) is not None,
+            # P64 (D73.3): "Tạo sản phẩm" exists only for a partner reviewer on the writable
+            # sandbox pin (batch-1201: the run routes also admit the sample pin, which this
+            # does not).
+            allow_create_product=_on_sandbox_pin(request),
         )
         # P64 (D73.4): a reviewer's Duyệt on the sandbox pin is this same approve.
         await audit_reviewer_run_action(

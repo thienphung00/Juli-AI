@@ -246,3 +246,55 @@ async def test_the_sample_title_drafts_run_as_juli_app_and_the_quota_holds(app, 
         ).all()
     assert [(r.shop_id, r.created_by_user_id) for r in rows] == [(shop, reviewer)]
     assert [r.after["reason"] for r in refused] == ["sample_llm_quota"]
+
+
+async def test_the_sample_cover_draft_quota_holds_as_juli_app(app, world, monkeypatch):
+    """#181 under RLS as ``juli_app``: one live cover draft per product (the marker row is
+    written in the shop's scope), a draft that yields nothing is given back, the second is 403
+    with no model call."""
+    from httpx import ASGITransport, AsyncClient
+
+    from juli_backend.api.routes import shopee_builder_common
+    from juli_backend.services.sample_shop.catalog import PRODUCTS
+    from juli_backend.services.shopee_builder import drafts
+
+    calls: list[int] = []
+
+    async def get_client(_session, _shop_id):
+        class Model:
+            model = "fake-model"
+
+        return Model()
+
+    async def draft_overlays(_client, _facts, **_: object) -> dict[str, object]:
+        calls.append(1)
+        if len(calls) == 1:
+            raise drafts.NoValidDraft([])
+        return {"drafts": [{"text": "bản nháp"}]}
+
+    monkeypatch.setattr(shopee_builder_common, "get_client", get_client)
+    monkeypatch.setattr(drafts, "draft_overlays", draft_overlays)
+    shop, reviewer = world["shop"], world["reviewer"]
+    headers = _headers(reviewer, shop)
+    url = "/v1/demo/shopee/builder/drafts/cover"
+    body = {"item_id": PRODUCTS[1].item_id, "count": 3, "as_of": END.isoformat()}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        empty = await client.post(url, json=body, headers=headers)
+        live = await client.post(url, json=body, headers=headers)
+        again = await client.post(url, json=body, headers=headers)
+    assert set(app.state.test_roles) == {"juli_app"}
+    assert empty.status_code == 422, empty.text
+    assert live.status_code == 200, live.text
+    assert (
+        again.status_code == 403 and again.headers["x-juli-reviewer-denied"] == "sample_llm_quota"
+    )
+    assert len(calls) == 2
+    with owner_sync_engine() as owner, owner.connect() as conn:
+        markers = conn.execute(
+            text(
+                "SELECT scope_ref, set_by_user_id FROM public.shop_rules "
+                "WHERE shop_id = :s AND rule_key = 'reviewer_draft_cover'"
+            ),
+            {"s": shop},
+        ).all()
+    assert [(m.scope_ref, m.set_by_user_id) for m in markers] == [(PRODUCTS[1].item_id, reviewer)]

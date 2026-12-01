@@ -15,6 +15,9 @@ Contract ``fasttrack/contracts/p15-content-analysis.md``.
   ``{data: [analysis]}`` (newest first, ≤ 20).
 - ``GET /v1/demo/content-analysis/{id}`` → ``{data: analysis}``.
 
+A partner reviewer (live pin) gets one uploaded analysis per product: 403
+``sample_llm_quota`` / ``sandbox_llm_quota`` after it (owner decision #181).
+
 Auth: the demo session (``get_current_user``) + ``X-Shop-Id``
 (``get_active_shop``, which also sets the tenant scope, so RLS on
 ``content_analyses`` holds); the upload additionally needs the slot's signed
@@ -26,6 +29,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
@@ -33,10 +37,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop, require_writable_shop
+from juli_backend.api.reviewer import live_pin_reviewer, refuse_queued_draft
 from juli_backend.api.routes import demo_run_flows as _flows
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
 from juli_backend.services.content_analysis import STATUS_QUEUED, settings, storage, uploads
+from juli_backend.services.reviewer import draft_quota
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +80,7 @@ def _enqueue(analysis_id: uuid.UUID, shop_id: uuid.UUID) -> str | None:
 )
 async def create_content_upload(
     body: CreateUploadBody,
+    request: Request,
     shop: Shop = Depends(get_active_shop),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
@@ -96,6 +103,12 @@ async def create_content_upload(
         )
     except uploads.UploadRefused as exc:
         raise _refused(exc) from None
+    # #181: a reviewer's one analysis per product is used -- refuse before anything is stored.
+    reviewer = live_pin_reviewer(request)
+    if reviewer is not None:
+        ref = await draft_quota.product_ref(session, shop.id, row.tiktok_product_id)
+        if await draft_quota.used(session, shop.id, draft_quota.CONTENT_UPLOAD, ref):
+            raise await refuse_queued_draft(session, reviewer)
     token = storage.sign(row.id, shop.id, row.upload_expires_at)
     await session.commit()
     logger.info(
@@ -175,12 +188,29 @@ async def upload_content_chunk(
         row = await uploads.get_owned(session, shop.id, analysis_id)
     except uploads.UploadRefused as exc:
         raise _refused(exc) from None
+    # #181: the draft is taken when the upload is complete (that queues the paid analysis).
+    reviewer = live_pin_reviewer(request)
+    ref = ""
+    if reviewer is not None:
+        ref = await draft_quota.product_ref(session, shop.id, row.tiktok_product_id)
+        if await draft_quota.used(session, shop.id, draft_quota.CONTENT_UPLOAD, ref):
+            raise await refuse_queued_draft(session, reviewer)
     data = await _read_body(request, conf.chunk_bytes)
     try:
         uploads.receive_chunk(row, offset=offset, data=data, conf=conf)
     except uploads.UploadRefused as exc:
         await session.commit()  # keep an expiry / a refused first chunk
         raise _refused(exc) from None
+    if reviewer is not None and row.status == STATUS_QUEUED:
+        if not await draft_quota.claim(
+            session,
+            shop.id,
+            draft_quota.CONTENT_UPLOAD,
+            ref,
+            user_id=reviewer.account.user_id,
+            now=datetime.now(UTC).replace(tzinfo=None),
+        ):
+            raise await refuse_queued_draft(session, reviewer)
     await session.commit()
     if row.status == STATUS_QUEUED:
         task_id = _enqueue(row.id, shop.id)

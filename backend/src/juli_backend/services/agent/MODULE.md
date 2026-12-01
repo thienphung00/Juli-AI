@@ -63,7 +63,8 @@ half of the gates (flag AND the shop's row).
   (the listing edit) and the one refused by name (the price, D13)
 
 Shop-member approvals (ADR-116 §6, D76, grill D7) -- ``write_approval``. Only a user who belongs
-to the shop (``shops.user_id``; D73: or the partner reviewer on its writable sandbox pin) may
+to the shop (``shops.user_id``; D73: or the partner reviewer on its writable sandbox pin, and
+since batch-1201 #177 on the sample pin, whose queued legs are refused before any client) may
 approve a card (``approve_action_card``) or the exact change at CONFIRM
 (``agent_runs.decide_confirmation``); checked in the service, not only by RLS. The CONFIRM click
 freezes ``pending_confirmation["approved_change"]`` (who, when, the card approval + SHA-256 of its

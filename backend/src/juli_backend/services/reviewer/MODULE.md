@@ -54,7 +54,8 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
   listed in `REVIEWER_SAMPLE_SHOP_IDS`, not Fujiwa, no `tiktok_credentials` row of any
   capability, no `production_write_shops` row, not the sandbox credential's shop, `platform`
   shopee with no TikTok shop id (an ingest token is fine: it cannot write to Shopee). Mask off,
-  writes off, simulation as for masked; any failing check → masked + `reviewer_pin_sample_refused`.
+  platform writes off (batch-1201: the seller routes write Juli rows only; the audit-only
+  simulation stays answerable); any failing check → masked + `reviewer_pin_sample_refused`.
 - `brands` — P86: pure brand-word helpers for the mask's free-text pass: `derive_from_titles`
   (recurring capitalised words across product titles; computed by `catalog` from the titles it
   already reads, stored in `MaskDictionary.catalog_brands`), `GENERIC_WORDS` guard list, `fold`
@@ -62,6 +63,16 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
   `Thương hiệu`). No I/O.
 - `gotrue` — `GoTrueAdmin` (service-role admin calls; CLI only).
 - `cli` — `python -m juli_backend.services.reviewer.cli create|renew|revoke|reset|show`. `reset` (P67, D75 Q4) retires the account (Supabase user banned and renamed `local+retired-<stamp>@domain`, ops row revoked under that address) and creates a fresh one: new user id, new `created_at`, so the sandbox reviewer's run history starts empty (`create` on an existing address keeps the same user and row).
+- `worker_mark` (batch-1201, #174) — `stamp_task_headers` / `enter_task_scope` /
+  `leave_task_scope` carry the reviewer mark of a request onto the tasks it queues (connected by
+  `workers/reviewer_mark`); `reviewer_work_allowed(session, shop_id)`: inside a reviewer's work,
+  true only for Juli's writable sandbox shop.
+- `draft_quota` (batch-1201, #181) — `claim` / `used` / `release` / `product_ref`: one live AI
+  draft per product per type (`cover`, `description` on the sample pin; `content_upload`,
+  `content_redraft` on a live pin), one `shop_rules` row each (`reviewer_draft_<type>`, scope =
+  product; uploads naming no product of the shop share `""`). The title keeps its P100 S2-D
+  count. Per shop, not per account: `scripts.sample_shop --reset` frees the sample shop's; a
+  reviewer `reset` does not.
 - `enter_shop_read_scope` — re-export of `services/ops/view_as`.
 
 ## Invariants
@@ -77,12 +88,13 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
   and `name` inside `vouchers` / `campaigns` lists; `catalog.item_id_for_alias` turns a product
   alias the reviewer sends back into the shop's own id
   (`tests/unit/test_reviewer_analytics_reads.py`).
-- Nothing here writes a tenant row; the only writes are `ops_reviewer_accounts` and
-  `ops_audit_log`. The P64 live sandbox writes to TikTok (the sandbox shop only), never to a
-  Juli table.
+- The only tenant rows written here are `draft_quota`'s `shop_rules` markers of a live pin;
+  the other writes are `ops_reviewer_accounts` and `ops_audit_log`. A live pin's seller routes
+  write that shop's own Juli rows (batch-1201); a platform write reaches only Juli's TikTok
+  sandbox -- never a seller's shop, never from the sample shop.
 - No password is stored, logged or returned except the CLI's one-time stdout line.
 - P74-A (D77): with several pins, everything a request does follows the pin `X-Shop-Id` selects
   (`api/reviewer.reviewer_gate`): a masked pin (Fujiwa) is read-only with the simulation, every
-  sandbox-only route and "Đồng bộ ngay" refuse there (`tests/unit/test_reviewer_two_pins.py`);
+  run / rule route, every `LIVE_PIN_ROUTES` entry and "Đồng bộ ngay" refuse there (`tests/unit/test_reviewer_two_pins.py`);
   `classify_pin` logs `reviewer_pin_production_shop` as a warning for an expected production pin
   and as an error only when the sandbox credential's own shop turned production.

@@ -1,22 +1,20 @@
 """P100 S2-F / S2-G -- the reviewer's Shopee routes on the synthetic sample shop ("Dữ liệu mẫu").
 
-Every ``/v1/demo/shopee/*`` route was 403 ``read_only`` for a reviewer. A reviewed table
-(``api/reviewer.py`` ``SAMPLE_SHOP_ROUTES``: route -> read / write, with why) admits the routes the
-four screens and Tự tạo's three strategies need -- ONLY when the selected pin is the ``sample``
-shop. Proven here, on a synthetic Shopee shop with real cards, through the real gate (signed
-tokens, SQLite), with TikTok / network / Celery / LLM tripwires armed:
+Every ``/v1/demo/shopee/*`` route was once 403 ``read_only`` for a reviewer. Since batch-1201
+(owner #177) every one is admitted on the live pins (``api/reviewer.py`` ``LIVE_PIN_ROUTES``)
+except the held ones. Proven here, on a synthetic Shopee shop with real cards, through the real
+gate (signed tokens, SQLite), with TikTok / network / Celery / LLM tripwires armed:
 
 - each READ route answers on the sample pin and the whole database is unchanged afterwards;
 - each WRITE route (S2-G, owner Option A) writes ONLY the sample shop's own rows -- no other
   shop's row changes, no fill job is queued even with the Connector switch on, nothing outbound
   is called -- and leaves one ``reviewer_sample_write`` audit row;
-- Duyệt is the REAL approve: the card moves to Đang thực hiện; a card outside Tiêu đề / Ảnh bìa /
-  Voucher is refused;
-- the same routes on a masked pin, the sandbox pin and with no pin answer 403 ``read_only``;
-- the live cover / description drafts answer 403 ``sample_llm_off`` (P100 S2-D: the title drafts
-  are a sample write -- the seeded titles, then one live draft per product,
-  the S2-D tests at the end); the Connector's fill-job routes and the hidden
-  screens' routes stay refused.
+- Duyệt is the REAL approve: the card moves to Đang thực hiện;
+- the same routes on a masked pin and with no pin answer 403 ``read_only``; on the TikTok
+  sandbox they answer the seller's 409;
+- the Connector's fill-job routes and the once-hidden screens answer, queue nothing and call
+  nothing; with the model off the drafts say so and use no quota (the per-product limit:
+  P100 S2-D at the end, and ``test_reviewer_seller_routes.py``).
 """
 
 from __future__ import annotations
@@ -173,8 +171,9 @@ BANNER: dict[str, Any] = {
     ],
 }
 SAMPLE_TEMPLATES = {**READ_TEMPLATES, **WRITE_TEMPLATES}
-#: Reviewed and refused on the sample pin: the Connector's fill queue and the hidden screens.
-REFUSED_TEMPLATES: dict[tuple[str, str], str] = {
+#: batch-1201 (#177): refused on the sample pin until then -- the Connector's fill queue and
+#: the screens the reviewer's UI hides.
+OPENED_TEMPLATES: dict[tuple[str, str], str] = {
     ("GET", f"{DEMO}/fill-jobs"): "ingest_fill:seller_fill_jobs",
     ("POST", f"{DEMO}/fill-jobs/{{job_id}}/cancel"): "ingest_fill:seller_cancel_fill_job",
     ("GET", f"{DEMO}/keywords"): "demo_shopee_pages:seller_keywords",
@@ -184,6 +183,24 @@ REFUSED_TEMPLATES: dict[tuple[str, str], str] = {
     ("GET", f"{DEMO}/dashboard/promotions"): "demo_shopee_pages:seller_promotions",
     ("GET", f"{DEMO}/orders"): "demo_shopee_pages:seller_orders",
 }
+#: batch-1201: the other Shopee routes that opened with them.
+ALSO_OPENED_TEMPLATES: dict[tuple[str, str], str] = {
+    ("GET", f"{DEMO}/kols/compare"): "demo_shopee_analytics:shopee_kols_compare",
+    ("POST", f"{REC}/{{card_id}}/reverted"): (
+        "demo_shopee_recommendations:recommendation_reverted"
+    ),
+    ("POST", f"{REC}/{{card_id}}/revert-fill"): (
+        "demo_shopee_recommendations:recommendation_revert_fill"
+    ),
+}
+#: The opened routes that write (or commit): audited on the sample pin.
+OPENED_WRITES = (
+    "demo_shopee_pages:seller_keywords",
+    "ingest_fill:seller_fill_jobs",
+    "ingest_fill:seller_cancel_fill_job",
+    "demo_shopee_recommendations:recommendation_reverted",
+    "demo_shopee_recommendations:recommendation_revert_fill",
+)
 LLM_TEMPLATES: dict[tuple[str, str], str] = {
     ("POST", f"{DEMO}/builder/drafts/cover"): "demo_shopee_builder:builder_cover_drafts",
     (
@@ -427,7 +444,8 @@ def test_the_sample_table_is_pinned_to_real_routes_and_kept_apart():
             served[(method, route.path)] = (
                 f"{endpoint.__module__}:{endpoint.__qualname__}"
             ).removeprefix("juli_backend.api.routes.")
-    every = {**ANALYTICS_TEMPLATES, **SAMPLE_TEMPLATES, **LLM_TEMPLATES, **REFUSED_TEMPLATES}
+    opened = {**OPENED_TEMPLATES, **ALSO_OPENED_TEMPLATES}
+    every = {**ANALYTICS_TEMPLATES, **SAMPLE_TEMPLATES, **LLM_TEMPLATES, **opened}
     for key, endpoint in every.items():
         assert served.get(key) == endpoint, (key, served.get(key))
     strip = "juli_backend.api.routes."
@@ -435,30 +453,26 @@ def test_the_sample_table_is_pinned_to_real_routes_and_kept_apart():
     def names(keys) -> set[tuple[str, str]]:
         return {(m, e.removeprefix(strip)) for m, e in keys}
 
-    routes = reviewer_gate.SAMPLE_SHOP_ROUTES
-    assert names(k for k, (kind, _) in routes.items() if kind == "read") == {
-        (m, e) for (m, _), e in READ_TEMPLATES.items()
+    # The Shopee routes (and the Connector's fill queue) of the live-pin table, exactly.
+    routes = {
+        key: value
+        for key, value in reviewer_gate.LIVE_PIN_ROUTES.items()
+        if key[1].removeprefix(strip).startswith(("demo_shopee_", "ingest_fill:"))
     }
-    assert names(reviewer_gate.SAMPLE_SHOP_WRITE_ENDPOINTS) == {
-        (m, e) for (m, _), e in WRITE_TEMPLATES.items()
+    expected = {**READ_TEMPLATES, **WRITE_TEMPLATES, **LLM_TEMPLATES, **opened}
+    assert names(routes) == {(m, e) for (m, _), e in expected.items()}
+    writes = {**WRITE_TEMPLATES, **LLM_TEMPLATES}
+    writes |= {k: e for k, e in opened.items() if e in OPENED_WRITES}
+    assert names(k for k, (kind, _) in routes.items() if kind == "write") == {
+        (m, e) for (m, _), e in writes.items()
     }
-    assert all(reason for _, reason in routes.values())  # every entry says why
+    assert all(reason for _, reason in reviewer_gate.LIVE_PIN_ROUTES.values())  # says where
     assert names(reviewer_gate.ANALYTICS_READ_ENDPOINTS) == {
         (m, e) for (m, _), e in ANALYTICS_TEMPLATES.items()
     }
     assert reviewer_gate.ANALYTICS_READ_ENDPOINTS <= reviewer_gate.ALLOWED_ENDPOINTS
-    assert names(reviewer_gate.SAMPLE_SHOP_LLM_ENDPOINTS) == {
-        (m, e) for (m, _), e in LLM_TEMPLATES.items()
-    }
-    assert names(reviewer_gate.SAMPLE_SHOP_REFUSED) == {
-        (m, e) for (m, _), e in REFUSED_TEMPLATES.items()
-    }
-    # Never on the every-pin allowlist: a masked / sandbox pin keeps refusing them.
-    sample, llm = reviewer_gate.SAMPLE_SHOP_ENDPOINTS, reviewer_gate.SAMPLE_SHOP_LLM_ENDPOINTS
-    refused = frozenset(reviewer_gate.SAMPLE_SHOP_REFUSED)
-    assert not sample & reviewer_gate.ALLOWED_ENDPOINTS
-    assert not llm & reviewer_gate.ALLOWED_ENDPOINTS
-    assert not (sample & llm) and not (sample & refused) and not (refused & llm)
+    # Never on the every-pin allowlist: a masked pin keeps refusing them.
+    assert not reviewer_gate.LIVE_PIN_ENDPOINTS & reviewer_gate.ALLOWED_ENDPOINTS
     # A read is a GET or one of the pure computations.
     assert sorted(t for m, t in READ_TEMPLATES if m != "GET") == [
         f"{DEMO}/builder/ads/setup",
@@ -811,26 +825,24 @@ def test_the_fill_queue_is_off_inside_a_reviewer_request(monkeypatch):
         assert fill_queue.enabled() is False
 
 
-# -- other pins: unchanged ------------------------------------------------------------------------
+# -- other pins ------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("which", ["masked", "sandbox", "no_pin"])
+@pytest.mark.parametrize("which", ["masked", "no_pin"])
 async def test_other_pins_keep_refusing_the_shopee_routes(
     session, world, tripwire, which, monkeypatch
 ):
-    seller, sample, sandbox, reviewer_id, ids = world
+    seller, sample, _sandbox, reviewer_id, ids = world
     if which == "no_pin":
         _pin(monkeypatch)
         shop_header: Any = sample.shop_id
-    elif which == "masked":
+    else:
         from juli_backend.services.reviewer.config import shop_alias_id
 
         shop_header = shop_alias_id(seller.shop.id)
-    else:
-        shop_header = sandbox.shop.id
     before = await _snapshot(session, reviewer_id=reviewer_id)
     async with client_for(build_app(session)) as client:
-        for method, template in {**SAMPLE_TEMPLATES, **LLM_TEMPLATES}:
+        for method, template in {**SAMPLE_TEMPLATES, **LLM_TEMPLATES, **OPENED_TEMPLATES}:
             response = await client.request(
                 method,
                 _fill(template, ids["min_spend_voucher"]),
@@ -845,8 +857,29 @@ async def test_other_pins_keep_refusing_the_shopee_routes(
     assert await _audits(session, "reviewer_sample_write") == []
 
 
-async def test_the_shop_entry_refuses_a_sample_route_when_the_pin_is_not_sample(session, world):
-    """Second layer: the gate admitted the route, but the entered pin is not the sample shop."""
+async def test_the_sandbox_pin_gets_the_sellers_409_on_the_shopee_routes(session, world, tripwire):
+    """batch-1201 (#177): admitted like the sandbox's seller; the shop is TikTok."""
+    _seller, _sample, sandbox, reviewer_id, ids = world
+    headers = _headers(reviewer_id, sandbox.shop.id)
+    before = await _snapshot(session, reviewer_id=reviewer_id)
+    async with client_for(build_app(session)) as client:
+        for method, template in {**SAMPLE_TEMPLATES, **LLM_TEMPLATES}:
+            response = await client.request(
+                method,
+                _fill(template, ids["min_spend_voucher"]),
+                headers=headers,
+                json=_body(method, template),
+            )
+            assert response.status_code == 409, (template, response.text)
+            assert response.json()["detail"]["code"] == "not_a_shopee_shop", template
+    after = await _snapshot(session, reviewer_id=reviewer_id)
+    assert [n for n in before if before[n] != after[n]] == []
+    assert not tripwire.hits
+    assert await _audits(session, "reviewer_sample_write") == []
+
+
+async def test_the_shop_entry_refuses_a_live_route_when_the_pin_is_not_live(session, world):
+    """Second layer: the gate admitted the route, but the entered pin is not a live one."""
     seller, _sample, _sandbox, _reviewer_id, _ids = world
     from juli_backend.services.reviewer.sandbox import MODE_MASKED, PinMode
 
@@ -856,7 +889,7 @@ async def test_the_shop_entry_refuses_a_sample_route_when_the_pin_is_not_sample(
             platform="shopee",
             shop_id=seller.shop.id,
             alias_id=None,
-            sample_only=True,
+            live_only=True,
             sample_write=write,
             method="POST" if write else "GET",
             endpoint="juli_backend.api.routes.demo_shopee_analytics:shopee_export_tong_quan",
@@ -916,50 +949,61 @@ async def _account(session):
     return accounts._snapshot(row)
 
 
-# -- refused on the sample pin: outbound and hidden -----------------------------------------------
+# -- opened on the sample pin (batch-1201): once-hidden screens and the fill queue -----------------
 
 
-async def test_outbound_and_hidden_routes_stay_refused_on_the_sample_shop(session, world, tripwire):
+async def test_the_fill_queue_and_hidden_screens_answer_and_nothing_leaves_juli(
+    session, world, tripwire, monkeypatch
+):
+    from juli_backend.models.shopee_fill import ShopeeFillJob
+
+    monkeypatch.setenv("CONNECTOR_FILL_LISTING", "1")
+    rv.stub_postgres_only_pages(monkeypatch)
     _seller, sample, _sandbox, reviewer_id, ids = world
-    before = await _snapshot(session, reviewer_id=reviewer_id)
+    sid = sample.shop_id
+    before = await _rows(session, reviewer_id=reviewer_id)
     async with client_for(build_app(session)) as client:
-        for method, template in REFUSED_TEMPLATES:
+        for method, template in OPENED_TEMPLATES:
             path = _fill(template, ids["min_spend_voucher"])
             if template.endswith("/fill-jobs"):
                 path += f"?card_id={ids['min_spend_voucher']}"
             response = await client.request(
-                method, path, headers=_headers(reviewer_id, sample.shop_id), json=None
+                method, path, headers=_headers(reviewer_id, sid), json=None
             )
-            assert response.status_code == 403, (template, response.text)
-            assert response.headers["x-juli-reviewer-denied"] == "read_only", template
-    after = await _snapshot(session, reviewer_id=reviewer_id)
-    assert [n for n in before if before[n] != after[n]] == []
+            assert "x-juli-reviewer-denied" not in response.headers, (template, response.text)
+            # the cancel names no job of the shop
+            assert response.status_code == (404 if method == "POST" else 200), (
+                template,
+                response.text,
+            )
+    after = await _rows(session, reviewer_id=reviewer_id)
+    assert _foreign_changes(before, after, sid) == []
+    assert (await session.execute(select(ShopeeFillJob))).scalars().all() == []
     assert not tripwire.hits
-    refused = await _audits(session, "reviewer_write_refused") + await _audits(
-        session, "reviewer_read_refused"
-    )
-    assert len(refused) == len(REFUSED_TEMPLATES)
+    assert await _audits(session, "reviewer_write_refused") == []
+    assert await _audits(session, "reviewer_read_refused") == []
 
 
-async def test_llm_drafts_are_unavailable_on_the_sample_shop(session, world, tripwire):
+async def test_with_the_model_off_the_drafts_say_so_and_use_no_quota(session, world, monkeypatch):
+    from juli_backend.services.shopee_builder import llm
+
     _seller, sample, _sandbox, reviewer_id, _ids = world
-    before = await _snapshot(session, reviewer_id=reviewer_id)
+
+    async def off(_session, _shop_id):
+        raise shopee_builder_common.llm_off(llm.LLMUnavailable(llm.REASON_SWITCH))
+
+    monkeypatch.setattr(shopee_builder_common, "get_client", off)
     async with client_for(build_app(session)) as client:
-        for method, template in LLM_TEMPLATES:
+        for method, template in [*LLM_TEMPLATES, *LLM_TEMPLATES]:
             response = await client.request(
                 method,
                 template,
                 json={"item_id": ITEM, "count": 3},
                 headers=_headers(reviewer_id, sample.shop_id),
             )
-            assert response.status_code == 403, (template, response.text)
-            assert response.headers["x-juli-reviewer-denied"] == "sample_llm_off"
-            assert response.json()["detail"] == "Chưa dùng được với dữ liệu mẫu"
-    after = await _snapshot(session, reviewer_id=reviewer_id)
-    assert [n for n in before if before[n] != after[n]] == []
-    assert not tripwire.hits
-    refused = await _refusals(session, "reviewer_write_refused")
-    assert len(refused) == 2 and {r.after["reason"] for r in refused} == {"sample_llm_off"}
+            assert response.status_code == 503, (template, response.text)
+            assert response.json()["detail"]["code"] == "llm_off"
+    assert await _refusals(session, "reviewer_write_refused") == []
 
 
 # -- P100 S2-D: Tiêu đề drafts -- the pre-written titles, then one live draft per product --------

@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.services import shop_inputs
+from juli_backend.services.reviewer import draft_quota
 from juli_backend.services.shop_proposals import ProposalError
 from juli_backend.services.shopee_builder import catalogue, drafts, keywords, llm, specs
 from juli_backend.services.shopee_builder import service as builder
@@ -491,6 +492,31 @@ async def h_description_drafts(
     return {"item_id": body.item_id, "model": client.model, **out}
 
 
+async def h_sample_drafts(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    body: DraftBody,
+    *,
+    kind: str,
+    draft: Callable[..., Awaitable[dict[str, Any]]],
+    user_id: uuid.UUID,
+    now: datetime,
+    refuse_quota: Callable[[], Awaitable[HTTPException]],
+) -> dict[str, Any]:
+    """#181: Ảnh bìa / Mô tả drafts on the sample shop -- one live draft per product per type,
+    the same limit as the titles; after that ``refuse_quota()`` (403 ``sample_llm_quota``) with
+    no model call. ``draft`` is the seller's handler; a call that yields nothing is not counted.
+    """
+    if not await draft_quota.claim(session, shop_id, kind, body.item_id, user_id=user_id, now=now):
+        raise await refuse_quota()
+    try:
+        client = await get_client(session, shop_id)
+        return await draft(session, shop_id, body, client, now=now)
+    except Exception:
+        await draft_quota.release(session, shop_id, kind, body.item_id)
+        raise
+
+
 async def get_client(session: AsyncSession, shop_id: uuid.UUID) -> llm.LLMClient:
     """The shop's gated model client, or the 503 "LLM tắt" answer."""
     try:
@@ -526,6 +552,7 @@ __all__ = [
     "ExclusionBody",
     "TitleDraftBody",
     "get_client",
+    "h_sample_drafts",
     "h_campaigns",
     "h_choose",
     "h_co_purchase",

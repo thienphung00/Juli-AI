@@ -29,10 +29,11 @@ credential's shop; it is a Shopee shop with no TikTok shop id. Shopee has no pla
 Juli -- a Shopee shop's only credential is an ingest token (``ingest_tokens``), which can post
 data IN and cannot write to Shopee, so it does not count. Any failing check: ``masked``, with a
 ``reviewer_pin_sample_refused`` warning naming the reason. ``sample`` turns the identity mask
-off (the names are synthetic) and nothing else: platform writes stay off, every sandbox-only
-route refuses (``sandbox`` is False) and layer 2 stays per request. P100 S2-G: the Shopee routes
-the gate admits on a sample pin (``api/reviewer.SAMPLE_SHOP_ROUTES``) include the seller's own
-writes to Juli's rows of that shop (real Duyệt, Kế hoạch, …), never anything outbound. Tests:
+off (the names are synthetic); platform writes stay off, the reviewer's sandbox routes
+(``/v1/reviewer/shop``, "Đồng bộ ngay") refuse (``sandbox`` is False) and layer 2 stays per
+request. P100 S2-G, batch-1201 (#177): the gate admits the seller's routes on a sample pin
+(``api/reviewer.LIVE_PIN_ROUTES`` and the run / rule routes); their writes are Juli's rows of
+that shop, never anything outbound. Tests:
 ``tests/unit/test_reviewer_sample_pin.py``, ``tests/unit/test_reviewer_sample_shopee.py``.
 """
 

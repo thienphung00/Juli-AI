@@ -49,6 +49,11 @@ sandbox write guard contract, idempotency key threading, and error taxonomy.
   agent run's resume leg refused before the resolver ran (authorization_id NULL, the named
   reason); the agent path's use of `resolve_write_capability` is
   `services/agent/composition.resolve_agent_write_leg`
+- `refuse_reviewer_off_sandbox(session, shop_id)` (batch-1201, #174): inside a partner
+  reviewer's request or marked task, raises `PreconditionFailure(reviewer_session)` for every
+  shop but Juli's writable TikTok sandbox; `resolve_write_capability` calls it first (so the
+  sample shop never falls back to the sandbox merchant) and the agent worker calls it before
+  building a runner. No-op for a seller
 - `build_sandbox_write_resources(config)` — lower-level guard entry when config is already resolved
 - `is_noop_tool(tool_name)` — smoke-test tools that skip TikTok write guards
 - `screen_and_reencode_image(image_bytes, filename)` — `file_screening.py`'s
@@ -143,6 +148,7 @@ that support `idempotency_key`.
 - `repositories.repos.ToolExecutionsRepo` — Postgres persistence
 - `integrations/tiktok/factories` — sandbox/production capability-separated clients (#301)
 - `core/security/credential_resolver` — `resolve_sandbox_write_credential`
+- `services/reviewer` — `reviewer_work_allowed` (the reviewer's pin facts)
 
 ## Invariants
 

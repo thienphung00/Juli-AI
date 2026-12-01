@@ -12,6 +12,7 @@ import json
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import jwt as pyjwt
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -178,6 +179,22 @@ async def make_reviewer(
     await session.flush()
     await session.commit()
     return user_id
+
+
+def stub_postgres_only_pages(monkeypatch) -> None:
+    """The Shopee dashboard pages read through Postgres SQL (their own database tests). Where
+    only the reviewer gate is under test, on SQLite, those reads answer empty."""
+    from juli_backend.services.ops import shopee_dashboards
+
+    async def _empty(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        return {}
+
+    async def _no_day(*args: Any, **kwargs: Any) -> None:
+        return None
+
+    for name in ("products", "flows", "ads", "promotions"):
+        monkeypatch.setattr(shopee_dashboards, name, _empty)
+    monkeypatch.setattr(shopee_dashboards, "latest_day", _no_day)
 
 
 def reset_caches() -> None:
