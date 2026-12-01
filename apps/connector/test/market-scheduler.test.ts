@@ -306,17 +306,33 @@ describe("the market run report (outcomes.market_search of the Connector tick)",
     });
   });
 
-  it("the current answer: one page is opened, nothing is posted, the unverified price unit is reported", async () => {
+  it("the current answer is posted and counted; a card without a verified price is read but not saved", async () => {
+    const body = JSON.parse(JSON.stringify(current));
+    body.items[1].item_data.item_card_display_price.hidden_price_display_text = "?";
+    const s = setup({ plan: { ...PLAN, due_keywords: ["hop dung"] } });
+    await s.market.tick();
+    await s.market.onResult(50, answer("hop dung", { body }));
+    expect(s.client.drifts).toEqual([]);
+    expect(s.client.posts[0]?.body.rows).toHaveLength(2);
+    expect(ticksOf(s)[0]?.outcomes).toEqual({
+      market_search: "done:market_search=posted|keywords=1/1,cards_read=3,cards_saved=2,stopped=none",
+    });
+    expectAccepted(ticksOf(s)[0]!);
+  });
+
+  it("an implausible price scale stops the run after one page and says so", async () => {
+    const body = JSON.parse(JSON.stringify(current));
+    for (const card of body.items) {
+      card.item_data.item_card_display_price.price = card.item_card_displayed_asset.display_price.price = 100_000;
+    }
     const s = setup();
     await s.market.tick();
-    await s.market.onResult(50, answer("gang tay", { body: current }));
+    await s.market.onResult(50, answer("gang tay", { body }));
     expect(s.client.posts).toEqual([]);
     expect(s.client.drifts).toEqual(["market_search"]);
     expect(ticksOf(s)[0]).toMatchObject({
-      result: "price_scale_unverified",
-      outcomes: {
-        market_search: "error:market:price_scale_unverified|keywords=1/3,cards_read=3,cards_saved=0,stopped=price_scale_unverified",
-      },
+      result: "price_scale",
+      outcomes: { market_search: "error:market:price_scale|keywords=1/3,cards_read=3,cards_saved=0,stopped=price_scale" },
     });
     expectAccepted(ticksOf(s)[0]!);
     await next(s);

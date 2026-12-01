@@ -4,9 +4,9 @@
 // Public data only: a card's item/shop ids, name, shop name, prices, sold counts, rating, image id.
 // Nothing else leaves the page (trimSearchBody keeps ONLY those fields), no buyer data exists on
 // a search card. Two card shapes (docs/integrations/shopee/market-search-recon.md):
-//  - current (01/12 capture): ids, name, price and sold counts at the captured paths. Rating,
-//    discount, shop name, image and ad marker are on no capture: left out of the row. The price
-//    unit is unverified (MARKET_CARD_PRICE_DIVISOR), so nothing is posted until it is set;
+//  - current (`item_basic` null): the paths and money unit verified on the 01/12 capture. A card
+//    whose price is not of the verified shape (hidden, range, ...) is not posted; what a card does
+//    not state is left out of its row, never 0;
 //  - old (`item_basic`): recon GUESSES, never seen on a real answer.
 // A card list that cannot be read or trusted is DRIFT: the dataset is paused for this extension
 // version and nothing is posted.
@@ -156,13 +156,79 @@ const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? v
 const isCurrentCard = (card: Record<string, unknown>): boolean =>
   !isRecord(card.item_basic) && (isRecord(card.item_card_displayed_asset) || isRecord(card.item_data));
 
-/** The captured paths of a current card beside its top-level `itemid` / `shopid`. */
-function currentFields(card: Record<string, unknown>) {
+/** A stated value: Shopee sends null for what a card does not have. */
+const stated = (value: unknown): boolean => value !== undefined && value !== null && value !== "";
+
+/** Current-answer money in dong: only a positive whole multiple of the verified divisor. */
+function cardVnd(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) return undefined;
+  return value % MARKET_CARD_PRICE_DIVISOR === 0 ? value / MARKET_CARD_PRICE_DIVISOR : undefined;
+}
+
+/**
+ * Whether a current card's price has the one shape the capture shows. Refused: another number type
+ * or scale, the two copies of the price disagreeing, a "hidden price" text, a min / max that differ.
+ * The capture has no hidden or range card and does not say where the hidden text sits, so every
+ * object around the price is checked.
+ */
+function priceShapeVerified(card: Record<string, unknown>): boolean {
+  const asset = record(card.item_card_displayed_asset);
   const data = record(card.item_data);
+  const price = record(data.item_card_display_price);
+  const copy = record(asset.display_price);
+  const around = [card, data, price, asset, copy];
+  if (around.some((o) => stated(o.hidden_price_display_text))) return false;
+  if (around.some((o) => stated(o.price_min) && stated(o.price_max) && o.price_min !== o.price_max)) return false;
+  if (stated(copy.price) && copy.price !== price.price) return false;
+  return cardVnd(price.price) !== undefined;
+}
+
+/**
+ * A current card cut to the verified paths (the page hook sends this; the mapper reads it). A price
+ * of any other shape is left out here, so neither side can post it.
+ */
+function trimCurrent(card: Record<string, unknown>) {
+  const asset = record(card.item_card_displayed_asset);
+  const data = record(card.item_data);
+  const price = priceShapeVerified(card) ? record(data.item_card_display_price) : {};
+  const sold = record(data.item_card_display_sold_count);
   return {
-    name: record(card.item_card_displayed_asset).name,
-    price: record(data.item_card_display_price).price,
-    sold: record(data.item_card_display_sold_count),
+    itemid: card.itemid,
+    shopid: card.shopid,
+    item_card_displayed_asset: { name: asset.name, image: asset.image, sold_count: { text: record(asset.sold_count).text } },
+    item_data: {
+      item_card_display_price: { price: price.price, strikethrough_price: price.strikethrough_price, discount: price.discount },
+      item_card_display_sold_count: { monthly_sold_count: sold.monthly_sold_count, historical_sold_count: sold.historical_sold_count },
+      item_rating: { rating_star: record(data.item_rating).rating_star },
+      shop_data: { shop_name: record(data.shop_data).shop_name },
+    },
+  };
+}
+
+/** The ingest row fields of a current card beside its position; `price` undefined = not to be posted. */
+function currentRow(card: Record<string, unknown>) {
+  const { item_card_displayed_asset: asset, item_data: data } = trimCurrent(card);
+  const price = cardVnd(data.item_card_display_price.price);
+  const struck = cardVnd(data.item_card_display_price.strikethrough_price);
+  const discount = data.item_card_display_price.discount;
+  const rating = nonNeg(data.item_rating.rating_star);
+  return {
+    item_id: digits(card.itemid),
+    title: text(asset.name, 500),
+    price,
+    optional: {
+      shop_id: digits(card.shopid),
+      shop_title: text(data.shop_data.shop_name, 120),
+      price_before_discount: price !== undefined && struck !== undefined && struck > price ? struck : undefined,
+      // 0 = no discount: left out
+      discount_pct: typeof discount === "number" && Number.isInteger(discount) && discount > 0 && discount <= 100 ? discount : undefined,
+      // 0 stars = not rated yet
+      rating: rating !== undefined && rating > 0 && rating <= 5 ? Math.round(rating * 100) / 100 : undefined,
+      sold_monthly: nonNeg(data.item_card_display_sold_count.monthly_sold_count),
+      sold_lifetime: nonNeg(data.item_card_display_sold_count.historical_sold_count),
+      sold_text: text(asset.sold_count.text, 120),
+      image_id: text(asset.image, 100),
+    },
   };
 }
 
@@ -171,7 +237,10 @@ export function marketCardCount(body: unknown): number {
   return Math.min(cardsOf(body)?.length ?? 0, MARKET_MAX_CARDS);
 }
 
-/** An ad card carries an ad id / campaign / keyword next to (not inside) the item (to verify). */
+/**
+ * An ad card carries an ad id / campaign / keyword next to (not inside) the item. The current answer
+ * has the keys `adsid`, `campaignid`, `ads_keyword`, all null on the capture: no ad card observed yet.
+ */
 function isAd(card: Record<string, unknown>): boolean {
   const basic = basicOf(card);
   const marked = (v: unknown) => v !== undefined && v !== null && v !== 0 && v !== "" && v !== false;
@@ -204,20 +273,7 @@ export function trimSearchBody(body: unknown): unknown {
   if (cards === null) return out;
   out.items = cards.slice(0, MARKET_MAX_CARDS).map((card) => {
     const ad = isAd(card) ? { adsid: 1 } : {};
-    if (isCurrentCard(card)) {
-      const { name, price, sold } = currentFields(card);
-      const { monthly_sold_count, historical_sold_count } = sold;
-      return {
-        itemid: card.itemid,
-        shopid: card.shopid,
-        item_card_displayed_asset: { name },
-        item_data: {
-          item_card_display_price: { price },
-          item_card_display_sold_count: { monthly_sold_count, historical_sold_count },
-        },
-        ...ad,
-      };
-    }
+    if (isCurrentCard(card)) return { ...trimCurrent(card), ...ad };
     const basic = basicOf(card);
     const kept: Record<string, unknown> = {};
     for (const key of BASIC_KEYS) if (basic[key] !== undefined) kept[key] = basic[key];
@@ -248,12 +304,7 @@ function median(values: number[]): number {
 }
 
 /** The ingest post for one keyword's page-1 answer. `rows` is empty with `drift` set when it is not trusted. */
-export function mapMarketSearch(
-  keyword: string,
-  body: unknown,
-  capturedAt: number,
-  cardPriceDivisor: number | null = MARKET_CARD_PRICE_DIVISOR,
-): Mapped {
+export function mapMarketSearch(keyword: string, body: unknown, capturedAt: number): Mapped {
   const date = gmt7Date(Math.floor(capturedAt / 1000));
   const missing: string[] = [];
   const unexpected: string[] = [];
@@ -266,27 +317,15 @@ export function mapMarketSearch(
       if (value === undefined && !missing.includes(`items[].${field}`)) missing.push(`items[].${field}`);
     }
   };
+  /** Current cards left out for want of a verified price. */
+  let unpriced = 0;
   for (const [index, card] of (cards ?? []).slice(0, MARKET_MAX_CARDS).entries()) {
     if (isCurrentCard(card)) {
-      const fields = currentFields(card);
-      const itemId = digits(card.itemid);
-      const name = text(fields.name, 500);
-      const raw = nonNeg(fields.price) || undefined; // a zero price is no price
-      need({ itemid: itemId, name, price: raw });
-      if (cardPriceDivisor === null) {
-        // a wrong price is worse than no price: nothing is posted on an unverified unit
-        if (!unexpected.length) unexpected.push("market:price_scale_unverified");
-        continue;
-      }
-      if (itemId === undefined || name === undefined || raw === undefined) continue;
-      const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, item_id: itemId, title: name, price: Math.round(raw / cardPriceDivisor) };
-      // the ad marker is on no capture of this shape: never claimed false, only passed on when seen
-      if (isAd(card)) row.is_ad = true;
-      const optional = {
-        shop_id: digits(card.shopid),
-        sold_monthly: nonNeg(fields.sold.monthly_sold_count),
-        sold_lifetime: nonNeg(fields.sold.historical_sold_count),
-      };
+      const { item_id, title, price, optional } = currentRow(card);
+      need({ itemid: item_id, name: title });
+      if (price === undefined) unpriced += 1; // this card only: never a price of an unverified shape
+      if (item_id === undefined || title === undefined || price === undefined) continue;
+      const row: Row = { keyword, sort: MARKET_SORT, page: 1, pos: index + 1, is_ad: isAd(card), item_id, title, price };
       for (const [key, value] of Object.entries(optional)) if (value !== undefined) row[key] = value;
       rows.push(row);
       continue;
@@ -325,6 +364,8 @@ export function mapMarketSearch(
     put("image_id", text(basic.image, 100));
     rows.push(row);
   }
+  // no card at all with a verified price: the answer's shape changed
+  if (unpriced > 0 && rows.length === 0) need({ price: undefined });
   if (rows.length > 0) {
     const prices = rows.map((r) => r.price as number);
     if (prices.some((p) => p > MAX_PLAUSIBLE_PRICE_VND) || median(prices) < MARKET_MIN_PLAUSIBLE_VND) {

@@ -1,6 +1,6 @@
 {
  "error": null,
- "total_count": 3,
+ "total_ads_count": 0,
  "items": [
   {
    "itemid": 2000001,
@@ -8,24 +8,52 @@
    "item_basic": null,
    "item_card_displayed_asset": {
     "name": "Hộp đựng mẫu loại 1",
-    "unlisted_asset_field": "x"
+    "display_price": {
+     "price": 13000000000
+    },
+    "unlisted_asset_field": "x",
+    "image": "vn-00000000-made-up-1",
+    "images": [
+     "vn-00000000-made-up-1"
+    ],
+    "sold_count": {
+     "text": "95 đã bán/tháng"
+    }
    },
    "item_data": {
+    "itemid": 2000001,
+    "shopid": 666001,
     "item_card_display_price": {
-     "price": 1300000,
-     "unlisted_price_field": 9
-    },
-    "item_card_display_sold_count": {
-     "historical_sold_count": 1201,
-     "monthly_sold_count": 95
-    },
-    "shop_data": {
-     "unlisted_shop_field": "Shop mẫu 1"
+     "price": 13000000000,
+     "strikethrough_price": 16000000000,
+     "original_price": 16000000000,
+     "discount": 19,
+     "hidden_price_display_text": null
     },
     "liked_count": 7,
     "catid": 100001,
-    "is_sold_out": false
+    "is_sold_out": false,
+    "item_card_display_sold_count": {
+     "monthly_sold_count": 95,
+     "historical_sold_count": 1201,
+     "monthly_sold_count_text": "95 đã bán/tháng"
+    },
+    "item_rating": {
+     "rating_star": 4.8765,
+     "rating_count": [
+      12
+     ]
+    },
+    "shop_data": {
+     "shop_icon": "vn-00000000-icon",
+     "shop_name": "Shop mẫu 1"
+    }
    },
+   "adsid": null,
+   "campaignid": null,
+   "ads_keyword": null,
+   "deduction_info": null,
+   "display_ad_tag": null,
    "user_secret": "x"
   },
   {
@@ -33,38 +61,93 @@
    "shopid": 666002,
    "item_basic": null,
    "item_card_displayed_asset": {
-    "name": "Hộp đựng mẫu loại 2"
+    "name": "Hộp đựng mẫu loại 2",
+    "display_price": {
+     "price": 13100000000
+    },
+    "unlisted_asset_field": "x",
+    "image": "vn-00000000-made-up-2",
+    "images": [
+     "vn-00000000-made-up-2"
+    ],
+    "sold_count": {
+     "text": "0 đã bán/tháng"
+    }
    },
    "item_data": {
+    "itemid": 2000002,
+    "shopid": 666002,
     "item_card_display_price": {
-     "price": 1310000
+     "price": 13100000000,
+     "strikethrough_price": null,
+     "original_price": null,
+     "discount": 0,
+     "hidden_price_display_text": null
     },
-    "item_card_display_sold_count": {
-     "historical_sold_count": 0,
-     "monthly_sold_count": 0
-    },
-    "shop_data": {},
-    "liked_count": 0,
+    "liked_count": 7,
     "catid": 100001,
-    "is_sold_out": false
-   }
+    "is_sold_out": false,
+    "item_card_display_sold_count": {
+     "monthly_sold_count": 0,
+     "historical_sold_count": 0,
+     "monthly_sold_count_text": "0 đã bán/tháng"
+    },
+    "item_rating": {
+     "rating_star": 5,
+     "rating_count": [
+      12
+     ]
+    },
+    "shop_data": {
+     "shop_icon": "vn-00000000-icon",
+     "shop_name": "Shop mẫu 2"
+    }
+   },
+   "adsid": null,
+   "campaignid": null,
+   "ads_keyword": null,
+   "deduction_info": null,
+   "display_ad_tag": null
   },
   {
    "itemid": 2000003,
    "shopid": 666003,
    "item_basic": null,
    "item_card_displayed_asset": {
-    "name": "Hộp đựng mẫu loại 3"
+    "name": "Hộp đựng mẫu loại 3",
+    "display_price": {
+     "price": 13200000000
+    },
+    "unlisted_asset_field": "x"
    },
    "item_data": {
+    "itemid": 2000003,
+    "shopid": 666003,
     "item_card_display_price": {
-     "price": 1320000
+     "price": 13200000000,
+     "strikethrough_price": null,
+     "original_price": null,
+     "discount": 0,
+     "hidden_price_display_text": null
     },
-    "shop_data": {},
-    "liked_count": 1,
+    "liked_count": 7,
     "catid": 100001,
-    "is_sold_out": true
-   }
+    "is_sold_out": false,
+    "item_rating": {
+     "rating_star": 0.0,
+     "rating_count": [
+      0
+     ]
+    },
+    "shop_data": {
+     "shop_icon": "vn-00000000-icon"
+    }
+   },
+   "adsid": null,
+   "campaignid": null,
+   "ads_keyword": null,
+   "deduction_info": null,
+   "display_ad_tag": null
   }
  ],
  "extra_tracking": {

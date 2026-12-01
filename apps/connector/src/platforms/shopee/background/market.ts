@@ -39,7 +39,6 @@ const FAILED_JOB = /^(timeout|closed|open_failed|redirected|error_|rejected)/;
 function stopReason(outcome: CaptureOutcome, unexpected: readonly string[]): string {
   if (outcome === "stopped") return "dataset_stopped";
   if (outcome !== "drift") return outcome;
-  if (unexpected.includes("market:price_scale_unverified")) return "price_scale_unverified";
   return unexpected.includes("market:price_scale") ? "price_scale" : "drift";
 }
 
