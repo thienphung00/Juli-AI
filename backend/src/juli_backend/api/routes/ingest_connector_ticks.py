@@ -126,6 +126,9 @@ async def post_connector_tick(
                 # C2: one status per reader of this run (ok / empty / blocked / error + reason).
                 "readers": reader_status.statuses(tick.outcomes),
                 "source_version": tick.source_version,
+                # batch-1201-c fix1: the reporting computer (the token's id, never the token), so
+                # the read-days planner attributes every run report exactly
+                "token_id": str(principal.token_id),
             },
             at=now,
         )

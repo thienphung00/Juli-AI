@@ -604,3 +604,39 @@ async def test_f9_a_freed_lease_is_taken_over_atomically():
     redis.data[key] = f"{A}|100.000"
     got = await store.claim([key], str(B), 60, now=300.0, released=released)
     assert got == {key} and redis.data[key].startswith(str(B))
+
+
+# -- tick token id (owner ask 2) ------------------------------------------------------------------
+
+
+async def test_a_report_is_its_computers_even_when_two_could_have_sent_it_by_time(
+    session, monkeypatch
+):
+    """A spends today's budget, then B reports, then A reports a stock run: by time alone A's
+    spent report could be A's or B's. The tick audit names the token id (never the token), so A
+    still holds nothing."""
+    from juli_backend.models.ops import OpsAuditLog
+
+    monkeypatch.setattr(read_days, "vietnam_today", lambda now=None: TODAY)
+    user, shop = await _shopee_tenant(session)
+    app, _ = await _paired_client(session, shop, user)
+    async with client_for(app) as ext:
+        (a, a_id), (b, _b_id) = await _tokens(session, ext, user, shop, 2)
+        ticks = [
+            (a, _tick("budget_spent", {"ads": "waiting_budget"})),
+            (b, _tick("finished", {"products": "done:item_snapshot=posted"})),
+            (a, _tick("finished", {"products": "done:item_snapshot=posted"}, trigger="stock")),
+        ]
+        for auth, body in ticks:
+            res = await ext.post("/v1/ingest/connector-ticks", json=body, headers={**auth, **V37})
+            assert res.status_code == 202, res.text
+        after = (await ext.get(URL, headers={**a, **V37})).json()
+    assert after["datasets"] == {} and "unsettled_orders" not in after
+    rows = (
+        await session.execute(select(OpsAuditLog.after).where(OpsAuditLog.shop_id == shop.id))
+    ).scalars()
+    recorded = [r for r in rows if isinstance(r, dict) and r.get("kind") == "run"]
+    assert recorded and all(set(r) >= {"token_id"} for r in recorded)
+    assert recorded[0]["token_id"] == str(a_id)
+    bearer = a["Authorization"].removeprefix("Bearer ")
+    assert all(bearer not in str(r) for r in recorded)  # the id only, never the token
