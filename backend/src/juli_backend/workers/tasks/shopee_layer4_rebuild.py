@@ -1,9 +1,15 @@
-"""Celery beat task: the nightly rebuild of every active Shopee shop's stored days (tag 4).
+"""Celery beat task: the nightly rebuild of every active Shopee shop's stored days (tag 4), and
+the keyword roles those shops are missing (batch-1201-c M2).
 
 ``juli_backend.shopee_layer4_rebuild`` (default queue, nightly 22:27 UTC = 05:27 UTC+7, after the
 TikTok layer-4 rebuild): ``services/shopee_analytics/nightly.run_shopee_rebuild`` rebuilds each
 active Shopee shop's data days of the last 14 days, one session per shop; a failing shop is logged
 (type, step, frames) and never stops the rest. Bounded by the task timeout below.
+
+Before the rebuild, ``services/shop_keywords/role_job.run_assign_roles`` gives every enabled
+keyword seed with no role one (the fixed rules; no Connector post or Ops action needed). The two
+steps share one event loop and neither skips the other: a role step that fails is logged (type
+and frames only) and the rebuild runs; a rebuild that times out comes after the roles are stored.
 """
 
 from __future__ import annotations
@@ -12,6 +18,8 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
+from juli_backend.core.observability import describe_error as describe
+from juli_backend.services.shop_keywords import role_job
 from juli_backend.services.shopee_analytics import nightly
 from juli_backend.workers.celery_app import celery_app
 from juli_backend.workers.tasks.database import get_async_database_url
@@ -28,13 +36,17 @@ def shopee_layer4_rebuild() -> dict[str, int]:
     from juli_backend.database.database import ensure_worker_session_factory
 
     factory = ensure_worker_session_factory(get_async_database_url())
+    # One event loop for both steps: the worker's engine must not cross loops.
+    return asyncio.run(_run(factory))
+
+
+async def _run(factory: nightly.SessionFactory) -> dict[str, int]:
+    roles_out = await _assign_keyword_roles(factory)
     today = (datetime.now(UTC) + _SHOP_UTC_OFFSET).date()
     try:
-        report = asyncio.run(
-            asyncio.wait_for(
-                nightly.run_shopee_rebuild(factory, today=today),
-                timeout=nightly.TIMEOUT_SECONDS,
-            )
+        report = await asyncio.wait_for(
+            nightly.run_shopee_rebuild(factory, today=today),
+            timeout=nightly.TIMEOUT_SECONDS,
         )
     except TimeoutError:
         logger.error(
@@ -46,7 +58,22 @@ def shopee_layer4_rebuild() -> dict[str, int]:
         "failed": report.failed,
         "days": report.days,
         "skipped": report.skipped,
+        **roles_out,
     }
+
+
+async def _assign_keyword_roles(factory: nightly.SessionFactory) -> dict[str, int]:
+    """The role step's counts; ``{}`` when the step itself failed (the rebuild still runs)."""
+    try:
+        report = await role_job.run_assign_roles(
+            factory, now=datetime.now(UTC).replace(tzinfo=None)
+        )
+    except Exception as exc:  # type + frames only: a message can carry client values
+        logger.error(
+            "shop_keyword_roles_failed %s", describe(exc), extra={"error_type": type(exc).__name__}
+        )
+        return {}
+    return {"keyword_roles_set": report.assigned, "keyword_role_shops_failed": report.failed}
 
 
 __all__ = ["SHOPEE_LAYER4_REBUILD_TASK", "shopee_layer4_rebuild"]

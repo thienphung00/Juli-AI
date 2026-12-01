@@ -15,7 +15,8 @@ products' core limit; ``loai_tru`` is never given automatically; a disabled seed
 
 batch-1201-c fix1 (F7): read paths (the Connector's keyword list, the builder's market price) use
 :func:`effective`, which computes the roles without writing anything; the roles are stored
-(:func:`assign_missing`) only on paths that commit (seed generation, an accepted market post).
+(:func:`assign_missing`) only on paths that commit (seed generation, an accepted market post,
+and the nightly :mod:`.role_job`, batch-1201-c M2, which needs neither of the two).
 Runs under the caller's shop scope; no commit.
 """
 
