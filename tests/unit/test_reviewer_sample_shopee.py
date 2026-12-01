@@ -52,8 +52,8 @@ DEMO = "/v1/demo/shopee"
 ITEM = "1001"
 
 REC = f"{DEMO}/recommendations"
-#: Each sample-shop READ endpoint and the URL template it must be served at.
-READ_TEMPLATES: dict[tuple[str, str], str] = {
+#: batch-1201: the analytics screens' reads, admitted on EVERY pin (``ANALYTICS_READ_ENDPOINTS``).
+ANALYTICS_TEMPLATES: dict[tuple[str, str], str] = {
     ("GET", f"{DEMO}/overview"): "demo_shopee_analytics:shopee_overview",
     ("GET", f"{DEMO}/matrix"): "demo_shopee_analytics:shopee_matrix",
     ("GET", f"{DEMO}/critical"): "demo_shopee_analytics:shopee_critical",
@@ -64,12 +64,15 @@ READ_TEMPLATES: dict[tuple[str, str], str] = {
     ): "demo_shopee_analytics:shopee_channel_split_products",
     ("GET", f"{DEMO}/metric-view"): "demo_shopee_analytics:shopee_metric_view",
     ("GET", f"{DEMO}/kol-section"): "demo_shopee_analytics:shopee_kol_section",
-    ("GET", f"{DEMO}/exports/tong-quan.xlsx"): "demo_shopee_analytics:shopee_export_tong_quan",
-    ("GET", f"{DEMO}/exports/ke-hoach.xlsx"): "demo_shopee_analytics:shopee_export_ke_hoach",
     ("GET", f"{DEMO}/ranking"): "demo_shopee_analytics:shopee_ranking",
     ("GET", f"{DEMO}/products/{{item_id}}"): "demo_shopee_analytics:shopee_product",
     ("GET", f"{DEMO}/kols"): "demo_shopee_analytics:shopee_kols",
     ("GET", f"{DEMO}/products/{{item_id}}/kols"): "demo_shopee_analytics:shopee_product_kols",
+}
+#: Each sample-ONLY READ endpoint and the URL template it must be served at.
+READ_TEMPLATES: dict[tuple[str, str], str] = {
+    ("GET", f"{DEMO}/exports/tong-quan.xlsx"): "demo_shopee_analytics:shopee_export_tong_quan",
+    ("GET", f"{DEMO}/exports/ke-hoach.xlsx"): "demo_shopee_analytics:shopee_export_ke_hoach",
     (
         "GET",
         f"{DEMO}/products/{{item_id}}/market-price",
@@ -424,7 +427,8 @@ def test_the_sample_table_is_pinned_to_real_routes_and_kept_apart():
             served[(method, route.path)] = (
                 f"{endpoint.__module__}:{endpoint.__qualname__}"
             ).removeprefix("juli_backend.api.routes.")
-    for key, endpoint in {**SAMPLE_TEMPLATES, **LLM_TEMPLATES, **REFUSED_TEMPLATES}.items():
+    every = {**ANALYTICS_TEMPLATES, **SAMPLE_TEMPLATES, **LLM_TEMPLATES, **REFUSED_TEMPLATES}
+    for key, endpoint in every.items():
         assert served.get(key) == endpoint, (key, served.get(key))
     strip = "juli_backend.api.routes."
 
@@ -439,6 +443,10 @@ def test_the_sample_table_is_pinned_to_real_routes_and_kept_apart():
         (m, e) for (m, _), e in WRITE_TEMPLATES.items()
     }
     assert all(reason for _, reason in routes.values())  # every entry says why
+    assert names(reviewer_gate.ANALYTICS_READ_ENDPOINTS) == {
+        (m, e) for (m, _), e in ANALYTICS_TEMPLATES.items()
+    }
+    assert reviewer_gate.ANALYTICS_READ_ENDPOINTS <= reviewer_gate.ALLOWED_ENDPOINTS
     assert names(reviewer_gate.SAMPLE_SHOP_LLM_ENDPOINTS) == {
         (m, e) for (m, _), e in LLM_TEMPLATES.items()
     }
@@ -470,7 +478,7 @@ async def test_every_sample_read_answers_and_writes_nothing(session, world, trip
     card_id = ids["min_spend_voucher"]
     before = await _snapshot(session, reviewer_id=reviewer_id)
     async with client_for(build_app(session)) as client:
-        for method, template in READ_TEMPLATES:
+        for method, template in {**ANALYTICS_TEMPLATES, **READ_TEMPLATES}:
             response = await client.request(
                 method,
                 _fill(template, card_id),
@@ -851,7 +859,7 @@ async def test_the_shop_entry_refuses_a_sample_route_when_the_pin_is_not_sample(
             sample_only=True,
             sample_write=write,
             method="POST" if write else "GET",
-            endpoint="juli_backend.api.routes.demo_shopee_analytics:shopee_overview",
+            endpoint="juli_backend.api.routes.demo_shopee_analytics:shopee_export_tong_quan",
         )
         context.pin = PinMode(MODE_MASKED, writes_enabled=False)
         context.shop = seller.shop

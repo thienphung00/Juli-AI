@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.capability_gate import ANALYTICS_DATA_PLATFORMS, require_capability
-from juli_backend.api.reviewer import reviewer_context
+from juli_backend.api.reviewer import reviewer_context, reviewer_item_id
 from juli_backend.api.routes.shopee_analytics_common import (
     DEFAULT_PERIOD,
     REFUSALS,
@@ -176,6 +176,7 @@ async def shopee_ranking(
 
 @router.get("/products/{item_id}")
 async def shopee_product(
+    request: Request,
     item_id: Annotated[str, Path(pattern=r"^[0-9A-Za-z:_\-]{1,64}$")],
     period: ProductPeriodQ = DEFAULT_PERIOD,
     as_of: DateQ = None,
@@ -183,6 +184,7 @@ async def shopee_product(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     shop_id = shop.id
+    item_id = await reviewer_item_id(request, session, shop_id, item_id) or item_id
     try:
         body = await queries.product_page(
             session, shop_id, item_id, period=period, as_of=as_of, platform=shop.platform
@@ -200,6 +202,7 @@ KolSortQ = Annotated[str, Query(pattern="^(net_profit|orders|gmv|roi_incl_sample
 
 @router.get("/kols")
 async def shopee_kols(
+    request: Request,
     period: PeriodQ = DEFAULT_PERIOD,
     month: MonthQ = None,
     start: Annotated[date | None, Query(alias="from")] = None,
@@ -215,6 +218,7 @@ async def shopee_kols(
 ) -> dict[str, Any]:
     """Phân tích › KOL: KOL x sản phẩm x kênh."""
     shop_id = shop.id
+    item_id = await reviewer_item_id(request, session, shop_id, item_id)
     try:
         body = await queries.kol_table(
             session,
@@ -262,6 +266,7 @@ async def shopee_kols_compare(
 
 @router.get("/products/{item_id}/kols")
 async def shopee_product_kols(
+    request: Request,
     item_id: Annotated[str, Path(pattern=r"^[0-9A-Za-z:_\-]{1,64}$")],
     period: PeriodQ = DEFAULT_PERIOD,
     month: MonthQ = None,
@@ -273,6 +278,7 @@ async def shopee_product_kols(
 ) -> dict[str, Any]:
     """Sản phẩm › Tiếp thị liên kết: the product's KOLs."""
     shop_id = shop.id
+    item_id = await reviewer_item_id(request, session, shop_id, item_id) or item_id
     try:
         body = await queries.kol_product_tab(
             session, shop_id, item_id, **window_args(period, month, start, end, as_of)
@@ -285,6 +291,7 @@ async def shopee_product_kols(
 
 @router.get("/channel-split")
 async def shopee_channel_split(
+    request: Request,
     period: PlanPeriodQ = DEFAULT_PERIOD,
     month: MonthQ = None,
     start: Annotated[date | None, Query(alias="from")] = None,
@@ -296,6 +303,7 @@ async def shopee_channel_split(
 ) -> dict[str, Any]:
     """P100 Tổng quan: Organic / Quảng cáo / Tiếp thị liên kết of the shop or one product."""
     shop_id = shop.id
+    product_id = await reviewer_item_id(request, session, shop_id, product_id)
     try:
         return stamped(
             await channel_split.channel_split(
@@ -343,6 +351,7 @@ MetricQ = Annotated[str, Query(pattern="^(views|ctr|ctor|aov|orders|gmv|margin)$
 
 @router.get("/metric-view")
 async def shopee_metric_view(
+    request: Request,
     metric: MetricQ = "gmv",
     period: PeriodQ = DEFAULT_PERIOD,
     month: MonthQ = None,
@@ -356,6 +365,7 @@ async def shopee_metric_view(
 ) -> dict[str, Any]:
     """P100 Phân tích: one metric by luồng and by sản phẩm, now vs the previous period."""
     shop_id = shop.id
+    product_id = await reviewer_item_id(request, session, shop_id, product_id)
     try:
         return stamped(
             await metric_view.metric_view(
