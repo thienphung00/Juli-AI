@@ -46,6 +46,7 @@ from juli_backend.services.exports.report_calc import (
     PREV_PERIOD,
 )
 from juli_backend.services.metrics.registry import METRICS
+from juli_backend.services.shopee_analytics import cost_rules
 
 CHANNELS = ("organic", "ads", "affiliate")
 CHANNEL_LABELS = {"organic": "Organic", "ads": "Quảng cáo", "affiliate": "Tiếp thị liên kết"}
@@ -241,11 +242,6 @@ def _sum(*vals: float | None) -> float | None:
     return sum(known) if known else None
 
 
-def _sum_whole(*vals: float | None) -> float | None:
-    """The sum of every part; ``None`` when any part is unknown (a part's sum is not the total)."""
-    return None if None in vals else sum(v for v in vals if v is not None)
-
-
 def _div(a: float | None, b: float | None) -> float | None:
     return None if a is None or not b else a / b
 
@@ -267,9 +263,15 @@ def gmv_of(fig: Figures) -> float | None:
 
 
 def cost_of(fig: Figures) -> float | None:
-    """Chi phí marketing (registry ``cost_marketing``) = quảng cáo + tiếp thị liên kết + ưu đãi;
-    ``None`` ("—") when any of the three is unknown (a true 0 counts as 0)."""
-    return _sum_whole(fig.ads_cost, fig.aff_cost, fig.offer_cost)
+    """Chi phí marketing (registry ``cost_marketing``) = quảng cáo + tiếp thị liên kết + ưu đãi,
+    the screen's own rule (``cost_rules.marketing_cost``): ``None`` ("—") when any of the three is
+    unknown (a true 0 counts as 0)."""
+    return _marketing(fig.ads_cost, fig.aff_cost, fig.offer_cost)
+
+
+def _marketing(ads: float | None, affiliate: float | None, offers: float | None) -> float | None:
+    got = cost_rules.marketing_cost(ads, affiliate, offers)
+    return None if got is None else float(got)
 
 
 # ----------------------------------------------------------------------------- Tổng quan
@@ -454,10 +456,8 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
         *refunds,
         ("Doanh thu đơn thành công (khách trả, gồm VAT)", b.paid_success, b.success_orders,
          "file đơn hàng"),
-        # the same figure as the Tổng quan sheet's ưu đãi row (every order line of the window)
-        ("Ưu đãi của shop (thuộc chi phí marketing)",
-         data.now.offer_cost if data.now.offer_cost is not None else b.offers, None,
-         "file đơn hàng"),
+        # the same figure as the Tổng quan sheet's ưu đãi row: unknown there is unknown here
+        ("Ưu đãi của shop (thuộc chi phí marketing)", data.now.offer_cost, None, "file đơn hàng"),
         ("Thực nhận từ Shopee (đơn có file thu nhập)", b.payout, b.payout_orders, "file thu nhập"),
     )  # fmt: skip
     for label, value, orders, src in top:
@@ -688,7 +688,7 @@ def _days_add_up(data: TongQuanData, key: str) -> bool:
 
 def cost_of_day(d: DayRow) -> float | None:
     """One day's Chi phí marketing, by the rule of :func:`cost_of`."""
-    return _sum_whole(d.ads_cost, d.aff_cost, d.offer_cost)
+    return _marketing(d.ads_cost, d.aff_cost, d.offer_cost)
 
 
 def _days(wb: Workbook, data: TongQuanData) -> None:

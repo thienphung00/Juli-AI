@@ -18,6 +18,7 @@ Read-only: nothing here writes.
 | `engine` | order lines -> `OrderLine` + cost + fee context -> waterfall; cost coverage split real / assumed |
 | `compute` | one window's `PeriodView` (profit, flows, ads allocation, levers) shared by every builder |
 | `overview`, `matrix`, `product`, `critical`, `rankings` | pure builders -> JSON-ready dicts |
+| `cost_rules` | pure: Chi phí marketing and its three parts, unknown vs true 0 (the Tổng quan screen and its workbook) |
 | `queries` | one async function per screen (the routes call these) |
 
 Routes: `api/routes/demo_shopee_analytics.py` (seller scope, `/v1/demo/shopee/*`) and
@@ -93,10 +94,13 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (`stored.load_stored`), the funnel base (`funnel.load_rows`) and the spread series leave it out;
   `ShopMetrics.coverage()` says "N/30 ngày có dữ liệu" on Tổng quan, Sản phẩm and Luồng.
 - A day with orders and no costed line has a NULL profit (shop and product), never 0.
-- Tổng quan Excel (`services/exports`): Chi phí marketing is "—" when any of its three parts is
-  unknown, and so are the ratios and totals on it. True zeros only (`collect.with_true_zeros`): no
-  affiliate-marked line in the scope, a covered day without an order, a product without an order
-  in a covered period, a shop that runs no ads.
+- Tổng quan screen (`channel_split` `kpis` / `kpis_prev`) and Excel (`services/exports`), one
+  rule (`cost_rules`): Chi phí marketing is unknown ("—") when any of its three parts is unknown,
+  and so are the workbook's ratios and totals on it. Ads of a window without ad-cost data are
+  unknown. True zeros only (`cost_rules.true_zero_costs`, Shopee): no affiliate-marked order line
+  in the scope, a covered day without an order, a product without an order in a covered period
+  (no line, no stored order, no Shopee product total inside the period), a shop that runs no ads
+  over the periods read. Tổng chi phí, ROI, profit and margins keep the ladder's own inputs.
 - A product row never counts more đơn / GMV than its shop's day; rows on days without order data
   (stale pre-P99 stamps) are ignored on read and rewritten by the backfill.
 

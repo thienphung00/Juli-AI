@@ -20,7 +20,7 @@ from juli_backend.services.exports import collect
 from juli_backend.services.exports import report_sheets as rs
 from juli_backend.services.exports import tong_quan_xlsx as tq
 from juli_backend.services.exports.collect import collect_tong_quan
-from juli_backend.services.shopee_analytics import materialize
+from juli_backend.services.shopee_analytics import cost_rules, materialize
 from juli_backend.services.shopee_analytics.windows import Window
 from tests.support.shopee_analytics import CUR_END, CUR_START, NOW, seed_shopee_shop
 from tests.unit.test_p100_exports import _data
@@ -262,7 +262,10 @@ def test_an_all_shops_ratio_is_never_zero_or_partial_when_a_shop_is_unknown(fiel
 
 
 def test_the_affiliate_cost_is_zero_only_for_order_lines_with_no_affiliate_line():
-    zero_affiliate_cost = collect.zero_affiliate_cost
+    # the rule moved from the collector into ``shopee_analytics.cost_rules`` (the screen reads it)
+    def zero_affiliate_cost(cost, pairs, *, quiet_is_zero=False):
+        return cost_rules.true_zero_costs(None, cost, None, pairs, zero=0.0, quiet=quiet_is_zero)[1]
+
     plain = (SimpleNamespace(affiliate=False), None)
     marked = (SimpleNamespace(affiliate=True), None)
     assert zero_affiliate_cost(None, [plain, plain]) == 0.0

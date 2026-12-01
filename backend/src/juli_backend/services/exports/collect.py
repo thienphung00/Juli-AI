@@ -34,6 +34,7 @@ from juli_backend.services.shopee_analytics import (
     NoShopeeData,
     RowsNotMaterialized,
     channel_split,
+    cost_rules,
     funnel,
     loaders,
     metric_view,
@@ -117,63 +118,6 @@ def _aff_cost_day(view: PeriodView, day: date, product: str | None = None) -> fl
         basis=view.pairs,
     )
     return None if cost is None else float(cost)
-
-
-def zero_affiliate_cost(
-    cost: float | None, pairs: Sequence[tuple[Any, Any]], *, quiet_is_zero: bool = False
-) -> float | None:
-    """The affiliate cost with its true zero: ``affiliate_cost`` states no figure when no affiliate
-    line is in the basis. A scope whose order lines carry no affiliate mark has no commission (0, as
-    the profit counts them); with a marked line it stays unknown. No order line states nothing,
-    unless the caller knows the scope had no order (``quiet_is_zero``)."""
-    if cost is not None:
-        return cost
-    if not pairs:
-        return 0.0 if quiet_is_zero else None
-    return None if any(ln.affiliate for ln, _ in pairs) else 0.0
-
-
-def product_without_order(view: PeriodView, rows: funnel.FunnelRows, product_id: str) -> bool:
-    """The product had no order in a window the order data covers: no order line, no order on its
-    stored days and none in Shopee's product totals of a period inside the window. Its order costs
-    (affiliate, ưu đãi) are then a true 0, as on a quiet day."""
-    if any(ln.product_id == product_id for ln, _ in view.pairs):
-        return False
-    covered = order_data_days(view)
-    start, n = view.window.start, view.window.days
-    if covered is not None and any(start + timedelta(days=k) not in covered for k in range(n)):
-        return False
-    flows = view.data.product_flows
-    inside = flows.totals_basis.basis in ("exact", "contained")  # its orders are the window's
-    if inside and flows.totals.get(product_id, (0, 0))[1] > 0:
-        return False  # Shopee counts orders whose lines never arrived: unread, not none
-    return not any(d.orders for d in rows.product_days if d.item_id == product_id)
-
-
-def with_true_zeros(
-    fig: tq.Figures,
-    pairs: Sequence[tuple[Any, Any]],
-    *,
-    no_ads: bool = False,
-    quiet: bool = False,
-) -> tq.Figures:
-    """``fig`` with 0 where an unstated cost is truly 0 (no affiliate line; a shop that runs no
-    ads; ``quiet``: a scope without an order), in the scope's costs and in its channels'. Every
-    other unknown cost stays unknown."""
-    zeroed = {
-        "ads": 0.0 if fig.ads_cost is None and no_ads else fig.ads_cost,
-        "affiliate": zero_affiliate_cost(fig.aff_cost, pairs, quiet_is_zero=quiet),
-    }
-    channels = dict(fig.channels)
-    for key, cost in zeroed.items():
-        ch = fig.channel(key)
-        if cost == 0 and ch.cost is None and not ch.split_unknown:
-            channels[key] = replace(ch, cost=0.0)
-    offer = 0.0 if fig.offer_cost is None and quiet else fig.offer_cost
-    return replace(
-        fig, channels=channels, ads_cost=zeroed["ads"], aff_cost=zeroed["affiliate"],
-        offer_cost=offer,
-    )  # fmt: skip
 
 
 def _figures(split: dict[str, Any]) -> tq.Figures:
@@ -352,21 +296,6 @@ def _ads_basis(rows: funnel.FunnelRows, shop_id: uuid.UUID, pid: str | None) -> 
     return "overlay" if card is not None and card.ads is not None else "report"
 
 
-def runs_no_ads(*periods: tuple[PeriodView | None, funnel.FunnelRows | None]) -> bool:
-    """No period read has an ad cost or an ad figure of any kind: the shop runs no ads."""
-    return all(
-        view.ads.known_spend is None
-        and view.data.ads_daily.days_covered == 0
-        and all(
-            v is None
-            for r in rows.sources
-            for v in (r.ads_views, r.ads_clicks, r.ads_orders, r.ads_gmv, r.ads_spend)
-        )
-        for view, rows in periods
-        if view is not None and rows is not None
-    )
-
-
 def partition(fig: tq.Figures, *, no_ads: bool = False) -> tq.Figures:
     """``fig`` with its channels' GMV made to add up to its GMV (``report_calc.partition_channels``:
     Organic = GMV - Quảng cáo - Tiếp thị liên kết; unknown ads leave it unknown)."""
@@ -397,13 +326,17 @@ async def _month_rows(
         win = Window(first, last)
         try:
             read = loaded.get((first, last)) or await _view(session, shop_id, win)
-            view, rows = read
-            fig = _figures(await channel_split.split_figures(session, shop_id, view, win, None))
+            view = read[0]
+            # "runs no ads" must hold for the shop's periods and for the month's own read
+            fig = _figures(
+                await channel_split.split_figures(
+                    session, shop_id, view, win, None,
+                    no_ads=no_ads and cost_rules.runs_no_ads(read),
+                )
+            )  # fmt: skip
         except RowsNotMaterialized:
             out.append(rs.MonthRow(label))
             continue
-        # "runs no ads" must hold for the shop's periods and for the month's own read
-        fig = with_true_zeros(fig, view.pairs, no_ads=no_ads and runs_no_ads(read))
         out.append(rs.MonthRow(label, fig.gmv, fig.orders, fig.profit, tq.cost_of(fig)))
     return out
 
@@ -466,17 +399,15 @@ async def collect_tong_quan(
         if i.startswith(UNMATCHED_PREFIX):
             names[i] = UNMATCHED_LABEL
 
-    no_ads = runs_no_ads((view, frows), (pview, prev_rows))
+    no_ads = cost_rules.runs_no_ads((view, frows), (pview, prev_rows))
 
     async def figures(
         v: PeriodView | None, w: Window, pid: str | None, rows_: funnel.FunnelRows | None
     ) -> tq.Figures:
         if v is None or rows_ is None:
             return tq.Figures()
-        fig = _figures(await channel_split.split_figures(session, shop_id, v, w, pid))
-        pairs = [(ln, pb) for ln, pb in v.pairs if pid is None or ln.product_id == pid]
-        quiet = pid is not None and product_without_order(v, rows_, pid)
-        fig = with_true_zeros(fig, pairs, no_ads=no_ads, quiet=quiet)
+        split = await channel_split.split_figures(session, shop_id, v, w, pid, no_ads=no_ads)
+        fig = _figures(split)
         base = _net_revenue_known(v, pid)
         return partition(
             replace(fig, ads_basis=_ads_basis(rows_, shop_id, pid), net_revenue_known=base),
@@ -552,14 +483,19 @@ async def collect_tong_quan(
             ads = _f(spend.get(d))
         gmv_by = {key: _f(by[key]["gmv"]) if traffic else None for key in tq.CHANNELS}
         orders_by = {key: _f(by[key]["orders"]) if traffic else None for key in tq.CHANNELS}
+        ads, affiliate, offers = cost_rules.true_zero_costs(
+            ads, _aff_cost_day(view, d, product_id),
+            _offer_cost(view, product_id, d) if pairs else None, pairs,
+            zero=0.0, no_ads=no_ads, quiet=quiet,
+        )  # fmt: skip
         days.append(
             tq.DayRow(
                 d,
                 gmv_by,
                 orders_by,
-                0.0 if ads is None and no_ads else ads,
-                zero_affiliate_cost(_aff_cost_day(view, d, product_id), pairs, quiet_is_zero=quiet),
-                _offer_cost(view, product_id, d) if pairs or quiet else None,
+                ads,
+                affiliate,
+                offers,
                 _stored_day_profit(view, sd, d, product=bool(product_id)),
                 total_gmv=None if sd is None else _f(sd.gmv),
                 total_orders=None if sd is None else _f(sd.orders),
