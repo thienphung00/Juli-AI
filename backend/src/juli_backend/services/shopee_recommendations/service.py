@@ -210,19 +210,22 @@ class GenerationReport:
     card_ids: list[str] = field(default_factory=list)
     skipped_refusals: Counter[str] = field(default_factory=Counter)
     skipped_duplicates: int = 0
+    #: the same change on a product whose card expired within 7 days (owner #276)
+    skipped_cooldown: int = 0
     #: ranked cards beyond ``max_cards``
     over_limit: int = 0
 
     def skip_counts(self) -> dict[str, int]:
         """Why candidates made no new card, one count per reason, zeros left out: ``refused`` (the
         card builder), ``below_band``, a ranking filter (the first one failed, e.g.
-        ``locked_by_plan``), ``duplicate_open`` and ``over_daily_limit``."""
+        ``locked_by_plan``), ``duplicate_open``, ``expired_recently`` and ``over_daily_limit``."""
         out: Counter[str] = Counter()
         for key, n in self.skipped_refusals.items():
             out["below_band" if key.startswith("below_band:") else "refused"] += n
         if self.rank is not None:
             out.update(self.rank.counts)
         out["duplicate_open"] += self.skipped_duplicates
+        out["expired_recently"] += self.skipped_cooldown
         out["over_daily_limit"] += self.over_limit
         return {key: n for key, n in sorted(out.items()) if n}
 
@@ -238,6 +241,7 @@ class GenerationReport:
             "mega": self.mega,
             "refusals": dict(self.skipped_refusals),
             "duplicates": self.skipped_duplicates,
+            "expired_recently": self.skipped_cooldown,
         }
 
 
@@ -349,6 +353,12 @@ async def generate_cards(
     await store_results(session, shop_id, env, [card for _, card in built], now=now)
     built, below_band = trigger_adapter.route_cards(env, built)  # F11
     report.skipped_refusals.update({f"below_band:{k}": n for k, n in below_band.items()})
+    # owner #276: the same change on a product whose card expired within 7 days is not sent again;
+    # dropped before ranking, so the product's next change and the next candidate move up
+    cooling = await store.cooling_down(session, shop_id, now)
+    kept_built = [(c, card) for c, card in built if store.cooldown_key(card) not in cooling]
+    report.skipped_cooldown = len(built) - len(kept_built)
+    built = kept_built
     report.generated = len(built)
     cards_by_id = {f"c{i}": (c, card) for i, (c, card) in enumerate(built)}
     gaps = gaps_of(env)
@@ -1644,6 +1654,30 @@ async def expire_old(
         await _requeue(session, p, now)
         n += 1
     return n
+
+
+async def reopen_expired(
+    session: AsyncSession, shop_id: uuid.UUID, p: ShopProposal, *, now: datetime
+) -> bool:
+    """The seller's own import answers a card that expired unanswered (b1201d-fix1 D3): it is
+    ``sent`` again from ``now``, so the import records the decision and the execution exactly as
+    before the card could expire. The ``expired`` event stays in the journey. Any other withdrawn
+    card (Ops, a board reset) is left alone. Returns whether it reopened."""
+    meta = await store.card_meta(session, shop_id, p.id)
+    if not _is_expired(p, meta):
+        return False
+    now = _naive(now)
+    p.status = STATUS_SENT
+    p.sent_at = now
+    p.updated_at = now
+    await store.set_meta(
+        session,
+        shop_id,
+        p.id,
+        {"withdrawn": None, "reopened": {"from": store.EXPIRED_REASON, "at": now.isoformat()}},
+    )
+    await session.flush()
+    return True
 
 
 # --------------------------------------------------------------------------- executed

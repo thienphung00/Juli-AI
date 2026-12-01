@@ -231,9 +231,15 @@ async def test_the_run_expires_first_and_then_makes_the_next_cards(session, monk
     week = await daily.run_shop(session, sid, now=NOW + timedelta(days=7))
     await session.commit()
     assert week.expired == first.sent
-    # no lock and no open duplicate is left, so the same changes can be proposed again
-    assert week.generated >= 1 and week.sent == week.generated
-    assert await _count(session, sid, status="sent") == week.sent
+    # owner #276 (changed by b1201d-fix1 D5; this test used to expect them back the same day):
+    # the same changes are held for 7 days after they expired ...
+    assert week.skipped.get("expired_recently") == first.sent
+    assert week.sent == week.generated
+    later = await daily.run_shop(session, sid, now=NOW + timedelta(days=14, hours=1))
+    await session.commit()
+    # ... then no lock and no open duplicate is left, so they can be proposed again
+    assert later.generated >= 1 and later.sent == later.generated
+    assert await _count(session, sid, status="sent") == later.sent
 
 
 async def test_a_failed_generation_keeps_the_expiry_and_records_the_failure(engine, monkeypatch):

@@ -98,7 +98,17 @@ Status: `draft` (Ops) -> `sent` (Ops publishes) -> `approved` / `changes_request
   own. `service.list_cards` / `card_detail` / `card_by_code` report it as `status = "expired"` and
   show it to the seller as history; a card Ops withdrew stays hidden. `planned`, `approved` and
   `changes_requested` cards never expire. The same change can be proposed again afterwards
-  (ADR-107 d.4).
+  (ADR-107 d.4), but not within 7 days (owner #276): `generate_cards` drops a candidate whose
+  `store.cooldown_key` (change kind + its products; campaign / shop for a card without one) matches
+  an engine card that expired less than `store.EXPIRED_COOLDOWN_DAYS` ago, before ranking, so the
+  next candidate moves up (`skipped.expired_recently`). Imported and manual cards hold nothing back.
+- The seller's own import still answers an expired card (b1201d-fix1 D3): a planned-changes row with
+  a decision or "hoàn thành" calls `service.reopen_expired` (back to `sent` from now; the `expired`
+  event stays) and is then recorded as before (`rows[].reopened`); `planned_changes.external`
+  `existing_refs` does not count an expired card as live, so its ref can be imported again. A card
+  withdrawn for any other reason is never reopened.
+- Chat's lookup by code (`analytics_agent.cards_service.stored_card`) finds an expired card and
+  marks its title with the status label "Hết hạn".
 - `daily_generation.run_shop` calls it on every run of a real shop, before generating, and writes one
   `ops_audit_log` row per run (`system_shopee_daily_cards`: day, trigger, status, generated, sent,
   expired, `skipped` counts per reason, `held_products`, reason). Expiry and generation each have
@@ -216,12 +226,20 @@ start.
 - Combo readings: `platform_promotions` bundle rows with a `combo_id`, compared by the combo read-back's own rule (`readback_compare.confirms` = `compare` says `match` on the tiers) against the filled form (`filled_form`, `job_view.forward_payload`), else the change's tiers / type / product count. Commission readings: `item_catalog` posts that read `commission_pct`, compared by `readback_compare.same_commission` (also the revert read-back's), on every product of the card. Neither kind gets a `verified` / `mismatch` / `not_seen` event, so it is never "pending" in Thực hiện: it is listed here unmeasured until a reading confirms it. The `combos` reader and the open-campaign read run only for a read-back job (queued at "Đã làm"), not daily. Details and ambiguous cases: the `verification` docstring.
 - Unconfirmed card: listed in Đo lường with `started` / `ends` / `days_measured` null, verdict
   `chua_ket_luan`, no figure; left out of its change set's and group's reading; no observation.
-- Đo lường rows = every executed card not reverted and not still being read back.
+- Đo lường rows = every executed card not still being read back (`tabOfCard`); a reverted one is
+  a row with dashes (`reverted: true`), never measured nor learned from.
+- `measurement_view.views` is the ONE filter of what a card may show of its set's stored state
+  (label, running Thực tế, group, ads figure, closed window, `impact_*` readings): nothing for an
+  unconfirmed or reverted card, only what was read from a covering confirmed start otherwise. Đo
+  lường, Thực hiện, `service.list_cards` / `card_detail` (`measurement`, `status`, the journey's
+  `impact_*` rows) all read it, so an unconfirmed card never reads "Đã đo xong".
 - A change set is measured from the latest start of its confirmed cards; groups
   (`running.group_sets(sets, starts)`) overlap on those days. A figure or finished reading stored
   from a day that is no covering card's start is withdrawn (`running.regroup`), a finished set
   runs again, a new `impact_final` gets a dated dedup key, and observations stored from the old
-  reading are dropped (`measure.unlearnable`).
+  reading are dropped (`measure.unlearnable`). A reading over another window from the same start
+  (a group read again over a longer window after a late confirmation) gets `:<start>:<days>d`, so
+  every member holds the new reading; the same reading again is deduplicated.
 - A group of newly executed cards shows from the next daily run: `service.mark_executed` calls
   `running.regroup` before it writes the `executed` events, so the new card has no start yet.
 - A card confirmed after its set closed (the finished reading lacks it) reopens that set, or its

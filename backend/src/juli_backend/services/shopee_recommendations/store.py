@@ -403,6 +403,44 @@ async def expired_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str
     return await _withdrawn_for(session, shop_id, EXPIRED_REASON)
 
 
+#: Owner #276 (2026-12-01): after a card expires, the same change on the same product is not
+#: sent again for this many days.
+EXPIRED_COOLDOWN_DAYS = 7
+
+
+def cooldown_key(card: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
+    """The "same change on the same product" of owner #276: the change kind and its products
+    (a campaign / shop-wide card: its campaign key / the shop) -- the verifier's reading of the
+    owner's words, wider than a duplicate card (no target value)."""
+    scope = card.get("scope") or {}
+    items = tuple(sorted(str(i) for i in scope.get("product_ids") or ()))
+    if not items:
+        items = (f"{scope.get('level') or 'shop'}:{scope.get('campaign_key') or ''}",)
+    return str(card.get("change_kind")), items
+
+
+async def cooling_down(
+    session: AsyncSession, shop_id: uuid.UUID, now: datetime
+) -> set[tuple[str, tuple[str, ...]]]:
+    """:func:`cooldown_key` of the engine's cards that expired less than
+    :data:`EXPIRED_COOLDOWN_DAYS` days before ``now`` (imported and manual cards never hold one:
+    the seller's own card is not the engine's to hold back)."""
+    expired = await expired_card_ids(session, shop_id)
+    if not expired:
+        return set()
+    out: set[tuple[str, tuple[str, ...]]] = set()
+    for p, card in await list_cards(session, shop_id, statuses=[STATUS_WITHDRAWN]):
+        if str(p.id) not in expired or (card.get("origin") or ORIGIN_ENGINE) != ORIGIN_ENGINE:
+            continue
+        at = ((await card_meta(session, shop_id, p.id)).get("withdrawn") or {}).get("at")
+        if not at:
+            continue
+        when = datetime.fromisoformat(str(at)).replace(tzinfo=None)
+        if now - when < timedelta(days=EXPIRED_COOLDOWN_DAYS):
+            out.add(cooldown_key(card))
+    return out
+
+
 def provenance(card: Mapping[str, Any]) -> dict[str, Any]:
     """``{origin, created_by?}`` of a card: ``engine`` unless a person built it by hand."""
     out: dict[str, Any] = {"origin": card.get("origin") or ORIGIN_ENGINE}

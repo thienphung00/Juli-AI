@@ -16,6 +16,9 @@ from typing import Any
 
 from juli_backend.services.analytics_agent.data_service import SessionFactory
 
+#: the card list's status label of an expired card (apps/demo ``STATUS_LABEL.expired``)
+EXPIRED_LABEL = "Hết hạn"
+
 
 class ServiceCardEngine:
     def __init__(self, factory: SessionFactory, shop_id: uuid.UUID) -> None:
@@ -92,7 +95,9 @@ class ServiceCardEngine:
 
     async def stored_card(self, code: str) -> dict[str, Any]:
         """T4: the seller's own card by code, with its stored results laid over (never recomputed).
-        Another shop's code, a withdrawn card or an unknown one is just ``ok: False``."""
+        Another shop's code, a withdrawn card or an unknown one is just ``ok: False``. A card that
+        expired unanswered is found, its title marked with the status the card list shows
+        (``Hết hạn``, b1201d-fix1 D6)."""
         from sqlalchemy import select
 
         from juli_backend.models.shop_proposals import ShopProposal
@@ -108,14 +113,18 @@ class ServiceCardEngine:
                         ShopProposal.shop_id == self.shop, ShopProposal.code == parsed[0]
                     )
                 )
-                if p is None or p.status in ("withdrawn", "superseded"):
+                if p is None:
+                    return {"ok": False}
+                expired = str(p.id) in await store.expired_card_ids(s, self.shop)
+                if p.status in ("withdrawn", "superseded") and not expired:
                     return {"ok": False}
                 card = await store.card_payload(s, self.shop, p.id)
-                return (
-                    {"ok": False}
-                    if card is None
-                    else {"ok": True, "card": {**card, "code": parsed[0]}}
-                )
+                if card is None:
+                    return {"ok": False}
+                out = {**card, "code": parsed[0]}
+                if expired:
+                    out["title"] = f"{card.get('title') or ''} · {EXPIRED_LABEL}".lstrip(" ·")
+                return {"ok": True, "card": out, "status": "expired" if expired else p.status}
             finally:
                 await s.rollback()
 
