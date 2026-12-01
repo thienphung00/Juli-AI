@@ -628,10 +628,10 @@ class ReviewerMasker:
         """One field of a record: identity keys are aliased by KEY (P75, fail closed)."""
         row = self._table_row(record) if name in ("id", "label") else None
         if row is not None and isinstance(value, str):
-            kind, row_id = row
+            table_kind, row_id = row
             if name == "id":
-                return self._id_value(kind, value, pattern)
-            return title_alias(kind, row_id)
+                return self._id_value(table_kind, value, pattern)
+            return title_alias(table_kind, row_id)
         if name == "name" and self._list_kind and isinstance(value, str):
             return self._title_value(self._list_kind, record, value)
         if name in _NAMED_LISTS and not isinstance(value, str):
