@@ -16,7 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.services.ops import audit
-from juli_backend.services.shopee_recommendations.connector_state import ACTION_CONNECTOR_TICK
+from juli_backend.services.shopee_recommendations.connector_state import (
+    ACTION_CONNECTOR_TICK,
+    is_run_extra,
+)
 
 #: How far back the tick reports are read, and how many (a day has a few runs).
 LOOKBACK = timedelta(days=3)
@@ -49,6 +52,8 @@ def problems_of(rows: list[OpsAuditLog]) -> list[dict[str, Any]]:
     for row in runs:
         at = _at(row)
         for reader, outcome in ((row.after or {}).get("outcomes") or {}).items():
+            if is_run_extra(reader):
+                continue  # run metadata (A2-5), not a reader
             outcome = str(outcome)
             if reader not in newest:
                 newest[reader] = outcome
