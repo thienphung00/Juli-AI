@@ -4,6 +4,7 @@ a DRAFT only (the seller approves it in the card). Fake parser output only: no p
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from typing import Any, cast
 
@@ -137,18 +138,64 @@ async def test_a_budget_under_shopees_minimum_is_explained_and_nothing_is_built(
     assert not sink.of("card") and not getattr(eng, "custom_calls", [])
 
 
-async def test_one_product_one_new_campaign_an_open_one_is_named_not_doubled() -> None:
-    open_card = {
-        "kind": "ads_new_campaign",
-        "item_id": "p1",
-        "status": "sent",
-        "code": "JC-0042",
-        "change_after": "something else",
+def _stored_campaign(
+    items: list[str], status: str = "sent", code: str = "JC-TEST-0001"
+) -> dict[str, Any]:
+    """A new-campaign card as ``ServiceData.open_cards`` returns it from ``shop_proposals``: the
+    coarse stored kind ("ads"), the card's own kind in ``change_kind``, ``item_id`` = the first
+    product only, every product in ``change_after.items`` (a JSON text)."""
+    return {
+        "kind": "ads",
+        "change_kind": "ads_new_campaign",
+        "item_id": items[0],
+        "status": status,
+        "planned_start": None,
+        "subject_label": "Chiến dịch quảng cáo mới",
+        "change_after": json.dumps(
+            {
+                "change_kind": "ads_new_campaign",
+                "campaign": "new",
+                "daily_budget": 150000,
+                "items": items,
+                "inputs": {"daily_budget": 150000, "start": "2026-11-26"},
+            }
+        ),
+        "code": code,
     }
-    sink, _ = await _run(_llm(), AdsEngine(), cards=[open_card])
+
+
+async def test_one_product_one_new_campaign_an_open_one_is_named_not_doubled() -> None:
+    sink, _ = await _run(_llm(), AdsEngine(), cards=[_stored_campaign(["p1"])])
     nc = sink.of("no_card")[0]
-    assert nc["existing_card_code"] == "JC-0042"
+    assert nc["existing_card_code"] == "JC-TEST-0001"
     assert not sink.of("card")
+
+
+async def test_a_group_campaign_holding_the_product_blocks_a_second_one() -> None:
+    eng = AdsEngine()
+    sink, _ = await _run(_llm(), eng, cards=[_stored_campaign(["p9", "p1", "p3"])])
+    assert sink.of("no_card")[0]["existing_card_code"] == "JC-TEST-0001"
+    assert not sink.of("card") and not getattr(eng, "custom_calls", [])
+
+
+async def test_a_campaign_of_another_product_does_not_block_a_draft() -> None:
+    sink, _ = await _run(_llm(), AdsEngine(), cards=[_stored_campaign(["p2"])])
+    assert len(sink.of("card")) == 1 and not sink.of("no_card")
+
+
+async def test_a_withdrawn_or_expired_campaign_does_not_block_a_draft() -> None:
+    cards = [
+        _stored_campaign(["p1"], status="withdrawn"),
+        _stored_campaign(["p1"], status="expired"),
+    ]
+    sink, _ = await _run(_llm(), AdsEngine(), cards=cards)
+    assert len(sink.of("card")) == 1 and not sink.of("no_card")
+
+
+async def test_another_ads_card_of_the_product_is_not_a_second_campaign() -> None:
+    other = {**_stored_campaign(["p1"]), "change_kind": "ads_budget"}
+    sink, _ = await _run(_llm(), AdsEngine(), cards=[other])
+    assert len(sink.of("card")) == 1
 
 
 async def test_no_figure_is_the_builders_dash_and_its_reason() -> None:

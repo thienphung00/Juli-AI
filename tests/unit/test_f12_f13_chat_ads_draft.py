@@ -267,3 +267,22 @@ async def test_f12_the_sent_ads_draft_keeps_the_builders_setup_and_its_forecast(
     sent = card["versions"][0]["result"]
     assert sent["reason"] != "no_spec" and sent["estimable"], sent.get("reason")
     assert _same(sent["option"]) == _same(drafted["option"])
+    # the stored row, read the way ``ServiceData.open_cards`` reads it, is found as an open
+    # campaign of that product (the coarse kind is "ads"; the card's own kind is change_after's)
+    from juli_backend.models.shop_proposals import ShopProposal
+    from juli_backend.services.analytics_agent.create_card import _open_campaign
+
+    p = await session.get(ShopProposal, _uuid.UUID(out["card_id"]))
+    assert p is not None and p.kind == "ads" and p.item_id == item
+    row = {
+        "kind": p.kind,
+        "change_kind": p.change_after["change_kind"],
+        "item_id": p.item_id,
+        "status": p.status,
+        "change_after": json.dumps(p.change_after),
+        "code": p.code,
+    }
+    assert row["change_kind"] == "ads_new_campaign" and item in p.change_after["items"]
+    hit = _open_campaign([row], item)
+    assert hit is not None and hit["existing_card_code"] == p.code
+    assert _open_campaign([row], "other-item") is None

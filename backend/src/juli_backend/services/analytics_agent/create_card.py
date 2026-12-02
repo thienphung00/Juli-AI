@@ -6,6 +6,7 @@ the seller's words or from the recommendation engine, never from a model.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
@@ -397,11 +398,40 @@ def _pending(intent: dict[str, Any], restated: str, as_of: date) -> dict[str, An
     }
 
 
+#: statuses that keep a card open against a second copy (``store.OPEN_STATUSES``): a withdrawn,
+#: rejected, superseded, expired or measured card never blocks
+_OPEN_STATUSES = frozenset(
+    {"draft", "sent", "changes_requested", "planned", "approved", "executed"}
+)
+
+
+def campaign_items(card: dict[str, Any]) -> set[str]:
+    """The products of a stored new-campaign card. ``shop_proposals.item_id`` holds the first
+    product only; the whole group is ``change_after.items`` (a JSON text from ``open_cards``)."""
+    out = {str(card["item_id"])} if card.get("item_id") else set()
+    raw = card.get("change_after")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = None
+    if isinstance(raw, dict):
+        out.update(str(i) for i in raw.get("items") or [])
+    return out
+
+
 def _open_campaign(open_cards: list[dict[str, Any]], item: str | None) -> dict[str, Any] | None:
-    """The no_card event naming an open new-campaign card of ``item`` (one product, one ad
-    campaign), else None."""
+    """The no_card event naming an open new-campaign card that holds ``item`` (one product, one ad
+    campaign), else None. ``open_cards`` rows carry the coarse stored ``kind`` ("ads"); the card's
+    own kind is ``change_kind``."""
+    if not item:
+        return None
     for c in open_cards:
-        if c.get("kind") == ENGINE_KIND[ADS_NEW] and (c.get("item_id") or None) == item:
+        if (
+            c.get("change_kind") == ENGINE_KIND[ADS_NEW]
+            and c.get("status") in _OPEN_STATUSES
+            and item in campaign_items(c)
+        ):
             return {
                 "type": "no_card",
                 "reason_vi": f"Đã có thẻ {c.get('code') or ''}".strip(),
