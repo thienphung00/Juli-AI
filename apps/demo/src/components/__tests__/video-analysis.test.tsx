@@ -157,4 +157,61 @@ describe("content-analysis client", () => {
     expect(headers["X-Upload-Token"]).toBe("t.k");
     expect(calls.join(" ")).not.toContain("token=");
   });
+
+  const TARGET = { kind: "video", contentRef: "video:1", productId: "p" } as const;
+  const FILE = () => new File(["0123456789"], "clip.mp4", { type: "video/mp4" });
+
+  /** One slot of 4-byte chunks over a 10-byte file; `last` answers every PUT of the last chunk. */
+  function uploadServer(last: (attempt: number) => Response, read: () => Response) {
+    const calls: string[] = [];
+    let attempts = 0;
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      calls.push(`${method} ${url}`);
+      if (method === "POST") {
+        return Response.json(
+          { data: { analysis: analysis({ status: "awaiting_upload" }), upload: { url: "/v1/demo/content-analysis/a-1/file", token: "t.k", chunk_bytes: 4, expires_at: "" } } },
+          { status: 201 },
+        );
+      }
+      if (method === "GET") return read();
+      const offset = Number(new URL(url, "http://x").searchParams.get("offset"));
+      if (offset === 8) return last((attempts += 1));
+      return Response.json({ data: analysis({ status: "awaiting_upload", upload: { received_bytes: offset + 4, size_bytes: 10 } }) });
+    });
+    const run = (progress: number[] = []) =>
+      uploadVideo({ token: "tok", shopId: "shop", fetchImpl: fetchImpl as unknown as typeof fetch }, TARGET, FILE(), (f) => progress.push(f));
+    return { calls, run };
+  }
+
+  const conflict = (detail: Record<string, unknown>) => Response.json({ detail }, { status: 409 });
+
+  it("treats a resent last chunk answering 409 not_uploading as uploaded: re-reads, no error", async () => {
+    const server = uploadServer(
+      (attempt) => (attempt === 1 ? new Response("bad gateway", { status: 502 }) : conflict({ code: "not_uploading", message: "Video này đã tải lên xong." })),
+      () => Response.json({ data: analysis({ status: "queued", upload: { received_bytes: 10, size_bytes: 10 } }) }),
+    );
+    const progress: number[] = [];
+    const out = await server.run(progress);
+    expect(out.status).toBe("queued");
+    expect(progress.at(-1)).toBe(1);
+    expect(server.calls.at(-1)).toBe("GET /v1/demo/content-analysis/a-1");
+  });
+
+  it("re-reads the analysis when the server already holds every byte of the resent last chunk", async () => {
+    const server = uploadServer(
+      (attempt) => (attempt === 1 ? new Response("bad gateway", { status: 502 }) : conflict({ code: "offset_mismatch", message: "x", expected_offset: 10 })),
+      () => Response.json({ data: analysis({ status: "queued", upload: { received_bytes: 10, size_bytes: 10 } }) }),
+    );
+    expect((await server.run()).status).toBe("queued");
+    expect(server.calls.at(-1)).toBe("GET /v1/demo/content-analysis/a-1");
+  });
+
+  it("keeps the error when the re-read says the upload never ended, or cannot be read", async () => {
+    const refusal = () => conflict({ code: "not_uploading", message: "Video này đã tải lên xong." });
+    const waiting = uploadServer(refusal, () => Response.json({ data: analysis({ status: "awaiting_upload" }) }));
+    await expect(waiting.run()).rejects.toMatchObject({ code: "not_uploading" });
+    const unread = uploadServer(refusal, () => new Response("down", { status: 500 }));
+    await expect(unread.run()).rejects.toMatchObject({ code: "not_uploading" });
+  });
 });

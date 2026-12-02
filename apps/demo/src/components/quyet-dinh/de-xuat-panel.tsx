@@ -20,7 +20,8 @@ import { num } from "../../lib/vn-format";
 import { REJECT_DIALOG_BODY, ReasonDialog } from "./reason-dialog";
 import { RecommendationCard } from "./recommendation-card";
 import { useNarrow } from "./use-narrow";
-import { useRulesControl, useSimulateApprove, useWriteControl } from "../seller-view-context";
+import { useHideRefused, useRulesControl, useSimulateApprove, useWriteControl } from "../seller-view-context";
+import { useAgentCardApproveOff } from "../../lib/reviewer/mode";
 
 /**
  * Đề xuất (ADR-109 Amendment 1; `Main.dc.html`, `Mobile.dc.html`,
@@ -37,6 +38,8 @@ export interface DeXuatPanelProps {
   readonly statusOverrides: Readonly<Record<string, CardStatus>>;
   /** Run created by this visit's approve, by card id. */
   readonly runByCard: Readonly<Record<string, string>>;
+  /** #181: cards whose Duyệt the API refused as a used-up partner draft. */
+  readonly spentCards?: ReadonlySet<string>;
   readonly busy: boolean;
   readonly progress: string | null;
   readonly cardErrors: Readonly<Record<string, string>>;
@@ -65,6 +68,7 @@ export function DeXuatPanel({
   rulesStatus,
   statusOverrides,
   runByCard,
+  spentCards,
   busy,
   progress,
   cardErrors,
@@ -105,6 +109,9 @@ export function DeXuatPanel({
   // P32-A: a simulated Duyệt writes nothing, so the stability-band gate (which
   // protects real listing writes) does not block the partner trial account.
   const simulateApprove = useSimulateApprove();
+  // batch-1201: no button the API refuses a reviewer (read-only pin; #58 the sample's agent cards)
+  const hideRefused = useHideRefused();
+  const approveOff = useAgentCardApproveOff();
 
   const statusOf = (card: CardView): CardStatus => statusOverrides[card.id] ?? card.status;
   const blockReason = !bandsSet ? (rulesStatus === "loading" ? "Đang tải quy tắc của shop…" : BANDS_MISSING_PROMPT) : null;
@@ -133,6 +140,7 @@ export function DeXuatPanel({
           return (
             <RecommendationCard
               analysisHref={analysisHrefForDecision(group.cards.find((c) => c.id === view.id)?.item ?? group.cards[0].item)}
+              approveSpent={spentCards?.has(view.id) ?? false}
               blockedReason={cardBlock}
               focused={highlight === `card:${view.id}`}
               rejectReason={rejectReasons[view.id] ?? null}
@@ -184,18 +192,22 @@ export function DeXuatPanel({
               </div>
               {group.content ? null : (
               <div className="qv-group__actions">
-                <button
-                  aria-describedby={groupBlock ? `${headingId}-block` : undefined}
-                  className="qv-btn qv-btn--primary"
-                  onClick={() => setPendingBatch(runnable.map((card) => card.id))}
-                  type="button"
-                  {...write(busy || groupBlock !== null)}
-                >
-                  Duyệt {runnable.length} thẻ
-                </button>
-                <button className="qv-btn qv-btn--secondary" onClick={onOpenRules} type="button" {...write()}>
-                  Sửa
-                </button>
+                {hideRefused || approveOff ? null : (
+                  <button
+                    aria-describedby={groupBlock ? `${headingId}-block` : undefined}
+                    className="qv-btn qv-btn--primary"
+                    onClick={() => setPendingBatch(runnable.map((card) => card.id))}
+                    type="button"
+                    {...write(busy || groupBlock !== null)}
+                  >
+                    Duyệt {runnable.length} thẻ
+                  </button>
+                )}
+                {hideRefused ? null : (
+                  <button className="qv-btn qv-btn--secondary" onClick={onOpenRules} type="button" {...write()}>
+                    Sửa
+                  </button>
+                )}
               </div>
               )}
               {groupBlock && !group.content ? (
@@ -288,6 +300,7 @@ function StabilityCard({
   readonly onOpenRules: () => void;
 }) {
   const write = useRulesControl();
+  const hideRefused = useHideRefused();
   const bands = setBands(rules);
   return (
     <section aria-labelledby="qd-stability" className="qv-side" data-testid="stability-card">
@@ -307,9 +320,11 @@ function StabilityCard({
           </p>
           <p className="qv-side__text">{BANDS_MISSING_BODY}</p>
           <div className="qv-side__actions">
-            <button className="qv-btn qv-btn--primary" onClick={onOpenRules} type="button" {...write()}>
-              Đặt ngưỡng
-            </button>
+            {hideRefused ? null : (
+              <button className="qv-btn qv-btn--primary" onClick={onOpenRules} type="button" {...write()}>
+                Đặt ngưỡng
+              </button>
+            )}
           </div>
         </>
       ) : (
@@ -381,6 +396,7 @@ export function ruleChips(rules: ShopRules | null): RuleChip[] {
 
 function RulesChips({ rules, onOpenRules }: { readonly rules: ShopRules | null; readonly onOpenRules: () => void }) {
   const write = useRulesControl();
+  const hideRefused = useHideRefused();
   const chips = ruleChips(rules);
   return (
     <section aria-labelledby="qd-rules" className="qv-side" data-testid="rules-chips">
@@ -401,9 +417,11 @@ function RulesChips({ rules, onOpenRules }: { readonly rules: ShopRules | null; 
         </ul>
       )}
       <div className="qv-side__actions">
-        <button className="qv-btn qv-btn--secondary" onClick={onOpenRules} type="button" {...write()}>
-          Sửa quy tắc
-        </button>
+        {hideRefused ? null : (
+          <button className="qv-btn qv-btn--secondary" onClick={onOpenRules} type="button" {...write()}>
+            Sửa quy tắc
+          </button>
+        )}
       </div>
     </section>
   );

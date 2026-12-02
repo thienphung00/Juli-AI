@@ -154,6 +154,10 @@ async def resolve_write_capability(
     Raises:
         PreconditionFailure: with precondition name and reason if any is unmet
     """
+    # batch-1201 (#174): a partner reviewer's work writes only for Juli's sandbox shop --
+    # checked first, so no other shop's reviewer write falls back to the sandbox merchant.
+    await refuse_reviewer_off_sandbox(session, shop_id)
+
     # Precondition 1: PRODUCTION_WRITE_ENABLED is on
     if not is_production_write_enabled():
         # Default path — flag is off, which is today's configuration
@@ -330,6 +334,22 @@ async def resolve_write_capability(
             )
         # Re-raise the original precondition failure
         raise
+
+
+async def refuse_reviewer_off_sandbox(session: AsyncSession, shop_id) -> None:
+    """Refuse a partner reviewer's work (request or queued task) for any shop but Juli's
+    writable TikTok sandbox (``reviewer_session``): the sample shop never falls back to the
+    sandbox merchant and no seller's shop is reached. A no-op outside a reviewer's work.
+    """
+    from juli_backend.services.reviewer import reviewer_work_allowed
+
+    if await reviewer_work_allowed(session, shop_id):
+        return
+    logger.warning("reviewer_work_refused", extra={"shop_id": str(shop_id)})
+    raise PreconditionFailure(
+        PreconditionName.REVIEWER_SESSION,
+        "A partner reviewer request may write only to the sandbox shop",
+    )
 
 
 async def record_refused_attempt(

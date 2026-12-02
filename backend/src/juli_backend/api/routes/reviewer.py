@@ -108,6 +108,10 @@ async def reviewer_me(
         "writes_enabled": writes_enabled,
         # P74-A (D77): the shops the reviewer may switch to (``X-Shop-Id``), default first.
         "shops": shops,
+        # batch-1201 s4 (#58): Duyệt on an agent card (``POST /v1/demo/decisions/{id}/approve``)
+        # is open on Juli's writable sandbox pin only; the sample pin answers 403
+        # ``sample_agent_card``, so the UI hides that button when this is false.
+        "agent_card_approve": mode == sandbox.MODE_SANDBOX and writes_enabled,
     }
 
 

@@ -30,6 +30,7 @@ from juli_backend.models.models import (
     TikTokCredential,
     WorkflowRun,
 )
+from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.run_changes import ShopRule
 from juli_backend.repositories import TikTokCredentialRepo
 from juli_backend.services.reviewer import config as reviewer_config
@@ -39,6 +40,7 @@ from juli_backend.services.reviewer.sandbox import (
     MODE_MASKED,
     MODE_SAMPLE,
     REASON_SAMPLE_FACTS_MISSING,
+    REASON_SAMPLE_NOT_SAMPLE_KIND,
     REASON_SAMPLE_NOT_SHOPEE,
     REASON_SAMPLE_PRODUCTION_WRITE,
     REASON_SAMPLE_REFUSED_SHOP,
@@ -56,7 +58,7 @@ from tests.support.builders import utc_now_naive
 FUJIWA = uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f")
 SAMPLE_SHOP_NAME = "Dữ liệu mẫu"
 SAMPLE_TITLE = "Hộp đựng gia vị Nhà Mây 6 ngăn"
-CLEAN = PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0)
+CLEAN = PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0, kind="sample")
 
 
 @pytest.fixture(autouse=True)
@@ -145,29 +147,49 @@ def test_a_sample_listed_id_that_is_not_pinned_is_not_sample(monkeypatch):
     [
         (None, {}, REASON_SAMPLE_FACTS_MISSING),
         (
-            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=1),
+            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=1, kind="sample"),
             {},
             REASON_SAMPLE_TIKTOK_CREDENTIAL,
         ),
         (
-            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=1),
+            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=1, kind="sample"),
             {"capabilities": {TikTokCapability.SELLER_CONNECT.value}},
             REASON_SAMPLE_TIKTOK_CREDENTIAL,
         ),
         (CLEAN, {"production_write_row": True}, REASON_SAMPLE_PRODUCTION_WRITE),
         (CLEAN, {"owner": "self"}, REASON_SAMPLE_SANDBOX_OWNER),
         (
-            PinShopFacts(platform="tiktok", tiktok_linked=False, credential_rows=0),
+            PinShopFacts(platform="tiktok", tiktok_linked=False, credential_rows=0, kind="sample"),
             {},
             REASON_SAMPLE_NOT_SHOPEE,
         ),
         (
-            PinShopFacts(platform="shopee", tiktok_linked=True, credential_rows=0),
+            PinShopFacts(platform="shopee", tiktok_linked=True, credential_rows=0, kind="sample"),
             {},
             REASON_SAMPLE_TIKTOK_LINKED,
         ),
+        (
+            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0, kind="real"),
+            {},
+            REASON_SAMPLE_NOT_SAMPLE_KIND,
+        ),
+        (
+            PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0),
+            {},
+            REASON_SAMPLE_NOT_SAMPLE_KIND,
+        ),
     ],
-    ids=["no-facts", "credential", "seller-connect", "pw-row", "sandbox-owner", "tiktok", "linked"],
+    ids=[
+        "no-facts",
+        "credential",
+        "seller-connect",
+        "pw-row",
+        "sandbox-owner",
+        "tiktok",
+        "linked",
+        "real-kind",
+        "kind-unknown",
+    ],
 )
 def test_every_failing_check_is_masked_with_a_warning_naming_the_reason(
     monkeypatch, caplog, facts, kw, reason
@@ -224,6 +246,7 @@ async def _sample_shop(session) -> rv.ReferenceShop:
         seller_sku="NM-GV-06",
     )
     ref.shop.platform = "shopee"
+    ref.shop.kind = "sample"
     ref.shop.tiktok_shop_id = None
     ref.shop.shopee_shop_id = "990000000001"
     session.add(
@@ -364,32 +387,58 @@ async def test_simulated_execution_runs_on_the_sample_pin_and_writes_nothing(ses
     assert (await session.execute(select(WorkflowRun))).scalars().all() == []
 
 
-async def test_every_write_and_sync_route_is_refused_on_the_sample_pin(session, world, enqueued):
+async def test_the_sandboxs_own_routes_are_refused_on_the_sample_pin(session, world, enqueued):
+    """ "Đồng bộ ngay" and the connection card are the TikTok sandbox's, never the sample's."""
     _seller, sample, _sandbox, reviewer_id = world
-    card_id, run_id = sample.card.id, uuid.uuid4()
-    routes: list[tuple[str, str, Any]] = [
-        ("POST", f"/v1/demo/decisions/{card_id}/approve", None),
-        ("POST", f"/v1/demo/runs/{run_id}/confirmations/call_1", {"decision": "approve"}),
-        ("POST", f"/v1/demo/runs/{run_id}/revert", None),
-        (
-            "PUT",
-            "/v1/demo/rules/stability_band",
-            {"scope_ref": "ctr", "value": 12.5, "set_by": "seller"},
-        ),
-        ("POST", "/v1/reviewer/shop/sync", None),
-        ("GET", "/v1/reviewer/shop", None),
-    ]
     async with client_for(build_app(session)) as client:
-        for method, url, payload in routes:
+        for method, url in (("POST", "/v1/reviewer/shop/sync"), ("GET", "/v1/reviewer/shop")):
             response = await client.request(
-                method, url, json=payload, headers=_headers(reviewer_id, sample.shop.id)
+                method, url, headers=_headers(reviewer_id, sample.shop.id)
             )
             assert response.status_code == 403, (method, url, response.text)
             assert response.headers["x-juli-reviewer-denied"] == "sandbox_only", (method, url)
     assert enqueued == []
+
+
+async def test_the_run_and_rule_routes_are_the_sample_reviewers_too(session, world, enqueued):
+    """batch-1201 (#177): the sample pin takes the seller's run and rule routes, on its own
+    rows; each admitted write is audited ``reviewer_sample_write``. Owner #58 (slice 4): Duyệt
+    on a sample agent card is refused by name before any run exists."""
+    _seller, sample, sandbox, reviewer_id = world
+    sample_id, other_id = sample.shop.id, sandbox.shop.id
+    card_id, run_id = sample.card.id, uuid.uuid4()
+    headers = _headers(reviewer_id, sample_id)
+    async with client_for(build_app(session)) as client:
+        approve = await client.post(f"/v1/demo/decisions/{card_id}/approve", headers=headers)
+        confirm = await client.post(
+            f"/v1/demo/runs/{run_id}/confirmations/call_1",
+            json={"decision": "approve"},
+            headers=headers,
+        )
+        revert = await client.post(f"/v1/demo/runs/{run_id}/revert", headers=headers)
+        rule = await client.put(
+            "/v1/demo/rules/stability_band",
+            json={"scope_ref": "ctr", "value": 12.5, "set_by": "seller"},
+            headers=headers,
+        )
+    assert approve.status_code == 403, approve.text
+    assert approve.headers["x-juli-reviewer-denied"] == "sample_agent_card"
+    for response in (confirm, revert):
+        assert "x-juli-reviewer-denied" not in response.headers, response.text
+        assert response.status_code in (404, 422), response.text
+    assert rule.status_code == 200, rule.text
+    assert enqueued == []
     session.expire_all()
-    assert (await session.execute(select(WorkflowRun))).scalars().all() == []
-    assert (await session.execute(select(ShopRule))).scalars().all() == []
+    runs = (await session.execute(select(WorkflowRun))).scalars().all()
+    assert runs == []
+    rules = (await session.execute(select(ShopRule))).scalars().all()
+    assert [r.shop_id for r in rules] == [sample_id]
+    assert other_id not in {r.shop_id for r in rules}
+    audits = (await session.execute(select(OpsAuditLog))).scalars().all()
+    written = {a.after["endpoint"].rsplit(":", 1)[1] for a in audits
+               if a.action == "reviewer_sample_write"}  # fmt: skip
+    assert "put_shop_rule" in written and "approve_demo_decision" not in written
+    assert [a for a in audits if a.action.startswith("reviewer_sandbox_")] == []
 
 
 async def test_a_tiktok_credential_turns_the_sample_pin_masked(session, world):
@@ -476,10 +525,10 @@ async def test_the_sample_shop_can_be_the_default_pin(session, world, monkeypatc
 
 
 async def test_shopee_reads_are_admitted_on_the_sample_pin_only(session, world):
-    """P100 S2-F: the reviewed sample-only list (``SAMPLE_SHOP_ENDPOINTS``) admits Quyết định
-    on the sample pin; the masked pin still gets 403 ``read_only``. The analytics reads are on
-    every pin (batch-1201). The full proof (every route, no write, simulated Duyệt) is
-    ``test_reviewer_sample_shopee.py``.
+    """P100 S2-F: the live-pin list (``LIVE_PIN_ENDPOINTS``) admits Quyết định and, since
+    batch-1201, the Từ khóa page on the sample pin; the masked pin still gets 403
+    ``read_only``. The analytics reads are on every pin. The full proof (every route, no
+    outbound call) is ``test_reviewer_seller_routes.py`` / ``test_reviewer_sample_shopee.py``.
     """
     seller, sample, _sandbox, reviewer_id = world
     async with client_for(build_app(session)) as client:
@@ -501,6 +550,4 @@ async def test_shopee_reads_are_admitted_on_the_sample_pin_only(session, world):
     assert masked.status_code == 403
     assert masked.headers["x-juli-reviewer-denied"] == "read_only"
     assert "x-juli-reviewer-denied" not in masked_overview.headers, masked_overview.text
-    # ``GET /keywords`` commits: never on the list.
-    assert keywords.status_code == 403
-    assert keywords.headers["x-juli-reviewer-denied"] == "read_only"
+    assert "x-juli-reviewer-denied" not in keywords.headers, keywords.text

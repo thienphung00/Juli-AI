@@ -47,7 +47,7 @@ import { num } from "../../lib/vn-format";
 import { ReasonDialog, revertDialogBody } from "./reason-dialog";
 import { ConflictBox } from "./run-panel";
 import { StepList, type StepRow } from "./run-steps";
-import { useRunControl, useSellerHref, useWriteControl } from "../seller-view-context";
+import { useHideRefused, useRunControl, useSellerHref, useWriteControl } from "../seller-view-context";
 
 /**
  * Đo lường (ADR-109 Amendment 1 d.6; `Measure.dc.html`, `Day7.dc.html`,
@@ -258,8 +258,10 @@ function MeasurePanel({
   const write = useWriteControl();
   // P70 (owner, 2026-10-28): "Hoàn tác" is a run control -- on the live sandbox the partner
   // account reverts its own run like a seller (a new run, same confirmation before any write).
-  // "Giữ thay đổi" stays a plain write: the sandbox shop is never measured, so it never shows.
+  // batch-1201 (#177): "Giữ thay đổi" works there too, whenever the API asks the question.
   const revertControl = useRunControl();
+  // batch-1201: a read-only partner pin is refused "Hoàn tác" and "Giữ thay đổi", so neither shows
+  const hideRefused = useHideRefused();
   const { run, card, action } = item;
   const [expanded, setExpanded] = useState(true);
   const [dialog, setDialog] = useState(false);
@@ -364,38 +366,44 @@ function MeasurePanel({
                 {breachSentence(m)} Juli không tự hoàn tác, bạn quyết định.
               </div>
               <div className="qv-buttons">
-                {canRevert ? (
+                {canRevert && !hideRefused ? (
                   <button className="qv-btn qv-btn--primary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
                     Hoàn tác
                   </button>
                 ) : null}
-                <button className="qv-btn qv-btn--secondary" onClick={onKeep} type="button" {...write(action.busy)}>
-                  Giữ thay đổi
-                </button>
+                {hideRefused ? null : (
+                  <button className="qv-btn qv-btn--secondary" onClick={onKeep} type="button" {...write(action.busy)}>
+                    Giữ thay đổi
+                  </button>
+                )}
               </div>
-              <div className="qv-note">
-                {canRevert
-                  ? `Hoàn tác tạo một lượt chạy mới khôi phục ${labels.join(" và ") || "nội dung"} cũ, cũng qua bước xác nhận.`
-                  : "Với khuyến mãi (Seller Center): Hoàn tác = Juli hướng dẫn bạn tắt khuyến mãi."}
-              </div>
+              {hideRefused ? null : (
+                <div className="qv-note">
+                  {canRevert
+                    ? `Hoàn tác tạo một lượt chạy mới khôi phục ${labels.join(" và ") || "nội dung"} cũ, cũng qua bước xác nhận.`
+                    : "Với khuyến mãi (Seller Center): Hoàn tác = Juli hướng dẫn bạn tắt khuyến mãi."}
+                </div>
+              )}
             </div>
           ) : null}
 
-          {!sandboxShop && !m && item.question && !answered ? (
+          {!m && item.question && !answered ? (
             <div className="qv-orange qv-ask" data-testid="day7-ask">
               <div className="qv-orange__title">Hoàn tác?</div>
               <div className="qv-orange__text">
                 {item.question.breaches.map(breachLine).join(" · ")}. Juli không tự hoàn tác, bạn quyết định.
               </div>
               <div className="qv-buttons">
-                {canRevert ? (
+                {canRevert && !hideRefused ? (
                   <button className="qv-btn qv-btn--primary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
                     Hoàn tác
                   </button>
                 ) : null}
-                <button className="qv-btn qv-btn--secondary" onClick={onKeep} type="button" {...write(action.busy)}>
-                  Giữ thay đổi
-                </button>
+                {hideRefused ? null : (
+                  <button className="qv-btn qv-btn--secondary" onClick={onKeep} type="button" {...write(action.busy)}>
+                    Giữ thay đổi
+                  </button>
+                )}
               </div>
             </div>
           ) : null}
@@ -439,7 +447,7 @@ function MeasurePanel({
                 <a className="qv-link" href={sellerHref(proposalsHref)} onClick={onOpenProposals}>
                   {box.next}
                 </a>
-                {box.offerRevert && canRevert && !action.revertRunId ? (
+                {box.offerRevert && canRevert && !hideRefused && !action.revertRunId ? (
                   <button className="qv-btn qv-btn--secondary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
                     Hoàn tác
                   </button>
@@ -450,7 +458,7 @@ function MeasurePanel({
 
           {box ? <div className="qv-note">{FINAL_RULE_NOTE}</div> : null}
 
-          {(waiting || (m?.stage === "day7" && !outside)) && canRevert && !action.revertRunId && !(!m && item.question) ? (
+          {(waiting || (m?.stage === "day7" && !outside)) && canRevert && !hideRefused && !action.revertRunId && !(!m && item.question) ? (
             <div className="qv-measure__foot">
               <button className="qv-btn qv-btn--secondary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
                 Hoàn tác

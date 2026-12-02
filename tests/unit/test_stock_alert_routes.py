@@ -56,14 +56,18 @@ async def test_stock_list_and_switch(session, fixed_now):
     assert stored.set_by == str(owner.id)
 
 
-async def test_sample_shop_has_no_stock_ui(session, fixed_now):
+async def test_the_sample_shop_tracks_stock_like_any_shop(session, fixed_now):
+    """batch-1201 (#177): only the e-mail stays off the sample shop (the job's own test)."""
     owner, shop = await _shop(session, status=None, shopee_shop_id="990000000001")
+    await _seed_selling(session, shop.id, stock=10)
     app = build_app(session)
     authenticate(app, user=owner, shop=shop)
     async with client_for(app) as client:
-        assert (await client.get("/v1/demo/shopee/stock")).json()["data"]["enabled"] is False
+        data = (await client.get("/v1/demo/shopee/stock")).json()["data"]
+        assert data["enabled"] is True and [r["key"] for r in data["rows"]] == ["1:11"]
         put = await client.put("/v1/demo/shopee/stock/1:11/tracking", json={"tracked": False})
-        assert put.status_code == 403
+        assert put.status_code == 200, put.text
+        assert put.json()["data"]["tracked"] is False
 
 
 async def test_unsubscribe_needs_a_valid_token_and_is_idempotent(session):

@@ -1670,6 +1670,17 @@ async def sync_sandbox_write_products(session: AsyncSession, shop_id: uuid.UUID)
         )
         return
 
+    # batch-1201 s4 (#174): a reviewer's work for any shop but Juli's writable sandbox never
+    # resolves (and so never refreshes) the sandbox credential.
+    from juli_backend.services.reviewer import reviewer_work_allowed
+
+    if not await reviewer_work_allowed(session, shop_id):
+        logger.info(
+            "sandbox_write_catalog_sync_skipped",
+            extra={"shop_id": str(shop_id), "reason": "reviewer_off_sandbox"},
+        )
+        return
+
     # Resolve the sandbox_write credential through the repo-backed resolver:
     # the raw column is enc:v1 ciphertext, and only the repo path hydrates a
     # decrypted, lazily-refreshed token the client can actually send.

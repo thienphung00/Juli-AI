@@ -10,7 +10,6 @@ import { listChip, runChip } from "../../lib/quyet-dinh/run-model";
 import { SANDBOX_WRITTEN_LABEL, SIMULATED_RUN_LABEL } from "../../lib/quyet-dinh/simulated-copy";
 import type { ShopRules } from "../../lib/quyet-dinh/types";
 import { sampleEnvelope } from "../../lib/phan-tich/sample-data";
-import { REVIEWER_SANDBOX_READ_ONLY_TITLE } from "../../lib/reviewer/copy";
 import { StaticReviewerProvider } from "../../lib/reviewer/mode";
 import type { SandboxShop } from "../../lib/reviewer/sandbox-client";
 import { ReviewerBanner } from "../app-shell/reviewer-banner";
@@ -239,7 +238,7 @@ describe("P64 — the sandbox reviewer is never told a run was simulated", () =>
 });
 
 describe("P64 — the sandbox reviewer sets the stability bands Duyệt waits for", () => {
-  it("Đặt ngưỡng and Sửa quy tắc are enabled; Revert-style writes stay read-only", async () => {
+  it("Đặt ngưỡng, Sửa quy tắc and Từ chối are enabled, as for a seller (batch-1201)", async () => {
     const c = clients({
       fetchDecisions: vi.fn().mockResolvedValue([decision("card-1", "pending")] as unknown as DemoDecisionItem[]),
       fetchRules: vi.fn().mockResolvedValue(rules(false)),
@@ -251,8 +250,7 @@ describe("P64 — the sandbox reviewer sets the stability bands Duyệt waits fo
     const stability = screen.getByTestId("stability-card");
     expect(within(stability).getByRole("button", { name: "Đặt ngưỡng" })).toBeEnabled();
     expect(within(screen.getByTestId("rules-chips")).getByRole("button", { name: "Sửa quy tắc" })).toBeEnabled();
-    // Từ chối is not a rule: it stays read-only for the partner account.
-    expect(within(card).getByRole("button", { name: "Từ chối" })).toHaveAttribute("title", REVIEWER_SANDBOX_READ_ONLY_TITLE);
+    expect(within(card).getByRole("button", { name: "Từ chối" })).toBeEnabled();
   });
 
   it("the rules editor saves a band through the seller's own rule write", async () => {

@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 
-import { useSampleShopReviewer } from "../../lib/reviewer/mode";
 import { sellerLinks, type DashboardKind, type ShopeeLinks } from "../../lib/shopee-analytics/links";
 
 /**
  * Dữ liệu shop: the one sub-tab strip over Sản phẩm · Từ khóa · Dịch vụ hiển thị · Đơn hàng · Luồng.
- * Each tab is the existing screen on its existing route. On the reviewer's sample shop only Sản phẩm
- * is shown (the other four are not available there).
+ * Each tab is the existing screen on its existing route; the reviewer's sample shop has all five
+ * (batch-1201, #177).
  */
 export type DataShopTab = "san-pham" | DashboardKind;
 
@@ -21,11 +20,9 @@ export const DATA_SHOP_TABS: readonly { readonly key: DataShopTab; readonly labe
 ];
 
 export function DataShopTabs({ active, links }: { readonly active: DataShopTab; readonly links: ShopeeLinks }) {
-  const sampleShop = useSampleShopReviewer();
-  const tabs = sampleShop ? DATA_SHOP_TABS.filter((t) => t.key === "san-pham") : DATA_SHOP_TABS;
   return (
     <nav aria-label="Dữ liệu shop" className="sa-seg sa-seg--round sa-tabs" data-testid="dashboard-tabs">
-      {tabs.map((t) => (
+      {DATA_SHOP_TABS.map((t) => (
         <Link
           aria-current={active === t.key ? "page" : undefined}
           className={`sa-seg__item ${active === t.key ? "sa-seg__item--on" : ""}`}

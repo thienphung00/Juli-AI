@@ -128,7 +128,9 @@ async def is_shop_member(session: AsyncSession, shop_id: uuid.UUID, user_id: uui
 async def _is_pinned_sandbox_reviewer(
     session: AsyncSession, shop_id: uuid.UUID, user_id: uuid.UUID
 ) -> bool:
-    """D73: an active reviewer, on a reviewer request, approving its writable sandbox pin."""
+    """D73: an active reviewer, on a reviewer request, approving its writable sandbox pin --
+    or (batch-1201, #177) the sample pin, whose writes are Juli rows only (a queued leg for it
+    is refused before any client: ``services/execution.refuse_reviewer_off_sandbox``)."""
     from juli_backend.integrations.tiktok import reviewer_session_active
     from juli_backend.services import reviewer as reviewer_service
 
@@ -145,7 +147,7 @@ async def _is_pinned_sandbox_reviewer(
     pin = pinned.pin if pinned is not None else None
     if pin is None:
         pin = await reviewer_service.sandbox.classify_pin(session, shop_id)
-    return pin.sandbox and pin.writes_enabled
+    return pin.sample or (pin.sandbox and pin.writes_enabled)
 
 
 async def approver_kind(session: AsyncSession, *, shop_id: uuid.UUID, user_id: uuid.UUID) -> str:

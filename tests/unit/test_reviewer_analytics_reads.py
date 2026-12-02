@@ -2,7 +2,9 @@
 TikTok pins (owner decisions #159 Q4 and #160; 403 seen on the sandbox pin 2026-11-30).
 
 The sandbox pin reads them unmasked; a masked pin reads them with identity masked and numbers
-real. Neither read writes anything, and the Excel exports stay off both. Synthetic shop only.
+real. Neither read writes anything. The Excel exports stay off the masked pin; the sandbox pin
+(batch-1201 #177: every seller route) gets the seller's own 409 on a TikTok shop. Synthetic
+shop only.
 """
 
 from __future__ import annotations
@@ -175,15 +177,18 @@ async def test_every_analytics_read_answers_a_tiktok_pin_and_writes_nothing(
     assert [n for n in before if before[n] != after[n]] == []
 
 
-@pytest.mark.parametrize("mode", ["sandbox", "masked"])
-async def test_the_excel_exports_stay_off_both_tiktok_pins(session, world, monkeypatch, mode):
+@pytest.mark.parametrize(("mode", "answer"), [("sandbox", 409), ("masked", 403)])
+async def test_no_tiktok_pin_gets_an_excel_export(session, world, monkeypatch, mode, answer):
     seeded, reviewer_id = world
     header = await _pin(session, monkeypatch, seeded.shop, mode)
     async with client_for(build_app(session)) as client:
         for route in EXPORTS:
             response = await client.get(f"{DEMO}/{route}", headers=_headers(reviewer_id, header))
-            assert response.status_code == 403, (mode, route, response.text)
-            assert response.headers["x-juli-reviewer-denied"] == "read_only"
+            assert response.status_code == answer, (mode, route, response.text)
+            if mode == "masked":
+                assert response.headers["x-juli-reviewer-denied"] == "read_only"
+            else:
+                assert response.json()["detail"]["code"] == "not_a_shopee_shop"
 
 
 def _strings(value: Any, key: str = ""):

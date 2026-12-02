@@ -19,7 +19,7 @@ import {
   type GuideStep,
 } from "../../lib/reviewer/guide-copy";
 import { useReviewerGuide } from "../../lib/reviewer/guide-context";
-import { useSampleShopReviewer } from "../../lib/reviewer/mode";
+import { isSampleShopReviewer, useReviewer } from "../../lib/reviewer/mode";
 import { useNarrow } from "../quyet-dinh/use-narrow";
 
 /**
@@ -93,8 +93,11 @@ function StepRow({
 
 export function ReviewerGuide({ onSwitchToSandbox }: { readonly onSwitchToSandbox?: () => void }) {
   const guide = useReviewerGuide();
-  // P100 S2-F: on the sample shop the guide speaks of the sample shop, not a seller's shop.
-  const copy = guideCopy(useSampleShopReviewer());
+  // P100 S2-F: an account with the sample shop reads the guide that speaks of it, not of a seller's
+  // shop -- also after switching to the sandbox (batch-1201).
+  const reviewer = useReviewer();
+  const pins = reviewer?.shops ?? [];
+  const copy = guideCopy(isSampleShopReviewer(reviewer) || pins.some((pin) => pin.mode === "sample"), pins.length > 2);
   const narrow = useNarrow();
   const [tab, setTab] = useState<GuidePart>("read");
   const pillRef = useRef<HTMLButtonElement>(null);

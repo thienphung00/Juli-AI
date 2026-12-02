@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 
+import { useReadOnlyPinReviewer } from "../../lib/reviewer/mode";
 import { readAuthSession } from "../../lib/supabase-auth";
 import { opsTabShopeeLinks, sellerLinks, viewAsShopeeLinks } from "../../lib/shopee-analytics/links";
 import { DEMO_EXPORTS_BASE, DEMO_SHOPEE_BASE, createShopeeApi, opsExportsBase, opsShopeeBase } from "../../lib/shopee-analytics/client";
@@ -66,7 +67,12 @@ export function SellerShopeeDecisions({
   readonly onNavigate?: (href: string) => void;
   readonly fetchImpl?: typeof fetch;
 }) {
-  const host = useMemo(() => sellerRecoHost({ token, shopId: shop.id, shopName: shop.name, navigate: onNavigate, fetchImpl }), [token, shop.id, shop.name, onNavigate, fetchImpl]);
+  // batch-1201: a partner account on a read-only pin builds and plans nothing (the API refuses it).
+  const readOnlyPin = useReadOnlyPinReviewer();
+  const host = useMemo<RecoHost>(() => {
+    const seller = sellerRecoHost({ token, shopId: shop.id, shopName: shop.name, navigate: onNavigate, fetchImpl });
+    return readOnlyPin ? { ...seller, readOnly: true, builder: undefined, p98: undefined, plan: undefined } : seller;
+  }, [token, shop.id, shop.name, onNavigate, fetchImpl, readOnlyPin]);
   return (
     <RecoHostProvider host={host}>
       <DecisionsView params={params} />

@@ -190,6 +190,9 @@ function todayText(card: Card): string {
   return "trước khi đổi";
 }
 
+/** "Giá trị đã duyệt" only for a card someone approved: a rejected, expired or withdrawn one shows its own values. */
+const wasApproved = (detail: CardDetail): boolean => detail.approved_with !== undefined || ["approved", "executed", "measured"].includes(detail.status);
+
 function CardBody({ detail, initial, onChanged, onRefresh }: { readonly detail: CardDetail; readonly initial: number | null; readonly onChanged: (o: Outcome) => void; readonly onRefresh?: () => void }) {
   const host = useReco();
   const queue = useQueue(detail);
@@ -547,7 +550,7 @@ function CardBody({ detail, initial, onChanged, onRefresh }: { readonly detail: 
         <section className="sa-card" data-testid="sd-inputs">
           <div className="sa-card__head">
             <h2 className="sa-h2">{isMega ? "Các thay đổi trong chiến dịch" : `Phép thử “nếu đổi” cho ${name}`}</h2>
-            {adjustable ? null : <span className="sa-hint">{`Giá trị ${detail.status === "rejected" ? "của thẻ" : "đã duyệt"}: ${viewing || DASH}`}</span>}
+            {adjustable ? null : <span className="sa-hint">{`Giá trị ${wasApproved(detail) ? "đã duyệt" : "của thẻ"}: ${viewing || DASH}`}</span>}
             {adjustable && edited && !host.readOnly ? <TextChip tone="pink">Đã chỉnh</TextChip> : null}
             {adjustable && edited && !host.readOnly ? (
               <button className="sa-btn sa-btn--s" disabled={!seller} onClick={reset} type="button">

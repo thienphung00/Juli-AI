@@ -10,7 +10,7 @@ import { vnTime, type RunTimeline } from "../../lib/quyet-dinh/timeline";
 import { RUN_TERMINAL_STATE_COPY, RUN_TERMINAL_STATE_UNKNOWN_COPY } from "../../lib/run-ledger/copy";
 import { resolveRunTerminalState } from "../../lib/run-ledger/terminal-state";
 import { ReasonDialog, ReasonDone, SKIP_DIALOG_BODY } from "./reason-dialog";
-import { useSellerHref, useWriteControl } from "../seller-view-context";
+import { useHideRefused, useSellerHref, useWriteControl } from "../seller-view-context";
 
 /**
  * One "Kịch bản" run in Đang thực hiện (P14-E, `ContentRun.dc.html`,
@@ -119,6 +119,8 @@ export interface ContentRunPanelProps {
   readonly onOpenMeasure: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   readonly onUse: (version: number, editedBlocks: Readonly<Record<string, string>> | null) => Promise<void>;
   readonly onRedraft: () => Promise<void>;
+  /** #181: the API said the partner account's redraft is used up — Soạn lại is not offered. */
+  readonly redraftSpent?: boolean;
   readonly onPublished: () => Promise<void>;
   readonly onDecline: (choice: ReasonChoice) => Promise<void>;
   /** P15: the "Phân tích video" block (upload + result) for this run's product. */
@@ -191,6 +193,7 @@ export function ContentRunPanel(props: ContentRunPanelProps) {
           canRedraft={detail.can_redraft}
           key={detail.script.version}
           onRedraft={props.onRedraft}
+          redraftSpent={props.redraftSpent}
           onSkip={() => {
             setDialogError(null);
             setDialog(true);
@@ -267,15 +270,18 @@ function ScriptBox({
   canRedraft,
   onUse,
   onRedraft,
+  redraftSpent = false,
   onSkip,
 }: {
   readonly script: ContentScript;
   readonly canRedraft: boolean;
+  readonly redraftSpent?: boolean;
   readonly onUse: ContentRunPanelProps["onUse"];
   readonly onRedraft: ContentRunPanelProps["onRedraft"];
   readonly onSkip: () => void;
 }) {
   const write = useWriteControl();
+  const hideRefused = useHideRefused();
   const [edited, setEdited] = useState<Readonly<Record<string, string>>>({});
   const [busy, setBusy] = useState<"use" | "redraft" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -335,22 +341,26 @@ function ScriptBox({
         </p>
       ) : null}
       <div className="qv-script__actions">
-        <button
-          className="qv-btn qv-btn--primary"
-          onClick={() => run("use", () => onUse(script.version, Object.keys(edited).length > 0 ? edited : null))}
-          type="button"
-          {...write(busy !== null)}
-        >
-          {busy === "use" ? "Đang gửi…" : "Dùng kịch bản này"}
-        </button>
-        <button
-          className="qv-btn qv-btn--secondary"
-          onClick={() => run("redraft", onRedraft)}
-          type="button"
-          {...write(!canRedraft || busy !== null, canRedraft ? undefined : "Juli đã soạn lại một lần.")}
-        >
-          {busy === "redraft" ? "Juli đang soạn lại…" : "Soạn lại"}
-        </button>
+        {hideRefused ? null : (
+          <button
+            className="qv-btn qv-btn--primary"
+            onClick={() => run("use", () => onUse(script.version, Object.keys(edited).length > 0 ? edited : null))}
+            type="button"
+            {...write(busy !== null)}
+          >
+            {busy === "use" ? "Đang gửi…" : "Dùng kịch bản này"}
+          </button>
+        )}
+        {hideRefused || redraftSpent ? null : (
+          <button
+            className="qv-btn qv-btn--secondary"
+            onClick={() => run("redraft", onRedraft)}
+            type="button"
+            {...write(!canRedraft || busy !== null, canRedraft ? undefined : "Juli đã soạn lại một lần.")}
+          >
+            {busy === "redraft" ? "Juli đang soạn lại…" : "Soạn lại"}
+          </button>
+        )}
         <button
           className="qv-btn qv-btn--ghost qv-script__copy"
           onClick={() => {
@@ -364,9 +374,11 @@ function ScriptBox({
         >
           {copied ? "Đã sao chép" : "Sao chép"}
         </button>
-        <button className="qv-btn qv-btn--secondary qv-script__skip" onClick={onSkip} type="button" {...write(busy !== null)}>
-          Không thực hiện
-        </button>
+        {hideRefused ? null : (
+          <button className="qv-btn qv-btn--secondary qv-script__skip" onClick={onSkip} type="button" {...write(busy !== null)}>
+            Không thực hiện
+          </button>
+        )}
       </div>
     </div>
   );
@@ -380,6 +392,7 @@ function WaitBox({
   readonly onPublished: () => Promise<void>;
 }) {
   const write = useWriteControl();
+  const hideRefused = useHideRefused();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -392,20 +405,22 @@ function WaitBox({
         </p>
       ) : null}
       <div className="qv-wait-box__actions">
-        <button
-          className="qv-btn qv-btn--primary"
-          onClick={() => {
-            setBusy(true);
-            setError(null);
-            onPublished()
-              .catch((reason: unknown) => setError(errorText(reason, "Chưa gửi được. Vui lòng thử lại.")))
-              .finally(() => setBusy(false));
-          }}
-          type="button"
-          {...write(busy)}
-        >
-          {wait.done_label}
-        </button>
+        {hideRefused ? null : (
+          <button
+            className="qv-btn qv-btn--primary"
+            onClick={() => {
+              setBusy(true);
+              setError(null);
+              onPublished()
+                .catch((reason: unknown) => setError(errorText(reason, "Chưa gửi được. Vui lòng thử lại.")))
+                .finally(() => setBusy(false));
+            }}
+            type="button"
+            {...write(busy)}
+          >
+            {wait.done_label}
+          </button>
+        )}
         <span className="qv-wait-box__hint">Hoặc để Juli tự nhận ra khi có {wait.detect_what}.</span>
       </div>
     </div>

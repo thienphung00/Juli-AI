@@ -34,7 +34,11 @@ async def read_live_product(
     write_mode: str | None = None,
 ) -> Mapping[str, Any]:
     from juli_backend.services.agent import composition as composition_module
+    from juli_backend.services.execution import refuse_reviewer_off_sandbox
 
+    # batch-1201 s4 (#174): a reviewer's "Hoàn tác" on any shop but Juli's writable sandbox
+    # builds no client (the revert is then refused as a failed live read).
+    await refuse_reviewer_off_sandbox(session, shop_id)
     if write_mode == WRITE_MODE_LIVE:
         read_resources = await composition_module.build_read_resources(session, shop_id)
         return read_resources.products.get_details(tiktok_product_id)

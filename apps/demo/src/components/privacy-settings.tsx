@@ -24,8 +24,10 @@ import { AppPageHeader } from "./app-shell/page-header";
  * Cài đặt → Quyền riêng tư (P50, D68.6 / D68.10), against
  * `fasttrack/contracts/p50-privacy.md`: three preferences saved one by one
  * (optimistic, rolled back on failure), the data export, account deletion
- * with its 30-day window, and the contact e-mail. Signed-in sellers only:
- * the sample and partner trial accounts never reach this component.
+ * with its 30-day window, and the contact e-mail. Signed-in sellers get all of it. A partner trial
+ * account on a live pin (batch-1201, #49) gets the data download block only: the privacy read and
+ * every change are refused to it, and the download names the selected shop. The bundled sample and
+ * a read-only pin never reach this component.
  */
 
 export const PRIVACY_TAB_LABEL = "Quyền riêng tư";
@@ -84,13 +86,17 @@ const DEFAULT_IO: PrivacyIo = { fetchPrivacy, updatePrivacy, fetchExport, reques
 export function PrivacySettings({
   token,
   tabs,
+  downloadShopId,
   io = DEFAULT_IO,
 }: {
   readonly token: string;
   /** The settings tablist, rendered under the page header. */
   readonly tabs?: ReactNode;
+  /** A partner trial account: show the data download block only, for this shop (`X-Shop-Id`). */
+  readonly downloadShopId?: string;
   readonly io?: PrivacyIo;
 }) {
+  const downloadOnly = downloadShopId !== undefined;
   const [state, setState] = useState<PrivacyState | "loading" | "error">("loading");
   const [saving, setSaving] = useState<ReadonlySet<PrivacyPreferenceKey>>(new Set());
   const [saveError, setSaveError] = useState(false);
@@ -101,6 +107,7 @@ export function PrivacySettings({
   const [deletionError, setDeletionError] = useState(false);
 
   useEffect(() => {
+    if (downloadOnly) return;
     let live = true;
     io.fetchPrivacy(token)
       .then((next) => {
@@ -112,7 +119,7 @@ export function PrivacySettings({
     return () => {
       live = false;
     };
-  }, [io, token]);
+  }, [io, token, downloadOnly]);
 
   const toggle = (key: PrivacyPreferenceKey) => {
     if (typeof state !== "object" || saving.has(key)) return;
@@ -144,7 +151,7 @@ export function PrivacySettings({
   const onExport = () => {
     setExporting(true);
     setExportError(false);
-    io.fetchExport(token)
+    (downloadShopId === undefined ? io.fetchExport(token) : io.fetchExport(token, undefined, downloadShopId))
       .then((file) => io.saveFile(file))
       .catch(() => setExportError(true))
       .finally(() => setExporting(false));
@@ -166,6 +173,33 @@ export function PrivacySettings({
     setDialogOpen(false);
     setDeletionError(false);
   }, []);
+
+  const download = (
+    <div className="privacy-settings__group">
+      <h2>Dữ liệu của bạn</h2>
+      <p>Tải về một tệp gồm thông tin tài khoản, lựa chọn quyền riêng tư và dữ liệu shop mà Juli lưu cho bạn.</p>
+      <div className="privacy-settings__actions">
+        <button className="qv-btn qv-btn--secondary" disabled={exporting} onClick={onExport} type="button">
+          {exporting ? "Đang chuẩn bị tệp…" : "Tải dữ liệu của tôi"}
+        </button>
+      </div>
+      {exportError ? (
+        <p className="privacy-settings__error" role="alert">
+          {EXPORT_ERROR_TEXT}
+        </p>
+      ) : null}
+    </div>
+  );
+
+  if (downloadOnly) {
+    return (
+      <section aria-labelledby="privacy-title" className="qd-page">
+        <AppPageHeader eyebrow="Cài đặt" title={PRIVACY_TAB_LABEL} titleId="privacy-title" />
+        {tabs}
+        <div className="privacy-settings">{download}</div>
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby="privacy-title" className="qd-page">
@@ -204,20 +238,7 @@ export function PrivacySettings({
             ) : null}
           </div>
 
-          <div className="privacy-settings__group">
-            <h2>Dữ liệu của bạn</h2>
-            <p>Tải về một tệp gồm thông tin tài khoản, lựa chọn quyền riêng tư và dữ liệu shop mà Juli lưu cho bạn.</p>
-            <div className="privacy-settings__actions">
-              <button className="qv-btn qv-btn--secondary" disabled={exporting} onClick={onExport} type="button">
-                {exporting ? "Đang chuẩn bị tệp…" : "Tải dữ liệu của tôi"}
-              </button>
-            </div>
-            {exportError ? (
-              <p className="privacy-settings__error" role="alert">
-                {EXPORT_ERROR_TEXT}
-              </p>
-            ) : null}
-          </div>
+          {download}
 
           <div className="privacy-settings__group">
             <h2>Xoá tài khoản</h2>

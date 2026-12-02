@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends
 from juli_backend.api.dependencies import get_active_shop
 from juli_backend.api.routes.ops import MaskedRoute, OpsContext, viewer
 from juli_backend.database import Shop
+from juli_backend.integrations.tiktok import reviewer_session_active
 from juli_backend.services.shopee_recommendations import fill
 
 demo_router = APIRouter(prefix="/demo", tags=["demo"])
@@ -20,7 +21,10 @@ ops_router = APIRouter(prefix="/ops", tags=["ops"], route_class=MaskedRoute)
 
 @demo_router.get("/connector-fill")
 async def demo_connector_fill(shop: Shop = Depends(get_active_shop)) -> dict[str, Any]:
-    return {"data": {"enabled": fill.enabled(), "hash_prefix": "juli-fill"}}
+    # batch-1201 s4 (owner #55): the fill is off in every reviewer session (the fill queue
+    # refuses it), so the flag says off too -- the screens show no fill or "điền lại" button.
+    enabled = fill.enabled() and not reviewer_session_active()
+    return {"data": {"enabled": enabled, "hash_prefix": "juli-fill"}}
 
 
 @ops_router.get("/connector-fill")

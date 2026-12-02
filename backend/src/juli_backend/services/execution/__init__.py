@@ -9,6 +9,7 @@ from juli_backend.services.execution.dispatch import (
 from juli_backend.services.execution.production_write_resolver import (
     get_rls_boot_check_state,
     record_rls_boot_check_passed,
+    refuse_reviewer_off_sandbox,
 )
 from juli_backend.services.execution.runner import (
     register_async_tool,
@@ -38,6 +39,7 @@ __all__ = [
     "load_sandbox_write_resources",
     "mark_execution_finished",
     "record_rls_boot_check_passed",
+    "refuse_reviewer_off_sandbox",
     "register_async_tool",
     "register_tool",
     "resolve_tool_name",

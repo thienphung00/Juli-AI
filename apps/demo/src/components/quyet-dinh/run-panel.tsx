@@ -17,7 +17,7 @@ import { ConfirmationRejectedError, type EditedValues } from "../../lib/run-surf
 import { DECLINE_REASONS, REVERT_REASONS, reasonOption } from "../../lib/quyet-dinh/reasons";
 import { ReasonDialog, ReasonDone, SKIP_DIALOG_BODY, revertDialogBody } from "./reason-dialog";
 import { Chevron, StageChips, StepList, timelineRows } from "./run-steps";
-import { useRunActions, useRunControl, useSellerHref, useWriteControl } from "../seller-view-context";
+import { useHideRefused, useRunActions, useRunControl, useSellerHref, useWriteControl } from "../seller-view-context";
 
 /**
  * One run in Đang thực hiện (ADR-109 Amendment 1 d.3–5, d.7):
@@ -217,6 +217,7 @@ export function RunPanel(props: RunPanelProps) {
               kind={kind}
               measureHref={props.measureHref}
               onOpenMeasure={props.onOpenMeasure}
+              ownRun={run.started_by_viewer !== false}
               onRevert={() => {
                 setDialogError(null);
                 setDialog("revert");
@@ -367,6 +368,7 @@ function ConsentBlock({
   readonly photoUrls: RunPanelProps["photoUrls"];
 }) {
   const write = useRunControl();
+  const hideRefused = useHideRefused();
   const options =
     consent.options.length > 0
       ? consent.options
@@ -621,7 +623,7 @@ function ConsentBlock({
               </button>
             );
           })}
-          {canEdit ? (
+          {canEdit && !hideRefused ? (
             <button className="qv-edit-link" onClick={startEdit} type="button" {...write(expired)}>
               {isPromotion ? "✎ Sửa mức giảm hoặc ngày kết thúc" : "✎ Sửa nội dung trước khi áp dụng"}
             </button>
@@ -636,29 +638,33 @@ function ConsentBlock({
       ) : null}
 
       <div className="qv-consent__actions">
-        <button
-          className="qv-btn qv-btn--secondary"
-          onClick={() => {
-            if (isRevert) {
-              setStatus("submitting");
-              void onCancelRevert().finally(() => setStatus("idle"));
-            } else {
-              onSkip();
-            }
-          }}
-          type="button"
-          {...write(status !== "idle")}
-        >
-          {isRevert ? "Không hoàn tác nữa" : "Không thực hiện"}
-        </button>
-        <button
-          className="qv-btn qv-btn--primary"
-          onClick={confirm}
-          type="button"
-          {...write(!selected || status !== "idle" || editing || expired)}
-        >
-          {status === "submitting" ? "Đang gửi…" : confirmLabel}
-        </button>
+        {hideRefused ? null : (
+          <button
+            className="qv-btn qv-btn--secondary"
+            onClick={() => {
+              if (isRevert) {
+                setStatus("submitting");
+                void onCancelRevert().finally(() => setStatus("idle"));
+              } else {
+                onSkip();
+              }
+            }}
+            type="button"
+            {...write(status !== "idle")}
+          >
+            {isRevert ? "Không hoàn tác nữa" : "Không thực hiện"}
+          </button>
+        )}
+        {hideRefused ? null : (
+          <button
+            className="qv-btn qv-btn--primary"
+            onClick={confirm}
+            type="button"
+            {...write(!selected || status !== "idle" || editing || expired)}
+          >
+            {status === "submitting" ? "Đang gửi…" : confirmLabel}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -694,6 +700,7 @@ function PhotoRequest({
   readonly onUpload: (file: File) => Promise<void>;
 }) {
   const write = useRunControl();
+  const hideRefused = useHideRefused();
   const input = useRef<HTMLInputElement | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const uploading = state.status === "uploading";
@@ -723,23 +730,25 @@ function PhotoRequest({
           </p>
         ) : null}
       </div>
-      <button className="qv-dropzone" onClick={() => input.current?.click()} type="button" {...write(uploading)}>
-        <svg
-          aria-hidden="true"
-          fill="none"
-          height="28"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          viewBox="0 0 24 24"
-          width="28"
-        >
-          <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
-        </svg>
-        <span className="qv-dropzone__main">{uploading ? "Đang tải ảnh lên…" : "Chọn ảnh từ máy"}</span>
-        <span className="qv-dropzone__sub">JPG hoặc PNG, tối đa 5 MB</span>
-      </button>
+      {hideRefused ? null : (
+        <button className="qv-dropzone" onClick={() => input.current?.click()} type="button" {...write(uploading)}>
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="28"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+            width="28"
+          >
+            <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
+          </svg>
+          <span className="qv-dropzone__main">{uploading ? "Đang tải ảnh lên…" : "Chọn ảnh từ máy"}</span>
+          <span className="qv-dropzone__sub">JPG hoặc PNG, tối đa 5 MB</span>
+        </button>
+      )}
       <input
         accept="image/jpeg,image/png"
         aria-label="Chọn ảnh bìa"
@@ -784,6 +793,7 @@ function SellerGuide({
   readonly onSkip: () => void;
 }) {
   const write = useWriteControl();
+  const hideRefused = useHideRefused();
   const steps = instructions?.status === "ready" ? instructions.data.steps : [];
   const [ticks, setTicks] = useState<readonly boolean[]>([]);
   const all = steps.length > 0 && steps.every((_, index) => ticks[index]);
@@ -847,19 +857,23 @@ function SellerGuide({
         </p>
       ) : null}
       <div className="qv-guide__actions">
-        <button className="qv-btn qv-btn--secondary" onClick={onSkip} type="button" {...write(applied.busy)}>
-          Không áp dụng nữa
-        </button>
-        <button
-          className="qv-btn qv-btn--primary"
-          onClick={() => {
-            if (all) void onApplied();
-          }}
-          type="button"
-          {...write(!all || applied.busy)}
-        >
-          Tôi đã áp dụng
-        </button>
+        {hideRefused ? null : (
+          <button className="qv-btn qv-btn--secondary" onClick={onSkip} type="button" {...write(applied.busy)}>
+            Không áp dụng nữa
+          </button>
+        )}
+        {hideRefused ? null : (
+          <button
+            className="qv-btn qv-btn--primary"
+            onClick={() => {
+              if (all) void onApplied();
+            }}
+            type="button"
+            {...write(!all || applied.busy)}
+          >
+            Tôi đã áp dụng
+          </button>
+        )}
       </div>
     </div>
   );
@@ -892,6 +906,7 @@ function DonePanel({
   revertReasonLabel,
   simulated,
   writeSummary = null,
+  ownRun,
 }: {
   readonly kind: RunKind;
   readonly card: CardView | null;
@@ -908,9 +923,12 @@ function DonePanel({
   readonly simulated: boolean;
   /** The write step's one-line result (P64: TikTok's read-back of the new product). */
   readonly writeSummary?: string | null;
+  /** P66: false when a partner account did not start this run (the revert route answers 404). */
+  readonly ownRun: boolean;
 }) {
   const sellerHref = useSellerHref();
   const write = useWriteControl();
+  const hideRefused = useHideRefused();
   const runActions = useRunActions();
   const sandboxShop = useSandboxReviewer();
   const sandboxReviewer = runActions || sandboxShop;
@@ -1004,7 +1022,7 @@ function DonePanel({
           <span className="qv-done__note">
             Không có nút Hoàn tác: muốn dừng, bạn tắt khuyến mãi trên Seller Center, Juli tự ghi nhận.
           </span>
-        ) : changes && !changes.reverts_run_id && changes.changes.length > 0 ? (
+        ) : !hideRefused && ownRun && changes && !changes.reverts_run_id && changes.changes.length > 0 ? (
           <button
             aria-describedby={revert && !revert.available && revert.message ? "qv-revert-why" : undefined}
             className="qv-btn qv-btn--secondary"

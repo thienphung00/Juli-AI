@@ -41,11 +41,21 @@ RESET_STATUSES: tuple[str, ...] = (*service.OPEN_STATUSES, STATUS_PLANNED, STATU
 
 
 async def require_owner(
-    session: AsyncSession, shop: Shop, user_id: uuid.UUID, *, reviewer: bool
+    session: AsyncSession,
+    shop: Shop,
+    user_id: uuid.UUID,
+    *,
+    reviewer: bool,
+    sample_reviewer: bool = False,
 ) -> None:
     """403 unless ``user_id`` is the shop's owner or an active person (owner or member) of its
     business (owner decision 2026-11-17); always 403 for a reviewer session and for the
-    reviewer's sample shop."""
+    reviewer's sample shop -- except (batch-1201 s4, owner #50) the reviewer whose verified
+    pin is the sample shop, on that shop only (``sample_reviewer``, set by the route)."""
+    if sample_reviewer:
+        if shop.kind == SAMPLE_KIND:
+            return
+        raise ProposalError(ERROR_REVIEWER, 403, "not available in the reviewer session")
     if reviewer or shop.kind == SAMPLE_KIND:
         raise ProposalError(ERROR_REVIEWER, 403, "not available in the reviewer session")
     if not await businesses.in_shop_team(session, shop, user_id):
@@ -91,10 +101,11 @@ async def reset_board(
     reviewer: bool,
     now: datetime,
     note: str | None = None,
+    sample_reviewer: bool = False,
 ) -> dict[str, Any]:
     """Withdraw every open card of ``shop`` with reason ``reset``. Idempotent: a second reset
     finds nothing open. Returns ``{withdrawn, by_status, card_ids, codes}``."""
-    await require_owner(session, shop, user_id, reviewer=reviewer)
+    await require_owner(session, shop, user_id, reviewer=reviewer, sample_reviewer=sample_reviewer)
     now = now.replace(tzinfo=None)
     cards = await open_cards(session, shop.id)
     by_status: Counter[str] = Counter()

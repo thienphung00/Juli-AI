@@ -80,7 +80,7 @@ export interface ShopHeaderProps {
   readonly onSwitchShop?: (shop: ReviewerShopOption) => void;
   /** The acting shop's marketplace ("Shopee" in the sub-line); TikTok when omitted. */
   readonly platform?: ShopPlatform;
-  /** P100 S2-C: the reviewer's sample shop — the menu holds only Đổi shop and Đăng xuất. */
+  /** P100 S2-C: the reviewer's sample shop — the menu holds Cài đặt, Đổi shop and Đăng xuất. */
   readonly sampleShop?: boolean;
 }
 
@@ -178,13 +178,11 @@ export function ShopHeader({
         {sellerToken && activeShopId ? <BusinessSwitcher activeShopId={activeShopId} token={sellerToken} /> : null}
         <div className="shop-menu" hidden={!open} id={menuId}>
           <ul className="shop-menu__list">
-            {sampleShop ? null : (
-              <li>
-                <Link className="shop-menu__item" href={SETTINGS_HREF} onClick={close}>
-                  {SETTINGS_LABEL}
-                </Link>
-              </li>
-            )}
+            <li>
+              <Link className="shop-menu__item" href={SETTINGS_HREF} onClick={close}>
+                {SETTINGS_LABEL}
+              </Link>
+            </li>
             {signedIn ? (
               <>
                 {reviewer ? null : (
