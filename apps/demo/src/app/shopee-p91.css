@@ -1044,6 +1044,11 @@ button.sv-head:disabled {
   min-width: 1200px;
 }
 
+.kol-table--no-roi.kol-table--compact .kol-row {
+  grid-template-columns: 170px 50px 100px 100px 110px 100px 120px 90px 90px 160px;
+  min-width: 1090px;
+}
+
 .kol-row--head {
   background: var(--qd-soft);
   color: var(--qd-muted);

@@ -94,8 +94,6 @@ function Loaded({ id, page, params }: { readonly id: string; readonly page: Prod
   const skus = page.cost_and_floor.skus;
   const [selSku, setSelSku] = useState<string | null>(skus[0]?.sku ?? null);
   const sel = skus.find((s) => s.sku === selSku) ?? skus[0] ?? null;
-  // undefined = the order lines' list price (Shopee); on TikTok only the stored one, or null ("—")
-  const listPrice = tiktok ? storedListPrice(h, skus) : undefined;
 
   const carry = { kpi, src, sub, row, from, card };
   const tabHref = (t: string) => links.product(id, { ...carry, tab: t }, w);
@@ -173,7 +171,7 @@ function Loaded({ id, page, params }: { readonly id: string; readonly page: Prod
       {tab === "dx" && reco ? <ProposalsTab builderHref={links.builder("product", id)} cards={proposalCards ?? []} historyHref={tabHref("ls")} links={links} reco={reco} /> : null}
       {tab === "kl" && host.kol ? <ProductKolTab productId={id} productName={h.title ?? id} /> : null}
       {tab === "kw" ? <KeywordsTab id={id} page={page} /> : null}
-      {tab === "cp" ? <CostTab listPrice={listPrice} onPick={setSelSku} page={page} sel={sel} /> : null}
+      {tab === "cp" ? <CostTab onPick={setSelSku} page={page} sel={sel} /> : null}
       {tab === "ls" ? <HistoryTab page={page} /> : null}
     </>
   );
@@ -372,7 +370,7 @@ function PriceBlock({ h, sel, readOnly, costImportHref }: { readonly h: ProductH
         <div className="sa-pair">
           <span className="sa-hint">Giảm tối đa</span>
           <b data-testid="sa-maxdisc">
-            {missingCost || floor?.max_discount_pct == null ? (tiktok ? DASH : "chưa có") : `${pp(floor.max_discount_pct, 1)} · ${vnd(floor.max_discount_amount)}`}
+            {tiktok || missingCost || floor?.max_discount_pct == null ? (tiktok ? DASH : "chưa có") : `${pp(floor.max_discount_pct, 1)} · ${vnd(floor.max_discount_amount)}`}
           </b>
         </div>
       </div>

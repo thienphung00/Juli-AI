@@ -1822,6 +1822,10 @@ body:has(.sa-page) {
   font-size: 13px;
 }
 
+.sa-kwrow--5 {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.3fr);
+}
+
 .sa-kwrow--head {
   min-height: 0;
   border: 0;

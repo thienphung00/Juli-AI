@@ -166,17 +166,17 @@ describe("FX2 · no link on a TikTok screen leads to a hidden settings tab", () 
   });
 });
 
-describe("FX3 · on TikTok the only list price is the stored one", () => {
+describe("FX3 · on TikTok the only list price is the stored one (variations table; the cost tab has none, FY4)", () => {
   const cell = (sku: string) => screen.getByTestId(`sa-var-${sku}`).children[1] as HTMLElement;
-  const waterfallList = () => within(screen.getByTestId("sa-waterfall")).getByText("Giá niêm yết").nextElementSibling as HTMLElement;
+  const waterfallList = () => within(screen.getByTestId("sa-waterfall")).queryByText("Giá niêm yết");
 
-  it("one variation: the header, the variations table and Chi phí & giá sàn show the stored price", async () => {
+  it("one variation: the header and the variations table show the stored price, the cost tab names no list price", async () => {
     view("tiktok", tiktokPage(150_000, [skuRow("TT-1", 123_000, 50_000)]), "tab=cp");
     await screen.findByTestId("sa-tab-cp");
     expect(screen.getByTestId("sa-price").querySelector(".sa-price__big")).toHaveTextContent("150,000 đ");
     expect(cell("TT-1")).toHaveTextContent(/^150,000 đ$/);
-    expect(waterfallList()).toHaveTextContent(/^150,000 đ$/);
-    expect(screen.getByTestId("sa-gauge")).toHaveTextContent("niêm yết 150,000 đ");
+    expect(waterfallList()).toBeNull();
+    expect(screen.getByTestId("sa-gauge").textContent).not.toMatch(/niêm yết/);
     for (const id of ["sa-price", "sa-variations", "sa-tab-cp"]) expect(screen.getByTestId(id).textContent).not.toMatch(/123,000/);
   });
 
@@ -188,8 +188,7 @@ describe("FX3 · on TikTok the only list price is the stored one", () => {
     view("tiktok", tiktokPage(stored, skus), "tab=cp");
     await screen.findByTestId("sa-tab-cp");
     for (const s of skus) expect(cell(s.sku)).toHaveTextContent(/^—$/);
-    expect(waterfallList()).toHaveTextContent(/^—$/);
-    expect(screen.getByTestId("sa-gauge")).toHaveTextContent("niêm yết —");
+    expect(waterfallList()).toBeNull();
     expect(screen.getByTestId("sa-gauge").querySelector(".sa-gauge__tick--list")).toBeNull();
     for (const id of ["sa-variations", "sa-tab-cp"]) expect(screen.getByTestId(id).textContent).not.toMatch(/12[34],000/);
   });
@@ -199,7 +198,7 @@ describe("FX3 · on TikTok the only list price is the stored one", () => {
     view("shopee", page, "tab=cp");
     await screen.findByTestId("sa-tab-cp");
     expect(cell("BEP-S5-CB")).toHaveTextContent(/^123,000 đ$/);
-    expect(waterfallList()).toHaveTextContent(/^123,000 đ$/);
+    expect(within(screen.getByTestId("sa-waterfall")).getByText("Giá niêm yết").nextElementSibling).toHaveTextContent(/^123,000 đ$/);
     expect(screen.getByTestId("sa-gauge")).toHaveTextContent("niêm yết 123,000 đ");
     expect(screen.getByTestId("sa-gauge").querySelector(".sa-gauge__tick--list")).not.toBeNull();
   });
@@ -217,5 +216,152 @@ describe("FX4 · the sell-out sentence", () => {
   it("Shopee keeps it", async () => {
     view("shopee", product(), "tab=hs");
     expect(await screen.findByTestId("sa-sellout")).toHaveTextContent("còn đủ khoảng");
+  });
+});
+
+// ── round 2 (owner #86, #87, #89) ─────────────────────────────────────────
+
+/** Shopee-only wording, as the owner named it: DVHT, the Shopee ads service, Seller Centre, Trang shop, the Connector. */
+const SHOPEE_WORDING = /Shopee|DVHT|Dịch vụ hiển thị|Seller Centre|Trang shop|Connector|item_traffic_sources|trang_shop_available/;
+const HISTORY: ProductPage["history"] = [{ at: "2026-11-02T08:00:00Z", type: "change", title: "Tiêu đề đổi", detail: null, before: "a", after: "b" }];
+
+describe("FY1 · no Shopee wording or Shopee-only control on a TikTok product page", () => {
+  const pageWith = (history: ProductPage["history"]) => ({ ...tiktokPage(150_000, [skuRow("TT-1", 123_000, 50_000), skuRow("TT-2", 124_000)]), history });
+
+  it.each(TABS.filter((t) => t !== "kl"))("sub-tab %s: the rendered text has none", async (tab) => {
+    for (const history of [[], HISTORY]) {
+      const r = view("tiktok", pageWith(history), `tab=${tab}&cmp=1`);
+      await screen.findByTestId(TAB_MARK[tab]);
+      expect(r.container.textContent).not.toMatch(SHOPEE_WORDING);
+      r.unmount();
+    }
+  });
+
+  it("Nguồn: no DVHT layer, no toggle, no four-flows notice; the flows carry TikTok's source names", async () => {
+    view("tiktok", tiktokPage(150_000, [skuRow("TT-1", 150_000)]), "tab=ng");
+    const tab = await screen.findByTestId("sa-tab-ng");
+    expect(within(tab).queryByRole("button")).toBeNull();
+    expect(within(tab).queryByTestId("sa-ng-ads")).toBeNull();
+    expect(within(tab).queryByTestId("sa-four-flows")).toBeNull();
+    expect(within(tab).getByText("Tab cửa hàng")).toBeInTheDocument();
+    expect(within(tab).getByText("Thẻ sản phẩm")).toBeInTheDocument();
+  });
+
+  it("Từ khoá: no DVHT column; Chi phí: no DVHT row", async () => {
+    const kw = view("tiktok", tiktokPage(150_000, [skuRow("TT-1", 150_000, 50_000)]), "tab=kw");
+    const tab = await screen.findByTestId("sa-tab-kw");
+    expect(tab.querySelectorAll(".sa-kwrow--head > span")).toHaveLength(5);
+    expect(tab.querySelector('[data-testid^="sa-kw-"] > span:nth-child(6)')).toBeNull();
+    kw.unmount();
+    view("tiktok", tiktokPage(150_000, [skuRow("TT-1", 150_000, 50_000)]), "tab=cp");
+    const wf = await screen.findByTestId("sa-waterfall");
+    expect(within(wf).queryByText("− DVHT")).toBeNull();
+  });
+
+  it("Tiếp thị liên kết: no Shopee ROI column or sentence", async () => {
+    signIn("shop-tt");
+    search = "tab=kl";
+    render(<SellerShopeeProductPage />);
+    const tab = await screen.findByTestId("sa-tab-kl");
+    expect(tab.textContent).not.toMatch(SHOPEE_WORDING);
+    expect(tab.querySelectorAll(".kol-row--head > span")).toHaveLength(10);
+  });
+
+  it("Shopee keeps every one of them", async () => {
+    const page = product();
+    const ng = view("shopee", page, "tab=ng");
+    const tab = await screen.findByTestId("sa-tab-ng");
+    expect(within(tab).getByRole("button", { name: /DVHT/ })).toBeInTheDocument();
+    expect(within(tab).getByTestId("sa-ng-ads")).toBeInTheDocument();
+    expect(within(tab).getByText("Trang shop")).toBeInTheDocument();
+    ng.unmount();
+    const kw = view("shopee", page, "tab=kw");
+    expect(await screen.findByText("DVHT theo từ khoá")).toBeInTheDocument();
+    kw.unmount();
+    view("shopee", product({ cost_and_floor: { ...page.cost_and_floor, skus: [skuRow("BEP-S5-CB", 123_000, 50_000)] } }), "tab=cp");
+    expect(within(await screen.findByTestId("sa-waterfall")).getByText("− DVHT")).toBeInTheDocument();
+  });
+
+  it("Shopee: the KOL tab keeps its ROI Shopee column", async () => {
+    signIn("shop-sp");
+    search = "tab=kl";
+    render(<SellerShopeeProductPage />);
+    const tab = await screen.findByTestId("sa-tab-kl");
+    expect(tab).toHaveTextContent("ROI Shopee (chỉ hoa hồng)");
+    expect(tab.querySelectorAll(".kol-row--head > span")).toHaveLength(11);
+  });
+
+  it("Lịch sử: empty on TikTok names no Seller Centre; Shopee keeps its sentence", async () => {
+    const tt = view("tiktok", pageWith([]), "tab=ls");
+    expect(await screen.findByTestId("sa-history-empty")).toHaveTextContent(/^Chưa có lịch sử cho sản phẩm này\.$/);
+    tt.unmount();
+    view("shopee", { ...product(), history: [] }, "tab=ls");
+    expect(await screen.findByTestId("sa-history-empty")).toHaveTextContent("Seller Centre");
+  });
+});
+
+describe("FY2 · Chi phí & giá sàn never blames order lines for missing data days", () => {
+  it("TikTok, partial window (no SKU rows): the same dash as any unknown value, no sentence", async () => {
+    view("tiktok", tiktokPage(150_000, []), "tab=cp");
+    const empty = await screen.findByTestId("sa-cp-empty");
+    expect(empty).toHaveTextContent(/^—$/);
+    expect(screen.getByTestId("sa-tab-cp").textContent).not.toMatch(/dòng đơn|chưa tính được/);
+  });
+
+  it("Shopee keeps its sentence", async () => {
+    view("shopee", product({ cost_and_floor: { ...product().cost_and_floor, skus: [] } }), "tab=cp");
+    expect(await screen.findByTestId("sa-cp-empty")).toHaveTextContent("Chưa có dòng đơn của sản phẩm này trong kỳ");
+  });
+});
+
+describe("FY3 · Hiệu suất on TikTok: no claim of matching Tổng quan, no 'no report' wording", () => {
+  it("TikTok: views and clicks are dashes without a reason; no GMV-matches caption", async () => {
+    const base = tiktokPage(150_000, []);
+    const k = base.kpi_by_period[base.period.selected]!;
+    const page = { ...base, kpi_by_period: { ...base.kpi_by_period, [base.period.selected]: { ...k, views: null, clicks: null, ctr: null, ctor: null } } };
+    view("tiktok", page, "tab=hs");
+    const tab = await screen.findByTestId("sa-tab-hs");
+    expect(screen.queryByTestId("sa-no-flows-chain")).toBeNull();
+    expect(screen.queryByTestId("sa-no-daily")).toBeNull();
+    expect(tab.textContent).not.toMatch(/cùng số với|Tổng quan|Xếp hạng|báo cáo/);
+    const labels = [...tab.querySelectorAll(".sa-node")].map((n) => [n.children[0]!.textContent, n.children[1]!.textContent]);
+    expect(labels.slice(0, 3)).toEqual([["Lượt xem", "—"], ["CTR", "—"], ["CTOR", "—"]]);
+  });
+
+  it("Shopee: both sentences stay", async () => {
+    const base = product();
+    const k = base.kpi_by_period[base.period.selected]!;
+    view("shopee", { ...base, kpi_by_period: { ...base.kpi_by_period, [base.period.selected]: { ...k, views: null } } }, "tab=hs");
+    expect(await screen.findByTestId("sa-no-flows-chain")).toHaveTextContent("chưa có báo cáo lưu lượng");
+    expect(screen.getByTestId("sa-no-daily")).toHaveTextContent("cùng số với");
+  });
+});
+
+describe("FY4 · the TikTok cost breakdown shows no list price and no maximum discount", () => {
+  const withDiscount = (s: SkuCost): SkuCost => ({ ...s, floor: { ...s.floor!, max_discount_pct: 12.5, max_discount_amount: 15_000 } });
+
+  it("cost tab: no Giá niêm yết row, Giảm tối đa is a dash (order lines at 123,000, stored price 150,000)", async () => {
+    view("tiktok", tiktokPage(150_000, [withDiscount(skuRow("TT-1", 123_000, 50_000))]), "tab=cp");
+    const tab = await screen.findByTestId("sa-tab-cp");
+    expect(within(screen.getByTestId("sa-waterfall")).queryByText("Giá niêm yết")).toBeNull();
+    const pair = within(tab).getByText("Giảm tối đa").closest(".sa-pair") as HTMLElement;
+    expect(pair.querySelector("b")).toHaveTextContent(/^—$/);
+    expect(tab.textContent).not.toMatch(/12[,.]5|15,000|123,000/);
+  });
+
+  it("price block: Giảm tối đa is a dash", async () => {
+    view("tiktok", tiktokPage(150_000, [withDiscount(skuRow("TT-1", 123_000, 50_000))]), "tab=hs");
+    expect(await screen.findByTestId("sa-maxdisc")).toHaveTextContent(/^—$/);
+  });
+
+  it("Shopee keeps both", async () => {
+    const page = product({ cost_and_floor: { ...product().cost_and_floor, skus: [withDiscount(skuRow("BEP-S5-CB", 123_000, 50_000))] } });
+    const r = view("shopee", page, "tab=cp");
+    const tab = await screen.findByTestId("sa-tab-cp");
+    expect(within(tab).getByText("Giá niêm yết")).toBeInTheDocument();
+    expect((within(tab).getByText("Giảm tối đa").closest(".sa-pair") as HTMLElement).querySelector("b")).toHaveTextContent("12.5");
+    r.unmount();
+    view("shopee", page, "tab=hs");
+    expect(await screen.findByTestId("sa-maxdisc")).toHaveTextContent("12.5");
   });
 });
