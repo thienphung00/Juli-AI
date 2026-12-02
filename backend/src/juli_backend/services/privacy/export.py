@@ -7,9 +7,13 @@ and the shop's rules. Each table is capped at ``EXPORT_ROW_LIMIT`` rows and says
 ``truncated`` when the cap bit.
 
 What it never holds: TikTok / ingest tokens or any credential row, staff, audit,
-reviewer or Ops rows, other shops' rows, buyer contact data (Juli does not store
-it). Shop rows are read under each shop's own ``with_shop_scope``, so RLS is the
-second fence behind the ``shop_id`` filter.
+reviewer or Ops rows, Juli's AI draft-limit rows (``reviewer_draft_*``), other shops' rows,
+buyer contact data (Juli does not store it). Shop rows are read under each shop's own
+``with_shop_scope``, so RLS is the second fence behind the ``shop_id`` filter.
+
+batch-1201 s4 (owner #49 / #54): a partner reviewer on the sample or sandbox pin exports its own
+account and the selected pin's shop only (``reviewer_shop``); it owns no shop, and no other shop
+is ever listed for it.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.database.tenant_context import with_shop_scope
@@ -76,10 +80,24 @@ def _row(obj: Any, columns: tuple[str, ...]) -> dict[str, Any]:
     return {column: export_json_default(getattr(obj, column)) for column in columns}
 
 
+#: ``shop_rules`` keys that are Juli's own AI draft limit (``services/reviewer/draft_quota``).
+DRAFT_LIMIT_RULE_PREFIX = "reviewer_draft_"
+
+
 async def _table(
-    session: AsyncSession, model: Any, shop_id: uuid.UUID, columns: tuple[str, ...], order: Any
+    session: AsyncSession,
+    model: Any,
+    shop_id: uuid.UUID,
+    columns: tuple[str, ...],
+    order: Any,
+    *where: Any,
 ) -> dict[str, Any]:
-    stmt = select(model).where(model.shop_id == shop_id).order_by(order).limit(EXPORT_ROW_LIMIT + 1)
+    stmt = (
+        select(model)
+        .where(model.shop_id == shop_id, *where)
+        .order_by(order)
+        .limit(EXPORT_ROW_LIMIT + 1)
+    )
     rows = list((await session.execute(stmt)).scalars())
     return {
         "rows": [_row(r, columns) for r in rows[:EXPORT_ROW_LIMIT]],
@@ -94,7 +112,14 @@ async def _shop_entry(session: AsyncSession, shop: Shop) -> dict[str, Any]:
             "action_cards": await _table(
                 session, ActionCard, shop.id, _CARD_COLUMNS, ActionCard.created_at
             ),
-            "rules": await _table(session, ShopRule, shop.id, _RULE_COLUMNS, ShopRule.rule_key),
+            "rules": await _table(
+                session,
+                ShopRule,
+                shop.id,
+                _RULE_COLUMNS,
+                ShopRule.rule_key,
+                not_(ShopRule.rule_key.startswith(DRAFT_LIMIT_RULE_PREFIX, autoescape=True)),
+            ),
         }
     return {
         "name": shop.shop_name,
@@ -106,8 +131,14 @@ async def _shop_entry(session: AsyncSession, shop: Shop) -> dict[str, Any]:
 
 
 async def build_export(
-    session: AsyncSession, user_id: uuid.UUID, *, now: datetime
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    now: datetime,
+    reviewer_shop: Shop | None = None,
 ) -> dict[str, Any]:
+    """The export; ``reviewer_shop``: a reviewer's, holding that one shop (the caller entered it
+    and checked the pin)."""
     user = await UsersRepo(session).get_own(user_id)
     account = {
         "id": str(user.id),
@@ -117,10 +148,13 @@ async def build_export(
         "created_at": export_json_default(user.created_at),
         "staff_access_consent_at": export_json_default(user.staff_access_consent_at),
     }
-    shops = sorted(
-        await ShopsRepo(session).list_for_authorization(user_id),
-        key=lambda s: (s.created_at or now.replace(tzinfo=None), str(s.id)),
-    )
+    if reviewer_shop is not None:
+        shops = [reviewer_shop]
+    else:
+        shops = sorted(
+            await ShopsRepo(session).list_for_authorization(user_id),
+            key=lambda s: (s.created_at or now.replace(tzinfo=None), str(s.id)),
+        )
     return {
         "format_version": FORMAT_VERSION,
         "exported_at": iso_utc(now),
@@ -131,4 +165,4 @@ async def build_export(
     }
 
 
-__all__ = ["FORMAT_VERSION", "build_export", "export_json_default"]
+__all__ = ["DRAFT_LIMIT_RULE_PREFIX", "FORMAT_VERSION", "build_export", "export_json_default"]

@@ -144,8 +144,11 @@ export function VariationSelect({ api, itemId, value, onChange, label }: { reado
   );
 }
 
-/** A draft call (LLM): idle / busy / ready / failed; `off` when the model is off (503 `llm_off`). */
-export type Draft<T> = { readonly status: "idle" } | { readonly status: "busy" } | { readonly status: "ready"; readonly data: T } | { readonly status: "off"; readonly message: string } | { readonly status: "error"; readonly message: string };
+/**
+ * A draft call (LLM): idle / busy / ready / failed; `off` when the model is off (503 `llm_off`);
+ * `used` when a partner account's allowance for this product and type is spent (`*_llm_quota`).
+ */
+export type Draft<T> = { readonly status: "idle" } | { readonly status: "busy" } | { readonly status: "ready"; readonly data: T } | { readonly status: "off"; readonly message: string } | { readonly status: "error"; readonly message: string } | { readonly status: "used"; readonly message: string };
 
 export function useDraft<T>(run: () => Promise<T>): [Draft<T>, () => void] {
   const [state, setState] = useState<Draft<T>>({ status: "idle" });
@@ -157,7 +160,8 @@ export function useDraft<T>(run: () => Promise<T>): [Draft<T>, () => void] {
         const code = (e as { code?: string } | null)?.code;
         const status = (e as { status?: number } | null)?.status;
         const message = e instanceof Error ? e.message : "";
-        if (code === "llm_off" || status === 503) setState({ status: "off", message: message || "LLM tắt" });
+        if (code?.endsWith("_llm_quota")) setState({ status: "used", message });
+        else if (code === "llm_off" || status === 503) setState({ status: "off", message: message || "LLM tắt" });
         else if (code === "llm_no_valid_draft") setState({ status: "error", message: "Chưa có bản nháp nào đạt kiểm tra (quá dài, thiếu từ khoá hoặc có thông tin shop chưa cung cấp). Thử lại hoặc tự viết." });
         else setState({ status: "error", message: message || "Chưa tạo được bản nháp. Thử lại sau ít phút." });
       },

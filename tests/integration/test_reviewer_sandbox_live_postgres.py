@@ -563,3 +563,269 @@ async def test_8_a_production_pin_refuses_the_reviewers_rule_write(app, world):
             {"s": world["sandbox"]},
         ).scalar_one()
     assert written == 0 and refused == 1
+
+
+async def test_9_a_reviewers_queued_work_is_allowed_only_for_the_sandbox_shop(world):
+    """batch-1201 (#174), the worker's question as ``juli_app`` with no tenant scope held: the
+    pin facts are read under the shop's own scope; any other shop is refused."""
+    from juli_backend.integrations.tiktok import reviewer_session
+    from juli_backend.services.execution import refuse_reviewer_off_sandbox
+    from juli_backend.services.execution.production_write_resolver import PreconditionFailure
+
+    other = _seed_shop_without_credentials()
+    async with juli_app_async_sessionmaker() as factory, factory() as session:
+        assert (await session.execute(text("SELECT current_user"))).scalar_one() == "juli_app"
+        with reviewer_session():
+            await refuse_reviewer_off_sandbox(session, world["sandbox"])
+            for shop_id in (world["production"], other):
+                with pytest.raises(PreconditionFailure, match="reviewer_session"):
+                    await refuse_reviewer_off_sandbox(session, shop_id)
+        await refuse_reviewer_off_sandbox(session, world["production"])  # not a reviewer
+
+
+# -- batch-1201 s4 fix: the reviewer's draft limit on the sandbox pin, as juli_app ---------------
+
+_VIDEO = b"\x00\x00\x00\x18ftypmp42" + b"0" * 52
+_UPLOAD = {
+    "kind": "video",
+    "tiktok_product_id": PRODUCT_ID,
+    "file_name": "video.mp4",
+    "content_type": "video/mp4",
+    "size_bytes": len(_VIDEO),
+}
+
+
+@pytest.fixture
+def queued(monkeypatch, tmp_path) -> dict[str, list[Any]]:
+    """Uploads go to a temporary directory; every paid job the routes queue is only noted."""
+    from juli_backend.api.routes import demo_content_analysis, demo_execution, demo_run_flows
+
+    sent: dict[str, list[Any]] = {"analysis": [], "resume": [], "run": []}
+    monkeypatch.setenv("CONTENT_ANALYSIS_UPLOAD_DIR", str(tmp_path))
+    monkeypatch.setenv("CONTENT_ANALYSIS_MAX_IN_FLIGHT", "50")
+    monkeypatch.setattr(
+        demo_content_analysis, "_enqueue", lambda a, s: sent["analysis"].append(a) or "t"
+    )
+    monkeypatch.setattr(
+        demo_run_flows, "_enqueue_resume_lever_flow", lambda r: sent["resume"].append(r) or "t"
+    )
+    monkeypatch.setattr(
+        demo_execution, "_enqueue_run_agent_workflow", lambda r: sent["run"].append(r) or "t"
+    )
+    monkeypatch.setattr(demo_execution, "_enqueue_approval_baseline", lambda *a: None)
+    return sent
+
+
+def _owner_rows(sql: str, **params: Any) -> list[Any]:
+    with owner_sync_engine() as engine, engine.begin() as conn:
+        result = conn.execute(text(sql), params)
+        return list(result) if result.returns_rows else []
+
+
+async def _send(client: Any, headers: dict[str, str], opened: Any) -> Any:
+    upload = opened.json()["data"]["upload"]
+    return await client.put(
+        f"{upload['url']}?offset=0",
+        content=_VIDEO,
+        headers={**headers, "X-Upload-Token": upload["token"]},
+    )
+
+
+@pytest.mark.parametrize("state", ["queued", "done"])
+async def test_10_a_repeated_last_chunk_after_success_keeps_the_analysis(app, world, queued, state):
+    """X1 (verifier F1): the answer to the last chunk was lost and the app sends it again: the
+    seller's 409 ``not_uploading``; the file, the status and the queued analysis stay."""
+    headers = _headers(world["reviewer"], world["sandbox"])
+    async with await _client(app) as client:
+        opened = await client.post("/v1/demo/content-analysis", json=_UPLOAD, headers=headers)
+        assert opened.status_code == 201, opened.text
+        first = await _send(client, headers, opened)
+        assert first.status_code == 200, first.text
+        if state == "done":
+            _owner_rows(
+                "UPDATE public.content_analyses SET status = 'done' WHERE shop_id = :s",
+                s=world["sandbox"],
+            )
+        again = await _send(client, headers, opened)
+    _assert_real_postgres_as_juli_app(app)
+    assert again.status_code == 409, again.text
+    assert again.json()["detail"]["code"] == "not_uploading"
+    assert "x-juli-reviewer-denied" not in again.headers
+    [row] = _owner_rows(
+        "SELECT status, error_code, storage_key FROM public.content_analyses WHERE shop_id = :s",
+        s=world["sandbox"],
+    )
+    assert (row.status, row.error_code) == (state, None) and row.storage_key is not None
+    assert len(queued["analysis"]) == 1
+
+
+async def test_11_concurrent_uploads_of_one_product_queue_one_analysis(
+    app, world, queued, monkeypatch
+):
+    """X3 (verifier F3): six uploads of one product completed at once, with a round trip's
+    delay between the claim and the COMMIT: one analysis queued, five refused."""
+    import asyncio
+
+    from juli_backend.services.reviewer import draft_quota
+
+    succeeded = draft_quota.succeeded
+
+    async def slow(*args: Any, **kwargs: Any) -> None:
+        await succeeded(*args, **kwargs)
+        await asyncio.sleep(0.25)
+
+    monkeypatch.setattr(draft_quota, "succeeded", slow)
+    headers = _headers(world["reviewer"], world["sandbox"])
+    async with await _client(app) as client:
+        opened = [
+            await client.post("/v1/demo/content-analysis", json=_UPLOAD, headers=headers)
+            for _ in range(6)
+        ]
+        assert {o.status_code for o in opened} == {201}, [o.text for o in opened]
+        answers = await asyncio.gather(*(_send(client, headers, o) for o in opened))
+    _assert_real_postgres_as_juli_app(app)
+    codes = sorted(a.status_code for a in answers)
+    assert codes == [200, 403, 403, 403, 403, 403], [a.text[:160] for a in answers]
+    assert len(queued["analysis"]) == 1
+    markers = _owner_rows(
+        "SELECT scope_ref FROM public.shop_rules WHERE shop_id = :s "
+        "AND rule_key = 'reviewer_draft_content_upload'",
+        s=world["sandbox"],
+    )
+    assert sorted(m.scope_ref.rsplit(":", 1)[1] for m in markers) == ["1", "ok"]
+
+
+async def test_14_a_duplicate_last_chunk_in_flight_keeps_the_first_ones_analysis(
+    app, world, queued, monkeypatch, tmp_path
+):
+    """N1 (s4fix verifier): the duplicate reads the row while it still waits for the file, the
+    first request then commits, and only then the duplicate asks about the draft limit: the
+    seller's 409 ``not_uploading``; the analysis stays queued and its file stays."""
+    import asyncio
+
+    from juli_backend.services.reviewer import draft_quota
+
+    headers = _headers(world["reviewer"], world["sandbox"])
+    async with await _client(app) as client:
+        opened = await client.post("/v1/demo/content-analysis", json=_UPLOAD, headers=headers)
+        assert opened.status_code == 201, opened.text
+        product_ref = draft_quota.product_ref
+        loaded, first_done = asyncio.Event(), asyncio.Event()
+        held: list[int] = []
+
+        async def hold_the_first_caller(*args: Any, **kwargs: Any) -> str:
+            if not held:  # the duplicate: its row is loaded, the draft limit not yet read
+                held.append(1)
+                loaded.set()
+                await first_done.wait()
+            return await product_ref(*args, **kwargs)
+
+        monkeypatch.setattr(draft_quota, "product_ref", hold_the_first_caller)
+        duplicate = asyncio.create_task(_send(client, headers, opened))
+        await asyncio.wait_for(loaded.wait(), timeout=30)
+        first = await _send(client, headers, opened)
+        first_done.set()
+        late = await asyncio.wait_for(duplicate, timeout=30)
+    _assert_real_postgres_as_juli_app(app)
+    assert first.status_code == 200, first.text
+    assert late.status_code == 409, late.text
+    assert late.json()["detail"]["code"] == "not_uploading"
+    assert "x-juli-reviewer-denied" not in late.headers
+    [row] = _owner_rows(
+        "SELECT status, error_code, storage_key FROM public.content_analyses WHERE shop_id = :s",
+        s=world["sandbox"],
+    )
+    assert (row.status, row.error_code) == ("queued", None) and row.storage_key is not None
+    assert (tmp_path / row.storage_key).is_file()
+    assert len(queued["analysis"]) == 1
+
+
+def _content_run(world: dict[str, Any], key: str) -> uuid.UUID:
+    run_id = uuid.uuid4()
+    script = {
+        "scenes": [{"visual": "a", "t_from": 0, "t_to": 3, "voiceover": "b"}],
+        "hook_options": ["h"],
+        "cta": "c",
+        "hashtags": [],
+    }
+    state = {
+        "content_run": {
+            "kind": "video",
+            "stage": "choice",
+            "requested_version": 1,
+            "drafts": [{"version": 1, "script": script}],
+            "label": "x",
+            "title": "t",
+            "step_at": {},
+            "reads": {},
+            "readings": {},
+            "detect_rounds": 0,
+        }
+    }
+    _owner_rows(
+        "INSERT INTO public.workflow_runs (id, shop_id, product_id, state, status, workflow_key, "
+        "prompt_version, prompt_sha256, external_wait_reason, created_at, updated_at, "
+        "subject_ref) SELECT :i, :s, p.id, CAST(:st AS json), 'waiting_external', :k, 'v1', :h, "
+        "'content_choice', now(), now(), CAST(p.id AS text) FROM public.products p "
+        "WHERE p.shop_id = :s",
+        i=run_id,
+        s=world["sandbox"],
+        st=json.dumps(state),
+        k=key,
+        h="0" * 64,
+    )
+    return run_id
+
+
+async def test_12_concurrent_redrafts_of_one_product_queue_one(app, world, queued):
+    """X3: five runs of one product, "Soạn lại" on each at once: one redraft queued."""
+    import asyncio
+
+    runs = [_content_run(world, f"content_k{n}") for n in range(5)]
+    headers = _headers(world["reviewer"], world["sandbox"])
+    async with await _client(app) as client:
+        answers = await asyncio.gather(
+            *(client.post(f"/v1/demo/runs/{r}/content/redraft", headers=headers) for r in runs)
+        )
+    _assert_real_postgres_as_juli_app(app)
+    codes = sorted(a.status_code for a in answers)
+    assert codes == [202, 403, 403, 403, 403], [a.text[:160] for a in answers]
+    assert len(queued["resume"]) == 1
+
+
+async def test_13_video_and_live_content_cards_approved_at_once_queue_one_first_draft(
+    app, world, queued
+):
+    """X3: Duyệt on the video and the live content card of one product at once: one run."""
+    import asyncio
+
+    cards = []
+    for key, revision in (("content_video", 11), ("content_live", 12)):
+        card_id = uuid.uuid4()
+        _owner_rows(
+            "INSERT INTO public.action_cards (id, shop_id, workflow_key, subject_type, "
+            "subject_id, revision, priority, severity, title, description, "
+            "recommendation_payload, status, surfaced_at, computed_at) SELECT :i, shop_id, :k, "
+            "subject_type, subject_id, :r, 1, severity, 'Kịch bản', '', "
+            "recommendation_payload, 'active', now(), now() FROM public.action_cards "
+            "WHERE id = :c",
+            i=card_id,
+            k=key,
+            r=revision,
+            c=world["card"],
+        )
+        cards.append(card_id)
+    headers = _headers(world["reviewer"], world["sandbox"])
+    async with await _client(app) as client:
+        answers = await asyncio.gather(
+            *(client.post(f"/v1/demo/decisions/{c}/approve", headers=headers) for c in cards)
+        )
+    _assert_real_postgres_as_juli_app(app)
+    codes = sorted(a.status_code for a in answers)
+    assert codes == [202, 403], [a.text[:160] for a in answers]
+    assert len(queued["run"]) == 1
+    runs = _owner_rows(
+        "SELECT count(*) AS n FROM public.workflow_runs WHERE shop_id = :s", s=world["sandbox"]
+    )
+    assert runs[0].n == 1
+    reviewer_sandbox.forget_sync_slots()

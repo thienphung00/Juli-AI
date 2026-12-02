@@ -131,8 +131,12 @@ async def run(
     job: dict[str, Any],
     data: bytes,
     token: str,
+    sample_reviewer: bool = False,
 ) -> dict[str, Any]:
-    """Do the import in its own session, then store the outcome. Never raises."""
+    """Do the import in its own session, then store the outcome. Never raises.
+
+    ``sample_reviewer`` (batch-1201 s4): the job of a reviewer on its sample pin; the owner check
+    then admits the sample shop only (``board_reset.require_owner``)."""
     finished: dict[str, Any] = {**job}
     try:
         async with factory() as session, with_tenant_scope(session, shop_id, user_id):
@@ -142,7 +146,7 @@ async def run(
             try:
                 result = await external.commit_import(
                     session, shop, data, token=token, user_id=user_id, reviewer=False,
-                    now=datetime.now(UTC),
+                    now=datetime.now(UTC), sample_reviewer=sample_reviewer,
                 )  # fmt: skip
                 if result.created == 0 and result.exists == 0 and result.refused == 0:
                     raise ProposalError(
@@ -182,9 +186,12 @@ def spawn(
     job: dict[str, Any],
     data: bytes,
     token: str,
+    sample_reviewer: bool = False,
 ) -> None:
     """Start :func:`run` in the background (tests replace this to run it inline)."""
-    task = asyncio.get_running_loop().create_task(run(factory, shop_id, user_id, job, data, token))
+    task = asyncio.get_running_loop().create_task(
+        run(factory, shop_id, user_id, job, data, token, sample_reviewer=sample_reviewer)
+    )
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
 

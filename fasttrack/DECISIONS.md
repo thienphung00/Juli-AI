@@ -1859,3 +1859,38 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   7. On TikTok the Connector only does actions with no TikTok write endpoint (core/ + platform packs).
   8. Pause and resume automatically on lost access; 14 days → plan expired.
   9. Phases W0–W6 + P5; S1 owns registry/renames/Connector split, S2 sample shops, TikTok session W0–W6.
+
+- **D73 amendment (batch-1201 PR 1) — a reviewer on the TikTok sandbox and the Shopee sample shop
+  does what a real seller does** (owner, 2026-12-01; decisions #159 Q5, #160, #174, #177, #180,
+  #181). Replaces the sample pin's reviewed route table (P100 S2-F / S2-G, the "hidden screens
+  stay refused" part at the API level) and "the sample pin has no Gửi / no AI cover or
+  description draft". Code: `api/reviewer.py`; test `tests/unit/test_reviewer_seller_routes.py`.
+  1. **Open.** Every day-to-day seller route is admitted on both pins. The sandbox writes to the
+     TikTok sandbox; the sample shop writes Juli database rows only (no Connector fill job, no
+     platform client in the request or the worker). A Shopee-only route still answers 409 on the
+     TikTok sandbox.
+  2. **Closed to reviewers on all three pins (#180).** Connecting a TikTok or Shopee shop;
+     account deletion, privacy and consent changes; business invites and members and accepting a
+     shop invite; Connector pairing codes and tokens (list and revoke); all Juli Ops.
+  3. **Held (refused until the owner decides).** `GET /v1/me/privacy`, `GET /v1/me/export`, the
+     business list, the TikTok debug connection check, Connector ingest status; board reset and
+     the external import (their own owner check refuses a reviewer and the sample shop); "Đối
+     chiếu ngay" (refuses a reviewer, queues Connector work).
+  4. **Queued work (#174).** A reviewer's request marks the tasks it publishes; the worker's
+     write paths refuse every shop but Juli's sandbox. The sample pin never falls back to the
+     TikTok sandbox.
+  5. **AI drafts (#181).** One live draft per product per type: title (as before), cover and
+     description on the sample shop; content upload and redraft on a live pin. Masked unchanged.
+  6. **Masked pin** unchanged in this PR.
+  7. **Slice 4 (owner 2026-12-01, #49-#58).** Opened: the data export (`GET /v1/me/export`, own
+     account + the selected live pin's shop; masked and no pin refused; draft-limit rows left out
+     of every export), board reset and the imported cards for the sample reviewer on the sample
+     shop. Still held: privacy read, business list, TikTok debug check, Connector ingest status,
+     the Connector re-check. Closed by name: "Hoàn tác: điền lại" (the fill is off for reviewers;
+     `/v1/demo/connector-fill` says off). Duyệt on a sample agent card: 403 `sample_agent_card`
+     before any run. A sample pin needs `shops.kind = 'sample'`; nothing it does resolves a TikTok
+     credential. Sandbox writes opened here are audited `reviewer_sandbox_write`. AI drafts (5
+     above) are counted per reviewer account: one success or three model calls per product per
+     type, the first content draft after Duyệt included. Kept as named exceptions: own runs list
+     and Hoàn tác of own runs (P66 / P70), create-product cards (P64), sample `all_shops` export
+     of the sample shop only.

@@ -801,7 +801,11 @@ async def _construct_runner(
     from juli_backend.services.agent import run_context as run_context_module
     from juli_backend.services.agent import runner as runner_module
     from juli_backend.services.content_cards import driver as content_driver_module
+    from juli_backend.services.execution import refuse_reviewer_off_sandbox
 
+    # batch-1201 (#174): a partner reviewer's queued leg (Duyệt, confirmation, "Đã áp dụng",
+    # content resume) is built only for Juli's sandbox shop -- before any client or model.
+    await refuse_reviewer_off_sandbox(session, run.shop_id)
     registry = _default_tool_registry()
     concurrency_guard = runner_module.ConcurrencyGuard(
         basis_snapshot=run.state.get("basis_snapshots", {})

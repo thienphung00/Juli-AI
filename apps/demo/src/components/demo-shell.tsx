@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { REVIEWER_READ_ONLY_TITLE, REVIEWER_SANDBOX_READ_ONLY_TITLE } from "../lib/reviewer/copy";
-import { isSampleShopReviewer, isSandboxReviewer } from "../lib/reviewer/mode";
+import { isLivePinReviewer, isReadOnlyPinReviewer, isSampleShopReviewer, isSandboxReviewer } from "../lib/reviewer/mode";
 import { sampleShopRedirect } from "../lib/app-navigation";
 import { installAuthRefresh } from "../lib/auth-refresh";
 import { ReviewerGuideProvider, useGuideMark } from "../lib/reviewer/guide-context";
@@ -76,7 +76,7 @@ function DemoShellContent({ children }: { children: ReactNode }) {
   const reviewer = useReviewer();
   const entry = useLandingEntry();
   const markGuide = useGuideMark();
-  // P100 S2-C: the sample shop shows only the screens that work there; a hidden page goes to Tổng quan.
+  // P100 S2-C: on the sample shop `/` (the TikTok Trang chủ) goes to Tổng quan.
   const sampleShop = isSampleShopReviewer(reviewer);
   const sampleRedirect = sampleShop ? sampleShopRedirect(pathname) : null;
 
@@ -117,7 +117,13 @@ function DemoShellContent({ children }: { children: ReactNode }) {
     // P77: the page reloads below, so the guide step is saved first (synchronously).
     if (shop.mode === "sandbox") markGuide("switch");
     storeActiveShop({ id: shop.id, name: shop.name });
-    storeReviewerRecord({ ...reviewer, mode: shop.mode, writesEnabled: shop.writesEnabled });
+    // `agentCardApprove` described the pin left behind; "me" answers the new one after the load.
+    storeReviewerRecord({
+      ...reviewer,
+      mode: shop.mode,
+      writesEnabled: shop.writesEnabled,
+      agentCardApprove: shop.mode === "sample" ? false : undefined,
+    });
     window.location.assign("/");
   };
 
@@ -140,13 +146,15 @@ function DemoShellContent({ children }: { children: ReactNode }) {
   // control of every page is read-only (Duyệt runs a simulation); the API
   // refuses the writes anyway. P32-E (D42 amendment 2): in the sample shop
   // (no pin) nothing is read-only — every write runs in the in-memory sample
-  // store, labelled "Mô phỏng", and no shop route is ever called. P64 (D73.4): on the
-  // live sandbox pin the shop's rules (Cài đặt → Quy tắc) save as a seller's.
+  // store, labelled "Mô phỏng", and no shop route is ever called. batch-1201 (#177): on a
+  // live pin (the sandbox, the Shopee sample shop) the shop's rules (Cài đặt → Quy tắc) save
+  // as a seller's; on a read-only pin the controls the API refuses are not shown.
   const page = reviewer && !reviewer.sample ? (
     <SellerViewProvider
       readOnly
       readOnlyTitle={isSandboxReviewer(reviewer) ? REVIEWER_SANDBOX_READ_ONLY_TITLE : REVIEWER_READ_ONLY_TITLE}
-      rulesActions={isSandboxReviewer(reviewer)}
+      rulesActions={isLivePinReviewer(reviewer)}
+      hideRefused={isReadOnlyPinReviewer(reviewer)}
       simulateApprove
     >
       {children}

@@ -11,8 +11,9 @@ The reviewer gate (``api/reviewer.py``) marks every reviewer request with
   ``production_write.load_production_write_resources`` refuse the same way one layer up.
 
 A context variable, like ``pagination_scope``: the mark lives in the request's own task
-context, so it never reaches another request or a Celery worker (which is never driven by a
-reviewer: the gate's allowlist enqueues only ``poll_shop``, a read).
+context, so it never reaches another request. A task a reviewer's request publishes carries it
+to the worker in a message header (batch-1201, ``services/reviewer/worker_mark``), where the
+write paths ask the same question: only Juli's sandbox shop.
 """
 
 from __future__ import annotations

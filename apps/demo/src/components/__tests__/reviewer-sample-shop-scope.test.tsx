@@ -23,9 +23,10 @@ import type { CardList, CardSummary } from "../../lib/shopee-decisions/types";
 import { DataShopTabs } from "../shopee-analytics/data-shop-tabs";
 
 /**
- * P100 S2-C: on the reviewer's sample shop ("Dữ liệu mẫu") the rail holds the four Shopee screens and
- * the avatar menu Đổi shop / Đăng xuất. S2-D2 (owner option B): inside those screens the sample shop is
- * the real seller app — every Tự tạo strategy and tool tab, every card. A seller is unchanged.
+ * P100 S2-C: on the reviewer's sample shop ("Dữ liệu mẫu") the rail holds the Shopee screens and the
+ * avatar menu Đổi shop / Đăng xuất. S2-D2 (owner option B): inside those screens the sample shop is
+ * the real seller app — every Tự tạo strategy and tool tab, every card; since batch-1201 every
+ * Dữ liệu shop page too. A seller is unchanged.
  */
 
 configure({ asyncUtilTimeout: 4000 });
@@ -61,13 +62,13 @@ describe("S2-C · rail and redirect", () => {
     expect(railLabels()).toHaveLength(4);
   });
 
-  it("on the sample shop Dữ liệu shop shows only the Sản phẩm sub-tab", () => {
+  it("on the sample shop Dữ liệu shop shows the seller's five sub-tabs (batch-1201)", () => {
     render(
       <StaticReviewerProvider reviewer={SAMPLE}>
         <DataShopTabs active="san-pham" links={sellerLinks} />
       </StaticReviewerProvider>,
     );
-    expect(within(screen.getByTestId("dashboard-tabs")).getAllByRole("link").map((a) => a.textContent)).toEqual(["Sản phẩm"]);
+    expect(within(screen.getByTestId("dashboard-tabs")).getAllByRole("link").map((a) => a.textContent)).toEqual(["Sản phẩm", "Từ khóa", "Dịch vụ hiển thị", "Đơn hàng", "Luồng"]);
     cleanup();
     render(
       <StaticReviewerProvider reviewer={null}>
@@ -77,11 +78,9 @@ describe("S2-C · rail and redirect", () => {
     expect(within(screen.getByTestId("dashboard-tabs")).getAllByRole("link").map((a) => a.textContent)).toEqual(["Sản phẩm", "Từ khóa", "Dịch vụ hiển thị", "Đơn hàng", "Luồng"]);
   });
 
-  it("a hidden page (and Cài đặt) goes to Tổng quan; the four screens stay", () => {
-    for (const path of ["/", "/tu-khoa", "/quang-cao", "/don-hang", "/luong-san-pham", "/luong-san-pham/x", "/settings"]) {
-      expect(sampleShopRedirect(path)).toBe("/tong-quan");
-    }
-    for (const path of ["/tong-quan", "/phan-tich", "/xep-hang", "/san-pham/BEP-S5", "/decisions"]) {
+  it("only `/` goes to Tổng quan; every Shopee page and Cài đặt stay (batch-1201)", () => {
+    expect(sampleShopRedirect("/")).toBe("/tong-quan");
+    for (const path of ["/tong-quan", "/phan-tich", "/xep-hang", "/san-pham/BEP-S5", "/decisions", "/settings", "/tu-khoa", "/quang-cao", "/don-hang", "/luong-san-pham", "/luong-san-pham/x"]) {
       expect(sampleShopRedirect(path)).toBeNull();
     }
   });
@@ -90,13 +89,13 @@ describe("S2-C · rail and redirect", () => {
 describe("S2-C · avatar menu", () => {
   const state = { status: "ready", token: "t", shop: { id: "s-1", name: "Dữ liệu mẫu" }, envelope: { report: { shop_name: "Dữ liệu mẫu" }, built_at: null } };
 
-  it("the sample shop's menu holds only Đổi shop and Đăng xuất", async () => {
+  it("the sample shop's menu holds Cài đặt, Đổi shop and Đăng xuất", async () => {
     const onSwitchShop = vi.fn();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     render(<ShopHeader googleHref="x" onRefreshDemo={vi.fn()} onSignOut={vi.fn()} onSwitchShop={onSwitchShop} platform="shopee" reviewer reviewerShops={[SAMPLE_PIN, SANDBOX_PIN]} sampleShop state={state as any} />);
     await userEvent.click(screen.getByRole("button", { name: /Menu shop/ }));
     const items = within(screen.getByRole("list")).getAllByRole("listitem").map((li) => li.textContent);
-    expect(items).toEqual([SAMPLE_SHOP_SWITCH_LABEL, "Đăng xuất"]);
+    expect(items).toEqual(["Cài đặt", SAMPLE_SHOP_SWITCH_LABEL, "Đăng xuất"]);
     await userEvent.click(screen.getByText("Đổi shop"));
     expect(onSwitchShop).toHaveBeenCalledWith(SANDBOX_PIN);
   });

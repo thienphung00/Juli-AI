@@ -9,8 +9,8 @@ import { FILLABLE_CHANGE_KINDS } from "../../lib/shopee-decisions/model";
 import { newestDataThrough } from "../../lib/shopee-decisions/forecast-display";
 import { ActualLines, DataThrough, MetricLines } from "./forecast-lines";
 import type { ExecutionCard, ExecutionState, ExecutionStates, ReaderBlock } from "../../lib/shopee-decisions/types";
-import { useSampleShopReviewer } from "../../lib/reviewer/mode";
-import { fillJobHref } from "../planned-changes/listing-extras";
+import { useReviewer, useSampleShopReviewer } from "../../lib/reviewer/mode";
+import { fillJobHref, useReviewerFillOff } from "../planned-changes/listing-extras";
 import { jobDiffLines, jobHref, jobWord, markDoneBody } from "../../lib/shopee-decisions/card-job";
 import { TextChip } from "../shopee-analytics/ui";
 import { errorText, NavLink, RecoState } from "./ui";
@@ -27,7 +27,9 @@ const STEPS = ["Đã duyệt", "Connector điền", "Bạn lưu", "Khớp Seller
 /**
  * P100 S2-D4 (owner, 2026-11-14): the reviewer's sample shop has no Juli Connector. No Connector
  * bar, no "Mở Seller Centre" and no Connector step: the reviewer fills Seller Centre and presses
- * "Đã làm" (an admitted sample write), as a seller without the extension would.
+ * "Đã làm" (an admitted sample write), as a seller without the extension would. batch-1201 (#50): it
+ * resets the board and imports cards like the owner; the Connector re-check stays closed to every
+ * partner account.
  */
 const SAMPLE_STEPS = ["Đã duyệt", "Bạn điền", "Bạn lưu", "Khớp Seller Centre"] as const;
 /** The cards whose execution is a voucher that Juli reads back by its code. */
@@ -168,12 +170,15 @@ export function Row({
   name,
   readOnly,
   sample,
+  fillOff = false,
   onDone,
 }: {
   readonly c: ExecutionCard;
   readonly name: string | null;
   readonly readOnly: boolean;
   readonly sample: boolean;
+  /** #55: a partner account while the server says the Connector fill is off — no fill link. */
+  readonly fillOff?: boolean;
   readonly onDone: () => void;
 }) {
   const host = useReco();
@@ -189,7 +194,7 @@ export function Row({
   const code = typed ?? c.captured_voucher_id ?? "";
   const setCode = (v: string) => setTyped(v);
   // K3: the card's current job (the revert job while an undo is queued)
-  const href = jobHref(c.job) ?? (c.open_job ? fillJobHref(c.open_job) : null);
+  const href = fillOff ? null : (jobHref(c.job) ?? (c.open_job ? fillJobHref(c.open_job) : null));
   const markable = c.can_mark_done ?? ((c.state === "da_dien" || (sample && c.state === "cho_dien")) && !c.executed_at);
   const markDone = async () => {
     setBusy(true);
@@ -274,6 +279,8 @@ export function Row({
 export function ThucHienView({ onCount }: { readonly onCount?: (n: number) => void }) {
   const host = useReco();
   const sample = useSampleShopReviewer();
+  const reviewer = useReviewer() !== null;
+  const fillOff = useReviewerFillOff();
   const readOnly = !!host.readOnly;
   const [tick, setTick] = useState(0);
   const res = useResource(() => host.reco.executionStates(), `${host.shopKey}|thuc-hien|${tick}`);
@@ -330,18 +337,19 @@ export function ThucHienView({ onCount }: { readonly onCount?: (n: number) => vo
                   {blocked}
                 </span>
               ) : null}
-              {readOnly ? null : (
+              {readOnly || reviewer ? null : (
                 <button className="sa-btn sd-th-bar__sync" disabled={!k.connected || !!k.reconcile_pending || asking} onClick={() => void reconcile()} type="button">
                   Đối chiếu ngay
                 </button>
               )}
             </section>
             )}
-            {host.reco.board && !sample && !readOnly && !host.staff ? <BoardActions board={host.reco.board} onChanged={() => setTick((t) => t + 1)} /> : null}
+            {/* #50: the owner's, and the partner account's on its sample shop (the API refuses every other pin). */}
+            {host.reco.board && (!reviewer || sample) && !readOnly && !host.staff ? <BoardActions board={host.reco.board} onChanged={() => setTick((t) => t + 1)} /> : null}
             <DataThrough iso={newestDataThrough(data.cards)} testId="sd-th-through" />
             <ul className="sd-th-list">
               {data.cards.map((c) => (
-                <Row c={c} key={c.card_id} name={(names.status === "ready" && c.product_id ? names.data.get(c.product_id) : null) ?? null} onDone={() => setTick((t) => t + 1)} readOnly={readOnly} sample={sample} />
+                <Row c={c} fillOff={fillOff} key={c.card_id} name={(names.status === "ready" && c.product_id ? names.data.get(c.product_id) : null) ?? null} onDone={() => setTick((t) => t + 1)} readOnly={readOnly} sample={sample} />
               ))}
             </ul>
           </div>

@@ -70,7 +70,9 @@ async def test_reviewer_audit_flushes_the_routes_pending_card_close_before_ops_r
         pending_at_audit.append(list(session_arg.dirty) + list(session_arg.new))
 
     monkeypatch.setattr(audit, "record", _record)
-    context = SimpleNamespace(account=SimpleNamespace(actor="reviewer"), platform="shopee")
+    context = SimpleNamespace(
+        account=SimpleNamespace(actor="reviewer"), platform="shopee", pin=None
+    )
     monkeypatch.setattr(reviewer_api, "reviewer_context", lambda request: context)
 
     await reviewer_api.audit_reviewer_run_action(

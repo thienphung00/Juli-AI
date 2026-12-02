@@ -24,6 +24,7 @@ import type { RulesPlatform } from "../../lib/quyet-dinh/off-api-rules";
 import type { DemoDecisionItem } from "@juli/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { DemoDecisionApproveError } from "../../lib/decision-approve-error";
 import { describeApproveError } from "../../lib/quyet-dinh/approve-errors";
 import { approveSequentially } from "../../lib/quyet-dinh/batch";
 import { cardView, type CardView } from "../../lib/quyet-dinh/card-model";
@@ -48,6 +49,7 @@ import { groupRunsIntoLedgerSections } from "../../lib/run-ledger/sections";
 import { REVIEWER_FAST_FORWARD_COPY } from "../../lib/reviewer/copy";
 import { useGuideMark } from "../../lib/reviewer/guide-context";
 import { useSandboxReviewer } from "../../lib/reviewer/mode";
+import { isDraftQuotaCode } from "../../lib/reviewer/session";
 import { AppPageHeader } from "../app-shell/page-header";
 import { SimulatedLabel } from "../app-shell/simulated-label";
 import { queueRuns, RunQueue } from "./dang-thuc-hien-panel";
@@ -367,6 +369,8 @@ export function QuyetDinhView({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [approveErrors, setApproveErrors] = useState<string[]>([]);
+  /** #181: cards whose Duyệt the API refused as a used-up partner draft — not offered again. */
+  const [spentCards, setSpentCards] = useState<ReadonlySet<string>>(() => new Set());
 
   const navigate = useCallback((next: Partial<QdQuery>) => onNavigate(qdHref({ ...query, ...next })), [onNavigate, query]);
 
@@ -392,6 +396,8 @@ export function QuyetDinhView({
         setStatusOverrides((map) => ({ ...map, ...Object.fromEntries(ok.map((result) => [result.cardId, "running" as const])) }));
         setRunByCard((map) => ({ ...map, ...Object.fromEntries(ok.map((result) => [result.cardId, result.runId!])) }));
         const failed = results.filter((result) => result.runId === null);
+        const spent = failed.filter((result) => result.error instanceof DemoDecisionApproveError && isDraftQuotaCode(result.error.detail?.code));
+        if (spent.length > 0) setSpentCards((cards) => new Set([...cards, ...spent.map((result) => result.cardId)]));
         if (batch) setApproveErrors(failed.map((result) => describeApproveError(result.error)));
         else
           setCardErrors((map) => ({
@@ -651,6 +657,7 @@ export function QuyetDinhView({
             rules={rules.status === "ready" ? rules.data : null}
             rulesStatus={rules.status}
             runByCard={runByCard}
+            spentCards={spentCards}
             statusOverrides={liveStore ? NO_OVERRIDES : statusOverrides}
           />
         )
@@ -808,6 +815,7 @@ function SelectedRun({
   const [appliedState, setAppliedState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [declined, setDeclined] = useState(false);
   const sandboxShop = useSandboxReviewer();
+  const [redraftSpent, setRedraftSpent] = useState(false);
   const streamTimeline = useMemo(
     () =>
       buildRunTimeline(events, {
@@ -923,7 +931,15 @@ function SelectedRun({
           onOpenMeasure();
         }}
         onPublished={() => act(() => clients.markPublished(auth, run.id))}
-        onRedraft={() => act(() => clients.redraftContent(auth, run.id))}
+        onRedraft={() =>
+          act(() =>
+            clients.redraftContent(auth, run.id).catch((error: unknown) => {
+              if (error instanceof QdApiError && isDraftQuotaCode(error.code)) setRedraftSpent(true);
+              throw error;
+            }),
+          )
+        }
+        redraftSpent={redraftSpent}
         onUse={(version, edited) => act(() => clients.useContent(auth, run.id, version, edited))}
         phase={cPhase}
         reconnecting={streamStatus === "reconnecting"}

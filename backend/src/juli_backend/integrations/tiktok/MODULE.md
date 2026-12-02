@@ -115,7 +115,8 @@ Matches ``__all__`` — re-exports only:
   ``ReviewerProductionWriteRefused``: a context variable; inside it
   ``ProductionWriteClientFactory`` (and, one layer up, the production write resolver and
   ``load_production_write_resources``) refuse — a reviewer writes only through
-  ``SandboxWriteClientFactory``
+  ``SandboxWriteClientFactory``. batch-1201: a task such a request publishes carries the scope
+  to the worker (``services/reviewer/worker_mark``, ``workers/reviewer_mark``)
 - **Vendor → ingest mapping** — ``analytics_snapshot_key``,
   ``expand_analytics_live_session``, ``expand_analytics_product_detail``,
   ``expand_analytics_product_list_item``, ``expand_analytics_shop_performance``,

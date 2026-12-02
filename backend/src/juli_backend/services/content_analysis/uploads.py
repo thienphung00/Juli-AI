@@ -186,6 +186,25 @@ def expire_if_stale(
     return False
 
 
+#: batch-1201 s4 (verifier finding 9): an upload a reviewer's draft limit refused.
+ERROR_DRAFT_LIMIT = "reviewer_draft_limit"
+DRAFT_LIMIT_MESSAGE_VI = "Đã dùng lượt soạn bằng AI cho sản phẩm này."
+
+
+def close_refused(
+    row: ContentAnalysis, conf: AnalysisSettings, now: datetime | None = None
+) -> ContentAnalysis:
+    """End an upload the reviewer's draft limit refused: ``failed`` with a named code and the
+    file deleted, so it neither waits for more chunks nor counts as in flight."""
+    storage.delete(conf, row.storage_key)
+    row.status = STATUS_FAILED
+    row.error_code = ERROR_DRAFT_LIMIT
+    row.error_message = DRAFT_LIMIT_MESSAGE_VI
+    row.storage_key = None
+    row.file_deleted_at = now or _now()
+    return row
+
+
 def receive_chunk(
     row: ContentAnalysis,
     *,

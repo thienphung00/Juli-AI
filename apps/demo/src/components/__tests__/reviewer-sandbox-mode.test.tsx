@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   REVIEWER_SANDBOX_BANNER_COPY,
-  REVIEWER_SANDBOX_READ_ONLY_TITLE,
   REVIEWER_SAMPLE_BANNER_COPY,
   REVIEWER_RESET_LABEL,
   SANDBOX_NO_TRAFFIC_COPY,
@@ -163,7 +162,7 @@ describe("mode switch", () => {
     expect(screen.getByRole("button", { name: REVIEWER_RESET_LABEL })).toBeInTheDocument();
   });
 
-  it("sandbox Duyệt is the seller's approve and opens the run; other writes say read-only", async () => {
+  it("sandbox Duyệt is the seller's approve and opens the run; Từ chối works too (batch-1201)", async () => {
     const fetchImpl = vi.fn();
     vi.stubGlobal("fetch", fetchImpl);
     const onNavigate = vi.fn();
@@ -180,7 +179,7 @@ describe("mode switch", () => {
       </StaticReviewerProvider>,
     );
     const card = await screen.findByTestId("recommendation-card");
-    expect(within(card).getByRole("button", { name: "Từ chối" })).toHaveAttribute("title", REVIEWER_SANDBOX_READ_ONLY_TITLE);
+    expect(within(card).getByRole("button", { name: "Từ chối" })).toBeEnabled();
     const approve = within(card).getByRole("button", { name: "Duyệt" });
     expect(approve).toBeEnabled();
     await userEvent.click(approve);

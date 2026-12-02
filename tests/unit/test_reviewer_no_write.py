@@ -93,6 +93,8 @@ EXPECTED_TEMPLATES: dict[tuple[str, str], str] = {
         "/v1/demo/content-analysis/{analysis_id}",
     ): "demo_content_analysis:get_content_analysis",
     ("GET", "/v1/reviewer/me"): "reviewer:reviewer_me",
+    # batch-1201 s4 (owner #49): the export; the route admits only a live pin
+    ("GET", "/v1/me/export"): "me:get_export",
     ("POST", "/v1/reviewer/decisions/{action_card_id}/simulate"): "reviewer:simulate_decision",
     # P64 (D73): the live sandbox routes -- 403 ``sandbox_only`` on any pin that is not a
     # writable sandbox shop (``tests/unit/test_reviewer_sandbox_live.py``).

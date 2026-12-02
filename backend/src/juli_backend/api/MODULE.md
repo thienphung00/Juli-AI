@@ -95,6 +95,14 @@ from juli_backend.api.dependencies import get_active_shop
   P32-D (D42 amendment): `REVIEWER_SHOP_ID` is optional. Unset, the context has no shop:
   `/v1/reviewer/me` → `shop: null`, `/v1/shops` → `[]`, every shop-scoped route 403 `shop`;
   the allowlist and the write barrier are the same in both modes.
+  batch-1201 (owner #177 / #180 / #181): route classification. `ALLOWED_ENDPOINTS` = every pin
+  (the masked pin gets only these); `LIVE_PIN_ROUTES` = every other day-to-day seller route, on
+  Juli's writable sandbox and the sample pin; `CLOSED_ROUTES` (connect a shop, account
+  deletion / privacy / consents, business invites and members, shop invites, Connector pairing
+  codes and tokens) and `HELD_ROUTES` (owner asks, board reset / external import, "Đối chiếu
+  ngay") = refused on every pin. A new route with `get_current_user` must join one list
+  (`tests/unit/test_reviewer_seller_routes.py`). `live_pin_reviewer`, `refuse_llm_quota`,
+  `refuse_queued_draft`: the one-live-AI-draft-per-product-per-type refusal.
 - `reviewer_me` — `GET /v1/reviewer/me`, and `simulate_decision` / `SimulateRequest` —
   `POST /v1/reviewer/decisions/{id}/simulate` (both in `api/routes/reviewer.py`).
 
@@ -124,7 +132,8 @@ analytics, and threshold alerting). See `docs/adr/006-matching-pivot.md`.
   `GET /v1/demo/decisions/{id}` (#1283, ADR-075 decision 3; approve was
   already authenticated as of #1222)
 - X-Shop-Id header is validated against user ownership (403 on mismatch); a partner
-  reviewer (P32-A) may send only its pinned shop's alias id and reaches only allowlisted reads
+  reviewer (P32-A) may send only a pinned shop's alias id (or the real id of an unmasked pin)
+  and reaches only the routes of its pin's list (above); it never writes a real shop
 - No endpoint leaks data across tenants — all queries scoped by authenticated user
 - All list endpoints use cursor-based pagination with `limit` + `after` params
 

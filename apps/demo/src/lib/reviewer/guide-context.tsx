@@ -78,12 +78,13 @@ function LiveGuideProvider({ userId, children }: { readonly userId: string; read
   const reset = useCallback(() => commit({ ...latest.current, done: [] }), [commit]);
   const setOpen = useCallback((open: boolean) => commit({ ...latest.current, open }), [commit]);
 
-  // Steps 1-2: visiting Trang chủ / Phân tích on the masked shop (sample shop included).
+  // Steps 1-2: visiting Tổng quan / Phân tích on the masked or sample shop (`/` and `/analytics`:
+  // the older TikTok screens, still reachable with `?adr108=1`).
   const sandbox = isSandboxReviewer(reviewer);
   useEffect(() => {
     if (sandbox) return;
-    if (pathname === "/") mark("home");
-    else if (pathname === "/analytics" || pathname.startsWith("/analytics/")) mark("analysis");
+    if (pathname === "/tong-quan" || pathname === "/") mark("home");
+    else if (["/phan-tich", "/analytics"].some((path) => pathname === path || pathname.startsWith(`${path}/`))) mark("analysis");
   }, [pathname, sandbox, mark]);
 
   // Step 4 for an account with a single (sandbox) pin: there is no menu entry to use.

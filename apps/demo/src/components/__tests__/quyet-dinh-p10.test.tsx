@@ -26,6 +26,7 @@ import { ConfirmationRejectedError } from "../../lib/run-surface/confirmation-de
 import { DoLuongPanel, IDLE_REVERT, type MeasureItem } from "../quyet-dinh/do-luong-panel";
 import { ReasonDialog, REJECT_DIALOG_BODY } from "../quyet-dinh/reason-dialog";
 import { RecommendationCard } from "../quyet-dinh/recommendation-card";
+import { SellerViewProvider } from "../seller-view-context";
 import { REAL_QD_CLIENTS, SignedInQuyetDinh, type QdClients, type QdQuery } from "../quyet-dinh/signed-in-quyet-dinh";
 
 /**
@@ -1299,5 +1300,44 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
     await waitFor(() => expect(screen.queryAllByTestId("measure-panel")).toHaveLength(0));
     expect(screen.getByTestId("measure-list")).toHaveTextContent("Chưa có lượt chạy nào ghi thay đổi lên TikTok Shop.");
     expect(screen.getByRole("tab", { name: /Ngày 7/ })).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+// -- batch-1201 (U1): a read-only partner pin ------------------------------------------
+
+describe("batch-1201 — a read-only partner pin shows no run button the API refuses", () => {
+  /** What `SignedInQuyetDinh` mounts for a read-only pin, over a run that has streamed events. */
+  function readOnlyPin(query: Partial<QdQuery>, c: QdClients) {
+    render(
+      <SellerViewProvider hideRefused readOnly readOnlyTitle="chỉ xem">
+        <SignedInQuyetDinh platform="tiktok"
+          clients={c}
+          onNavigate={vi.fn()}
+          query={{ tab: "de-xuat", run: null, rulesOpen: false, ...query }}
+          shop={{ id: "shop-1", name: "Shop" }}
+          token="tok"
+        />
+      </SellerViewProvider>,
+    );
+  }
+
+  it("consent: the proposal stays, confirm / skip / edit are gone", async () => {
+    readOnlyPin({ tab: "dang-thuc-hien", run: RUN_ID }, clients());
+    const consent = await screen.findByTestId("consent-block");
+    expect(consent).toHaveTextContent("Son môi lì cao cấp số 12");
+    for (const name of ["Xác nhận thay đổi này", "Không thực hiện", "✎ Sửa nội dung trước khi áp dụng"]) {
+      expect(within(consent).queryByRole("button", { name })).toBeNull();
+    }
+  });
+
+  it("Seller Center guide: the checklist stays, 'Tôi đã áp dụng' / 'Không áp dụng nữa' are gone", async () => {
+    readOnlyPin(
+      { tab: "dang-thuc-hien", run: RUN_ID },
+      clients({ fetchRuns: vi.fn().mockResolvedValue([run({ status: "waiting_external", awaiting: "seller_action" })]), streamFetch: sse(MANUAL_RUN) }),
+    );
+    const guide = await screen.findByTestId("seller-guide");
+    await waitFor(() => expect(within(guide).getAllByRole("checkbox")).toHaveLength(2));
+    expect(within(guide).queryByRole("button", { name: "Tôi đã áp dụng" })).toBeNull();
+    expect(within(guide).queryByRole("button", { name: "Không áp dụng nữa" })).toBeNull();
   });
 });

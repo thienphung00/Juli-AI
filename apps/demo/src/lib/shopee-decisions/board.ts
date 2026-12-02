@@ -1,8 +1,9 @@
 /**
  * Thực hiện board sync with work done outside Juli (owner decision 2026-11-16, backend S1
  * `api/routes/demo_shopee_board.py`): reset the board, and import the cards a shop already ran
- * from an xlsx (preview, then commit with the same file). The server checks the owner and refuses
- * the reviewer and the sample shop; the screens hide both actions there too.
+ * from an xlsx (preview, then commit with the same file). The server checks the owner; of the
+ * reviewer sessions it admits only the one on the sample shop (batch-1201, #50), and the screens
+ * show both actions there only.
  */
 
 export type ExternalStatus = "done" | "running" | "proposed" | "cancelled" | "unknown";

@@ -607,8 +607,9 @@ function validationMessage(detail: readonly unknown[]): string {
 
 export const fallbackErrorText = (status: number): string => `Không tính được phương án này (lỗi ${status}). Thử lại hoặc đổi thông số.`;
 
-function errorOf(status: number, payload: unknown): ShopeeApiError {
-  let code = "";
+/** `denial`: `X-Juli-Reviewer-Denied`; a used-up AI draft says so only there (its `detail` is a sentence). */
+function errorOf(status: number, payload: unknown, denial: string | null = null): ShopeeApiError {
+  let code = denial?.endsWith("_llm_quota") ? denial : "";
   let message = fallbackErrorText(status);
   if (typeof payload === "object" && payload !== null && "detail" in payload) {
     const detail = (payload as { detail: unknown }).detail;
@@ -676,7 +677,7 @@ export function createBuilderApi(options: BuilderClientOptions): BuilderApi {
         payload = null;
       }
     }
-    if (!response.ok) throw errorOf(response.status, payload);
+    if (!response.ok) throw errorOf(response.status, payload, response.headers?.get("X-Juli-Reviewer-Denied") ?? null);
     return payload as T;
   }
   const item = (id: string) => encodeURIComponent(id);

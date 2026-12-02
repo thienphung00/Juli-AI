@@ -125,13 +125,15 @@ describe("S2-D4 · the sample shop has no Juli Connector", () => {
   });
 });
 
-describe("board sync (owner 2026-11-16) is not offered on the sample shop", () => {
-  it("Thực hiện shows no Nhập thẻ / Xoá bảng there; a seller host shows both", async () => {
+describe("board sync (owner 2026-11-16; batch-1201 #50 opens it to the sample reviewer)", () => {
+  it("Thực hiện shows Nhập thẻ / Xoá bảng on the sample shop and to a seller, never Đối chiếu ngay on the sample", async () => {
     const board = { reset: vi.fn(), previewImport: vi.fn(), commitImport: vi.fn(), importStatus: vi.fn().mockResolvedValue(null) };
     const reco = { ...fakeReco({ execution: states([exec({ card_id: "a" })]) }), board };
     asSample(<ThucHienView />, reco);
     await screen.findByTestId("sd-th-a");
-    expect(screen.queryByTestId("sd-board")).toBeNull();
+    expect(screen.getByRole("button", { name: "Nhập thẻ đã làm ngoài Juli" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Xoá bảng" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Đối chiếu ngay" })).toBeNull();
     cleanup();
     render(
       <RecoHostProvider host={hostOf(reco)}>

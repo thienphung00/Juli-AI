@@ -98,6 +98,7 @@ export function PartnerSignIn({
         sample: me.me.shop === null,
         ...(me.me.mode ? { mode: me.me.mode } : {}),
         ...(me.me.writesEnabled ? { writesEnabled: true } : {}),
+        ...(me.me.agentCardApprove === undefined ? {} : { agentCardApprove: me.me.agentCardApprove }),
       });
       onSignedIn();
       return;
