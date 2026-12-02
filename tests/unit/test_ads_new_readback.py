@@ -105,3 +105,90 @@ def test_actuals_sum_only_that_campaign_and_unknown_is_none():
 def test_card_end_prefers_end_then_days():
     assert ar.card_end(_card()) == date(2026, 11, 9)
     assert ar.card_end(_card(end="2026-11-05")) == date(2026, 11, 5)
+
+
+# ------------------------------------------- the read window follows Đo lường's confirmed start
+
+PLANNED = date(2026, 11, 26)
+CONFIRMED = date(2026, 11, 28)
+
+
+def _planned(**inputs):
+    return _card(name="Chiến dịch thử", start=PLANNED, **inputs)
+
+
+def test_the_read_window_starts_on_the_confirmed_start_not_the_planned_one():
+    """Planned 26/11 for 7 days, confirmed 28/11 (``verification.clocks``, the start Đo lường
+    measures from): the campaign is read 28/11..04/12, not 26/11..02/12."""
+    assert ar.read_window(_planned(), CONFIRMED) == (CONFIRMED, date(2026, 12, 4))
+    # unconfirmed: the planned start and days, as before
+    assert ar.read_window(_planned(), None) == (PLANNED, date(2026, 12, 2))
+    # an end the seller set stays the end
+    assert ar.read_window(_planned(end="2026-12-02"), CONFIRMED) == (CONFIRMED, date(2026, 12, 2))
+
+
+def _rows_by_day(first: date, last: date):
+    """One finished day row per day of campaign c1; the spend is the day of the month, so a sum
+    names the days it covered."""
+    out, d = [], first
+    while d <= last:
+        out.append(_daily("c1", "Chiến dịch thử", d, cost=float(d.day), gmv=10.0, orders=1.0))
+        d = date.fromordinal(d.toordinal() + 1)
+    return out
+
+
+async def test_readback_sums_the_days_from_the_confirmed_start(monkeypatch):
+    daily = _rows_by_day(PLANNED, date(2026, 12, 6))
+
+    async def load(_session, _shop, _first, _last):
+        return daily, []
+
+    monkeypatch.setattr(ar, "_load", load)
+    today = date(2026, 12, 7)
+    got = await ar.readback_cards(None, None, {"c": _planned()}, today, confirmed={"c": CONFIRMED})
+    actual = got["c"]["actual"]
+    assert (actual["from"], actual["to"]) == ("2026-11-28", "2026-12-04")
+    assert actual["spend"] == float(28 + 29 + 30 + 1 + 2 + 3 + 4)
+    # unconfirmed: the planned window, unchanged
+    got = await ar.readback_cards(None, None, {"c": _planned()}, today)
+    actual = got["c"]["actual"]
+    assert (actual["from"], actual["to"]) == ("2026-11-26", "2026-12-02")
+    assert actual["spend"] == float(26 + 27 + 28 + 29 + 30 + 1 + 2)
+    # still running: cut at yesterday
+    got = await ar.readback_cards(
+        None, None, {"c": _planned()}, date(2026, 12, 1), confirmed={"c": CONFIRMED}
+    )
+    assert got["c"]["actual"]["to"] == "2026-11-30"
+
+
+async def test_refresh_reads_each_cards_confirmed_start(monkeypatch):
+    import uuid
+    from types import SimpleNamespace
+
+    from juli_backend.services.shopee_recommendations import store, verification
+
+    cid = uuid.uuid4()
+    daily = _rows_by_day(PLANNED, date(2026, 12, 6))
+    saved: dict = {}
+
+    async def load(_session, _shop, _first, _last):
+        return daily, []
+
+    async def list_cards(_session, _shop, statuses=None):
+        return [(SimpleNamespace(id=cid), _planned())]
+
+    async def clocks(_session, _shop, ids):
+        from datetime import datetime
+
+        return {i: verification.Clock(datetime(2026, 11, 28, 3, 0), "verified", True) for i in ids}
+
+    async def set_meta(_session, _shop, card_id, meta):
+        saved[card_id] = meta
+
+    monkeypatch.setattr(ar, "_load", load)
+    monkeypatch.setattr(store, "list_cards", list_cards)
+    monkeypatch.setattr(store, "set_meta", set_meta)
+    monkeypatch.setattr(verification, "clocks", clocks)
+    assert await ar.refresh_shop(None, uuid.uuid4(), date(2026, 12, 7)) == 1
+    actual = saved[cid]["ads_readback"]["actual"]
+    assert (actual["from"], actual["to"]) == ("2026-11-28", "2026-12-04")
