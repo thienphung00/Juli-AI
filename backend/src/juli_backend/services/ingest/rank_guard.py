@@ -183,3 +183,49 @@ def newer_wins_where(
         stored < excluded.source_rank,
         and_(stored == excluded.source_rank, not_older(stored_captured, incoming_captured)),
     )
+
+
+def _json_merge(dialect: str, base: Any, top: Any) -> Any:
+    """SQL: ``base`` with ``top``'s keys laid over it (top-level keys; a NULL side counts as
+    ``{}``). Postgres ``jsonb ||``; SQLite ``json_patch`` (both return compact JSON)."""
+    if dialect == "postgresql":
+        from sqlalchemy.dialects.postgresql import JSONB
+
+        pg_empty: Any = literal_column("'{}'::jsonb")
+        return func.coalesce(base, pg_empty).op("||", return_type=JSONB)(
+            func.coalesce(top, pg_empty)
+        )
+    empty: Any = literal_column("'{}'")
+    return func.json_patch(func.coalesce(base, empty), func.coalesce(top, empty))
+
+
+def merged_json_set(table: Any, excluded: Any, column: str, dialect: str, *, wins: Any) -> Any:
+    """SQL for a JSON column merged KEY BY KEY under the composed rule (batch-1201-c fix3 A): the
+    winner's keys replace the stored ones, keys it does not carry stay; a non-winner only adds
+    keys the stored value lacks. So a post that carries fewer keys (an empty programme snapshot
+    on a combo's key) never erases another writer's keys, and two posts with disjoint keys give
+    the same value in either order."""
+    incoming, stored = excluded[column], table.c[column]
+    return case(
+        (wins, _json_merge(dialect, stored, incoming)),
+        else_=_json_merge(dialect, incoming, stored),
+    )
+
+
+def json_adds_keys(table: Any, excluded: Any, column: str, dialect: str) -> Any:
+    """SQL: the post carries a key the stored JSON value lacks (so even an equal-rank older post
+    has something to add)."""
+    stored = table.c[column]
+    with_new = _json_merge(dialect, stored, _json_merge(dialect, excluded[column], stored))
+    if dialect == "postgresql":
+        return with_new.is_distinct_from(stored)
+    return with_new != func.json(func.coalesce(stored, literal_column("'{}'")))
+
+
+def equal_rank_older(table: Any, excluded: Any) -> Any:
+    """SQL: the post is at the stored row's rank with an older capture (the one kind of post
+    ``ranked_where`` drops)."""
+    return and_(
+        stored_rank(table) == excluded.source_rank,
+        ~_capture_not_older(table.c.captured_at, excluded.captured_at),
+    )

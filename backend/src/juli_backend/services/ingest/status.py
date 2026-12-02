@@ -211,3 +211,39 @@ async def record_connector_event(
             "source_version": event.source_version,
         },
     )
+
+
+#: batch-1201-c C14: a post the gateway refused (kind ``system``, 90-day retention, beside the
+#: Connector stops): until now a refusal lived only in the sender's browser and one log line.
+ACTION_INGEST_REFUSED = "system_ingest_refused"
+
+
+async def record_refusal(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    platform: str,
+    dataset: str,
+    code: str,
+    source: str | None,
+    source_version: str | None,
+    token_id: uuid.UUID | None,
+    now: datetime,
+) -> None:
+    """Keep one refused post where Ops looks (the audit log). Metadata only -- the dataset, the
+    refusal code and the sender, never a row; the caller commits (after rolling back the post)."""
+    await audit.record(
+        session,
+        audit.SYSTEM_ACTOR,
+        ACTION_INGEST_REFUSED,
+        shop_id=shop_id,
+        after={
+            "platform": platform,
+            "dataset": dataset,
+            "code": code,
+            "source": source,
+            "source_version": source_version,
+            "token_id": str(token_id) if token_id else None,
+        },
+        at=now,
+    )

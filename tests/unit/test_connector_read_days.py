@@ -205,6 +205,10 @@ async def test_the_seller_status_carries_held_and_reading_days_per_daily_dataset
     assert entries["item_traffic_sources"]["reading_through"] == "2026-10-19"
     assert entries["shop_overview"]["held_through"] == "2026-11-18"
     assert entries["shop_overview"]["reading_through"] is None
+    # batch-1201-c R13 + fix1 F4: payments are judged by the settlements, never by a Connector
+    # post's date, and a day counts only once something was read for it: here only the payment
+    # file import (20/10-31/10, its own period); no order list was read, so the Connector's
+    # catch-up has reached 19/10 (the same values as before batch-1201-c, for another reason)
     assert entries["order_income"]["held_through"] == "2026-10-31"
     assert entries["order_income"]["reading_through"] == "2026-10-19"
 
@@ -430,10 +434,14 @@ async def test_unsettled_orders_lists_completed_without_a_settlement_once_per_or
 
 
 async def test_read_days_hands_out_the_unsettled_days_and_their_refs(session, monkeypatch):
+    # batch-1201-c R1: the day list goes only to Connector 0.3.38+ (an older one re-queues every
+    # completed order from it); this test pinned it for every caller, so it now names 0.3.38
     monkeypatch.setattr(read_days, "vietnam_today", lambda now=None: TODAY)
     _user, shop = await _shopee_tenant(session)
     await _seed_unsettled(session, shop.id)
-    answer = await read_days.read_days(session, shop.id, "shopee", now=NOW_UTC)
+    answer = await read_days.read_days(
+        session, shop.id, "shopee", now=NOW_UTC, connector_version="0.3.38"
+    )
     entry = answer["datasets"][read_days.ORDER_INCOME_UNSETTLED]
     assert entry["missing"] == ["2026-11-09", "2026-11-10"]
     assert sorted(r[0] for refs in answer["unsettled_orders"].values() for r in refs) == ["a", "d"]
