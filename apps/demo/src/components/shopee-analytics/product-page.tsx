@@ -72,12 +72,15 @@ function Loaded({ id, page, params }: { readonly id: string; readonly page: Prod
   const { links } = host;
   const w: WindowState = readWindow(params);
   const h = page.header;
-  const proposals = useResource<CardList | null>(() => (host.reco ? host.reco.list({ productId: id, queue: "all" }) : Promise.resolve(null)), `${host.shopKey}|sp-dx|${id}`);
+  const tiktok = host.platform === "tiktok";
+  // A TikTok shop has no cards on the Shopee card routes (owner #256): no "Đề xuất" tab, no request.
+  const reco = tiktok ? undefined : host.reco;
+  const proposals = useResource<CardList | null>(() => (reco ? reco.list({ productId: id, queue: "all" }) : Promise.resolve(null)), `${host.shopKey}|sp-dx|${id}`);
   const proposalCards = proposals.status === "ready" ? (proposals.data?.cards ?? []) : null;
   const tabs: readonly (readonly [string, string])[] = host.reco
     ? PRODUCT_TABS.flatMap(([k, label]) =>
         k === "ng"
-          ? [[k, label] as const, ["dx", proposalCards ? `Đề xuất (${openCardsOf(proposalCards).length})` : "Đề xuất"] as const, ...(host.kol ? [["kl", "Tiếp thị liên kết"] as const] : [])]
+          ? [[k, label] as const, ...(reco ? [["dx", proposalCards ? `Đề xuất (${openCardsOf(proposalCards).length})` : "Đề xuất"] as const] : []), ...(host.kol ? [["kl", "Tiếp thị liên kết"] as const] : [])]
           : [[k, label] as const],
       )
     : PRODUCT_TABS;
@@ -130,7 +133,7 @@ function Loaded({ id, page, params }: { readonly id: string; readonly page: Prod
 
       <Hero h={h} id={id} links={links} cards={cards.length} firstCard={page.nguon.card?.id ?? null} w={w} />
 
-      {h.missing_fields.length > 0 ? (
+      {h.missing_fields.length > 0 && !tiktok ? (
         <Notice tone="info" testId="sa-missing-fields">
           Shopee chưa cung cấp: {h.missing_fields.join(", ")}. Các khối bên dưới ghi &ldquo;chưa có&rdquo; thay vì đoán.
         </Notice>
@@ -139,7 +142,7 @@ function Loaded({ id, page, params }: { readonly id: string; readonly page: Prod
       <div className="sa-blocks">
         <PriceBlock h={h} sel={sel} readOnly={!!host.readOnly} costImportHref={links.costImport(sel?.sku ?? null, "san-pham")} />
         <StockBlock h={h} page={page} />
-        <ReputationBlock h={h} />
+        {tiktok ? null : <ReputationBlock h={h} />}
       </div>
 
       <Variations h={h} skus={skus} selSku={sel?.sku ?? null} onPick={setSelSku} period={page.period.window.days} openCompare={params.get("cmp") === "1"} />
@@ -165,7 +168,7 @@ function Loaded({ id, page, params }: { readonly id: string; readonly page: Prod
 
       {tab === "hs" ? <PerformanceTab page={page} periodHref={periodHref} /> : null}
       {tab === "ng" ? <SourcesTab id={id} page={page} state={w} /> : null}
-      {tab === "dx" && host.reco ? <ProposalsTab builderHref={links.builder("product", id)} cards={proposalCards ?? []} historyHref={tabHref("ls")} links={links} reco={host.reco} /> : null}
+      {tab === "dx" && reco ? <ProposalsTab builderHref={links.builder("product", id)} cards={proposalCards ?? []} historyHref={tabHref("ls")} links={links} reco={reco} /> : null}
       {tab === "kl" && host.kol ? <ProductKolTab productId={id} productName={h.title ?? id} /> : null}
       {tab === "kw" ? <KeywordsTab id={id} page={page} /> : null}
       {tab === "cp" ? <CostTab onPick={setSelSku} page={page} sel={sel} /> : null}
@@ -190,6 +193,7 @@ function Hero({
   readonly w: WindowState;
 }) {
   const sample = useSampleShopReviewer();
+  const tiktok = useShopee().platform === "tiktok";
   const versions = useMemo(() => {
     // The backend sends newest first; the stepper runs oldest -> newest and opens on the latest.
     const v = (h.versions ?? [])
@@ -265,13 +269,15 @@ function Hero({
           <h1 className="sa-h1 sa-h1--title" data-testid="sa-title">
             {title ?? "Chưa có tiêu đề"}
           </h1>
-          <div className="sa-title-meta">
-            <b>{chars === null ? DASH : `${chars}/120`} ký tự</b>
-            <span aria-hidden="true" className="sa-bar sa-bar--w">
-              <span className="sa-bar__fill sa-bar__fill--neutral" style={{ width: `${Math.min(100, ((chars ?? 0) / 120) * 100)}%` }} />
-            </span>
-            <span className="sa-hint">Tìm kiếm chỉ hiện khoảng 100 ký tự đầu</span>
-          </div>
+          {tiktok ? null : (
+            <div className="sa-title-meta">
+              <b>{chars === null ? DASH : `${chars}/120`} ký tự</b>
+              <span aria-hidden="true" className="sa-bar sa-bar--w">
+                <span className="sa-bar__fill sa-bar__fill--neutral" style={{ width: `${Math.min(100, ((chars ?? 0) / 120) * 100)}%` }} />
+              </span>
+              <span className="sa-hint">Tìm kiếm chỉ hiện khoảng 100 ký tự đầu</span>
+            </div>
+          )}
         </div>
         <dl className="sa-facts2">
           <dt>Mã SP</dt>
@@ -292,7 +298,7 @@ function Hero({
           </dd>
         </dl>
         <div className="sa-hero__links">
-          {sample ? null : (
+          {sample || tiktok ? null : (
           <a className="sa-link" href={`${SELLER_CENTRE_ITEM}/${encodeURIComponent(id)}`} rel="noopener noreferrer" target="_blank">
             Mở trong Seller Centre ↗
           </a>
@@ -326,9 +332,12 @@ function statusLabel(s: string): string {
 
 function PriceBlock({ h, sel, readOnly, costImportHref }: { readonly h: ProductHeader; readonly sel: SkuCost | null; readonly readOnly: boolean; readonly costImportHref: string }) {
   const sample = useSampleShopReviewer();
+  const tiktok = useShopee().platform === "tiktok";
   const floor = sel?.floor ?? null;
   const missingCost = !floor || (floor.absolute === null && floor.operating === null);
   const pay = floor?.net_revenue_per_unit ?? null;
+  // TikTok states no reason for a missing figure: a dash (owner UI rule).
+  const noCost = tiktok ? DASH : "chưa có giá vốn";
   return (
     <Section hint={sel ? `SKU ${sel.sku}` : undefined} testId="sa-price" title="Giá">
       <div className="sa-price__list">
@@ -336,46 +345,51 @@ function PriceBlock({ h, sel, readOnly, costImportHref }: { readonly h: ProductH
         <span className="sa-hint">niêm yết</span>
       </div>
       <div className="sa-price__lines">
-        <span>
-          Đang bán <b>{vnd(h.price.current)}</b>
-          {pay !== null ? (
-            <>
-              {" "}
-              · khách trả <b>{vnd(pay)}</b> sau voucher
-            </>
-          ) : null}
-        </span>
+        {tiktok && h.price.current === null ? null : (
+          <span>
+            Đang bán <b>{vnd(h.price.current)}</b>
+            {pay !== null ? (
+              <>
+                {" "}
+                · khách trả <b>{vnd(pay)}</b> sau voucher
+              </>
+            ) : null}
+          </span>
+        )}
         {h.price.promo_label ? <span className="sa-hint">Chương trình đang chạy: {h.price.promo_label}</span> : null}
       </div>
       <div className="sa-pairs">
         <div className="sa-pair">
           <span className="sa-hint">Giá sàn tuyệt đối</span>
-          <b data-testid="sa-floor-abs">{missingCost ? "chưa có giá vốn" : vnd(floor?.absolute)}</b>
+          <b data-testid="sa-floor-abs">{missingCost ? noCost : vnd(floor?.absolute)}</b>
         </div>
         <div className="sa-pair sa-pair--pink">
           <span className="sa-hint">Giá sàn vận hành</span>
-          <b data-testid="sa-floor-op">{missingCost ? "chưa có giá vốn" : vnd(floor?.operating)}</b>
+          <b data-testid="sa-floor-op">{missingCost ? noCost : vnd(floor?.operating)}</b>
         </div>
         <div className="sa-pair">
           <span className="sa-hint">Giảm tối đa</span>
           <b data-testid="sa-maxdisc">
-            {missingCost || floor?.max_discount_pct == null ? "chưa có" : `${pp(floor.max_discount_pct, 1)} · ${vnd(floor.max_discount_amount)}`}
+            {tiktok || missingCost || floor?.max_discount_pct == null ? (tiktok ? DASH : "chưa có") : `${pp(floor.max_discount_pct, 1)} · ${vnd(floor.max_discount_amount)}`}
           </b>
         </div>
       </div>
-      {missingCost && !readOnly ? (
+      {missingCost && !readOnly && !tiktok ? (
         <Link className="sa-link" href={costImportHref}>
           Nhập giá vốn ở Cài đặt ›
         </Link>
       ) : null}
-      <div className="sa-fresh-line" data-testid="sa-price-fresh">
-        Cập nhật {when(h.price.captured_at)} · nguồn: {h.price.source === "snapshot" ? SNAPSHOT_SOURCE[sample ? "sample" : "seller"] : h.price.source === "last_order_line" ? "dòng đơn gần nhất (chưa có ảnh chụp sản phẩm)" : "chưa có"}
-      </div>
+      {tiktok ? null : (
+        <div className="sa-fresh-line" data-testid="sa-price-fresh">
+          Cập nhật {when(h.price.captured_at)} · nguồn: {h.price.source === "snapshot" ? SNAPSHOT_SOURCE[sample ? "sample" : "seller"] : h.price.source === "last_order_line" ? "dòng đơn gần nhất (chưa có ảnh chụp sản phẩm)" : "chưa có"}
+        </div>
+      )}
     </Section>
   );
 }
 
 function StockBlock({ h, page }: { readonly h: ProductHeader; readonly page: ProductPage }) {
+  const tiktok = useShopee().platform === "tiktok";
   const stock = h.stock.value;
   const days = page.period.window.days;
   const units = page.cost_and_floor.skus.reduce((t, s) => t + s.units, 0);
@@ -384,11 +398,11 @@ function StockBlock({ h, page }: { readonly h: ProductHeader; readonly page: Pro
   return (
     <Section aside={h.stock.stale ? <TextChip tone="warn">Cũ {h.stock.age_days} ngày</TextChip> : undefined} testId="sa-stock" title="Tồn kho">
       <div className="sa-price__list">
-        <span className="sa-price__big">{stock === null ? "chưa có" : fmt(stock)}</span>
-        <span className="sa-hint">{stock === null ? "Shopee chưa cho số tồn" : "sản phẩm"}</span>
+        <span className="sa-price__big">{stock === null ? (tiktok ? DASH : "chưa có") : fmt(stock)}</span>
+        {stock === null && tiktok ? null : <span className="sa-hint">{stock === null ? "Shopee chưa cho số tồn" : "sản phẩm"}</span>}
       </div>
       <div className="sa-price__lines">
-        {sellOut !== null ? (
+        {tiktok ? null : sellOut !== null ? (
           <span data-testid="sa-sellout">
             Bán đều như {days} ngày qua: còn đủ khoảng <b>{fmt(sellOut, sellOut < 10 ? 1 : 0)} ngày</b>
             {sellOut < 14 ? <TextChip tone="warn">sắp hết</TextChip> : null}
@@ -397,10 +411,12 @@ function StockBlock({ h, page }: { readonly h: ProductHeader; readonly page: Pro
           <span className="sa-hint">Chưa tính được số ngày bán hết (thiếu tồn kho hoặc chưa có đơn).</span>
         )}
       </div>
-      <div className="sa-fresh-line">
-        {h.stock.age_days === null ? "Chưa có ngày cập nhật tồn kho" : `Cập nhật cách đây ${h.stock.age_days} ngày`}
-        {h.stock.stale ? " · số tồn có thể đã đổi" : ""}
-      </div>
+      {tiktok ? null : (
+        <div className="sa-fresh-line">
+          {h.stock.age_days === null ? "Chưa có ngày cập nhật tồn kho" : `Cập nhật cách đây ${h.stock.age_days} ngày`}
+          {h.stock.stale ? " · số tồn có thể đã đổi" : ""}
+        </div>
+      )}
     </Section>
   );
 }
@@ -497,6 +513,11 @@ export function variationRows(h: ProductHeader, skus: readonly SkuCost[]): reado
   return h.variations.filter((v) => !anySku || !!v.seller_sku || skuOfVariation(v, skus) !== undefined);
 }
 
+/** A TikTok product has one list price to show: the stored one, and only with exactly one variation. */
+export function storedListPrice(h: ProductHeader, skus: readonly SkuCost[]): number | null {
+  return variationRows(h, skus).length === 1 ? h.price.list : null;
+}
+
 function Variations({
   h,
   skus,
@@ -514,6 +535,9 @@ function Variations({
 }) {
   const host = useShopee();
   const rows = variationRows(h, skus);
+  const tiktok = host.platform === "tiktok";
+  // TikTok: nothing to list means no block; its compare and market price have no source (owner #256).
+  if (tiktok && rows.length === 0) return null;
   return (
     <Section hint={`${rows.length} phiên bản · bấm một dòng để xem chi phí ở tab Chi phí & giá sàn`} testId="sa-variations" title="Phiên bản sản phẩm">
       {rows.length === 0 ? (
@@ -544,7 +568,7 @@ function Variations({
                   <b>{v.name ?? v.seller_sku ?? "Phiên bản"}</b>
                   {skuChip(v, s) ? <TextChip tone="pink">{skuChip(v, s)}</TextChip> : null}
                 </span>
-                <span>{s ? vnd(s.list_price) : DASH}</span>
+                <span>{s ? vnd(tiktok ? storedListPrice(h, skus) : s.list_price) : DASH}</span>
                 <span data-testid="sa-var-orders">
                   {s ? fmt(ordersOf(s)) : DASH}
                   {s ? <span className="sa-hint sa-block">{fmt(s.units)} sản phẩm</span> : null}
@@ -562,9 +586,9 @@ function Variations({
           })}
         </>
       )}
-      {host.builder ? <VariationExpand api={host.builder} defaultOpen={openCompare} costLink={host.links.costImport(null, "san-pham")} itemId={h.product_id} /> : null}
-      {host.api.marketScope ? <MarketPriceBlock itemId={h.product_id} scope={host.api.marketScope} /> : null}
-      <p className="sa-hint">Giá, tồn lấy từ lần đọc Seller Centre gần nhất · giá vốn từ Cài đặt (chưa nhập thì biên ghi “chưa tính”) · đơn từ báo cáo đơn · biên cuối trừ voucher shop, hoa hồng và quảng cáo đo được trong 30 ngày.</p>
+      {host.builder && !tiktok ? <VariationExpand api={host.builder} defaultOpen={openCompare} costLink={host.links.costImport(null, "san-pham")} itemId={h.product_id} /> : null}
+      {host.api.marketScope && !tiktok ? <MarketPriceBlock itemId={h.product_id} scope={host.api.marketScope} /> : null}
+      {tiktok ? null : <p className="sa-hint">Giá, tồn lấy từ lần đọc Seller Centre gần nhất · giá vốn từ Cài đặt (chưa nhập thì biên ghi “chưa tính”) · đơn từ báo cáo đơn · biên cuối trừ voucher shop, hoa hồng và quảng cáo đo được trong 30 ngày.</p>}
     </Section>
   );
 }

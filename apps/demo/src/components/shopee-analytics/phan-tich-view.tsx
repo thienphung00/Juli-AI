@@ -85,7 +85,7 @@ export function PhanTichPageView({ params }: { readonly params: URLSearchParams 
       <ResourceState resource={kol}>
         {(k) => (
           <KolSection
-            builderHref={host.noBuilder ? undefined : (r) => host.links.builder("quyet-dinh", r.item_id)}
+            builderHref={host.noBuilder || host.platform === "tiktok" ? undefined : (r) => host.links.builder("quyet-dinh", r.item_id)}
             data={k}
             decisionsHref={(r) => host.links.decisions({ product: r.item_id }, state)}
             mode={sel.mode}
@@ -137,8 +137,8 @@ function MetricChips({ sel, href, total }: { readonly sel: MetricKey; readonly h
 }
 
 function Cta({ row, metric, product, channel, state }: { readonly state: WindowState; readonly row: MetricViewRow; readonly metric: MetricKey; readonly product: string | null; readonly channel: string | null }) {
-  const { links, noBuilder } = useShopee();
-  if (row.cards <= 0 && noBuilder) return <span />; // no builder here; the column stays
+  const { links, platform, noBuilder } = useShopee();
+  if (row.cards <= 0 && (noBuilder || platform === "tiktok")) return <span />; // no builder here (TikTok, or a read-only pin); the column stays
   return row.cards > 0 ? (
     <Link className="jp-cta jp-cta--on" href={links.decisions({ metric, product, channel }, state)}>
       Đề xuất ({row.cards}) ›
@@ -172,7 +172,7 @@ function ByChannel({ view, sel, mode, href, state }: { readonly state: WindowSta
         <div className={`jp-grid jp-grid--ch${sel.channel === r.key ? " jp-grid--on" : ""}`} data-testid={`pt-channel-${r.key}`} key={r.key}>
           <Link className="jp-name" href={href({ channel: sel.channel === r.key ? null : r.key })}>
             {channelLabel(platform, r.key) ?? r.key}
-            {r.ad_base ? <span className="jp-tag">Báo cáo DVHT</span> : null}
+            {r.ad_base && platform !== "tiktok" ? <span className="jp-tag">Báo cáo DVHT</span> : null}
           </Link>
           <b>{valueText(m, r.now, days, mode)}</b>
           <span>{valueText(m, r.prev, days, mode)}</span>

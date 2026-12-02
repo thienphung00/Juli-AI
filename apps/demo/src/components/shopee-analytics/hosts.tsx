@@ -66,7 +66,8 @@ function SellerHost({ children }: { readonly children: (host: ShopeeHost) => Rea
             reco: createRecoApi({ base: DEMO_RECO_BASE, token, shopId: shop.id }),
             builder: p92BuilderEnabled() ? createBuilderApi({ base: DEMO_BUILDER_BASE, token, shopId: shop.id }) : undefined,
             kol: kolEnabled() ? createKolApi({ base: DEMO_SHOPEE_BASE, token, shopId: shop.id }) : undefined,
-            stock: createStockApi({ token, shopId: shop.id }),
+            // the stock routes are Shopee-only: a TikTok shop has no stock client, so nothing asks
+            stock: platform === "shopee" ? createStockApi({ token, shopId: shop.id }) : undefined,
             links: sellerLinks,
             shopKey: shop.id,
             shopName: shop.name,

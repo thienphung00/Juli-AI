@@ -479,11 +479,36 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
     )
 
 
+def _nothing_stored(view: PeriodView) -> ShopMetrics:
+    """S6: a partial window with data days and not one stored row: every number is unknown."""
+    return ShopMetrics(
+        window=view.window,
+        gmv=None,
+        orders=None,
+        gmv_basis=BASIS_SHOP_TOTALS,
+        views=None,
+        clicks=None,
+        ad_spend=None,
+        ads_roas_placed=None,
+        profit=None,
+        profit_is_partial=True,
+        margin_pct=None,
+        aov_seller_centre=None,
+        line_gmv=ZERO,
+        line_orders=0,
+        gmv_scale=None,
+        read_from="tables",
+        days_with_data=0,
+    )
+
+
 def metrics_of(view: PeriodView) -> ShopMetrics:
     """What ``view.metrics`` returns: the stored daily rows when every day of the window is
     complete, or (P99b, a screen's window) when every data day of it has a stored row. A screen's
     window with a data day missing its row raises :class:`stored.RowsNotMaterialized` (the state
-    the screen shows instead of numbers); the raw tables only for the rebuild / direct callers."""
+    the screen shows instead of numbers); the raw tables only for the rebuild / direct callers.
+    A partial window (S6, the TikTok product page) sums the stored rows it has instead, and never
+    the raw tables."""
     stored = view.data.stored
     data = view.data
     if stored is not None and stored.usable:
@@ -496,6 +521,8 @@ def metrics_of(view: PeriodView) -> ShopMetrics:
             if stored is not None and stored.gmv is not None
             else shop_metrics(view)  # no data day at all in the window: nothing to spread
         )
+    elif view.stored_days_only:
+        base = _nothing_stored(view) if stored is None else from_stored(view, stored)
     elif data.rows_policy == "require" and view.rows_missing:
         from juli_backend.services.shopee_analytics.stored import RowsNotMaterialized
 

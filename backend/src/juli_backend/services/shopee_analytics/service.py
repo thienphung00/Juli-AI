@@ -64,7 +64,8 @@ async def load_view(
     ``rows`` (P99b): "require" (default for a screen, ``funnel`` True) raises
     :class:`stored.RowsNotMaterialized` at once when a data day of the window has no stored daily
     row; "soft" (a comparison window) keeps the view but marks it not comparable; "raw" (default
-    otherwise) reads the raw tables as before."""
+    otherwise) reads the raw tables as before; ``compute.ROWS_PARTIAL`` (S6) never raises and
+    shows only what the stored rows give."""
     policy = rows or ("require" if funnel else "raw")
     view = compute_view(ctx, await load_period_data(session, shop_id, window, rows=policy))
     if funnel:

@@ -110,8 +110,11 @@ export function SettingsPageClient() {
     setTab(next);
     writeSettingsTab(next);
   };
-  const tabs = <SettingsTabs active={tab} onChange={choose} showConnector={shopee} />;
-  if (tab === "connector" && shopee) {
+  // owner #256: a TikTok shop has no Thông số shop / Loại trừ / Đề xuất kế hoạch (an old link shows the rules)
+  const tiktok = platform === "tiktok";
+  const shown: SettingsTab = tiktok && SHOPEE_DATA_TABS.includes(tab) ? "rules" : tab;
+  const tabs = <SettingsTabs active={shown} onChange={choose} showConnector={shopee} showShopData={!tiktok} />;
+  if (shown === "connector" && shopee) {
     return (
       <ConnectorSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
@@ -120,7 +123,7 @@ export function SettingsPageClient() {
       />
     );
   }
-  if (tab === "inputs") {
+  if (shown === "inputs") {
     return (
       <ShopInputsSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
@@ -129,7 +132,7 @@ export function SettingsPageClient() {
       />
     );
   }
-  if (tab === "exclusions") {
+  if (shown === "exclusions") {
     return (
       <ExclusionsSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
@@ -138,7 +141,7 @@ export function SettingsPageClient() {
       />
     );
   }
-  if (tab === "plan") {
+  if (shown === "plan") {
     return (
       <PlannedChangesSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
@@ -147,7 +150,7 @@ export function SettingsPageClient() {
       />
     );
   }
-  return tab === "privacy" ? (
+  return shown === "privacy" ? (
     <PrivacySettings tabs={tabs} token={auth.token} />
   ) : (
     <SignedInRulesSettings
@@ -165,6 +168,9 @@ interface SettingsAuth {
 }
 
 export type SettingsTab = "rules" | "inputs" | "plan" | "privacy" | "exclusions" | "connector";
+
+/** The tabs that stand on Shopee data and routes: not on a TikTok shop (owner #256). */
+const SHOPEE_DATA_TABS: readonly SettingsTab[] = ["inputs", "exclusions", "plan"];
 
 /** `/settings?tab=quyen-rieng-tu` opens Quyền riêng tư (the /privacy page's "Cài đặt → Quyền riêng tư"). */
 export const PRIVACY_TAB_QUERY = "quyen-rieng-tu";
