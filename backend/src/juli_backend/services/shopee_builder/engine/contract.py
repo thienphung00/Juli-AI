@@ -393,6 +393,9 @@ class OptionInput:
     #: P50 views at ``fixed_cost``; low / high = the worst / best Δ profit of these ends (Δ ad
     #: views, cost), the spread of the campaign's own history. Empty = the normal draws.
     ends: tuple[BoundEnd, ...] = ()
+    #: owner #291: a new ads campaign's WHOLE expected spend (``fixed_cost`` is only the extra
+    #: money, #283); Đo lường compares the real spend with this. Not on the wire.
+    campaign_spend: Decimal | None = None
 
 
 # -- what the engine returns ---------------------------------------------------------------------
@@ -493,6 +496,8 @@ class OptionResult:
     offers: tuple[OfferLine, ...] = ()
     #: F3: the level each driver estimate was read on (``OptionInput.evidence``)
     evidence: tuple[EvidenceLevel, ...] = ()
+    #: owner #291: ``OptionInput.campaign_spend`` (stored in the core, not on the wire)
+    campaign_spend: Decimal | None = None
 
     def json(self) -> dict[str, object]:
         """The wire shape, mirrored exactly by ``apps/demo/.../option-result.ts``. Implemented in

@@ -200,10 +200,12 @@ def ads_rows(
     of ``ads_readback.read_actual``. Break-even CPA has no real counterpart (shown as the
     reference); ``cpa_verdict`` says whether the real CPA is under it."""
     ads = ((block or {}).get("option") or {}).get("ads") or {}
-    cost = (block or {}).get("cost_total")
     spend_x = _num((ads.get("spend") or {}).get("after")) if ads else None
     if spend_x is None:
-        spend_x = _num(cost)
+        # owner #291: the WHOLE expected campaign spend, not the card's extra money (#283); a
+        # result frozen before it only has the cost
+        whole = ((block or {}).get("core") or {}).get("campaign_spend")
+        spend_x = _num(whole if whole is not None else (block or {}).get("cost_total"))
     orders_x = _num((ads.get("orders") or {}).get("after"))
     cpa_x = _num((ads.get("cpa") or {}).get("after"))
     roas_x = _num((ads.get("roas_shopee") or {}).get("after"))

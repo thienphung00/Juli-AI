@@ -494,3 +494,16 @@ def test_dispatcher_routes_ads_and_affiliate_plans():
     assert not r.estimable and r.cost_total == o.fixed_cost and r.break_even_orders is not None
     with pytest.raises(FamilyRefused):  # several products: the caller expands them first
         option_for(sp.AffiliateSpec(kind="affiliate", targets=["i", "j"], commission_pct=5), ctx())
+
+
+def test_ads_new_campaign_result_carries_the_whole_expected_spend_beside_the_extra():
+    """Owner #291: spends 400k now, the new campaign 1,4M: the cost stays the 1M extra (#283),
+    the result also keeps the whole 1,4M for Đo lường."""
+    facts = AdsFacts((camp(),), own_i1(), current_spend=D(400_000))
+    o = ads_option(new_campaign(daily_budget=D(140_000)), facts)
+    assert o.fixed_cost == D(1_000_000) and o.campaign_spend == D(1_400_000)
+    r = run(base(), o, n=100)
+    assert r.cost_total == D(1_000_000) and r.campaign_spend == D(1_400_000)
+    assert ads_option(new_campaign(daily_budget=D(140_000)), AdsFacts()).campaign_spend == D(
+        1_400_000
+    )

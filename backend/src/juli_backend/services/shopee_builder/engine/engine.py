@@ -694,6 +694,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
             ),
             notes=tuple(notes),
             ads=ads_eval,
+            campaign_spend=option.campaign_spend,
             stale=base.stale,
             margin_basis=base.margin_basis,
             data_through=base.window_end,
@@ -801,6 +802,7 @@ def run(base: FunnelBase, option: OptionInput, seed: int = 0, n: int = 4000) -> 
         ),
         notes=tuple(notes),
         ads=option.ads,
+        campaign_spend=option.campaign_spend,
         within_noise=flagged,
         margin_basis=base.margin_basis,
         data_through=base.window_end,
@@ -903,6 +905,7 @@ def _bounds_result(
         ),  # fmt: skip
         notes=tuple(notes),
         ads=option.ads,
+        campaign_spend=option.campaign_spend,
         within_noise=flagged,
         margin_basis=base.margin_basis,
         data_through=base.window_end,

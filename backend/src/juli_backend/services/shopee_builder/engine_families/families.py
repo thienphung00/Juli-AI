@@ -529,6 +529,7 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
             drivers=(DriverEffect("views", CARD_SOURCES, "not_estimable", note=blocked),),
             duration_days=days,
             fixed_cost=spend - current,
+            campaign_spend=spend,
             note=" ".join(notes) or None,
             blocking_note=blocked,
         )
@@ -566,6 +567,7 @@ def ads_option(setup: AdsNewCampaign, facts: AdsFacts) -> OptionInput:
         ),
         duration_days=days,
         fixed_cost=spend - current,
+        campaign_spend=spend,
         note=" ".join(notes) or None,
         ends=ends,
     )
