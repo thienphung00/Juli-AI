@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select
 
-from juli_backend.models.card_events import CardEvent
+from juli_backend.models.card_events import EVENT_EXECUTED, EVENT_VERIFIED, CardEvent
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.shop_proposals import (
     ShopProposal,
@@ -29,6 +29,7 @@ from juli_backend.services.shopee_recommendations import (
     plan_codes,
     plans,
     product_queue,
+    running,
     service,
     store,
 )
@@ -37,6 +38,7 @@ from juli_backend.services.shopee_recommendations.plan import MetricStats
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_ops_shopee_dashboards import _ops_client
+from tests.unit.test_p100_execution_state import _event
 from tests.unit.test_shopee_reco_manual import _combo, _discount
 
 NOW = datetime(2026, 10, 8, 3, 0)
@@ -600,6 +602,23 @@ async def _execute(session, seeded, cid, at):
     return out
 
 
+async def _confirm_then_run_daily(session, sid, at):
+    """The Connector reads every executed change back, then the daily job groups the sets (owner
+    2026-12-01: a set is measured, and joins a group, only from its confirmed start)."""
+    executed = (
+        await session.scalars(
+            select(CardEvent).where(
+                CardEvent.shop_id == sid, CardEvent.event_type == EVENT_EXECUTED
+            )
+        )
+    ).all()
+    for e in executed:
+        ref = {"execution_ref": e.dedup_key}
+        await _event(session, sid, e.card_id, EVENT_VERIFIED, e.occurred_at, ref)
+    await running.regroup(session, sid, at)
+    await session.commit()
+
+
 async def test_cards_of_one_product_executed_the_same_day_are_one_change_set(session, shop):
     seeded, env = shop
     other = {"change_kind": "product_discount", "items": ["1002"], "inputs": {"discount_pct": 12}}
@@ -714,7 +733,12 @@ async def test_executing_on_a_product_still_measured_joins_the_running_measureme
     assert (await change_sets.get(session, sid, uuid.UUID(cs1["id"]))).status == "measuring"
     second = await _execute(session, seeded, uuid.UUID(more["id"]), day3 + timedelta(hours=1))
     cs = await change_sets.get(session, sid, uuid.UUID(cs1["id"]))
-    # F7.6: the running set is NOT cut; both sets are one group, never clean
+    # F7.6: the running set is NOT cut; both sets are one group, never clean -- once both
+    # changes are confirmed (until then neither has started)
+    assert cs.status == "measuring" and cs.cut_days is None
+    assert not (cs.result or {}).get("group")
+    await _confirm_then_run_daily(session, sid, day3 + timedelta(hours=2))
+    cs = await change_sets.get(session, sid, uuid.UUID(cs1["id"]))
     assert cs.status == "measuring" and cs.cut_days is None
     assert cs.result["group"]["change_sets"] == [cs1["id"], second["change_set"]["id"]]
     assert cs.result["clean"] is False
@@ -737,6 +761,7 @@ async def test_three_or_more_days_measured_are_listed_and_the_new_set_joins(sess
     await plans.confirm(session, sid, actor=_actor(seeded), now=day5)
     await session.commit()
     await _execute(session, seeded, uuid.UUID(more["id"]), day5 + timedelta(hours=1))
+    await _confirm_then_run_daily(session, sid, day5 + timedelta(hours=2))
     (first, second) = await change_sets.sets_for(session, sid)
     # F7.6: not cut -- both sets are one group
     assert first.status == "measuring" and second.status == "measuring"
@@ -1014,6 +1039,13 @@ async def test_list_and_detail_expose_version_breach_ack_origin_plan_code_and_me
     )
     assert row["status"] == "approved" and row["measurement"] is None
     await _execute(session, seeded, ids[0], NOW + timedelta(hours=1))
+    # b1201d-fix1 D2: only a card with a confirmed start reads "measured" (an unconfirmed one in
+    # a closed set stays "executed"), so the Connector reads this change back first
+    for e in await session.scalars(
+        select(CardEvent).where(CardEvent.card_id == ids[0], CardEvent.event_type == EVENT_EXECUTED)
+    ):
+        ref = {"execution_ref": e.dedup_key}
+        await _event(session, sid, e.card_id, EVENT_VERIFIED, e.occurred_at, ref)
     (cs,) = await change_sets.sets_for(session, sid)
     cs.status = "done"  # the window closed (the learning job does this when it reads the set)
     cs.result = {"state": "measured", "label": "Đo xong sau 14 ngày"}

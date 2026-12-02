@@ -63,6 +63,9 @@ from juli_backend.services.shopee_recommendations.sim_priors import SimPriors
 CARD_STATUS = "shopee_reco"
 #: ``shop_proposals.cycle.REASON_RESET``: the owner's board reset withdrew the card
 RESET_REASON = "reset"
+#: ``withdrawn.reason_code`` of a card that waited for approval until it expired
+#: (``service.expire_old``, owner #184): it reads as ``expired`` and stays in the seller's history
+EXPIRED_REASON = "expired"
 ORIGIN_ENGINE = "engine"
 WORKFLOW_PREFIX = "shopee_reco"
 #: Proposal statuses that hold their products against a new card.
@@ -83,6 +86,99 @@ OPEN_STATUSES = (STATUS_DRAFT, *LOCKING_STATUSES)
 #: Origins of a card made by an outside-Juli import: each row is a change on its own date, so
 #: imported cards never count as duplicates of one another (S4 / import rule).
 IMPORT_ORIGINS = ("external", "import")
+
+
+#: F12 / owner A (2026-12-02): one product, one ad campaign. A new Dịch vụ hiển thị Sản phẩm
+#: campaign is refused for a product an open campaign card already holds (Chat and the builder).
+ADS_NEW_CAMPAIGN = "ads_new_campaign"
+
+
+def campaign_items(card: Mapping[str, Any]) -> set[str]:
+    """The products of a stored new-campaign card. ``shop_proposals.item_id`` holds the first
+    product only; the whole group is ``change_after.items`` (a dict, or JSON text from Chat's
+    ``open_cards``)."""
+    out = {str(card["item_id"])} if card.get("item_id") else set()
+    raw = card.get("change_after")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = None
+    if isinstance(raw, Mapping):
+        out.update(str(i) for i in raw.get("items") or [])
+    return out
+
+
+def open_campaign_of(
+    rows: Iterable[Mapping[str, Any]], items: Iterable[str]
+) -> Mapping[str, Any] | None:
+    """The first open new-campaign card among ``rows`` (``kind`` / ``change_kind`` / ``status``
+    / ``item_id`` / ``change_after`` / ``code``) that holds any of ``items``, else None. A
+    withdrawn, expired, rejected, superseded or measured card never blocks."""
+    want = {str(i) for i in items if i}
+    for row in rows:
+        if (
+            row.get("change_kind") == ADS_NEW_CAMPAIGN
+            and row.get("status") in OPEN_STATUSES
+            and want & campaign_items(row)
+        ):
+            return row
+    return None
+
+
+def campaign_duplicate_message(code: str | None) -> str:
+    """The refusal of a second campaign for a product (Chat's ``no_card`` and the builder's 409)."""
+    return f"Đã có thẻ {code} cho sản phẩm này" if code else "Đã có thẻ cho sản phẩm này"
+
+
+def is_reverted(meta_json: str | None) -> bool:
+    """E145: whether a card's stored ``metadata_json`` marks it undone ("Đã hoàn tác")."""
+    return bool(json.loads(meta_json or "{}").get("reverted"))
+
+
+async def find_open_campaign(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    card: Mapping[str, Any],
+    *,
+    skip_origins: Sequence[str] = (),
+    exclude_id: uuid.UUID | None = None,
+) -> ShopProposal | None:
+    """The shop's open new-campaign card holding any product of ``card`` (itself a new-campaign
+    card), else None. Whatever the budget, dates or group: one product, one ad campaign. Cards
+    of ``skip_origins`` are left out, as in :func:`find_open_duplicate` (historical imports)."""
+    if card.get("change_kind") != ADS_NEW_CAMPAIGN:
+        return None
+    fields = proposal_fields(dict(card), "")
+    items = campaign_items(fields)
+    if not items:
+        return None
+    stmt = (
+        select(ShopProposal, ActionCard.metadata_json)
+        .join(ActionCard, ActionCard.id == ShopProposal.id)
+        .where(
+            ShopProposal.shop_id == shop_id,
+            ShopProposal.kind == fields["kind"],
+            ShopProposal.status.in_(OPEN_STATUSES),
+        )
+        .order_by(ShopProposal.created_at)
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(ShopProposal.id != exclude_id)
+    for p, meta in (await session.execute(stmt)).all():
+        if is_reverted(meta):  # E145: an undone card is not open
+            continue
+        if skip_origins and json.loads(meta or "{}").get("origin") in skip_origins:
+            continue
+        row = {
+            "change_kind": (p.change_after or {}).get("change_kind"),
+            "status": p.status,
+            "item_id": p.item_id,
+            "change_after": p.change_after,
+        }
+        if open_campaign_of([row], items) is not None:
+            return p
+    return None
 
 
 def _change_key(change_after: Mapping[str, Any] | None) -> str:
@@ -369,9 +465,8 @@ async def reverted_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[st
     return {str(card_id) for card_id, raw in rows.all() if json.loads(raw or "{}").get("reverted")}
 
 
-async def reset_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
-    """Ids of the cards that never calibrate: the owner's board reset withdrew them
-    (``withdrawn.reason_code``) or a person reverted them (``reverted`` meta)."""
+async def _withdrawn_for(session: AsyncSession, shop_id: uuid.UUID, reason: str) -> set[str]:
+    """Ids of the shop's ``withdrawn`` cards whose ``withdrawn.reason_code`` is ``reason``."""
     rows = await session.execute(
         select(ActionCard.id, ActionCard.metadata_json)
         .join(ShopProposal, ShopProposal.id == ActionCard.id)
@@ -384,9 +479,59 @@ async def reset_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
     out: set[str] = set()
     for card_id, raw in rows.all():
         meta = json.loads(raw or "{}")
-        if (meta.get("withdrawn") or {}).get("reason_code") == RESET_REASON:
+        if (meta.get("withdrawn") or {}).get("reason_code") == reason:
             out.add(str(card_id))
-    return out | await reverted_card_ids(session, shop_id)
+    return out
+
+
+async def reset_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
+    """Ids of the cards that never calibrate: the owner's board reset withdrew them
+    (``withdrawn.reason_code``) or a person reverted them (``reverted`` meta)."""
+    withdrawn = await _withdrawn_for(session, shop_id, RESET_REASON)
+    return withdrawn | await reverted_card_ids(session, shop_id)
+
+
+async def expired_card_ids(session: AsyncSession, shop_id: uuid.UUID) -> set[str]:
+    """Ids of the shop's cards that expired unanswered (history, not an Ops removal)."""
+    return await _withdrawn_for(session, shop_id, EXPIRED_REASON)
+
+
+#: Owner #276 (2026-12-01): after a card expires, the same change on the same product is not
+#: sent again for this many days.
+EXPIRED_COOLDOWN_DAYS = 7
+
+
+def cooldown_key(card: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
+    """The "same change on the same product" of owner #276: the change kind and its products
+    (a campaign / shop-wide card: its campaign key / the shop) -- the verifier's reading of the
+    owner's words, wider than a duplicate card (no target value)."""
+    scope = card.get("scope") or {}
+    items = tuple(sorted(str(i) for i in scope.get("product_ids") or ()))
+    if not items:
+        items = (f"{scope.get('level') or 'shop'}:{scope.get('campaign_key') or ''}",)
+    return str(card.get("change_kind")), items
+
+
+async def cooling_down(
+    session: AsyncSession, shop_id: uuid.UUID, now: datetime
+) -> set[tuple[str, tuple[str, ...]]]:
+    """:func:`cooldown_key` of the engine's cards that expired less than
+    :data:`EXPIRED_COOLDOWN_DAYS` days before ``now`` (imported and manual cards never hold one:
+    the seller's own card is not the engine's to hold back)."""
+    expired = await expired_card_ids(session, shop_id)
+    if not expired:
+        return set()
+    out: set[tuple[str, tuple[str, ...]]] = set()
+    for p, card in await list_cards(session, shop_id, statuses=[STATUS_WITHDRAWN]):
+        if str(p.id) not in expired or (card.get("origin") or ORIGIN_ENGINE) != ORIGIN_ENGINE:
+            continue
+        at = ((await card_meta(session, shop_id, p.id)).get("withdrawn") or {}).get("at")
+        if not at:
+            continue
+        when = datetime.fromisoformat(str(at)).replace(tzinfo=None)
+        if now - when < timedelta(days=EXPIRED_COOLDOWN_DAYS):
+            out.add(cooldown_key(card))
+    return out
 
 
 def provenance(card: Mapping[str, Any]) -> dict[str, Any]:

@@ -199,7 +199,17 @@ def test_only_the_sale_is_in_net_revenue_and_in_the_covered_gmv():
 LABEL = "—"
 NOT_ESTIMABLE_NOTES = {
     "no_driver_data": "Chưa có dữ liệu để đòn bẩy Lượt xem chưa có dữ liệu",
-    "no_estimate": "Ít dữ liệu để đo CTR",
+    # batch 1201-f F6 (owner: every blank forecast names its real reason): "ít dữ liệu" has its own
+    # code (it read as the general ``no_estimate``, which now stands for an unknown note only)
+    "no_estimate": "Một ghi chú không có trong bảng",
+    "low_data": "Ít dữ liệu để đo CTR",
+    "ads_few_orders": "Sản phẩm chưa đủ 30 đơn trong 60 ngày",
+    "ads_no_clicks": "Sản phẩm chưa có lượt nhấp theo ngày",
+    "ads_conversion_over_100": "Đơn nhiều hơn lượt nhấp",
+    "ads_spend_unknown": "Chưa biết chi phí quảng cáo hiện tại",
+    "ads_no_roas_target": "Chưa có chiến dịch nào chạy ROAS mục tiêu",
+    "ads_budget_full": "Thêm sản phẩm chỉ chia lại ngân sách hiện có",
+    "affiliate_no_orders": "Chưa có đơn Liên kết trong 30 ngày",
     "needs_trial_run": "Cần chạy thử trước",
     "measure_after_run": "Sẽ đo sau khi chạy",
     "kol_first_sample": "Đo sau lần gửi mẫu đầu tiên",

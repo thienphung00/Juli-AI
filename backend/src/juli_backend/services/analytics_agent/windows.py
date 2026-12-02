@@ -269,15 +269,22 @@ def build_windows(
 
 def clip_to_freshness(w: Windows, latest: date) -> Windows:
     """The window never runs past the newest complete day: a day still being read
-    (shop_metrics_daily `complete=false`) is in no sum. The window before shrinks by the
-    same number of days, so the comparison stays day for day."""
+    (shop_metrics_daily `complete=false`) is in no sum. The window before keeps the same number
+    of days from its own start (never past its own end: a shorter month stays whole), and a
+    "yesterday" moved to the newest day compares with that day's own weekday."""
     if w.cur[1] <= latest:
         return w
-    cut = timedelta(days=(w.cur[1] - latest).days)
     w.cur = (min(w.cur[0], latest), latest)
+    span = w.cur[1] - w.cur[0]
+
+    def same_days(side: tuple[date, date]) -> tuple[date, date]:
+        return side[0], min(side[1], side[0] + span)
+
     if w.prev:
-        w.prev = (w.prev[0], max(w.prev[0], w.prev[1] - cut))
+        w.prev = same_days(w.prev)
     if w.sale_prev:
-        w.sale_prev = (w.sale_prev[0], max(w.sale_prev[0], w.sale_prev[1] - cut))
+        w.sale_prev = same_days(w.sale_prev)
+    if w.same_weekday:
+        w.same_weekday = [latest - timedelta(days=7 * k) for k in range(1, 5)]
     w.flags.append("clipped_to_freshness")
     return w

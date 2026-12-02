@@ -293,8 +293,8 @@
   }
  },
  "frames": {
-  "count": 26,
-  "passing": 26,
+  "count": 27,
+  "passing": 27,
   "cases": {
    "frame-ads-full": "51e64fd986df53e5",
    "frame-ads-missing-fields": "f5ca1c0616e49421",
@@ -305,7 +305,7 @@
    "frame-generic-lookup": "c3e1ed748b18eee7",
    "frame-campaign-not-product": "01e9a47a33639ff4",
    "frame-passthrough-unsupported": "760192dd2c8d2f1c",
-   "fair-a-q1": "e3f2567942ada2d9",
+   "fair-a-q1": "4efea2114659fba9",
    "fair-a-q2": "881bb0d8554e5da5",
    "fair-a-q3": "720cf6b681028b21",
    "fair-a-q4": "f6e989a5e9c559c1",
@@ -319,9 +319,10 @@
    "mock-voucher-plan": "3d6af62a8a76c4be",
    "mock-voucher-plan-none-pays": "16df2103654534c8",
    "mock-week": "1acfe98068bdfbf9",
-   "mock-voucher-analysis": "52dcfcd52d467998",
+   "mock-voucher-analysis": "fccceedb5fc04661",
    "checker-dates-and-labels": "15f0ca66001713be",
-   "type-next-steps-not-ads": "e2e7e01b71abe1cb"
+   "type-next-steps-not-ads": "e2e7e01b71abe1cb",
+   "frame-ads-total": "db7bbb0e90023554"
   }
  },
  "followups": {

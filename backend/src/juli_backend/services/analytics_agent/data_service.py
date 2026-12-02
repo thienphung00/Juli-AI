@@ -8,17 +8,20 @@ series the chains need (shop / source / product rows, stock history, open cards)
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from juli_backend.services.shopee_recommendations import store
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
@@ -164,6 +167,71 @@ def _product_break_even(p: Any) -> dict[str, Any]:
     }
 
 
+def ads_total_profit(
+    ads_gmv: Decimal | None,
+    spend: Decimal | None,
+    break_even_roas: Decimal | None,
+    cancel_rate: Decimal | None,
+) -> Decimal | None:
+    """The ads' profit after ads (owner #121: orders x profit per order - spend, on every
+    credited order): ads GMV (Shopee's, placed) x (1 - cancel rate) ÷ ROAS hoà vốn - spend.
+    The cancel rate is applied as on the campaigns' own orders (`measure.campaign_days_of`: an
+    unknown rate removes nothing). None when the GMV, the spend or ROAS hoà vốn is unknown."""
+    if ads_gmv is None or spend is None or break_even_roas is None or break_even_roas <= 0:
+        return None
+    cancel = Decimal(0) if cancel_rate is None else cancel_rate
+    keep = Decimal(1) - min(max(cancel, Decimal(0)), Decimal(1))
+    return ads_gmv * keep / break_even_roas - spend
+
+
+#: the ads report's lines outside DVHT Sản phẩm (whose spend the campaigns carry)
+OTHER_AD_LINES = ("ads_shop", "ads_livestream", "ads_other")
+
+
+def ads_period_figures(
+    daily: Any,
+    *,
+    rows: list[dict[str, Any]],
+    break_even: Decimal | None,
+    withheld: bool,
+    cancel: Decimal | None,
+) -> dict[str, Any]:
+    """One period's ads figures from the screens' own readers: `daily` = the ads days
+    (`loaders.AdsDaily`, spend and GMV of one source per day), `rows` = Tổng quan's channel
+    rows (the ads lines), `break_even` = the shop's ROAS hoà vốn of the same window, unused
+    when the shop profit is `withheld` (low cost coverage). A window with a day the ads report
+    does not cover has no spend, GMV, ROAS, profit or line figure: never a partial sum."""
+    from juli_backend.services.shopee_profit.ads_days import SOURCE_INCOME_TOPUP
+
+    complete = (
+        daily.window_days > 0
+        and daily.days_covered == daily.window_days
+        and SOURCE_INCOME_TOPUP not in daily.source_by_day.values()  # spend with no ads report
+    )
+    spend = daily.spend if complete else None
+    gmv = daily.gmv if complete else None
+    by_key = {str(r.get("key")): r.get("spend") for r in rows}
+    lines: list[dict[str, Any]] = []
+    if complete:
+        lines = [{"key": k, "spend": by_key[k]} for k in OTHER_AD_LINES if by_key.get(k)]
+    else:
+        lines = [{"key": "ads_shop", "spend": None}]
+    roas_ = None
+    if spend is not None and gmv is not None and spend > 0:
+        from juli_backend.services.analytics_agent.registry_reads import roas
+
+        roas_ = roas(gmv, spend)
+    profit = ads_total_profit(gmv, spend, None if withheld else break_even, cancel)
+    return {
+        "complete": complete,
+        "spend": None if spend is None else float(spend),
+        "gmv": None if gmv is None else float(gmv),
+        "roas": roas_,
+        "profit_after_ads": None if profit is None else float(profit),
+        "lines": lines,
+    }
+
+
 def voucher_figures_of(view: Any) -> dict[str, Any]:
     """Chat's voucher figures, read off the same `PeriodView` the tabs read (no second SQL):
 
@@ -280,6 +348,39 @@ def _idle_of(budget: dict[str, list[tuple[date, Any, Any, Any]]], segs: set[str]
             if float(spend) < IDLE_SPEND_SHARE * float(bud) and not float(orders or 0):
                 out.append({"day": day, "spend": float(spend), "budget": float(bud)})
     return out
+
+
+def _day(raw: Any) -> date | None:
+    """A date from a date / datetime / ISO text (the SQLite test world returns text)."""
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    try:
+        return date.fromisoformat(str(raw)[:10]) if raw else None
+    except ValueError:
+        return None
+
+
+def _campaign_may_run(change_after: Any, executed: date | None, today: date) -> bool:
+    """Whether an executed new ads campaign (``ads_new_campaign``) can still be running on
+    ``today``: until the seller's end, else its start (or the day it was done, if later) + days -
+    1; with neither stored it never ages out."""
+    try:
+        after = json.loads(change_after) if isinstance(change_after, str) else change_after
+    except ValueError:
+        after = None
+    inputs = (after or {}).get("inputs") if isinstance(after, dict) else None
+    inputs = inputs if isinstance(inputs, dict) else {}
+    end = _day(inputs.get("end"))
+    if end is not None:
+        return end >= today
+    days = inputs.get("days")
+    if isinstance(days, int) and not isinstance(days, bool) and days > 0:
+        starts = [d for d in (_day(inputs.get("start")), executed) if d is not None]
+        if starts:
+            return max(starts) + timedelta(days=days - 1) >= today
+    return True
 
 
 class ServiceData:
@@ -459,17 +560,35 @@ class ServiceData:
         )
 
     async def open_cards(self) -> list[dict[str, Any]]:
-        """Open cards plus executed ones within 28 days (G4). `kind` is the stored (coarse) proposal
-        kind ("ads", "other", ...); `change_kind` is the card's own kind id (ads_budget, ...)."""
-        return await self._q(
+        """Open cards (``changes_requested`` included) plus executed ones within 28 days (G4); an
+        executed new ads campaign stays while it can still be running (:func:`_campaign_may_run`,
+        one product, one ad campaign). `kind` is the stored (coarse) proposal kind ("ads",
+        "other", ...); `change_kind` is the card's own kind id (ads_budget, ...)."""
+        rows = await self._q(
             """select kind, change_after->>'change_kind' as change_kind, item_id, status,
                       planned_start, subject_label, change_after::text as change_after,
-                      code
+                      code, updated_at,
+                      (updated_at > now() - interval '28 days') as recent,
+                      (select c.metadata_json from action_cards c
+                        where c.id = shop_proposals.id) as card_meta
                  from shop_proposals
                 where shop_id = :s and platform = 'shopee'
-                  and (status in ('draft','sent','approved','planned')
-                       or (status = 'executed' and updated_at > now() - interval '28 days'))"""
+                  and (status in ('draft','sent','changes_requested','approved','planned')
+                       or (status = 'executed'
+                           and (updated_at > now() - interval '28 days'
+                                or change_after->>'change_kind' = 'ads_new_campaign')))"""
         )
+        today = datetime.now(UTC).date()
+        out = []
+        for r in rows:
+            updated, recent = r.pop("updated_at"), r.pop("recent")
+            if store.is_reverted(r.pop("card_meta")):  # E145: an undone card is not open
+                continue
+            if r["status"] == "executed" and not recent:
+                if not _campaign_may_run(r["change_after"], _day(updated), today):
+                    continue
+            out.append(r)
+        return out
 
     async def ad_lines(self, a: date, b: date) -> dict[str, dict[str, Any]] | None:
         """Tổng quan's Quảng cáo split (`channel_split` ad rows: DVHT Sản phẩm, DVHT Shop+,
@@ -684,6 +803,35 @@ class ServiceData:
                     }
                     for item, p in env.view.profit.products.items()
                 ]
+            finally:
+                await s.rollback()
+
+    async def ads_period(self, a: date, b: date) -> dict[str, Any] | None:
+        """The whole ads over [a, b] (`ads_period_figures`): the ads days and ads lines of the
+        screens' view, the shop's ROAS hoà vốn of that window and the cancel rate on the days
+        the campaigns' own orders read it. None when the shop has no Shopee window."""
+        from juli_backend.services.shopee_analytics import channel_split, loaders
+        from juli_backend.services.shopee_analytics.shared import shop_profit_of
+        from juli_backend.services.shopee_analytics.windows import Window
+        from juli_backend.services.shopee_recommendations.measure import CANCEL_RATE_DAYS
+
+        async with self._f() as s:
+            try:
+                env = await self._reco_env(s, a, b)
+                if env is None:
+                    return None
+                view = env.view
+                split = await channel_split.split_figures(s, self.shop, view, view.window)
+                first, last = view.window.start, view.window.end
+                recent = max(first, last - timedelta(days=CANCEL_RATE_DAYS - 1))
+                cancel = await loaders.load_cancel_rate(s, self.shop, Window(recent, last))
+                return ads_period_figures(
+                    view.data.ads_daily,
+                    rows=split["rows"],
+                    break_even=view.profit.break_even_roas,
+                    withheld=shop_profit_of(view).withheld,
+                    cancel=cancel,
+                )
             finally:
                 await s.rollback()
 

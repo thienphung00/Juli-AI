@@ -924,6 +924,13 @@
    "typo": "tạo thẻ pricee displayy",
    "english_mix": "tạo thẻ create price_display card",
    "shorthand": "tạo thẻ price display"
+  },
+  "ads_new": {
+   "accent": "tạo thẻ ads new",
+   "no_accent": "tao the ads new",
+   "typo": "tạo thẻ ads new",
+   "english_mix": "tạo thẻ create ads_new card",
+   "shorthand": "tạo thẻ ads new"
   }
  },
  "goal": {

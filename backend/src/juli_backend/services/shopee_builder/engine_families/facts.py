@@ -3,11 +3,13 @@ The adapters build them from ``RecoEnv`` / the evaluators; tests build them by h
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from typing import Literal
 
+from juli_backend.services.shopee_analytics.forecast_base import OwnConversion
 from juli_backend.services.shopee_builder.engine.contract import (
     Band,
     Basis,
@@ -189,11 +191,24 @@ class AdsNewCampaign:
 
 
 @dataclass(frozen=True)
+class OwnProduct:
+    """F1: one chosen product's own conversion rows and its contribution rate (Lợi nhuận đóng
+    góp per đồng of GMV; ``None`` = unknown, then profit is unknown)."""
+
+    conversion: OwnConversion
+    contribution_rate: Decimal | None
+
+
+@dataclass(frozen=True)
 class AdsFacts:
     campaigns: tuple[AdCampaignHist, ...] = ()
-    profit_per_order: Decimal | None = None
+    #: F1: per chosen product its own conversion -- the only conversion a new campaign uses
+    own: Mapping[str, OwnProduct] = field(default_factory=dict)
     #: F6: the shop's campaign days (every campaign) for the ROAS-target spend share
     campaign_days: tuple[CampaignDay, ...] = ()
+    #: F2: the chosen products' ad spend today over the new campaign's days; 0 = not
+    #: advertised, ``None`` = unknown
+    current_spend: Decimal | None = Decimal(0)
 
 
 @dataclass(frozen=True)

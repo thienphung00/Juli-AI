@@ -117,6 +117,11 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   A metric with no event left is `low_data`. Shop scope (no `item_ids`) is unchanged.
 - The stock-history read filters on `(shop_id, read_at)`: index `ix_stock_history_read`
   (migration 134).
+- `forecast_base.own_conversion` (new ads, batch 1201-f F1): one product's orders (product day rows) over its
+  source-row clicks on the same days (days with a stored click count, unavailable days out), on the shortest
+  14 / 30 / 60-day window with `MIN_EVENTS` such orders. Never the product table's clicks (they miss no-sale
+  days). It reads the source rows as stored: a product-day stored twice by the two traffic datasets halves the
+  conversion until the loader de-duplicates.
 
 ## Canonical tables and the order day (T5, migration 134)
 

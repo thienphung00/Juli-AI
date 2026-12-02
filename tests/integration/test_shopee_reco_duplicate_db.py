@@ -75,6 +75,83 @@ async def test_a_finished_card_does_not_block_and_an_existing_pair_is_left_alone
         assert await store.find_open_duplicate(session, a.shop_id, _card()) is not None
 
 
+def _campaign(items: list[str], budget: int) -> dict:
+    """A new Dịch vụ hiển thị Sản phẩm campaign card (the builder's Ads tab) of ``items``."""
+    card = stub_card(items[0], "ads_new_campaign", "ads")
+    card["scope"]["product_ids"] = list(items)
+    card["change"]["after"] = {"campaign": "new", "daily_budget": budget, "items": list(items)}
+    card["inputs"] = {"daily_budget": budget, "start": "2026-11-26"}
+    return card
+
+
+async def _make_campaign(session, shop_id, user_id, items, budget, origin=manual.ORIGIN_MANUAL):
+    variants = [{"label": "A", "change_kind": "ads_new_campaign", "items": items, "inputs": {}}]
+    return await manual.create_manual(
+        session,
+        shop_id,
+        variants,
+        0,
+        False,
+        manual.Actor("seller", user_id),
+        now=NOW,
+        cards=[_campaign(items, budget)],
+        origin=origin,
+    )
+
+
+async def test_a_new_campaign_for_a_product_already_in_an_open_campaign_is_refused(
+    shopee_tenants,
+):
+    """Owner A (2026-12-02): one product, one ad campaign. Another budget / start and another
+    group still block while the first card is open; the refusal names it (Chat's wording)."""
+    a, _ = shopee_tenants
+    async with juli_app_session() as session, with_shop_scope(session, a.shop_id):
+        first = await _make_campaign(session, a.shop_id, a.user_id, ["5101", "5102"], 150_000)
+        with pytest.raises(manual.ProposalError) as err:
+            await _make_campaign(session, a.shop_id, a.user_id, ["5102"], 200_000)
+        assert err.value.code == manual.ERROR_DUPLICATE and err.value.status == 409
+        assert err.value.detail == f"Đã có thẻ {first['code']} cho sản phẩm này"
+        assert err.value.existing_code == first["code"]
+        other = await _make_campaign(session, a.shop_id, a.user_id, ["5103"], 200_000)
+        assert other["code"]
+
+
+async def test_historical_imports_of_one_product_do_not_block_each_other(shopee_tenants):
+    """Two imported past campaigns of one product are not twins (as find_open_duplicate); a
+    builder-origin campaign is still refused while an imported one is open, and the reverse."""
+    a, _ = shopee_tenants
+    async with juli_app_session() as session, with_shop_scope(session, a.shop_id):
+        for origin in store.IMPORT_ORIGINS:
+            first = await _make_campaign(
+                session, a.shop_id, a.user_id, ["5301"], 150_000, origin=origin
+            )
+            second = await _make_campaign(
+                session, a.shop_id, a.user_id, ["5301"], 160_000, origin=origin
+            )
+            assert first["code"] and second["code"] != first["code"]
+        with pytest.raises(manual.ProposalError) as err:
+            await _make_campaign(session, a.shop_id, a.user_id, ["5301"], 170_000)
+        assert err.value.code == manual.ERROR_DUPLICATE
+        await _make_campaign(session, a.shop_id, a.user_id, ["5302"], 1, origin="import")
+        with pytest.raises(manual.ProposalError):  # an import against an open builder card
+            await _make_campaign(session, a.shop_id, a.user_id, ["5303"], 1)
+            await _make_campaign(session, a.shop_id, a.user_id, ["5303"], 2, origin="import")
+
+
+async def test_a_closed_campaign_never_blocks_a_new_one(shopee_tenants):
+    a, _ = shopee_tenants
+    async with juli_app_session() as session, with_shop_scope(session, a.shop_id):
+        for status in ("withdrawn", "measured", "rejected", "superseded"):
+            first = await _make_campaign(session, a.shop_id, a.user_id, ["5201"], 150_000)
+            p = [
+                r for r, _ in await store.list_cards(session, a.shop_id) if r.code == first["code"]
+            ][0]
+            p.status = status
+            await session.flush()
+        again = await _make_campaign(session, a.shop_id, a.user_id, ["5201"], 150_000)
+        assert again["code"]
+
+
 async def test_s6_every_card_kind_can_be_withdrawn_one_by_one(shopee_tenants):
     """Q7: the removal in Đề xuất is by card id (``service.withdraw``) and has no kind branch;
     this proves it for every kind the engine knows (mega sale cards are built apart)."""

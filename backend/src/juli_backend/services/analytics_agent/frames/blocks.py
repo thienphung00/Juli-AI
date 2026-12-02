@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from juli_backend.services.analytics_agent import fmt
+from juli_backend.services.analytics_agent import fmt, step4
 from juli_backend.services.analytics_agent.frames.contract import Step4
 from juli_backend.services.analytics_agent.frames.validator import SlotRules
 
@@ -861,7 +861,7 @@ def data(v: View) -> Block | None:
             camp = v.is_campaign_answer(e)
             for r in e["rows"]:
                 rows.append([str(r.get(k) or "") for k in ("label_vi", "value_vi", "detail_vi")])
-                if camp and r.get("label_vi"):
+                if camp and r.get("label_vi") and not r.get("ads_line"):
                     v.rules.entity(
                         str(r["label_vi"]),
                         "neg" if str(r.get("value_vi", "")).startswith("Lỗ") else "pos",
@@ -1012,6 +1012,25 @@ def _budget_days(v: View) -> list[tuple[str, str]]:
     return out
 
 
+def _ads_cost_lines(v: View) -> list[tuple[str, Any]]:
+    """(label, spend) of the ads lines outside the campaigns and of the shop's ads cost."""
+    f = _ads(v)
+    out = [(str(x["label_vi"]), x.get("spend")) for x in f.get("lines") or []]
+    if "total_spend" in f:
+        out.append((step4.ADS_TOTAL_VI, f.get("total_spend")))
+    return out
+
+
+def _shop_ads_sentence(v: View) -> list[str]:
+    """The Shop+ line's spend as one sentence of the lead, when it spent in the window."""
+    shop = step4.AD_LINE_VI["ads_shop"]
+    return [
+        f"{shop} chi {show('ads_spend', value)}."
+        for label, value in _ads_cost_lines(v)
+        if label == shop and value
+    ]
+
+
 def ads_detail(v: View) -> Block | None:
     """Folded: spend, own orders (1 decimal), profit / order, CPA per campaign; idle days."""
     camps = _ads(v).get("campaigns") or []
@@ -1030,6 +1049,10 @@ def ads_detail(v: View) -> Block | None:
                 show("profit", c.get("cpa")),
             ]
         )
+    if camps:  # the ads cost outside the campaigns, then the shop's ads cost: they add up
+        for label, value in _ads_cost_lines(v):
+            r.figure(show("ads_spend", value), "spend")
+            rows.append([label, show("ads_spend", value), NODATA, NODATA, NODATA])
     cols, rows = drop_empty_columns(["Chiến dịch", "Chi phí", "Đơn", "Lợi nhuận/đơn", "CPA"], rows)
     lines = [f"{n} ngày {txt}." for n, txt in _budget_days(v)]
     if not camps:
@@ -1132,6 +1155,7 @@ def ads_lead(v: View) -> str | None:
             )
             + "."
         )
+    out += _shop_ads_sentence(v)
     idle = list(dict.fromkeys(n for n, _ in _budget_days(v)))
     if idle:
         out.append(
@@ -1182,9 +1206,34 @@ def _ads_lead_rows(v: View) -> str | None:
             + (" chiến dịch" if len(winners) == 2 == len(rows) else "")
             + " trên hoà vốn."
         )
+    out += _shop_ads_sentence(v)
     if act := _first_action(v):
         out.append(act)
     return " ".join(out) or None
+
+
+# ------------------------------------------------------------------ the whole ads
+
+
+def ads_total_main(v: View) -> Block | None:
+    """The whole ads in the window and the window before: spend, ads GMV, ROAS, profit after
+    ads. No ROAS hoà vốn: lãi / lỗ is read from the profit alone (the answer's lead)."""
+    f = v.rec.figures("ads_total")
+    now = f.get("now")
+    if not now:
+        return None
+    before = f.get("before")
+    rows: list[list[str]] = []
+    for key, metric, label in step4.ADS_PERIOD_ROWS:
+        a, b = now.get(key), (before or {}).get(key)
+        role = {"spend": "spend", "gmv": "gmv", "roas": "roas"}.get(key, "profit")
+        v.rules.figure(show(metric, a), role)
+        v.rules.figure(show(metric, b), role)
+        change = "" if before is None else fmt.delta(metric, a, b)["text_vi"]
+        rows.append([label, show(metric, a), show(metric, b) if before else NODATA, change])
+    cols, rows = drop_empty_columns(["", "Kỳ này", "Kỳ trước", "Thay đổi"], rows)
+    v.rules.metrics |= {"spend", "gmv", "roas", "profit"}
+    return v.hand(Block("facts", "", cols, rows))
 
 
 # ------------------------------------------------------------------ voucher plan (#137 7)
@@ -1462,10 +1511,14 @@ def va_main(v: View) -> Block | None:
         return sum(got) if got else None
 
     for m in head:
+        one = len(m["res"]) == 1
         rows.append(
             [
                 m["name"],
-                _when(min(m["starts"], default=""), max(m["ends"], default=""), year),
+                # several vouchers under one name: no single date range is theirs
+                _when(min(m["starts"], default=""), max(m["ends"], default=""), year)
+                if one
+                else NODATA,
                 uses_vi(m["uses"]),
                 count(total(m, "orders")),
                 show("gmv", total(m, "gmv")),
@@ -1483,12 +1536,10 @@ def va_main(v: View) -> Block | None:
             if us
             else NODATA
         )
-        starts = [s for m in tail for s in m["starts"]]
-        ends = [e for m in tail for e in m["ends"]]
         rows.append(
             [
                 f"Các mã còn lại ({len(tail)})",
-                _when(min(starts, default=""), max(ends, default=""), year),
+                NODATA,
                 rng_vi,
                 NODATA,
                 NODATA,
@@ -1659,6 +1710,7 @@ LIBRARY: dict[str, Builder] = {
     "assumptions": assumptions,
     # #137
     "ads_main": ads_main,
+    "ads_total_main": ads_total_main,
     "ads_detail": ads_detail,
     "ads_cards": ads_cards,
     "assumption_line": assumption_line,

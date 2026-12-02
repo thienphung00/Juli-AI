@@ -1,7 +1,8 @@
 """The analytics agent's real adapters on real Postgres, from the synthetic Shopee shop.
 
 Every named SELECT of `ServiceData` runs on the real schema and returns the shape the chains
-expect; `open_cards` honours the 28-day cutoff for executed cards (G4); the analytics-service
+expect; `open_cards` honours the 28-day cutoff for executed cards (G4) except a new ads campaign
+that can still be running, and counts `changes_requested` as open; the analytics-service
 reads (overview, metric-view, critical, channel split) and the recommendation engine adapter
 answer in the shapes the engine reads; nothing is written. No client data: the synthetic shop of
 `tests/support/shopee_analytics.py` plus rows seeded here.
@@ -11,6 +12,7 @@ Run: `fasttrack/bin/pg-test.sh tests/integration/analytics_agent/test_service_da
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from contextlib import asynccontextmanager
@@ -22,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from juli_backend.core.config.runtime import async_database_url
+from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.models.stock_alert import ShopeeStockHistory
@@ -47,7 +50,13 @@ DAY_KEYS = {"day", "gmv", "orders", "units", "views", "clicks", "ads_spend", "ad
 
 
 def _proposal(
-    shop_id: uuid.UUID, kind: str, item: str | None, status: str, code: str, updated: datetime
+    shop_id: uuid.UUID,
+    kind: str,
+    item: str | None,
+    status: str,
+    code: str,
+    updated: datetime,
+    change_after: dict[str, Any] | None = None,
 ) -> ShopProposal:
     return ShopProposal(
         shop_id=shop_id,
@@ -58,13 +67,32 @@ def _proposal(
         item_id=item,
         subject_label="Synthetic",
         change_before={},
-        change_after={"x": 1},
+        change_after=change_after or {"x": 1},
         reason="synthetic",
         status=status,
         code=code,
         created_at=updated,
         updated_at=updated,
     )
+
+
+def _campaign(executed: datetime, days: int | None = None, end: int | None = None) -> dict:
+    """A new Dịch vụ hiển thị Sản phẩm campaign's stored ``change_after``, started the day before
+    ``executed``: ``days`` (the run length), ``end`` (a seller's end, days from today) or neither
+    (no stored end: never aged out)."""
+    start = (executed - timedelta(days=1)).date()
+    inputs: dict[str, Any] = {"daily_budget": 150000, "start": start.isoformat()}
+    if days is not None:
+        inputs["days"] = days
+    if end is not None:
+        inputs["end"] = (datetime.now(UTC).date() + timedelta(days=end)).isoformat()
+    return {
+        "change_kind": "ads_new_campaign",
+        "campaign": "new",
+        "daily_budget": 150000,
+        "items": ["1001", "1002"],
+        "inputs": inputs,
+    }
 
 
 @pytest_asyncio.fixture
@@ -83,6 +111,7 @@ async def world():
     sid = seeded.shop_id
     # shop_proposals timestamps are `timestamp without time zone` (naive UTC, like the models)
     now = datetime.now(UTC).replace(tzinfo=None)
+    old = now - timedelta(days=40)
     seed.add_all(
         [
             # stock: item 1001 sold out on 5/10, item 1002 unlisted on 6/10
@@ -109,6 +138,13 @@ async def world():
             _proposal(sid, "voucher", "1002", "executed", "JC-2610-0002", now - timedelta(days=3)),
             _proposal(sid, "ads", None, "executed", "JC-2610-0003", now - timedelta(days=40)),
             _proposal(sid, "bundle", "1003", "rejected", "JC-2610-0004", now),
+            # a card sent back for changes is still open
+            _proposal(sid, "price", "1002", "changes_requested", "JC-TEST-0005", now),
+            # executed new ads campaigns 40 days ago: open while the campaign can still run
+            _proposal(sid, "ads", "1001", "executed", "JC-TEST-0006", old, _campaign(old)),
+            _proposal(sid, "ads", "1002", "executed", "JC-TEST-0007", old, _campaign(old, end=-35)),
+            _proposal(sid, "ads", "1003", "executed", "JC-TEST-0008", old, _campaign(old, 60)),
+            _proposal(sid, "ads", "1003", "executed", "JC-TEST-0009", old, _campaign(old, 7)),
         ]
     )
     await seed.commit()
@@ -201,7 +237,12 @@ async def test_open_cards_honour_the_28_day_cutoff_for_executed_cards(world: Any
     assert codes == {
         "JC-2610-0001",
         "JC-2610-0002",
-    }  # draft + executed 3 days ago; not 40 days, not rejected
+        "JC-TEST-0005",
+        "JC-TEST-0006",
+        "JC-TEST-0008",
+    }  # draft + executed 3 days ago + changes requested; not 40 days, not rejected; executed
+    # campaigns 40 days ago: no stored end, or 60 days still running -- not ended 35 days ago,
+    # not a 7-day run
     one = next(c for c in cards if c["code"] == "JC-2610-0001")
     assert {
         "kind",
@@ -213,6 +254,31 @@ async def test_open_cards_honour_the_28_day_cutoff_for_executed_cards(world: Any
         "code",
     } <= set(one)
     assert one["kind"] == "price" and one["item_id"] == "1001"
+
+
+async def test_a_reverted_executed_campaign_is_not_open_in_chat_either(world: Any) -> None:
+    """E145: the builder ignores a campaign card a person undid; Chat's open_cards agrees."""
+    sid, f = world
+    async with f() as s:
+        pid = await s.scalar(
+            select(ShopProposal.id).where(
+                ShopProposal.shop_id == sid, ShopProposal.code == "JC-TEST-0006"
+            )
+        )
+        s.add(
+            ActionCard(
+                id=pid,
+                shop_id=sid,
+                workflow_key="wf-reverted",
+                priority=1,
+                severity="info",
+                title="synthetic",
+                metadata_json=json.dumps({"reverted": {"by": "seller", "at": "x"}}),
+            )
+        )
+        await s.commit()
+    codes = {c["code"] for c in await ServiceData(f, sid).open_cards()}
+    assert "JC-TEST-0006" not in codes and "JC-TEST-0008" in codes
 
 
 async def test_other_shops_cards_never_appear(world: Any) -> None:
@@ -306,6 +372,11 @@ async def test_entity_readers_run_on_the_real_schema_and_return_their_shapes(wor
         assert {"key", "name", "spend", "gmv", "roas", "break_even", "profit_after_ads"} <= set(c)
     p = await d.product_profit("1001", a, b)
     assert p is None or {"profit", "margin_pct", "coverage_pct", "gmv"} <= set(p)
+    ads = await d.ads_period(CUR_START, CUR_END)  # the whole ads, with the cancel-rate read
+    assert ads is not None
+    assert {"complete", "spend", "gmv", "roas", "profit_after_ads", "lines"} <= set(ads)
+    screen = (await d.overview(CUR_START, CUR_END))["ads"]
+    assert ads["spend"] is None or ads["spend"] == screen["spend"]
 
 
 async def test_voucher_figures_are_the_tabs_own_on_the_real_view(world: Any) -> None:

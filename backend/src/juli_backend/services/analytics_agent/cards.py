@@ -262,17 +262,17 @@ def render_versions(engine_card: dict[str, Any], recommended: str | None) -> lis
                 "profit_p50": (d.get("profit") or {}).get("p50") if est else None,
                 "days": _own(v).get("days") if est else None,
                 "cost_total": r.get("cost_total"),
+                # F1: the cost and break-even stay when the result carries them; unknown = "—"
                 "cost_text_vi": ((r.get("option") or {}).get("cost") or {}).get("text")
-                if est
-                else "Chưa đủ dữ liệu",
+                or fmt.NODATA,
                 "margin_before_pct": m.get("before_pct") if est else None,
                 "margin_after_pct": m.get("after_pct") if est else None,
                 "gmv_p50_vi": fmt.value("gmv", (d.get("gmv") or {}).get("p50"))
                 if est
-                else "Chưa đủ dữ liệu",
+                else fmt.NODATA,
                 "profit_p50_vi": fmt.value("profit", (d.get("profit") or {}).get("p50"))
                 if est
-                else "Chưa đủ dữ liệu",
+                else fmt.NODATA,
                 "gmv_dir": _dir((d.get("gmv") or {}).get("p50")) if est else "flat",
                 "profit_dir": _dir((d.get("profit") or {}).get("p50")) if est else "flat",
             }
