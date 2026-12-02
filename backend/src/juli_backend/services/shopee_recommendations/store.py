@@ -88,6 +88,90 @@ OPEN_STATUSES = (STATUS_DRAFT, *LOCKING_STATUSES)
 IMPORT_ORIGINS = ("external", "import")
 
 
+#: F12 / owner A (2026-12-02): one product, one ad campaign. A new Dịch vụ hiển thị Sản phẩm
+#: campaign is refused for a product an open campaign card already holds (Chat and the builder).
+ADS_NEW_CAMPAIGN = "ads_new_campaign"
+
+
+def campaign_items(card: Mapping[str, Any]) -> set[str]:
+    """The products of a stored new-campaign card. ``shop_proposals.item_id`` holds the first
+    product only; the whole group is ``change_after.items`` (a dict, or JSON text from Chat's
+    ``open_cards``)."""
+    out = {str(card["item_id"])} if card.get("item_id") else set()
+    raw = card.get("change_after")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = None
+    if isinstance(raw, Mapping):
+        out.update(str(i) for i in raw.get("items") or [])
+    return out
+
+
+def open_campaign_of(
+    rows: Iterable[Mapping[str, Any]], items: Iterable[str]
+) -> Mapping[str, Any] | None:
+    """The first open new-campaign card among ``rows`` (``kind`` / ``change_kind`` / ``status``
+    / ``item_id`` / ``change_after`` / ``code``) that holds any of ``items``, else None. A
+    withdrawn, expired, rejected, superseded or measured card never blocks."""
+    want = {str(i) for i in items if i}
+    for row in rows:
+        if (
+            row.get("change_kind") == ADS_NEW_CAMPAIGN
+            and row.get("status") in OPEN_STATUSES
+            and want & campaign_items(row)
+        ):
+            return row
+    return None
+
+
+def campaign_duplicate_message(code: str | None) -> str:
+    """The refusal of a second campaign for a product (Chat's ``no_card`` and the builder's 409)."""
+    return f"Đã có thẻ {code} cho sản phẩm này" if code else "Đã có thẻ cho sản phẩm này"
+
+
+async def find_open_campaign(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    card: Mapping[str, Any],
+    *,
+    exclude_id: uuid.UUID | None = None,
+) -> ShopProposal | None:
+    """The shop's open new-campaign card holding any product of ``card`` (itself a new-campaign
+    card), else None. Whatever the budget, dates or group: one product, one ad campaign."""
+    if card.get("change_kind") != ADS_NEW_CAMPAIGN:
+        return None
+    fields = proposal_fields(dict(card), "")
+    items = campaign_items(fields)
+    if not items:
+        return None
+    stmt = (
+        select(ShopProposal, ActionCard.metadata_json)
+        .join(ActionCard, ActionCard.id == ShopProposal.id)
+        .where(
+            ShopProposal.shop_id == shop_id,
+            ShopProposal.kind == fields["kind"],
+            ShopProposal.status.in_(OPEN_STATUSES),
+        )
+        .order_by(ShopProposal.created_at)
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(ShopProposal.id != exclude_id)
+    for p, meta in (await session.execute(stmt)).all():
+        if json.loads(meta or "{}").get("reverted"):  # E145: an undone card is not open
+            continue
+        row = {
+            "change_kind": (p.change_after or {}).get("change_kind"),
+            "status": p.status,
+            "item_id": p.item_id,
+            "change_after": p.change_after,
+        }
+        if open_campaign_of([row], items) is not None:
+            return p
+    return None
+
+
 def _change_key(change_after: Mapping[str, Any] | None) -> str:
     """The changed field and its target value, without the card's own inputs (dates, notes)."""
     after = {k: v for k, v in dict(change_after or {}).items() if k != "inputs"}

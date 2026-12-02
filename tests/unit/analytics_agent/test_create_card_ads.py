@@ -192,6 +192,29 @@ async def test_a_withdrawn_or_expired_campaign_does_not_block_a_draft() -> None:
     assert len(sink.of("card")) == 1 and not sink.of("no_card")
 
 
+async def test_the_refusal_names_the_card_for_this_product() -> None:
+    sink, _ = await _run(_llm(), AdsEngine(), cards=[_stored_campaign(["p9", "p1"])])
+    assert sink.of("no_card")[0]["reason_vi"] == "Đã có thẻ JC-TEST-0001 cho sản phẩm này"
+
+
+def test_chat_and_the_builder_share_one_open_campaign_check() -> None:
+    """``store.open_campaign_of`` is the one check (Chat here, the builder in
+    ``manual.create_manual``): any product of the group, the open statuses only."""
+    from juli_backend.services.shopee_recommendations import store
+
+    for status in ("draft", "sent", "changes_requested", "planned", "approved", "executed"):
+        hit = store.open_campaign_of([_stored_campaign(["p9", "p1"], status=status)], {"p1"})
+        assert hit is not None and hit["code"] == "JC-TEST-0001", status
+    for status in ("withdrawn", "expired", "rejected", "superseded", "measured"):
+        assert store.open_campaign_of([_stored_campaign(["p1"], status=status)], {"p1"}) is None
+    assert store.open_campaign_of([_stored_campaign(["p2"])], {"p1", "p3"}) is None
+    as_dict = {**_stored_campaign(["p2", "p3"]), "change_after": {"items": ["p2", "p3"]}}
+    assert store.open_campaign_of([as_dict], {"p3"}) is not None
+    assert store.campaign_duplicate_message("JC-TEST-0001") == (
+        "Đã có thẻ JC-TEST-0001 cho sản phẩm này"
+    )
+
+
 async def test_another_ads_card_of_the_product_is_not_a_second_campaign() -> None:
     other = {**_stored_campaign(["p1"]), "change_kind": "ads_budget"}
     sink, _ = await _run(_llm(), AdsEngine(), cards=[other])

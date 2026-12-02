@@ -138,8 +138,8 @@ def refusal(code: str) -> dict[str, str]:
 class DuplicateCard(ProposalError):
     """The card repeats an open one (S4); ``existing_code`` names that card."""
 
-    def __init__(self, code: str | None) -> None:
-        super().__init__(ERROR_DUPLICATE, 409, duplicate_message(code))
+    def __init__(self, code: str | None, message: str | None = None) -> None:
+        super().__init__(ERROR_DUPLICATE, 409, message or duplicate_message(code))
         self.existing_code = code
 
 
@@ -554,6 +554,11 @@ async def create_manual(
     twin = await store.find_open_duplicate(session, shop_id, card, skip_origins=skip)
     if twin is not None:  # S4: the same change is already open, whatever its origin
         raise DuplicateCard(twin.code)
+    # F12 / owner A: one product, one ad campaign -- a new campaign for a product an open campaign
+    # card holds is refused whatever its budget, dates or group (Chat's check and wording)
+    held = await store.find_open_campaign(session, shop_id, card)
+    if held is not None:
+        raise DuplicateCard(held.code, store.campaign_duplicate_message(held.code))
     order = [chosen, *[i for i in range(len(variants)) if i != chosen]]
     card["origin"] = origin
     card["created_by"] = actor.json()
