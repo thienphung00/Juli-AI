@@ -397,6 +397,51 @@ def _later(a: str | None, b: str | None) -> str | None:
     return max(a, b)
 
 
+#: batch-1202 A2-5: the run report's ``outcomes`` also carries three kinds of run metadata beside
+#: the reader outcomes (Connector 0.3.38): ``req_<reader>`` = requests the reader made (a whole
+#: number), ``stopped_<dataset>`` = why a dataset was stopped (a short note) and ``market_result``
+#: = how the market read ended. They are never readers: no status, no block, no problem.
+REQUESTS_PREFIX = "req_"
+STOPPED_PREFIX = "stopped_"
+MARKET_KEY = "market_result"
+_MAX_NOTE = 160
+
+
+def split_run_report(outcomes: dict[str, str]) -> tuple[dict[str, str], dict[str, Any]]:
+    """``(reader outcomes, extras)`` of a run report. ``extras`` holds only what was sent and valid:
+    ``requests`` {reader: count}, ``stopped`` {dataset: note}, ``market`` note. A report that
+    carries none of them gives no extras (an older Connector)."""
+    readers: dict[str, str] = {}
+    requests: dict[str, int] = {}
+    stopped: dict[str, str] = {}
+    market: str | None = None
+    for key, value in outcomes.items():
+        text = str(value).strip()
+        if key.startswith(REQUESTS_PREFIX) and len(key) > len(REQUESTS_PREFIX):
+            if text.isascii() and text.isdigit() and len(text) <= 9:
+                requests[key.removeprefix(REQUESTS_PREFIX)] = int(text)
+        elif key.startswith(STOPPED_PREFIX) and len(key) > len(STOPPED_PREFIX):
+            if text:
+                stopped[key.removeprefix(STOPPED_PREFIX)] = text[:_MAX_NOTE]
+        elif key == MARKET_KEY:
+            market = text[:_MAX_NOTE] or None
+        else:
+            readers[key] = value
+    extras: dict[str, Any] = {}
+    if requests:
+        extras["requests"] = requests
+    if stopped:
+        extras["stopped"] = stopped
+    if market:
+        extras["market"] = market
+    return readers, extras
+
+
+def is_run_extra(key: str) -> bool:
+    """True for a run-report key that is metadata, not a reader."""
+    return key == MARKET_KEY or key.startswith((REQUESTS_PREFIX, STOPPED_PREFIX))
+
+
 def reader_blocks_of(outcomes: dict[str, str]) -> list[dict[str, Any]]:
     """The blocked sections of one run report's page outcomes, in page order."""
     blocks: dict[tuple[str, str], list[str]] = {}

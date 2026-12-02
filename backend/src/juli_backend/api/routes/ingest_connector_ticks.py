@@ -109,6 +109,9 @@ async def post_connector_tick(
             headers={"Retry-After": str(decision.retry_after_seconds)},
         )
     now = utc_now_naive()
+    # batch-1202 A2-5: requests per reader, stopped datasets and the market result ride in
+    # ``outcomes``; they are stored beside the reader outcomes and never counted as readers
+    reader_outcomes, run_extras = connector_state.split_run_report(tick.outcomes)
     async with with_shop_scope(session, principal.shop_id):
         await audit.record(
             session,
@@ -122,9 +125,10 @@ async def post_connector_tick(
                 "result": tick.result,
                 "day": tick.day,
                 "occurred_at": (tick.occurred_at or now).isoformat(),
-                "outcomes": tick.outcomes,
+                "outcomes": reader_outcomes,
                 # C2: one status per reader of this run (ok / empty / blocked / error + reason).
-                "readers": reader_status.statuses(tick.outcomes),
+                "readers": reader_status.statuses(reader_outcomes),
+                **run_extras,
                 "source_version": tick.source_version,
                 # batch-1201-c fix1: the reporting computer (the token's id, never the token), so
                 # the read-days planner attributes every run report exactly
@@ -138,7 +142,7 @@ async def post_connector_tick(
             await connector_state.record_reader_blocks(
                 session,
                 principal.shop_id,
-                tick.outcomes,
+                reader_outcomes,
                 now=now,
                 daily=tick.trigger == "daily",
                 token_id=principal.token_id,
