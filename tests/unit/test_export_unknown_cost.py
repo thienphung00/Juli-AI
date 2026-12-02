@@ -183,13 +183,18 @@ def test_an_unknown_shop_profit_never_leaves_a_channel_profit_total():
 
 @pytest.mark.parametrize("field", ["ads_cost", "aff_cost", "offer_cost"])
 def test_a_day_with_an_unknown_cost_part_and_the_day_total_are_dashes(field):
+    """The day is a dash; the Tổng is never the known days' partial sum. b1202 B3: when the
+    period's marketing is known, the "Chưa chia theo ngày" row carries the part no day shows, so
+    the Tổng is Tổng quan's figure."""
     data = _data()
     data.days[0] = replace(data.days[0], **{field: None})
     wb = tq.build(data)
     values = _values(wb)
-    total = tq.DAY_FIRST + len(data.days)
+    rest = tq.DAY_FIRST + len(data.days)
+    total = rest + 1
+    assert wb[tq.SHEET_DAY].cell(rest, 1).value == tq.DAY_REST_LABEL
     assert _shown(wb, values, tq.SHEET_DAY, tq.DAY_FIRST, 7) == DASH
-    assert _shown(wb, values, tq.SHEET_DAY, total, 7) == DASH
+    assert _shown(wb, values, tq.SHEET_DAY, total, 7) == pytest.approx(tq.cost_of(data.now))
     assert _shown(wb, values, tq.SHEET_DAY, tq.DAY_FIRST + 1, 7) == pytest.approx(
         (400_000 + 50_000) / 30 + 1_000
     )
