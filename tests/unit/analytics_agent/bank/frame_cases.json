@@ -715,11 +715,11 @@
         "profit_p50": null,
         "days": null,
         "cost_total": null,
-        "cost_text_vi": "Chưa đủ dữ liệu",
+        "cost_text_vi": "—",
         "margin_before_pct": null,
         "margin_after_pct": null,
-        "gmv_p50_vi": "Chưa đủ dữ liệu",
-        "profit_p50_vi": "Chưa đủ dữ liệu",
+        "gmv_p50_vi": "—",
+        "profit_p50_vi": "—",
         "gmv_dir": "flat",
         "profit_dir": "flat"
        }
