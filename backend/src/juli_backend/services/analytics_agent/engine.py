@@ -242,7 +242,8 @@ async def run(
     if data is None:
         assert read_session_factory is not None, "read_session_factory or data is required"
         data = ServiceData(read_session_factory, req.shop_id)
-        card_engine = card_engine or ServiceCardEngine(read_session_factory, req.shop_id)
+        # F5 (owner #288): old data is judged on the real clock, as the builder judges it
+        card_engine = card_engine or ServiceCardEngine(read_session_factory, req.shop_id, now=clock)
     as_of = req.as_of or (clock().date() - timedelta(days=1))
     try:
         await out.emit(present.status("thinking"))
@@ -478,15 +479,18 @@ async def _run(
             await out.emit(ev)
             result.stop_reasons.append("needs_choice")
             return  # one unclear item at a time; the tap resumes from pending
-        if (
-            dec.get("mode") == "why"
-            and carry.get("top_decliner")
-            and not dec.get("item_id")
-            and not intent.get("product_phrase")
-        ):  # "…and why": explain the product the ranking just found, not the whole shop
+        follow_why = (
+            dec.get("mode") == "why" and not dec.get("item_id") and not intent.get("product_phrase")
+        )
+        if follow_why and carry.get("no_decliner"):
+            continue  # no product lost orders: there is nothing to explain
+        if follow_why and carry.get("top_decliner"):
+            # "…and why": explain the product the ranking just found, not the whole shop
             if carry.get("why_done"):
                 continue  # the ranking intent already asked why (asks_why): once is enough
             dec = {**dec, "item_id": carry["top_decliner"], "scope": "product"}
+            if carry.get("decline_metric") == "orders":  # why its ORDERS fell, never its GMV
+                dec |= {"chain": "orders_change", "metric": "orders"}
         await _answer(
             req,
             out,
@@ -510,11 +514,12 @@ async def _run(
             and dec.get("lookup") in routing.LIST_LOOKUPS
             and carry.get("top_item")
         ):  # "…and why" in one intent: the why chain on the top item, added by code
+            orders = carry.get("decline_metric") == "orders"
             why = {
                 "outcome": "go",
                 "mode": "why",
-                "chain": "gmv_change",
-                "metric": "gmv",
+                "chain": "orders_change" if orders else "gmv_change",
+                "metric": "orders" if orders else "gmv",
                 "window": dec.get("window"),
                 "scope": "product",
                 "item_id": carry["top_item"],
@@ -954,10 +959,18 @@ async def _answer_inner(
             result.stop_reasons.append(applies.STOP)
             return
         ans.pop("stop", None)
-        if carry is not None and dec.get("lookup") in routing.LIST_LOOKUPS and ans.get("rows"):
-            carry["top_item"] = ans["rows"][0].get("item_id")
-            if dec.get("lookup") == "top_decliners":
-                carry["top_decliner"] = carry["top_item"]
+        if carry is not None and dec.get("lookup") in routing.LIST_LOOKUPS:
+            declines = dec.get("lookup") == "top_decliners"
+            if declines:
+                carry["decline_metric"] = metric
+                carry["no_decliner"] = metric == "orders" and not ans.get("rows")
+                if not ans.get("rows"):
+                    carry.pop("top_item", None)
+                    carry.pop("top_decliner", None)
+            if ans.get("rows"):
+                carry["top_item"] = ans["rows"][0].get("item_id")
+                if declines:
+                    carry["top_decliner"] = carry["top_item"]
         await out.emit(ans)
         result.stop_reasons.append("data_answer")
         return

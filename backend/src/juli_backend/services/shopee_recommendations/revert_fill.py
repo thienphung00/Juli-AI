@@ -41,7 +41,12 @@ from juli_backend.models.shopee_fill import (
 )
 from juli_backend.services.ingest.mapping import SHOPEE_PROMO_TYPES
 from juli_backend.services.shop_proposals.cycle import ProposalError
-from juli_backend.services.shopee_recommendations import fill_queue, fill_refs, store
+from juli_backend.services.shopee_recommendations import (
+    fill_queue,
+    fill_refs,
+    readback_compare,
+    store,
+)
 from juli_backend.services.shopee_recommendations.fill_queue import (
     READBACK_PREFIX,
     REVERT_PREFIX,
@@ -444,7 +449,9 @@ def _readback_of_change(kind: str, target: dict[str, Any]) -> dict[str, Any] | N
             "forward_kind": "combo",
         }
     if kind == "affiliate_commission":
-        ids = [str(i) for i in (target.get("product_ids") or [])]
+        # an executed change names its product ``item_id``; a revert job ``product_ids``
+        named = target.get("product_ids") or [target.get("item_id")]
+        ids = [str(i) for i in named if i]
         if not ids:
             return None
         return {
@@ -522,9 +529,20 @@ async def queue_readback_after_executed(
         )
     )
     specs = []
+    filled: list[ShopeeFillJob] | None = None
     for event in events:
         change = (event.payload or {}).get("change") or {}
-        spec = _readback_of_change(str(change.get("change_kind")), dict(change.get("target") or {}))
+        kind, target = str(change.get("change_kind")), dict(change.get("target") or {})
+        if kind == "affiliate_commission":
+            # a card over several products names the first one; the filled form holds them all
+            if filled is None:
+                filled, _ = _latest_forward(await _card_jobs(session, shop_id, card_id))
+            ids = [
+                i for j in filled if j.kind == kind for i in (j.target or {}).get("product_ids", [])
+            ]
+            if ids:
+                target["product_ids"] = ids
+        spec = _readback_of_change(kind, target)
         if spec is not None:
             specs.append(spec)
     return await _upsert_readbacks(session, shop_id, card_id, specs, now)
@@ -641,7 +659,7 @@ async def _affiliate_matches(
         extra = (row.extra or {}) if row else {}
         seen = _num(extra.get("affiliate_commission_pct"))
         read_at = str(extra.get("affiliate_commission_pct_at") or "")
-        if want is None or seen is None or abs(seen - want) > 0.01:
+        if not readback_compare.same_commission(want, seen):
             return False
         if not read_at or read_at < since.isoformat():  # read before the revert was saved
             return False

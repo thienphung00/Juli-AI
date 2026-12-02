@@ -136,6 +136,10 @@ def _variants(draft: Mapping[str, Any]) -> list[dict[str, Any]]:
             row["extra"] = extra
         if card.get("wiring_key"):
             row["wiring_key"] = card["wiring_key"]
+        if isinstance(v.get("spec"), Mapping):
+            # F12: the builder spec the draft was computed on (a new ads campaign has no
+            # candidate to rebuild one from), saved as the builder's "Chọn" saves it
+            row["spec"] = dict(v["spec"])
         out.append(row)
     return out
 

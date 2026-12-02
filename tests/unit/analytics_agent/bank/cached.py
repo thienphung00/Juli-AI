@@ -30,6 +30,7 @@ DATA_READS = (
     "entity_totals",
     "voucher_figures",
     "campaign_rows",
+    "ads_period",
     "product_profit",
     "product_profit_rows",
     "budget_days",

@@ -95,10 +95,27 @@ async def test_accepted_card_uses_engine_values_and_jev_recommended_version() ->
     assert by["Vừa"]["margin_before_pct"] == 30.0 and by["Vừa"]["gmv_dir"] == "up"
     assert (
         by["Mạnh"]["estimable"] is False
-        and by["Mạnh"]["cost_text_vi"] == "Chưa đủ dữ liệu"
+        and by["Mạnh"]["cost_text_vi"] == "—"
         and not by["Mạnh"]["recommended"]
     )
     assert out.accepted[0]["engine_card"]["title"] == engine_card()["title"]
+
+
+def test_a_version_with_no_estimate_reads_dash_but_keeps_its_cost() -> None:
+    """F1: GMV and profit are "—" (never 0, no caption); the cost line stays when it exists."""
+    ver = {
+        "label": "Mặc định",
+        "inputs": {"x": 1},
+        "result": {
+            "estimable": False,
+            "cost_total": 40_000,
+            "option": {"cost": {"text": "Chi phí 40.000đ · hoà vốn ≥ 2 đơn"}},
+        },
+    }
+    row = cards.render_versions({"versions": [ver]}, None)[0]
+    assert row["gmv_p50_vi"] == "—" and row["profit_p50_vi"] == "—"
+    assert row["cost_text_vi"] == "Chi phí 40.000đ · hoà vốn ≥ 2 đơn"
+    assert row["cost_total"] == 40_000 and row["gmv_p50"] is None
 
 
 async def test_unestimable_pick_is_never_recommended() -> None:

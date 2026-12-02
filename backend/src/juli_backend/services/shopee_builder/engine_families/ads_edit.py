@@ -462,6 +462,7 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
             duration_days=duration,
             fixed_cost=cost,
             note=" ".join([NOTE_NO_HISTORY, *notes]),
+            blocking_note=NOTE_NO_HISTORY,
         )
     # the campaign's rates at its spend per running day (its totals ÷ its running days)
     n = c.spend / state.rate if c.spend > 0 and state.rate > 0 else Decimal(state.running_days)
@@ -539,6 +540,7 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
         duration_days=duration,
         fixed_cost=cost,
         note=" ".join([after.text, *notes]),
+        blocking_note=after.text if d is None else None,
         ads=evaluation,
         ends=bound_ends,
     )

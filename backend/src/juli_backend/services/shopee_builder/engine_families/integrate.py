@@ -25,12 +25,17 @@ import json
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal, cast
 
-from juli_backend.services.shopee_analytics import forecast_base, funnel
+from juli_backend.services.shopee_analytics import forecast_base, funnel, loaders
 from juli_backend.services.shopee_analytics.compute import campaign_of
+from juli_backend.services.shopee_analytics.product_ads import (
+    ProductAdRule,
+    ProductAdsInput,
+    ReportRow,
+)
 from juli_backend.services.shopee_builder import multi
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_builder.context import BuilderContext, SpecRefused
@@ -62,6 +67,7 @@ from juli_backend.services.shopee_builder.engine_families.facts import (
     AffiliatePlan,
     KolFacts,
     NewComboListing,
+    OwnProduct,
     PackEvidence,
     ProductAdRow,
 )
@@ -70,6 +76,7 @@ from juli_backend.services.shopee_builder.engine_families.measure import (
     CampaignDay,
     KolRates,
 )
+from juli_backend.services.shopee_builder.reasons import stale_reason
 from juli_backend.services.shopee_profit import shop_profit
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_recommendations import current
@@ -377,7 +384,11 @@ def _one(
     elif deal_soc and "aov" in base.low_data:
         # fewer than MIN_ATTACH_ORDERS main orders: say exactly that, not the generic "ít dữ liệu"
         note = common.NOTE_ATTACH_FEW_ORDERS
-        option = replace(option, note=f"{note} {option.note}" if option.note else note)
+        option = replace(
+            option,
+            note=f"{note} {option.note}" if option.note else note,
+            blocking_note=note,
+        )
     return Evaluated(base, run(base, option, seed_of(spec.model_dump(mode="json"))))
 
 
@@ -497,7 +508,8 @@ def sum_results(results: Sequence[OptionResult], label: str) -> OptionResult:
 
     be = [r.break_even_orders for r in results]
     notes: list[str] = []
-    for r in results:
+    # F6: a target without an estimate first, so ``notes[0]`` stays the blocking note
+    for r in sorted(results, key=lambda r: r.estimable):
         notes += [n for n in r.notes if n not in notes]
     return OptionResult(
         kind=first.kind,
@@ -749,14 +761,94 @@ def ads_result(
     base = base_for(env, setup.item_ids, shop_id)
     facts = AdsFacts(
         campaigns=ads_history(env),
-        profit_per_order=profit_per_order(base),
+        own=own_products(env, setup.item_ids),
         campaign_days=tuple(
             d for st in dict.fromkeys(env.campaigns.values()) for d in campaign_days(st)
         ),
+        current_spend=current_ad_spend(env, setup.item_ids, setup.days),
     )
     ctx = BuilderContext(env=env)
-    option = option_for(setup, ctx, FamilyExtras(ads=facts))
+    try:
+        option = option_for(setup, ctx, FamilyExtras(ads=facts))
+    except FamilyRefused as exc:  # F2: the current spend is unknown: no figure, no extra cost
+        return Evaluated(base, None, _stale_first(base, exc))
     return Evaluated(base, run(base, option, seed_of(seed_payload or repr(setup))))
+
+
+def _stale_first(base: FunnelBase, refusal: FamilyRefused) -> FamilyRefused:
+    """Old data comes before every other reason (owner #288)."""
+    if base.stale is None:
+        return refusal
+    old = stale_reason(base.stale)
+    return FamilyRefused(old["reason_code"], old["reason_text"])
+
+
+def own_products(env: RecoEnv, item_ids: Sequence[str]) -> dict[str, OwnProduct]:
+    """F1: per chosen product its own conversion on the stored funnel rows (source-row clicks,
+    ``forecast_base.own_conversion``) and its own contribution rate (never the shop's)."""
+    rows = current.rows_of(env) or funnel.FunnelRows(env.view.window)
+    return {
+        item: OwnProduct(
+            forecast_base.own_conversion(rows, item),
+            funnel.contribution_rate(env.view, (item,)),
+        )
+        for item in dict.fromkeys(item_ids)
+    }
+
+
+#: F2: the newest read ads days the current spend is averaged over
+CURRENT_SPEND_DAYS = 30
+
+
+def current_ad_spend(env: RecoEnv, item_ids: Sequence[str], days: int) -> Decimal | None:
+    """F2 (owner #283): what ``item_ids`` spend on ads today over ``days`` days: each product's
+    mean daily ad cost (the one product ad cost rule, ``product_ads``) over the newest
+    ``min(days, CURRENT_SPEND_DAYS)`` read ads days of the window, summed, x ``days``. Read days
+    are the Connector's; a window it never read takes the days an ads report by product covers.
+    0 = not advertised.
+    ``None`` = unknown: no read day, or on one of them a product without an ad cost while a
+    product campaign spent money the report by product does not attribute."""
+    inp = getattr(env.view.data, "product_ads", None)
+    if inp is None:
+        return None
+    window = env.view.window
+    days_of = [window.start + timedelta(days=n) for n in range(window.days)]
+    read = [d for d in days_of if d in inp.covered_days] or [
+        d for d in days_of if any(r.start <= d <= r.end for r in inp.report_rows)
+    ]
+    newest = read[-min(days, CURRENT_SPEND_DAYS) :] if days > 0 else []
+    if not newest:
+        return None
+    rule = ProductAdRule(inp)
+    unattributed = _unattributed_days(inp)
+    total = ZERO
+    for item in dict.fromkeys(item_ids):
+        for day in newest:
+            value = rule.product_day(item, day)
+            if value is None and day in unattributed:
+                return None
+            total += value or ZERO
+    return total / len(newest) * days
+
+
+def _unattributed_days(inp: ProductAdsInput) -> set[date]:
+    """The Connector's days on which a product campaign spent money that no report by product
+    splits (a Shop+ / Live campaign has no product report: it is not a product campaign)."""
+    reports: dict[str, list[ReportRow]] = defaultdict(list)
+    for r in inp.report_rows:
+        reports[r.key].append(r)
+    out: set[date] = set()
+    for (key, day), spent in inp.campaign_days.items():
+        if spent <= 0 or day not in inp.covered_days:
+            continue
+        row = inp.day_row(key, day)
+        kind = loaders.ad_type_class(None if row is None else row.ad_type)
+        if key not in reports and kind in (loaders.AD_SHOP_PLUS, loaders.AD_LIVESTREAM):
+            continue
+        alone = ProductAdsInput({(key, day): spent}, frozenset({day}), reports.get(key, []))
+        if not ProductAdRule(alone).day_values(day):
+            out.add(day)
+    return out
 
 
 def profit_per_order_before_ads(base: FunnelBase) -> Decimal | None:

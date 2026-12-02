@@ -158,6 +158,26 @@ def compare(expected: dict[str, Any], observed: dict[str, Any]) -> dict[str, Any
     return {"result": result, "diffs": diffs}
 
 
+def confirms(expected: dict[str, Any], observed: dict[str, Any]) -> bool:
+    """A combo reading that confirms the card (Đo lường's start): :func:`compare` says ``match``
+    and it did compare the tiers -- a list row without them never stands for the combo."""
+    return (
+        "tiers" in expected
+        and "tiers" in observed
+        and compare(expected, observed)["result"] == "match"
+    )
+
+
+#: percentage points: the open campaign shows the rate rounded
+COMMISSION_TOLERANCE = 0.01
+
+
+def same_commission(want: Any, seen: Any) -> bool:
+    """The affiliate commission read-back's comparison (revert read-back and Đo lường)."""
+    card, read = _num(want), _num(seen)
+    return card is not None and read is not None and abs(read - card) <= COMMISSION_TOLERANCE
+
+
 async def observed_row(
     session: AsyncSession,
     shop_id: uuid.UUID,

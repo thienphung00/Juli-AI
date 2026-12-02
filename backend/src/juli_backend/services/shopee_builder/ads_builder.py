@@ -134,6 +134,7 @@ def assemble(env: RecoEnv, req: AdsRequest, shop_id: str = "") -> dict[str, Any]
         spec = spec_of(s).model_dump(mode="json")
         ev = integrate.ads_result(env, campaign_of(s), shop_id=shop_id, seed_payload=spec)
         out["result"] = ev.result_json()
+        out["result_refusal"] = ev.refusal_json()  # F2: why there is no result at all
         out["spec"] = spec
         setups.append(out)
         keyed.append((str(i), ev.result))

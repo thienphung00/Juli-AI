@@ -14,7 +14,7 @@ a service package behind a thin route (`api/routes/demo_shopee_recommendations.p
 | Module | Role |
 |---|---|
 | `kinds` | families, change kinds, section 8 wiring (`WIRING`), ADR-118 proposal kind, read-back kind, simulation kind, Seller Centre page, sliders |
-| `env`, `loader` | `RecoEnv`: the analytics `PeriodView` of the last 30 days + live ads / voucher settings, locks, calibration, acceptance, simulation. `loader.load_env` is the only reader |
+| `env`, `loader` | `RecoEnv`: the analytics `PeriodView` of the last 30 days + live ads / voucher settings, locks, calibration, acceptance, simulation. `loader.load_env` is the only reader. `loader.forecast_stale(env)` is the one old-data rule for a forecast (builder and Chat): it takes `env.today`, so load with the real clock as `now` |
 | `evaluate` | the certain layer per family, all arithmetic from `shopee_profit` (`voucher_whatif`, `price_change_whatif`, `profit_lines`, `five_numbers`, floors) |
 | `generators` | candidates per family, driven by the critical list + an opportunity pass; fitted to the floors |
 | `mega` | `mega_sale`: children re-priced ONCE on the same orders, one lever per line, floors across the stack, one cap; `fit_children` |
@@ -74,7 +74,7 @@ Migration 115 adds only `shopee_sim_prior_runs` and `shopee_reco_calibrations` (
 Status: `draft` (Ops) -> `sent` (Ops publishes) -> `approved` / `changes_requested` / `rejected`
 (the client in Demo) -> `executed` ("Đã làm") -> measured. Events: `proposed`, `whatif_adjusted`,
 `accepted` (carries the final inputs when the client moved them), `edited` (request a change),
-`dismissed` (ADR-107 reason), `expired` (7 days), `executed` (one per change in the sheet, with
+`dismissed` (ADR-107 reason), `expired` (7 days, see "Expiry and the daily run"), `executed` (one per change in the sheet, with
 `change`), `impact_preliminary` (T+7, never calibrates), `impact_final`; `verified` / `mismatch` / `not_seen` come from the Connector read-back.
 
 ## P91: all cards, versions, codes
@@ -88,6 +88,36 @@ Status: `draft` (Ops) -> `sent` (Ops publishes) -> `approved` / `changes_request
 - `card["versions"]`: version 1 = default (the only ranked one); refused / floor-breaching ones are
   kept and marked. What-if takes `version`; approve takes `chosen_version` (snapshot + events).
 - Codes are assigned in `store.save_card`; `service.card_by_code` is the read for the later export.
+
+## Expiry and the daily run (batch-1201-d, owner #184 / #185)
+
+- A `sent` card with no decision for 7 days expires (`service.expire_old`): one `expired` event, and
+  the proposal closes as `withdrawn` with `withdrawn.reason_code = "expired"`
+  (`store.EXPIRED_REASON`; there is no `expired` proposal status). Every reader of open cards (Đề
+  xuất, locks, duplicates, product queue, plan, refresh job) therefore drops it with no check of its
+  own. `service.list_cards` / `card_detail` / `card_by_code` report it as `status = "expired"` and
+  show it to the seller as history; a card Ops withdrew stays hidden. `planned`, `approved` and
+  `changes_requested` cards never expire. The same change can be proposed again afterwards
+  (ADR-107 d.4), but not within 7 days (owner #276): `generate_cards` drops a candidate whose
+  `store.cooldown_key` (change kind + its products; campaign / shop for a card without one) matches
+  an engine card that expired less than `store.EXPIRED_COOLDOWN_DAYS` ago, before ranking, so the
+  next candidate moves up (`skipped.expired_recently`). Imported and manual cards hold nothing back.
+- The seller's own import still answers an expired card (b1201d-fix1 D3): a planned-changes row with
+  a decision or "hoàn thành" calls `service.reopen_expired` (back to `sent` from now; the `expired`
+  event stays) and is then recorded as before (`rows[].reopened`); `planned_changes.external`
+  `existing_refs` does not count an expired card as live, so its ref can be imported again. A card
+  withdrawn for any other reason is never reopened.
+- Chat's lookup by code (`analytics_agent.cards_service.stored_card`) finds an expired card and
+  marks its title with the status label "Hết hạn".
+- `daily_generation.run_shop` calls it on every run of a real shop, before generating, and writes one
+  `ops_audit_log` row per run (`system_shopee_daily_cards`: day, trigger, status, generated, sent,
+  expired, `skipped` counts per reason, `held_products`, reason). Expiry and generation each have
+  a SAVEPOINT. Candidates on a held product are never built (`generators.generate`), so a held
+  day shows in `held_products`, not in `skipped`.
+- Hover text (#185): `result_store.apply` re-reads every stored `reason_text` (and the
+  `profit_unknown` warning message) from its saved `reason_code`
+  (`shopee_builder.reasons.current_texts`). Changing a sentence needs no recompute and no
+  `ENGINE_VERSION` bump; an unknown code keeps its stored text.
 
 ## KOL cards (P91 D-9, D-11)
 
@@ -164,6 +194,7 @@ goal_profit, baseline_*, uplift_*, mtd_*, day, days_in_month) for scope `running
 
 ## batch-1118g F3 (revert-fill, read-back)
 
+- b1201d-t3: "Đã làm" on an `affiliate_commission` change now queues its read-back job (`readback:affiliate:<first item>`, open campaign, every product of the filled form); before, `_readback_of_change` read only `product_ids`, which an executed change does not carry.
 - `revert_fill`: `revert_fill()` queues the undo of an EXECUTED card (`target_key` `revert:<kind>:<id>`, `payload.mode = "revert"`; text kinds keep their kind, `voucher_end` / `combo_end` only highlight Kết thúc / Xóa, affiliate puts the before commission back; no before value = `failed` `revert_value_unknown`). `queue_readback_after_executed` / `_after_revert` queue `readback:` jobs (`payload.mode = "readback"`, datasets `item_catalog` / `voucher_list` / `combo_list` (batch-1124-a C4)). `revert_state` is `card_detail.revert` `{jobs, ready}`; `mark_reverted` refuses 409 `revert_not_confirmed` while `ready` is false unless `manual`. `fill_queue._servable_card_jobs` is the one serving rule (executed cards serve only `revert:` / `readback:` jobs); `auto_execute` ignores both.
 - The read-back ingest (`item_catalog`, `voucher_settings`) calls `verification.verify_objects` at once; `connector_state.request_reconcile` also queues read-backs of every pending executed card. `item_catalog` rows may carry `description_first_line` / `commission_pct` -> `platform_items.extra` (`description_first_line`, `affiliate_commission_pct` + `_at`), shown as `current_first_line` / `current_commission_pct` on the builder picker (`GET .../builder/products`) and used as the card's before.
 
@@ -171,3 +202,52 @@ goal_profit, baseline_*, uplift_*, mtd_*, day, days_in_month) for scope `running
 
 - C3: `fill_queue.release_token_leases` frees the fill-job leases of a token that just died (revoked, superseded by a re-pair of the same install) at once; on a rotation it moves them to the new token (same browser). `services/ingest/pairing.py` calls it from `revoke_token`, `revoke_inactive`, `_supersede_install` and `rotate_token`.
 - C4: Combo Khuyến Mãi is read back. `READBACK_OF_KIND["combo"] = "combo_list"`; `revert_fill._readback_of_change` queues `readback:combo:<id or name>` for `combo` / `bundle_deal` / `combo_multi` changes (open path the bundle list, dataset `combo_list`, `forward_kind` `combo`); a saved combo shows "Đã lưu · chờ xác minh" until it is read. The Connector's read-back-only `combos` reader (the discount list's Combo tab plus each upcoming / running combo's detail) posts ingest `combo_settings`, which lands in `platform_promotions` (`bundle`, `extra` `{combo_id, tiers [{qty, value}], discount_type, product_count, usage_limit}`). `readback_compare.observed_row` reads a combo only from rows that carry `combo_id`, the newest id first among same-name combos (the save path is not captured, so a new combo is usually found by its name). `job_view.readback_result` gives Khớp / Lệch (`Mức ưu đãi`, `Thời gian`, `Số sản phẩm`).
+
+## Đo lường: one start rule (batch-1201-d, owner 2026-12-01)
+
+`verification.clocks` is the ONE start of a card's measurement; the screen
+(`execution_state.measurement_states`), the measuring job (`measure`), the running Thực tế
+(`running`) and learning read it. Do not read `change_sets.started_at` or an `executed` event as a
+start.
+
+| Executed change | Start | Learns |
+|---|---|---|
+| kind without a Connector reading (not `verification.confirmable`) | "Đã làm" | yes |
+| combo (`bundle_deal`, `combo_multi`, `combo`) or `affiliate_commission` (owner #270; `verification.SAVED_ONLY_KINDS`), done in Juli or imported | first saved Connector reading showing the new setting; else none. Never "Đã làm" | yes, once confirmed |
+| read-back kind, `verified` | the Connector's confirming reading | yes |
+| read-back `mismatch` / `not_seen` | first later saved reading showing the new setting; else none | never |
+| import (`readback = False`) | first saved Connector reading showing the new setting; else none. Never the recorded date | yes, once confirmed |
+| read-back pending | none (the card is in Thực hiện) | -- |
+
+- Saved readings, "matches" and every "ambiguous" case: the `verification` module docstring. The
+  daily job (`measure.run_learning` -> `verification.confirm_saved_readings`) searches them and
+  stores the answer in the card's metadata (`saved_readings`; bump `verification.RULE` to search
+  again). No migration.
+- Combo readings: `platform_promotions` bundle rows with a `combo_id`, compared by the combo read-back's own rule (`readback_compare.confirms` = `compare` says `match` on the tiers) against the filled form (`filled_form`, `job_view.forward_payload`), else the change's tiers / type / product count. Commission readings: `item_catalog` posts that read `commission_pct`, compared by `readback_compare.same_commission` (also the revert read-back's), on every product of the card. Neither kind gets a `verified` / `mismatch` / `not_seen` event, so it is never "pending" in Thực hiện: it is listed here unmeasured until a reading confirms it. The `combos` reader and the open-campaign read run only for a read-back job (queued at "Đã làm"), not daily. Details and ambiguous cases: the `verification` docstring.
+- Unconfirmed card: listed in Đo lường with `started` / `ends` / `days_measured` null, verdict
+  `chua_ket_luan`, no figure; left out of its change set's and group's reading; no observation.
+- Đo lường rows = every executed card not still being read back (`tabOfCard`); a reverted one is
+  a row with dashes (`reverted: true`), never measured nor learned from.
+- `measurement_view.views` is the ONE filter of what a card may show of its set's stored state
+  (label, running Thực tế, group, ads figure, closed window, `impact_*` readings): nothing for an
+  unconfirmed or reverted card, only what was read from a covering confirmed start otherwise. Đo
+  lường, Thực hiện, `service.list_cards` / `card_detail` (`measurement`, `status`, the journey's
+  `impact_*` rows) all read it, so an unconfirmed card never reads "Đã đo xong".
+- A change set is measured from the latest start of its confirmed cards; groups
+  (`running.group_sets(sets, starts)`) overlap on those days. A figure or finished reading stored
+  from a day that is no covering card's start is withdrawn (`running.regroup`), a finished set
+  runs again, a new `impact_final` gets a dated dedup key, and observations stored from the old
+  reading are dropped (`measure.unlearnable`). A reading over another window from the same start
+  (a group read again over a longer window after a late confirmation) gets `:<start>:<days>d`, so
+  every member holds the new reading; the same reading again is deduplicated. A different figure
+  over the same start and window (restated days) adds `:<impact>` to the key, so it is written
+  too. A card shows the final reading that matches its set's current result (window and impact),
+  not the newest by end day (a set re-read alone over a shorter window after its group split).
+  The Excel export's Đang đo / Đã đo follow the card's own Đo lường row: a dash for an
+  unconfirmed or reverted card.
+- A group of newly executed cards shows from the next daily run: `service.mark_executed` calls
+  `running.regroup` before it writes the `executed` events, so the new card has no start yet.
+- A card confirmed after its set closed (the finished reading lacks it) reopens that set, or its
+  whole group, in the same run; it is grouped again and read from the later start.
+- A `joint` reading (multi-card set or group) is the GMV change: chip `gmv`; no verdict from the
+  card metric's range (the running Thực tế's profit verdict, else "Chưa kết luận").

@@ -14,8 +14,9 @@ Two campaigns fit a step, or two cards fit one campaign -> ``ambiguous``: no mat
 No campaign fits -> ``not_found`` ("chưa thấy chiến dịch trên Shopee"), never zero results.
 
 Reading (:func:`read_actual`): spend / GMV / orders of THAT campaign's own day rows from the
-card's start to its end (or yesterday). Unknown is ``None`` with a reason, never 0 (a campaign
-with no day row, a day row without a cost). Money is the ad's own attribution of PLACED orders.
+card's confirmed start (the planned one while unconfirmed) to its end (or yesterday). Unknown is
+``None`` with a reason, never 0 (a campaign with no day row, a day row without a cost). Money is
+the ad's own attribution of PLACED orders.
 """
 
 from __future__ import annotations
@@ -138,10 +139,11 @@ def card_start(card: Mapping[str, Any]) -> date | None:
         return None
 
 
-def card_end(card: Mapping[str, Any]) -> date | None:
-    """The last planned day: the spec's ``end``, else start + days - 1."""
+def card_end(card: Mapping[str, Any], start: date | None = None) -> date | None:
+    """The last day: the spec's ``end`` (the seller set one), else ``start`` (default: the
+    planned start) + days - 1."""
     inputs = card.get("inputs") or {}
-    start = card_start(card)
+    start = start or card_start(card)
     raw = inputs.get("end")
     if raw:
         try:
@@ -152,6 +154,15 @@ def card_end(card: Mapping[str, Any]) -> date | None:
     if start is not None and isinstance(days, int) and days > 0:
         return start + timedelta(days=days - 1)
     return None
+
+
+def read_window(card: Mapping[str, Any], confirmed: date | None) -> tuple[date | None, date | None]:
+    """The days the campaign's own figures are summed over (``verdict.ads_rows``): from the
+    confirmed start (``verification.clocks``, the one start Đo lường measures from), the planned
+    start only while unconfirmed; to the seller's end, else that start + days - 1. Matching the
+    campaign still uses the planned start (:func:`match_card`)."""
+    start = confirmed or card_start(card)
+    return start, card_end(card, start)
 
 
 def campaigns_seen(daily: Iterable[Any], periods: Iterable[Any]) -> list[CampaignSeen]:
@@ -317,9 +328,11 @@ async def readback_cards(
     shop_id: uuid.UUID,
     cards: Mapping[str, Mapping[str, Any]],
     today: date,
+    confirmed: Mapping[str, date | None] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """For each ``ads_new_campaign`` card (id -> card payload): the match and, once matched,
-    the campaign's real figures. Other kinds are left out."""
+    the campaign's real figures over :func:`read_window` (``confirmed``: card id -> its
+    confirmed start day, absent / None = unconfirmed). Other kinds are left out."""
     mine = {cid: c for cid, c in cards.items() if c.get("change_kind") == KIND}
     if not mine:
         return {}
@@ -335,9 +348,9 @@ async def readback_cards(
         entry = m.json()
         entry["actual"] = None
         entry["rows"] = None
-        start = card_start(card)
+        start, end = read_window(card, (confirmed or {}).get(cid))
         if m.state == STATE_MATCHED and m.campaign is not None and start is not None:
-            last = card_end(card) or yesterday
+            last = end or yesterday
             entry["actual"] = read_actual(
                 _day_rows(daily, m.campaign.segment), start, last, yesterday
             )
@@ -365,7 +378,11 @@ async def refresh_shop(session: AsyncSession, shop_id: uuid.UUID, today: date) -
         for p, card in await store.list_cards(session, shop_id, statuses=list(_LIVE))
         if card.get("change_kind") == KIND
     }
-    results = await readback_cards(session, shop_id, cards, today)
+    from juli_backend.services.shopee_recommendations import verification
+
+    clocks = await verification.clocks(session, shop_id, list(cards))
+    confirmed = {str(i): c.day for i, c in clocks.items()}
+    results = await readback_cards(session, shop_id, cards, today, confirmed)
     for cid, result in results.items():
         await store.set_meta(session, shop_id, uuid.UUID(cid), {"ads_readback": result})
     return len(results)

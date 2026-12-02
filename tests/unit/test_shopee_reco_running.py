@@ -10,11 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from juli_backend.models.card_events import EVENT_EXECUTED
 from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.models.shopee_plans import ShopRecoChangeSet
 from juli_backend.services.shopee_recommendations import change_sets, measure, running
 from juli_backend.services.shopee_recommendations.running import Day
 from tests.support.builders import make_shop, make_user
+from tests.unit.test_p100_execution_state import _event
 
 START = date(2026, 11, 12)
 ITEM = "26107129526"
@@ -158,6 +160,11 @@ async def _set(session, sid, start, days, **kw):
     )  # fmt: skip
     session.add(cs)
     await session.flush()
+    # owner 2026-12-01: a set is measured only from a confirmed start, so its card has one: a
+    # change of a kind without a Connector reading starts at "Đã làm" (this was
+    # affiliate_commission until owner #270, which makes the commission wait for a reading)
+    change = {"change": {"change_kind": "add_on"}}
+    await _event(session, sid, uuid.UUID(cs.card_ids[0]), EVENT_EXECUTED, start, change)
     return cs
 
 

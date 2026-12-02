@@ -406,6 +406,27 @@ def split_sentences(text: str) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
+def orphan_leadins(units: list[tuple[str, bool, bool]]) -> set[int]:
+    """The kept lead-ins ("…:") whose content was dropped. `units`: a text's sentences in order
+    as (sentence, kept, is a list item). A lead-in before a list keeps its place while one item
+    of that list is kept; before prose, while the next sentence is kept. At the end of a text it
+    introduces nothing. Read backwards, so a lead-in of a dropped lead-in goes too."""
+    kept = [ok for _, ok, _ in units]
+    out: set[int] = set()
+    for i in range(len(units) - 1, -1, -1):
+        sentence, _, _ = units[i]
+        if not kept[i] or not sentence.rstrip().endswith(":"):
+            continue
+        end = i + 1
+        while end < len(units) and units[end][2]:
+            end += 1
+        content = range(i + 1, end) if end > i + 1 else range(i + 1, min(i + 2, len(units)))
+        if not any(kept[j] for j in content):
+            kept[i] = False
+            out.add(i)
+    return out
+
+
 __all__ = [
     "METRIC_WORDS",
     "NEG_CLAIM",
@@ -416,6 +437,7 @@ __all__ = [
     "SlotRules",
     "Verdict",
     "check",
+    "orphan_leadins",
     "split_sentences",
     "values_of",
 ]

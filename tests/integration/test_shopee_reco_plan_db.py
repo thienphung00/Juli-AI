@@ -30,6 +30,7 @@ from tests.integration.test_ingest_two_tenant import juli_app_session
 from tests.integration.test_shopee_reco_db import stub_card
 from tests.integration.two_tenant import RUNTIME_ROLE
 from tests.support.postgres import requires_postgres
+from tests.unit.test_shopee_reco_plan import _confirm_then_run_daily
 
 pytestmark = [requires_postgres]
 
@@ -214,6 +215,13 @@ async def test_plan_lifecycle_to_executed_and_a_cut_measurement_under_rls(shopee
             assert preview[0]["days_measured"] == 4 and preview[0]["state"] == "kept_partial"
             await reco.mark_executed(session, sid, c3, now=later, user_id=a.user_id)
             await session.commit()
+        # owner 2026-12-01: a set joins a group only from its confirmed start, so the Connector
+        # reads the changes back and the daily job groups them (this test pinned the group at
+        # execution time)
+        async with with_shop_scope(session, sid):
+            held = [s for s in await change_sets.sets_for(session, sid) if s.product_id]
+            assert [bool((s.result or {}).get("group")) for s in held] == [False, False]
+            await _confirm_then_run_daily(session, sid, later + timedelta(hours=1))
         async with with_shop_scope(session, sid):
             first, second = [s for s in await change_sets.sets_for(session, sid) if s.product_id]
             # F7.6: not cut -- the running set and the new one are one group

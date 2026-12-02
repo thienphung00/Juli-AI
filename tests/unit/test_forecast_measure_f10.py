@@ -166,3 +166,16 @@ def test_the_shopee_verdict_codes_are_the_shared_readers():
         reader.VERDICT_FLAT,
         reader.VERDICT_DOWN,
     )
+
+
+def test_new_ads_campaign_spend_is_judged_against_the_whole_expected_campaign_spend():
+    """Owner #291: spends 400k now, the new campaign 1.4M (card cost = the 1.0M extra, #283):
+    the real spend is compared with 1.4M, not with the 1.0M extra."""
+    block = {"cost_total": 1_000_000.0, "core": {"campaign_spend": "1400000"}, "option": {}}
+    actual = {"spend": 1_400_000.0, "gmv": 0.0, "orders": 0.0, "roas": None}
+    by = {r["key"]: r for r in verdict.ads_rows(block, actual)}
+    assert by["spend"]["expected"] == 1_400_000.0
+    assert by["spend"]["difference"] == 0.0
+    # a result frozen before #291 has no whole spend: the old basis stays its only figure
+    old = {r["key"]: r for r in verdict.ads_rows({"cost_total": 1_000_000.0}, actual)}
+    assert old["spend"]["expected"] == 1_000_000.0

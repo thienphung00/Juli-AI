@@ -184,7 +184,7 @@ export interface JuliFrameBlock {
   readonly fold?: string;
 }
 export interface JuliFrameData {
-  /** voucher_plan | voucher_analysis | ads | week | comparison | next_steps | generic | follow_up */
+  /** voucher_plan | voucher_analysis | ads | week | comparison | next_steps | generic | follow_up | ads_total */
   readonly frame: string;
   readonly blocks: readonly JuliFrameBlock[];
 }

@@ -16,7 +16,9 @@ from sqlalchemy import select, text
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.services import shopee_recommendations as reco
+from juli_backend.services.ops import audit
 from juli_backend.services.shopee_recommendations import codes, product_queue, store
+from juli_backend.services.shopee_recommendations import daily_generation as daily
 from tests.integration.test_ingest_two_tenant import juli_app_session
 from tests.integration.test_shopee_reco_db import NOW, stub_card
 from tests.integration.two_tenant import RUNTIME_ROLE
@@ -93,6 +95,38 @@ async def test_all_cards_of_a_product_persist_and_the_queue_renumbers_on_every_c
             await session.commit()
         async with with_shop_scope(session, sid):
             assert await reco.requeue(session, sid, now=NOW + timedelta(days=30)) == 0  # idempotent
+
+
+async def test_the_daily_run_expires_cards_and_records_itself_as_the_app_role(shopee_tenants):
+    """Owner #184 under RLS: the run locks and closes the unanswered cards (``FOR UPDATE``) and
+    writes its record through ``juli_ops``; the other shop sees neither."""
+    a, b = shopee_tenants
+    sid = a.shop_id
+    async with juli_app_session() as session:
+        async with with_shop_scope(session, sid):
+            ids = [await save(session, sid, card_for("7201", 0.9 - n / 10)) for n in range(2)]
+            await product_queue.requeue_products(session, sid, ["7201"], NOW)
+            await reco.publish(session, sid, ids, now=NOW)
+            run = await daily.run_shop(session, sid, now=NOW + timedelta(days=7), trigger="test")
+            await session.commit()
+        assert run.expired == 2 and run.generated == 0
+        async with with_shop_scope(session, sid):
+            assert await queue_of(session, ids) == [None, None]
+            listed = await reco.list_cards(session, sid, audience="seller", queue="all", now=NOW)
+            mine = {c["id"]: c["status"] for c in listed["cards"]}
+            assert [mine[str(i)] for i in ids] == ["expired", "expired"]
+            assert "7201" not in await store.locked_products(session, sid, NOW)
+        [row] = [
+            r
+            for r in await audit.list_entries(session, shop_id=sid)
+            if r.action == daily.ACTION_DAILY_CARDS
+        ]
+        assert (row.after["status"], row.after["expired"], row.after["trigger"]) == (
+            run.status,
+            2,
+            "test",
+        )
+        assert not await audit.list_entries(session, shop_id=b.shop_id)
 
 
 async def test_default_list_shows_the_head_and_a_product_filter_shows_all(shopee_tenants):

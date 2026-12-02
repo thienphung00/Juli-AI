@@ -914,7 +914,19 @@ async def _cards_of(
     ref_of = {r.code: r.external_ref for r in out}
     for row in out:
         _apply_measure(row, measured.get(row.code), ref_of)
+        row.status = _own_status(row.status, measured.get(row.code))
     return out
+
+
+def _own_status(status: str, m: Mapping[str, Any] | None) -> str:
+    """Đang đo / Đã đo follow the card's own Đo lường row, never its set alone (verify-d2
+    finding 3): a card with no confirmed start, or one marked "Đã hoàn tác", reads a dash; one
+    confirmed but not done yet reads "Đang đo"."""
+    if status not in (kh.MEASURED, kh.MEASURING):
+        return status
+    if m is None or m.get("started") is None or m.get("reverted"):
+        return calc.DASH
+    return kh.MEASURED if m.get("done") else kh.MEASURING
 
 
 async def _kols_of(

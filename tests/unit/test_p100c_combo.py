@@ -564,6 +564,9 @@ def test_deal_soc_with_few_orders_says_why_with_its_own_reason_code():
     option = replace(
         simple_option(spec, SimpleFacts(LiftEvidence(b(0.01, 0.03, 0.05), "shop"))),
         note=common.NOTE_ATTACH_FEW_ORDERS,
+        # batch 1201-f F6: the family states the blocking note (``integrate._one`` sets both);
+        # the engine no longer takes whatever note comes first
+        blocking_note=common.NOTE_ATTACH_FEW_ORDERS,
     )
     out = result_json(run(replace(base(), low_data=("aov",)), option, n=200))
     assert out["estimable"] is False
