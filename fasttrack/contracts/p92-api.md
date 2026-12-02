@@ -300,7 +300,7 @@ Branch `fasttrack/p92-market` (backend + Connector 0.3.5 + a small web block). P
   "products":[{"item_id","keywords":[…]}],"due_keywords":[…],"last_collected":{"<keyword>":"2026-11-02"},"as_of"}`.
   Keywords = each product's 1-3 main seeds (`shop_keyword_seeds`: enabled, role `chinh` first, then `phu` /
   `thuong_hieu`, never `loai_tru`). `due_keywords` = no capture in the last 6 days. `enabled:false` (empty lists)
-  unless the server switch `CONNECTOR_MARKET_SEARCH` is on (default off) and, when `CONNECTOR_MARKET_SHOP_IDS`
+  unless the server switch `CONNECTOR_MARKET_SEARCH` is on (default on since batch-1201-c; `0`/`false`/`no`/`off` = off), the Connector is 0.3.38 or newer, and, when `CONNECTOR_MARKET_SHOP_IDS`
   is set, the shop is listed (pilot: ORY only; the Connector also gates on the explicit ORY id).
 - `POST /v1/ingest/shopee/market_search` (`granularity:"period"`, start = end = capture day GMT+7, no
   `order_type`). Row: `keyword, sort ("relevancy"|"sales"), page (1-3), pos (1-based, ads counted), is_ad,

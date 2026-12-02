@@ -19,7 +19,7 @@ plan steps read only. `infra/safe-alembic-upgrade.sh` finds nothing pending and 
 | Name | Where | Default | Purpose |
 |---|---|---|---|
 | `SHOPEE_BUILDER_LLM` | API environment (AWS secret `juli/api/production`) | **on** (unset = on; `0` / `false` / `no` / `off` = off) | The builder's text drafts (Tiêu đề, Ảnh bìa, Mô tả). Needs `OPENAI_API_KEY` and the shop's `llm_processing` consent as before; without them the drafts say "LLM tắt" and the manual edit still works. Set `0` to stop all drafts. |
-| `CONNECTOR_MARKET_SEARCH` | API environment | **off in code** (unset = off) | Server switch of the Connector's public search reader. Off: `GET /v1/ingest/market/keywords` answers an empty list and `POST /v1/ingest/shopee/market_search` refuses. **The owner turns it on after the deploy and after the connector reload** (section 5 step 3). |
+| `CONNECTOR_MARKET_SEARCH` | API environment | **on** (unset = on; `0` / `false` / `no` / `off` = off; owner 21/11, batch-1201-c) | Server switch of the Connector's public search reader. Off: `GET /v1/ingest/market/keywords` answers an empty list and `POST /v1/ingest/shopee/market_search` refuses. Since batch-1201-c it is on by default and only a Connector 0.3.38 or newer is served; set `0` to stop the search. (Was off in code at P92, when the owner turned it on after the deploy.) |
 | `CONNECTOR_MARKET_SHOP_IDS` | API environment | empty | Comma-separated Juli shop ids allowed to post market captures; empty = any shop once the switch is on. Set it to the ORY shop id (the Connector is ORY-pilot only anyway). |
 | `NEXT_PUBLIC_P92_BUILDER` | demo web build | on (anything but `0`) | The P92 builder (all kinds, compare of 4). `0` brings back the P91 builder. |
 
