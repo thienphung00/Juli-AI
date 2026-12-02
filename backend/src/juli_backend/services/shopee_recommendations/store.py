@@ -131,15 +131,22 @@ def campaign_duplicate_message(code: str | None) -> str:
     return f"Đã có thẻ {code} cho sản phẩm này" if code else "Đã có thẻ cho sản phẩm này"
 
 
+def is_reverted(meta_json: str | None) -> bool:
+    """E145: whether a card's stored ``metadata_json`` marks it undone ("Đã hoàn tác")."""
+    return bool(json.loads(meta_json or "{}").get("reverted"))
+
+
 async def find_open_campaign(
     session: AsyncSession,
     shop_id: uuid.UUID,
     card: Mapping[str, Any],
     *,
+    skip_origins: Sequence[str] = (),
     exclude_id: uuid.UUID | None = None,
 ) -> ShopProposal | None:
     """The shop's open new-campaign card holding any product of ``card`` (itself a new-campaign
-    card), else None. Whatever the budget, dates or group: one product, one ad campaign."""
+    card), else None. Whatever the budget, dates or group: one product, one ad campaign. Cards
+    of ``skip_origins`` are left out, as in :func:`find_open_duplicate` (historical imports)."""
     if card.get("change_kind") != ADS_NEW_CAMPAIGN:
         return None
     fields = proposal_fields(dict(card), "")
@@ -159,7 +166,9 @@ async def find_open_campaign(
     if exclude_id is not None:
         stmt = stmt.where(ShopProposal.id != exclude_id)
     for p, meta in (await session.execute(stmt)).all():
-        if json.loads(meta or "{}").get("reverted"):  # E145: an undone card is not open
+        if is_reverted(meta):  # E145: an undone card is not open
+            continue
+        if skip_origins and json.loads(meta or "{}").get("origin") in skip_origins:
             continue
         row = {
             "change_kind": (p.change_after or {}).get("change_kind"),

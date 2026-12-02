@@ -12,6 +12,7 @@ Run: `fasttrack/bin/pg-test.sh tests/integration/analytics_agent/test_service_da
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from contextlib import asynccontextmanager
@@ -23,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from juli_backend.core.config.runtime import async_database_url
+from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.models.stock_alert import ShopeeStockHistory
@@ -252,6 +254,31 @@ async def test_open_cards_honour_the_28_day_cutoff_for_executed_cards(world: Any
         "code",
     } <= set(one)
     assert one["kind"] == "price" and one["item_id"] == "1001"
+
+
+async def test_a_reverted_executed_campaign_is_not_open_in_chat_either(world: Any) -> None:
+    """E145: the builder ignores a campaign card a person undid; Chat's open_cards agrees."""
+    sid, f = world
+    async with f() as s:
+        pid = await s.scalar(
+            select(ShopProposal.id).where(
+                ShopProposal.shop_id == sid, ShopProposal.code == "JC-TEST-0006"
+            )
+        )
+        s.add(
+            ActionCard(
+                id=pid,
+                shop_id=sid,
+                workflow_key="wf-reverted",
+                priority=1,
+                severity="info",
+                title="synthetic",
+                metadata_json=json.dumps({"reverted": {"by": "seller", "at": "x"}}),
+            )
+        )
+        await s.commit()
+    codes = {c["code"] for c in await ServiceData(f, sid).open_cards()}
+    assert "JC-TEST-0006" not in codes and "JC-TEST-0008" in codes
 
 
 async def test_other_shops_cards_never_appear(world: Any) -> None:

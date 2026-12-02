@@ -556,7 +556,7 @@ async def create_manual(
         raise DuplicateCard(twin.code)
     # F12 / owner A: one product, one ad campaign -- a new campaign for a product an open campaign
     # card holds is refused whatever its budget, dates or group (Chat's check and wording)
-    held = await store.find_open_campaign(session, shop_id, card)
+    held = await store.find_open_campaign(session, shop_id, card, skip_origins=skip)
     if held is not None:
         raise DuplicateCard(held.code, store.campaign_duplicate_message(held.code))
     order = [chosen, *[i for i in range(len(variants)) if i != chosen]]

@@ -21,6 +21,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.services.shopee_recommendations import store
+
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
@@ -566,7 +568,9 @@ class ServiceData:
             """select kind, change_after->>'change_kind' as change_kind, item_id, status,
                       planned_start, subject_label, change_after::text as change_after,
                       code, updated_at,
-                      (updated_at > now() - interval '28 days') as recent
+                      (updated_at > now() - interval '28 days') as recent,
+                      (select c.metadata_json from action_cards c
+                        where c.id = shop_proposals.id) as card_meta
                  from shop_proposals
                 where shop_id = :s and platform = 'shopee'
                   and (status in ('draft','sent','changes_requested','approved','planned')
@@ -578,6 +582,8 @@ class ServiceData:
         out = []
         for r in rows:
             updated, recent = r.pop("updated_at"), r.pop("recent")
+            if store.is_reverted(r.pop("card_meta")):  # E145: an undone card is not open
+                continue
             if r["status"] == "executed" and not recent:
                 if not _campaign_may_run(r["change_after"], _day(updated), today):
                     continue
