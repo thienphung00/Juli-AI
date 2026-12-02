@@ -197,6 +197,28 @@ def test_a_role_step_that_fails_never_stops_the_rebuild(database, monkeypatch, c
     assert "synthetic-secret" not in caplog.text
 
 
+def test_a_stalled_role_step_is_cut_by_its_own_limit_and_the_rebuild_still_runs(
+    database, monkeypatch, caplog
+):
+    """fix3 B (verify-c3 finding B): the rebuild's own limit starts after the role step, so the
+    role step needs its own; a stalled one is cut, logged, and the rebuild runs."""
+    asyncio.run(database.setup(1))
+
+    async def stalls(*_args: Any, **_kwargs: Any) -> Any:
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(task.role_job, "run_assign_roles", stalls)
+    monkeypatch.setattr(task, "ROLE_STEP_TIMEOUT_SECONDS", 0.05)
+    with caplog.at_level(logging.ERROR):
+        out = task.shopee_layer4_rebuild()
+    assert out["shops"] == 1 and "keyword_roles_set" not in out  # the rebuild ran
+    assert [r for r in caplog.records if r.message.startswith("shop_keyword_roles_timeout")]
+
+
+def test_the_role_step_limit_leaves_the_rebuild_its_own_time():
+    assert 0 < task.ROLE_STEP_TIMEOUT_SECONDS <= 600  # minutes, not the rebuild's hour
+
+
 def test_the_job_is_on_the_beat_schedule_once_every_day():
     entry = celery_app.conf.beat_schedule["shopee-layer4-rebuild"]
     assert entry["task"] == task.SHOPEE_LAYER4_REBUILD_TASK

@@ -8,8 +8,9 @@ active Shopee shop's data days of the last 14 days, one session per shop; a fail
 
 Before the rebuild, ``services/shop_keywords/role_job.run_assign_roles`` gives every enabled
 keyword seed with no role one (the fixed rules; no Connector post or Ops action needed). The two
-steps share one event loop and neither skips the other: a role step that fails is logged (type
-and frames only) and the rebuild runs; a rebuild that times out comes after the roles are stored.
+steps share one event loop and neither skips the other: a role step that fails, or runs past its
+own limit (``ROLE_STEP_TIMEOUT_SECONDS``, batch-1201-c fix3 B), is logged (type and frames only)
+and the rebuild runs; a rebuild that times out comes after the roles are stored.
 """
 
 from __future__ import annotations
@@ -29,6 +30,10 @@ logger = logging.getLogger(__name__)
 SHOPEE_LAYER4_REBUILD_TASK = "juli_backend.shopee_layer4_rebuild"
 #: the shops' calendar day (GMT+7)
 _SHOP_UTC_OFFSET = timedelta(hours=7)
+#: the role step's own limit: the rebuild's ``nightly.TIMEOUT_SECONDS`` starts only after it, so a
+#: stalled role step must be cut here or the rebuild never starts (one fixed-rule pass per shop
+#: takes seconds; ten minutes is a stall)
+ROLE_STEP_TIMEOUT_SECONDS = 600.0
 
 
 @celery_app.task(name=SHOPEE_LAYER4_REBUILD_TASK)
@@ -63,11 +68,18 @@ async def _run(factory: nightly.SessionFactory) -> dict[str, int]:
 
 
 async def _assign_keyword_roles(factory: nightly.SessionFactory) -> dict[str, int]:
-    """The role step's counts; ``{}`` when the step itself failed (the rebuild still runs)."""
+    """The role step's counts; ``{}`` when the step itself failed or ran past its own limit (the
+    rebuild still runs)."""
     try:
-        report = await role_job.run_assign_roles(
-            factory, now=datetime.now(UTC).replace(tzinfo=None)
+        report = await asyncio.wait_for(
+            role_job.run_assign_roles(factory, now=datetime.now(UTC).replace(tzinfo=None)),
+            timeout=ROLE_STEP_TIMEOUT_SECONDS,
         )
+    except TimeoutError:
+        logger.error(
+            "shop_keyword_roles_timeout", extra={"timeout_seconds": ROLE_STEP_TIMEOUT_SECONDS}
+        )
+        return {}
     except Exception as exc:  # type + frames only: a message can carry client values
         logger.error(
             "shop_keyword_roles_failed %s", describe(exc), extra={"error_type": type(exc).__name__}
@@ -76,4 +88,4 @@ async def _assign_keyword_roles(factory: nightly.SessionFactory) -> dict[str, in
     return {"keyword_roles_set": report.assigned, "keyword_role_shops_failed": report.failed}
 
 
-__all__ = ["SHOPEE_LAYER4_REBUILD_TASK", "shopee_layer4_rebuild"]
+__all__ = ["ROLE_STEP_TIMEOUT_SECONDS", "SHOPEE_LAYER4_REBUILD_TASK", "shopee_layer4_rebuild"]
