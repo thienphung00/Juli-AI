@@ -32,7 +32,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from juli_backend.services.shopee_builder.engine.wire import _margin_pct
-from juli_backend.services.shopee_builder.reasons import code_for_note, text_for
+from juli_backend.services.shopee_builder.reasons import reason_of, text_for
 
 if TYPE_CHECKING:
     from juli_backend.services.shopee_builder.engine.contract import OptionResult, Scenario
@@ -153,18 +153,20 @@ def forecast_of(
 
     estimable = result is not None and result.estimable and result.likely is not None
     code: str | None = None
+    text: str | None = None
     if not estimable:
         if result is not None:
-            code = code_for_note(result.notes[0] if result.notes else None)
+            code, text = reason_of(result.notes)  # the engine's own selector (``engine.wire``)
         else:
             code = reason or "no_estimate"
+            text = text_for(code)
     return {
         "schema": SCHEMA,
         "days": None if result is None else result.days,
         "estimable": estimable,
         "basis": None if result is None else result.basis,
         "reason_code": code,
-        "reason_text": text_for(code),
+        "reason_text": text,
         "within_noise": [] if result is None else list(result.within_noise),
         "cost": None if result is None else float(result.cost_total),
         "evidence": None if result is None else result.basis,

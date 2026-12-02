@@ -17,6 +17,7 @@ from typing import Any, cast
 import pytest
 
 from juli_backend.services.shopee_analytics import loaders
+from juli_backend.services.shopee_analytics.forecast_base import OwnConversion
 from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine.engine import run
 from juli_backend.services.shopee_builder.engine_families import (
@@ -29,6 +30,7 @@ from juli_backend.services.shopee_builder.engine_families.facts import (
     AdsEditFacts,
     AdsFacts,
     AdsNewCampaign,
+    OwnProduct,
 )
 from juli_backend.services.shopee_builder.engine_families.measure import (
     AdCampaignHist,
@@ -211,7 +213,9 @@ def test_new_campaign_counts_every_order_and_interpolates_spend():
     setup = AdsNewCampaign(
         ("i1",), D(150_000), date(2026, 11, 1), date(2026, 11, 30), roas_target=D(6)
     )
-    o = families.ads_option(setup, AdsFacts(campaigns=hist, profit_per_order=BE_CPA))
+    # owner #281 (batch 1201-f): profit per order comes from the product's own rows
+    own = {"i1": OwnProduct(OwnConversion(30, 30, D(100), D(3_000), D(10_000_000)), D("0.5"))}
+    o = families.ads_option(setup, AdsFacts(campaigns=hist, own=own))
     assert o.ends and o.drivers[0].added.extra_share == Band(D(1), D(1), D(1))
     assert o.fixed_cost == pytest.approx(D(150_000) * D("0.5") * 30)  # between 66,7 % and 33,3 %
     r = run(base(), o, seed=1)

@@ -139,6 +139,7 @@ def core_of(r: OptionResult) -> dict[str, Any]:
         "likely": _scenario_core(r.likely),
         "high": _scenario_core(r.high),
         "cost_total": _s(r.cost_total),
+        "campaign_spend": _s(r.campaign_spend),
         # #78 / #87: the offers the cost is made of (``option_of`` reads them back)
         "offers": [
             {
@@ -232,6 +233,7 @@ def option_of(core: Mapping[str, Any]) -> OptionResult:
         high=_scenario_of(core.get("high")),
         build_up=(),
         cost_total=_d(core.get("cost_total")) or Decimal(0),
+        campaign_spend=_d(core.get("campaign_spend")),
         break_even_orders=_d(core.get("break_even_orders")),
         break_even_aov=_d(core.get("break_even_aov")),
         notes=tuple(core.get("notes") or ()),

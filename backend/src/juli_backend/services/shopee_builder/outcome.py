@@ -259,6 +259,10 @@ def _cost(card: Mapping[str, Any], tr: Translation, p50_orders: float | None) ->
                 amount=None if delta is None else max(-delta, 0), period_days=_period_days(card)
             )
         out["label"] = "Lợi nhuận mất đi nếu số đơn không đổi"
+    elif kind == "ads_new_campaign":
+        # F2 (owner #283): the cost is the result's extra ad money over the version's own days
+        # (``cost_on_days``), "—" without a result; never the whole budget of the certain layer
+        out["label"] = "Chênh lệch chi quảng cáo trong tháng"
     elif kind.startswith("ads_"):
         spend = card.get("spend") or {}
         out.update(
@@ -874,7 +878,15 @@ def result_basis(result: Mapping[str, Any] | None, old: Mapping[str, Any]) -> di
         "volume_estimate": bool(result.get("estimable")),
         "weak": bool(result.get("basis_weak")),
         "previous": old.get("key"),
-        **reason_fields(None if result.get("estimable") else result.get("reason_code")),
+        # the result's own sentence: a dated code ("Đơn hàng đến dd/mm") has none in the table
+        **(
+            reason_fields(None)
+            if result.get("estimable")
+            else {
+                "reason_code": result.get("reason_code"),
+                "reason_text": result.get("reason_text"),
+            }
+        ),
     }
 
 

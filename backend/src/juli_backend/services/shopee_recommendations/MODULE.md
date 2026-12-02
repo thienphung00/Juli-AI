@@ -14,7 +14,7 @@ a service package behind a thin route (`api/routes/demo_shopee_recommendations.p
 | Module | Role |
 |---|---|
 | `kinds` | families, change kinds, section 8 wiring (`WIRING`), ADR-118 proposal kind, read-back kind, simulation kind, Seller Centre page, sliders |
-| `env`, `loader` | `RecoEnv`: the analytics `PeriodView` of the last 30 days + live ads / voucher settings, locks, calibration, acceptance, simulation. `loader.load_env` is the only reader |
+| `env`, `loader` | `RecoEnv`: the analytics `PeriodView` of the last 30 days + live ads / voucher settings, locks, calibration, acceptance, simulation. `loader.load_env` is the only reader. `loader.forecast_stale(env)` is the one old-data rule for a forecast (builder and Chat): it takes `env.today`, so load with the real clock as `now` |
 | `evaluate` | the certain layer per family, all arithmetic from `shopee_profit` (`voucher_whatif`, `price_change_whatif`, `profit_lines`, `five_numbers`, floors) |
 | `generators` | candidates per family, driven by the critical list + an opportunity pass; fitted to the floors |
 | `mega` | `mega_sale`: children re-priced ONCE on the same orders, one lever per line, floors across the stack, one cap; `fit_children` |

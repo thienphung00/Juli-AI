@@ -29,6 +29,10 @@ D29.1):
   day without traffic rows never enter CTOR), then scaled to the window. A row with views 0 is a
   real 0. Fewer than :data:`MIN_TRAFFIC_DAYS` such days: views and clicks stay unknown.
   The order rate keeps the order dataset's own days. The shop scope is unchanged.
+* **Own conversion (new ads, owner #281 / #282).** :func:`own_conversion`: one product's own
+  orders (product day rows) over its source-row clicks on the SAME days (days with a stored
+  click count, zero-sale days included, unavailable days out), on the shortest window holding
+  :data:`MIN_EVENTS` such orders. Never the product table's clicks; no fallback under 30.
 * **Unavailable is not zero either.** For a product scope, a day on which any product of the scope
   was out of stock or unlisted (``rows.unavailable``, from the stock history, see
   :mod:`unavailable_days`) leaves the base like a missing day: its rows leave every numerator, the
@@ -331,6 +335,47 @@ def adaptive_base(
     )
 
 
+@dataclass(frozen=True)
+class OwnConversion:
+    """One product's own orders, clicks and GMV over the same ``days`` of its window."""
+
+    window: int  # 14 / 30 / 60: the shortest with MIN_EVENTS orders, else the widest
+    days: int  # the days of the window with a stored click count
+    orders: Decimal
+    clicks: Decimal
+    gmv: Decimal
+
+
+def own_conversion(rows: funnel.FunnelRows, item_id: str) -> OwnConversion:
+    """F1 (owner #281 / #282): ``item_id``'s own conversion and order value for a new-ads
+    forecast, up to the newest day both orders and traffic reach. The caller decides what a
+    window under :data:`MIN_EVENTS` orders means (no estimate)."""
+    last = last_days(rows)
+    ends = [d for d in (last.orders, last.traffic, rows.window.end) if d is not None]
+    end = min(ends)
+    skip = scope_unavailable(rows.unavailable, (item_id,))
+    clicks: dict[date, int] = {}
+    for r in rows.sources:
+        if r.item_id == item_id and r.clicks is not None and r.day not in skip:
+            clicks[r.day] = clicks.get(r.day, 0) + r.clicks
+    sales = {d.day: d for d in rows.product_days if d.item_id == item_id}
+    found = OwnConversion(WINDOWS[-1], 0, ZERO, ZERO, ZERO)
+    for length in WINDOWS:
+        start = end - timedelta(days=length - 1)
+        days = [d for d in clicks if start <= d <= end]
+        sold = [sales[d] for d in days if d in sales]
+        found = OwnConversion(
+            length,
+            len(days),
+            Decimal(sum(d.orders for d in sold)),
+            Decimal(sum(clicks[d] for d in days)),
+            sum((d.gmv for d in sold), ZERO),
+        )
+        if found.orders >= MIN_EVENTS:
+            break
+    return found
+
+
 def _daily(
     rows: funnel.FunnelRows,
     items: tuple[str, ...],
@@ -372,8 +417,10 @@ __all__ = [
     "MIN_TRAFFIC_DAYS",
     "STALE_GRACE_DAYS",
     "WINDOWS",
+    "OwnConversion",
     "adaptive_base",
     "current_30d",
     "last_days",
+    "own_conversion",
     "stale_marker",
 ]
