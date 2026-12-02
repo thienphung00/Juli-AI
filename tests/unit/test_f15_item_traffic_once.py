@@ -104,3 +104,37 @@ def test_stored_days_built_before_f15_are_rebuilt_automatically():
     assert materialize.ROWS_VERSION == 9
     assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 8}, "none")
     assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 9}, "none")
+
+
+# -- latent cases: the "already read" key carries the stream and segment -----------------------
+
+LATENT_DAY = date(2026, 11, 22)
+
+
+def test_a_stream_only_the_second_reader_has_is_kept_on_an_overlap_day():
+    first, second = "item_traffic_sources", "item_by_source"
+    shop = "s"
+    rows = [
+        _daily(shop, LATENT_DAY, "product_card", "all", dataset=first, item_id=ITEM, clicks=1),
+        _daily(shop, LATENT_DAY, "product_card", "all", dataset=second, item_id=ITEM, clicks=1),
+        _daily(shop, LATENT_DAY, "affiliate", "all", dataset=second, item_id=ITEM, clicks=4),
+    ]
+    kept = loaders.once_per_product_day(rows)
+    assert [(r.dataset, r.stream) for r in sorted(kept, key=lambda r: r.dataset)] == [
+        (second, "affiliate"),
+        (first, "product_card"),
+    ]
+
+
+def test_a_product_day_with_only_child_rows_first_keeps_the_second_readers_all_row():
+    first, second = "item_traffic_sources", "item_by_source"
+    shop = "s"
+    rows = [
+        _daily(shop, LATENT_DAY, "product_card", "trang_shop", dataset=first, item_id=ITEM),
+        _daily(shop, LATENT_DAY, "product_card", "all", dataset=second, item_id=ITEM, clicks=7),
+    ]
+    kept = loaders.once_per_product_day(rows)
+    assert [(r.dataset, r.segment) for r in sorted(kept, key=lambda r: r.dataset)] == [
+        (second, "all"),
+        (first, "trang_shop"),
+    ]

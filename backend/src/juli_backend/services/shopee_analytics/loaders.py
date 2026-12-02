@@ -907,12 +907,15 @@ def _period_key(p: Any) -> tuple[date, date]:
 
 def once_per_product_day(rows: Iterable[Any]) -> list[Any]:
     """F15: both :data:`ITEM_SOURCE_DAILY` readers carry the same per-product day traffic; a
-    product-day read by both counts once, from ``item_traffic_sources`` (it also has the card
-    children), else from ``item_by_source``."""
+    product-day row read by both counts once, from ``item_traffic_sources`` (it also has the
+    card children), else from ``item_by_source``. "The same row" is the same day, product,
+    stream and segment: a stream or child segment only ``item_by_source`` has is kept."""
     rows = list(rows)
     first = ITEM_SOURCE_DAILY[0]
-    read = {(r.day, r.item_id) for r in rows if r.dataset == first}
-    return [r for r in rows if r.dataset == first or (r.day, r.item_id) not in read]
+    read = {(r.day, r.item_id, r.stream, r.segment) for r in rows if r.dataset == first}
+    return [
+        r for r in rows if r.dataset == first or (r.day, r.item_id, r.stream, r.segment) not in read
+    ]
 
 
 async def load_product_flows(
