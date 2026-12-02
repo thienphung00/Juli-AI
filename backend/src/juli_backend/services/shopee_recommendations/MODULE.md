@@ -239,7 +239,12 @@ start.
   runs again, a new `impact_final` gets a dated dedup key, and observations stored from the old
   reading are dropped (`measure.unlearnable`). A reading over another window from the same start
   (a group read again over a longer window after a late confirmation) gets `:<start>:<days>d`, so
-  every member holds the new reading; the same reading again is deduplicated.
+  every member holds the new reading; the same reading again is deduplicated. A different figure
+  over the same start and window (restated days) adds `:<impact>` to the key, so it is written
+  too. A card shows the final reading that matches its set's current result (window and impact),
+  not the newest by end day (a set re-read alone over a shorter window after its group split).
+  The Excel export's Đang đo / Đã đo follow the card's own Đo lường row: a dash for an
+  unconfirmed or reverted card.
 - A group of newly executed cards shows from the next daily run: `service.mark_executed` calls
   `running.regroup` before it writes the `executed` events, so the new card has no start yet.
 - A card confirmed after its set closed (the finished reading lacks it) reopens that set, or its

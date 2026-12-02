@@ -32,6 +32,7 @@ from juli_backend.models.card_events import (
     EVENT_IMPACT_PRELIMINARY,
     CardEvent,
 )
+from juli_backend.models.shopee_plans import ShopRecoChangeSet
 from juli_backend.services.shopee_recommendations import change_sets, running, store
 from juli_backend.services.shopee_recommendations import verification as card_clock
 
@@ -133,6 +134,26 @@ def _own_figures(
     return {"actual": actual, "ads_actual": ads}
 
 
+def _current_final(
+    final: Sequence[CardEvent], own_set: ShopRecoChangeSet | None
+) -> CardEvent | None:
+    """The final reading that matches the set's current result (its window and impact), the last
+    one written among equals. A set read again over a shorter window (a late confirmation split
+    its group) or over restated days holds that reading, not the newest by end day (verify-d2
+    findings 1, 2). ``None``: no set result to match; the caller keeps the newest."""
+    result = (own_set.result or {}) if own_set is not None else {}
+    if not final or result.get("impact_pct") is None:
+        return None
+    days, impact = result.get("post_days"), result.get("impact_pct")
+    same = [
+        e
+        for e in final
+        if (e.payload or {}).get("post_days") == days
+        and (e.payload or {}).get("impact_pct") == impact
+    ]
+    return same[-1] if same else None
+
+
 async def events_by_card(
     session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID], types: Sequence[str]
 ) -> dict[uuid.UUID, list[CardEvent]]:
@@ -193,6 +214,9 @@ async def views(
         final = [e for e in ev if e.event_type == EVENT_IMPACT_FINAL]
         prelim = [e for e in ev if e.event_type == EVENT_IMPACT_PRELIMINARY]
         newest = (final or prelim)[-1] if (final or prelim) else None
+        current = _current_final(final, sets.get(str((m or {}).get("change_set"))))
+        if current is not None:
+            newest = current
         if m is None:
             reading = None if newest is None else newest.payload
             out[cid] = CardView(

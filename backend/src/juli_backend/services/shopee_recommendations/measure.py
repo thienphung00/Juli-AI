@@ -429,7 +429,9 @@ async def _read_card(
             event_type=event_type,
             actor=ACTOR_SYSTEM,
             occurred_at=datetime.combine(t + timedelta(days=days), datetime.min.time()),
-            dedup_key=await _impact_key(session, shop_id, event_type, p.id, t, days),
+            dedup_key=await _impact_key(
+                session, shop_id, event_type, p.id, t, days, reading.impact_pct
+            ),
             code=p.code,
             family=card["family"],
             card=card,
@@ -535,27 +537,39 @@ async def _impact_key(
     card_id: uuid.UUID,
     t: date,
     days: int | None = None,
+    impact: float | None = None,
 ) -> str:
-    """One reading per card, kind, start day and window. The first reading keeps the plain key;
-    a reading from another start day (the card's start was confirmed after an older rule read it)
-    gets ``:<start>``, and one over another window (a group read again over a longer window after
-    a late confirmation, b1201d-fix1 D1) ``:<start>:<days>d`` -- so it is written, and the same
-    reading read again is deduplicated."""
+    """One reading per card, kind, start day, window and figure. The first reading keeps the plain
+    key; a reading from another start day (the card's start was confirmed after an older rule read
+    it) gets ``:<start>``, and one over another window (a group read again over a longer window
+    after a late confirmation, b1201d-fix1 D1) ``:<start>:<days>d``. A reading whose key is taken
+    by another figure (the same start and window read again over restated days, verify-d2
+    finding 2) gets ``:<impact>`` on top -- so it is written, and the same reading read again is
+    deduplicated."""
     key = f"{event_type}:{card_id}"
-    old = (
-        await session.execute(
-            select(CardEvent.occurred_at, CardEvent.payload).where(
-                CardEvent.shop_id == shop_id, CardEvent.dedup_key == key
+
+    async def stored(k: str) -> Any:
+        return (
+            await session.execute(
+                select(CardEvent.occurred_at, CardEvent.payload).where(
+                    CardEvent.shop_id == shop_id, CardEvent.dedup_key == k
+                )
             )
-        )
-    ).first()
+        ).first()
+
+    old = await stored(key)
     if old is None:
         return key
     old_days = (old.payload or {}).get("post_days")
     same_window = days is None or old_days is None or old_days == days
     if verification.reading_day(old.occurred_at, old.payload) in (None, t):
-        return key if same_window else f"{key}:{t.isoformat()}:{days}d"
-    return f"{key}:{t.isoformat()}" if same_window else f"{key}:{t.isoformat()}:{days}d"
+        base = key if same_window else f"{key}:{t.isoformat()}:{days}d"
+    else:
+        base = f"{key}:{t.isoformat()}" if same_window else f"{key}:{t.isoformat()}:{days}d"
+    taken = old if base == key else await stored(base)
+    if taken is None or (taken.payload or {}).get("impact_pct") == impact:
+        return base
+    return f"{base}:{'none' if impact is None else f'{impact:.6f}'}"
 
 
 async def read_cards(
@@ -893,7 +907,9 @@ async def _read_joint(
             event_type=EVENT_IMPACT_FINAL,
             actor=ACTOR_SYSTEM,
             occurred_at=datetime.combine(t + timedelta(days=days), datetime.min.time()),
-            dedup_key=await _impact_key(session, shop_id, EVENT_IMPACT_FINAL, p.id, t, days),
+            dedup_key=await _impact_key(
+                session, shop_id, EVENT_IMPACT_FINAL, p.id, t, days, reading.impact_pct
+            ),
             code=p.code,
             family=card["family"],
             card=card,
