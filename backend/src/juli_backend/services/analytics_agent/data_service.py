@@ -8,12 +8,13 @@ series the chains need (shop / source / product rows, stock history, open cards)
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -347,6 +348,39 @@ def _idle_of(budget: dict[str, list[tuple[date, Any, Any, Any]]], segs: set[str]
     return out
 
 
+def _day(raw: Any) -> date | None:
+    """A date from a date / datetime / ISO text (the SQLite test world returns text)."""
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    try:
+        return date.fromisoformat(str(raw)[:10]) if raw else None
+    except ValueError:
+        return None
+
+
+def _campaign_may_run(change_after: Any, executed: date | None, today: date) -> bool:
+    """Whether an executed new ads campaign (``ads_new_campaign``) can still be running on
+    ``today``: until the seller's end, else its start (or the day it was done, if later) + days -
+    1; with neither stored it never ages out."""
+    try:
+        after = json.loads(change_after) if isinstance(change_after, str) else change_after
+    except ValueError:
+        after = None
+    inputs = (after or {}).get("inputs") if isinstance(after, dict) else None
+    inputs = inputs if isinstance(inputs, dict) else {}
+    end = _day(inputs.get("end"))
+    if end is not None:
+        return end >= today
+    days = inputs.get("days")
+    if isinstance(days, int) and not isinstance(days, bool) and days > 0:
+        starts = [d for d in (_day(inputs.get("start")), executed) if d is not None]
+        if starts:
+            return max(starts) + timedelta(days=days - 1) >= today
+    return True
+
+
 class ServiceData:
     def __init__(self, factory: SessionFactory, shop_id: uuid.UUID) -> None:
         self._f, self.shop = factory, shop_id
@@ -524,17 +558,31 @@ class ServiceData:
         )
 
     async def open_cards(self) -> list[dict[str, Any]]:
-        """Open cards plus executed ones within 28 days (G4). `kind` is the stored (coarse) proposal
-        kind ("ads", "other", ...); `change_kind` is the card's own kind id (ads_budget, ...)."""
-        return await self._q(
+        """Open cards (``changes_requested`` included) plus executed ones within 28 days (G4); an
+        executed new ads campaign stays while it can still be running (:func:`_campaign_may_run`,
+        one product, one ad campaign). `kind` is the stored (coarse) proposal kind ("ads",
+        "other", ...); `change_kind` is the card's own kind id (ads_budget, ...)."""
+        rows = await self._q(
             """select kind, change_after->>'change_kind' as change_kind, item_id, status,
                       planned_start, subject_label, change_after::text as change_after,
-                      code
+                      code, updated_at,
+                      (updated_at > now() - interval '28 days') as recent
                  from shop_proposals
                 where shop_id = :s and platform = 'shopee'
-                  and (status in ('draft','sent','approved','planned')
-                       or (status = 'executed' and updated_at > now() - interval '28 days'))"""
+                  and (status in ('draft','sent','changes_requested','approved','planned')
+                       or (status = 'executed'
+                           and (updated_at > now() - interval '28 days'
+                                or change_after->>'change_kind' = 'ads_new_campaign')))"""
         )
+        today = datetime.now(UTC).date()
+        out = []
+        for r in rows:
+            updated, recent = r.pop("updated_at"), r.pop("recent")
+            if r["status"] == "executed" and not recent:
+                if not _campaign_may_run(r["change_after"], _day(updated), today):
+                    continue
+            out.append(r)
+        return out
 
     async def ad_lines(self, a: date, b: date) -> dict[str, dict[str, Any]] | None:
         """Tổng quan's Quảng cáo split (`channel_split` ad rows: DVHT Sản phẩm, DVHT Shop+,
