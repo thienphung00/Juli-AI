@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import date, datetime
+from collections.abc import Callable
+from datetime import UTC, date, datetime
 from typing import Any
 
 from juli_backend.services.analytics_agent.data_service import SessionFactory
@@ -21,9 +22,27 @@ EXPIRED_LABEL = "Hết hạn"
 
 
 class ServiceCardEngine:
-    def __init__(self, factory: SessionFactory, shop_id: uuid.UUID) -> None:
+    def __init__(
+        self,
+        factory: SessionFactory,
+        shop_id: uuid.UUID,
+        *,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        """``now``: the real clock (Chat's run clock). F5 (owner #288): old data is judged on it,
+        as the builder judges it (``loader.forecast_stale``); without one (a replay, a test) the
+        clock is ``as_of`` 12:00, the day the read is pinned to."""
         self._f, self.shop = factory, shop_id
+        self._clock = now
         self._cache: dict[date, tuple[Any, list[Any]]] = {}
+
+    def _now(self, as_of: date) -> datetime:
+        """The clock the env, the cards and their results are read on: the real one (naive UTC,
+        as the builder's routes pass it), else ``as_of`` 12:00."""
+        if self._clock is None:
+            return datetime(as_of.year, as_of.month, as_of.day, 12)
+        t = self._clock()
+        return t.astimezone(UTC).replace(tzinfo=None) if t.tzinfo is not None else t
 
     def allowed_kinds(self, metric: str) -> tuple[str, ...]:
         from juli_backend.services.shopee_recommendations.kinds import allowed_for_metric
@@ -44,9 +63,7 @@ class ServiceCardEngine:
 
         async with self._f() as s:
             try:
-                env = await load_env(
-                    s, self.shop, as_of=as_of, now=datetime(as_of.year, as_of.month, as_of.day, 12)
-                )
+                env = await load_env(s, self.shop, as_of=as_of, now=self._now(as_of))
                 cands, _crit = await build_candidates(s, self.shop, env) if env else ([], {})
             finally:
                 await s.rollback()
@@ -156,7 +173,7 @@ class ServiceCardEngine:
             return {"ok": False, "reason": f"generator_error:{type(exc).__name__}"}
         if not mine:
             return {"ok": False, "reason": source}
-        now = datetime(as_of.year, as_of.month, as_of.day, 12)
+        now = self._now(as_of)
         card = service.build_one(env, mine[0], now=now)
         if card is None:
             return {"ok": False, "reason": "engine_refused"}
@@ -168,6 +185,7 @@ class ServiceCardEngine:
                 await service.store_results(s, self.shop, env, [card], now=now)
             finally:
                 await s.rollback()
+        dated_stale(card, env)
         return {"ok": True, "kind": kind, "item": item, "source": source, "card": _brief(card)}
 
     async def plan_base(
@@ -250,7 +268,12 @@ class ServiceCardEngine:
 
     async def build_custom(self, spec: dict[str, Any], as_of: date) -> dict[str, Any]:
         """A card from a typed Tự tạo spec (the builder's own validation and translation, then the
-        same evaluation as `engine_card`). Reads only; nothing is saved."""
+        same evaluation as `engine_card`). Reads only; nothing is saved.
+
+        F12 / F13: a new Dịch vụ hiển thị Sản phẩm campaign (``ads_new``) is read exactly as the
+        builder's Ads tab reads it (``ads_builder.build``): on the shop's own window anchor (the
+        newest data day every screen shares), not Chat's ``as_of``, so the draft's forecast is the
+        builder's for the same request."""
         from pydantic import TypeAdapter, ValidationError
 
         from juli_backend.services.shopee_builder import service as bsvc
@@ -263,10 +286,11 @@ class ServiceCardEngine:
             parsed: Any = TypeAdapter(sp.VersionSpec).validate_python(spec)
         except ValidationError:
             return {"ok": False, "reason": "invalid_spec"}
-        now = datetime(as_of.year, as_of.month, as_of.day, 12)
+        now = self._now(as_of)
+        anchor = None if isinstance(parsed, sp.AdsNewSpec) else as_of
         async with self._f() as s:
             try:
-                ctx = await bsvc.build_context(s, self.shop, [parsed], as_of=as_of, now=now)
+                ctx = await bsvc.build_context(s, self.shop, [parsed], as_of=anchor, now=now)
                 try:
                     tr = to_variant(parsed, ctx)
                 except SpecRefused as exc:
@@ -276,10 +300,37 @@ class ServiceCardEngine:
                     return {"ok": False, "reason": (why or {}).get("code", "refused")}
                 cand = manual.candidate_of(tr.variant)
                 card["versions"] = versions.build_versions(ctx.env, cand, card, now=now)
+                if isinstance(parsed, sp.AdsNewSpec):
+                    # the builder's "Chọn" spec rides on the version (as ``builder.choose`` saves
+                    # it): a new campaign has no candidate to rebuild one from
+                    for v in card["versions"]:
+                        v["spec"] = sp.as_json(parsed)
                 await service.store_results(s, self.shop, ctx.env, [card], now=now)
             finally:
                 await s.rollback()
+        dated_stale(card, ctx.source_env or ctx.env)
         return {"ok": True, "kind": card.get("change_kind") or tr.card_kind, "card": _brief(card)}
+
+
+def dated_stale(card: dict[str, Any], env: Any) -> None:
+    """F5 (owner #288): a version Juli has no figure for because the data is old says so with its
+    day, "Đơn hàng đến dd/mm" (``reasons.stale_reason`` on ``loader.forecast_stale``, the one rule
+    the builder uses), never the undated sentence a refused version stores (its code only). In
+    place; a version for another reason is left as it is."""
+    from juli_backend.services.shopee_builder.reasons import stale_reason
+    from juli_backend.services.shopee_recommendations.loader import forecast_stale
+
+    marker = forecast_stale(env)
+    if marker is None:
+        return
+    said = stale_reason(marker)
+    blocks = [card.get("forecast")]
+    for v in card.get("versions") or []:
+        res = v.get("result") or {}
+        blocks += [res.get("forecast"), v.get("forecast")]
+    for fc in blocks:
+        if isinstance(fc, dict) and fc.get("reason_code") == said["reason_code"]:
+            fc["reason_text"] = said["reason_text"]
 
 
 def _brief(card: dict[str, Any]) -> dict[str, Any]:
@@ -310,6 +361,8 @@ def _brief(card: dict[str, Any]) -> dict[str, Any]:
     }
     keep["versions"] = [
         {k: v.get(k) for k in ("label", "inputs", "result", "recommended", "default")}
+        # F12: a version's builder spec ("Chọn"'s) travels with the draft, so "Gửi" saves it
+        | ({"spec": v["spec"]} if v.get("spec") else {})
         for v in card.get("versions") or []
     ]
     return json.loads(json.dumps(keep, default=str, ensure_ascii=False))

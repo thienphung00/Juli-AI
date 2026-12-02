@@ -12,7 +12,8 @@ from typing import Any
 
 from juli_backend.services.analytics_agent import fmt
 
-#: the builder KIND_KEYS Juli may draft from chat (no ads / affiliate)
+#: the builder KIND_KEYS Juli may draft from chat (no affiliate, no edit of a running ads campaign;
+#: ``ads_new`` = a new Dịch vụ hiển thị Sản phẩm campaign, the builder's Ads tab, F12 / #284)
 CARD_TYPES = (
     "voucher",
     "combo",
@@ -26,7 +27,11 @@ CARD_TYPES = (
     "cover_image",
     "description_first_line",
     "price_display",
+    "ads_new",
 )
+#: F12: the card type of a new Dịch vụ hiển thị Sản phẩm campaign and its own name in Chat
+ADS_NEW = "ads_new"
+ADS_NEW_VI = "Dịch vụ hiển thị Sản phẩm"
 SLOT_KEYS = (
     "card_type",
     "from_date",
@@ -38,6 +43,8 @@ SLOT_KEYS = (
     "min_spend",
     "quantity",
     "name",
+    "daily_budget",
+    "roas_target",
 )
 #: required slots per card type (`product` = a resolved listing)
 REQUIRED: dict[str, tuple[str, ...]] = {
@@ -53,6 +60,8 @@ REQUIRED: dict[str, tuple[str, ...]] = {
     "cover_image": ("product",),
     "description_first_line": ("product",),
     "price_display": ("product",),
+    # no end date = the builder's "30 ngày đầu" horizon; no ROAS target = Shopee-optimised
+    "ads_new": ("product", "daily_budget", "from_date"),
 }
 SLOT_VI = {
     "from_date": "ngày bắt đầu",
@@ -63,6 +72,7 @@ SLOT_VI = {
     "product": "sản phẩm",
     "quantity": "số lượng",
     "start_hour": "khung giờ",
+    "daily_budget": "ngân sách mỗi ngày",
 }
 #: `CardEnginePort.engine_card` reasons that mean "the engine has no estimate for this", not
 #: "this cannot be created": the draft is still made, reading "—" + why (#151)
@@ -110,6 +120,8 @@ class Slots:
     min_spend: int | None = None
     quantity: int | None = None
     name: str | None = None
+    daily_budget: int | None = None
+    roas_target: float | None = None
     item_id: str | None = None
     item_name: str | None = None
     problems: list[str] = field(default_factory=list)
@@ -139,6 +151,10 @@ def slots_of(intent: dict[str, Any]) -> Slots:
         min_spend=None if intent.get("min_spend") is None else int(intent["min_spend"]),
         quantity=None if intent.get("quantity") is None else int(intent["quantity"]),
         name=(intent.get("name") or None),
+        daily_budget=None
+        if intent.get("daily_budget") is None
+        else int(float(intent["daily_budget"])),
+        roas_target=None if intent.get("roas_target") is None else float(intent["roas_target"]),
         item_id=intent.get("item_id"),
         item_name=intent.get("item_name"),
     )
@@ -151,8 +167,10 @@ def fill(intent: dict[str, Any], answer: str) -> dict[str, Any]:
         k, _, v = part.partition("=")
         if k == "unit":
             out["amount_unit"] = v
-        elif k in ("amount", "min_spend", "quantity", "start_hour"):
+        elif k in ("amount", "min_spend", "quantity", "start_hour", "daily_budget"):
             out[k] = float(v) if k == "amount" else int(float(v))
+        elif k == "roas_target":
+            out[k] = float(v)
         elif k in ("from_date", "to_date", "name", "item_id", "item_name", "card_type"):
             out[k] = v
     return out
@@ -191,6 +209,8 @@ def validate(s: Slots, today: date) -> list[str]:
     if ct == "flash_sale" and s.start_hour is not None:
         if s.start_hour not in {a for a, _ in FLASH_SLOTS}:
             p.append("Khung giờ Flash Sale phải là một trong: " + slots_vi() + ".")
+    if ct == ADS_NEW:
+        p += _ads_problems(s)
     if ct == "flash_sale" and s.from_date:
         if not today < s.from_date <= today + timedelta(days=FLASH_AHEAD_DAYS):
             p.append(
@@ -200,14 +220,38 @@ def validate(s: Slots, today: date) -> list[str]:
     return p
 
 
+def _ads_problems(s: Slots) -> list[str]:
+    """The builder's own limits of a new campaign (``specs.AdsNewSpec``: Shopee's minimum daily
+    budget, the ROAS target range, the longest run), never a second number."""
+    from juli_backend.services.shopee_builder import specs as sp
+
+    p: list[str] = []
+    if s.daily_budget is not None and s.daily_budget < sp.ADS_MIN_BUDGET:
+        p.append(f"Ngân sách mỗi ngày tối thiểu {fmt.value('gmv', sp.ADS_MIN_BUDGET)}.")
+    if s.roas_target is not None and not 0 < s.roas_target <= 100:
+        p.append("ROAS mục tiêu phải lớn hơn 0 và tối đa 100.")
+    if s.from_date and s.to_date and (s.to_date - s.from_date).days + 1 > sp.MAX_ADS_NEW_DAYS:
+        p.append(f"Thời gian chạy tối đa {sp.MAX_ADS_NEW_DAYS} ngày.")
+    return p
+
+
 def slots_vi() -> str:
     return ", ".join(f"{a:02d}–{b:02d}h" for a, b in FLASH_SLOTS)
 
 
 def window_vi(s: Slots) -> str | None:
-    if not (s.from_date and s.to_date):
+    end = s.to_date
+    if s.card_type == ADS_NEW and s.from_date and end is None:
+        end = s.from_date + timedelta(days=_ads_default_days() - 1)  # the builder's horizon
+    if not (s.from_date and end):
         return None
-    return f"{s.from_date:%d/%m} 00:00–{s.to_date:%d/%m} 23:59"
+    return f"{s.from_date:%d/%m} 00:00–{end:%d/%m} 23:59"
+
+
+def _ads_default_days() -> int:
+    from juli_backend.services.shopee_builder.ads_builder import DEFAULT_DAYS
+
+    return DEFAULT_DAYS
 
 
 def money(v: float, unit: str | None) -> str:
@@ -269,6 +313,31 @@ def voucher_spec(s: Slots) -> dict[str, Any]:
     return spec
 
 
+def ads_new_spec(s: Slots) -> dict[str, Any]:
+    """The builder's ``AdsNewSpec`` of one product (chiến dịch đơn), exactly as the Ads tab sends
+    it (``ads_builder.spec_of``): the ROAS target only when the seller gave one."""
+    return {
+        "kind": "ads_new",
+        "campaign": "single",
+        "item_ids": [s.item_id] if s.item_id else [],
+        "daily_budget": s.daily_budget,
+        "roas_target": s.roas_target,
+        "start": s.from_date.isoformat() if s.from_date else None,
+        "end": s.to_date.isoformat() if s.to_date else None,
+    }
+
+
+#: the builder's refusals of a Tự tạo spec Chat says in its own words (``SpecRefused`` codes)
+REFUSAL_VI = {"item_excluded": "Sản phẩm này đã bị loại trừ"}
+
+#: the spec of each card type Chat builds from the seller's own numbers (the builder's Tự tạo)
+CUSTOM_SPECS = {
+    "voucher": lambda s: voucher_spec(s),
+    "product_discount": lambda s: product_discount_spec(s),
+    ADS_NEW: lambda s: ads_new_spec(s),
+}
+
+
 def product_discount_spec(s: Slots) -> dict[str, Any]:
     return {
         "kind": "product_discount",
@@ -304,6 +373,7 @@ ENGINE_KIND = {
     "title": "title",
     "cover_image": "cover_image",
     "price_display": "price_display",
+    "ads_new": "ads_new_campaign",
 }
 
 
@@ -325,6 +395,19 @@ def _pending(intent: dict[str, Any], restated: str, as_of: date) -> dict[str, An
         "restated": restated,
         "anchor": as_of.isoformat(),
     }
+
+
+def _open_campaign(open_cards: list[dict[str, Any]], item: str | None) -> dict[str, Any] | None:
+    """The no_card event naming an open new-campaign card of ``item`` (one product, one ad
+    campaign), else None."""
+    for c in open_cards:
+        if c.get("kind") == ENGINE_KIND[ADS_NEW] and (c.get("item_id") or None) == item:
+            return {
+                "type": "no_card",
+                "reason_vi": f"Đã có thẻ {c.get('code') or ''}".strip(),
+                "existing_card_code": c.get("code"),
+            }
+    return None
 
 
 async def run_create(
@@ -365,7 +448,9 @@ async def run_create(
             "Bạn muốn tạo loại thẻ nào?",
             [
                 {
-                    "label_vi": labels.kind(
+                    "label_vi": ADS_NEW_VI
+                    if c == ADS_NEW
+                    else labels.kind(
                         ENGINE_KIND.get(c, "min_spend_voucher" if c == "voucher" else c)
                     ),
                     "value": f"card_type={c}",
@@ -414,16 +499,22 @@ async def run_create(
         return "refused"
     ctype = s.card_type or ""
     kind = ENGINE_KIND.get(ctype, "min_spend_voucher" if ctype == "voucher" else ctype)
-    if s.card_type in ("voucher", "product_discount"):
-        spec = voucher_spec(s) if s.card_type == "voucher" else product_discount_spec(s)
+    custom = s.card_type in CUSTOM_SPECS  # the seller's own numbers
+    if custom:
+        spec = CUSTOM_SPECS[ctype](s)
         refusal = check_spec(spec)
         if refusal:
             await emit({"type": "text_delta", "text": f"Juli chưa tạo được thẻ này: {refusal}."})
             return "refused"
+        if ctype == ADS_NEW and (dup := _open_campaign(await data.open_cards(), s.item_id)):
+            # one product, one ad campaign: a new campaign replaces the product's ads, never a
+            # second one beside an open card that already does
+            await emit(dup)
+            return "duplicate"
+        # F13: an ads draft reads the builder's own window (``ServiceCardEngine.build_custom``)
         built = await engine.build_custom(spec, as_of)
     else:
         built = await engine.engine_card(kind, s.item_id, as_of)
-    custom = s.card_type in ("voucher", "product_discount")  # the seller's own numbers
     reason = str(built.get("reason") or "").split(":", 1)[0]  # "generator_error:<exc>"
     if not built.get("ok") and not custom and reason == NO_SPEC_BUILDER:
         from juli_backend.services.analytics_agent.levers import steps_vi
@@ -438,6 +529,9 @@ async def run_create(
         return "text_only"
     if built.get("ok") and custom:
         kind = str(built.get("kind") or kind)  # the card the builder made (its own kind)
+    if not built.get("ok") and custom and reason in REFUSAL_VI:
+        await emit({"type": "text_delta", "text": f"{REFUSAL_VI[reason]}."})
+        return "refused"
     if not built.get("ok") and (custom or reason not in NOT_ESTIMABLE_REASONS):
         # said as text: #110 rule 7 hides a no_card box that only says there is no card, and the
         # seller must be told (no Shopee data, a refused voucher / discount)

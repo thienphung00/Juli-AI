@@ -242,7 +242,8 @@ async def run(
     if data is None:
         assert read_session_factory is not None, "read_session_factory or data is required"
         data = ServiceData(read_session_factory, req.shop_id)
-        card_engine = card_engine or ServiceCardEngine(read_session_factory, req.shop_id)
+        # F5 (owner #288): old data is judged on the real clock, as the builder judges it
+        card_engine = card_engine or ServiceCardEngine(read_session_factory, req.shop_id, now=clock)
     as_of = req.as_of or (clock().date() - timedelta(days=1))
     try:
         await out.emit(present.status("thinking"))

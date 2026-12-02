@@ -430,6 +430,8 @@ CARD_SLOT_EMPTY: dict[str, Any] = {
     "min_spend": -1,
     "quantity": -1,
     "name": "",
+    "daily_budget": -1,
+    "roas_target": -1,
 }
 CREATE_SLOTS = (
     "card_type",
@@ -441,6 +443,8 @@ CREATE_SLOTS = (
     "min_spend",
     "quantity",
     "name",
+    "daily_budget",
+    "roas_target",
 )
 
 
@@ -609,6 +613,16 @@ INTENT_TOOL: dict[str, Any] = {
                                 },
                                 "quantity": {"type": "integer", "description": "-1 when not said"},
                                 "name": {"type": "string", "description": "a name given, or empty"},
+                                "daily_budget": {
+                                    "type": "integer",
+                                    "description": "ads_new: the daily ads budget in đ, -1 when "
+                                    "not said",
+                                },
+                                "roas_target": {
+                                    "type": "number",
+                                    "description": "ads_new: a ROAS target the seller names, -1 "
+                                    "when not said (never inferred)",
+                                },
                             },
                         },
                         "entity_phrase": {
@@ -656,10 +670,12 @@ PARSE_SYSTEM = (
     "A question that asks both what and why (for example the products that fell most, and "
     "why) is ONE intent with ranking and asks_why true. "
     "A request to create or change something (voucher, discount, combo, deal, gift, "
-    "flash sale, price, product name / title, cover, variation set) is question_type "
+    "flash sale, price, product name / title, cover, variation set, a new product ads campaign "
+    "= Dịch vụ hiển thị Sản phẩm / quảng cáo sản phẩm mới, card_type ads_new with daily_budget "
+    "and a roas_target only when named) is question_type "
     "'create_card': fill the `card` object with only the slots the seller said (dates as "
-    "YYYY-MM-DD in the year of today, amount with amount_unit vnd or pct) and leave every other "
-    "field at its empty value (none, empty text, -1); never invent a value. "
+    "YYYY-MM-DD in the year of today, amount with amount_unit vnd or pct, 100k = 100000) and "
+    "leave every other field at its empty value (none, empty text, -1); never invent a value. "
     "A request to explain a card ('giải thích thẻ này', a pasted card code like JC-2611-0196, "
     "'thẻ này tính thế nào') is question_type 'explain_card', every other slot at its empty "
     "value. "
