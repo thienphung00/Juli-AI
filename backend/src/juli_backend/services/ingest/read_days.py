@@ -5,10 +5,11 @@
 (``ingest_raw_payloads``, source ``extension``) covers it, an empty page included. File imports
 do not count: the Connector is asked for the days it has not read itself. A per-day dataset
 (:data:`PER_DAY_DATASETS`) counts only 1-day posts: a 3, 7 or 9-day post is one total for its
-whole period and holds no single day (batch-1201-c C4). Payments (``order_income``) are judged by
-the settlements, not by post dates (C11): an order day is read when its order list was read and
-it holds no order due for its payment with no settlement (fix1 F4: a day whose orders were never
-read is not held: unknown stays unknown).
+whole period and holds no single day (batch-1201-c C4); shop totals and shop traffic count a
+1-day post or a day the post stored a row for (batch-1202-a1 R6). Payments (``order_income``) are
+judged by the settlements, not by post dates (C11): an order day is read when its order list was
+read and it holds no order due for its payment with no settlement (fix1 F4: a day whose orders
+were never read is not held: unknown stays unknown).
 fix1 (F5): the per-day rule (R6) is for the hole list and the "read" side of the status; what Juli
 *holds* (``extension_only=False``, the screen's "Số liệu đến ngày") still counts a multi-day post
 or file import over its whole period. A ``complete=false`` post (batch-1201-c C14a) marks no day.
@@ -25,7 +26,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import (
@@ -99,6 +100,11 @@ NO_REREAD_PATH = frozenset(
         "affiliate_content_period",
     }
 )
+#: batch-1202-a1 R6: shop totals and shop traffic posts (7 / 30-day windows) hold one row per day,
+#: so on the "read" side a multi-day post reads only the days it stored a row for (a newest day
+#: Shopee had not finished yet is no row and stays a hole); a 1-day post reads its day, an empty
+#: one included. The held side (``extension_only=False``) still counts the post's whole period.
+_BY_POSTS_AND_ROWS = frozenset({"shop_overview", "shop_traffic"})
 #: batch-1201-c C11: payments are judged by the settlements (``order_settlements``), not by the
 #: date of the post (a payment post is dated the day it was read, not the order day).
 _BY_SETTLEMENTS = "order_income"
@@ -220,8 +226,8 @@ async def covered_days(
             if not extension_only and source != SOURCE_EXTENSION:
                 paid |= _span(start, end, first, last)
             continue
-        if extension_only and dataset in PER_DAY_DATASETS and start != end:
-            continue
+        if extension_only and start != end and dataset in PER_DAY_DATASETS | _BY_POSTS_AND_ROWS:
+            continue  # R6: a multi-day post reads no single day (shop totals: by its rows below)
         covered.setdefault(dataset, set()).update(_span(start, end, first, last))
     unpaid = await _unpaid_days(session, shop_id, platform, now or datetime.now(UTC), first, last)
     covered[_BY_SETTLEMENTS] = (set(covered.get("order_lines", set())) | paid) - unpaid
@@ -248,6 +254,19 @@ async def covered_days(
         last,
     )
     if extension_only:
+        for dataset in sorted(_BY_POSTS_AND_ROWS):
+            covered.setdefault(dataset, set()).update(
+                await _row_days(
+                    session,
+                    shop_id,
+                    platform,
+                    dataset,
+                    true(),  # any segment (shop traffic rows are per device)
+                    rows_by_source,
+                    first,
+                    last,
+                )
+            )
         # C1: a day the Connector read only from the order list, with lines that name no item
         # (``sku:unknown``), is read again (the order reader then opens each order's detail).
         unknown = await session.execute(

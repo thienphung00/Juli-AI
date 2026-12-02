@@ -215,7 +215,8 @@ async def test_r6_a_multi_day_post_marks_no_day_of_a_per_day_dataset(session, mo
             _post(shop.id, "ads_campaign_period", d(2026, 11, 10), d(2026, 11, 18)),
             _post(shop.id, "item_traffic_sources", d(2026, 11, 12), d(2026, 11, 18)),
             _post(shop.id, "affiliate_shop_period", d(2026, 11, 1), d(2026, 11, 7)),
-            # shop totals post 7 / 30-day windows with day rows: they keep counting their span
+            # batch-1202-a1 R6: a 7 / 30-day shop totals post reads only the days it stored a row
+            # for (none here); see test_connector_read_days.py test_b1202_r6_shop_totals_...
             _post(shop.id, "shop_overview", d(2026, 10, 20), d(2026, 11, 18)),
         ]
     )
@@ -229,7 +230,7 @@ async def test_r6_a_multi_day_post_marks_no_day_of_a_per_day_dataset(session, mo
     assert len(ads) == 29
     assert len(missing["item_traffic_sources"]["missing"]) == 30
     assert len(missing["affiliate_shop_period"]["missing"]) == 30
-    assert "shop_overview" not in missing
+    assert len(missing["shop_overview"]["missing"]) == 30
     assert read_days.PER_DAY_DATASETS <= set(read_days.DAILY_DATASETS)
 
 

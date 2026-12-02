@@ -125,7 +125,8 @@ async def test_redis_claims_set_nx_with_the_lease_and_keep_the_holders_own_keys(
     assert first["datasets"] == _answer()["datasets"] == again["datasets"]
     assert second["datasets"] == {}
     assert redis.ttls == {int(claims.READ_DAY_LEASE.total_seconds())}
-    assert claims.READ_DAY_LEASE.total_seconds() >= 2 * 3600  # one daily run plus margin
+    # batch-1202-a1 R14: about one hour (a run report frees it earlier), not 3 hours
+    assert redis.ttls == {3600}
 
 
 async def test_a_redis_error_degrades_to_the_unfiltered_answer(caplog):
@@ -164,3 +165,21 @@ async def test_the_unsettled_refs_follow_the_days_a_token_holds():
     second = await claims.claim_holes(answer, shop_id=SHOP, token_id=B)
     assert first["unsettled_orders"] == {"2026-11-10": ["r1", "r2"]}
     assert "unsettled_orders" not in second
+
+
+async def test_b1202_r14_a_lease_ends_after_about_an_hour_not_three():
+    """R14: a computer that claimed days and then went quiet (no report, no read) holds them for
+    about an hour; past that another computer gets them."""
+    from datetime import UTC, datetime, timedelta
+
+    assert claims.READ_DAY_LEASE == timedelta(hours=1)
+    redis = _FakeRedis()
+    claims.set_read_day_claim_store(claims.RedisReadDayClaims(redis))
+    t0 = datetime(2026, 11, 19, 1, 0, tzinfo=UTC)
+    await claims.claim_holes(_answer(), shop_id=SHOP, token_id=A, now=t0)
+    assert (await claims.claim_holes(_answer(), shop_id=SHOP, token_id=B, now=t0))["datasets"] == {}
+    redis.data.clear()  # Redis dropped the keys at their TTL (asserted above: 3600 s)
+    later = await claims.claim_holes(
+        _answer(), shop_id=SHOP, token_id=B, now=t0 + timedelta(hours=1, minutes=1)
+    )
+    assert later["datasets"] == _answer()["datasets"]

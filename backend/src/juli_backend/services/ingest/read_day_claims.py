@@ -7,7 +7,9 @@ holds is left out of the answer. A day the holder does not read becomes free whe
 and a day that was read is no longer a hole at all.
 
 The hole list is fetched once at the start of a daily run and read during that run, one page at
-a time; the lease covers that run (up to about two hours with waits) plus an hour of margin.
+a time. batch-1202-a1 R14: the lease is about one hour (it was 3 hours): a run report frees it
+earlier, and a computer that went quiet after claiming holds nothing past the hour. A day still
+being read by a long run may then be handed to a second computer once (cost: one repeat read).
 
 Never blocks reading: without Redis (``REDIS_URL`` unset) or on a Redis error the answer is
 returned unfiltered, as before, and the miss is logged (``read_day_claims_unavailable``).
@@ -54,7 +56,7 @@ from juli_backend.models.shopee_connector import ShopeeConnectorTokenState
 
 logger = logging.getLogger(__name__)
 
-READ_DAY_LEASE = timedelta(hours=3)
+READ_DAY_LEASE = timedelta(hours=1)
 _KEY_PREFIX = "juli:ingest:readday:"
 #: The key dataset of the ``unsettled_orders`` refs (one lease per order day).
 UNSETTLED = "order_income_unsettled"
