@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION, PlatformItem
 from juli_backend.models.shop_keywords import ShopKeywordSeed
-from juli_backend.services.shop_keywords import llm_seeds
+from juli_backend.services.shop_keywords import llm_seeds, roles
 from juli_backend.services.shop_keywords.collection import normalize_keyword
 from juli_backend.services.shop_keywords.decompose import Candidate, Title, decompose
 from juli_backend.services.shopee_builder.llm import LLMClient, LLMUnavailable
@@ -106,6 +106,8 @@ async def generate(
         stored = [(c, True) for c in refined.seeds] + [(c, False) for c in refined.near]
         near = tuple(c.keyword for c in refined.near)
     created, updated = await _upsert(session, shop_id, platform, stored, staff_id, now)
+    # batch-1201-c C10: every new enabled seed gets its role by the fixed rules (no manual step)
+    await roles.assign_missing(session, shop_id, platform, now=now)
     return GenerateResult(
         len(titles),
         len(stored),
