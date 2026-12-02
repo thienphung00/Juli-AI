@@ -9,13 +9,14 @@ Two blocks:
   the buyer paid of the successful orders, the shop's offers (already deducted from what the
   buyer paid, so never a cost again) and the payout Shopee transferred (orders with an
   income-export row). Every line under the GMV is on the GMV's own basis, so GMV - cancelled -
-  in transit - refunds (when held) = the delivered orders' line, exactly (b1202 B2). On Shopee's
-  total the cancelled line is the metrics layer's cancelled-after-confirmation share
-  (``metrics.cancelled_gmv``, the Theo sản phẩm row): Shopee's total leaves out an order
-  cancelled before confirmation, which the order file still lists, so the order file's cancelled
-  value would take it out twice. What is left is split over the in-transit, refund and delivered
-  orders by their buyer paid (the basis of Shopee's day totals), whole đồng, largest remainder.
-  On the sale-line headline the same split is exact: the lines are the order values.
+  in transit - refunds (when held) = the delivered orders' line, exactly (b1202 B2). Shopee's
+  total holds an order cancelled after confirmation but not one cancelled before it, which the
+  order file still lists (no field tells the two apart), so on Shopee's total the cancelled line
+  is what each day's total holds beyond that day's other orders (:func:`cancelled_in_totals`),
+  capped by the day's cancelled value; without the stored day totals, the metrics layer's
+  pro-rata share (``metrics.cancelled_gmv``). What is left is split over the in-transit, refund
+  and delivered orders by their buyer paid (the basis of Shopee's day totals), whole đồng,
+  largest remainder. On the sale-line headline the lines are the order values: exact.
 - **Lợi nhuận (gộp → đóng góp → ròng, #51)** -- over exactly the orders the dashboard profit counts
   (:func:`known_cost_profit`: every counted line of the order has its costs): revenue after
   output VAT, then each cost on its own line, then the profit and its margin over that revenue.
@@ -29,7 +30,10 @@ shop's own data (income export / entered cost), the rest assumed.
 
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -102,25 +106,86 @@ def _pct(part: Decimal, whole: Decimal) -> float | None:
     return None if share is None else round(float(share), 1)
 
 
+def cancelled_in_totals(
+    pairs: list[Any], day_totals: Mapping[date, Decimal]
+) -> tuple[Decimal, int]:
+    """(GMV, đơn) of the cancelled orders Shopee's day totals hold: per day, the total less the
+    buyer paid of the day's other orders, between 0 and the day's cancelled value. A day without
+    a stored total keeps its whole cancelled value. The đơn of a day: its cancelled orders whose
+    values come closest to that part (:func:`_closest_orders`)."""
+    other: dict[date, Decimal] = defaultdict(lambda: ZERO)
+    orders: dict[date, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
+    for ln, pb in pairs:
+        if ln.status in LOST_STATUSES:
+            orders[ln.order_date][ln.order_id] += pb.buyer_paid
+        else:
+            other[ln.order_date] += pb.buyer_paid
+    held = ZERO
+    count = 0
+    for day, values in orders.items():
+        value = sum(values.values(), ZERO)
+        total = day_totals.get(day)
+        part = value if total is None else min(max(total - other[day], ZERO), value)
+        held += part
+        count += _closest_orders(list(values.values()), part)
+    return held, count
+
+
+#: above this many cancelled orders in one day the đơn count is greedy, not an exact search
+_EXACT_ORDERS = 12
+
+
+def _closest_orders(values: list[Decimal], part: Decimal) -> int:
+    """How many of the day's cancelled orders (``values``) make ``part``: the subset whose sum
+    is closest to it (fewest orders on a tie); at least one when ``part`` > 0."""
+    if part <= 0:
+        return 0
+    if len(values) > _EXACT_ORDERS:
+        taken, n = ZERO, 0
+        for v in sorted(values):
+            if taken + v > part:
+                break
+            taken, n = taken + v, n + 1
+        return max(n, 1)
+    best = (abs(part), 0)
+    for mask in range(1, 1 << len(values)):
+        picked = [v for i, v in enumerate(values) if mask >> i & 1]
+        best = min(best, (abs(part - sum(picked, ZERO)), len(picked)))
+    return max(best[1], 1)
+
+
 def _revenue_lines(
-    view: Any, lost: list[Any], pending: list[Any], refunds: list[Any], success: list[Any]
-) -> tuple[Decimal, Decimal, Decimal, Decimal]:
-    """(cancelled, in transit, refunds, delivered) on the headline GMV's basis (module doc).
-    No headline GMV: the order file's own figures."""
+    view: Any,
+    lost: list[Any],
+    pending: list[Any],
+    refunds: list[Any],
+    success: list[Any],
+    day_totals: Mapping[date, Decimal] | None,
+) -> tuple[Decimal, int, Decimal, Decimal, Decimal]:
+    """(cancelled, its đơn, in transit, refunds, delivered) on the headline GMV's basis (module
+    doc). No headline GMV: the order file's own figures."""
 
     def value(pairs: list[Any], buyer_paid: bool) -> Decimal:
         return sum(((pb.buyer_paid if buyer_paid else ln.order_value) for ln, pb in pairs), ZERO)
 
     totals = bool(getattr(view, "gmv_from_totals", False))
     gmv = view.metrics.gmv
+    lost_orders = len({ln.order_id for ln, _ in lost})
     if gmv is None:
         return (
             value(lost, False),
+            lost_orders,
             value(pending, False),
             value(refunds, False),
             value(success, True),
         )
-    cancelled = Decimal(getattr(view.metrics, "cancelled_gmv", ZERO))
+    if not totals:  # the sale lines hold every cancelled line
+        cancelled = value(lost, False)
+    elif day_totals is not None:
+        cancelled, lost_orders = cancelled_in_totals(list(view.pairs), day_totals)
+    else:
+        cancelled = Decimal(getattr(view.metrics, "cancelled_gmv", ZERO))
+        lost_orders = getattr(view.metrics, "cancelled_orders", lost_orders)
     parts = {
         "pending": value(pending, totals),
         "refunds": value(refunds, totals) if totals else ZERO,
@@ -129,14 +194,16 @@ def _revenue_lines(
     share = allocate(gmv - cancelled, parts)
     return (
         cancelled,
+        lost_orders,
         share["pending"],
         share["refunds"],
         gmv - cancelled - share["pending"] - share["refunds"],
     )
 
 
-def profit_bridge(view: Any) -> ProfitBridge:
-    """The two blocks of the "Lợi nhuận" sheet for the view's window (see the module doc)."""
+def profit_bridge(view: Any, day_totals: Mapping[date, Decimal] | None = None) -> ProfitBridge:
+    """The two blocks of the "Lợi nhuận" sheet for the view's window (see the module doc).
+    ``day_totals`` = Shopee's own GMV of each stored day (the cancelled orders it holds)."""
     pairs = list(view.pairs)
     kp = shop_profit_raw(view)  # R1: the sheet's lines are the raw figure
     shown = shop_profit_of(view)  # the headline profit and margin: behind the gate
@@ -152,8 +219,8 @@ def profit_bridge(view: Any) -> ProfitBridge:
     revenue = sum((pb.revenue for _, pb in known), ZERO)
     real_fees = sum((pb.revenue for _, pb in known if pb.fee_source in REAL_FEE_SOURCES), ZERO)
     payouts = [ln.income.payout for ln, _ in with_income if ln.income.payout is not None]
-    lost_gmv, pending_gmv, held_refunds, success_gmv = _revenue_lines(
-        view, lost, pending, refunds, success
+    lost_gmv, lost_orders, pending_gmv, held_refunds, success_gmv = _revenue_lines(
+        view, lost, pending, refunds, success, day_totals
     )
     refunds_in_gmv = bool(getattr(view, "gmv_from_totals", False))
     coverage = view.coverage
@@ -167,9 +234,7 @@ def profit_bridge(view: Any) -> ProfitBridge:
         gmv=_f(view.metrics.gmv),
         orders=view.metrics.orders,
         lost_gmv=float(lost_gmv),
-        lost_orders=getattr(view.metrics, "cancelled_orders", 0)
-        if view.metrics.gmv is not None
-        else len({ln.order_id for ln, _ in lost}),
+        lost_orders=lost_orders,
         pending_gmv=float(pending_gmv),
         pending_orders=len({ln.order_id for ln, _ in pending}),
         # held in Shopee's total: its share; else the order file's (outside the sale lines)
