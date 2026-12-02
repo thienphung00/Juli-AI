@@ -169,7 +169,8 @@ ALLOWLISTED_PRODUCT_ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/v1/ingest/market/keywords"): (
         "Connector market-search keyword list (P92 B-10): authenticated by the ingest token "
         "(get_ingest_principal), shop-scoped under that shop's RLS scope, read-only; empty "
-        "unless CONNECTOR_MARKET_SEARCH is on."
+        "when CONNECTOR_MARKET_SEARCH is switched off (on by default) or the Connector is "
+        "older than 0.3.38."
     ),
     ("GET", "/v1/ingest/order-ref-key"): (
         "Connector affiliate reader (0.3.6): the shop's order_ref key, authenticated by the "

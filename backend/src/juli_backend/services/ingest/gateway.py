@@ -40,7 +40,7 @@ from decimal import Decimal
 from typing import Any, TypeVar
 
 from pydantic import ValidationError
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import (
@@ -87,10 +87,14 @@ from juli_backend.services.ingest.mapping import (
 )
 from juli_backend.services.ingest.precedence import count_source_conflicts, log_source_conflicts
 from juli_backend.services.ingest.rank_guard import (
+    equal_rank_older,
+    json_adds_keys,
+    merged_json_set,
     newer_wins_where,
     not_older,
     ranked_set,
     ranked_where,
+    writer_wins,
 )
 from juli_backend.services.ingest.schemas import (
     DatasetRow,
@@ -196,6 +200,32 @@ _PROMOTION_KEY_COLUMNS = (
 ADS_ONLY_DATASETS = frozenset({"ads_campaign_daily", "ads_campaign_period", "ads_keyword_period"})
 
 
+#: batch-1201-c C9: the Connector (0.3.37) posts the promotion programme list as a snapshot --
+#: names, types and run times, no numbers -- with no order type (``promotion-map.ts``). Such a
+#: post is accepted (order type ``none``); a post that carries numbers still needs one.
+PROGRAMME_SNAPSHOT_DATASETS = frozenset({"promotions"})
+_PROGRAMME_NUMBERS = ("sales", "orders", "units", "buyers", "sales_per_buyer")
+
+
+def _no_numbers(rows: list[dict[str, Any]]) -> bool:
+    return all(
+        isinstance(row, dict) and all(row.get(k) is None for k in _PROGRAMME_NUMBERS)
+        for row in rows
+    )
+
+
+def _promotion_period(
+    row: ShopeePromotionRow, body: IngestBody, order_type: str
+) -> tuple[date, date]:
+    """The key period of a programme row. A numbers-free snapshot (order type ``none``, C9) is
+    keyed by the programme's own start day, so the same programme posted every day stays ONE
+    row (its status and end time follow the newest capture); a results row keeps its period."""
+    if order_type == ORDER_TYPE_NONE:
+        day = row.starts_at.date()
+        return day, day
+    return body.period.start, body.period.end
+
+
 class IngestRejected(Exception):
     def __init__(self, code: str, errors: list[dict[str, Any]] | None = None, status: int = 422):
         super().__init__(code)
@@ -238,6 +268,10 @@ def content_hash(platform: str, dataset: str, body: IngestBody) -> str:
             "period": body.period.model_dump(mode="json"),
             "order_type": body.order_type,
             "rows": body.rows,
+            # fix1 (F8): a partial read is not the same post as the complete re-read of the same
+            # rows (that re-read must land and mark its day read); absent for a complete post, so
+            # the hash of every complete post is unchanged
+            **({"complete": False} if not body.is_complete else {}),
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -258,7 +292,11 @@ def validate_rows(spec: DatasetSpec, body: IngestBody, now: datetime) -> list[Da
     """The validated rows, or ``IngestRejected`` naming what is wrong."""
     if body.period.granularity != spec.granularity:
         raise IngestRejected("granularity_mismatch")
-    if spec.has_order_type and body.order_type is None:
+    if (
+        spec.has_order_type
+        and body.order_type is None
+        and not (spec.name in PROGRAMME_SNAPSHOT_DATASETS and _no_numbers(body.rows))
+    ):
         raise IngestRejected("order_type_required")
     if not spec.has_order_type and body.order_type is not None:
         raise IngestRejected("order_type_not_allowed")
@@ -342,9 +380,7 @@ async def _store_raw(
             content_hash=hashed,
             row_count=len(body.rows),
             token_id=token_id,
-            payload=allowlist_payload(
-                platform, ingest_endpoint(dataset), body.model_dump(mode="json")
-            ),
+            payload=_raw_copy(platform, dataset, body),
         )
         .on_conflict_do_nothing(index_elements=["shop_id", "content_hash"])
         .returning(IngestRawPayload.id)
@@ -360,6 +396,15 @@ async def _store_raw(
         )
     ).scalar_one()
     return existing, True
+
+
+def _raw_copy(platform: str, dataset: str, body: IngestBody) -> dict[str, Any]:
+    """The allowlisted raw copy; a partial read (``complete=false``) says so (fix1 F8:
+    ``read_days`` marks no day read from it). A complete post's copy is unchanged."""
+    copy = allowlist_payload(platform, ingest_endpoint(dataset), body.model_dump(mode="json"))
+    if not body.is_complete:
+        copy["complete"] = False
+    return copy
 
 
 #: Columns that describe the post itself, not the shop: they follow the row's winning writer.
@@ -382,15 +427,24 @@ async def _upsert(
     model: Any,
     key_columns: tuple[str, ...],
     values: list[dict[str, Any]],
+    *,
+    merge_extra: bool = False,
 ) -> None:
     """Insert, or update the row on the same key by the composed precedence rule
     (``rank_guard.ranked_set``, owner 2026-11-18 + R7): a higher rank (API > Connector > file)
     replaces with its non-null values; at an equal rank the newer capture wins and an older one is
     ignored; a lower rank only fills NULL columns. A NULL never clears a stored value, and the
-    provenance follows the winning writer."""
+    provenance follows the winning writer.
+
+    ``merge_extra`` (``platform_promotions``, batch-1201-c fix3 A): ``extra`` merges key by key
+    (``rank_guard.merged_json_set``), and an equal-rank older post that carries keys the stored
+    ``extra`` lacks adds just those keys (every other column stays). Two writers share a key --
+    the programme snapshot and the combo list on the combo's start day -- and neither may erase
+    the other's keys, whichever is posted first."""
     if not values:
         return
     insert = _insert(session)
+    dialect = session.get_bind().dialect.name
     table = model.__table__
     for start in range(0, len(values), UPSERT_CHUNK):
         stmt = insert(model).values(values[start : start + UPSERT_CHUNK])
@@ -399,12 +453,17 @@ async def _upsert(
             for column in values[0]
             if column not in key_columns and column not in ("id", "created_at")
         ]
-        await session.execute(
-            stmt.on_conflict_do_update(
-                index_elements=list(key_columns),
-                set_=ranked_set(table, stmt.excluded, mutable, _PROVENANCE_COLUMNS),
-                where=ranked_where(table, stmt.excluded),
+        set_ = ranked_set(table, stmt.excluded, mutable, _PROVENANCE_COLUMNS)
+        where = ranked_where(table, stmt.excluded)
+        if merge_extra and "extra" in mutable:
+            older = equal_rank_older(table, stmt.excluded)
+            set_ = {column: case((older, table.c[column]), else_=v) for column, v in set_.items()}
+            set_["extra"] = merged_json_set(
+                table, stmt.excluded, "extra", dialect, wins=writer_wins(table, stmt.excluded)
             )
+            where = or_(where, json_adds_keys(table, stmt.excluded, "extra", dialect))
+        await session.execute(
+            stmt.on_conflict_do_update(index_elements=list(key_columns), set_=set_, where=where)
         )
 
 
@@ -508,13 +567,23 @@ async def _record_status(
         id=uuid.uuid4(), shop_id=shop_id, platform=platform, dataset=dataset, **values
     )
     status_table = IngestDatasetStatus.__table__
-    # the last_* fields only move forward: an older capture uploaded late changes none of them
-    # (a NULL stored capture counts as older); the ingest time is always the latest ingest
+    # the other last_* fields only move forward: an older capture uploaded late changes none of
+    # them (a NULL stored capture counts as older); the ingest time is always the latest ingest
     forward = not_older(status_table.c.last_captured_at, stmt.excluded.last_captured_at)
+    # batch-1201-c C14 + fix1 F8: the period is the NEWEST one held: a history day read today (an
+    # older period, a newer capture) never moves it backwards, and for the same newest day an
+    # older capture never replaces it (a NULL stored period counts as older)
+    newest = or_(
+        status_table.c.last_period_end.is_(None),
+        status_table.c.last_period_end < stmt.excluded.last_period_end,
+        (status_table.c.last_period_end == stmt.excluded.last_period_end) & forward,
+    )
     set_: dict[str, Any] = {}
     for k in values:
         if k in ("last_ingest_at", "updated_at"):
             set_[k] = stmt.excluded[k]
+        elif k in ("last_period_start", "last_period_end"):
+            set_[k] = case((newest, stmt.excluded[k]), else_=status_table.c[k])
         else:
             set_[k] = case((forward, stmt.excluded[k]), else_=status_table.c[k])
     await session.execute(
@@ -843,8 +912,8 @@ async def _write(
                 "starts_at": row.starts_at.replace(tzinfo=None),
                 "ends_at": row.ends_at.replace(tzinfo=None) if row.ends_at else None,
                 "ordinal": row.ordinal,
-                "period_start": body.period.start,
-                "period_end": body.period.end,
+                "period_start": _promotion_period(row, body, order_type)[0],
+                "period_end": _promotion_period(row, body, order_type)[1],
                 "status": row.status,
                 "order_type": order_type,
                 "gmv": row.sales,
@@ -860,7 +929,9 @@ async def _write(
             [row for row in rows if isinstance(row, ShopeeVoucherSettingRow)], body, provenance
         )
         promotions += _combo_values(_typed(rows, ShopeeComboSettingRow), body, provenance)
-        await _upsert(session, PlatformPromotion, _PROMOTION_KEY_COLUMNS, promotions)
+        await _upsert(
+            session, PlatformPromotion, _PROMOTION_KEY_COLUMNS, promotions, merge_extra=True
+        )
         await _verify_now(
             session,
             provenance["shop_id"],
@@ -931,6 +1002,15 @@ async def ingest(
     if spec.writes == WRITE_MARKET_SEARCH:
         if not market_search.enabled(shop_id):
             raise IngestRejected("market_search_disabled", status=403)
+        # batch-1201-c M1: judged by the version that read the page (a queued post keeps it).
+        # A plain 403: the Connector drops this post and goes on with its run.
+        if body.source == SOURCE_EXTENSION and not market_search.reads_market(body.source_version):
+            raise IngestRejected("market_search_version", status=403)
+        # fix1 (F7): the seeds' automatic roles are stored here, on a path that commits; the read
+        # paths only compute them
+        from juli_backend.services.shop_keywords import roles
+
+        await roles.assign_missing(session, shop_id, platform, now=now)
         allowed = await market_search.allowed_keywords(session, shop_id)
         unknown = sorted(
             {r.keyword for r in _typed(rows, ShopeeMarketSearchRow)} if rows else set()
@@ -1031,6 +1111,7 @@ async def ingest(
             "period_start": body.period.start.isoformat(),
             "period_end": body.period.end.isoformat(),
             "rows": len(rows),
+            "complete": body.is_complete,
             "duplicate": duplicate,
             "content_hash": hashed[:16],
             "token_id": str(token_id) if token_id else None,

@@ -328,3 +328,67 @@ async def test_app_role_factory_is_under_rls(app_role_factory, tenants_by_platfo
         user = (await session.execute(text("SELECT current_user"))).scalar()
         shops = (await session.execute(text("SELECT count(*) FROM public.shops"))).scalar()
     assert (user, shops) == ("juli_app", 0)
+
+
+@requires_postgres
+@pytest.mark.migration_heavy
+async def test_the_nightly_stores_the_missing_keyword_roles_as_app_role(
+    app_role_factory, owner_engine, tenants_by_platform
+):
+    """batch-1201-c M2: the job's own entry point, under RLS: each Shopee shop's enabled keywords
+    with no role get one; disabled ones and set roles stay; a second run writes no role."""
+    from sqlalchemy.orm import Session
+
+    from juli_backend.models.shop_keywords import ShopKeywordSeed
+    from juli_backend.workers.tasks import shopee_layer4_rebuild
+
+    before = datetime(2026, 11, 1, 3, 0)
+    seeds = (  # keyword, enabled, stored role, expected role
+        ("găng tay cao su", True, None, "chinh"),
+        ("găng tay dày", True, None, "chinh"),
+        ("găng tay tắt", False, None, None),
+        ("găng tay sẵn", True, "phu", "phu"),
+    )
+    shops = [t.shop_id for t in tenants_by_platform["shopee"]]
+    other = tenants_by_platform["tiktok"][0].shop_id
+    with Session(owner_engine) as owner:
+        for shop_id, platform in [(s, "shopee") for s in shops] + [(other, "tiktok")]:
+            owner.add_all(
+                ShopKeywordSeed(
+                    id=uuid.uuid4(),
+                    shop_id=shop_id,
+                    platform=platform,
+                    keyword=keyword,
+                    pattern="type_material",
+                    item_ids=["1"],
+                    enabled=enabled,
+                    role=role,
+                    created_at=before,
+                    updated_at=before,
+                )
+                for keyword, enabled, role, _expected in seeds
+            )
+        owner.commit()
+
+    def stored(shop_id: uuid.UUID) -> dict[str, tuple[str | None, datetime]]:
+        with Session(owner_engine) as owner:
+            rows = owner.scalars(
+                select(ShopKeywordSeed).where(ShopKeywordSeed.shop_id == shop_id)
+            ).all()
+            return {r.keyword: (r.role, r.updated_at) for r in rows}
+
+    first = await shopee_layer4_rebuild._run(app_role_factory)
+    assert (first["keyword_roles_set"], first["keyword_role_shops_failed"]) == (4, 0)
+    assert set(shops) <= app_role_factory.scoped
+    after = {shop_id: stored(shop_id) for shop_id in shops}
+    for shop_id in shops:
+        assert {k: v[0] for k, v in after[shop_id].items()} == {s[0]: s[3] for s in seeds}
+        assert after[shop_id]["găng tay tắt"][1] == before
+        assert after[shop_id]["găng tay sẵn"][1] == before
+        assert after[shop_id]["găng tay cao su"][1] > before
+    # another platform's shop is outside this job: its rows are untouched
+    assert {v for v in stored(other).values()} == {(None, before), ("phu", before)}
+
+    second = await shopee_layer4_rebuild._run(app_role_factory)
+    assert (second["keyword_roles_set"], second["keyword_role_shops_failed"]) == (0, 0)
+    assert {shop_id: stored(shop_id) for shop_id in shops} == after

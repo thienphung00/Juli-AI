@@ -1001,6 +1001,13 @@ class IngestBody(BaseModel):
     #: The platform's own shop id as the source saw it (Seller Centre shop id).
     platform_shop_id: Annotated[str, StringConstraints(pattern=r"^[0-9]{1,32}$")] | None = None
     rows: list[dict[str, Any]] = Field(max_length=MAX_ROWS)
+    #: batch-1201-c (C14): False when the sender read only part of the period (a budget stop, a
+    #: product it could not ask for). Optional: absent (every Connector before 0.3.38) = complete.
+    complete: bool | None = None
+
+    @property
+    def is_complete(self) -> bool:
+        return self.complete is not False
 
 
 class DriftReport(BaseModel):

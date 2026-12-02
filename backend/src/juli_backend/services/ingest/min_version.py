@@ -22,6 +22,10 @@ DEFAULT_MIN_VERSION = "0.3.31"
 CONNECTOR_LABEL_PREFIX = "Juli Connector"
 ENV_MIN_VERSION = "CONNECTOR_MIN_VERSION"
 UPGRADE_CODE = "connector_upgrade_required"
+#: batch-1201-c: the first Connector with the second round of fixes. Older ones are still
+#: accepted (the minimum above is separate) but get no ``order_income_unsettled`` day list
+#: (``read_days``) and no market search (``market``).
+VERSION_0_3_38 = (0, 3, 38)
 
 _VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 
@@ -32,6 +36,12 @@ def parse(version: str | None) -> tuple[int, int, int] | None:
     if match is None:
         return None
     return int(match.group(1)), int(match.group(2)), int(match.group(3))
+
+
+def at_least(version: str | None, floor: tuple[int, int, int]) -> bool:
+    """True only for a present, parseable version at or above ``floor``."""
+    got = parse(version)
+    return got is not None and got >= floor
 
 
 def minimum() -> str:

@@ -7,6 +7,8 @@ public search metrics the owner collects on shopeeanalytics.com.
 - :mod:`.collection` -- the JSON Lines collection format and the raw-capture converter (D81.8);
 - :mod:`.llm_seeds` -- the one model call per shop that refines the candidates (P100-G);
 - :mod:`.seeds` -- ``shop_keyword_seeds`` (client lane, under the shop's scope);
+- :mod:`.roles` -- the fixed rules that give a seed its role;
+- :mod:`.role_job` -- the nightly step that stores the missing roles (``shopee-layer4-rebuild``);
 - :mod:`.metrics` -- ``market_keyword_metrics`` (public lane, as ``juli_ops``);
 - :mod:`.dashboard` -- the board joining the two.
 """

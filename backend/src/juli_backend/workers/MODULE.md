@@ -41,6 +41,16 @@ and the production write resolver (tool executions) then refuse every shop but J
 TikTok sandbox (`services/execution.refuse_reviewer_off_sandbox`). A beat that picks up a row
 later publishes unmarked.
 
+## Keyword roles run inside the nightly Shopee rebuild (batch-1201-c M2)
+
+`shopee-layer4-rebuild` (22:27 UTC daily, `tasks/shopee_layer4_rebuild.py`) first calls
+`services/shop_keywords/role_job.run_assign_roles`: every enabled keyword seed with no role, of
+every active Shopee shop, gets one by the fixed rules (`shop_keywords/roles.py`), so no
+Connector post or Ops action is needed. One session, shop scope and commit per shop; a failing
+shop stops no other. The role step and the rebuild run on one event loop and neither can skip the
+other. Task result keys `keyword_roles_set`, `keyword_role_shops_failed` (absent when the role
+step itself failed: log `shop_keyword_roles_failed`).
+
 ## Status: LEGACY (fast track P53, D62, 2026-10-18)
 
 Marker only — no behaviour changed, nothing moved or deleted (owner-approved audit cleanup,

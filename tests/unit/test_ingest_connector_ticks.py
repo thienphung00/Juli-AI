@@ -89,7 +89,20 @@ async def test_a_tick_is_recorded_in_the_ops_audit_log_and_keeps_the_version(ses
     by_result = {row.after["result"]: row for row in rows}
     assert sorted(by_result) == ["backfill_busy", "finished"]
     assert by_result["finished"].actor_email == "system"
-    assert by_result["finished"].after == {
+    # batch-1201-c fix1: the reporting computer's token id (never the token) is recorded, so the
+    # read-days planner attributes each run report exactly
+    from juli_backend.models.ingest import IngestToken
+
+    token_ids = {
+        str(t)
+        for t in (
+            await session.execute(select(IngestToken.id).where(IngestToken.shop_id == shop.id))
+        ).scalars()
+    }
+    after = dict(by_result["finished"].after)
+    assert after.pop("token_id") in token_ids
+    assert auth["Authorization"].removeprefix("Bearer ") not in str(by_result["finished"].after)
+    assert after == {
         "platform": "shopee",
         "kind": "run",
         "trigger": "daily",
