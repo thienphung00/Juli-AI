@@ -108,16 +108,28 @@ def _offer_cost(
 
 
 def _aff_cost_day(view: PeriodView, day: date, product: str | None = None) -> float | None:
-    """One day's affiliate cost: the one definition, ``channel_split.affiliate_cost``."""
+    """One day's affiliate cost: the one definition, ``channel_split.affiliate_cost``. A day whose
+    affiliate orders are all outside the profit basis (in transit, unknown cost) holds 0 of the
+    period's commission when the period's is known: the days then add up to it (b1202 B3)."""
+    scope = [(ln, pb) for ln, pb in view.pairs if product is None or ln.product_id == product]
     cost = channel_split.affiliate_cost(
-        [
-            (ln, pb)
-            for ln, pb in view.pairs
-            if ln.order_date == day and (product is None or ln.product_id == product)
-        ],
-        basis=view.pairs,
+        [(ln, pb) for ln, pb in scope if ln.order_date == day], basis=view.pairs
     )
+    if cost is None and channel_split.affiliate_cost(scope, basis=view.pairs) is not None:
+        return 0.0
     return None if cost is None else float(cost)
+
+
+def day_channels(
+    gmv_by: dict[str, float | None], total: float | None, *, no_ads: bool = False
+) -> dict[str, float | None]:
+    """A day's channel GMV made to add up to the day's own GMV by the period's rule
+    (``partition`` / ``report_calc.partition_channels``): TTLK kept, Quảng cáo gives way,
+    Organic the rest, never negative (b1202 B3)."""
+    got = calc.partition_channels(
+        total, gmv_by.get("ads"), gmv_by.get("affiliate"), gmv_by.get("organic"), no_ads=no_ads
+    )
+    return dict(zip(tq.CHANNELS, got, strict=True))
 
 
 def _figures(split: dict[str, Any]) -> tq.Figures:
@@ -482,6 +494,8 @@ async def collect_tong_quan(
         else:
             ads = _f(spend.get(d))
         gmv_by = {key: _f(by[key]["gmv"]) if traffic else None for key in tq.CHANNELS}
+        if traffic and sd is not None:
+            gmv_by = day_channels(gmv_by, _f(sd.gmv), no_ads=no_ads)
         orders_by = {key: _f(by[key]["orders"]) if traffic else None for key in tq.CHANNELS}
         ads, affiliate, offers = cost_rules.true_zero_costs(
             ads, _aff_cost_day(view, d, product_id),

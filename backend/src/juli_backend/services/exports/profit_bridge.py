@@ -8,8 +8,14 @@ Two blocks:
   is Shopee's total, which still holds them: the sale lines leave them out, owner 2026-11-18),
   the buyer paid of the successful orders, the shop's offers (already deducted from what the
   buyer paid, so never a cost again) and the payout Shopee transferred (orders with an
-  income-export row). GMV - lost - pending - refunds (when held) = the GMV of the delivered
-  orders, whose buyer paid is that GMV less the offers.
+  income-export row). Every line under the GMV is on the GMV's own basis, so GMV - cancelled -
+  in transit - refunds (when held) = the delivered orders' line, exactly (b1202 B2). On Shopee's
+  total the cancelled line is the metrics layer's cancelled-after-confirmation share
+  (``metrics.cancelled_gmv``, the Theo sản phẩm row): Shopee's total leaves out an order
+  cancelled before confirmation, which the order file still lists, so the order file's cancelled
+  value would take it out twice. What is left is split over the in-transit, refund and delivered
+  orders by their buyer paid (the basis of Shopee's day totals), whole đồng, largest remainder.
+  On the sale-line headline the same split is exact: the lines are the order values.
 - **Lợi nhuận (gộp → đóng góp → ròng, #51)** -- over exactly the orders the dashboard profit counts
   (:func:`known_cost_profit`: every counted line of the order has its costs): revenue after
   output VAT, then each cost on its own line, then the profit and its margin over that revenue.
@@ -27,6 +33,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.services.shopee_analytics.metrics import allocate
 from juli_backend.services.shopee_analytics.shared import shop_profit_of, shop_profit_raw
 from juli_backend.services.shopee_profit.ladder import affiliate_cost
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
@@ -59,7 +66,8 @@ class ProfitBridge:
     #: the headline GMV still holds the refund orders (Shopee's shop total), so the bridge
     #: subtracts them; False = the headline is the sale lines, which already leave them out
     refunds_in_gmv: bool
-    paid_success: float  # buyer paid (VAT included) of the delivered orders
+    #: the delivered orders' share of the GMV (buyer paid, VAT included): GMV - the lines above
+    paid_success: float
     success_orders: int
     offers: float  # khuyến mãi + voucher + combo of the counted lines: inside the buyer paid
     payout: float | None  # Shopee's payout of the orders with an income row
@@ -94,6 +102,39 @@ def _pct(part: Decimal, whole: Decimal) -> float | None:
     return None if share is None else round(float(share), 1)
 
 
+def _revenue_lines(
+    view: Any, lost: list[Any], pending: list[Any], refunds: list[Any], success: list[Any]
+) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    """(cancelled, in transit, refunds, delivered) on the headline GMV's basis (module doc).
+    No headline GMV: the order file's own figures."""
+
+    def value(pairs: list[Any], buyer_paid: bool) -> Decimal:
+        return sum(((pb.buyer_paid if buyer_paid else ln.order_value) for ln, pb in pairs), ZERO)
+
+    totals = bool(getattr(view, "gmv_from_totals", False))
+    gmv = view.metrics.gmv
+    if gmv is None:
+        return (
+            value(lost, False),
+            value(pending, False),
+            value(refunds, False),
+            value(success, True),
+        )
+    cancelled = Decimal(getattr(view.metrics, "cancelled_gmv", ZERO))
+    parts = {
+        "pending": value(pending, totals),
+        "refunds": value(refunds, totals) if totals else ZERO,
+        "success": value(success, totals),
+    }
+    share = allocate(gmv - cancelled, parts)
+    return (
+        cancelled,
+        share["pending"],
+        share["refunds"],
+        gmv - cancelled - share["pending"] - share["refunds"],
+    )
+
+
 def profit_bridge(view: Any) -> ProfitBridge:
     """The two blocks of the "Lợi nhuận" sheet for the view's window (see the module doc)."""
     pairs = list(view.pairs)
@@ -111,6 +152,10 @@ def profit_bridge(view: Any) -> ProfitBridge:
     revenue = sum((pb.revenue for _, pb in known), ZERO)
     real_fees = sum((pb.revenue for _, pb in known if pb.fee_source in REAL_FEE_SOURCES), ZERO)
     payouts = [ln.income.payout for ln, _ in with_income if ln.income.payout is not None]
+    lost_gmv, pending_gmv, held_refunds, success_gmv = _revenue_lines(
+        view, lost, pending, refunds, success
+    )
+    refunds_in_gmv = bool(getattr(view, "gmv_from_totals", False))
     coverage = view.coverage
     cogs_real = None if coverage is None else _pct(coverage.real, coverage.base)
     pack_real = (
@@ -121,14 +166,19 @@ def profit_bridge(view: Any) -> ProfitBridge:
     return ProfitBridge(
         gmv=_f(view.metrics.gmv),
         orders=view.metrics.orders,
-        lost_gmv=float(sum((ln.order_value for ln, _ in lost), ZERO)),
-        lost_orders=len({ln.order_id for ln, _ in lost}),
-        pending_gmv=float(sum((ln.order_value for ln, _ in pending), ZERO)),
+        lost_gmv=float(lost_gmv),
+        lost_orders=getattr(view.metrics, "cancelled_orders", 0)
+        if view.metrics.gmv is not None
+        else len({ln.order_id for ln, _ in lost}),
+        pending_gmv=float(pending_gmv),
         pending_orders=len({ln.order_id for ln, _ in pending}),
-        refund_gmv=float(sum((ln.order_value for ln, _ in refunds), ZERO)),
+        # held in Shopee's total: its share; else the order file's (outside the sale lines)
+        refund_gmv=float(held_refunds)
+        if refunds_in_gmv and view.metrics.gmv is not None
+        else float(sum((ln.order_value for ln, _ in refunds), ZERO)),
         refund_orders=len({ln.order_id for ln, _ in refunds}),
-        refunds_in_gmv=bool(getattr(view, "gmv_from_totals", False)),
-        paid_success=float(sum((pb.buyer_paid for _, pb in success), ZERO)),
+        refunds_in_gmv=refunds_in_gmv,
+        paid_success=float(success_gmv),
         success_orders=len({ln.order_id for ln, _ in success}),
         offers=float(sum((pb.promo_discount + pb.voucher + pb.bundle for _, pb in counted), ZERO)),
         payout=float(sum(payouts, ZERO)) if payouts else None,
