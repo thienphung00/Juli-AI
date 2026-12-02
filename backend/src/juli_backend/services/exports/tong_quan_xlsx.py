@@ -686,6 +686,48 @@ def _days_add_up(data: TongQuanData, key: str) -> bool:
     return abs(sum(d.gmv.get(key) or 0.0 for d in data.days) - period) < DAY_ROUNDING
 
 
+#: b1202 B3: the Theo ngày row of what the period (Tổng quan / Theo kênh) counts and no day
+#: shows: a day's "—" profit or marketing, the ads / TTLK GMV a day's own GMV cannot hold
+DAY_REST_LABEL = "Chưa chia theo ngày"
+
+
+def _day_rest(data: TongQuanData) -> dict[int, float]:
+    """Column -> the period's figure less the days' known ones, where the period's is known and
+    they differ (a channel the days lack on a selling day stays the Tổng's dash)."""
+    days = data.days
+    columns: dict[int, tuple[float | None, list[float | None]]] = {
+        2 + i: (data.now.channel(key).gmv, [d.gmv.get(key) for d in days])
+        for i, key in enumerate(CHANNELS)
+        if not any(d.total_gmv and d.gmv.get(key) is None for d in days)
+    }
+    columns[7] = (cost_of(data.now), [cost_of_day(d) for d in days])
+    columns[8] = (data.now.profit, [d.profit for d in days])
+    out: dict[int, float] = {}
+    for c, (period, values) in columns.items():
+        if period is None:
+            continue
+        diff = period - sum(v for v in values if v is not None)
+        if abs(diff) >= DAY_ROUNDING:
+            out[c] = diff
+    # the channels' part only moves GMV between channels: the days hold the period's GMV and the
+    # row's channels add up to 0, else the days are not reconciled and the Tổng stays a dash
+    channel_cols = [c for c in out if c in (2, 3, 4)]
+    if channel_cols and not _channels_only_move(data, sum(out[c] for c in channel_cols)):
+        for c in channel_cols:
+            del out[c]
+    return out
+
+
+def _channels_only_move(data: TongQuanData, moved: float) -> bool:
+    if data.now.gmv is None:
+        return False
+    days_gmv = sum(
+        d.total_gmv if d.total_gmv is not None else sum(v or 0.0 for v in d.gmv.values())
+        for d in data.days
+    )
+    return abs(data.now.gmv - days_gmv) < DAY_ROUNDING and abs(moved) < DAY_ROUNDING
+
+
 def cost_of_day(d: DayRow) -> float | None:
     """One day's Chi phí marketing, by the rule of :func:`cost_of`."""
     return _marketing(d.ads_cost, d.aff_cost, d.offer_cost)
@@ -706,11 +748,20 @@ def _days(wb: Workbook, data: TongQuanData) -> None:
         put(ws, r, 6, _dash(orders), INT)
         put(ws, r, 7, _dash(cost_of_day(d)), MONEY)
         put(ws, r, 8, _dash(d.profit), MONEY)
-    total = r + 1
-    put(ws, total, 1, "Tổng", bold=True)
     partial = {2 + i for i, key in enumerate(CHANNELS) if not _days_add_up(data, key)}
     if any(cost_of_day(d) is None for d in data.days):
         partial.add(7)
+    rest = _day_rest(data) if data.days else {}
+    if rest:  # b1202 B3: what the period counts and no day shows, so the Tổng is the period's
+        r += 1
+        put(ws, r, 1, DAY_REST_LABEL)
+        for c, amount in rest.items():
+            put(ws, r, c, amount, MONEY)
+        partial -= set(rest)
+    if data.days and cost_of(data.now) is not None:  # the days (and the rest row) add up to it
+        partial.discard(7)
+    total = r + 1
+    put(ws, total, 1, "Tổng", bold=True)
     for c in range(2, 9):
         L = col(c)
         v = f"=SUM({L}{DAY_FIRST}:{L}{r})" if data.days else DASH  # no rows: never its own cell
