@@ -87,10 +87,14 @@ from juli_backend.services.ingest.mapping import (
 )
 from juli_backend.services.ingest.precedence import count_source_conflicts, log_source_conflicts
 from juli_backend.services.ingest.rank_guard import (
+    equal_rank_older,
+    json_adds_keys,
+    merged_json_set,
     newer_wins_where,
     not_older,
     ranked_set,
     ranked_where,
+    writer_wins,
 )
 from juli_backend.services.ingest.schemas import (
     DatasetRow,
@@ -423,15 +427,24 @@ async def _upsert(
     model: Any,
     key_columns: tuple[str, ...],
     values: list[dict[str, Any]],
+    *,
+    merge_extra: bool = False,
 ) -> None:
     """Insert, or update the row on the same key by the composed precedence rule
     (``rank_guard.ranked_set``, owner 2026-11-18 + R7): a higher rank (API > Connector > file)
     replaces with its non-null values; at an equal rank the newer capture wins and an older one is
     ignored; a lower rank only fills NULL columns. A NULL never clears a stored value, and the
-    provenance follows the winning writer."""
+    provenance follows the winning writer.
+
+    ``merge_extra`` (``platform_promotions``, batch-1201-c fix3 A): ``extra`` merges key by key
+    (``rank_guard.merged_json_set``), and an equal-rank older post that carries keys the stored
+    ``extra`` lacks adds just those keys (every other column stays). Two writers share a key --
+    the programme snapshot and the combo list on the combo's start day -- and neither may erase
+    the other's keys, whichever is posted first."""
     if not values:
         return
     insert = _insert(session)
+    dialect = session.get_bind().dialect.name
     table = model.__table__
     for start in range(0, len(values), UPSERT_CHUNK):
         stmt = insert(model).values(values[start : start + UPSERT_CHUNK])
@@ -440,12 +453,17 @@ async def _upsert(
             for column in values[0]
             if column not in key_columns and column not in ("id", "created_at")
         ]
-        await session.execute(
-            stmt.on_conflict_do_update(
-                index_elements=list(key_columns),
-                set_=ranked_set(table, stmt.excluded, mutable, _PROVENANCE_COLUMNS),
-                where=ranked_where(table, stmt.excluded),
+        set_ = ranked_set(table, stmt.excluded, mutable, _PROVENANCE_COLUMNS)
+        where = ranked_where(table, stmt.excluded)
+        if merge_extra and "extra" in mutable:
+            older = equal_rank_older(table, stmt.excluded)
+            set_ = {column: case((older, table.c[column]), else_=v) for column, v in set_.items()}
+            set_["extra"] = merged_json_set(
+                table, stmt.excluded, "extra", dialect, wins=writer_wins(table, stmt.excluded)
             )
+            where = or_(where, json_adds_keys(table, stmt.excluded, "extra", dialect))
+        await session.execute(
+            stmt.on_conflict_do_update(index_elements=list(key_columns), set_=set_, where=where)
         )
 
 
@@ -911,7 +929,9 @@ async def _write(
             [row for row in rows if isinstance(row, ShopeeVoucherSettingRow)], body, provenance
         )
         promotions += _combo_values(_typed(rows, ShopeeComboSettingRow), body, provenance)
-        await _upsert(session, PlatformPromotion, _PROMOTION_KEY_COLUMNS, promotions)
+        await _upsert(
+            session, PlatformPromotion, _PROMOTION_KEY_COLUMNS, promotions, merge_extra=True
+        )
         await _verify_now(
             session,
             provenance["shop_id"],
