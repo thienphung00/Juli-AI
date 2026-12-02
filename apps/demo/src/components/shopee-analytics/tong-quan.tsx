@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 
+import type { NavPlatform } from "../../lib/app-navigation";
 import { PLATFORM_NAME_TABLE, channelCellBlank, channelName, channelOutsideTotal, channelRowsForDisplay } from "../../lib/platform-labels";
 import { useShopee } from "../../lib/shopee-analytics/context";
 import { saveBlob, tongQuanFileName } from "../../lib/shopee-analytics/download";
@@ -30,6 +31,8 @@ import { DataThrough, Ini, ResourceState, initialsOf } from "./ui";
 export type Level = "shop" | "product";
 
 const AD_BASE: Readonly<Record<AdBase, string>> = { traffic_overview: "Lưu lượng", ads_report: "Báo cáo DVHT" };
+/** The base an ad figure stands on; "Báo cáo DVHT" is Shopee's report, never named for a TikTok shop. */
+const adBaseText = (platform: NavPlatform, base: AdBase): string | null => (platform === "tiktok" && base === "ads_report" ? null : AD_BASE[base]);
 /** The Phân tích `channel` a row opens (none for the two parents that hold several). */
 const CHANNEL_OF: Partial<Record<ChannelKey, string>> = {
   organic_card: "the_san_pham",
@@ -160,7 +163,7 @@ export function TongQuanView({ params }: { readonly params: URLSearchParams }) {
             </span>
           ) : null}
           {ready ? <UnsettledChip split={ready} /> : null}
-          {ready && host.api.exportTongQuan ? (
+          {ready && host.api.exportTongQuan && host.platform !== "tiktok" ? (
             <button
               className="sa-btn sa-btn--s"
               data-testid="sa-export"
@@ -263,7 +266,7 @@ function UnsettledChip({ split }: { readonly split: ChannelSplit }) {
 const suffix = (mode: ValueMode) => (mode === "avg" ? " / ngày" : "");
 
 function Tiles({ data, mode, product, state }: { readonly data: ChannelSplit; readonly mode: ValueMode; readonly product: string | null; readonly state: WindowState }) {
-  const { links } = useShopee();
+  const { links, platform } = useShopee();
   const days = daysOf(data);
   const k = data.kpis;
   const p = data.kpis_prev ?? null;
@@ -285,7 +288,7 @@ function Tiles({ data, mode, product, state }: { readonly data: ChannelSplit; re
       {lines}
     </Link>
   );
-  const line = (key: string, label: string, v: number | null | undefined, before: number | null | undefined, tag?: string) =>
+  const line = (key: string, label: string, v: number | null | undefined, before: number | null | undefined, tag?: string | null) =>
     v === null || v === undefined ? null : (
       <span className="sa-tq__line" data-testid={`sa-cost-${key}`} key={key}>
         <span>
@@ -317,7 +320,7 @@ function Tiles({ data, mode, product, state }: { readonly data: ChannelSplit; re
           "margin",
           -1,
           <>
-            {line("ads", metricLabel("cost_ads"), k.cost_ads, p?.cost_ads, AD_BASE.ads_report)}
+            {line("ads", metricLabel("cost_ads"), k.cost_ads, p?.cost_ads, adBaseText(platform, "ads_report"))}
             {line("affiliate", "Tiếp thị liên kết", k.cost_affiliate, p?.cost_affiliate)}
             {line("offers", metricLabel("cost_offers"), k.cost_offers, p?.cost_offers)}
           </>,
@@ -418,13 +421,14 @@ function ChannelTable({ data, mode, product, state, weakest }: { readonly data: 
       {channelRowsForDisplay(platform, data.rows).map((r) => {
         const channel = CHANNEL_OF[r.key];
         const outside = channelOutsideTotal(platform, r.key);
+        const base = r.ad_base ? adBaseText(platform, r.ad_base) : null;
         return (
           <div className={`sa-tq__row${r.parent ? " sa-tq__row--child" : ""}${outside ? " sa-tq__row--outside" : ""}`} data-outside-total={outside ? "true" : undefined} data-testid={`sa-channel-${r.key}`} key={r.key} role="row">
             <span className="sa-tq__name" role="cell">
               <Link href={analysisHref(links, { metric: "gmv", channel, product, mode }, state)}>{channelName(platform, r.key)}</Link>
-              {r.ad_base ? (
+              {base ? (
                 <span className="sa-tq__src" data-testid={`sa-base-${r.key}`}>
-                  {AD_BASE[r.ad_base]}
+                  {base}
                 </span>
               ) : null}
             </span>

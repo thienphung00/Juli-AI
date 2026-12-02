@@ -50,6 +50,9 @@ class Catalog:
     items: dict[str, ItemInfo] = field(default_factory=dict)
     sku_to_item: dict[str, str] = field(default_factory=dict)
     ambiguous_skus: set[str] = field(default_factory=set)
+    #: S2: item id -> the name the shop's ``products`` rows hold (a TikTok shop only). Shown
+    #: where the catalogue has no name; these ids are not catalogue items.
+    product_names: dict[str, str] = field(default_factory=dict)
 
     def name(self, item_id: str) -> str:
         info = self.items.get(item_id)
@@ -59,6 +62,14 @@ class Catalog:
             sku = item_id[len(SKU_PREFIX) :]
             return UNMATCHED_LABEL if sku in ("", "unknown") else sku
         return item_id
+
+    def display_name(self, item_id: str) -> str:
+        """What a screen calls the item: its catalogue name, else its ``products`` name, else
+        :meth:`name`'s fallback."""
+        info = self.items.get(item_id)
+        if info and info.name:
+            return info.name
+        return self.product_names.get(item_id) or self.name(item_id)
 
     @staticmethod
     def is_unmatched(item_id: str) -> bool:

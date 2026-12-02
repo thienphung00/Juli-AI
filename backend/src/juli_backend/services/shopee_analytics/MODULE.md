@@ -218,3 +218,22 @@ Thẻ sản phẩm + Video + LIVE, Quảng cáo is `None`, and a row / luồng w
   spend > 0. Every ads-report row carries `spend`; the four add up to `kpis.cost_ads`.
 - `overview.kpi_strip.gmv` / `.orders` and `gmv.shopee_gmv` / `.shopee_orders` are ShopMetrics
   (`shop_metrics.gmv`), never the raw window total `PeriodView.shop_gmv`.
+
+## TikTok product names, product page price and stock, partial periods (batch-1201-b, #70 / #72)
+
+- No TikTok job writes `platform_items`. `load_context` fills `Catalog.product_names` from the
+  shop's `products` rows (`PlatformItemsRepo.listed_names`; empty for any other platform).
+  `PeriodView.names` uses them where the catalogue has no name (`Catalog.display_name`), so Phân
+  tích, the rankings, the product picker and the product page share one name. These ids are not
+  catalogue items: no listing, cost or fee rule changes.
+- Product page header of a TikTok shop (`load_item_header`, `ItemHeader.source = "products"`):
+  stock = the sum of the product's `inventory_items` rows; price = `products.price` only for a
+  product with exactly one SKU row (it is the first variation's price). Nothing stored is `None`,
+  never 0; no order-line price stands in. A listed product opens even when it sold nothing.
+- `queries.product_page` loads a TikTok shop's selected windows with `compute.ROWS_PARTIAL`: a
+  data day without a stored row does not raise `RowsNotMaterialized`. Such a window
+  (`PeriodView.stored_days_only`) sums only the stored rows (GMV, đơn, AOV, line GMV / đơn, the
+  daily series); the previous-period figures, profit, five numbers, price range, price levers and
+  the SKU / cost rows are `None` / empty, and a partial 30-day window gives no "Biên cuối". The
+  Shopee gate, every other screen and the Ops route are unchanged.
+

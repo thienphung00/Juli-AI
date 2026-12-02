@@ -13,6 +13,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.services.metrics.registry import Platform
 from juli_backend.services.shopee_analytics import funnel
 from juli_backend.services.shopee_analytics.catalog import ItemInfo
 from juli_backend.services.shopee_analytics.compute import SOURCE_REPORT, PeriodView
@@ -31,8 +32,13 @@ from juli_backend.services.shopee_analytics.loaders import (
     ShopContext,
 )
 from juli_backend.services.shopee_analytics.margins import Rates, final_margin, measured_rates
-from juli_backend.services.shopee_analytics.matrix import ads_overlay, product_row
+from juli_backend.services.shopee_analytics.matrix import (
+    BASIS_UNKNOWN,
+    ads_overlay,
+    product_row,
+)
 from juli_backend.services.shopee_analytics.shared import five_for, five_json
+from juli_backend.services.shopee_analytics.stored import ROWS_MISSING_CODE
 from juli_backend.services.shopee_profit.floor import FloorInputs, compute_floor
 from juli_backend.services.shopee_profit.ladder import affiliate_cost
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
@@ -350,19 +356,76 @@ def product_funnel_json(view: PeriodView, product_id: str) -> dict[str, Any]:
     return out
 
 
+#: S6: what a product row takes from the order lines, ads or traffic tables of the whole window
+_NOT_STORED = (
+    "price_min",
+    "price_max",
+    "list_price",
+    "price_basis",
+    "profit",
+    "flows",
+    "card_children",
+    "traffic",
+)
+_FIVE_BLOCKS = ("discount", "extra_revenue_per_extra_spend", "margin", "orders", "aov")
+_FINAL_MARGIN_KEYS = (
+    "final_margin_pct",
+    "final_margin_basis",
+    "final_margin_note",
+    "final_margin_rates",
+)
+
+
+def _row(view: PeriodView, product_id: str, platform: str) -> dict[str, Any]:
+    """The product row; on a window with a missing day (S6) only the stored product rows' sums of
+    the days they hold, everything else ``None`` (never 0, never the raw tables)."""
+    row = product_row(view, product_id, platform)
+    if not view.stored_days_only:
+        return row
+    split = view.metrics.split(product_id)
+    return {
+        **row,
+        **dict.fromkeys(_NOT_STORED),
+        "gmv": None if split is None else num(split.gmv),
+        "orders": None if split is None else split.orders,
+        "line_gmv": None if split is None else num(split.line_gmv),
+        "line_orders": None if split is None else split.line_orders,
+        "margin_basis": BASIS_UNKNOWN,
+        "levers": [
+            {**dict.fromkeys(lever), "key": lever["key"], "label": lever["label"]}
+            for lever in row["levers"]
+        ],
+    }
+
+
+def _unknown_five(five: dict[str, Any]) -> dict[str, Any]:
+    """S6: the five numbers stand on the order lines of both whole periods: all unknown."""
+    blank = {name: dict.fromkeys(five[name]) for name in _FIVE_BLOCKS}
+    blank["extra_revenue_per_extra_spend"].update(status="undefined", below_one=False)
+    return {
+        **five,
+        **blank,
+        "spend_cap": None,
+        "comparison": {"available": False, "reason": ROWS_MISSING_CODE},
+    }
+
+
 def kpi_block(
     now: PeriodView, before: PeriodView, product_id: str, platform: str = "shopee"
 ) -> dict[str, Any]:
-    row = product_row(now, product_id, platform)
+    partial = now.stored_days_only
+    row = _row(now, product_id, platform)
     prev = product_row(before, product_id, platform)
-    table = now.flows.products.get(product_id) if now.flows else None
+    # S6: a flow table may hold the raw period rows, so a partial window shows no views / clicks
+    table = now.flows.products.get(product_id) if now.flows and not partial else None
     views = clicks = None
     if table is not None:
         flows = [r for r in table.rows if not r.is_residual]
         views = sum((r.views or 0) for r in flows) or None
         clicks = sum((r.clicks or 0) for r in flows) or None
     gmv, orders = row["gmv"], row["orders"]
-    comparable = before.comparable_as_previous
+    # S6: part of a period is never compared with a whole one
+    comparable = before.comparable_as_previous and not partial
     if not comparable:  # P100-A (A.3): never a previous figure the period cannot be compared to
         prev = {**prev, "gmv": None, "orders": None}
     five = five_json(
@@ -388,7 +451,7 @@ def kpi_block(
         "funnel": product_funnel_json(now, product_id),
         "aov": num(safe_div(Decimal(str(gmv)), Decimal(orders))) if gmv and orders else None,
         "profit": row["profit"],
-        "five_numbers": five,
+        "five_numbers": _unknown_five(five) if partial else five,
         "coverage": now.metrics.coverage(),
         "basis": {
             "gmv": row["gmv_basis"],
@@ -490,10 +553,19 @@ def header_block(
     product_id: str,
     as_of: date,
     ambiguous_skus: set[str] | frozenset[str] = frozenset(),
+    platform: str = "shopee",
 ) -> dict[str, Any]:
-    lines = [ln for ln, _ in _lines_of(view, product_id)]
+    # S3: a TikTok header's price is the stored one only, never an order line's
+    lines = [] if platform == Platform.tiktok else [ln for ln, _ in _lines_of(view, product_id)]
     last_line = max(lines, key=lambda ln: ln.order_date) if lines else None
-    title = (snap.title if snap and snap.title else None) or (info.name if info else None)
+    # S2: a ``products`` title (TikTok) stands only where the catalogue has no name
+    listed = snap is not None and snap.source == "products"
+    captured = None if snap is None or listed else snap.title
+    title = (
+        captured
+        or (info.name if info else None)
+        or (snap.title if snap is not None and listed else None)
+    )
     missing: list[str] = []
 
     def pick(value: Any, field: str) -> Any:
@@ -527,7 +599,7 @@ def header_block(
                 or (last_line.deal_price if last_line else None)
             ),
             "promo_label": snap.promo_label if snap else None,
-            "source": "snapshot"
+            "source": snap.source
             if snap and snap.list_price is not None
             else ("last_order_line" if last_line else None),
             "captured_at": snap.captured_at.isoformat() + "Z"
@@ -644,6 +716,47 @@ def daily_block(view: PeriodView, product_id: str, rows: list[Any], source: str)
     }
 
 
+def _stored_daily(view: PeriodView, product_id: str) -> dict[str, Any]:
+    """S6: the daily series of a window with a missing day: the stored product rows, day by day."""
+    rows = view.data.funnel.product_days if view.data.funnel is not None else ()
+    return {
+        "source": "stored_daily",
+        "window": view.window.json(),
+        "days": [
+            {
+                "day": d.day.isoformat(),
+                "gmv": num(d.gmv),
+                "orders": d.orders,
+                "views": d.views,
+                "clicks": d.clicks,
+            }
+            for d in sorted(rows, key=lambda r: r.day)
+            if d.item_id == product_id
+        ],
+        "note": None,
+    }
+
+
+def _cost_skus(
+    ctx: ShopContext,
+    now: PeriodView,
+    rates_view: PeriodView,
+    product_id: str,
+    snap: ItemHeader | None,
+) -> list[dict[str, Any]]:
+    """The product page's SKU rows. They are made of order lines: none for a window with a
+    missing day (S6), and no "Biên cuối" when its 30-day rates would come from one."""
+    if now.stored_days_only:
+        return []
+    skus = sku_waterfall(
+        now, ctx, product_id, assumed_costs=False, snap=snap, rates_view=rates_view
+    )
+    if rates_view.stored_days_only:
+        for sku in skus:
+            sku.update(dict.fromkeys(_FINAL_MARGIN_KEYS))
+    return skus
+
+
 def _part_of(total: Decimal | None, value: Decimal, of: Decimal) -> Decimal | None:
     """``total`` x ``value`` / ``of``; 0 of a total of 0, ``None`` without a share."""
     if total is None or total == 0:
@@ -730,7 +843,7 @@ def build_product_page(
 ) -> dict[str, Any]:
     now, before = views[selected]
     info = ctx.catalog.items.get(product_id)
-    header = header_block(info, snap, now, product_id, as_of, ctx.catalog.ambiguous_skus)
+    header = header_block(info, snap, now, product_id, as_of, ctx.catalog.ambiguous_skus, platform)
     header["versions"] = versions_block(history or [])
     return {
         "platform": "shopee",
@@ -744,21 +857,18 @@ def build_product_page(
         "kpi_by_period": {
             key: kpi_block(n, b, product_id, platform) for key, (n, b) in views.items()
         },
-        "nguon": product_row(now, product_id, platform),
+        "nguon": _row(now, product_id, platform),
         "ads": {
             **ads_overlay(now, product_id, platform=platform),
             **ads_campaigns_block(now, product_id),
         },
-        "daily": daily_block(now, product_id, *(daily or ([], "none"))),
+        "daily": _stored_daily(now, product_id)
+        if now.stored_days_only
+        else daily_block(now, product_id, *(daily or ([], "none"))),
         "freshness": freshness,
         "cost_and_floor": {
-            "skus": sku_waterfall(
-                now,
-                ctx,
-                product_id,
-                assumed_costs=False,
-                snap=snap,
-                rates_view=views["30d"][0] if "30d" in views else now,
+            "skus": _cost_skus(
+                ctx, now, views["30d"][0] if "30d" in views else now, product_id, snap
             ),
             "coverage_label": COST_MISSING_LABEL,
             "margin_note": "Biên ở giá bán: một đơn ở giá bán hôm nay sau phí sàn, giá "

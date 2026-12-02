@@ -219,6 +219,7 @@ async def load_context(session: AsyncSession, shop_id: uuid.UUID) -> ShopContext
             for s in snaps
         ),
     )
+    catalog.product_names = await PlatformItemsRepo(session).listed_names(shop_id)
     rule_rows = await ShopRulesReadRepo(session).current(shop_id, RULE_KEYS_READ)
     rules = read_rules(RuleRow(r.rule_key, r.scope_ref, r.value) for r in rule_rows)
     scope_to_sku = {
@@ -1386,6 +1387,29 @@ class ItemHeader:
     created_on: date | None = None
     captured_at: Any = None
     snapshot_variations: list[dict[str, Any]] = field(default_factory=list)
+    #: where the price comes from: "snapshot", or "products" (a TikTok shop, S3)
+    source: str = "snapshot"
+
+
+async def _listed_header(
+    session: AsyncSession, shop_id: uuid.UUID, item_id: str
+) -> ItemHeader | None:
+    """S3 (owner #70): a TikTok shop has no snapshot, so the header reads ``products`` /
+    ``inventory_items`` (None for any other shop). The stored price is the first variation's: it
+    stands only for a product with exactly one SKU row. Stock is the sum of the SKU rows. Nothing
+    stored is None, never 0."""
+    found = await PlatformItemsRepo(session).listed_product(shop_id, item_id)
+    if found is None:
+        return None
+    skus = found.sku_quantities
+    single = len(skus) == 1 and found.price is not None and found.price > 0
+    return ItemHeader(
+        item_id=item_id,
+        title=found.title,
+        list_price=found.price if single else None,
+        stock=sum(skus) if skus else None,
+        source="products",
+    )
 
 
 async def load_item_header(
@@ -1393,7 +1417,7 @@ async def load_item_header(
 ) -> ItemHeader | None:
     rows = await PlatformItemSnapshotsRepo(session).latest_per_item(shop_id, [item_id])
     if not rows:
-        return None
+        return await _listed_header(session, shop_id, item_id)
     head = next((r for r in rows if r.variation_id == ""), rows[0])
     title = head.title
     if not title:

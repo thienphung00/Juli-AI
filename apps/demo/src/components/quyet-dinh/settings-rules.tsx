@@ -90,8 +90,11 @@ export function SettingsPageClient() {
     setTab(next);
     writeSettingsTab(next);
   };
-  const tabs = <SettingsTabs active={tab} onChange={choose} showConnector={shopee} />;
-  if (tab === "connector" && shopee) {
+  // owner #256: a TikTok shop has no Thông số shop / Loại trừ / Đề xuất kế hoạch (an old link shows the rules)
+  const tiktok = platform === "tiktok";
+  const shown: SettingsTab = tiktok && SHOPEE_DATA_TABS.includes(tab) ? "rules" : tab;
+  const tabs = <SettingsTabs active={shown} onChange={choose} showConnector={shopee} showShopData={!tiktok} />;
+  if (shown === "connector" && shopee) {
     return (
       <ConnectorSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
@@ -100,7 +103,7 @@ export function SettingsPageClient() {
       />
     );
   }
-  if (tab === "inputs") {
+  if (shown === "inputs") {
     return (
       <ShopInputsSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
@@ -109,7 +112,7 @@ export function SettingsPageClient() {
       />
     );
   }
-  if (tab === "exclusions") {
+  if (shown === "exclusions") {
     return (
       <ExclusionsSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
@@ -118,7 +121,7 @@ export function SettingsPageClient() {
       />
     );
   }
-  if (tab === "plan") {
+  if (shown === "plan") {
     return (
       <PlannedChangesSettings
         auth={{ token: auth.token, shopId: auth.shop.shopId }}
@@ -127,7 +130,7 @@ export function SettingsPageClient() {
       />
     );
   }
-  return tab === "privacy" ? (
+  return shown === "privacy" ? (
     <PrivacySettings tabs={tabs} token={auth.token} />
   ) : (
     <SignedInRulesSettings
@@ -145,6 +148,9 @@ interface SettingsAuth {
 }
 
 export type SettingsTab = "rules" | "inputs" | "plan" | "privacy" | "exclusions" | "connector";
+
+/** The tabs that stand on Shopee data and routes: not on a TikTok shop (owner #256). */
+const SHOPEE_DATA_TABS: readonly SettingsTab[] = ["inputs", "exclusions", "plan"];
 
 /** `/settings?tab=quyen-rieng-tu` opens Quyền riêng tư (the /privacy page's "Cài đặt → Quyền riêng tư"). */
 export const PRIVACY_TAB_QUERY = "quyen-rieng-tu";
@@ -186,11 +192,14 @@ export function SettingsTabs({
   active,
   onChange,
   showConnector = false,
+  showShopData = true,
 }: {
   readonly active: SettingsTab;
   readonly onChange: (tab: SettingsTab) => void;
   /** P96: a Shopee shop gets the Juli Connector tab. */
   readonly showConnector?: boolean;
+  /** false (a TikTok shop): no Thông số shop, Loại trừ or Đề xuất kế hoạch tab. */
+  readonly showShopData?: boolean;
 }) {
   const tab = (key: SettingsTab, label: string) => (
     <button
@@ -208,9 +217,9 @@ export function SettingsTabs({
     <div className="settings-tabs">
       <div aria-label="Phần cài đặt" className="settings-view__tabs" role="tablist">
         {tab("rules", "Quy tắc")}
-        {tab("inputs", SHOP_INPUTS_TAB_LABEL)}
-        {tab("exclusions", EXCLUSIONS_TAB_LABEL)}
-        {tab("plan", PLANNED_CHANGES_TAB_LABEL)}
+        {showShopData ? tab("inputs", SHOP_INPUTS_TAB_LABEL) : null}
+        {showShopData ? tab("exclusions", EXCLUSIONS_TAB_LABEL) : null}
+        {showShopData ? tab("plan", PLANNED_CHANGES_TAB_LABEL) : null}
         {showConnector ? tab("connector", "Juli Connector") : null}
         {tab("privacy", PRIVACY_TAB_LABEL)}
       </div>

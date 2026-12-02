@@ -16,7 +16,9 @@ export function ProductKolTab({ productId, productName }: { readonly productId: 
 }
 
 function Body({ productName, report }: { readonly productName: string; readonly report: KolProductReport }) {
-  const { links } = useShopee();
+  const { links, platform } = useShopee();
+  // Shopee's own ROI column (its KOL export) has no TikTok counterpart.
+  const tiktok = platform === "tiktok";
   const rows = report.rows;
   const rate = productRateText(report);
   return (
@@ -27,9 +29,9 @@ function Body({ productName, report }: { readonly productName: string; readonly 
       <Link className="sa-link" href={links.screen("phan-tich", new URLSearchParams({ tab: "kol" }))}>
         Xem tất cả KOL trong Phân tích ›
       </Link>
-      <div className="kol-table kol-table--compact" role="table">
+      <div className={`kol-table kol-table--compact ${tiktok ? "kol-table--no-roi" : ""}`} role="table">
         <div className="kol-row kol-row--head" role="row">
-          {["KOL · kênh", "Đơn", "GMV", "Hoa hồng", "Lợi nhuận ròng", "Chi phí mẫu", "Lợi nhuận sau mẫu", "ROI gồm mẫu", "ROI Shopee (chỉ hoa hồng)", "Hoàn vốn", "Thẻ"].map((h) => (
+          {["KOL · kênh", "Đơn", "GMV", "Hoa hồng", "Lợi nhuận ròng", "Chi phí mẫu", "Lợi nhuận sau mẫu", "ROI gồm mẫu", "ROI Shopee (chỉ hoa hồng)", "Hoàn vốn", "Thẻ"].filter((h) => !tiktok || h !== "ROI Shopee (chỉ hoa hồng)").map((h) => (
             <span key={h} role="columnheader">
               {h}
             </span>
@@ -57,7 +59,7 @@ function Body({ productName, report }: { readonly productName: string; readonly 
               <b className={t.roiBad ? "sa-tone--down" : t.few ? "sd-hint--warn" : ""} role="cell">
                 {t.roi}
               </b>
-              <span role="cell">{t.roiShopee}</span>
+              {tiktok ? null : <span role="cell">{t.roiShopee}</span>}
               <span role="cell">{t.payback}</span>
               <span role="cell">
                 {r.card ? (
@@ -77,7 +79,7 @@ function Body({ productName, report }: { readonly productName: string; readonly 
         {rows.length === 0 ? <Empty testId="kl-empty">Chưa có KOL nào bán sản phẩm này trong 30 ngày.</Empty> : null}
       </div>
       <p className="sa-hint">
-        ROI Shopee (chỉ hoa hồng) là giá trị trong file xuất KOL của Shopee, giữ nguyên. ROI gồm mẫu = (lợi nhuận ròng − chi phí mẫu) ÷ (hoa hồng + chi phí mẫu). Cặp KOL × sản phẩm có dưới {report.labels.low_data_threshold} đơn mang nhãn “{report.labels.low_data}”.
+        {tiktok ? null : "ROI Shopee (chỉ hoa hồng) là giá trị trong file xuất KOL của Shopee, giữ nguyên. "}ROI gồm mẫu = (lợi nhuận ròng − chi phí mẫu) ÷ (hoa hồng + chi phí mẫu). Cặp KOL × sản phẩm có dưới {report.labels.low_data_threshold} đơn mang nhãn “{report.labels.low_data}”.
       </p>
     </Section>
   );
