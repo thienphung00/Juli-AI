@@ -1,7 +1,6 @@
-"""C1 (owner 2026-11-25): an order still on its way is an order. Its cost is not known yet, so its
-day's ads are not charged to the orders whose costs are known, and the day is never a "day
-without orders". Before, in-transit lines were outside the ads share: a day whose orders were all
-in transit charged its whole spend against nothing (profit = -ads). Synthetic data only."""
+"""C1 (owner 2026-11-25) for ads, REVERSED by b1202-ads (owner 02/12, "only real ad spend"):
+the profit charges every day's ad spend, in-transit days included; an in-transit order stays
+outside the profit (no cost yet). Synthetic data only."""
 
 from __future__ import annotations
 
@@ -68,7 +67,7 @@ def _fig(pairs, gmv, daily, **kw):
     return known_cost_profit(sp, pairs, Decimal(gmv), daily, **kw)
 
 
-def test_a_day_with_only_in_transit_orders_charges_no_ads():
+def test_a_day_with_only_in_transit_orders_charges_its_ads():
     pairs = [
         _pair("o1", 100_000, 4, 40_000),
         _pair("o2", 900_000, 5, status=OrderStatus.IN_TRANSIT),
@@ -76,23 +75,22 @@ def test_a_day_with_only_in_transit_orders_charges_no_ads():
     daily = {date(2026, 11, 4): Decimal(10_000), date(2026, 11, 5): Decimal(60_000)}
     fig = _fig(pairs, 1_000_000, daily)
     assert fig.ads_no_order_days == ZERO
-    assert fig.ads_charged == Decimal(10_000)
-    assert fig.profit == Decimal(30_000)
-    assert fig.margin_pct == Decimal("30.0")
-    assert fig.ads_total == Decimal(70_000)
+    assert fig.ads_charged == Decimal(70_000) == fig.ads_total
+    assert fig.profit == Decimal(-30_000)
+    assert fig.margin_pct == Decimal("-30.0")
 
 
-def test_a_mixed_day_charges_the_known_orders_share_of_every_open_order():
+def test_a_mixed_day_charges_its_whole_spend():
     pairs = [
         _pair("o1", 100_000, 4, 40_000),
         _pair("o2", 300_000, 4, status=OrderStatus.IN_TRANSIT),
     ]
     fig = _fig(pairs, 400_000, {date(2026, 11, 4): Decimal(20_000)})
-    assert fig.ads_charged == Decimal(5_000)  # 20k x 100k / 400k, not the whole 20k
-    assert fig.profit == Decimal(35_000)
+    assert fig.ads_charged == Decimal(20_000)
+    assert fig.profit == Decimal(20_000)
 
 
-def test_the_window_share_counts_in_transit_orders_too():
+def test_the_window_basis_charges_the_whole_report_spend():
     pairs = [
         _pair("o1", 100_000, 4, 40_000),
         _pair("o2", 100_000, 5, status=OrderStatus.IN_TRANSIT),
@@ -100,7 +98,7 @@ def test_the_window_share_counts_in_transit_orders_too():
     sp = shop_profit(pairs, campaigns=[AdCampaign("c", Decimal(10_000))], product_ad_spend={})
     fig = known_cost_profit(sp, pairs, Decimal(200_000))
     assert fig.ads_basis == "window"
-    assert fig.ads_charged == Decimal(5_000)
+    assert fig.ads_charged == Decimal(10_000)
 
 
 def test_a_day_with_no_orders_or_only_cancelled_ones_still_charges_its_ads():
@@ -110,11 +108,11 @@ def test_a_day_with_no_orders_or_only_cancelled_ones_still_charges_its_ads():
     ]
     daily = {date(2026, 11, d): Decimal(10_000) for d in (4, 5, 6)}
     fig = _fig(pairs, 100_000, daily)
-    assert fig.ads_no_order_days == Decimal(20_000)  # day 5 (cancelled only) and day 6
+    assert fig.ads_charged == Decimal(30_000)  # days 5 (cancelled only) and 6 included
     assert fig.profit == Decimal(10_000)
 
 
-def test_the_stored_day_of_in_transit_orders_has_no_profit_not_minus_ads():
+def test_the_stored_day_of_in_transit_orders_is_minus_its_ads():
     day = date(2026, 11, 5)
 
     def view(pairs):
@@ -127,7 +125,7 @@ def test_the_stored_day_of_in_transit_orders_has_no_profit_not_minus_ads():
         )
 
     moving = [_pair("o2", 900_000, 5, status=OrderStatus.IN_TRANSIT)]
-    assert materialize._no_order_day_profit(view(moving), day) is None
+    assert materialize._no_order_day_profit(view(moving), day) == Decimal(-60_000)
     assert materialize._no_order_day_profit(view([]), day) == Decimal(-60_000)
     gone = [_pair("o3", 900_000, 5, status=OrderStatus.CANCELLED)]
     assert materialize._no_order_day_profit(view(gone), day) == Decimal(-60_000)

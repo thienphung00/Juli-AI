@@ -139,14 +139,12 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
 
 ## One calculation (batch-1117b R11, R12, C4)
 
-- **R11 profit counts all ads.** `shop_profit.known_cost_profit` charges each day's ads by that day's
-  known-cost GMV share (unchanged). A day with spend and NO counted order line is charged whole to its
-  own bridge line `ads_no_order_days` ("Quảng cáo ngày không có đơn"), and `profit` subtracts it. Partial
-  windows keep "missing is not zero": `shared.order_data_days` names the days the order data speaks for
-  (everything when Shopee's daily / period totals cover the window, else the order export's span clipped
-  to the window plus the days with lines); spend on a day outside it, and on a day whose orders all lack
-  costs, is not charged and stays in `ads_total` only. So ads charged = the spend of the days counted,
-  and the label says `charged / tổng chi QC`.
+- **R11 profit counts all ads** (b1202-ads, owner 02/12: "only real ad spend"). `shop_profit.known_cost_profit`
+  charges ALL the ad spend of the window: the sum of the `ads_days` per-day spend (every day, with or
+  without orders, known costs or not, in transit, order data missing), else the ads report's total. The
+  per-day known-cost share, the 25/11 C1 in-transit share and the `ads_no_order_days` line are retired
+  (the key stays in the payload at 0). A stored day without a known-cost profit stores `-spend`
+  (`materialize._no_order_day_profit`, ROWS_VERSION 10), so the days sum to the window.
 - **R12 one ads source.** `ads_days.resolve_ad_days`: a day the daily Shopee report (CSV) has takes the
   report; the Connector fills only days the report lacks; then the period spread. A day after the newest
   Connector read with no report row stays missing (B.3). `day_sources` says which source each day used.

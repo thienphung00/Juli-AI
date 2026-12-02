@@ -70,12 +70,12 @@ from juli_backend.services.shopee_analytics.metrics import (
     shop_metrics,
 )
 from juli_backend.services.shopee_analytics.period_spread import ShopDay, SpreadDay
-from juli_backend.services.shopee_analytics.shared import order_data_days, shop_profit_raw
+from juli_backend.services.shopee_analytics.shared import shop_profit_raw
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.flows import FLOW_ORDER, RESIDUAL_KEY, FlowTable
 from juli_backend.services.shopee_profit.money import ZERO
-from juli_backend.services.shopee_profit.order_profit import OrderStatus, counts_in_sales
+from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_profit.shop_profit import known_cost_net_gmv
 
 logger = logging.getLogger(__name__)
@@ -91,9 +91,11 @@ logger = logging.getLogger(__name__)
 #: settlement that arrived before the order-day rebuild existed heals its order's day; 8
 #: (decision #163): the ads overlay takes the types when Shopee's ``all`` row is empty, what no
 #: row states is NULL (never a 0 spend) and a type stored twice counts once; 9 (F15): a
-#: product-day read by both item traffic readers counts once (``loaders.once_per_product_day``).
-#: Bump it to rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 9
+#: product-day read by both item traffic readers counts once (``loaders.once_per_product_day``);
+#: 10 (owner 02/12): the profit charges every day's ad spend, a day without a known-cost profit
+#: stores ``-spend``. Bump it to rebuild every shop's stored days automatically
+#: (:func:`rebuild_outdated`).
+ROWS_VERSION = 10
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -301,20 +303,11 @@ def _ads_gmv(view: PeriodView) -> Decimal:
 
 
 def _no_order_day_profit(view: PeriodView, day: date) -> Decimal | None:
-    """R11 for one stored day: a day Shopee's order data speaks for with spend and NO counted
-    order line is charged whole to the shop profit (the window headline subtracts it), so the day
-    stores ``-spend`` and the days sum to the headline. A day whose orders all lack costs stays
-    None (missing is not zero)."""
-    if any(
-        pb.excluded_reason is None or getattr(ln, "status", None) is OrderStatus.IN_TRANSIT
-        for ln, pb in view.pairs
-    ):
-        return None  # C1: in-transit orders are orders whose costs are not known yet
+    """A stored day without a known-cost profit (no order, orders cancelled, in transit or
+    without costs, order data missing) stores ``-spend``: the window headline charges every day's
+    ad spend (owner 02/12), so the days sum to it. A day without spend stays None."""
     spent = view.data.ads_daily.spend_by_day.get(day, ZERO)
-    days = order_data_days(view)
-    if spent > 0 and (days is None or day in days):
-        return -spent.quantize(Decimal(1))
-    return None
+    return -spent.quantize(Decimal(1)) if spent > 0 else None
 
 
 def day_rows(

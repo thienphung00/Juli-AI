@@ -253,9 +253,13 @@ def test_the_tong_quan_cached_numbers_equal_a_hand_sum_of_the_cells_they_add():
         assert days[f"{letter}{total}"].value == pytest.approx(sum(r[0].value for r in col))
     assert days["E4"].value == pytest.approx(sum(days.cell(4, c).value for c in (2, 3, 4)))
     sku = ws[tq.SHEET_SKU]
-    assert sku["D7"].value == 11 and sku["F7"].value == 90  # Σ units; profit ignores the "—"
-    assert sku["G4"].value == pytest.approx(90 / 900)
     ov = ws[tq.SHEET_OVERVIEW]
+    assert sku["D8"].value == 11  # Σ units
+    # b1202-ads AD3: the profit rest row (F7) brings Σ profit to the shop profit; "—" ignored
+    assert sku["A7"].value == tq.SKU_PROFIT_REST_LABEL
+    assert sku["F7"].value == pytest.approx(ov["B7"].value - 90)
+    assert sku["F8"].value == pytest.approx(ov["B7"].value)
+    assert sku["G4"].value == pytest.approx(90 / 900)
     assert ov["B4"].value == 5_500_000  # GMV is a value, not a formula
     assert ov["C4"].value == 1.0  # =IF(...B4/B$4...) -> 100 % of revenue
     assert ov["E4"].value == pytest.approx(5_500_000 / 4_950_000 - 1)

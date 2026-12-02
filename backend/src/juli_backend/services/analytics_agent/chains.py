@@ -871,6 +871,11 @@ async def _money_chain(
         b_1, b_0 = p1.get("bridge") or {}, p0.get("bridge") or {}
         parts = {
             "product_profit": (b_1.get("product_profit"), b_0.get("product_profit")),
+            # b1202-ads: the ads of no product, charged whole to the shop profit
+            "ads_unattributed": (
+                -(b_1.get("ads_unattributed") or 0),
+                -(b_0.get("ads_unattributed") or 0),
+            ),
             "ads_no_order_days": (
                 -(b_1.get("ads_no_order_days") or 0),
                 -(b_0.get("ads_no_order_days") or 0),

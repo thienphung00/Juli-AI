@@ -42,7 +42,7 @@ def test_a_sheet_with_rows_keeps_its_total_formulas():
         }
     )
     wb = tq.build(d)
-    assert wb[tq.SHEET_SKU]["D6"].value == "=SUM(D4:D5)"  # the gap row is inside
+    assert wb[tq.SHEET_SKU]["D7"].value == "=SUM(D4:D6)"  # the gap and profit rest rows inside
     assert wb[rs.SHEET_KOC]["D5"].value == "=SUM(D4:D4)"
 
 

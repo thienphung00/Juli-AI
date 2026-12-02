@@ -36,7 +36,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -504,12 +504,12 @@ def _vn_pct(value: Decimal) -> str:
     return f"{value:.1f}".replace(".", ",")
 
 
-#: how the ads not tied to a product are charged to the known-cost orders
-ADS_SHARE_DAILY = "daily"  # by those orders' share of each day's buyer paid (daily spend known)
-ADS_SHARE_WINDOW = "window"  # by their share of the window's buyer paid (no daily spend)
+#: where the ad spend charged to the profit (all of it, owner 02/12) comes from
+ADS_SHARE_DAILY = "daily"  # the sum of the per-day spend (ads_days)
+ADS_SHARE_WINDOW = "window"  # the ads report's total (no daily spend)
 
 
-#: R11: the bridge line for ad spend of days that have no counted order
+#: R11 (retired 02/12): the payload label of the always-0 ``ads_no_order_days`` line
 NO_ORDER_DAYS_ADS_LABEL = "Quảng cáo ngày không có đơn"
 
 
@@ -534,8 +534,8 @@ class KnownCostProfit:
     product_profit: Decimal | None = None  # bridge: contribution - ads charged to products
     ads_unattributed_charged: Decimal = ZERO  # bridge: "QC không gắn sản phẩm" charged
     other_marketing_charged: Decimal = ZERO  # bridge: "chi marketing khác" charged
-    ads_total: Decimal = ZERO  # all the ad spend of the window (charged or not)
-    #: R11: the spend of days with no counted order (charged whole, its own bridge line)
+    ads_total: Decimal = ZERO  # all the ad spend of the window (owner 02/12: all charged)
+    #: R11, retired 02/12 (every day's spend is in the ads lines): always 0, kept for the payload
     ads_no_order_days: Decimal = ZERO
     #: R1: the reliability gate withheld profit / margin (the raw figure: ``shop_profit_raw``)
     withheld: bool = False
@@ -556,15 +556,10 @@ class KnownCostProfit:
 
     @property
     def ads_label(self) -> str:
-        """What the ads line charged (B.5, R11): each day's spend -- the days with known-cost orders
-        and, whole, the days with no order -- out of all the window's ad spend."""
+        """What the ads line charged (owner 02/12): all the window's ad spend."""
         charged, total = _vn_money(self.ads_charged), _vn_money(self.ads_total)
         if self.ads_basis == ADS_SHARE_DAILY:
-            tail = ""
-            if self.ads_no_order_days > 0:
-                no_order = _vn_money(self.ads_no_order_days)
-                tail = f"; gồm {no_order}đ {NO_ORDER_DAYS_ADS_LABEL.lower()}"
-            return f"QC đã tính theo ngày: {charged}đ / tổng chi QC {total}đ{tail}"
+            return f"QC đã tính theo ngày: {charged}đ / tổng chi QC {total}đ"
         return f"QC tính theo tỷ lệ doanh thu đơn có chi phí: {charged}đ / tổng chi QC {total}đ"
 
     def _ads(self, value: Decimal) -> int | float | None:
@@ -666,40 +661,25 @@ def known_cost_profit(
     pairs: Pairs,
     shop_gmv: Decimal | None,
     daily_spend: Mapping[date, Decimal] | None = None,
-    order_data_days: Collection[date] | None = None,
     ads_known: bool = True,
 ) -> KnownCostProfit:
     """The one shop profit (P100 B.5), ORDER-based. An order is "có chi phí" only when every one
     of its counted lines (cancelled / undelivered ones are outside the profit base) has its
-    costs; every line of any other order is left out of the profit, the margin base and the ads
-    share, and counts against the coverage. ``None`` (never 0) without a known-cost order.
+    costs; every line of any other order is left out of the profit and the margin base, and counts
+    against the coverage. ``None`` (never 0) without a known-cost order.
 
-    Ads, with ``daily_spend`` (:data:`ADS_SHARE_DAILY`, the one per-day spend of
-    :mod:`.ads_days`): each day's spend is charged by that day's known-cost GMV share -- a day
-    whose orders all lack costs charges nothing, and a day with no order data contributes no profit
-    and no ads charge (a zero-order day with data: see R11 below). The charged total is then
-    split between the products' report spend and the spend not tied to a product in the window's
-    proportion, so the bridge adds up.
-
-    C1: an in-transit order is outside the profit but inside the ads share (the day's, the
-    window's and its product's), and its day is not a day without orders.
-
-    R11: a day with spend and NO order line (none counted, none in transit),
-    inside ``order_data_days`` (the days the order
-    data speaks for, a zero-order day included; ``None`` = every day), is charged whole as its own
-    bridge line (:data:`NO_ORDER_DAYS_ADS_LABEL`), never dropped. A day outside ``order_data_days``
-    (its order data never arrived) and a day whose orders all lack costs stay uncharged (missing is
-    not zero), so the ads charged = the spend of the days counted.
-
-    Without ``daily_spend`` each product's report spend follows the known
-    orders' share of that product's buyer paid and the rest the window share
-    (:data:`ADS_SHARE_WINDOW`). Other marketing costs always follow the window share."""
+    Ads (owner 02/12, "only real ad spend"): the profit charges ALL the ad spend of the window --
+    with ``daily_spend`` (:data:`ADS_SHARE_DAILY`) the sum of the one per-day spend of
+    :mod:`.ads_days`, every day counted (with or without orders, known costs or not, in transit,
+    cancelled, order data missing); without it (:data:`ADS_SHARE_WINDOW`) the report's total
+    spend. It is split between the products' report spend and the spend not tied to a product in
+    the report's proportion, so the bridge adds up. This replaces the 25/11 C1 share and the R11
+    no-order-day line (``ads_no_order_days`` stays 0). Other marketing costs follow the known
+    orders' share of the buyer paid (in-transit orders counted in the whole)."""
     counted = [(ln, pb) for ln, pb in pairs if pb.excluded_reason is None]
     unknown = {ln.order_id for ln, pb in counted if pb.contribution is None}
     known = [(ln, pb) for ln, pb in counted if ln.order_id not in unknown]
     known_orders = {ln.order_id for ln, _ in known}
-    # C1 (owner 2026-11-25): an order still on its way has no cost yet, so it is out of the profit;
-    # it is an order all the same, so its share of the ads is not charged to the known ones
     moving = [(ln, pb) for ln, pb in pairs if getattr(ln, "status", None) is OrderStatus.IN_TRANSIT]
     paid_all = sum((pb.revenue for _, pb in counted + moving), ZERO)
     paid_known = sum((pb.revenue for _, pb in known), ZERO)
@@ -712,62 +692,23 @@ def known_cost_profit(
     gmv_net = sum((_net_value(ln) for ln, _ in known_sales), ZERO)
     share = safe_div(paid_known, paid_all) or ZERO
 
-    spend_days = {d: s for d, s in (daily_spend or {}).items() if s > 0}
-    spend_total = sum(spend_days.values(), ZERO)
+    spend_total = sum((s for s in (daily_spend or {}).values() if s > 0), ZERO)
+    basis = ADS_SHARE_DAILY if spend_total > 0 else ADS_SHARE_WINDOW
+    ads_total = spend_total if spend_total > 0 else profit.total_ad_spend
     product_total = profit.product_ad_spend
-    unattributed_total = profit.unattributed_ad_spend
+    pool = product_total + profit.unattributed_ad_spend
+    ads_products = ads_total * product_total / pool if pool > 0 else ZERO
+    ads_unattributed = ads_total - ads_products
     no_order_days = ZERO
-    if spend_total > 0:
-        basis = ADS_SHARE_DAILY
-        day_all: dict[date, Decimal] = defaultdict(lambda: ZERO)
-        day_known: dict[date, Decimal] = defaultdict(lambda: ZERO)
-        for ln, _ in counted:
-            day_all[ln.order_date] += ln.order_value
-            if ln.order_id not in unknown:
-                day_known[ln.order_date] += ln.order_value
-        for ln, _ in moving:
-            day_all[ln.order_date] += ln.order_value
-        charged = ZERO
-        for d, spent in spend_days.items():
-            if day_all.get(d, ZERO) <= 0:
-                if order_data_days is None or d in order_data_days:
-                    no_order_days += spent  # R11: a zero-order day still spent the ads
-                continue  # no order data that day: no charge
-            day_share = safe_div(day_known.get(d, ZERO), day_all.get(d, ZERO))
-            charged += spent * (day_share or ZERO)
-        ads_total = spend_total
-        pool = product_total + unattributed_total
-        ads_products = charged * product_total / pool if pool > 0 else ZERO
-        ads_unattributed = charged - ads_products
-    else:
-        basis = ADS_SHARE_WINDOW
-        paid_by_product: dict[str, Decimal] = defaultdict(lambda: ZERO)
-        for ln, pb in known:
-            paid_by_product[ln.product_id] += pb.revenue
-        ads_products = ZERO
-        paid_moving: dict[str, Decimal] = defaultdict(lambda: ZERO)
-        for ln, pb in moving:
-            paid_moving[ln.product_id] += pb.revenue
-        for pid, pp in profit.products.items():
-            part = safe_div(
-                paid_by_product.get(pid, ZERO), pp.buyer_paid + paid_moving.get(pid, ZERO)
-            )
-            if part is not None:
-                ads_products += pp.ad_spend * part
-        ads_unattributed = unattributed_total * share
-        ads_total = profit.total_ad_spend
     other = profit.other_marketing_costs * share
-    if not known_orders:
-        no_order_days = ZERO
-    ads = ads_products + ads_unattributed + no_order_days
+    ads = ads_products + ads_unattributed
     value = None
     product_profit = None
     if known_orders:
         # whole đồng per bridge line, so the lines add up exactly to the figure every screen shows
         product_profit = _whole(contribution - ads_products)
         ads_unattributed, other = _whole(ads_unattributed), _whole(other)
-        no_order_days = _whole(no_order_days)
-        value = product_profit - ads_unattributed - other - no_order_days
+        value = product_profit - ads_unattributed - other
     margin = None if value is None else pct_points(safe_div(value, paid_known))
     gmv_share = None
     if shop_gmv is not None and shop_gmv > 0:

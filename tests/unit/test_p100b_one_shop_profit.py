@@ -183,23 +183,22 @@ def test_no_known_cost_gives_no_number_not_zero():
     assert fig.label == "chưa có đơn nào có đủ chi phí"
 
 
-def test_ads_on_unknown_cost_days_are_not_order_profit():
-    """Prod 04/11-09/11: orders without giá vốn and a stored profit of −ads. Those orders count
-    against the coverage; the ads are charged to the known-cost orders only in proportion to
-    their share of buyer paid -- never the whole spend subtracted as if it were order profit."""
+def test_ads_on_unknown_cost_days_are_charged_whole():
+    """b1202-ads (owner 02/12, "only real ad spend"): the orders without giá vốn count against
+    the coverage and stay out of the profit, but the window's whole ad spend is charged."""
     pairs = [
         (_line("o1", "A", 100_000), _pb(100_000, 40_000)),
         (_line("o2", "B", 100_000), _pb(100_000, None)),
     ]
     sp = shop_profit(pairs, campaigns=[AdCampaign("c", Decimal(10_000))], product_ad_spend={})
     fig = known_cost_profit(sp, pairs, Decimal(200_000))
-    assert fig.profit == Decimal(35_000)  # 40k − 10k × 50 % covered share
+    assert fig.profit == Decimal(30_000)  # 40k − the whole 10k
     assert fig.orders == 1 and fig.label == "trên 1 đơn có chi phí, 50,0 % GMV"
 
 
-def test_a_partly_unknown_order_is_out_of_profit_base_and_ads_share():
-    """o1 = A (known) + B (unknown cost) -> the whole order is out; product A's report spend is
-    charged by the known orders' share of A's buyer paid; the window share drives the rest."""
+def test_a_partly_unknown_order_is_out_of_profit_base_not_out_of_the_ads():
+    """o1 = A (known) + B (unknown cost) -> the whole order is out of the profit; the report's
+    whole spend (product A's and the rest) is charged (b1202-ads)."""
     pairs = [
         (_line("o1", "A", 100_000), _pb(100_000, 40_000)),
         (_line("o1", "B", 100_000), _pb(100_000, None)),
@@ -213,18 +212,18 @@ def test_a_partly_unknown_order_is_out_of_profit_base_and_ads_share():
     )
     fig = known_cost_profit(sp, pairs, Decimal(500_000))
     assert fig.orders == 2 and fig.buyer_paid == Decimal(300_000)
-    # A: 8k x 300/400; unattributed 12k x 300/500 (window share, no daily spend)
     assert fig.ads_basis == "window"
-    assert fig.ads_charged == Decimal(6_000) + Decimal(7_200)
-    assert fig.profit == Decimal(110_000) - Decimal(13_200)
-    assert fig.margin_pct == Decimal("32.3")
+    assert fig.ads_charged == Decimal(20_000)
+    assert fig.product_profit == Decimal(110_000) - Decimal(8_000)
+    assert fig.ads_unattributed_charged == Decimal(12_000)
+    assert fig.profit == Decimal(110_000) - Decimal(20_000)
+    assert fig.margin_pct == Decimal("30.0")
     assert fig.label == "trên 2 đơn có chi phí, 60,0 % GMV"
 
 
-def test_daily_spend_is_charged_by_each_days_known_orders():
-    """Day 4: only orders without giá vốn -> its spend is not charged (never order profit);
-    day 5: all known -> charged whole; day 6: spend, no order line -> R11 charges it whole to the
-    "Quảng cáo ngày không có đơn" line (its order data is inside ``order_data_days``)."""
+def test_daily_spend_is_charged_whole_every_day():
+    """Day 4: only orders without giá vốn; day 5: all known; day 6: spend, no order line. All
+    three days' spend is charged (b1202-ads)."""
     pairs = [
         (_line("o1", "A", 100_000, day=4), _pb(100_000, None)),
         (_line("o2", "A", 100_000, day=5), _pb(100_000, 40_000)),
@@ -237,14 +236,9 @@ def test_daily_spend_is_charged_by_each_days_known_orders():
     }
     fig = known_cost_profit(sp, pairs, Decimal(200_000), daily)
     assert fig.ads_basis == "daily"
-    assert fig.ads_charged == Decimal(20_000) and fig.ads_no_order_days == Decimal(10_000)
-    assert fig.profit == Decimal(20_000)
-    # day 6's order data never arrived: not charged (missing is not zero)
-    fig = known_cost_profit(
-        sp, pairs, Decimal(200_000), daily, {date(2026, 11, 4), date(2026, 11, 5)}
-    )
-    assert fig.ads_charged == Decimal(10_000) and fig.profit == Decimal(30_000)
-    assert fig.ads_total == Decimal(30_000)
+    assert fig.ads_charged == Decimal(30_000) == fig.ads_total
+    assert fig.ads_no_order_days == Decimal(0)
+    assert fig.profit == Decimal(10_000)
 
 
 async def test_tong_quan_product_traffic_is_shopees_product_table(session, built):
