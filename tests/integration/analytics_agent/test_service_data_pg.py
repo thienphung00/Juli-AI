@@ -306,6 +306,11 @@ async def test_entity_readers_run_on_the_real_schema_and_return_their_shapes(wor
         assert {"key", "name", "spend", "gmv", "roas", "break_even", "profit_after_ads"} <= set(c)
     p = await d.product_profit("1001", a, b)
     assert p is None or {"profit", "margin_pct", "coverage_pct", "gmv"} <= set(p)
+    ads = await d.ads_period(CUR_START, CUR_END)  # the whole ads, with the cancel-rate read
+    assert ads is not None
+    assert {"complete", "spend", "gmv", "roas", "profit_after_ads", "lines"} <= set(ads)
+    screen = (await d.overview(CUR_START, CUR_END))["ads"]
+    assert ads["spend"] is None or ads["spend"] == screen["spend"]
 
 
 async def test_voucher_figures_are_the_tabs_own_on_the_real_view(world: Any) -> None:

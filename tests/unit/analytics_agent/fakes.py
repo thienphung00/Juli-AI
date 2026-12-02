@@ -156,6 +156,9 @@ class FakeData:
     async def ad_lines(self, a: date, b: date) -> dict[str, dict[str, Any]] | None:
         return None
 
+    async def ads_period(self, a: date, b: date) -> dict[str, Any] | None:
+        return None
+
 
 class FakeJev:
     """Answers from a script: `answers` maps a question id to its answer, or is a callable."""
@@ -383,6 +386,10 @@ class FakeEntityData(FakeData):
 
     async def budget_days(self, a: date, b: date) -> list[dict[str, Any]]:
         return [r for r in self.entity.get("budget_days", []) if a <= r["day"] <= b]
+
+    async def ads_period(self, a: date, b: date) -> dict[str, Any] | None:
+        """Synthetic `DataPort.ads_period` figures by the window's last day, as given."""
+        return self.entity.get("ads_period", {}).get(b)
 
 
 def tool_use(name: str, tid: str, **args: Any) -> dict[str, Any]:

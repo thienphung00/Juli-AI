@@ -10,9 +10,10 @@ Where step 4 puts the figures (T1, D1-D3): a `"figures"` dict on
 - a `data_answer` event (`event["figures"]`), or
 - an advisor tool result (`result["figures"]`, any tool: `campaigns`, `week_summary`, ...),
 
-with `"frame"` naming which figures they are (`"ads"`, `"voucher_plan"`, `"voucher_analysis"`,
-`"comparison"`). Several carriers of the same frame are merged, later keys winning. Money is in
-đồng (float), rates are fractions (0.109 = 10.9 %), ROAS is a ratio, dates are ISO strings.
+with `"frame"` naming which figures they are (`"ads"`, `"ads_total"`, `"voucher_plan"`,
+`"voucher_analysis"`, `"comparison"`). Several carriers of the same frame are merged, later keys
+winning. Money is in đồng (float), rates are fractions (0.109 = 10.9 %), ROAS is a ratio, dates
+are ISO strings.
 """
 
 from __future__ import annotations
@@ -21,7 +22,9 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, TypedDict
 
 FIGURES_KEY = "figures"
-FrameName = Literal["ads", "voucher_plan", "voucher_analysis", "comparison", "next_steps"]
+FrameName = Literal[
+    "ads", "ads_total", "voucher_plan", "voucher_analysis", "comparison", "next_steps"
+]
 
 
 class WindowFig(TypedDict, total=False):
@@ -84,6 +87,13 @@ class AdsChange(TypedDict, total=False):
     card_code: str | None
 
 
+class AdsLine(TypedDict, total=False):
+    """Ads cost outside the campaigns (the ads report's Shop+ / Livestream / Khác lines)."""
+
+    label_vi: str
+    spend: float | None  # None while the ads report does not cover every day of the window
+
+
 class AdsFigures(TypedDict, total=False):
     frame: Literal["ads"]
     window: WindowFig
@@ -91,6 +101,27 @@ class AdsFigures(TypedDict, total=False):
     changes: list[AdsChange]
     #: "đã biết chi phí 82 % GMV"
     known_cost_vi: str
+    #: with the campaigns' spend these add up to `total_spend`, the shop's ads cost
+    lines: list[AdsLine]
+    total_spend: float | None
+
+
+# ------------------------------------------------------------------ the whole ads
+
+
+class AdsPeriodFig(TypedDict, total=False):
+    spend: float | None
+    gmv: float | None  # every credited order (owner #121)
+    roas: float | None
+    #: GMV x (1 − cancel rate) ÷ ROAS hoà vốn − spend; the only source of lãi / lỗ
+    profit_after_ads: float | None
+
+
+class AdsTotalFigures(TypedDict, total=False):
+    frame: Literal["ads_total"]
+    window: WindowFig
+    now: AdsPeriodFig
+    before: AdsPeriodFig
 
 
 # ------------------------------------------------------------------ voucher plan (D2)
@@ -229,6 +260,9 @@ __all__ = [
     "AdsCampaign",
     "AdsChange",
     "AdsFigures",
+    "AdsLine",
+    "AdsPeriodFig",
+    "AdsTotalFigures",
     "ComparisonFigures",
     "ComparisonRow",
     "FrameName",
