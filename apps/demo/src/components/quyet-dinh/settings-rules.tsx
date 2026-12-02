@@ -111,9 +111,10 @@ export function SettingsPageClient() {
     writeSettingsTab(next);
   };
   // owner #256: a TikTok shop has no Thông số shop / Loại trừ / Đề xuất kế hoạch (an old link shows the rules)
-  const tiktok = platform === "tiktok";
-  const shown: SettingsTab = tiktok && SHOPEE_DATA_TABS.includes(tab) ? "rules" : tab;
-  const tabs = <SettingsTabs active={shown} onChange={choose} showConnector={shopee} showShopData={!tiktok} />;
+  // an unknown platform (the read failed) keeps the restricted set: it never falls back to the Shopee tabs
+  const restricted = platform !== "shopee";
+  const shown: SettingsTab = restricted && SHOPEE_DATA_TABS.includes(tab) ? "rules" : tab;
+  const tabs = <SettingsTabs active={shown} onChange={choose} showConnector={shopee} showShopData={!restricted} />;
   if (shown === "connector" && shopee) {
     return (
       <ConnectorSettings
