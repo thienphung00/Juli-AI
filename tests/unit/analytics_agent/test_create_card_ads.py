@@ -5,7 +5,7 @@ a DRAFT only (the seller approves it in the card). Fake parser output only: no p
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 from juli_backend.services.analytics_agent import AskRequest, create_card, fmt, routing, run
 from tests.unit.analytics_agent.fakes import (
@@ -209,10 +209,13 @@ async def test_chat_reads_cards_on_its_real_clock(monkeypatch) -> None:
 
     monkeypatch.setattr(agent, "ServiceCardEngine", Spy)
     monkeypatch.setattr(agent, "ServiceData", Data)
-    clock = lambda: datetime(2026, 11, 23, 9)  # noqa: E731
+
+    def clock() -> datetime:
+        return datetime(2026, 11, 23, 9)
+
     await run(
         AskRequest(shop_id=SHOP, platform="shopee", as_of=YDAY, text=TEXT),
-        read_session_factory=object(),  # type: ignore[arg-type]
+        read_session_factory=cast(Any, object()),
         llm=_llm(),
         jev=FakeJev(lambda s, q: full()),
         sink=ListSink(),
