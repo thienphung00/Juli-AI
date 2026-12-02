@@ -139,7 +139,7 @@ async def load_item_days(
         order_types=["confirmed"],
         any_item=True,
     )
-    for r in rows:
+    for r in loaders.once_per_product_day(rows):  # F15: a product-day read twice counts once
         if r.item_id and r.segment == "all":
             a = out[r.item_id][r.day]
             a.views += float(r.impressions or 0)

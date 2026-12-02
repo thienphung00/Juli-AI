@@ -90,9 +90,10 @@ logger = logging.getLogger(__name__)
 #: 30/11, tag 4): ``detail.fee_rate`` stamp, and every stored day is rebuilt once so a late
 #: settlement that arrived before the order-day rebuild existed heals its order's day; 8
 #: (decision #163): the ads overlay takes the types when Shopee's ``all`` row is empty, what no
-#: row states is NULL (never a 0 spend) and a type stored twice counts once.
+#: row states is NULL (never a 0 spend) and a type stored twice counts once; 9 (F15): a
+#: product-day read by both item traffic readers counts once (``loaders.once_per_product_day``).
 #: Bump it to rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 8
+ROWS_VERSION = 9
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
