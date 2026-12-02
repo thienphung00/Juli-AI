@@ -46,7 +46,11 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1201-f (F15): ROWS_VERSION 8 -> 9 (the fixture has no product-day read by
 #: both item traffic readers); rebuilt with the version forced back to 8 the digest is the
 #: previous pin (040a3953…bd03058).
-BASE_DIGEST = "9c93d5cd9c0b849d25adb9d1576586b09f9709282575ae602c1fb0aec16b3b6d"
+#: Re-pinned on batch-1202-c (owner 02/12: the shop profit charges all real ad spend): ROWS_VERSION
+#: 9 -> 10, and a day without a known-cost profit now stores minus that day's spend; only the
+#: ``profit`` / ``detail`` figures of such days and ``detail.rows_v`` move. The previous pin is
+#: 9c93d5cd…16b3b6d.
+BASE_DIGEST = "14c86f252fad0056f52a1ad3dd605def5e3ab78778491e2285a1d2e7c3b2cb57"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it

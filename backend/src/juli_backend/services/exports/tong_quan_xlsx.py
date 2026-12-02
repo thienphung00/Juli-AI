@@ -393,10 +393,10 @@ def _overview(wb: Workbook, data: TongQuanData) -> None:
             put(ws, r, 7, DASH)
     r = OV["reconcile"]
     put(ws, r, 1, RECONCILE_LABEL)
-    for c in ("B", "D"):
-        b, o, t = (f"{c}{OV[k]}" for k in ("base", "offer", "cost_total"))
-        v = f'=IF(AND(ISNUMBER({b}),ISNUMBER({o}),ISNUMBER({t})),{b}+{o}-{t},"{DASH}")'
-        put(ws, r, 2 if c == "B" else 4, v, MONEY)
+    for letter in ("B", "D"):
+        cb, co, ct = (f"{letter}{OV[k]}" for k in ("base", "offer", "cost_total"))
+        v = f'=IF(AND(ISNUMBER({cb}),ISNUMBER({co}),ISNUMBER({ct})),{cb}+{co}-{ct},"{DASH}")'
+        put(ws, r, 2 if letter == "B" else 4, v, MONEY)
     note = OV["base"] + 2
     put(
         ws,
