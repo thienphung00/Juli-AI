@@ -29,10 +29,11 @@ credential's shop; it is a Shopee shop with no TikTok shop id. Shopee has no pla
 Juli -- a Shopee shop's only credential is an ingest token (``ingest_tokens``), which can post
 data IN and cannot write to Shopee, so it does not count. Any failing check: ``masked``, with a
 ``reviewer_pin_sample_refused`` warning naming the reason. ``sample`` turns the identity mask
-off (the names are synthetic) and nothing else: platform writes stay off, every sandbox-only
-route refuses (``sandbox`` is False) and layer 2 stays per request. P100 S2-G: the Shopee routes
-the gate admits on a sample pin (``api/reviewer.SAMPLE_SHOP_ROUTES``) include the seller's own
-writes to Juli's rows of that shop (real Duyệt, Kế hoạch, …), never anything outbound. Tests:
+off (the names are synthetic); platform writes stay off, the reviewer's sandbox routes
+(``/v1/reviewer/shop``, "Đồng bộ ngay") refuse (``sandbox`` is False) and layer 2 stays per
+request. P100 S2-G, batch-1201 (#177): the gate admits the seller's routes on a sample pin
+(``api/reviewer.LIVE_PIN_ROUTES`` and the run / rule routes); their writes are Juli's rows of
+that shop, never anything outbound. Tests:
 ``tests/unit/test_reviewer_sample_pin.py``, ``tests/unit/test_reviewer_sample_shopee.py``.
 """
 
@@ -61,6 +62,8 @@ MODE_SANDBOX = "sandbox"
 MODE_MASKED = "masked"
 #: P100 S2-B: the synthetic Shopee sample shop -- unmasked, read-only, simulated.
 MODE_SAMPLE = "sample"
+#: ``shops.kind`` of the synthetic sample shop (``scripts/sample_shop/loader.SAMPLE_SHOP_KIND``).
+SAMPLE_SHOP_KIND = "sample"
 
 #: Why reviewer writes are off for a pin (``PinMode.writes_disabled_reason``).
 REASON_NOT_SANDBOX = "not_sandbox_shop"
@@ -77,6 +80,8 @@ REASON_SAMPLE_PRODUCTION_WRITE = "sample_has_production_write_row"
 REASON_SAMPLE_SANDBOX_OWNER = "sample_is_sandbox_shop"
 REASON_SAMPLE_NOT_SHOPEE = "sample_not_shopee_shop"
 REASON_SAMPLE_TIKTOK_LINKED = "sample_has_tiktok_shop_id"
+#: batch-1201 s4 (verifier finding 1): a sample pin must be a ``shops.kind = 'sample'`` row.
+REASON_SAMPLE_NOT_SAMPLE_KIND = "sample_kind_not_sample"
 
 
 @dataclass(frozen=True)
@@ -118,6 +123,8 @@ class PinShopFacts:
     platform: str | None
     tiktok_linked: bool
     credential_rows: int
+    #: ``shops.kind`` (``real`` / ``sandbox`` / ``sample``); only ``sample`` can be a sample pin.
+    kind: str | None = None
 
     @classmethod
     def of(cls, values: dict[str, Any], credential_rows: int) -> PinShopFacts:
@@ -126,6 +133,7 @@ class PinShopFacts:
             platform=values.get("platform"),
             tiktok_linked=bool(linked),
             credential_rows=credential_rows,
+            kind=values.get("kind"),
         )
 
 
@@ -150,9 +158,9 @@ async def classify_pin(session: AsyncSession, shop_id: uuid.UUID) -> PinMode:
         # Only a sample-listed pin pays this read; every other pin keeps its round trips.
         found = (
             await session.execute(
-                select(Shop.platform, Shop.tiktok_shop_id, Shop.tiktok_numeric_shop_id).where(
-                    Shop.id == shop_id
-                )
+                select(
+                    Shop.platform, Shop.tiktok_shop_id, Shop.tiktok_numeric_shop_id, Shop.kind
+                ).where(Shop.id == shop_id)
             )
         ).first()
         if found is not None:
@@ -229,6 +237,8 @@ def _sample_refusal(
         return REASON_SAMPLE_NOT_SHOPEE
     if shop.tiktok_linked:
         return REASON_SAMPLE_TIKTOK_LINKED
+    if shop.kind != SAMPLE_SHOP_KIND:
+        return REASON_SAMPLE_NOT_SAMPLE_KIND
     return None
 
 

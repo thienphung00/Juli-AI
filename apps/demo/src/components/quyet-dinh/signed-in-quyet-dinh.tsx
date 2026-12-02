@@ -41,7 +41,7 @@ import { fetchDemoRuns } from "../../lib/run-ledger/api-client";
 import { submitConfirmationDecision } from "../../lib/run-surface/confirmation-client";
 import { useRunStream } from "../../lib/run-surface/use-run-stream";
 import { REVIEWER_READ_ONLY_TITLE, REVIEWER_SANDBOX_READ_ONLY_TITLE } from "../../lib/reviewer/copy";
-import { isSandboxReviewer, useReviewer } from "../../lib/reviewer/mode";
+import { isLivePinReviewer, isReadOnlyPinReviewer, isSandboxReviewer, useReviewer } from "../../lib/reviewer/mode";
 import { AppPageHeader } from "../app-shell/page-header";
 import { SellerViewProvider } from "../seller-view-context";
 import { QuyetDinhView, type QdQuery } from "./quyet-dinh-view";
@@ -128,15 +128,13 @@ export function SignedInQuyetDinh({
       </section>
     );
   }
-  if (reviewer && isSandboxReviewer(reviewer)) {
-    // P64 (D73.4): on Juli's live TikTok sandbox shop the partner account runs the
-    // seller's own flow — Duyệt starts the agent run, the run streams over SSE in
-    // "Đang thực hiện" and waits for the same confirmation; the shop's rules ("Đặt
-    // ngưỡng", "Sửa quy tắc") save as a seller's; "Hoàn tác" on its own run is a run
-    // control too (P70, owner 2026-10-28). Every other write (Seller Center) stays
-    // read-only; the API refuses it anyway.
+  if (reviewer && isSandboxReviewer(reviewer) && isLivePinReviewer(reviewer)) {
+    // batch-1201 (owner #177): on Juli's writable TikTok sandbox the partner account runs the
+    // seller's own flow, nothing read-only — Duyệt starts the agent run, the run streams over
+    // SSE in "Đang thực hiện" and waits for the same confirmation. What the API refuses it
+    // (a used-up AI draft, "Hoàn tác" on another's run) the panels do not offer.
     return (
-      <SellerViewProvider readOnly readOnlyTitle={REVIEWER_SANDBOX_READ_ONLY_TITLE} rulesActions runActions>
+      <SellerViewProvider readOnly={false}>
         <QuyetDinhView
           platform={platform}
           cardsRefresh={cardsRefresh}
@@ -151,10 +149,16 @@ export function SignedInQuyetDinh({
     );
   }
   if (reviewer) {
-    // P32-A (D42): the partner trial account — every write read-only, "Duyệt"
-    // runs the simulated Duyệt → Thực thi. The API refuses the rest anyway.
+    // P32-A (D42): the partner trial account on any other pin — every write read-only, "Duyệt"
+    // runs the simulated Duyệt → Thực thi. The API refuses the rest anyway, so (batch-1201) a
+    // read-only pin shows none of those buttons (a sandbox with writes off: no Duyệt either).
     return (
-      <SellerViewProvider readOnly readOnlyTitle={REVIEWER_READ_ONLY_TITLE} simulateApprove>
+      <SellerViewProvider
+        hideRefused={isReadOnlyPinReviewer(reviewer)}
+        readOnly
+        readOnlyTitle={isSandboxReviewer(reviewer) ? REVIEWER_SANDBOX_READ_ONLY_TITLE : REVIEWER_READ_ONLY_TITLE}
+        simulateApprove
+      >
         <QuyetDinhView
           platform={platform}
           cardsRefresh={cardsRefresh}

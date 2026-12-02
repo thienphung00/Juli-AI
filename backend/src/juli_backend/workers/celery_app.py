@@ -8,12 +8,18 @@ from celery import Celery
 from celery.schedules import crontab
 
 from juli_backend.core.config import log_runtime_env_report
+from juli_backend.workers.reviewer_mark import connect_reviewer_mark
 
 celery_app = Celery(
     "juli_backend",
     broker=os.getenv("CELERY_BROKER_URL", "memory://"),
     backend=os.getenv("CELERY_RESULT_BACKEND", "cache+memory://"),
 )
+
+# batch-1201 (#174): work a partner reviewer's request queues keeps the reviewer mark in the
+# worker, so the worker's write paths refuse every shop but Juli's sandbox. Connected wherever
+# tasks are published or run.
+connect_reviewer_mark()
 
 celery_app.conf.update(
     task_track_started=True,

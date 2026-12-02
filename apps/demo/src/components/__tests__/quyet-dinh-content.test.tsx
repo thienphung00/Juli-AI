@@ -20,6 +20,7 @@ import { buildRunTimeline } from "../../lib/quyet-dinh/timeline";
 import { ContentRunPanel, contentChip, contentPhase, contentSteps, copyText } from "../quyet-dinh/content-run-panel";
 import { resolveMeasureTab, type QdQuery } from "../quyet-dinh/quyet-dinh-view";
 import { SampleQuyetDinh } from "../quyet-dinh/sample-quyet-dinh";
+import { SellerViewProvider } from "../seller-view-context";
 
 /**
  * P14-E "Kịch bản" (`fasttrack/contracts/p14-content-cards.md`,
@@ -153,6 +154,38 @@ function renderPanel(d: ContentRunDetail, r: QdRun = run(), handlers: Partial<Pa
   render(<ContentRunPanel {...props} />);
   return props;
 }
+
+describe("batch-1201 — a read-only partner pin", () => {
+  it("shows the script and Sao chép, but no Dùng / Soạn lại / Không thực hiện", () => {
+    const timeline = buildRunTimeline([], { kind: "content" });
+    const d = detail();
+    const phase = contentPhase(run(), d, timeline, false);
+    render(
+      <SellerViewProvider hideRefused readOnly>
+        <ContentRunPanel
+          card={null}
+          chip={contentChip(phase, null)}
+          detail={d}
+          measureHref="/decisions?tab=do-luong"
+          onDecline={vi.fn()}
+          onOpenMeasure={vi.fn()}
+          onPublished={vi.fn()}
+          onRedraft={vi.fn()}
+          onUse={vi.fn()}
+          phase={phase}
+          reconnecting={false}
+          run={run()}
+          timeline={timeline}
+        />
+      </SellerViewProvider>,
+    );
+    expect(screen.getByTestId("content-script")).toHaveTextContent("Kịch bản video 25–35 giây");
+    expect(screen.getByRole("button", { name: "Sao chép" })).toBeInTheDocument();
+    for (const name of ["Dùng kịch bản này", "Soạn lại", "Không thực hiện"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+  });
+});
 
 describe("ContentRunPanel (ContentRun.dc.html)", () => {
   it("choice: six steps, the script and its checks; Dùng sends the version and only the edited blocks", async () => {

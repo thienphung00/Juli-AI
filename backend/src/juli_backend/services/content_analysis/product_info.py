@@ -106,6 +106,16 @@ class TikTokProductReader:
             )
         ).scalar_one_or_none()
         info.label = str(sku).strip() if sku else None
+        from juli_backend.services.reviewer import reviewer_work_allowed
+
+        if not await reviewer_work_allowed(session, shop_id):
+            # batch-1201 s4 (#174): a reviewer's analysis of any shop but Juli's writable
+            # sandbox reads Juli's rows only; no TikTok credential is resolved.
+            logger.info(
+                "content_analysis_product_read_skipped",
+                extra={"shop_id": str(shop_id), "error": "reviewer_off_sandbox"},
+            )
+            return info
         try:
             resources = await self._resources(session, shop_id)
         except Exception as exc:  # no credential, sandbox shop, …: analyse without

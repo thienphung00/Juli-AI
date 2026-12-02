@@ -3,11 +3,12 @@
 Seller (``get_current_user`` + ``get_active_shop``, the caller's shop only):
 
 - ``GET /v1/demo/shopee/stock`` -- Sản phẩm (list + product page): one row per variation with
-  its stock, units / day, days left, the day it runs out and its "Theo dõi" switch. ``enabled``
-  false on the reviewer's sample shop (no rows, no switch).
+  its stock, units / day, days left, the day it runs out and its "Theo dõi" switch. The
+  reviewer's sample shop answers like any shop (batch-1201, #177); the e-mail job still skips
+  it (``stock_alert.settings``).
 - ``PUT /v1/demo/shopee/stock/{sku_key}/tracking`` -- body ``{"tracked": bool}``; any member may
   switch (who and when are kept). Off withdraws / tags the open cards that target only stopped
-  variations (``stock_alert.cards``). 403 on the sample shop.
+  variations (``stock_alert.cards``).
 
 Public, no sign-in (the signed link of the e-mail is the credential):
 
@@ -91,8 +92,6 @@ async def stock_list(
 ) -> dict[str, Any]:
     shop_id = shop.id
     conf = await settings.load_settings(session, shop_id)
-    if conf.sample:
-        return {"data": {"enabled": False, "rows": []}}
     now = _now()
     today = sb.local_day(now)
     states, _ = await data.load_states(session, shop_id, today, now)
@@ -119,8 +118,6 @@ async def set_tracking(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     shop_id = shop.id
-    if (await settings.load_settings(session, shop_id)).sample:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "sample_shop"})
     now = _now()
     row = await settings.set_tracked(
         session, shop_id, sku_key, body.tracked, user_id=user.id, now=now

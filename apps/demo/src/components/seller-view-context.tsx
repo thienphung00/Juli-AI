@@ -29,10 +29,9 @@ export interface SellerViewMode {
    */
   readonly simulateApprove: boolean;
   /**
-   * P64 (D73.4): the partner account on Juli's live TikTok sandbox shop — the
-   * run controls (Duyệt, confirm / edit / skip a run's change, the run's photo,
-   * and since P70 "Hoàn tác" on its own run) work exactly as a seller's; every
-   * other write stays read-only.
+   * P64 (D73.4): in a read-only view, the run controls (Duyệt, confirm / edit /
+   * skip a run's change, the run's photo, "Hoàn tác") stay enabled. No screen
+   * sets it since batch-1201 s3b: the live sandbox is not read-only at all.
    */
   readonly runActions: boolean;
   /**
@@ -41,6 +40,11 @@ export interface SellerViewMode {
    * refuses them on any other pin).
    */
   readonly rulesActions: boolean;
+  /**
+   * batch-1201: a reviewer on a read-only pin — the API refuses the seller's write buttons there,
+   * so they are not shown (fields stay, disabled: they show the values).
+   */
+  readonly hideRefused: boolean;
   /** Maps a seller href (`/analytics?…`, `/decisions?…`, `/`) to where it lives in this mode. */
   readonly href: (sellerHref: string) => string;
 }
@@ -51,6 +55,7 @@ const SELLER_MODE: SellerViewMode = {
   simulateApprove: false,
   runActions: false,
   rulesActions: false,
+  hideRefused: false,
   href: (h) => h,
 };
 
@@ -63,6 +68,7 @@ export function SellerViewProvider({
   simulateApprove = false,
   runActions = false,
   rulesActions = false,
+  hideRefused = false,
   children,
 }: {
   readonly readOnly: boolean;
@@ -71,11 +77,12 @@ export function SellerViewProvider({
   readonly simulateApprove?: boolean;
   readonly runActions?: boolean;
   readonly rulesActions?: boolean;
+  readonly hideRefused?: boolean;
   readonly children: ReactNode;
 }) {
   const value = useMemo<SellerViewMode>(
-    () => ({ readOnly, readOnlyTitle, simulateApprove, runActions, rulesActions, href: href ?? SELLER_MODE.href }),
-    [readOnly, readOnlyTitle, simulateApprove, runActions, rulesActions, href],
+    () => ({ readOnly, readOnlyTitle, simulateApprove, runActions, rulesActions, hideRefused, href: href ?? SELLER_MODE.href }),
+    [readOnly, readOnlyTitle, simulateApprove, runActions, rulesActions, hideRefused, href],
   );
   return <SellerViewContext.Provider value={value}>{children}</SellerViewContext.Provider>;
 }
@@ -114,6 +121,11 @@ export function writeControl(
 export function useWriteControl(): (disabled?: boolean, title?: string) => WriteControlProps {
   const { readOnly, readOnlyTitle } = useContext(SellerViewContext);
   return (disabled, title) => writeControl(readOnly, disabled, title, readOnlyTitle);
+}
+
+/** batch-1201: true on a reviewer's read-only pin — render no button the API refuses there. */
+export function useHideRefused(): boolean {
+  return useContext(SellerViewContext).hideRefused;
 }
 
 /** P32-A: true in the partner trial account, where "Duyệt" runs a simulation. */

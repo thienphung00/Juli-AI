@@ -4,8 +4,9 @@ Contract ``fasttrack/contracts/p50-privacy.md``. Every route is scoped by the
 verified ``users.id`` from ``get_current_user`` and nothing else -- there is no
 user id in any path or body. The behaviour lives in ``services/privacy``; this
 module validates bodies (unknown keys → 422), maps the two consent refusals to
-409 / 422, and commits. A partner reviewer never reaches these routes: they are
-not on ``api/reviewer.ALLOWED_ENDPOINTS``.
+409 / 422, and commits. A partner reviewer reaches only ``GET /me/export``
+(batch-1201 s4, owner #49): on the sample or sandbox pin, its own account and that
+pin's shop (:func:`api.reviewer.enter_export_shop`); every other pin and no pin: 403.
 """
 
 from __future__ import annotations
@@ -13,10 +14,11 @@ from __future__ import annotations
 import json
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, StrictBool
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.api.reviewer import enter_export_shop
 from juli_backend.core.security import get_current_user
 from juli_backend.database import User, get_session
 from juli_backend.services import privacy
@@ -112,12 +114,15 @@ async def post_consent(
 
 @router.get("/export")
 async def get_export(
+    request: Request,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
+    x_shop_id: str | None = Header(default=None, alias="X-Shop-Id"),
 ) -> Response:
     """D68.6: the seller's own data as a JSON download (allowed while deletion is pending)."""
+    reviewer_shop = await enter_export_shop(session, request, x_shop_id)
     now = privacy.now_utc()
-    payload = await privacy.build_export(session, user.id, now=now)
+    payload = await privacy.build_export(session, user.id, now=now, reviewer_shop=reviewer_shop)
     await session.commit()
     filename = f"juli-du-lieu-{shop_today(now).isoformat()}.json"
     return Response(

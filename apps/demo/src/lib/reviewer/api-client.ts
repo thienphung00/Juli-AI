@@ -26,6 +26,8 @@ export interface ReviewerMe {
   /** P64 (D73): "sandbox" (live, unmasked) | "masked" | P100 S2-B "sample" | absent. */
   readonly mode?: ReviewerPinMode;
   readonly writesEnabled?: boolean;
+  /** batch-1201 (#58): false when Duyệt on an agent card is refused on this pin. */
+  readonly agentCardApprove?: boolean;
   /** P74-A (D77): every pinned shop, default first (empty with no pin). */
   readonly shops?: readonly ReviewerShopOption[];
 }
@@ -93,6 +95,7 @@ export async function fetchReviewerMe(
       shop: shop === null ? null : { id: shop.id as string, name: typeof shop.name === "string" ? shop.name : "" },
       ...(mode ? { mode } : {}),
       ...(body.writes_enabled === true ? { writesEnabled: true } : {}),
+      ...(typeof body.agent_card_approve === "boolean" ? { agentCardApprove: body.agent_card_approve } : {}),
       ...(parseReviewerShops(body.shops).length > 0 ? { shops: parseReviewerShops(body.shops) } : {}),
     },
   };

@@ -239,7 +239,7 @@ describe("Sản phẩm: tabs", () => {
   it("Hiệu suất: the chain by period, with period links and an honest note about the daily series", async () => {
     page("tab=hs");
     const tab = await screen.findByTestId("sa-san-pham");
-    expect(tab).toHaveTextContent("Lượt xem");
+    await waitFor(() => expect(tab).toHaveTextContent("Lượt xem"));
     expect(tab).toHaveTextContent("7,500");
     expect(tab).toHaveTextContent("4.67 %");
     expect(tab).toHaveTextContent("10.00 %");

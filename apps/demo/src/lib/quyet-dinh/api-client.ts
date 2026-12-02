@@ -7,6 +7,7 @@
  */
 
 import { QdApiError, photoChecksOf, type AuthedOptions } from "./client-types";
+import { draftQuotaDenial } from "../reviewer/session";
 import type { Measurement, PhotoCheck, RunDetail, SellerInstructions } from "./p10-types";
 import type { ReasonChoice } from "./reasons";
 import type { RevertQuestion, RuleKey, RunChanges, SetBy, ShopRules } from "./types";
@@ -63,7 +64,7 @@ async function parse<T>(response: Response): Promise<T> {
     } catch {
       // non-JSON error body: status only
     }
-    throw new QdApiError(response.status, code, message, raw);
+    throw new QdApiError(response.status, draftQuotaDenial(response) ?? code, message, raw);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

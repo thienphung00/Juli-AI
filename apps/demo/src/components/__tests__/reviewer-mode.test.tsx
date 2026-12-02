@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import EmailSignInPage from "../../app/auth/email/page";
 import type { SimulationResult } from "../../lib/reviewer/api-client";
-import { REVIEWER_BANNER_COPY, REVIEWER_READ_ONLY_TITLE, REVIEWER_SIMULATED_LABEL } from "../../lib/reviewer/copy";
+import { REVIEWER_BANNER_COPY, REVIEWER_SIMULATED_LABEL } from "../../lib/reviewer/copy";
 import { StaticReviewerProvider } from "../../lib/reviewer/mode";
 import { ReviewerProvider } from "../../lib/reviewer/reviewer-context";
 import { REVIEWER_STORAGE_KEY, readReviewerRecord, storeReviewerRecord } from "../../lib/reviewer/session";
@@ -354,7 +354,7 @@ describe("Quyết định for a reviewer: simulated Duyệt → Thực thi", () 
     expect(change).not.toHaveTextContent("Không có lệnh ghi");
   });
 
-  it("Duyệt on a card opens the simulation and never calls the real approve; other writes are read-only", async () => {
+  it("Duyệt on a card opens the simulation and never calls the real approve; refused writes are not shown", async () => {
     const fetchImpl = vi.fn(async (url: string) => {
       expect(url).toBe("/v1/reviewer/decisions/card-1/simulate");
       return new Response(JSON.stringify(SIMULATION_APPROVE), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -374,9 +374,9 @@ describe("Quyết định for a reviewer: simulated Duyệt → Thực thi", () 
       </StaticReviewerProvider>,
     );
     const card = await screen.findByTestId("recommendation-card");
-    const reject = within(card).getByRole("button", { name: "Từ chối" });
-    expect(reject).toBeDisabled();
-    expect(reject).toHaveAttribute("title", REVIEWER_READ_ONLY_TITLE);
+    // batch-1201 (U1): the API refuses "Từ chối" and the rules on a read-only pin, so neither is shown.
+    expect(within(card).queryByRole("button", { name: "Từ chối" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sửa quy tắc" })).toBeNull();
     const approve = within(card).getByRole("button", { name: "Duyệt" });
     expect(approve).toBeEnabled();
     await userEvent.click(approve);

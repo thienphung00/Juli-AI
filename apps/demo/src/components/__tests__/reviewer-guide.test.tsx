@@ -178,10 +178,10 @@ describe("CTA and links", () => {
     nav.pathname = "/settings";
     render(app(MASKED));
     expect(screen.getByTestId("guide-cta")).toHaveTextContent("Continue with step 1");
-    expect(screen.getByTestId("guide-cta")).toHaveAttribute("href", "/");
+    expect(screen.getByTestId("guide-cta")).toHaveAttribute("href", "/tong-quan");
     await userEvent.click(screen.getByTestId("guide-step-home"));
     expect(screen.getByTestId("guide-cta")).toHaveTextContent("Continue with step 2");
-    expect(screen.getByTestId("guide-cta")).toHaveAttribute("href", "/analytics");
+    expect(screen.getByTestId("guide-cta")).toHaveAttribute("href", "/phan-tich");
     expect(screen.getByRole("link", { name: "Quyết định › Đo lường" })).toHaveAttribute("href", "/decisions?tab=do-luong");
   });
 

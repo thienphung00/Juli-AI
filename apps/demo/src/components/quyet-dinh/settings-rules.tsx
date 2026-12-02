@@ -13,7 +13,7 @@ import { SAMPLE_SHOP, SAMPLE_TOKEN } from "../../lib/quyet-dinh/sample-data";
 import type { ShopRules } from "../../lib/quyet-dinh/types";
 import { reviewerRulesPlatform, type RulesPlatform } from "../../lib/quyet-dinh/off-api-rules";
 import { DEMO_BUILDER_BASE, createBuilderApi } from "../../lib/shopee-decisions/builder-api";
-import { useReviewer } from "../../lib/reviewer/mode";
+import { isLivePinReviewer, isSampleShopReviewer, useReviewer } from "../../lib/reviewer/mode";
 import { reviewerSampleClients, reviewerSampleEpoch, subscribeReviewerSample } from "../../lib/reviewer/sample-store";
 import { probeShopPlatform } from "../../lib/shopee-analytics/platform";
 import { readActiveShop } from "../../lib/shop-session";
@@ -33,7 +33,8 @@ import { RulesEditor, type RulesEditorProps } from "./rules-editor";
  * the existing sign-in placeholder, no request. P32-E (D42 amendment 2): the
  * partner trial account in the sample shop edits the sample's rules in the
  * session's in-memory store ("Mô phỏng · không lưu"), the same rules
- * Quyết định's "Sửa" shows — no request.
+ * Quyết định's "Sửa" shows — no request. batch-1201 (#49): on a live pin the
+ * partner account also has Quyền riêng tư, with the data download only.
  */
 export function SettingsPageClient() {
   const reviewer = useReviewer();
@@ -70,16 +71,35 @@ export function SettingsPageClient() {
   if (reviewer?.sample) return <ReviewerSampleRulesSettings />;
   if (auth === undefined) return <p className="demo-kicker">Đang tải…</p>;
   if (auth === null) return <SettingsView />;
-  // P50 (D68.6): Quyền riêng tư is the seller's own; a partner trial account keeps the rules only.
+  // P50 (D68.6) / batch-1201 (#49, #177): a partner trial account has the rules and, on a live pin, the
+  // data download; the sample shop also the seller's shop-data tabs. Never the Juli Connector, and
+  // every other privacy right is the seller's own.
   if (reviewer) {
-    return auth.shop ? (
-      platform === null ? (
-        <p className="demo-kicker">Đang tải…</p>
-      ) : (
-        <SignedInRulesSettings auth={{ token: auth.token, shopId: auth.shop.shopId }} platform={platform} shopName={auth.shop.shopName} />
-      )
+    if (!auth.shop) return <SettingsView />;
+    if (platform === null) return <p className="demo-kicker">Đang tải…</p>;
+    const download = isLivePinReviewer(reviewer);
+    const shopData = isSampleShopReviewer(reviewer);
+    const open = (download && tab === "privacy") || (shopData && isShopDataTab(tab));
+    const shown: SettingsTab = open ? tab : "rules";
+    const pick = (next: SettingsTab) => {
+      setTab(next);
+      writeSettingsTab(next);
+    };
+    const reviewerTabs = download ? <SettingsTabs active={shown} onChange={pick} showShopData={shopData} /> : undefined;
+    if (isShopDataTab(shown)) {
+      return (
+        <ShopDataSettings
+          auth={{ token: auth.token, shopId: auth.shop.shopId }}
+          shopName={auth.shop.shopName}
+          tab={shown}
+          tabs={reviewerTabs}
+        />
+      );
+    }
+    return shown === "privacy" ? (
+      <PrivacySettings downloadShopId={auth.shop.shopId} tabs={reviewerTabs} token={auth.token} />
     ) : (
-      <SettingsView />
+      <SignedInRulesSettings auth={{ token: auth.token, shopId: auth.shop.shopId }} platform={platform} shopName={auth.shop.shopName} tabs={reviewerTabs} />
     );
   }
   // Signed in without a shop yet: no rules to edit, but the account's privacy rights still apply.
@@ -225,6 +245,28 @@ export function SettingsTabs({
       </div>
     </div>
   );
+}
+
+/** The tabs over the shop's own data: Thông số shop, Loại trừ, Đề xuất kế hoạch. */
+type ShopDataTab = "inputs" | "exclusions" | "plan";
+
+function isShopDataTab(tab: SettingsTab): tab is ShopDataTab {
+  return tab === "inputs" || tab === "exclusions" || tab === "plan";
+}
+
+/** One shop-data tab's page, as the sample-shop partner account opens it. */
+function ShopDataSettings({
+  tab,
+  ...props
+}: {
+  readonly tab: ShopDataTab;
+  readonly auth: { readonly token: string; readonly shopId: string };
+  readonly shopName: string;
+  readonly tabs?: ReactNode;
+}) {
+  if (tab === "inputs") return <ShopInputsSettings {...props} />;
+  if (tab === "exclusions") return <ExclusionsSettings {...props} />;
+  return <PlannedChangesSettings {...props} />;
 }
 
 const SAMPLE_AUTH: AuthedOptions = { token: SAMPLE_TOKEN, shopId: SAMPLE_SHOP.id };

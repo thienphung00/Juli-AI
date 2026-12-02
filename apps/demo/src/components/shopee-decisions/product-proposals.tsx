@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
+import { useReadOnlyPinReviewer } from "../../lib/reviewer/mode";
 import type { ShopeeLinks } from "../../lib/shopee-analytics/links";
 import { DASH, fmt } from "../../lib/shopee-analytics/format";
 import type { RecoApi } from "../../lib/shopee-decisions/client";
@@ -40,14 +41,16 @@ export function ProposalsTab({
   readonly historyHref: string;
 }) {
   const open = useMemo(() => openCardsOf(cards), [cards]);
+  const readOnlyPin = useReadOnlyPinReviewer();
   const [view, setView] = useState<View>("family");
   const [expanded, setExpanded] = useState<readonly string[]>(() => open.slice(0, 1).map((c) => c.id));
   const toggle = (id: string) => setExpanded((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const closed = cards.filter((c) => CLOSED_STATUSES.includes(c.status));
+  const expired = closed.filter((c) => c.status === "expired");
   const closedParts = [
     closed.filter((c) => c.status === "executed").length ? `${closed.filter((c) => c.status === "executed").length} đã thực hiện` : "",
     closed.filter((c) => c.status === "rejected").length ? `${closed.filter((c) => c.status === "rejected").length} bỏ qua` : "",
-    closed.filter((c) => c.status === "expired").length ? `${closed.filter((c) => c.status === "expired").length} hết hạn` : "",
+    expired.length ? `${expired.length} hết hạn` : "",
   ].filter(Boolean);
   const groups = view === "family" ? PRODUCT_GROUPS.map(([k, name]) => ({ name, cards: open.filter((c) => c.family === k) })).filter((g) => g.cards.length > 0) : [{ name: "", cards: open }];
 
@@ -60,9 +63,11 @@ export function ProposalsTab({
             {open.length} thẻ đang mở, nhóm theo họ đề xuất. Quyết định chỉ hiện thẻ số 1 của sản phẩm; các thẻ còn lại xếp hàng và lên Quyết định ngay khi thẻ trước đóng, được thực hiện hoặc được thêm vào kế hoạch.
           </p>
         </div>
-        <Link className="sa-btn sa-btn--s" data-testid="sp-builder" href={builderHref}>
-          + Tự tạo phương án
-        </Link>
+        {readOnlyPin ? null : (
+          <Link className="sa-btn sa-btn--s" data-testid="sp-builder" href={builderHref}>
+            + Tự tạo phương án
+          </Link>
+        )}
       </div>
 
       <div className="sp-bar">
@@ -107,6 +112,15 @@ export function ProposalsTab({
       <div className="sp-foot">
         <span>
           Đã đóng gần đây: {closed.length} thẻ{closedParts.length ? ` (${closedParts.join(", ")})` : ""} ·{" "}
+          {/* an expired card opens from here: the Lịch sử tab does not list cards */}
+          {expired.map((c) => (
+            <Fragment key={c.id}>
+              <Link className="sa-link" data-testid={`sp-expired-${c.id}`} href={links.card(c.id, "san-pham")}>
+                {c.code ?? c.id} ›
+              </Link>{" "}
+              ·{" "}
+            </Fragment>
+          ))}
           <Link className="sa-link" href={historyHref}>
             Xem lịch sử thẻ ›
           </Link>

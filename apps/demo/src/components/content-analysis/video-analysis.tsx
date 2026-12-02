@@ -12,7 +12,8 @@ import {
   type ContentAnalysisClients,
 } from "../../lib/content-analysis/types";
 import { SAMPLE_ANALYSES } from "../../lib/content-analysis/sample";
-import { useReviewer } from "../../lib/reviewer/mode";
+import { isLivePinReviewer, useReviewer } from "../../lib/reviewer/mode";
+import { isDraftQuotaCode } from "../../lib/reviewer/session";
 import { SimulatedLabel } from "../app-shell/simulated-label";
 
 /**
@@ -100,12 +101,18 @@ export function VideoAnalysis({ clients, target, compact = false }: VideoAnalysi
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { kind, contentRef, productId, runId } = target;
-  // P32-A: a partner trial account pinned to a real shop reads existing
+  // P32-A: a partner trial account pinned to a read-only shop reads existing
   // analyses but cannot upload. P32-E (D42 amendment 2): in the sample shop it
   // picks a file and gets the canned sample analysis — no byte leaves the browser.
-  const reviewerRecord = useReviewer();
-  const simulated = reviewerRecord?.sample === true && clients.sample;
-  const reviewer = reviewerRecord !== null && !simulated;
+  // batch-1201 (#177 / #181): on a live pin it uploads like a seller, and once its
+  // draft for this target is taken (or the API says so) the upload is not offered.
+  const reviewer = useReviewer();
+  const simulated = reviewer?.sample === true && clients.sample;
+  const partner = reviewer !== null && !simulated;
+  const live = isLivePinReviewer(reviewer);
+  const targetKey = [kind, contentRef, productId, runId].join("|");
+  const [spentFor, setSpentFor] = useState<string | null>(null);
+  const noUpload = partner && (!live || spentFor === targetKey);
   const [simulatedFile, setSimulatedFile] = useState<string | null>(null);
 
   useEffect(() => {
@@ -163,8 +170,14 @@ export function VideoAnalysis({ clients, target, compact = false }: VideoAnalysi
     }
     clients
       .upload(target, file, (fraction) => setProgress(fraction))
-      .then((analysis) => setLatest(analysis))
-      .catch((reason: unknown) => setError(errorText(reason, "Chưa tải lên được. Vui lòng thử lại.")))
+      .then((analysis) => {
+        setLatest(analysis);
+        if (live) setSpentFor(targetKey);
+      })
+      .catch((reason: unknown) => {
+        if (isDraftQuotaCode((reason as { code?: string | null } | null)?.code)) setSpentFor(targetKey);
+        setError(errorText(reason, "Chưa tải lên được. Vui lòng thử lại."));
+      })
       .finally(() => {
         setProgress(null);
         if (inputRef.current) inputRef.current.value = "";
@@ -210,7 +223,7 @@ export function VideoAnalysis({ clients, target, compact = false }: VideoAnalysi
           {latest.error.message}
         </p>
       ) : null}
-      {!loading && !latest && !uploading && !reviewer ? (
+      {!loading && !latest && !uploading && !noUpload ? (
         <p className="qv-va__muted">Tải {what} của bạn lên để Juli xem hook, giây sản phẩm xuất hiện, lời kêu gọi mua và nhịp cắt.</p>
       ) : null}
 
@@ -226,7 +239,7 @@ export function VideoAnalysis({ clients, target, compact = false }: VideoAnalysi
         </p>
       ) : null}
 
-      {reviewer ? null : (
+      {noUpload ? null : (
       <div className="qv-va__upload">
         <label
           className={`qv-btn qv-btn--secondary qv-va__pick${(clients.sample && !simulated) || uploading || working ? " qv-va__pick--off" : ""}`}

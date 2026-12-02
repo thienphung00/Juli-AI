@@ -346,6 +346,32 @@ Invariants below.
   never "Có mã"); `runPhase` says "queued" only while the events show no tool or
   consent. Proof: `sim-copy-p41.test.tsx` (no `/product/`, `PUT`,
   `update_product`, `gpt-`, "Có mã" anywhere in the reviewer's session).
+- batch-1201 (owner #49–#58): the screens follow the pin. `lib/reviewer/mode.tsx`:
+  live = the Shopee sample shop or the writable sandbox, read-only = every other
+  pinned shop. No button the API refuses is rendered, with no added caption:
+  read-only pins lose the run, rule, Đo lường and content buttons
+  (`SellerViewProvider hideRefused`), both Excel downloads, the builder entries,
+  "Theo dõi", the market price and the KOL comparison; `agent_card_approve:
+  false` hides Duyệt on a sample agent card; a partner account never gets
+  "Đối chiếu ngay", the invite page or (while `connector-fill` says off) a
+  Connector fill button; the sample reviewer gets "Nhập thẻ" / "Xoá bảng", Cài
+  đặt (Quy tắc, and Quyền riêng tư with the data download only, sent with
+  `X-Shop-Id`; the sandbox pin too) and loses the description draft button once
+  its one draft is used. The sandbox connection card is on `/tong-quan`. The guide
+  (`guide-copy.ts`, `public/reviewer-guide.html`) speaks of the sample shop when
+  the account holds it. An upload's resent last chunk answering 409
+  `not_uploading` re-reads the analysis. Proof:
+  `batch-1201-reviewer-ui.test.tsx`.
+  s3b (#177, #181): on the writable sandbox `SignedInQuyetDinh` mounts nothing
+  read-only, so every Quyết định control works as the seller's; "Hoàn tác" is
+  offered only on a run the account started. "Phân tích video" uploads on a live
+  pin. A used-up draft (403 `*_llm_quota`, named in `X-Juli-Reviewer-Denied`)
+  removes that Duyệt, "Soạn lại" or upload until the panel is mounted again; an
+  upload also goes after its one success. The sample shop has every Dữ liệu shop
+  page and the Thông số shop / Loại trừ / Đề xuất kế hoạch tabs (only `/`
+  redirects); the Juli Connector tab stays hidden. Proof:
+  `batch-1201-s3b-sandbox-actions.test.tsx`,
+  `batch-1201-s3b-sample-pages.test.tsx`.
 - `ConnectShopView`'s "Kết nối TikTok Shop" control is LIVE from issue #1970,
   where it used to be `aria-disabled` beside a disclaimer saying it did
   nothing. It calls `lib/tiktok-connect-client.ts`'s bearer-authenticated

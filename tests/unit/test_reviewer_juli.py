@@ -4,8 +4,8 @@
 ``admit_juli_pin`` admits them only on:
 
 - the ``sample`` pin: ask / cancel / dismiss change ONLY the Juli chat tables of the sample shop,
-  each with one ``reviewer_sample_write`` audit row (route + shop, never the question); "Gửi" is
-  refused 403 (no cards on the sample shop) and creates nothing;
+  each with one ``reviewer_sample_write`` audit row (route + shop, never the question); "Gửi"
+  (batch-1201, #177) makes the card in the sample shop's own rows, audited the same way;
 - Juli's writable sandbox pin: "Gửi" changes exactly the rows ``manual.create_manual`` changes for
   Tự tạo "Chọn" (plus the draft's own status), audited ``reviewer_sandbox_approve``;
 - any other pin (a masked real shop): 403 ``read_only`` on every Juli route, nothing written.
@@ -148,6 +148,7 @@ async def world(session, monkeypatch):
     seller = await rv.seed_reference_shop(session)
     sample = await seed_reco_shop(session)
     sample.shop.shop_name = "Dữ liệu mẫu"
+    sample.shop.kind = "sample"
     sample.shop.tiktok_shop_id = None
     sandbox = await seed_reco_shop(session)
     await session.commit()
@@ -223,7 +224,7 @@ def test_the_juli_routes_are_allowlisted_and_named_apart():
     assert reviewer_gate.JULI_PIN_WRITE_ENDPOINTS == {
         k for k in reviewer_gate.JULI_PIN_ENDPOINTS if k[0] == "POST"
     }
-    assert not reviewer_gate.JULI_PIN_ENDPOINTS & set(reviewer_gate.SAMPLE_SHOP_ROUTES)
+    assert not reviewer_gate.JULI_PIN_ENDPOINTS & reviewer_gate.LIVE_PIN_ENDPOINTS
     assert not reviewer_gate.JULI_PIN_ENDPOINTS & reviewer_gate.SANDBOX_ONLY_ENDPOINTS
 
 
@@ -268,19 +269,31 @@ async def test_on_the_sample_pin_juli_writes_touch_only_its_chat_tables(
     assert not tripwire.hits
 
 
-async def test_send_on_the_sample_pin_is_refused_and_creates_no_card(
+async def test_send_on_the_sample_pin_makes_a_card_in_the_sample_shop_only(
     session, engine, world, tripwire
 ):
+    """batch-1201 (#177): "Gửi" as a seller does it, Juli rows of the sample shop only, one
+    ``reviewer_sample_write`` audit row and none of the sandbox's."""
     sid, reviewer_id = world["sample"].shop_id, world["reviewer_id"]
     ref = await _seed_draft(session, sid)
     cards_before = await session.scalar(select(func.count()).select_from(ShopProposal))
+    before = await _rows(session, reviewer_id=reviewer_id)
     async with client_for(_app(session, engine)) as client:
-        r = await client.post(f"{J}/cards/{ref}/send", json={}, headers=_headers(reviewer_id, sid))
-    assert r.status_code == 403 and r.headers["x-juli-reviewer-denied"] == "read_only"
-    assert await session.scalar(select(func.count()).select_from(ShopProposal)) == cards_before
-    draft = await session.scalar(select(AgentCardDraft).where(AgentCardDraft.draft_ref == ref))
-    assert draft.status == "drafted"
-    assert len(await _audits(session, "reviewer_write_refused")) == 1
+        r = await client.post(
+            f"{J}/cards/{ref}/send",
+            json={"acknowledge_breaches": True},
+            headers=_headers(reviewer_id, sid),
+        )
+    assert r.status_code == 200, r.text
+    assert r.json()["card_code"].startswith("JC-")
+    after = await _rows(session, reviewer_id=reviewer_id)
+    assert _foreign_changes(before, after, sid) == []
+    assert await session.scalar(select(func.count()).select_from(ShopProposal)) == cards_before + 1
+    [row] = await _audits(session, "reviewer_sample_write")
+    assert row.after["endpoint"].rsplit(":", 1)[1] == "send_card" and row.shop_id == sid
+    assert await _audits(session, "reviewer_sandbox_approve") == []
+    assert await _audits(session, "reviewer_write_refused") == []
+    assert not tripwire.hits
 
 
 # -- the sandbox pin ---------------------------------------------------------------------------

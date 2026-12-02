@@ -54,6 +54,17 @@ export function parseReviewerShops(value: unknown): ReviewerShopOption[] {
 }
 
 
+/** A used-up AI draft (#181): the API's 403 `sample_llm_quota` / `sandbox_llm_quota`. */
+export function isDraftQuotaCode(code: string | null | undefined): boolean {
+  return code?.endsWith("_llm_quota") === true;
+}
+
+/** That code from a refused response: it is named only in the header (`detail` is a sentence). */
+export function draftQuotaDenial(response: { readonly headers?: Pick<Headers, "get"> }): string | null {
+  const denial = response.headers?.get("X-Juli-Reviewer-Denied") ?? null;
+  return isDraftQuotaCode(denial) ? denial : null;
+}
+
 export interface ReviewerRecord {
   readonly platform: string;
   readonly expiresAt: string | null;
@@ -69,6 +80,8 @@ export interface ReviewerRecord {
    */
   readonly mode?: ReviewerPinMode;
   readonly writesEnabled?: boolean;
+  /** batch-1201 (#58): `me.agent_card_approve` of the selected pin; absent when the API did not say. */
+  readonly agentCardApprove?: boolean;
   /**
    * P74-A (D77): every pinned shop, default first — the shop menu offers a
    * switch when there are two or more. Absent / empty: nothing to switch to.
@@ -95,6 +108,7 @@ export function readReviewerRecord(): ReviewerRecord | null {
       ...(parsed.sample === true ? { sample: true } : {}),
       ...(mode ? { mode } : {}),
       ...(parsed.writesEnabled === true ? { writesEnabled: true } : {}),
+      ...(typeof parsed.agentCardApprove === "boolean" ? { agentCardApprove: parsed.agentCardApprove } : {}),
       ...(Array.isArray(parsed.shops) && parsed.shops.length > 0 ? { shops: parseReviewerShops(parsed.shops) } : {}),
     };
   } catch {

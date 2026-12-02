@@ -15,15 +15,23 @@ from juli_backend.services.reviewer import (
     accounts,
     catalog,
     config,
+    draft_quota,
     identity,
     masking,
     pin_cache,
     sandbox,
     simulation,
+    worker_mark,
 )
 from juli_backend.services.reviewer.accounts import ReviewerAccount, load_account
 from juli_backend.services.reviewer.masking import MaskDictionary, mask_payload
 from juli_backend.services.reviewer.sandbox import PinMode
+from juli_backend.services.reviewer.worker_mark import (
+    enter_task_scope,
+    leave_task_scope,
+    reviewer_work_allowed,
+    stamp_task_headers,
+)
 
 
 async def ensure_create_product_card(session: Any, shop_id: uuid.UUID) -> Any:
@@ -70,7 +78,13 @@ __all__ = [
     "accounts",
     "catalog",
     "config",
+    "draft_quota",
     "enter_shop_read_scope",
+    "enter_task_scope",
+    "leave_task_scope",
+    "reviewer_work_allowed",
+    "stamp_task_headers",
+    "worker_mark",
     "identity",
     "ensure_create_product_card",
     "ensure_create_promotion_card",

@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
 
 import type { NavPlatform } from "../../lib/app-navigation";
+import { useReadOnlyPinReviewer } from "../../lib/reviewer/mode";
 import { readAuthSession } from "../../lib/supabase-auth";
 import { useShopReport } from "../../lib/shop-report/shop-report-context";
 import { useShopPlatformState } from "../../lib/shopee-analytics/platform";
@@ -34,12 +35,30 @@ export function useQueryParams(): URLSearchParams {
 
 // ── Seller ───────────────────────────────────────────────────────────────
 
+/**
+ * batch-1201: the seller host of a partner account on a read-only pin, without what the API refuses
+ * there: both Excel downloads, the builder and its drafts, "Theo dõi" (stock), the market price,
+ * the KOL comparison and the cost-import link.
+ */
+export function readOnlyPinHost(host: ShopeeHost): ShopeeHost {
+  return {
+    ...host,
+    api: { ...host.api, exportTongQuan: undefined, marketScope: undefined },
+    kol: host.kol ? { ...host.kol, compare: undefined } : undefined,
+    builder: undefined,
+    stock: undefined,
+    readOnly: true,
+    noBuilder: true,
+  };
+}
+
 function SellerHost({ children }: { readonly children: (host: ShopeeHost) => React.ReactNode }) {
   const { state } = useShopReport();
   const platform = useShopPlatformState(state).platform;
   const token = "token" in state ? state.token : null;
   const shop = "shop" in state ? state.shop : null;
-  const host = useMemo<ShopeeHost | null>(
+  const readOnlyPin = useReadOnlyPinReviewer();
+  const sellerHost = useMemo<ShopeeHost | null>(
     () =>
       token && shop && platform
         ? {
@@ -57,6 +76,7 @@ function SellerHost({ children }: { readonly children: (host: ShopeeHost) => Rea
         : null,
     [token, shop, platform],
   );
+  const host = useMemo(() => (sellerHost && readOnlyPin ? readOnlyPinHost(sellerHost) : sellerHost), [sellerHost, readOnlyPin]);
   if (state.status === "resolving" || (shop && !platform)) return <p className="sa-loading">Đang tải…</p>;
   if (!host) {
     return (

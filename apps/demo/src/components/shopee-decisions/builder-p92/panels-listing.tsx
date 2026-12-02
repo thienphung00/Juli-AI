@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useSampleShopReviewer } from "../../../lib/reviewer/mode";
 import { fmt, vnd } from "../../../lib/shopee-analytics/format";
 import { shopeeImageSrc } from "../../../lib/shopee-analytics/image-src";
 import type { AdsCampaigns, CoverOverlay, KeywordTable } from "../../../lib/shopee-decisions/builder-api";
@@ -253,9 +254,11 @@ export function TitlePanel({ form, set, ctx }: P<"title">) {
         </p>
       ) : null}
       <div className="sd-actions">
-        <button className="sa-btn sa-btn--primary" data-testid="p2-title-draft" disabled={form.ticked.length === 0 || draft.status === "busy"} onClick={() => write(false)} type="button">
-          Viết 3 tiêu đề bằng từ khoá đã chọn
-        </button>
+        {draft.status === "used" ? null : (
+          <button className="sa-btn sa-btn--primary" data-testid="p2-title-draft" disabled={form.ticked.length === 0 || draft.status === "busy"} onClick={() => write(false)} type="button">
+            Viết 3 tiêu đề bằng từ khoá đã chọn
+          </button>
+        )}
         {draft.status === "ready" && draft.data.source === "seeded" && (draft.data.live_left ?? 0) > 0 ? (
           <button className="sa-btn" data-testid="p2-title-regenerate" disabled={form.ticked.length === 0} onClick={() => write(true)} type="button">
             Viết lại (còn {draft.data.live_left} lần)
@@ -269,7 +272,7 @@ export function TitlePanel({ form, set, ctx }: P<"title">) {
         </p>
       ) : null}
       {draft.status === "off" ? <LlmOff message={draft.message} /> : null}
-      {draft.status === "error" ? (
+      {draft.status === "error" || draft.status === "used" ? (
         <p className="sd-error" role="alert">
           {draft.message}
         </p>
@@ -406,8 +409,18 @@ export function CoverPanel({ form, set, ctx }: P<"cover_image">) {
 
 // ── Mô tả ────────────────────────────────────────────────────────────────
 
+/**
+ * #181: on the sample shop a partner account gets one AI description draft per product, so once one
+ * has come back (or the server said it is used up) the button the API would refuse goes.
+ */
+function useDraftSpent(draft: { readonly status: string }): boolean {
+  const sample = useSampleShopReviewer();
+  return draft.status === "used" || (sample && draft.status === "ready");
+}
+
 export function DescPanel({ form, set, ctx }: P<"description_first_line">) {
   const [draft, run] = useDraft(() => ctx.api.draftDescription({ itemId: ctx.product.item_id, count: 3 }));
+  const spent = useDraftSpent(draft);
   const n = chars(form.text);
   const current = (ctx.product.current_first_line ?? "").trim();
   return (
@@ -418,9 +431,11 @@ export function DescPanel({ form, set, ctx }: P<"description_first_line">) {
         </p>
       ) : null}
       <div className="sd-actions">
-        <button className="sa-btn sa-btn--primary" data-testid="p2-desc-draft" disabled={draft.status === "busy"} onClick={run} type="button">
-          Viết 3 dòng đầu mô tả
-        </button>
+        {spent ? null : (
+          <button className="sa-btn sa-btn--primary" data-testid="p2-desc-draft" disabled={draft.status === "busy"} onClick={run} type="button">
+            Viết 3 dòng đầu mô tả
+          </button>
+        )}
       </div>
       {draft.status === "busy" ? (
         <p className="sa-hint" role="status">
@@ -428,7 +443,7 @@ export function DescPanel({ form, set, ctx }: P<"description_first_line">) {
         </p>
       ) : null}
       {draft.status === "off" ? <LlmOff message={draft.message} /> : null}
-      {draft.status === "error" ? (
+      {draft.status === "error" || draft.status === "used" ? (
         <p className="sd-error" role="alert">
           {draft.message}
         </p>

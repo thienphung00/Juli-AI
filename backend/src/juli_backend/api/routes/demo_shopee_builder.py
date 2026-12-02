@@ -12,6 +12,7 @@ change. Only the seller of that shop. The logic is ``services/shopee_builder``.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
@@ -27,6 +28,7 @@ from juli_backend.api.routes import shopee_builder_common as common
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
 from juli_backend.services import shop_inputs
+from juli_backend.services.reviewer import draft_quota
 from juli_backend.services.shopee_builder import banner, banner_store
 from juli_backend.services.shopee_builder import service as builder_service
 from juli_backend.services.shopee_recommendations import manual, seller_view
@@ -174,11 +176,11 @@ async def builder_title_drafts(
     shop_id = shop.id
     context = reviewer_context(request)
     if context is not None and context.pin is not None and context.pin.sample:
-        # P100 S2-D: the gate admits a reviewer here only on the sample pin (any other pin is
-        # refused before this route). Seeded titles first, then one live draft per product.
+        # P100 S2-D: seeded titles first, then one live draft per product. (A reviewer on the
+        # TikTok sandbox gets the route's 409; a masked pin is refused before it.)
 
         async def refuse_quota() -> HTTPException:
-            return await reviewer_gate.refuse_sample_llm_quota(session, context)
+            return await reviewer_gate.refuse_llm_quota(session, context)
 
         try:
             return await common.h_sample_title_drafts(
@@ -194,13 +196,47 @@ async def builder_title_drafts(
     return out
 
 
+async def _sample_drafts(
+    session: AsyncSession,
+    context: reviewer_gate.ReviewerContext,
+    shop_id: uuid.UUID,
+    body: common.DraftBody,
+    kind: str,
+    draft: Callable[..., Awaitable[dict[str, Any]]],
+) -> dict[str, Any]:
+    """#181: a reviewer's cover / description draft on the sample shop (capped per product)."""
+
+    async def refuse_quota() -> HTTPException:
+        return await reviewer_gate.refuse_llm_quota(session, context)
+
+    try:
+        return await common.h_sample_drafts(
+            session,
+            shop_id,
+            body,
+            kind=kind,
+            draft=draft,
+            user_id=context.account.user_id,
+            now=_now(),
+            refuse_quota=refuse_quota,
+        )
+    finally:
+        await session.commit()  # the sample-write audit, the used draft, the gate's log row
+
+
 @router.post("/builder/drafts/cover")
 async def builder_cover_drafts(
     body: common.DraftBody,
+    request: Request,
     shop: Shop = Depends(_gate_w),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     shop_id = shop.id
+    context = reviewer_context(request)
+    if context is not None and context.pin is not None and context.pin.sample:
+        return await _sample_drafts(
+            session, context, shop_id, body, draft_quota.COVER, common.h_cover_drafts
+        )
     client = await common.get_client(session, shop_id)
     try:
         out = await common.h_cover_drafts(session, shop_id, body, client, now=_now())
@@ -267,10 +303,21 @@ async def builder_banner_save(
 @router.post("/builder/drafts/description")
 async def builder_description_drafts(
     body: common.DraftBody,
+    request: Request,
     shop: Shop = Depends(_gate_w),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     shop_id = shop.id
+    context = reviewer_context(request)
+    if context is not None and context.pin is not None and context.pin.sample:
+        return await _sample_drafts(
+            session,
+            context,
+            shop_id,
+            body,
+            draft_quota.DESCRIPTION,
+            common.h_description_drafts,
+        )
     client = await common.get_client(session, shop_id)
     try:
         out = await common.h_description_drafts(session, shop_id, body, client, now=_now())

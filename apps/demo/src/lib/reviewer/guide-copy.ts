@@ -26,21 +26,21 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     id: "home",
     part: "read",
     title: "Tổng quan: live GMV, orders and traffic",
-    body: "Pulled from the TikTok Shop Open API for the last 30 days. Shop name and ids are hidden.",
+    body: "Pulled from the TikTok Shop Open API. Shop name and ids are hidden.",
     shortTitle: "Tổng quan: live GMV and orders",
-    shortBody: "From the TikTok Shop Open API, last 30 days. Names and ids hidden.",
+    shortBody: "From the TikTok Shop Open API. Names and ids hidden.",
     where: "Tổng quan",
-    href: "/",
+    href: "/tong-quan",
   },
   {
     id: "analysis",
     part: "read",
     title: "Phân tích: where GMV is lost",
-    body: "Product card, shop tab, video, LIVE and promotions, each broken down by product.",
+    body: "Product card, shop tab, video, LIVE and affiliate, each broken down by product.",
     shortTitle: "Phân tích: where GMV is lost",
-    shortBody: "Product card, shop tab, video, LIVE and promotions.",
+    shortBody: "Product card, shop tab, video, LIVE and affiliate.",
     where: "Phân tích",
-    href: "/analytics",
+    href: "/phan-tich",
   },
   {
     id: "propose",
@@ -70,7 +70,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     shortTitle: "Sync from TikTok",
     shortBody: "Press “Đồng bộ ngay” on the connection card.",
     where: "Tổng quan › Kết nối TikTok Shop",
-    href: "/",
+    href: "/tong-quan",
   },
   {
     id: "write",
@@ -96,7 +96,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     id: "undo",
     part: "check",
     title: "Hoàn tác: undo it on TikTok",
-    body: "Juli reads TikTok first, checks for outside edits, then restores the old value after you confirm.",
+    body: "On a listing edit you made: Juli reads TikTok first, checks for outside edits, then restores the old value after you confirm.",
     shortTitle: "Hoàn tác: undo it on TikTok",
     shortBody: "Juli checks for outside edits, then restores the old value.",
     where: "Đo lường › Hoàn tác",
@@ -136,8 +136,8 @@ export function guideContinueLabel(step: number): string {
 }
 
 /**
- * P100 S2-F / S2-G: the guide on the synthetic Shopee sample shop ("Dữ liệu mẫu", pin mode
- * `sample`). English like the rest of the guide (P77 stands; the app itself stays Vietnamese).
+ * P100 S2-F / S2-G: the guide of an account with the synthetic Shopee sample shop ("Dữ liệu mẫu",
+ * pin mode `sample`). English like the rest of the guide (P77 stands; the app itself stays Vietnamese).
  * Part 1 is the sample shop (generated data, never a seller's shop); Parts 2 and 3 are the TikTok
  * sandbox as before (the switch step names the sample menu's "Đổi shop"). Same step ids, so the
  * ticks carry over. Mirrors dictionary.md `reviewer.guide_sample`.
@@ -204,9 +204,13 @@ export interface GuideCopy {
   readonly intro: string;
 }
 
-/** The guide's copy for the active pin: the sample shop's, else the P77 copy. */
-export function guideCopy(sampleShop: boolean): GuideCopy {
-  return sampleShop
-    ? { steps: GUIDE_SAMPLE_STEPS, parts: GUIDE_SAMPLE_PARTS, title: GUIDE_SAMPLE_TITLE, sheetTitle: GUIDE_SAMPLE_SHEET_TITLE, intro: GUIDE_SAMPLE_INTRO }
-    : { steps: GUIDE_STEPS, parts: GUIDE_PARTS, title: GUIDE_TITLE, sheetTitle: GUIDE_SHEET_TITLE, intro: GUIDE_INTRO };
+/**
+ * The guide's copy for the account: the sample shop's when it holds the sample pin (whichever pin is
+ * active, so the parts stay the same after the switch), else the P77 copy. `manyShops`: three or more
+ * pins, where the shop menu names each target (the P77 switch step) instead of reading "Đổi shop".
+ */
+export function guideCopy(sampleShop: boolean, manyShops = false): GuideCopy {
+  if (!sampleShop) return { steps: GUIDE_STEPS, parts: GUIDE_PARTS, title: GUIDE_TITLE, sheetTitle: GUIDE_SHEET_TITLE, intro: GUIDE_INTRO };
+  const steps = manyShops ? GUIDE_SAMPLE_STEPS.map((step) => (step.id === "switch" ? GUIDE_STEPS.find((s) => s.id === "switch")! : step)) : GUIDE_SAMPLE_STEPS;
+  return { steps, parts: GUIDE_SAMPLE_PARTS, title: GUIDE_SAMPLE_TITLE, sheetTitle: GUIDE_SAMPLE_SHEET_TITLE, intro: GUIDE_SAMPLE_INTRO };
 }

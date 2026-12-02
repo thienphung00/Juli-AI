@@ -31,6 +31,16 @@ required variable / flag that is off, never a value. `_skip_if_unconfigured`
 (`tasks/shop_ingestion.py`) logs `shop_ingestion_skipped_unconfigured` at WARNING with the
 missing names on every skip.
 
+## Partner reviewer mark (batch-1201, owner decision #174)
+
+`reviewer_mark.connect_reviewer_mark()` (called by `celery_app`) connects Celery's
+`before_task_publish`, `task_prerun` and `task_postrun`: a message published inside a partner
+reviewer's request (or inside a task so marked) carries the `juli_reviewer_session` header, and
+its run in the worker is inside `reviewer_session`. `tasks/agent_workflow._construct_runner`
+and the production write resolver (tool executions) then refuse every shop but Juli's writable
+TikTok sandbox (`services/execution.refuse_reviewer_off_sandbox`). A beat that picks up a row
+later publishes unmarked.
+
 ## Keyword roles run inside the nightly Shopee rebuild (batch-1201-c M2)
 
 `shopee-layer4-rebuild` (22:27 UTC daily, `tasks/shopee_layer4_rebuild.py`) first calls

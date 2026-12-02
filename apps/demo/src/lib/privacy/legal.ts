@@ -5,7 +5,7 @@
  * Same-origin relative paths with the Supabase bearer token, matching
  * `tiktok-connect-client.ts` and `shops-client.ts` (#397: no client-side API
  * base env var; the demo vhost proxies `/v1/`). Scoped by the signed-in user,
- * so no `X-Shop-Id`.
+ * so no `X-Shop-Id`, except a partner trial account's data download.
  */
 
 import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "../../components/legal-consent-note";
@@ -70,10 +70,12 @@ async function send(
   fetchImpl: typeof fetch,
   method: "GET" | "PATCH" | "POST" | "DELETE",
   body?: unknown,
+  shopId?: string,
 ): Promise<Response> {
   const headers: Record<string, string> = {
     Accept: "application/json",
     Authorization: `Bearer ${accessToken}`,
+    ...(shopId ? { "X-Shop-Id": shopId } : {}),
   };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetchImpl(path, {
@@ -125,9 +127,12 @@ export interface ExportFile {
   readonly filename: string;
 }
 
-/** `GET /v1/me/export`: the file and its name; the caller saves it. */
-export async function fetchExport(accessToken: string, fetchImpl: typeof fetch = fetch): Promise<ExportFile> {
-  const response = await send(EXPORT_PATH, accessToken, fetchImpl, "GET");
+/**
+ * `GET /v1/me/export`: the file and its name; the caller saves it. `shopId` (a partner trial
+ * account only, batch-1201): the selected shop, sent as `X-Shop-Id` — its export holds that shop.
+ */
+export async function fetchExport(accessToken: string, fetchImpl: typeof fetch = fetch, shopId?: string): Promise<ExportFile> {
+  const response = await send(EXPORT_PATH, accessToken, fetchImpl, "GET", undefined, shopId);
   return { blob: await response.blob(), filename: exportFilename(response.headers.get("Content-Disposition")) };
 }
 

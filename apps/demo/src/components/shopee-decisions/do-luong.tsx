@@ -39,7 +39,7 @@ function withQuery(href: string, extra: Record<string, string>): string {
 function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name: string | null; readonly readOnly: boolean }) {
   const host = useReco();
   const final = finalVerdict(c.actual);
-  const pct = c.days ? Math.min(100, Math.round((c.days_measured / c.days) * 100)) : 0;
+  const pct = c.days && c.days_measured !== null ? Math.min(100, Math.round((c.days_measured / c.days) * 100)) : 0;
   const builder = host.href({ builder: true, productId: c.product_id });
   return (
     <li className="sd-dl-row" data-testid={`sd-dl-${c.card_id}`}>
@@ -55,7 +55,7 @@ function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name
           </span>
         </div>
         <span data-testid={`sd-dl-verdict-${c.card_id}`}>
-          <TextChip tone={VERDICT_TONE[c.verdict]}>{final ?? VERDICT_LABEL[c.verdict]}</TextChip>
+          {c.reverted ? <TextChip tone="flat">Đã hoàn tác</TextChip> : <TextChip tone={VERDICT_TONE[c.verdict]}>{final ?? VERDICT_LABEL[c.verdict]}</TextChip>}
         </span>
       </div>
       <div className="sd-dl-row__grid">
