@@ -116,7 +116,8 @@ async def test_the_route_lists_days_with_no_extension_post_and_traffic_without_s
     body = res.json()
     assert body["window_days"] == 30 and body["as_of"] == "2026-11-19"
     sets = body["datasets"]
-    assert "shop_overview" not in sets
+    # batch-1202-a1 R6: a 30-day shop totals post with no stored day row reads no day
+    assert len(sets["shop_overview"]["missing"]) == 30
     assert sets["item_performance"]["missing"][0] == "2026-10-20"
     assert sets["item_performance"]["missing"][-1] == "2026-11-18"
     assert len(sets["order_lines"]["missing"]) == 30  # a file import is not a Connector read
@@ -204,7 +205,8 @@ async def test_the_seller_status_carries_held_and_reading_days_per_daily_dataset
     assert entries["order_lines"]["blocked"] is None
     assert entries["item_traffic_sources"]["reading_through"] == "2026-10-19"
     assert entries["shop_overview"]["held_through"] == "2026-11-18"
-    assert entries["shop_overview"]["reading_through"] is None
+    # batch-1202-a1 R6: the 30-day post stored no day row, so the Connector has read no day
+    assert entries["shop_overview"]["reading_through"] == "2026-10-19"
     # batch-1201-c R13 + fix1 F4: payments are judged by the settlements, never by a Connector
     # post's date, and a day counts only once something was read for it: here only the payment
     # file import (20/10-31/10, its own period); no order list was read, so the Connector's
@@ -484,3 +486,92 @@ async def test_unsettled_freshness_counts_orders_over_two_days_after_completion(
         "count": 0,
         "oldest_completed_on": None,
     }
+
+
+# -- batch-1202-a1 (A1 server planner for Connector 0.3.37) --------------------------------------
+
+
+@pytest.mark.parametrize("dataset", sorted(read_days.PER_DAY_DATASETS))
+async def test_b1202_r6_a_multi_day_post_marks_no_day_only_a_1_day_post_does(
+    session, monkeypatch, dataset
+):
+    """R6: ads per product, item_* and affiliate_* are per-day datasets: a 3, 7 or 9-day post is
+    one total for its period and reads none of its days; a 1-day post (an empty one too) reads
+    its day."""
+    monkeypatch.setattr(read_days, "vietnam_today", lambda now=None: TODAY)
+    _user, shop = await _shopee_tenant(session)
+    d = date
+    session.add_all(
+        [
+            _post(shop.id, dataset, d(2026, 11, 13), d(2026, 11, 15)),
+            _post(shop.id, dataset, d(2026, 11, 10), d(2026, 11, 16)),
+            _post(shop.id, dataset, d(2026, 11, 8), d(2026, 11, 16)),
+            _post(shop.id, dataset, d(2026, 11, 12), d(2026, 11, 12)),  # row_count 0
+        ]
+    )
+    await session.commit()
+    covered = await read_days.covered_days(session, shop.id, "shopee", TODAY)
+    holes = read_days.missing_by_dataset(covered, TODAY)[dataset]["missing"]
+    assert "2026-11-12" not in holes
+    assert {"2026-11-13", "2026-11-14", "2026-11-15", "2026-11-16"} <= set(holes)
+    assert len(holes) == 29
+
+
+@pytest.mark.parametrize("dataset", ["shop_overview", "shop_traffic"])
+async def test_b1202_r6_shop_totals_and_shop_traffic_count_a_multi_day_post_by_its_stored_rows(
+    session, monkeypatch, dataset
+):
+    """R6: a 7 or 30-day post of shop totals / shop traffic reads only the days it stored a row
+    for (a newest day Shopee had not finished is no row, so it stays a hole); a 1-day post reads
+    its day even when it was empty."""
+    monkeypatch.setattr(read_days, "vietnam_today", lambda now=None: TODAY)
+    _user, shop = await _shopee_tenant(session)
+    d = date
+    session.add_all(
+        [
+            _post(shop.id, dataset, d(2026, 11, 12), d(2026, 11, 18)),
+            *(
+                _metric(shop.id, d(2026, 11, day), "all", dataset, "total")
+                for day in range(12, 18)  # 12-17/11 stored, 18/11 not
+            ),
+            _post(shop.id, dataset, d(2026, 11, 1), d(2026, 11, 1)),  # an empty 1-day read
+        ]
+    )
+    await session.commit()
+    covered = await read_days.covered_days(session, shop.id, "shopee", TODAY)
+    holes = set(read_days.missing_by_dataset(covered, TODAY)[dataset]["missing"])
+    assert "2026-11-18" in holes
+    assert not {f"2026-11-{n}" for n in range(12, 18)} & holes
+    assert "2026-11-01" not in holes
+    assert len(holes) == 30 - 7
+    # what Juli holds (the screen's "Số liệu đến ngày") still counts the whole post
+    held = await read_days.covered_days(session, shop.id, "shopee", TODAY, extension_only=False)
+    assert date(2026, 11, 18) in held[dataset]
+
+
+async def test_b1202_r1_connector_0_3_37_keeps_its_refs_through_the_lease_and_gets_no_day_list(
+    session, monkeypatch
+):
+    """R1 by version: below 0.3.38 no ``order_income_unsettled`` day list; the unpaid refs survive
+    the lease filter (leased per order day); a settled order is never listed."""
+    from juli_backend.services.ingest import read_day_claims as claims
+
+    monkeypatch.setattr(read_days, "vietnam_today", lambda now=None: TODAY)
+    claims.set_read_day_claim_store(claims.InMemoryReadDayClaims())
+    try:
+        _user, shop = await _shopee_tenant(session)
+        await _seed_unsettled(session, shop.id)
+        for version, day_list in (("0.3.36", False), ("0.3.37", False), ("0.3.38", True)):
+            answer = await read_days.read_days(
+                session, shop.id, "shopee", now=NOW_UTC, connector_version=version
+            )
+            out = await claims.claim_holes(
+                answer, shop_id=shop.id, token_id=uuid.uuid4(), now=NOW_UTC
+            )
+            claims.set_read_day_claim_store(claims.InMemoryReadDayClaims())
+            assert (read_days.ORDER_INCOME_UNSETTLED in out["datasets"]) is day_list, version
+            refs = [r for day_refs in out["unsettled_orders"].values() for r in day_refs]
+            assert sorted(refs) == ["a" * 64, "d" * 64], version
+            assert "b" * 64 not in refs  # settled
+    finally:
+        claims.set_read_day_claim_store(None)
