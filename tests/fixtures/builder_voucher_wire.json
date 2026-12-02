@@ -108,11 +108,11 @@
    "ads_charged": 420000,
    "bridge": {
     "ads_charged": 420000,
-    "ads_label": "QC đã tính theo ngày: 420.000đ / tổng chi QC 420.000đ; gồm 60.000đ quảng cáo ngày không có đơn",
-    "ads_no_order_days": 60000,
+    "ads_label": "QC đã tính theo ngày: 420.000đ / tổng chi QC 420.000đ",
+    "ads_no_order_days": 0,
     "ads_no_order_days_label": "Quảng cáo ngày không có đơn",
     "ads_total": 420000,
-    "ads_unattributed": 274531,
+    "ads_unattributed": 320286,
     "other_marketing": 0,
     "product_profit": null,
     "profit": null

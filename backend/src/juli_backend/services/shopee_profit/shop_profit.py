@@ -560,7 +560,7 @@ class KnownCostProfit:
         charged, total = _vn_money(self.ads_charged), _vn_money(self.ads_total)
         if self.ads_basis == ADS_SHARE_DAILY:
             return f"QC đã tính theo ngày: {charged}đ / tổng chi QC {total}đ"
-        return f"QC đã tính theo báo cáo: {charged}đ / tổng chi QC {total}đ"
+        return f"QC tính theo tỷ lệ doanh thu đơn có chi phí: {charged}đ / tổng chi QC {total}đ"
 
     def _ads(self, value: Decimal) -> int | float | None:
         return _money(value) if self.ads_known else None

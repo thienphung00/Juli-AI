@@ -182,6 +182,31 @@ async def test_profit_chain_explained_by_bridge_and_margin_data_missing_on_low_c
     assert m.stop_reason == "data_missing"
 
 
+async def test_profit_chain_names_the_ads_not_tied_to_a_product() -> None:
+    """b1202-ads: the shop profit charges all the ads, the ones of no product on their own bridge
+    line; a profit drop that is all that line is explained by it (made-up numbers)."""
+    shop = shop_rows(AS_OF - timedelta(days=40), AS_OF, orders=5.0)
+
+    def ov(a: date, b: date) -> dict:
+        d = _ov(60.0, 100.0, 1000.0, 1000.0)(a, b)
+        now = b >= AS_OF
+        d["shop_profit"]["bridge"] = {
+            "product_profit": 200.0,
+            "ads_unattributed": 140.0 if now else 100.0,
+            "ads_no_order_days": 0,
+            "other_marketing": 0,
+        }
+        return d
+
+    r = await chains.run_chain(
+        FakeData(shop, overview=ov), "profit_change", "profit", PRESET, AS_OF
+    )
+    assert r.stop_reason == "explained"
+    found = {f.node: f for f in r.findings if f.level == "formula"}
+    assert set(found) == {"ads_unattributed"}
+    assert found["ads_unattributed"].now == -140.0 and found["ads_unattributed"].before == -100.0
+
+
 def _costs(ads1: float, ads0: float, aff: float = 100.0, offers: float = 50.0):
     def f(a: date, b: date, item: str | None) -> dict:
         now = b >= AS_OF

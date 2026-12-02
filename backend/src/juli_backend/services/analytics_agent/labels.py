@@ -34,6 +34,7 @@ METRICS_VI = {
     "roas": "ROAS",
     "roas_break_even": "ROAS hoà vốn",
     "product_profit": "Lợi nhuận sản phẩm",
+    "ads_unattributed": "Quảng cáo không gắn sản phẩm",
     "ads_no_order_days": "Quảng cáo ngày không có đơn",
     "other_marketing": "Marketing khác",
     "net_revenue": "Doanh thu thực",
