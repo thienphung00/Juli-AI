@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, case, func, select
@@ -22,6 +24,7 @@ from sqlalchemy import ColumnElement, and_, case, func, select
 from juli_backend.database import Shop
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.market import MarketKeywordMetric, MarketListingSnapshot
+from juli_backend.models.models import InventoryItem, Product
 from juli_backend.models.platform_data import (
     PlatformItem,
     PlatformPeriodMetric,
@@ -38,8 +41,10 @@ from juli_backend.models.shopee_profit import (
 )
 from juli_backend.repositories._base import SessionRepo, ShopScopedRepo
 from juli_backend.repositories.combo_lines import counted_lines
+from juli_backend.repositories.commerce import is_placeholder_product_name
 
 PLATFORM_SHOPEE = "shopee"
+PLATFORM_TIKTOK = "tiktok"
 
 
 def own_platform(shop_id: uuid.UUID, table: Any) -> ColumnElement[str]:
@@ -243,12 +248,75 @@ class PlatformPeriodMetricsRepo(ShopScopedRepo[PlatformPeriodMetric]):
         return {d: end for d, end in (await self._session.execute(stmt)).all() if end is not None}
 
 
+def _real_name(*candidates: str | None) -> str | None:
+    """The first candidate that names the product (not blank, not the poll's "Unknown")."""
+    return next(
+        (c.strip() for c in candidates if c and not is_placeholder_product_name(c)),
+        None,
+    )
+
+
+@dataclass(frozen=True)
+class ListedProduct:
+    """What the commerce sync stores of one TikTok product."""
+
+    title: str | None
+    #: ``products.price``: the FIRST variation's price (``mapping.normalize_product``)
+    price: Decimal | None
+    #: one stored quantity per SKU row (``inventory_items``)
+    sku_quantities: tuple[int, ...]
+
+
+def _tiktok_only(shop_id: uuid.UUID) -> ColumnElement[bool]:
+    """True only when the shop is a TikTok shop: these reads answer nothing for another."""
+    platform = select(Shop.platform).where(Shop.id == shop_id).scalar_subquery()
+    return platform == PLATFORM_TIKTOK
+
+
+class _TikTokProducts(ShopScopedRepo[Product]):
+    _model = Product
+
+    async def rows(self, shop_id: uuid.UUID, *criteria: Any) -> list[Product]:
+        return await self._all(self._scoped(shop_id, _tiktok_only(shop_id), *criteria))
+
+
+class _TikTokSkus(ShopScopedRepo[InventoryItem]):
+    _model = InventoryItem
+
+    async def of_product(self, shop_id: uuid.UUID, item_id: str) -> list[InventoryItem]:
+        return await self._all(self._scoped(shop_id, InventoryItem.tiktok_product_id == item_id))
+
+
 class PlatformItemsRepo(ShopScopedRepo[PlatformItem]):
+    """``platform_items``, and for a TikTok shop (whose jobs write none) its ``products`` /
+    ``inventory_items``. The latter reads answer nothing for any other platform."""
+
     _model = PlatformItem
 
     async def all_items(self, shop_id: uuid.UUID) -> list[PlatformItem]:
         return await self._all(
             self._scoped(shop_id, PlatformItem.platform == own_platform(shop_id, PlatformItem))
+        )
+
+    async def listed_names(self, shop_id: uuid.UUID) -> dict[str, str]:
+        """TikTok product id -> its ``products`` title (else name); unnamed ones are absent."""
+        products = await _TikTokProducts(self._session).rows(shop_id)
+        named = ((p.tiktok_product_id, _real_name(p.title, p.name)) for p in products)
+        return {item_id: name for item_id, name in named if name is not None}
+
+    async def listed_product(self, shop_id: uuid.UUID, item_id: str) -> ListedProduct | None:
+        """One TikTok product's stored title, price and SKU quantities; None when not listed."""
+        found = await _TikTokProducts(self._session).rows(
+            shop_id, Product.tiktok_product_id == item_id
+        )
+        if not found:
+            return None
+        skus = await _TikTokSkus(self._session).of_product(shop_id, item_id)
+        product = found[0]
+        return ListedProduct(
+            _real_name(product.title, product.name),
+            product.price,
+            tuple(s.quantity for s in skus),
         )
 
 
@@ -507,6 +575,7 @@ __all__ = [
     "PlatformDailyMetricsRepo",
     "PlatformFeeFormulasReadRepo",
     "PlatformItemSnapshotsRepo",
+    "ListedProduct",
     "PlatformItemsRepo",
     "PlatformPeriodMetricsRepo",
     "PlatformPromotionsRepo",

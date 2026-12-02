@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useSampleShopReviewer } from "../../lib/reviewer/mode";
 import { useShopee } from "../../lib/shopee-analytics/context";
 import { DASH, chipFromChange, fmt, pc, pp, sv, vnd } from "../../lib/shopee-analytics/format";
+import { sourceFunnelName } from "../../lib/platform-labels";
 import { srcOfFlowKey, type WindowState } from "../../lib/shopee-analytics/params";
 import type { HistoryEvent, KeywordEntry, ProductPage, SkuCost } from "../../lib/shopee-analytics/types";
 import { Bar, ChipView, Empty, Notice, Section, TextChip } from "./ui";
@@ -13,6 +14,7 @@ import { Bar, ChipView, Empty, Notice, Section, TextChip } from "./ui";
 /** The five sub-tabs of the product page. */
 
 export function PerformanceTab({ page, periodHref }: { readonly page: ProductPage; readonly periodHref: (period: string) => string }) {
+  const tiktok = useShopee().platform === "tiktok";
   const sel = page.period.selected;
   const k = page.kpi_by_period[sel];
   const periods: [string, string][] = [
@@ -50,22 +52,25 @@ export function PerformanceTab({ page, periodHref }: { readonly page: ProductPag
           </div>
         ))}
       </div>
-      {k.views === null ? (
+      {k.views === null && !tiktok ? (
         <p className="sa-hint" data-testid="sa-no-flows-chain">
           Lượt xem, CTR, CTOR của sản phẩm này chưa có trong kỳ (chưa có báo cáo lưu lượng theo sản phẩm).
         </p>
       ) : null}
-      <Empty testId="sa-no-daily">
-        Chuỗi theo ngày và các thẻ đã thực hiện (◆) chưa có trong dữ liệu của trang này; hiện chỉ có tổng theo kỳ. Số GMV ở
-        đây dùng cơ sở &ldquo;{k.basis.gmv === "shopee_product_period" ? "báo cáo sản phẩm của Shopee" : "dòng đơn hàng"}&rdquo;, cùng số với
-        Tổng quan và Xếp hạng.
-      </Empty>
+      {tiktok ? null : (
+        <Empty testId="sa-no-daily">
+          Chuỗi theo ngày và các thẻ đã thực hiện (◆) chưa có trong dữ liệu của trang này; hiện chỉ có tổng theo kỳ. Số GMV ở
+          đây dùng cơ sở &ldquo;{k.basis.gmv === "shopee_product_period" ? "báo cáo sản phẩm của Shopee" : "dòng đơn hàng"}&rdquo;, cùng số với
+          Tổng quan và Xếp hạng.
+        </Empty>
+      )}
     </Section>
   );
 }
 
 export function SourcesTab({ id, page, state }: { readonly id: string; readonly page: ProductPage; readonly state: WindowState }) {
-  const { links } = useShopee();
+  const { links, platform } = useShopee();
+  const tiktok = platform === "tiktok";
   const n = page.nguon;
   const flows = n.flows;
   const totalOrders = n.orders ?? 0;
@@ -74,14 +79,18 @@ export function SourcesTab({ id, page, state }: { readonly id: string; readonly 
   const rows = flows ? flows.rows.filter((r) => !r.is_residual) : [];
   const residual = flows?.rows.find((r) => r.is_residual);
   const [adOn, setAdOn] = useState(true);
+  // The Shopee ads service (DVHT) has no TikTok counterpart here: no layer, no toggle.
+  const showAds = adOn && !tiktok;
   const rk = (kpi: string, src: string) => links.ranking({ kpi, src, focus: id, from: "san-pham" }, state);
   const ads = page.ads;
   return (
     <Section
       aside={
-        <button aria-pressed={adOn} className={`sa-toggle ${adOn ? "sa-toggle--on" : ""}`} onClick={() => setAdOn(!adOn)} type="button">
-          {adOn ? "Ẩn lớp DVHT" : "Hiện lớp DVHT (trong đó)"}
-        </button>
+        tiktok ? undefined : (
+          <button aria-pressed={adOn} className={`sa-toggle ${adOn ? "sa-toggle--on" : ""}`} onClick={() => setAdOn(!adOn)} type="button">
+            {adOn ? "Ẩn lớp DVHT" : "Hiện lớp DVHT (trong đó)"}
+          </button>
+        )
       }
       hint={`${page.period.window.days} ngày · ${fmt(n.orders)} đơn`}
       testId="sa-tab-ng"
@@ -101,7 +110,7 @@ export function SourcesTab({ id, page, state }: { readonly id: string; readonly 
           {rows.map((r) => (
             <div className="sa-prow" data-testid={`sa-ng-flow-${r.key}`} key={r.key}>
               <Link className="sa-prow__name" href={rk("gmv", srcOfFlowKey(r.key))}>
-                <b>{r.label}</b>
+                <b>{(tiktok ? sourceFunnelName(platform, r.key) : null) ?? r.label}</b>
               </Link>
               <b>{fmt(r.orders)}</b>
               <span className="sa-prow__share">
@@ -132,7 +141,7 @@ export function SourcesTab({ id, page, state }: { readonly id: string; readonly 
               {fmt(n.orders)} đơn · 100.0 % · {vnd(n.gmv)} · {pp(n.profit?.margin_pct, 1)} biên
             </b>
           </div>
-          {!has5 ? (
+          {!has5 && !tiktok ? (
             <Notice tone="info" testId="sa-four-flows">
               {sample ? (
                 "Sản phẩm này có 4 luồng: Thẻ sản phẩm gồm cả Trang shop."
@@ -149,7 +158,7 @@ export function SourcesTab({ id, page, state }: { readonly id: string; readonly 
         <Empty testId="sa-ng-noflows">Chưa có lưu lượng theo nguồn cho sản phẩm này trong kỳ.</Empty>
       )}
 
-      {adOn ? (
+      {showAds ? (
         <div className="sa-adbox" data-testid="sa-ng-ads">
           <div className="sa-subhead">
             <h3 className="sa-h3">DVHT · lớp phủ</h3>
@@ -186,10 +195,10 @@ export function SourcesTab({ id, page, state }: { readonly id: string; readonly 
   );
 }
 
-function kwRow(k: KeywordEntry, roleLabel: string, tone: "pink" | "flat") {
+function kwRow(k: KeywordEntry, roleLabel: string, tone: "pink" | "flat", tiktok: boolean) {
   const m = k.market;
   return (
-    <div className="sa-kwrow" data-testid={`sa-kw-${k.keyword}`} key={`${roleLabel}-${k.keyword}`}>
+    <div className={`sa-kwrow ${tiktok ? "sa-kwrow--5" : ""}`} data-testid={`sa-kw-${k.keyword}`} key={`${roleLabel}-${k.keyword}`}>
       <span>
         <b>{k.keyword}</b>
         <TextChip tone={tone}>{roleLabel}</TextChip>
@@ -200,14 +209,17 @@ function kwRow(k: KeywordEntry, roleLabel: string, tone: "pink" | "flat") {
       <span className={k.in_title === false ? "sa-tone--warn" : ""}>
         {k.in_title === null ? DASH : k.in_title ? `ký tự ${k.title_position}${k.within_counted_chars === false ? " (ngoài 100 ký tự)" : ""}` : "không có trong tiêu đề"}
       </span>
-      <span>
-        {k.ads_placed ? `chi ${vnd(k.ads_placed.spend)} · ${fmt(k.ads_placed.orders)} đơn (đơn đã đặt)` : DASH}
-      </span>
+      {tiktok ? null : (
+        <span>
+          {k.ads_placed ? `chi ${vnd(k.ads_placed.spend)} · ${fmt(k.ads_placed.orders)} đơn (đơn đã đặt)` : DASH}
+        </span>
+      )}
     </div>
   );
 }
 
 export function KeywordsTab({ page }: { readonly id: string; readonly page: ProductPage }) {
+  const tiktok = useShopee().platform === "tiktok";
   const kw = page.keywords;
   const chinh = kw.roles.chinh?.keywords ?? [];
   const phu = kw.roles.phu?.keywords ?? [];
@@ -246,17 +258,17 @@ export function KeywordsTab({ page }: { readonly id: string; readonly page: Prod
               <b>{kw.title_counted_chars} ký tự đầu của tiêu đề</b>
             </div>
           </div>
-          <div className="sa-kwrow sa-kwrow--head">
+          <div className={`sa-kwrow sa-kwrow--head ${tiktok ? "sa-kwrow--5" : ""}`}>
             <span>Từ khoá</span>
             <span>Lượt tìm/tháng</span>
             <span>Độ khó</span>
             <span>CPC</span>
             <span>Vị trí trong tiêu đề</span>
-            <span>DVHT theo từ khoá</span>
+            {tiktok ? null : <span>DVHT theo từ khoá</span>}
           </div>
-          {chinh.map((k) => kwRow(k, "Chính", "pink"))}
-          {phu.map((k) => kwRow(k, "Phụ", "flat"))}
-          {brand.map((k) => kwRow(k, "Thương hiệu", "flat"))}
+          {chinh.map((k) => kwRow(k, "Chính", "pink", tiktok))}
+          {phu.map((k) => kwRow(k, "Phụ", "flat", tiktok))}
+          {brand.map((k) => kwRow(k, "Thương hiệu", "flat", tiktok))}
           {excluded.length > 0 ? (
             <div className="sa-excl" data-testid="sa-kw-excluded">
               <span className="sa-hint">Loại trừ · không dùng trong tiêu đề và quảng cáo</span>
@@ -276,7 +288,7 @@ export function KeywordsTab({ page }: { readonly id: string; readonly page: Prod
   );
 }
 
-function wfRows(sku: SkuCost) {
+function wfRows(sku: SkuCost, tiktok: boolean) {
   const w = sku.waterfall_per_unit;
   const rows: [string, number | null, "pos" | "neg" | "total"][] = [
     ["Giá niêm yết", w.list, "pos"],
@@ -292,29 +304,41 @@ function wfRows(sku: SkuCost) {
     ["− DVHT", w.ads, "neg"],
     ["= Lợi nhuận", w.profit, "total"],
   ];
-  return rows;
+  // TikTok: its order lines name no list price and it has no DVHT (owner #89)
+  return tiktok ? rows.filter(([label]) => label !== "Giá niêm yết" && label !== "− DVHT") : rows;
 }
 
-export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; readonly sel: SkuCost | null; readonly onPick: (sku: string) => void }) {
+export function CostTab({
+  page,
+  sel,
+  onPick,
+}: {
+  readonly page: ProductPage;
+  readonly sel: SkuCost | null;
+  readonly onPick: (sku: string) => void;
+}) {
   const host = useShopee();
+  const tiktok = host.platform === "tiktok";
   const c = page.cost_and_floor;
   if (!sel) {
     return (
       <Section testId="sa-tab-cp" title="Chi phí và giá sàn">
-        <Empty testId="sa-cp-empty">Chưa có dòng đơn của sản phẩm này trong kỳ nên chưa tính được chi phí theo phiên bản.</Empty>
+        <Empty testId="sa-cp-empty">{tiktok ? DASH : "Chưa có dòng đơn của sản phẩm này trong kỳ nên chưa tính được chi phí theo phiên bản."}</Empty>
       </Section>
     );
   }
   const floor = sel.floor;
   const noCost = sel.cost.cogs_per_unit === null || !floor || (floor.absolute === null && floor.operating === null);
   const pay = floor?.net_revenue_per_unit ?? null;
+  // TikTok names no list price here: its order lines' prices are not the stored one (owner #89)
+  const list = tiktok ? null : sel.list_price;
   const gauge = (() => {
     if (!floor || floor.absolute === null || floor.operating === null || sel.list_price === null) return null;
-    const pts = [floor.absolute, floor.operating, sel.list_price, ...(pay !== null ? [pay] : [])];
+    const pts = [floor.absolute, floor.operating, ...(list !== null ? [list] : []), ...(pay !== null ? [pay] : [])];
     const lo = Math.min(...pts) * 0.9;
     const hi = Math.max(...pts) * 1.02;
     const pos = (x: number) => ((x - lo) / (hi - lo)) * 100;
-    return { abs: pos(floor.absolute), op: pos(floor.operating), pay: pay === null ? null : pos(pay), list: pos(sel.list_price) };
+    return { abs: pos(floor.absolute), op: pos(floor.operating), pay: pay === null ? null : pos(pay), list: list === null ? null : pos(list) };
   })();
   return (
     <Section hint="Mỗi đơn · chọn phiên bản" testId="sa-tab-cp" title="Chi phí và giá sàn">
@@ -330,7 +354,7 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
         <div className="sa-nocost" data-testid="sa-nocost">
           <b>Chưa có giá vốn cho {sel.sku}</b>
           <span>Không có giá vốn, Juli chưa tính được biên lợi nhuận và giá sàn của phiên bản này.</span>
-          {host.readOnly ? null : (
+          {host.readOnly || tiktok ? null : (
             <Link className="sa-btn sa-btn--primary" href={host.links.costImport(sel.sku, "san-pham")}>
               Nhập giá vốn ở Cài đặt ›
             </Link>
@@ -347,7 +371,7 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
         <div>
           <h3 className="sa-h3">Một đơn {sel.sku}</h3>
           <div className="sa-wf" data-testid="sa-waterfall">
-            {wfRows(sel).map(([label, v, kind]) => (
+            {wfRows(sel, tiktok).map(([label, v, kind]) => (
               <div className={`sa-wf__row sa-wf__row--${kind}`} key={label}>
                 <span>{label}</span>
                 <b>{v === null ? DASH : vnd(Math.abs(v) < 0.5 ? 0 : v)}</b>
@@ -378,9 +402,9 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
           <div className="sa-pair">
             <span className="sa-hint">Giảm tối đa</span>
             <b className="sa-pair__big">
-              {floor?.max_discount_pct == null ? "chưa có" : `${pp(floor.max_discount_pct, 1)} · ${vnd(floor.max_discount_amount)}`}
+              {tiktok ? DASH : floor?.max_discount_pct == null ? "chưa có" : `${pp(floor.max_discount_pct, 1)} · ${vnd(floor.max_discount_amount)}`}
             </b>
-            <span className="sa-hint">1 − giá sàn vận hành ÷ giá niêm yết, lấy nhỏ hơn trần bạn đặt</span>
+            {tiktok ? null : <span className="sa-hint">1 − giá sàn vận hành ÷ giá niêm yết, lấy nhỏ hơn trần bạn đặt</span>}
           </div>
           {gauge ? (
             <div className="sa-gauge" data-testid="sa-gauge">
@@ -390,13 +414,13 @@ export function CostTab({ page, sel, onPick }: { readonly page: ProductPage; rea
                 <span className="sa-gauge__tick sa-gauge__tick--abs" style={{ left: `${gauge.abs}%` }} />
                 <span className="sa-gauge__tick sa-gauge__tick--op" style={{ left: `${gauge.op}%` }} />
                 {gauge.pay !== null ? <span className="sa-gauge__tick sa-gauge__tick--pay" style={{ left: `${gauge.pay}%` }} /> : null}
-                <span className="sa-gauge__tick sa-gauge__tick--list" style={{ left: `${gauge.list}%` }} />
+                {gauge.list !== null ? <span className="sa-gauge__tick sa-gauge__tick--list" style={{ left: `${gauge.list}%` }} /> : null}
               </div>
               <div className="sa-gauge__legend">
                 <span>▎ tuyệt đối</span>
                 <span>▎ vận hành</span>
                 <span>▎ khách trả {vnd(pay)}</span>
-                <span>▎ niêm yết {vnd(sel.list_price)}</span>
+                {tiktok ? null : <span>▎ niêm yết {vnd(list)}</span>}
               </div>
             </div>
           ) : null}
@@ -423,6 +447,7 @@ const HIST_FILTERS: [string, string][] = [
 ];
 
 export function HistoryTab({ page }: { readonly page: ProductPage }) {
+  const tiktok = useShopee().platform === "tiktok";
   const [f, setF] = useState("all");
   const events: readonly HistoryEvent[] = page.history ?? [];
   const shown = events.filter((e) => f === "all" || e.type === f);
@@ -437,8 +462,8 @@ export function HistoryTab({ page }: { readonly page: ProductPage }) {
       </div>
       {events.length === 0 ? (
         <Empty testId="sa-history-empty">
-          Chưa có lịch sử cho sản phẩm này. Thẻ đã thực hiện và các thay đổi phát hiện (tiêu đề, ảnh, giá) sẽ hiện ở đây khi
-          Juli đọc Seller Centre hai lần và thấy khác nhau.
+          Chưa có lịch sử cho sản phẩm này.
+          {tiktok ? null : " Thẻ đã thực hiện và các thay đổi phát hiện (tiêu đề, ảnh, giá) sẽ hiện ở đây khi Juli đọc Seller Centre hai lần và thấy khác nhau."}
         </Empty>
       ) : (
         <div className="sa-timeline">
