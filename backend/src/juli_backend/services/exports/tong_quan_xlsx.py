@@ -284,9 +284,16 @@ OV = {  # row of each metric on the "Tổng quan" sheet
     "gmv": 4, "orders": 5, "aov": 6, "profit": 7, "ads": 8, "aff": 9, "offer": 10, "cost": 11,
     "roi": 12, "margin": 13, "base": 14,
     "cost_total": 19,  # decision #44: below the notes; the ROI's denominator
+    "reconcile": 20,  # b1202-ads AD4: doanh thu thực + ưu đãi − tổng chi phí = lợi nhuận ròng
     # decision #51: the ladder's subtotals and their margins (÷ doanh thu thực), export-only
-    "gross": 20, "margin_gross": 21, "contribution": 22, "margin_contribution": 23,
+    "gross": 21, "margin_gross": 22, "contribution": 23, "margin_contribution": 24,
 }  # fmt: skip
+#: AD4 (owner 02/12): the workbook-only row that ties Tổng chi phí (Ưu đãi stays a cost) to the
+#: profit: the revenue already has the offers taken out, so they are added back first
+RECONCILE_LABEL = (
+    f"Đối chiếu: {BASE_LABEL} + Ưu đãi (đã trừ trong doanh thu) = doanh thu trước Ưu đãi; "
+    f"trừ {COST_TOTAL_LABEL} = {PROFIT_LABEL} (đ)"
+)
 #: rows that are costs / profit: shown as a % of the revenue (GMV)
 SHARE_ROWS = ("profit", "ads", "aff", "offer", "cost")
 #: the rows Chi phí marketing sums (the registry's cost_marketing)
@@ -384,6 +391,12 @@ def _overview(wb: Workbook, data: TongQuanData) -> None:
         else:
             put(ws, r, 6, DASH)
             put(ws, r, 7, DASH)
+    r = OV["reconcile"]
+    put(ws, r, 1, RECONCILE_LABEL)
+    for c in ("B", "D"):
+        b, o, t = (f"{c}{OV[k]}" for k in ("base", "offer", "cost_total"))
+        v = f'=IF(AND(ISNUMBER({b}),ISNUMBER({o}),ISNUMBER({t})),{b}+{o}-{t},"{DASH}")'
+        put(ws, r, 2 if c == "B" else 4, v, MONEY)
     note = OV["base"] + 2
     put(
         ws,
@@ -870,6 +883,11 @@ SKU_HEADER = [
 SKU_FIRST = 4
 #: the row that brings Σ Doanh thu to the period's GMV (returns, lines without a SKU)
 SKU_GAP_LABEL = "Chênh lệch: doanh thu dòng đơn khác Doanh số Shopee"
+#: AD3 (owner 02/12): the row that brings Σ Lợi nhuận to the shop profit (ads of no product,
+#: other marketing, SKUs without a giá vốn); workbook only
+SKU_PROFIT_REST_LABEL = (
+    "Chênh lệch lợi nhuận: QC không gắn sản phẩm, marketing khác, SKU thiếu giá vốn"
+)
 
 
 def _skus(wb: Workbook, data: TongQuanData) -> None:
@@ -891,6 +909,11 @@ def _skus(wb: Workbook, data: TongQuanData) -> None:
         r += 1
         put(ws, r, 1, SKU_GAP_LABEL)
         put(ws, r, 5, f"='{SHEET_OVERVIEW}'!B{OV['gmv']}-SUM(E{SKU_FIRST}:E{r - 1})", MONEY)
+        r += 1
+        put(ws, r, 1, SKU_PROFIT_REST_LABEL)
+        shop = f"'{SHEET_OVERVIEW}'!B{OV['profit']}"
+        rest = f"{shop}-SUM(F{SKU_FIRST}:F{r - 2})"
+        put(ws, r, 6, f'=IF(ISNUMBER({shop}),{rest},"{DASH}")', MONEY)
     total = r + 1
     put(ws, total, 1, "Tổng", bold=True)
     for c, fmt in ((4, INT), (5, MONEY), (6, MONEY), (8, INT)):

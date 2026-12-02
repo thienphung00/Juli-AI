@@ -82,8 +82,9 @@ def test_a_connector_day_with_no_spend_is_zero_not_missing():
     assert days[date(2026, 11, 1)].spend == D(0) and date(2026, 11, 2) not in days
 
 
-def test_week_with_orders_on_two_days_charges_only_those_days_and_the_bridge_adds_up():
-    """The Demo case: orders on 2 of 7 days, one known-cost; the whole week's ads were taken."""
+def test_week_with_orders_on_two_days_charges_the_whole_week_and_the_bridge_adds_up():
+    """The Demo case: orders on 2 of 7 days, one known-cost; the whole week's ads are charged
+    (b1202-ads, owner 02/12: every day's spend, known costs or not)."""
     pairs = [
         (_line("o1", "A", 100_000, day=4), _pb(100_000, 40_000)),
         (_line("o2", "A", 300_000, day=4), _pb(300_000, None)),
@@ -94,18 +95,16 @@ def test_week_with_orders_on_two_days_charges_only_those_days_and_the_bridge_add
     )
     daily = {date(2026, 11, d): D(10_000) for d in range(3, 10)}
     fig = known_cost_profit(sp, pairs, D(500_000), daily)
-    # day 4: 10k x 100/400; day 5: 10k x 100/100; the five other days have no order data
-    # R11: the five days with no order line (3, 6, 7, 8, 9) now charge their 10k each
-    assert fig.ads_no_order_days == D(50_000)
-    assert fig.ads_charged == D(2_500) + D(10_000) + D(50_000)
-    assert fig.ads_total == D(70_000)
+    assert fig.ads_no_order_days == D(0)
+    assert fig.ads_charged == D(70_000) == fig.ads_total
     b = fig.json()["bridge"]
+    assert b["ads_unattributed"] == 49_000  # 70k less the product's 21k
     assert (
         b["product_profit"] - b["ads_unattributed"] - b["other_marketing"] - b["ads_no_order_days"]
         == b["profit"]
     )
-    assert fig.profit == b["profit"] == D(70_000) - D(62_500)
-    assert "62.500đ / tổng chi QC 70.000đ" in b["ads_label"]
+    assert fig.profit == b["profit"] == D(70_000) - D(70_000)
+    assert "70.000đ / tổng chi QC 70.000đ" in b["ads_label"]
 
 
 def test_bridge_adds_up_in_whole_dong_when_the_parts_are_fractions():
@@ -116,7 +115,7 @@ def test_bridge_adds_up_in_whole_dong_when_the_parts_are_fractions():
     )
     b = fig.json()["bridge"]
     assert isinstance(b["product_profit"], int) and isinstance(b["ads_unattributed"], int)
-    assert isinstance(b["ads_no_order_days"], int)  # day 5: spend, no order line (R11)
+    assert isinstance(b["ads_no_order_days"], int)  # R11 retired (b1202-ads): always 0
     assert (
         b["product_profit"] - b["ads_unattributed"] - b["other_marketing"] - b["ads_no_order_days"]
         == b["profit"]

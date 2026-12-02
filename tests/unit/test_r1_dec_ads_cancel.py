@@ -126,7 +126,7 @@ def _known_profit(ads_known: bool):
 
     pairs = [_pair("o1", 100_000, 4, 40_000)]
     sp = shop_profit(pairs, campaigns=[], product_ad_spend={}, ads_known=ads_known)
-    return pairs, sp, known_cost_profit(sp, pairs, D(100_000), {}, None, ads_known=ads_known)
+    return pairs, sp, known_cost_profit(sp, pairs, D(100_000), {}, ads_known=ads_known)
 
 
 def test_no_ad_data_at_all_withholds_the_shop_profit_in_the_one_gate():

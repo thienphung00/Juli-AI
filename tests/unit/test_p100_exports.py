@@ -327,8 +327,12 @@ def test_sku_sheet_columns_and_formulas():
     # the GMV gap row brings Σ Doanh thu thực tế to the overview's GMV, then the Tổng row
     assert ws["A7"].value == tq.SKU_GAP_LABEL
     assert ws["E7"].value == f"='{tq.SHEET_OVERVIEW}'!B{tq.OV['gmv']}-SUM(E4:E6)"
-    assert ws["A8"].value == "Tổng" and ws["E8"].value == "=SUM(E4:E7)"
-    assert ws["D8"].value == "=SUM(D4:D7)"
+    # b1202-ads AD3: the profit rest row brings Σ Lợi nhuận to the shop profit
+    assert ws["A8"].value == tq.SKU_PROFIT_REST_LABEL
+    shop = f"'{tq.SHEET_OVERVIEW}'!B{tq.OV['profit']}"
+    assert ws["F8"].value == f'=IF(ISNUMBER({shop}),{shop}-SUM(F4:F6),"{tq.DASH}")'
+    assert ws["A9"].value == "Tổng" and ws["E9"].value == "=SUM(E4:E8)"
+    assert ws["D9"].value == "=SUM(D4:D8)"
 
 
 def test_split_sku_takes_the_combo_factor_off_the_code():

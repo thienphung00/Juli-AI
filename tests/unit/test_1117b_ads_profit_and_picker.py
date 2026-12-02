@@ -28,41 +28,31 @@ from tests.unit.test_p100b_one_shop_profit import _line, _pb
 # ---- R11 --------------------------------------------------------------------------------
 
 
-def _fig(order_data_days=None):
+def _fig():
     pairs = [(_line("o1", "A", 100_000, day=4), _pb(100_000, 40_000))]
     sp = shop_profit(pairs, campaigns=[AdCampaign("c", D(30_000))], product_ad_spend={})
     daily = {date(2026, 11, d): D(10_000) for d in (4, 5, 6)}  # 5 and 6: no orders
-    return known_cost_profit(sp, pairs, D(100_000), daily, order_data_days)
+    return known_cost_profit(sp, pairs, D(100_000), daily)
 
 
-def test_r11_ads_of_days_with_no_orders_are_charged_to_their_own_line():
+def test_r11_ads_of_days_with_no_orders_are_charged_in_the_ads_lines():
+    """b1202-ads (owner 02/12): every day's spend is in the ads lines; the R11 line stays 0."""
     fig = _fig()
     b = fig.json()["bridge"]
     assert fig.ads_total == D(30_000)
-    assert fig.ads_no_order_days == D(20_000)
-    assert fig.ads_charged == D(30_000)  # = the spend of the days counted = all of it
+    assert fig.ads_no_order_days == D(0)
+    assert fig.ads_charged == D(30_000)  # all of it
     assert fig.profit == D(40_000) - D(30_000) == D(10_000)
-    assert b["ads_no_order_days"] == 20_000
+    assert b["ads_no_order_days"] == 0
     assert b["ads_no_order_days_label"] == NO_ORDER_DAYS_ADS_LABEL
     assert (
         b["product_profit"] - b["ads_unattributed"] - b["other_marketing"] - b["ads_no_order_days"]
         == b["profit"]
     )
-    # the no-order days are part of what was charged, never "on days with orders" only
-    assert b["ads_label"].startswith("QC đã tính theo ngày: ")
-    assert "ngày có đơn có chi phí" not in b["ads_label"]
-    assert b["ads_label"].endswith("; gồm 20.000đ quảng cáo ngày không có đơn")
+    assert b["ads_label"] == "QC đã tính theo ngày: 30.000đ / tổng chi QC 30.000đ"
 
 
-def test_r11_a_day_without_order_data_is_not_charged_missing_is_not_zero():
-    covered = {date(2026, 11, 4), date(2026, 11, 5)}  # day 6: its order data never arrived
-    fig = _fig(covered)
-    assert fig.ads_no_order_days == D(10_000)
-    assert fig.ads_charged == D(20_000) and fig.ads_total == D(30_000)
-    assert fig.profit == D(40_000) - D(20_000)
-
-
-def test_r11_unknown_cost_orders_day_stays_uncharged():
+def test_r11_unknown_cost_orders_day_is_charged_too():
     pairs = [
         (_line("o1", "A", 100_000, day=4), _pb(100_000, None)),
         (_line("o2", "A", 100_000, day=5), _pb(100_000, 40_000)),
@@ -70,8 +60,8 @@ def test_r11_unknown_cost_orders_day_stays_uncharged():
     sp = shop_profit(pairs, campaigns=[AdCampaign("c", D(30_000))], product_ad_spend={})
     daily = {date(2026, 11, d): D(10_000) for d in (4, 5, 6)}
     fig = known_cost_profit(sp, pairs, D(200_000), daily)
-    assert fig.ads_charged == D(10_000) + D(10_000)  # day 5 + the zero-order day 6
-    assert fig.ads_no_order_days == D(10_000)
+    assert fig.ads_charged == D(30_000)  # b1202-ads: every day, known costs or not
+    assert fig.ads_no_order_days == D(0)
 
 
 # ---- R12 --------------------------------------------------------------------------------
