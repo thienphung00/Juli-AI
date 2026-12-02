@@ -715,11 +715,11 @@
         "profit_p50": null,
         "days": null,
         "cost_total": null,
-        "cost_text_vi": "Chưa đủ dữ liệu",
+        "cost_text_vi": "—",
         "margin_before_pct": null,
         "margin_after_pct": null,
-        "gmv_p50_vi": "Chưa đủ dữ liệu",
-        "profit_p50_vi": "Chưa đủ dữ liệu",
+        "gmv_p50_vi": "—",
+        "profit_p50_vi": "—",
         "gmv_dir": "flat",
         "profit_dir": "flat"
        }
@@ -3971,10 +3971,11 @@
      "27/11–29/11",
      "VC 15K ngày sale 11.11",
      "2 · 2",
-     "Các mã còn lại (3)",
-     "20/12/2025"
+     "Các mã còn lại (3)"
     ],
     "forbid": [
+     "20/12/2025",
+     "10/11–11/11",
      "100.0 % GMV",
      "(có ngày sale",
      "Đơn |",
@@ -4192,6 +4193,74 @@
     "forbid": [
      "Hoà vốn",
      "Lãi sau QC"
+    ]
+   }
+  },
+  {
+   "id": "frame-ads-total",
+   "area": "frames",
+   "question": "Quảng cáo 7 ngày qua lãi hay lỗ?",
+   "step4": {
+    "events": [
+     {
+      "type": "meta",
+      "window_vi": "23/11–28/11 so với 16/11–21/11",
+      "fresh_vi": "Số liệu đến hết 28/11"
+     },
+     {
+      "type": "data_answer",
+      "kind": "metric_list",
+      "title_vi": "Quảng cáo",
+      "rows": [],
+      "figures": {
+       "frame": "ads_total",
+       "window": {
+        "start": "2026-11-23",
+        "end": "2026-11-28"
+       },
+       "now": {
+        "spend": 300000,
+        "gmv": 1500000,
+        "roas": 5.0,
+        "profit_after_ads": -37500
+       },
+       "before": {
+        "spend": 200000,
+        "gmv": 900000,
+        "roas": 4.5,
+        "profit_after_ads": null
+       }
+      }
+     }
+    ]
+   },
+   "expect": {
+    "frame": "ads_total",
+    "blocks": [
+     "ads_total_main"
+    ],
+    "columns": {
+     "ads_total_main": [
+      "",
+      "Kỳ này",
+      "Kỳ trước",
+      "Thay đổi"
+     ]
+    },
+    "require": [
+     "Chi phí quảng cáo",
+     "300,000 đ",
+     "GMV từ quảng cáo",
+     "1,500,000 đ",
+     "5.00",
+     "4.50",
+     "Lợi nhuận sau quảng cáo",
+     "−37,500 đ",
+     "—"
+    ],
+    "forbid": [
+     "hoà vốn",
+     "Hoà vốn"
     ]
    }
   }

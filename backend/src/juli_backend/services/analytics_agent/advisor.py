@@ -37,6 +37,7 @@ from typing import Any
 from juli_backend.services.analytics_agent import cards as cardstage
 from juli_backend.services.analytics_agent import facts, fmt, levers, step4, summary, weekly, writer
 from juli_backend.services.analytics_agent.entities import campaign_order, campaign_row
+from juli_backend.services.analytics_agent.frames.validator import orphan_leadins
 from juli_backend.services.analytics_agent.lookup import run_lookup
 from juli_backend.services.analytics_agent.types import (
     CardEnginePort,
@@ -559,10 +560,11 @@ async def _campaigns(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
             row["sản_phẩm_chạy_quảng_cáo"] = [{"id": i, "tên": names.get(i, i)} for i in ids]
         out.append(row)
     # D1: every figure the ads frame shows, for code (the model never reads them)
+    period = await ctx.data.ads_period(*w.cur)
     return {
         **ctx.head(w),
         "chiến_dịch": out,
-        "figures": step4.ads_figures(camps, w, ctx.changes, ctx.latest),
+        "figures": step4.ads_figures(camps, w, ctx.changes, ctx.latest, period),
     }
 
 
@@ -898,18 +900,24 @@ def guard_text(
     text: str, fact_set: facts.Facts, id_names: dict[str, str], names: list[str]
 ) -> tuple[str, list[str]]:
     """sanitise each sentence (a leaking sentence is dropped, the others stay), then drop the
-    sentences whose numbers are untraced."""
-    kept: list[str] = []
+    sentences whose numbers are untraced, and a lead-in ("…:") left without its content."""
+    units: list[tuple[str, bool, bool]] = []
     dropped: list[str] = []
+    untraced: list[str] = []
     for sent in (x.strip() for x in _SENTENCE.split((text or "").strip())):
         if not sent:
             continue
         clean, leaks = writer.sanitise(sent, id_names, names)
         if leaks:
             dropped += [f"leak:{x}" for x in leaks]
+            units.append((sent, False, False))
             continue
-        kept.append(clean)
-    text_out, untraced = keep_traced(" ".join(kept), fact_set, names)
+        traced, bad = keep_traced(clean, fact_set, names)
+        untraced += bad
+        units.append((traced or clean, not bad, False))
+    orphans = orphan_leadins(units)
+    dropped += [units[i][0] for i in sorted(orphans)]
+    text_out = " ".join(s for i, (s, ok, _) in enumerate(units) if ok and i not in orphans)
     return text_out, dropped + untraced
 
 
@@ -1093,6 +1101,7 @@ async def render(
         raise AdviceAborted("empty", ";".join(dropped))
     labels = list(ctx.windows)
     window_vi = " · ".join(labels[:2])
+    sale = _sale_of(ctx, labels[:2])
     events: list[dict[str, Any]] = []
     if rows:
         section: dict[str, Any] = {
@@ -1105,9 +1114,12 @@ async def render(
             "stop": "data_answer",
         }
         # #137 (9): the sale note of the windows on screen only (never another tool's window)
-        if sale := _sale_of(ctx, labels[:2]):
+        if sale:
             section["sale_vi"] = sale
         events = [section, *cards]
+    elif window_vi:  # no action to list: the days compared are still shown
+        meta = {"type": "meta", "window_vi": window_vi, "fresh_vi": ctx.fresh()}
+        events = [meta | ({"sale_vi": sale} if sale else {})]
     lead = f"{window_vi} · {ctx.fresh()}. " + (f"{lead_text} " if lead_text else "")
     lead += f"Việc nên làm trước: {first_action}." if first_action else ""
     return Advice(events=events, accepted=accepted, lead=lead.strip(), dropped=dropped)

@@ -96,6 +96,16 @@ def _stored(j: ShopeeFillJob) -> dict[str, Any] | None:
     return got if isinstance(got, dict) else None
 
 
+def forward_payload(rows: list[ShopeeFillJob], kind: str) -> dict[str, Any] | None:
+    """What Juli filled for ``kind``: the newest version's forward job; ``None`` without one."""
+    forward = [
+        j
+        for j in rows
+        if role_of(j) == ROLE_FORWARD and j.kind == kind and j.status != STATUS_CANCELLED
+    ]
+    return None if not forward else dict(max(forward, key=lambda j: j.version).payload or {})
+
+
 async def readback_result(
     session: AsyncSession, shop_id: uuid.UUID, rows: list[ShopeeFillJob]
 ) -> dict[str, Any]:
@@ -113,16 +123,10 @@ async def readback_result(
     kind = {"voucher": "voucher", "combo": "combo"}.get(str(spec.get("forward_kind") or ""))
     if kind is None:
         return empty
-    forward = [
-        j
-        for j in rows
-        if role_of(j) == ROLE_FORWARD and j.kind == kind and j.status != STATUS_CANCELLED
-    ]
-    if not forward:
+    filled = forward_payload(rows, kind)
+    if filled is None:
         return empty
-    want = readback_compare.expected_of(
-        kind, dict(max(forward, key=lambda j: j.version).payload or {})
-    )
+    want = readback_compare.expected_of(kind, filled)
     row = await readback_compare.observed_row(
         session, shop_id, kind, dict(back.target or {}), back.created_at
     )

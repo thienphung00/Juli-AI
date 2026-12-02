@@ -13,6 +13,11 @@ read-back already write:
 Progress is per fill job (a page of the card), not per field: the Connector reports a job status,
 never "3 of 4 fields". ``derive_state`` and ``measurement_row`` are pure; the ``*_states`` functions
 read the rows.
+
+Đo lường lists every executed card that is not in Thực hiện (read-back still running), so the
+tab's count is the rows; a reverted one is listed with dashes. A card is measured only from its
+confirmed start (:mod:`.verification`); an unconfirmed one is listed with no start, no figure and
+no verdict. What of its change set it may show is :mod:`.measurement_view`'s.
 """
 
 from __future__ import annotations
@@ -27,14 +32,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.card_events import (
     EVENT_EXECUTED,
-    EVENT_IMPACT_FINAL,
-    EVENT_IMPACT_PRELIMINARY,
     EVENT_MISMATCH,
     EVENT_NOT_SEEN,
     EVENT_VERIFIED,
-    CardEvent,
 )
-from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED
+from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED, STATUS_MEASURED
 from juli_backend.models.shopee_fill import (
     STATUS_CANCELLED,
     STATUS_CAPTURED,
@@ -50,6 +52,7 @@ from juli_backend.services.shopee_recommendations import (
     connector_state,
     fill_queue,
     job_view,
+    measurement_view,
     result_store,
     service,
     store,
@@ -205,21 +208,48 @@ def verdict_of(impact_pct: float | None, p10: float | None, p90: float | None) -
     return VERDICT_INSIDE
 
 
+def _unmeasured_row(card: Mapping[str, Any], days: int | None) -> dict[str, Any]:
+    """An unconfirmed card: shown, not measured -- every figure unknown (a dash), no verdict."""
+    nothing = {q: None for q in ("p10", "p50", "p90")}
+    return {
+        "started": None,
+        "ends": None,
+        "days": None if not days else int(days),
+        "days_measured": None,
+        "done": False,
+        "verdict": VERDICT_NONE,
+        "impact_pct": None,
+        "lift": nothing,
+        "band": dict(nothing),
+        "estimable": bool((result_store.measured_block(card) or {}).get("estimable")),
+        "actual": None,
+        "metrics": [],
+        "partial": False,
+    }
+
+
 def measurement_row(
     card: Mapping[str, Any],
     *,
-    started: datetime,
+    started: datetime | None,
     today: date,
     window_days: int | None,
     window_closed: bool,
     reading: Mapping[str, Any] | None,
     final: bool,
+    actual_verdict: str | None = None,
 ) -> dict[str, Any]:
     """One Đo lường row: days measured, the card's Δ lợi nhuận band over the period against the
     reading, and the verdict. ``reading`` is the newest ``impact_*`` payload (``impact_pct`` is a
     fraction); the actual in đồng is the card's p50 profit scaled by how far the reading is from
-    the predicted lift p50 (the card holds no measured profit)."""
+    the predicted lift p50 (the card holds no measured profit). ``started`` None: unconfirmed.
+
+    A ``joint`` reading (a multi-card set or a group) is the GMV change: it is labelled GMV, never
+    compared with the card metric's range nor turned into đồng; its verdict is the running
+    Thực tế's own (``actual_verdict``), else "Chưa kết luận"."""
     days = window_days or (card.get("measurement_plan") or {}).get("planned_days")
+    if started is None:
+        return _unmeasured_row(card, days)
     start = started.date()
     measured = max(0, (today - start).days)
     if days:
@@ -234,15 +264,20 @@ def measurement_row(
         ((card.get("predicted") or {}).get("lift") or {}).get("lift") or {}
     )
     impact = None if reading is None else reading.get("impact_pct")
+    joint = bool(reading and reading.get("joint"))
+    if joint:
+        lift = {}
     p50, lift50 = band["p50"], lift.get("p50")
     actual = None
     if impact is not None and p50 is not None and lift50 is not None and abs(lift50) >= 1e-6:
         actual = p50 * float(impact) / float(lift50)
     done = final or window_closed
     verdict = verdict_of(impact, lift.get("p10"), lift.get("p90")) if final else VERDICT_RUNNING
+    if final and joint:
+        verdict = actual_verdict or VERDICT_NONE
     if done and not final:
         verdict = VERDICT_NONE
-    chip = CHIP_METRIC.get((card.get("metric") or {}).get("key") or "none")
+    chip = "gmv" if joint else CHIP_METRIC.get(metric_key or "none")
     return {
         "started": start.isoformat(),
         "ends": None if not days else (start + timedelta(days=int(days))).isoformat(),
@@ -265,25 +300,7 @@ def measurement_row(
 # ------------------------------------------------------------------------------------ reading
 
 
-async def _events_by_card(
-    session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID], types: Sequence[str]
-) -> dict[uuid.UUID, list[CardEvent]]:
-    out: dict[uuid.UUID, list[CardEvent]] = {}
-    if not card_ids:
-        return out
-    rows = await session.scalars(
-        select(CardEvent)
-        .where(
-            CardEvent.shop_id == shop_id,
-            CardEvent.card_id.in_(list(card_ids)),
-            CardEvent.event_type.in_(list(types)),
-        )
-        .order_by(CardEvent.occurred_at)
-    )
-    for e in rows:
-        if e.card_id is not None:
-            out.setdefault(e.card_id, []).append(e)
-    return out
+_events_by_card = measurement_view.events_by_card
 
 
 def _head(p: Any, card: Mapping[str, Any]) -> dict[str, Any]:
@@ -350,7 +367,14 @@ async def execution_states(
     """Thực hiện: every approved (and executed, not yet measured) card with its state."""
     rows = await store.list_cards(session, shop_id, statuses=[STATUS_APPROVED, STATUS_EXECUTED])
     ids = [p.id for p, _ in rows]
-    measured = await service.measurement_states(session, shop_id, ids)
+    measured = {
+        str(c): v.meta or {}
+        for c, v in (
+            await measurement_view.views(
+                session, shop_id, ids, await service.measurement_states(session, shop_id, ids)
+            )
+        ).items()
+    }
     # Same rule as the tab badge (`tabOfCard`): an executed card stays in Thực hiện only while
     # its read-back is pending; verified, mismatch, not_seen or never read back (an imported
     # card) → it is measured in Đo lường and leaves this list.
@@ -431,60 +455,56 @@ async def execution_states(
 async def measurement_states(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime
 ) -> dict[str, Any]:
-    """Đo lường: every executed card whose clock has started (verified, or executed for kinds with
-    no read-back), running or finished."""
-    rows = await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED])
+    """Đo lường: every executed card that is not still being read back -- the tab's count
+    (`tabOfCard`). Running or finished from its confirmed start; unmeasured (dashes) without one,
+    and when reverted (listed, never measured nor learned from, b1201d-fix1 D4). What of the set
+    may be shown is :mod:`.measurement_view`'s, the same on the card list and the card page."""
+    rows = await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED, STATUS_MEASURED])
     ids = [p.id for p, _ in rows]
     meta = await service.measurement_states(session, shop_id, ids)
-    events = await _events_by_card(
-        session,
-        shop_id,
-        ids,
-        (EVENT_EXECUTED, EVENT_VERIFIED, EVENT_IMPACT_PRELIMINARY, EVENT_IMPACT_FINAL),
-    )
+    readback = await service.verification_states(session, shop_id, ids)
+    shown = await measurement_view.views(session, shop_id, ids, meta)
     cards: list[dict[str, Any]] = []
-    reverted = await store.reverted_card_ids(session, shop_id)
     for p, card in rows:
-        if str(p.id) in reverted:  # a reverted card is not measured (nor learned from)
+        view = shown[p.id]
+        m = view.meta or {}
+        if readback.get(p.id) == "pending" and not view.window_closed:  # still in Thực hiện
             continue
-        ev = events.get(p.id, [])
-        verified = [e for e in ev if e.event_type == EVENT_VERIFIED]
-        executed = [e for e in ev if e.event_type == EVENT_EXECUTED]
-        if verified:
-            started = max(_naive(e.occurred_at) for e in verified)
-        elif executed and not any(
-            ((e.payload or {}).get("change") or {}).get("change_kind") in verification.CHANGE_KINDS
-            for e in executed
-        ):
-            started = min(_naive(e.occurred_at) for e in executed)
+        if view.started is None:
+            row = measurement_row(
+                card,
+                started=None,
+                today=now.date(),
+                window_days=m.get("window_days"),
+                window_closed=False,
+                reading=None,
+                final=False,
+            )
         else:
-            continue
-        final = [e for e in ev if e.event_type == EVENT_IMPACT_FINAL]
-        prelim = [e for e in ev if e.event_type == EVENT_IMPACT_PRELIMINARY]
-        newest = (final or prelim)[-1] if (final or prelim) else None
-        m = meta.get(str(p.id)) or {}
-        cards.append(
-            {
-                **_head(p, card),
-                **measurement_row(
-                    card,
-                    started=started,
-                    today=now.date(),
-                    window_days=m.get("window_days"),
-                    window_closed=bool(m.get("window_closed")),
-                    reading=None if newest is None else newest.payload,
-                    final=bool(final),
-                ),
-                "label": m.get("label"),
-                # F7.5 / F7.6: the running Thực tế per metric, the group it is measured in
-                "actual": m.get("actual"),
-                "group": m.get("group"),
-                "measured_with": m.get("measured_with") or [],
-                "clean": m.get("clean"),
-                # B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days
-                "ads_actual": m.get("ads_actual"),
-            }
-        )
+            actual = m.get("actual")
+            verdict = (actual or {}).get("verdict") if (actual or {}).get("final") else None
+            row = measurement_row(
+                card,
+                started=view.started,
+                today=now.date(),
+                window_days=m.get("window_days"),
+                window_closed=view.window_closed,
+                reading=view.reading,
+                final=view.final,
+                actual_verdict=(verdict or {}).get("key"),
+            )
+        extra = {
+            "label": m.get("label"),
+            # F7.5 / F7.6: the running Thực tế per metric, the group it is measured in
+            "actual": m.get("actual"),
+            "group": m.get("group"),
+            "measured_with": list(m.get("measured_with") or []),
+            "clean": m.get("clean"),
+            # B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days
+            "ads_actual": m.get("ads_actual"),
+            "reverted": view.reverted,
+        }
+        cards.append({**_head(p, card), **row, **extra})
     return {"platform": "shopee", "cards": cards}
 
 

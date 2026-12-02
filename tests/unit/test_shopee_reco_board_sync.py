@@ -27,6 +27,7 @@ from juli_backend.services.shopee_recommendations import (
     measure,
     plans,
     store,
+    verification,
 )
 from juli_backend.services.shopee_recommendations import service as reco
 from juli_backend.services.shopee_recommendations.kinds import KINDS
@@ -254,8 +255,10 @@ async def test_commit_executes_on_the_date_with_run_days_and_is_idempotent(sessi
     ).all()
     assert [e.occurred_at.date() for e in executed] == [date(2026, 10, 5)]
     assert all(e.payload["readback"] is False for e in executed)
+    # owner 2026-12-01: an import's recorded date is never the start of a kind the Connector can
+    # confirm (this test pinned the date as the start); no saved reading yet = no start
     clock, how = await measure.verified_time(session, shop.shop_id, card_id)
-    assert (clock.date(), how) == (date(2026, 10, 5), "executed_no_readback")
+    assert (clock, how) == (None, "no_saved_reading")
     meta = await store.card_meta(session, shop.shop_id, card_id)
     cs = await session.get(ShopRecoChangeSet, uuid.UUID(meta["change_set"]))
     assert cs.window_days == 31 and meta["window_days"] == 31
@@ -360,6 +363,23 @@ async def test_reset_withdraws_every_open_card_keeps_history_and_gates_calibrati
     closed = await session.get(ShopRecoChangeSet, uuid.UUID(meta["change_set"]))
     closed.status = SET_DONE
     await session.flush()
+    # a closed measurement has a confirmed start (owner 2026-12-01: a finished set without one is
+    # opened again by the daily job): each of its imports was seen in a saved reading
+    for cid in closed.card_ids or []:
+        executed = await session.scalars(
+            select(CardEvent).where(
+                CardEvent.card_id == uuid.UUID(cid), CardEvent.event_type == EVENT_EXECUTED
+            )
+        )
+        seen = {
+            e.dedup_key: {
+                "state": verification.STATE_FOUND,
+                "at": e.occurred_at.replace(tzinfo=None).isoformat(),
+                "rule": verification.RULE,
+            }
+            for e in executed
+        }
+        await store.set_meta(session, shop.shop_id, uuid.UUID(cid), {verification.META_KEY: seen})
     events_before = len((await session.scalars(select(CardEvent))).all())
     open_td1 = ids["TD-1"]
     await store.save_calibrations(

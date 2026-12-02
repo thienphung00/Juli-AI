@@ -203,6 +203,9 @@ class AddedTraffic:
     aov: Decimal
     extra_share: Band
     profit_per_order: Decimal | None
+    #: F2 (owner #283): net traffic of a product already advertised -- ``views`` may be negative
+    #: (a budget below the current spend); the scope's orders and GMV never go below 0
+    signed: bool = False
 
 
 @dataclass(frozen=True)
@@ -379,6 +382,9 @@ class OptionInput:
     #: profit per order after the change for the base's orders (a price change); None = unchanged
     profit_per_order_after: Decimal | None = None
     note: str | None = None
+    #: F6: the note that says why this option has no estimate, when the family knows better than
+    #: its driver's own note (the engine puts it first in the result's notes)
+    blocking_note: str | None = None
     #: P100 B.15: an Ads edit's CPA / break-even CPA facts, carried to the result unchanged
     ads: AdsEvaluation | None = None
     #: F3: the level each driver estimate was read on (carried to the result unchanged)
@@ -387,6 +393,9 @@ class OptionInput:
     #: P50 views at ``fixed_cost``; low / high = the worst / best Δ profit of these ends (Δ ad
     #: views, cost), the spread of the campaign's own history. Empty = the normal draws.
     ends: tuple[BoundEnd, ...] = ()
+    #: owner #291: a new ads campaign's WHOLE expected spend (``fixed_cost`` is only the extra
+    #: money, #283); Đo lường compares the real spend with this. Not on the wire.
+    campaign_spend: Decimal | None = None
 
 
 # -- what the engine returns ---------------------------------------------------------------------
@@ -487,6 +496,8 @@ class OptionResult:
     offers: tuple[OfferLine, ...] = ()
     #: F3: the level each driver estimate was read on (``OptionInput.evidence``)
     evidence: tuple[EvidenceLevel, ...] = ()
+    #: owner #291: ``OptionInput.campaign_spend`` (stored in the core, not on the wire)
+    campaign_spend: Decimal | None = None
 
     def json(self) -> dict[str, object]:
         """The wire shape, mirrored exactly by ``apps/demo/.../option-result.ts``. Implemented in

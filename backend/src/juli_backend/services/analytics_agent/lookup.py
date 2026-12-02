@@ -48,7 +48,8 @@ async def run_lookup(
 ) -> dict[str, Any]:
     """Returns the `data_answer` event payload, {"stop": "data_missing"} when the shop has no
     data, or {"stop": "not_applicable"} for a channel split of a metric the split does not carry
-    (the engine says so with `applies.channel_refusal`)."""
+    (the engine says so with `applies.channel_refusal`). `top_decliners` ranks by the orders
+    lost for an orders question, by the GMV lost for every other metric."""
     rows = await data.shop_daily(as_of, item_id)
     latest = max((r["day"] for r in rows if r["complete"]), default=None)
     if latest is None:
@@ -97,6 +98,11 @@ async def run_lookup(
             }
             for i, (k, (g, o)) in enumerate(top)
         ]
+    elif kind == "top_decliners" and metric == "orders":
+        compared = not w.prev or any(
+            r["complete"] and w.prev[0] <= r["day"] <= w.prev[1] for r in rows
+        )
+        out.update(await _order_decliners(data, w) if compared else _nothing_to_compare())
     elif kind == "top_decliners":
         cur: dict[str, float] = {}
         old: dict[str, float] = {}
@@ -187,6 +193,68 @@ async def run_lookup(
         out["before"] = before
         out["before_vi"] = fmt.value(metric, before) if w.prev else None
         out["delta"] = fmt.delta(metric, now, before) if w.prev else None
+    return out
+
+
+NO_ORDER_DECLINE_VI = "Không sản phẩm nào giảm đơn"
+ORDER_DECLINE_VI = "Sản phẩm giảm đơn nhiều nhất"
+
+
+def _nothing_to_compare() -> dict[str, Any]:
+    """The window before holds no complete day: no list, and never "none lost orders"."""
+    return {
+        "kind": "top_products",
+        "title_vi": ORDER_DECLINE_VI,
+        "rows": [],
+        "lead_vi": f"{fmt.THIN_BASE_VI}.",
+    }
+
+
+async def _order_decliners(data: DataPort, w: Any) -> dict[str, Any]:
+    """The products that sold fewer orders than in the window before (the biggest loss first,
+    then the bigger GMV loss); with none, the answer says so (`lead_vi`). "Hôm qua" compares
+    with the average of the same weekdays its window names."""
+
+    async def sums(a: date, b: date) -> dict[str, tuple[float, float]]:
+        out: dict[str, tuple[float, float]] = {}
+        for r in await data.product_daily(a, b):
+            o, g = out.get(r["item_id"], (0.0, 0.0))
+            out[r["item_id"]] = o + float(r["orders"] or 0), g + float(r["gmv"] or 0)
+        return out
+
+    cur = await sums(*w.cur)
+    sides = [w.prev] if w.prev else [(d, d) for d in w.same_weekday]
+    old: dict[str, tuple[float, float]] = {}
+    for side in sides:
+        for k, (o, g) in (await sums(*side)).items():
+            o0, g0 = old.get(k, (0.0, 0.0))
+            old[k] = o0 + o / len(sides), g0 + g / len(sides)
+    drops = sorted(
+        (
+            (cur.get(k, (0.0, 0.0))[0] - o, cur.get(k, (0.0, 0.0))[1] - g, k, o)
+            for k, (o, g) in old.items()
+            if cur.get(k, (0.0, 0.0))[0] < o
+        ),
+    )[:5]
+    names = await data.item_names([k for _, _, k, _ in drops])
+    rows = [
+        {
+            "rank": i + 1,
+            "item_id": k,
+            "name": names.get(k, k),
+            "label_vi": names.get(k, k),
+            "value_vi": f"▼ {fmt.count(-d)} đơn",
+            "detail_vi": f"{fmt.count(before)} → {fmt.count(before + d)} đơn",
+            "link": {"kind": "product", "item_id": k},
+        }
+        for i, (d, _, k, before) in enumerate(drops)
+    ]
+    out: dict[str, Any] = {"kind": "top_products", "rows": rows}
+    if rows:
+        out["title_vi"] = ORDER_DECLINE_VI
+    else:
+        out["title_vi"] = NO_ORDER_DECLINE_VI
+        out["lead_vi"] = NO_ORDER_DECLINE_VI + "."
     return out
 
 

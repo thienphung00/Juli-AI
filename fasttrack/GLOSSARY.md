@@ -19,6 +19,7 @@ Every term here was misread by an agent at least once and then corrected by the 
 | **Dịch vụ hiển thị Shop+** (DVHT Shop+) | Shopee shop ads (formerly "Quảng cáo cửa hàng"). They land on the Shop tab. |
 | **Organic / TTLK / Quảng cáo** | the three traffic sources. TTLK = Tiếp thị liên kết (affiliate). TTLK has clicks and orders, no views. Organic = all sources minus "trong đó Quảng cáo". |
 | **Thẻ sản phẩm** | the product-card surface. Tổng quan shows it separately from the Shop tab. |
+| **One product, one ad campaign** (owner 2026-12-01) | on Shopee one product can be in only one ad campaign at a time. A new campaign for an advertised product therefore moves its ad money: only the new spend minus the product's current ad spend is extra. |
 | **Two ad bases** | the traffic overview's "trong đó Quảng cáo" and the ads report are different numbers. Name each one where it's shown; **never add them together**. |
 
 ## Numbers

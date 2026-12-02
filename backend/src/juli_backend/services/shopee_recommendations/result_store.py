@@ -139,6 +139,7 @@ def core_of(r: OptionResult) -> dict[str, Any]:
         "likely": _scenario_core(r.likely),
         "high": _scenario_core(r.high),
         "cost_total": _s(r.cost_total),
+        "campaign_spend": _s(r.campaign_spend),
         # #78 / #87: the offers the cost is made of (``option_of`` reads them back)
         "offers": [
             {
@@ -232,6 +233,7 @@ def option_of(core: Mapping[str, Any]) -> OptionResult:
         high=_scenario_of(core.get("high")),
         build_up=(),
         cost_total=_d(core.get("cost_total")) or Decimal(0),
+        campaign_spend=_d(core.get("campaign_spend")),
         break_even_orders=_d(core.get("break_even_orders")),
         break_even_aov=_d(core.get("break_even_aov")),
         notes=tuple(core.get("notes") or ()),
@@ -368,12 +370,21 @@ def missing_block() -> dict[str, Any]:
 
 
 def apply(card: dict[str, Any], meta: Mapping[str, Any] | None) -> dict[str, Any]:
-    """The card with its newest results laid over the frozen payload (in place, returned)."""
+    """The card as every screen reads it (in place, returned): its newest results laid over the
+    frozen payload, and every hover sentence read from its saved reason code (owner #185)."""
+    from juli_backend.services.shopee_builder import reasons
+
+    _lay_results(card, meta)
+    reasons.current_texts(card)
+    return card
+
+
+def _lay_results(card: dict[str, Any], meta: Mapping[str, Any] | None) -> None:
     stored = (meta or {}).get(META_RESULTS) or {}
     if meta and meta.get(AT_APPROVAL):
         card[AT_APPROVAL] = meta[AT_APPROVAL]
     if not stored:
-        return card
+        return
     stored = _with_original_forecast(stored, card.get(AT_APPROVAL))
     vlist = card.get("versions")
     if vlist:
@@ -389,7 +400,6 @@ def apply(card: dict[str, Any], meta: Mapping[str, Any] | None) -> dict[str, Any
         _lay_forecast(card, stored["1"])
         align_spend(card, stored["1"])
         align_voucher(card, stored["1"])
-    return card
 
 
 def _with_original_forecast(

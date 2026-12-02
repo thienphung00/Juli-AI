@@ -43,7 +43,10 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1201-a (decision #163): ROWS_VERSION 7 -> 8. Dump diff against the previous
 #: pin (29a29e40…daae7c7), all three tables, 139 rows: only ``detail.rows_v`` of the 14 shop rows;
 #: rebuilt with the version forced back to 7 the digest is the previous pin.
-BASE_DIGEST = "040a3953235bcd4a7ba59d7c34b3b2701b6fbce36102146c8dc4547f6bd03058"
+#: Re-pinned on batch-1201-f (F15): ROWS_VERSION 8 -> 9 (the fixture has no product-day read by
+#: both item traffic readers); rebuilt with the version forced back to 8 the digest is the
+#: previous pin (040a3953…bd03058).
+BASE_DIGEST = "9c93d5cd9c0b849d25adb9d1576586b09f9709282575ae602c1fb0aec16b3b6d"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it

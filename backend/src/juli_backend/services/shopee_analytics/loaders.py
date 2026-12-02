@@ -906,6 +906,19 @@ def _period_key(p: Any) -> tuple[date, date]:
     return (p.period_start, p.period_end)
 
 
+def once_per_product_day(rows: Iterable[Any]) -> list[Any]:
+    """F15: both :data:`ITEM_SOURCE_DAILY` readers carry the same per-product day traffic; a
+    product-day row read by both counts once, from ``item_traffic_sources`` (it also has the
+    card children), else from ``item_by_source``. "The same row" is the same day, product,
+    stream and segment: a stream or child segment only ``item_by_source`` has is kept."""
+    rows = list(rows)
+    first = ITEM_SOURCE_DAILY[0]
+    read = {(r.day, r.item_id, r.stream, r.segment) for r in rows if r.dataset == first}
+    return [
+        r for r in rows if r.dataset == first or (r.day, r.item_id, r.stream, r.segment) not in read
+    ]
+
+
 async def load_product_flows(
     session: AsyncSession, shop_id: uuid.UUID, window: Window
 ) -> ProductFlows:
@@ -918,7 +931,7 @@ async def load_product_flows(
         order_types=[CONFIRMED],
         any_item=True,
     )
-    daily = [r for r in daily if r.item_id]
+    daily = once_per_product_day(r for r in daily if r.item_id)
     by_item: dict[str, dict[Any, Agg]] = defaultdict(lambda: defaultdict(Agg))
     children: dict[str, dict[str, Agg]] = defaultdict(lambda: {c: Agg() for c in CARD_CHILDREN})
     daily_days = {r.day for r in daily}
@@ -1525,7 +1538,7 @@ async def load_product_daily(
         item_id=item_id,
     )
     by_day: dict[date, ProductDay] = {}
-    for r in rows:
+    for r in once_per_product_day(rows):
         if r.segment != "all":
             continue
         d = by_day.setdefault(r.day, ProductDay(r.day, ZERO, ZERO, ZERO, ZERO))

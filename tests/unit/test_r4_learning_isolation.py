@@ -18,6 +18,7 @@ from decimal import Decimal as D
 
 from sqlalchemy import event
 
+from juli_backend.models.card_events import EVENT_EXECUTED
 from juli_backend.models.models import Shop
 from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.models.shopee_plans import ShopRecoChangeSet
@@ -26,6 +27,7 @@ from juli_backend.services.ops.overview import ShopListing
 from juli_backend.services.shopee_analytics import materialize
 from juli_backend.services.shopee_recommendations import isolation, measure, running, service
 from tests.support.builders import make_shop, make_user
+from tests.unit.test_p100_execution_state import _event
 from tests.unit.test_shop_inputs import _proposal
 from tests.unit.test_shopee_file_datasets import _shop
 
@@ -177,6 +179,11 @@ async def _set(session, sid, product: str) -> ShopRecoChangeSet:
     )  # fmt: skip
     session.add(cs)
     await session.flush()
+    # owner 2026-12-01: a set is measured only from a confirmed start, so its card has one: a
+    # change of a kind without a Connector reading starts at "Đã làm" (this was
+    # affiliate_commission until owner #270, which makes the commission wait for a reading)
+    change = {"change": {"change_kind": "add_on"}}
+    await _event(session, sid, uuid.UUID(cs.card_ids[0]), EVENT_EXECUTED, start, change)
     return cs
 
 

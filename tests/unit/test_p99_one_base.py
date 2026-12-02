@@ -250,9 +250,11 @@ async def test_an_ads_tab_setup_carries_the_version_that_adds_it_to_the_plan(ses
     spec = sp.AdsNewSpec.model_validate(row["spec"])
     assert spec == ADS
     _, planned = await _save_and_plan(session, seeded, spec)
-    # the Ads tab's result is the plan card's, cost included (exact: budget × days)
+    # the Ads tab's result is the plan card's, cost included (exact)
     _same(_plan_view(row["result"]), _card_view(planned))
-    assert planned["result"]["cost_total"] == pytest.approx(100_000 * 14)
+    # owner #283 (batch 1201-f F2): 1001 already spends 8.400đ a day on ads, so the cost is the
+    # new money only (was budget × days, which counted today's ads twice)
+    assert planned["result"]["cost_total"] == pytest.approx((100_000 - 8_400) * 14)
 
 
 async def test_a_saved_version_keeps_its_own_days(session, shop):

@@ -4,13 +4,17 @@ returns ``None`` and the family says "chưa ước tính được"."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
+from juli_backend.services.shopee_analytics.forecast_base import MIN_EVENTS
 from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine_families import common
+
+if TYPE_CHECKING:  # ``facts`` imports this module's history types
+    from juli_backend.services.shopee_builder.engine_families.facts import OwnProduct
 
 ZERO = Decimal(0)
 ONE = Decimal(1)
@@ -123,6 +127,60 @@ def spend_utilisation_system(campaigns: Iterable[AdCampaignHist]) -> Decimal | N
         budget += c.daily_budget * c.days
     ratio = _div(spent, budget)
     return None if ratio is None else common.clamp01(ratio)
+
+
+# -- new ads: the products' own conversion (F1 / F3 / F4, owner #281, #282, #289) ----------------
+
+
+@dataclass(frozen=True)
+class OwnRates:
+    """The conversion bought clicks get: own orders ÷ own clicks, own GMV ÷ own orders, and the
+    contribution of one such order (``None`` = a rate is unknown)."""
+
+    ctor: Decimal
+    aov: Decimal
+    profit_per_order: Decimal | None
+
+
+def _own_gap(p: OwnProduct | None) -> str | None:
+    """Why one product has no own conversion: its blocking note, else ``None``."""
+    c = None if p is None else p.conversion
+    if c is None or c.days <= 0:
+        return common.NOTE_ADS_NO_CLICKS
+    if c.orders < MIN_EVENTS:
+        return common.NOTE_ADS_FEW_ORDERS
+    if c.orders > c.clicks:  # F4: never a figure from a conversion over 100 %
+        return common.NOTE_ADS_CONVERSION_OVER
+    return None
+
+
+def own_rates(item_ids: Sequence[str], own: Mapping[str, OwnProduct]) -> OwnRates | str:
+    """Every chosen product must pass (F3), else the first failing product's note. Several
+    products: the bought clicks split by each product's own clicks per day (days with a click
+    count), so orders = clicks x Σ orders a day ÷ Σ clicks a day, the order value is weighted by
+    orders a day and each product's orders carry its own rate x its own order value."""
+    products: list[OwnProduct] = []
+    for item in dict.fromkeys(item_ids):
+        p = own.get(item)
+        gap = _own_gap(p)
+        if gap is not None or p is None:
+            return gap or common.NOTE_ADS_NO_CLICKS
+        products.append(p)
+    if not products:
+        return common.NOTE_ADS_NO_CLICKS
+
+    def a_day(p: OwnProduct, value: Decimal) -> Decimal:
+        # one product: its own sums, so its rates are exact; several: per day, then added
+        return value if len(products) == 1 else value / p.conversion.days
+
+    orders = sum((a_day(p, p.conversion.orders) for p in products), ZERO)
+    clicks = sum((a_day(p, p.conversion.clicks) for p in products), ZERO)
+    gmv = sum((a_day(p, p.conversion.gmv) for p in products), ZERO)
+    kept: Decimal | None = ZERO
+    for p in products:
+        rate = p.contribution_rate
+        kept = None if rate is None or kept is None else kept + rate * a_day(p, p.conversion.gmv)
+    return OwnRates(orders / clicks, gmv / orders, None if kept is None else kept / orders)
 
 
 # -- ads edits (P100 B.15): is the campaign held back by its daily budget? -----------------------

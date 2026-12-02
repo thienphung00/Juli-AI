@@ -178,7 +178,11 @@ async def write_summary(
 ) -> dict[str, Any] | None:
     """Stream one summary for `events`; None when there is nothing to summarise. Returns
     {"template", "issues", "text"}: `template` is True when the guards (or the LLM) failed and the
-    code-rendered text was shown."""
+    code-rendered text was shown. Answers that each carry code's own sentence (`lead_vi`) and
+    no card need no text: no model words beside a verdict."""
+    shown = [e for e in events if e.get("type") in ("data_answer", "card")]
+    if shown and all(e.get("lead_vi") for e in shown):
+        return None
     dg = digest(events)
     if not dg["answers"] and not dg["cards"]:
         return None

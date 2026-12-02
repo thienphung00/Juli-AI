@@ -307,13 +307,16 @@ async def test_reverting_is_recorded_stops_measurement_and_leaves_calibration(se
     # no read-back of the old value any more
     pending = await verification.pending_changes(session, shop.shop_id, NOW)
     assert card_id not in {c.card_id for c in pending}
-    # the card page and Thực hiện say so; Đo lường no longer lists it
+    # the card page and Thực hiện say so; Đo lường lists it with dashes, never measured
     detail = await reco.card_detail(session, shop.shop_id, card_id, audience="seller")
     assert detail["reverted"]["by"] == f"user:{shop.user.id}"
     states = await execution_state.execution_states(session, shop.shop_id, now=NOW)
     assert str(card_id) not in {c["card_id"] for c in states["cards"]}  # F1.4: leaves Thực hiện
     measured = await execution_state.measurement_states(session, shop.shop_id, now=NOW)
-    assert str(card_id) not in {c["card_id"] for c in measured["cards"]}
+    # changed by b1201d-fix1 D4: the web tab counts a reverted card in Đo lường, so it is a row
+    # there (before: left out, and the tab's count was one more than the rows)
+    (row,) = [c for c in measured["cards"] if c["card_id"] == str(card_id)]
+    assert row["reverted"] is True and row["started"] is None and row["actual"] is None
     # confirmed once only
     with pytest.raises(ProposalError) as again:
         await reco.mark_reverted(session, shop.shop_id, card_id, now=NOW, user_id=shop.user.id)

@@ -745,6 +745,13 @@ async def apply_import(
                 )
                 or {}
             )
+        # the card expired unanswered: the seller's file answers it now (b1201d-fix1 D3)
+        answers = bool(row.decision) or row.status == "done"
+        reopened = (
+            plan.action == "advance"
+            and answers
+            and await reco_service.reopen_expired(session, shop_id, proposal, now=now)
+        )
         if proposal.status == STATUS_DRAFT:
             await proposals.send(session, proposal, now=now)
         did = "created" if plan.action == "create" else "advanced"
@@ -778,6 +785,7 @@ async def apply_import(
                 "decision": row.decision,
                 "status": row.status,
                 "executed_on": row.on.isoformat() if ran and row.on else None,
+                "reopened": reopened,
             }
         )
     skipped = [

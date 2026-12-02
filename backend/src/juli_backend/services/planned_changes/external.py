@@ -150,8 +150,11 @@ async def _report_keys(
 
 
 async def existing_refs(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, uuid.UUID]:
-    """``external_ref`` -> card id of the shop's live outside-Juli cards (a reset one is gone)."""
-    reset = await store.reset_card_ids(session, shop_id)
+    """``external_ref`` -> card id of the shop's live outside-Juli cards (a reset one is gone, and
+    so is one that expired unanswered: a re-import brings it back, b1201d-fix1 D3)."""
+    reset = await store.reset_card_ids(session, shop_id) | await store.expired_card_ids(
+        session, shop_id
+    )
     out: dict[str, uuid.UUID] = {}
     for p, card in await store.list_cards(session, shop_id):
         ref = card.get("external_ref")
