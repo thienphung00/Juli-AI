@@ -97,6 +97,15 @@ describe("Cài đặt shop of a Shopee shop", () => {
     expect(screen.getAllByTestId("ops-setting")).toHaveLength(7);
     expect(screen.getAllByText("API khuyến mãi").length).toBeGreaterThan(0);
   });
+
+  it("shows Thông số shop on a Shopee shop only: a TikTok shop has no such catalogue", async () => {
+    const shopee = render(<OpsShopSettings api={api(SHOPEE_SETTINGS)} me={ME} shopId={SHOP_ID} />);
+    expect(await screen.findByRole("heading", { name: "Thông số shop" })).toBeInTheDocument();
+    shopee.unmount();
+    render(<OpsShopSettings api={api(SETTINGS)} me={ME} shopId={SHOP_ID} />);
+    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Thông số shop" })).toBeNull();
+  });
 });
 
 describe("Quy tắc of a Shopee shop", () => {

@@ -484,7 +484,7 @@ export function OpsShopSettings({ me, shopId, api = opsApi }: { readonly me: Ops
           ) : null}
           <OpsCardGroups canEdit={canEdit} create={api.createGroup} load={api.groups} platform={platform} setReason={api.setGroupReason} shopId={shopId} />
           <OpsRules canEdit={canEdit} platform={platform} shopName={shopName} shopId={shopId} />
-          <OpsShopInputs canEdit={canEdit} shopId={shopId} />
+          {platform === "shopee" ? <OpsShopInputs canEdit={canEdit} shopId={shopId} /> : null}
           {platform === "shopee" ? <OpsVat canEdit={canEdit} shopId={shopId} /> : null}
           {platform === "shopee" ? <OpsStockAlert canEdit={canEdit} shopId={shopId} /> : null}
           {platform === "shopee" ? <OpsPlannedChanges canEdit={canEdit} shopId={shopId} /> : null}
