@@ -108,3 +108,76 @@ def test_products_add_up_to_the_shop_per_channel_and_the_remainder_is_its_own_ro
     commission = sum(pb.commission for _, pb in pairs)
     assert shop["total"]["profit"] == pytest.approx(contribution - 50000 - commission - 5000)
     assert p2["rows"]["ads"]["gmv"] == 0  # a product with no ads report row
+
+
+# -- b1201a: ad spend without an ad sales figure -- Organic and Quảng cáo are unknown ---------
+
+_UNKNOWN_COLS = ("gmv", "orders", "net_revenue", "cost_offers", "contribution", "profit")
+
+
+def _spend_view(figures: dict, spend: dict, pairs=None):
+    pairs = _pairs() if pairs is None else pairs
+    return NS(
+        pairs=pairs,
+        ads=NS(product_figures=figures),
+        profit=NS(
+            products=product_profits(pairs, spend),
+            total_ad_spend=D(50000),
+            other_marketing_costs=D(5000),
+        ),
+    )
+
+
+def _known_view():
+    """The same lines and ad cost, with P1's ad sales known to be 0."""
+    return _spend_view({"P1": AdsFigures(D(30000), D(0), D(0))}, {"P1": D(30000)})
+
+
+@pytest.mark.parametrize(
+    "figures",
+    [{}, {"P1": AdsFigures(D(30000), None, None)}],
+    ids=["no report row", "a report row without sales"],
+)
+@pytest.mark.parametrize("product_id", [None, "P1"])
+def test_ad_spend_without_ad_sales_leaves_organic_and_ads_unknown(figures, product_id):
+    split = profit_split(_spend_view(figures, {"P1": D(30000)}), product_id)
+    known = profit_split(_known_view(), product_id)
+    for channel in ("organic", "ads"):
+        assert {c: split["rows"][channel][c] for c in _UNKNOWN_COLS} == dict.fromkeys(
+            _UNKNOWN_COLS
+        ), channel
+    assert split["rows"]["ads"]["cost_ads"] == 30000
+    assert split["rows"]["organic"]["cost_ads"] == 0
+    # TTLK, the unattributed remainder and the total are the figures they were
+    assert split["rows"]["affiliate"] == known["rows"]["affiliate"]
+    assert split["unattributed"] == known["unattributed"]
+    assert split["total"] == known["total"]
+
+
+def test_reconciling_to_the_kpi_totals_never_refills_the_unknown_cells():
+    view = _spend_view({}, {"P1": D(30000)})
+    split = profit_split(view, kpi_gmv=D(10**7), kpi_orders=D(40))
+    known = profit_split(_known_view(), kpi_gmv=D(10**7), kpi_orders=D(40))
+    for channel in ("organic", "ads"):
+        assert split["rows"][channel]["gmv"] is None
+        assert split["rows"][channel]["orders"] is None
+    assert split["rows"]["affiliate"] == known["rows"]["affiliate"]
+    assert split["total"] == known["total"] and split["total"]["gmv"] == 10**7
+
+
+def test_one_product_with_ad_spend_and_no_ad_sales_is_enough_for_the_shop_only():
+    figures = {"P1": AdsFigures(D(30000), D(400000), D(190000))}
+    view = _spend_view(figures, {"P1": D(30000), "P2": D(100)})
+    assert profit_split(view)["rows"]["organic"]["gmv"] is None
+    assert profit_split(view, "P1")["rows"]["organic"]["gmv"] is not None
+    assert profit_split(view, "P2")["rows"]["ads"]["gmv"] is None
+    # an advertised product that sold nothing is in the shop's scope too
+    unsold = _spend_view(figures, {"P1": D(30000), "P9": D(100)})
+    assert profit_split(unsold)["rows"]["ads"]["gmv"] is None
+
+
+def test_no_ad_spend_or_a_known_zero_of_ad_sales_is_known():
+    for view in (_spend_view({}, {}), _known_view()):
+        rows = profit_split(view)["rows"]
+        assert rows["ads"]["gmv"] == 0 and rows["organic"]["gmv"] > 0
+        assert all(rows["organic"][c] is not None for c in _UNKNOWN_COLS)
