@@ -68,7 +68,7 @@ export function useReadOnlyPinReviewer(): boolean {
 }
 
 /**
- * #58: `/v1/reviewer/me` says `agent_card_approve: false` and Duyệt on an agent card would call the
+ * #58: the reviewer profile says `agent_card_approve: false` and Duyệt on an agent card would call the
  * approve route (a live pin), so the button is hidden. A masked pin's Duyệt is the simulation.
  */
 export function isAgentCardApproveOff(reviewer: ReviewerRecord | null): boolean {
