@@ -47,6 +47,7 @@ from juli_backend.services.shopee_analytics.fmt import (
 from juli_backend.services.shopee_analytics.loaders import CARD_CHILDREN
 from juli_backend.services.shopee_analytics.matrix import margin_basis, price_block
 from juli_backend.services.shopee_analytics.shared import shop_profit_of
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.flows import Flow, FlowSource
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
@@ -142,9 +143,12 @@ def _measure(m: M | None, key: str, days: int) -> Decimal | None:
     if key == "orders":
         return m.orders / d
     if key == "aov":
-        return safe_div(m.gmv, m.orders)
+        return rr.aov(m.gmv, m.orders)
     if key == "bien":
-        return None if m.profit is None else safe_div(m.profit * 100, m.buyer_paid)
+        if m.profit is None:
+            return None
+        v = rr.margin(m.profit, m.buyer_paid)
+        return None if v is None else v * 100
     if key == "giam_gia":
         v = safe_div(m.discount * 100, m.list_value)
         return v

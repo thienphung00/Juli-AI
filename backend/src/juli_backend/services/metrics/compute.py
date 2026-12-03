@@ -152,9 +152,21 @@ def evaluate(
     )
 
 
-def raw_value(metric_id: str, components: Components, *, as_of: date | None = None) -> Value:
-    """The unrounded value (for allocation sums that must add up before rounding)."""
-    return _Context(components, as_of, {}).ref(metric_id)
+def raw_value(
+    metric_id: str,
+    components: Components,
+    *,
+    as_of: date | None = None,
+    given: Mapping[str, Decimal | None] | None = None,
+) -> Value:
+    """The unrounded value (for allocation sums that must add up before rounding).
+
+    ``given`` hands in a derived metric a caller already holds as a sum (the covered
+    ``contribution`` of a scope, the shown ``profit``); the registry formula of ``metric_id``
+    then reads it instead of rebuilding it from every cost component."""
+    ctx = _Context(components, as_of, {})
+    ctx.memo.update(given or {})
+    return ctx.ref(metric_id)
 
 
 def change(value: Decimal | None, ref: Decimal | None) -> Decimal | None:

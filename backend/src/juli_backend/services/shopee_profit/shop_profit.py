@@ -41,6 +41,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
     AdsPool,
@@ -143,7 +144,7 @@ class ProductProfit:
 
     @property
     def margin_rate(self) -> Decimal | None:
-        return safe_div(self.profit, self.buyer_paid_covered)
+        return rr.margin(self.profit, self.buyer_paid_covered)
 
     @property
     def margin_pct(self) -> Decimal | None:
@@ -153,9 +154,7 @@ class ProductProfit:
     def break_even_roas(self) -> Decimal | None:
         """ROAS hoà vốn = doanh thu thực ÷ Lợi nhuận đóng góp (registry ``roas_break_even``, the
         ladder's contribution before ads and affiliate, decision #44)."""
-        if self.organic_contribution <= 0:
-            return None
-        return safe_div(self.buyer_paid_covered, self.organic_contribution)
+        return rr.break_even_roas(self.buyer_paid_covered, self.organic_contribution)
 
     @property
     def roas_broad(self) -> Decimal | None:
@@ -232,7 +231,7 @@ class ShopProfit:
         buyer_paid. At 100 % coverage it is profit / buyer_paid."""
         if self.covered_margin_profit is None:
             return None
-        return safe_div(self.covered_margin_profit, self.buyer_paid_covered)
+        return rr.margin(self.covered_margin_profit, self.buyer_paid_covered)
 
     @property
     def margin_pct(self) -> Decimal | None:
@@ -240,9 +239,7 @@ class ShopProfit:
 
     @property
     def break_even_roas(self) -> Decimal | None:
-        if self.organic_contribution <= 0:
-            return None
-        return safe_div(self.buyer_paid_covered, self.organic_contribution)
+        return rr.break_even_roas(self.buyer_paid_covered, self.organic_contribution)
 
 
 def reconcile_gmv(pairs: Pairs, export_gmv: Decimal | None) -> GmvReconciliation:
@@ -485,7 +482,7 @@ def scope_margin_pct(profit: ShopProfit, item_ids: Sequence[str] = ()) -> Decima
     if len(rows) == 1:
         return rows[0].margin_pct
     covered = sum((p.buyer_paid_covered for p in rows), ZERO)
-    return pct_points(safe_div(sum((p.profit for p in rows), ZERO), covered))
+    return pct_points(rr.margin(sum((p.profit for p in rows), ZERO), covered))
 
 
 NO_KNOWN_COST_LABEL = "chưa có đơn nào có đủ chi phí"
@@ -709,7 +706,7 @@ def known_cost_profit(
         product_profit = _whole(contribution - ads_products)
         ads_unattributed, other = _whole(ads_unattributed), _whole(other)
         value = product_profit - ads_unattributed - other
-    margin = None if value is None else pct_points(safe_div(value, paid_known))
+    margin = None if value is None else pct_points(rr.margin(value, paid_known))
     gmv_share = None
     if shop_gmv is not None and shop_gmv > 0:
         gmv_share = (gmv_net * 100 / shop_gmv).quantize(Decimal("0.1"))

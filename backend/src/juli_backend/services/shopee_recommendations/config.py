@@ -19,7 +19,7 @@ SCHEMA = "shopee_reco/v1"
 #: tag 3: F3 + F6 (#121); screen format of stored texts (#126). tag 4: stored reason / message
 #: texts without "ước tính" ("—" + a short reason, owner #151)
 #: tag 5: a new DVHT campaign costs its budget minus the ads it replaces (owner #302)
-ENGINE_VERSION = "2026-12-03.1"
+ENGINE_VERSION = "2026-12-03.2"
 
 DAYS_PER_MONTH = 30
 #: History window the certain layer is computed on (the last N days ending on ``as_of``).

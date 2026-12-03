@@ -33,6 +33,7 @@ from decimal import Decimal
 from enum import StrEnum
 from fractions import Fraction
 
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
 
 
@@ -103,7 +104,7 @@ class FlowAds:
 
     @property
     def roas(self) -> Decimal | None:
-        return safe_div(self.gmv, self.spend)
+        return rr.roas(self.gmv, self.spend)
 
 
 @dataclass(frozen=True)
@@ -134,7 +135,7 @@ class FlowMetrics:
 
     @property
     def aov(self) -> Decimal | None:
-        return safe_div(self.gmv, Decimal(self.orders))
+        return rr.aov(self.gmv, self.orders)
 
     def gmv_by_identity(self) -> Decimal | None:
         """views x CTR x CTOR x AOV computed with exact fractions (== ``gmv`` when defined)."""

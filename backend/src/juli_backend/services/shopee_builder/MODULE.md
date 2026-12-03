@@ -92,9 +92,11 @@ estimate basis, warnings).
   product's own past ad spend and CPA, capped by the unused budget; never advertised / capped campaign -> not
   estimable. Orders after = spend after ÷ the measured CPA. The result carries `ads` (`contract.AdsEvaluation`,
   wire `ads`): CPA now / after on direct (own-product) ad orders × (1 − cancel rate). F6 (owner #121, 27/11):
-  profit per order = the campaign's own direct AOV × the tag 1 contribution rate after giá vốn, Shopee fees and
-  vouchers (`integrate.campaign_profit_per_order`, else the base's) = break-even CPA; ROAS hoà vốn = AOV ÷ profit
-  per order; profit after ads = orders × (profit per order − CPA); Δ profit = Δ orders × profit per order − Δ spend,
+  profit per order = the campaign's own direct AOV ÷ the registry ROAS hoà vốn (`roas_break_even`, doanh thu thực ÷
+  Lợi nhuận đóng góp before ads, affiliate and other marketing; `integrate.campaign_profit_per_order`, else the
+  base's) = break-even CPA, so BE CPA ÷ AOV = 1 ÷ BE ROAS; one source for the card (running campaign
+  `evaluate.campaign_profile`, new campaign `evaluate.products_break_even_roas`, both ratio of sums over the products,
+  via `shopee_profit.registry_ratios`); margin_pct on bundle / add-on / price lines = registry `margin_contribution`; profit after ads = orders × (profit per order − CPA); Δ profit = Δ orders × profit per order − Δ spend,
   every own-product ad order counted (no incrementality share). The card's GMV / ROAS are the own products'
   (direct GMV, `roas_shopee` on the wire); Shopee's all-credited ROAS is `roas_all` (Tổng quan keeps all credited).
   A ROAS-target edit reads spend share and own ROAS between the targets used on reliable days
