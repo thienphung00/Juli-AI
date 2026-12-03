@@ -257,6 +257,6 @@ start.
   and the joint reading stay the group's.
 - A result frozen at approval before owner #291 lacks `core.campaign_spend`; the daily learning
   job (`measure.run_learning`, step `rebase_frozen_results`) copies it from the card's current
-  stored result (`result_store.rebase_frozen`: approved and executed cards only, never a measured one, so a closed verdict keeps its expected spend; idempotent, 25 cards per run, never raises).
+  stored result (`result_store.rebase_frozen`: approved and executed cards only, and never one whose change set is closed (done or cut; the proposal stays `executed`, so `service.measurement_states` `window_closed` is the test), so a closed verdict keeps its expected spend; idempotent, 25 cards per run, never raises).
 - A `joint` reading (multi-card set or group) is the GMV change: chip `gmv`; no verdict from the
   card metric's range (the running Thực tế's profit verdict, else "Chưa kết luận").

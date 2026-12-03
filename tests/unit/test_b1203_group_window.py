@@ -9,7 +9,8 @@ from datetime import datetime
 from sqlalchemy import select
 
 from juli_backend.models.models import ActionCard
-from juli_backend.services.shopee_recommendations import measure, result_store
+from juli_backend.models.shop_proposals import ShopProposal
+from juli_backend.services.shopee_recommendations import change_sets, measure, result_store
 from tests.unit import test_shopee_reco_learning as learn
 from tests.unit.test_b1201d_fix1_measurement import _card_on
 
@@ -63,7 +64,20 @@ async def test_only_cards_frozen_before_the_fix_are_rebased_and_a_second_run_wri
     assert await result_store.rebase_frozen(session, sid) == 0  # idempotent
 
 
-async def test_a_measured_card_is_never_rebased_but_an_executed_one_in_the_same_run_is(session):
+async def _close_set(session, sid, cid, status) -> None:
+    """Close the card's change set (its proposal stays ``executed``, as in production)."""
+    sets = [
+        cs
+        for cs in await change_sets.sets_for(session, sid)
+        if str(cid) in [str(c) for c in cs.card_ids or []]
+    ]
+    assert sets, "mark_executed should have opened a change set"
+    for cs in sets:
+        cs.status = status
+    await session.flush()
+
+
+async def _closed_vs_live(session, status):
     user, _shop, sid = await learn._series_shop(session, uplift=learn.UPLIFT)
     done = await _frozen_card(
         session, sid, user, datetime(2026, 10, 1, 9),
@@ -73,16 +87,41 @@ async def test_a_measured_card_is_never_rebased_but_an_executed_one_in_the_same_
         session, sid, user, datetime(2026, 10, 2, 9),
         frozen_core={"cost_total": "10"}, current_core={"campaign_spend": "80"},
     )  # fmt: skip
-    from juli_backend.models.shop_proposals import ShopProposal
-
+    await _close_set(session, sid, done, status)
     row = await session.scalar(select(ShopProposal).where(ShopProposal.id == done))
-    row.status = "measured"
-    await session.flush()
+    assert row.status == "executed"  # the proposal never turns "measured"
+    return sid, done, live
+
+
+async def test_a_card_with_a_done_change_set_is_never_rebased_but_a_running_one_is(session):
+    sid, done, live = await _closed_vs_live(session, change_sets.SET_DONE)
     before = (await _meta(session, done))[result_store.AT_APPROVAL]
     assert await result_store.rebase_frozen(session, sid) == 1
     assert (await _meta(session, done))[result_store.AT_APPROVAL] == before  # byte for byte
     assert (await _meta(session, live))[result_store.AT_APPROVAL]["core"]["campaign_spend"] == "80"
     assert await result_store.rebase_frozen(session, sid) == 0
+
+
+async def test_a_card_with_a_cut_change_set_is_never_rebased(session):
+    sid, done, live = await _closed_vs_live(session, change_sets.SET_CUT)
+    before = (await _meta(session, done))[result_store.AT_APPROVAL]
+    assert await result_store.rebase_frozen(session, sid) == 1
+    assert (await _meta(session, done))[result_store.AT_APPROVAL] == before
+    assert (await _meta(session, live))[result_store.AT_APPROVAL]["core"]["campaign_spend"] == "80"
+
+
+async def test_a_card_with_no_change_set_is_rebased(session):
+    user, _shop, sid = await learn._series_shop(session, uplift=learn.UPLIFT)
+    cid = await _frozen_card(
+        session, sid, user, datetime(2026, 10, 1, 9),
+        frozen_core={}, current_core={"campaign_spend": "9"},
+    )  # fmt: skip
+    for cs in await change_sets.sets_for(session, sid):
+        await session.delete(cs)
+    await session.flush()
+    assert not await change_sets.sets_for(session, sid)
+    assert await result_store.rebase_frozen(session, sid) == 1
+    assert (await _meta(session, cid))[result_store.AT_APPROVAL]["core"]["campaign_spend"] == "9"
 
 
 async def test_the_rebase_is_budgeted_per_run(session):
