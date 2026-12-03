@@ -24,8 +24,11 @@ const COLUMN_ID: Readonly<Record<SplitColumn, MetricId>> = {
   profit: "profit",
 };
 
-/** The row the shop level adds for what no product owns (ads of no product, other marketing). */
-const UNATTRIBUTED_LABEL = "Chưa gán sản phẩm";
+/** The row the shop level adds for what no product owns (other marketing costs). */
+const UNATTRIBUTED_LABEL = "Marketing khác";
+
+/** A product's own profit less its channel rows, so the rows add up to the total row. */
+const KHAC_LABEL = "Khác";
 
 export function ProfitSplitTable({ split, days, mode }: { readonly split: ProfitSplit; readonly days: number; readonly mode: ValueMode }) {
   // owner #51: Lợi nhuận đóng góp is export-only; the screen keeps the other columns (the total row still adds up)
@@ -60,6 +63,7 @@ export function ProfitSplitTable({ split, days, mode }: { readonly split: Profit
       </div>
       {SPLIT_CHANNEL_ORDER.map((ch) => line(ch, splitChannelName(ch), split.rows[ch]))}
       {split.unattributed ? line("unattributed", UNATTRIBUTED_LABEL, split.unattributed) : null}
+      {split.khac ? line("khac", KHAC_LABEL, split.khac) : null}
       {line("total", "Tổng", split.total)}
     </section>
   );

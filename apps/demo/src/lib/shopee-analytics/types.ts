@@ -770,6 +770,8 @@ export interface ProfitSplit {
   readonly columns: readonly SplitColumn[];
   readonly rows: Readonly<Record<SplitChannel, SplitRow>>;
   readonly unattributed: SplitRow | null;
+  /** A product's own total less its channel rows (profit only); present on the registry basis. */
+  readonly khac?: SplitRow;
   readonly total: SplitRow;
 }
 

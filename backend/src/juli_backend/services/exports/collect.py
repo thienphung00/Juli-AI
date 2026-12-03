@@ -469,7 +469,11 @@ async def collect_tong_quan(
     ) -> tq.Figures:
         if v is None or rows_ is None:
             return tq.Figures()
-        split = await channel_split.split_figures(session, shop_id, v, w, pid, no_ads=no_ads)
+        # the workbook never shows a product's channel profit (only the shop sheet does): no
+        # allocation per product row
+        split = await channel_split.split_figures(
+            session, shop_id, v, w, pid, no_ads=no_ads, allocate=False
+        )
         fig = _figures(split)
         base = _net_revenue_known(v, pid)
         return partition(

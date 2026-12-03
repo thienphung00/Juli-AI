@@ -357,6 +357,58 @@ async def test_the_export_ads_row_profit_is_chats_ads_components_profit(
     )
 
 
+@pytest.mark.parametrize(
+    ("ads_gmv", "aff_gmv", "gmv", "kept"),
+    [
+        ("keep", None, "keep", True),
+        ("keep", 0, "keep", False),
+        (None, "keep", "keep", True),
+        ("keep", "keep", Decimal(0), True),
+    ],
+    ids=["affiliate_gmv_none", "affiliate_gmv_zero", "ads_gmv_none", "zero_gmv"],
+)
+async def test_a_channel_the_registry_cannot_give_never_blanks_the_others(
+    seeded: tuple[Path, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    ads_gmv: Any,
+    aff_gmv: Any,
+    gmv: Any,
+    kept: bool,
+) -> None:
+    from juli_backend.services.shopee_analytics import loaders, service
+    from juli_backend.services.shopee_analytics.channel_split import (
+        _on_registry_basis,
+        profit_split,
+    )
+
+    path, shop_id = seeded
+    monkeypatch.setattr(shop_profit, "MIN_KNOWN_GMV_SHARE_PCT", Decimal(0))
+    async with sqlite_factory(path) as factory, factory() as session:
+        shown = await channel_split(session, shop_id, period="custom", start=CUR_START, end=CUR_END)
+        window = await service.resolve(
+            session, shop_id, period="custom", start=CUR_START, end=CUR_END
+        )
+        assert window is not None
+        ctx = await loaders.load_context(session, shop_id)
+        view = await service.load_view(session, shop_id, ctx, window, funnel=True)
+    split = profit_split(view)
+    for ch_, val in (("ads", ads_gmv), ("affiliate", aff_gmv)):
+        if val != "keep":
+            split["rows"][ch_]["gmv"] = val
+    total = dict(split["total"])
+    before = {k: dict(v) for k, v in split["rows"].items()}
+    kpi_gmv = Decimal(str(shown["kpis"]["gmv"])) if gmv == "keep" else gmv
+    _on_registry_basis(view, split, kpi_gmv)
+    assert split["total"] == total
+    for ch_, row in split["rows"].items():
+        for col, val in row.items():
+            if before[ch_][col] is not None:
+                assert val is not None, (ch_, col)
+    # a channel the registry cannot give (or zero GMV): the whole split stays exactly as it was;
+    # a zero TTLK GMV is a figure the registry does give (0 of that channel), so the rows move
+    assert (split["rows"] == before) is kept
+
+
 async def test_the_questions_own_words_never_name_a_product() -> None:
     listing = [{"item_id": "p9", "name": "Dây rút qua lại đa năng"}]
     data = AdsData(
