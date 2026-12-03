@@ -25,7 +25,7 @@ const COLUMN_ID: Readonly<Record<SplitColumn, MetricId>> = {
 };
 
 /** The row the shop level adds for what no product owns (other marketing costs). */
-const UNATTRIBUTED_LABEL = "Marketing khác";
+const UNATTRIBUTED_LABEL = "Chưa gán sản phẩm";
 
 /** A product's own profit less its channel rows, so the rows add up to the total row. */
 const KHAC_LABEL = "Khác";

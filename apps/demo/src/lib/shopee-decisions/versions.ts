@@ -304,7 +304,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
   const gmvRow = rowFrom(
     "gmv",
     "Δ GMV",
-    "kết quả mô phỏng, như Tự tạo",
+    "",
     null,
     cellOf((p) => {
       const r = p.v.result;
@@ -316,7 +316,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
   const profitRow = rowFrom(
     "exp",
     "Δ lợi nhuận",
-    "kết quả mô phỏng, như Tự tạo",
+    "",
     null,
     cellOf((p) => {
       const r = p.v.result;
@@ -328,7 +328,7 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
   const costRow = rowFrom(
     "chi",
     strat === "affiliate" ? "Chi phí hoa hồng" : "Chi phí",
-    "cả các ngày của phương án",
+    "",
     null,
     cellOf((p) => {
       // one card, one number: the version's stored result (Tự tạo's Chi phí), never the money layer

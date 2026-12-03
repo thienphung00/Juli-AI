@@ -205,7 +205,7 @@ describe("P98 ads builder", () => {
     const out: AdsResponse = { as_of: "2026-11-09", budget_minimum: 100_000, setups: [{ campaign: "group", campaign_label: "Chiến dịch nhóm", name: null, daily_budget: 150_000, days: 7, total_budget: 1_050_000, products: [], result: result("Ads 1") }] };
     const api = { ads: (r: AdsRequest) => (calls.push(r), Promise.resolve(out)) } as unknown as BuilderP98Api;
     render(<AdsBuilder api={api} products={products} />);
-    expect(screen.getByText(/nhập thiết lập bằng tay/)).toBeInTheDocument();
+    expect(screen.queryByText(/nhập thiết lập bằng tay/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Găng tay cao su A" }));
     fireEvent.change(screen.getByLabelText("Ngân sách mỗi ngày 1 (đ)"), { target: { value: "50000" } });
     fireEvent.change(screen.getByLabelText("Ngày bắt đầu 1"), { target: { value: "2026-11-10" } });
