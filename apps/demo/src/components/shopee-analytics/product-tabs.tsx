@@ -333,7 +333,7 @@ export function CostTab({
   // TikTok names no list price here: its order lines' prices are not the stored one (owner #89)
   const list = tiktok ? null : sel.list_price;
   const gauge = (() => {
-    if (!floor || floor.absolute === null || floor.operating === null || sel.list_price === null) return null;
+    if (!floor || floor.absolute === null || floor.operating === null) return null;
     const pts = [floor.absolute, floor.operating, ...(list !== null ? [list] : []), ...(pay !== null ? [pay] : [])];
     const lo = Math.min(...pts) * 0.9;
     const hi = Math.max(...pts) * 1.02;
@@ -420,7 +420,7 @@ export function CostTab({
                 <span>▎ tuyệt đối</span>
                 <span>▎ vận hành</span>
                 <span>▎ khách trả {vnd(pay)}</span>
-                {tiktok ? null : <span>▎ niêm yết {vnd(list)}</span>}
+                {list === null ? null : <span>▎ niêm yết {vnd(list)}</span>}
               </div>
             </div>
           ) : null}
