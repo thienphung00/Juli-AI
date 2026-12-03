@@ -187,7 +187,9 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   `cogs_coverage`, `line_gmv`) stay.
 - Shops without analytics rows (every Shopee shop) are unchanged byte for byte
   (`tests/unit/test_w3_t1_shopee_unchanged.py`). `rebuild_recent` is the nightly rebuild
-  (`tiktok-layer4-rebuild` beat); the TikTok day hook (`record_touched_days`) runs `after_ingest`
+  (`tiktok-layer4-rebuild` beat) of the shop's own last 90 days: the window ends on the shop's newest
+  data day (never after today), not on today, so a shop whose data ends long ago keeps the span its
+  screens show; a TikTok hook run longer than `HOOK_MAX_DAYS` marks the older days outdated; the TikTok day hook (`record_touched_days`) runs `after_ingest`
   for platform `tiktok` (`MATERIALIZED_PLATFORMS`).
 - The engine sees a TikTok shop's lines once `repositories.shopee_analytics` reads the shop's
   own platform (t2, `own_platform(shop_id, table)`: the shop's platform when it holds rows of it in
