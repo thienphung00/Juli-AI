@@ -7,6 +7,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from juli_backend.services.shopee_analytics.windows import resolve_window
 from juli_backend.services.shopee_kpi.flow_glm import calendar_row
 
 WEEKDAYS = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
@@ -23,6 +24,14 @@ class Windows:
     #: the window the seller asked to compare with, when it held a sale day and `prev` was moved
     #: to the nearest earlier normal one (a sale week is never the baseline)
     sale_prev: tuple[date, date] | None = None
+    #: the current window before `clip_to_freshness` shortened it (None: not shortened)
+    asked_cur: tuple[date, date] | None = None
+    #: the sale days that moved the baseline back (empty: `prev` is where it was first put)
+    moved_days: list[date] = field(default_factory=list)
+
+    @property
+    def window_days(self) -> int:
+        return (self.cur[1] - self.cur[0]).days + 1
 
     def label(self) -> str:
         def f(w: tuple[date, date]) -> str:
@@ -62,13 +71,13 @@ def campaign_days(a: date, b: date) -> list[date]:
 
 
 # Calendar windows follow today (VN), not the newest data day; the freshness line names the data.
+# The rolling presets (last N days) are NOT here: like the dashboard (`shopee_analytics.windows.
+# resolve_window`) they are N days ending on the newest complete data day, never clipped short.
 CALENDAR_PRESETS = frozenset(
     {
         "last_full_week_vs_week_before",
         "this_week_vs_same_days_last_week",
-        "last_7d_vs_prev_7d",
         "yesterday_vs_same_weekday",
-        "last_30d_vs_prev_30d",
         "mtd_vs_same_days_last_month",
         "last_month_vs_month_before",
         "named_month_vs_previous",
@@ -77,6 +86,10 @@ CALENDAR_PRESETS = frozenset(
 
 
 #: the Vietnamese name of each period (the "more" buttons and the period question share it)
+#: "N ngày" for any N other than the 7 / 30 presets: the last N data days against the N before
+LAST_N = "last_n_days"
+MAX_LAST_N = 10  # "3 hôm nay" .. ten days; 14 and longer ask for a period (the 7 / 30 / 90 presets)
+
 PERIOD_VI = {
     "yesterday_vs_same_weekday": "Hôm qua",
     "this_week_vs_same_days_last_week": "Tuần này",
@@ -177,12 +190,61 @@ _PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+_LAST_N_RX = folded(r"(?<![\d/])(\d{1,3})\s*(ngày|hôm|days?)\b")
+_TWO_MONTHS_RX = folded(
+    r"tháng\s*(\d{1,2})\s*(?:/\s*(\d{4})\s*)?(?:và|với|vs|so với|,|-|đến)\s*(?:tháng\s*)?"
+    r"(\d{1,2})(?:\s*/\s*(\d{4}))?"
+)
+
+
+def last_n_of(phrase: str | None) -> int | None:
+    """N of "3 ngày nay" / "5 hôm qua" / "10 days" (2..90; 7 and 30 are presets, not this)."""
+    m = _LAST_N_RX.search(fold(phrase)) if phrase else None
+    if m is None:
+        return None
+    n = int(m.group(1))
+    return n if 2 <= n <= MAX_LAST_N and n not in (7, 30) else None
+
+
 def window_from_phrase(phrase: str | None) -> str | None:
     """The preset a time phrase names, or None when it names none."""
     for rx, preset in _PHRASES:
         if phrase and rx.search(fold(phrase)):
             return preset
-    return None
+    return LAST_N if last_n_of(phrase) else None
+
+
+def named_months_of(text: str | None, as_of: date) -> list[str]:
+    """Two months a phrase compares ("tháng 10 và tháng 11"): ["2026-10", "2026-11"], oldest
+    first; a month still ahead of `as_of` is the year before. [] when it names fewer than two."""
+    m = _TWO_MONTHS_RX.search(fold(text)) if text else None
+    if m is None:
+        return []
+    out: list[tuple[int, int]] = []
+    for mon, yr in ((m.group(1), m.group(2)), (m.group(3), m.group(4))):
+        k = int(mon)
+        if not 1 <= k <= 12:
+            return []
+        y = int(yr) if yr else as_of.year - (1 if date(as_of.year, k, 1) > as_of else 0)
+        out.append((y, k))
+    if out[0] == out[1]:
+        return []
+    out.sort()
+    return [f"{y}-{k:02d}" for y, k in out]
+
+
+def split_months(named_month: str | None) -> list[tuple[int, int]]:
+    """ "2026-11" or "2026-10,2026-11" -> [(y, m), ...], oldest first (bad text: [])."""
+    out: list[tuple[int, int]] = []
+    try:
+        for part in str(named_month or "").split(","):
+            if part.strip():
+                y, m = (int(x) for x in part.strip().split("-"))
+                date(y, m, 1)
+                out.append((y, m))
+    except ValueError:
+        return []
+    return sorted(out)[:2]
 
 
 def build_windows(
@@ -192,6 +254,7 @@ def build_windows(
     explicit: tuple[date, date] | None = None,
     named_month: str | None = None,
     sale_aware: bool = False,
+    n_days: int | None = None,
 ) -> Windows:
     a_ = anchor
     if explicit:
@@ -202,9 +265,23 @@ def build_windows(
         w = Windows(
             preset, (a_, a_), None, same_weekday=[a_ - timedelta(days=7 * k) for k in range(1, 5)]
         )
-    elif preset == "last_7d_vs_prev_7d":
+    elif preset in ("last_7d_vs_prev_7d", "last_30d_vs_prev_30d", LAST_N) and (
+        preset != LAST_N or n_days
+    ):
+        # the one rolling rule of the dashboard: N days ending on the anchor (the newest complete
+        # data day), the N before them
+        kind = {"last_7d_vs_prev_7d": "7d", "last_30d_vs_prev_30d": "30d"}.get(preset)
+        cur = resolve_window(kind, as_of=a_) if kind else None
+        if cur is None:
+            n = max(1, min(int(n_days or 1), MAX_LAST_N))
+            cur_t = (a_ - timedelta(days=n - 1), a_)
+            span = n
+        else:
+            cur_t, span = (cur.start, cur.end), cur.days
         w = Windows(
-            preset, (a_ - timedelta(days=6), a_), (a_ - timedelta(days=13), a_ - timedelta(days=7))
+            preset,
+            cur_t,
+            (cur_t[0] - timedelta(days=span), cur_t[0] - timedelta(days=1)),
         )
     elif preset == "this_week_vs_same_days_last_week":
         today = a_ + timedelta(days=1)
@@ -218,12 +295,6 @@ def build_windows(
             (end - timedelta(days=6), end),
             (end - timedelta(days=13), end - timedelta(days=7)),
         )
-    elif preset == "last_30d_vs_prev_30d":
-        w = Windows(
-            preset,
-            (a_ - timedelta(days=29), a_),
-            (a_ - timedelta(days=59), a_ - timedelta(days=30)),
-        )
     elif preset == "mtd_vs_same_days_last_month":
         pa, pb = _prev_month(a_)
         w = Windows(
@@ -235,10 +306,13 @@ def build_windows(
     elif preset == "last_month_vs_month_before":
         lm = _prev_month(a_)
         w = Windows(preset, lm, _prev_month(lm[0]))
-    elif preset == "named_month_vs_previous" and named_month:
-        y, m = map(int, named_month.split("-"))
+    elif preset == "named_month_vs_previous" and (months := split_months(named_month)):
+        y, m = months[-1]  # the later month is the current one
         first, last = date(y, m, 1), _clamp_day(y, m, 31)
-        pa, pb = _prev_month(first)
+        if len(months) == 2:  # "month A against month B": the earlier one is the baseline
+            pa, pb = date(*months[0], 1), _clamp_day(*months[0], 31)
+        else:
+            pa, pb = _prev_month(first)
         if last <= a_:  # a finished month: the whole month against the whole month before
             w = Windows(preset, (first, last), (pa, pb))
         else:  # not over yet: the same days of the month before, the whole one as context
@@ -255,6 +329,7 @@ def build_windows(
         for k in range(1, 6):
             cand = (w.prev[0] - timedelta(days=7 * k), w.prev[1] - timedelta(days=7 * k))
             if not campaign_days(*cand):
+                w.moved_days = campaign_days(cand[1] + timedelta(days=1), w.prev[1])
                 w.sale_prev, w.prev = w.prev, cand
                 w.flags.append("baseline_off_sale")
                 break
@@ -274,6 +349,7 @@ def clip_to_freshness(w: Windows, latest: date) -> Windows:
     "yesterday" moved to the newest day compares with that day's own weekday."""
     if w.cur[1] <= latest:
         return w
+    w.asked_cur = w.cur
     w.cur = (min(w.cur[0], latest), latest)
     span = w.cur[1] - w.cur[0]
 
@@ -288,3 +364,39 @@ def clip_to_freshness(w: Windows, latest: date) -> Windows:
         w.same_weekday = [latest - timedelta(days=7 * k) for k in range(1, 5)]
     w.flags.append("clipped_to_freshness")
     return w
+
+
+def _dm(d: date) -> str:
+    return f"{d:%d/%m}"
+
+
+def window_notes_vi(w: Windows, latest: date | None = None, as_of: date | None = None) -> list[str]:
+    """The honest lines of an answer (code, not a model): the real day count when the window was
+    cut to the newest data day, where the baseline went when a sale moved it, and the day the
+    data ends when that is older than yesterday. [] when the window is what it says."""
+    out: list[str] = []
+    if w.asked_cur and w.asked_cur != w.cur:
+        n = w.window_days
+        out.append(f"Kỳ này chỉ có {n} ngày vì số liệu mới đến hết {_dm(w.cur[1])}.")
+    if w.sale_prev and w.prev and w.moved_days:
+        days = ", ".join(_dm(d) for d in w.moved_days)
+        label = f"{_dm(w.prev[0])}–{_dm(w.prev[1])}" if w.prev[0] != w.prev[1] else _dm(w.prev[0])
+        out.append(f"Kỳ trước đã dời sang {label} vì {days} là ngày khuyến mãi.")
+    if latest and as_of and latest < as_of and not (w.asked_cur and w.asked_cur != w.cur):
+        out.append("Chưa có số liệu của các ngày sau đó.")
+    return out
+
+
+def window_meta(w: Windows, latest: date | None = None) -> dict[str, object]:
+    """Keys for the page (meta event): the real day count, whether and where the baseline moved,
+    and the day the data ends."""
+    moved = bool(w.sale_prev and w.moved_days)
+    out: dict[str, object] = {
+        "window_days": w.window_days,
+        "baseline_moved": moved,
+        "data_through": latest.isoformat() if latest else None,
+    }
+    if moved and w.sale_prev and w.prev:
+        out["baseline_from"] = [w.sale_prev[0].isoformat(), w.sale_prev[1].isoformat()]
+        out["baseline_to"] = [w.prev[0].isoformat(), w.prev[1].isoformat()]
+    return out

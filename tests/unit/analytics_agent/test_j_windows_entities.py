@@ -42,10 +42,11 @@ def test_this_week_is_monday_to_yesterday_against_the_same_days_last_week() -> N
     assert windows.this_week_empty(YDAY) and not windows.this_week_empty(wed)
 
 
-def test_last_7_days_are_the_last_seven_complete_calendar_days() -> None:
+def test_last_7_days_are_the_seven_days_ending_on_the_newest_data_day() -> None:
+    """The dashboard's rule (batch 1203b): never a window cut short behind yesterday."""
     p = windows.window_from_phrase("7 ngày qua") or ""
     w = windows.build_windows(p, windows.anchor_for(p, YDAY, SAT))
-    assert w.cur == (date(2026, 11, 16), YDAY) and w.prev == (date(2026, 11, 9), date(2026, 11, 15))
+    assert w.cur == (date(2026, 11, 15), SAT) and w.prev == (date(2026, 11, 8), date(2026, 11, 14))
 
 
 def test_an_unfinished_named_month_compares_the_same_days_of_the_month_before() -> None:
