@@ -24,6 +24,7 @@ from juli_backend.services.analytics_agent.data_service import (
     merge_campaigns,
 )
 from juli_backend.services.analytics_agent.registry_reads import roas_break_even
+from juli_backend.services.analytics_agent.types import DataPort
 from juli_backend.services.exports import collect
 from juli_backend.services.metrics.compute import evaluate, raw_value
 from tests.unit.analytics_agent.fakes import AS_OF, FakeData, shop_rows
@@ -85,25 +86,24 @@ def service_payloads() -> dict[str, Any]:
 
 
 def stub_service(calls: list[tuple[str, Any, Any]]) -> ServiceData:
-    sd = ServiceData(lambda: None, uuid.uuid4())  # type: ignore[arg-type,return-value]
     pay = service_payloads()
 
-    async def svc(fn_name: str, **kw: Any) -> Any:
-        calls.append((fn_name, kw.get("start"), kw.get("end")))
-        if fn_name == "channel_split":
-            return {"kpis": pay["kpis"], "rows": pay["rows"]}
-        if fn_name == "overview":
-            return {
-                "shop_profit": {
-                    "net_revenue": pay["net_revenue"],
-                    "profit": pay["kpis"]["profit"],
-                },
-                "profit": {"break_even_roas": pay["break_even_roas"]},
-            }
-        raise AssertionError(fn_name)
+    class StubService(ServiceData):
+        async def _svc(self, fn_name: str, **kw: Any) -> Any:
+            calls.append((fn_name, kw.get("start"), kw.get("end")))
+            if fn_name == "channel_split":
+                return {"kpis": pay["kpis"], "rows": pay["rows"]}
+            if fn_name == "overview":
+                return {
+                    "shop_profit": {
+                        "net_revenue": pay["net_revenue"],
+                        "profit": pay["kpis"]["profit"],
+                    },
+                    "profit": {"break_even_roas": pay["break_even_roas"]},
+                }
+            raise AssertionError(fn_name)
 
-    sd._svc = svc  # type: ignore[method-assign]
-    return sd
+    return StubService(cast(Any, lambda: None), uuid.uuid4())
 
 
 # ---------------------------------------------------------------- cost lines
@@ -141,9 +141,9 @@ async def test_chat_cost_ratio_counts_uu_dai_as_a_cost_like_the_registry() -> No
         "cost_affiliate": pay["kpis"]["cost_affiliate"],
         "cost_offers": pay["kpis"]["cost_offers"],
     }
-    data = FakeData([], costs=lambda a, b, item: lines)
+    data = cast(DataPort, FakeData([], costs=lambda a, b, item: lines))
     w = SimpleNamespace(cur=WIN, prev=PREV)
-    now, _ = await lookup._total(data, "cost_ratio", w, [])  # type: ignore[arg-type]
+    now, _ = await lookup._total(data, "cost_ratio", w, [])
     expected = reg("cost_marketing") / D(pay["net_revenue"])
     assert now == pytest.approx(float(expected), rel=1e-6)
 
@@ -161,7 +161,7 @@ async def test_roas_hoa_von_chat_equals_registry_and_the_export_card_cell() -> N
 
     data = FakeData([], overview=overview)
     now, before = await lookup._total(
-        data,  # type: ignore[arg-type]
+        cast(DataPort, data),
         "roas_break_even",
         SimpleNamespace(cur=WIN, prev=PREV),
         [],
@@ -209,7 +209,7 @@ async def test_shop_profit_after_ads_chat_equals_registry_profit() -> None:
         },
     )
     now, before = await lookup._total(
-        data,  # type: ignore[arg-type]
+        cast(DataPort, data),
         "profit",
         SimpleNamespace(cur=WIN, prev=PREV),
         [],
@@ -300,15 +300,40 @@ def test_ads_components_come_from_the_channel_split_rows_and_the_shop_kpi() -> N
         "kpis": {"gmv": 10_000_000.0},
         "rows": [
             {"key": "ads", "gmv": 2_800_000.0},
-            {"key": "affiliate", "gmv": None},
+            {"key": "affiliate", "gmv": 1_000_000.0},
             {"key": "organic", "gmv": 5.0},
         ],
     }
     comps = _ads_components(SimpleNamespace(pairs=[]), split)
     assert comps["gmv"] == D(10_000_000)
     assert comps["ads_gmv_confirmed"] == D(2_800_000)
-    assert comps["affiliate_gmv"] == D(0)  # a shop with no affiliate row has none
+    assert comps["affiliate_gmv"] == D(1_000_000)
     assert comps["net_revenue_known"] == D(0)  # no known order yet: the ladder's own zero
+
+
+def test_ads_components_keep_an_unknown_affiliate_gmv_unknown_and_chat_shows_no_ads_figure() -> (
+    None
+):
+    """An affiliate row that exists with no GMV stays None (0 would inflate the ads share); only a
+    missing row is 0."""
+    with_row: dict[str, Any] = {
+        "kpis": {"gmv": 10_000_000.0},
+        "rows": [{"key": "ads", "gmv": 2_800_000.0}, {"key": "affiliate", "gmv": None}],
+    }
+    comps = _ads_components(SimpleNamespace(pairs=[]), with_row)
+    assert comps["affiliate_gmv"] is None
+    got = ads_period_figures(ads_daily(reg("cost_ads")), rows=[], components=comps, withheld=False)
+    assert got["profit_after_ads"] is None  # Chat reads "—", it does not invent a figure
+    assert got["spend"] == float(reg("cost_ads"))
+    no_row = {**with_row, "rows": with_row["rows"][:1]}
+    comps0 = _ads_components(SimpleNamespace(pairs=[]), no_row)
+    assert comps0["affiliate_gmv"] == D(0)
+    # the known orders' ladder is complete here (made-up): only the channel GMVs come from the split
+    full = {**ads_components(), "affiliate_gmv": comps0["affiliate_gmv"]}
+    defined = ads_period_figures(
+        ads_daily(reg("cost_ads")), rows=[], components=full, withheld=False
+    )
+    assert defined["profit_after_ads"] is not None
 
 
 async def test_chat_cost_ratio_is_the_registry_cost_marketing_pct_and_counts_uu_dai() -> None:

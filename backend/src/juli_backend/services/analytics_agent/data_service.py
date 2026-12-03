@@ -174,7 +174,8 @@ def _ads_components(view: Any, split: dict[str, Any]) -> dict[str, Decimal | Non
     """The registry components `channel_profit_ads` reads, minus the ads spend: the known orders'
     ladder components, the shop GMV (the channel split's kpi) and the two channel GMVs (the
     channel split's Quảng cáo and Tiếp thị liên kết rows). A shop with no affiliate row has 0
-    affiliate GMV."""
+    affiliate GMV; an affiliate row whose GMV is unknown stays None (the registry returns None
+    over a None operand, and 0 would inflate the ads share)."""
     from juli_backend.services.shopee_profit.ladder import components_of
 
     by = {str(r.get("key")): r for r in split["rows"]}
@@ -185,7 +186,8 @@ def _ads_components(view: Any, split: dict[str, Any]) -> dict[str, Decimal | Non
     comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
     comps["gmv"] = dec(split["kpis"].get("gmv"))
     comps["ads_gmv_confirmed"] = dec((by.get("ads") or {}).get("gmv"))
-    comps["affiliate_gmv"] = dec((by.get("affiliate") or {}).get("gmv")) or Decimal(0)
+    aff = by.get("affiliate")
+    comps["affiliate_gmv"] = Decimal(0) if aff is None else dec(aff.get("gmv"))
     return comps
 
 
