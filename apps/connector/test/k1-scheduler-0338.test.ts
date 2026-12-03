@@ -17,6 +17,7 @@ import {
   mainStartAt,
   nextMainAt,
   planJobs,
+  EXPIRED_RETRY_KICKS_PER_DAY,
   READER_KICK_ALARM,
   ReaderScheduler,
   type SchedulerAlarms,
@@ -447,6 +448,70 @@ describe("a budget stop keeps what was read (R5)", () => {
     expect(state?.run?.outcomes.vouchers).toMatch(/^waiting_budget\|done/);
     // the cap of this job was hit, not the day: the run goes on with the next page
     expect(state?.run?.index).toBe(1);
+  });
+});
+
+describe("a budget stop against a v1 backend (0.3.37 behaviour)", () => {
+  const reply = { endpoint: "voucher_list", url: "u", status: 200, capturedAt: T0, source: "replay", body: { code: 0, data: {} } };
+
+  it("without a contract-2 answer the cut responses are dropped, nothing is posted and no budgetCut is set", async () => {
+    const ctx = setup({ readers: ["vouchers", "health"], answer: v2Answer({ contract: undefined }) });
+    await ctx.scheduler.tick();
+    const tab = ctx.tabs.current;
+    await ctx.scheduler.onTabReady(tab.id, tab.url);
+    await ctx.scheduler.onResult(tab.id, { job: "vouchers", status: "budget_spent", responses: [reply] });
+    expect(ctx.posted).toHaveLength(0);
+    expect(ctx.ticks.at(-1)?.result).toBe("budget_spent");
+    expect((await ctx.read())?.run).toBeUndefined();
+  });
+
+  it("with no answer at all (backend unreachable) the same: dropped, not posted", async () => {
+    const ctx = setup({ readers: ["vouchers", "health"], answer: undefined });
+    await ctx.scheduler.tick();
+    const tab = ctx.tabs.current;
+    await ctx.scheduler.onTabReady(tab.id, tab.url);
+    await ctx.scheduler.onResult(tab.id, { job: "vouchers", status: "budget_spent", responses: [reply] });
+    expect(ctx.posted.filter((p) => p.job.budgetCut)).toHaveLength(0);
+    expect(ctx.posted).toHaveLength(0);
+  });
+
+  it("a v2 run still posts the cut with budgetCut true", async () => {
+    const ctx = setup({ readers: ["vouchers", "health"], answer: v2Answer() });
+    await ctx.scheduler.tick();
+    const tab = ctx.tabs.current;
+    await ctx.scheduler.onTabReady(tab.id, tab.url);
+    await ctx.scheduler.onResult(tab.id, { job: "vouchers", status: "budget_spent", responses: [reply] });
+    expect(ctx.posted[0]?.job.budgetCut).toBe(true);
+  });
+});
+
+describe("verifier warnings", () => {
+  it("(a) catch-up spend of a reader is not counted against its fresh cap (freshByReader keeps the fresh part)", async () => {
+    const ctx = setup({
+      readers: ["vouchers", "traffic"],
+      answer: v2Answer({ datasets: { shop_traffic: ["2026-10-30", "2026-10-29"] } }),
+    });
+    await ctx.scheduler.tick();
+    await drive(ctx);
+    const lanes = (await ctx.read())?.lanes;
+    expect(lanes?.byReader.traffic).toBeGreaterThan(lanes?.freshByReader?.traffic ?? 0);
+    expect(lanes?.freshByReader?.traffic).toBeGreaterThan(0);
+  });
+
+  it("(b) an expired run arms the retry kick only while the day's count is under EXPIRED_RETRY_KICKS_PER_DAY", async () => {
+    const expireOnce = async (seed: number) => {
+      const ctx = setup({ readers: ["vouchers", "health"], answer: v2Answer() });
+      if (seed > 0) ctx.storage.data.readers = { adsDone: [], trafficDone: [], expiredKicks: { day: "2026-11-03", n: seed } };
+      ctx.alarms.active.clear();
+      await ctx.scheduler.tick();
+      expect((await ctx.read())?.run).toBeDefined();
+      ctx.clock.now += 3 * 3600_000 + 1000;
+      await ctx.scheduler.tick();
+      return { armed: ctx.alarms.active.has(READER_KICK_ALARM), n: (await ctx.read())?.expiredKicks?.n };
+    };
+    expect(await expireOnce(0)).toEqual({ armed: true, n: 1 });
+    expect(await expireOnce(EXPIRED_RETRY_KICKS_PER_DAY - 1)).toEqual({ armed: true, n: EXPIRED_RETRY_KICKS_PER_DAY });
+    expect((await expireOnce(EXPIRED_RETRY_KICKS_PER_DAY)).armed).toBe(false);
   });
 });
 

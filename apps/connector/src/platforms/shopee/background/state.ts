@@ -166,6 +166,8 @@ export interface ReaderRun {
   /** 0.3.38: requests this run charged, per lane and per reader (`budget.lanes`, `req_<reader>`). */
   laneSpent?: Partial<Record<Lane, number>>;
   reqs?: Record<string, number>;
+  /** 0.3.38: the part of `reqs` spent in the fresh lane (what the reader's fresh cap counts). */
+  freshReqs?: Record<string, number>;
   /** 0.3.38 (#278): one entry per named order whose page was opened. */
   unpaidTries?: { ref: string; result: "paid" | "not_final" | "not_read" }[];
   /** 0.3.38: a later start of today's main pass that continues it: its outcomes merge into the day's. */
@@ -232,7 +234,9 @@ export interface ReaderSchedule {
   /** 0.3.38 (contract 9): today's second pass (13:35 GMT+7): armed once the main pass ended, done after it ran. */
   second?: { day: string; at: number; done?: boolean };
   /** 0.3.38 (contract 8): requests per lane / reader charged today by runs that ended. */
-  lanes?: { day: string; byLane: Partial<Record<Lane, number>>; byReader: Record<string, number> };
+  lanes?: { day: string; byLane: Partial<Record<Lane, number>>; byReader: Record<string, number>; freshByReader?: Record<string, number> };
+  /** 0.3.38: retry kicks armed today after an expired run (bounded per day). */
+  expiredKicks?: { day: string; n: number };
   /** 0.3.38 (contract 3.1): days accepted complete today per dataset; dropped from any later answer the same day. */
   readToday?: { day: string; datasets: Record<string, string[]> };
   /** 0.3.38 (contract 8): requests one catch-up day of a reader last cost. */

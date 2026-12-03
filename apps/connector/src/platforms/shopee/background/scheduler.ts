@@ -112,6 +112,8 @@ export const READER_RUN_ALARM = "juli-reader-run";
 export const READER_WATCHDOG_ALARM = "juli-reader-watch";
 /** 0.3.19: a one-off start (after pairing, a service-worker start, or a retry after a busy tick). */
 export const READER_KICK_ALARM = "juli-reader-kick";
+/** 0.3.38: retry kicks armed after an expired (3 h) run, per VN day. */
+export const EXPIRED_RETRY_KICKS_PER_DAY = 2;
 /** 0.3.19: the fixed daily 06:30 GMT+7 stock read (the product list only). */
 export const STOCK_ALARM = "juli-stock-run";
 const TICK_LOG_KEPT = 20;
@@ -1243,6 +1245,8 @@ export class ReaderScheduler {
       ...run,
       laneSpent: { ...run.laneSpent, [lane]: (run.laneSpent?.[lane] ?? 0) + n },
       ...(job ? { reqs: { ...run.reqs, [job.id]: (run.reqs?.[job.id] ?? 0) + n } } : {}),
+      // the fresh cap counts only fresh-lane spend (catch-up of the same reader has its own lane)
+      ...(job && lane === "fresh" ? { freshReqs: { ...run.freshReqs, [job.id]: (run.freshReqs?.[job.id] ?? 0) + n } } : {}),
     };
   }
 
@@ -1250,7 +1254,7 @@ export class ReaderScheduler {
   private jobRoom(state: State, sched: ReaderSchedule, run: ReaderRun, job: PlannedJob): number {
     const lanes = sched.lanes?.day === run.day ? sched.lanes : undefined;
     const spent = (id: string): number =>
-      id === "stock" ? (lanes?.byLane.stock ?? 0) + (run.laneSpent?.stock ?? 0) : (lanes?.byReader[id] ?? 0) + (run.reqs?.[id] ?? 0);
+      id === "stock" ? (lanes?.byLane.stock ?? 0) + (run.laneSpent?.stock ?? 0) : (lanes?.freshByReader?.[id] ?? 0) + (run.freshReqs?.[id] ?? 0);
     return jobBudgetOf({
       dayLeft: this.requestsLeftFor(state, run),
       // a page read again (F4.3 retry, a re-read after a block cleared, the seller's own "Đồng bộ") is not charged to the reader's fresh cap twice
@@ -1367,18 +1371,28 @@ export class ReaderScheduler {
     await this.rereadAfterRun();
     if (run.v2 && !blocked && !notDone) await this.armSecondPass(run);
     else await this.armContentRead(run);
-    if (notDone && result === "expired") await this.setKick("retry", READER_KICK_RETRY_MINUTES);
+    // at most EXPIRED_RETRY_KICKS_PER_DAY retry kicks after a 3 h expiry per day: a run that keeps expiring cannot loop
+    if (notDone && result === "expired") {
+      const { sched: now } = await this.load();
+      const used = now.expiredKicks?.day === run.day ? now.expiredKicks.n : 0;
+      if (used < EXPIRED_RETRY_KICKS_PER_DAY) {
+        await this.save({ ...now, expiredKicks: { day: run.day, n: used + 1 } });
+        await this.setKick("retry", READER_KICK_RETRY_MINUTES);
+      }
+    }
     return result;
   }
 
   /** Requests the run charged, added to the day's lane / reader totals. */
   private mergeLanes(sched: ReaderSchedule, run: ReaderRun): NonNullable<ReaderSchedule["lanes"]> {
-    const base = sched.lanes?.day === run.day ? sched.lanes : { day: run.day, byLane: {}, byReader: {} };
+    const base = sched.lanes?.day === run.day ? sched.lanes : { day: run.day, byLane: {}, byReader: {}, freshByReader: {} };
     const byLane: Partial<Record<Lane, number>> = { ...base.byLane };
     for (const [lane, n] of Object.entries(run.laneSpent ?? {})) byLane[lane as Lane] = (byLane[lane as Lane] ?? 0) + (n ?? 0);
     const byReader: Record<string, number> = { ...base.byReader };
     for (const [id, n] of Object.entries(run.reqs ?? {})) byReader[id] = (byReader[id] ?? 0) + n;
-    return { day: run.day, byLane, byReader };
+    const freshByReader: Record<string, number> = { ...base.freshByReader };
+    for (const [id, n] of Object.entries(run.freshReqs ?? {})) freshByReader[id] = (freshByReader[id] ?? 0) + n;
+    return { day: run.day, byLane, byReader, freshByReader };
   }
 
   /**
@@ -1692,7 +1706,9 @@ export class ReaderScheduler {
       }
       // 0.3.38 (contract 4, R5): a reader that stopped on its budget hands back what it read: that is posted
       // (the cut day incomplete) like a finished read, and the job ends as waiting_budget.
-      const cut = status === "budget_spent" && Array.isArray(message.responses) && message.responses.length > 0;
+      // Only against a v2 backend (the run's read-days answer had contract >= 2): a v1 backend / postReader knows no cut day,
+      // so there the answer is dropped as in 0.3.37 (the day's budget check ends the run).
+      const cut = run.v2 === true && status === "budget_spent" && Array.isArray(message.responses) && message.responses.length > 0;
       if (status === "budget_spent" && !cut) {
         run = await this.countRequests(run, message.responses);
         if (run.current) await this.deps.tabs.close(run.current.tabId).catch(() => undefined);
