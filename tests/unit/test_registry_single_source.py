@@ -1,4 +1,4 @@
-"""One formula, one place: a registry metric must not be re-computed outside the registry.\n"
+"""One formula, one place: a registry metric must not be re-computed outside the registry."
 
 Owner decisions #311/#312 (2026-12-03): data flows Shopee -> Connector -> DB -> registry ->
 tools/calculation -> every component, and every metric formula and constant lives only in
@@ -68,25 +68,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/action_cards/group_design.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/content_cards/measurement.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/content_cards/poll.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow(
-        "services/exports/tong_quan_xlsx.py",
-        "contribution/net_revenue_known",
-        1,
-        3,
-        "contribution margin by hand",
-    ),
-    Allow("services/exports/tong_quan_xlsx.py", "gmv/orders", 1, 3, "AOV by hand"),
-    Allow(
-        "services/exports/tong_quan_xlsx.py",
-        "gross_profit/net_revenue_known",
-        1,
-        3,
-        "gross margin by hand",
-    ),
-    Allow("services/exports/tong_quan_xlsx.py", "profit/cost_total", 1, 3, "ROI by hand"),
-    Allow(
-        "services/exports/tong_quan_xlsx.py", "profit/net_revenue_known", 1, 3, "net margin by hand"
-    ),
     Allow("services/forecast/triggers.py", "clicks/views", 1, 8, "CTR by hand"),
     Allow("services/forecast/triggers.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/forecast/triggers.py", "orders/clicks", 1, 8, "CTOR by hand"),
@@ -104,7 +85,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/shopee_analytics/forecast_base.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/shopee_analytics/funnel.py", "clicks/views", 1, 8, "CTR by hand"),
     Allow("services/shopee_analytics/funnel.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/shopee_analytics/kol.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_analytics/kol.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/shopee_analytics/metric_view.py", "clicks/views", 1, 3, "CTR by hand"),
     Allow("services/shopee_analytics/metric_view.py", "gmv/orders", 1, 3, "AOV by hand"),
@@ -114,7 +94,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/shopee_analytics/metrics.py", "orders/clicks", 1, 3, "CTOR by hand"),
     Allow("services/shopee_analytics/product.py", "clicks/views", 1, 8, "CTR by hand"),
     Allow("services/shopee_analytics/rankings.py", "clicks/views", 1, 8, "CTR by hand"),
-    Allow("services/shopee_analytics/rankings.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_analytics/rankings.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/shopee_analytics/tiktok_days.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_builder/engine/contract.py", "clicks/views", 1, 8, "CTR by hand"),
@@ -159,12 +138,25 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/shopee_builder/traffic.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/shopee_profit/five_numbers.py", "gmv/orders", 2, 8, "AOV by hand"),
     Allow("services/shopee_profit/flows.py", "clicks/views", 1, 8, "CTR by hand"),
-    Allow("services/shopee_profit/flows.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_profit/flows.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/shopee_profit/sources.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_profit/whatif.py", "gmv/orders", 1, 8, "AOV by hand"),
+    Allow(
+        "services/shopee_recommendations/bundle_tiers.py",
+        "contribution/net_revenue_known",
+        1,
+        3,
+        "margin by hand (found by net_revenue denominator rule)",
+    ),
     Allow("services/shopee_recommendations/cards.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_recommendations/forecast.py", "gmv/orders", 1, 8, "AOV by hand"),
+    Allow(
+        "services/shopee_recommendations/forecast.py",
+        "profit/net_revenue_known",
+        1,
+        3,
+        "net margin by hand (found by net_revenue denominator rule)",
+    ),
     Allow("services/shopee_recommendations/manual.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_recommendations/measure.py", "clicks/views", 1, 4, "CTR by hand"),
     Allow("services/shopee_recommendations/measure.py", "gmv/orders", 1, 4, "AOV by hand"),
@@ -224,7 +216,22 @@ def source_aliases() -> dict[str, str]:
     return {field: next(iter(ids)) for field, ids in owners.items() if len(ids) == 1}
 
 
+def _is_number(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, int | float)
+        and not isinstance(node.value, bool)
+    )
+
+
 def _leaf(node: ast.expr) -> str | None:
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
+        # 100 * a / b and a * 100 / b: a numeric scale factor does not change what is divided.
+        if _is_number(node.left):
+            return _leaf(node.right)
+        if _is_number(node.right):
+            return _leaf(node.left)
+        return None
     if (
         isinstance(node, ast.Call)
         and len(node.args) == 1
@@ -270,6 +277,20 @@ def _divisions(tree: ast.AST) -> Iterator[tuple[ast.expr, ast.expr]]:
                 yield node.args[0], node.args[1]
 
 
+_PARSED: dict[Path, tuple[int, ast.Module]] = {}
+
+
+def _parse(path: Path) -> ast.Module:
+    """Parse a source file once per session (keyed by mtime so edited temp files re-parse)."""
+    stamp = path.stat().st_mtime_ns
+    hit = _PARSED.get(path)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    _PARSED[path] = (stamp, tree)
+    return tree
+
+
 def scan_ratios(src: Path = SRC) -> Counter[tuple[str, str]]:
     """(file, "num/den") -> how many times a registry ratio is divided by hand in that file."""
     ratios = registry_ratios()
@@ -279,10 +300,12 @@ def scan_ratios(src: Path = SRC) -> Counter[tuple[str, str]]:
         rel = path.relative_to(src).as_posix()
         if rel.startswith(EXEMPT_PREFIX):
             continue
-        for num, den in _divisions(ast.parse(path.read_text(encoding="utf-8"))):
-            key = (_norm(_leaf(num), aliases), _norm(_leaf(den), aliases))
-            if key[0] is not None and key[1] is not None and key in ratios:
-                found[(rel, f"{key[0]}/{key[1]}")] += 1
+        for num, den in _divisions(_parse(path)):
+            n, d = _norm(_leaf(num), aliases), _norm(_leaf(den), aliases)
+            if n is not None and d == "net_revenue" and (n, d) not in ratios:
+                d = "net_revenue_known"  # plain net_revenue is the same denominator
+            if n is not None and d is not None and (n, d) in ratios:
+                found[(rel, f"{n}/{d}")] += 1
     return found
 
 
@@ -317,7 +340,7 @@ def scan_constants(src: Path = SRC) -> set[tuple[str, str]]:
         rel = path.relative_to(src).as_posix()
         if rel.startswith(EXEMPT_PREFIX):
             continue
-        for name, value, _line in _assignments(ast.parse(path.read_text(encoding="utf-8"))):
+        for name, value, _line in _assignments(_parse(path)):
             if not (isinstance(value, ast.Constant) and isinstance(value.value, int | float)):
                 continue
             low = name.lower()
@@ -356,6 +379,48 @@ def test_scanner_flags_a_hand_written_ratio_and_constant(tmp_path: Path) -> None
         }
     )
     assert scan_constants(tmp_path) == {("services/bad.py", "LEAD_DAYS")}
+
+
+def _scan_source(tmp_path: Path, body: str) -> Counter[tuple[str, str]]:
+    (tmp_path / "services").mkdir(exist_ok=True)
+    (tmp_path / "services" / "m.py").write_text(body, encoding="utf-8")
+    return scan_ratios(tmp_path)
+
+
+def test_scanner_sees_a_percent_scaled_ratio(tmp_path: Path) -> None:
+    body = "\n".join(
+        [
+            "def f(m):",
+            "    a = 100 * m.profit / m.net_revenue_known",
+            "    b = m.profit * 100 / m.net_revenue_known",
+            "    c = m.profit / m.net_revenue_known * 100",
+            "    return a, b, c",
+        ]
+    )
+    assert _scan_source(tmp_path, body) == Counter(
+        {("services/m.py", "profit/net_revenue_known"): 3}
+    )
+
+
+def test_scanner_treats_plain_net_revenue_as_the_known_denominator(tmp_path: Path) -> None:
+    body = "def f(m):\n    return m.profit / m.net_revenue\n"
+    assert _scan_source(tmp_path, body) == Counter(
+        {("services/m.py", "profit/net_revenue_known"): 1}
+    )
+
+
+def test_scanner_ignores_unrelated_scaled_or_plain_divisions(tmp_path: Path) -> None:
+    body = "\n".join(
+        [
+            "def f(m):",
+            "    a = 100 * m.weight / m.height",
+            "    b = m.profit * m.orders / m.net_revenue_known",
+            "    c = m.profit / 100",
+            "    d = True * m.profit / m.net_revenue_known",
+            "    return a, b, c, d",
+        ]
+    )
+    assert _scan_source(tmp_path, body) == Counter()
 
 
 def test_no_new_registry_metric_computed_outside_the_registry() -> None:
