@@ -191,3 +191,7 @@ EXTERNAL_IMPORT_SKIP_PHRASES: tuple[str, ...] = (
 )
 #: Most data rows one import reads (the sheet's own summary block below the rows is not read).
 EXTERNAL_IMPORT_MAX_ROWS = 500
+
+#: closed (done / cut) change sets whose Thực tế is read again per shop per run; a backlog clears
+#: over days (:func:`running.reread_closed`)
+REREAD_PER_RUN = 10
