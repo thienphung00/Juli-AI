@@ -39,7 +39,7 @@ METRICS_VI = {
     "other_marketing": "Marketing khác",
     "net_revenue": "Doanh thu thực",
     "ads_gmv": "GMV quảng cáo",
-    "cost_ratio": "Tổng chi phí / doanh thu thực",
+    "cost_ratio": "Chi phí marketing / doanh thu thực",
     "cost_total": "Tổng chi phí",
     "cost_ads": "Quảng cáo",
     "cost_affiliate": "Tiếp thị liên kết",

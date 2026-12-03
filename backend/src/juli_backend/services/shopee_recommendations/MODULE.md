@@ -218,12 +218,13 @@ start.
 | read-back `mismatch` / `not_seen` | first later saved reading showing the new setting; else none | never |
 | import (`readback = False`) | first saved Connector reading showing the new setting; else none. Never the recorded date | yes, once confirmed |
 | read-back pending | none (the card is in Thực hiện) | -- |
+| import, `title` / `images`, saved reading ambiguous (owner #308) | "Đã làm" (`HOW_UNPROVEN`); `Clock.unproven`, row field `start_unproven`; no screen text | never |
 
 - Saved readings, "matches" and every "ambiguous" case: the `verification` module docstring. The
   daily job (`measure.run_learning` -> `verification.confirm_saved_readings`) searches them and
   stores the answer in the card's metadata (`saved_readings`; bump `verification.RULE` to search
   again). No migration.
-- Combo readings: `platform_promotions` bundle rows with a `combo_id`, compared by the combo read-back's own rule (`readback_compare.confirms` = `compare` says `match` on the tiers) against the filled form (`filled_form`, `job_view.forward_payload`), else the change's tiers / type / product count. Commission readings: `item_catalog` posts that read `commission_pct`, compared by `readback_compare.same_commission` (also the revert read-back's), on every product of the card. Neither kind gets a `verified` / `mismatch` / `not_seen` event, so it is never "pending" in Thực hiện: it is listed here unmeasured until a reading confirms it. The `combos` reader and the open-campaign read run only for a read-back job (queued at "Đã làm"), not daily. Details and ambiguous cases: the `verification` docstring.
+- Combo readings: `platform_promotions` bundle rows with a `combo_id`, compared by the combo read-back's own rule (`readback_compare.confirms` = `compare` says `match` on the tiers) against the filled form (`filled_form`, `job_view.forward_payload`), else the change's tiers / type / product count. Commission readings: `item_catalog` posts that read `commission_pct`, compared by `readback_compare.same_commission` (also the revert read-back's), on every product of the card. Neither kind gets a `verified` / `mismatch` / `not_seen` event, so it is never "pending" in Thực hiện: it is listed here unmeasured until a reading confirms it. The `combos` reader and the open-campaign read run only for a read-back job (queued at "Đã làm", also for an imported combo that names no id / name: `revert_fill.queue_readback_after_executed` uses the card code), not daily. Details and ambiguous cases: the `verification` docstring.
 - Unconfirmed card: listed in Đo lường with `started` / `ends` / `days_measured` null, verdict
   `chua_ket_luan`, no figure; left out of its change set's and group's reading; no observation.
 - Đo lường rows = every executed card not still being read back (`tabOfCard`); a reverted one is
@@ -249,5 +250,24 @@ start.
   `running.regroup` before it writes the `executed` events, so the new card has no start yet.
 - A card confirmed after its set closed (the finished reading lacks it) reopens that set, or its
   whole group, in the same run; it is grouped again and read from the later start.
+- Group members are read over their OWN window: `running._refresh_target` computes each member
+  set's running Thực tế from its own confirmed start and `window_days` (never the group's), so a
+  member that starts late shows nothing from before its start (`measurement_view._own_figures`
+  has no group exemption) and one that ends first is done at its own end
+  (`execution_state.member_done`: the figure is `final`). The group block (`from` / `to` / `days`)
+  and the joint reading stay the group's.
+- A result frozen at approval before owner #291 lacks `core.campaign_spend`; the daily learning
+  job (`measure.run_learning`, step `rebase_frozen_results`) copies it from the card's current
+  stored result (`result_store.rebase_frozen`: approved and executed cards only, and never one whose
+  change set is closed (done or cut; the proposal stays `executed`, so
+  `service.measurement_states` `window_closed` is the test), so a closed verdict keeps its
+  expected spend; idempotent, 25 cards per run, never raises).
 - A `joint` reading (multi-card set or group) is the GMV change: chip `gmv`; no verdict from the
   card metric's range (the running Thực tế's profit verdict, else "Chưa kết luận").
+- Do luong reads one ad spend and one stored-day profit rule (single source). A Connector
+  campaign-day's spend is `extra.cost` through `loaders.campaign_day_spend` (the dashboards'
+  Connector figure; no `ads_expense` fallback). A stored day's profit is `stored.known_profit` /
+  `stored.no_costed_order`. On days the daily CSV report covers, the dashboards use
+  `resolve_ad_days` (report day first, then Connector, then period spread, plus the income
+  top-up) while Do luong still sums the Connector campaigns, so the two can differ until the
+  per-campaign-day resolver and the registry `ads_spend` metric land.

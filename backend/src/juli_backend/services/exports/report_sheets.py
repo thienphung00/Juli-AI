@@ -52,6 +52,8 @@ class MonthRow:
     orders: float | None = None
     profit: float | None = None
     cost: float | None = None
+    #: the row of what the period counts and no day shows (the Theo ngày "Chưa chia" row)
+    rest: bool = False
 
 
 def _change(r: int, c: int, prev_r: int | None) -> str:
@@ -68,7 +70,7 @@ def months_sheet(wb: Workbook, title: str, months: Sequence[MonthRow]) -> None:
     header(ws, 3, MONTH_HEADER)
     for i, m in enumerate(months):
         r = MONTH_FIRST + i
-        prev = None if i == 0 else r - 1
+        prev = None if i == 0 or m.rest else r - 1
         put(ws, r, 1, m.label)
         put(ws, r, 2, _v(m.gmv), MONEY)
         put(ws, r, 3, _v(m.orders), INT)

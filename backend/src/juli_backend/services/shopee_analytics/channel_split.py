@@ -69,6 +69,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import IngestDatasetStatus
+from juli_backend.services.metrics.compute import raw_value
 from juli_backend.services.metrics.registry import (
     METRICS,
     REASON_SOURCE_BREAKDOWN_MISSING,
@@ -94,6 +95,7 @@ from juli_backend.services.shopee_profit import shop_profit
 from juli_backend.services.shopee_profit.ladder import (
     Ladder,
     affiliate_cost,
+    components_of,
     covered,
     ladder_of,
     offers_cost,
@@ -331,7 +333,8 @@ def split_rows(
 
     ``ads_fallback`` / ``affiliate_fallback`` (product level): ``{"gmv", "orders"?}`` taken from
     the ads report / the order lines when the product's funnel rows carry no ad overlay or no
-    Tiếp thị liên kết source; Organic then is the total minus both, never below 0.
+    Tiếp thị liên kết source (TTLK has none: no report figure, no cell); Organic then is the
+    total minus both, never below 0.
 
     ``ad_types``: the ads report by type (shop level only). ``ads_known`` (product level): the
     shop has ad data at all, so a product without an ad figure has 0 ads instead of "no data"."""
@@ -743,24 +746,6 @@ def _product_ads(
     return None if fig is None or fig.gmv is None else {"gmv": fig.gmv}
 
 
-def _product_affiliate(view: PeriodView, product_id: str | None) -> dict[str, Decimal] | None:
-    """The product's Tiếp thị liên kết GMV and orders from the order lines (the lines
-    the affiliate lines of the cost), for a product whose funnel rows have no such source."""
-    if product_id is None:
-        return None
-    lines = [
-        ln
-        for ln, _ in view.pairs
-        if ln.affiliate and ln.product_id == product_id and counts_in_product_sales(ln)
-    ]
-    if not lines:
-        return None
-    return {
-        "gmv": sum((ln.order_value for ln in lines), Decimal(0)),
-        "orders": Decimal(len({ln.order_id for ln in lines})),
-    }
-
-
 def _offers_cost(view: PeriodView, product_id: str | None) -> Decimal | None:
     """Ưu đãi, one combined cost (#46): Chương Trình Của Shop (khuyến mãi / flash sale) + combo /
     Deal Sốc + the shop voucher the SELLER bore (settlement ``seller_voucher_borne``, never the
@@ -783,12 +768,14 @@ SPLIT_COLUMNS = (
 )  # fmt: skip
 SPLIT_CHANNELS = ("organic", "ads", "affiliate")
 #: the Organic and Quảng cáo cells that are unknown while an advertised product has no ad sales
-#: figure (owner 01/12); Quảng cáo keeps its cost, a channel's own zero costs stay 0
+#: figure (owner 01/12); Quảng cáo keeps its cost, a channel's own zero costs stay 0. GMV and đơn
+#: are not in it: they are Shopee's traffic report figures, the same cells as the workbook
 UNKNOWN_WITHOUT_AD_SALES = (
-    "gmv", "orders", "net_revenue", "cost_offers", "contribution", "profit",
+    "net_revenue", "cost_offers", "contribution", "profit",
 )  # fmt: skip
 #: the shop's remainder no product owns: ads of no product, other marketing (its own row)
 UNATTRIBUTED = "unattributed"
+KHAC = "khac"  # a product's own total less its channel rows (registry basis only)
 
 
 def _zero_row() -> dict[str, Decimal]:
@@ -918,6 +905,7 @@ def profit_split(
     *,
     kpi_gmv: Decimal | None = None,
     kpi_orders: Decimal | None = None,
+    streams: Mapping[str, tuple[Decimal | None, Decimal | None]] | None = None,
 ) -> dict[str, Any]:
     """Tổng quan's Organic / Quảng cáo / TTLK split (P7) of the shop or one product.
 
@@ -928,6 +916,11 @@ def profit_split(
     as its own row, never dropped. ``total`` = the rows' sum. With ``kpi_gmv`` / ``kpi_orders``
     (the Tổng quan KPI totals of the same scope) the GMV and đơn columns are reconciled to them
     (:func:`_reconcile_to_kpi`).
+
+    ``streams`` (the screen and the workbook): ``{channel: (gmv, đơn)}``, the channel cards of the
+    same scope, i.e. Shopee's traffic report. The GMV and đơn cells of the three channels are
+    those figures (``None`` = the report gives none: a dash); commission and profit stay line
+    based, the total stays the scope's own.
 
     While a product of the scope has ad spend and no ad sales figure, Organic and Quảng cáo are
     ``None`` in :data:`UNKNOWN_WITHOUT_AD_SALES` (never a share of 0). TTLK, the unattributed row
@@ -965,6 +958,9 @@ def profit_split(
         return {k: num(v) for k, v in row.items()}
 
     shown = {ch: js(r) for ch, r in rows.items()}
+    for ch, (s_gmv, s_orders) in (streams or {}).items():
+        if ch in shown:
+            shown[ch]["gmv"], shown[ch]["orders"] = num(s_gmv), num(s_orders)
     if _ad_sales_unknown(view, product_id):  # after the totals, so they are the known figures
         for ch in ("organic", "ads"):
             shown[ch].update(dict.fromkeys(UNKNOWN_WITHOUT_AD_SALES))
@@ -1161,7 +1157,6 @@ def _figures(
         ad_types=None if product_id else ad_types,
         ads_known=ads_known,
         ads_fallback=_product_ads(view, product_id, ads_known),
-        affiliate_fallback=_product_affiliate(view, product_id),
         platform=platform,
         ads_total=None if product_id else view.profit.total_ad_spend,
     )
@@ -1178,29 +1173,126 @@ async def split_figures(
     platform: str = "shopee",
     *,
     no_ads: bool = False,
+    allocate: bool = True,
 ) -> dict[str, Any]:
     """``{"rows", "kpis"}`` of ``channel_split`` for a view the caller already loaded (no second
     read of the window, no previous period, no plan block): what a per-product loop needs.
-    ``no_ads``: the caller's :func:`cost_rules.runs_no_ads` over the periods it reads."""
+    ``no_ads``: the caller's :func:`cost_rules.runs_no_ads` over the periods it reads.
+    ``allocate=False``: a product's channel rows stay on #49 (a caller that never shows them)."""
     rows = await _funnel_rows(session, shop_id, view, window)
     body_rows, kpis = _figures(shop_id, view, rows, product_id, platform, no_ads=no_ads)
-    split = _split_of(view, product_id, kpis, platform)
+    shop = (
+        _figures(shop_id, view, rows, None, platform, no_ads=no_ads)
+        if product_id and allocate
+        else None
+    )  # a product's channel rows are allocated from the shop's (:func:`allocate_to_products`)
+    split = _split_of(view, product_id, kpis, platform, body_rows, shop)
     return {"rows": body_rows, "kpis": kpis, "profit_split": split}
 
 
+def _on_registry_basis(view: PeriodView, split: dict[str, Any], gmv: Decimal | None) -> bool:
+    """Owner 2026-12-03: the shop's channel profit is the registry's ``channel_profit_*`` (what
+    Chat answers), not the #49 line split. Per channel the doanh thu thực, đóng góp, QC and lợi
+    nhuận ròng cells are replaced (Ưu đãi stays the #49 allocation: the registry has no channel
+    Ưu đãi); the whole ads spend sits on Quảng cáo, so the unattributed row keeps only the other
+    marketing costs; ``total`` is untouched (the channels still add up to the shop). Organic and
+    Quảng cáo stay as they are while unknown (an advertised product without an ad sales
+    figure). ``True`` = the split is now on the registry basis (the guards below leave it on
+    #49 and answer ``False``)."""
+    if split["rows"]["ads"]["profit"] is None:  # unknown ad sales: #49 cells stay
+        return False
+    new = registry_channel_rows(view, split, gmv)
+    if any(
+        cells[col] is None
+        for cells in new.values()
+        for col in ("net_revenue", "contribution", "profit")
+    ):
+        # the registry cannot give a channel (a missing Quảng cáo / TTLK GMV): never blank a
+        # cell, the whole split stays on the #49 basis so the rows still add up to the total
+        return False
+    for ch, cells in new.items():
+        for col, val in cells.items():
+            if val is not None:
+                split["rows"][ch][col] = num(val)
+    rest = split[UNATTRIBUTED]
+    if rest is not None:
+        rest["cost_ads"] = 0
+        rest["profit"] = num(-(view.profit.other_marketing_costs or ZERO_D))
+    return True
+
+
+def registry_channel_rows(
+    view: PeriodView, split: dict[str, Any], gmv: Decimal | None
+) -> dict[str, dict[str, Decimal | None]]:
+    """The shop's Organic / Quảng cáo / TTLK money columns from the registry's ``channel_profit_*``
+    (the one basis Chat, the screen and the workbook share): ``net_revenue`` =
+    ``channel_net_revenue_<ch>``, ``profit`` = ``channel_profit_<ch>``, ``contribution`` = profit +
+    the channel's own QC / AFF (the registry's net revenue x ``contribution_rate``), ``cost_ads``
+    = the shop's whole ads spend on Quảng cáo (the registry gives the whole spend to that
+    channel, there is no unassigned ads component). ``split`` = a :func:`profit_split` answer
+    whose GMV cells are already the channel cards' (the registry reads Quảng cáo and TTLK GMV
+    from them). A figure the registry cannot give is ``None``."""
+
+    def dec(v: Any) -> Decimal | None:
+        return None if v is None else Decimal(str(v))
+
+    comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
+    comps["gmv"] = gmv
+    comps["ads_gmv_confirmed"] = dec(split["rows"]["ads"]["gmv"])
+    comps["affiliate_gmv"] = dec(split["rows"]["affiliate"]["gmv"])
+    comps["ads_spend"] = view.profit.total_ad_spend
+    out: dict[str, dict[str, Decimal | None]] = {}
+    for ch in SPLIT_CHANNELS:
+        net = raw_value(f"channel_net_revenue_{ch}", comps)
+        profit = raw_value(f"channel_profit_{ch}", comps)
+        own = {
+            "organic": ZERO_D,
+            "ads": comps["ads_spend"],
+            "affiliate": comps["affiliate_commission"],
+        }[ch]
+        out[ch] = {
+            "net_revenue": net if isinstance(net, Decimal) else None,
+            "profit": profit if isinstance(profit, Decimal) else None,
+            "cost_ads": comps["ads_spend"] if ch == "ads" else ZERO_D,
+            "contribution": profit + own
+            if isinstance(profit, Decimal) and own is not None
+            else None,
+        }
+    return out
+
+
 def _split_of(
-    view: PeriodView, product_id: str | None, kpis: Mapping[str, Any], platform: str
+    view: PeriodView,
+    product_id: str | None,
+    kpis: Mapping[str, Any],
+    platform: str,
+    body_rows: Sequence[Mapping[str, Any]] = (),
+    shop: tuple[Sequence[Mapping[str, Any]], Mapping[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
-    """The profit split of a scope, its GMV / đơn reconciled to the scope's KPIs (#55 Q1)."""
+    """The profit split of a scope, its totals reconciled to the scope's KPIs (#55 Q1); the GMV /
+    đơn of each channel are the channel cards' (Shopee's traffic report, ``body_rows``).
+
+    ``shop`` = the shop's ``_figures`` answer ``(body_rows, kpis)``, for a product: while the
+    shop's split is on the registry basis, the product's money columns are its allocation of the
+    shop's channel figures (:func:`allocate_to_products`); without it, or on the #49 basis, the
+    product stays on #49."""
     if not has_profit(platform):
         return None
 
     def dec(v: Any) -> Decimal | None:
         return None if v is None else Decimal(str(v))
 
-    split = profit_split(
-        view, product_id, kpi_gmv=dec(kpis.get("gmv")), kpi_orders=dec(kpis.get("orders"))
-    )
+    by = {r["key"]: r for r in body_rows}
+    streams = {
+        ch: (dec(by[ch].get("gmv")), dec(by[ch].get("orders"))) for ch in SPLIT_CHANNELS if ch in by
+    }
+    split = _plain_split(view, product_id, kpis, streams)
+    if product_id is None:
+        _on_registry_basis(view, split, dec(kpis.get("gmv")))
+    elif shop is not None and not shop_profit_of(view).withheld:
+        base = _shop_registry_split(view, shop[1], shop[0])
+        if base is not None:
+            _apply_allocation(split, product_id, allocate_to_products(view, base, product_id))
     pp = None if product_id is None else view.profit.products.get(product_id)
     if (product_id is None and shop_profit_of(view).withheld) or (
         pp is not None and not product_profit_reliable(pp)
@@ -1209,7 +1301,165 @@ def _split_of(
         for row in (*split["rows"].values(), split[UNATTRIBUTED], split["total"]):
             if row is not None:
                 row["profit"] = None
+        split.pop(KHAC, None)
     return split
+
+
+def _plain_split(
+    view: PeriodView,
+    product_id: str | None,
+    kpis: Mapping[str, Any],
+    streams: Mapping[str, tuple[Decimal | None, Decimal | None]],
+) -> dict[str, Any]:
+    def dec(v: Any) -> Decimal | None:
+        return None if v is None else Decimal(str(v))
+
+    return profit_split(
+        view,
+        product_id,
+        kpi_gmv=dec(kpis.get("gmv")),
+        kpi_orders=dec(kpis.get("orders")),
+        streams=streams,
+    )
+
+
+def _shop_registry_split(
+    view: PeriodView, kpis: Mapping[str, Any], body_rows: Sequence[Mapping[str, Any]]
+) -> dict[str, Any] | None:
+    """The shop's profit split on the registry basis, or ``None`` while it stays on #49 (the
+    registry cannot give a channel): the one answer a product's allocation starts from."""
+    by = {r["key"]: r for r in body_rows}
+
+    def dec(v: Any) -> Decimal | None:
+        return None if v is None else Decimal(str(v))
+
+    streams = {
+        ch: (dec(by[ch].get("gmv")), dec(by[ch].get("orders"))) for ch in SPLIT_CHANNELS if ch in by
+    }
+    split = _plain_split(view, None, kpis, streams)
+    return split if _on_registry_basis(view, split, dec(kpis.get("gmv"))) else None
+
+
+#: the columns a product takes from the allocation of the shop's registry channel figures
+ALLOCATED = ("net_revenue", "contribution", "cost_ads", "cost_affiliate", "profit")
+
+
+def _product_weights(
+    view: PeriodView, product_id: str | None
+) -> dict[str, dict[str, tuple[Decimal, Decimal]]]:
+    """Per product (every product with a sale line or a profit row, and ``product_id``) and
+    channel: ``(the product's #49 channel GMV, its OWN cost)``. The own cost is its ads spend
+    (Quảng cáo) or its affiliate commission (TTLK), Organic has none. The weights add up over
+    the products to the shop's lines, the basis of the pro rata shares."""
+    by_product: dict[str, list[tuple[Any, Any]]] = {}
+    for ln, pb in view.pairs:
+        by_product.setdefault(ln.product_id, []).append((ln, pb))
+    for pid in (*view.profit.products, *([product_id] if product_id else [])):
+        by_product.setdefault(pid, [])
+    out: dict[str, dict[str, tuple[Decimal, Decimal]]] = {}
+    for pid, pairs in by_product.items():
+        pp = view.profit.products.get(pid)
+        scope = split_scope(
+            pairs,
+            ads_gmv=_ad_sales(view, pid),
+            ads_spend=None if pp is None else pp.ad_spend,
+            basis=view.pairs,
+        )
+        out[pid] = {
+            ch: (max(scope[ch]["gmv"], ZERO_D), scope[ch]["cost_ads"] + scope[ch]["cost_affiliate"])
+            for ch in SPLIT_CHANNELS
+        }
+    return out
+
+
+def allocate_to_products(
+    view: PeriodView, shop_split: Mapping[str, Any], product_id: str | None = None
+) -> dict[str, Any]:
+    """Owner 2026-12-03: the registry's channel formulas are not additive over products, so the
+    shop's registry channel figure (``shop_split``: a split already on the registry basis) is
+    ALLOCATED down, never recomputed per product. Per channel and product:
+
+    - doanh thu thực and đóng góp = the shop channel's figure x the product's share of the
+      channel's GMV (its #49 channel GMV over the products' sum);
+    - its own cost = its ads spend (Quảng cáo) / its affiliate commission (TTLK);
+    - lợi nhuận ròng = đóng góp - own cost. Ưu đãi and GMV / đơn stay as they are.
+
+    Answer ``{"products": {pid: {channel: {column: Decimal}}}, "khac": {pid: Decimal},
+    "unassigned": {...}}``; ``khac`` = a product's own profit (its KPI profit) less its channel
+    rows' profits, the "Khác" row that makes the rows add up to the product's total row. The shop's
+    ads spend that no product owns is the explicit ``unassigned`` row (``cost_ads``,
+    ``other_marketing``, ``profit`` = the shop's total - the products', so products + the row =
+    the shop's total by construction). A channel with no GMV in any product keeps its whole figure
+    in that row's profit (nothing to share it by)."""
+
+    def dec(v: Any) -> Decimal:
+        return ZERO_D if v is None else Decimal(str(v))
+
+    weights = _product_weights(view, product_id)
+    rows = shop_split["rows"]
+    products: dict[str, dict[str, dict[str, Decimal]]] = {pid: {} for pid in weights}
+    for ch in SPLIT_CHANNELS:
+        whole = sum((g for g, _ in (weights[p][ch] for p in weights)), ZERO_D)
+        for pid in weights:
+            g, own = weights[pid][ch]
+            share = g / whole if whole > 0 else ZERO_D
+            contribution = dec(rows[ch]["contribution"]) * share
+            products[pid][ch] = {
+                "net_revenue": dec(rows[ch]["net_revenue"]) * share,
+                "contribution": contribution,
+                "cost_ads": own if ch == "ads" else ZERO_D,
+                "cost_affiliate": own if ch == "affiliate" else ZERO_D,
+                "profit": contribution - own,
+            }
+    khac: dict[str, Decimal] = {}
+    for pid, chans in products.items():
+        pp = view.profit.products.get(pid)
+        if pp is not None and pp.profit is not None:  # a withheld one: ``_split_of`` drops it
+            # option (iii): the product's own total (its KPI profit) less its channel rows, so
+            # the rows and this one add up to the total row
+            khac[pid] = pp.profit - sum((c["profit"] for c in chans.values()), ZERO_D)
+    owned = sum((c["cost_ads"] for p in products.values() for c in p.values()), ZERO_D)
+    shared = sum((c["profit"] for p in products.values() for c in p.values()), ZERO_D)
+    return {
+        "products": products,
+        "khac": khac,
+        "unassigned": {
+            "cost_ads": dec(rows["ads"]["cost_ads"]) - owned,
+            "other_marketing": view.profit.other_marketing_costs or ZERO_D,
+            "profit": dec(shop_split["total"]["profit"]) - shared,
+        },
+    }
+
+
+def view_profit_split(
+    view: PeriodView,
+    product_id: str | None,
+    *,
+    kpi_gmv: Decimal | None = None,
+    kpi_orders: Decimal | None = None,
+    platform: str = "shopee",
+) -> dict[str, Any] | None:
+    """The screen's profit split of a scope from a view alone (the plan card's ``today``): the
+    same :func:`_split_of` as the Tổng quan table, on the channel cards of the view's stored
+    funnel rows. A view without them falls back to the line split (:func:`profit_split`)."""
+    rows = getattr(getattr(view, "data", None), "funnel", None)
+    if rows is None:
+        return profit_split(view, product_id, kpi_gmv=kpi_gmv, kpi_orders=kpi_orders)
+    label = uuid.UUID(int=0)  # only names the base; no figure reads it
+    body, kpis = _figures(label, view, rows, product_id, platform)
+    shop = _figures(label, view, rows, None, platform) if product_id else None
+    return _split_of(view, product_id, kpis, platform, body, shop)
+
+
+def _apply_allocation(split: dict[str, Any], product_id: str, alloc: Mapping[str, Any]) -> None:
+    """Put one product's allocated money columns on its split (its total row stays its own)."""
+    for ch, cells in alloc["products"][product_id].items():
+        for col in ALLOCATED:
+            split["rows"][ch][col] = num(cells[col])
+    if product_id in alloc["khac"]:
+        split[KHAC] = {col: None for col in SPLIT_COLUMNS} | {
+            "profit": num(alloc["khac"][product_id])
+        }
 
 
 _CELLS = ("views", "clicks", "ctr", "ctor", "aov", "gmv", "orders")
@@ -1292,7 +1542,14 @@ async def channel_split(
         "plan": plan,
         # P7 (#42 / #49): Organic / Quảng cáo / TTLK of GMV, đơn, doanh thu thực, Ưu đãi, đóng góp,
         # QC, AFF and lợi nhuận ròng; None where the platform has no profit (D23)
-        "profit_split": _split_of(view, product_id, kpis, platform),
+        "profit_split": _split_of(
+            view,
+            product_id,
+            kpis,
+            platform,
+            body_rows,
+            _figures(shop_id, view, rows, None, platform, no_ads=no_ads) if product_id else None,
+        ),
     }
     if pick is not None:  # owner #85/#94: the screen opened on the default period names it
         body["default_period"] = pick.json()
@@ -1355,10 +1612,6 @@ async def channel_split_products(
             fallback = _product_ads(view, item, ads_known)
             if fallback is not None:
                 ads_gmv = fallback["gmv"]
-        if aff is None or not aff.gmv:
-            aff_fb = _product_affiliate(view, item)
-            if aff_fb is not None:
-                aff_gmv = aff_fb["gmv"]
         if platform != Platform.shopee:
             # decision #7: card + video + LIVE + affiliate are the total; no ads (None, reason in
             # the registry); Tab cửa hàng is not a channel here

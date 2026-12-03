@@ -49,8 +49,9 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   line of why (#151); a kind with no spec builder is text with the Shopee steps
   (`levers.steps_vi`), never a card (#124 Q5-Q7). A draft is Nháp until "Gửi vào Đề xuất".
 - Whole-ads profit after ads (#121 on every credited order) = ads GMV x (1 − cancel rate) ÷ ROAS
-  hoà vốn of that window − spend (`data_service.ads_total_profit`). Lãi / lỗ is read from its sign
-  only, never from ROAS vs ROAS hoà vốn. A window with a day the ads report does not cover shows
+  hoà vốn of that window − spend (registry `channel_profit_ads`, read by
+  `data_service.ads_period`; the total cost ratio is the registry's `cost_marketing_pct`). Lãi / lỗ
+  is read from its sign only, never from ROAS vs ROAS hoà vốn. A window with a day the ads report does not cover shows
   no ads figure ("—"), never a partial sum.
 - Days compared: every period reader clips to the newest complete day (`windows.clip_to_freshness`,
   lookup, entities, chains, advisor), the same number of days both sides.

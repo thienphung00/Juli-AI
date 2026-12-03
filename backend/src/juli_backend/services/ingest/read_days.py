@@ -47,6 +47,34 @@ UNKNOWN_ITEM = f"{UNRESOLVED_PREFIX}unknown"
 UNRESOLVED_ITEM = f"{UNRESOLVED_PREFIX}unresolved_item"
 
 WINDOW_DAYS = 30
+#: batch-1203 K3 (contract section 3.2 + amendment 0b): the datasets Shopee was shown to answer for
+#: past days to 60 days. A Connector >= 0.3.38 gets this window; the rest (and every older
+#: Connector, whatever the dataset) keep :data:`WINDOW_DAYS`.
+LONG_WINDOW_DAYS = 60
+LONG_WINDOW_DATASETS = frozenset(
+    {
+        "item_traffic_sources",
+        "item_by_source",
+        "affiliate_shop_period",
+        "affiliate_product_period",
+        "affiliate_content_period",
+        "affiliate_partner_period",
+        "affiliate_commission_period",
+        "ads_campaign_daily",
+    }
+)
+#: Snapshot-like datasets: not a per-day hole list for >= 0.3.38 (scope 2.3); "fresh" means a
+#: complete post captured today (VN).
+SNAPSHOT_DATASETS: tuple[str, ...] = (
+    "item_snapshot",
+    "item_catalog",
+    "voucher_settings",
+    "ads_campaign_settings",
+    "ads_campaign_detail",
+    "shop_health_daily",
+    "product_period",
+)
+CONTRACT = 2
 PLATFORM_UTC_OFFSET = timedelta(hours=7)
 
 #: The datasets the Connector posts once per day (or per day-sized period).
@@ -121,21 +149,41 @@ def vietnam_today(now: datetime | None = None) -> date:
     return (moment.astimezone(UTC) + PLATFORM_UTC_OFFSET).date()
 
 
-def window_days(today: date) -> list[date]:
-    """The last ``WINDOW_DAYS`` days before ``today``, oldest first."""
-    return [today - timedelta(days=n) for n in range(WINDOW_DAYS, 0, -1)]
+def window_days(today: date, window: int = WINDOW_DAYS) -> list[date]:
+    """The last ``window`` days before ``today``, oldest first."""
+    return [today - timedelta(days=n) for n in range(window, 0, -1)]
+
+
+def window_of(dataset: str, *, long: bool) -> int:
+    """The days back a dataset is read: 60 for a long-window dataset when ``long`` (a Connector
+    >= 0.3.38), else :data:`WINDOW_DAYS`."""
+    return LONG_WINDOW_DAYS if long and dataset in LONG_WINDOW_DATASETS else WINDOW_DAYS
+
+
+def windows_map(*, long: bool) -> dict[str, int]:
+    """``windows`` of the v2 answer: every dataset of the hole list that is not 30 days."""
+    return {d: LONG_WINDOW_DAYS for d in sorted(LONG_WINDOW_DATASETS)} if long else {}
 
 
 def missing_by_dataset(
-    covered: dict[str, set[date]], today: date, datasets: tuple[str, ...] = DAILY_DATASETS
+    covered: dict[str, set[date]],
+    today: date,
+    datasets: tuple[str, ...] = DAILY_DATASETS,
+    *,
+    long: bool = False,
+    skip: dict[str, set[date]] | None = None,
 ) -> dict[str, dict[str, list[str]]]:
-    """Per dataset the days of the window not in ``covered[dataset]``; a dataset with no gap is
-    left out. Oldest first (the Connector reads yesterday first by itself)."""
-    days = window_days(today)
+    """Per dataset the days of its window not in ``covered[dataset]`` (and not in ``skip``, the
+    days Juli will not ask for); a dataset with no gap is left out. Oldest first (the Connector
+    reads yesterday first by itself)."""
     out: dict[str, dict[str, list[str]]] = {}
     for dataset in datasets:
-        have = covered.get(dataset, set())
-        holes = [d.isoformat() for d in days if d not in have]
+        have = covered.get(dataset, set()) | (skip or {}).get(dataset, set())
+        holes = [
+            d.isoformat()
+            for d in window_days(today, window_of(dataset, long=long))
+            if d not in have
+        ]
         if holes:
             out[dataset] = {"missing": holes}
     return out
@@ -190,13 +238,16 @@ async def covered_days(
     extension_only: bool = True,
     unresolved_is_hole: bool = False,
     now: datetime | None = None,
+    window: int = WINDOW_DAYS,
 ) -> dict[str, set[date]]:
-    """Per daily dataset the window days read. ``extension_only=False`` (C2, "held"): a day any
+    """Per daily dataset the window days read (``window`` days back: 60 for a Connector >= 0.3.38;
+    the caller cuts a dataset outside :data:`LONG_WINDOW_DATASETS` to 30).
+    ``extension_only=False`` (C2, "held"): a day any
     source brought counts (a file import included) and a multi-day post covers its whole period.
     ``order_income``: the window days whose order list was read (``order_lines``, same rule; on
     the held side a payment file import's period too) with no order due for its payment and still
     unsettled (``now`` sets "due")."""
-    first, last = today - timedelta(days=WINDOW_DAYS), today - timedelta(days=1)
+    first, last = today - timedelta(days=window), today - timedelta(days=1)
     covered: dict[str, set[date]] = {}
     by_source = (IngestRawPayload.source == SOURCE_EXTENSION,) if extension_only else ()
     rows_by_source = (PlatformDailyMetric.source == SOURCE_EXTENSION,) if extension_only else ()
@@ -349,7 +400,9 @@ async def order_lines_backfill_days(
     return sorted(old - new)
 
 
-#: 7b (owner #101): Shopee pays on completion day (median 0 days, max 2 on a real shop), yet the
+#: 7b (owner #101; its "the server lists orders" now means "lists when due": pauses of 1, 2, 4,
+#: 7, then every 7 days, ``unpaid_retry``; owner D6 / #299, #278): Shopee pays on completion day
+#: (median 0 days, max 2 on a real shop), yet the
 #: Connector reads an order's payment only when it opens that order's page, so an order completed
 #: on a day nobody opened stays unsettled for good. The hole set below names the order days that
 #: hold such orders; ``unsettled_orders`` in the answer carries their keyed refs (never a raw id).
@@ -477,6 +530,38 @@ def lists_unsettled_days(connector_version: str | None) -> bool:
     return min_version.at_least(connector_version, UNSETTLED_DAY_LIST_VERSION)
 
 
+async def snapshot_fresh(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, today: date
+) -> set[str]:
+    """The :data:`SNAPSHOT_DATASETS` with a complete extension post received today (VN)."""
+    start = datetime.combine(today, datetime.min.time()) - PLATFORM_UTC_OFFSET  # naive UTC
+    rows = await session.execute(
+        select(IngestRawPayload.dataset, IngestRawPayload.payload["complete"]).where(
+            IngestRawPayload.shop_id == shop_id,
+            IngestRawPayload.platform == platform,
+            IngestRawPayload.source == SOURCE_EXTENSION,
+            IngestRawPayload.dataset.in_(SNAPSHOT_DATASETS),
+            IngestRawPayload.received_at >= start,
+        )
+    )
+    return {dataset for dataset, complete in rows if _read(complete)}
+
+
+def already_fresh(covered: dict[str, set[date]], today: date, snapshots: set[str]) -> list[str]:
+    """``already_fresh`` of the v2 answer: the datasets Juli holds for yesterday (per-day) or
+    captured today (snapshots), sorted."""
+    yesterday = today - timedelta(days=1)
+    per_day = {
+        d for d in DAILY_DATASETS if d not in SNAPSHOT_DATASETS and yesterday in covered.get(d, ())
+    }
+    return sorted(per_day | snapshots)
+
+
+def wants_v2(connector_version: str | None) -> bool:
+    """True when the asking Connector (>= 0.3.38) gets the v2 answer."""
+    return min_version.at_least(connector_version, min_version.VERSION_0_3_38)
+
+
 async def read_days(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -489,18 +574,51 @@ async def read_days(
 ) -> dict[str, object]:
     """The answer of ``GET /v1/connector/shopee/read-days``. ``pick_refs`` (the route: the unpaid
     orders not paused, least-tried first) filters the unsettled refs BEFORE the
-    :data:`UNSETTLED_REFS_MAX` cap (fix1 F2); the day list follows the refs kept."""
+    :data:`UNSETTLED_REFS_MAX` cap (fix1 F2); the day list follows the refs kept.
+
+    A Connector >= 0.3.38 gets the v2 answer (``contract``, ``windows``, ``already_fresh``,
+    ``not_available``; 60-day datasets); an older one the v1 answer exactly, never a day older
+    than 30 (K0 contract sections 1 and 2.2). ``role`` / ``takeover_at`` are added by the route."""
+    from juli_backend.services.ingest import freshness
+
     today = vietnam_today(now)
-    covered = await covered_days(session, shop_id, platform, today, now=now)
-    datasets = missing_by_dataset(covered, today)
+    v2 = wants_v2(connector_version)
+    covered = await covered_days(
+        session,
+        shop_id,
+        platform,
+        today,
+        now=now,
+        window=LONG_WINDOW_DAYS if v2 else WINDOW_DAYS,
+    )
+    skip: dict[str, set[date]] = {}
+    not_available: dict[str, dict[str, str]] = {}
+    if v2:
+        unavailable = await freshness.unavailable_days(session, shop_id, today=today)
+        for dataset, days in unavailable.items():
+            gone = {d: r for d, r in days.items() if d not in covered.get(dataset, set())}
+            if gone:
+                skip[dataset] = set(gone)
+                not_available[dataset] = {d.isoformat(): r for d, r in sorted(gone.items())}
+    datasets = missing_by_dataset(covered, today, long=v2, skip=skip)
+    if v2:
+        datasets.pop("product_period", None)  # snapshot-like (scope 2.3)
     backfill = await order_lines_backfill_days(session, shop_id, platform, today)
     if backfill:
         datasets[ORDER_LINES_BACKFILL] = {"missing": [d.isoformat() for d in backfill]}
     answer: dict[str, object] = {
         "as_of": today.isoformat(),
-        "window_days": WINDOW_DAYS,
+        "window_days": LONG_WINDOW_DAYS if v2 else WINDOW_DAYS,
         "datasets": datasets,
     }
+    if v2:
+        answer["contract"] = CONTRACT
+        answer["windows"] = windows_map(long=True)
+        answer["already_fresh"] = already_fresh(
+            covered, today, await snapshot_fresh(session, shop_id, platform, today)
+        )
+        if not_available:
+            answer["not_available"] = not_available
     unsettled: Sequence[tuple[str, date]] = await unsettled_orders(
         session, shop_id, platform, now=now
     )
@@ -518,7 +636,10 @@ async def read_days(
 
 
 def progress_of(
-    held: dict[str, set[date]], read: dict[str, set[date]], today: date
+    held: dict[str, set[date]],
+    read: dict[str, set[date]],
+    today: date,
+    skip: dict[str, set[date]] | None = None,
 ) -> dict[str, dict[str, str | None]]:
     """C2, per daily dataset: ``held_through`` -- the newest window day Juli holds (any source);
     ``reading_through`` -- while the Connector still has a hole in the window, the day before
@@ -533,7 +654,11 @@ def progress_of(
         holes = (
             []
             if dataset in NO_REREAD_PATH
-            else [d for d in days if d not in read.get(dataset, set())]
+            else [
+                d
+                for d in days
+                if d not in read.get(dataset, set()) and d not in (skip or {}).get(dataset, set())
+            ]
         )
         out[dataset] = {
             "held_through": newest.isoformat() if newest else None,
@@ -548,7 +673,15 @@ async def progress(
     today = vietnam_today(now)
     held = await covered_days(session, shop_id, platform, today, extension_only=False, now=now)
     read = await covered_days(session, shop_id, platform, today, unresolved_is_hole=True, now=now)
-    return progress_of(held, read, today)
+    from juli_backend.services.ingest import freshness
+
+    skip = {
+        dataset: set(days)
+        for dataset, days in (
+            await freshness.unavailable_days(session, shop_id, today=today)
+        ).items()
+    }
+    return progress_of(held, read, today, skip)
 
 
 def blocked_by_dataset(

@@ -163,39 +163,24 @@ def test_product_level_has_no_shop_plus_row():
     assert ads["ad_base"] == "ads_report" and ads["gmv"] == 300_000
 
 
-def test_product_without_sources_takes_ads_and_affiliate_from_the_report_and_order_lines():
+def test_product_without_sources_takes_ads_from_the_report_and_has_no_ttlk_figure():
     from types import SimpleNamespace
 
-    from juli_backend.services.shopee_analytics.channel_split import (
-        _product_ads,
-        _product_affiliate,
-    )
-    from juli_backend.services.shopee_profit.order_profit import OrderStatus
+    from juli_backend.services.shopee_analytics.channel_split import _product_ads
     from juli_backend.services.shopee_profit.shop_profit import AdsFigures
 
     # the product's funnel rows carry no source breakdown: every GMV sits in the residual
     rows = (SourceDay(DAY, "A", "chenh_lech_nguon", None, None, 10, D(1_000_000), D(0)),)
     base = base_from_rows(FunnelRows(W, rows), "s", item_ids=["A"])
-
-    def line(oid, aff):
-        return SimpleNamespace(
-            order_id=oid,
-            product_id="A",
-            affiliate=aff,
-            order_value=D(100_000),
-            status=OrderStatus.DELIVERED,  # T5: a returned line would be no sale
-        )
-
     view = SimpleNamespace(
         ads=SimpleNamespace(product_figures={"A": AdsFigures(D(50_000), D(300_000), D(0))}),
-        pairs=[(line("o1", True), None), (line("o1", True), None), (line("o2", False), None)],
     )
     ads = _product_ads(view, "A", True)
-    aff = _product_affiliate(view, "A")
-    assert ads == {"gmv": 300_000} and aff == {"gmv": 200_000, "orders": 1}
-    r = _by_key(split_rows(base, ads_known=True, ads_fallback=ads, affiliate_fallback=aff))
-    assert r["ads"]["gmv"] == 300_000 and r["affiliate"]["gmv"] == 200_000
-    assert r["organic"]["gmv"] == 500_000
+    assert ads == {"gmv": 300_000}
+    # b1203: TTLK is Shopee's traffic report only; no figure there is nothing, never the order lines
+    r = _by_key(split_rows(base, ads_known=True, ads_fallback=ads))
+    assert r["ads"]["gmv"] == 300_000 and not r["affiliate"]["gmv"]
+    assert r["organic"]["gmv"] == 700_000
     assert _product_ads(view, "A", False) is None  # no ad data at all stays unknown
 
 

@@ -74,4 +74,20 @@ describe("the settings tabs by marketplace", () => {
     await screen.findByRole("tab", { name: "Quy tắc" });
     for (const name of [...HIDDEN, "Juli Connector", "Quyền riêng tư"]) expect(screen.getByRole("tab", { name })).toBeInTheDocument();
   });
+
+  it("an unreadable platform keeps only Quy tắc and Quyền riêng tư", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network down");
+      }),
+    );
+    signIn("settings-unknown-1");
+    render(<SettingsPageClient />);
+
+    await screen.findByRole("tab", { name: "Quy tắc" });
+    for (const name of HIDDEN) expect(screen.queryByRole("tab", { name })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Juli Connector" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Quyền riêng tư" })).toBeInTheDocument();
+  });
 });

@@ -1027,6 +1027,80 @@ async def refresh_shop(
     return counts
 
 
+#: frozen results patched per run (a budget: the rest wait for the next daily run)
+REBASE_PER_RUN = 25
+
+
+async def rebase_frozen(
+    session: AsyncSession, shop_id: uuid.UUID, *, limit: int = REBASE_PER_RUN
+) -> int:
+    """Give a result frozen at approval before owner #291 its ``core.campaign_spend`` (the whole
+    expected campaign spend Đo lường compares the real spend with; older ones only have the
+    cost). Only that figure is taken, from the card's current stored result of the same version:
+    the forecast the card was approved with stays as it was. Picks only frozen results that lack
+    the key and whose current result has a value for it, so a second run finds nothing and
+    writes nothing; at most ``limit`` cards per run. A card whose change set is closed (done or cut:
+    the card reads as measured, though its proposal stays ``executed``) is skipped, so a closed
+    verdict keeps its frozen expected spend (owner #307). Never raises (a card it cannot read is
+    skipped and logged by type). Returns the cards written."""
+    from juli_backend.services.shopee_recommendations import service, store
+
+    stmt = (
+        select(ActionCard)
+        .join(ShopProposal, ShopProposal.id == ActionCard.id)
+        .where(
+            ShopProposal.shop_id == shop_id,
+            ActionCard.shop_id == shop_id,
+            ActionCard.status == store.CARD_STATUS,
+            ShopProposal.status.in_(list(APPROVED_LIKE)),
+        )
+        .order_by(ShopProposal.created_at)
+    )
+    written = 0
+    try:
+        rows = list((await session.scalars(stmt)).all())
+    except Exception as exc:
+        logger.warning("shopee_reco_rebase_frozen_failed %s", describe(exc))
+        return 0
+    # a card with a closed change set keeps its verdict: the proposal status never turns
+    # ``measured``, so the closed window (the same read as the board) is the test
+    try:
+        closed = {
+            cid
+            for cid, state in (
+                await service.measurement_states(session, shop_id, [r.id for r in rows])
+            ).items()
+            if state.get("window_closed")
+        }
+    except Exception as exc:
+        logger.warning("shopee_reco_rebase_frozen_failed %s", describe(exc))
+        return 0
+    for row in rows:
+        if written >= limit:
+            break
+        if str(row.id) in closed:
+            continue
+        try:
+            meta = json.loads(row.metadata_json or "{}")
+            frozen = meta.get(AT_APPROVAL)
+            core = frozen.get("core") if isinstance(frozen, dict) else None
+            if not isinstance(core, dict) or "campaign_spend" in core:
+                continue
+            now_block = (meta.get(META_RESULTS) or {}).get(str(frozen.get("version") or 1))
+            now_core = now_block.get("core") if isinstance(now_block, dict) else None
+            whole = now_core.get("campaign_spend") if isinstance(now_core, dict) else None
+            if whole is None:
+                continue
+            core["campaign_spend"] = whole
+            row.metadata_json = json.dumps(meta, default=str)
+            written += 1
+        except (ValueError, TypeError, AttributeError) as exc:
+            logger.warning("shopee_reco_rebase_frozen_card_skipped %s", describe(exc))
+    if written:
+        await session.flush()
+    return written
+
+
 @dataclass(frozen=True)
 class _CardOutcome:
     updated: bool
@@ -1075,6 +1149,7 @@ __all__ = [
     "option_of",
     "p50",
     "per_day",
+    "rebase_frozen",
     "align_voucher",
     "rank_from_results",
     "rank_profit",

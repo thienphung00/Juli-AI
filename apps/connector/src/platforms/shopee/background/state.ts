@@ -2,7 +2,7 @@
 // Juli password or session), per-dataset stops after drift, the last sync, and a
 // small retry queue of posts that failed on the network.
 
-import { BACKFILL_REQUEST_SHARE, FILL_REQUEST_RESERVE, type Dataset, type ReaderId } from "../config";
+import { FILL_REQUEST_RESERVE, type Dataset, type ReaderId } from "../config";
 import { requestsLeft, saveState as saveCoreState, type FillJobsState, type RequestBudget, type Storage } from "../../../core/state";
 
 // The platform-free half (storage, the shared daily request budget, fill-job bookkeeping) is core's.
@@ -45,7 +45,12 @@ export interface IncomeQueued {
   /** 0.3.32: page reads that could not name the line (one a day); at PAGE_FIX_MAX_FAILS it is posted "unresolved_item". */
   fixFailedDays?: number;
   fixFailedDay?: string;
+  /** 0.3.38 (#278): the keyed ref of an order queued ONLY because Juli named it; it leaves the queue on the first daily answer that does not name it. */
+  ref?: string;
 }
+
+/** 0.3.38 (contract 8): the request lane a job is charged to. */
+export type Lane = "fresh" | "catchup" | "history" | "stock" | "second";
 
 export interface Queued {
   dataset: Dataset;
@@ -124,6 +129,8 @@ export interface PlannedJob {
   historyDays?: string[];
   /** 0.3.32: a page read again in this run after its section answered (F4.3); its outcome replaces the block. */
   retry?: boolean;
+  /** 0.3.38: the lane the job is charged to (default fresh). */
+  lane?: Lane;
 }
 
 /** One scheduled run: the pages in order, one open tab at a time (persisted: the worker may restart). */
@@ -152,6 +159,21 @@ export interface ReaderRun {
   retried?: ReaderId[];
   /** 0.3.29 (F4.6): the affiliate programme showed data in this run (an empty period after that is an error). */
   affiliateData?: boolean;
+  /** 0.3.38: the read-days answer of this run had contract >= 2 (v2 tick fields are sent only then). */
+  v2?: boolean;
+  /** 0.3.38: which pass this run is (the tick's `pass`). */
+  pass?: "main" | "second" | "reread" | "manual" | "readback" | "stock";
+  /** 0.3.38: requests this run charged, per lane and per reader (`budget.lanes`, `req_<reader>`). */
+  laneSpent?: Partial<Record<Lane, number>>;
+  reqs?: Record<string, number>;
+  /** 0.3.38: the part of `reqs` spent in the fresh lane (what the reader's fresh cap counts). */
+  freshReqs?: Record<string, number>;
+  /** 0.3.38 (#278): one entry per named order whose page was opened. */
+  unpaidTries?: { ref: string; result: "paid" | "not_final" | "not_read" }[];
+  /** 0.3.38 (contract 7): days Shopee cannot answer, reported by the readers (`empty_past_30`), for the v2 tick (max 200). */
+  unavailable?: { dataset: string; day: string; reason: string }[];
+  /** 0.3.38: a later start of today's main pass that continues it: its outcomes merge into the day's. */
+  resume?: boolean;
 }
 
 /** `rate_limit`: HTTP 429 / 403 or Shopee wording for "too many requests" (P97). */
@@ -205,6 +227,22 @@ export interface ReaderSchedule {
   reread?: { day: string; pages: ReaderId[]; /** 0.3.29: the section a data call proved alive. */ section?: string };
   /** 0.3.29 (F4.3): a data call proved a section while a run was going: re-read its blocked pages when the run ends. */
   rereadAfterRun?: { day: string; section?: string };
+  /** 0.3.38: the day's read-days answer had `contract >= 2`, so v2 tick fields may be sent. */
+  contractDay?: string;
+  /** 0.3.38 (contract 2.4): the last role the backend gave (the stock run is skipped while standby). */
+  role?: { day: string; role: "primary" | "standby" | "acting_primary"; takeoverAt?: number };
+  /** 0.3.38 (contract 9): when today's main pass may start (06:35 GMT+7 plus jitter), ms. */
+  mainAt?: { day: string; at: number };
+  /** 0.3.38 (contract 9): today's second pass (13:35 GMT+7): armed once the main pass ended, done after it ran. */
+  second?: { day: string; at: number; done?: boolean };
+  /** 0.3.38 (contract 8): requests per lane / reader charged today by runs that ended. */
+  lanes?: { day: string; byLane: Partial<Record<Lane, number>>; byReader: Record<string, number>; freshByReader?: Record<string, number> };
+  /** 0.3.38: retry kicks armed today after an expired run (bounded per day). */
+  expiredKicks?: { day: string; n: number };
+  /** 0.3.38 (contract 3.1): days accepted complete today per dataset; dropped from any later answer the same day. */
+  readToday?: { day: string; datasets: Record<string, string[]> };
+  /** 0.3.38 (contract 8): requests one catch-up day of a reader last cost. */
+  dayCost?: Partial<Record<ReaderId, number>>;
   /** 0.3.29 (F4.2, contract C2): the backend's hole list of today (days missing per dataset). */
   holes?: { day: string; datasets: Record<string, string[]>; /** 7b: day -> refs of orders completed with no payment read. */ unsettled?: Record<string, string[]> };
   /** 0.3.29 (F4.4): the items with product views in the last product-table read (most viewed first): item traffic reads these. */
@@ -273,6 +311,16 @@ export interface MarketRun {
   current?: { tabId: number; openedAt: number };
   nextAt?: number;
   outcomes: Record<string, string>;
+  /** What the run read and saved so far, for its report (absent in a run an older version began). */
+  tally?: MarketTally;
+}
+
+/** Counts only: keywords whose answer was read, their cards, cards Juli accepted, cards queued. */
+export interface MarketTally {
+  read: number;
+  cards: number;
+  saved: number;
+  queued: number;
 }
 
 export interface State {
@@ -296,9 +344,9 @@ export interface State {
 
 
 /** What today's readers may still spend: while a backfill runs, its share is left alone. */
-export function readerRequestsLeft(state: Pick<State, "budget" | "backfill">, day: string): number {
-  const share = state.backfill?.status === "running" ? BACKFILL_REQUEST_SHARE : 0;
-  return Math.max(0, requestsLeft(state, day) - share - FILL_REQUEST_RESERVE);
+export function readerRequestsLeft(state: Pick<State, "budget">, day: string): number {
+  // 0.3.38 (contract 8): the dead backfill share is gone; only the fill reserve is kept back.
+  return Math.max(0, requestsLeft(state, day) - FILL_REQUEST_RESERVE);
 }
 
 export const MAX_QUEUE = 20;

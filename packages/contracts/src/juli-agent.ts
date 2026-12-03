@@ -120,6 +120,8 @@ export interface JuliCardData {
   readonly item_id?: string;
   readonly item_name?: string;
   readonly title_vi: string;
+  /** The period the card's numbers cover; shown under the title when present. */
+  readonly window_vi?: string;
   readonly versions: readonly JuliCardVersion[];
   readonly recommendation_vi: string;
   /** T3 (#124 Q7): false = the engine has no estimate; the card reads "Chưa ước tính được" + why. */

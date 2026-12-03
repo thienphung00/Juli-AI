@@ -220,8 +220,12 @@ def test_a_campaign_with_connector_days_keeps_its_break_even_without_a_same_wind
     )
     figures = {"A": AdsFigures(D(20_000), None, None), "B": AdsFigures(D(10_000), None, None)}
     products = {
-        "A": SimpleNamespace(contribution=D(50_000), buyer_paid_covered=D(100_000)),  # 50 %
-        "B": SimpleNamespace(contribution=D(20_000), buyer_paid_covered=D(100_000)),  # 20 %
+        "A": SimpleNamespace(
+            contribution=D(50_000), organic_contribution=D(50_000), buyer_paid_covered=D(100_000)
+        ),  # 50 %
+        "B": SimpleNamespace(
+            contribution=D(20_000), organic_contribution=D(20_000), buyer_paid_covered=D(100_000)
+        ),  # 20 %
     }
     ads = SimpleNamespace(
         campaigns=[alloc], product_figures=figures, product_spend={"A": D(20_000), "B": D(10_000)}
@@ -229,6 +233,9 @@ def test_a_campaign_with_connector_days_keeps_its_break_even_without_a_same_wind
     env = SimpleNamespace(view=SimpleNamespace(ads=ads), window_days=30, product=products.get)
     prof = campaign_profile(env, "c1")
     assert prof is not None and prof["roas_direct"] == D(4)
-    rate = (D("0.5") * 2 + D("0.2")) / 3  # spend-weighted 40 %
-    assert prof["rate"] == rate and prof["break_even_roas"] == 1 / rate
+    # slice 2b: one rate = registry Biên đóng góp of the summed products (was 40 % spend-weighted)
+    rate = D(70_000) / D(200_000)
+    assert prof["rate"] == rate
+    # registry roas_break_even over the products: net revenue 200.000 / contribution 70.000
+    assert prof["break_even_roas"] == D(200_000) / D(70_000)
     assert prof["profit_before_ads_per_day"] == D(120_000) * rate / 30

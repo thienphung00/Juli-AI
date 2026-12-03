@@ -1,0 +1,406 @@
+"""batch-1203 K3 (contract section 10): the freshness record of the Connector's per-day datasets.
+
+One function, used by the read-days planner, "Đang đọc đến" and Ops::
+
+    freshness(session, shop_id, platform, today=...) -> {dataset: {day: DayStatus}}
+
+for every per-day dataset and every day of ``[today - 60, today - 1]``. ``DayStatus`` is
+``{"status": "read" | "empty" | "missing" | "not_available" | "expired", "reason": str | None,
+"expires_on": date}``:
+
+- ``read`` / ``empty``: the existing read rules (``read_days.covered_days``); ``empty`` is a day a
+  complete 1-day post with no row marked read (a real zero);
+- ``not_available``: the Connector's own ``unavailable`` list of its run reports (``empty_past_30``,
+  ``refused:<code>``), kept in the tick audit row (90-day retention, no migration); a later complete
+  post for the day wins over the mark;
+- ``expired``: not read and older than the dataset's window (``reason`` ``retention``);
+- ``missing``: not read, inside its window; ``expires_on`` = day + window + 1.
+
+The Ops alert (:func:`run_all`, Celery ``juli_backend.connector_freshness_alert``, 10:30 VN,
+after the main pass) flags a shop with a ``missing`` day expiring within :data:`ALERT_DAYS`, or
+a reader with no ok / empty outcome for 2 days. One audit row
+(``system_connector_freshness_alert``) per shop per
+VN day; the e-mail to the Admins is the same path as the OpenAI limit alert. Ops only: no seller
+screen text.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from typing import Any, TypedDict
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from juli_backend.models.ingest import SOURCE_EXTENSION, IngestRawPayload
+from juli_backend.models.ops import OpsAuditLog
+from juli_backend.models.shopee_connector import ShopeeConnectorState
+from juli_backend.services.ingest import read_days
+from juli_backend.services.ingest.read_days import (
+    DAILY_DATASETS,
+    LONG_WINDOW_DAYS,
+    SNAPSHOT_DATASETS,
+)
+
+logger = logging.getLogger(__name__)
+
+TICK_ACTION = "system_connector_tick"
+ALERT_ACTION = "system_connector_freshness_alert"
+#: A missing day that expires within this many days raises the Ops alert.
+ALERT_DAYS = 7
+#: A reader with no ok / empty outcome in the run reports of this many days raises it.
+SILENT_READER_DAYS = 2
+#: Reasons the Connector may name for a day it cannot read (K0 contract section 7).
+_REASONS = ("empty_past_30", "retention")
+_REFUSED = "refused:"
+
+READ = "read"
+EMPTY = "empty"
+MISSING = "missing"
+NOT_AVAILABLE = "not_available"
+EXPIRED = "expired"
+
+
+class DayStatus(TypedDict):
+    status: str
+    reason: str | None
+    expires_on: date
+
+
+def _valid_reason(value: object) -> bool:
+    text = str(value)
+    return text in _REASONS or (text.startswith(_REFUSED) and 0 < len(text) <= 48)
+
+
+async def unavailable_days(
+    session: AsyncSession, shop_id: uuid.UUID, *, today: date
+) -> dict[str, dict[date, str]]:
+    """``{dataset: {day: reason}}`` from the ``unavailable`` lists of the shop's run reports of the
+    last 60 days (the newest report naming a day wins). Days outside ``[today - 60, today - 1]``,
+    unknown datasets and malformed entries are ignored."""
+    from juli_backend.services.ops.access import ops_role
+
+    first = today - timedelta(days=LONG_WINDOW_DAYS)
+    since = datetime.combine(first, datetime.min.time()) - read_days.PLATFORM_UTC_OFFSET
+    async with ops_role(session):
+        rows = (
+            await session.execute(
+                select(OpsAuditLog.after)
+                .where(
+                    OpsAuditLog.shop_id == shop_id,
+                    OpsAuditLog.action == TICK_ACTION,
+                    OpsAuditLog.at >= since,
+                )
+                .order_by(OpsAuditLog.at)
+            )
+        ).scalars()
+        afters = list(rows)
+    out: dict[str, dict[date, str]] = {}
+    for after in afters:
+        entries = after.get("unavailable") if isinstance(after, dict) else None
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            dataset, reason = entry.get("dataset"), entry.get("reason")
+            try:
+                day = date.fromisoformat(str(entry.get("day")))
+            except ValueError:
+                continue
+            if (
+                dataset in DAILY_DATASETS
+                and isinstance(dataset, str)
+                and first <= day <= today - timedelta(days=1)
+                and _valid_reason(reason)
+            ):
+                out.setdefault(dataset, {})[day] = str(reason)
+    return out
+
+
+async def _empty_days(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, first: date, last: date
+) -> dict[str, set[date]]:
+    """Per dataset the days a complete 1-day extension post with no row marked (0-row posts)."""
+    rows = await session.execute(
+        select(
+            IngestRawPayload.dataset,
+            IngestRawPayload.period_start,
+            IngestRawPayload.payload["complete"],
+        ).where(
+            IngestRawPayload.shop_id == shop_id,
+            IngestRawPayload.platform == platform,
+            IngestRawPayload.source == SOURCE_EXTENSION,
+            IngestRawPayload.dataset.in_(DAILY_DATASETS),
+            IngestRawPayload.period_start == IngestRawPayload.period_end,
+            IngestRawPayload.row_count == 0,
+            IngestRawPayload.period_start >= first,
+            IngestRawPayload.period_start <= last,
+        )
+    )
+    out: dict[str, set[date]] = {}
+    for dataset, day, complete in rows:
+        if read_days._read(complete):
+            out.setdefault(dataset, set()).add(day)
+    return out
+
+
+async def freshness(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    platform: str,
+    *,
+    today: date,
+    now: datetime | None = None,
+    version: str | None = None,
+) -> dict[str, dict[date, DayStatus]]:
+    """The per-dataset, per-day record (module doc). ``version`` is the asking Connector's: a
+    Connector below 0.3.38 reads 30 days of every dataset, so its windows are all 30."""
+    long = read_days.wants_v2(version) if version is not None else True
+    first, last = today - timedelta(days=LONG_WINDOW_DAYS), today - timedelta(days=1)
+    covered = await read_days.covered_days(
+        session, shop_id, platform, today, now=now, window=LONG_WINDOW_DAYS
+    )
+    empty = await _empty_days(session, shop_id, platform, first, last)
+    unavailable = await unavailable_days(session, shop_id, today=today)
+    out: dict[str, dict[date, DayStatus]] = {}
+    for dataset in DAILY_DATASETS:
+        if dataset in SNAPSHOT_DATASETS and long:
+            continue  # snapshot-like: no per-day record (scope 2.3)
+        window = read_days.window_of(dataset, long=long)
+        days: dict[date, DayStatus] = {}
+        for n in range(LONG_WINDOW_DAYS, 0, -1):
+            day = today - timedelta(days=n)
+            expires = day + timedelta(days=window + 1)
+            status: str
+            reason: str | None = None
+            if day in covered.get(dataset, set()):
+                status = EMPTY if day in empty.get(dataset, set()) else READ
+            elif day in unavailable.get(dataset, {}):
+                status, reason = NOT_AVAILABLE, unavailable[dataset][day]
+            elif n > window:
+                status, reason = EXPIRED, "retention"
+            else:
+                status = MISSING
+            days[day] = {"status": status, "reason": reason, "expires_on": expires}
+        out[dataset] = days
+    return out
+
+
+def last_read(record: dict[date, DayStatus]) -> date | None:
+    """The newest day of one dataset's record that is read or empty."""
+    got = [d for d, s in record.items() if s["status"] in (READ, EMPTY)]
+    return max(got) if got else None
+
+
+def expiring(
+    record: dict[str, dict[date, DayStatus]], today: date, within: int = ALERT_DAYS
+) -> dict[str, list[date]]:
+    """Per dataset the ``missing`` days whose last chance is within ``within`` days (the last
+    chance to read day D is ``expires_on - 1``)."""
+    limit = today + timedelta(days=within)
+    out: dict[str, list[date]] = {}
+    for dataset, days in record.items():
+        soon = sorted(
+            d for d, s in days.items() if s["status"] == MISSING and s["expires_on"] <= limit
+        )
+        if soon:
+            out[dataset] = soon
+    return out
+
+
+async def silent_readers(session: AsyncSession, shop_id: uuid.UUID, *, today: date) -> list[str]:
+    """Readers named in a run report of the last :data:`SILENT_READER_DAYS` VN days with no ok /
+    empty status in any of them (the audit row's ``readers``)."""
+    from juli_backend.services.ops.access import ops_role
+
+    since = (
+        datetime.combine(today - timedelta(days=SILENT_READER_DAYS - 1), datetime.min.time())
+        - read_days.PLATFORM_UTC_OFFSET
+    )
+    async with ops_role(session):
+        afters = list(
+            (
+                await session.execute(
+                    select(OpsAuditLog.after).where(
+                        OpsAuditLog.shop_id == shop_id,
+                        OpsAuditLog.action == TICK_ACTION,
+                        OpsAuditLog.at >= since,
+                    )
+                )
+            ).scalars()
+        )
+    seen: set[str] = set()
+    healthy: set[str] = set()
+    for after in afters:
+        if not isinstance(after, dict) or after.get("kind") != "run":
+            continue
+        readers = after.get("readers")
+        if not isinstance(readers, dict):
+            continue
+        for reader, status in readers.items():
+            seen.add(str(reader))
+            if isinstance(status, dict) and status.get("status") in ("ok", "empty"):
+                healthy.add(str(reader))
+    return sorted(seen - healthy)
+
+
+# -- Ops alert ------------------------------------------------------------------------
+
+
+async def _alerted_today(session: AsyncSession, shop_id: uuid.UUID, today: date) -> bool:
+    from juli_backend.services.ops.access import ops_role
+
+    since = datetime.combine(today, datetime.min.time()) - read_days.PLATFORM_UTC_OFFSET
+    async with ops_role(session):
+        found = await session.scalar(
+            select(func.count())
+            .select_from(OpsAuditLog)
+            .where(
+                OpsAuditLog.shop_id == shop_id,
+                OpsAuditLog.action == ALERT_ACTION,
+                OpsAuditLog.at >= since,
+            )
+        )
+    return bool(found)
+
+
+async def shop_connector_version(session: AsyncSession, shop_id: uuid.UUID) -> str | None:
+    """The version the shop's Connector last reported (``ShopeeConnectorState``, the row every
+    run report and heartbeat updates; the row the read-days planner reads). ``None``: unknown."""
+    state = await session.get(ShopeeConnectorState, shop_id)
+    return state.connector_version if state is not None else None
+
+
+async def alert_shop(
+    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
+) -> dict[str, Any] | None:
+    """Write the shop's ONE alert row of the VN day when a missing day expires within
+    :data:`ALERT_DAYS` or a reader has been silent. The record is the shop's own: a Connector below
+    0.3.38 (:func:`read_days.wants_v2`) or of unknown version cannot read the 60-day band, so it is
+    judged on the 30-day windows only; returns the row's ``after`` (or ``None``: no
+    alert, or already raised today). Read-only except that audit row (no commit)."""
+    from juli_backend.services.ops import audit
+
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    today = read_days.vietnam_today(moment)
+    version = await shop_connector_version(session, shop_id)
+    # unknown or old Connector: v1 (30-day) windows only; "" is "no version", never the v2 default
+    record = await freshness(
+        session, shop_id, "shopee", today=today, now=moment, version=version or ""
+    )
+    soon = expiring(record, today)
+    silent = await silent_readers(session, shop_id, today=today)
+    if not soon and not silent:
+        return None
+    if await _alerted_today(session, shop_id, today):
+        return None
+    after: dict[str, Any] = {
+        "day": today.isoformat(),
+        "expiring": {d: [x.isoformat() for x in days[:10]] for d, days in soon.items()},
+        "expiring_days": sum(len(v) for v in soon.values()),
+        "silent_readers": silent,
+    }
+    await audit.record(
+        session,
+        audit.SYSTEM_ACTOR,
+        ALERT_ACTION,
+        shop_id=shop_id,
+        after=after,
+        at=moment.replace(tzinfo=None),
+    )
+    return after
+
+
+def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str]:
+    lines = []
+    for shop_id, after in alerts:
+        parts = []
+        if after["expiring_days"]:
+            names = ", ".join(sorted(after["expiring"]))
+            parts.append(f"{after['expiring_days']} ngày sắp hết hạn đọc ({names})")
+        if after["silent_readers"]:
+            names = ", ".join(after["silent_readers"])
+            parts.append(f"trình đọc không chạy được 2 ngày ({names})")
+        lines.append(f"- shop {shop_id}: " + "; ".join(parts))
+    body = (
+        "Chào bạn,\n\nJuli Connector còn số liệu chưa đọc được, sắp hết hạn:\n"
+        + "\n".join(lines)
+        + "\n\nXem: Juli Ops → Connector.\n\n— Juli"
+    )
+    return f"Juli Ops: Connector có số liệu sắp hết hạn đọc ({len(alerts)} shop)", body
+
+
+async def _mail(session: AsyncSession, alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> int:
+    from juli_backend.services.ops.mailer import get_mailer
+    from juli_backend.services.ops.system_cap import admin_emails
+
+    mailer = get_mailer()
+    recipients = await admin_emails(session)
+    if not getattr(mailer, "configured", True) or not recipients:
+        logger.warning("connector_freshness_alert_unsent", extra={"shops": len(alerts)})
+        return 0
+    subject, body = alert_body(alerts)
+    return sum(
+        [1 for to in recipients if await mailer.send_notice(to=to, subject=subject, body=body)]
+    )
+
+
+async def run_all(
+    factory: Callable[[], Any], *, now: datetime | None = None, send: bool = True
+) -> dict[str, int]:
+    """Every Shopee shop with a Connector token; one session each, a failure is counted and never
+    stops the rest. One e-mail to the Admins per run listing the shops alerted today."""
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.models.shopee_connector import ShopeeConnectorTokenState
+    from juli_backend.services.ops.overview import list_shops
+
+    # Enumerate through the SECURITY DEFINER ops function: a plain select on the tenant-scoped
+    # token table outside a shop scope sees 0 rows as the runtime role (#2367). No platform
+    # filter here: only a Shopee shop has a token-state row, and a shop without one is skipped
+    # below inside its own scope.
+    async with factory() as session:
+        shop_ids = [s.shop_id for s in await list_shops(session)]
+    alerts: list[tuple[uuid.UUID, dict[str, Any]]] = []
+    failed = 0
+    for shop_id in shop_ids:
+        try:
+            async with factory() as session:
+                async with with_shop_scope(session, shop_id):
+                    has_token = await session.scalar(
+                        select(func.count())
+                        .select_from(ShopeeConnectorTokenState)
+                        .where(ShopeeConnectorTokenState.shop_id == shop_id)
+                    )
+                    after = await alert_shop(session, shop_id, now=now) if has_token else None
+                    await session.commit()
+            if after is not None:
+                alerts.append((shop_id, after))
+        except Exception as exc:  # type only: a message can carry client values
+            failed += 1
+            logger.error(
+                "connector_freshness_alert_shop_failed",
+                extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
+            )
+    mailed = 0
+    if alerts and send:
+        async with factory() as session:
+            mailed = await _mail(session, alerts)
+    return {"shops": len(shop_ids), "alerts": len(alerts), "failed": failed, "mailed": mailed}
+
+
+__all__ = [
+    "ALERT_ACTION",
+    "DayStatus",
+    "alert_shop",
+    "expiring",
+    "freshness",
+    "last_read",
+    "run_all",
+    "shop_connector_version",
+    "silent_readers",
+    "unavailable_days",
+]

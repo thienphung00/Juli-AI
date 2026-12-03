@@ -353,6 +353,27 @@ def _income_read_unpaid(outcome: str) -> bool:
     return proof
 
 
+#: ``unpaid_tries`` results (K0 contract 6.3) that prove the order's payment page was read.
+_TRIED_RESULTS = frozenset({"paid", "not_final"})
+
+
+def exact_tries(after: Mapping[str, Any]) -> list[str] | None:
+    """Connector 0.3.38 (owner #278): the run report's ``unpaid_tries`` names each order whose
+    payment page it opened and how it ended; the refs whose page was read (``paid`` /
+    ``not_final``; ``not_read`` is no try). ``None`` when the report carries no such field (a
+    0.3.37 report: the outcome-string inference of :func:`read_orders` applies)."""
+    entries = after.get("unpaid_tries")
+    if not isinstance(entries, list):
+        return None
+    return [
+        str(e["ref"])
+        for e in entries
+        if isinstance(e, dict)
+        and e.get("result") in _TRIED_RESULTS
+        and isinstance(e.get("ref"), str)
+    ]
+
+
 def read_orders(after: Mapping[str, Any]) -> bool | None:
     """From one run report: ``True`` when its order list ran and its payment pages prove a read of
     an order not final yet (:func:`_income_read_unpaid`), on a Connector that reads refs;
@@ -398,6 +419,8 @@ async def settle_offers(
             if moment.replace(tzinfo=UTC).timestamp() <= at:
                 continue
             proof = read_orders(after)
+            if exact_tries(after) is not None:
+                proof = True  # exact evidence: the report itself names every opened page
             if proof is not None:
                 verdict = (moment, after, proof)
                 break
@@ -407,15 +430,21 @@ async def settle_offers(
         moment, after, proof = verdict
         if not proof:
             continue
-        tried = await _read_refs(
-            session,
-            shop_id=shop_id,
-            platform=platform,
-            token=token,
-            since=datetime.fromtimestamp(at, UTC).replace(tzinfo=None),
-            until=moment,
-            refs=refs,
-        )
+        exact = exact_tries(after)
+        if exact is not None:
+            # the refs this offer named, that the computer says it opened (never an un-offered one)
+            offered = {r for rs in refs.values() for r in rs}
+            tried = [r for r in dict.fromkeys(exact) if r in offered][:REFS_PER_RUN]
+        else:
+            tried = await _read_refs(
+                session,
+                shop_id=shop_id,
+                platform=platform,
+                token=token,
+                since=datetime.fromtimestamp(at, UTC).replace(tzinfo=None),
+                until=moment,
+                refs=refs,
+            )
         day = _day(after.get("day")) or today
         await note_tries(tried, shop_id=shop_id, day=day)
     if done:

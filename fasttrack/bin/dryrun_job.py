@@ -152,6 +152,16 @@ async def _shopee(session: Any) -> list[uuid.UUID]:
     return [s.shop_id for s in await list_shops(session) if s.platform == "shopee"]
 
 
+async def _connector_shops(session: Any) -> list[uuid.UUID]:
+    """Shopee shops with a Connector token (the freshness alert's read path)."""
+    from sqlalchemy import select
+
+    from juli_backend.models.shopee_connector import ShopeeConnectorTokenState
+
+    rows = await session.execute(select(ShopeeConnectorTokenState.shop_id).distinct())
+    return list(rows.scalars())
+
+
 async def _active_runs(session: Any) -> list[uuid.UUID]:
     """The reaper's three enumerations (stale runs, expired approvals, expired externals)."""
     from juli_backend.workers.tasks import reaper
@@ -218,6 +228,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.shopee_daily_cards": _shopee,
     "juli_backend.card_change_verification": _shopee,
     "juli_backend.stock_alert_daily": _shopee,
+    "juli_backend.connector_freshness_alert": _connector_shops,
 }
 
 

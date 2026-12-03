@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 
 from openpyxl import Workbook
 
@@ -47,6 +48,7 @@ from juli_backend.services.exports.report_calc import (
 )
 from juli_backend.services.metrics.registry import METRICS
 from juli_backend.services.shopee_analytics import cost_rules
+from juli_backend.services.shopee_profit import registry_ratios as ratios
 
 CHANNELS = ("organic", "ads", "affiliate")
 CHANNEL_LABELS = {"organic": "Organic", "ads": "Quảng cáo", "affiliate": "Tiếp thị liên kết"}
@@ -300,18 +302,35 @@ SHARE_ROWS = ("profit", "ads", "aff", "offer", "cost")
 COST_ROWS = ("ads", "aff", "offer")
 
 
+def _reg(value: Decimal | None) -> float | None:
+    """A registry ratio (``Decimal`` fraction / multiple) as the sheet's float."""
+    return None if value is None else float(value)
+
+
+def _goal_margin(data: TongQuanData) -> float | None:
+    """The goal's Biên lợi nhuận on the SAME basis as the actual one beside it (registry
+    ``margin`` = profit / net_revenue_known): the goal's doanh thu thực is the goal GMV at the
+    period's own net_revenue_known ÷ GMV, so goal and actual share one denominator basis."""
+    now = data.now
+    if not data.goal_gmv or not now.gmv or now.net_revenue_known is None:
+        return None
+    goal_net = data.goal_gmv * now.net_revenue_known / now.gmv
+    return _reg(ratios.margin(data.goal_profit, goal_net))
+
+
 def _overview_values(fig: Figures) -> dict[str, float | None]:
     cost = cost_of(fig)
+    nrk = fig.net_revenue_known
     return {
-        "gmv": fig.gmv, "orders": fig.orders, "aov": _div(fig.gmv, fig.orders),
+        "gmv": fig.gmv, "orders": fig.orders, "aov": _reg(ratios.aov(fig.gmv, fig.orders)),
         "profit": fig.profit, "ads": fig.ads_cost, "aff": fig.aff_cost, "offer": fig.offer_cost,
         "cost": cost, "cost_total": fig.cost_total,
         "gross": fig.gross_profit, "contribution": fig.contribution,
-        "margin_gross": _div(fig.gross_profit, fig.net_revenue_known),
-        "margin_contribution": _div(fig.contribution, fig.net_revenue_known),
-        "roi": None if fig.profit is None else _div(fig.profit, fig.cost_total),
-        "margin": None if fig.profit is None else _div(fig.profit, fig.net_revenue_known),
-        "base": fig.net_revenue_known,
+        "margin_gross": _reg(ratios.margin_gross(fig.gross_profit, nrk)),
+        "margin_contribution": _reg(ratios.margin_contribution(fig.contribution, nrk)),
+        "roi": None if fig.profit is None else _reg(ratios.roi(fig.profit, fig.cost_total)),
+        "margin": None if fig.profit is None else _reg(ratios.margin(fig.profit, nrk)),
+        "base": nrk,
     }  # fmt: skip
 
 
@@ -339,7 +358,7 @@ def _overview(wb: Workbook, data: TongQuanData) -> None:
     prev = _overview_values(data.prev)
     now = _overview_values(data.now)
     goals = {"gmv": data.goal_gmv, "profit": data.goal_profit}
-    goals["margin"] = _div(data.goal_profit, data.goal_gmv)
+    goals["margin"] = _goal_margin(data)
     g = OV["gmv"]
     for key, label, fmt in rows:
         r = OV[key]
@@ -549,7 +568,7 @@ CH_HEADER = [
     "Chi phí / doanh thu", "Lợi nhuận kênh (đ)",
 ]  # fmt: skip
 CH_LABELS = {**CHANNEL_LABELS, "ads": "Quảng cáo (Lưu lượng / Báo cáo DVHT)"}
-REST_LABEL = "Cả shop — quảng cáo chưa gán sản phẩm và marketing khác"
+REST_LABEL = "Cả shop — marketing khác"
 CH_SPLIT_NOTE = (
     "Chi phí kênh = quảng cáo / hoa hồng của kênh + ưu đãi của kênh. TTLK = các dòng đơn tiếp thị "
     "liên kết; Quảng cáo = phần còn lại × (GMV báo cáo DVHT ÷ GMV còn lại, tối đa 1); Organic = "

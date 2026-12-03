@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import re
 import sys
 
 import pytest
@@ -38,7 +39,9 @@ async def api_client(api_main_module):
 async def test_api_main_health(api_client):
     response = await api_client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["sha"] == "unknown" or re.fullmatch(r"[0-9a-f]{40}", body["sha"])
 
 
 @pytest.mark.asyncio

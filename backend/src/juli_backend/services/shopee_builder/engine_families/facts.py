@@ -252,6 +252,9 @@ class AdsEditFacts:
     campaigns: tuple[AdCampaignHist, ...] = ()
     profit_per_order_before_ads: Decimal | None = None
     cancel_rate: Decimal | None = None
+    #: registry ``roas_break_even`` of the campaign's products (net_revenue_known / contribution),
+    #: the figure Tổng quan and Phân tích show; ``None`` = no covered revenue
+    break_even_roas: Decimal | None = None
 
 
 @dataclass(frozen=True)

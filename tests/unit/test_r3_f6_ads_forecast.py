@@ -70,6 +70,7 @@ def own_facts(c: AdCampaignHist) -> AdsEditFacts:
         campaigns=(c,),
         profit_per_order_before_ads=AOV * MARGIN,
         cancel_rate=D(0),
+        break_even_roas=D(1) / MARGIN,  # the registry's roas_break_even, handed in by the facts
     )
 
 
@@ -97,12 +98,20 @@ def test_sanity_campaign_a_positive_b_negative_break_even_roas_3_26():
     assert a.ads.gmv_now == pytest.approx(D(4_000_000))  # own products, not Shopee's 8.000.000
 
 
-def test_profit_per_order_is_the_tag_1_contribution_rate_times_own_aov(monkeypatch):
-    monkeypatch.setattr(integrate, "campaign_profile", lambda _env, _key: {"rate": MARGIN})
+def test_profit_per_order_is_own_aov_over_the_registry_break_even_roas():
+    """Slice 2b: BE CPA = AOV / registry roas_break_even, so BE CPA / AOV = 1 / BE."""
+    be = 1 / MARGIN
+    monkeypatch_prof = {"break_even_roas": be}
     c = own_campaign("A", "4.0")
-    assert integrate.campaign_profit_per_order(cast(Any, None), "A", c) == AOV * MARGIN
-    monkeypatch.setattr(integrate, "campaign_profile", lambda _env, _key: None)
-    assert integrate.campaign_profit_per_order(cast(Any, None), "A", c) is None
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(integrate, "campaign_profile", lambda _env, _key: monkeypatch_prof)
+        got = integrate.campaign_profit_per_order(cast(Any, None), "A", c)
+        assert got is not None and abs(got - AOV * MARGIN) < D("0.000001")
+        assert abs(got / AOV - 1 / be) < D("0.000000001")
+        mp.setattr(integrate, "campaign_profile", lambda _env, _key: None)
+        assert integrate.campaign_profit_per_order(cast(Any, None), "A", c) is None
+        mp.setattr(integrate, "campaign_profile", lambda _env, _key: {"break_even_roas": None})
+        assert integrate.campaign_profit_per_order(cast(Any, None), "A", c) is None
 
 
 def test_budget_change_profit_is_orders_times_profit_per_order_minus_spend():
@@ -266,4 +275,4 @@ def test_hint_warning_reads_the_settings_snapshot_target():
 
 
 def test_engine_version_for_f6():
-    assert config.ENGINE_VERSION == "2026-11-30.1"  # tag 3 F3 + F6 / screen format; tag 4 #151
+    assert config.ENGINE_VERSION == "2026-12-03.2"  # tag 6: card ROAS hoa von = registry

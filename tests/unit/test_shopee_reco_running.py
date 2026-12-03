@@ -190,7 +190,9 @@ async def test_daily_job_rereads_a_cut_set_as_a_group_and_writes_running_thuc_te
     n = await running.refresh_actuals(session, sid, now, grouping)
     assert n == 2
     actual = first.result["actual"]
-    assert actual == second.result["actual"]  # one result for the group
+    # each member is read over its OWN window; the group block stays the group's
+    assert first.result["group"] == second.result["group"] and first.result["group"]["days"] == 14
+    assert second.result["actual"]["days"] == 7 and second.result["actual"]["days_measured"] == 5
     assert actual["days"] == 14 and actual["days_measured"] == 7
     assert actual["label"] == "Đã đo 7/14 ngày" and first.result["label"] == actual["label"]
     p = actual["metrics"][
@@ -202,6 +204,60 @@ async def test_daily_job_rereads_a_cut_set_as_a_group_and_writes_running_thuc_te
         and actual["metrics"]["orders"]["thuc_te"] == 7
     )
     assert grouping.grouped_ids == {first.id, second.id}
+
+
+async def _grouped(session, sid, first_days, second_days, *, now):
+    """Two sets of one product: the first starts 12/11, the second two days later."""
+    first = await _set(session, sid, datetime(2026, 11, 12, 9), first_days)
+    second = await _set(session, sid, datetime(2026, 11, 14, 9), second_days)
+    grouping = await running.regroup(session, sid, now)
+    assert len(grouping.multi) == 1
+    await running.refresh_actuals(session, sid, now, grouping)
+    return first, second
+
+
+async def test_a_member_starting_after_its_group_is_read_from_its_own_start(session):
+    user = await make_user(session)
+    sid = (await make_shop(session, user, platform="shopee")).id
+    await _seed_rows(session, sid, START - timedelta(days=10), START + timedelta(days=6))
+    first, second = await _grouped(session, sid, 14, 7, now=datetime(2026, 11, 19, 7))
+    late = second.result["actual"]
+    assert late["from"] == "2026-11-14" and late["base_to"] == "2026-11-13"
+    assert late["days"] == 7 and late["days_measured"] == 5
+    assert first.result["actual"]["from"] == "2026-11-12"  # the group's first start: its own
+    assert first.result["group"]["from"] == "2026-11-12" and first.result["group"]["days"] == 14
+
+
+async def test_a_member_ending_before_its_group_is_done_at_its_own_end(session):
+    user = await make_user(session)
+    sid = (await make_shop(session, user, platform="shopee")).id
+    await _seed_rows(session, sid, START - timedelta(days=10), START + timedelta(days=6))
+    first, second = await _grouped(session, sid, 3, 14, now=datetime(2026, 11, 19, 7))
+    early = first.result["actual"]
+    assert early["days"] == 3 and early["days_measured"] == 3 and early["final"] is True
+    assert second.result["actual"]["final"] is False
+    assert first.status == "measuring"  # the group is still open: only the figure is final
+    from juli_backend.services.shopee_recommendations import execution_state as es
+
+    grouped = {"group": first.result["group"], "actual": early}
+    assert es.member_done(grouped, False) is True
+    assert (
+        es.member_done({"group": second.result["group"], "actual": second.result["actual"]}, False)
+        is False
+    )
+    assert es.member_done({"group": None, "actual": early}, False) is False  # ungrouped: unchanged
+
+
+def test_a_member_never_shows_a_figure_read_from_before_its_own_start():
+    from juli_backend.services.shopee_recommendations import measurement_view as mv
+
+    group_figure = {"base_to": "2026-11-11", "to": "2026-11-18"}  # read from 12/11
+    shown = mv._Shown(frozenset({date(2026, 11, 12), date(2026, 11, 14)}), frozenset())
+    meta = {"actual": group_figure, "ads_actual": None, "group": {"members": []}}
+    assert mv._own_figures(meta, date(2026, 11, 14), shown)["actual"] is None
+    assert mv._own_figures(meta, date(2026, 11, 12), shown)["actual"] == group_figure
+    own = {"base_to": "2026-11-13", "to": "2026-11-18"}  # read from its own start
+    assert mv._own_figures({**meta, "actual": own}, date(2026, 11, 14), shown)["actual"] == own
 
 
 async def test_a_single_set_gets_its_running_thuc_te_and_the_apis_expose_it(session):

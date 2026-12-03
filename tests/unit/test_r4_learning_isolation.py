@@ -202,11 +202,11 @@ async def test_one_failing_set_and_failing_later_steps_keep_the_other_sets_actua
 
     async def actual_for(s, shop_id, *, product_id, **kw):
         if product_id == OTHER:
-            raise ValueError("value 4242 of a client row")
+            raise ValueError("value zyxwv of a client row")
         return await real_actual_for(s, shop_id, product_id=product_id, **kw)
 
     async def boom(*_a, **_k):
-        raise RuntimeError("later step 777")
+        raise RuntimeError("later step qrstuv")
 
     monkeypatch.setattr(running, "actual_for", actual_for)
     monkeypatch.setattr(measure, "read_plan_totals", boom)
@@ -236,7 +236,7 @@ async def test_one_failing_set_and_failing_later_steps_keep_the_other_sets_actua
         and "running.py" in m  # where the set failed, as a package frame
         for m in lines
     )
-    assert all("4242" not in m and "777" not in m for m in lines)
+    assert all("zyxwv" not in m and "qrstuv" not in m for m in lines)
 
     # what the job wrote is what the measurements read back
     states = await service.measurement_states(

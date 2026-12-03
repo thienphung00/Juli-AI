@@ -157,6 +157,14 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (picker returns them as `unmatched`, `selectable: false`). Product channel GMV partitions the product
   GMV via `channel_split.partition_channels` (ads capped at GMV as a placed-order overlay, TTLK next,
   Organic the rest); the raw ads figure stays as `ads_overlay_gmv` / `overlay_gmv`.
+- **TTLK basis (b1203).** TTLK GMV / đơn are Shopee's traffic-report affiliate figure everywhere: the
+  channel cards, the Kênh table (`profit_split` gets them as `streams` from `_split_of`), the product rows
+  and the workbook. A product with no report figure shows a dash (no order-line fallback). Commission and
+  profit stay line based; shop profit does not change. GMV / đơn of Organic and Quảng cáo are no longer blanked
+  by `UNKNOWN_WITHOUT_AD_SALES` (only the cost / profit cells are), as in the workbook.
+- **Theo tháng (b1203).** The months of the period take profit and Chi phí marketing from the Theo ngày
+  rows; a last row "Chưa chia theo ngày" holds what the period counts and no day shows, so months + that row
+  = the period. The month before the period is read on its own window.
 
 ## TikTok days in layer 4 (P101 W3 t1)
 
@@ -187,7 +195,9 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   `cogs_coverage`, `line_gmv`) stay.
 - Shops without analytics rows (every Shopee shop) are unchanged byte for byte
   (`tests/unit/test_w3_t1_shopee_unchanged.py`). `rebuild_recent` is the nightly rebuild
-  (`tiktok-layer4-rebuild` beat); the TikTok day hook (`record_touched_days`) runs `after_ingest`
+  (`tiktok-layer4-rebuild` beat) of the shop's own last 90 days: the window ends on the shop's newest
+  data day (never after today), not on today, so a shop whose data ends long ago keeps the span its
+  screens show; a TikTok hook run longer than `HOOK_MAX_DAYS` marks the older days outdated; the TikTok day hook (`record_touched_days`) runs `after_ingest`
   for platform `tiktok` (`MATERIALIZED_PLATFORMS`).
 - The engine sees a TikTok shop's lines once `repositories.shopee_analytics` reads the shop's
   own platform (t2, `own_platform(shop_id, table)`: the shop's platform when it holds rows of it in

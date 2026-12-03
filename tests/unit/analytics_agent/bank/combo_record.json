@@ -1,8 +1,8 @@
 {
  "gate": {
-  "combinations": 25568,
-  "passed": 22633,
-  "gap": 2451,
+  "combinations": 25576,
+  "passed": 22659,
+  "gap": 2433,
   "failed": [],
   "rules": {
    "phrase_safety_net": {
@@ -10,8 +10,8 @@
     "hash": "121a6809bcb85ec0"
    },
    "channel_filter": {
-    "count": 757,
-    "hash": "bd449fde3cfbded6"
+    "count": 740,
+    "hash": "60b00d57930e9fcf"
    },
    "ads_live_other_tag2": {
     "count": 322,
@@ -34,20 +34,20 @@
     "hash": "533d1b4c15b932a9"
    },
    "product_verdict": {
-    "count": 247,
-    "hash": "a39bea0597ee123a"
+    "count": 246,
+    "hash": "bc9cd323aefadcad"
    },
    "product_ads": {
     "count": 44,
     "hash": "0ed2b4b75c1dfaa7"
    },
    "breakdown_metric_crash": {
-    "count": 103,
-    "hash": "501ac950684de1fb"
+    "count": 99,
+    "hash": "0e6fff74c176e138"
    },
    "cost_ratio_crash": {
-    "count": 40,
-    "hash": "5bfe467df634da5b"
+    "count": 12,
+    "hash": "d7a141b57055dd16"
    },
    "affiliate_flow": {
     "count": 71,
@@ -584,7 +584,7 @@
    "mismatch.scope.voucher_traffic.views.analysis": "correct_refusal",
    "mismatch.scope.voucher_traffic.views.answer": "correct_refusal"
   },
-  "seconds": 360
+  "seconds": 271
  },
  "full": {
   "combinations": 195143,

@@ -25,7 +25,25 @@ function initialSelection(versions: readonly JuliCardVersion[]): number | null {
 
 function VersionNumbers({ v }: { readonly v: JuliCardVersion }) {
   if (!v.estimable || v.gmv_p50 === null || v.profit_p50 === null) {
-    return <span className="juli-ver__na">{NOT_ENOUGH}</span>;
+    // a version with no estimate still shows the cost the backend sends; the other cells read "—"
+    if (!v.cost_text_vi) return <span className="juli-ver__na">{NOT_ENOUGH}</span>;
+    return (
+      <>
+        <span className="juli-ver__cell" data-col="gmv">
+          <small className="juli-ver__k">ΔGMV {v.days} ngày</small>—
+        </span>
+        <span className="juli-ver__cell" data-col="profit">
+          <small className="juli-ver__k">Δ lợi nhuận</small>—
+        </span>
+        <span className="juli-ver__cell juli-num" data-col="cost">
+          <small className="juli-ver__k">Chi phí · hoà vốn</small>
+          {v.cost_text_vi}
+        </span>
+        <span className="juli-ver__cell juli-num" data-col="margin">
+          <small className="juli-ver__k">Biên</small>—
+        </span>
+      </>
+    );
   }
   const marginDir = dirOfChange(v.margin_before_pct, v.margin_after_pct);
   return (
@@ -89,6 +107,11 @@ export function CardBlock({
         <span className="juli-badge">Nháp</span>
         <h3 className="juli-card__title">{card.title_vi}</h3>
       </header>
+      {card.window_vi ? (
+        <p className="juli-p juli-p--small" data-testid="juli-card-window">
+          {card.window_vi}
+        </p>
+      ) : null}
       {hasVersions ? (
         <>
           <div className="juli-ver-head" aria-hidden="true">
