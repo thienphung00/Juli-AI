@@ -169,7 +169,15 @@ export class MarketScheduler {
     const now = this.deps.now();
     const current = run.current;
     if (current) {
-      if (now - current.openedAt > MARKET_JOB_TIMEOUT_MS) return this.finishJob(sched, run, "timeout");
+      if (now - current.openedAt > MARKET_JOB_TIMEOUT_MS) {
+        // F1: a wall seen only at a late wake is still a wall (a cool-down), not a plain timeout that opens the next page
+        const late = await this.deps.tabs.inspect(current.tabId);
+        if (late.open && late.url !== undefined && late.url.startsWith(`${MARKET_ORIGIN}/`)) {
+          const wall = marketBlockedPath(new URL(late.url).pathname);
+          if (wall) return this.block(sched, run, wall);
+        }
+        return this.finishJob(sched, run, "timeout");
+      }
       if (now - current.openedAt > READER_LOAD_GRACE_MS) {
         const info = await this.deps.tabs.inspect(current.tabId);
         if (!info.open) return this.finishJob(sched, run, "closed", false);

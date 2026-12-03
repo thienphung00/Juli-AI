@@ -7,7 +7,8 @@
 
 import { AFFILIATE_MIN_PLAUSIBLE_VND, AFFILIATE_MONEY_DIVISOR_FALLBACK, MAX_PLAUSIBLE_AD_VND } from "./config";
 import type { Drift, Mapped, Row } from "./map";
-import { classify, findList, isConversionOrder, payloadOf, type ReaderResponse, totalOf } from "./reader";
+import { classify, findList, isConversionOrder, payloadOf, type ReaderJob, type ReaderResponse, totalOf } from "./reader";
+import { ageDays, allZeroRows, REAL_ZERO_MAX_AGE_DAYS, sendsComplete } from "./replay-map";
 import { gmt7Date } from "../../core/time";
 
 /** The raw order id's key on a mapped row, until the service worker hashes it. */
@@ -553,8 +554,63 @@ export function mapAffiliateBills(responses: ReaderResponse[], capturedAt: numbe
   return out;
 }
 
+/** The affiliate readers that replay old days (reader.ts AFFILIATE_REPLAYS) and the mapper of each answer. */
+const REPLAYED_MAPPERS: Record<string, (responses: ReaderResponse[], capturedAt: number) => Mapped | Mapped[]> = {
+  affiliate_kols: mapAffiliatePartners,
+  affiliate_dashboard: mapAffiliateShop,
+  affiliate_products: mapAffiliateProducts,
+  affiliate_commissions: mapAffiliateCommissions,
+  affiliate_content: mapAffiliateContent,
+};
+const PAGED_REPLAYS = new Set(["affiliate_kols", "affiliate_products", "affiliate_commissions"]);
+
+/**
+ * 0.3.38 (contract 3.5): the days a catch-up job replayed. One post per day: the answer pages of a day are
+ * merged, a day paged to its end (a short last page) is whole, one cut short is `complete: false`, and an
+ * empty day older than 30 days is `unavailable` (nothing posted).
+ */
+function mapReplayedDays(id: string, responses: ReaderResponse[], capturedAt: number, job: Pick<ReaderJob, "v2" | "budgetCut">): Mapped[] {
+  const mapper = REPLAYED_MAPPERS[id] as (r: ReaderResponse[], at: number) => Mapped | Mapped[];
+  const days = [...new Set(responses.filter((r) => r.source === "replay" && r.day).map((r) => r.day as string))].sort();
+  const out: Mapped[] = [];
+  for (const day of days) {
+    const answers = responses.filter((r) => r.source === "replay" && r.day === day).sort((a, b) => (a.page ?? 1) - (b.page ?? 1));
+    const nowMs = Math.max(capturedAt, ...answers.map((r) => r.capturedAt));
+    const paged = PAGED_REPLAYS.has(id);
+    const pages = paged ? answers.map((r) => [r]) : [answers];
+    const mapped = pages.flatMap((page) => {
+      const m = mapper(page, nowMs);
+      return Array.isArray(m) ? m : [m];
+    });
+    const drifted = mapped.find((m) => m.drift);
+    if (drifted) {
+      out.push(drifted);
+      continue;
+    }
+    // several answer pages: one post, the rows of every page
+    const merged = paged && mapped.length > 1 ? [{ ...(mapped[0] as Mapped), rows: mapped.flatMap((m) => m.rows), ...(mapped.every((m) => m.answeredEmpty) ? { answeredEmpty: true } : {}) }] : mapped;
+    const last = answers.at(-1);
+    const size = Number(new URL(last?.url ?? "https://x/", "https://banhang.shopee.vn").searchParams.get("page_size")) || 20;
+    const lastRows = last && classify(last.status, last.body) === "ok" ? (findList(payloadOf(last.body), () => true)?.list.length ?? 0) : size;
+    const whole = !paged || (last !== undefined && classify(last.status, last.body) === "ok" && lastRows < size);
+    for (const post of merged) {
+      const emptyDay = post.rows.length === 0 ? post.answeredEmpty === true : allZeroRows(post.rows);
+      if (emptyDay && ageDays(day, nowMs) > REAL_ZERO_MAX_AGE_DAYS) {
+        out.push({ ...post, rows: [], answeredEmpty: false, unavailable: "empty_past_30" });
+      } else if (!whole && sendsComplete(job)) {
+        out.push({ ...post, complete: false });
+      } else out.push(post);
+    }
+  }
+  return out;
+}
+
 /** The posts of one affiliate reader job. */
-export function mapAffiliateJob(id: string, responses: ReaderResponse[], capturedAt: number): Mapped[] | null {
+export function mapAffiliateJob(id: string, responses: ReaderResponse[], capturedAt: number, job: Pick<ReaderJob, "v2" | "budgetCut" | "days"> = {}): Mapped[] | null {
+  // 0.3.38: a catch-up job that replayed days is mapped day by day (the daily job keeps the page's own answer)
+  if (id in REPLAYED_MAPPERS && (job.days?.length ?? 0) > 0 && responses.some((r) => r.source === "replay" && r.day)) {
+    return mapReplayedDays(id, responses, capturedAt, job);
+  }
   switch (id) {
     case "affiliate":
       return mapConversionWindows(responses, capturedAt);

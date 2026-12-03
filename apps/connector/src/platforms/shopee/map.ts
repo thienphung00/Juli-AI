@@ -42,6 +42,10 @@ export interface Mapped {
    * post, but not the same as "not read" (Connector 0.3.15). Only the affiliate period mappers set it.
    */
   answeredEmpty?: boolean;
+  /** 0.3.38 (contract 4): false = the day was cut short (budget stop, a list not read to its end); absent = whole. */
+  complete?: boolean;
+  /** 0.3.38 (contract 7): Shopee cannot answer this day (e.g. `empty_past_30`); nothing is posted, the tick reports it. */
+  unavailable?: string;
 }
 
 export const L1_SOURCES = [

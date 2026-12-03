@@ -15,6 +15,7 @@ import {
   POST_EMPTY_DATASETS,
 } from "../config";
 import { GatewayClient, GatewayError, ingestBody, type TokenInfo } from "../ingest/client";
+import type { ReadDaysQuery } from "../../../core/ingest/client";
 import { type Captured, mapCapturedAll, type Mapped } from "../map";
 import { mapMarketSearch } from "../market";
 import { importOrderRefKey, orderRef } from "../ingest/order-ref";
@@ -234,7 +235,8 @@ export class Connector {
   private async postChunk(mapped: Mapped, capturedAt: number, token: string): Promise<CaptureOutcome> {
     const { version } = this.deps;
     const state = await this.state();
-    const body = ingestBody(mapped, version, capturedAt);
+    // 0.3.38 (contract 4): `complete: false` only for a day that was cut short; a whole day omits the field
+    const body = { ...ingestBody(mapped, version, capturedAt), ...(mapped.complete === false ? { complete: false } : {}) };
     try {
       const result = (await this.deps.client.post(token, mapped.dataset, body)) as {
         rows?: number;
@@ -277,11 +279,15 @@ export class Connector {
    * A reader job's responses (from the page hook) → mapped → posted. Returns how each dataset
    * ended, e.g. `{ item_catalog: "posted", item_snapshot: "held" }`.
    */
-  async postReader(job: ReaderJob, responses: ReaderResponse[]): Promise<Record<string, CaptureOutcome>> {
+  async postReader(job: ReaderJob, responses: ReaderResponse[]): Promise<Record<string, CaptureOutcome | string>> {
     const capturedAt = responses.reduce((latest, r) => Math.max(latest, r.capturedAt), 0) || this.deps.now();
-    const outcomes: Record<string, CaptureOutcome> = {};
+    const outcomes: Record<string, CaptureOutcome | string> = {};
     // "affiliate": one post per purchase window (0.3.17 history), keyed by the window's end.
-    const perDate = new Set(["ads", "item_traffic", "affiliate", "affiliate_dashboard", "affiliate_bills"]);
+    const perDate = new Set(["ads", "item_traffic", "item_lists", "affiliate", "affiliate_dashboard", "affiliate_bills"]);
+    // 0.3.38: a catch-up job of an affiliate page replays days: one post, and one key, per day
+    const replayedDays = (job.days?.length ?? 0) > 0 && responses.some((r) => r.source === "replay" && r.day);
+    // 0.3.38 (R5): a job stopped by its budget posts what it read; its last day (the cut one) is incomplete
+    const cutDay = job.budgetCut ? [...responses].reverse().find((r) => r.day)?.day : undefined;
     for (const mappedRaw of mapReaderJob(job, responses, capturedAt)) {
       // 0.3.34 (C-H2): the orders job's lines placed before its read window are not posted
       const raw = job.id === "orders" && mappedRaw.dataset === "order_lines" ? withinReadWindow(mappedRaw, job.sinceDay) : mappedRaw;
@@ -290,7 +296,7 @@ export class Connector {
           ? `${raw.dataset}:${raw.orderType}`
           : job.id === "traffic"
             ? `${raw.dataset}:${raw.date}${raw.orderType ? `:${raw.orderType}` : ""}`
-            : perDate.has(job.id)
+            : perDate.has(job.id) || replayedDays
               ? `${raw.dataset}:${raw.date}`
               : raw.dataset;
       if (raw !== mappedRaw && raw.rows.length === 0 && !raw.drift) {
@@ -298,7 +304,13 @@ export class Connector {
         outcomes[key] = "empty";
         continue;
       }
-      const mapped = await this.hashOrderIds(raw);
+      if (raw.unavailable) {
+        // 0.3.38 (contract 7): Shopee cannot answer this day; nothing is posted, the run report names it
+        outcomes[key] = `unavailable:${raw.unavailable}`;
+        continue;
+      }
+      const cut = job.budgetCut && raw.complete !== false && (cutDay === undefined || raw.date === cutDay);
+      const mapped = await this.hashOrderIds(cut ? { ...raw, complete: false } : raw);
       outcomes[key] = typeof mapped === "string" ? mapped : await this.submit(mapped, capturedAt);
     }
     return outcomes;
@@ -412,11 +424,11 @@ export class Connector {
    * 0.3.29 (F4.2, contract C2): the days of the last 30 Juli has no accepted row for, per daily
    * dataset. Undefined when Juli could not answer (the run goes on without catch-up).
    */
-  async readDays(): Promise<ReadDays | undefined> {
+  async readDays(query?: ReadDaysQuery): Promise<ReadDays | undefined> {
     const state = await this.state();
     if (!state.token || state.consentBlocked) return undefined;
     try {
-      return parseReadDays(await this.deps.client.readDays(state.token.token), gmt7Date(Math.floor(this.deps.now() / 1000)));
+      return parseReadDays(await this.deps.client.readDays(state.token.token, query), gmt7Date(Math.floor(this.deps.now() / 1000)));
     } catch (error) {
       if (!(await this.onAuthError(error))) await this.onRefusal(error);
       return undefined;

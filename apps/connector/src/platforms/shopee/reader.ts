@@ -32,12 +32,15 @@ import {
   COMBO_DETAIL_MAX,
   COMBO_MAX_ROWS,
   COMBO_PAGE_LIMIT_DEFAULT,
+  AFFILIATE_DAYS_PER_TURN,
+  AFFILIATE_REPLAY_MAX_PAGES,
 } from "./config";
 import { isDatacenterPath, isMydataPath } from "./config";
 import { isReadOnlyOrderDetailPath, isReadOnlyOrderPath, isReadOnlyPasPath, READER_ENDPOINTS, READER_PAGES, type ReaderEndpoint } from "./endpoints";
 import { isNoCampaign } from "./promotion-map";
 import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, withPageSkus, withUnresolvedSkus } from "./orders-map";
 import type { Pacer } from "./runner";
+import { itemRowsIn } from "./map";
 import { buildBackfillDayPlan } from "./sync";
 import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../core/time";
 
@@ -87,6 +90,10 @@ export interface ReaderJob {
   historyDays?: string[];
   /** Requests this job may still send (the shared daily budget's remainder). */
   budget?: number;
+  /** 0.3.38: the run's read-days answer had contract >= 2: posts then say whether the day was read whole (`complete`). */
+  v2?: boolean;
+  /** 0.3.38 (contract 4, R5): the reader stopped on its budget; what it read is posted, the cut day incomplete. */
+  budgetCut?: boolean;
 }
 
 /** A GMT+7 purchase window of the conversion report, both ends included. */
@@ -765,6 +772,46 @@ async function readTraffic(env: ReaderEnv, days: string[], collected: ReaderResp
       if (planned.dataset !== "traffic_overview" && planned.dataset !== "shop_traffic" && planned.dataset !== "product_overview" && planned.dataset !== "promotion_daily" && planned.dataset !== "flash_sale") continue;
       const request = buildReaderRequest(env.origin, planned.dataset, template, { query: planned.params }, env.session());
       await send(env, request, collected, { day }, true);
+    }
+  }
+}
+
+/**
+ * 0.3.38 (contract 3.3, P2): the two item lists (item_performance, item_by_source: 5 sources) of each day,
+ * in the scheduler's own /datacenter tab (no seller tab). Same GET shapes the backfill sends: yesterday as
+ * `period=yesterday`, an older day as `period=day` with end = the next midnight. Each list is paged until a
+ * short page or its `total`; a day is whole only when all of them were (reader-map `mapItemLists` decides).
+ * No days = yesterday.
+ */
+/** How many item rows a list answer holds (0 when none was found). */
+export function itemRowsInAnswer(body: unknown): number {
+  return itemRowsIn(payloadOf(body))?.length ?? 0;
+}
+
+async function readItemLists(env: ReaderEnv, days: string[], collected: ReaderResponse[]): Promise<void> {
+  const modal = () => env.passwordModalVisible?.() === true;
+  const ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
+  if (modal()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
+  if (!ready) throw new Stop(fail("needs_data_page", collected, "item_lists"));
+  const template: Template = { query: {}, headers: env.mydataHeaders?.() };
+  const wanted = days.length > 0 ? days : lastFinishedDays(env.now(), 1);
+  for (const day of wanted) {
+    const finished = new Set<string>();
+    for (const planned of buildBackfillDayPlan(day, env.now(), new Set(), true)) {
+      if (planned.dataset !== "item_performance" && planned.dataset !== "item_by_source") continue;
+      const group = planned.dataset === "item_by_source" ? `item_by_source:${planned.params.l1_source}` : "item_performance";
+      if (finished.has(group)) continue;
+      const request = buildReaderRequest(env.origin, planned.dataset, template, { query: planned.params }, env.session());
+      const page = Number(planned.params.page_num) || 1;
+      const response = await send(env, request, collected, { day, page }, true);
+      const size = Number(planned.params.page_size) || 10;
+      if (classify(response.status, response.body) !== "ok") {
+        finished.add(group);
+        continue;
+      }
+      const rows = itemRowsInAnswer(response.body);
+      const total = totalOf(response.body);
+      if (rows < size || (total !== undefined && page * size >= total)) finished.add(group);
     }
   }
 }
@@ -1837,6 +1884,111 @@ async function readAffiliateCaptured(
   if (!any) throw new Stop(fail("needs_template", collected, endpoints.join(",")));
 }
 
+// -- 0.3.38 (contract 3.5, P3 / P3b): the affiliate pages' old days, replayed per day --------------------
+//
+// Read-only: GETs of the dashboard endpoints and the page's own read-only GraphQL Query operations (never a
+// Mutation), with only the day / page changed. The GraphQL text and variables come from the page's own
+// request (its template); nothing is invented. At most AFFILIATE_DAYS_PER_TURN days per page per turn,
+// paced like every request (a CAPTCHA came after 12-15 quick replays on 01/12); a CAPTCHA stops the job.
+
+interface AffiliateReplay {
+  endpoint: ReaderEndpoint;
+  /** Contract query shape (authoritative over the page's own, e.g. a real-time view). Absent = GraphQL. */
+  query?: Record<string, string>;
+  /** The page's list holds more than one answer page. */
+  paged: boolean;
+  /** GraphQL: the list node of an answer (to find a short page). */
+  listFits: (o: Record<string, unknown>) => boolean;
+  /** GraphQL variables forced on the page's own (commission: only OPEN_CAMPAIGN was proven). */
+  force?: Record<string, unknown>;
+}
+
+const ANY_ROW = () => true;
+export const AFFILIATE_REPLAYS: Partial<Record<ReaderId, AffiliateReplay>> = {
+  affiliate_dashboard: {
+    endpoint: "affiliate_seller_daily",
+    query: { is_real_time: "0", order_type: "2", channel: "0" },
+    paged: false,
+    listFits: ANY_ROW,
+  },
+  affiliate_products: {
+    endpoint: "affiliate_item_detail",
+    query: { sort_rule: "2", page_size: "20", order_type: "2", channel: "0", has_meta_feature: "1", sm_parameter: "0", period_type: "1" },
+    paged: true,
+    listFits: ANY_ROW,
+  },
+  affiliate_kols: {
+    endpoint: "affiliate_performance",
+    query: { page_size: "20", sort_rule: "3", period_type: "1", order_type: "2", channel: "0", has_meta_feature: "1", sm_parameter: "0" },
+    paged: true,
+    listFits: ANY_ROW,
+  },
+  affiliate_commissions: {
+    endpoint: "affiliate_commission_list",
+    paged: true,
+    listFits: (o) => "commissionId" in o,
+    force: { commissionType: "OPEN_CAMPAIGN" },
+  },
+  affiliate_content: { endpoint: "affiliate_content_summary", paged: false, listFits: ANY_ROW },
+};
+
+/** A GraphQL variables object with every `startTime` / `endTime` (any depth) replaced, keeping each value's type. */
+export function withGqlRange(variables: unknown, startSec: number, endSec: number): unknown {
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (!isRecord(node)) return node;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "startTime" || key === "endTime") {
+        const seconds = key === "startTime" ? startSec : endSec;
+        out[key] = typeof value === "number" ? seconds : String(seconds);
+      } else out[key] = walk(value);
+    }
+    return out;
+  };
+  return walk(variables);
+}
+
+async function readAffiliateDays(env: ReaderEnv, id: ReaderId, days: string[], collected: ReaderResponse[]): Promise<void> {
+  const replay = AFFILIATE_REPLAYS[id] as AffiliateReplay;
+  const spec = READER_ENDPOINTS[replay.endpoint] as { method: string; path: string; op?: string };
+  const seen = () => env.template(replay.endpoint) !== undefined;
+  if (!(await env.waitFor(() => env.hasSession() || seen(), READER_TEMPLATE_WAIT_MS))) {
+    throw new Stop(fail("needs_data_page", collected, replay.endpoint));
+  }
+  // the page's own call is the template (its headers, and for GraphQL its query text and variables)
+  await env.waitFor(seen, READER_TEMPLATE_WAIT_MS / 2);
+  const template = env.template(replay.endpoint);
+  const gql = spec.method === "POST";
+  if (gql && !isRecord(template?.body)) throw new Stop(fail("needs_template", collected, replay.endpoint));
+  if (!gql && !env.hasSession()) throw new Stop(fail("needs_data_page", collected, replay.endpoint));
+  const size = replay.paged ? pageSizeOf(template ?? { query: {} }, 20) : 1;
+  for (const day of days.slice(0, AFFILIATE_DAYS_PER_TURN)) {
+    const start = gmt7DateStart(day);
+    const end = start + 86_399;
+    for (let page = 1; page <= (replay.paged ? AFFILIATE_REPLAY_MAX_PAGES : 1); page += 1) {
+      let request: ReaderRequest;
+      if (gql) {
+        const body = template?.body as Record<string, unknown>;
+        const variables = {
+          ...(isRecord(body.variables) ? (withGqlRange(body.variables, start, end) as Record<string, unknown>) : {}),
+          ...(replay.force ?? {}),
+          ...(replay.paged ? { pageNum: page } : {}),
+        };
+        request = buildReaderRequest(env.origin, replay.endpoint, template, { query: { q: spec.op ?? "" }, body: { variables } }, env.session());
+      } else {
+        const query = { ...(replay.query ?? {}), start_time: String(start), end_time: String(end), ...(replay.paged ? { page_num: String(page) } : {}) };
+        request = buildReaderRequest(env.origin, replay.endpoint, template, { query }, env.session());
+      }
+      const response = await send(env, request, collected, { day, page, period: { start: day, end: day } }, true);
+      response.body = trimCaptured(replay.endpoint, response.body);
+      if (classify(response.status, response.body) !== "ok" || !replay.paged) break;
+      const rows = findList(payloadOf(response.body), replay.listFits)?.list.length ?? 0;
+      if (rows < size) break;
+    }
+  }
+}
+
 /** The newest day the affiliate service has data for (`latest_report_date`), any shape. */
 export function latestReportDay(body: unknown): string | undefined {
   const queue: unknown[] = [payloadOf(body), body];
@@ -1899,6 +2051,9 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
       case "traffic":
         await readTraffic(env, job.days ?? [], collected);
         break;
+      case "item_lists":
+        await readItemLists(env, job.days ?? [], collected);
+        break;
       case "order_income":
         partial = await readOrderIncome(env, job.orderIds ?? [], collected, job.orderSns, job);
         break;
@@ -1909,6 +2064,11 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
         await readAffiliateConversions(env, collected, job.history);
         break;
       default: {
+        // 0.3.38: a catch-up job (days) replays those days; the daily job (no days) keeps the page's own answer
+        if (job.days && job.days.length > 0 && AFFILIATE_REPLAYS[job.id]) {
+          await readAffiliateDays(env, job.id, job.days, collected);
+          break;
+        }
         const captures = AFFILIATE_CAPTURES[job.id];
         if (captures) await readAffiliateCaptured(env, captures, collected);
         break;

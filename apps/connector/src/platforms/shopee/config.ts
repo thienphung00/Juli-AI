@@ -118,7 +118,7 @@ export type ReaderId =
   | "order_income"
   /** Connector 0.3.19: Phân Tích Bán Hàng › Truy cập read in the scheduler's own tab (no open tab needed). */
   | "traffic"
-  /** 0.3.38 (contract 3.3): the item lists (item_performance, item_by_source) read in the scheduler's own /datacenter tab, no seller tab needed. Not in READER_IDS until K1/K2 wire it. */
+  /** 0.3.38 (contract 3.3): the item lists (item_performance, item_by_source) read in the scheduler's own /datacenter tab, no seller tab needed. Planned before item_traffic (READER_IDS). */
   | "item_lists"
   | AffiliateReaderId;
 /** The affiliate ("Tăng Đơn Cùng KOL") pages, one reader per page (Connector 0.3.6, every paired shop in 0.3.7). */
@@ -169,6 +169,8 @@ export const READER_IDS: readonly ReaderId[] = [
   // Connector 0.3.12 (P97 T3, recorded 2026-11-09): the 30-day product table, once a day.
   "product_period",
   ...AFFILIATE_READER_IDS,
+  // 0.3.38 (contract 3.3): the item lists, right before item_traffic (no seller tab needed)
+  "item_lists",
   "item_traffic",
 ];
 
@@ -381,6 +383,8 @@ export const DATASET_WINDOW_DAYS: Readonly<Record<string, number>> = {
 export const CATCHUP_TURN_CAP = 60;
 /** Affiliate replay of old days: at most this many per page per catch-up turn (a CAPTCHA came after 12-15 quick replays). */
 export const AFFILIATE_DAYS_PER_TURN = 3;
+/** Answer pages of one replayed affiliate day (page size 20): a longer list ends the day incomplete. */
+export const AFFILIATE_REPLAY_MAX_PAGES = 5;
 /** Requests held back until the second pass starts (13:35 GMT+7): the affiliate_content page and its catch-up. */
 export const SECOND_PASS_RESERVE = 40;
 /**

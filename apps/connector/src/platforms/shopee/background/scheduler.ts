@@ -460,6 +460,16 @@ function ids(responses: ReaderResponse[], previous: string[] | undefined): strin
   return fresh.length > 0 ? fresh : previous;
 }
 
+/** 0.3.38 (contract 7): the (dataset, day, reason) entries of a job's post outcomes that say "unavailable:<reason>". */
+export function unavailableDays(posted: Record<string, string>): { dataset: string; day: string; reason: string }[] {
+  const out: { dataset: string; day: string; reason: string }[] = [];
+  for (const [key, outcome] of Object.entries(posted)) {
+    const m = /^([a-z_]+):(\d{4}-\d{2}-\d{2})/.exec(key);
+    if (m && String(outcome).startsWith("unavailable:")) out.push({ dataset: m[1] as string, day: m[2] as string, reason: String(outcome).slice("unavailable:".length).replace(/[^A-Za-z0-9_:.-]/g, "_").slice(0, 40) });
+  }
+  return out;
+}
+
 /** Reader notes that already name the step a 0-row orders run stopped at (0.3.26). */
 const ZERO_ROW_NOTES: ReadonlySet<string> = new Set(["no_ids_from_page", "no_order_key"]);
 
@@ -1453,6 +1463,7 @@ export class ReaderScheduler {
           lanes: Object.fromEntries((["fresh", "catchup", "history", "stock", "second"] as const).map((lane) => [lane, lanes[lane] ?? 0])),
         },
         ...(run.unpaidTries && run.unpaidTries.length > 0 ? { unpaid_tries: run.unpaidTries } : {}),
+        ...(run.unavailable && run.unavailable.length > 0 ? { unavailable: run.unavailable } : {}),
         ...(run.catchupRead && Object.keys(run.catchupRead).length > 0 ? { read_days: run.catchupRead } : {}),
       };
     }
@@ -1745,6 +1756,8 @@ export class ReaderScheduler {
         ...(job.historyDays ? { historyDays: job.historyDays } : {}),
         // the cut day is posted incomplete (`complete: false`): the poster reads this flag
         ...(cut ? { budgetCut: true } : {}),
+        // 0.3.38: the read-days answer had contract >= 2: the readers' posts say whether a day was read whole
+        ...(run.v2 ? { v2: true } : {}),
       };
       const posted = await this.deps.sink.postReader(readerJob, responses);
       const skippedEntries =
@@ -1804,6 +1817,8 @@ export class ReaderScheduler {
       const retries = again.map((j) => ({ ...j, retry: true }));
       const catchupRead = this.catchupRead(run, job, readerJob, posted, responses);
       const tries = job.id === "order_income" && !cut ? this.unpaidTriesOf(sched, job, posted, responses) : [];
+      // 0.3.38 (contract 7): the days the readers found Shopee cannot answer ("<dataset>:<day>" = "unavailable:<reason>")
+      const unavailable = run.v2 ? unavailableDays(posted) : [];
       let outcome = jobOutcome(job.id, posted, summary, note, responses);
       // a cut read keeps what it posted but is not final: waiting_budget leads (the second pass reads it again)
       if (cut) outcome = mergeOutcome("waiting_budget", outcome);
@@ -1824,6 +1839,7 @@ export class ReaderScheduler {
         ...(catchupRead ? { catchupRead } : {}),
         ...(affiliateData ? { affiliateData } : {}),
         ...(tries.length > 0 ? { unpaidTries: [...(run.unpaidTries ?? []), ...tries].slice(-100) } : {}),
+        ...(unavailable.length > 0 ? { unavailable: [...(run.unavailable ?? []), ...unavailable].slice(-200) } : {}),
       };
       // contract 3.1 / 8: the days accepted complete today, and what a catch-up day last cost (per reader)
       const readToday = this.readTodayAfter(sched, run.day, catchupRead, run.catchupRead);
