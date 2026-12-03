@@ -5,6 +5,10 @@ read-only in the database. See ``services.ingest.read_days``. C5e: each hole day
 claimed for the asking token, so two computers of one shop do not both read it
 (``services.ingest.read_day_claims``).
 
+batch-1203 K3: a Connector >= 0.3.38 gets the v2 answer (``contract`` 2, ``windows``,
+``already_fresh``, ``role`` / ``takeover_at``, ``not_available``; 60-day datasets); an older one the
+v1 answer exactly, never a day older than 30.
+
 batch-1201-c: the answer depends on the asking Connector's version (``X-Connector-Version``: the
 ``order_income_unsettled`` day list only from 0.3.38; the ``unsettled_orders`` refs only from
 0.3.37, the first that reads them, so an older one never holds their lease), unpaid orders are
@@ -21,7 +25,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.routes.ingest import get_ingest_principal
@@ -41,6 +45,11 @@ async def get_read_days(
     connector_version: str | None = Header(
         default=None, alias="X-Connector-Version", max_length=32
     ),
+    # contract 2.1 (Connector >= 0.3.38; an older one sends none): which pass asks, the requests it
+    # may still send today and the sections blocked now. Unknown names are ignored.
+    pass_: str | None = Query(default=None, alias="pass", max_length=16),
+    budget_left: int | None = Query(default=None, ge=0, le=800),
+    blocked: str | None = Query(default=None, max_length=64),
 ) -> dict[str, Any]:
     if principal.platform != PLATFORM_SHOPEE:
         raise HTTPException(status_code=403, detail={"code": "platform_not_allowed"})
@@ -70,13 +79,33 @@ async def get_read_days(
         )
     if not unpaid_retry.reads_refs(connector_version):
         answer.pop("unsettled_orders", None)
+    if read_days.wants_v2(connector_version):
+        # batch-1203 K3 (contract 2.4): primary / standby by token; a standby before the 09:30 VN
+        # takeover gets no day and no ref, so it leases nothing
+        async with with_shop_scope(session, principal.shop_id):
+            decision = await read_day_claims.assign_role(
+                session,
+                shop_id=principal.shop_id,
+                token_id=principal.token_id,
+                comps=computers,
+                now=now,
+            )
+        answer = read_day_claims.restrict(answer, decision)
+    unavailable = computers.unavailable.get(str(principal.token_id), frozenset())
+    if read_days.wants_v2(connector_version):
+        asked = read_day_claims.query_unavailable(budget_left, blocked)
+        unavailable = (
+            read_day_claims.EVERYTHING
+            if read_day_claims.EVERYTHING in (asked, unavailable)
+            else unavailable | asked
+        )
     out = await read_day_claims.claim_holes(
         answer,
         shop_id=principal.shop_id,
         token_id=principal.token_id,
         now=now,
         released=computers.released,
-        unavailable=computers.unavailable.get(str(principal.token_id), frozenset()),
+        unavailable=unavailable,
     )
     await unpaid_retry.note_offered(
         out,
