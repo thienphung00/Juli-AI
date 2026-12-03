@@ -294,7 +294,9 @@ def names_product(intent: dict[str, Any]) -> bool:
 #: registry metric key -> the agent's own metric key (where they differ)
 REGISTRY_TO_AGENT = {
     "cost_ads": "ads_spend",
-    "cost_total_pct": "cost_ratio",
+    # Chat's cost chain covers the marketing lines (ads, affiliate, Ưu đãi): the registry's
+    # `cost_marketing_pct`. `cost_total_pct` also holds COGS, fees, shipping: not Chat's figure.
+    "cost_marketing_pct": "cost_ratio",
     "net_revenue": "net_revenue",
 }
 

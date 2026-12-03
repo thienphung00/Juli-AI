@@ -39,6 +39,7 @@ def merge_campaigns(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
     from decimal import Decimal
 
     from juli_backend.services.analytics_agent.registry_reads import (
+        campaign_profit_after_ads,
         roas_break_even,
         roas_direct,
     )
@@ -104,7 +105,9 @@ def merge_campaigns(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "break_even": roas_break_even(g["gmv"], before)
                 if before is not None and g["gmv"] is not None
                 else None,
-                "profit_after_ads": None if before is None else before - g["spend"],
+                "profit_after_ads": None
+                if before is None
+                else campaign_profit_after_ads(before, g["spend"]),
                 # the products the campaign spends on, biggest spend first (ads report by product)
                 "items": sorted(g["items"], key=lambda k: -g["items"][k])[:5],
                 **_own_figures(g),
@@ -167,21 +170,23 @@ def _product_break_even(p: Any) -> dict[str, Any]:
     }
 
 
-def ads_total_profit(
-    ads_gmv: Decimal | None,
-    spend: Decimal | None,
-    break_even_roas: Decimal | None,
-    cancel_rate: Decimal | None,
-) -> Decimal | None:
-    """The ads' profit after ads (owner #121: orders x profit per order - spend, on every
-    credited order): ads GMV (Shopee's, placed) x (1 - cancel rate) ÷ ROAS hoà vốn - spend.
-    The cancel rate is applied as on the campaigns' own orders (`measure.campaign_days_of`: an
-    unknown rate removes nothing). None when the GMV, the spend or ROAS hoà vốn is unknown."""
-    if ads_gmv is None or spend is None or break_even_roas is None or break_even_roas <= 0:
-        return None
-    cancel = Decimal(0) if cancel_rate is None else cancel_rate
-    keep = Decimal(1) - min(max(cancel, Decimal(0)), Decimal(1))
-    return ads_gmv * keep / break_even_roas - spend
+def _ads_components(view: Any, split: dict[str, Any]) -> dict[str, Decimal | None]:
+    """The registry components `channel_profit_ads` reads, minus the ads spend: the known orders'
+    ladder components, the shop GMV (the channel split's kpi) and the two channel GMVs (the
+    channel split's Quảng cáo and Tiếp thị liên kết rows). A shop with no affiliate row has 0
+    affiliate GMV."""
+    from juli_backend.services.shopee_profit.ladder import components_of
+
+    by = {str(r.get("key")): r for r in split["rows"]}
+
+    def dec(v: Any) -> Decimal | None:
+        return None if v is None else Decimal(str(v))
+
+    comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
+    comps["gmv"] = dec(split["kpis"].get("gmv"))
+    comps["ads_gmv_confirmed"] = dec((by.get("ads") or {}).get("gmv"))
+    comps["affiliate_gmv"] = dec((by.get("affiliate") or {}).get("gmv")) or Decimal(0)
+    return comps
 
 
 #: the ads report's lines outside DVHT Sản phẩm (whose spend the campaigns carry)
@@ -192,14 +197,15 @@ def ads_period_figures(
     daily: Any,
     *,
     rows: list[dict[str, Any]],
-    break_even: Decimal | None,
+    components: dict[str, Decimal | None],
     withheld: bool,
-    cancel: Decimal | None,
 ) -> dict[str, Any]:
     """One period's ads figures from the screens' own readers: `daily` = the ads days
     (`loaders.AdsDaily`, spend and GMV of one source per day), `rows` = Tổng quan's channel
-    rows (the ads lines), `break_even` = the shop's ROAS hoà vốn of the same window, unused
-    when the shop profit is `withheld` (low cost coverage). A window with a day the ads report
+    rows (the ads lines), `components` = the window's registry components without the ads spend (net
+    revenue and costs of the known orders, shop GMV, affiliate and confirmed ads GMV): the ads'
+    profit is the registry's `channel_profit_ads` over them, unused when the shop profit is
+    `withheld` (low cost coverage). A window with a day the ads report
     does not cover has no spend, GMV, ROAS, profit or line figure: never a partial sum."""
     from juli_backend.services.shopee_profit.ads_days import SOURCE_INCOME_TOPUP
 
@@ -221,7 +227,11 @@ def ads_period_figures(
         from juli_backend.services.analytics_agent.registry_reads import roas
 
         roas_ = roas(gmv, spend)
-    profit = ads_total_profit(gmv, spend, None if withheld else break_even, cancel)
+    profit = None
+    if spend is not None and not withheld:
+        from juli_backend.services.analytics_agent.registry_reads import channel_profit_ads
+
+        profit = channel_profit_ads({**components, "ads_spend": spend})
     return {
         "complete": complete,
         "spend": None if spend is None else float(spend),
@@ -808,12 +818,10 @@ class ServiceData:
 
     async def ads_period(self, a: date, b: date) -> dict[str, Any] | None:
         """The whole ads over [a, b] (`ads_period_figures`): the ads days and ads lines of the
-        screens' view, the shop's ROAS hoà vốn of that window and the cancel rate on the days
-        the campaigns' own orders read it. None when the shop has no Shopee window."""
-        from juli_backend.services.shopee_analytics import channel_split, loaders
+        screens' view and the registry components of that window (the ads' profit is the
+        registry's `channel_profit_ads`). None when the shop has no Shopee window."""
+        from juli_backend.services.shopee_analytics import channel_split
         from juli_backend.services.shopee_analytics.shared import shop_profit_of
-        from juli_backend.services.shopee_analytics.windows import Window
-        from juli_backend.services.shopee_recommendations.measure import CANCEL_RATE_DAYS
 
         async with self._f() as s:
             try:
@@ -822,15 +830,11 @@ class ServiceData:
                     return None
                 view = env.view
                 split = await channel_split.split_figures(s, self.shop, view, view.window)
-                first, last = view.window.start, view.window.end
-                recent = max(first, last - timedelta(days=CANCEL_RATE_DAYS - 1))
-                cancel = await loaders.load_cancel_rate(s, self.shop, Window(recent, last))
                 return ads_period_figures(
                     view.data.ads_daily,
                     rows=split["rows"],
-                    break_even=view.profit.break_even_roas,
+                    components=_ads_components(view, split),
                     withheld=shop_profit_of(view).withheld,
-                    cancel=cancel,
                 )
             finally:
                 await s.rollback()

@@ -15,8 +15,8 @@ from juli_backend.services.analytics_agent.chains import (
     COST_METRIC,
     COUNTS,
     MONEY_METRICS,
-    _cost,
     bucket,
+    cost_ratio_of,
     metric_value,
 )
 from juli_backend.services.analytics_agent.types import DataPort, LabelTable
@@ -271,11 +271,7 @@ async def _total(
         a1, b1 = w.cur
         l1, l0 = await data.cost_lines_pair(a1, b1, a0, b0)
 
-        def ratio(lines: dict[str, Any]) -> float | None:
-            cost, net = _cost(lines), lines.get("net_revenue")
-            return None if cost is None or not net else cost / float(net)
-
-        return ratio(l1), (ratio(l0) if w.prev else None)
+        return cost_ratio_of(l1), (cost_ratio_of(l0) if w.prev else None)
     if metric in MONEY_METRICS:
         o1 = await data.overview(*w.cur)
         o0 = await data.overview(*w.prev) if w.prev else {}

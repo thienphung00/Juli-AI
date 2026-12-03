@@ -9,25 +9,27 @@ Made-up components, in memory only (no DB, no LLM). The registry (`metrics.regis
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from juli_backend.services.analytics_agent import lookup
+from juli_backend.services.analytics_agent import chains, lookup, routing
 from juli_backend.services.analytics_agent.data_service import (
     ServiceData,
-    ads_total_profit,
+    _ads_components,
+    ads_period_figures,
     merge_campaigns,
 )
 from juli_backend.services.analytics_agent.registry_reads import roas_break_even
 from juli_backend.services.exports import collect
 from juli_backend.services.metrics.compute import evaluate, raw_value
-from tests.unit.analytics_agent.fakes import FakeData
+from tests.unit.analytics_agent.fakes import AS_OF, FakeData, shop_rows
 
 D = Decimal
+PRESET = "last_7d_vs_prev_7d"
 WIN = (date(2026, 11, 2), date(2026, 11, 8))
 PREV = (date(2026, 10, 26), date(2026, 11, 1))
 
@@ -131,14 +133,6 @@ def test_uu_dai_is_promo_voucher_combo_and_fees_never_enter_it() -> None:
     assert reg("cost_marketing") == reg("cost_ads") + reg("cost_affiliate") + reg("cost_offers")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="chains._cost (analytics_agent/chains.py:972) sums cost_ads + cost_affiliate only and "
-    "leaves Ưu đãi out ('own line'); registry cost_marketing = cost_ads + cost_affiliate + "
-    "cost_offers. Chat's 'Tổng chi phí / doanh thu thực' (cost_ratio) is therefore below the "
-    "registry's marketing cost share by cost_offers / net revenue. Needs an owner call (the cost "
-    "chain presents Ưu đãi as its own step); not a small registry-read change.",
-)
 async def test_chat_cost_ratio_counts_uu_dai_as_a_cost_like_the_registry() -> None:
     pay = service_payloads()
     lines = {
@@ -248,27 +242,151 @@ def test_campaign_profit_after_ads_is_registry_contribution_minus_spend() -> Non
     assert got["profit_after_ads"] == contribution - reg("cost_ads", comps)
 
 
-def test_ads_profit_after_ads_uses_the_registry_contribution_rate() -> None:
-    """Chat's ads figure (owner #121): ads GMV x (1 - cancel) / ROAS hoà vốn - spend. With no
-    cancel it equals ads GMV x registry `contribution_rate` - registry `cost_ads`."""
-    be = raw("roas_break_even")
-    ads_gmv = COMPONENTS["ads_gmv_platform"]
-    got = ads_total_profit(ads_gmv, reg("cost_ads"), be, None)
-    assert got is not None and ads_gmv is not None
-    assert got == pytest.approx(ads_gmv * raw("contribution_rate") - reg("cost_ads"), rel=D("1e-9"))
-    assert ads_total_profit(ads_gmv, reg("cost_ads"), None, None) is None
+def ads_components() -> dict[str, Decimal | None]:
+    """The registry components `channel_profit_ads` reads, minus the ads spend."""
+    return {k: v for k, v in COMPONENTS.items() if k != "ads_spend"}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="registry channel_profit_ads = net_revenue_known x (ads_gmv_confirmed / gmv) x "
-    "contribution_rate - cost_ads (confirmed ads GMV over shop GMV); Chat's "
-    "data_service.ads_total_profit (:170) uses Shopee's placed ads GMV (ads_gmv_platform) over "
-    "net revenue (owner #121), so the two ads profits differ on the same window. Different "
-    "bases by design; needs an owner call which one Chat should state.",
-)
+def ads_daily(spend: Decimal) -> Any:
+    return SimpleNamespace(
+        window_days=7,
+        days_covered=7,
+        source_by_day={},
+        spend=spend,
+        gmv=COMPONENTS["ads_gmv_platform"],
+    )
+
+
 def test_chat_ads_profit_equals_registry_channel_profit_ads() -> None:
-    be = raw("roas_break_even")
-    chat = ads_total_profit(COMPONENTS["ads_gmv_platform"], reg("cost_ads"), be, None)
-    assert chat is not None
-    assert float(chat) == pytest.approx(float(raw("channel_profit_ads")), rel=1e-6)
+    """The ads' profit after ads is the registry's, on confirmed ads GMV over shop GMV (the old
+    placed-GMV figure of owner #121 is gone)."""
+    got = ads_period_figures(
+        ads_daily(reg("cost_ads")),
+        rows=[],
+        components=ads_components(),
+        withheld=False,
+    )
+    expected = raw("channel_profit_ads")
+    assert got["profit_after_ads"] == pytest.approx(float(expected), rel=1e-6)
+    # a different basis than the old formula: placed ads GMV / ROAS hoà vốn - spend
+    old = (COMPONENTS["ads_gmv_platform"] or D(0)) / raw("roas_break_even") - reg("cost_ads")
+    assert got["profit_after_ads"] != pytest.approx(float(old), rel=1e-3)
+    # the ads spend is the registry's cost_ads and the ROAS the registry's too
+    assert got["spend"] == float(reg("cost_ads"))
+    assert got["roas"] == pytest.approx(float(reg("roas")))
+
+
+def test_ads_profit_is_withheld_or_unknown_exactly_when_its_inputs_are() -> None:
+    withheld = ads_period_figures(
+        ads_daily(reg("cost_ads")), rows=[], components=ads_components(), withheld=True
+    )
+    assert withheld["profit_after_ads"] is None and withheld["spend"] == float(reg("cost_ads"))
+    no_ads_gmv = {**ads_components(), "ads_gmv_confirmed": None}
+    unknown = ads_period_figures(
+        ads_daily(reg("cost_ads")), rows=[], components=no_ads_gmv, withheld=False
+    )
+    assert unknown["profit_after_ads"] is None
+    part = SimpleNamespace(window_days=7, days_covered=5, source_by_day={}, spend=D(1), gmv=D(1))
+    assert (
+        ads_period_figures(part, rows=[], components=ads_components(), withheld=False)[
+            "profit_after_ads"
+        ]
+        is None
+    )
+
+
+def test_ads_components_come_from_the_channel_split_rows_and_the_shop_kpi() -> None:
+    split = {
+        "kpis": {"gmv": 10_000_000.0},
+        "rows": [
+            {"key": "ads", "gmv": 2_800_000.0},
+            {"key": "affiliate", "gmv": None},
+            {"key": "organic", "gmv": 5.0},
+        ],
+    }
+    comps = _ads_components(SimpleNamespace(pairs=[]), split)
+    assert comps["gmv"] == D(10_000_000)
+    assert comps["ads_gmv_confirmed"] == D(2_800_000)
+    assert comps["affiliate_gmv"] == D(0)  # a shop with no affiliate row has none
+    assert comps["net_revenue_known"] == D(0)  # no known order yet: the ladder's own zero
+
+
+async def test_chat_cost_ratio_is_the_registry_cost_marketing_pct_and_counts_uu_dai() -> None:
+    pay = service_payloads()
+    lines = {
+        "net_revenue": pay["net_revenue"],
+        "cost_ads": pay["kpis"]["cost_ads"],
+        "cost_affiliate": pay["kpis"]["cost_affiliate"],
+        "cost_offers": pay["kpis"]["cost_offers"],
+    }
+    assert chains._cost(lines) == pytest.approx(float(reg("cost_marketing")))  # 600k+250k+200k
+    assert chains._cost(lines) == pytest.approx(1_050_000.0)
+    assert chains.cost_ratio_of(lines) == pytest.approx(
+        float(reg("cost_marketing") / D(pay["net_revenue"]))
+    )  # registry cost_marketing_pct = cost_marketing / net_revenue
+    # without Ưu đãi the old figure was 850k / 8M; the registry's is 1.05M / 8M
+    assert chains.cost_ratio_of(lines) == pytest.approx(0.13125)
+    # a line Chat has no figure for adds nothing; all unknown = None, never 0
+    assert chains._cost({**lines, "cost_offers": None}) == pytest.approx(850_000.0)
+    none = {"cost_ads": None, "cost_affiliate": None, "cost_offers": None}
+    assert chains._cost(none) is None
+    assert chains._cost({**none, "cost_offers": 5.0}) is None  # Ưu đãi alone is no total
+    assert chains.cost_ratio_of({**lines, "net_revenue": None}) is None
+    assert chains.cost_ratio_of({**lines, "net_revenue": 0}) is None
+
+
+def test_the_registry_cost_key_chat_answers_is_cost_marketing_pct_not_cost_total_pct() -> None:
+    """Chat's cost chain holds ads + affiliate + Ưu đãi: the registry's `cost_marketing_pct`.
+    `cost_total_pct` also holds COGS, packaging, fees and shipping, which Chat does not compute."""
+    assert routing.REGISTRY_TO_AGENT["cost_marketing_pct"] == "cost_ratio"
+    assert "cost_total_pct" not in routing.REGISTRY_TO_AGENT
+
+
+async def test_cost_chain_keeps_uu_dai_as_its_own_step_and_counts_it() -> None:
+    """Ưu đãi stays a visible line of the chain and is in the total both windows; when it drives
+    the change it carries its own contribution."""
+    first = AS_OF - timedelta(days=40)
+    shop = shop_rows(first, AS_OF, orders=5.0)
+
+    def costs(a: date, b: date, item: str | None) -> dict[str, Any]:
+        now = b >= AS_OF
+        return {
+            "net_revenue": 10_000.0 if item is None else None,
+            "cost_ads": 300.0,
+            "cost_affiliate": 100.0,
+            "cost_offers": 900.0 if now else 100.0,  # Ưu đãi alone moves the total
+        }
+
+    data = cast(Any, FakeData(shop, costs=costs))
+    r = await chains.run_chain(data, "cost_change", None, PRESET, AS_OF)
+    head = r.findings[0]
+    assert head.now == pytest.approx(1300 / 10_000)  # 300 + 100 + 900, not 400
+    assert head.before == pytest.approx(500 / 10_000)
+    offers = next(f for f in r.findings if f.node == "cost_offers")
+    assert (offers.now, offers.before) == (900.0, 100.0)
+    assert offers.contribution_pct == pytest.approx(100.0)  # all of the +800
+    assert "own_line" not in offers.flags
+    assert any(x.startswith("step2 lines:") and "cost_offers +800" in x for x in r.steps)
+
+
+def test_campaign_roas_hoa_von_is_the_registry_ratio_over_its_own_gmv() -> None:
+    """`merge_campaigns` hands the campaign's direct GMV in as the registry's `net_revenue_known`:
+    the campaign's contribution is that GMV x the products' contribution rate (buyer-paid basis,
+    `evaluate.campaign_profile`), so the registry ratio is 1 / that rate, not another figure."""
+    gmv, rate, spend = D(3_000_000), D("0.30"), D(600_000)
+    row = {
+        "key": "c1",
+        "name": "Campaign",
+        "spend": spend,
+        "gmv": gmv,
+        "before_ads": gmv * rate,
+        "items": {},
+    }
+    (got,) = merge_campaigns([row])
+    comps = {"net_revenue_known": gmv, "cogs": gmv * (1 - rate), "packaging": D(0),
+             "fees": D(0), "shipping_net": D(0)}  # fmt: skip
+    assert raw_value("contribution_rate", comps) == rate
+    assert got["break_even"] == pytest.approx(float(1 / rate))
+    be = raw_value("roas_break_even", comps)
+    assert isinstance(be, Decimal) and got["break_even"] == pytest.approx(float(be))
+    assert got["profit_after_ads"] == gmv * rate - spend

@@ -6,7 +6,6 @@ from __future__ import annotations
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -23,17 +22,15 @@ from juli_backend.services.analytics_agent import (
 )
 from juli_backend.services.analytics_agent.data_service import (
     ads_period_figures,
-    ads_total_profit,
 )
 from juli_backend.services.analytics_agent.frames import blocks, contract, writer
 from juli_backend.services.analytics_agent.frames.validator import SlotRules
-from juli_backend.services.shopee_analytics.loaders import PLACED, AdsDaily
+from juli_backend.services.shopee_analytics.loaders import AdsDaily
 from juli_backend.services.shopee_profit import shop_profit
 from juli_backend.services.shopee_profit.ads_days import (
     SOURCE_CONNECTOR,
     SOURCE_INCOME_TOPUP,
 )
-from juli_backend.services.shopee_recommendations.measure import campaign_days_of
 from tests.support.shopee_analytics import CUR_END, CUR_START
 from tests.unit.analytics_agent.bank.sqlite_data import SqliteServiceData
 from tests.unit.analytics_agent.bank.world import build_sqlite, sqlite_factory
@@ -122,27 +119,6 @@ def test_an_ads_profit_question_is_not_refused_as_a_pairing() -> None:
     assert applies.refusal(it, L) is None
 
 
-def test_ads_profit_is_ads_gmv_over_break_even_after_cancels_minus_spend() -> None:
-    d = Decimal
-    # ROAS 5.00 above the shop's ROAS hoà vốn 4.00, yet 30 % of the placed orders are cancelled
-    assert ads_total_profit(d(500), d(100), d(4), None) == d(25)
-    assert ads_total_profit(d(500), d(100), d(4), d("0.3")) == d("-12.5")
-    for gmv, spend, be in ((None, d(1), d(4)), (d(1), None, d(4)), (d(1), d(1), None)):
-        assert ads_total_profit(gmv, spend, be, d("0.1")) is None
-
-
-@pytest.mark.parametrize("cancel", [None, Decimal(0), Decimal("0.3"), Decimal("1.5"), Decimal(-1)])
-def test_the_cancel_rate_is_applied_as_on_the_campaigns_own_orders(cancel: Decimal | None) -> None:
-    row = SimpleNamespace(
-        segment="c1", day=DATA_END, order_type=PLACED, impressions=0, clicks=0,
-        extra={"direct_order": 100},
-    )  # fmt: skip
-    kept = campaign_days_of([row], cancel)["c1"][DATA_END].orders
-    # break-even 1 and no spend: the profit is the GMV times the kept share
-    got = ads_total_profit(Decimal(100), Decimal(0), Decimal(1), cancel)
-    assert got is not None and float(got) == pytest.approx(kept)
-
-
 def _daily(days: int = 7, covered: int = 7, source: str = SOURCE_CONNECTOR) -> AdsDaily:
     sources = {DATA_END - timedelta(days=i): source for i in range(covered)}
     return AdsDaily(
@@ -159,8 +135,23 @@ def _ad_rows(shop_plus: float | None = 20) -> list[dict[str, Any]]:
     ]
 
 
+#: registry components of the window (without the ads spend): the ads' `channel_profit_ads` is
+#: 800 x (500 / 1000) x (250 / 800) - 100 = 25
+def _components() -> dict[str, Decimal | None]:
+    return {
+        "net_revenue_known": Decimal(800),
+        "cogs": Decimal(550),
+        "packaging": Decimal(0),
+        "fees": Decimal(0),
+        "shipping_net": Decimal(0),
+        "gmv": Decimal(1000),
+        "ads_gmv_confirmed": Decimal(500),
+        "affiliate_gmv": Decimal(0),
+    }
+
+
 def _figures(daily: AdsDaily, **kw: Any) -> dict[str, Any]:
-    base = {"break_even": Decimal(4), "withheld": False, "cancel": None, "rows": _ad_rows()}
+    base = {"components": _components(), "withheld": False, "rows": _ad_rows()}
     return ads_period_figures(daily, **(base | kw))
 
 
@@ -177,8 +168,15 @@ def test_a_period_missing_an_ads_report_day_shows_no_ads_figure(daily: AdsDaily)
     assert got["lines"] == [{"key": "ads_shop", "spend": None}]
 
 
-@pytest.mark.parametrize("kw", [{"break_even": None}, {"withheld": True}])
-def test_profit_is_unknown_without_a_reliable_break_even(kw: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"components": {**_components(), "ads_gmv_confirmed": None}},
+        {"components": {**_components(), "net_revenue_known": Decimal(0)}},
+        {"withheld": True},
+    ],
+)
+def test_profit_is_unknown_without_its_registry_inputs(kw: dict[str, Any]) -> None:
     got = _figures(_daily(), **kw)
     assert got["profit_after_ads"] is None and got["roas"] == 5
 
@@ -306,10 +304,11 @@ async def test_the_ads_period_reads_the_screens_own_figures(
     assert got["complete"] and got["spend"] == screen["ads"]["spend"] > 0
     assert got["gmv"] == screen["ads"]["gmv_placed"]
     assert round(got["roas"], 2) == screen["ads"]["roas"]
-    # the screen's ROAS hoà vốn is rounded to 2 decimals; cancels only lower what is kept
+    # the ads' profit is the registry's channel_profit_ads: contribution of the ads' confirmed
+    # share of the shop's GMV, less the spend
     assert known is not None
     kept = known["profit_after_ads"] + known["spend"]
-    assert 0 < kept <= known["gmv"] / screen["profit"]["break_even_roas"] * 1.01
+    assert kept > 0
     spent = sum(float(c["spend"]) for c in camps) + sum(x["spend"] for x in got["lines"])
     assert spent <= got["spend"] + 1
 
