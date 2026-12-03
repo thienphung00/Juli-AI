@@ -530,9 +530,24 @@ async def queue_readback_after_executed(
     )
     specs = []
     filled: list[ShopeeFillJob] | None = None
+    code: str | None = None
     for event in events:
         change = (event.payload or {}).get("change") or {}
         kind, target = str(change.get("change_kind")), dict(change.get("target") or {})
+        if kind in COMBO_CHANGE_KINDS and not any(
+            target.get(k) for k in ("combo_id", "id", "combo_name", "name")
+        ):
+            # an import names no combo: its read-back is the card's code, as for a card done in
+            # Juli (``service.mark_executed``), so the ``combos`` reader runs and posts the list
+            if code is None:
+                found = await session.scalar(
+                    select(ShopProposal.code).where(
+                        ShopProposal.id == card_id, ShopProposal.shop_id == shop_id
+                    )
+                )
+                code = str(found or "")
+            if code:
+                target["combo_name"] = code
         if kind == "affiliate_commission":
             # a card over several products names the first one; the filled form holds them all
             if filled is None:
