@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 260,
-  "passing": 228,
+  "count": 264,
+  "passing": 232,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -130,7 +130,7 @@
    "multi-two-asks": "de0a8784eb644a96",
    "multi-what-and-why": "b842e82c2c4045f2",
    "sa08-affiliate-orders-and-commission": "ddc97641ca3f08b1",
-   "vague-how-is-shop": "7bb2b854d727a8dc",
+   "vague-how-is-shop": "027fde0c0ab43fc9",
    "vague-why-down": "24e4f3f6e3beaa20",
    "vague-noaccent": "05b9c12186c53213",
    "vague-which-number": "91d8f256865e29a1",
@@ -262,7 +262,11 @@
    "r3-advice-no-estimate-word": "50bca012c3a24f1d",
    "r3-scope-colon-list-one-parse": "151015af0b8bb758",
    "refuse-title-aov-other": "7dad862842532a3e",
-   "refuse-title-aov-kind": "c0dc97f3c2e51d8a"
+   "refuse-title-aov-kind": "c0dc97f3c2e51d8a",
+   "compare-30d-before-low-fits-keeps-window": "00298033cfdddac4",
+   "orders-two-named-months": "b0b0434efe8a93be",
+   "orders-3-days-last-n-data-days": "be504bff9f782353",
+   "orders-7d-after-yesterday-data-stops": "c29fb53d36b1a3f7"
   }
  },
  "advisor": {

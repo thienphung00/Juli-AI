@@ -66,6 +66,9 @@ REASON_TEXT: dict[str, str] = {
     # the card's kind has no forecast (live check 30/11: these read "Chưa đủ số liệu của shop",
     # which blamed the shop's data), and a card the daily job has not computed yet
     "no_spec": "Loại đề xuất này chưa có dự báo; sẽ đo sau khi chạy.",
+    "discount_not_below_current": (
+        "Giá sau giảm không thấp hơn giá khách đang trả: nhập %GIẢM cao hơn mức hiện có."
+    ),
     "not_computed": "Chưa tính xong; sẽ có sau lần cập nhật tới.",
     # -- profit is "—" while the rest has a figure --
     "profit_no_cost_data": (
@@ -126,7 +129,8 @@ def text_for(code: str | None) -> str | None:
     """The sentence of ``code``; ``None`` for no code. An unknown code gets the general sentence."""
     if code is None:
         return None
-    return REASON_TEXT.get(code) or _UNDATED.get(code) or REASON_TEXT["no_estimate"]
+    head = code.partition(":")[0]
+    return REASON_TEXT.get(head) or _UNDATED.get(head) or REASON_TEXT["no_estimate"]
 
 
 def stale_reason(marker: StaleMarker) -> dict[str, str]:
@@ -159,13 +163,25 @@ def reason_fields(code: str | None) -> dict[str, str | None]:
     return {"reason_code": code, "reason_text": text_for(code)}
 
 
+#: codes whose sentence carries detail that ``REASON_TEXT`` cannot (``manual.refusal`` builds it)
+_DETAILED = frozenset({"discount_not_below_current"})
+
+
 def current_texts(node: Any) -> None:
     """Rewrite, in place, every stored sentence under ``node`` from the ``reason_code`` saved
     beside it: ``reason_text``, and the ``message`` of a ``profit_unknown`` warning. A code this
     table does not hold (retired, or another table's) keeps its stored text; no key is added."""
     if isinstance(node, MutableMapping):
         code = node.get("reason_code")
-        if isinstance(code, str) and code in REASON_TEXT:
+        head = code.partition(":")[0] if isinstance(code, str) else None
+        if head in _DETAILED:
+            # the sentence carries the stored detail (the minimum %GIẢM): an old row keeps
+            # it in the code string and is rebuilt from it, a new row keeps its stored text
+            if ":" in code and "reason_text" in node:
+                from juli_backend.services.shopee_recommendations.manual import refusal
+
+                node["reason_text"] = refusal(code)["message"]
+        elif isinstance(code, str) and code in REASON_TEXT:
             if "reason_text" in node:
                 node["reason_text"] = REASON_TEXT[code]
             if node.get("type") == "profit_unknown" and "message" in node:

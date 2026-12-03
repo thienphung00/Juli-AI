@@ -233,7 +233,7 @@ def _all_text(sink: Any) -> str:
 
 
 async def test_ads_profit_question_answers_ads_for_both_periods_never_shop_profit() -> None:
-    cur_end, prev_end = DATA_END, date(2026, 11, 21)
+    cur_end, prev_end = DATA_END, date(2026, 11, 7)
     data = AdsData(
         _shop(),
         entity={
@@ -245,14 +245,14 @@ async def test_ads_profit_question_answers_ads_for_both_periods_never_shop_profi
     )
     sink, llm = await _ask(data, "Quảng cáo 7 ngày qua lãi hay lỗ?", [_status()], _lookup("profit"))
     (answer,) = sink.of("data_answer")
-    assert answer["window_vi"] == "24/11–28/11 so với 17/11–21/11"
+    assert answer["window_vi"] == "22/11–28/11 so với 01/11–07/11"
     assert [(r["label_vi"], r["value_vi"], r["detail_vi"]) for r in answer["rows"]] == [
         ("Chi phí quảng cáo", "100,000 đ", "Kỳ trước 80,000 đ"),
         ("GMV từ quảng cáo", "500,000 đ", "Kỳ trước 480,000 đ"),
         ("ROAS", "5.00", "Kỳ trước 6.00"),
         ("Lợi nhuận sau quảng cáo", "−12,500 đ", "Kỳ trước 4,000 đ"),
     ]
-    assert sink.of("lead")[0]["text_vi"] == "Quảng cáo lỗ 12,500 đ."
+    assert sink.of("lead")[0]["text_vi"].startswith("Quảng cáo lỗ 12,500 đ.")
     (frame,) = sink.of("frame")
     assert frame["frame"] == "ads_total"
     assert frame["blocks"][0]["columns"] == ["", "Kỳ này", "Kỳ trước", "Thay đổi"]
@@ -278,7 +278,7 @@ async def test_the_ads_verdict_comes_from_the_profit_sign_only(
         _shop(), entity={"ads_period": {DATA_END: _period(100_000.0, 500_000.0, profit)}}
     )
     sink, _ = await _ask(data, "Quảng cáo 7 ngày qua lãi hay lỗ?", [_status()], _lookup("profit"))
-    assert sink.of("lead")[0]["text_vi"] == lead
+    assert sink.of("lead")[0]["text_vi"].startswith(lead)  # then the data day and notes
     rows = sink.of("data_answer")[0]["rows"]
     assert rows[0]["detail_vi"] == "Kỳ trước —"  # no figure for the period before: never 0
 
@@ -417,7 +417,7 @@ async def test_the_questions_own_words_never_name_a_product() -> None:
         entity={"ads_period": {DATA_END: _period(100_000.0, 500_000.0, 7_000.0)}},
     )
     sink, _ = await _ask(data, "Quảng cáo 7 ngày qua lãi hay lỗ?", [_status()], _lookup("profit"))
-    assert sink.of("lead")[0]["text_vi"] == "Quảng cáo lãi 7,000 đ."
+    assert sink.of("lead")[0]["text_vi"].startswith("Quảng cáo lãi 7,000 đ.")
     named = _status(raw_text="Quảng cáo dây rút 7 ngày qua lãi hay lỗ?")
     assert await routing.product_in_text(data, named) == "dây rút"
 
@@ -429,7 +429,13 @@ def _products(orders: dict[str, tuple[int, int]], gmv: dict[str, tuple[int, int]
     """(before, now) per product, on one day of each side of "7 ngày qua"."""
     out = []
     for item in orders:
-        for i, day in enumerate((date(2026, 11, 18), date(2026, 11, 26))):
+        # the "before" figure sits in the window before of both "7 ngày qua" (01-07/11) and
+        # "tuần trước" (16-21/11)
+        for i, day in (
+            (0, date(2026, 11, 3)),
+            (0, date(2026, 11, 18)),
+            (1, date(2026, 11, 26)),
+        ):
             out.append(
                 {"day": day, "item_id": item, "orders": orders[item][i], "gmv": gmv[item][i]}
             )
@@ -455,7 +461,7 @@ async def test_an_orders_question_ranks_products_by_the_orders_they_lost() -> No
         ("p2", "▼ 3 đơn", "5 → 2 đơn"),
         ("p3", "▼ 1 đơn", "4 → 3 đơn"),
     ]
-    assert got["window_vi"] == "24/11–28/11 so với 17/11–21/11"
+    assert got["window_vi"] == "22/11–28/11 so với 01/11–07/11"
 
 
 async def test_no_product_lost_orders_is_said_not_replaced_by_a_gmv_drop() -> None:
@@ -519,7 +525,7 @@ async def test_no_why_chain_when_no_product_lost_orders() -> None:
         data, "Sản phẩm nào giảm đơn nhiều nhất tuần trước, vì sao?", [_why_intent()],
         _lookup("orders"),
     )  # fmt: skip
-    assert sink.of("lead")[0]["text_vi"] == "Không sản phẩm nào giảm đơn."
+    assert sink.of("lead")[0]["text_vi"].startswith("Không sản phẩm nào giảm đơn.")
     assert not sink.of("path") and not sink.of("card") and not llm.stream_calls
 
 

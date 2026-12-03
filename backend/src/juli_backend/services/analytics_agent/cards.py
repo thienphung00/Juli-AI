@@ -129,9 +129,32 @@ class CardOutcome:
     gates: dict[str, Any] = field(default_factory=dict)
 
 
-def g1(chain: ChainResult, template: Template | None) -> bool:
+def head_direction(chain: ChainResult) -> str | None:
+    """ "up" / "down" / "flat" of the chain's head figure; None when it has no two figures."""
+    f = chain.findings[0] if chain.findings else None
+    if f is None or f.now is None or f.before is None:
+        return None
+    return "up" if f.now > f.before else "down" if f.now < f.before else "flat"
+
+
+def claim_matches(chain: ChainResult, claimed: str | None) -> bool:
+    """A card fixes what the seller says went wrong: "down" needs a fall, "up" a rise, "zero" a
+    figure at 0. No claim (none / changed / not parsed), or no figures to compare: no test."""
+    if claimed not in ("down", "up", "zero"):
+        return True
+    f = chain.findings[0] if chain.findings else None
+    if claimed == "zero":
+        return f is None or f.now is None or not f.now
+    d = head_direction(chain)
+    return d is None or d == claimed
+
+
+def g1(chain: ChainResult, template: Template | None, claimed: str | None = None) -> bool:
     """Explained, or unexplained with an actionable event (not a stock-out); templates: any stop
-    reason."""
+    reason. A claimed direction the figures contradict (an increase for "why did it fall") gets
+    no card."""
+    if not claim_matches(chain, claimed):
+        return False
     if template is not None and template.allows_card_any_stop:
         return True
     if chain.stop_reason == "explained":
@@ -365,6 +388,10 @@ async def _engine_and_overlap(
         }.get(eng.get("reason", ""), "Juli chưa tạo được phương án cho đòn bẩy này.")
         return {}, (reason, None)
     card: dict[str, Any] = eng["card"]
+    card, refused = without_discount_below_today(card)
+    if refused:  # every %GIẢM option is at or above what buyers pay today: refused, with its why
+        out.gates["G3"] = False
+        return {}, (refused, None)
     # #124 Q7 (was J9's refusal): a card with no estimate is still drafted, reading "—" + why
     # (#151); `card_stage` prefers an estimable candidate and ranks it below
     open_cards = await data.open_cards()
@@ -440,6 +467,7 @@ async def card_stage(
     as_of: date,
     template: Template | None = None,
     prior_drafts: list[dict[str, Any]] | None = None,
+    claimed: str | None = None,
 ) -> CardOutcome:
     """`jev=None` (a template button, #112): every pick is made in code -- the kinds in their
     WIRING order, the product that explains the most, the best estimable version -- so a
@@ -456,8 +484,10 @@ async def card_stage(
         out.events.append(ev)
         return out
 
-    out.gates["G1"] = g1(chain, template)
+    out.gates["G1"] = g1(chain, template, claimed)
     if not out.gates["G1"]:
+        if not claim_matches(chain, claimed):
+            return none("Số liệu không đi theo chiều bạn nói nên chưa đề xuất.")
         return none(
             NO_CARD_VI.get(chain.stop_reason, "Không có đòn bẩy phù hợp với nguyên nhân này.")
         )
@@ -570,8 +600,42 @@ async def card_stage(
             reason, code = first_failure or ("Juli chưa tạo được phương án cho đòn bẩy này.", None)
             return none(reason, code)
         kind, card = no_estimate
+        if head_direction(chain) == "up" or _no_spec(card):
+            # an all-dash draft of a figure that rose (nothing to fix), or of a kind with no
+            # forecast at all: no card (a fall keeps its "—" + reason card, #124 Q7)
+            return none(not_estimable_reason(card))
     await draft_event(out, data, jev, labels, kind, item, card, critical_item)
     return out
+
+
+def without_discount_below_today(card: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Owner 03/12: a %GIẢM option that does not lower the price buyers pay today is never
+    offered. Returns (card without those versions, None), or (card, the refusal sentence) when
+    every version is one of them ("Nhập %GIẢM từ N % trở lên")."""
+    from juli_backend.services.shopee_builder.reasons import REASON_TEXT
+
+    vers = card.get("versions") or []
+
+    def refused(v: dict[str, Any]) -> str | None:
+        fc = (v.get("result") or {}).get("forecast") or {}
+        code = str(fc.get("reason_code") or "").split(":", 1)[0]
+        return str(fc.get("reason_text") or "") if code == "discount_not_below_current" else None
+
+    bad = [r for v in vers if (r := refused(v)) is not None]
+    if not bad:
+        return card, None
+    if len(bad) == len(vers):
+        return card, bad[0] or REASON_TEXT["discount_not_below_current"]
+    return {**card, "versions": [v for v in vers if refused(v) is None]}, None
+
+
+def _no_spec(card: dict[str, Any]) -> bool:
+    """The kind has no forecast spec: every version's own reason is `no_spec`."""
+    codes = [
+        str((((v.get("result") or {}).get("forecast")) or {}).get("reason_code") or "")
+        for v in card.get("versions") or []
+    ]
+    return bool(codes) and all(c.split(":", 1)[0] == "no_spec" for c in codes)
 
 
 async def draft_event(

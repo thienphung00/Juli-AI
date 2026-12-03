@@ -83,6 +83,31 @@ def path_steps(chain: ChainResult, labels: LabelTable, limit: int = 4) -> list[d
     return steps
 
 
+def claim_line(chain: ChainResult, claimed: str | None, labels: LabelTable) -> str | None:
+    """Owner 03/12: say so when the figures contradict what the seller claimed (an increase for
+    "why did it fall", orders present for "no orders"). Code text, from the head finding only."""
+    f = chain.findings[0] if chain.findings else None
+    if (
+        claimed not in ("down", "up", "zero")
+        or f is None
+        or f.now is None
+        or chain.stop_reason in ("data_missing", "data_stale")
+    ):
+        return None
+    label = labels.metric(chain.metric)
+    now = fmt.value(chain.metric, f.now)
+    if claimed == "zero":
+        return f"{label} không bằng 0: {now} trong kỳ này." if f.now else None
+    if f.before is None or f.now == f.before:
+        return None
+    pair = f"{fmt.value(chain.metric, f.before)} → {now}"
+    if claimed == "down" and f.now > f.before:
+        return f"{label} không giảm mà tăng: {pair}."
+    if claimed == "up" and f.now < f.before:
+        return f"{label} không tăng mà giảm: {pair}."
+    return None
+
+
 def event_lines(chain: ChainResult) -> str:
     kinds = list(dict.fromkeys(e["kind"] for e in chain.events if e["kind"] != "campaign_day"))
     return "; ".join(EVENT_VI.get(k, "") for k in kinds if EVENT_VI.get(k))

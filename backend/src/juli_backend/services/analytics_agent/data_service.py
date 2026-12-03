@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.services.shopee_analytics.catalog import DELETED_PRODUCT_NAME
 from juli_backend.services.shopee_recommendations import store
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
@@ -30,6 +31,11 @@ def _fold(text_: str) -> str:
     """Lower-case without accents ("Găng" -> "gang")."""
     d = unicodedata.normalize("NFD", text_.casefold().replace("đ", "d"))
     return "".join(c for c in d if unicodedata.category(c) != "Mn")
+
+
+def is_deleted_name(name: str | None) -> bool:
+    """Shopee's placeholder name of a deleted listing (never offered as a product)."""
+    return name is not None and _fold(name) == _fold(DELETED_PRODUCT_NAME)
 
 
 def merge_campaigns(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -514,9 +520,17 @@ class ServiceData:
             b=b,
         )
 
-    async def _items(self) -> dict[str, tuple[str, str | None]]:
+    async def _items(self, *, live: bool = False) -> dict[str, tuple[str, str | None]]:
         """item_id -> (name, seller_sku), through the existing `PlatformItemsRepo` read. The
-        item-level row (no variation) wins; the repository scopes every read to the shop."""
+        item-level row (no variation) wins; the repository scopes every read to the shop.
+        `live`: without Shopee's deleted-listing placeholder (a choice never offers it; the names
+        of items that sold keep it)."""
+        items = await self._all_items()
+        if not live:
+            return items
+        return {k: v for k, v in items.items() if not is_deleted_name(v[0])}
+
+    async def _all_items(self) -> dict[str, tuple[str, str | None]]:
         if self._items_cache is not None:
             return self._items_cache
         from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION
@@ -551,7 +565,7 @@ class ServiceData:
         if not words:
             return []
         out = []
-        for item_id, (name, sku) in (await self._items()).items():
+        for item_id, (name, sku) in (await self._items(live=True)).items():
             if (
                 item_id == raw
                 or (sku is not None and sku == raw)

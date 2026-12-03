@@ -25,6 +25,8 @@ from juli_backend.services.analytics_agent.windows import (
     build_windows,
     clip_to_freshness,
     sale_days_vi,
+    window_meta,
+    window_notes_vi,
 )
 
 MISSING = "thiếu dữ liệu"
@@ -45,6 +47,7 @@ async def run_lookup(
     explicit: tuple[date, date] | None = None,
     named_month: str | None = None,
     item_id: str | None = None,
+    n_days: int | None = None,
 ) -> dict[str, Any]:
     """Returns the `data_answer` event payload, {"stop": "data_missing"} when the shop has no
     data, or {"stop": "not_applicable"} for a channel split of a metric the split does not carry
@@ -60,6 +63,7 @@ async def run_lookup(
         explicit=explicit,
         named_month=named_month,
         sale_aware=True,
+        n_days=n_days,
     )
     w = clip_to_freshness(w, latest)  # no sum past the day the footer names
     out: dict[str, Any] = {
@@ -71,6 +75,9 @@ async def run_lookup(
     }
     if sale := sale_days_vi(w):
         out["sale_vi"] = sale
+    out.update(window_meta(w, latest))
+    if notes := window_notes_vi(w, latest, as_of):
+        out["notes_vi"] = notes
     label = labels.metric(metric)
     if kind == "top_products":
         tot: dict[str, list[float]] = {}
