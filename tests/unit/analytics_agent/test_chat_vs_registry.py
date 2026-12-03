@@ -150,7 +150,8 @@ async def test_chat_cost_ratio_counts_uu_dai_as_a_cost_like_the_registry() -> No
     data = FakeData([], costs=lambda a, b, item: lines)
     w = SimpleNamespace(cur=WIN, prev=PREV)
     now, _ = await lookup._total(data, "cost_ratio", w, [])  # type: ignore[arg-type]
-    assert now == pytest.approx(float(raw("cost_marketing_pct")), rel=1e-6)
+    expected = reg("cost_marketing") / D(pay["net_revenue"])
+    assert now == pytest.approx(float(expected), rel=1e-6)
 
 
 # ---------------------------------------------------------------- ROAS hoà vốn
