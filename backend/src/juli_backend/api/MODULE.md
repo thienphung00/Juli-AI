@@ -21,6 +21,8 @@ from juli_backend.api.dependencies import get_active_shop
 
 ### HTTP surface
 
+- `GET /health` — unauthenticated liveness probe: `{"status": "ok", "sha": <40-hex commit or "unknown">}`; the sha is resolved once at import by `build_info.py` (`JULI_COMMIT_SHA`, else the checkout's git HEAD read from disk)
+
 - `GET /v1/shops` — list authenticated user's shops
 - `GET /v1/shops/me` — get the shop identified by X-Shop-Id header
 - `get_current_shop_onboarding` → `GET /v1/shops/me/onboarding` — fast track P17
