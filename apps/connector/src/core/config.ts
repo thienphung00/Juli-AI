@@ -14,12 +14,12 @@ export const API_ORIGIN: string =
  */
 export const DAILY_REQUEST_BUDGET = 800;
 /**
- * The budget is split (0.3.15): today's readers (orders, traffic, ads, affiliate, daily sync) keep
- * TODAY_REQUEST_RESERVE requests that the 30-day backfill can never touch, and while a backfill is
- * running it keeps BACKFILL_REQUEST_SHARE that the readers leave alone, so neither starves the other.
+ * 0.3.38 (contract 8): the budget is split by lane (fresh / catch-up / history / stock / second pass,
+ * see the Shopee pack's FRESH_LANE_CAPS and friends); a job never passes its lane's cap. The old
+ * reader-versus-backfill share (BACKFILL_REQUEST_SHARE) is gone. TODAY_REQUEST_RESERVE still keeps the
+ * 30-day backfill and the ads history away from today's readers.
  */
 export const TODAY_REQUEST_RESERVE = 250;
-export const BACKFILL_REQUEST_SHARE = 150;
 /** 0.3.30: requests readers (incl. catch-up) never touch, so a fill or a read-back always has room for its page loads. */
 export const FILL_REQUEST_RESERVE = 60;
 /** A report page makes a handful of calls of its own when it loads: each opened tab is counted as this many. */

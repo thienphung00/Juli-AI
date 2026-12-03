@@ -1,7 +1,6 @@
 const PILOT = "5b0c1d2e-3f40-4a51-8b62-7c83d94e0a15";
 import { describe, expect, it } from "vitest";
 import {
-  BACKFILL_REQUEST_SHARE,
   DAILY_REQUEST_BUDGET,
   FILL_REQUEST_RESERVE,
   READER_BLOCK_CAPTCHA_MS,
@@ -45,6 +44,8 @@ const SC = "https://banhang.shopee.vn";
 const CORE_READERS = ["products", "vouchers", "ads", "health", "item_traffic"] as const;
 // 2026-11-03 10:00 GMT+7
 const T0 = Date.UTC(2026, 10, 3, 3, 0, 0);
+/** The share a running backfill held back from the readers before 0.3.38 (gone since). */
+const BACKFILL_SHARE_WAS = 150;
 const GAP = READER_PAGE_GAP_MS + READER_PAGE_GAP_JITTER_MS + 1;
 const TOKEN = {
   token: "jci_x",
@@ -336,7 +337,7 @@ describe("a daily run", () => {
     // tab ready -> the job is sent to that tab
     const first = ctx.tabs.current;
     expect(await ctx.scheduler.onTabReady(first.id, first.url)).toBe(true);
-    expect(ctx.tabs.sent).toEqual([{ tabId: first.id, message: { type: "reader-job", job: { id: "products", budget: DAILY_REQUEST_BUDGET - 10 - FILL_REQUEST_RESERVE } } }]);
+    expect(ctx.tabs.sent).toEqual([{ tabId: first.id, message: { type: "reader-job", job: { id: "products", budget: 20 - 10 } } }]);
     // a second "ready" from a reload does not send it again
     await ctx.scheduler.onTabReady(first.id, first.url);
     expect(ctx.tabs.sent).toHaveLength(1);
@@ -889,7 +890,7 @@ describe("P97: shared daily request budget", () => {
     await ctx.scheduler.tick();
     const tab = ctx.tabs.current;
     await ctx.scheduler.onTabReady(tab.id, tab.url);
-    expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "shop_totals", budget: DAILY_REQUEST_BUDGET - 10 - FILL_REQUEST_RESERVE } });
+    expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "shop_totals", budget: 15 - 10 } });
     const replay = (n: number) => Array.from({ length: n }, () => ({ endpoint: "shop_key_metrics", url: "u", status: 200, capturedAt: T0, source: "replay", body: { code: 0, data: {} } }));
     await ctx.scheduler.onResult(tab.id, { job: "shop_totals", status: "done", responses: [...replay(2), { ...replay(1)[0], source: "page" }] });
     expect(((await loadState(ctx.storage as never)).budget)).toEqual({ day: "2026-11-03", used: 12 });
@@ -1032,17 +1033,22 @@ describe("0.3.15: the orders reader keeps its tab until the page answers", () =>
 });
 
 describe("0.3.15: today's readers and the backfill share the daily budget", () => {
-  it("while a backfill runs, the readers leave its share alone", async () => {
+  it("0.3.38: the readers keep only the fill reserve back (no backfill share any more)", async () => {
     const ctx = setup({ readers: ["orders"] });
     ctx.storage.data.backfill = { shopId: PILOT, createdAt: "x", days: ["2026-11-02"], done: [], accepted: {}, attempts: {}, status: "running" };
-    ctx.storage.data.budget = { day: "2026-11-03", used: DAILY_REQUEST_BUDGET - BACKFILL_REQUEST_SHARE - 5 };
+    ctx.storage.data.budget = { day: "2026-11-03", used: DAILY_REQUEST_BUDGET - FILL_REQUEST_RESERVE - 5 };
     expect(await ctx.scheduler.tick()).toBe("budget_spent");
     expect(ctx.tabs.opened).toHaveLength(0);
+    // a running backfill does not shrink what the readers may spend
+    const more = setup({ readers: ["orders"] });
+    more.storage.data.backfill = ctx.storage.data.backfill;
+    more.storage.data.budget = { day: "2026-11-03", used: DAILY_REQUEST_BUDGET - BACKFILL_SHARE_WAS - 5 };
+    expect(await more.scheduler.tick()).toBe("opened");
   });
 
   it("without a running backfill the readers may use the whole budget", async () => {
     const ctx = setup({ readers: ["orders"] });
-    ctx.storage.data.budget = { day: "2026-11-03", used: DAILY_REQUEST_BUDGET - BACKFILL_REQUEST_SHARE - 5 };
+    ctx.storage.data.budget = { day: "2026-11-03", used: DAILY_REQUEST_BUDGET - BACKFILL_SHARE_WAS - 5 };
     expect(await ctx.scheduler.tick()).toBe("opened");
   });
 });
@@ -1067,7 +1073,8 @@ describe("0.3.19: the 06:30 stock read", () => {
   it("from 06:30 a run of ONLY the product list goes first; the daily run follows, without the list again", async () => {
     const ctx = stockSetup();
     // before 06:30: the daily run (no stock run yet)
-    expect(await ctx.scheduler.due()).toBe(true);
+    // 0.3.38: the daily run is not due before 06:35 GMT+7 (the stock run is the 06:30 one)
+    expect(await ctx.scheduler.due()).toBe(false);
     ctx.clock.now = BEFORE + 31 * 60_000; // 06:31
     expect(await ctx.scheduler.tick({ trigger: "stock_alarm" })).toBe("stock:opened");
     expect(ctx.tabs.current.url).toBe(`${SC}/portal/product/list/all`);
@@ -1092,20 +1099,24 @@ describe("0.3.19: the 06:30 stock read", () => {
     expect(ctx.alarms.active.get(READER_KICK_ALARM)).toEqual({ delayInMinutes: 1 });
     expect(after?.kick?.reason).toBe("after_stock");
     ctx.clock.now += GAP;
+    // the main pass waits for 06:35 + jitter: the after-stock kick finds it too early and arms the start time
+    expect(await ctx.scheduler.tick({ trigger: "kick" })).toBe("too_early");
+    expect((await ctx.read())?.mainAt?.at).toBeGreaterThanOrEqual(Date.UTC(2026, 10, 2, 23, 35, 0));
+    expect((await ctx.read())?.mainAt?.at).toBeLessThanOrEqual(Date.UTC(2026, 10, 3, 0, 0, 0));
+    ctx.clock.now = Date.UTC(2026, 10, 3, 0, 1, 0);
     expect(await ctx.scheduler.tick({ trigger: "kick" })).toBe("opened");
     expect((await ctx.read())?.run?.jobs.map((j) => j.id)).toEqual(["vouchers"]);
-    expect((await ctx.read())?.lastTick).toMatchObject({ trigger: "after_stock", result: "opened" });
   });
 
-  it("uses the whole daily budget (not only the readers' part while a backfill runs)", async () => {
+  it("0.3.38: the stock run is capped at its lane (20 requests by default), not the whole day", async () => {
     const ctx = stockSetup();
     ctx.clock.now = BEFORE + 40 * 60_000;
     ctx.storage.data.backfill = { shopId: PILOT, createdAt: "x", days: ["2026-11-02"], done: [], accepted: {}, attempts: {}, status: "running" };
-    ctx.storage.data.budget = { day: "2026-11-03", used: DAILY_REQUEST_BUDGET - BACKFILL_REQUEST_SHARE - 5 };
+    ctx.storage.data.budget = { day: "2026-11-03", used: DAILY_REQUEST_BUDGET - BACKFILL_SHARE_WAS - 5 };
     expect(await ctx.scheduler.tick()).toBe("stock:opened");
     const tab = ctx.tabs.current;
     await ctx.scheduler.onTabReady(tab.id, tab.url);
-    expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "products", budget: BACKFILL_REQUEST_SHARE + 5 - 10 } });
+    expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "products", budget: 20 - 10 } });
   });
 
   it("Chrome closed at 06:30: the next start finds it due; two failed tries a day at most", async () => {
@@ -1154,7 +1165,7 @@ describe("0.3.19: ticks are recorded, retried and told to Juli", () => {
     await ctx.scheduler.tick({ trigger: "pair" });
     await finishPage(ctx);
     expect(ctx.reports).toEqual([
-      { kind: "run", trigger: "daily", result: "finished", day: "2026-11-03", at: expect.any(String), outcomes: { vouchers: "done:vouchers=posted" } },
+      { kind: "run", trigger: "daily", result: "finished", day: "2026-11-03", at: expect.any(String), outcomes: { vouchers: "done:vouchers=posted", req_vouchers: "10" } },
     ]);
   });
 
@@ -1437,7 +1448,7 @@ describe("0.3.20: the orders outcome is truthful", () => {
     await driveOrderPages(ctx, (id) => ({ responses: id === "26110001" ? [incomeAnswer(id)] : [{ ...refused, orderId: id }] }));
     expect((await ctx.read())?.incomeQueue).toEqual([{ id: "26110002", completedAt: T0 - 2000, failedDays: 1, failedDay: "2026-11-03" }]);
     // a second run the same day (a manual sync) does not count another failed day
-    ctx.storage.data.readers = { ...(await ctx.read())!, incomeDay: undefined, lastRunDay: undefined, run: undefined };
+    ctx.storage.data.readers = { ...(await ctx.read())!, incomeDay: undefined, lastRunDay: undefined, lastRun: undefined, run: undefined };
     await driveOrderPages(ctx, () => ({ responses: [] }));
     expect(ctx.posted.filter((p) => p.job.id === "order_income")).toHaveLength(4);
     expect((await ctx.read())?.incomeQueue).toEqual([{ id: "26110002", completedAt: T0 - 2000, failedDays: 1, failedDay: "2026-11-03" }]);
@@ -1674,7 +1685,7 @@ describe("0.3.25: the password re-check dialog is its own block reason, and its 
     expect(state?.lastRun?.outcomes).toMatchObject({ shop_totals: expect.stringMatching(/^done/), traffic: expect.stringMatching(/^done/) });
     const reread = ticksOf(ctx).filter((t) => t.kind === "run").at(-1);
     expect(reread).toMatchObject({ trigger: "reread", result: "finished", outcomes: { shop_totals: expect.stringMatching(/^done/) } });
-    expect(Object.keys(reread?.outcomes ?? {})).toEqual(["shop_totals"]);
+    expect(Object.keys(reread?.outcomes ?? {})).toEqual(["shop_totals", "req_shop_totals"]);
   });
 
   it("C4: the re-read fires once per clear: more data calls, or the dialog again, never loop", async () => {
@@ -1846,7 +1857,7 @@ describe("0.3.32: an order page that cannot name a line is read 3 times, then 'u
       lastFlags.push(msg.job.fixLast?.[0] ?? false);
       if (day < 2) expect((await ctx.read())?.incomeQueue?.[0]?.fixFailedDays).toBe(day + 1);
       ctx.clock.now += 24 * 3_600_000;
-      ctx.storage.data.readers = { ...(await ctx.read())!, incomeDay: undefined, lastRunDay: undefined, run: undefined };
+      ctx.storage.data.readers = { ...(await ctx.read())!, incomeDay: undefined, lastRunDay: undefined, lastRun: undefined, run: undefined };
     }
     expect(lastFlags).toEqual([false, false, true]);
     expect((await ctx.read())?.incomeQueue).toEqual([]);

@@ -94,6 +94,49 @@ export function ingestBody(mapped: MappedPost, version: string, capturedAt: numb
   return body;
 }
 
+/** Run report outcome keys: the backend refuses more (v1 40, v2 96, contract 6.2). */
+export const TICK_OUTCOMES_MAX_V1 = 40;
+export const TICK_OUTCOMES_MAX_V2 = 96;
+
+/** 0.3.38 (contract 2.1): the extra read-days query parameters. */
+export interface ReadDaysQuery {
+  pass?: "main" | "second" | "reread" | "manual" | "readback";
+  budgetLeft?: number;
+  blocked?: readonly string[];
+}
+
+/** 0.3.38 (contract 6.3): the v2 tick fields. */
+export interface TickV2 {
+  pass: "main" | "second" | "reread" | "manual" | "readback" | "stock";
+  budget?: { used: number; left: number; lanes: Record<string, number> };
+  unavailable?: { dataset: string; day: string; reason: string }[];
+  unpaid_tries?: { ref: string; result: "paid" | "not_final" | "not_read" }[];
+  read_days?: Record<string, string[]>;
+}
+
+export interface TickBody {
+  kind: string;
+  trigger: string;
+  result: string;
+  day: string;
+  at: string;
+  outcomes?: Record<string, string>;
+  v2?: TickV2;
+}
+
+/**
+ * The outcome entries a tick may carry, at most `max`, in the contract's order: reader outcomes,
+ * `catchup`, `stopped_*` (and `market_result`), then `req_*`; the cut drops from the end.
+ */
+export function capOutcomes(outcomes: Record<string, string>, max: number): [string, string][] {
+  const rank = (key: string): number => (key.startsWith("req_") ? 3 : key.startsWith("stopped_") || key === "market_result" ? 2 : key === "catchup" ? 1 : 0);
+  return Object.entries(outcomes)
+    .map((entry, i) => ({ entry, i }))
+    .sort((a, b) => rank(a.entry[0]) - rank(b.entry[0]) || a.i - b.i)
+    .slice(0, max)
+    .map((x) => x.entry);
+}
+
 /**
  * One platform's view of the gateway: the platform (a pack id) goes into the pairing request, the
  * ingest path and every report. A platform pack binds its own id (platforms/<id>/ingest/client).
@@ -184,8 +227,13 @@ export class IngestClient {
   }
 
   /** 0.3.29 (F4.2, contract C2): per daily dataset, the days of the last 30 with no accepted row. */
-  readDays(token: string): Promise<unknown> {
-    return this.call(`/v1/connector/${this.platform}/read-days`, { method: "GET" }, token);
+  readDays(token: string, query: ReadDaysQuery = {}): Promise<unknown> {
+    // 0.3.38 (contract 2.1): new query parameters; an old backend ignores them.
+    const qs = new URLSearchParams();
+    if (query.pass) qs.set("pass", query.pass);
+    if (query.budgetLeft !== undefined) qs.set("budget_left", String(Math.max(0, Math.min(800, Math.floor(query.budgetLeft)))));
+    if (query.blocked && query.blocked.length > 0) qs.set("blocked", query.blocked.join(","));
+    return this.call(`/v1/connector/${this.platform}/read-days${qs.size ? `?${qs.toString()}` : ""}`, { method: "GET" }, token);
   }
 
   /** The shop's order_ref key (affiliate reader): order ids are hashed with it in the browser. */
@@ -225,15 +273,13 @@ export class IngestClient {
    * The scheduler's last tick (0.3.19): what woke it, how it ended, and per report page how it
    * went (outcome notes are endpoint + HTTP status only). Metadata only, never a body.
    */
-  connectorTick(
-    token: string,
-    report: { kind: string; trigger: string; result: string; day: string; at: string; outcomes?: Record<string, string> },
-    version: string,
-  ): Promise<unknown> {
+  connectorTick(token: string, report: TickBody, version: string): Promise<unknown> {
+    const v2 = report.v2;
     const outcomes = Object.fromEntries(
-      Object.entries(report.outcomes ?? {})
-        .slice(0, 40)
-        .map(([reader, outcome]) => [reader.slice(0, 48), String(outcome).slice(0, 160)]),
+      capOutcomes(report.outcomes ?? {}, v2 ? TICK_OUTCOMES_MAX_V2 : TICK_OUTCOMES_MAX_V1).map(([reader, outcome]) => [
+        reader.slice(0, 48),
+        String(outcome).slice(0, 160),
+      ]),
     );
     return this.call(
       "/v1/ingest/connector-ticks",
@@ -248,6 +294,16 @@ export class IngestClient {
           occurred_at: report.at,
           outcomes,
           source_version: version,
+          // 0.3.38 (contract 6.3): only when the day's read-days answer had contract >= 2 (the tick body is extra="forbid").
+          ...(v2
+            ? {
+                pass: v2.pass,
+                ...(v2.budget ? { budget: v2.budget } : {}),
+                ...(v2.unavailable ? { unavailable: v2.unavailable.slice(0, 200) } : {}),
+                ...(v2.unpaid_tries ? { unpaid_tries: v2.unpaid_tries.slice(0, 100) } : {}),
+                ...(v2.read_days ? { read_days: v2.read_days } : {}),
+              }
+            : {}),
         }),
       },
       token,
