@@ -102,6 +102,22 @@ async def test_a_card_with_a_done_change_set_is_never_rebased_but_a_running_one_
     assert await result_store.rebase_frozen(session, sid) == 0
 
 
+async def test_a_reopened_change_set_is_rebased_again_once(session):
+    sid, done, _live = await _closed_vs_live(session, change_sets.SET_DONE)
+    before = (await _meta(session, done))[result_store.AT_APPROVAL]
+    assert await result_store.rebase_frozen(session, sid) == 1  # only the running card
+    assert (await _meta(session, done))[result_store.AT_APPROVAL] == before  # closed: untouched
+    for cs in await change_sets.sets_for(session, sid):
+        if str(done) in [str(c) for c in cs.card_ids or []]:
+            change_sets._reopen(  # what _withdraw_stale / a new execution does
+                cs, str(done), [], executed_at=learn.NOW, now=learn.NOW
+            )
+    await session.flush()
+    assert await result_store.rebase_frozen(session, sid) == 1  # measuring again: written once
+    assert (await _meta(session, done))[result_store.AT_APPROVAL]["core"]["campaign_spend"] == "90"
+    assert await result_store.rebase_frozen(session, sid) == 0  # idempotent
+
+
 async def test_a_card_with_a_cut_change_set_is_never_rebased(session):
     sid, done, live = await _closed_vs_live(session, change_sets.SET_CUT)
     before = (await _meta(session, done))[result_store.AT_APPROVAL]
