@@ -130,7 +130,10 @@ const market: MarketScheduler = new MarketScheduler({
     clear: (name) => chrome.alarms.clear(name),
   },
   plan: async (token) => (await gateway.marketKeywords(token)) as MarketPlan | null,
-  sink: { postMarket: (keyword, body, capturedAt) => connector.postMarket(keyword, body, capturedAt) },
+  sink: {
+    postMarket: (keyword, body, capturedAt) => connector.postMarket(keyword, body, capturedAt),
+    reportTick: (report) => connector.reportTick(report),
+  },
   otherBusy: async () => (await scheduler.isBusy()) || (await connector.backfillInFlight()),
   later: (ms, fn) => void setTimeout(fn, ms),
 });
