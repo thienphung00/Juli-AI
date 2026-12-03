@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from decimal import Decimal as D
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -72,3 +72,19 @@ def test_a_replaced_campaign_dearer_than_the_budget_floors_at_zero(monkeypatch):
     assert ev.profit.dchi_per_day == ZERO
     assert ev.spend_check["card_dchi_per_day"] == 0
     assert ev.spend_check["shop_chi_per_day_after"] == pytest.approx(100_000)
+
+
+def test_a_result_of_the_old_engine_is_stale_and_one_of_the_new_engine_is_fresh(monkeypatch):
+    from datetime import date
+
+    from juli_backend.services.shopee_recommendations import result_store
+
+    day = date(2026, 12, 3)
+    env = SimpleNamespace(as_of=day)
+    monkeypatch.setattr(result_store, "inputs_hash", lambda *a, **k: "h")
+    block = {"as_of": day.isoformat(), "inputs_hash": "h", "_spec": {}}
+    card: dict[str, Any] = {}
+    old = {**block, "engine_version": "2026-11-30.1+" + result_store.RESULT_SCHEMA}
+    new = {**block, "engine_version": result_store.engine_version()}
+    assert not result_store.is_fresh(old, cast(Any, env), card)
+    assert result_store.is_fresh(new, cast(Any, env), card)
