@@ -309,9 +309,10 @@ class AdsEvaluation:
     the edit (``None`` = chưa ước tính được). Orders are the campaign's direct ad orders adjusted
     for the shop's cancel rate. F6 (owner #121): GMV is the campaign's OWN products' ad GMV
     (direct GMV, placed); Shopee's all-credited ad GMV stays a reference (``gmv_all_now``; Tổng
-    quan keeps it). ``break_even_cpa`` = profit per order of the campaign's products after giá
-    vốn, Shopee fees and vouchers (tag 1 ``campaign_profile``); profit after ads = orders ×
-    (break-even CPA − CPA); ROAS hoà vốn = AOV ÷ profit per order. No incrementality share."""
+    quan keeps it). ``break_even_cpa`` = AOV ÷ ROAS hoà vốn, ROAS hoà vốn being the registry's
+    ``roas_break_even`` (doanh thu thực ÷ Lợi nhuận đóng góp, before ads, affiliate and other
+    marketing; ``campaign_profile``); profit after ads = orders × (break-even CPA − CPA). No
+    incrementality share."""
 
     lever: str
     campaign: str
@@ -326,7 +327,7 @@ class AdsEvaluation:
     gmv_after: Decimal | None
     break_even_cpa: Decimal | None
     cancel_rate: Decimal | None = None
-    #: F6: ROAS hoà vốn = AOV ÷ profit per order (tag 1: 1 ÷ the products' contribution rate)
+    #: F6: ROAS hoà vốn = the registry's ``roas_break_even`` (doanh thu thực ÷ Lợi nhuận đóng góp)
     break_even_roas: Decimal | None = None
     #: F6: a ROAS-target edit: measured / interpolated / extrapolated, and the targets used
     target_basis: str | None = None

@@ -791,6 +791,21 @@ def eval_price(
 # --------------------------------------------------------------------------------- ads
 
 
+def products_break_even_roas(env: RecoEnv, items: Sequence[str]) -> Decimal | None:
+    """ROAS hoà vốn of a set of products: the registry ``roas_break_even`` over their summed
+    doanh thu thực and Lợi nhuận đóng góp (ratio of sums). A running campaign and a new campaign
+    with the same products read this one function."""
+    net_known = ZERO
+    contribution = ZERO
+    for item in items:
+        pp = env.product(item)
+        if pp is None:
+            continue
+        net_known += pp.buyer_paid_covered
+        contribution += pp.organic_contribution
+    return rr.break_even_roas(net_known, contribution)
+
+
 def campaign_profile(env: RecoEnv, campaign_key: str) -> dict[str, Any] | None:
     """Spend, direct revenue and break-even of one campaign from the ads report (placed
     orders): direct revenue x each product's contribution rate = profit before ads."""
@@ -799,10 +814,7 @@ def campaign_profile(env: RecoEnv, campaign_key: str) -> dict[str, Any] | None:
         return None
     days = Decimal(env.window_days)
     figs = env.view.ads.product_figures
-    weighted = ZERO
-    weight = ZERO
-    by_spend = ZERO  # the same rates weighted by the campaign's spend split (decision #39)
-    spend_weight = ZERO
+    weight = ZERO  # the products' direct revenue: only stands in for the campaign's own direct GMV
     net_known = ZERO  # the campaign's products' doanh thu thực / Lợi nhuận đóng góp (registry)
     contribution = ZERO
     for item, spend in alloc.products.items():
@@ -812,32 +824,24 @@ def campaign_profile(env: RecoEnv, campaign_key: str) -> dict[str, Any] | None:
             continue
         net_known += pp.buyer_paid_covered
         contribution += pp.organic_contribution
-        product_rate = (
-            safe_div(pp.contribution, pp.buyer_paid_covered) if pp.buyer_paid_covered > 0 else None
-        )
-        r = product_rate if product_rate is not None and product_rate > 0 else ZERO
-        spend_weight += spend
-        by_spend += spend * r
         if fig is None or fig.direct_gmv is None:
             continue
         share = safe_div(spend, env.view.ads.product_spend.get(item, spend)) or ONE
-        d = fig.direct_gmv * min(share, ONE)
-        weight += d
-        weighted += d * r
-    # C2: ROAS is read from the campaign's own figures and a measured 0 stays 0; the products only
-    # weight the contribution rate. The products' direct revenue stands in when the campaign's is
-    # not known (a Connector day without the count, a report that gives it per product only).
+        weight += fig.direct_gmv * min(share, ONE)
+    # C2: ROAS is read from the campaign's own figures and a measured 0 stays 0. The products'
+    # direct revenue stands in when the campaign's is not known (a Connector day without the
+    # count, a report that gives it per product only).
     direct = alloc.direct_gmv
     if direct is None or (direct == 0 and alloc.source == SOURCE_REPORT):
         direct = weight if weight > 0 else direct
     known = direct is not None
     direct = direct or ZERO
-    # owner #99 1a: a product's report direct GMV is None off the report's own period, so the
-    # products' spend split (the campaign's Connector days, C2) weights the rate instead
-    if weight > 0:
-        rate: Decimal | None = weighted / weight
-    else:
-        rate = by_spend / spend_weight if spend_weight > 0 else None
+    # b1203 slice 2b: ONE rate for the card -- the registry's Biên đóng góp of the campaign's
+    # products summed (contribution before ads, affiliate and other marketing / doanh thu thực),
+    # the reciprocal of the ROAS hoà vốn below, so BE CPA / AOV = 1 / BE ROAS exactly.
+    rate = rr.margin_contribution(contribution, net_known)
+    if rate is not None and rate < 0:
+        rate = ZERO
     before_ads = direct * rate if rate is not None else ZERO
     return {
         "alloc": alloc,
@@ -923,8 +927,7 @@ def _eval_ads_new(env: RecoEnv, cand: Candidate, inputs: Mapping[str, Any]) -> E
     # A replaced campaign that spends more than the new budget is a saving, not a negative cost
     # of ads: the card's extra cost is floored at 0 (the saving is not credited as profit here).
     net_per_day = max(budget - replaced_total / days, ZERO)
-    pps = [env.product(i) for i in items]
-    be = [p.break_even_roas for p in pps if p is not None and p.break_even_roas is not None]
+    be = products_break_even_roas(env, items)
     certain = {
         "kind": "ads",
         "basis": {"key": "placed", "label": "đơn đã đặt"},
@@ -936,7 +939,7 @@ def _eval_ads_new(env: RecoEnv, cand: Candidate, inputs: Mapping[str, Any]) -> E
         "total_budget": num(budget * days),
         "replaced_spend_total": num(replaced_total),
         "roas_target": None if inputs.get("roas_target") is None else num(D(inputs["roas_target"])),
-        "break_even_roas": ratio(max(be), 2) if be else None,
+        "break_even_roas": ratio(be, 2),
         "items": items,
     }
     profit = ProfitModel(
@@ -1079,7 +1082,7 @@ def eval_ads(
     if kind == "ads_add_product":
         pp = env.product(cand.item or "")
         rate = (
-            safe_div(pp.contribution, pp.buyer_paid_covered)
+            rr.margin_contribution(pp.organic_contribution, pp.buyer_paid_covered)
             if pp and pp.buyer_paid_covered > 0
             else None
         )
@@ -1191,7 +1194,9 @@ def eval_bundle(
                 "unit_price_after": num(unit_paid),
                 "bundle_net_revenue": num(pb.buyer_paid),
                 "bundle_profit": num(pb.contribution),
-                "margin_pct": pct(pct_points(safe_div(pb.contribution, pb.buyer_paid)))
+                "margin_pct": pct(
+                    pct_points(rr.margin_contribution(pb.organic_contribution, pb.buyer_paid))
+                )
                 if pb.contribution is not None
                 else None,
                 "profit_per_unit": num(pb.contribution / qty)
@@ -1249,7 +1254,9 @@ def eval_bundle(
         "kind": "combo",
         "tiers": tier_rows,
         "single_unit_profit": num(single.contribution),
-        "single_unit_margin_pct": pct(pct_points(safe_div(single.contribution, single.buyer_paid)))
+        "single_unit_margin_pct": pct(
+            pct_points(rr.margin_contribution(single.organic_contribution, single.buyer_paid))
+        )
         if single.contribution is not None
         else None,
         "units_per_order_now": num(
@@ -1401,7 +1408,9 @@ def eval_add_on(
                 "discount_pct": num(round(off, 2)),
                 "limit_per_order": spec_in.get("limit"),
                 "profit_per_unit": num(c),
-                "margin_pct": pct(pct_points(safe_div(c, paid))) if c is not None else None,
+                "margin_pct": pct(pct_points(rr.margin_contribution(pb.organic_contribution, paid)))
+                if c is not None
+                else None,
                 "floor": num(floor_px),
                 "below_floor": bool(below),
                 "orders_with_both_today": len(both),

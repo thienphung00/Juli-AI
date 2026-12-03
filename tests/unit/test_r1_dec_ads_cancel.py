@@ -233,7 +233,8 @@ def test_a_campaign_with_connector_days_keeps_its_break_even_without_a_same_wind
     env = SimpleNamespace(view=SimpleNamespace(ads=ads), window_days=30, product=products.get)
     prof = campaign_profile(env, "c1")
     assert prof is not None and prof["roas_direct"] == D(4)
-    rate = (D("0.5") * 2 + D("0.2")) / 3  # spend-weighted 40 %
+    # slice 2b: one rate = registry Biên đóng góp of the summed products (was 40 % spend-weighted)
+    rate = D(70_000) / D(200_000)
     assert prof["rate"] == rate
     # registry roas_break_even over the products: net revenue 200.000 / contribution 70.000
     assert prof["break_even_roas"] == D(200_000) / D(70_000)

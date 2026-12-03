@@ -39,6 +39,7 @@ from juli_backend.services.shopee_analytics.matrix import (
 )
 from juli_backend.services.shopee_analytics.shared import five_for, five_json
 from juli_backend.services.shopee_analytics.stored import ROWS_MISSING_CODE
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.floor import FloorInputs, compute_floor
 from juli_backend.services.shopee_profit.ladder import affiliate_cost
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
@@ -299,7 +300,7 @@ def sku_waterfall(
                     "profit": per_unit(None if ad_cost is None else contribution - ad_cost)
                     if stated
                     else None,
-                    "margin_pct": pct(pct_points(safe_div(contribution - ad_cost, paid)))
+                    "margin_pct": pct(pct_points(rr.margin(contribution - ad_cost, paid)))
                     if stated and ad_cost is not None
                     else None,
                     "organic_vs_ads": "unknown (đơn xuất không ghi nguồn quảng cáo)",

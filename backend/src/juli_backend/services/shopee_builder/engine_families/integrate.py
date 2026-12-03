@@ -951,15 +951,16 @@ def campaign_days(setting: Any) -> tuple[CampaignDay, ...]:
 def campaign_profit_per_order(
     env: RecoEnv, key: str, camp: AdCampaignHist | None
 ) -> Decimal | None:
-    """Owner #121: profit per order of the campaign's OWN products = their direct AOV × the
-    contribution rate after giá vốn, Shopee fees and vouchers (tag 1's known-cost rule,
-    ``campaign_profile``) -- the break-even CPA; ROAS hoà vốn = AOV ÷ this = 1 ÷ the rate.
-    None = no rate or no direct order (the base's profit per order stands in)."""
+    """Owner #121: profit per order of the campaign's OWN products before ads = their direct AOV
+    ÷ the registry ROAS hoà vốn (``campaign_profile``: doanh thu thực ÷ Lợi nhuận đóng góp, before
+    ads, affiliate and other marketing) -- the break-even CPA. The registry has no per-order
+    metric, so it is derived from the one ROAS hoà vốn the card shows: BE CPA ÷ AOV = 1 ÷ BE ROAS.
+    None = no break-even or no direct order (the base's profit per order stands in)."""
     prof = campaign_profile(env, key)
-    rate = None if prof is None else prof.get("rate")
-    if not isinstance(rate, Decimal) or rate <= 0 or camp is None or camp.direct_orders <= 0:
+    be = None if prof is None else prof.get("break_even_roas")
+    if not isinstance(be, Decimal) or be <= 0 or camp is None or camp.direct_orders <= 0:
         return None
-    return camp.direct_gmv / camp.direct_orders * rate
+    return camp.direct_gmv / camp.direct_orders / be
 
 
 def ads_edit_result(ctx: BuilderContext, spec: sp.AdsSpec, shop_id: str = "") -> Evaluated:
