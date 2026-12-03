@@ -218,12 +218,13 @@ start.
 | read-back `mismatch` / `not_seen` | first later saved reading showing the new setting; else none | never |
 | import (`readback = False`) | first saved Connector reading showing the new setting; else none. Never the recorded date | yes, once confirmed |
 | read-back pending | none (the card is in Thực hiện) | -- |
+| import, `title` / `images`, saved reading ambiguous (owner #308) | "Đã làm" (`HOW_UNPROVEN`); `Clock.unproven`, row field `start_unproven`; no screen text | never |
 
 - Saved readings, "matches" and every "ambiguous" case: the `verification` module docstring. The
   daily job (`measure.run_learning` -> `verification.confirm_saved_readings`) searches them and
   stores the answer in the card's metadata (`saved_readings`; bump `verification.RULE` to search
   again). No migration.
-- Combo readings: `platform_promotions` bundle rows with a `combo_id`, compared by the combo read-back's own rule (`readback_compare.confirms` = `compare` says `match` on the tiers) against the filled form (`filled_form`, `job_view.forward_payload`), else the change's tiers / type / product count. Commission readings: `item_catalog` posts that read `commission_pct`, compared by `readback_compare.same_commission` (also the revert read-back's), on every product of the card. Neither kind gets a `verified` / `mismatch` / `not_seen` event, so it is never "pending" in Thực hiện: it is listed here unmeasured until a reading confirms it. The `combos` reader and the open-campaign read run only for a read-back job (queued at "Đã làm"), not daily. Details and ambiguous cases: the `verification` docstring.
+- Combo readings: `platform_promotions` bundle rows with a `combo_id`, compared by the combo read-back's own rule (`readback_compare.confirms` = `compare` says `match` on the tiers) against the filled form (`filled_form`, `job_view.forward_payload`), else the change's tiers / type / product count. Commission readings: `item_catalog` posts that read `commission_pct`, compared by `readback_compare.same_commission` (also the revert read-back's), on every product of the card. Neither kind gets a `verified` / `mismatch` / `not_seen` event, so it is never "pending" in Thực hiện: it is listed here unmeasured until a reading confirms it. The `combos` reader and the open-campaign read run only for a read-back job (queued at "Đã làm", also for an imported combo that names no id / name: `revert_fill.queue_readback_after_executed` uses the card code), not daily. Details and ambiguous cases: the `verification` docstring.
 - Unconfirmed card: listed in Đo lường with `started` / `ends` / `days_measured` null, verdict
   `chua_ket_luan`, no figure; left out of its change set's and group's reading; no observation.
 - Đo lường rows = every executed card not still being read back (`tabOfCard`); a reverted one is

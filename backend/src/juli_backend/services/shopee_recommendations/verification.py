@@ -44,8 +44,10 @@ affiliate commission   ``ingest_raw_payloads`` ``item_catalog`` posts that read 
 
 "Shows the new setting" is the read-back's own comparison (``card_events.verification.matches``).
 The recorded date only splits "before" from "after" (a date without a time = 00:00 GMT+7).
-Ambiguous, never confirmed: the newest reading before it already showed the new setting; a
-cover change whose old cover is unknown or was never read before.
+Ambiguous: the newest reading before it already showed the new setting; a cover change whose
+old cover is unknown or was never read before. A title / cover change that is ambiguous starts
+at "Đã làm" (owner #308), flagged ``Clock.unproven`` (``HOW_UNPROVEN``, never learns); any other
+ambiguous change is never confirmed.
 
 A voucher is a new object, so it is first identified: by its id when the change names one; else,
 for a card with a start date, the voucher with these settings that starts within a day of it
@@ -115,6 +117,8 @@ HOW_SAVED = "saved_reading"
 HOW_WAITING = "awaiting_verification"
 HOW_FAILED = "read_back_failed"
 HOW_UNCONFIRMED = "no_saved_reading"
+#: an ambiguous title / cover change: started at "Đã làm", without proof (owner #308)
+HOW_UNPROVEN = "executed_unproven"
 HOW_NOT_EXECUTED = "not_executed"
 
 STATE_FOUND = "found"
@@ -136,6 +140,8 @@ _RAW_DATASET = {
     "roas_target": "ads_campaign_daily",
     "affiliate_commission": "item_catalog",
 }
+#: kinds whose "ambiguous" answer starts at "Đã làm" instead of staying unconfirmed (owner #308)
+UNPROVEN_KINDS = ("title", "images")
 _SNAPSHOT_KINDS = ("price", "stock", "images", "listing_status")
 KIND_AFFILIATE = "affiliate_commission"
 #: kinds the Connector reads that no card event ever judges: confirmed by saved readings only
@@ -165,6 +171,8 @@ class Clock:
     how: str
     #: may this card feed learning (never when its read-back failed)
     learns: bool = False
+    #: the start is "Đã làm", not proven by any reading (ambiguous title / cover change)
+    unproven: bool = False
 
     @property
     def day(self) -> date | None:
@@ -270,6 +278,16 @@ def _confirmations(
     return executed, verified, failed
 
 
+def _unproven(meta: Mapping[str, Any], e: Event) -> bool:
+    """An ambiguous answer on a title / cover change: nothing can ever prove its start."""
+    entry = (meta.get(META_KEY) or {}).get(e.dedup_key) or {}
+    return (
+        entry.get("rule") == RULE
+        and entry.get("state") == STATE_AMBIGUOUS
+        and _change(e).get("change_kind") in UNPROVEN_KINDS
+    )
+
+
 def clock_of(events: Sequence[Event], meta: Mapping[str, Any]) -> Clock:
     """The card's clock from its events and stored saved readings (module table). Pure."""
     done = [e for e in events if e.event_type == EVENT_EXECUTED]
@@ -285,16 +303,23 @@ def clock_of(events: Sequence[Event], meta: Mapping[str, Any]) -> Clock:
         return Clock(None, HOW_WAITING)
     times: list[datetime] = []
     how = HOW_VERIFIED
+    unproven = False
     for e in executed:
         ref = e.dedup_key
         if ref in verified:
             times.append(verified[ref])
             continue
         found = _stored_at(meta, ref)
+        if found is None and ref not in failed and _unproven(meta, e):
+            times.append(e.occurred_at)  # "Đã làm"
+            unproven = True
+            continue
         if found is None:
             return Clock(None, HOW_UNCONFIRMED if _saved_only(e) else HOW_FAILED)
         times.append(found)
         how = HOW_SAVED
+    if unproven:
+        return Clock(max(times), HOW_UNPROVEN, False, True)
     return Clock(max(times), how, not failed)
 
 
