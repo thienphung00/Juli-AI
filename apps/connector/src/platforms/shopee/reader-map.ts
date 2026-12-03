@@ -1024,7 +1024,7 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
     case "product_period":
       return mapProductPeriod(responses, capturedAt);
     case "ads_products":
-      return mapAdsProducts(responses, capturedAt);
+      return mapAdsProducts(responses, capturedAt, job);
     case "orders":
       return [mapOrderLines(responses, capturedAt)];
     case "order_income": {
