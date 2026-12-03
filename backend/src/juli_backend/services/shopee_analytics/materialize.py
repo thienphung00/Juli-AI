@@ -95,7 +95,7 @@ logger = logging.getLogger(__name__)
 #: 10 (owner 02/12): the profit charges every day's ad spend, a day without a known-cost profit
 #: stores ``-spend``. Bump it to rebuild every shop's stored days automatically
 #: (:func:`rebuild_outdated`).
-ROWS_VERSION = 10
+ROWS_VERSION = 11
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
