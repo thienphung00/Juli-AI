@@ -157,6 +157,14 @@ carries the same facts for the KOL cards. Entry points `queries.kol_table` / `qu
   (picker returns them as `unmatched`, `selectable: false`). Product channel GMV partitions the product
   GMV via `channel_split.partition_channels` (ads capped at GMV as a placed-order overlay, TTLK next,
   Organic the rest); the raw ads figure stays as `ads_overlay_gmv` / `overlay_gmv`.
+- **TTLK basis (b1203).** TTLK GMV / đơn are Shopee's traffic-report affiliate figure everywhere: the
+  channel cards, the Kênh table (`profit_split` gets them as `streams` from `_split_of`), the product rows
+  and the workbook. A product with no report figure shows a dash (no order-line fallback). Commission and
+  profit stay line based; shop profit does not change. GMV / đơn of Organic and Quảng cáo are no longer blanked
+  by `UNKNOWN_WITHOUT_AD_SALES` (only the cost / profit cells are), as in the workbook.
+- **Theo tháng (b1203).** The months of the period take profit and Chi phí marketing from the Theo ngày
+  rows; a last row "Chưa chia theo ngày" holds what the period counts and no day shows, so months + that row
+  = the period. The month before the period is read on its own window.
 
 ## TikTok days in layer 4 (P101 W3 t1)
 

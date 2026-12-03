@@ -329,14 +329,26 @@ def partition(fig: tq.Figures, *, no_ads: bool = False) -> tq.Figures:
     return replace(fig, channels=channels)
 
 
+def _known_sum(values: list[float | None]) -> float | None:
+    """The known values added up; ``None`` when none is known."""
+    known = [v for v in values if v is not None]
+    return sum(known) if known else None
+
+
 async def _month_rows(
     session: AsyncSession, shop_id: uuid.UUID, cur: Window,
     loaded: dict[tuple[date, date], tuple[PeriodView, funnel.FunnelRows]], no_ads: bool,
+    days: list[tq.DayRow], period: tq.Figures,
 ) -> list[rs.MonthRow]:  # fmt: skip
     """ "Theo tháng": the calendar month before the period, then each month of it (clipped to the
-    period). A month that the stored days do not cover is a row of "—"."""
+    period). A month that the stored days do not cover is a row of "—".
+
+    The months of the period take their profit and Chi phí marketing from its days (Theo ngày), as
+    the days do, and a last row (``DAY_REST_LABEL``) holds what the period counts and no day shows
+    (ads that stand on no day), so the months and that row add up to the period's figures. A month
+    read on its own clipped window loses such amounts, or is withheld, and printed "—"."""
     out: list[rs.MonthRow] = []
-    for first, last in calc.months_of(cur.start, cur.end):
+    for k, (first, last) in enumerate(calc.months_of(cur.start, cur.end)):
         label = f"{first:%m/%Y}" if (first.day, last) == (1, calc.month_end(first)) else (
             f"{first:%d/%m}–{last:%d/%m/%Y}"
         )  # fmt: skip
@@ -354,7 +366,41 @@ async def _month_rows(
         except RowsNotMaterialized:
             out.append(rs.MonthRow(label))
             continue
-        out.append(rs.MonthRow(label, fig.gmv, fig.orders, fig.profit, tq.cost_of(fig)))
+        if k == 0:  # the month before the period: outside the period's totals, read on its own
+            out.append(rs.MonthRow(label, fig.gmv, fig.orders, fig.profit, tq.cost_of(fig)))
+            continue
+        mine = [d for d in days if first <= d.day <= last]
+        out.append(
+            rs.MonthRow(
+                label, fig.gmv, fig.orders,
+                _known_sum([d.profit for d in mine]),
+                _known_sum([tq.cost_of_day(d) for d in mine]),
+            )
+        )  # fmt: skip
+    inside = out[1:]
+    rest = {
+        "gmv": (period.gmv, [m.gmv for m in inside]),
+        "orders": (period.orders, [m.orders for m in inside]),
+        "profit": (period.profit, [m.profit for m in inside]),
+        "cost": (tq.cost_of(period), [m.cost for m in inside]),
+    }
+    diff = {
+        key: None
+        if whole is None or None in parts and key in ("gmv", "orders")
+        else whole - sum(p for p in parts if p is not None)
+        for key, (whole, parts) in rest.items()
+    }
+    if any(v is not None and abs(v) >= tq.DAY_ROUNDING for v in diff.values()):
+        out.append(
+            rs.MonthRow(
+                tq.DAY_REST_LABEL,
+                diff["gmv"],
+                diff["orders"],
+                diff["profit"],
+                diff["cost"],
+                rest=True,
+            )  # fmt: skip
+        )
     return out
 
 
@@ -525,7 +571,7 @@ async def collect_tong_quan(
     loaded = {(cur.start, cur.end): (view, frows)}
     if pview is not None and prev_rows is not None:
         loaded[(prv.start, prv.end)] = (pview, prev_rows)
-    months = await _month_rows(session, shop_id, cur, loaded, no_ads)
+    months = await _month_rows(session, shop_id, cur, loaded, no_ads, days, shop_now)
     koc, share = await _koc(session, shop_id, cur, product_id, shop_now, shop_prev)
     analysis = await _analysis(session, shop_id, critical_items, names, now, shop_name, platform)
     return tq.TongQuanData(
