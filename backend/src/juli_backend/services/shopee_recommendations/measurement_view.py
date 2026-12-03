@@ -111,19 +111,17 @@ def _together(
     return {card_id, *members, *(set_cards.get(str(own_set), ()) if own_set else ())}
 
 
-def _own_figures(
-    m: Mapping[str, Any], start: date, shown: _Shown, *, grouped: bool
-) -> dict[str, Any]:
+def _own_figures(m: Mapping[str, Any], start: date, shown: _Shown) -> dict[str, Any]:
     """The stored running figures of the card's set, only those read from a covered start and
-    holding a day on or after the card's own; a set's own figure (not a group's) read from before
-    the card's start is a sibling's."""
+    holding a day on or after the card's own; a figure read from before the card's start is a
+    sibling's (a group member's figure is read over its own window, :mod:`.running`)."""
     actual = m.get("actual")
     ran_from = running.actual_start(actual)
     if actual is not None and ran_from is not None:
         if (
             ran_from not in shown.days
             or str(actual.get("to") or start.isoformat()) < start.isoformat()
-            or (not grouped and ran_from < start)
+            or ran_from < start
         ):
             actual = None
     ads = m.get("ads_actual")
@@ -224,7 +222,7 @@ async def views(
             )
             continue
         own_set = sets.get(str(m.get("change_set")))
-        figures = _own_figures(m, clock.start.date(), shown, grouped=m.get("group") is not None)
+        figures = _own_figures(m, clock.start.date(), shown)
         # a set closed on readings of another start day is open again for this card, and so is
         # one read before this card was confirmed (the daily run reads it again: ``running``)
         late = own_set is not None and running.lacks_a_card(own_set, {str(cid): clock.start.date()})

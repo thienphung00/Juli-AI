@@ -228,6 +228,12 @@ def _unmeasured_row(card: Mapping[str, Any], days: int | None) -> dict[str, Any]
     }
 
 
+def member_done(m: Mapping[str, Any], closed: bool) -> bool:
+    """A group member is done at its OWN end (its Thực tế is read over its own window), not when
+    the group's last window closes; an ungrouped card is done when its set is."""
+    return closed or (m.get("group") is not None and bool((m.get("actual") or {}).get("final")))
+
+
 def measurement_row(
     card: Mapping[str, Any],
     *,
@@ -488,7 +494,7 @@ async def measurement_states(
                 started=view.started,
                 today=now.date(),
                 window_days=m.get("window_days"),
-                window_closed=view.window_closed,
+                window_closed=member_done(m, view.window_closed),
                 reading=view.reading,
                 final=view.final,
                 actual_verdict=(verdict or {}).get("key"),

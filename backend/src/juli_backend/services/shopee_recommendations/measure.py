@@ -790,6 +790,21 @@ async def read_groups(
     return out
 
 
+#: a member's running figures, read over its own window: never replaced by the primary's
+OWN_FIGURES = ("actual", "ads_actual")
+
+
+def member_result(
+    primary: Mapping[str, Any] | None, own: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """A closed group's result for one member: the group's reading and block (the primary's),
+    with the member's own history (``reset_card_ids``) and its OWN running figures kept."""
+    mine = own or {}
+    base = {k: v for k, v in (primary or {}).items() if k not in OWN_FIGURES}
+    kept = {k: v for k, v in mine.items() if k in ("reset_card_ids", *OWN_FIGURES)}
+    return {**base, **kept}
+
+
 async def _read_one_group(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -819,8 +834,7 @@ async def _read_one_group(
     )  # fmt: skip
     if g.primary.status == change_sets.SET_DONE:
         for cs in g.sets[1:]:
-            reset = {k: v for k, v in (cs.result or {}).items() if k == "reset_card_ids"}
-            cs.result = {**(g.primary.result or {}), **reset}
+            cs.result = member_result(g.primary.result, cs.result)
             cs.status = change_sets.SET_DONE
             cs.updated_at = g.primary.updated_at
     return out
@@ -1303,6 +1317,9 @@ async def run_learning(
         return (await isolation.isolated(session, failures, name, run, shop_id=shop_id))[1]
 
     await rebuild_outdated_isolated(session, shop_id, failures)
+    # results frozen before the verdict fix (owner #291) take the whole campaign spend: automatic,
+    # idempotent, a few cards per run
+    await step("rebase_frozen_results", partial(result_store.rebase_frozen, session, shop_id))
     # imports and failed read-backs: the first saved reading that shows the new setting
     await step(
         "confirm_saved_readings",
