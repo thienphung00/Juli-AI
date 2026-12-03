@@ -230,11 +230,17 @@ async def load_stored(
     )
 
 
+def no_costed_order(row: ShopeeShopMetricsDaily) -> bool:
+    """The stored day has orders but no costed line (``buyer_paid_known`` empty): the one test
+    behind :func:`known_profit`, public so a reader of the day (Đo lường) never keeps a copy."""
+    return bool(row.orders and not row.buyer_paid_known)
+
+
 def known_profit(row: ShopeeShopMetricsDaily) -> Decimal | None:
     """P100-A (A.2): a stored day's profit, None when the day has orders but no costed line
     (``buyer_paid_known`` empty): rows built before the fix hold -ads_spend there, never a
     profit of the day's orders."""
-    if row.orders and not row.buyer_paid_known:
+    if no_costed_order(row):
         return None
     return row.profit
 

@@ -263,3 +263,10 @@ start.
   expected spend; idempotent, 25 cards per run, never raises).
 - A `joint` reading (multi-card set or group) is the GMV change: chip `gmv`; no verdict from the
   card metric's range (the running Thực tế's profit verdict, else "Chưa kết luận").
+- Do luong reads one ad spend and one stored-day profit rule (single source). A Connector
+  campaign-day's spend is `extra.cost` through `loaders.campaign_day_spend` (the dashboards'
+  Connector figure; no `ads_expense` fallback). A stored day's profit is `stored.known_profit` /
+  `stored.no_costed_order`. On days the daily CSV report covers, the dashboards use
+  `resolve_ad_days` (report day first, then Connector, then period spread, plus the income
+  top-up) while Do luong still sums the Connector campaigns, so the two can differ until the
+  per-campaign-day resolver and the registry `ads_spend` metric land.
