@@ -1024,6 +1024,9 @@ async def test_combo_and_set_estimates_on_the_sample_shop_follow_its_own_orders(
             # moved -918_479 -> -903_626; the 5a figures below were re-derived on the merged code.
             # Tag 1 #119 (combo lines are Connector lines, re-priced before the combo): -882_341;
             # #117(b) (Túi đựng rác at 40 % giá vốn, was 47 %): -869_868
+            # Batch 1203b (phí cố định learned per item from settled orders): the bag's learned
+            # rate is its own settled rate on the buyer-paid base (the sample generator charges
+            # 10,5 %, same as the default), so the pin stays
             assert cd["profit"] == pytest.approx(-869_868, rel=0.01)
             option = common.floor_prior_drivers(
                 option_for(combo, ctx, integrate.extras_for(combo_done.base))

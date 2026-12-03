@@ -678,7 +678,7 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
         if not settlement_only and tiktok_days.unsettled_items(view):
             rows.shop["detail"] = {
                 **(rows.shop.get("detail") or {}),
-                FEE_RATE_KEY: rate_text(ctx0.service_rate),
+                FEE_RATE_KEY: ctx0.fee_stamp,
             }
         if settlement_only:
             rows = tiktok_days.settled_profit_only(rows, tiktok_days.unsettled_items(view))
@@ -803,7 +803,7 @@ async def outdated_days(session: AsyncSession, shop_id: uuid.UUID) -> list[date]
     found = rows.all()
     if not found:
         return []
-    rate = rate_text(await loaders.service_rate(session, shop_id))
+    rate = await loaders.fee_stamp(session, shop_id)
     return sorted(d for d, detail in found if _is_outdated(detail, rate))
 
 
@@ -863,7 +863,7 @@ async def rate_stale_days(session: AsyncSession, shop_id: uuid.UUID) -> list[dat
     stamped = [(d, detail) for d, detail in rows.all() if FEE_RATE_KEY in (detail or {})]
     if not stamped:
         return []
-    rate = rate_text(await loaders.service_rate(session, shop_id))
+    rate = await loaders.fee_stamp(session, shop_id)
     return sorted(d for d, detail in stamped if detail[FEE_RATE_KEY] != rate)
 
 
