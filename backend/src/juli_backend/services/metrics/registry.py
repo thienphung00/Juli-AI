@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from types import MappingProxyType
@@ -160,6 +161,54 @@ class MetricDef:
     coverage: str | None = None
     note: str = ""
 
+
+# -- fee constants (owner #310/#312: no fee, rate or learning rule outside this file) --------
+#: phi xu ly giao dich, non-Mall from 01/05/2026: share of the order base + shipping
+FEE_TRANSACTION_RATE = Decimal("0.06")
+#: phi ha tang per order (orders created from 01/07/2025), in dong
+FEE_INFRASTRUCTURE_VND = Decimal(3000)
+#: phi co dinh rate when neither a category nor a name hint is known (median of the seed)
+FEE_DEFAULT_FIXED_RATE = Decimal("0.105")
+#: the code-level seed: ORY's categories from the 23/05/2026 non-Mall table (VAT incl.)
+FEE_SEED_EFFECTIVE_FROM = date(2026, 5, 23)
+FEE_SEED_VERSION = "shopee-non-mall-2026-05-23"
+_HOME = "Nhà cửa & Đời sống"
+_KITCHEN = (_HOME, "Dụng cụ nhà bếp")
+_CARE = (_HOME, "Dụng cụ chăm sóc nhà cửa")
+#: (category path L1 > L2 > L3 as Seller Centre prints it, phi co dinh rate)
+FEE_SEED_CATEGORY_RATES: tuple[tuple[tuple[str, ...], Decimal], ...] = (
+    ((*_KITCHEN, "Tạp dề & găng tay nấu nướng"), Decimal("0.15")),
+    ((*_CARE, "Túi nilon & túi rác"), Decimal("0.10")),
+    ((*_CARE, "Phụ kiện giặt là"), Decimal("0.105")),
+    ((*_CARE, "Chất tẩy rửa"), Decimal("0.105")),
+    ((*_CARE, "Miếng bọt biển, miếng chà vệ sinh"), Decimal("0.10")),
+    ((*_KITCHEN, "Giấy bạc / Màng bọc thực phẩm"), Decimal("0.16")),
+)
+#: (accent-stripped lower-case name words, index into FEE_SEED_CATEGORY_RATES); first hit wins
+FEE_NAME_HINTS: tuple[tuple[tuple[str, ...], int], ...] = (
+    (("gang tay",), 0),
+    (("tui rac", "tui bio", "tu huy sinh hoc"), 1),
+    (("vien giat", "hae"), 2),
+    (("nuoc rua chen", "nuoc tay", "tay dau mo", "nuoc lau"), 3),
+    (("xo muop", "mieng cha", "bot bien"), 4),
+    (("mang nhom", "giay bac", "mang boc"), 5),
+)
+#: learned fee lines (phi dich vu, PiShip, per-item phi co dinh): the newest this many days
+FEE_LEARN_DAYS = 90
+#: fewest settled orders a shop-level line (phi dich vu, PiShip) is learned from
+FEE_LEARN_MIN_ROWS = 5
+#: share of those orders that must carry the line for the shop to count as enrolled
+FEE_ENROLLED_SHARE = Decimal("0.5")
+#: fewest settled single-item orders an item's phi co dinh rate is learned from; fewer = not
+#: learned (the seed / name hint / default applies)
+FEE_ITEM_MIN_ORDERS = 10
+#: an order's weight in the item rate halves every this many days (rates change: newest rows win)
+FEE_ITEM_HALF_LIFE_DAYS = 7
+#: a learned item rate is rounded to this step (Shopee publishes rates in half points)
+FEE_ITEM_RATE_STEP = Decimal("0.005")
+
+#: cost of goods assumed when a SKU has no imported cost: this share of the list price
+COGS_FALLBACK_SHARE = Decimal(1) / Decimal(3)
 
 #: shop rules a formula may read, with the registry default (owner decision 3)
 PARAMS: Mapping[str, Decimal] = MappingProxyType(

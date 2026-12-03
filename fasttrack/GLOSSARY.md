@@ -30,6 +30,7 @@ Every term here was misread by an agent at least once and then corrected by the 
 | **Δ lợi nhuận / Δ GMV** | totals for the whole period (the plan's or version's days), with "≈ …/ngày" as the secondary figure |
 | **ROI** | Lợi nhuận ròng ÷ **Tổng chi phí** (`cost_total` = giá vốn + đóng gói + phí + vận chuyển + QC + AFF + Ưu đãi + khác), shown in points ("0,5"), **never as %** (decision #44, 24/11; replaces "÷ (QC + AFF)" of 2026-11-18). Chi phí marketing (QC + AFF + Ưu đãi) stays its own line. A card's ΔGMV ÷ cost is `card_return`, never "ROI". |
 | **Tax** | Juli doesn't calculate withheld VAT or PIT. Don't add tax settings or "trước thuế" labels. |
+| **PiShip** (Phí dịch vụ PiShip) | a per-order seller fee line on the Shopee settlement, stored as `order_settlements.fee_piship`. The amount is learned per shop (flat per order since its effective date). Shopee's own definition is unconfirmed. |
 
 ## Order statuses (owner 2026-11-18, D2; Shopee and TikTok the same)
 | Term | Means | Not |
