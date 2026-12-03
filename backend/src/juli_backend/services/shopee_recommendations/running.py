@@ -44,6 +44,7 @@ from juli_backend.models.shopee_plans import (
     SET_MEASURING,
     ShopRecoChangeSet,
 )
+from juli_backend.services.shopee_analytics import stored
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
 from juli_backend.services.shopee_recommendations import (
     change_sets,
@@ -433,13 +434,8 @@ def _net(r: ShopeeShopMetricsDaily) -> float | None:
 def stored_day_profit(r: ShopeeShopMetricsDaily) -> float | None:
     """R1: a stored day's profit, ``None`` when the day has orders but no costed one: rows written
     before the in-transit fix hold ``-ads`` there (``stored.known_profit``)."""
-    if r.profit is None or _no_costed_order(r):
-        return None
-    return float(r.profit)
-
-
-def _no_costed_order(r: ShopeeShopMetricsDaily) -> bool:
-    return bool(r.orders and not r.buyer_paid_known)
+    profit = stored.known_profit(r)
+    return None if profit is None else float(profit)
 
 
 def _net_ratio(r: ShopeeShopMetricsDaily) -> float | None:
@@ -504,7 +500,7 @@ async def load_days(
         shop_row = by_shop.get(d)
         profit = (
             None
-            if row.profit is None or (shop_row is not None and _no_costed_order(shop_row))
+            if row.profit is None or (shop_row is not None and stored.no_costed_order(shop_row))
             else float(row.profit)
         )
         ratio = None if shop_row is None else _net_ratio(shop_row)

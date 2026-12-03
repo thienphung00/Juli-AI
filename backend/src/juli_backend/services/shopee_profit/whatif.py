@@ -33,6 +33,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.fees import FeeSchedule
 from juli_backend.services.shopee_profit.five_numbers import (
     FiveNumbers,
@@ -264,7 +265,7 @@ def _stats(orders: list[tuple[Decimal | None, Decimal | None, Decimal]]) -> Orde
         return OrderGroupStats(len(orders), None, None, c_per)
     profit = sum((p for p, _ in known), ZERO)
     paid = sum((b for _, b in known), ZERO)
-    return OrderGroupStats(len(orders), profit / len(known), safe_div(profit, paid), c_per)
+    return OrderGroupStats(len(orders), profit / len(known), rr.margin(profit, paid), c_per)
 
 
 def _order_rollup(

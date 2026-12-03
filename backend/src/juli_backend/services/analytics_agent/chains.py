@@ -18,6 +18,10 @@ from typing import Any
 
 from juli_backend.services.analytics_agent import mathx
 from juli_backend.services.analytics_agent.labels import SHOPEE_SOURCES
+from juli_backend.services.analytics_agent.registry_reads import (
+    cost_marketing,
+    cost_marketing_pct,
+)
 from juli_backend.services.analytics_agent.types import DataPort, LabelTable
 from juli_backend.services.analytics_agent.windows import (
     Windows,
@@ -968,11 +972,36 @@ async def _money_chain(
 # --------------------------------------------------------------------------- cost_change (U2e)
 
 
+#: the cost lines of the registry's `cost_marketing`; Ưu đãi is a line of its own in the chain's
+#: steps and counts in the total like the others
+COST_LINES = ("cost_ads", "cost_affiliate", "cost_offers")
+
+
 def _cost(lines: dict[str, Any]) -> float | None:
-    """Tổng chi phí = ads + affiliate (the known ones; both unknown = None, never 0). Offers is its
-    own line."""
-    known = [lines[k] for k in ("cost_ads", "cost_affiliate") if lines.get(k) is not None]
-    return float(sum(known)) if known else None
+    """Chi phí marketing = the registry's `cost_marketing` (ads + affiliate + Ưu đãi; fees never);
+    the known lines only; with neither ads nor affiliate known there is no total (None, never 0)."""
+    if _no_core_line(lines):
+        return None
+    return cost_marketing(
+        lines.get("cost_ads"), lines.get("cost_affiliate"), lines.get("cost_offers")
+    )
+
+
+def _no_core_line(lines: dict[str, Any]) -> bool:
+    """Ưu đãi alone is not a total: ads and affiliate both unknown = no cost figure."""
+    return lines.get("cost_ads") is None and lines.get("cost_affiliate") is None
+
+
+def cost_ratio_of(lines: dict[str, Any]) -> float | None:
+    """Chi phí marketing / doanh thu thực = the registry's `cost_marketing_pct`."""
+    if _no_core_line(lines):
+        return None
+    return cost_marketing_pct(
+        lines.get("cost_ads"),
+        lines.get("cost_affiliate"),
+        lines.get("cost_offers"),
+        lines.get("net_revenue"),
+    )
 
 
 async def _cost_chain(
@@ -1007,7 +1036,18 @@ async def _cost_chain(
             findings,
             steps + ["step1: cost / net revenue missing"],
         )
-    head.now, head.before = c1 / nr1, c0 / nr0
+    r1, r0 = cost_ratio_of(l1), cost_ratio_of(l0)
+    if r1 is None or r0 is None:
+        head.flags.append("cost_or_net_revenue_unknown")
+        return ChainResult(
+            chain,
+            COST_METRIC,
+            w,
+            "data_missing",
+            findings,
+            steps + ["step1: cost / net revenue missing"],
+        )
+    head.now, head.before = r1, r0
     rel = (head.now - head.before) / head.before if head.before else None
     steps.append(f"step1: cost / net revenue {head.before:.4f} -> {head.now:.4f}")
     if head.now == head.before or (rel is not None and abs(rel) < MIN_CHANGE):
@@ -1037,9 +1077,9 @@ async def _cost_chain(
                     evidence_ref="lmdi:cost_ratio",
                 )
             )
-    # scope 1: by cost line (ads, affiliate; offers is its own line)
+    # scope 1: by cost line (ads, affiliate, Ưu đãi: each a step, all of them in the total)
     line_d: dict[str, float] = {}
-    for k in ("cost_ads", "cost_affiliate"):
+    for k in COST_LINES:
         if l1.get(k) is not None and l0.get(k) is not None:
             line_d[k] = float(l1[k]) - float(l0[k])
     for k, d in sorted(line_d.items(), key=lambda kv: -abs(kv[1])):
@@ -1057,7 +1097,11 @@ async def _cost_chain(
     same = [d for d in line_d.values() if d_cost and d * d_cost > 0]
     if same and d_cost:
         explained.append(max(same, key=abs) / d_cost)
-    if l1.get("cost_offers") is not None and l0.get("cost_offers") is not None:
+    if (
+        l1.get("cost_offers") is not None
+        and l0.get("cost_offers") is not None
+        and not any(f.level == "line" and f.node == "cost_offers" for f in findings)
+    ):  # Ưu đãi stays visible as its own step when it did not drive the change (still in the total)
         findings.append(
             Finding(
                 "line",
@@ -1069,7 +1113,7 @@ async def _cost_chain(
                 evidence_ref="channel_split:cost_offers",
             )
         )
-    for k in ("cost_ads", "cost_affiliate"):
+    for k in COST_LINES:
         if (l1.get(k) is None) != (l0.get(k) is None):
             findings.append(
                 Finding("line", k, l1.get(k), l0.get(k), None, flags=["no_data_in_one_window"])

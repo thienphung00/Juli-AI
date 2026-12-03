@@ -190,7 +190,7 @@ def campaign_days_of(
         a.clicks += float(r.clicks or 0)
         a.orders += float(extra.get("direct_order") or 0) * keep
         a.gmv += float(extra.get("direct_gmv") or 0)
-        a.spend += float(extra.get("cost") or extra.get("ads_expense") or 0)
+        a.spend += float(loaders.campaign_day_spend(extra))
     return out
 
 

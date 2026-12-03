@@ -1705,7 +1705,7 @@ def split_delta(
 def _split_block(env: RecoEnv, j: Joint, product_id: str | None) -> dict[str, Any] | None:
     """P7: today's Organic / Quảng cáo / TTLK of the scope (Tổng quan's split, 30 days) and the
     plan's Δ per channel; ``None`` without results (the legacy path)."""
-    from juli_backend.services.shopee_analytics.channel_split import profit_split
+    from juli_backend.services.shopee_analytics.channel_split import view_profit_split
 
     if j.result_basis is None or j.horizon is None or not hasattr(env.view, "pairs"):
         return None
@@ -1720,7 +1720,7 @@ def _split_block(env: RecoEnv, j: Joint, product_id: str | None) -> dict[str, An
             kpi_gmv = None if part.gmv is None else Decimal(part.gmv)
             kpi_orders = None if part.orders is None else Decimal(part.orders)
     return {
-        "today": profit_split(env.view, product_id, kpi_gmv=kpi_gmv, kpi_orders=kpi_orders),
+        "today": view_profit_split(env.view, product_id, kpi_gmv=kpi_gmv, kpi_orders=kpi_orders),
         "delta_p50": split_delta(j.counted, results),
     }
 

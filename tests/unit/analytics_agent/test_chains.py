@@ -240,7 +240,8 @@ async def test_cost_change_splits_by_line_product_and_start_day() -> None:
     r = await chains.run_chain(d, "cost_change", None, PRESET, AS_OF)
     assert r.metric == "cost_ratio" and r.stop_reason == "explained"
     head = r.findings[0]
-    assert head.now == pytest.approx(1000 / 10000) and head.before == pytest.approx(400 / 10000)
+    # Tổng chi phí = ads + affiliate + Ưu đãi (registry cost_marketing): 900+100+50 vs 300+100+50
+    assert head.now == pytest.approx(1050 / 10000) and head.before == pytest.approx(450 / 10000)
     levels = {(f.level, f.node) for f in r.findings}
     assert ("line", "cost_ads") in levels and (
         "line",

@@ -17,7 +17,8 @@
 
 import { MAX_PLAUSIBLE_AD_VND, MONEY_DIVISOR, SHOPEE_NO_VALUE } from "./config";
 import type { Drift, Mapped, Row } from "./map";
-import { classify, findList, payloadOf, type ReaderResponse } from "./reader";
+import { classify, findList, payloadOf, type ReaderJob, type ReaderResponse } from "./reader";
+import { flagDay } from "./replay-map";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -78,11 +79,22 @@ function ownName(data: unknown): string | undefined {
   return undefined;
 }
 
-export function mapAdsProducts(responses: ReaderResponse[], _capturedAt: number): Mapped[] {
+/** A recognised answer whose product table is empty (no product of the campaign had ads that window). */
+function emptyTable(data: unknown): boolean {
+  if (!isRecord(data)) return false;
+  return ["result_list", "list", "item_list"].some((key) => Array.isArray(data[key]) && (data[key] as unknown[]).length === 0);
+}
+
+/**
+ * `job` (0.3.38, contract 4): the campaigns the job asked for. With a contract-2 answer (`job.v2`), a 1-day window every one of them answered with an empty
+ * table is a real zero day: a 0-row post (`answeredEmpty`). Without the job, or with a campaign not answered for the
+ * window, an empty table posts nothing (as before) but is no drift either.
+ */
+export function mapAdsProducts(responses: ReaderResponse[], capturedAt: number, job?: Pick<ReaderJob, "campaignIds" | "budgetCut" | "v2">): Mapped[] {
   const answers = responses.filter((r) => r.endpoint === "ads_mpd_products" && classify(r.status, r.body) === "ok");
   const posts: Mapped[] = [];
   // One post per window (campaigns read together share the page's window).
-  const windows = new Map<string, { period: { start: string; end: string }; rows: Row[] }>();
+  const windows = new Map<string, { period: { start: string; end: string }; rows: Row[]; empty: Set<string> }>();
   const issues = { unexpected: [] as string[], missing: [] as string[] };
   for (const answer of answers) {
     // The title from the ads list; failing that the answer's own, failing that the campaign id
@@ -98,12 +110,18 @@ export function mapAdsProducts(responses: ReaderResponse[], _capturedAt: number)
       continue;
     }
     const found = findList(payloadOf(answer.body), hasReport);
+    const key = `${answer.period.start}|${answer.period.end}`;
     if (!found) {
+      if (emptyTable(payloadOf(answer.body))) {
+        const slot = windows.get(key) ?? { period: answer.period, rows: [], empty: new Set<string>() };
+        windows.set(key, slot);
+        if (answer.campaignId) slot.empty.add(answer.campaignId);
+        continue;
+      }
       if (!issues.missing.includes("list[].item_id+report")) issues.missing.push("list[].item_id+report");
       continue;
     }
-    const key = `${answer.period.start}|${answer.period.end}`;
-    const slot = windows.get(key) ?? { period: answer.period, rows: [] };
+    const slot = windows.get(key) ?? { period: answer.period, rows: [], empty: new Set<string>() };
     windows.set(key, slot);
     let ordinal = 0;
     for (const entry of found.list) {
@@ -131,8 +149,8 @@ export function mapAdsProducts(responses: ReaderResponse[], _capturedAt: number)
     const today = new Date().toISOString().slice(0, 10);
     return [{ dataset: "ads_campaign_period", endpoint: "product/mpd/list_item_product_performance", date: today, orderType: "placed", granularity: "period", rows: [], drift }];
   }
-  for (const { period, rows } of windows.values()) {
-    posts.push({
+  for (const { period, rows, empty } of windows.values()) {
+    const post: Mapped = {
       dataset: "ads_campaign_period",
       endpoint: "product/mpd/list_item_product_performance",
       date: period.end,
@@ -142,7 +160,11 @@ export function mapAdsProducts(responses: ReaderResponse[], _capturedAt: number)
       granularity: "period",
       rows: drift ? [] : rows,
       drift,
-    });
+    };
+    // 0.3.38: a whole 1-day window with no product row, every asked campaign answering an empty table
+    const asked = job?.campaignIds ?? [];
+    const whole = asked.length > 0 && asked.every((id) => empty.has(id)) && job?.v2 === true && !job.budgetCut;
+    posts.push(!drift && rows.length === 0 && period.start === period.end && whole && job ? flagDay(post, true, job, capturedAt) : post);
   }
   return posts;
 }

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from juli_backend.api.app import create_app
+from juli_backend.api.build_info import COMMIT_SHA
 from juli_backend.core.config import log_runtime_env_report
 from juli_backend.core.config.runtime import async_database_url, cors_allow_origins, require_env
 from juli_backend.core.observability import configure_logging
@@ -122,4 +123,4 @@ app.add_middleware(
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "sha": COMMIT_SHA}

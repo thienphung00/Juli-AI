@@ -5,7 +5,15 @@
 The metric registry (owner decisions T5, T6, T8): every number a seller, Ops, a reviewer, the
 recommender, the measurement, an export or an agent tool sees is one id here with one formula
 over canonical components. Design: `docs/architecture/metric-registry.md` (draft 2; owner
-decisions §11). Pure: no DB, no I/O, no clock. Step 1 of the migration: nothing reads it yet.
+decisions §11). Pure: no DB, no I/O, no clock.
+
+Who evaluates it today: `shopee_profit/ladder.py` (profit ladder, margins, cost lines; feeds the
+Tổng quan KPIs through `shopee_analytics/channel_split.py`), `shopee_analytics/cost_rules.py`, and
+`analytics_agent/{registry_reads,chains,entities}.py` (Chat). Other modules still divide by hand;
+`tests/unit/test_registry_single_source.py` is the CI guard: it derives the registry's ratios and
+`PARAMS` from `registry.py`, fails on any new hand-written copy outside this package, and fails on
+an allowlist row whose violation was fixed, so the known-violation list can only shrink. Read a
+metric through this package (see `analytics_agent/registry_reads.py`), never re-divide.
 
 ## Layers
 

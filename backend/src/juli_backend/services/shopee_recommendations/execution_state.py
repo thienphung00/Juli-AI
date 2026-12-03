@@ -57,6 +57,7 @@ from juli_backend.services.shopee_recommendations import (
     service,
     store,
 )
+from juli_backend.services.shopee_recommendations import verification as card_clock
 
 STATE_WAITING = "cho_dien"
 STATE_FILLED = "da_dien"
@@ -213,6 +214,7 @@ def _unmeasured_row(card: Mapping[str, Any], days: int | None) -> dict[str, Any]
     nothing = {q: None for q in ("p10", "p50", "p90")}
     return {
         "started": None,
+        "start_unproven": False,
         "ends": None,
         "days": None if not days else int(days),
         "days_measured": None,
@@ -244,11 +246,14 @@ def measurement_row(
     reading: Mapping[str, Any] | None,
     final: bool,
     actual_verdict: str | None = None,
+    unproven: bool = False,
 ) -> dict[str, Any]:
     """One Đo lường row: days measured, the card's Δ lợi nhuận band over the period against the
     reading, and the verdict. ``reading`` is the newest ``impact_*`` payload (``impact_pct`` is a
     fraction); the actual in đồng is the card's p50 profit scaled by how far the reading is from
     the predicted lift p50 (the card holds no measured profit). ``started`` None: unconfirmed.
+    ``unproven``: the start is "Đã làm" of an ambiguous title / cover change (data only, the
+    screen shows no text for it).
 
     A ``joint`` reading (a multi-card set or a group) is the GMV change: it is labelled GMV, never
     compared with the card metric's range nor turned into đồng; its verdict is the running
@@ -286,6 +291,7 @@ def measurement_row(
     chip = "gmv" if joint else CHIP_METRIC.get(metric_key or "none")
     return {
         "started": start.isoformat(),
+        "start_unproven": unproven,
         "ends": None if not days else (start + timedelta(days=int(days))).isoformat(),
         "days": None if not days else int(days),
         "days_measured": measured,
@@ -470,6 +476,7 @@ async def measurement_states(
     meta = await service.measurement_states(session, shop_id, ids)
     readback = await service.verification_states(session, shop_id, ids)
     shown = await measurement_view.views(session, shop_id, ids, meta)
+    starts = await card_clock.clocks(session, shop_id, ids)
     cards: list[dict[str, Any]] = []
     for p, card in rows:
         view = shown[p.id]
@@ -498,6 +505,7 @@ async def measurement_states(
                 reading=view.reading,
                 final=view.final,
                 actual_verdict=(verdict or {}).get("key"),
+                unproven=starts[p.id].unproven,
             )
         extra = {
             "label": m.get("label"),

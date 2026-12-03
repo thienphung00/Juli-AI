@@ -121,7 +121,11 @@ async def test_a_cost_ratio_lookup_answers_never_raises(shop: tuple[Path, Any]) 
         "id": "t",
         "question": "Tổng chi phí chiếm bao nhiêu % doanh thu 7 ngày qua?",
         "intents": [
-            {"metric_key": "cost_total_pct", "metric_phrase": "cost share", "time_phrase": "7 days"}
+            {
+                "metric_key": "cost_marketing_pct",
+                "metric_phrase": "cost share",
+                "time_phrase": "7 days",
+            }
         ],
         "jev": {"metric": "cost_ratio"},
         "expect": {},

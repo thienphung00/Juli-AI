@@ -51,7 +51,7 @@ CHAINS: dict[str, str] = {
     "gmv_change": "why revenue / GMV / sales value changed (not order count only)",
     "profit_change": "why profit or profit margin changed (not revenue without costs)",
     "ads_change": "why ad spend or ROAS (ad revenue / ad cost) changed (not total revenue)",
-    "cost_change": "why total costs (ads, affiliate, offers) as a share of net revenue changed",
+    "cost_change": "why marketing cost (ads, affiliate, offers) as a share of net revenue changed",
 }
 METRICS: dict[str, str] = {
     "gmv": "revenue, GMV, sales value, doanh thu",
@@ -66,7 +66,7 @@ METRICS: dict[str, str] = {
     "margin": "profit margin, biên lợi nhuận (%)",
     "ads_spend": "advertising spend, chi phí quảng cáo",
     "roas": "ROAS, ad revenue divided by ad spend",
-    "cost_ratio": "total cost as a share of net revenue",
+    "cost_ratio": "marketing cost (ads, affiliate, offers) as a share of net revenue",
 }
 WINDOWS: dict[str, str] = {
     "yesterday_vs_same_weekday": "yesterday or one recent day",
@@ -294,7 +294,9 @@ def names_product(intent: dict[str, Any]) -> bool:
 #: registry metric key -> the agent's own metric key (where they differ)
 REGISTRY_TO_AGENT = {
     "cost_ads": "ads_spend",
-    "cost_total_pct": "cost_ratio",
+    # Chat's cost chain covers the marketing lines (ads, affiliate, Ưu đãi): the registry's
+    # `cost_marketing_pct`. `cost_total_pct` also holds COGS, fees, shipping: not Chat's figure.
+    "cost_marketing_pct": "cost_ratio",
     "net_revenue": "net_revenue",
 }
 
@@ -1197,7 +1199,7 @@ CHAIN_VI = {
     "gmv_change": "GMV",
     "profit_change": "Lợi nhuận / biên lợi nhuận",
     "ads_change": "Quảng cáo (chi phí, ROAS)",
-    "cost_change": "Tổng chi phí",
+    "cost_change": "Chi phí marketing",
 }
 
 
