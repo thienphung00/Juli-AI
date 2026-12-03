@@ -1303,6 +1303,9 @@ async def run_learning(
         return (await isolation.isolated(session, failures, name, run, shop_id=shop_id))[1]
 
     await rebuild_outdated_isolated(session, shop_id, failures)
+    # results frozen before the verdict fix (owner #291) take the whole campaign spend: automatic,
+    # idempotent, a few cards per run
+    await step("rebase_frozen_results", partial(result_store.rebase_frozen, session, shop_id))
     # imports and failed read-backs: the first saved reading that shows the new setting
     await step(
         "confirm_saved_readings",

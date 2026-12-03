@@ -249,5 +249,14 @@ start.
   `running.regroup` before it writes the `executed` events, so the new card has no start yet.
 - A card confirmed after its set closed (the finished reading lacks it) reopens that set, or its
   whole group, in the same run; it is grouped again and read from the later start.
+- Group members are read over their OWN window: `running._refresh_target` computes each member
+  set's running Thực tế from its own confirmed start and `window_days` (never the group's), so a
+  member that starts late shows nothing from before its start (`measurement_view._own_figures`
+  has no group exemption) and one that ends first is done at its own end
+  (`execution_state.member_done`: the figure is `final`). The group block (`from` / `to` / `days`)
+  and the joint reading stay the group's.
+- A result frozen at approval before owner #291 lacks `core.campaign_spend`; the daily learning
+  job (`measure.run_learning`, step `rebase_frozen_results`) copies it from the card's current
+  stored result (`result_store.rebase_frozen`: idempotent, 25 cards per run, never raises).
 - A `joint` reading (multi-card set or group) is the GMV change: chip `gmv`; no verdict from the
   card metric's range (the running Thực tế's profit verdict, else "Chưa kết luận").

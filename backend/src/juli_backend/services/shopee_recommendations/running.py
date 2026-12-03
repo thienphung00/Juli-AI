@@ -782,9 +782,13 @@ async def _refresh_target(
     start: date | None,
     n: int,
 ) -> int:
-    """One set / group's running Thực tế over its confirmed cards (``start`` None: the single
-    set's confirmed start); returns the sets written."""
+    """Each set's running Thực tế over its confirmed cards (``start`` None: the single set's
+    confirmed start); returns the sets written. A group's members are each read over their OWN
+    window (own confirmed start, own days), never the group's: a member that starts late shows
+    nothing from before its start, one that ends first finishes at its own end. The group-level
+    figures (``group`` block, the joint reading) stay the group's."""
     n_written = 0
+    grouped = len(sets) > 1
     confirmed = await verification.set_starts(session, shop_id, sets)
     days = {cid: d for c in confirmed.values() for cid, d in c.days.items()}
     if start is None:
@@ -798,19 +802,34 @@ async def _refresh_target(
                 cs.updated_at = now
         await session.flush()
         return 0
-    if all(s.status == SET_DONE for s in sets):  # a closed figure read from this start stays
-        prev = (sets[0].result or {}).get("actual") or {}
-        if prev.get("final") and actual_start(prev) in {start, *days.values()}:
-            return 0
-    cards = await _cards_of(session, shop_id, list(days))
-    actual = await actual_for(
-        session, shop_id, product_id=sets[0].product_id, start=start, n=n, cards=cards
-    )
-    # F6 (owner #121): an applied ads card is also read on its campaign's own days
-    ads_actual = await _ads_actuals(session, shop_id, cards, start=start, n=n)
-    if actual is None and not ads_actual:
-        return 0
     for cs in sets:
+        own_days = confirmed[cs.id].days
+        own_start = start
+        if grouped:
+            own_start = confirmed[cs.id].start or cs.started_at.date()
+        if cs.status == SET_DONE:  # a closed figure read from this start stays
+            prev = (cs.result or {}).get("actual") or {}
+            if prev.get("final") and actual_start(prev) in {own_start, *days.values()}:
+                continue
+        if grouped and not own_days:  # no confirmed card of its own: nothing to read
+            continue
+        cards = await _cards_of(session, shop_id, list(own_days if grouped else days))
+        own_n = cs.window_days if grouped else n
+        actual = await actual_for(
+            session, shop_id, product_id=cs.product_id, start=own_start, n=own_n, cards=cards
+        )
+        # F6 (owner #121): an applied ads card is also read on its campaign's own days
+        ads_actual = await _ads_actuals(session, shop_id, cards, start=own_start, n=own_n)
+        if actual is None and not ads_actual:
+            if not grouped:
+                return 0
+            # a group's figure written over the group's window is not this member's
+            if {"actual", "ads_actual"} & set(cs.result or {}):
+                cs.result = {
+                    k: v for k, v in (cs.result or {}).items() if k not in ("actual", "ads_actual")
+                } or None
+                cs.updated_at = now
+            continue
         cs.result = dict(cs.result or {})
         if actual is not None:
             cs.result["actual"] = actual
