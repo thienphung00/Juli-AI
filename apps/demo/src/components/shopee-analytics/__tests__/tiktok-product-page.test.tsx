@@ -193,6 +193,17 @@ describe("FX3 · on TikTok the only list price is the stored one (variations tab
     for (const id of ["sa-variations", "sa-tab-cp"]) expect(screen.getByTestId(id).textContent).not.toMatch(/12[34],000/);
   });
 
+  it.each(["tiktok", "shopee"] as const)("%s: a SKU with no list price still draws the cost gauge, without a list marker", async (platform) => {
+    const page = platform === "tiktok" ? tiktokPage(null, [skuRow("TT-1", null, 50_000)]) : product({ cost_and_floor: { ...product().cost_and_floor, skus: [skuRow("BEP-S5-CB", null, 50_000)] } });
+    view(platform, page, "tab=cp");
+    await screen.findByTestId("sa-tab-cp");
+    const gauge = screen.getByTestId("sa-gauge");
+    expect(gauge.querySelector(".sa-gauge__tick--abs")).not.toBeNull();
+    expect(gauge.querySelector(".sa-gauge__tick--op")).not.toBeNull();
+    expect(gauge.querySelector(".sa-gauge__tick--list")).toBeNull();
+    expect(gauge.textContent).not.toMatch(/niêm yết/);
+  });
+
   it("Shopee keeps the order lines' list price in the table and the waterfall", async () => {
     const page = product({ cost_and_floor: { ...product().cost_and_floor, skus: [skuRow("BEP-S5-CB", 123_000, 50_000)] } });
     view("shopee", page, "tab=cp");

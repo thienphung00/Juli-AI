@@ -64,4 +64,30 @@ describe("T3 Chat card fields", () => {
     expect(screen.getByRole("button", { name: "Gửi vào Đề xuất" })).toBeInTheDocument();
     expect(screen.queryByTestId("juli-card-not-estimable")).toBeNull();
   });
+
+  it("a version with no estimate but a cost text shows the cost and dashes", () => {
+    show({
+      ...base,
+      estimable: true,
+      versions: [{ label_vi: "B", recommended: false, estimable: false, days: 30, gmv_p50: null, profit_p50: null, cost_text_vi: "120.000 đ", margin_before_pct: null, margin_after_pct: null } as unknown as JuliCardData["versions"][number]],
+    });
+    const cost = document.querySelector('[data-col="cost"]');
+    expect(cost).toHaveTextContent("120.000 đ");
+    for (const col of ["gmv", "profit", "margin"]) expect(document.querySelector(`[data-col="${col}"]`)?.textContent).toMatch(/—$/);
+    expect(screen.queryByText("Chưa đủ dữ liệu")).toBeNull();
+  });
+
+  it("a version with no estimate and no cost text keeps Chưa đủ dữ liệu", () => {
+    show({
+      ...base,
+      versions: [{ label_vi: "B", recommended: false, estimable: false, days: 30, gmv_p50: null, profit_p50: null, cost_text_vi: "", margin_before_pct: null, margin_after_pct: null } as unknown as JuliCardData["versions"][number]],
+    });
+    expect(screen.getByText("Chưa đủ dữ liệu")).toBeInTheDocument();
+    expect(document.querySelector('[data-col="cost"]')).toBeNull();
+  });
+
+  it("the card's window line shows under the title", () => {
+    show({ ...base, window_vi: "01/11–24/11" });
+    expect(screen.getByTestId("juli-card-window")).toHaveTextContent("01/11–24/11");
+  });
 });
