@@ -15,7 +15,7 @@ export const API_ORIGIN: string =
 export const DAILY_REQUEST_BUDGET = 800;
 /**
  * 0.3.38 (contract 8): the budget is split by lane (fresh / catch-up / history / stock / second pass,
- * see the Shopee pack's FRESH_LANE_CAPS and friends); a job never passes its lane's cap. The old
+ * see the platform pack's lane caps); a job never passes its lane's cap. The old
  * reader-versus-backfill share (BACKFILL_REQUEST_SHARE) is gone. TODAY_REQUEST_RESERVE still keeps the
  * 30-day backfill and the ads history away from today's readers.
  */
