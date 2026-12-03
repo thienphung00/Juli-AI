@@ -142,8 +142,36 @@ function cardsOf(body: unknown): Record<string, unknown>[] | null {
   return Array.isArray(items) && items.every(isRecord) ? (items as Record<string, unknown>[]) : null;
 }
 
+/**
+ * The card's item fields. The live answer (capture 01/12, P7) has `item_basic: null`: the name sits in
+ * `item_card_displayed_asset`, price / sold / rating / shop in `item_data`. Mapped to the item_basic names
+ * the mapper reads (price stays in Shopee's x 100 000 unit).
+ */
+function liveBasic(card: Record<string, unknown>): Record<string, unknown> | null {
+  const asset = isRecord(card.item_card_displayed_asset) ? card.item_card_displayed_asset : null;
+  const data = isRecord(card.item_data) ? card.item_data : null;
+  if (!asset && !data) return null;
+  const price = data && isRecord(data.item_card_display_price) ? data.item_card_display_price : {};
+  const sold = data && isRecord(data.item_card_display_sold_count) ? data.item_card_display_sold_count : undefined;
+  const shop = data && isRecord(data.shop_data) ? data.shop_data : {};
+  const out: Record<string, unknown> = {
+    itemid: card.itemid ?? data?.itemid,
+    shopid: card.shopid ?? data?.shopid,
+    name: asset?.name,
+    price: price.price ?? (isRecord(asset?.display_price) ? asset.display_price.price : undefined),
+    price_before_discount: price.strikethrough_price ?? price.original_price,
+    raw_discount: price.discount,
+    shop_name: shop.shop_name,
+    image: asset?.image,
+    historical_sold: sold?.historical_sold_count,
+  };
+  if (sold) out.item_card_display_sold_count = { monthly_sold_count: sold.monthly_sold_count, display_sold_count_text: sold.monthly_sold_count_text };
+  if (data && isRecord(data.item_rating)) out.item_rating = data.item_rating;
+  return out;
+}
+
 const basicOf = (card: Record<string, unknown>): Record<string, unknown> =>
-  isRecord(card.item_basic) ? card.item_basic : card;
+  isRecord(card.item_basic) ? card.item_basic : (liveBasic(card) ?? card);
 
 /** An ad card carries an ad id / campaign / keyword next to (not inside) the item (to verify). */
 function isAd(card: Record<string, unknown>): boolean {

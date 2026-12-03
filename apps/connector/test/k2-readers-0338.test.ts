@@ -397,3 +397,29 @@ describe("affiliate old-day replay (contract 3.5, P3 / P3b)", () => {
     expect(posts[0]!.rows.length).toBe(1);
   });
 });
+
+describe("market parser, live shape (P7, invented values)", () => {
+  const card = (id: number) => ({
+    itemid: id,
+    shopid: 900 + id,
+    item_basic: null,
+    adsid: null,
+    campaignid: null,
+    item_card_displayed_asset: { name: `San pham mau ${id}`, image: "img_x" },
+    item_data: {
+      item_card_display_price: { price: 11_300_000_000, strikethrough_price: 14_000_000_000, discount: 19 },
+      item_card_display_sold_count: { monthly_sold_count: 200, historical_sold_count: 5000, monthly_sold_count_text: "200+ da ban/thang" },
+      item_rating: { rating_star: 4.86 },
+      shop_data: { shop_name: "Shop mau" },
+    },
+  });
+  it("reads name, price / 100 000, sold, shop from item_card_displayed_asset / item_data", async () => {
+    const { mapMarketSearch, trimSearchBody } = await import("../src/platforms/shopee/market");
+    const body = { error: null, items: [card(1), card(2)] };
+    for (const input of [body, trimSearchBody(body)]) {
+      const post = mapMarketSearch("tu khoa", input, NOW);
+      expect(post.drift).toBeNull();
+      expect(post.rows[0]).toMatchObject({ item_id: "1", title: "San pham mau 1", price: 113000, shop_id: "901", shop_title: "Shop mau", sold_monthly: 200, sold_lifetime: 5000, is_ad: false, price_before_discount: 140000, rating: 4.86 });
+    }
+  });
+});
