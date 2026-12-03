@@ -95,6 +95,42 @@ async def test_the_daily_learning_job_runs_the_rebase(session):
         session, sid, user, datetime(2026, 10, 1, 9),
         frozen_core={}, current_core={"campaign_spend": "9"},
     )  # fmt: skip
+    before = await _meta(session, cid)
+    assert "campaign_spend" not in before[result_store.AT_APPROVAL]["core"]
     report = await measure.run_learning(session, sid, now=learn.NOW)
-    assert not report.failures.items if hasattr(report.failures, "items") else True
-    assert (await _meta(session, cid))[result_store.AT_APPROVAL]["core"]["campaign_spend"] == "9"
+    assert not report.failures.by_step.get("rebase_frozen_results")
+    after = await _meta(session, cid)
+    assert after[result_store.AT_APPROVAL]["core"]["campaign_spend"] == "9"
+    assert after[result_store.AT_APPROVAL]["forecast"] == {"keep": 1}  # nothing else moved
+    assert await result_store.rebase_frozen(session, sid) == 0
+
+
+# ------------------------------------------------ a closed group keeps each member's own figure
+
+PRIMARY = {
+    "state": "measured", "label": "Đo xong sau 14 ngày", "group": {"from": "2026-11-12"},
+    "actual": {"from": "2026-11-12", "base_to": "2026-11-11", "days": 14},
+    "ads_actual": [{"from": "2026-11-12"}],
+}  # fmt: skip
+
+
+def test_a_later_member_keeps_its_own_figure_when_the_group_closes():
+    own = {
+        "actual": {"from": "2026-11-14", "base_to": "2026-11-13", "days": 7},
+        "reset_card_ids": ["x"],
+    }
+    got = measure.member_result(PRIMARY, own)
+    assert got["actual"] == own["actual"] and got["reset_card_ids"] == ["x"]
+    assert got["group"] == PRIMARY["group"] and got["state"] == "measured"
+    assert "ads_actual" not in got  # the primary's campaign days are not the member's
+
+
+def test_a_member_with_no_figure_of_its_own_gets_none_from_the_primary():
+    got = measure.member_result(PRIMARY, {"state": "running"})
+    assert "actual" not in got and "ads_actual" not in got and got["group"] == PRIMARY["group"]
+    assert measure.member_result(PRIMARY, None).get("actual") is None
+
+
+def test_a_member_with_the_same_start_and_another_window_keeps_its_days():
+    own = {"actual": {"from": "2026-11-12", "base_to": "2026-11-11", "days": 7}}
+    assert measure.member_result(PRIMARY, own)["actual"]["days"] == 7
