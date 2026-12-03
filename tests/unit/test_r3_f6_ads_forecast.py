@@ -267,4 +267,4 @@ def test_hint_warning_reads_the_settings_snapshot_target():
 
 
 def test_engine_version_for_f6():
-    assert config.ENGINE_VERSION == "2026-12-03.1"  # tag 5: DVHT net cost #302
+    assert config.ENGINE_VERSION == "2026-12-03.2"  # tag 6: card ROAS hoa von = registry
