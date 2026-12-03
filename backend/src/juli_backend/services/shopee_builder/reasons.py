@@ -177,7 +177,7 @@ def current_texts(node: Any) -> None:
         if head in _DETAILED:
             # the sentence carries the stored detail (the minimum %GIẢM): an old row keeps
             # it in the code string and is rebuilt from it, a new row keeps its stored text
-            if ":" in code and "reason_text" in node:
+            if isinstance(code, str) and ":" in code and "reason_text" in node:
                 from juli_backend.services.shopee_recommendations.manual import refusal
 
                 node["reason_text"] = refusal(code)["message"]
