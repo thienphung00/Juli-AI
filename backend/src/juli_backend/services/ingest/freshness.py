@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import SOURCE_EXTENSION, IngestRawPayload
 from juli_backend.models.ops import OpsAuditLog
+from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.services.ingest import read_days
 from juli_backend.services.ingest.read_days import (
     DAILY_DATASETS,
@@ -267,17 +268,30 @@ async def _alerted_today(session: AsyncSession, shop_id: uuid.UUID, today: date)
     return bool(found)
 
 
+async def shop_connector_version(session: AsyncSession, shop_id: uuid.UUID) -> str | None:
+    """The version the shop's Connector last reported (``ShopeeConnectorState``, the row every
+    run report and heartbeat updates; the row the read-days planner reads). ``None``: unknown."""
+    state = await session.get(ShopeeConnectorState, shop_id)
+    return state.connector_version if state is not None else None
+
+
 async def alert_shop(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
 ) -> dict[str, Any] | None:
     """Write the shop's ONE alert row of the VN day when a missing day expires within
-    :data:`ALERT_DAYS` or a reader has been silent; returns the row's ``after`` (or ``None``: no
+    :data:`ALERT_DAYS` or a reader has been silent. The record is the shop's own: a Connector below
+    0.3.38 (:func:`read_days.wants_v2`) or of unknown version cannot read the 60-day band, so it is
+    judged on the 30-day windows only; returns the row's ``after`` (or ``None``: no
     alert, or already raised today). Read-only except that audit row (no commit)."""
     from juli_backend.services.ops import audit
 
     moment = (now or datetime.now(UTC)).astimezone(UTC)
     today = read_days.vietnam_today(moment)
-    record = await freshness(session, shop_id, "shopee", today=today, now=moment)
+    version = await shop_connector_version(session, shop_id)
+    # unknown or old Connector: v1 (30-day) windows only; "" is "no version", never the v2 default
+    record = await freshness(
+        session, shop_id, "shopee", today=today, now=moment, version=version or ""
+    )
     soon = expiring(record, today)
     silent = await silent_readers(session, shop_id, today=today)
     if not soon and not silent:
@@ -378,6 +392,7 @@ __all__ = [
     "freshness",
     "last_read",
     "run_all",
+    "shop_connector_version",
     "silent_readers",
     "unavailable_days",
 ]

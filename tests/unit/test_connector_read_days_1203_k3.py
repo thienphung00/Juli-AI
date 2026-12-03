@@ -19,6 +19,7 @@ from pydantic import ValidationError
 
 from juli_backend.api.routes.ingest_connector_ticks import ConnectorTick
 from juli_backend.models.ops import OpsAuditLog
+from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.services.ingest import freshness, read_day_claims, read_days, unpaid_retry
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from juli_backend.services.ops.access import ops_role
@@ -417,3 +418,101 @@ async def test_r16_the_alert_is_written_once_per_shop_per_day(session):
             )
         ).all()
     assert len(rows) == 1
+
+
+# -- K3 alert: gated on the shop's Connector version -----------------------------------------------
+
+
+@pytest.fixture
+def seedable(monkeypatch):
+    """Only the datasets a plain day post covers: the long-window ones and a 30-day one."""
+    names = tuple(sorted(read_days.LONG_WINDOW_DATASETS)) + ("item_performance",)
+    monkeypatch.setattr(freshness, "DAILY_DATASETS", names)
+    return names
+
+
+async def _shop_with(session, version, *, hole: date | None = None):
+    """A shop that read every day of the 30-day window of every dataset (except ``hole``, in the
+    30-day window, for the long-window datasets); the 31..60 band is always a hole."""
+    _user, shop = await _shopee_tenant(session)
+    for dataset in freshness.DAILY_DATASETS:
+        for n in range(1, read_days.WINDOW_DAYS + 1):
+            day = TODAY - timedelta(days=n)
+            if day != hole or dataset not in read_days.LONG_WINDOW_DATASETS:
+                session.add(_post(shop.id, dataset, day, day))
+    if version is not None:
+        session.add(
+            ShopeeConnectorState(
+                shop_id=shop.id, connector_version=version, updated_at=datetime(2026, 12, 11)
+            )
+        )
+    await session.flush()
+    return shop
+
+
+def _band(after, dataset="item_traffic_sources"):
+    return [date.fromisoformat(d) for d in after["expiring"].get(dataset, [])]
+
+
+@pytest.mark.parametrize("version", ["0.3.37", "0.3.31", None, "garbage"])
+async def test_k3a_1_old_or_unknown_connector_with_holes_only_in_the_long_band_does_not_alert(
+    session, seedable, version
+):
+    shop = await _shop_with(session, version)
+    assert await freshness.alert_shop(session, shop.id, now=NOW) is None
+
+
+async def test_k3a_2_a_0_3_38_connector_alerts_on_the_long_band_days(session, seedable):
+    shop = await _shop_with(session, "0.3.38")
+    after = await freshness.alert_shop(session, shop.id, now=NOW)
+    assert after is not None
+    oldest = TODAY - timedelta(days=60)
+    for dataset in sorted(read_days.LONG_WINDOW_DATASETS):
+        got = after["expiring"][dataset]
+        assert oldest.isoformat() in got
+        assert all(date.fromisoformat(d) <= TODAY - timedelta(days=54) for d in got)
+
+
+@pytest.mark.parametrize("version", ["0.3.37", "0.3.38", None])
+async def test_k3a_3_holes_inside_the_30_day_window_alert_for_both_versions(
+    session, seedable, version
+):
+    hole = TODAY - timedelta(days=28)  # expires TODAY + 3 under a 30-day window
+    shop = await _shop_with(session, version, hole=hole)
+    after = await freshness.alert_shop(session, shop.id, now=NOW)
+    assert after is not None
+    if version == "0.3.38":  # a 60-day window: day 28 is nowhere near expiring, the band alerts
+        assert hole not in _band(after)
+        assert _band(after)
+    else:
+        assert hole in _band(after)
+        assert all(d >= TODAY - timedelta(days=30) for d in _band(after))
+
+
+async def test_k3a_4_an_upgrade_makes_the_long_band_count_from_then_on(session, seedable):
+    shop = await _shop_with(session, "0.3.37")
+    assert await freshness.alert_shop(session, shop.id, now=NOW) is None
+    state = await session.get(ShopeeConnectorState, shop.id)
+    state.connector_version = "0.3.38"
+    await session.flush()
+    assert await freshness.alert_shop(session, shop.id, now=NOW) is not None
+
+
+async def test_k3a_5_the_gate_uses_the_predicate_the_read_days_route_uses(
+    session, seedable, monkeypatch
+):
+    assert freshness.read_days.wants_v2 is read_days.wants_v2
+    seen: list[str | None] = []
+    real = read_days.wants_v2
+
+    def spy(version):
+        seen.append(version)
+        return real(version)
+
+    monkeypatch.setattr(read_days, "wants_v2", spy)
+    shop = await _shop_with(session, "0.3.37")
+    await freshness.alert_shop(session, shop.id, now=NOW)
+    assert "0.3.37" in seen
+    seen.clear()
+    await read_days.read_days(session, shop.id, "shopee", connector_version="0.3.37")
+    assert seen == ["0.3.37"]
