@@ -25,7 +25,7 @@ export function Checks({ card }: { readonly card: Card }) {
           {floor.ok && floor.unknown_skus.length > 0 ? (
             <>Chưa kiểm được giá sàn (thiếu giá vốn).</>
           ) : floor.ok ? (
-            <>Trên giá sàn vận hành: mọi SKU trong phạm vi đều giữ giá khách trả cao hơn giá sàn.</>
+            <>Trên giá sàn vận hành</>
           ) : (
             <>
               <b>Chạm giá sàn.</b>
