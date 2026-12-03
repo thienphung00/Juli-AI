@@ -568,7 +568,7 @@ CH_HEADER = [
     "Chi phí / doanh thu", "Lợi nhuận kênh (đ)",
 ]  # fmt: skip
 CH_LABELS = {**CHANNEL_LABELS, "ads": "Quảng cáo (Lưu lượng / Báo cáo DVHT)"}
-REST_LABEL = "Cả shop — quảng cáo chưa gán sản phẩm và marketing khác"
+REST_LABEL = "Cả shop — marketing khác"
 CH_SPLIT_NOTE = (
     "Chi phí kênh = quảng cáo / hoa hồng của kênh + ưu đãi của kênh. TTLK = các dòng đơn tiếp thị "
     "liên kết; Quảng cáo = phần còn lại × (GMV báo cáo DVHT ÷ GMV còn lại, tối đa 1); Organic = "
