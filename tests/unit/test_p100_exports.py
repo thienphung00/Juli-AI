@@ -271,6 +271,14 @@ def test_goal_sheet_gives_a_business_total_only_when_every_shop_has_a_target():
     assert kh.business_total([], "goal_gmv") is None
 
 
+def test_goal_sheet_leaves_a_missing_goal_and_its_ratio_blank():
+    data = _kh_data(("Shop A",))
+    data.goals[0].goal_gmv = data.goals[0].goal_profit = None
+    ws = kh.build(data)[kh.SHEET_GOAL]
+    assert ws["D4"].value is None and ws["H4"].value is None
+    assert "IFERROR" in ws["F4"].value  # the ratio cell divides by the blank goal: blank, no error
+
+
 def test_a_card_is_in_the_range_when_proposed_ran_or_was_measured_on_any_day_of_it():
     c = _card("A", kh.RUNNING, date(2026, 11, 10), date(2026, 11, 20), 1.0, 1.0,
               proposed=date(2026, 11, 8), measure_end=date(2026, 11, 25))  # fmt: skip
