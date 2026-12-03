@@ -963,10 +963,9 @@ async def _cards_of(
         row.orders_mid = _f(pm["dorders"]["p50"])
         row.cost = _f(c.get("cost"))
         out.append(row)
-    measured = {
-        c["code"]: c
-        for c in (await execution_state.measurement_states(session, shop_id, now=now))["cards"]
-    }
+    # the Excel reads Thực tế as before the dash (the dash is for the API / UI)
+    states = await execution_state.measurement_states(session, shop_id, now=now, dash=False)
+    measured = {c["code"]: c for c in states["cards"]}
     ref_of = {r.code: r.external_ref for r in out}
     for row in out:
         _apply_measure(row, measured.get(row.code), ref_of)

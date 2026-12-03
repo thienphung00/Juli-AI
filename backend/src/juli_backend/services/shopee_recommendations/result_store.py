@@ -68,6 +68,10 @@ logger = logging.getLogger(__name__)
 KEY = "result"
 META_RESULTS = "results"
 AT_APPROVAL = "result_at_approval"
+#: per version, the engine versions that computed an ads card's break-even ROAS (survives the
+#: per-version overwrite of ``results``): ``{"<n>": [{engine_version, break_even_roas, ...}]}``
+META_HISTORY = "results_history"
+HISTORY_KEEP = 50
 #: bump = every stored result is recomputed by the refresh job (the start-up / daily job), the
 #: cards themselves are not re-issued; until then the stored one keeps showing
 RESULT_SCHEMA = "card-result/2"  # F1 / F2: hiện tại = the last 30 days, forecast/2
@@ -881,6 +885,66 @@ async def _row(session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID) ->
     )
 
 
+def break_even_roas_of(block: Mapping[str, Any] | None) -> float | None:
+    """The break-even ROAS an ads card's stored result carries (``option.ads``), else None."""
+    ads = ((block or {}).get("option") or {}).get("ads")
+    value = ads.get("break_even_roas") if isinstance(ads, Mapping) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+def _is_ads_block(block: Mapping[str, Any] | None) -> bool:
+    return isinstance(((block or {}).get("option") or {}).get("ads"), Mapping)
+
+
+def note_history(meta: dict[str, Any], blocks: Mapping[int, Mapping[str, Any]]) -> None:
+    """Append, per ads version, the engine version and break-even ROAS of a freshly computed
+    block to ``meta['results_history']`` when either differs from the newest entry (so a refresh
+    that changes nothing adds nothing, and an engine flip is one row). No figure shown changes."""
+    history = dict(meta.get(META_HISTORY) or {})
+    for n, b in blocks.items():
+        if not _is_ads_block(b):
+            continue
+        entry = {
+            "engine_version": b.get("engine_version"),
+            "break_even_roas": break_even_roas_of(b),
+            "computed_at": b.get("computed_at"),
+            "inputs_hash": b.get("inputs_hash"),
+        }
+        rows = list(history.get(str(n)) or [])
+        last = rows[-1] if rows else None
+        if (
+            last is not None
+            and last.get("engine_version") == entry["engine_version"]
+            and last.get("break_even_roas") == entry["break_even_roas"]
+        ):
+            continue
+        history[str(n)] = [*rows, entry][-HISTORY_KEEP:]
+    if history:
+        meta[META_HISTORY] = history
+
+
+def history_of(meta: Mapping[str, Any] | None, version: int | None = None) -> list[dict[str, Any]]:
+    """The recorded break-even ROAS history of a card (oldest first): all versions, or one."""
+    stored = (meta or {}).get(META_HISTORY) or {}
+    out: list[dict[str, Any]] = []
+    for n in sorted(stored, key=lambda k: int(k)):
+        if version is None or int(n) == version:
+            out.extend({**e, "version": int(n)} for e in stored[n])
+    return out
+
+
+async def card_history(
+    session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, version: int | None = None
+) -> list[dict[str, Any]]:
+    """:func:`history_of` for one stored card (empty when the card is missing)."""
+    row = await _row(session, shop_id, card_id)
+    if row is None:
+        return []
+    return history_of(json.loads(row.metadata_json or "{}"), version)
+
+
 async def save(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -908,6 +972,7 @@ async def save(
     for n, b in blocks.items():
         results[str(n)] = dict(b)
     meta[META_RESULTS] = results
+    note_history(meta, blocks)
     first = results.get("1")
     if isinstance(first, Mapping) and "estimable" in first:
         # the product queue reads it (``product_queue.estimated_of``): no estimate queues behind
