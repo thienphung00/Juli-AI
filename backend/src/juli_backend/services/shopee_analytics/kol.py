@@ -60,6 +60,7 @@ from juli_backend.services.shopee_analytics.kol_rates import (
     resolve_line_commission,
 )
 from juli_backend.services.shopee_analytics.loaders import AffiliatePartner, ShopContext
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 
@@ -661,7 +662,7 @@ def _pool(
             aff_orders=aff_orders,
             basis=basis,
             units_per_order=Decimal(units) / orders,
-            aov=gmv / orders,
+            aov=rr.aov(gmv, orders) or ZERO,
             base_per_order=base / orders,
             precommission_per_order=pre / known_orders,
             rate=rate,

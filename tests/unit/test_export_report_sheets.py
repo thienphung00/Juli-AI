@@ -5,6 +5,7 @@ shop."""
 from __future__ import annotations
 
 from datetime import date, timedelta
+from decimal import Decimal as D
 
 import pytest
 
@@ -13,6 +14,7 @@ from juli_backend.services.exports import report_sheets as rs
 from juli_backend.services.exports import tong_quan_xlsx as tq
 from juli_backend.services.exports.collect import collect_tong_quan, partition
 from juli_backend.services.metrics.registry import METRICS
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_p100_exports import START, _data
 from tests.unit.test_shopee_reco_plan import _USER_IDS, NOW
@@ -68,7 +70,11 @@ def test_overview_has_percent_of_revenue_margin_prior_period_and_goal():
     assert ws["F4"].value == 6_000_000.0 and ws["F7"].value == 1_000_000.0
     assert ws["G4"].value.startswith("=IF(AND(ISNUMBER(B4),ISNUMBER(F4))")
     assert ws["F8"].value == DASH and ws["G8"].value == DASH  # no goal for a cost line
-    assert ws.cell(r, 6).value == pytest.approx(1_000_000 / 6_000_000)
+    # the goal margin is on the actual margin's basis (registry margin = profit / net revenue):
+    # goal net revenue = goal GMV at the period's net revenue ÷ GMV (was goal profit / goal GMV)
+    goal_net = D(6_000_000) * D(str(d.now.net_revenue_known)) / D(str(d.now.gmv))
+    assert ws.cell(r, 6).value == pytest.approx(float(rr.margin(D(1_000_000), goal_net)))
+    assert ws.cell(r, 6).value != pytest.approx(1_000_000 / 6_000_000)
 
 
 def test_no_plan_means_the_goal_cells_are_a_dash():

@@ -70,6 +70,7 @@ def own_facts(c: AdCampaignHist) -> AdsEditFacts:
         campaigns=(c,),
         profit_per_order_before_ads=AOV * MARGIN,
         cancel_rate=D(0),
+        break_even_roas=D(1) / MARGIN,  # the registry's roas_break_even, handed in by the facts
     )
 
 

@@ -77,6 +77,7 @@ from juli_backend.services.shopee_builder.engine_families.measure import (
     KolRates,
 )
 from juli_backend.services.shopee_builder.reasons import stale_reason
+from juli_backend.services.shopee_profit import registry_ratios as ratios
 from juli_backend.services.shopee_profit import shop_profit
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_recommendations import current
@@ -915,8 +916,23 @@ def ads_edit_facts(
         profit_per_order_before_ads=campaign_profit_per_order(env, own_key, camp)
         or profit_per_order_before_ads(base),
         cancel_rate=env.cancel_rate,
+        break_even_roas=campaign_break_even_roas(env, own_key, item_ids),
     )
     return facts, base
+
+
+def campaign_break_even_roas(env: RecoEnv, key: str, item_ids: Sequence[str]) -> Decimal | None:
+    """ROAS hoà vốn of the campaign's products from the registry (``roas_break_even`` =
+    doanh thu thực ÷ Lợi nhuận đóng góp), the one figure the screens show; the scope's own
+    products stand in when the campaign has no profile."""
+    prof = campaign_profile(env, key)
+    if prof is not None and prof.get("break_even_roas") is not None:
+        value = prof["break_even_roas"]
+        return value if isinstance(value, Decimal) else None
+    basis = margin_basis(env.view.profit, item_ids)
+    if basis is None or basis.profit is None:
+        return None
+    return ratios.break_even_roas(basis.net_revenue, basis.profit)
 
 
 def campaign_days(setting: Any) -> tuple[CampaignDay, ...]:

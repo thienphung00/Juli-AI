@@ -24,6 +24,7 @@ from typing import Any
 from juli_backend.services.shopee_analytics.compute import SOURCE_REPORT, campaign_of
 from juli_backend.services.shopee_analytics.fmt import num, pct, ratio
 from juli_backend.services.shopee_analytics.shared import five_json
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.five_numbers import (
     FiveNumbers,
     Snapshot,
@@ -802,11 +803,15 @@ def campaign_profile(env: RecoEnv, campaign_key: str) -> dict[str, Any] | None:
     weight = ZERO
     by_spend = ZERO  # the same rates weighted by the campaign's spend split (decision #39)
     spend_weight = ZERO
+    net_known = ZERO  # the campaign's products' doanh thu thực / Lợi nhuận đóng góp (registry)
+    contribution = ZERO
     for item, spend in alloc.products.items():
         fig = figs.get(item)
         pp = env.product(item)
         if pp is None:
             continue
+        net_known += pp.buyer_paid_covered
+        contribution += pp.organic_contribution
         product_rate = (
             safe_div(pp.contribution, pp.buyer_paid_covered) if pp.buyer_paid_covered > 0 else None
         )
@@ -840,9 +845,11 @@ def campaign_profile(env: RecoEnv, campaign_key: str) -> dict[str, Any] | None:
         "direct_per_day": direct / days,
         "profit_before_ads_per_day": before_ads / days,
         "direct_known": known,
-        "roas_direct": safe_div(direct, alloc.spend) if known else None,
-        # from the contribution rate alone, so a campaign that sold nothing still has one
-        "break_even_roas": ONE / rate if rate is not None and rate > 0 else None,
+        "roas_direct": rr.roas_direct(direct, alloc.spend) if known else None,
+        # registry roas_break_even over the campaign's products (net_revenue_known /
+        # contribution), so a campaign that sold nothing still has one and the card agrees with
+        # Tổng quan and Phân tích
+        "break_even_roas": rr.break_even_roas(net_known, contribution),
         "rate": rate,
     }
 

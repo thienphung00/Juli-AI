@@ -15,7 +15,8 @@ Everything comes from the campaign's own measured history (never a prior):
   product's own ad spend and CPA where it was advertised before.
 - **Profit** (owner #121): profit after ads = orders × (profit per order − CPA); profit per
   order = the products' contribution after giá vốn, Shopee fees and vouchers (tag 1
-  ``campaign_profile``) = the break-even CPA; ROAS hoà vốn = AOV ÷ profit per order. Δ profit =
+  ``campaign_profile``) = the break-even CPA; ROAS hoà vốn = the registry's ``roas_break_even``
+  (doanh thu thực ÷ Lợi nhuận đóng góp, ``AdsEditFacts.break_even_roas``). Δ profit =
   Δ orders × profit per order − Δ spend: every own-product ad order counts, no incrementality
   share.
 - **Range**: only the campaign's own history -- the used targets' neighbours (a ROAS-target
@@ -487,7 +488,6 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
     d = None if after.delta is None else after.delta.times(days)
     ends = after.ends or _spread_ends(after.delta, f)
     end_totals = tuple(e.times(days) for e in ends)
-    aov = now.direct_gmv * keep / now.orders if now.orders > 0 else None
     evaluation = AdsEvaluation(
         lever=spec.lever,
         campaign=f.name,
@@ -502,7 +502,7 @@ def ads_edit_option(spec: sp.AdsSpec, f: AdsEditFacts) -> OptionInput:
         gmv_after=None if d is None else total_now.direct_gmv + d.direct_gmv,
         break_even_cpa=ppo,
         cancel_rate=f.cancel_rate,
-        break_even_roas=None if aov is None or ppo is None or ppo <= 0 else aov / ppo,
+        break_even_roas=f.break_even_roas,
         target_basis=after.target_basis,
         targets_used=after.used,
         spend_low=None
