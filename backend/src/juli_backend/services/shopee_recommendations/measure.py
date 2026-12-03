@@ -1339,6 +1339,10 @@ async def run_learning(
         starts = {i: c.start for i, c in confirmed.items() if c.start is not None}
         grouping = running.Grouping(running.group_sets(rows, starts))
     await running.refresh_actuals(session, shop_id, now, grouping, failures)  # F7.5: Thực tế
+    # closed sets: read again once per rows_version over their own window (isolated per set)
+    await step(
+        "reread_closed_actuals", partial(running.reread_closed, session, shop_id, now, failures)
+    )
     if checkpoint is not None:
         await checkpoint()
         await isolation.reload_expired(session)
