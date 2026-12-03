@@ -891,12 +891,17 @@ async def rebuild_outdated(
 async def rebuild_recent(
     session: AsyncSession, shop_id: uuid.UUID, *, today: date, days: int = NIGHTLY_DAYS
 ) -> int:
-    """P101 W3 nightly: rebuild every data day of the last ``days`` days (TikTok revises its
-    analytics for days already stored, and the A-34 re-read fills older days with the channel
-    blocks). Automatic, no manual step. Never raises: a failed rebuild is logged and retried the
-    next night. Returns the days rebuilt."""
-    first = today - timedelta(days=days)
-    wanted = [d for d in await data_days(session, shop_id) if first <= d <= today]
+    """P101 W3 nightly: rebuild every data day of the shop's own last ``days`` days (TikTok
+    revises its analytics for days already stored, and the A-34 re-read fills older days with the
+    channel blocks). The window ends on the shop's newest data day (never after ``today``), not on
+    today: a shop whose data ends months ago still gets its last ``days`` days rebuilt, the span
+    its screens show. Automatic, no manual step. Never raises: a failed rebuild is logged and
+    retried the next night. Returns the days rebuilt."""
+    known = [d for d in await data_days(session, shop_id) if d <= today]
+    if not known:
+        return 0
+    first = known[-1] - timedelta(days=days)
+    wanted = [d for d in known if d >= first]
     if not wanted:
         return 0
     try:
@@ -941,9 +946,13 @@ async def after_ingest(
     ):
         return
     refs = sorted(set(order_refs))
-    days = days_between(start, end)[-HOOK_MAX_DAYS:]
+    span = days_between(start, end)
+    days = span[-HOOK_MAX_DAYS:]
     try:
         async with session.begin_nested():
+            if platform == "tiktok" and len(span) > HOOK_MAX_DAYS:
+                # a long run without order refs: the days past the cap are marked outdated too
+                await mark_outdated(session, shop_id, span[:-HOOK_MAX_DAYS])
             if refs:
                 wanted = set(days) | set(await order_days(session, shop_id, refs))
                 wanted |= set(await rate_stale_days(session, shop_id))

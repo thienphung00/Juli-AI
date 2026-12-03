@@ -202,7 +202,58 @@ async def test_the_tiktok_ingest_hook_builds_the_day(session):
 async def test_the_nightly_rebuild_covers_the_recent_data_days(session):
     shop = await seed_tiktok_shop(session)
     assert await materialize.rebuild_recent(session, shop.id, today=D4 + timedelta(days=1)) == 4
-    assert await materialize.rebuild_recent(session, shop.id, today=D4 + timedelta(days=200)) == 0
+
+
+async def test_the_nightly_window_ends_on_the_shops_own_newest_data_day(session):
+    """A shop whose data ends 200 days before today still gets its last days rebuilt (the old
+    rule, today - 90 .. today, rebuilt nothing)."""
+    shop = await seed_tiktok_shop(session)
+    old_today = D4 + timedelta(days=200)
+    assert await materialize.rebuild_recent(session, shop.id, today=old_today) == 4
+    # the span stays ``days``: only the newest data day and the ``days`` before it
+    assert await materialize.rebuild_recent(session, shop.id, today=old_today, days=2) == 3
+    assert await materialize.rebuild_recent(session, shop.id, today=old_today, days=0) == 1
+
+
+async def test_the_nightly_window_ignores_days_after_today(session):
+    shop = await seed_tiktok_shop(session)
+    # today is D2: D3 and D4 are "future" and not rebuilt; the window is D2 - 90 .. D2
+    assert await materialize.rebuild_recent(session, shop.id, today=D2) == 2
+
+
+async def test_a_tiktok_run_past_the_hook_cap_marks_the_older_days_outdated(session, monkeypatch):
+    shop = await seed_tiktok_shop(session)
+    await materialize.backfill_shop(session, shop.id)
+    assert await materialize.outdated_days(session, shop.id) == []
+    monkeypatch.setattr(materialize, "HOOK_MAX_DAYS", 2)
+    await materialize.after_ingest(
+        session, shop.id, platform="tiktok", dataset="analytics", start=D1, end=D4
+    )
+    assert await materialize.outdated_days(session, shop.id) == [D1, D2]
+
+
+async def test_a_60_day_tiktok_run_marks_the_15_older_days(session, monkeypatch):
+    shop = await seed_tiktok_shop(session)
+    marked: list[date] = []
+    built: list[date] = []
+
+    async def mark(s, shop_id, days):
+        marked.extend(days)
+        return 0
+
+    async def build(s, shop_id, days):
+        built.extend(days)
+        return len(days)
+
+    monkeypatch.setattr(materialize, "mark_outdated", mark)
+    monkeypatch.setattr(materialize, "rebuild_days", build)
+    start = D1 - timedelta(days=56)
+    await materialize.after_ingest(
+        session, shop.id, platform="tiktok", dataset="analytics", start=start, end=D4
+    )
+    assert materialize.HOOK_MAX_DAYS == 45
+    assert marked == [start + timedelta(days=i) for i in range(15)]
+    assert built == [start + timedelta(days=i) for i in range(15, 60)]
 
 
 async def test_the_rebuild_is_idempotent(session, built):
