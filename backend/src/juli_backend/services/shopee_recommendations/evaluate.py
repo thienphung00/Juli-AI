@@ -899,12 +899,23 @@ def _eval_ads_keywords(env: RecoEnv, cand: Candidate, inputs: Mapping[str, Any])
 def _eval_ads_new(env: RecoEnv, cand: Candidate, inputs: Mapping[str, Any]) -> Evaluation:
     """P99: a new Hiển thị Sản phẩm campaign. The certain layer is its spend (the daily budget
     every day of the run) against the shop's daily cap; GMV and orders are not predicted here --
-    the builder's OptionResult (ADR-122 d.8) carries them, measured or "chưa ước tính được"."""
+    the builder's OptionResult (ADR-122 d.8) carries them, measured or "chưa ước tính được".
+
+    One product, one ad campaign (owner 03/12, #302): the new campaign REPLACES the products' ads
+    running today, so its cost is the new budget minus what the products spend on ads now over the
+    same days (the builder's ``current_ad_spend``: the one product ad cost rule). Nothing running,
+    or the current spend unknown, subtracts nothing."""
+    from juli_backend.services.shopee_builder.engine_families.integrate import current_ad_spend
+
     budget = D(inputs.get("daily_budget") or 0)
     if budget <= 0 or not cand.items:
         return _refuse("invalid_inputs")
     days = int(inputs.get("days") or config.DAYS_PER_MONTH)
     items = list(cand.items)
+    replaced_total = current_ad_spend(env, items, days) or ZERO
+    # A replaced campaign that spends more than the new budget is a saving, not a negative cost
+    # of ads: the card's extra cost is floored at 0 (the saving is not credited as profit here).
+    net_per_day = max(budget - replaced_total / days, ZERO)
     pps = [env.product(i) for i in items]
     be = [p.break_even_roas for p in pps if p is not None and p.break_even_roas is not None]
     certain = {
@@ -912,18 +923,19 @@ def _eval_ads_new(env: RecoEnv, cand: Candidate, inputs: Mapping[str, Any]) -> E
         "basis": {"key": "placed", "label": "đơn đã đặt"},
         "campaign": inputs.get("name") or "Chiến dịch mới",
         "new_campaign": True,
-        "spend_per_day_now": num(ZERO),
+        "spend_per_day_now": num(replaced_total / days),
         "spend_per_day_after": num(budget),
         "days": days,
         "total_budget": num(budget * days),
+        "replaced_spend_total": num(replaced_total),
         "roas_target": None if inputs.get("roas_target") is None else num(D(inputs["roas_target"])),
         "break_even_roas": ratio(max(be), 2) if be else None,
         "items": items,
     }
     profit = ProfitModel(
         effect_days=min(days, config.DAYS_PER_MONTH),
-        extra_cost_per_day=budget,
-        dchi_per_day=budget,
+        extra_cost_per_day=net_per_day,
+        dchi_per_day=net_per_day,
         base_label="gmv_quang_cao_don_da_dat",
     )
     return Evaluation(
@@ -934,7 +946,7 @@ def _eval_ads_new(env: RecoEnv, cand: Candidate, inputs: Mapping[str, Any]) -> E
         before={"campaign": None},
         after={"campaign": "new", "daily_budget": num(budget), "items": items},
         target={"item_ids": items},
-        spend_check=_spend_check(env, budget),
+        spend_check=_spend_check(env, net_per_day),
         notes=[
             "Chiến dịch mới: chi phí = ngân sách ngày × số ngày; "
             "đơn tăng thêm chỉ tính khi đo được."

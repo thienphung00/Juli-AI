@@ -18,7 +18,8 @@ SCHEMA = "shopee_reco/v1"
 #: a card computed by another engine version is stale and the refresh job recomputes it.
 #: tag 3: F3 + F6 (#121); screen format of stored texts (#126). tag 4: stored reason / message
 #: texts without "ước tính" ("—" + a short reason, owner #151)
-ENGINE_VERSION = "2026-11-30.1"
+#: tag 5: a new DVHT campaign costs its budget minus the ads it replaces (owner #302)
+ENGINE_VERSION = "2026-12-03.1"
 
 DAYS_PER_MONTH = 30
 #: History window the certain layer is computed on (the last N days ending on ``as_of``).
