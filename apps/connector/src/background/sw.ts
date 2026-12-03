@@ -94,7 +94,7 @@ const scheduler: ReaderScheduler = new ReaderScheduler({
     postReader: (job, responses) => connector.postReader(job, responses),
     reportBlock: (event) => connector.reportBlock(event),
     reportTick: (report) => connector.reportTick(report),
-    readDays: () => connector.readDays(),
+    readDays: (query) => connector.readDays(query),
     orderRefHasher: () => connector.orderRefHasher(),
     queueBackfillHoles: (datasets) => connector.reopenBackfillDays(datasets),
   },

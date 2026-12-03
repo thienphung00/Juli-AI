@@ -85,6 +85,10 @@ export const READER_ENDPOINTS = {
   shop_traffic: { method: "GET", path: "/api/mydata/traffic/dashboard/overview/" },
   product_overview: { method: "GET", path: "/api/mydata/v2/product/overview/" },
   traffic_details: { method: "GET", path: "/api/mydata/v1/product/traffic/details/" },
+  // -- 0.3.38 (contract 3.3, P2): the item lists, replayed per day by the item_lists reader on the /datacenter page.
+  // item_performance shares its path with product_performance (the hook learns that one first; the reader sends its own params).
+  item_performance: { method: "GET", path: "/api/mydata/v4/product/performance/" },
+  item_by_source: { method: "GET", path: "/api/mydata/v1/product/traffic/item-list/" },
   health_overview: { method: "GET", path: "/api/accounthealth/v1/sc/shops/overview" },
   health_metric_list: { method: "GET", path: "/api/accounthealth/v1/sc/shops/metric_list" },
   health_metric_configs: { method: "GET", path: "/api/accounthealth/v1/sc/metric/configs" },

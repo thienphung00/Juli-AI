@@ -170,6 +170,8 @@ export interface ReaderRun {
   freshReqs?: Record<string, number>;
   /** 0.3.38 (#278): one entry per named order whose page was opened. */
   unpaidTries?: { ref: string; result: "paid" | "not_final" | "not_read" }[];
+  /** 0.3.38 (contract 7): days Shopee cannot answer, reported by the readers (`empty_past_30`), for the v2 tick (max 200). */
+  unavailable?: { dataset: string; day: string; reason: string }[];
   /** 0.3.38: a later start of today's main pass that continues it: its outcomes merge into the day's. */
   resume?: boolean;
 }

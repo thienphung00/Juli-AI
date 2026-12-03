@@ -268,6 +268,7 @@ describe("planJobs", () => {
       "affiliate_campaigns",
       "affiliate_commissions",
       "affiliate_bills",
+      "item_lists",
       "item_traffic",
       "affiliate",
     ]);

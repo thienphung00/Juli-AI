@@ -11,6 +11,7 @@
 import { ADS_TARGET_DIVISOR, MAX_PLAUSIBLE_AD_VND, MAX_PLAUSIBLE_PRICE_VND, MONEY_DIVISOR } from "./config";
 import { mapAdsProducts } from "./ads-products-map";
 import { mapAffiliateJob } from "./affiliate-map";
+import { flagTrafficDays, mapItemLists } from "./replay-map";
 import { mapOrderIncome, mapOrderLines } from "./orders-map";
 import { mapProductPeriod } from "./product-period-map";
 import { mapShopTotals } from "./totals-map";
@@ -994,7 +995,7 @@ export function mapShopHealth(responses: ReaderResponse[], capturedAt: number): 
 // -- one job -------------------------------------------------------------------------------
 
 export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], capturedAt: number): Mapped[] {
-  const affiliate = mapAffiliateJob(job.id, responses, capturedAt);
+  const affiliate = mapAffiliateJob(job.id, responses, capturedAt, job);
   if (affiliate) return affiliate;
   switch (job.id) {
     case "products": {
@@ -1002,7 +1003,10 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
       return [catalog, snapshot];
     }
     case "item_traffic":
-      return mapItemTraffic(responses);
+      // 0.3.38: a day whose items were not all read is posted incomplete; a past-30 day of zeros is reported, not posted
+      return flagTrafficDays(job, mapItemTraffic(responses), responses, completedTrafficDays(job, responses));
+    case "item_lists":
+      return mapItemLists(job, responses);
     case "ads": {
       const settings = mapAdsSettings(responses, capturedAt);
       return [...mapAdsDaily(responses), ...(settings ? [settings] : [])];
