@@ -5,10 +5,15 @@
 // reads come first; hole days follow oldest first, a few a run, only while the budget has room.
 
 import {
+  AFFILIATE_DAYS_PER_TURN,
   CATCHUP_BACKFILL_DATASETS,
   CATCHUP_DAY_COST,
   CATCHUP_DAYS_PER_JOB,
+  CATCHUP_TURN_CAP,
   CATCHUP_WINDOW_DAYS,
+  DATASET_WINDOW_DAYS,
+  DEFAULT_WINDOW_DAYS,
+  READER_PAGE_LOAD_COST_CATCHUP_TAB,
   type ReaderId,
 } from "../config";
 import { gmt7Date, gmt7DateStart } from "../../../core/time";
@@ -20,7 +25,20 @@ export interface ReadDays {
   datasets: Record<string, string[]>;
   /** 7b: day -> keyed refs of the orders completed with no payment read yet (never a raw order id). */
   unsettled?: Record<string, string[]>;
+  /** 0.3.38 (contract 2.2): present only for `contract >= 2`; absent = behave as 0.3.37. */
+  contract?: number;
+  windows?: Record<string, number>;
+  alreadyFresh?: string[];
+  role?: "primary" | "standby" | "acting_primary";
+  /** ms since epoch; set when `role` is "standby". */
+  takeoverAt?: number;
+  /** dataset -> day -> reason: informational, never read. */
+  notAvailable?: Record<string, Record<string, string>>;
 }
+
+/** The longest window a v2 answer may name (contract 2.2: 60 days). */
+const WINDOW_MAX = 60;
+const ROLES = new Set(["primary", "standby", "acting_primary"]);
 
 const REF = /^[0-9a-f]{8,128}$/i;
 const UNSETTLED_REFS_MAX = 300;
@@ -30,14 +48,34 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** The answer of GET /v1/connector/shopee/read-days, checked: only real past days inside the window, oldest first. */
 export function parseReadDays(raw: unknown, today: string): ReadDays | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
-  const body = raw as { as_of?: unknown; datasets?: unknown; unsettled_orders?: unknown };
+  const body = raw as {
+    as_of?: unknown;
+    datasets?: unknown;
+    unsettled_orders?: unknown;
+    contract?: unknown;
+    windows?: unknown;
+    already_fresh?: unknown;
+    role?: unknown;
+    takeover_at?: unknown;
+    not_available?: unknown;
+  };
   if (typeof body.datasets !== "object" || body.datasets === null) return undefined;
+  // Missing or < 2 = an old backend: the 0.3.37 reading, 30 days, nothing of the v2 fields.
+  const v2 = typeof body.contract === "number" && body.contract >= 2;
+  const windows: Record<string, number> = {};
+  if (v2 && typeof body.windows === "object" && body.windows !== null) {
+    for (const [name, w] of Object.entries(body.windows as Record<string, unknown>)) {
+      if (typeof w === "number" && Number.isInteger(w) && w >= 1 && w <= WINDOW_MAX) windows[name.slice(0, 48)] = w;
+    }
+  }
+  const floorOf = (dataset: string): string => dayMinus(today, v2 ? (windows[dataset] ?? DEFAULT_WINDOW_DAYS) : CATCHUP_WINDOW_DAYS);
   const floor = dayMinus(today, CATCHUP_WINDOW_DAYS);
   const datasets: Record<string, string[]> = {};
   for (const [name, entry] of Object.entries(body.datasets as Record<string, unknown>)) {
     const missing = (entry as { missing?: unknown } | null)?.missing;
     if (!Array.isArray(missing)) continue;
-    const days = [...new Set(missing.filter((d): d is string => typeof d === "string" && DAY.test(d) && d < today && d >= floor))].sort();
+    const dsFloor = floorOf(name);
+    const days = [...new Set(missing.filter((d): d is string => typeof d === "string" && DAY.test(d) && d < today && d >= dsFloor))].sort();
     if (days.length > 0) datasets[name.slice(0, 48)] = days;
   }
   const unsettled: Record<string, string[]> = {};
@@ -50,11 +88,34 @@ export function parseReadDays(raw: unknown, today: string): ReadDays | undefined
       if (list.length > 0) unsettled[day] = list;
     }
   }
-  return {
+  const out: ReadDays = {
     asOf: typeof body.as_of === "string" && DAY.test(body.as_of) ? body.as_of : today,
     datasets,
     ...(Object.keys(unsettled).length > 0 ? { unsettled } : {}),
   };
+  if (!v2) return out;
+  out.contract = body.contract as number;
+  if (Object.keys(windows).length > 0) out.windows = windows;
+  out.alreadyFresh = Array.isArray(body.already_fresh) ? body.already_fresh.filter((d): d is string => typeof d === "string").map((d) => d.slice(0, 48)).slice(0, 64) : [];
+  out.role = typeof body.role === "string" && ROLES.has(body.role) ? (body.role as ReadDays["role"]) : "primary";
+  if (out.role === "standby" && typeof body.takeover_at === "string") {
+    const at = Date.parse(body.takeover_at);
+    if (Number.isFinite(at)) out.takeoverAt = at;
+  }
+  if (typeof body.not_available === "object" && body.not_available !== null) {
+    const na: Record<string, Record<string, string>> = {};
+    for (const [name, days] of Object.entries(body.not_available as Record<string, unknown>).slice(0, 64)) {
+      if (typeof days !== "object" || days === null) continue;
+      const clean = Object.fromEntries(
+        Object.entries(days as Record<string, unknown>)
+          .filter(([d, r]) => DAY.test(d) && typeof r === "string")
+          .map(([d, r]) => [d, String(r).slice(0, 40)]),
+      );
+      if (Object.keys(clean).length > 0) na[name.slice(0, 48)] = clean;
+    }
+    if (Object.keys(na).length > 0) out.notAvailable = na;
+  }
+  return out;
 }
 
 /** The reader that can read a dataset's hole days (a job with `days`). */
@@ -113,4 +174,130 @@ export function catchupSummary(left: Record<string, number>): string {
     .filter(([, n]) => n > 0)
     .map(([dataset, n]) => `catchup:${dataset}=${n} days left`)
     .join(",");
+}
+
+
+// -- 0.3.38 (contract 3, 8): the v2 catch-up plan -------------------------------------------------
+
+/** Which reader reads a dataset's hole days with `contract >= 2` (contract 3.3). item_lists is used only once it is a planned reader. */
+export const HOLE_READER_V2: Record<string, ReaderId> = {
+  ...HOLE_READER,
+  product_overview: "traffic",
+  promotion_daily: "traffic",
+  flash_sale: "traffic",
+  item_performance: "item_lists",
+  item_by_source: "item_lists",
+  affiliate_shop_period: "affiliate_dashboard",
+  affiliate_product_period: "affiliate_products",
+  affiliate_content_period: "affiliate_content",
+  affiliate_partner_period: "affiliate_kols",
+  affiliate_commission_period: "affiliate_commissions",
+};
+
+const AFFILIATE_PAGE_READERS: ReadonlySet<ReaderId> = new Set<ReaderId>([
+  "affiliate_dashboard",
+  "affiliate_products",
+  "affiliate_content",
+  "affiliate_kols",
+  "affiliate_commissions",
+]);
+
+/** Requests one catch-up day costs per reader (contract 8: the last measured cost, else this default; ads raised to 7). */
+export const CATCHUP_DAY_COST_V2: Partial<Record<ReaderId, number>> = {
+  traffic: 8,
+  ads: 7,
+  shop_totals: 1,
+  ads_products: 6,
+  item_lists: 10,
+  affiliate_dashboard: 3,
+  affiliate_products: 4,
+  affiliate_content: 3,
+  affiliate_kols: 4,
+  affiliate_commissions: 4,
+};
+
+/** The last VN day Shopee can still be asked for `day` of a dataset with window `window`: `day + window`; it expires the day after. */
+export function expiryOf(day: string, window: number): string {
+  return gmt7Date(gmt7DateStart(day) + (window + 1) * 86_400);
+}
+
+/** The window of a dataset: the answer's `windows`, else the default. */
+export function windowOf(dataset: string, windows: Record<string, number> | undefined): number {
+  return windows?.[dataset] ?? DATASET_WINDOW_DAYS[dataset] ?? DEFAULT_WINDOW_DAYS;
+}
+
+export interface CatchupJob {
+  reader: ReaderId;
+  days: string[];
+}
+
+/**
+ * The catch-up turns (contract 8, fairness): readers sorted by the expiry of their oldest missing
+ * day; each turn gives each reader one job with as many of its oldest days as fit CATCHUP_TURN_CAP
+ * (at least 1 day; the affiliate pages at most AFFILIATE_DAYS_PER_TURN); turns repeat while the lane
+ * has room and holes remain. `room` is what the catch-up lane may still spend; a job is charged one
+ * page load plus its days. `skip` days (already read today, yesterday read by the fresh lane) are left out.
+ */
+export function planCatchupTurns(args: {
+  holes: Record<string, string[]>;
+  windows?: Record<string, number>;
+  /** The readers that may be planned (a hole of any other reader is left for the backfill path / K2). */
+  readers: readonly ReaderId[];
+  room: number;
+  skip?: (dataset: string, day: string) => boolean;
+  /** Requests per day measured last time, per reader. */
+  measured?: Partial<Record<ReaderId, number>>;
+  /** item_traffic is priced by the viewed items it will read. */
+  itemCount?: number;
+  notAvailable?: Record<string, Record<string, string>>;
+}): CatchupJob[] {
+  // reader -> day -> earliest expiry over the datasets that hole holds
+  const perReader = new Map<ReaderId, Map<string, string>>();
+  for (const [dataset, days] of Object.entries(args.holes)) {
+    const reader = HOLE_READER_V2[dataset];
+    if (!reader || !args.readers.includes(reader)) continue;
+    const w = windowOf(dataset, args.windows);
+    for (const day of days) {
+      if (args.skip?.(dataset, day) || args.notAvailable?.[dataset]?.[day]) continue;
+      const expiry = expiryOf(day, w);
+      const days = perReader.get(reader) ?? new Map<string, string>();
+      const have = days.get(day);
+      if (have === undefined || expiry < have) days.set(day, expiry);
+      perReader.set(reader, days);
+    }
+  }
+  const queues = new Map<ReaderId, string[]>();
+  for (const [reader, days] of perReader) queues.set(reader, [...days.entries()].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0])).map(([d]) => d));
+  const costOf = (reader: ReaderId): number =>
+    reader === "item_traffic" ? Math.max(1, args.itemCount ?? 1) : Math.max(1, args.measured?.[reader] ?? CATCHUP_DAY_COST_V2[reader] ?? (CATCHUP_DAY_COST[reader] ?? 3));
+  const jobs: CatchupJob[] = [];
+  let room = args.room;
+  for (;;) {
+    const order = [...queues.entries()].filter(([, q]) => q.length > 0).sort((a, b) => (perReader.get(a[0])?.get(a[1][0] as string) ?? "").localeCompare(perReader.get(b[0])?.get(b[1][0] as string) ?? ""));
+    if (order.length === 0) break;
+    let planned = false;
+    for (const [reader, queue] of order) {
+      const cost = costOf(reader);
+      const cap = AFFILIATE_PAGE_READERS.has(reader) ? AFFILIATE_DAYS_PER_TURN : Number.MAX_SAFE_INTEGER;
+      const fit = Math.max(1, Math.min(cap, Math.floor(CATCHUP_TURN_CAP / cost)));
+      // the first day is always taken (min 1); the job also pays its page load
+      const take = Math.min(fit, queue.length);
+      const charge = READER_PAGE_LOAD_COST_CATCHUP_TAB + take * cost;
+      if (charge > room) {
+        const afford = Math.floor((room - READER_PAGE_LOAD_COST_CATCHUP_TAB) / cost);
+        if (afford < 1) continue;
+        const days = queue.splice(0, afford);
+        room -= READER_PAGE_LOAD_COST_CATCHUP_TAB + days.length * cost;
+        jobs.push({ reader, days });
+        planned = true;
+        continue;
+      }
+      const days = queue.splice(0, take);
+      room -= charge;
+      jobs.push({ reader, days });
+      planned = true;
+    }
+    if (!planned) break;
+  }
+  return jobs;
 }

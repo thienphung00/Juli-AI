@@ -8,10 +8,10 @@ import {
   MARKET_ORIGIN,
   MARKET_RUN_START_JITTER_MINUTES,
   MARKET_RUN_START_MIN_MINUTES,
+  MAIN_PASS_JITTER_MINUTES,
+  MAIN_PASS_MINUTE_GMT7,
   READER_RUN_PERIOD_MINUTES,
   type ReaderId,
-  READER_RUN_START_JITTER_MINUTES,
-  READER_RUN_START_MIN_MINUTES,
   FILL_JOBS_ALARM,
   FILL_JOBS_POLL_MINUTES,
   SELLER_CENTRE_ORIGIN,
@@ -36,7 +36,9 @@ import { fillRequest, senderMatches } from "../platforms/shopee/background/fill"
 import { FillJobs, readbackPages } from "../platforms/shopee/background/fill-jobs";
 import { markReinjected, probeHook, reinjectSellerCentreTabs } from "../core/reinject";
 import {
+  nextMainAt,
   nextStockAt,
+  gmt7Minute,
   READER_KICK_ALARM,
   READER_RUN_ALARM,
   READER_WATCHDOG_ALARM,
@@ -329,9 +331,12 @@ async function ensureAlarm(): Promise<void> {
 // The tab-opening schedule has its own daily alarm (random start) and a one-minute watchdog
 // that exists only while a run is in progress.
 async function ensureReaderAlarm(): Promise<void> {
-  if (await chrome.alarms.get(READER_RUN_ALARM)) return;
+  // an alarm left by an older version (a random minute of the day) is replaced by the 06:35 window
+  const existing = await chrome.alarms.get(READER_RUN_ALARM);
+  if (existing && gmt7Minute(existing.scheduledTime) >= MAIN_PASS_MINUTE_GMT7 && gmt7Minute(existing.scheduledTime) <= MAIN_PASS_MINUTE_GMT7 + MAIN_PASS_JITTER_MINUTES) return;
+  // 0.3.38 (contract 9): the main pass starts at 06:35 GMT+7 plus up to 25 minutes (no longer a random install-time minute)
   await chrome.alarms.create(READER_RUN_ALARM, {
-    delayInMinutes: READER_RUN_START_MIN_MINUTES + Math.floor(Math.random() * READER_RUN_START_JITTER_MINUTES),
+    when: nextMainAt(Date.now(), Math.random()),
     periodInMinutes: READER_RUN_PERIOD_MINUTES,
   });
 }

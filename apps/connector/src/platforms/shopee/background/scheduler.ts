@@ -9,7 +9,16 @@
 // chrome.storage.local and advanced by events (alarm, tab ready, page result, tab closed).
 // Chrome is injected (SchedulerDeps) so the whole thing is unit-tested with fakes.
 
+import { DAILY_REQUEST_BUDGET } from "../../../core/config";
 import {
+  AFFILIATE_READER_IDS,
+  FRESH_LANE_AFFILIATE_CAP,
+  FRESH_LANE_CAPS,
+  MAIN_PASS_JITTER_MINUTES,
+  MAIN_PASS_MINUTE_GMT7,
+  SECOND_PASS_RESERVE,
+  STOCK_LANE_DEFAULT_REQUESTS,
+  STOCK_LANE_MAX_REQUESTS,
   ADS_CATCHUP_DAYS,
   ADS_HISTORY_DAY_COST,
   ADS_HISTORY_DAYS,
@@ -62,6 +71,7 @@ import {
   READER_WATCHDOG_ALARM_MINUTES,
   type ReaderDataset,
   type ReaderId,
+  STANDBY_TAKEOVER_MINUTE_GMT7,
   readerActive,
   schedulerActive,
   TRAFFIC_CATCHUP_DAYS,
@@ -73,7 +83,8 @@ import { completedOrders, incomeReadIds, PAGE_FIX_MAX_FAILS, skuLessOrders, unse
 import { viewedItemIds } from "../product-period-map";
 import { activeItemIds, adsDayAnswer, completedTrafficDays, ongoingAdsCampaigns } from "../reader-map";
 import type { CaptureOutcome } from "./connector";
-import { catchupSummary, daysLeft, isBackfillHole, parseReadDays, splitHoleDays, type ReadDays, withHoleDays } from "./catchup";
+import { catchupSummary, daysLeft, HOLE_READER_V2, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, type ReadDays, withHoleDays } from "./catchup";
+import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
 import { blockedPath, classify, type ReaderJob, type ReaderResponse } from "../reader";
 import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../../core/time";
@@ -86,6 +97,7 @@ import {
   type AdsHistory,
   addRequests,
   backfillRequestsLeft,
+  type Lane,
   loadState,
   readerRequestsLeft,
   requestsLeft,
@@ -100,6 +112,8 @@ export const READER_RUN_ALARM = "juli-reader-run";
 export const READER_WATCHDOG_ALARM = "juli-reader-watch";
 /** 0.3.19: a one-off start (after pairing, a service-worker start, or a retry after a busy tick). */
 export const READER_KICK_ALARM = "juli-reader-kick";
+/** 0.3.38: retry kicks armed after an expired (3 h) run, per VN day. */
+export const EXPIRED_RETRY_KICKS_PER_DAY = 2;
 /** 0.3.19: the fixed daily 06:30 GMT+7 stock read (the product list only). */
 export const STOCK_ALARM = "juli-stock-run";
 const TICK_LOG_KEPT = 20;
@@ -121,6 +135,67 @@ export function nextStockAt(nowMs: number): number {
 /** The GMT+7 day `n` days before `day`. */
 export function dayMinus(day: string, n: number): string {
   return gmt7Date(gmt7DateStart(day) - n * 86_400);
+}
+
+/** The GMT+7 day `n` days after `day`. */
+export function dayPlus(day: string, n: number): string {
+  return gmt7Date(gmt7DateStart(day) + n * 86_400);
+}
+
+/** 0.3.38 (contract 9): when the main pass of a GMT+7 day may start: 06:35 plus 0-25 minutes of jitter, ms. */
+export function mainStartAt(day: string, random: number): number {
+  const jitter = Math.min(MAIN_PASS_JITTER_MINUTES, Math.floor(random * (MAIN_PASS_JITTER_MINUTES + 1)));
+  return (gmt7DateStart(day) + (MAIN_PASS_MINUTE_GMT7 + jitter) * 60) * 1000;
+}
+
+/** The next main-pass start strictly after `nowMs` (the daily alarm's `when`). */
+export function nextMainAt(nowMs: number, random: number): number {
+  const today = gmt7Date(Math.floor(nowMs / 1000));
+  const at = mainStartAt(today, random);
+  return at > nowMs ? at : mainStartAt(dayPlus(today, 1), random);
+}
+
+/** 09:30 GMT+7 of a GMT+7 day, ms: the standby's daily takeover (contract 2.4). */
+export function takeoverTimeOf(day: string): number {
+  return (gmt7DateStart(day) + STANDBY_TAKEOVER_MINUTE_GMT7 * 60) * 1000;
+}
+
+/** An outcome after which the reader needs no second try today. */
+export function finalOutcome(outcome: string | undefined): boolean {
+  if (outcome === undefined) return false;
+  const head = outcome.split("|")[0] ?? "";
+  return head.startsWith("done") || head === "blocked:no_permission" || OUTCOME_EMPTY.has(head);
+}
+
+/** The lane cap, in requests, a reader's fresh job may use over the day (contract 8). */
+export function freshCap(id: ReaderId): number | undefined {
+  if ((AFFILIATE_READER_IDS as readonly string[]).includes(id)) return FRESH_LANE_AFFILIATE_CAP;
+  return FRESH_LANE_CAPS[id];
+}
+
+/** The day's budget room of a lane for one job: its cap minus what it spent, never more than `dayLeft`. */
+export function jobBudgetOf(args: {
+  dayLeft: number;
+  lane: Lane;
+  id: ReaderId;
+  spent: (id: string) => number;
+  secondHold: boolean;
+  stockCost?: number;
+}): number {
+  const { dayLeft, lane, id, spent } = args;
+  if (lane === "stock") {
+    const cap = Math.min(STOCK_LANE_MAX_REQUESTS, Math.max(STOCK_LANE_DEFAULT_REQUESTS, args.stockCost ?? 0));
+    return Math.max(0, Math.min(cap - spent("stock"), dayLeft));
+  }
+  if (lane === "fresh") {
+    const cap = freshCap(id);
+    if (cap === undefined) return dayLeft;
+    const used = (AFFILIATE_READER_IDS as readonly string[]).includes(id) ? AFFILIATE_READER_IDS.reduce((sum, a) => sum + spent(a), 0) : spent(id);
+    return Math.max(0, Math.min(cap - used, dayLeft));
+  }
+  // catch-up / history keep the second pass's hold back until that pass starts
+  const hold = args.secondHold && lane !== "second" ? SECOND_PASS_RESERVE : 0;
+  return Math.max(0, dayLeft - hold);
 }
 
 /** The day the orders job reads back to: the first run 14 days; later the last complete read minus 3, at most 30. */
@@ -153,6 +228,8 @@ export interface TickReport {
   day: string;
   at: string;
   outcomes?: Record<string, string>;
+  /** 0.3.38 (contract 6.3): set only when the day's read-days answer had `contract >= 2`. */
+  v2?: TickV2;
 }
 /** 0.3.29 (F4.6): the affiliate pages that read a period (an empty answer after the programme showed data is an error). */
 const AFFILIATE_PERIOD_READERS: ReadonlySet<ReaderId> = new Set<ReaderId>(["affiliate_kols", "affiliate_products", "affiliate_commissions", "affiliate_content"]);
@@ -197,7 +274,7 @@ export interface SchedulerDeps {
     /** 0.3.19: a finished run, or a tick that skipped (each distinct result once a day), told to Juli. */
     reportTick?(report: TickReport): Promise<void>;
     /** 0.3.29 (F4.2, contract C2): the backend's hole list (undefined when it could not be read). */
-    readDays?(): Promise<ReadDays | undefined>;
+    readDays?(query?: ReadDaysQuery): Promise<ReadDays | undefined>;
     /** 7b: hashes an order number with the shop's key (to match the orders Juli lists as unpaid). */
     orderRefHasher?(): Promise<((orderNumber: string) => Promise<string>) | undefined>;
     /** 0.3.29 (F4.2): reopen these days of the per-day backfill (the mydata item datasets). */
@@ -252,8 +329,24 @@ export function planJobs(args: {
   holes?: Record<string, string[]>;
   holeRoom?: number;
   itemCount?: number;
+  /**
+   * 0.3.38 (contract 3.1): the read-days answer had `contract >= 2`. The fresh lane then reads yesterday
+   * only (the catch-up plan comes from the answer alone, see planCatchupTurns), a reader whose datasets
+   * Juli holds for yesterday already (`alreadyFresh`) is skipped, and yesterday's days read today
+   * (`readToday`) are not asked again.
+   */
+  v2?: boolean;
+  alreadyFresh?: ReadonlySet<string>;
+  readToday?: Record<string, string[]>;
+  /** The product list's ids are known locally: the product read may be skipped when Juli holds it. */
+  haveItemIds?: boolean;
 }): PlannedJob[] {
   const todayDay = gmt7Date(Math.floor(args.nowMs / 1000));
+  const yday = lastFinishedDays(args.nowMs, 1)[0] as string;
+  const holesIn = args.v2 ? undefined : args.holes;
+  const finishedDays = (count: number): string[] => (args.v2 ? [yday] : lastFinishedDays(args.nowMs, count));
+  const readTodayFor = (id: ReaderId): boolean =>
+    args.v2 === true && READER_DATASETS[id].every((d) => (args.readToday?.[d] ?? []).includes(yday));
   const held = args.held ?? HELD_DATASETS;
   const todayJobs: PlannedJob[] = [];
   const backfillJobs: PlannedJob[] = [];
@@ -263,16 +356,20 @@ export function planJobs(args: {
     // A page is only worth opening while at least one of its datasets can be posted.
     const postable = READER_DATASETS[id].some((dataset) => !held.has(dataset as ReaderDataset) && !args.stopped.has(dataset));
     if (!postable) continue;
+    if (args.v2 && args.alreadyFresh && args.alreadyFresh.size > 0 && READER_DATASETS[id].every((d) => args.alreadyFresh?.has(d))) {
+      // item_traffic reads the ids the product list read: keep that read while no id is known
+      if (!(id === "products" && !args.haveItemIds)) continue;
+    }
     if (id === "products") {
       if (!args.productsFresh) todayJobs.push({ id });
     } else if (id === "traffic") {
-      const catchUp = lastFinishedDays(args.nowMs, 1 + TRAFFIC_OVERVIEW_CATCHUP_DAYS).filter((day) => !(args.trafficOverviewDone ?? []).includes(day));
-      const split = splitHoleDays(id, catchUp, args.holes, room, 0);
+      const catchUp = finishedDays(1 + TRAFFIC_OVERVIEW_CATCHUP_DAYS).filter((day) => !(args.trafficOverviewDone ?? []).includes(day) && !(readTodayFor(id) && day === yday));
+      const split = splitHoleDays(id, catchUp, holesIn, room, 0);
       if (split.today.length > 0) todayJobs.push({ id, days: split.today });
       if (split.backfill.length > 0) backfillJobs.push({ id, days: split.backfill });
     } else if (id === "ads") {
-      const catchUp = lastFinishedDays(args.nowMs, 1 + ADS_CATCHUP_DAYS).filter((day) => !args.adsDone.includes(day));
-      const split = splitHoleDays(id, catchUp, args.holes, room, 0);
+      const catchUp = finishedDays(1 + ADS_CATCHUP_DAYS).filter((day) => !args.adsDone.includes(day) && !(readTodayFor(id) && day === yday));
+      const split = splitHoleDays(id, catchUp, holesIn, room, 0);
       const settingsDue = args.adsSettingsDay !== undefined && args.adsSettingsDay !== todayDay;
       const historyDays = (args.adsHistoryDays ?? []).filter((day) => !catchUp.includes(day) && !split.backfill.includes(day));
       if (split.today.length > 0 || settingsDue) {
@@ -281,22 +378,22 @@ export function planJobs(args: {
       if (split.backfill.length > 0) backfillJobs.push({ id, days: split.backfill });
       if (historyDays.length > 0) backfillJobs.push({ id, historyDays: [...historyDays] });
     } else if (id === "item_traffic") {
-      const catchUp = lastFinishedDays(args.nowMs, 1 + TRAFFIC_CATCHUP_DAYS).filter((day) => !(args.trafficDone ?? []).includes(day));
-      const split = splitHoleDays(id, catchUp, args.holes, room, args.itemCount ?? 0);
+      const catchUp = finishedDays(1 + TRAFFIC_CATCHUP_DAYS).filter((day) => !(args.trafficDone ?? []).includes(day) && !(readTodayFor(id) && day === yday));
+      const split = splitHoleDays(id, catchUp, holesIn, room, args.itemCount ?? 0);
       if (split.today.length > 0) todayJobs.push({ id, days: split.today });
       if (split.backfill.length > 0) backfillJobs.push({ id, days: split.backfill });
     } else if (id === "shop_totals") {
       if (args.totalsDay !== todayDay) {
         const count = args.totalsBackfilled ? SHOP_TOTALS_REFRESH_DAYS : SHOP_TOTALS_BACKFILL_DAYS;
-        const split = splitHoleDays(id, lastFinishedDays(args.nowMs, count), args.holes, room, 0);
+        const split = splitHoleDays(id, finishedDays(count), holesIn, room, 0);
         if (split.today.length > 0) todayJobs.push({ id, days: split.today });
         if (split.backfill.length > 0) backfillJobs.push({ id, days: split.backfill });
       } else {
-        const holeDays = splitHoleDays(id, [], args.holes, room, 0).backfill;
+        const holeDays = splitHoleDays(id, [], holesIn, room, 0).backfill;
         if (holeDays.length > 0) backfillJobs.push({ id, days: holeDays });
       }
     } else if (id === "ads_products") {
-      const split = splitHoleDays(id, [], args.holes, room, 0);
+      const split = splitHoleDays(id, [], holesIn, room, 0);
       todayJobs.push({ id });
       if (split.backfill.length > 0) backfillJobs.push({ id, days: split.backfill });
     } else if (id === "product_period") {
@@ -306,7 +403,10 @@ export function planJobs(args: {
       if (args.ordersDay !== todayDay) {
         const sinceDay = ordersSinceDay(todayDay, args.ordersCoveredDay);
         const backfill = orderBackfillSinceDay(todayDay, sinceDay, args.holes, room);
-        todayJobs.push({ id, sinceDay: backfill ?? sinceDay, ...(backfill ? { orderBackfill: true } : {}) });
+        // 0.3.38 (contract 5.2): the unsettled day list only reads the order list back far enough to find the named
+        // refs; only an order_lines_backfill day may widen the "completed since" filter.
+        const widens = backfill !== undefined && (!args.v2 || (args.holes?.[ORDER_LINES_BACKFILL] ?? []).includes(backfill));
+        todayJobs.push({ id, sinceDay: backfill ?? sinceDay, ...(widens ? { orderBackfill: true } : {}) });
       }
     } else if (id === "order_income") {
       if (args.incomeDay !== todayDay) todayJobs.push({ id });
@@ -535,6 +635,8 @@ export class ReaderScheduler {
   /** The stock run is due: the product list has not been read since today's 06:30 GMT+7. */
   private stockDue(sched: ReaderSchedule, shopId: string | undefined, now: number, today: string): boolean {
     if (this.deps.stockRun === false || !readerActive("products", shopId)) return false;
+    // 0.3.38 (contract 2.4): the stock run belongs to the primary; a standby leaves it to the other computer
+    if (sched.role?.role === "standby") return false;
     if (this.deps.readers && !this.deps.readers.includes("products")) return false;
     const dueAt = stockDueAt(today);
     if (now < dueAt || (sched.productsAt ?? 0) >= dueAt) return false;
@@ -593,17 +695,48 @@ export class ReaderScheduler {
     const rerun = sched.lastRunDay === today;
     // 0.3.25: pages blocked by a login / password wall earlier today, to read again (once per block clear).
     const reread = sched.reread?.day === today ? sched.reread : undefined;
-    if (rerun && !options.manual && !reread) return "done_today";
+    // 0.3.38 (contract 9): the second pass (13:35 GMT+7) of a day whose main pass ran against a v2 backend
+    const secondDue = sched.second?.day === today && !sched.second.done && now >= sched.second.at && !options.manual && !reread;
+    if (rerun && !options.manual && !reread && !secondDue) return "done_today";
+    // 0.3.38 (contract 9): no main pass before 06:35 GMT+7 (+ jitter); a computer off at that time runs at its next wake
+    let mainAt = sched.mainAt?.day === today ? sched.mainAt : undefined;
+    if (!mainAt) {
+      mainAt = { day: today, at: mainStartAt(today, (this.deps.random ?? Math.random)()) };
+      await this.save({ ...sched, mainAt });
+    }
+    if (now < mainAt.at && !options.manual && !reread && !secondDue) {
+      await this.setKick("main_window", Math.max(READER_KICK_DELAY_MINUTES, Math.ceil((mainAt.at - now) / 60_000)));
+      return "too_early";
+    }
+    // 0.3.38: today's budget is spent already (an earlier run said so): nothing to open until tomorrow
+    if (sched.lastRun?.day === today && readerRequestsLeft(state, today) <= READER_PAGE_LOAD_COST && !reread) return "budget_spent_today";
     if (await this.deps.backfillBusy()) {
       // Before 0.3.19 this waited for tomorrow's alarm: now it tries again in a few minutes.
       await this.setKick(reread ? "reread" : "retry", READER_KICK_RETRY_MINUTES);
       return "backfill_busy";
     }
+    const pass: NonNullable<ReaderRun["pass"]> = reread ? "reread" : secondDue ? "second" : options.manual ? "manual" : "main";
     // 0.3.29 (F4.2): the backend's hole list, at the start of every daily run and of the re-read after a block cleared
-    const holes = await this.fetchHoles(sched, today);
+    const fetched = await this.fetchHoles(sched, today, state, pass);
+    const holes = fetched.holes;
+    const answer = fetched.answer;
+    const v2 = (answer?.contract ?? 0) >= 2;
+    if (v2 && answer?.role) {
+      const role = { day: today, role: answer.role, ...(answer.takeoverAt ? { takeoverAt: answer.takeoverAt } : {}) };
+      // standby (contract 2.4): no main pass; the backend asks again at `takeover_at`, one kick then
+      if (answer.role === "standby" && !options.manual && !reread) {
+        const at = answer.takeoverAt ?? takeoverTimeOf(today);
+        await this.save({ ...sched, role, contractDay: today });
+        if (at > now) await this.setKick("takeover", Math.max(READER_KICK_DELAY_MINUTES, Math.ceil((at - now) / 60_000)));
+        return "standby_idle";
+      }
+      sched.role = role;
+    }
     const productsFresh = (sched.productsAt ?? 0) >= stockDueAt(today) && (sched.itemIds?.length ?? 0) > 0;
+    const catchupFirst = v2 && holes ? this.catchupJobs(sched, state, holes, answer as ReadDays, shopId, today, pass) : [];
     const adsHistory = this.adsHistoryPlan(sched, shopId as string);
-    const adsHistoryDays = this.adsHistoryToday(adsHistory, sched, backfillRequestsLeft(state, today));
+    // contract 8: history only gets what catch-up leaves, when no reader has a hole
+    const adsHistoryDays = v2 && catchupFirst.length > 0 ? [] : this.adsHistoryToday(adsHistory, sched, backfillRequestsLeft(state, today));
     const failCounts = sched.readerFails?.day === today ? sched.readerFails.counts : {};
     const planned = planJobs({
       shopId,
@@ -625,8 +758,18 @@ export class ReaderScheduler {
       holes: holes?.datasets,
       holeRoom: backfillRequestsLeft(state, today),
       itemCount: sched.itemIds?.length ?? 0,
+      ...(v2
+        ? {
+            v2: true,
+            alreadyFresh: new Set(answer?.alreadyFresh ?? []),
+            readToday: sched.readToday?.day === today ? sched.readToday.datasets : {},
+            haveItemIds: (sched.itemIds?.length ?? 0) > 0,
+          }
+        : {}),
       ...(this.deps.readers ? { readers: this.deps.readers } : {}),
-    }).filter((job) => (failCounts[job.id] ?? 0) < READER_FAIL_ATTEMPTS_PER_DAY);
+    })
+      .filter((job) => (failCounts[job.id] ?? 0) < READER_FAIL_ATTEMPTS_PER_DAY)
+      .map((job) => (job.historyDays || job.history ? { ...job, lane: "history" as Lane } : job));
     // A same-day re-run opens pages that still have missing days. A manual
     // "Đồng bộ" also reopens a page whose last outcome did not post (KOL
     // needs_data_page), otherwise that page waits until tomorrow.
@@ -635,17 +778,31 @@ export class ReaderScheduler {
         .filter(([, outcome]) => !String(outcome).startsWith("done"))
         .map(([id]) => id),
     );
-    const jobs = rerun
-      ? reread && !options.manual
+    // 0.3.38: a main pass that ended without a final outcome for some reader is continued: finished readers are not read again
+    const lastToday = sched.lastRun?.day === today ? sched.lastRun.outcomes : undefined;
+    const resume = !rerun && lastToday !== undefined && pass === "main";
+    let jobs: PlannedJob[];
+    if (secondDue) {
+      // the second pass: the content page (fresh) + readers that did not finish in the main pass, then catch-up
+      const again = planned.filter((job) => !job.historyDays && !job.history && !finalOutcome(lastToday?.[job.id]));
+      jobs = [...again.map((job) => ({ ...job, lane: "second" as Lane })), ...catchupFirst.map((job) => ({ ...job, lane: "catchup" as Lane }))];
+    } else if (rerun) {
+      jobs = reread && !options.manual
         ? planned.filter((job) => reread.pages.includes(job.id))
-        : planned.filter((job) => (job.days?.length ?? 0) > 0 || (options.manual === true && retry.has(job.id)))
-      : planned;
+        : planned.filter((job) => (job.days?.length ?? 0) > 0 || (options.manual === true && retry.has(job.id)));
+      if (options.manual && catchupFirst.length > 0) jobs = [...jobs, ...catchupFirst];
+    } else {
+      const fresh = resume ? planned.filter((job) => !finalOutcome(lastToday?.[job.id])) : planned;
+      const now1 = fresh.filter((job) => !job.historyDays && !job.history);
+      jobs = [...now1, ...catchupFirst, ...fresh.filter((job) => job.historyDays || job.history)];
+    }
     if (rerun && jobs.length === 0) {
       if (reread) await this.save({ ...sched, reread: undefined });
+      if (secondDue) await this.save({ ...sched, second: { ...(sched.second as NonNullable<ReaderSchedule["second"]>), done: true } });
       return "done_today";
     }
     if (jobs.length === 0) {
-      await this.save({ ...sched, lastRunDay: today, reread: undefined });
+      await this.save({ ...sched, lastRunDay: today, reread: undefined, ...(secondDue ? { second: { ...(sched.second as NonNullable<ReaderSchedule["second"]>), done: true } } : {}) });
       return "nothing_to_do";
     }
     const rereadCount = reread
@@ -659,10 +816,26 @@ export class ReaderScheduler {
       jobs,
       index: 0,
       outcomes: {},
-      ...(reread ? { trigger: "reread", ...(reread.section ? { live: [reread.section] } : {}) } : {}),
+      pass,
+      ...(v2 ? { v2: true } : {}),
+      ...(resume || secondDue ? { resume: true } : {}),
+      ...(reread ? { trigger: "reread", ...(reread.section ? { live: [reread.section] } : {}) } : secondDue ? { trigger: "second_pass" } : {}),
     };
+    // #278 (contract 5): an order queued only because it was named leaves the queue once a daily answer stops naming it
+    const named = new Set(Object.values(holes?.unsettled ?? {}).flat());
+    const incomeQueue = v2 && !reread && sched.incomeQueue ? sched.incomeQueue.filter((o) => !o.ref || named.has(o.ref)) : sched.incomeQueue;
     // The re-read is consumed here: if the dialog comes back it is a new block, never a loop.
-    const started: ReaderSchedule = { ...sched, adsHistory, blocked: undefined, run, reread: undefined, ...(holes ? { holes } : {}), ...(rereadCount ? { rereadCount } : {}) };
+    const started: ReaderSchedule = {
+      ...sched,
+      adsHistory,
+      blocked: undefined,
+      run,
+      reread: undefined,
+      ...(holes ? { holes } : {}),
+      ...(rereadCount ? { rereadCount } : {}),
+      ...(incomeQueue ? { incomeQueue } : {}),
+      ...(v2 ? { contractDay: today } : {}),
+    };
     await this.save(started);
     await this.deps.alarms.create(READER_WATCHDOG_ALARM, {
       delayInMinutes: READER_WATCHDOG_ALARM_MINUTES,
@@ -672,13 +845,50 @@ export class ReaderScheduler {
   }
 
   /**
+   * 0.3.38 (contract 8): the catch-up jobs of a v2 answer: the answer's missing days (never yesterday, which the
+   * fresh lane reads; never a day read today), earliest expiry first, round robin over the readers.
+   */
+  private catchupJobs(sched: ReaderSchedule, state: State, holes: NonNullable<ReaderSchedule["holes"]>, answer: ReadDays, shopId: string | undefined, today: string, pass: string): PlannedJob[] {
+    if (pass === "reread") return [];
+    const yday = dayMinus(today, 1);
+    const stopped = stoppedFor(state, this.deps.version);
+    const readers = (this.deps.readers ?? READER_IDS).filter(
+      (id) => readerActive(id, shopId) && READER_DATASETS[id].some((d) => !HELD_DATASETS.has(d as ReaderDataset) && !stopped.has(d)),
+    );
+    const readToday = sched.readToday?.day === today ? sched.readToday.datasets : {};
+    const hold = pass !== "second" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
+    const itemViewed = (sched.viewedItems?.ids.length ?? 0) > 0 ? (sched.viewedItems?.ids.length as number) : (sched.itemIds?.length ?? 0);
+    const jobs = planCatchupTurns({
+      holes: holes.datasets,
+      ...(answer.windows ? { windows: answer.windows } : {}),
+      readers,
+      room: Math.max(0, readerRequestsLeft(state, today) - hold),
+      skip: (dataset, day) => day === yday || (readToday[dataset] ?? []).includes(day),
+      ...(sched.dayCost ? { measured: sched.dayCost } : {}),
+      itemCount: Math.min(TRAFFIC_MAX_ITEMS, itemViewed),
+      ...(answer.notAvailable ? { notAvailable: answer.notAvailable } : {}),
+    });
+    return jobs.map((job) => ({ id: job.reader, days: job.days, lane: "catchup" as Lane }));
+  }
+
+  /**
    * 0.3.29 (F4.2): today's hole list from the backend (kept for the day when a later read fails). The
    * mydata item datasets reopen their days in the per-day backfill; the rest are planned as reader days.
    */
-  private async fetchHoles(sched: ReaderSchedule, today: string): Promise<ReaderSchedule["holes"]> {
+  private async fetchHoles(
+    sched: ReaderSchedule,
+    today: string,
+    state: State,
+    pass: NonNullable<ReaderRun["pass"]>,
+  ): Promise<{ holes?: ReaderSchedule["holes"]; answer?: ReadDays }> {
     let answer: ReadDays | undefined;
+    const query: ReadDaysQuery = {
+      pass: pass === "stock" ? "main" : pass,
+      budgetLeft: readerRequestsLeft(state, today),
+      blocked: this.blockedSections(sched, today),
+    };
     try {
-      answer = await this.deps.sink.readDays?.();
+      answer = await this.deps.sink.readDays?.(query);
     } catch {
       answer = undefined;
     }
@@ -688,15 +898,52 @@ export class ReaderScheduler {
             as_of: answer.asOf,
             datasets: Object.fromEntries(Object.entries(answer.datasets).map(([k, v]) => [k, { missing: v }])),
             ...(answer.unsettled ? { unsettled_orders: answer.unsettled } : {}),
+            ...(answer.contract !== undefined
+              ? {
+                  contract: answer.contract,
+                  ...(answer.windows ? { windows: answer.windows } : {}),
+                  already_fresh: answer.alreadyFresh ?? [],
+                  role: answer.role ?? "primary",
+                  ...(answer.takeoverAt ? { takeover_at: new Date(answer.takeoverAt).toISOString() } : {}),
+                  ...(answer.notAvailable ? { not_available: answer.notAvailable } : {}),
+                }
+              : {}),
           },
           today,
         )
       : undefined;
-    if (!parsed) return sched.holes?.day === today ? sched.holes : undefined;
+    if (!parsed) return { holes: sched.holes?.day === today ? sched.holes : undefined };
+    // contract 3.1: a day accepted complete earlier today is never asked for again, even while the server still lists it
+    if (parsed.contract !== undefined && sched.readToday?.day === today) {
+      for (const [dataset, days] of Object.entries(parsed.datasets)) {
+        const left = days.filter((d) => !(sched.readToday?.datasets[dataset] ?? []).includes(d));
+        if (left.length > 0) parsed.datasets[dataset] = left;
+        else delete parsed.datasets[dataset];
+      }
+    }
     const holes = { day: today, datasets: parsed.datasets, ...(parsed.unsettled ? { unsettled: parsed.unsettled } : {}) };
-    const reopen = Object.fromEntries(Object.entries(parsed.datasets).filter(([dataset]) => isBackfillHole(dataset)));
+    const v2 = parsed.contract !== undefined;
+    const planned = this.deps.readers ?? READER_IDS;
+    // v2: a dataset whose reader is planned is read by that reader; the rest still reopens a day of the per-day backfill
+    const reopen = Object.fromEntries(
+      Object.entries(parsed.datasets).filter(([dataset]) => isBackfillHole(dataset) && !(v2 && planned.includes(HOLE_READER_V2[dataset] as ReaderId))),
+    );
     if (Object.keys(reopen).length > 0) await this.deps.sink.queueBackfillHoles?.(reopen).catch(() => undefined);
-    return holes;
+    return { holes, answer: parsed };
+  }
+
+  /** Sections blocked now on this computer (contract 2.1): a cool-down in force, or a wall today's run left. */
+  private blockedSections(sched: ReaderSchedule, today: string): string[] {
+    if (sched.blocked && sched.blocked.until > this.deps.now()) return ["seller_centre", "datacenter"];
+    const out = new Set<string>();
+    if (sched.lastRun?.day === today) {
+      for (const [id, outcome] of Object.entries(sched.lastRun.outcomes)) {
+        if (/^blocked[:_](login|captcha|password_recheck)/.test(String(outcome)) && id in READER_PAGES) {
+          out.add(readerSection(id as ReaderId) === "datacenter" ? "datacenter" : "seller_centre");
+        }
+      }
+    }
+    return [...out];
   }
 
   /** The shop's ads history: kept while it is this shop's, else a new 90-day plan (newest first). */
@@ -823,7 +1070,10 @@ export class ReaderScheduler {
       const now = this.deps.now();
       if (sched.blocked && sched.blocked.until > now) return false;
       const today = gmt7Date(Math.floor(now / 1000));
-      return sched.lastRunDay !== today || this.stockDue(sched, shopId, now, today);
+      // 0.3.38 (contract 9): the main pass is not due before its start time; the second pass at 13:35
+      const mainReady = now >= (sched.mainAt?.day === today ? sched.mainAt.at : mainStartAt(today, 0));
+      const second = sched.second?.day === today && !sched.second.done && now >= sched.second.at;
+      return (sched.lastRunDay !== today && mainReady) || second || this.stockDue(sched, shopId, now, today);
     });
   }
 
@@ -935,6 +1185,13 @@ export class ReaderScheduler {
     const { state } = await this.load();
     const left = this.requestsLeftFor(state, run);
     if (left <= READER_PAGE_LOAD_COST) return this.budgetSpent(sched, run);
+    // 0.3.38 (contract 8): a job never passes its lane's cap. A fresh job whose cap is spent waits (the second pass
+    // tries again); a catch-up or history job whose lane is empty is dropped without a word.
+    if (this.jobRoom(state, sched, run, job) < READER_PAGE_LOAD_COST) {
+      const quiet = job.lane === "catchup" || job.lane === "history";
+      const skipped: ReaderRun = { ...run, outcomes: quiet ? run.outcomes : withOutcome(run.outcomes, job.id, "waiting_budget", job.retry === true), index: run.index + 1 };
+      return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);
+    }
     if (await this.deps.fillTabOpen?.()) {
       // 0.3.28 (F5.4): the person is on a fill page: this page opens once that tab is gone
       const waiting: ReaderRun = { ...run, nextAt: this.deps.now() + FILL_TAB_WAIT_MS };
@@ -944,8 +1201,7 @@ export class ReaderScheduler {
     }
     const tabId = await this.deps.tabs.open(`${this.deps.origin}${readerPageUrl(job)}`);
     if (tabId === undefined) return this.finishJob(sched, run, "open_failed", false);
-    await addRequests(this.deps.storage, run.day, READER_PAGE_LOAD_COST);
-    const next = { ...run, current: { tabId, openedAt: this.deps.now() } };
+    const next = { ...(await this.charge(run, READER_PAGE_LOAD_COST)), current: { tabId, openedAt: this.deps.now() } };
     await this.save({ ...sched, run: next });
     return "opened";
   }
@@ -959,24 +1215,56 @@ export class ReaderScheduler {
     const job = run.jobs[run.index] as PlannedJob;
     const current = run.current as NonNullable<ReaderRun["current"]>;
     await this.deps.tabs.close(current.tabId).catch(() => undefined);
-    const closed: ReaderRun = { ...run, current: undefined };
+    let closed: ReaderRun = { ...run, current: undefined };
     const { state } = await this.load();
     const planned = Math.max(1, (job.days?.length ?? 0) + (job.historyDays?.length ?? 0)) * ADS_HISTORY_DAY_COST;
-    await addRequests(this.deps.storage, run.day, Math.min(planned, Math.max(0, this.requestsLeftFor(state, run))));
+    closed = await this.charge(closed, Math.min(planned, Math.max(0, this.requestsLeftFor(state, run))));
     const after = (await this.load()).state;
     if (this.requestsLeftFor(after, run) <= READER_PAGE_LOAD_COST) return this.finishJob(sched, closed, "timeout", false);
     const { historyDays: _history, ...retry } = job;
     const tabId = await this.deps.tabs.open(`${this.deps.origin}${readerPageUrl(retry)}`);
     if (tabId === undefined) return this.finishJob(sched, closed, "timeout", false);
-    await addRequests(this.deps.storage, run.day, READER_PAGE_LOAD_COST);
+    const reopened = await this.charge(closed, READER_PAGE_LOAD_COST);
     const jobs = run.jobs.map((j, i) => (i === run.index ? retry : j));
-    await this.save({ ...sched, run: { ...run, jobs, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
+    await this.save({ ...sched, run: { ...reopened, jobs, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
     return "reopened";
   }
 
-  /** The stock run may use the whole daily budget; the daily run leaves a running backfill its share. */
+  /** The stock run may use the whole daily budget; the daily run keeps the fill reserve back. */
   private requestsLeftFor(state: State, run: ReaderRun): number {
     return run.kind === "stock" ? requestsLeft(state, run.day) : readerRequestsLeft(state, run.day);
+  }
+
+  /** Count `n` requests against today's budget AND the current job's lane / reader (the run keeps the tally). */
+  private async charge(run: ReaderRun, n: number): Promise<ReaderRun> {
+    if (n <= 0) return run;
+    await addRequests(this.deps.storage, run.day, n);
+    const job = run.jobs[run.index];
+    const lane: Lane = run.kind === "stock" ? "stock" : (job?.lane ?? "fresh");
+    return {
+      ...run,
+      laneSpent: { ...run.laneSpent, [lane]: (run.laneSpent?.[lane] ?? 0) + n },
+      ...(job ? { reqs: { ...run.reqs, [job.id]: (run.reqs?.[job.id] ?? 0) + n } } : {}),
+      // the fresh cap counts only fresh-lane spend (catch-up of the same reader has its own lane)
+      ...(job && lane === "fresh" ? { freshReqs: { ...run.freshReqs, [job.id]: (run.freshReqs?.[job.id] ?? 0) + n } } : {}),
+    };
+  }
+
+  /** What the job's lane may still spend (contract 8), counting this run's tally and the day's earlier runs. */
+  private jobRoom(state: State, sched: ReaderSchedule, run: ReaderRun, job: PlannedJob): number {
+    const lanes = sched.lanes?.day === run.day ? sched.lanes : undefined;
+    const spent = (id: string): number =>
+      id === "stock" ? (lanes?.byLane.stock ?? 0) + (run.laneSpent?.stock ?? 0) : (lanes?.freshByReader?.[id] ?? 0) + (run.freshReqs?.[id] ?? 0);
+    return jobBudgetOf({
+      dayLeft: this.requestsLeftFor(state, run),
+      // a page read again (F4.3 retry, a re-read after a block cleared, the seller's own "Đồng bộ") is not charged to the reader's fresh cap twice
+      lane: run.kind === "stock" ? "stock" : job.retry || run.pass === "reread" || run.pass === "manual" || run.trigger === "readback" ? "second" : (job.lane ?? "fresh"),
+      id: job.id,
+      spent,
+      // the second pass exists only against a v2 backend: until it ran, catch-up leaves its hold alone
+      secondHold: run.kind !== "stock" && run.v2 === true && run.pass !== "second" && !(sched.second?.day === run.day && sched.second.done),
+      ...(sched.dayCost?.products ? { stockCost: sched.dayCost.products } : {}),
+    });
   }
 
   /**
@@ -993,8 +1281,8 @@ export class ReaderScheduler {
       if (this.requestsLeftFor(state, run) > READER_PAGE_LOAD_COST) {
         const tabId = await this.deps.tabs.open(`${this.deps.origin}${readerPageUrl(job)}`);
         if (tabId !== undefined) {
-          await addRequests(this.deps.storage, run.day, READER_PAGE_LOAD_COST);
-          await this.save({ ...sched, run: { ...run, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
+          const charged = await this.charge(run, READER_PAGE_LOAD_COST);
+          await this.save({ ...sched, run: { ...charged, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
           return "reopened";
         }
       }
@@ -1029,6 +1317,7 @@ export class ReaderScheduler {
   ): Promise<string> {
     if (run.current) await this.deps.tabs.close(run.current.tabId).catch(() => undefined);
     const result = blocked ? `blocked:${blocked}` : outcome;
+    sched = { ...sched, lanes: this.mergeLanes(sched, run) };
     if (run.kind === "stock") {
       // The 06:30 stock read: its own bookkeeping; today's daily run is untouched (and starts next).
       await this.save({
@@ -1059,23 +1348,65 @@ export class ReaderScheduler {
     const holes = sched.holes?.day === run.day ? sched.holes.datasets : undefined;
     const progress = holes ? catchupSummary(daysLeft(holes, run.catchupRead)) : "";
     if (progress) run = { ...run, outcomes: { ...run.outcomes, catchup: `done:${progress}` } };
+    // 0.3.38 (contract 9): a pass that ended on the budget, on the 3 h limit, or with every tab failing to open is not "done":
+    // it starts again at the next wake the same day (the day's budget check keeps that from looping)
+    const jobOutcomes = Object.entries(run.outcomes).filter(([id]) => id !== "catchup").map(([, o]) => o);
+    const notDone = result === "budget_spent" || result === "expired" || (jobOutcomes.length > 0 && jobOutcomes.every((o) => o.startsWith("open_failed")));
+    const second = run.trigger === "second_pass" && sched.second ? { ...sched.second, done: true } : sched.second;
     await this.save({
       ...sched,
       run: undefined,
-      lastRunDay: run.day,
-      // A re-read keeps the day's earlier outcomes and replaces those of the pages it read again.
+      ...(notDone ? {} : { lastRunDay: run.day }),
+      ...(second ? { second } : {}),
+      // A re-read (or a continued / second pass) keeps the day's earlier outcomes and replaces those of the pages it read again.
       lastRun: {
         day: run.day,
         at: this.iso(),
-        outcomes: run.trigger === "reread" && sched.lastRun?.day === run.day ? { ...sched.lastRun.outcomes, ...run.outcomes } : run.outcomes,
+        outcomes: (run.trigger === "reread" || run.resume) && sched.lastRun?.day === run.day ? { ...sched.lastRun.outcomes, ...run.outcomes } : run.outcomes,
         ...(blocked ? { blocked } : {}),
       },
     });
     await this.deps.alarms.clear(READER_WATCHDOG_ALARM).catch(() => undefined);
     await this.reportRun(run.trigger ?? "daily", result, run);
     await this.rereadAfterRun();
-    await this.armContentRead(run);
+    if (run.v2 && !blocked && !notDone) await this.armSecondPass(run);
+    else await this.armContentRead(run);
+    // at most EXPIRED_RETRY_KICKS_PER_DAY retry kicks after a 3 h expiry per day: a run that keeps expiring cannot loop
+    if (notDone && result === "expired") {
+      const { sched: now } = await this.load();
+      const used = now.expiredKicks?.day === run.day ? now.expiredKicks.n : 0;
+      if (used < EXPIRED_RETRY_KICKS_PER_DAY) {
+        await this.save({ ...now, expiredKicks: { day: run.day, n: used + 1 } });
+        await this.setKick("retry", READER_KICK_RETRY_MINUTES);
+      }
+    }
     return result;
+  }
+
+  /** Requests the run charged, added to the day's lane / reader totals. */
+  private mergeLanes(sched: ReaderSchedule, run: ReaderRun): NonNullable<ReaderSchedule["lanes"]> {
+    const base = sched.lanes?.day === run.day ? sched.lanes : { day: run.day, byLane: {}, byReader: {}, freshByReader: {} };
+    const byLane: Partial<Record<Lane, number>> = { ...base.byLane };
+    for (const [lane, n] of Object.entries(run.laneSpent ?? {})) byLane[lane as Lane] = (byLane[lane as Lane] ?? 0) + (n ?? 0);
+    const byReader: Record<string, number> = { ...base.byReader };
+    for (const [id, n] of Object.entries(run.reqs ?? {})) byReader[id] = (byReader[id] ?? 0) + n;
+    const freshByReader: Record<string, number> = { ...base.freshByReader };
+    for (const [id, n] of Object.entries(run.freshReqs ?? {})) freshByReader[id] = (freshByReader[id] ?? 0) + n;
+    return { day: run.day, byLane, byReader, freshByReader };
+  }
+
+  /**
+   * 0.3.38 (contract 9): against a v2 backend the second pass (13:35 GMT+7, the content page's minute) replaces the
+   * content read-back: the content page, readers that did not finish, then the catch-up the hold kept room for.
+   */
+  private async armSecondPass(run: ReaderRun): Promise<void> {
+    if (run.trigger === "second_pass" || run.trigger === "reread") return;
+    const { sched } = await this.load();
+    if (sched.second?.day === run.day) return;
+    const now = this.deps.now();
+    const at = (gmt7DateStart(run.day) + CONTENT_READY_MINUTE_GMT7 * 60) * 1000;
+    await this.save({ ...sched, second: { day: run.day, at } });
+    await this.deps.alarms.create(READER_KICK_ALARM, { when: Math.max(at, now + 60_000) });
   }
 
   /**
@@ -1105,8 +1436,28 @@ export class ReaderScheduler {
   }
 
   private async reportRun(trigger: string, result: string, run: ReaderRun): Promise<void> {
+    const { state, sched } = await this.load();
+    // contract 6.2: req_<reader> (readers with requests), stopped_<dataset>; the cap by version is the client's
+    const outcomes: Record<string, string> = { ...run.outcomes };
+    for (const [id, n] of Object.entries(run.reqs ?? {})) if (n > 0) outcomes[`req_${id}`] = String(n);
+    for (const dataset of stoppedFor(state, this.deps.version)) outcomes[`stopped_${dataset}`] = "drift";
+    let v2: TickV2 | undefined;
+    if (run.v2) {
+      const lanes = sched.lanes?.day === run.day ? sched.lanes.byLane : {};
+      const used = DAILY_REQUEST_BUDGET - requestsLeft(state, run.day);
+      v2 = {
+        pass: run.kind === "stock" ? "stock" : (run.pass ?? "main"),
+        budget: {
+          used,
+          left: readerRequestsLeft(state, run.day),
+          lanes: Object.fromEntries((["fresh", "catchup", "history", "stock", "second"] as const).map((lane) => [lane, lanes[lane] ?? 0])),
+        },
+        ...(run.unpaidTries && run.unpaidTries.length > 0 ? { unpaid_tries: run.unpaidTries } : {}),
+        ...(run.catchupRead && Object.keys(run.catchupRead).length > 0 ? { read_days: run.catchupRead } : {}),
+      };
+    }
     await this.deps.sink
-      .reportTick?.({ kind: "run", trigger, result, day: run.day, at: this.iso(), outcomes: run.outcomes })
+      .reportTick?.({ kind: "run", trigger, result, day: run.day, at: this.iso(), outcomes, ...(v2 ? { v2 } : {}) })
       .catch(() => undefined);
   }
 
@@ -1259,7 +1610,8 @@ export class ReaderScheduler {
 
   /** Send the run's current job to its tab and remember it went out; false when the content script is not listening. */
   private async sendJob(sched: ReaderSchedule, run: ReaderRun, tabId: number, job: PlannedJob): Promise<boolean> {
-    const budget = Math.max(0, this.requestsLeftFor((await this.load()).state, run));
+    // 0.3.38 (contract 8): the job gets what its lane has left, never more than the day has
+    const budget = Math.max(0, this.jobRoom((await this.load()).state, sched, run, job));
     try {
       await this.deps.tabs.send(tabId, {
         type: "reader-job",
@@ -1304,8 +1656,8 @@ export class ReaderScheduler {
     if (this.requestsLeftFor(state, run) <= READER_PAGE_LOAD_COST) return undefined;
     const tabId = await this.deps.tabs.open(`${this.deps.origin}${readerPageUrl(job)}`);
     if (tabId === undefined) return undefined;
-    await addRequests(this.deps.storage, run.day, READER_PAGE_LOAD_COST);
-    await this.save({ ...sched, run: { ...run, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
+    const charged = await this.charge(run, READER_PAGE_LOAD_COST);
+    await this.save({ ...sched, run: { ...charged, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
     return "reopened";
   }
 
@@ -1313,13 +1665,13 @@ export class ReaderScheduler {
   onResult(tabId: number, message: { job?: unknown; status?: unknown; detail?: unknown; responses?: unknown }): Promise<boolean> {
     return this.exclusive(async () => {
       const { state, sched } = await this.load();
-      const run = sched.run;
+      let run = sched.run;
       if (!run?.current || run.current.tabId !== tabId) return false;
       const job = run.jobs[run.index] as PlannedJob;
       if (message.job !== job.id) return true; // stale
       const status = String(message.status ?? "error");
       if (status === "blocked_traffic_check") {
-        await this.countRequests(run.day, message.responses);
+        run = await this.countRequests(run, message.responses);
         await this.block(sched, run, "traffic_check", "page");
         return true;
       }
@@ -1330,7 +1682,7 @@ export class ReaderScheduler {
         return true;
       }
       if (status === "blocked_rate") {
-        await this.countRequests(run.day, message.responses);
+        run = await this.countRequests(run, message.responses);
         await this.block(sched, run, "rate_limit", String((message as { detail?: unknown }).detail ?? ""));
         return true;
       }
@@ -1338,7 +1690,7 @@ export class ReaderScheduler {
         // 0.3.26: the account may not open this page (Tài chính): this page only, the run goes on.
         // Told to Juli in the run report ("blocked:no_permission" -> Thực hiện's block line).
         // The queue is kept whole (shopReaderState does not run) and the page is tried again tomorrow.
-        await this.countRequests(run.day, message.responses);
+        run = await this.countRequests(run, message.responses);
         const detail = outcomeNote(message.detail).replace(/[^A-Za-z0-9_.:-]/g, "_");
         await this.deps.sink
           .reportBlock?.({
@@ -1352,8 +1704,13 @@ export class ReaderScheduler {
         await this.finishJob(sched, run, `blocked:no_permission${detail ? `|${detail}` : ""}`);
         return true;
       }
-      if (status === "budget_spent") {
-        await this.countRequests(run.day, message.responses);
+      // 0.3.38 (contract 4, R5): a reader that stopped on its budget hands back what it read: that is posted
+      // (the cut day incomplete) like a finished read, and the job ends as waiting_budget.
+      // Only against a v2 backend (the run's read-days answer had contract >= 2): a v1 backend / postReader knows no cut day,
+      // so there the answer is dropped as in 0.3.37 (the day's budget check ends the run).
+      const cut = run.v2 === true && status === "budget_spent" && Array.isArray(message.responses) && message.responses.length > 0;
+      if (status === "budget_spent" && !cut) {
+        run = await this.countRequests(run, message.responses);
         if (run.current) await this.deps.tabs.close(run.current.tabId).catch(() => undefined);
         await this.budgetSpent(sched, { ...run, current: undefined, outcomes: { ...run.outcomes } });
         return true;
@@ -1362,16 +1719,17 @@ export class ReaderScheduler {
       const note = outcomeNote(message.detail);
       if (status === "needs_template" || status === "needs_data_page") {
         // 0.3.29 (F4.6, F4.9): the page's own request was not seen: load the page once more in this run
-        await this.countRequests(run.day, message.responses);
+        run = await this.countRequests(run, message.responses);
         if (await this.reloadJob(sched, run)) return true;
       }
-      if (status !== "done") {
+      if (status !== "done" && !cut) {
         await this.finishJob(sched, run, note ? `${status}:${note}` : status);
         return true;
       }
       const responses = Array.isArray(message.responses) ? (message.responses as ReaderResponse[]) : [];
-      await this.countRequests(run.day, responses);
-      const readerJob: ReaderJob = {
+      const replays = responses.filter((r) => r.source === "replay").length;
+      run = await this.countRequests(run, responses);
+      const readerJob: ReaderJob & { budgetCut?: boolean } = {
         id: job.id,
         days: job.days,
         ...(job.itemIds ? { itemIds: job.itemIds } : {}),
@@ -1385,6 +1743,8 @@ export class ReaderScheduler {
         ...(job.history ? { history: job.history } : {}),
         ...(job.sinceDay ? { sinceDay: job.sinceDay } : {}),
         ...(job.historyDays ? { historyDays: job.historyDays } : {}),
+        // the cut day is posted incomplete (`complete: false`): the poster reads this flag
+        ...(cut ? { budgetCut: true } : {}),
       };
       const posted = await this.deps.sink.postReader(readerJob, responses);
       const skippedEntries =
@@ -1443,7 +1803,10 @@ export class ReaderScheduler {
       for (const j of again) retried.add(j.id);
       const retries = again.map((j) => ({ ...j, retry: true }));
       const catchupRead = this.catchupRead(run, job, readerJob, posted, responses);
+      const tries = job.id === "order_income" && !cut ? this.unpaidTriesOf(sched, job, posted, responses) : [];
       let outcome = jobOutcome(job.id, posted, summary, note, responses);
+      // a cut read keeps what it posted but is not final: waiting_budget leads (the second pass reads it again)
+      if (cut) outcome = mergeOutcome("waiting_budget", outcome);
       // 0.3.29 (F4.6): an affiliate period answered "empty" while the programme showed data in this run is a failed read
       if (AFFILIATE_PERIOD_READERS.has(job.id) && run.affiliateData && /=empty\b/.test(outcome) && !/=posted\b/.test(outcome)) {
         outcome = `error:${job.id}:empty_with_data`;
@@ -1460,14 +1823,44 @@ export class ReaderScheduler {
         retried: [...retried],
         ...(catchupRead ? { catchupRead } : {}),
         ...(affiliateData ? { affiliateData } : {}),
+        ...(tries.length > 0 ? { unpaidTries: [...(run.unpaidTries ?? []), ...tries].slice(-100) } : {}),
       };
+      // contract 3.1 / 8: the days accepted complete today, and what a catch-up day last cost (per reader)
+      const readToday = this.readTodayAfter(sched, run.day, catchupRead, run.catchupRead);
+      const dayCost = job.lane === "catchup" && (job.days?.length ?? 0) > 0 && replays > 0 ? { ...sched.dayCost, [job.id]: Math.max(1, Math.ceil(replays / (job.days?.length ?? 1))) } : sched.dayCost;
+      const stockCost = run.kind === "stock" && job.id === "products" ? { ...(dayCost ?? {}), products: Math.max(1, (read.laneSpent?.stock ?? 0)) } : dayCost;
       await this.finishJob(
-        { ...sched, adsPosted, adsHistory, itemIds, trafficDone, adsSettingsDay, adsCampaigns, productsAt, trafficOverviewDone, viewedItems, ...extra },
+        { ...sched, adsPosted, adsHistory, itemIds, trafficDone, adsSettingsDay, adsCampaigns, productsAt, trafficOverviewDone, viewedItems, ...extra, ...(readToday ? { readToday } : {}), ...(stockCost ? { dayCost: stockCost } : {}) },
         read,
         outcome,
       );
+      // a cut that emptied the day ends the run; one that only hit its lane's cap lets the run go on
+      if (cut) {
+        const after = await this.load();
+        if (after.sched.run && this.requestsLeftFor(after.state, after.sched.run) <= READER_PAGE_LOAD_COST) await this.budgetSpent(after.sched, after.sched.run);
+      }
       return true;
     });
+  }
+
+  /** Days accepted complete this VN day, per dataset (contract 3.1): `landed` is the run's progress after this job. */
+  private readTodayAfter(sched: ReaderSchedule, day: string, landed: Record<string, string[]> | undefined, before: Record<string, string[]> | undefined): ReaderSchedule["readToday"] | undefined {
+    if (!landed || landed === before) return undefined;
+    const base = sched.readToday?.day === day ? sched.readToday.datasets : {};
+    const datasets: Record<string, string[]> = { ...base };
+    for (const [dataset, days] of Object.entries(landed)) datasets[dataset] = [...new Set([...(datasets[dataset] ?? []), ...days])].slice(-90);
+    return { day, datasets };
+  }
+
+  /** #278: one entry per named order whose page was opened and read (its keyed ref, never an order id). */
+  private unpaidTriesOf(sched: ReaderSchedule, job: PlannedJob, posted: Record<string, string>, responses: ReaderResponse[]): { ref: string; result: "paid" | "not_final" | "not_read" }[] {
+    const sent = new Set(job.orderIds ?? []);
+    const answered = new Set(responses.filter((r) => (r.endpoint === "order_income_components" || r.endpoint === "order_detail") && r.orderId).map((r) => r.orderId as string));
+    const landed = posted.order_income === "posted" || posted.order_income === "queued";
+    const read = landed ? incomeReadIds(responses) : new Set<string>();
+    return (sched.incomeQueue ?? [])
+      .filter((o) => o.ref && sent.has(o.id))
+      .map((o) => ({ ref: o.ref as string, result: read.has(o.id) ? ("paid" as const) : answered.has(o.id) ? ("not_final" as const) : ("not_read" as const) }));
   }
 
   /** 0.3.29 (F4.2): the hole days this job's posts landed (per dataset), added to the run's progress. */
@@ -1490,13 +1883,20 @@ export class ReaderScheduler {
     } else if (job.id === "ads_products") {
       if (Object.entries(posted).some(([key, outcome]) => key.startsWith("ads_campaign_period") && outcome === "posted")) add("ads_campaign_period", days);
     }
+    // 0.3.38: the readers added for contract 2 (item lists, the affiliate pages) name each day they posted as "<dataset>:<day>..."
+    if (job.lane === "catchup" && !["traffic", "ads", "item_traffic", "shop_totals", "ads_products"].includes(job.id)) {
+      for (const [key, outcome] of Object.entries(posted)) {
+        const m = /^([a-z_]+):(\d{4}-\d{2}-\d{2})/.exec(key);
+        if (m && outcome === "posted" && days.includes(m[2] as string) && (READER_DATASETS[job.id] as readonly string[]).includes(m[1] as string)) add(m[1] as string, [m[2] as string]);
+      }
+    }
     return Object.keys(landed).length > 0 ? { ...(run.catchupRead ?? {}), ...landed } : undefined;
   }
 
   /** The job's own replayed requests count against today's shared budget (page-made calls do not). */
-  private async countRequests(day: string, responses: unknown): Promise<void> {
+  private countRequests(run: ReaderRun, responses: unknown): Promise<ReaderRun> {
     const list = Array.isArray(responses) ? (responses as ReaderResponse[]) : [];
-    await addRequests(this.deps.storage, day, list.filter((r) => r.source === "replay").length);
+    return this.charge(run, list.filter((r) => r.source === "replay").length);
   }
 
   /**
@@ -1504,7 +1904,7 @@ export class ReaderScheduler {
    * (matched by their keyed refs), at most UNSETTLED_MAX_PER_RUN, oldest first. Empty when Juli named
    * none, or the key is not available (nothing is queued by guessing).
    */
-  private async unsettledPicks(sched: ReaderSchedule, run: ReaderRun, responses: ReaderResponse[]): Promise<{ id: string; sn?: string; completedAt: number }[]> {
+  private async unsettledPicks(sched: ReaderSchedule, run: ReaderRun, responses: ReaderResponse[]): Promise<{ id: string; sn?: string; completedAt: number; ref?: string }[]> {
     const listed = sched.holes?.day === run.day ? sched.holes.unsettled : undefined;
     if (!listed) return [];
     const refs = new Set(Object.values(listed).flat());
@@ -1518,7 +1918,10 @@ export class ReaderScheduler {
     if (!hasher) return [];
     const known = new Set((sched.incomeQueue ?? []).map((o) => o.id));
     const found = await unsettledOrders(responses, refs, hasher, this.deps.now());
-    return found.filter((o) => !known.has(o.id)).slice(0, UNSETTLED_MAX_PER_RUN);
+    const picks = found.filter((o) => !known.has(o.id)).slice(0, UNSETTLED_MAX_PER_RUN);
+    // 0.3.38 (#278): the keyed ref stays with the queued order so a later answer that stops naming it can drop it
+    if (!run.v2) return picks;
+    return Promise.all(picks.map(async (o) => ({ ...o, ref: await hasher(o.sn ?? o.id) })));
   }
 
   /** Bookkeeping of the shop totals / order list / per-order income jobs after a finished read. */
@@ -1531,7 +1934,7 @@ export class ReaderScheduler {
     shopId: string | undefined,
     complete = true,
     note = "",
-    unsettled: { id: string; sn?: string; completedAt: number }[] = [],
+    unsettled: { id: string; sn?: string; completedAt: number; ref?: string }[] = [],
   ): Partial<ReaderSchedule> {
     if (job.id === "shop_totals") {
       // Done when the confirmed post (the one Tổng quan reads) landed; the 30-day read marks the shop backfilled.
