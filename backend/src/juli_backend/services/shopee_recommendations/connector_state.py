@@ -67,7 +67,9 @@ COMMAND_TTL = timedelta(minutes=15)
 #: The audit action of the Connector's scheduler tick (``POST /v1/ingest/connector-ticks``).
 ACTION_CONNECTOR_TICK = "system_connector_tick"
 #: The readers on Phân tích bán hàng (Seller Centre /datacenter), which asks for the password again.
-DATACENTER_READERS = frozenset({"shop_totals", "traffic", "product_period", "item_traffic"})
+DATACENTER_READERS = frozenset(
+    {"shop_totals", "traffic", "product_period", "item_traffic", "item_lists"}
+)
 SECTION_DATACENTER = "phan_tich_ban_hang"
 SECTION_SELLER_CENTRE = "seller_centre"
 #: ``no_permission`` (Connector 0.3.26): the sub-account may not open Tài chính (the income page);
@@ -99,6 +101,7 @@ READER_DATASETS: dict[str, tuple[str, ...]] = {
         "promotion_daily",
         "flash_sale",
     ),
+    "item_lists": ("item_performance", "item_by_source"),
     "affiliate": ("affiliate_order_lines",),
     "affiliate_kols": ("affiliate_partner_period",),
     "affiliate_dashboard": ("affiliate_shop_period",),

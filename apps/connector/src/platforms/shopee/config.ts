@@ -118,6 +118,8 @@ export type ReaderId =
   | "order_income"
   /** Connector 0.3.19: Phân Tích Bán Hàng › Truy cập read in the scheduler's own tab (no open tab needed). */
   | "traffic"
+  /** 0.3.38 (contract 3.3): the item lists (item_performance, item_by_source) read in the scheduler's own /datacenter tab, no seller tab needed. Not in READER_IDS until K1/K2 wire it. */
+  | "item_lists"
   | AffiliateReaderId;
 /** The affiliate ("Tăng Đơn Cùng KOL") pages, one reader per page (Connector 0.3.6, every paired shop in 0.3.7). */
 export type AffiliateReaderId =
@@ -185,6 +187,7 @@ export const READERS_ACTIVE: Record<ReaderId, boolean> = {
   orders: true,
   order_income: true,
   traffic: true,
+  item_lists: true,
   affiliate: true,
   affiliate_kols: true,
   affiliate_dashboard: true,
@@ -227,6 +230,7 @@ export const READER_DATASETS: Record<ReaderId, readonly Dataset[]> = {
   orders: ["order_lines"],
   order_income: ["order_income"],
   traffic: ["traffic_overview", "shop_traffic", "product_overview", "promotion_daily", "flash_sale"],
+  item_lists: ["item_performance", "item_by_source"],
   affiliate: ["affiliate_order_lines"],
   affiliate_kols: ["affiliate_partner_period"],
   affiliate_dashboard: ["affiliate_shop_period"],
@@ -297,11 +301,15 @@ export const ORDER_CATCHUP_MAX_DAYS = 30;
 export const ORDER_LINES_BACKFILL = "order_lines_backfill";
 export const ORDER_BACKFILL_DAY_COST = 15;
 /**
- * 7b (owner #101): the server's `order_income_unsettled` hole set names the order days that hold
- * completed orders with no payment read yet, and `unsettled_orders` their keyed refs. The orders job
- * reads back to the oldest such day it can afford (like ORDER_LINES_BACKFILL), and queues the listed
- * orders for their order page (income) regardless of when they completed: at most this many a run
- * (K), oldest first; the queue's own daily cap (ORDER_INCOME_MAX_PER_DAY) still applies.
+ * 7b (owner #101, amended by D6 / #278, contract 5): the server's `order_income_unsettled` hole set
+ * names the order days that hold completed orders with no payment read yet, and `unsettled_orders`
+ * their keyed refs, listed only when due (pauses of 1, 2, 4, 7 days, then every 7 days, until the
+ * order is settled or leaves the 30-day window). The day list only tells the orders job how far back
+ * to read the order list to find the named refs (like ORDER_LINES_BACKFILL); it never queues an
+ * order that was not named. Named orders are queued for their order page (income) regardless of when
+ * they completed: at most this many a run (K), oldest first; the queue's own daily cap
+ * (ORDER_INCOME_MAX_PER_DAY) still applies. An order queued only because it was named leaves the
+ * queue on the first daily answer that does not name it (0.3.38).
  */
 export const ORDER_INCOME_UNSETTLED = "order_income_unsettled";
 export const UNSETTLED_MAX_PER_RUN = 40;
@@ -351,6 +359,54 @@ export const TRAFFIC_OVERVIEW_CATCHUP_DAYS = 3;
 export const STOCK_READ_HOUR_GMT7 = 6;
 export const STOCK_READ_MINUTE = 30;
 export const STOCK_MAX_ATTEMPTS_PER_DAY = 2;
+/**
+ * 0.3.38 (contract 3.2): the window, in days, of each per-day dataset: 60 only where Shopee was
+ * shown to answer past 30 days (captures P1-P3b, probe 2026-12-01); every other dataset keeps 30.
+ * The server's read-days answer (`windows`, contract >= 2) overrides these; they apply when it is
+ * missing. Nothing reads them below 0.3.38 behaviour: CATCHUP_WINDOW_DAYS stays 30.
+ */
+export const DEFAULT_WINDOW_DAYS = 30;
+export const EXTENDED_WINDOW_DAYS = 60;
+export const DATASET_WINDOW_DAYS: Readonly<Record<string, number>> = {
+  item_traffic_sources: 60,
+  item_by_source: 60,
+  affiliate_shop_period: 60,
+  affiliate_product_period: 60,
+  affiliate_content_period: 60,
+  affiliate_partner_period: 60,
+  affiliate_commission_period: 60,
+  ads_campaign_daily: 60,
+};
+/** Catch-up turn (contract 8): each reader's job gets as many of its oldest days as fit this many requests (min 1 day). */
+export const CATCHUP_TURN_CAP = 60;
+/** Affiliate replay of old days: at most this many per page per catch-up turn (a CAPTCHA came after 12-15 quick replays). */
+export const AFFILIATE_DAYS_PER_TURN = 3;
+/** Requests held back until the second pass starts (13:35 GMT+7): the affiliate_content page and its catch-up. */
+export const SECOND_PASS_RESERVE = 40;
+/**
+ * Request lanes of the daily budget (contract 8), counted INCLUDING the READER_PAGE_LOAD_COST
+ * charged per opened tab. The fill reserve (FILL_REQUEST_RESERVE, core) is never touched by a reader.
+ * Estimates, not measured: the run report's `req_*` tunes them.
+ */
+export const STOCK_LANE_DEFAULT_REQUESTS = 20;
+export const STOCK_LANE_MAX_REQUESTS = 50;
+/** Fresh lane (yesterday + snapshots): per-reader cap; the sum is about 505. The affiliate readers share 85 together. */
+export const FRESH_LANE_CAPS: Readonly<Partial<Record<ReaderId, number>>> = {
+  products: 20,
+  orders: 60,
+  order_income: 100,
+  vouchers: 15,
+  ads: 25,
+  ads_detail: 30,
+  ads_products: 15,
+  health: 10,
+  shop_totals: 15,
+  traffic: 30,
+  item_lists: 30,
+  product_period: 20,
+  item_traffic: 50,
+};
+export const FRESH_LANE_AFFILIATE_CAP = 85;
 /** A tick that found the backfill busy tries again after this long (a one-off alarm). */
 export const READER_KICK_RETRY_MINUTES = 5;
 /** After pairing / a service-worker start that finds today's run not done: start after this long. */
@@ -589,6 +645,12 @@ export const CONTENT_READY_MINUTE_GMT7 = 13 * 60 + 35;
  * owner rule: fix every staleness gap together): the affiliate period pages that can be a real zero.
  */
 export const POST_EMPTY_DATASETS: ReadonlySet<string> = new Set([
+  // 0.3.38 (contract 4, R8): every per-day dataset, for a day <= 30 days old; an HTTP / code error is never a 0-row post.
+  "item_performance",
+  "item_by_source",
+  "item_traffic_sources",
+  "ads_campaign_period",
+  "affiliate_shop_period",
   "affiliate_content_period",
   "affiliate_partner_period",
   "affiliate_product_period",

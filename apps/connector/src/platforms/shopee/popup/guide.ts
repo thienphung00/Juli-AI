@@ -126,6 +126,11 @@ export const READER_GUIDE: Record<ReaderId, PageGuide> = {
     path: "/datacenter/traffic/overview",
     pulls: "Doanh số và đơn theo nguồn, lượt xem, lượt nhấp, lượt truy cập shop theo ngày.",
   },
+  item_lists: {
+    title: "Phân Tích Bán Hàng › Sản phẩm › Truy cập",
+    path: "/datacenter/product/traffic",
+    pulls: "Hiệu quả và nguồn truy cập của từng sản phẩm theo ngày.",
+  },
   item_traffic: {
     title: "Phân Tích Bán Hàng › Sản phẩm › Truy cập",
     path: "/datacenter/product/traffic",
