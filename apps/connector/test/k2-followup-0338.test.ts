@@ -254,7 +254,7 @@ describe("market (F1, F4)", () => {
       },
       alarms: { create: async () => undefined, clear: async () => undefined },
       plan: async () => PLAN,
-      sink: { postMarket: async () => "posted" },
+      sink: { postMarket: async () => "posted", reportTick: async () => undefined },
       otherBusy: async () => false,
     });
     expect(await market.tick()).toBe("opened");

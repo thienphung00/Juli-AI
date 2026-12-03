@@ -861,6 +861,8 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "tiktok-layer4-rebuild",
         # Tag 4 (owner #134): the nightly rebuild of every active Shopee shop's last 14 days.
         "shopee-layer4-rebuild",
+        # batch-1203 K3: the 10:30 GMT+7 Ops alert for Connector days about to expire.
+        "connector-freshness-alert",
     }
 
 

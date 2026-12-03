@@ -356,18 +356,24 @@ async def run_all(
     stops the rest. One e-mail to the Admins per run listing the shops alerted today."""
     from juli_backend.database.tenant_context import with_shop_scope
     from juli_backend.models.shopee_connector import ShopeeConnectorTokenState
+    from juli_backend.services.ops.overview import list_shops
 
+    # Enumerate through the SECURITY DEFINER ops function: a plain select on the tenant-scoped
+    # token table outside a shop scope sees 0 rows as the runtime role (#2367).
     async with factory() as session:
-        shop_ids = list(
-            (await session.execute(select(ShopeeConnectorTokenState.shop_id).distinct())).scalars()
-        )
+        shop_ids = [s.shop_id for s in await list_shops(session) if s.platform == "shopee"]
     alerts: list[tuple[uuid.UUID, dict[str, Any]]] = []
     failed = 0
     for shop_id in shop_ids:
         try:
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
-                    after = await alert_shop(session, shop_id, now=now)
+                    has_token = await session.scalar(
+                        select(func.count())
+                        .select_from(ShopeeConnectorTokenState)
+                        .where(ShopeeConnectorTokenState.shop_id == shop_id)
+                    )
+                    after = await alert_shop(session, shop_id, now=now) if has_token else None
                     await session.commit()
             if after is not None:
                 alerts.append((shop_id, after))
