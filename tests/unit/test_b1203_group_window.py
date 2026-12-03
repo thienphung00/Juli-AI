@@ -63,6 +63,28 @@ async def test_only_cards_frozen_before_the_fix_are_rebased_and_a_second_run_wri
     assert await result_store.rebase_frozen(session, sid) == 0  # idempotent
 
 
+async def test_a_measured_card_is_never_rebased_but_an_executed_one_in_the_same_run_is(session):
+    user, _shop, sid = await learn._series_shop(session, uplift=learn.UPLIFT)
+    done = await _frozen_card(
+        session, sid, user, datetime(2026, 10, 1, 9),
+        frozen_core={"cost_total": "10"}, current_core={"campaign_spend": "90"},
+    )  # fmt: skip
+    live = await _frozen_card(
+        session, sid, user, datetime(2026, 10, 2, 9),
+        frozen_core={"cost_total": "10"}, current_core={"campaign_spend": "80"},
+    )  # fmt: skip
+    from juli_backend.models.shop_proposals import ShopProposal
+
+    row = await session.scalar(select(ShopProposal).where(ShopProposal.id == done))
+    row.status = "measured"
+    await session.flush()
+    before = (await _meta(session, done))[result_store.AT_APPROVAL]
+    assert await result_store.rebase_frozen(session, sid) == 1
+    assert (await _meta(session, done))[result_store.AT_APPROVAL] == before  # byte for byte
+    assert (await _meta(session, live))[result_store.AT_APPROVAL]["core"]["campaign_spend"] == "80"
+    assert await result_store.rebase_frozen(session, sid) == 0
+
+
 async def test_the_rebase_is_budgeted_per_run(session):
     user, _shop, sid = await learn._series_shop(session, uplift=learn.UPLIFT)
     for i in range(3):

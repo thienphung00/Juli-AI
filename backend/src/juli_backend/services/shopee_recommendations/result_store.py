@@ -52,7 +52,6 @@ from juli_backend.models.shop_proposals import (
     STATUS_CHANGES_REQUESTED,
     STATUS_DRAFT,
     STATUS_EXECUTED,
-    STATUS_MEASURED,
     STATUS_PLANNED,
     STATUS_SENT,
     ShopProposal,
@@ -1051,7 +1050,7 @@ async def rebase_frozen(
             ShopProposal.shop_id == shop_id,
             ActionCard.shop_id == shop_id,
             ActionCard.status == store.CARD_STATUS,
-            ShopProposal.status.in_([*APPROVED_LIKE, STATUS_MEASURED]),
+            ShopProposal.status.in_(list(APPROVED_LIKE)),  # a MEASURED card keeps its verdict
         )
         .order_by(ShopProposal.created_at)
     )
