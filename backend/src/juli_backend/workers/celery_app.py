@@ -253,6 +253,13 @@ celery_app.conf.update(
             "task": "juli_backend.stock_alert_daily",
             "schedule": crontab(hour=0, minute=0),
         },
+        # batch-1203 K3: Ops alert for Connector days about to expire (a missing day that expires
+        # within 7 days, a reader silent for 2 days). 03:30 UTC = 10:30 GMT+7, after the
+        # Connector's main pass; one audit row per shop per VN day. Default queue.
+        "connector-freshness-alert": {
+            "task": "juli_backend.connector_freshness_alert",
+            "schedule": crontab(hour=3, minute=30),
+        },
         # P101 W1 (owner rule T2): give every pre-130 shop its business, then require one
         # (services/businesses/backfill.py). Every 10 minutes and once at worker start; a run
         # after the backfill is two cheap reads. Minutes 6, 16, ... 56: no slot above

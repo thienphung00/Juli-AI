@@ -45,7 +45,7 @@ import logging
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Protocol
 
 from sqlalchemy import select
@@ -426,3 +426,254 @@ async def claim_holes(
         if held_refs:
             out["unsettled_orders"] = held_refs
     return out
+
+
+# -- primary and standby (batch-1203 K3, K0 contract 2.4, decision D5) ----------------------
+#
+# One computer of the shop is its *primary* (Redis ``juli:ingest:primary:<shop>`` =
+# ``<token>|<since epoch>``, TTL 7 days). Only tokens at Connector >= 0.3.38 take part; an older
+# one reads as before. Every other computer is a *standby* until the daily takeover time (09:30
+# VN), then an *acting primary* only when the primary has not reported today's main run, or
+# reported it ``budget_spent`` / blocked. Without Redis every caller is primary.
+
+TAKEOVER_TIME = time(9, 30)  # VN, a daily rule
+PRIMARY_TTL = timedelta(days=7)
+PRIMARY_SILENT = timedelta(hours=48)
+ROLE_PRIMARY = "primary"
+ROLE_STANDBY = "standby"
+ROLE_ACTING = "acting_primary"
+_PRIMARY_PREFIX = "juli:ingest:primary:"
+_DAILY = "daily"
+
+
+@dataclass(frozen=True)
+class RoleDecision:
+    role: str
+    takeover_at: datetime | None = None  # aware UTC
+    #: ``acting_primary`` only for these datasets (the primary's blocked pages); ``None`` = all
+    only_datasets: frozenset[str] | None = None
+    #: this caller must be written as the primary
+    set_primary: bool = False
+
+
+class PrimaryStore(Protocol):
+    async def get(self, key: str) -> tuple[bool, str | None]:
+        """``(available, value)``; ``available`` is False when the store cannot answer."""
+
+    async def set(self, key: str, value: str, ttl_seconds: int, *, only_if_absent: bool) -> bool:
+        """Write the value; ``only_if_absent`` makes it a SET NX. True when written."""
+
+
+class InMemoryPrimaryStore:
+    def __init__(self) -> None:
+        self.values: dict[str, str] = {}
+
+    async def get(self, key: str) -> tuple[bool, str | None]:
+        return True, self.values.get(key)
+
+    async def set(self, key: str, value: str, ttl_seconds: int, *, only_if_absent: bool) -> bool:
+        if only_if_absent and key in self.values:
+            return False
+        self.values[key] = value
+        return True
+
+
+class _DefaultPrimaryStore:
+    async def get(self, key: str) -> tuple[bool, str | None]:
+        from redis.exceptions import RedisError
+
+        from juli_backend.services.kpi_cache.redis_client import get_shared_redis_client
+
+        client = get_shared_redis_client()
+        if client is None:
+            return False, None
+        try:
+            value = await client.get(key)
+        except (RedisError, OSError) as exc:
+            logger.warning("primary_role_unavailable", extra={"error_type": type(exc).__name__})
+            return False, None
+        return True, None if value is None else str(value)
+
+    async def set(self, key: str, value: str, ttl_seconds: int, *, only_if_absent: bool) -> bool:
+        from redis.exceptions import RedisError
+
+        from juli_backend.services.kpi_cache.redis_client import get_shared_redis_client
+
+        client = get_shared_redis_client()
+        if client is None:
+            return False
+        try:
+            return bool(await client.set(key, value, nx=only_if_absent, ex=ttl_seconds))
+        except (RedisError, OSError) as exc:
+            logger.warning("primary_role_unavailable", extra={"error_type": type(exc).__name__})
+            return False
+
+
+_primary_store: PrimaryStore | None = None
+
+
+def set_primary_store(store: PrimaryStore | None) -> None:
+    global _primary_store
+    _primary_store = store
+
+
+def get_primary_store() -> PrimaryStore:
+    global _primary_store
+    if _primary_store is None:
+        _primary_store = _DefaultPrimaryStore()
+    return _primary_store
+
+
+def _takeover(day: date) -> datetime:
+    """09:30 VN of ``day`` as an aware UTC moment."""
+    return (datetime.combine(day, TAKEOVER_TIME) - _VN).replace(tzinfo=UTC)
+
+
+def decide_role(
+    *,
+    caller: str,
+    primary: str | None,
+    primary_heartbeat: datetime | None,
+    primary_version: str | None,
+    primary_reports: list[tuple[datetime, dict[str, Any]]],
+    primary_blocked: frozenset[str],
+    now: datetime,
+) -> RoleDecision:
+    """The role of ``caller`` (a token at >= 0.3.38) by the contract's 2.4 table. ``now`` is aware
+    UTC; ``primary_heartbeat`` naive UTC; ``primary_blocked`` the datasets the primary's pages are
+    blocked for today (``EVERYTHING`` when its budget is spent)."""
+    from juli_backend.services.ingest import min_version
+
+    naive = now.astimezone(UTC).replace(tzinfo=None)
+    today = _vn_day(naive)
+    gone = (
+        primary is None
+        or not min_version.at_least(primary_version, min_version.VERSION_0_3_38)
+        or primary_heartbeat is None
+        or naive - primary_heartbeat > PRIMARY_SILENT
+    )
+    if gone:
+        return RoleDecision(ROLE_PRIMARY, set_primary=True)
+    if primary == caller:
+        return RoleDecision(ROLE_PRIMARY)
+    if now < _takeover(today):
+        return RoleDecision(ROLE_STANDBY, takeover_at=_takeover(today))
+    run_day = today.isoformat()
+    today_runs = [
+        after
+        for _at, after in primary_reports
+        if after.get("kind") == "run"
+        and after.get("trigger") == _DAILY
+        and after.get("day") == run_day
+    ]
+    if not today_runs:
+        return RoleDecision(ROLE_ACTING)
+    result = str(today_runs[-1].get("result") or "")
+    if result == BUDGET_SPENT or result.startswith("blocked:") or primary_blocked == EVERYTHING:
+        return RoleDecision(ROLE_ACTING)
+    tomorrow = _takeover(today + timedelta(days=1))
+    if primary_blocked:
+        return RoleDecision(ROLE_ACTING, takeover_at=tomorrow, only_datasets=primary_blocked)
+    return RoleDecision(ROLE_STANDBY, takeover_at=tomorrow)
+
+
+async def assign_role(
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    token_id: uuid.UUID,
+    comps: Computers,
+    now: datetime,
+) -> RoleDecision:
+    """Read the shop's primary, decide this caller's role and (when it becomes primary) write it.
+    No Redis (or an error): everyone is primary."""
+    store = get_primary_store()
+    key = f"{_PRIMARY_PREFIX}{shop_id}"
+    caller = str(token_id)
+    ok, value = await store.get(key)
+    if not ok:
+        return RoleDecision(ROLE_PRIMARY)
+    primary = _parse(value)[0] if value else None
+    heartbeat: datetime | None = None
+    version: str | None = None
+    if primary:
+        row = None
+        try:
+            row = await session.get(ShopeeConnectorTokenState, uuid.UUID(primary))
+        except ValueError:
+            row = None
+        if row is not None:
+            heartbeat, version = row.heartbeat_at, row.connector_version
+    blocked = comps.unavailable.get(primary or "", frozenset())
+    decision = decide_role(
+        caller=caller,
+        primary=primary,
+        primary_heartbeat=heartbeat,
+        primary_version=version,
+        primary_reports=comps.reports.get(primary or "", []),
+        primary_blocked=blocked,
+        now=now,
+    )
+    if decision.set_primary:
+        ttl = int(PRIMARY_TTL.total_seconds())
+        entry = _value(caller, now.timestamp())
+        if primary is None:
+            if not await store.set(key, entry, ttl, only_if_absent=True):
+                # another computer asked first: re-read and decide again against it
+                return await assign_role(
+                    session, shop_id=shop_id, token_id=token_id, comps=comps, now=now
+                )
+        else:
+            await store.set(key, entry, ttl, only_if_absent=False)
+    return decision
+
+
+def restrict(answer: dict[str, Any], decision: RoleDecision) -> dict[str, Any]:
+    """The answer for a caller that is not the full primary: a standby before takeover gets no day
+    and no ref; an acting primary for the primary's blocked datasets only gets those (and the refs
+    when ``order_income`` is among them). ``role`` / ``takeover_at`` are added here."""
+    out = dict(answer)
+    out["role"] = decision.role
+    out["takeover_at"] = (
+        decision.takeover_at.isoformat()
+        if decision.role == ROLE_STANDBY and decision.takeover_at
+        else None
+    )
+    if decision.role == ROLE_STANDBY:
+        out["datasets"] = {}
+        out.pop("unsettled_orders", None)
+    elif decision.only_datasets is not None:
+        only = decision.only_datasets
+        out["datasets"] = {k: v for k, v in (answer.get("datasets") or {}).items() if k in only}
+        if UNSETTLED not in only:
+            out.pop("unsettled_orders", None)
+    return out
+
+
+#: Contract 2.3: below this many requests left (fill reserve 60 + one page) a computer reads
+#: nothing more today, so it leases nothing a healthy one could read.
+MIN_BUDGET_LEFT = 70
+_QUERY_SECTIONS = ("seller_centre", "datacenter")
+
+
+def query_unavailable(budget_left: int | None, blocked: str | None) -> frozenset[str]:
+    """The datasets this computer says it cannot read now (read-days query ``budget_left`` /
+    ``blocked``, contract 2.3): ``EVERYTHING`` when no request is left, else the datasets of every
+    reader whose own section is in ``blocked`` (``seller_centre`` or ``datacenter``), and
+    ``EVERYTHING`` when the budget is under :data:`MIN_BUDGET_LEFT`. Unknown names are ignored."""
+    from juli_backend.services.shopee_recommendations.connector_state import (
+        DATACENTER_READERS,
+        READER_DATASETS,
+    )
+
+    if budget_left is not None and budget_left < MIN_BUDGET_LEFT:
+        return EVERYTHING
+    sections = {s for s in (blocked or "").split(",") if s in _QUERY_SECTIONS}
+    out: set[str] = set()
+    for reader, datasets in READER_DATASETS.items():
+        section = "datacenter" if reader in DATACENTER_READERS else "seller_centre"
+        if section in sections:
+            out.update(datasets)
+    if "order_income" in out:
+        out.add(UNSETTLED)
+    return frozenset(out)
