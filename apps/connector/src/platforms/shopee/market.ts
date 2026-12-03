@@ -176,8 +176,12 @@ const basicOf = (card: Record<string, unknown>): Record<string, unknown> =>
 /** An ad card carries an ad id / campaign / keyword next to (not inside) the item (to verify). */
 function isAd(card: Record<string, unknown>): boolean {
   const basic = basicOf(card);
-  const marked = (v: unknown) => v !== undefined && v !== null && v !== 0 && v !== "" && v !== false;
-  return [card.adsid, card.campaignid, card.ads_keyword, card.ad_keyword, basic.adsid, basic.is_ad].some(marked);
+  const marked = (v: unknown) => v !== undefined && v !== null && v !== 0 && v !== "" && v !== false && !(isRecord(v) && Object.keys(v).length === 0);
+  // F4: the other markers Shopee puts on a promoted card (the tag, the deduction info, an ad id inside the item data)
+  const data = isRecord(card.item_data) ? card.item_data : {};
+  const asset = isRecord(card.item_card_displayed_asset) ? card.item_card_displayed_asset : {};
+  const others = [card.display_ad_tag, card.deduction_info, data.adsid, data.display_ad_tag, data.deduction_info, asset.display_ad_tag];
+  return [card.adsid, card.campaignid, card.ads_keyword, card.ad_keyword, basic.adsid, basic.is_ad, ...others].some(marked);
 }
 
 const BASIC_KEYS = [
