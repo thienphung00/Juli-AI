@@ -158,6 +158,8 @@ export const READER_PAGES: Record<ReaderId, { path: string }> = {
   // The prefix of every order page; readerPageUrl names the order.
   order_income: { path: "/portal/sale/order/" },
   traffic: { path: "/datacenter/traffic/overview" },
+  // 0.3.38: the item lists are read from the same /datacenter page as item_traffic (contract 3.3)
+  item_lists: { path: "/datacenter/product/traffic" },
   affiliate: { path: "/portal/web-seller-affiliate/conversion_report" },
   affiliate_kols: { path: "/portal/web-seller-affiliate/affiliate_analytics" },
   affiliate_dashboard: { path: "/portal/web-seller-affiliate/dashboard" },
