@@ -516,3 +516,47 @@ async def test_k3a_5_the_gate_uses_the_predicate_the_read_days_route_uses(
     seen.clear()
     await read_days.read_days(session, shop.id, "shopee", connector_version="0.3.37")
     assert seen == ["0.3.37"]
+
+
+async def test_k3a_6_full_production_datasets_old_shop_never_alerts_on_the_long_band(session):
+    """No narrowing of ``freshness.DAILY_DATASETS``: every production dataset gets a one-day post
+    for each of the last 30 days, so the only holes are the 31..60 band, plus the ``holes`` asked.
+
+    - 0.3.37 (below 0.3.38): no long-window dataset is in the alert's ``expiring``; the same data
+      under 0.3.38 lists every one of them.
+    - A 0.3.37 shop with a hole inside the 30-day window still alerts on it.
+    - ``product_period`` is snapshot-like only for >= 0.3.38. EXPECTED (pinned, current
+      behaviour): for a 0.3.37 shop it is judged as a 30-day per-day dataset, so a day-28 hole
+      is in its ``expiring``; for 0.3.38 it has no per-day record, so the same hole never lists.
+    """
+    assert freshness.DAILY_DATASETS == read_days.DAILY_DATASETS
+    long_sets = sorted(read_days.LONG_WINDOW_DATASETS)
+    assert set(long_sets) <= set(freshness.DAILY_DATASETS)
+    hole = TODAY - timedelta(days=28)  # expires TODAY + 3 under a 30-day window
+
+    async def expiring_of(version, holes=frozenset()):
+        _user, shop = await _shopee_tenant(session)
+        for dataset in freshness.DAILY_DATASETS:
+            for n in range(1, read_days.WINDOW_DAYS + 1):
+                day = TODAY - timedelta(days=n)
+                if not (day == hole and dataset in holes):
+                    session.add(_post(shop.id, dataset, day, day))
+        session.add(
+            ShopeeConnectorState(
+                shop_id=shop.id, connector_version=version, updated_at=datetime(2026, 12, 11)
+            )
+        )
+        await session.flush()
+        after = await freshness.alert_shop(session, shop.id, now=NOW)
+        return {} if after is None else after["expiring"]
+
+    assert not set(long_sets) & set(await expiring_of("0.3.37"))
+    assert set(long_sets) <= set(await expiring_of("0.3.38"))
+
+    old = await expiring_of("0.3.37", holes=set(long_sets))
+    assert all(hole.isoformat() in old[d] for d in long_sets)  # an old shop still alerts
+    assert all(date.fromisoformat(d) >= TODAY - timedelta(days=30) for v in old.values() for d in v)
+
+    only_product = await expiring_of("0.3.37", holes={"product_period"})
+    assert only_product["product_period"] == [hole.isoformat()]
+    assert "product_period" not in await expiring_of("0.3.38", holes={"product_period"})
