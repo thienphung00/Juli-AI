@@ -108,6 +108,14 @@ export interface JuliMetaData {
   readonly window_vi?: string;
   readonly fresh_vi?: string;
   readonly sale_vi?: string;
+  /** The real day count of the current window (clipped windows are shorter than asked). */
+  readonly window_days?: number;
+  /** The previous window was moved off sale days or clipped to the data's freshness. */
+  readonly baseline_moved?: boolean;
+  readonly baseline_from?: string;
+  readonly baseline_to?: string;
+  /** The last complete data day (ISO date). */
+  readonly data_through?: string;
 }
 /** The answer's first sentence, its main number in it (#110 rule 1). */
 export interface JuliLeadData {

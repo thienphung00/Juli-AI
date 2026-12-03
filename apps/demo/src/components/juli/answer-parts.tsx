@@ -126,7 +126,11 @@ function DailyBars({ data }: { readonly data: JuliDataAnswerData }) {
  * Each part is its own span so the line wraps between parts, never inside a date range.
  */
 export function MetaLine({ meta }: { readonly meta: JuliMetaData }) {
-  const parts = [meta.window_vi, meta.fresh_vi, meta.sale_vi].filter((p): p is string => typeof p === "string" && p.length > 0);
+  // a moved baseline: the real day count of this window, and (when no sale line says it) why the previous one moved
+  const moved = meta.baseline_moved === true;
+  const days = moved && typeof meta.window_days === "number" ? `${meta.window_days} ngày` : undefined;
+  const movedNote = moved && !meta.sale_vi ? "Kỳ trước đã dời vì có ngày sale" : undefined;
+  const parts = [meta.window_vi, days, meta.fresh_vi, meta.sale_vi, movedNote].filter((p): p is string => typeof p === "string" && p.length > 0);
   if (parts.length === 0) return null;
   return (
     <p className="juli-meta">
