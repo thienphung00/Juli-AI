@@ -392,6 +392,7 @@ describe("where the panel lives", () => {
         requests.push(input);
         if (input === "/v1/demo/shop-inputs") return new Response(JSON.stringify({ data: OVERVIEW }), { status: 200 });
         if (input === "/v1/demo/rules") return new Response(JSON.stringify({ data: RULES }), { status: 200 });
+        if (input === "/v1/shops/me") return new Response(JSON.stringify({ platform: "shopee" }), { status: 200 });
         return new Response(JSON.stringify({ data: {} }), { status: 200 });
       }),
     );
