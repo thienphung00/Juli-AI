@@ -118,7 +118,7 @@ async def test_a_product_without_variations_or_a_price_is_a_failed_job_with_a_re
     no_var = await _one(_card("price", {"variations": [{"variation_id": "", "final_price": 9}]}))
     assert no_var["status"] == "failed" and no_var["error"] == fill_queue.ERR_NO_VARIATION
     unknown = await _one(_card("price", {"variations": [{"variation_id": "v9", "change_pct": 5}]}))
-    assert unknown["error"] == fill_queue.ERR_PRICE
+    assert unknown["error"] == fill_queue.ERR_PRICE_NOT_READ
     assert len(fill_queue.ERR_NO_VARIATION) <= 64
 
 

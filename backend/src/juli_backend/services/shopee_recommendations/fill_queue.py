@@ -387,6 +387,9 @@ FLASH_MAX_STOCK = 1000
 FLASH_MIN_PCT, FLASH_MAX_PCT = 5, 90
 
 ERR_PRICE = "Thiếu giá mới của phân loại"
+#: the catalogue has no price for the variation yet (the Connector has not read it): at most 64
+#: characters, the ``shopee_fill_jobs.error`` column
+ERR_PRICE_NOT_READ = "Chưa đọc giá hiện tại của phân loại: chờ Connector đồng bộ"
 ERR_NO_VARIATION = "Sản phẩm không có phân loại: sửa giá bằng tay"
 ERR_DISCOUNT = "Thiếu mức giảm của phân loại"
 ERR_WINDOW = "Kết thúc phải sau bắt đầu ít nhất 1 giờ"
@@ -575,6 +578,9 @@ def price_payload(
             final_price=_int_or_none(row.get("final_price")),
         )
         if not price or price <= 0:
+            unread = own.get("selling") is None and own.get("listed") is None
+            if unread and change is not None and row.get("final_price") is None:
+                return {}, ERR_PRICE_NOT_READ
             return {}, ERR_PRICE
         variations.append(
             {
@@ -598,6 +604,9 @@ def price_payload(
         "item_id": item_id,
         "variations": variations,
         "old_prices": old,
+        #: machine-readable: False = a variation had no catalogue price, so Hoàn tác has no old
+        #: price for it (it falls back to what the Connector reads on the page before writing)
+        "old_prices_known": len(old) == len(variations),
     }, None
 
 
