@@ -1199,7 +1199,7 @@ CHAIN_VI = {
     "gmv_change": "GMV",
     "profit_change": "Lợi nhuận / biên lợi nhuận",
     "ads_change": "Quảng cáo (chi phí, ROAS)",
-    "cost_change": "Tổng chi phí",
+    "cost_change": "Chi phí marketing",
 }
 
 

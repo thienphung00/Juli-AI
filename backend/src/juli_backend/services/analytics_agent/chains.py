@@ -978,8 +978,8 @@ COST_LINES = ("cost_ads", "cost_affiliate", "cost_offers")
 
 
 def _cost(lines: dict[str, Any]) -> float | None:
-    """Tổng chi phí = the registry's `cost_marketing` (ads + affiliate + Ưu đãi; fees never); the
-    known lines only; with neither ads nor affiliate known there is no total (None, never 0)."""
+    """Chi phí marketing = the registry's `cost_marketing` (ads + affiliate + Ưu đãi; fees never);
+    the known lines only; with neither ads nor affiliate known there is no total (None, never 0)."""
     if _no_core_line(lines):
         return None
     return cost_marketing(
@@ -993,7 +993,7 @@ def _no_core_line(lines: dict[str, Any]) -> bool:
 
 
 def cost_ratio_of(lines: dict[str, Any]) -> float | None:
-    """Tổng chi phí / doanh thu thực = the registry's `cost_marketing_pct`."""
+    """Chi phí marketing / doanh thu thực = the registry's `cost_marketing_pct`."""
     if _no_core_line(lines):
         return None
     return cost_marketing_pct(

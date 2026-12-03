@@ -266,7 +266,7 @@ async def _total(
         o1 = (await data.overview(*w.cur)).get("profit") or {}
         o0 = ((await data.overview(*w.prev)).get("profit") or {}) if w.prev else {}
         return _break_even(o1), (_break_even(o0) if w.prev else None)
-    if metric == COST_METRIC:  # Tổng chi phí / doanh thu thực: the cost chain's own figure
+    if metric == COST_METRIC:  # Chi phí marketing / doanh thu thực: the cost chain's own figure
         a0, b0 = w.prev if w.prev else w.cur
         a1, b1 = w.cur
         l1, l0 = await data.cost_lines_pair(a1, b1, a0, b0)

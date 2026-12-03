@@ -69,6 +69,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import IngestDatasetStatus
+from juli_backend.services.metrics.compute import raw_value
 from juli_backend.services.metrics.registry import (
     METRICS,
     REASON_SOURCE_BREAKDOWN_MISSING,
@@ -94,6 +95,7 @@ from juli_backend.services.shopee_profit import shop_profit
 from juli_backend.services.shopee_profit.ladder import (
     Ladder,
     affiliate_cost,
+    components_of,
     covered,
     ladder_of,
     offers_cost,
@@ -1180,6 +1182,65 @@ async def split_figures(
     return {"rows": body_rows, "kpis": kpis, "profit_split": split}
 
 
+def _on_registry_basis(view: PeriodView, split: dict[str, Any], gmv: Decimal | None) -> None:
+    """Owner 2026-12-03: the shop's channel profit is the registry's ``channel_profit_*`` (what
+    Chat answers), not the #49 line split. Per channel the doanh thu thực, đóng góp, QC and lợi
+    nhuận ròng cells are replaced (Ưu đãi stays the #49 allocation: the registry has no channel
+    Ưu đãi); the whole ads spend sits on Quảng cáo, so the unattributed row keeps only the other
+    marketing costs; ``total`` is untouched (the channels still add up to the shop). Organic and
+    Quảng cáo stay as they are while unknown (an advertised product without an ad sales
+    figure)."""
+    if split["rows"]["ads"]["profit"] is None:  # unknown ad sales: #49 cells stay
+        return
+    for ch, cells in registry_channel_rows(view, split, gmv).items():
+        for col, val in cells.items():
+            split["rows"][ch][col] = num(val)
+    rest = split[UNATTRIBUTED]
+    if rest is not None:
+        rest["cost_ads"] = 0
+        rest["profit"] = num(-(view.profit.other_marketing_costs or ZERO_D))
+
+
+def registry_channel_rows(
+    view: PeriodView, split: dict[str, Any], gmv: Decimal | None
+) -> dict[str, dict[str, Decimal | None]]:
+    """The shop's Organic / Quảng cáo / TTLK money columns from the registry's ``channel_profit_*``
+    (the one basis Chat, the screen and the workbook share): ``net_revenue`` =
+    ``channel_net_revenue_<ch>``, ``profit`` = ``channel_profit_<ch>``, ``contribution`` = profit +
+    the channel's own QC / AFF (the registry's net revenue x ``contribution_rate``), ``cost_ads``
+    = the shop's whole ads spend on Quảng cáo (the registry gives the whole spend to that
+    channel, there is no unassigned ads component). ``split`` = a :func:`profit_split` answer
+    whose GMV cells are already the channel cards' (the registry reads Quảng cáo and TTLK GMV
+    from them). A figure the registry cannot give is ``None``."""
+
+    def dec(v: Any) -> Decimal | None:
+        return None if v is None else Decimal(str(v))
+
+    comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
+    comps["gmv"] = gmv
+    comps["ads_gmv_confirmed"] = dec(split["rows"]["ads"]["gmv"])
+    comps["affiliate_gmv"] = dec(split["rows"]["affiliate"]["gmv"])
+    comps["ads_spend"] = view.profit.total_ad_spend
+    out: dict[str, dict[str, Decimal | None]] = {}
+    for ch in SPLIT_CHANNELS:
+        net = raw_value(f"channel_net_revenue_{ch}", comps)
+        profit = raw_value(f"channel_profit_{ch}", comps)
+        own = {
+            "organic": ZERO_D,
+            "ads": comps["ads_spend"],
+            "affiliate": comps["affiliate_commission"],
+        }[ch]
+        out[ch] = {
+            "net_revenue": net if isinstance(net, Decimal) else None,
+            "profit": profit if isinstance(profit, Decimal) else None,
+            "cost_ads": comps["ads_spend"] if ch == "ads" else ZERO_D,
+            "contribution": profit + own
+            if isinstance(profit, Decimal) and own is not None
+            else None,
+        }
+    return out
+
+
 def _split_of(
     view: PeriodView,
     product_id: str | None,
@@ -1206,6 +1267,8 @@ def _split_of(
         kpi_orders=dec(kpis.get("orders")),
         streams=streams,
     )
+    if product_id is None:
+        _on_registry_basis(view, split, dec(kpis.get("gmv")))
     pp = None if product_id is None else view.profit.products.get(product_id)
     if (product_id is None and shop_profit_of(view).withheld) or (
         pp is not None and not product_profit_reliable(pp)

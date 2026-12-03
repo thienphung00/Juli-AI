@@ -25,6 +25,8 @@ from juli_backend.services.analytics_agent.data_service import (
 )
 from juli_backend.services.analytics_agent.frames import blocks, contract, writer
 from juli_backend.services.analytics_agent.frames.validator import SlotRules
+from juli_backend.services.exports.collect import _figures as _export_figures
+from juli_backend.services.shopee_analytics.channel_split import channel_split
 from juli_backend.services.shopee_analytics.loaders import AdsDaily
 from juli_backend.services.shopee_profit import shop_profit
 from juli_backend.services.shopee_profit.ads_days import (
@@ -301,16 +303,58 @@ async def test_the_ads_period_reads_the_screens_own_figures(
         assert got is not None and got["profit_after_ads"] is None
         monkeypatch.setattr(shop_profit, "MIN_KNOWN_GMV_SHARE_PCT", Decimal(0))
         known = await data.ads_period(CUR_START, CUR_END)
+        async with factory() as session:
+            split = await channel_split(
+                session, shop_id, period="custom", start=CUR_START, end=CUR_END
+            )
     assert got["complete"] and got["spend"] == screen["ads"]["spend"] > 0
     assert got["gmv"] == screen["ads"]["gmv_placed"]
     assert round(got["roas"], 2) == screen["ads"]["roas"]
     # the ads' profit is the registry's channel_profit_ads: contribution of the ads' confirmed
     # share of the shop's GMV, less the spend
     assert known is not None
-    kept = known["profit_after_ads"] + known["spend"]
-    assert kept > 0
+    # one basis: Chat, the screen's Quảng cáo row and the workbook's Quảng cáo row agree exactly
+    # (the screens round to 2 decimals), and the workbook reads the same figure
+    ads_row = split["profit_split"]["rows"]["ads"]
+    assert ads_row["profit"] is not None
+    assert round(known["profit_after_ads"], 2) == ads_row["profit"]
+    assert round(known["profit_after_ads"] + known["spend"], 2) > 0
+    exported = _export_figures(split).channels["ads"].profit
+    assert exported is not None and round(known["profit_after_ads"], 2) == round(exported, 2)
+    # the whole ads spend is on that row: nothing of it sits in an "unassigned" row
+    assert split["profit_split"]["unattributed"]["cost_ads"] == 0
+    assert ads_row["cost_ads"] == got["spend"]
     spent = sum(float(c["spend"]) for c in camps) + sum(x["spend"] for x in got["lines"])
     assert spent <= got["spend"] + 1
+
+
+async def test_the_export_ads_row_profit_is_chats_ads_components_profit(
+    seeded: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from juli_backend.services.analytics_agent.data_service import _ads_components
+    from juli_backend.services.analytics_agent.registry_reads import channel_profit_ads
+    from juli_backend.services.shopee_analytics import loaders, service
+
+    path, shop_id = seeded
+    monkeypatch.setattr(shop_profit, "MIN_KNOWN_GMV_SHARE_PCT", Decimal(0))
+    async with sqlite_factory(path) as factory, factory() as session:
+        split = await channel_split(session, shop_id, period="custom", start=CUR_START, end=CUR_END)
+        window = await service.resolve(
+            session, shop_id, period="custom", start=CUR_START, end=CUR_END
+        )
+        assert window is not None
+        ctx = await loaders.load_context(session, shop_id)
+        view = await service.load_view(session, shop_id, ctx, window, funnel=True)
+    chat = channel_profit_ads(
+        {**_ads_components(view, split), "ads_spend": view.profit.total_ad_spend}
+    )
+    exported = _export_figures(split).channels["ads"].profit
+    assert chat is not None and exported is not None
+    assert (
+        round(float(chat), 2)
+        == round(exported, 2)
+        == split["profit_split"]["rows"]["ads"]["profit"]
+    )
 
 
 async def test_the_questions_own_words_never_name_a_product() -> None:

@@ -5832,12 +5832,12 @@
   {
    "id": "cost-ratio-lookup-7d",
    "area": "profit",
-   "question": "Tổng chi phí chiếm bao nhiêu % doanh thu 7 ngày qua?",
+   "question": "Chi phí marketing chiếm bao nhiêu % doanh thu 7 ngày qua?",
    "intents": [
     {
-     "metric_phrase": "total cost as a share of net revenue",
+     "metric_phrase": "marketing cost as a share of net revenue",
      "time_phrase": "last 7 days",
-     "metric_key": "cost_total_pct"
+     "metric_key": "cost_marketing_pct"
     }
    ],
    "jev": {
@@ -5846,6 +5846,19 @@
    "expect": {
     "stop": [
      "data_answer"
+    ],
+    "routes": [
+     {
+      "outcome": "go",
+      "mode": "lookup",
+      "metric": "cost_ratio"
+     }
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "title_has": "Chi phí marketing / doanh thu thực"
+     }
     ],
     "no_events": [
      "error"
