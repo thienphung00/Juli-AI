@@ -359,9 +359,11 @@ async def run_all(
     from juli_backend.services.ops.overview import list_shops
 
     # Enumerate through the SECURITY DEFINER ops function: a plain select on the tenant-scoped
-    # token table outside a shop scope sees 0 rows as the runtime role (#2367).
+    # token table outside a shop scope sees 0 rows as the runtime role (#2367). No platform
+    # filter here: only a Shopee shop has a token-state row, and a shop without one is skipped
+    # below inside its own scope.
     async with factory() as session:
-        shop_ids = [s.shop_id for s in await list_shops(session) if s.platform == "shopee"]
+        shop_ids = [s.shop_id for s in await list_shops(session)]
     alerts: list[tuple[uuid.UUID, dict[str, Any]]] = []
     failed = 0
     for shop_id in shop_ids:
