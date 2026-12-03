@@ -433,8 +433,11 @@ async def test_the_month_to_date_export_reads_the_new_sheets_and_partitions_prod
     for r in range(tq.P_FIRST, tq.P_FIRST + len(data.products)):
         gmv = ws.cell(r, 3).value
         parts = [ws.cell(r, c).value for c in (15, 16, 17)]
-        if isinstance(gmv, int | float) and all(isinstance(x, int | float) for x in parts):
-            assert sum(parts) == pytest.approx(gmv)  # the channels partition the product's GMV
+        # a product without a traffic-report TTLK figure has a dash there (b1203): its Organic and
+        # Quảng cáo still take the whole GMV between them
+        known = [x for x in parts if isinstance(x, int | float)]
+        if isinstance(gmv, int | float) and len(known) >= 2:
+            assert sum(known) == pytest.approx(gmv)  # the channels partition the product's GMV
             checked += 1
     assert checked >= 1
     assert data.products[-1].name == tq.SHOP_ROW_NAME

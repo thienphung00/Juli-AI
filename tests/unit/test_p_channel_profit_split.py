@@ -112,7 +112,8 @@ def test_products_add_up_to_the_shop_per_channel_and_the_remainder_is_its_own_ro
 
 # -- b1201a: ad spend without an ad sales figure -- Organic and Quảng cáo are unknown ---------
 
-_UNKNOWN_COLS = ("gmv", "orders", "net_revenue", "cost_offers", "contribution", "profit")
+# b1203: GMV and đơn are the traffic report's figures, not blanked with the profit cells
+_UNKNOWN_COLS = ("net_revenue", "cost_offers", "contribution", "profit")
 
 
 def _spend_view(figures: dict, spend: dict, pairs=None):
@@ -159,8 +160,8 @@ def test_reconciling_to_the_kpi_totals_never_refills_the_unknown_cells():
     split = profit_split(view, kpi_gmv=D(10**7), kpi_orders=D(40))
     known = profit_split(_known_view(), kpi_gmv=D(10**7), kpi_orders=D(40))
     for channel in ("organic", "ads"):
-        assert split["rows"][channel]["gmv"] is None
-        assert split["rows"][channel]["orders"] is None
+        assert split["rows"][channel]["profit"] is None
+        assert split["rows"][channel]["contribution"] is None
     assert split["rows"]["affiliate"] == known["rows"]["affiliate"]
     assert split["total"] == known["total"] and split["total"]["gmv"] == 10**7
 
@@ -168,12 +169,12 @@ def test_reconciling_to_the_kpi_totals_never_refills_the_unknown_cells():
 def test_one_product_with_ad_spend_and_no_ad_sales_is_enough_for_the_shop_only():
     figures = {"P1": AdsFigures(D(30000), D(400000), D(190000))}
     view = _spend_view(figures, {"P1": D(30000), "P2": D(100)})
-    assert profit_split(view)["rows"]["organic"]["gmv"] is None
-    assert profit_split(view, "P1")["rows"]["organic"]["gmv"] is not None
-    assert profit_split(view, "P2")["rows"]["ads"]["gmv"] is None
+    assert profit_split(view)["rows"]["organic"]["profit"] is None
+    assert profit_split(view, "P1")["rows"]["organic"]["profit"] is not None
+    assert profit_split(view, "P2")["rows"]["ads"]["profit"] is None
     # an advertised product that sold nothing is in the shop's scope too
     unsold = _spend_view(figures, {"P1": D(30000), "P9": D(100)})
-    assert profit_split(unsold)["rows"]["ads"]["gmv"] is None
+    assert profit_split(unsold)["rows"]["ads"]["profit"] is None
 
 
 def test_no_ad_spend_or_a_known_zero_of_ad_sales_is_known():
