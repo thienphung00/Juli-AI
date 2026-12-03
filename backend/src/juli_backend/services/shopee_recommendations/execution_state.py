@@ -230,6 +230,18 @@ def _unmeasured_row(card: Mapping[str, Any], days: int | None) -> dict[str, Any]
     }
 
 
+def _dash_actual(actual: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The running Thực tế of an unproven start without its percentages and day counts (dashes);
+    the amounts and the verdict stay."""
+    if not actual:
+        return None if actual is None else dict(actual)
+    metrics = {
+        k: {**v, "delta_pct": None, "days_measured": None}
+        for k, v in (actual.get("metrics") or {}).items()
+    }
+    return {**actual, "metrics": metrics, "label": None, "days_measured": None}
+
+
 def member_done(m: Mapping[str, Any], closed: bool) -> bool:
     """A group member is done at its OWN end (its Thực tế is read over its own window), not when
     the group's last window closes; an ungrouped card is done when its set is."""
@@ -289,22 +301,23 @@ def measurement_row(
     if done and not final:
         verdict = VERDICT_NONE
     chip = "gmv" if joint else CHIP_METRIC.get(metric_key or "none")
+    shown = None if unproven else impact  # an unproven start: the % and the days are dashes
     return {
         "started": start.isoformat(),
         "start_unproven": unproven,
         "ends": None if not days else (start + timedelta(days=int(days))).isoformat(),
         "days": None if not days else int(days),
-        "days_measured": measured,
+        "days_measured": None if unproven else measured,
         "done": done,
         "verdict": verdict,
-        "impact_pct": impact,
+        "impact_pct": shown,
         "lift": {q: lift.get(q) for q in ("p10", "p50", "p90")},
         "band": band,
         "estimable": bool((block or {}).get("estimable")),
         "actual": actual,
         "metrics": []
         if chip is None or impact is None
-        else [{"metric": chip, "change_pct": impact}],
+        else [{"metric": chip, "change_pct": shown}],
         "partial": bool(reading and reading.get("partial")),
     }
 
@@ -465,12 +478,14 @@ async def execution_states(
 
 
 async def measurement_states(
-    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime
+    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime, dash: bool = True
 ) -> dict[str, Any]:
     """Đo lường: every executed card that is not still being read back -- the tab's count
     (`tabOfCard`). Running or finished from its confirmed start; unmeasured (dashes) without one,
     and when reverted (listed, never measured nor learned from, b1201d-fix1 D4). What of the set
-    may be shown is :mod:`.measurement_view`'s, the same on the card list and the card page."""
+    may be shown is :mod:`.measurement_view`'s, the same on the card list and the card page.
+    ``dash`` (the API / UI layer) blanks the % and day counts of an unproven start's Thực tế; the
+    Excel export passes ``dash=False`` and reads the figures as they were before the dash."""
     rows = await store.list_cards(session, shop_id, statuses=[STATUS_EXECUTED, STATUS_MEASURED])
     ids = [p.id for p, _ in rows]
     meta = await service.measurement_states(session, shop_id, ids)
@@ -507,10 +522,11 @@ async def measurement_states(
                 actual_verdict=(verdict or {}).get("key"),
                 unproven=starts[p.id].unproven,
             )
+        unproven = bool(row.get("start_unproven")) and dash
         extra = {
-            "label": m.get("label"),
+            "label": None if unproven else m.get("label"),
             # F7.5 / F7.6: the running Thực tế per metric, the group it is measured in
-            "actual": m.get("actual"),
+            "actual": _dash_actual(m.get("actual")) if unproven else m.get("actual"),
             "group": m.get("group"),
             "measured_with": list(m.get("measured_with") or []),
             "clean": m.get("clean"),

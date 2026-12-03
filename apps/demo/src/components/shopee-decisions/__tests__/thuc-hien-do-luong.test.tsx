@@ -143,6 +143,16 @@ describe("Đo lường", () => {
     expect(screen.getByTestId("sd-dl-verdict-run")).toHaveTextContent("Đang đo");
   });
 
+  it("an unproven start shows a dash for the days and for the metric change, never 0 or a number", async () => {
+    const card = measure({ card_id: "unp", days_measured: null, start_unproven: true, done: true, verdict: "trong_khoang", metrics: [{ metric: "aov", change_pct: null }] });
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([card, measure({ card_id: "ok", metrics: [{ metric: "aov", change_pct: 0.08 }] })]) }));
+    expect(await screen.findByTestId("sd-dl-days-unp")).toHaveTextContent("—");
+    expect(screen.getByTestId("sd-dl-shift-unp-aov")).toHaveTextContent("—");
+    expect(screen.getByTestId("sd-dl-verdict-unp")).toHaveTextContent("Trong khoảng");
+    expect(screen.getByTestId("sd-dl-days-ok")).toHaveTextContent("9/30");
+    expect(screen.queryByTestId("sd-dl-shift-ok-aov")).toBeNull();
+  });
+
   // B4 (owner 30/11): an applied ads card reads Thực tế against Dự kiến on its campaign's own days
   const adsActual = (profitReal: number) => {
     const m = (thuc_te: number | null, du_kien: number | null) => ({ thuc_te, du_kien, delta: thuc_te === null || du_kien === null ? null : thuc_te - du_kien, days_measured: 4, days: 7 });
