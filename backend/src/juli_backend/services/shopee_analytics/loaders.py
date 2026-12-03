@@ -120,6 +120,13 @@ def _z(value: Any) -> Decimal:
     return ZERO if value is None else Decimal(str(value))
 
 
+def campaign_day_spend(extra: Any) -> Decimal:
+    """One Connector campaign-day's spend (``ads_campaign_daily``): the row's ``cost``, never the
+    CSV-only ``ads_expense``. The ONE read of that figure: the Tổng quan / Quảng cáo ad days
+    (:func:`_connector_ad_days`) and Đo lường (``measure.campaign_days_of``) both call it."""
+    return _z((extra or {}).get("cost"))
+
+
 @dataclass
 class Agg:
     """Summed counts of one source (None = the source reports none, never 0)."""
@@ -611,7 +618,7 @@ async def _connector_ad_days(
         extra = r.extra or {}
         kind = str(extra.get("ad_type") or "connector")
         cell = per_day[day].setdefault(kind, [ZERO, ZERO, ZERO, ZERO, ZERO])
-        _add_type_cell(cell, _z(extra.get("cost")), r)
+        _add_type_cell(cell, campaign_day_spend(extra), r)
     return {day: _type_day(cells, SOURCE_CONNECTOR) for day, cells in per_day.items()}
 
 
