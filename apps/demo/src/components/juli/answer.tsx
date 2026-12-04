@@ -23,7 +23,8 @@ export interface AnswerActions {
   readonly onSendCard: (draftRef: string, versionLabel: string) => void;
   readonly onDismissCard: (draftRef: string) => void;
   readonly onChoose: (item: string, option: JuliChoiceOption, question: string) => void;
-  readonly onOther: () => void;
+  /** "Khoảng khác" (item "window") hands the input the period; other items just focus it. */
+  readonly onOther: (item: string, question: string) => void;
   readonly onTemplate: (template: JuliTemplate) => void;
   readonly onSwitchPlatform?: (platform: "tiktok" | "shopee") => void;
   readonly onMore: (text: string) => void;
@@ -84,7 +85,7 @@ function Block({
           interactive={interactive}
           templates={actions.templates}
           onChoose={(item, option) => actions.onChoose(item, option, question)}
-          onOther={actions.onOther}
+          onOther={() => actions.onOther(block.needsChoice!.item, question)}
           onTemplate={actions.onTemplate}
         />
       ) : null}

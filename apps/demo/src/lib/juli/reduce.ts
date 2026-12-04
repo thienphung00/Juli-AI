@@ -182,7 +182,13 @@ export function reduceAnswer(events: readonly JuliAgentEvent[]): AnswerView {
 }
 
 function sameMeta(a: JuliMetaData, b: JuliMetaData): boolean {
-  return a.window_vi === b.window_vi && a.fresh_vi === b.fresh_vi && a.sale_vi === b.sale_vi;
+  return (
+    a.window_vi === b.window_vi &&
+    a.fresh_vi === b.fresh_vi &&
+    a.sale_vi === b.sale_vi &&
+    a.window_days === b.window_days &&
+    a.baseline_moved === b.baseline_moved
+  );
 }
 
 /** #110 rule 1: the answer starts with its answer; a first line restating the question goes. */

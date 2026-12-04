@@ -513,7 +513,7 @@ describe("Track J ranked rows (campaigns, vouchers, weekly sections)", () => {
     expect(screen.getByText("Ngày sale: 11/11, 15/11")).toBeInTheDocument();
     expect(screen.getByText("Số liệu đến hết 21/11")).toBeInTheDocument();
   });
-  it("a card whose versions are all not estimable shows 'Chưa đủ dữ liệu' and preselects none", () => {
+  it("a card whose versions are all not estimable shows the reason only: no table, no Send", () => {
     pair([
       { type: "restated", data: { text_vi: "tăng ngân sách" } },
       {
@@ -532,7 +532,8 @@ describe("Track J ranked rows (campaigns, vouchers, weekly sections)", () => {
       },
       { type: "done", data: { stop_reasons: [] } },
     ]);
-    expect(screen.getAllByText("Chưa đủ dữ liệu").length).toBeGreaterThan(0);
+    expect(screen.getByText("Chưa đủ dữ liệu để gợi ý một phương án.")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(document.querySelector('[aria-label="Gợi ý"]')).toBeNull();
   });
 });

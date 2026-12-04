@@ -23,6 +23,11 @@ function initialSelection(versions: readonly JuliCardVersion[]): number | null {
   return i >= 0 ? i : null;
 }
 
+/** A version whose four cells would all read "—": no estimate and no cost to show. */
+function isAllDash(v: JuliCardVersion): boolean {
+  return (!v.estimable || v.gmv_p50 === null || v.profit_p50 === null) && !v.cost_text_vi;
+}
+
 function VersionNumbers({ v }: { readonly v: JuliCardVersion }) {
   if (!v.estimable || v.gmv_p50 === null || v.profit_p50 === null) {
     // a version with no estimate still shows the cost the backend sends; the other cells read "—"
@@ -98,7 +103,8 @@ export function CardBlock({
   if (phase === "refused") return <div className="juli-none">{CARD_REFUSED_TEXT}</div>;
 
   const busy = phase === "sending";
-  const hasVersions = card.versions.length > 0;
+  // a card whose every option reads "—" shows the reason text only: no table, no send button
+  const hasVersions = card.versions.some((v) => !isAllDash(v));
   const notEstimable = card.estimable === false;
   const steps = card.steps_vi ?? [];
   return (

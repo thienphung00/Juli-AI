@@ -152,7 +152,8 @@
 .juli-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .juli-chip { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--juli-border); background: var(--juli-surface); font: 500 13px var(--juli-font-sans); color: var(--juli-foreground); white-space: nowrap; cursor: pointer; }
 .juli-chip:disabled { opacity: 0.5; cursor: not-allowed; }
-.juli-input { display: flex; align-items: flex-end; gap: 12px; padding: 8px 8px 8px 18px; background: var(--juli-surface); border: 1px solid var(--juli-border); border-radius: 16px; }
+.juli-input { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 8px 8px 8px 18px; background: var(--juli-surface); border: 1px solid var(--juli-border); border-radius: 16px; }
+.juli-input__period { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 13px/18px var(--juli-font-sans); color: var(--juli-foreground); }
 .juli-input--off { background: var(--juli-primary-soft); }
 .juli-input__field { flex: 1; min-width: 0; box-sizing: border-box; min-height: 44px; max-height: 160px; margin: 0; padding: 11px 0; resize: none; overflow-y: auto; border: 0; outline: 0; background: transparent; font: 15px/22px var(--juli-font-sans); color: var(--juli-foreground); }
 .juli-input:focus-within { outline: var(--juli-focus-width) solid var(--juli-focus-ring); outline-offset: 2px; }

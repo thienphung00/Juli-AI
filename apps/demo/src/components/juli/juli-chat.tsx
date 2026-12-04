@@ -8,7 +8,7 @@ import type { JuliClient } from "../../lib/juli/client";
 import { useJuliChat } from "../../lib/juli/use-juli-chat";
 import { CONNECT_SHOP_HREF } from "../../lib/app-navigation";
 import { MessagePair, type AnswerActions } from "./answer";
-import type { JuliPlatform } from "./answer-parts";
+import { OTHER_VALUE, type JuliPlatform } from "./answer-parts";
 import { Composer, TemplateRow } from "./composer";
 import { HistoryPanel } from "./history";
 
@@ -63,6 +63,8 @@ export function JuliChat({
   const chat = useJuliChat({ client, templates: fixedTemplates, platform });
   const [historyOpen, setHistoryOpen] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  // "Khoảng khác": the question whose period the next typed line answers; the input hands it back as a window choice
+  const [periodFor, setPeriodFor] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const restoredRef = useRef(false);
@@ -106,7 +108,10 @@ export function JuliChat({
       onSendCard: (ref, label) => void chat.sendCard(ref, label),
       onDismissCard: (ref) => void chat.dismissCard(ref),
       onChoose: (item: string, option: JuliChoiceOption) => void chat.ask({ choice: { item, value: option.value } }, option.label_vi),
-      onOther: () => inputRef.current?.focus(),
+      onOther: (item, question) => {
+        setPeriodFor(item === "window" ? question : null);
+        inputRef.current?.focus();
+      },
       onTemplate: (t) => void chat.ask({ template: t.key }, t.label_vi),
       onSwitchPlatform,
       onMore: (text) => void chat.ask({ text }, text),
@@ -206,7 +211,20 @@ export function JuliChat({
                 {BACKFILL_TEXT}
               </div>
             ) : null}
-            <Composer running={chat.running} disabled={inputOff} inputRef={inputRef} onSubmit={(text) => void chat.ask({ text }, text)} onStop={chat.stop} />
+            <Composer
+              running={chat.running}
+              disabled={inputOff}
+              inputRef={inputRef}
+              periodFor={periodFor}
+              onCancelPeriod={() => setPeriodFor(null)}
+              onSubmit={(text) => {
+                if (periodFor !== null) {
+                  setPeriodFor(null);
+                  void chat.ask({ choice: { item: "window", value: OTHER_VALUE }, text }, text);
+                } else void chat.ask({ text }, text);
+              }}
+              onStop={chat.stop}
+            />
           </div>
         </div>
       </div>

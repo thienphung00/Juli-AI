@@ -126,7 +126,11 @@ function DailyBars({ data }: { readonly data: JuliDataAnswerData }) {
  * Each part is its own span so the line wraps between parts, never inside a date range.
  */
 export function MetaLine({ meta }: { readonly meta: JuliMetaData }) {
-  const parts = [meta.window_vi, meta.fresh_vi, meta.sale_vi].filter((p): p is string => typeof p === "string" && p.length > 0);
+  // a moved baseline: the real day count of this window, and (when no sale line says it) why the previous one moved
+  const moved = meta.baseline_moved === true;
+  const days = moved && typeof meta.window_days === "number" ? `${meta.window_days} ngày` : undefined;
+  const movedNote = moved && !meta.sale_vi ? "Kỳ trước đã dời vì có ngày sale" : undefined;
+  const parts = [meta.window_vi, days, meta.fresh_vi, meta.sale_vi, movedNote].filter((p): p is string => typeof p === "string" && p.length > 0);
   if (parts.length === 0) return null;
   return (
     <p className="juli-meta">
@@ -253,6 +257,9 @@ export function DataAnswer({ data, platform }: { readonly data: JuliDataAnswerDa
 /** The option a choice hands back to the input ("Khoảng khác", backend `windows.OTHER_PERIOD`). */
 export const OTHER_VALUE = "other";
 
+/** The name the platform gives a deleted product; never offered as a pick. */
+export const DELETED_PRODUCT_NAME = "Không thể lấy thông tin sản phẩm do bị xóa";
+
 /** U5a: one short question + buttons + "Khác…". */
 export function NeedsChoice({
   data,
@@ -288,11 +295,12 @@ export function NeedsChoice({
     );
   }
   const stacked = data.item === "product";
+  const options = data.item === "product" ? data.options.filter((o) => o.label_vi.trim() !== DELETED_PRODUCT_NAME) : data.options;
   return (
     <div className="juli-choice">
       <p className="juli-ask">{data.question_vi}</p>
       <div className={`juli-opts${stacked ? " juli-opts--stack" : ""}`} role="group" aria-label={data.question_vi}>
-        {data.options.map((o) =>
+        {options.map((o) =>
           o.value === OTHER_VALUE ? (
             // owner #113: "Khoảng khác" hands the period back to the seller's own words
             <button key={o.value} type="button" className="juli-opt juli-opt--other" disabled={!interactive} onClick={onOther}>
@@ -304,7 +312,7 @@ export function NeedsChoice({
             </button>
           ),
         )}
-        {data.options.some((o) => o.value === OTHER_VALUE) ? null : (
+        {options.some((o) => o.value === OTHER_VALUE) ? null : (
           <button type="button" className="juli-opt juli-opt--other" disabled={!interactive} onClick={onOther}>
             Khác…
           </button>

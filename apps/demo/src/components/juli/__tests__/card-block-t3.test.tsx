@@ -77,17 +77,38 @@ describe("T3 Chat card fields", () => {
     expect(screen.queryByText("Chưa đủ dữ liệu")).toBeNull();
   });
 
-  it("a version with no estimate and no cost text keeps Chưa đủ dữ liệu", () => {
+  it("a lone version with no estimate and no cost text shows the reason only", () => {
     show({
       ...base,
       versions: [{ label_vi: "B", recommended: false, estimable: false, days: 30, gmv_p50: null, profit_p50: null, cost_text_vi: "", margin_before_pct: null, margin_after_pct: null } as unknown as JuliCardData["versions"][number]],
     });
-    expect(screen.getByText("Chưa đủ dữ liệu")).toBeInTheDocument();
-    expect(document.querySelector('[data-col="cost"]')).toBeNull();
+    expect(screen.queryByText("Chưa đủ dữ liệu")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.getByText(base.recommendation_vi)).toBeInTheDocument();
   });
 
   it("the card's window line shows under the title", () => {
     show({ ...base, window_vi: "01/11–24/11" });
     expect(screen.getByTestId("juli-card-window")).toHaveTextContent("01/11–24/11");
+  });
+
+  it("a card whose every option is — shows the reason only: no table, no Send", () => {
+    const dash = { estimable: false, gmv_p50: null, profit_p50: null, cost_text_vi: "", days: 14, recommended: false } as Record<string, unknown>;
+    show({
+      ...base,
+      versions: [{ ...dash, label_vi: "Giảm 2 %" }, { ...dash, label_vi: "Giảm 5 %" }] as unknown as JuliCardData["versions"],
+      recommendation_vi: "Nhập %GIẢM từ 17 % trở lên",
+    });
+    expect(screen.getByText("Nhập %GIẢM từ 17 % trở lên")).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Gửi vào Đề xuất" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Bỏ qua" })).toBeInTheDocument();
+  });
+
+  it("a card with one real option still shows its table", () => {
+    const dash = { estimable: false, gmv_p50: null, profit_p50: null, cost_text_vi: "", days: 14, recommended: false } as Record<string, unknown>;
+    const real = { estimable: true, gmv_p50: 100000, profit_p50: 20000, cost_text_vi: "10.000 đ", margin_before_pct: null, margin_after_pct: null, days: 14, recommended: true } as Record<string, unknown>;
+    show({ ...base, versions: [{ ...dash, label_vi: "Giảm 2 %" }, { ...real, label_vi: "Giảm 20 %" }] as unknown as JuliCardData["versions"], recommendation_vi: "x" });
+    expect(screen.getByRole("radiogroup")).toBeInTheDocument();
   });
 });
