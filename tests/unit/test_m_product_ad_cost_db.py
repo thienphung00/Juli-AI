@@ -64,10 +64,18 @@ async def test_an_ads_by_product_upload_rebuilds_the_days_and_they_add_up_to_the
     session.expunge_all()
 
     one = await _stored(session, shop_id, "1001")
-    assert one[days[0]].ads_spend == D(12_000)  # 20.000 x 60 / 100 of the group campaign
+    # the seed shop's daily report states 30.000 of product ads a day and wins over the Connector
+    # rows (R12): the campaigns (20.000 + 5.000, product class) are scaled x1.2 to it, so the group
+    # campaign's product gets 20.000 x 1.2 x 60 / 100 (was 12.000 on the raw Connector figure)
+    assert one[days[0]].ads_spend == D(14_400)
     only = await _stored(session, shop_id, AD_ONLY)
     row = only[days[0]]
-    assert (row.gmv, row.orders, row.ads_spend, row.profit) == (D(0), 0, D(5_000), D(-5_000))
+    assert (row.gmv, row.orders, row.ads_spend, row.profit) == (
+        D(0),
+        0,
+        D(6_000),
+        D(-6_000),
+    )  # 5.000 x 1.2
     # the days add up to the window figure the screens show (same helper, by construction)
     ctx = await loaders.load_context(session, shop_id)
     view = await service.load_view(session, shop_id, ctx, Window(CUR_START, CUR_END), rows="raw")
@@ -104,4 +112,6 @@ async def test_a_report_that_names_its_campaign_only_by_title_joins_the_connecto
     await session.flush()
     inp = await loaders.load_product_ads_input(session, shop_id, Window(CUR_START, CUR_END))
     rule = ProductAdRule(inp)
-    assert rule.product_day("7777", days[0]) == D(1_000)  # the one product of the campaign
+    # the join still holds; the seed shop's daily report (30.000 of product ads a day) wins over
+    # the Connector's 1.000, so the campaign's day is reconciled to it (x30, was 1.000)
+    assert rule.product_day("7777", days[0]) == D(30_000)  # the one product of the campaign

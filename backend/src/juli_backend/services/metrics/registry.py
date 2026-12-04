@@ -285,6 +285,16 @@ def _src(dataset: str, basis: OrderBasis, fld: str | None = None, note: str = ""
     return SourceSpec(dataset, basis, fld, note)
 
 
+#: B3 slice B: the per-campaign-day source of ``ads_spend`` / ``ads_spend_product``: the campaigns'
+#: spend reconciled to the day's ONE total (``ads_days.resolve_ad_days``), the remainder under
+#: ``campaign_ad_days.UNATTRIBUTED``. Not part of the generated contract.
+AD_SPEND_CAMPAIGN_SOURCE = MappingProxyType(
+    {
+        "ads_spend": "shopee_analytics.campaign_ad_days.reconcile (via measure.load_campaign_days)",
+        "ads_spend_product": "shopee_analytics.loaders.load_product_ads_input (day_factors)",
+    }
+)
+
 _SHOPEE_ONLY = frozenset({Platform.shopee})
 _BOTH = frozenset(Platform)
 

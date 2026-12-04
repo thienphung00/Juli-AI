@@ -13,6 +13,7 @@ import pytest
 from juli_backend.models.card_events import EVENT_EXECUTED
 from juli_backend.models.shopee_metrics import ShopeeProductMetricsDaily, ShopeeShopMetricsDaily
 from juli_backend.models.shopee_plans import ShopRecoChangeSet
+from juli_backend.services.shopee_analytics import materialize
 from juli_backend.services.shopee_recommendations import change_sets, measure, running
 from juli_backend.services.shopee_recommendations.running import Day
 from tests.support.builders import make_shop, make_user
@@ -275,6 +276,35 @@ async def test_a_single_set_gets_its_running_thuc_te_and_the_apis_expose_it(sess
     assert "group" not in cs.result
     states = await _states(session, sid, cs)
     assert states["actual"]["days_measured"] == 4 and states["group"] is None
+
+
+async def test_a_done_set_whose_start_differs_keeps_its_verdict_label_and_final(session):
+    user = await make_user(session)
+    shop = await make_shop(session, user, platform="shopee")
+    sid = shop.id
+    await _seed_rows(session, sid, START - timedelta(days=10), START + timedelta(days=9))
+    cs = await _set(session, sid, datetime(2026, 11, 12, 9), 7, status="done")
+    cs.result = {
+        "state": "success",
+        "label": "Thành công",
+        "actual": {
+            "verdict": "win",
+            "final": True,
+            "label": "Đã đo 7/7 ngày",
+            "base_to": (START - timedelta(days=3)).isoformat(),  # another start: not skipped
+            "metrics": {"gmv": {"thuc_te": 1}},
+            "rows_version": materialize.ROWS_VERSION,
+        },
+    }
+    now = datetime(2026, 11, 22, 7)
+    # regroup would withdraw a figure read from another start; refresh_actuals itself must freeze
+    await running.refresh_actuals(session, sid, now, running.Grouping([]))
+    actual = cs.result["actual"]
+    assert actual["verdict"] == "win" and actual["final"] is True
+    assert actual["label"] == "Đã đo 7/7 ngày"
+    assert cs.result["state"] == "success" and cs.result["label"] == "Thành công"
+    assert actual["metrics"]["gmv"]["thuc_te"] != 1  # the figures refreshed
+    assert actual["computed_at"] == now.isoformat()
 
 
 async def _states(session, sid, cs):

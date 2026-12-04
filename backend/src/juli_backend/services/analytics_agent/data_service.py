@@ -956,6 +956,19 @@ class ServiceData:
                     self.shop, datasets=[ADS_DAILY], start=a, end=b, any_item=True
                 )
                 plain = [(r.day, r.segment, dict(r.extra or {}), r.orders) for r in rows]
+                # the same reconcile as Đo lường / the dashboard: the day's spend is the ONE total
+                from juli_backend.services.shopee_analytics import loaders
+                from juli_backend.services.shopee_recommendations.measure import reconciled_spend
+
+                raw: dict[tuple[str, date], Decimal] = {}
+                classes: dict[tuple[str, date], str] = {}
+                for day, seg, extra, _o in plain:
+                    if seg != "all":
+                        raw[(seg, day)] = raw.get((seg, day), Decimal(0)) + Decimal(
+                            str(extra.get("cost") or 0)
+                        )
+                        classes[(seg, day)] = loaders.ad_type_class(extra.get("ad_type"))
+                fixed = await reconciled_spend(s, self.shop, raw, classes, a, b)
             finally:
                 await s.rollback()
         per: dict[date, dict[str, Any]] = {}
@@ -966,9 +979,11 @@ class ServiceData:
                 day, {"day": day, "spend": Decimal(0), "budget": Decimal(0), "ad_orders": 0.0}
             )
             d["ad_orders"] += float(orders or 0)
-            d["spend"] += Decimal(str(extra.get("cost") or 0))
             bud = extra.get("daily_budget")
             d["budget"] = (
                 None if bud is None or d["budget"] is None else d["budget"] + Decimal(str(bud))
             )
+        for (_seg, day), value in fixed.items():  # a day with no campaign row has no row here
+            if day in per:
+                per[day]["spend"] += value
         return [per[k] for k in sorted(per)]
