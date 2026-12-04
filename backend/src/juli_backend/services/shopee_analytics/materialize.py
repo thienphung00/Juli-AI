@@ -93,9 +93,10 @@ logger = logging.getLogger(__name__)
 #: row states is NULL (never a 0 spend) and a type stored twice counts once; 9 (F15): a
 #: product-day read by both item traffic readers counts once (``loaders.once_per_product_day``);
 #: 10 (owner 02/12): the profit charges every day's ad spend, a day without a known-cost profit
-#: stores ``-spend``. Bump it to rebuild every shop's stored days automatically
-#: (:func:`rebuild_outdated`).
-ROWS_VERSION = 11
+#: stores ``-spend``; 11 (batch 2): fee / profit rules of the 04/12 deploy; 12 (batch 3, ads
+#: resolver per campaign x product x day): a day's ad cost follows the resolver. Bump it to
+#: rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
+ROWS_VERSION = 12
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"

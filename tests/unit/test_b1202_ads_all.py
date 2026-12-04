@@ -156,9 +156,9 @@ def test_the_stored_day_of_in_transit_or_unknown_orders_is_minus_its_ads():
 
 
 def test_the_rows_version_is_bumped_so_stored_profit_rebuilds():
-    assert materialize.ROWS_VERSION == 11
-    assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 10}, "none")
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 11}, "none")
+    assert materialize.ROWS_VERSION == 12
+    assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 11}, "none")
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 12}, "none")
 
 
 # ----------------------------------------------------------------------------- the workbook
