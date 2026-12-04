@@ -899,6 +899,16 @@ def _ad_sales_unknown(view: PeriodView, product_id: str | None) -> bool:
     )
 
 
+def _shop_ads_gmv(view: PeriodView) -> Decimal | None:
+    """The shop's whole ads GMV (the daily ads report) -- the stand-in at shop level while a
+    product's own ad sales are unknown. Only when every day of the window has an ad figure
+    (``missing_days`` empty); otherwise ``None`` and the cells stay unknown."""
+    daily = getattr(getattr(view, "data", None), "ads_daily", None)
+    if daily is None or daily.missing_days or daily.gmv is None:
+        return None
+    return Decimal(daily.gmv)
+
+
 def profit_split(
     view: PeriodView,
     product_id: str | None = None,
@@ -922,6 +932,10 @@ def profit_split(
     those figures (``None`` = the report gives none: a dash); commission and profit stay line
     based, the total stays the scope's own.
 
+    At shop level, while a product's ad sales are unknown but the daily ads report covers every
+    day of the window, the shop's Quảng cáo is split by that report's GMV (:func:`_shop_ads_gmv`)
+    in one scope and the cells are known; a product level answer keeps its null.
+
     While a product of the scope has ad spend and no ad sales figure, Organic and Quảng cáo are
     ``None`` in :data:`UNKNOWN_WITHOUT_AD_SALES` (never a share of 0). TTLK, the unattributed row
     and the total are unaffected."""
@@ -933,13 +947,19 @@ def profit_split(
         by_product[product_id] = []
     rows = {ch: _zero_row() for ch in SPLIT_CHANNELS}
     claimed = ZERO_D
+    shop_ads = _shop_ads_gmv(view) if product_id is None and _ad_sales_unknown(view, None) else None
     for pid, pairs in sorted(by_product.items()):
         gmv = _ad_sales(view, pid)
         pp = view.profit.products.get(pid)
         spend = None if pp is None else pp.ad_spend
         claimed += spend or ZERO_D
+        if shop_ads is not None:
+            continue
         for ch, row in split_scope(pairs, ads_gmv=gmv, ads_spend=spend, basis=view.pairs).items():
             rows[ch] = _add_rows(rows[ch], row)
+    if shop_ads is not None:
+        every = [pb for pairs in by_product.values() for pb in pairs]
+        rows = split_scope(every, ads_gmv=shop_ads, ads_spend=claimed, basis=view.pairs)
     if kpi_gmv is not None or kpi_orders is not None:
         scope = [p for p in view.pairs if product_id is None or p[0].product_id == product_id]
         _reconcile_to_kpi(rows, scope, kpi_gmv, kpi_orders)
@@ -961,7 +981,11 @@ def profit_split(
     for ch, (s_gmv, s_orders) in (streams or {}).items():
         if ch in shown:
             shown[ch]["gmv"], shown[ch]["orders"] = num(s_gmv), num(s_orders)
-    if _ad_sales_unknown(view, product_id):  # after the totals, so they are the known figures
+    if shop_ads is not None and shown["ads"]["gmv"] is None:
+        shown["ads"]["gmv"] = num(shop_ads)
+    if shop_ads is None and _ad_sales_unknown(
+        view, product_id
+    ):  # after the totals, so they are the known figures
         for ch in ("organic", "ads"):
             shown[ch].update(dict.fromkeys(UNKNOWN_WITHOUT_AD_SALES))
     return {
