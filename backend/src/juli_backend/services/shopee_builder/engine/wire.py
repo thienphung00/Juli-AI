@@ -17,7 +17,7 @@ from juli_backend.services.shopee_builder.engine.contract import (
 )
 from juli_backend.services.shopee_builder.engine.vn import DRIVER_LABELS, count, vnd, vs_shopee
 from juli_backend.services.shopee_builder.reasons import reason_of
-from juli_backend.services.shopee_profit.money import pct_points, safe_div
+from juli_backend.services.shopee_profit import registry_ratios as rr
 
 AOV_ONLY_NOTE = "Đòn bẩy này tăng giá trị mỗi đơn, không tăng số đơn."
 #: the ONE visible text of a result that is not estimable (owner 2026-11-19); the detail
@@ -103,10 +103,7 @@ def per_30d_profit(r: OptionResult) -> Decimal | None:
 def _margin_pct(profit: Decimal | None, net: Decimal | None) -> float | None:
     """profit ÷ doanh thu thực, the dashboard's margin (``shop_profit`` rounding). Unknown profit or
     a net revenue <= 0 is None: never a ÷ GMV fallback."""
-    if profit is None or net is None or net <= 0:
-        return None
-    pct = pct_points(safe_div(profit, net))
-    return None if pct is None else float(pct)
+    return rr.margin_points(profit, net)
 
 
 def _margin(r: OptionResult) -> dict[str, Any]:

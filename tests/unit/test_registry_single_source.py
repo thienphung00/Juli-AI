@@ -141,13 +141,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/shopee_profit/flows.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/shopee_profit/sources.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_profit/whatif.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow(
-        "services/shopee_recommendations/bundle_tiers.py",
-        "contribution/net_revenue_known",
-        1,
-        3,
-        "margin by hand (found by net_revenue denominator rule)",
-    ),
     Allow("services/shopee_recommendations/cards.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_recommendations/forecast.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow(
