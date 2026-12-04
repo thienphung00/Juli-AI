@@ -93,6 +93,15 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **Đề xuất card** | a card in the seller's Đề xuất tab. Chat points to an existing one (flagging duplicates) or drafts a Draft card; it never sends or executes one. |
 | **Ngày chi dưới ngân sách** (tạm, chờ owner) | a day when the shop's ad spend is below its summed daily budget AND it had 0 orders (weekly analysis, Juli Chat). |
 
+## Market category (batch 4 T3, owner 2026-12-04)
+| Term | Means |
+|---|---|
+| **Ngành hàng** | the Shopee category of a listing (owner confirmed 04/12). Not a Juli grouping. |
+| **catid** | Shopee's numeric id of a listing's leaf category, stored as a digit string (`category` on market rows). Absent stays absent, never 0. Ids stay internal: no screen prints one (decision #316). |
+| **category_path** | the digit-id array of our own product's category, root to leaf (3 ids seen), no names. Our leaf = `category_path[-1]` = the market `category`. |
+| **Market row** | a stored Shopee search result. A **listing row** is one card (its own catid, ad cards too). A **keyword row** is the (keyword, sort) group: its category is the most common catid of the non-ad cards, a tie goes to the lowest position, none gives empty. |
+| **Ad card** | a sponsored card in Shopee search results (`is_ad`). It keeps its catid on its listing row but casts no vote for the keyword row. Not DVHT. |
+
 ## Pipeline states (W49, owner decision 2026-11-30)
 | Term | Means |
 |---|---|
