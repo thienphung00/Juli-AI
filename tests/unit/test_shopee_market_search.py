@@ -297,6 +297,22 @@ async def test_t3_2_a_repost_of_the_same_card_updates_the_category(session):
     assert (per_card, keyword) == ({1: "400", 2: "400"}, "400")
 
 
+async def test_t3_2_a_post_without_a_category_never_clears_a_stored_one(session):
+    shop = await _shop(session)
+    await _seed(session, shop)
+    await _ingest(
+        session, shop, "market_search", _body([_card(1, 1000, category="300"), _card(2, 2000)])
+    )
+    # the same cards again from a Connector that sends no category (a changed price makes it a
+    # new body, the card keys are the same)
+    await _ingest(session, shop, "market_search", _body([_card(1, 1100), _card(2, 2100)]))
+    per_card, keyword = await _category_of(session)
+    assert per_card == {1: "300", 2: None}
+    assert keyword == "300"
+    cards = (await session.execute(select(MarketListingSnapshot))).scalars().all()
+    assert {c.pos: c.price for c in cards} == {1: Decimal("1100"), 2: Decimal("2100")}
+
+
 async def test_t3_2_a_category_that_is_not_a_digit_string_is_refused(session):
     shop = await _shop(session)
     await _seed(session, shop)

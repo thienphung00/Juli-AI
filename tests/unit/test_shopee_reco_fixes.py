@@ -636,3 +636,34 @@ async def test_v13_xem_nhu_shop_never_lists_an_unsent_draft(session, shop):
     with pytest.raises(Exception) as hidden:
         await service.card_detail(session, seeded.shop_id, cid, audience="seller")
     assert getattr(hidden.value, "status", None) == 404
+
+
+def test_t3_6_the_picker_shows_a_category_path_of_names_but_never_raw_ids():
+    import juli_backend.services.shopee_builder.catalogue as cat
+
+    def pick(path):
+        info = SimpleNamespace(
+            status="active", current_price=None, list_price=None, stock=1, variations=[],
+            seller_sku="X", category_path=path,
+        )  # fmt: skip
+        view = SimpleNamespace(
+            pairs=[(_line(product_id="100", order_id="o1"), None)],
+            data=SimpleNamespace(product_flows=None, lines=None),
+            metrics=SimpleNamespace(split=lambda i: None),
+            lines=[], excluded={}, names={}, window=SimpleNamespace(json=lambda: {}),
+        )  # fmt: skip
+        ctx = SimpleNamespace(
+            rules=SimpleNamespace(
+                sku_cost={}, product_cost={}, packaging_by_key={}, pack_components={},
+                pack_count={}, vat_rate={}, prices_include_vat=None, cost_includes_vat=None,
+            ),
+            catalog=SimpleNamespace(items={"100": info}, name=lambda i: i),
+        )  # fmt: skip
+        return cat.picker(ctx, view, AS_OF)["products"][0]
+
+    named = pick(("Nhà cửa", "Bếp"))
+    assert (named["category"], named["category_path"]) == ("Bếp", "Nhà cửa › Bếp")
+    for ids in (("100001", "100002", "100003"), ("Nhà cửa", "100002")):
+        shown = pick(ids)
+        assert shown["category"] is None and shown["category_path"] is None
+    assert pick(())["category_path"] is None

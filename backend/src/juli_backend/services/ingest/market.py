@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import SOURCE_RANK
@@ -294,21 +294,26 @@ async def write_market_search(
             stmt = stmt.on_conflict_do_update(
                 index_elements=key,
                 set_={
-                    c: stmt.excluded[c]
-                    for c in (
-                        "category",
-                        "platform_item_id",
-                        "platform_shop_id",
-                        "title",
-                        "price",
-                        "discount_pct",
-                        "rating",
-                        "sold_text",
-                        "sold_monthly",
-                        "sold_lifetime",
-                        "collector",
-                        "extra",
-                    )
+                    # a post that states no category (an older Connector) never clears a stored one
+                    "category": func.coalesce(
+                        stmt.excluded.category, MarketListingSnapshot.category
+                    ),
+                    **{
+                        c: stmt.excluded[c]
+                        for c in (
+                            "platform_item_id",
+                            "platform_shop_id",
+                            "title",
+                            "price",
+                            "discount_pct",
+                            "rating",
+                            "sold_text",
+                            "sold_monthly",
+                            "sold_lifetime",
+                            "collector",
+                            "extra",
+                        )
+                    },
                 },
                 where=rank <= SOURCE_RANK[source],
             )
@@ -321,18 +326,22 @@ async def write_market_search(
             stmt = stmt.on_conflict_do_update(
                 index_elements=["platform", "keyword", "sort", "collected_on"],
                 set_={
-                    c: stmt.excluded[c]
-                    for c in (
-                        "category",
-                        "pages",
-                        "n_cards",
-                        "n_shops",
-                        "median_price_page1",
-                        "share_discounted",
-                        "sold_monthly_median",
-                        "sold_monthly_p75",
-                        "extra",
-                    )
+                    "category": func.coalesce(
+                        stmt.excluded.category, MarketKeywordSnapshot.category
+                    ),
+                    **{
+                        c: stmt.excluded[c]
+                        for c in (
+                            "pages",
+                            "n_cards",
+                            "n_shops",
+                            "median_price_page1",
+                            "share_discounted",
+                            "sold_monthly_median",
+                            "sold_monthly_p75",
+                            "extra",
+                        )
+                    },
                 },
                 where=or_(
                     MarketKeywordSnapshot.extra["collected_at"].as_string().is_(None),
