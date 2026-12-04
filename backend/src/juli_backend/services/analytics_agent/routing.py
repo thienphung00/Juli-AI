@@ -27,6 +27,7 @@ from juli_backend.services.analytics_agent.types import (
 )
 from juli_backend.services.analytics_agent.windows import (
     ASK_PERIODS,
+    LAST_N,
     OTHER_PERIOD,
     OTHER_PERIOD_VI,
     PERIOD_VI,
@@ -34,6 +35,7 @@ from juli_backend.services.analytics_agent.windows import (
     build_windows,
     fold,
     folded,
+    named_months_of,
     split_months,
     window_from_phrase,
 )
@@ -1275,13 +1277,35 @@ def needs_choice_event(
     }
 
 
-def resume(pending: dict[str, Any], choice: dict[str, Any]) -> dict[str, Any]:
+def other_period(text: str | None, as_of: date) -> tuple[str, dict[str, Any]] | None:
+    """The period the seller typed after "Khoảng khác": (window preset, the intent fields it
+    sets), or None when the words name no usable period. Only the fields the period needs are
+    set; the ask and every other slot of the saved intent stay as they were."""
+    if not (text or "").strip():
+        return None
+    if two := named_months_of(text, as_of):
+        return "named_month_vs_previous", {"named_month": ",".join(two)}
+    preset = window_from_phrase(text)
+    if preset is None:
+        return None
+    return preset, ({"time_phrase": text} if preset == LAST_N else {})
+
+
+def resume(
+    pending: dict[str, Any],
+    choice: dict[str, Any],
+    text: str | None = None,
+    as_of: date | None = None,
+) -> dict[str, Any]:
     """Apply the seller's tap to the saved routing state. Returns the decision (go / needs_choice
-    again)."""
+    again). `text` is the period typed after the "Khoảng khác" tap."""
     dec = dict(pending["dec"])
     item, value = choice["item"], choice["value"]
-    if item == "window" and value == OTHER_PERIOD:  # the page sends words instead; ask again
-        return {**dec, "outcome": "needs_choice", "remaining": pending["remaining"], "turns": 0}
+    if item == "window" and value == OTHER_PERIOD:
+        typed = other_period(text, as_of or date.today())
+        if typed is None:  # no usable period in the words: ask again
+            return {**dec, "outcome": "needs_choice", "remaining": pending["remaining"], "turns": 0}
+        value = typed[0]
     if item in {i for i, _ in pending["remaining"]}:  # a tap answers its own question only
         dec[item] = value
     if item == "product":

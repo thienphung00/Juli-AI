@@ -192,3 +192,41 @@ def test_c2_send_keeps_the_engine_cards_kind_and_target() -> None:
     assert v["change_kind"] == "ads_remove_product" and v["items"] == ["p1"]
     assert v["campaign_key"] == "camp-1" and v["extra"] == {"magnitude_pct": 10.0}
     assert v["wiring_key"] == "roas"
+
+
+def test_no_spec_levers_name_what_juli_cannot_estimate() -> None:
+    no_spec = {
+        "versions": [{"result": {"forecast": {"reason_code": "no_spec", "reason_text": "x"}}}]
+    }
+    for kind, word in (
+        ("ads_budget", "ngân sách"),
+        ("variation_set", "phân loại"),
+        ("ads_remove_product", "gỡ sản phẩm"),
+    ):
+        why = cardstage.not_estimable_reason(no_spec, "no_spec", kind)
+        assert word in why and why == cardstage.NO_SPEC_KIND_VI[kind]
+    # another kind keeps the engine's own sentence; no reason table entry carries a figure
+    assert cardstage.not_estimable_reason(no_spec, "no_spec", "voucher") == "x"
+    assert not any(ch.isdigit() for t in cardstage.NO_SPEC_KIND_VI.values() for ch in t)
+
+
+def test_chat_margin_rate_is_the_registry_contribution_margin_on_net_revenue() -> None:
+    from decimal import Decimal as D
+    from types import SimpleNamespace as NS
+
+    from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
+
+    def pair(order: str, revenue: str, contribution: str) -> tuple[Any, Any]:
+        z = D(0)
+        pb = NS(
+            excluded_reason=None, contribution=D(contribution), revenue=D(revenue), cogs=z,
+            vat_input_credit=z, packaging=z, fees_total=D(revenue) - D(contribution),
+            income_costs_total=z, commission=z, promo_discount=z, voucher=z, bundle=z,
+        )  # fmt: skip
+        return NS(order_id=order, affiliate=False), pb
+
+    env = NS(view=NS(pairs=[pair("a", "800", "200"), pair("b", "800", "200"), pair("c", "9", "9")]))
+    rate = ServiceCardEngine._margin_rate(env, {"a", "b"})
+    assert (
+        rate is not None and abs(rate - 0.25) < 1e-9
+    )  # 400 / 1600 net revenue, whatever the buyers' GMV was

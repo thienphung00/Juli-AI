@@ -522,15 +522,12 @@ async def run_create(
         built = await engine.engine_card(kind, s.item_id, as_of)
     reason = str(built.get("reason") or "").split(":", 1)[0]  # "generator_error:<exc>"
     if not built.get("ok") and not custom and reason == NO_SPEC_BUILDER:
+        from juli_backend.services.analytics_agent.cards import NO_SPEC_KIND_VI
         from juli_backend.services.analytics_agent.levers import steps_vi
 
         steps = " ".join(steps_vi(kind))
-        await emit(
-            {
-                "type": "text_delta",
-                "text": f"Juli chưa có thẻ cho việc này. Bạn làm trên Shopee: {steps}".strip(),
-            }
-        )
+        lead = NO_SPEC_KIND_VI.get(kind, "Juli chưa có thẻ cho việc này.")
+        await emit({"type": "text_delta", "text": f"{lead} Bạn làm trên Shopee: {steps}".strip()})
         return "text_only"
     if built.get("ok") and custom:
         kind = str(built.get("kind") or kind)  # the card the builder made (its own kind)

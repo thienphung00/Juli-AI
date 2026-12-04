@@ -515,7 +515,11 @@ def _sku_margin(
     revenue = sum((pb.revenue for pb in mine), ZERO)
     if revenue <= 0 or any(pb.contribution is None for pb in mine):
         return None
-    return pct(pct_points(safe_div(sum((pb.contribution or ZERO for pb in mine), ZERO), revenue)))
+    return pct(
+        pct_points(
+            rr.margin_contribution(sum((pb.contribution or ZERO for pb in mine), ZERO), revenue)
+        )
+    )
 
 
 def _slot_share(inputs: Mapping[str, Any], orders_per_day: Decimal, slot_days: int) -> Decimal:
@@ -1215,7 +1219,11 @@ def eval_bundle(
     orders_item = _scope_orders(env, [item])
     aov = safe_div(gmv_item, Decimal(orders_item)) if orders_item else None
     contrib = D(biggest["bundle_profit"]) if biggest["bundle_profit"] is not None else None
-    ppg = safe_div(contrib, D(biggest["bundle_net_revenue"])) if contrib is not None else None
+    ppg = (
+        rr.margin_contribution(contrib, D(biggest["bundle_net_revenue"]))
+        if contrib is not None
+        else None
+    )
     from juli_backend.services.shopee_recommendations.prediction import size_scale
 
     profit = ProfitModel(
@@ -1785,9 +1793,9 @@ def eval_affiliate(
         ZERO,
     )
     ppg = (
-        safe_div(aff_contrib, aff_paid)
+        rr.margin_contribution(aff_contrib, aff_paid)
         if aff_paid > 0
-        else safe_div(contrib_after, paid_after)
+        else rr.margin_contribution(contrib_after, paid_after)
         if paid_after > 0
         else None
     )
@@ -1820,7 +1828,7 @@ def eval_affiliate(
         else None,
         "affiliate_orders": aff_orders,
         "skus": unit_rows,
-        "margin_after_pct": pct(pct_points(safe_div(contrib_after, paid_after))),
+        "margin_after_pct": pct(pct_points(rr.margin_contribution(contrib_after, paid_after))),
     }
     return Evaluation(
         certain=certain,
@@ -2048,7 +2056,7 @@ def eval_listing(
     before, after = _listing_before_after(kind, cand, inputs)
     gmv_day, base_label = listing_base(env, item, kind)
     pp = env.product(item)
-    ppg = safe_div(pp.contribution, pp.buyer_paid_covered) if pp else None
+    ppg = rr.margin_contribution(pp.contribution, pp.buyer_paid_covered) if pp else None
     n_orders = _scope_orders(env, [item])
     gmv_item = sum((ln.order_value for ln, _ in env.sales_pairs if ln.product_id == item), ZERO)
     window = Decimal(env.window_days)

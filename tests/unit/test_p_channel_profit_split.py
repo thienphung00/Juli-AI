@@ -182,3 +182,50 @@ def test_no_ad_spend_or_a_known_zero_of_ad_sales_is_known():
         rows = profit_split(view)["rows"]
         assert rows["ads"]["gmv"] == 0 and rows["organic"]["gmv"] > 0
         assert all(rows["organic"][c] is not None for c in _UNKNOWN_COLS)
+
+
+# -- b1203c: shop level takes the daily ads report's GMV while a product lacks ad sales -------
+
+
+def _daily_view(*, missing=(), gmv=D(400000), spend=None):
+    view = _spend_view({}, {"P1": D(30000)} if spend is None else spend)
+    view.data = NS(ads_daily=NS(gmv=gmv, missing_days=tuple(missing)))
+    return view
+
+
+def test_shop_split_takes_the_daily_ads_gmv_when_a_product_lacks_ad_sales():
+    view = _daily_view()
+    shop = profit_split(view)
+    for channel in ("organic", "ads"):
+        assert all(shop["rows"][channel][c] is not None for c in _UNKNOWN_COLS), channel
+    assert shop["rows"]["ads"]["gmv"] == 400000
+    assert shop["rows"]["ads"]["cost_ads"] == 30000
+    assert shop["rows"]["organic"]["gmv"] > 0
+    # the channels still add up to the shop's total
+    for col in SPLIT_COLUMNS:
+        parts = [*shop["rows"].values(), shop["unattributed"]]
+        assert sum(r[col] for r in parts) == pytest.approx(shop["total"][col]), col
+
+
+def test_shop_split_stays_unknown_while_the_daily_report_has_missing_days():
+    from datetime import date
+
+    shop = profit_split(_daily_view(missing=[date(2026, 11, 3)]))
+    for channel in ("organic", "ads"):
+        assert {c: shop["rows"][channel][c] for c in _UNKNOWN_COLS} == dict.fromkeys(
+            _UNKNOWN_COLS
+        ), channel
+
+
+def test_product_level_keeps_its_null_even_with_the_daily_ads_gmv():
+    view = _daily_view(spend={"P1": D(30000), "P2": D(100)})
+    assert profit_split(view, "P2")["rows"]["ads"]["profit"] is None
+    assert profit_split(view, "P2")["rows"]["organic"]["profit"] is None
+    # the shop itself is known now
+    assert profit_split(view)["rows"]["ads"]["profit"] is not None
+
+
+def test_shop_split_with_known_ad_sales_ignores_the_daily_report():
+    view = _known_view()
+    view.data = NS(ads_daily=NS(gmv=D(999), missing_days=()))
+    assert profit_split(view) == profit_split(_known_view())

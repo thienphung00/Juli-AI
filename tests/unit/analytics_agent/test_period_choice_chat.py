@@ -134,3 +134,46 @@ async def test_a_cost_ratio_lookup_answers_never_raises(shop: tuple[Path, Any]) 
     assert out.error is None and not out.of("error")
     (ans,) = out.of("data_answer")
     assert ans["value"].endswith("%") and ans["window_vi"].startswith("01/10–07/10")
+
+
+def _pending() -> dict[str, Any]:
+    dec = routing.decide(
+        {"question_type": "status", "metric_phrase": "GMV", "metric_key": "gmv"},
+        {"fits": {"noul": 0.95}, "mode": {"choice": "lookup", "probabilities": {"lookup": 0.95}}},
+    )
+    intent = {
+        "question_type": "status",
+        "raw_text": "GMV thế nào",
+        "named_month": "2026-09,2026-10",
+    }
+    return routing.needs_choice_event(dec, intent, shopee_labels(), runner.DEFAULT_AS_OF)["pending"]
+
+
+OTHER = {"item": "window", "value": "other"}
+
+
+def test_khoang_khac_with_a_typed_period_runs_it_and_keeps_the_ask() -> None:
+    pending = _pending()
+    as_of = runner.DEFAULT_AS_OF
+    dec = routing.resume(pending, OTHER, "tháng trước", as_of)
+    assert dec["outcome"] == "go" and dec["window"] == "last_month_vs_month_before"
+    assert pending["intent"]["raw_text"] == "GMV thế nào"  # the ask is untouched
+    assert dec["metric"] == pending["dec"].get("metric")  # unrelated fields stay
+
+
+def test_khoang_khac_typed_days_and_months_set_only_what_the_period_needs() -> None:
+    as_of = runner.DEFAULT_AS_OF
+    preset, patch = routing.other_period("3 ngày nay", as_of) or ("", {})
+    assert preset == "last_n_days" and patch == {"time_phrase": "3 ngày nay"}
+    preset, patch = routing.other_period("tháng 8 và tháng 9", as_of) or ("", {})
+    assert preset == "named_month_vs_previous" and patch["named_month"].count("-") == 2
+    # a preset names no new intent field: the named months of the ask stay in the intent
+    assert routing.other_period("tháng trước", as_of) == ("last_month_vs_month_before", {})
+
+
+@pytest.mark.parametrize("typed", [None, "", "   ", "hôm nào đó", "asdf"])
+def test_khoang_khac_without_a_usable_period_asks_again(typed: str | None) -> None:
+    pending = _pending()
+    dec = routing.resume(pending, OTHER, typed, runner.DEFAULT_AS_OF)
+    assert dec["outcome"] == "needs_choice" and "window" not in dec
+    assert dec["remaining"] == pending["remaining"]

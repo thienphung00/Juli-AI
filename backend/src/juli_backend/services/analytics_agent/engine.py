@@ -351,8 +351,14 @@ async def _run(
             filled = create_card.fill(req.pending["intent"], str(req.choice.get("value") or ""))
             blocks.append((filled, {"outcome": "go", "mode": "create"}))
         else:
-            dec = routing.resume(req.pending, req.choice)
-            blocks.append((req.pending["intent"], dec))
+            dec = routing.resume(req.pending, req.choice, req.text, as_of)
+            intent = req.pending["intent"]
+            if req.choice.get("item") == "window" and req.choice.get("value") == "other":
+                typed = routing.other_period(req.text, as_of)
+                if typed is not None:  # the typed period; the ask and other slots stay
+                    # the typed period wins over dates the saved ask carried
+                    intent = {**intent, **typed[1], "explicit_from": None, "explicit_to": None}
+            blocks.append((intent, dec))
         # the intents queued behind the one that asked: every intent gets its answer (B4)
         blocks.extend((i, d) for i, d in req.pending.get("rest") or [])
         more = req.pending.get("more") or []

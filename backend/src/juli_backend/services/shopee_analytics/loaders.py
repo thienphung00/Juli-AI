@@ -44,7 +44,7 @@ from juli_backend.repositories import (
 )
 from juli_backend.repositories.shopee_analytics import ShopeeOrderIncomeRepo
 from juli_backend.services.ops.access import ops_role
-from juli_backend.services.shopee_analytics import fee_table
+from juli_backend.services.shopee_analytics import campaign_ad_days, fee_table
 from juli_backend.services.shopee_analytics.catalog import (
     Catalog,
     RawItem,
@@ -1789,10 +1789,26 @@ async def load_product_ads_input(
         end=window.end + reach,
         order_types=[PLACED],
     )
+    # registry ads_spend_product: each campaign-day's spend is scaled to the part of the day's ONE
+    # total that belongs to its ad class, so the products' ad costs add up to the dashboard's ad
+    # spend. A day whose campaigns sum to 0 has its total left out (no product gets it: it is the
+    # remainder, in Đo lường's ``UNATTRIBUTED``); a day without a per-type split is as read.
+    spent = {k: _z((r.extra or {}).get("cost")) for k, r in chosen.items()}
+    classes = {k: ad_type_class((r.extra or {}).get("ad_type")) for k, r in chosen.items()}
+    resolved = await load_ad_days(session, shop_id, window)
+    factor, _rest = campaign_ad_days.day_factors(
+        {k: (classes[k], v) for k, v in spent.items()},
+        campaign_ad_days.class_totals_of(resolved, ad_type_class),
+    )
+    spent = {
+        (k, d): v * factor.get((d, classes[(k, d)]), Decimal(1)) for (k, d), v in spent.items()
+    }
+    day_rows = {k: _campaign_day(r) for k, r in chosen.items()}
+    day_rows = {(k, d): replace(row, spend=spent[(k, d)]) for (k, d), row in day_rows.items()}
     inp = ProductAdsInput(
-        campaign_days={k: _z((r.extra or {}).get("cost")) for k, r in chosen.items()},
+        campaign_days=spent,
         covered_days=frozenset(covered),
-        day_rows={k: _campaign_day(r) for k, r in chosen.items()},
+        day_rows=day_rows,
         title_keys={r.platform_source: r.segment for r in chosen.values() if r.platform_source},
     )
     join = inp.joiner()

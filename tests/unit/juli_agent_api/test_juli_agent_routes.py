@@ -301,7 +301,13 @@ async def test_one_running_answer_per_conversation_else_409(app_for, world):
 
 @pytest.mark.parametrize(
     "body",
-    [{}, {"text": "a", "template": "improve_gmv"}, {"template": "nope"}, {"text": "   "}],
+    [
+        {},
+        {"text": "a", "template": "improve_gmv"},
+        {"template": "nope"},
+        {"text": "   "},
+        {"text": "a", "choice": {"item": "window", "value": "last_7d"}},  # text rides only "other"
+    ],
 )
 async def test_an_ask_needs_exactly_one_valid_question(app_for, world, body):
     async with _client(app_for(world["owner"], world["shop"], FakeEngine())) as c:
@@ -710,3 +716,34 @@ async def test_the_kept_result_is_stored_hidden_and_handed_to_the_next_ask(app_f
     assert "kept" not in shown
     assert "previous" not in fake.requests[0]
     assert fake.requests[1]["previous"] == [kept]
+
+
+async def test_khoang_khac_sends_the_choice_with_the_typed_period(app_for, world):
+    asking = FakeEngine(
+        events=[
+            {
+                "type": "needs_choice",
+                "payload": {
+                    "item": "window",
+                    "question_vi": "?",
+                    "options": [],
+                    "pending": {"a": 1},
+                },
+            },
+            {"type": "done", "payload": {"stop_reasons": ["needs_choice"]}},
+        ],
+        drafts=[],
+    )
+    async with _client(app_for(world["owner"], world["shop"], asking)) as c:
+        r = await _ask(c, text="GMV giảm?")
+        await _wait_runs()
+        conv = r.json()["conversation_id"]
+    answering = FakeEngine(drafts=[])
+    other = {"item": "window", "value": "other"}
+    async with _client(app_for(world["owner"], world["shop"], answering)) as c:
+        r2 = await _ask(c, conversation_id=conv, choice=other, text="3 ngày nay")
+        await _wait_runs()
+    assert r2.status_code == 202, r2.text
+    assert answering.requests[0]["choice"] == other
+    assert answering.requests[0]["text"] == "3 ngày nay"
+    assert answering.requests[0]["pending"] == {"a": 1}
