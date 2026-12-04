@@ -139,17 +139,19 @@ async def test_other_orders_and_shops_are_untouched(session):
 
 async def test_the_row_has_no_field_for_a_buyer_and_refuses_an_unknown_status(session):
     shop = await _shop(session)
-    with pytest.raises(Exception, match="invalid_rows"):
+    with pytest.raises(Exception, match="invalid_rows") as buyer:
         await _ingest(
             session,
             shop,
             "order_returns",
             _returns([{"order_ref": REF, "status": "returned", "buyer_name": "x"}]),
         )
-    with pytest.raises(Exception, match="invalid_rows"):
+    assert "invalid_rows" in str(buyer.value)
+    with pytest.raises(Exception, match="invalid_rows") as unknown:
         await _ingest(
             session, shop, "order_returns", _returns([{"order_ref": REF, "status": "delivered"}])
         )
+    assert "invalid_rows" in str(unknown.value)
 
 
 async def test_refunded_accepted_moves_up_to_returned_but_never_back(session):
