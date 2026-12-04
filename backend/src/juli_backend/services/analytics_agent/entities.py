@@ -20,6 +20,8 @@ from juli_backend.services.analytics_agent.windows import (
     campaign_days,
     clip_to_freshness,
     sale_days_vi,
+    window_meta,
+    window_notes_vi,
 )
 from juli_backend.services.metrics.compute import raw_value
 from juli_backend.services.shop_diagnosis.confidence import Confidence
@@ -71,6 +73,8 @@ def _answer(kind: str, title: str, w: Any, latest: date, **extra: Any) -> dict[s
         "window_vi": w.label(),
         "fresh_vi": f"Số liệu đến hết {latest:%d/%m}",
         **({"sale_vi": sv} if (sv := sale_days_vi(w)) else {}),
+        **window_meta(w, latest),
+        **({"notes_vi": nv} if (nv := window_notes_vi(w, latest)) else {}),
         **extra,
     }
 
@@ -322,6 +326,7 @@ async def _window(
     explicit: tuple[date, date] | None,
     named_month: str | None,
     item_id: str | None,
+    n_days: int | None = None,
 ) -> tuple[Any, date] | None:
     rows = await data.shop_daily(as_of, item_id)
     latest = max((r["day"] for r in rows if r["complete"]), default=None)
@@ -333,6 +338,7 @@ async def _window(
         explicit=explicit,
         named_month=named_month,
         sale_aware=True,
+        n_days=n_days,
     )
     return clip_to_freshness(w, latest), latest
 
@@ -438,10 +444,11 @@ async def run_entity(
     item_name: str | None = None,
     explicit: tuple[date, date] | None = None,
     named_month: str | None = None,
+    n_days: int | None = None,
 ) -> list[dict[str, Any]]:
     """The data answers for the named entity; [] = no reader has it (the caller says
     `NO_DATA_VI`). `kind` None + `item_id` = one product's profit / margin / ads."""
-    got = await _window(data, preset, as_of, explicit, named_month, None)
+    got = await _window(data, preset, as_of, explicit, named_month, None, n_days)
     if got is None:
         return []
     w, latest = got

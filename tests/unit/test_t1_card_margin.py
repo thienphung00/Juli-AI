@@ -251,8 +251,9 @@ def test_not_estimable_result_without_a_note_shows_the_label_too():
 def test_every_no_estimate_reason_code_is_covered():
     from juli_backend.services.shopee_builder import reasons
 
-    # no_spec / not_computed are set by the result store (no result at all), never by a note
-    result_level = {"no_spec", "not_computed"}
+    # no_spec / not_computed are set by the result store (no result at all), never by a note;
+    # discount_not_below_current is the manual path's refusal of a price edit
+    result_level = {"no_spec", "not_computed", "discount_not_below_current"}
     codes = [
         c for c in reasons.REASON_TEXT if not c.startswith("profit_") and c not in result_level
     ]

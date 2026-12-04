@@ -35,6 +35,8 @@ from juli_backend.services.analytics_agent.windows import (
     clip_to_freshness,
     is_sale_day,
     sale_days_vi,
+    window_meta,
+    window_notes_vi,
 )
 
 PRESET = "last_full_week_vs_week_before"
@@ -146,6 +148,8 @@ def _section(w: Any, latest: date, title: str, rows: list[dict[str, Any]]) -> di
         "fresh_vi": f"Số liệu đến hết {latest:%d/%m}",
         "rows": rows,
         "stop": "data_answer",
+        **window_meta(w, latest),
+        **({"notes_vi": nv} if (nv := window_notes_vi(w, latest)) else {}),
     }
     if sale := sale_days_vi(w, with_sale_prev=True):  # the sale week is in its table
         out["sale_vi"] = sale

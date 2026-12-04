@@ -32,12 +32,15 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from juli_backend.models.shopee_profit import vn_day
+from juli_backend.services.metrics.registry import COGS_FALLBACK_SHARE
 from juli_backend.services.shopee_analytics.catalog import Catalog
 from juli_backend.services.shopee_analytics.fee_table import (
     DEFAULT_FIXED_FEE_RATE,
+    PiShipLine,
     RateChoice,
     choose_fixed_fee_rate,
     seed_schedule,
+    with_piship_fee,
     with_service_fee,
 )
 from juli_backend.services.shopee_analytics.rules_view import ProfitRules
@@ -62,7 +65,7 @@ from juli_backend.services.shopee_profit.pack import (
 )
 from juli_backend.services.shopee_profit.vat import VatTreatment
 
-FALLBACK_COGS_RATIO = Decimal(1) / Decimal(3)
+FALLBACK_COGS_RATIO = COGS_FALLBACK_SHARE
 SRC_REAL = "real"
 SRC_ASSUMED = "assumed"
 
@@ -405,6 +408,10 @@ class FeeContext:
     )
     #: F4: the shop's learned phí dịch vụ rate, already in every schedule (None = not enrolled)
     service_rate: Decimal | None = None
+    #: the shop's learned flat PiShip line, already in every schedule (None = none)
+    piship: PiShipLine | None = None
+    #: items whose phí cố định rate was NOT learned (fewer than the minimum settled orders)
+    not_learned_items: Mapping[str, int] = field(default_factory=dict)
 
     def schedule(self, item_id: str) -> FeeSchedule:
         return self.schedule_by_item.get(item_id, self.default_schedule)
@@ -420,17 +427,32 @@ def build_fee_context(
     catalog: Catalog,
     db_schedules: Mapping[str, FeeSchedule] | None = None,
     service_rate: Decimal | None = None,
+    piship: PiShipLine | None = None,
+    item_rates: Mapping[str, Decimal] | None = None,
+    not_learned_items: Mapping[str, int] | None = None,
 ) -> FeeContext:
-    """``service_rate``: the shop's learned phí dịch vụ rate (None = not enrolled)."""
-    ctx = FeeContext(service_rate=service_rate)
-    ctx.default_schedule = with_service_fee(ctx.default_schedule, service_rate)
+    """``service_rate``: the shop's learned phí dịch vụ rate (None = not enrolled); ``piship``: its
+    learned flat PiShip line (None = none); ``item_rates``: per-item phí cố định rates learned
+    from its settled orders (an item absent from it falls back to the seed)."""
+    ctx = FeeContext(
+        service_rate=service_rate, piship=piship, not_learned_items=dict(not_learned_items or {})
+    )
+    ctx.default_schedule = with_piship_fee(
+        with_service_fee(ctx.default_schedule, service_rate), piship
+    )
     for item_id in dict.fromkeys(item_ids):
         info = catalog.items.get(item_id)
-        choice = choose_fixed_fee_rate(info.category_path if info else None, catalog.name(item_id))
+        choice = choose_fixed_fee_rate(
+            info.category_path if info else None,
+            catalog.name(item_id),
+            learned=(item_rates or {}).get(item_id),
+        )
         ctx.rate_by_item[item_id] = choice
         db = (db_schedules or {}).get(item_id)
         base = db if db is not None else seed_schedule(choice.rate)
-        ctx.schedule_by_item[item_id] = with_service_fee(base, service_rate)
+        ctx.schedule_by_item[item_id] = with_piship_fee(
+            with_service_fee(base, service_rate), piship
+        )
     return ctx
 
 

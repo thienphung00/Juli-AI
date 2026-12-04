@@ -25,6 +25,8 @@ MAX_TILES = 3
 #: the events one intent's answer holds until it is shaped (status and text stream live)
 HELD = frozenset({"data_answer", "path", "label", "no_card", "card", "meta"})
 META_KEYS = ("window_vi", "fresh_vi", "sale_vi")
+#: beside the line: what the page needs to show the window honestly (not part of the line's key)
+META_EXTRA = ("window_days", "baseline_moved", "baseline_from", "baseline_to", "data_through")
 
 
 def compare_vi(ev: dict[str, Any]) -> str | None:
@@ -43,7 +45,24 @@ def compare_vi(ev: dict[str, Any]) -> str | None:
 
 def meta_of(ev: dict[str, Any]) -> dict[str, Any] | None:
     got = {k: ev[k] for k in META_KEYS if ev.get(k)}
-    return {"type": "meta", **got} if got.get("window_vi") or got.get("fresh_vi") else None
+    if not (got.get("window_vi") or got.get("fresh_vi")):
+        return None
+    return {"type": "meta", **got, **{k: ev[k] for k in META_EXTRA if k in ev}}
+
+
+def body_notes(events: list[dict[str, Any]]) -> list[str]:
+    """Owner 03/12: the answer's own text names the day the data ends and says so when the window
+    was cut or the baseline moved (code lines, never a model's)."""
+    first = next((e for e in events if e.get("type") == "data_answer"), None)
+    if first is None:
+        return []
+    out = []
+    if fresh := str(first.get("fresh_vi") or ""):
+        out.append(fresh.rstrip(".") + ".")
+    for e in events:
+        if e.get("type") == "data_answer":
+            out += [n for n in e.get("notes_vi") or [] if n not in out]
+    return out
 
 
 def _empty_list(ev: dict[str, Any]) -> bool:
@@ -151,7 +170,7 @@ def shape(
             shown = meta
     lead = lead_vi(out)
     if lead:
-        head.append({"type": "lead", "text_vi": lead})
+        head.append({"type": "lead", "text_vi": " ".join([lead, *body_notes(out)])})
     return head + out, shown
 
 

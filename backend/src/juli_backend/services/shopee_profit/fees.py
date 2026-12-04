@@ -29,6 +29,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 
+from juli_backend.services.metrics.registry import FEE_INFRASTRUCTURE_VND, FEE_TRANSACTION_RATE
 from juli_backend.services.shopee_profit.money import ZERO, to_dong
 
 
@@ -212,8 +213,9 @@ class FeeSchedule:
         return max(valid, key=lambda v: v.effective_from) if valid else None
 
 
-TRANSACTION_FEE_RATE = Decimal("0.06")  # phi xu ly giao dich, non-Mall from 01/05/2026
-INFRASTRUCTURE_FEE = Decimal(3000)  # phi ha tang per order (orders created from 01/07/2025)
+#: the values live in the metric registry (owner #310/#312); these names stay for the importers
+TRANSACTION_FEE_RATE = FEE_TRANSACTION_RATE
+INFRASTRUCTURE_FEE = FEE_INFRASTRUCTURE_VND
 
 
 def shopee_vn_non_mall(fixed_fee_rate: Decimal, effective_from: date) -> FeeFormula:

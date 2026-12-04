@@ -249,4 +249,12 @@ Thẻ sản phẩm + Video + LIVE, Quảng cáo is `None`, and a row / luồng w
   daily series); the previous-period figures, profit, five numbers, price range, price levers and
   the SKU / cost rows are `None` / empty, and a partial 30-day window gives no "Biên cuối". The
   Shopee gate, every other screen and the Ops route are unchanged.
-
+- **Fee learning (batch-1203b).** `fee_table` learns from the shop's own settlements: the phí cố định
+  rate per item (settled single-item orders, newest weigh most, under 10 orders = not learned, order of
+  authority DB row > learned > seed category > name hint > default 10.5 %) and a flat per-order PiShip
+  line with an effective date (`fee_piship`; no such rows = no component). Settled orders keep their
+  actual fees; only the estimate for unsettled orders moves. Every constant is in
+  `services/metrics/registry.py` (`FEE_*`). Known open item, HELD (owner 2026-12-03): Shopee charges the
+  fixed fee and the 6 % payment fee on the price after round-amount shop vouchers but before irregular
+  (percent-type) vouchers; the formula takes every voucher off. Not implemented until the voucher type
+  is confirmed from raw order data.

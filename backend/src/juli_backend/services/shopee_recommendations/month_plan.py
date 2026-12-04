@@ -56,11 +56,12 @@ from juli_backend.models.shopee_plans import (
     ShopRecoPlan,
 )
 from juli_backend.services.shopee_analytics import loaders, service
+from juli_backend.services.shopee_analytics import stored as stored_mod
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.fmt import num
 from juli_backend.services.shopee_analytics.shared import shop_profit_of
 from juli_backend.services.shopee_analytics.stored import RowsNotMaterialized
-from juli_backend.services.shopee_analytics.windows import Window
+from juli_backend.services.shopee_analytics.windows import MAX_WINDOW_DAYS, Window
 from juli_backend.services.shopee_profit.shop_profit import product_profit_shown
 from juli_backend.services.shopee_recommendations import change_sets, plans, store
 from juli_backend.services.shopee_recommendations.plan_aggregate import HORIZON_DAYS
@@ -224,7 +225,8 @@ async def _shop_level(
     session: AsyncSession, shop_id: uuid.UUID, before: date
 ) -> Mapping[str, Any] | None:
     """The shop's 30-day level ``{gmv_30d, profit_30d}`` of the ``HORIZON_DAYS`` days before
-    ``before``; ``None`` when the stored rows are missing."""
+    ``before``; ``None`` when the stored rows are missing or cover fewer than ``HORIZON_DAYS``
+    days of that window (a baseline is a full 30-day level or absent, never a shorter sum)."""
     last = before - timedelta(days=1)
     try:
         view = await _view_of(
@@ -232,11 +234,32 @@ async def _shop_level(
         )
     except RowsNotMaterialized:
         return None
+    if not await _covers_horizon(session, shop_id, view):
+        return None
     gmv, profit = view.shop_gmv, shop_profit_of(view).profit
     return {
         "gmv_30d": None if gmv is None else float(gmv),
         "profit_30d": None if profit is None else float(profit),
     }
+
+
+async def _covers_horizon(session: AsyncSession, shop_id: uuid.UUID, view: PeriodView) -> bool:
+    """The shop's history spans the view's whole ``HORIZON_DAYS`` window: its first data day is
+    on or before the window start. The calendar span counts, not the number of data days, so a
+    full 30-day shop with one empty day still has a baseline."""
+    window, days = view.data.window, view.data.data_days
+    if days is None:
+        return False
+    first = min(days, default=None)
+    if first is None or first > window.start:
+        # the window's own first days hold no data: look for earlier history before it
+        earlier = await stored_mod.data_days_in(
+            session, shop_id, Window(window.end - timedelta(days=MAX_WINDOW_DAYS - 1), window.end)
+        )
+        first = min(earlier, default=None)
+    if first is None:
+        return False
+    return (window.end - max(first, window.start)).days + 1 >= HORIZON_DAYS
 
 
 async def _view_of(session: AsyncSession, shop_id: uuid.UUID, window: Window) -> PeriodView:
@@ -402,10 +425,12 @@ async def range_plans(
     extra_start = min(
         (date.fromisoformat(b["result"]["own"]["dates"]["from"]) for b in extra), default=None
     )
-    if extra_start is not None and baseline is None and product_id is None:
-        baseline = await _shop_level(session, shop_id, extra_start)
     if extra_start is not None and (first_day is None or extra_start < first_day):
         first_day = extra_start
+    if baseline is None and product_id is None and first_day is not None:
+        # no frozen "today" (a plan stored without one, or only cards outside any plan): the
+        # shop's own 30 days before the earliest running card; None unless all 30 days are stored
+        baseline = await _shop_level(session, shop_id, first_day)
     dout: Mapping[str, Any] | None = None
     draft_cards: list[Mapping[str, Any]] = []
     draft_today: Mapping[str, Any] | None = None

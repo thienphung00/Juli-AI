@@ -240,6 +240,7 @@ async def run_chain(
     explicit: tuple[date, date] | None = None,
     named_month: str | None = None,
     fallback: bool = True,
+    n_days: int | None = None,
 ) -> ChainResult:
     metric = metric or CHAIN_METRIC.get(chain, "gmv")
     if item_id and (metric in MONEY_METRICS - {"margin"} or metric == COST_METRIC):
@@ -265,7 +266,9 @@ async def run_chain(
             item_name=res_kw["item_name"],
         )
     anchor = anchor_for(preset, as_of, latest)
-    w = build_windows(preset, anchor, explicit=explicit, named_month=named_month, sale_aware=True)
+    w = build_windows(
+        preset, anchor, explicit=explicit, named_month=named_month, sale_aware=True, n_days=n_days
+    )
     stale_yesterday = preset == "yesterday_vs_same_weekday" and latest < as_of
     # the same days as a data answer of the same question (`lookup`), both sides; a window that
     # starts after the data keeps its dates and reads as missing

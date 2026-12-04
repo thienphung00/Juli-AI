@@ -209,6 +209,8 @@ def _window_args(intent: dict[str, Any], dec: dict[str, Any]) -> dict[str, Any]:
             pass
     if intent.get("named_month") and dec.get("window") == "named_month_vs_previous":
         kw["named_month"] = intent["named_month"]
+    if dec.get("window") == windows.LAST_N and (n := windows.last_n_of(intent.get("time_phrase"))):
+        kw["n_days"] = n
     return kw
 
 
@@ -387,6 +389,11 @@ async def _run(
         else:  # several intents: the whole message is context only (routing.entity_kind)
             for i in intents:
                 i["msg_text"] = req.text or ""
+        for i in intents:  # "tháng 10 và tháng 11": both months, kept through the routing
+            if not i.get("named_month") and not (i.get("explicit_from") and i.get("explicit_to")):
+                said = f"{i.get('time_phrase') or ''} {i.get('raw_text') or ''}"
+                if two := windows.named_months_of(said, as_of):
+                    i["named_month"] = ",".join(two)
         more = parsed["more"] + parsed["intents"][max_intents or routing.MAX_INTENTS :]
         # owner #115: a pairing the capability table does not have is refused before routing
         refused = {id(i): r for i in intents if (r := applies.refusal(i, labels)) is not None}
@@ -443,6 +450,16 @@ async def _run(
                 restated=restated,
             )
             continue
+        if (  # owner #113: no period resolved is asked, never the 7-day default
+            dec.get("outcome") == "go"
+            and dec.get("mode", "why") in ("why", "lookup")
+            and not dec.get("window")
+        ):
+            dec = {
+                **dec,
+                "outcome": "needs_choice",
+                "remaining": [("window", list(windows.ASK_PERIODS))],
+            }
         if windows.this_period_empty(str(dec.get("window")), as_of) and not (
             intent.get("explicit_from") and intent.get("explicit_to")
         ):  # Monday: no complete day this week; offer last week, never a one-day window
@@ -557,11 +574,11 @@ def _month_not_started(intent: dict[str, Any], dec: dict[str, Any], as_of: date)
     """ "mm/yyyy" when the seller named a month whose first day is after the newest data day."""
     if dec.get("window") != "named_month_vs_previous" or not intent.get("named_month"):
         return None
-    try:
-        y, m = map(int, str(intent["named_month"]).split("-"))
-        first = date(y, m, 1)
-    except ValueError:
+    months = windows.split_months(str(intent["named_month"]))
+    if not months:
         return None
+    y, m = months[-1]
+    first = date(y, m, 1)
     return f"{m}/{y}" if first > as_of else None
 
 
@@ -814,7 +831,7 @@ async def _answer_inner(
             )
         result.stop_reasons.append("data_answer")
         return
-    preset = dec.get("window") or "last_7d_vs_prev_7d"
+    preset = dec.get("window") or "last_30d_vs_prev_30d"  # guarded: asked before this point
     month = _month_not_started(intent, dec, as_of)
     if month:  # "tháng 11" asked in October: never the month before's figure under its name
         fresh = f" (số liệu đến hết {latest or as_of:%d/%m})"
@@ -1000,6 +1017,7 @@ async def _answer_inner(
             "window_vi": chain.windows.label(),
             "fresh_vi": lookup.fresh_line(latest) if latest else None,
             "sale_vi": windows.sale_days_vi(chain.windows),
+            **windows.window_meta(chain.windows, latest),
         }
     )
     if line:  # #110 rule 2: the period of a why-answer is the same one line on top
@@ -1025,6 +1043,7 @@ async def _answer_inner(
             labels=labels,
             as_of=as_of,
             template=template,
+            claimed=intent.get("claimed_direction"),
         )
         result.cost_usd += outcome.cost_usd
         result.routing.extend(outcome.routing)
@@ -1051,8 +1070,13 @@ async def _answer_inner(
         cardstage.card_figures(outcome.accepted),
     )
     body = _strip_header(expl)
-    if body != expl:
-        expl = body
+    notes = [
+        *([f"Số liệu đến hết {latest:%d/%m}."] if latest else []),
+        *windows.window_notes_vi(chain.windows, latest, as_of),
+        *filter(None, [present.claim_line(chain, intent.get("claimed_direction"), labels)]),
+    ]
+    if body != expl or notes:  # owner 03/12: the answer's own text names the data, not the footer
+        expl = "\n".join([*notes, body] if body else notes)
         await out.emit({"type": "text_replace", "text": expl})
     result.cost_usd += meta["cost_usd"]
     if isinstance(out, _Held):

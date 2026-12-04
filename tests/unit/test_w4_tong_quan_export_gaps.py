@@ -33,6 +33,20 @@ def test_vs_muc_tieu_compares_when_collector_has_goals():
     assert ws["G7"].value.startswith("=IF(AND(ISNUMBER(B7),ISNUMBER(F7))")
 
 
+def test_a_missing_goal_leaves_the_goal_ratio_and_margin_goal_as_dashes():
+    d = _data()
+    d.goal_gmv = d.goal_profit = None  # no full 30-day baseline: no goal at all
+    ws = tq.build(d)[tq.SHEET_OVERVIEW]
+    for row in range(1, ws.max_row + 1):
+        for col in (6, 7):
+            v = ws.cell(row, col).value
+            assert v is None or "None" not in str(v)
+    assert tq._goal_margin(d) is None
+    d.goal_gmv = 6_000_000.0  # a goal GMV without a goal profit: the profit row stays dashed
+    ws = tq.build(d)[tq.SHEET_OVERVIEW]
+    assert ws["F4"].value == 6_000_000.0 and ws["F7"].value == DASH and ws["G7"].value == DASH
+
+
 # ------------------------------------------------------------------------------ A2
 
 

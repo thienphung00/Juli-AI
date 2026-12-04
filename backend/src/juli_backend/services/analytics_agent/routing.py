@@ -34,6 +34,7 @@ from juli_backend.services.analytics_agent.windows import (
     build_windows,
     fold,
     folded,
+    split_months,
     window_from_phrase,
 )
 
@@ -527,7 +528,8 @@ INTENT_TOOL: dict[str, Any] = {
                         "explicit_to": {"type": ["string", "null"]},
                         "named_month": {
                             "type": ["string", "null"],
-                            "description": "YYYY-MM if one month is named",
+                            "description": 'YYYY-MM if one month is named; "YYYY-MM,YYYY-MM" '
+                            "(oldest first) when two months are compared",
                         },
                         "product_phrase": {
                             "type": ["string", "null"],
@@ -1028,6 +1030,9 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
     if fits <= FITS_NO:
         dec["outcome"] = "unsupported"
         return dec
+    if preset0 := window_of(intent):  # the seller's period is kept, whatever the picker asks next
+        dec["window"] = preset0
+        dec["checks"]["window"] = {"pick": preset0, "rule": "phrase"}
     rank = ranking_of(intent)
     if rank in ("top", "decline"):  # the typed slot (or the intent's own words) decides, no picker
         dec.update(
@@ -1234,6 +1239,15 @@ def options_vi(
     return out
 
 
+def _months_chip(item: str, intent: dict[str, Any]) -> list[dict[str, str]]:
+    """The months the seller named, as the first chip of the period question."""
+    months = split_months(intent.get("named_month")) if item == "window" else []
+    if len(months) < 2:
+        return []
+    names = " và ".join(f"tháng {m}" for _, m in months)
+    return [{"label_vi": names.capitalize(), "value": "named_month_vs_previous"}]
+
+
 def needs_choice_event(
     dec: dict[str, Any],
     intent: dict[str, Any],
@@ -1255,7 +1269,8 @@ def needs_choice_event(
         "type": "needs_choice",
         "item": item,
         "question_vi": QUESTION_VI[item],
-        "options": options_vi(item, values, labels, as_of, names, latest, True),
+        "options": _months_chip(item, intent)
+        + options_vi(item, values, labels, as_of, names, latest, True),
         "pending": pending,
     }
 
@@ -1267,7 +1282,8 @@ def resume(pending: dict[str, Any], choice: dict[str, Any]) -> dict[str, Any]:
     item, value = choice["item"], choice["value"]
     if item == "window" and value == OTHER_PERIOD:  # the page sends words instead; ask again
         return {**dec, "outcome": "needs_choice", "remaining": pending["remaining"], "turns": 0}
-    dec[item] = value
+    if item in {i for i, _ in pending["remaining"]}:  # a tap answers its own question only
+        dec[item] = value
     if item == "product":
         dec["item_id"] = value
         dec["scope"] = "product"

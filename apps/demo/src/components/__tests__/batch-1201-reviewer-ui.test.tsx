@@ -381,7 +381,7 @@ describe("U8 · Đo lường follow-up", () => {
       lift: { p10: null, p50: null, p90: null }, metrics: [], partial: false, label: null, ...over,
     });
     shown(<DoLuongView />, reco(undefined, { platform: "shopee", cards: [row({}), row({ card_id: "m2", reverted: true })] }));
-    expect(await screen.findByTestId("sd-dl-days-m1")).toHaveTextContent("—/7");
+    expect(await screen.findByTestId("sd-dl-days-m1")).toHaveTextContent(/^—$/);
     expect(screen.getByTestId("sd-dl-m1")).toHaveTextContent("— – —");
     expect(screen.getByTestId("sd-dl-verdict-m1")).toHaveTextContent("Chưa kết luận");
     expect(screen.getByTestId("sd-dl-verdict-m2")).toHaveTextContent("Đã hoàn tác");

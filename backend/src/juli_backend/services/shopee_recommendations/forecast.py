@@ -34,6 +34,17 @@ from typing import TYPE_CHECKING, Any
 from juli_backend.services.shopee_builder.engine.wire import _margin_pct
 from juli_backend.services.shopee_builder.reasons import reason_of, text_for
 
+#: stored block reasons that carry detail after the code ("code:item:today:after:min_pct")
+REFUSAL_CODES = frozenset({"discount_not_below_current"})
+
+
+def refusal_text(reason: str | None) -> str | None:
+    """The seller's sentence of a detailed refusal (the manual path's own text)."""
+    from juli_backend.services.shopee_recommendations.manual import refusal
+
+    return refusal(reason or "")["message"] if reason else None
+
+
 if TYPE_CHECKING:
     from juli_backend.services.shopee_builder.engine.contract import OptionResult, Scenario
 
@@ -158,8 +169,8 @@ def forecast_of(
         if result is not None:
             code, text = reason_of(result.notes)  # the engine's own selector (``engine.wire``)
         else:
-            code = reason or "no_estimate"
-            text = text_for(code)
+            code = (reason or "no_estimate").partition(":")[0]  # "code:detail..." -> its code
+            text = refusal_text(reason) if code in REFUSAL_CODES else text_for(code)
     return {
         "schema": SCHEMA,
         "days": None if result is None else result.days,

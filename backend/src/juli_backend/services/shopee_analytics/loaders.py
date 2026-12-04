@@ -24,11 +24,11 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import PLATFORM_SHOPEE, PlatformDailyMetric
-from juli_backend.models.shopee_profit import ShopeeOrderIncome
+from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.repositories import (
     AdCampaignPurposesReadRepo,
     MarketKeywordMetricsReadRepo,
@@ -163,6 +163,16 @@ class ShopContext:
     snapshot_times: dict[str, Any] = field(default_factory=dict)
     #: F4: phí dịch vụ rate learned from the shop's income rows (None = not enrolled)
     service_rate: Decimal | None = None
+    #: the shop's learned flat PiShip line (None = no fee_piship rows: no component)
+    piship: fee_table.PiShipLine | None = None
+    #: per-item phí cố định rates learned from settled orders, and the items too young to learn
+    item_rates: Mapping[str, Decimal] = field(default_factory=dict)
+    not_learned_items: Mapping[str, int] = field(default_factory=dict)
+
+    @property
+    def fee_stamp(self) -> str:
+        """What a stored day records as the fee estimate it used (see ``fee_table.fee_stamp``)."""
+        return fee_table.fee_stamp(self.service_rate, self.piship, self.item_rates)
 
     def db_schedules(self, item_ids: list[str]) -> dict[str, FeeSchedule]:
         out: dict[str, FeeSchedule] = {}
@@ -200,7 +210,84 @@ async def _service_rate(session: AsyncSession, shop_id: uuid.UUID) -> Decimal | 
     )
 
 
-#: public name: the stored rows stamp the rate a day's fee estimate used (``materialize``)
+async def _piship_line(session: AsyncSession, shop_id: uuid.UUID) -> fee_table.PiShipLine | None:
+    """The shop's flat PiShip line from its newest settled orders (None = it has none)."""
+    stmt = (
+        select(ShopeeOrderIncome.ordered_on, ShopeeOrderIncome.fee_piship)
+        .where(ShopeeOrderIncome.shop_id == shop_id, ShopeeOrderIncome.platform == PLATFORM_SHOPEE)
+        .order_by(ShopeeOrderIncome.ordered_on.desc().nulls_last())
+        .limit(SERVICE_RATE_ROWS)
+    )
+    return fee_table.learn_piship_line_recent((r[0], r[1]) for r in (await session.execute(stmt)))
+
+
+def item_fee_base(line: Any) -> Any:
+    """SQL fee base of one order line (= ``OrderLine.buyer_paid``): deal price x qty less the
+    shop's voucher share and the combo discount, except a Connector combo line (promo_kind
+    "bundle", source "extension", see ``combo_in_price``) whose deal price already holds the
+    combo: its bundle_discount is information only."""
+    combo_in_price = (line.promo_kind == "bundle") & (line.source == "extension")
+    return (
+        line.deal_price * line.qty
+        - func.coalesce(line.shop_voucher_share, 0)
+        - case((combo_in_price, 0), else_=func.coalesce(line.bundle_discount, 0))
+    )
+
+
+async def _item_rates(session: AsyncSession, shop_id: uuid.UUID) -> fee_table.ItemRateLearning:
+    """Per-item phí cố định rates from the shop's settled single-item orders of the learning
+    window (fee base = buyer_paid, see ``item_fee_base``)."""
+    newest = (
+        await session.execute(
+            select(func.max(ShopeeOrderIncome.ordered_on)).where(
+                ShopeeOrderIncome.shop_id == shop_id, ShopeeOrderIncome.platform == PLATFORM_SHOPEE
+            )
+        )
+    ).scalar()
+    if newest is None:
+        return fee_table.ItemRateLearning({}, {})
+    line, inc = ShopeeOrderLine, ShopeeOrderIncome
+    base = item_fee_base(line)
+    stmt = (
+        select(inc.order_ref, inc.ordered_on, line.item_id, inc.fee_fixed, base)
+        .join(
+            line,
+            (line.shop_id == inc.shop_id)
+            & (line.platform == inc.platform)
+            & (line.order_ref == inc.order_ref),
+        )
+        .where(
+            inc.shop_id == shop_id,
+            inc.platform == PLATFORM_SHOPEE,
+            inc.fee_fixed.is_not(None),
+            inc.ordered_on >= newest - timedelta(days=fee_table.SERVICE_LEARN_DAYS),
+        )
+    )
+    per_order: dict[str, list[Any]] = defaultdict(list)
+    for r in await session.execute(stmt):
+        per_order[r[0]].append(r)
+    return fee_table.learn_item_rates(
+        (rs[0][1], rs[0][2], rs[0][3], rs[0][4]) for rs in per_order.values() if len(rs) == 1
+    )
+
+
+async def fee_learning(session: AsyncSession, shop_id: uuid.UUID) -> fee_table.FeeLearning:
+    """Everything the shop's settlements teach the fee estimate (never hard-coded per shop)."""
+    items = await _item_rates(session, shop_id)
+    return fee_table.FeeLearning(
+        await _service_rate(session, shop_id),
+        await _piship_line(session, shop_id),
+        items.rates,
+        items.not_learned,
+    )
+
+
+async def fee_stamp(session: AsyncSession, shop_id: uuid.UUID) -> str:
+    """The stamp a stored day built from the shop's CURRENT learning would carry."""
+    return (await fee_learning(session, shop_id)).stamp
+
+
+#: public name kept: the service rate alone
 service_rate = _service_rate
 
 
@@ -245,8 +332,16 @@ async def load_context(session: AsyncSession, shop_id: uuid.UUID) -> ShopContext
     purposes = {
         p.campaign_key: p.purpose for p in await AdCampaignPurposesReadRepo(session).latest(shop_id)
     }
+    learning = await fee_learning(session, shop_id)
     return ShopContext(
-        catalog, rules, formula_rows, purposes, service_rate=await _service_rate(session, shop_id)
+        catalog,
+        rules,
+        formula_rows,
+        purposes,
+        service_rate=learning.service_rate,
+        piship=learning.piship,
+        item_rates=learning.item_rates,
+        not_learned_items=learning.not_learned,
     )
 
 

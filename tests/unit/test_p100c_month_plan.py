@@ -11,10 +11,15 @@ import pytest
 from sqlalchemy import select
 
 from juli_backend.models.shopee_plans import PLAN_DRAFT, PLAN_EXECUTED, ShopRecoPlan
+from juli_backend.models.shopee_profit import ShopeeOrderLine
 from juli_backend.services.shopee_analytics import materialize
+from juli_backend.services.shopee_analytics.shared import shop_profit_of
+from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_recommendations import fill_queue_port, month_plan, plans
 from juli_backend.services.shopee_recommendations.loader import load_env
+from juli_backend.services.shopee_recommendations.plan_aggregate import HORIZON_DAYS
+from tests.support.shopee_analytics import _line
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_p99_one_base import ITEM, _save_and_plan
 from tests.unit.test_shopee_reco_plan import _USER_IDS, NOW, _actor
@@ -375,8 +380,120 @@ async def test_a_shop_with_only_unplanned_executed_cards_gets_a_goal(session, sh
     )
     assert run["cards"] == 1
     assert run["uplift_gmv"] == pytest.approx(500.0)
-    assert run["baseline_gmv"] is not None
-    assert run["goal_gmv"] == pytest.approx(run["baseline_gmv"] + 500.0)
-    assert run["goal_profit"] is None or run["goal_profit"] == pytest.approx(
-        run["baseline_profit"] + 50.0
+    # the seed holds 7 days: the 30 days before the card are not all stored, so no baseline and
+    # no goal (a 7-day sum is never shown as a 30-day level)
+    assert run["baseline_gmv"] is None and run["goal_gmv"] is None
+    assert run["goal_profit"] is None and run["baseline_profit"] is None
+
+
+async def test_a_short_history_gives_no_shop_level(session, shop):
+    seeded, _ = shop
+    assert await month_plan._shop_level(session, seeded.shop_id, AS_OF + timedelta(days=1)) is None
+
+
+async def _thirty_day_shop(session, seeded, *, skip: date | None, earlier: bool = False):
+    """Order lines for every day of the 30 days before ``AS_OF + 1`` (except ``skip``); ``earlier``
+    adds one line the day before that window. Returns the window's first day."""
+    first = AS_OF - timedelta(days=HORIZON_DAYS - 1)
+    have = set(
+        (await session.execute(select(ShopeeOrderLine.day).where(
+            ShopeeOrderLine.shop_id == seeded.shop_id))).scalars()
+    )  # fmt: skip
+    days = [first + timedelta(days=i) for i in range(HORIZON_DAYS)]
+    if earlier:
+        days.append(first - timedelta(days=1))
+    for i, day in enumerate(d for d in days if d != skip and d not in have):
+        session.add(_line(seeded.shop_id, 5000 + i, day, "G1", deal=90_000))
+    if skip is not None:
+        assert skip not in have  # the empty day is empty in the seed too
+    await session.flush()
+    await materialize.backfill_shop(session, seeded.shop_id)
+    await session.commit()
+    return first
+
+
+async def _level_before_change(session, shop_id):
+    """The pre-change computation of the shop's level (no baseline guard)."""
+    window = Window(AS_OF - timedelta(days=HORIZON_DAYS - 1), AS_OF)
+    view = await month_plan._view_of(session, shop_id, window)
+    return view, view.shop_gmv, shop_profit_of(view).profit
+
+
+async def test_a_full_30_day_shop_keeps_its_shop_level_figures(session, shop):
+    seeded, _ = shop
+    await _thirty_day_shop(session, seeded, skip=None)
+    view, gmv, profit = await _level_before_change(session, seeded.shop_id)
+    assert len(view.data.data_days) == HORIZON_DAYS and gmv is not None
+    level = await month_plan._shop_level(session, seeded.shop_id, AS_OF + timedelta(days=1))
+    assert level is not None
+    assert level["gmv_30d"] == pytest.approx(float(gmv))
+    assert level["profit_30d"] == (None if profit is None else pytest.approx(float(profit)))
+
+
+async def test_a_30_day_shop_with_one_empty_day_still_has_its_figure(session, shop):
+    seeded, _ = shop
+    empty = AS_OF - timedelta(days=22)  # 15 Sep: no orders, no daily row, mid-window
+    await _thirty_day_shop(session, seeded, skip=empty)
+    view, gmv, _profit = await _level_before_change(session, seeded.shop_id)
+    assert len(view.data.data_days) == HORIZON_DAYS - 1 and empty not in view.data.data_days
+    level = await month_plan._shop_level(session, seeded.shop_id, AS_OF + timedelta(days=1))
+    assert level is not None and level["gmv_30d"] == pytest.approx(float(gmv))
+
+
+async def test_an_empty_first_day_of_the_window_counts_when_history_starts_earlier(session, shop):
+    seeded, _ = shop
+    first = await _thirty_day_shop(session, seeded, skip=AS_OF - timedelta(days=29), earlier=True)
+    assert first == AS_OF - timedelta(days=29)
+    level = await month_plan._shop_level(session, seeded.shop_id, AS_OF + timedelta(days=1))
+    assert level is not None and level["gmv_30d"] is not None
+
+
+async def test_a_product_level_with_a_short_history_is_unchanged(session, shop):
+    seeded, _ = shop  # 14 days of history: the product level still shows its (short) figures
+    before = AS_OF + timedelta(days=1)
+    window = Window(AS_OF - timedelta(days=HORIZON_DAYS - 1), AS_OF)
+    view = await month_plan._view_of(session, seeded.shop_id, window)
+    assert len(view.data.data_days) < HORIZON_DAYS
+    gmv, profit = await month_plan._product_figures(session, seeded.shop_id, view, window, ITEM)
+    level = await month_plan._product_level(session, seeded.shop_id, ITEM, None, before)
+    assert level is not None and gmv is not None
+    assert level["gmv_30d"] == pytest.approx(float(gmv))
+    assert level["profit_30d"] == (None if profit is None else pytest.approx(float(profit)))
+
+
+async def test_a_plan_without_a_frozen_today_takes_the_30_days_before_the_plan(
+    session, shop, monkeypatch
+):
+    seeded, _ = shop
+    await _executed_plan_and_draft(session, seeded, monkeypatch)
+    real_get_plan = plans.get_plan
+
+    async def no_today(*a, **kw):
+        out = await real_get_plan(*a, **kw)
+        out["aggregate"] = {k: v for k, v in (out.get("aggregate") or {}).items() if k != "today"}
+        return out
+
+    seen: list[date] = []
+
+    async def level(_session, _shop_id, before):
+        seen.append(before)
+        return {"gmv_30d": 3000.0, "profit_30d": 300.0}
+
+    monkeypatch.setattr(plans, "get_plan", no_today)
+    monkeypatch.setattr(month_plan, "_shop_level", level)
+    run = await month_plan.month_plan(
+        session, seeded.shop_id, scope="running", now=NOW, anchor=AS_OF
     )
+    assert seen and seen[0] == plans.plan_today(NOW)  # the plan's confirm day
+    assert run["baseline_gmv"] == pytest.approx(3000.0 / 30 * 31)
+    assert run["goal_gmv"] == pytest.approx(run["baseline_gmv"] + run["uplift_gmv"])
+
+    async def none(_session, _shop_id, before):
+        return None
+
+    monkeypatch.setattr(month_plan, "_shop_level", none)  # real-shop shape: no history before
+    run = await month_plan.month_plan(
+        session, seeded.shop_id, scope="running", now=NOW, anchor=AS_OF
+    )
+    assert run["cards"] == 1 and run["baseline_gmv"] is None
+    assert run["goal_gmv"] is None and run["goal_profit"] is None

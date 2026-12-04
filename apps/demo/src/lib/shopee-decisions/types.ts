@@ -833,8 +833,10 @@ export interface MeasurementCard {
   readonly clean?: boolean | null;
   /** F7.6: the other cards this one is measured together with ("đo chung"). */
   readonly measured_with?: readonly string[];
-  readonly metrics: readonly { readonly metric: string; readonly change_pct: number }[];
+  readonly metrics: readonly { readonly metric: string; readonly change_pct: number | null }[];
   readonly partial: boolean;
+  /** The start is the recorded "Đã làm" of an ambiguous change: the % and the days are null (dashes). */
+  readonly start_unproven?: boolean;
   readonly label: string | null;
   /** B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days (backend `running.build_ads_actual`); null / absent otherwise. */
   readonly ads_actual?: AdsActualBlock | null;

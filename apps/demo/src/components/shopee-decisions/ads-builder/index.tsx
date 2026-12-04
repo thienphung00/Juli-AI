@@ -114,7 +114,6 @@ export function AdsBuilder({ api, products, initialItems = [] }: { readonly api:
   return (
     <div className="sa-page" data-testid="ads-builder">
       <h2 className="sa-h1">Thiết lập Dịch vụ Hiển thị Sản phẩm</h2>
-      <p className="sa-hint">Hiện tại bạn nhập thiết lập bằng tay; Juli chưa tự tạo chiến dịch trên Shopee. Đặt cạnh nhau tối đa vài thiết lập để so sánh.</p>
       <div className="p2-split">
         {setups.map((s, i) => (
           <section className="sa-card" data-testid={`ads-setup-${i}`} key={i}>

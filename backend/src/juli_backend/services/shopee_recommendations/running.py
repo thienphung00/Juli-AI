@@ -44,7 +44,7 @@ from juli_backend.models.shopee_plans import (
     SET_MEASURING,
     ShopRecoChangeSet,
 )
-from juli_backend.services.shopee_analytics import stored
+from juli_backend.services.shopee_analytics import materialize, stored
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
 from juli_backend.services.shopee_recommendations import (
     change_sets,
@@ -53,6 +53,7 @@ from juli_backend.services.shopee_recommendations import (
     store,
     verification,
 )
+from juli_backend.services.shopee_recommendations.config import REREAD_PER_RUN
 
 METRICS = ("profit", "gmv", "orders", "aov", "margin_pct")
 VERDICT_IN = "trong_khoang"
@@ -828,9 +829,9 @@ async def _refresh_target(
             continue
         cs.result = dict(cs.result or {})
         if actual is not None:
-            cs.result["actual"] = actual
+            cs.result["actual"] = stamped(actual, now)
         if ads_actual:
-            cs.result["ads_actual"] = ads_actual
+            cs.result["ads_actual"] = [stamped(a, now) for a in ads_actual]
         else:
             cs.result.pop("ads_actual", None)
         label = (actual or ads_actual[0])["label"]
@@ -844,6 +845,120 @@ async def _refresh_target(
         n_written += 1
     await session.flush()
     return n_written
+
+
+def stamped(figure: Mapping[str, Any], now: datetime) -> dict[str, Any]:
+    """A Thực tế figure with the day-row rule (``rows_version``) and the time it was computed, so
+    a figure read from older rows is visible as stale. API / ops only: no screen prints it."""
+    return {
+        **figure,
+        "computed_at": now.isoformat(),
+        "rows_version": materialize.ROWS_VERSION,
+    }
+
+
+def _is_stale(cs: ShopRecoChangeSet) -> bool:
+    actual = (cs.result or {}).get("actual")
+    return isinstance(actual, Mapping) and actual.get("rows_version") != materialize.ROWS_VERSION
+
+
+async def reread_closed(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    now: datetime,
+    failures: isolation.Failures | None = None,
+    *,
+    limit: int = REREAD_PER_RUN,
+) -> int:
+    """Read the Thực tế of the CLOSED change sets (done / cut) again, once, from today's day rows
+    over each card's OWN window (never the group's). A set whose window overlaps an outdated
+    day row is skipped and retried later. A set whose figure carries the current
+    ``rows_version`` is not read again (idempotent); at most ``limit`` sets per run, oldest
+    first, so a backlog clears over days with no manual step. Returns the sets re-read.
+
+    Only ``actual`` and ``ads_actual`` are replaced: the forecast, the approval-time block, the
+    learning verdict, ``state`` and ``group`` stay as stored (owner #307). The card-level
+    verdict (``actual.verdict``) and the ``final`` flag that gates it keep their stored value:
+    only the measured figures and the stamp are replaced. A set that was withdrawn to measuring
+    (``_withdraw_stale``) is not closed and is left to the running read."""
+    closed = await change_sets.sets_for(session, shop_id, status=[SET_DONE, SET_CUT])
+    stale = [cs for cs in closed if cs.card_ids and _is_stale(cs)]
+    todo = (await _on_current_rows(session, shop_id, stale))[:limit]
+    n_done = 0
+    for cs in todo:
+        set_id = cs.id  # read before the savepoint: a rollback expires the set
+        ok, written = await isolation.isolated(
+            session,
+            failures,
+            "reread_closed_actuals",
+            partial(_reread_one, session, shop_id, now, cs),
+            shop_id=shop_id,
+            item=set_id,
+        )
+        n_done += 1 if ok and written else 0
+    await session.flush()
+    return n_done
+
+
+async def _on_current_rows(
+    session: AsyncSession, shop_id: uuid.UUID, sets: list[ShopRecoChangeSet]
+) -> list[ShopRecoChangeSet]:
+    """The sets whose window holds no outdated day row. ``rebuild_outdated`` is capped per run
+    (newest days first), so after a ROWS_VERSION bump an old window can still sit on old rows:
+    such a set is skipped (not stamped, not written) and retried on a later run."""
+    if not sets:
+        return []
+    outdated = set(await materialize.outdated_days(session, shop_id))
+    if not outdated:
+        return sets
+    starts = await verification.set_starts(session, shop_id, sets)
+    keep: list[ShopRecoChangeSet] = []
+    for cs in sets:
+        start = starts[cs.id].start
+        n = cs.window_days
+        if cs.status == SET_CUT and cs.cut_days:
+            n = max(1, min(int(cs.cut_days), n))
+        # the figures also read the baseline: the n days before the start (older, so
+        # rebuild_outdated reaches them last)
+        window = {start + timedelta(days=i) for i in range(-n, n)} if start is not None else set()
+        if not window & outdated:
+            keep.append(cs)
+    return keep
+
+
+async def _reread_one(
+    session: AsyncSession, shop_id: uuid.UUID, now: datetime, cs: ShopRecoChangeSet
+) -> bool:
+    result = dict(cs.result or {})
+    prev = result["actual"]
+    confirmed = (await verification.set_starts(session, shop_id, [cs]))[cs.id]
+    start = confirmed.start
+    n = cs.window_days
+    if cs.status == SET_CUT and cs.cut_days:
+        n = max(1, min(int(cs.cut_days), n))  # a cut set's window ends where it was cut
+    actual = None
+    ads_actual: list[dict[str, Any]] = []
+    if start is not None:
+        cards = await _cards_of(session, shop_id, list(confirmed.days))
+        actual = await actual_for(
+            session, shop_id, product_id=cs.product_id, start=start, n=n, cards=cards
+        )
+        ads_actual = await _ads_actuals(session, shop_id, cards, start=start, n=n)
+    if actual is None or int(actual["days_measured"]) < int(prev.get("days_measured") or 0):
+        # data is missing today: the figure read then stays (never downgraded), marked as checked
+        result["actual"] = {**prev, "rows_version": materialize.ROWS_VERSION, "kept": True}
+        cs.result = result
+        return False
+    # the figures refresh; the verdict a closed card was shown with never moves (owner #307), and
+    # `final` is the gate that shows it, so both stay as stored
+    result["actual"] = stamped(
+        {**actual, "verdict": prev.get("verdict"), "final": bool(prev.get("final"))}, now
+    )
+    if ads_actual:
+        result["ads_actual"] = [stamped(a, now) for a in ads_actual]
+    cs.result = result
+    cs.updated_at = now
+    return True
 
 
 __all__ = [
@@ -861,7 +976,9 @@ __all__ = [
     "lacks_a_card",
     "profit_band",
     "refresh_actuals",
+    "reread_closed",
     "regroup",
+    "stamped",
     "totals",
     "verdict_of",
 ]

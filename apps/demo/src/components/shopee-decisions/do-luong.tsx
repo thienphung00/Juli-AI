@@ -61,7 +61,7 @@ function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name
       <div className="sd-dl-row__grid">
         <div className="sd-dl-days">
           <span>Ngày đo</span>
-          <b data-testid={`sd-dl-days-${c.card_id}`}>{c.days ? `${fmt(c.days_measured, 0)}/${fmt(c.days, 0)}` : fmt(c.days_measured, 0)}</b>
+          <b data-testid={`sd-dl-days-${c.card_id}`}>{c.days_measured === null ? DASH : c.days ? `${fmt(c.days_measured, 0)}/${fmt(c.days, 0)}` : fmt(c.days_measured, 0)}</b>
           <div className="sd-dl-bar">
             <div className="sd-dl-bar__fill" style={{ width: `${pct}%` }} />
           </div>
@@ -79,7 +79,7 @@ function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name
             .map((m) => (
               <span className="sd-dl-metric" key={m.metric}>
                 <MetricChip metric={m.metric as MetricKey}>{METRIC_NAME[m.metric as MetricKey]}</MetricChip>
-                <Shift pct={m.change_pct} />
+                {m.change_pct === null ? <span data-testid={`sd-dl-shift-${c.card_id}-${m.metric}`}>{DASH}</span> : <Shift pct={m.change_pct} />}
               </span>
             ))}
         </div>

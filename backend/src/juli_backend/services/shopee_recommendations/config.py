@@ -19,7 +19,7 @@ SCHEMA = "shopee_reco/v1"
 #: tag 3: F3 + F6 (#121); screen format of stored texts (#126). tag 4: stored reason / message
 #: texts without "ước tính" ("—" + a short reason, owner #151)
 #: tag 5: a new DVHT campaign costs its budget minus the ads it replaces (owner #302)
-ENGINE_VERSION = "2026-12-03.2"
+ENGINE_VERSION = "2026-12-04.1"
 
 DAYS_PER_MONTH = 30
 #: History window the certain layer is computed on (the last N days ending on ``as_of``).
@@ -191,3 +191,7 @@ EXTERNAL_IMPORT_SKIP_PHRASES: tuple[str, ...] = (
 )
 #: Most data rows one import reads (the sheet's own summary block below the rows is not read).
 EXTERNAL_IMPORT_MAX_ROWS = 500
+
+#: closed (done / cut) change sets whose Thực tế is read again per shop per run; a backlog clears
+#: over days (:func:`running.reread_closed`)
+REREAD_PER_RUN = 10

@@ -96,7 +96,7 @@ async def test_the_seller_row_of_an_ambiguous_change_starts_at_da_lam_and_says_u
     await _ambiguous(session, seeded, ids[1], kind)
     row = await do_luong._row(session, seeded, ids[1], now=datetime(2026, 11, 14, 8))
     assert (row["started"], row["start_unproven"]) == ("2026-11-10", True)
-    assert row["days_measured"] == 4
+    assert row["days_measured"] is None  # a dash: the days count from a start nobody proved
     assert (row["verdict"], row["done"]) == (do_luong.es.VERDICT_RUNNING, False)
     # no sentence for the screen: the row carries data only, no text about the doubt
     assert not [v for v in row.values() if isinstance(v, str) and "ambiguous" in v.lower()]
@@ -171,3 +171,109 @@ async def test_a_named_combo_keeps_its_own_name_and_a_title_import_needs_no_job(
     await session.commit()
     (job,) = await _jobs(session, ids[1])
     assert job.target["combo_name"] == BY_NAME["combo_name"]
+
+
+def _row_of(unproven: bool, final: bool = True):
+    card = {
+        "title": "t",
+        "metric": {"key": "ctr"},
+        "measurement_plan": {"planned_days": 14},
+        "predicted": {"lift": {"lift": {"p10": 0.01, "p50": 0.02, "p90": 0.03}}},
+    }
+    return do_luong.es.measurement_row(
+        card,
+        started=datetime(2026, 11, 12),
+        today=datetime(2026, 12, 1).date(),
+        window_days=14,
+        window_closed=True,
+        reading={"impact_pct": 0.0454},
+        final=final,
+        unproven=unproven,
+    )
+
+
+def test_an_unproven_start_shows_no_percentage_and_no_days_but_keeps_the_verdict():
+    proven, unproven = _row_of(False), _row_of(True)
+    assert (proven["impact_pct"], proven["days_measured"]) == (0.0454, 14)
+    assert proven["metrics"] == [{"metric": "ctr", "change_pct": 0.0454}]
+    assert (unproven["impact_pct"], unproven["days_measured"]) == (None, None)
+    assert unproven["metrics"] == [{"metric": "ctr", "change_pct": None}]
+    assert unproven["verdict"] == proven["verdict"]  # the verdict is computed from the real figure
+    assert unproven["done"] is True and unproven["start_unproven"] is True
+
+
+def test_dash_actual_drops_percentages_and_days_but_keeps_amounts():
+    actual = {
+        "label": "Đo xong sau 14 ngày",
+        "days_measured": 14,
+        "final": True,
+        "metrics": {"gmv": {"thuc_te": 5.0, "hien_tai": 4.0, "delta": 1.0, "delta_pct": 25.0,
+                            "days_measured": 14, "days": 14}},
+    }  # fmt: skip
+    got = do_luong.es._dash_actual(actual)
+    assert (got["label"], got["days_measured"], got["final"]) == (None, None, True)
+    assert got["metrics"]["gmv"] == {
+        "thuc_te": 5.0, "hien_tai": 4.0, "delta": 1.0, "delta_pct": None,
+        "days_measured": None, "days": 14,
+    }  # fmt: skip
+    assert actual["metrics"]["gmv"]["delta_pct"] == 25.0  # the input is untouched
+    assert do_luong.es._dash_actual(None) is None
+
+
+# ------------------------------------- the Excel keeps the undashed days (dash is API / UI only)
+
+
+def _forecast() -> dict:
+    return {"metrics": {"profit": {"hien_tai": 1400.0, "du_kien": 2800.0}}}
+
+
+def _actual_k_of_n() -> dict:
+    return {
+        "metrics": {"profit": {"thuc_te": 900.0, "delta": 100.0, "delta_pct": 12.5}},
+        "days_measured": 7,
+        "days": 14,
+        "label": "Đã đo 7/14 ngày",
+    }
+
+
+def test_the_export_prorates_over_the_true_days_not_the_dashed_ones():
+    from juli_backend.services.exports import collect
+
+    actual = _actual_k_of_n()
+    proven = collect.figures_of(_forecast(), actual)
+    assert proven["profit"] == (700.0, 1400.0, 900.0)  # k/N = 7/14 of the stored forecast
+    dashed = collect.figures_of(_forecast(), do_luong.es._dash_actual(actual))
+    assert dashed["profit"] == (1400.0, 2800.0, 900.0)  # why the export must not read the dash
+
+
+async def test_measurement_states_keeps_the_true_days_for_the_export_only(session, shop):
+    seeded, ids = shop
+    await _ambiguous(session, seeded, ids[1], "title")
+    await do_luong._stale_figures(session, seeded, ids[1], status="measuring")
+    now = datetime(2026, 11, 14, 8)
+    api = await do_luong._row(session, seeded, ids[1], now=now)
+    out = await do_luong.es.measurement_states(session, seeded.shop_id, now=now, dash=False)
+    (export,) = [c for c in out["cards"] if c["card_id"] == str(ids[1])]
+    assert api["start_unproven"] is True and export["start_unproven"] is True
+    if export["actual"] is not None:
+        assert export["actual"]["days_measured"] == 3 and export["actual"]["label"]
+        assert api["actual"]["days_measured"] is None and api["actual"]["label"] is None
+        assert export["actual"]["metrics"]["profit"]["delta_pct"] == 25.0
+    assert api["ads_actual"] == export["ads_actual"]  # not dashed (title / cover: never ads)
+
+
+async def test_the_export_row_of_an_unproven_start_is_laid_over_the_true_days(session, shop):
+    from juli_backend.services.exports import collect
+    from juli_backend.services.exports import ke_hoach_xlsx as kh
+
+    forecast = _forecast()
+    row = kh.CardRow(
+        code="X", plan_code=None, status=kh.MEASURING, group="g", kind="k", version="V1",
+        product_id="1", product_name="p", metrics="m", start=None, end=None, kind_key="title",
+        family="listing", shop="s", cost=0.0, gmv_mid=0.0, profit_mid=0.0, orders_mid=0.0,
+        figures={"profit": (1400.0, 2800.0, None)},
+    )  # fmt: skip
+    collect._apply_measure(row, {"actual": _actual_k_of_n(), "verdict": "dang_do"}, {})
+    assert row.figures["profit"] == (700.0, 1400.0, 900.0)
+    assert kh.measured_text(row) == "7/14 ngày"
+    assert forecast["metrics"]["profit"]["hien_tai"] == 1400.0  # the input is untouched

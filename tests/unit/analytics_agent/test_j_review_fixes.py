@@ -327,7 +327,7 @@ def test_calendar_phrases_follow_today_not_the_data() -> None:
         return windows.build_windows(p, windows.anchor_for(p, YDAY, latest))
 
     assert win("hôm qua").cur == (YDAY, YDAY)
-    assert win("30 ngày qua").cur == (date(2026, 10, 24), YDAY)
+    assert win("30 ngày qua").cur == (date(2026, 10, 20), latest)  # the dashboard rule
     assert win("tháng này").cur == (date(2026, 11, 1), YDAY)
     assert win("tháng trước").cur == (date(2026, 10, 1), date(2026, 10, 31))
     assert win("tháng trước").prev == (date(2026, 9, 1), date(2026, 9, 30))

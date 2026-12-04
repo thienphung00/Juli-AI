@@ -22,6 +22,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.services.metrics.registry import COGS_FALLBACK_SHARE
 from juli_backend.services.shop_rules.rules import RuleValue, ShopRules, get_rules
 
 _HUNDRED = Decimal(100)
@@ -41,7 +42,7 @@ class LiveSlot:
 
 #: Owner rule (p90-metrics §13): a SKU with no imported cost is costed at one third of its
 #: list price, labelled assumed -- the default gross-margin rule at 66,7 %.
-ASSUMED_COST_SHARE = Decimal(1) / Decimal(3)
+ASSUMED_COST_SHARE = COGS_FALLBACK_SHARE
 
 
 @dataclass(frozen=True)

@@ -4599,7 +4599,6 @@
    "reason": "Session A #8 (modelled parse): the 2nd intent ('commission cost') carries no source_phrase and no raw_text (multi-intent), so no affiliate entity; 'commission' names no metric, fits 0.5 < 0.7 -> needs_choice 'chain'"
   },
   {
-   "writer": "Đang tìm hiểu: nguyên nhân.\nKỳ này chưa đủ số liệu để tìm nguyên nhân.",
    "id": "vague-how-is-shop",
    "area": "ambiguous",
    "question": "Shop dạo này sao rồi?",
@@ -4629,8 +4628,8 @@
      "data_answer"
     ],
     "followup": {
+     "needs_choice_item": "window",
      "no_events": [
-      "needs_choice",
       "unsupported"
      ]
     }
@@ -11812,6 +11811,143 @@
     ]
    },
    "note": "#137 (11): the parser's card kind on an 'other' question"
+  },
+  {
+   "id": "compare-30d-before-low-fits-keeps-window",
+   "area": "periods",
+   "question": "so sánh 30 ngày trước",
+   "intents": [
+    {
+     "question_type": "compare",
+     "time_phrase": "30 days before",
+     "metric_phrase": null
+    }
+   ],
+   "jev": {
+    "fits": 0.44,
+    "metric_named": 0.1
+   },
+   "then": {
+    "choice": {
+     "value": "orders_change"
+    }
+   },
+   "expect": {
+    "stop": [
+     "needs_choice"
+    ],
+    "needs_choice_item": "chain",
+    "followup": {
+     "no_events": [
+      "needs_choice",
+      "unsupported"
+     ],
+     "require": [
+      "Số liệu đến hết 07/10."
+     ]
+    }
+   }
+  },
+  {
+   "id": "orders-two-named-months",
+   "area": "periods",
+   "question": "so sánh đơn hàng tháng 8 và tháng 9",
+   "intents": [
+    {
+     "question_type": "compare",
+     "metric_phrase": "orders",
+     "time_phrase": "August and September",
+     "metric_key": "orders"
+    }
+   ],
+   "jev": {
+    "metric": "orders",
+    "window": "named_month_vs_previous"
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "01/09–30/09",
+      "screen": "overview.orders",
+      "from": "2026-09-01",
+      "to": "2026-09-30"
+     }
+    ]
+   }
+  },
+  {
+   "id": "orders-3-days-last-n-data-days",
+   "area": "freshness",
+   "question": "3 hôm nay đơn hàng thế nào",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "orders",
+     "time_phrase": "last 3 days",
+     "metric_key": "orders"
+    }
+   ],
+   "jev": {
+    "metric": "orders",
+    "window": "last_7d_vs_prev_7d"
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "05/10–07/10",
+      "screen": "overview.orders",
+      "from": "2026-10-05",
+      "to": "2026-10-07"
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "orders-7d-after-yesterday-data-stops",
+   "area": "freshness",
+   "question": "Đơn hàng 7 ngày qua?",
+   "as_of": "2026-10-09",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "orders",
+     "time_phrase": "last 7 days",
+     "metric_key": "orders"
+    }
+   ],
+   "jev": {
+    "metric": "orders",
+    "window": "last_7d_vs_prev_7d"
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "01/10–07/10",
+      "screen": "overview.orders",
+      "from": "2026-10-01",
+      "to": "2026-10-07"
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10.",
+     "Chưa có số liệu của các ngày sau đó."
+    ]
+   }
   }
  ]
 }

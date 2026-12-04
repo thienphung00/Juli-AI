@@ -27,12 +27,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.run_changes import ShopRule
 from juli_backend.services.ingest.kol_key import kol_key
+from juli_backend.services.metrics.registry import COGS_FALLBACK_SHARE
 from juli_backend.services.shop_inputs.catalogue import CatalogueSku, CurrentInputs
 from juli_backend.services.shop_rules.rules import KOL_SAMPLE, PACKAGING, SKU_COST
 
 SCOPE_PREFIX = "kol:"
 SAMPLE_SHEET = "Mẫu KOL"
-FALLBACK_COGS_RATIO = Decimal(1) / Decimal(3)
+FALLBACK_COGS_RATIO = COGS_FALLBACK_SHARE
 SRC_REAL = "real"
 SRC_ASSUMED = "assumed"
 
