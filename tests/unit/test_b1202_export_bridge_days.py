@@ -36,12 +36,13 @@ def _paid(pair, buyer_paid):
     return ln, replace(pb, buyer_paid=Decimal(buyer_paid), voucher=pb.list_value - buyer_paid)
 
 
-def _bridge_view(pairs, gmv, *, cancelled_scale=None):
+def _bridge_view(pairs, gmv, *, cancelled_scale=None, cancelled=None):
     """A Shopee-total headline (``gmv``) over ``pairs``; the cancelled-after-confirmation share
     is the metrics layer's own figure (``cancelled_share`` with the window's scale)."""
     sale_value = sum((ln.order_value for ln, _ in pairs if ln.status is not None), ZERO)
     scale = Decimal(gmv) / sale_value if cancelled_scale is None else cancelled_scale
-    cancelled = cancelled_share(pairs, scale)
+    # batch-1204 T2: the registry's ONE cancelled figure; a test may hand in Shopee's own day total
+    cancelled = cancelled_share(pairs, scale) if cancelled is None else cancelled
     sp = shop_profit(pairs, campaigns=[AdCampaign("c", ZERO)], product_ad_spend={})
     return SimpleNamespace(
         profit=sp,
@@ -75,30 +76,32 @@ SUCCESS = "Doanh thu đơn thành công (khách trả, gồm VAT)"
 def test_bridge_adds_up_when_shopee_total_leaves_out_a_pre_confirmation_cancel(outside_day):
     """Delivered 900.000 (buyer paid 880.000), in transit 100.000, one order cancelled after
     confirmation (50.000, inside Shopee's total) and one before it (200.000, outside), on the
-    same day or another. Shopee's day totals hold 880.000 + 100.000 + 50.000. The cancelled row
-    is the cancelled value inside those totals (50.000, 1 order): never the order file's
-    250.000 (taken out twice) nor the metrics layer's pro-rata share (206.000)."""
+    same day or another. Shopee's day totals hold 880.000 + 100.000 + 50.000 and say 50.000 /
+    1 order cancelled (batch-1204 T2: the registry's cancelled figure IS Shopee's own total). The
+    cancelled row is that total: never the order file's 250.000 (taken out twice) nor the metrics
+    layer's pro-rata share (206.000)."""
     pairs = [
         _paid(_pair("d1", 900_000, 3, 300_000), 880_000),
         _pair("t1", 100_000, 3, status=OrderStatus.IN_TRANSIT),
         _pair("c1", 50_000, 3, status=OrderStatus.CANCELLED),
         _pair("c2", 200_000, outside_day, status=OrderStatus.CANCELLED),
     ]
-    view = _bridge_view(pairs, 1_030_000)
-    days = {date(2026, 11, 3): Decimal(1_030_000), date(2026, 11, 4): ZERO}
-    b = profit_bridge(view, day_totals=days)
+    view = _bridge_view(pairs, 1_030_000, cancelled=(Decimal(50_000), 1))
+    b = profit_bridge(view)
     assert (b.lost_gmv, b.lost_orders) == (50_000, 1)
     assert (b.pending_gmv, b.paid_success) == (100_000, 880_000)
-    held = b.refund_gmv if b.refunds_in_gmv else 0.0
+    held = (b.refund_gmv or 0.0) if b.refunds_in_gmv else 0.0
     assert b.gmv - b.lost_gmv - b.pending_gmv - held == b.paid_success
     ws, rows = _sheet_rows(b)
     first, last = rows["GMV (giá trị đơn đặt)"], rows[SUCCESS]
-    assert sum(ws.cell(r, 2).value for r in range(first, last)) == ws.cell(last, 2).value
+    # a dash row (refund: no refund line and no returned total yet) adds nothing
+    shown = [ws.cell(r, 2).value for r in range(first, last)]
+    assert sum(v for v in shown if isinstance(v, int | float)) == ws.cell(last, 2).value
 
 
-def test_bridge_without_day_totals_still_adds_up_on_the_metrics_share():
-    """No stored day totals to compare with: the metrics layer's cancelled share, and the lines
-    still add up in whole đồng."""
+def test_bridge_on_the_flagged_line_fallback_still_adds_up_in_whole_dong():
+    """No Shopee cancelled total: the metrics layer's flagged line share, and the lines still add
+    up in whole đồng."""
     pairs = [
         _paid(_pair("d1", 900_000, 3, 300_000), 880_000),
         _pair("t1", 100_000, 3, status=OrderStatus.IN_TRANSIT),
@@ -108,7 +111,7 @@ def test_bridge_without_day_totals_still_adds_up_on_the_metrics_share():
     view = _bridge_view(pairs, 1_030_000)
     b = profit_bridge(view)
     assert b.lost_gmv == float(view.metrics.cancelled_gmv)
-    held = b.refund_gmv if b.refunds_in_gmv else 0.0
+    held = (b.refund_gmv or 0.0) if b.refunds_in_gmv else 0.0
     assert b.gmv - b.lost_gmv - b.pending_gmv - held == b.paid_success
     assert all(float(x).is_integer() for x in (b.lost_gmv, b.pending_gmv, b.paid_success))
 
@@ -124,8 +127,7 @@ def test_bridge_keeps_the_order_figures_when_shopee_total_holds_every_order():
     ]
     # per-day scale 1 on the cancelled day: the stored share is the line value
     view = _bridge_view(pairs, 860_000, cancelled_scale=Decimal(1))
-    days = {date(2026, 11, 3): Decimal(710_000), date(2026, 11, 4): Decimal(150_000)}
-    b = profit_bridge(view, day_totals=days)
+    b = profit_bridge(view)
     assert (b.lost_gmv, b.pending_gmv, b.refund_gmv) == (80_000, 120_000, 70_000)
     assert b.refunds_in_gmv and b.paid_success == 590_000
     assert b.gmv - b.lost_gmv - b.pending_gmv - b.refund_gmv == b.paid_success

@@ -504,10 +504,47 @@ class ShopTotals:
     days_covered: int
     window_days: int
     period: tuple[date, date] | None = None
+    #: batch-1204 T2: Shopee's own cancelled / returned day totals (shop_overview ``extra``),
+    #: summed over the window; ``None`` = no day carries the key (never 0). The cancelled pair
+    #: is set only when EVERY counted day carries it, else the flagged line fallback is used.
+    cancelled_gmv: Decimal | None = None
+    cancelled_orders: int | None = None
+    returned_gmv: Decimal | None = None
+    returned_orders: int | None = None
 
     @property
     def complete(self) -> bool:
         return self.basis in ("daily", "period")
+
+
+def _extra_number(row: Any, key: str) -> Decimal | None:
+    value = (getattr(row, "extra", None) or {}).get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        return None
+    return Decimal(str(value))
+
+
+def day_outcome_totals(rows: Iterable[Any]) -> dict[str, Decimal | None]:
+    """Shopee's cancelled / returned day totals of the window's ``shop_overview`` confirmed day
+    rows (T2-3: JSONB ``extra`` keys ``cancelled_sales`` / ``cancelled_orders`` /
+    ``returned_sales`` / ``returned_orders``). A pair is the sum over the days that carry it and is
+    ``None`` when no day does, or, for the cancelled pair, when a counted day lacks it (the
+    flagged fallback then covers the whole window, never a mix)."""
+    counted = [r for r in rows if r.segment == "all" and order_day(r) is not None]
+    out: dict[str, Decimal | None] = {}
+    for name, key in (
+        ("cancelled_gmv", "cancelled_sales"),
+        ("cancelled_orders", "cancelled_orders"),
+        ("returned_gmv", "returned_sales"),
+        ("returned_orders", "returned_orders"),
+    ):
+        values = [_extra_number(r, key) for r in counted]
+        got = [v for v in values if v is not None]
+        whole = bool(got) and len(got) == len(counted)
+        out[name] = (
+            sum(got, ZERO) if (whole if name.startswith("cancelled") else bool(got)) else None
+        )
+    return out
 
 
 async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Window) -> ShopTotals:
@@ -527,8 +564,17 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
             by_day[r.day] = got
     gmv = sum((v[0] for v in by_day.values()), ZERO)
     orders = sum((v[1] for v in by_day.values()), ZERO)
+    out = day_outcome_totals(rows)
+    cancelled_orders = out["cancelled_orders"]
+    returned_orders = out["returned_orders"]
+    outcomes: dict[str, Any] = {
+        "cancelled_gmv": out["cancelled_gmv"],
+        "cancelled_orders": None if cancelled_orders is None else _int(cancelled_orders),
+        "returned_gmv": out["returned_gmv"],
+        "returned_orders": None if returned_orders is None else _int(returned_orders),
+    }
     if len(by_day) == window.days:
-        return ShopTotals(gmv, _int(orders), "daily", len(by_day), window.days)
+        return ShopTotals(gmv, _int(orders), "daily", len(by_day), window.days, **outcomes)
     period_repo = PlatformPeriodMetricsRepo(session)
     prows = await period_repo.overlapping(
         shop_id,
@@ -549,16 +595,19 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
             (window.start, window.end),
         )
     if by_day:
-        return ShopTotals(gmv, _int(orders), "partial_daily", len(by_day), window.days)
+        return ShopTotals(gmv, _int(orders), "partial_daily", len(by_day), window.days, **outcomes)
     return ShopTotals(None, None, "none", 0, window.days)
 
 
 def cancel_rate_of(rows: Iterable[Any]) -> Decimal | None:
-    """P100 B.15: the shop's share of placed orders that are never confirmed (cancelled, unpaid),
-    from Tổng quan's ``shop_overview`` day rows on both bases: 1 − confirmed ÷ placed over the
-    days that have both. ``None`` = no such day, or no placed order."""
+    """P100 B.15: the shop's share of placed orders that are never confirmed (cancelled, unpaid).
+    Batch-1204 T2 (one cancelled definition): Shopee's own cancelled-order day totals first
+    (confirmed rows' ``extra.cancelled_orders`` ÷ placed orders, over the days that have both);
+    only when no day has them, 1 − confirmed ÷ placed (the flagged fallback). ``None`` = no such
+    day, or no placed order."""
     placed: dict[date, Decimal] = {}
     confirmed: dict[date, Decimal] = {}
+    cancelled: dict[date, Decimal] = {}
     for r in rows:
         if r.segment != "all":
             continue
@@ -569,10 +618,17 @@ def cancel_rate_of(rows: Iterable[Any]) -> Decimal | None:
             placed[r.day] = got[1]
         elif r.order_type == CONFIRMED:
             confirmed[r.day] = got[1]
+            held = _extra_number(r, "cancelled_orders")
+            if held is not None:
+                cancelled[r.day] = held
     both = placed.keys() & confirmed.keys()
     p = sum((placed[d] for d in both), ZERO)
     if p <= 0:
         return None
+    with_total = both & cancelled.keys()
+    if with_total == both:
+        c_total = sum((cancelled[d] for d in with_total), ZERO)
+        return min(max(ZERO, c_total / p), Decimal(1))
     c = sum((confirmed[d] for d in both), ZERO)
     return min(max(ZERO, 1 - c / p), Decimal(1))
 

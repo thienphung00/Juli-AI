@@ -30,6 +30,14 @@ export type MetricId =
   | "units"
   | "aov"
   | "net_revenue"
+  | "cancelled_gmv"
+  | "cancelled_orders"
+  | "refund_gmv"
+  | "refund_orders"
+  | "in_transit_gmv"
+  | "in_transit_orders"
+  | "delivered_revenue"
+  | "payout"
   | "cost_coverage"
   | "gross_profit"
   | "contribution"
@@ -115,6 +123,14 @@ export const METRIC_DEFS: Readonly<Record<MetricId, MetricDefinition>> = {
   units: { id: "units", label_vi: "Sản phẩm bán", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
   aov: { id: "aov", label_vi: "AOV", unit: "vnd", rounding: "dong", summable: false, perDayAllowed: false },
   net_revenue: { id: "net_revenue", label_vi: "Doanh thu thực", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  cancelled_gmv: { id: "cancelled_gmv", label_vi: "Đơn hủy", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  cancelled_orders: { id: "cancelled_orders", label_vi: "Số đơn hủy", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  refund_gmv: { id: "refund_gmv", label_vi: "Đơn hoàn tiền / trả hàng", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  refund_orders: { id: "refund_orders", label_vi: "Số đơn hoàn tiền / trả hàng", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  in_transit_gmv: { id: "in_transit_gmv", label_vi: "Đơn đang giao", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  in_transit_orders: { id: "in_transit_orders", label_vi: "Số đơn đang giao", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  delivered_revenue: { id: "delivered_revenue", label_vi: "Doanh thu đơn thành công", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  payout: { id: "payout", label_vi: "Thực nhận từ Shopee", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   cost_coverage: { id: "cost_coverage", label_vi: "Độ phủ giá vốn", unit: "ratio", rounding: "ratio_0_001", summable: false, perDayAllowed: false },
   gross_profit: { id: "gross_profit", label_vi: "Lợi nhuận gộp", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   contribution: { id: "contribution", label_vi: "Lợi nhuận đóng góp", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },

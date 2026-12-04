@@ -85,6 +85,71 @@ _ALL = (
     _c("gmv", V, "platform-reported shop GMV", "shop_overview", _C, "gmv"),
     _c("orders", N, "platform-reported orders", "shop_overview", _C, "orders"),
     _c("units", N, "platform-reported units sold", "shop_overview", _C, "units"),
+    # order outcomes (batch-1204 T2): Shopee's day totals (shop_overview JSONB extra), not columns
+    _c(
+        "cancelled_gmv",
+        V,
+        "cancelled after confirmation: Shopee day totals (extra.cancelled_sales); the line-based "
+        "share is a flagged fallback (resolve_cancelled)",
+        "shop_overview",
+        _C,
+        "extra.cancelled_sales",
+        in_doc=False,
+    ),
+    _c(
+        "cancelled_orders",
+        N,
+        "cancelled orders of Shopee's day totals (extra.cancelled_orders)",
+        "shop_overview",
+        _C,
+        "extra.cancelled_orders",
+        in_doc=False,
+    ),
+    _c(
+        "returned_gmv",
+        V,
+        "refund / return sales of Shopee's day totals (extra.returned_sales); None until fed",
+        "shop_overview",
+        _C,
+        "extra.returned_sales",
+        in_doc=False,
+    ),
+    _c(
+        "returned_orders",
+        N,
+        "refund / return orders of Shopee's day totals (extra.returned_orders); None until fed",
+        "shop_overview",
+        _C,
+        "extra.returned_orders",
+        in_doc=False,
+    ),
+    _c(
+        "in_transit_gmv",
+        V,
+        "GMV of the in-transit order lines (confirmed, not delivered)",
+        "order_lines",
+        _C,
+        "in_transit_gmv",
+        in_doc=False,
+    ),
+    _c(
+        "in_transit_orders",
+        N,
+        "in-transit orders",
+        "order_lines",
+        _C,
+        "in_transit_orders",
+        in_doc=False,
+    ),
+    _c(
+        "payout",
+        V,
+        "Shopee payout of the orders with an income row",
+        "order_income",
+        _C,
+        "payout",
+        in_doc=False,
+    ),
     # order lines, confirmed, GMT+7 day
     _c("line_gmv", V, "GMV of confirmed order lines", "order_lines", _C, "gmv"),
     _c("line_orders", N, "distinct confirmed orders in the lines", "order_lines", _C, "order_id"),
@@ -308,3 +373,26 @@ def gate_source(platform: Platform, source: str, components: Components) -> Comp
     if source_available(platform, source):
         return components
     return {cid: None for cid in components}
+
+
+@dataclass(frozen=True)
+class Resolved:
+    """A figure and whether it is the fallback (flagged), never silent."""
+
+    value: Decimal
+    estimated: bool
+
+
+def resolve_cancelled(total: Decimal | None, fallback: Decimal) -> Resolved:
+    """THE cancelled formula (owner #316): Shopee's day total first; the line-based share only
+    when the window has no such total, flagged ``estimated``. Every consumer calls this."""
+    if total is not None:
+        return Resolved(total, False)
+    return Resolved(fallback, True)
+
+
+def resolve_refund(total: Decimal | None, line_refunds: Decimal | None) -> Decimal | None:
+    """The refund figure: Shopee's returned total, else the refund-status lines' value; ``None``
+    (a dash on a screen, never 0) only when BOTH sources are missing. ``line_refunds`` is
+    ``None`` when the shop has no refund-status line at all."""
+    return total if total is not None else line_refunds

@@ -13,6 +13,7 @@ import { mapAdsProducts } from "./ads-products-map";
 import { mapAffiliateJob } from "./affiliate-map";
 import { flagTrafficDays, mapItemLists } from "./replay-map";
 import { mapOrderIncome, mapOrderLines } from "./orders-map";
+import { mapReturnList } from "./return-map";
 import { mapProductPeriod } from "./product-period-map";
 import { mapShopTotals } from "./totals-map";
 import { type Drift, mapCapturedAll, type Mapped, type Row } from "./map";
@@ -1032,6 +1033,8 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
       const lines = responses.filter((r) => r.endpoint === "order_detail");
       return [mapOrderIncome(responses, capturedAt), ...(lines.length > 0 ? [mapOrderLines(lines, capturedAt)] : [])];
     }
+    case "returns":
+      return [mapReturnList(responses, capturedAt)];
     case "traffic":
       return mapTrafficJob(responses);
     default:

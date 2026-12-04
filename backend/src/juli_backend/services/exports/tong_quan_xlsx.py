@@ -46,7 +46,7 @@ from juli_backend.services.exports.report_calc import (
     PREV_MONTH,
     PREV_PERIOD,
 )
-from juli_backend.services.metrics.registry import METRICS
+from juli_backend.services.metrics.registry import METRICS, source_label
 from juli_backend.services.shopee_analytics import cost_rules
 from juli_backend.services.shopee_profit import registry_ratios as ratios
 
@@ -476,21 +476,33 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
     put(ws, r, 1, "DOANH THU", bold=True)
     # GMV - cancelled - in transit - refunds (only while the headline is Shopee's own total,
     # which still holds them; the sale lines leave them out) = the delivered orders' GMV
+    # every source line below is read from the registry (SourceSpec), never a hand-written "file
+    # đơn hàng"; the refund value is a dash (never 0) until a refund line or returned total exists
     refunds = (
-        (("− Đơn hoàn tiền / trả hàng", -b.refund_gmv, b.refund_orders, "file đơn hàng"),)
+        (
+            (
+                f"− {METRICS['refund_gmv'].label_vi}",
+                None if b.refund_gmv is None else -b.refund_gmv,
+                b.refund_orders if b.refund_gmv is not None else None,
+                source_label("refund_gmv"),
+            ),
+        )
         if b.refunds_in_gmv
         else ()
     )
     top = (
-        ("GMV (giá trị đơn đặt)", b.gmv, b.orders, "Shopee"),
-        ("− Đơn hủy", -b.lost_gmv, b.lost_orders, "file đơn hàng"),
-        ("− Đơn đang giao", -b.pending_gmv, b.pending_orders, "file đơn hàng"),
+        ("GMV (giá trị đơn đặt)", b.gmv, b.orders, source_label("gmv")),
+        (f"− {METRICS['cancelled_gmv'].label_vi}", -b.lost_gmv, b.lost_orders,
+         source_label("cancelled_gmv")),
+        (f"− {METRICS['in_transit_gmv'].label_vi}", -b.pending_gmv, b.pending_orders,
+         source_label("in_transit_gmv")),
         *refunds,
-        ("Doanh thu đơn thành công (khách trả, gồm VAT)", b.paid_success, b.success_orders,
-         "file đơn hàng"),
+        (f"{METRICS['delivered_revenue'].label_vi} (khách trả, gồm VAT)", b.paid_success,
+         b.success_orders, source_label("delivered_revenue")),
         # the same figure as the Tổng quan sheet's ưu đãi row: unknown there is unknown here
         ("Ưu đãi của shop (thuộc chi phí marketing)", data.now.offer_cost, None, "file đơn hàng"),
-        ("Thực nhận từ Shopee (đơn có file thu nhập)", b.payout, b.payout_orders, "file thu nhập"),
+        ("Thực nhận từ Shopee (đơn có file thu nhập)", b.payout, b.payout_orders,
+         source_label("payout")),
     )  # fmt: skip
     for label, value, orders, src in top:
         r += 1

@@ -38,6 +38,7 @@ import {
 import { isDatacenterPath, isMydataPath } from "./config";
 import { isReadOnlyOrderDetailPath, isReadOnlyOrderPath, isReadOnlyPasPath, READER_ENDPOINTS, READER_PAGES, type ReaderEndpoint } from "./endpoints";
 import { isNoCampaign } from "./promotion-map";
+import { trimReturnList } from "./return-map";
 import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, withPageSkus, withUnresolvedSkus } from "./orders-map";
 import type { Pacer } from "./runner";
 import { itemRowsIn } from "./map";
@@ -1716,6 +1717,8 @@ export function trimCaptured(endpoint: ReaderEndpoint, body: unknown): unknown {
   // Order list: buyer name, address and phone are dropped IN THE PAGE (allowlist).
   if (endpoint === "order_search") return trimOrderIndex(body);
   if (endpoint === "order_cards") return trimOrderCards(body);
+  // Returns list: only six fields survive, buyer and product objects are dropped IN THE PAGE (allowlist).
+  if (endpoint === "return_list") return trimReturnList(body);
   return body;
 }
 
@@ -1989,6 +1992,29 @@ async function readAffiliateDays(env: ReaderEnv, id: ReaderId, days: string[], c
   }
 }
 
+/**
+ * batch-1204 T2: the returns list, the page's own answer (capture only, first page of 40). Pages after the
+ * first are not replayed: the capture recorded the answer's shape, not the request's paging field, and a
+ * request the Connector has not seen is never invented. The answer is trimmed here, in the page.
+ */
+async function readReturns(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
+  const answered = () => env.template("return_list")?.lastResponse !== undefined;
+  if (!(await env.waitFor(() => env.hasSession() || answered(), READER_TEMPLATE_WAIT_MS)) && !answered()) {
+    throw new Stop(fail("needs_data_page", collected, "return_list"));
+  }
+  await env.waitFor(answered, READER_TEMPLATE_WAIT_MS);
+  const template = env.template("return_list");
+  if (template?.lastResponse === undefined) throw new Stop(fail("needs_template", collected, "return_list"));
+  collected.push({
+    endpoint: "return_list",
+    url: `${env.origin}${READER_ENDPOINTS.return_list.path}`,
+    status: template.lastStatus ?? 200,
+    body: trimCaptured("return_list", template.lastResponse),
+    capturedAt: env.now(),
+    source: "page",
+  });
+}
+
 /** The newest day the affiliate service has data for (`latest_report_date`), any shape. */
 export function latestReportDay(body: unknown): string | undefined {
   const queue: unknown[] = [payloadOf(body), body];
@@ -2053,6 +2079,9 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
         break;
       case "item_lists":
         await readItemLists(env, job.days ?? [], collected);
+        break;
+      case "returns":
+        await readReturns(env, collected);
         break;
       case "order_income":
         partial = await readOrderIncome(env, job.orderIds ?? [], collected, job.orderSns, job);

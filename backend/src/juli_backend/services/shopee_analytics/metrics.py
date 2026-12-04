@@ -30,6 +30,7 @@ from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any
 
+from juli_backend.services.metrics.components import resolve_cancelled
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.fmt import num, pct, platform_name, ratio
 from juli_backend.services.shopee_analytics.funnel import (
@@ -79,11 +80,30 @@ def cancelled_share(pairs: Iterable[tuple[Any, Any]], scale: Decimal | None) -> 
     return gmv, len({ln.order_id for ln in lines})
 
 
-def cancelled_row(gmv: Decimal | None, orders: int | None) -> dict[str, Any] | None:
-    """The own row, only when non-zero."""
+def cancelled_row(
+    gmv: Decimal | None, orders: int | None, estimated: bool = False
+) -> dict[str, Any] | None:
+    """The own row, only when non-zero. ``estimated`` is set only on the flagged line fallback."""
     if not gmv and not orders:
         return None
-    return {"label": CANCELLED_LABEL, "gmv": num(gmv), "orders": orders or 0}
+    row: dict[str, Any] = {"label": CANCELLED_LABEL, "gmv": num(gmv), "orders": orders or 0}
+    if estimated:
+        row["estimated"] = True
+    return row
+
+
+def cancelled_of(view: PeriodView, scale: Decimal | None) -> tuple[Decimal, int, bool]:
+    """(GMV, đơn, estimated) of the cancelled-after-confirm orders: THE single definition
+    (registry ids ``cancelled_gmv`` / ``cancelled_orders``). Shopee's own day totals first; the
+    line-based share (:func:`cancelled_share`) only when the window has none, flagged."""
+    totals = view.data.totals
+    line_gmv, line_orders = cancelled_share(view.pairs, scale)
+    held_orders = getattr(totals, "cancelled_orders", None)
+    gmv = resolve_cancelled(getattr(totals, "cancelled_gmv", None), line_gmv)
+    orders = resolve_cancelled(
+        None if held_orders is None else Decimal(held_orders), Decimal(line_orders)
+    )
+    return gmv.value, int(orders.value), gmv.estimated or orders.estimated
 
 
 def allocate(total: Decimal, parts: dict[str, Decimal]) -> dict[str, Decimal]:
@@ -152,6 +172,8 @@ class ShopMetrics:
     #: owner #103 10a: the cancelled-after-confirmation share (inside the shop GMV, in no product)
     cancelled_gmv: Decimal = ZERO
     cancelled_orders: int = 0
+    #: True = the line-based fallback (no Shopee day total for the window): flagged, same id
+    cancelled_estimated: bool = False
 
     def coverage(self) -> dict[str, Any]:
         """ "N/30 ngày có dữ liệu": the one coverage every surface of this window shows."""
@@ -225,7 +247,9 @@ class ShopMetrics:
             "line_orders": self.line_orders,
             "gmv_scale": ratio(self.gmv_scale),
             "unattributed_gmv": num(self.unattributed_gmv),
-            "cancelled_after_confirm": cancelled_row(self.cancelled_gmv, self.cancelled_orders),
+            "cancelled_after_confirm": cancelled_row(
+                self.cancelled_gmv, self.cancelled_orders, self.cancelled_estimated
+            ),
             "read_from": self.read_from,
             "sources": dict(self.sources),
             "split_note": SPLIT_NOTE,
@@ -373,7 +397,7 @@ def shop_metrics(
     gmv, orders = view.shop_gmv, view.shop_orders
     splits, scale, _ = _splits(view, gmv, orders, spread)
     views, clicks = _funnel(view)
-    cancelled = cancelled_share(view.pairs, scale)
+    cancelled = cancelled_of(view, scale)
     daily = view.data.ads_daily
     p = view.profit
     profit: Decimal | None = p.profit if p.profit is not None else p.profit_on_covered
@@ -406,6 +430,7 @@ def shop_metrics(
         else ZERO,
         cancelled_gmv=cancelled[0],
         cancelled_orders=cancelled[1],
+        cancelled_estimated=cancelled[2],
         days_with_data=_raw_days(view) if orders is not None else 0,
         sources={
             "gmv": gmv_tag,
