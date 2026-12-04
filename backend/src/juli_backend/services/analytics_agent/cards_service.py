@@ -244,7 +244,6 @@ class ServiceCardEngine:
         values = adapters.order_values(lines)
         n = len(values)
         gmv = sum(values.values(), Decimal(0))
-        ppo = adapters.profit_per_order(env, set(values))
         items = scope or sorted(env.view.profit.products)
         vf = voucher_figures_of(env.view)
         rec = next(
@@ -257,7 +256,7 @@ class ServiceCardEngine:
             "window": step4.window_fig(w.start, w.end),
             "orders": n,
             "aov": gmv / n if n else None,
-            "margin_rate": None if ppo is None or not n or gmv <= 0 else ppo * n / gmv,
+            "margin_rate": self._margin_rate(env, set(values)) if n else None,
             "fee_rate": adapters.combo_fee_rate(env, items) if items else None,
             "voucher_orders": vf["orders"],
             "voucher_cost": vf["cost"],
@@ -265,6 +264,18 @@ class ServiceCardEngine:
             "assumptions_vi": step4.evidence_vi(list(levels or [])),
             "versions": per,
         }
+
+    @staticmethod
+    def _margin_rate(env: Any, order_ids: set[str]) -> float | None:
+        """The scope's Biên đóng góp: the registry ``margin_contribution`` (Lợi nhuận đóng góp ÷
+        doanh thu thực of the known orders), not the profit per order over the GMV."""
+        from juli_backend.services.shopee_profit import ladder
+
+        pairs = [(ln, pb) for ln, pb in env.view.pairs if ln.order_id in order_ids]
+        rate = ladder.ladder_of(pairs, ads_spend=None, basis=env.view.pairs).get(
+            "margin_contribution"
+        )
+        return None if rate is None else float(rate)
 
     async def build_custom(self, spec: dict[str, Any], as_of: date) -> dict[str, Any]:
         """A card from a typed Tự tạo spec (the builder's own validation and translation, then the
