@@ -35,6 +35,8 @@ _HUNDRED = Decimal(100)
 ASSUMED_COST_SHARE = economics.ASSUMED_COST_SHARE
 #: The default gross margin that share stands for: 66,7 %.
 OWNER_DEFAULT_GROSS_MARGIN_PCT = _HUNDRED * (1 - ASSUMED_COST_SHARE)
+#: ``1 / share`` = 3, so the division keeps the exact old ``list_price / 3`` digits.
+_ASSUMED_COST_DIVISOR = (1 / ASSUMED_COST_SHARE).quantize(Decimal(1))
 
 CostSource = Literal["sku", "product", "default_margin_rule", "assumed_one_third"]
 
@@ -53,9 +55,9 @@ class CostFallback:
 
 
 def assumed_cost(list_price: Decimal, margin_pct: Decimal | None = None) -> Decimal:
-    """``list_price × (1 − margin)``; one third of the price without a margin."""
+    """``list_price × (1 − margin)``; without one, the registry ``COGS_FALLBACK_SHARE`` of it."""
     if margin_pct is None:
-        return list_price / 3
+        return list_price / _ASSUMED_COST_DIVISOR
     return list_price * (1 - margin_pct / _HUNDRED)
 
 

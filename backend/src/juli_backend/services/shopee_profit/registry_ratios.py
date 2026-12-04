@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import Any
 
 from juli_backend.services.metrics.compute import raw_value
+from juli_backend.services.shopee_profit.money import pct_points
 
 
 def _d(value: Any) -> Decimal | None:
@@ -45,6 +46,17 @@ def margin_contribution(contribution: Any, net_revenue_known: Any) -> Decimal | 
         {"net_revenue_known": net_revenue_known},
         {"contribution": contribution},
     )
+
+
+def margin_points(profit: Any, net_revenue_known: Any, *, metric: str = "margin") -> float | None:
+    """The margin a card or the dashboard shows: registry ``margin`` (or ``margin_contribution``)
+    in percentage points, one decimal (half up, ``pct_points``). ``None`` for an unknown profit or
+    a net revenue <= 0: never a GMV fallback."""
+    if profit is None or net_revenue_known is None or Decimal(str(net_revenue_known)) <= 0:
+        return None
+    read = margin_contribution if metric == "margin_contribution" else margin
+    pct = pct_points(read(profit, net_revenue_known))
+    return None if pct is None else float(pct)
 
 
 def margin_gross(gross_profit: Any, net_revenue_known: Any) -> Decimal | None:

@@ -30,6 +30,7 @@ from decimal import Decimal
 from typing import Any
 
 from juli_backend.services.shopee_analytics.fmt import num, pct
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div, to_dong
 from juli_backend.services.shopee_profit.order_profit import (
     OrderLine,
@@ -196,13 +197,17 @@ def eval_bundle_tiers(
                 {
                     "item_id": item,
                     "unit_price_after": num(unit_paid),
-                    "margin_pct": pct(pct_points(safe_div(pb.contribution, pb.buyer_paid)))
+                    "margin_pct": pct(
+                        pct_points(rr.margin_contribution(pb.contribution, pb.buyer_paid))
+                    )
                     if pb.contribution is not None
                     else None,
                     "below_floor": bool(below),
                 }
             )
-        rate_of[t.qty] = safe_div(contribution, revenue) if known and revenue > 0 else None
+        rate_of[t.qty] = (
+            rr.margin_contribution(contribution, revenue) if known and revenue > 0 else None
+        )
         tier_rows.append(
             {
                 "units": t.qty,
@@ -210,7 +215,7 @@ def eval_bundle_tiers(
                 "text": tier_text(dtype, t),
                 "discount_pct": num(eff[t.qty]),
                 "items": rows,
-                "margin_pct": pct(pct_points(safe_div(contribution, revenue)))
+                "margin_pct": pct(pct_points(rr.margin_contribution(contribution, revenue)))
                 if known and revenue > 0
                 else None,
                 "below_floor": any(r["below_floor"] for r in rows),
