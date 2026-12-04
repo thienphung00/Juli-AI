@@ -225,6 +225,8 @@ function trimCurrent(card: Record<string, unknown>) {
     shopid: card.shopid,
     item_card_displayed_asset: { name: asset.name, image: asset.image, sold_count: { text: record(asset.sold_count).text } },
     item_data: {
+      // the card's category id: a digit string or left out
+      catid: digits(data.catid),
       item_card_display_price: { price: price.price, strikethrough_price: price.strikethrough_price, discount: price.discount },
       item_card_display_sold_count: { monthly_sold_count: sold.monthly_sold_count, historical_sold_count: sold.historical_sold_count },
       item_rating: { rating_star: record(data.item_rating).rating_star },
@@ -246,6 +248,7 @@ function currentRow(card: Record<string, unknown>) {
     price,
     optional: {
       shop_id: digits(card.shopid),
+      category: digits(data.catid),
       shop_title: text(data.shop_data.shop_name, 120),
       price_before_discount: price !== undefined && struck !== undefined && struck > price ? struck : undefined,
       // 0 = no discount: left out
@@ -282,6 +285,7 @@ function isAd(card: Record<string, unknown>): boolean {
 const BASIC_KEYS = [
   "itemid",
   "shopid",
+  "catid",
   "name",
   "shop_name",
   "price",
@@ -373,6 +377,7 @@ export function mapMarketSearch(keyword: string, body: unknown, capturedAt: numb
       if (value !== undefined) row[key] = value;
     };
     put("shop_id", digits(basic.shopid));
+    put("category", digits(basic.catid));
     put("shop_title", text(basic.shop_name, 120));
     const min = vnd(basic.price_min);
     const max = vnd(basic.price_max);

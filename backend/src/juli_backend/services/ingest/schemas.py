@@ -1361,6 +1361,10 @@ class ShopeeItemSnapshotRow(PeriodRowBase):
     campaign_count: Count | None = None
     tier_index: Annotated[str, StringConstraints(max_length=32)] | None = None
     is_default: bool | None = None
+    #: batch-1204 T3-4: the item's category ids, root to leaf (digit strings, no names), from the
+    #: product-list call the Connector already makes. Item row only; an old Connector omits it
+    #: (``None`` = no change, never "changed to empty"). Ids stay internal (decision #316).
+    category_path: Annotated[list[ItemId], Field(max_length=8)] | None = None
 
     def key(self) -> tuple[Any, ...]:
         return (self.item_id, self.model_id)
@@ -1406,6 +1410,9 @@ class ShopeeMarketSearchRow(PeriodRowBase):
     item_id: ItemId
     shop_id: ItemId | None = None
     shop_title: Annotated[str, StringConstraints(max_length=120)] | None = None
+    #: batch-1204 T3: the card's own Shopee category id (``catid``, a digit string); ids stay
+    #: internal (decision #316), an old Connector sends none.
+    category: ItemId | None = None
     title: Annotated[str, StringConstraints(min_length=1, max_length=500)]
     price: Money
     price_min: Money | None = None

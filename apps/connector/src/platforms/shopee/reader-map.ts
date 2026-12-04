@@ -173,6 +173,16 @@ export interface ProductMapping {
   snapshot: Mapped;
 }
 
+/**
+ * The item's category ids, root to leaf, as digit strings (batch-1204 T3-4). Anything that is not a
+ * list of 1-8 digit ids is left out whole: absent, never an empty or partial path.
+ */
+function categoryPath(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 8) return undefined;
+  const ids = value.map((v) => digits(v));
+  return ids.every((v): v is string => v !== undefined) ? ids : undefined;
+}
+
 export function mapProductList(responses: ReaderResponse[], capturedAt: number): ProductMapping {
   const date = todayOf(capturedAt);
   const unexpected: string[] = [];
@@ -238,6 +248,7 @@ export function mapProductList(responses: ReaderResponse[], capturedAt: number):
     put(snap, "promo_wholesale", flag(promotion.wholesale) ?? (Array.isArray(promotion.wholesale) ? promotion.wholesale.length > 0 : undefined));
     put(snap, "unlisted", flag(tags.unlist));
     put(snap, "campaign_count", campaigns.get(id));
+    put(snap, "category_path", categoryPath(item.category_path));
     snapshotRows.push(snap);
 
     if (price.price_max !== undefined && (nonNeg(price.price_max) ?? 0) / divisor > MAX_PLAUSIBLE_PRICE_VND) {

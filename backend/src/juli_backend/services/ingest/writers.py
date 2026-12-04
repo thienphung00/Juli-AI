@@ -615,6 +615,7 @@ TRACKED = (
     "status",
     "created_on",
     "image_urls",
+    "category_path",
 )
 
 
@@ -643,6 +644,8 @@ def snapshot_fields(row: ShopeeItemSnapshotRow) -> dict[str, Any]:
         "status": "unlisted" if row.unlisted else None,
         "created_on": created.date() if created is not None else None,
         "image_urls": [row.image] if row.image else [],
+        # None = this Connector did not send it: no change, the stored path stays (T3-4)
+        "category_path": None if row.category_path is None else list(row.category_path),
     }
 
 
@@ -650,6 +653,20 @@ def _same(old: Any, new: Any) -> bool:
     if isinstance(old, Decimal) or isinstance(new, Decimal):
         return old is not None and new is not None and Decimal(old) == Decimal(new)
     return old == new
+
+
+def _unchanged(previous: PlatformItemSnapshot, fields: dict[str, Any], name: str) -> bool:
+    if name == "category_path" and fields[name] is None:
+        return True  # not sent by this Connector: not a change
+    return _same(getattr(previous, name), fields[name])
+
+
+def _category_path(fields: dict[str, Any], previous: PlatformItemSnapshot | None) -> list[str]:
+    """The path a new snapshot stores: the one sent, else the stored one (an old Connector sends
+    none), else empty."""
+    if fields["category_path"] is not None:
+        return list(fields["category_path"])
+    return list(previous.category_path) if previous is not None else []
 
 
 async def write_item_snapshots(
@@ -683,7 +700,7 @@ async def write_item_snapshots(
         if previous is not None:
             if captured <= previous.captured_at:
                 continue
-            if all(_same(getattr(previous, name), fields[name]) for name in TRACKED):
+            if all(_unchanged(previous, fields, name) for name in TRACKED):
                 continue
         values.append(
             {
@@ -694,8 +711,8 @@ async def write_item_snapshots(
                 "variation_id": row.model_id or ITEM_LEVEL_VARIATION,
                 "captured_at": captured,
                 "image_hashes": [],
-                "category_path": [],
                 **fields,
+                "category_path": _category_path(fields, previous),
                 "source": provenance["source"],
                 "source_rank": provenance["source_rank"],
                 "raw_payload_id": provenance["raw_payload_id"],

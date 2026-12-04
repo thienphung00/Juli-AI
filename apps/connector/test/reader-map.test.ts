@@ -86,6 +86,7 @@ describe("product list", () => {
       promo_wholesale: false,
       unlisted: false,
       campaign_count: 2,
+      category_path: ["100001", "100002", "100003"],
     });
     expect(hong).toEqual({
       item_id: "1001",
@@ -102,6 +103,29 @@ describe("product list", () => {
     });
     expect(xanh).toMatchObject({ model_id: "5002", sellable_stock: 17, tier_index: "1" });
     expect(b).toMatchObject({ item_id: "1002", unlisted: true, campaign_count: 0, low_stock_status: 2 });
+  });
+
+  it("T3-4: category_path is digit ids root to leaf on the ITEM snapshot row only; anything else is left out", () => {
+    const { snapshot, catalog } = mapProductList(responses, NOW);
+    const withPath = snapshot.rows.filter((r) => "category_path" in r);
+    expect(withPath).toHaveLength(1);
+    expect(withPath[0]).toMatchObject({ item_id: "1001", category_path: ["100001", "100002", "100003"] });
+    expect(withPath[0]).not.toHaveProperty("model_id");
+    // item 1002 states none: absent, never []
+    expect(snapshot.rows.find((r) => r.item_id === "1002" && !r.model_id)).not.toHaveProperty("category_path");
+    // not on the catalog rows
+    expect(JSON.stringify(catalog.rows)).not.toContain("category_path");
+    for (const bad of [["a", "b"], [], "100001", { 0: 1 }, [100001, null], [-1, 2], [1.5], Array(9).fill(1)]) {
+      const body = JSON.parse(JSON.stringify(products1));
+      body.data.products[0].category_path = bad;
+      const mapped = mapProductList([response("product_list", body, { page: 1 })], NOW);
+      expect(mapped.snapshot.drift).toBeNull();
+      expect(mapped.snapshot.rows[0]).not.toHaveProperty("category_path");
+    }
+    // string ids are kept as they are
+    const body = JSON.parse(JSON.stringify(products1));
+    body.data.products[0].category_path = ["7", "8"];
+    expect(mapProductList([response("product_list", body, { page: 1 })], NOW).snapshot.rows[0]).toMatchObject({ category_path: ["7", "8"] });
   });
 
   it("dedupes an item that moved between pages and ignores error pages", () => {
