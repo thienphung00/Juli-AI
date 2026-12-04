@@ -44,9 +44,14 @@ from juli_backend.repositories import (
 )
 from juli_backend.services.card_measure import reader
 from juli_backend.services.ingest.item_ids import is_placeholder_item
-from juli_backend.services.shopee_analytics import forecast_base, loaders, materialize
+from juli_backend.services.shopee_analytics import (
+    campaign_ad_days,
+    forecast_base,
+    loaders,
+    materialize,
+)
 from juli_backend.services.shopee_analytics.catalog import Catalog
-from juli_backend.services.shopee_analytics.windows import Window
+from juli_backend.services.shopee_analytics.windows import MAX_WINDOW_DAYS, Window
 from juli_backend.services.shopee_kpi.exclusions import contract_excluded_days
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_recommendations import (
@@ -203,7 +208,64 @@ async def load_campaign_days(
     # the shop's cancel rate of its recent days (a backfill may span more than a Window allows)
     recent = max(first, last - timedelta(days=CANCEL_RATE_DAYS - 1))
     cancel = await loaders.load_cancel_rate(session, shop_id, Window(recent, last))
-    return campaign_days_of(rows, cancel)
+    days = campaign_days_of(rows, cancel)
+    return await reconcile_ad_spend(session, shop_id, days, first, last, ad_classes_of(rows))
+
+
+def ad_classes_of(rows: Iterable[Any]) -> dict[tuple[str, date], str]:
+    """(campaign segment, day) -> its ad class (``loaders.ad_type_class`` of the row's type); the
+    same one row per campaign-day as :func:`campaign_days_of` (placed first)."""
+    chosen: dict[tuple[str, date], Any] = {}
+    for r in rows:
+        if r.segment == "all":
+            continue
+        key = (r.segment, r.day)
+        if key not in chosen or r.order_type == loaders.PLACED:
+            chosen[key] = r
+    return {k: loaders.ad_type_class((r.extra or {}).get("ad_type")) for k, r in chosen.items()}
+
+
+async def reconciled_spend(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    spend: Mapping[tuple[str, date], Decimal],
+    classes: Mapping[tuple[str, date], str],
+    first: date,
+    last: date,
+) -> dict[tuple[str, date], Decimal]:
+    """Registry ``ads_spend``: the campaign-day spend scaled to the part of the dashboard's day
+    total (``loaders.load_ad_days``) that belongs to its ad class (see ``campaign_ad_days``)."""
+    resolved: dict[date, Any] = {}
+    cursor = first
+    while cursor <= last:  # a backfill may span more than a Window allows
+        end = min(last, cursor + timedelta(days=MAX_WINDOW_DAYS - 1))
+        resolved.update(await loaders.load_ad_days(session, shop_id, Window(cursor, end)))
+        cursor = end + timedelta(days=1)
+    totals = campaign_ad_days.class_totals_of(resolved, loaders.ad_type_class)
+    campaigns = {k: (classes.get(k, loaders.ad_type_class(None)), v) for k, v in spend.items()}
+    return campaign_ad_days.reconcile(campaigns, totals)
+
+
+async def reconcile_ad_spend(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    days: dict[str, dict[date, DayAgg]],
+    first: date,
+    last: date,
+    classes: Mapping[tuple[str, date], str] | None = None,
+) -> dict[str, dict[date, DayAgg]]:
+    """Registry ``ads_spend`` on the per-campaign days: the spend reconciled (``reconciled_spend``);
+    a report class with no campaign puts its spend on ``UNATTRIBUTED``."""
+    spend = {
+        (key, day): Decimal(str(agg.spend)) for key, per in days.items() for day, agg in per.items()
+    }
+    got = await reconciled_spend(session, shop_id, spend, classes or {}, first, last)
+    for (key, day), value in got.items():
+        if key == campaign_ad_days.UNATTRIBUTED:
+            days.setdefault(key, defaultdict(DayAgg))[day] = DayAgg(spend=float(value))
+        else:
+            days[key][day].spend = float(value)
+    return days
 
 
 async def load_shop_days(
@@ -1054,7 +1116,9 @@ class ShopeeSeries:
         first, last = self._first, self._last
         own = {self.campaign_key} if self.metric in ("ads_gmv", "roas") else set(self.items)
         controls = {
-            k: series_of(v, metric, first, last) for k, v in self.data.items() if k not in own
+            k: series_of(v, metric, first, last)
+            for k, v in self.data.items()
+            if k not in own and k != campaign_ad_days.UNATTRIBUTED
         }
         newest = _newest([self.treated_days, *self.data.values()], metric in TRAFFIC_METRICS)
         return reader.SeriesBundle(
@@ -1520,7 +1584,11 @@ async def backfill_natural(
                 mag = (float(cur) - float(prev)) / float(prev) * 100 if float(prev) else None
                 first, last = r.day - timedelta(days=16), r.day + timedelta(days=15)
                 series = series_of(camp[seg], "roas", first, last)
-                ctrl = {k: series_of(v, "roas", first, last) for k, v in camp.items() if k != seg}
+                ctrl = {
+                    k: series_of(v, "roas", first, last)
+                    for k, v in camp.items()
+                    if k not in (seg, campaign_ad_days.UNATTRIBUTED)
+                }
                 o = score_natural(
                     "ads_roas_target",
                     "roas",
@@ -1562,7 +1630,11 @@ async def backfill_natural(
         mag = float((lg.budget_to - lg.budget_from) / lg.budget_from * 100)
         first, last = d - timedelta(days=16), d + timedelta(days=15)
         series = series_of(camp[seg], "ads_gmv", first, last)
-        ctrl = {k: series_of(v, "ads_gmv", first, last) for k, v in camp.items() if k != seg}
+        ctrl = {
+            k: series_of(v, "ads_gmv", first, last)
+            for k, v in camp.items()
+            if k not in (seg, campaign_ad_days.UNATTRIBUTED)
+        }
         o = score_natural(
             "ads_budget", "ads_gmv", series, ctrl, d, mag, f"budget:{lg.campaign_id}:{d}", report
         )

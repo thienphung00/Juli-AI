@@ -829,6 +829,14 @@ async def _refresh_target(
             continue
         cs.result = dict(cs.result or {})
         if actual is not None:
+            if cs.status == SET_DONE and cs.result.get("actual"):
+                # a closed set: the figures refresh (stamped), the verdict, label and `final` it
+                # was shown with stay as stored (owner 2026-12-03), as `reread_closed`
+                prev = cs.result["actual"]
+                actual = {
+                    **actual,
+                    **{k: prev[k] for k in ("verdict", "label", "final") if k in prev},
+                }
             cs.result["actual"] = stamped(actual, now)
         if ads_actual:
             cs.result["ads_actual"] = [stamped(a, now) for a in ads_actual]
