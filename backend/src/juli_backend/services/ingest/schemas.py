@@ -1359,6 +1359,14 @@ class ShopeeItemSnapshotRow(PeriodRowBase):
     unlisted: bool | None = None
     #: Active campaigns the item is in (``get_campaign_info_by_item_list``), when read.
     campaign_count: Count | None = None
+    #: batch-1204 T1-5: the model's ongoing campaign(s) (``promotion_detail.ongoing_campaigns``).
+    #: With 2 or more the lowest ``promotion_price`` is kept (window and type are that campaign's)
+    #: and ``promo_campaign_count`` says how many there were. The type's meaning is unmapped.
+    promo_campaign_type: Count | None = None
+    promo_start: datetime | None = None
+    promo_end: datetime | None = None
+    promo_campaign_price: Money | None = None
+    promo_campaign_count: Count | None = None
     tier_index: Annotated[str, StringConstraints(max_length=32)] | None = None
     is_default: bool | None = None
 

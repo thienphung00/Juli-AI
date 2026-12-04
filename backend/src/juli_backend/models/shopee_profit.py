@@ -200,6 +200,12 @@ class PlatformItemSnapshot(Base):
     promo_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
     promo_start: Mapped[datetime | None] = mapped_column(nullable=True)
     promo_end: Mapped[datetime | None] = mapped_column(nullable=True)
+    #: Migration 142 (batch-1204 T1): the model's ongoing campaign read from the product list
+    #: (``promo_start`` / ``promo_end`` are its window). Type meanings are unmapped; with 2 or more
+    #: campaigns the lowest promotion price is kept and ``promo_campaign_count`` counts them.
+    promo_campaign_type: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    promo_campaign_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    promo_campaign_count: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sold_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rating: Mapped[Decimal | None] = mapped_column(Numeric(4, 2), nullable=True)
@@ -337,6 +343,11 @@ class ShopeeOrderLine(Base):
     #: data). Variations that share one SKU (combos) tell apart by it; the pack count
     #: ("Combo 3 hộp") is read from it when the seller has set none.
     variation_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    #: Migration 142 (batch-1204 T1): ``as_of_snapshot`` when Juli derived ``original_price`` from
+    #: the catalogue snapshot as of the order (``shopee_profit.as_of_list_price``); NULL when the
+    #: source stated it. A same-rank Connector re-read overwrites the line and clears it; the
+    #: recompute job derives it again.
+    price_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class ShopeeAffiliateLine(Base):

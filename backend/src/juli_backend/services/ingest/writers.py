@@ -71,6 +71,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeOrderLineRow,
     ShopeeShopHealthDailyRow,
 )
+from juli_backend.services.shopee_profit.as_of_store import recompute_as_of_prices
 
 logger = logging.getLogger(__name__)
 
@@ -609,6 +610,11 @@ TRACKED = (
     "list_price",
     "current_price",
     "promo_label",
+    "promo_start",
+    "promo_end",
+    "promo_campaign_type",
+    "promo_campaign_price",
+    "promo_campaign_count",
     "stock",
     "sold_total",
     "likes",
@@ -637,6 +643,15 @@ def snapshot_fields(row: ShopeeItemSnapshotRow) -> dict[str, Any]:
         "list_price": list_price,
         "current_price": current,
         "promo_label": label,
+        "promo_start": _naive(row.promo_start),
+        "promo_end": _naive(row.promo_end),
+        "promo_campaign_type": (
+            None if row.promo_campaign_type is None else int(row.promo_campaign_type)
+        ),
+        "promo_campaign_price": row.promo_campaign_price,
+        "promo_campaign_count": (
+            None if row.promo_campaign_count is None else int(row.promo_campaign_count)
+        ),
         "stock": None if row.total_available_stock is None else int(row.total_available_stock),
         "sold_total": None if row.sold_count is None else int(row.sold_count),
         "likes": None if row.liked_count is None else int(row.liked_count),
@@ -704,4 +719,10 @@ async def write_item_snapshots(
     insert = _insert(session)
     for part in _chunks(values):
         await session.execute(insert(PlatformItemSnapshot).values(part).on_conflict_do_nothing())
+    if values:
+        # batch-1204 T1-6: a new snapshot may answer the earlier unknown Connector lines of these
+        # items (same transaction; idempotent; a file row is never touched).
+        await recompute_as_of_prices(
+            session, shop_id, item_ids={str(v["item_id"]) for v in values}, platform=platform
+        )
     return len(values)
