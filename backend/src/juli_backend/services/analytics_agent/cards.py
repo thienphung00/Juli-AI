@@ -718,10 +718,10 @@ NO_OPTION_VI = {
 #: What Juli cannot estimate for a lever whose kind has no forecast spec (`no_spec`): named per
 #: kind instead of the bare "chưa có dự báo" line. No figure is stored with it.
 NO_SPEC_KIND_VI = {
-    "ads_budget": "Juli chưa ước tính được doanh thu và lợi nhuận tăng thêm khi đổi ngân sách "
+    "ads_budget": "Juli chưa tính được doanh thu và lợi nhuận tăng thêm khi đổi ngân sách "
     "quảng cáo.",
-    "variation_set": "Juli chưa ước tính được đơn hàng tăng thêm khi đổi phân loại hàng.",
-    "ads_remove_product": "Juli chưa ước tính được doanh thu quảng cáo mất đi khi gỡ sản phẩm "
+    "variation_set": "Juli chưa tính được đơn hàng tăng thêm khi đổi phân loại hàng.",
+    "ads_remove_product": "Juli chưa tính được doanh thu quảng cáo mất đi khi gỡ sản phẩm "
     "khỏi chiến dịch.",
 }
 

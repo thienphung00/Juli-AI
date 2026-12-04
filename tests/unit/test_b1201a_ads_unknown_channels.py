@@ -327,9 +327,13 @@ def test_the_channel_sheet_shows_an_unknown_profit_split_as_a_dash(shop):
 
 
 async def test_the_export_carries_the_unknown_profit_split_without_a_formula_error(
-    session, ungated_profit
+    session, ungated_profit, monkeypatch
 ):
     shop_id = (await seed_shopee_shop(session, materialized=False)).shop_id
+    # batch 3 (owner 04/12, 4b): a shop whose ads report gives a figure for every day of the window
+    # now has a KNOWN split (channel_split._shop_ads_gmv, covered by test_p_channel_profit_split);
+    # this case is a window the daily report cannot cover, so the stand-in is withheld
+    monkeypatch.setattr(channel_split, "_shop_ads_gmv", lambda view: None)
     await materialize.backfill_shop(session, shop_id)
     # one day short of the ads report's own period: the report gives no sales for this window
     data, _by, screen = await _export_and_screen(session, shop_id, CUR_END - timedelta(days=1))
