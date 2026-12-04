@@ -154,6 +154,7 @@ async def test_the_guard_leaves_the_products_on_the_49_basis(
     # unknown ad sales: the shop's ads profit is None, the registry basis is not used
     monkeypatch.setattr(cs, "registry_channel_rows", real)
     monkeypatch.setattr(cs, "_ad_sales_unknown", lambda *_a: True)
+    monkeypatch.setattr(cs, "_shop_ads_gmv", lambda *_a: None)  # no daily report to lean on
     assert (
         cs._shop_registry_split(view, world["figs"][None]["kpis"], world["figs"][None]["rows"])
         is None
