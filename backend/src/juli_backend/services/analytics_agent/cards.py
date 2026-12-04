@@ -603,7 +603,7 @@ async def card_stage(
         if head_direction(chain) == "up" or _no_spec(card):
             # an all-dash draft of a figure that rose (nothing to fix), or of a kind with no
             # forecast at all: no card (a fall keeps its "—" + reason card, #124 Q7)
-            return none(not_estimable_reason(card))
+            return none(not_estimable_reason(card, kind=kind))
     await draft_event(out, data, jev, labels, kind, item, card, critical_item)
     return out
 
@@ -687,7 +687,7 @@ async def draft_event(
         # card; it reads "—" and one line of why (#151), and ranks below the others
         from juli_backend.services.shopee_recommendations.result_store import NOT_ESTIMABLE_TEXT
 
-        why = not_estimable_reason(card, reason)
+        why = not_estimable_reason(card, reason, kind)
         ev["estimable"] = False
         ev["not_estimable_reason_vi"] = why
         # owner #151: "— <reason>", never "—. <reason>"
@@ -715,12 +715,31 @@ NO_OPTION_VI = {
 }
 
 
-def not_estimable_reason(card: dict[str, Any], reason: str | None = None) -> str:
+#: What Juli cannot estimate for a lever whose kind has no forecast spec (`no_spec`): named per
+#: kind instead of the bare "chưa có dự báo" line. No figure is stored with it.
+NO_SPEC_KIND_VI = {
+    "ads_budget": "Juli chưa ước tính được doanh thu và lợi nhuận tăng thêm khi đổi ngân sách "
+    "quảng cáo.",
+    "variation_set": "Juli chưa ước tính được đơn hàng tăng thêm khi đổi phân loại hàng.",
+    "ads_remove_product": "Juli chưa ước tính được doanh thu quảng cáo mất đi khi gỡ sản phẩm "
+    "khỏi chiến dịch.",
+}
+
+
+def not_estimable_reason(
+    card: dict[str, Any], reason: str | None = None, kind: str | None = None
+) -> str:
     """The one-line reason of a card with no estimate (#124 Q7): the engine's own sentence for
     its first version (``forecast.reason_text``), else the card's, else the engine's no-option
-    reason, else the general sentence."""
+    reason, else the general sentence. A `no_spec` card of a kind in `NO_SPEC_KIND_VI` says what
+    Juli cannot estimate for that lever."""
     from juli_backend.services.shopee_builder.reasons import REASON_TEXT
 
+    if kind in NO_SPEC_KIND_VI and (
+        _no_spec(card)
+        or (not card.get("versions") and (reason or "").split(":", 1)[0] == "no_spec")
+    ):
+        return NO_SPEC_KIND_VI[str(kind)]
     for v in card.get("versions") or []:
         text = (((v.get("result") or {}).get("forecast")) or {}).get("reason_text")
         if text:

@@ -224,7 +224,14 @@ async def start_ask(
     """
     text = (text or "").strip() or None
     given = [x for x in (text, template, choice) if x is not None]
-    if len(given) != 1:
+    other_period = (  # "Khoảng khác": the tap and the period the seller typed travel together
+        choice is not None
+        and text is not None
+        and template is None
+        and choice.get("item") == "window"
+        and choice.get("value") == "other"
+    )
+    if len(given) != 1 and not other_period:
         raise ChatError(ERROR_BAD_ASK, 422, "send exactly one of text, template, choice")
     tpl = None
     if template is not None:
@@ -246,7 +253,7 @@ async def start_ask(
         raise ChatError(ERROR_NO_PENDING_CHOICE, 422, "a choice answers a conversation")
 
     previous: list[dict[str, Any]] | None = None
-    if text is not None and conversation_id is not None:
+    if text is not None and choice is None and conversation_id is not None:
         previous = await _recent_kept(session, conv.id) or None
     pending = None
     if choice is not None:
