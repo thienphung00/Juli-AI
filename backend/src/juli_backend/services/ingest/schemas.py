@@ -1132,6 +1132,43 @@ class ShopeeOrderLineRow(PeriodRowBase):
         return (self.order_ref, self.line_no)
 
 
+#: statuses a post may set on a line, then the two that move nothing but are counted:
+#: ``keeps_own`` (request withdrawn / rejected: no refund, the order keeps its own status) and
+#: ``unresolved`` (the capture cannot decide; explicit, never in_transit, never dropped silently)
+ORDER_RETURN_STATUSES = (
+    "cancelled",
+    "returned",
+    "refunded_accepted",
+    "refunded_not_received",
+    "keeps_own",
+    "unresolved",
+)
+
+
+class ShopeeOrderReturnRow(PeriodRowBase):
+    """``order_returns``: one order of the Connector's returns list (Trả hàng / Hoàn tiền / Hủy),
+    reduced in the page to the order number, a mapped status and the refund amount. It only
+    moves the STATUS of lines that already exist (never creates one). There is no field for a
+    buyer, a product name or a free-text reason; ``order_ref`` is the shop's keyed hash.
+    ``refund_amount`` is what the list states; absent stays absent, never 0 (it is not stored on
+    the lines: the refund cost is the settlement's)."""
+
+    order_ref: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+    status: Literal[
+        "cancelled",
+        "returned",
+        "refunded_accepted",
+        "refunded_not_received",
+        "keeps_own",
+        "unresolved",
+    ]
+    refund_amount: Money | None = None
+    return_id: Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z_-]{1,64}$")] | None = None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.order_ref,)
+
+
 class ShopeeOrderIncomeRow(PeriodRowBase):
     """``order_income``: what Shopee actually charged and paid for one order (the income export,
     Tài chính › Doanh thu), PII-stripped by the sender. The order id never arrives: ``order_ref``

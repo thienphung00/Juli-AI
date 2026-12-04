@@ -3,7 +3,7 @@
 // The Connector keeps ONLY order_sn, return_id, request_solution_text, display_refund_amount,
 // header.status_text_key and entity_type: never buyer.* or the product names.
 import { describe, expect, it } from "vitest";
-import { HELD_DATASETS, READER_DATASETS, READER_IDS, READERS_ACTIVE, FRESH_LANE_CAPS } from "../src/platforms/shopee/config";
+import { HELD_DATASETS, READER_DATASETS, RETURNS_MAX_PAGES, READER_IDS, READERS_ACTIVE, FRESH_LANE_CAPS } from "../src/platforms/shopee/config";
 import { READER_ENDPOINTS, READER_PAGES, readerEndpointOf } from "../src/platforms/shopee/endpoints";
 import { pollingWaitFor, type ReaderEnv, runReaderJob, trimCaptured } from "../src/platforms/shopee/reader";
 import { mapReaderJob } from "../src/platforms/shopee/reader-map";
@@ -47,20 +47,27 @@ const CASES: Case[] = [
 ];
 const body = { code: 0, data: { exceptional_case_list: CASES.map(item), pagination_info: { total: 700 }, total: 700, request_token: "t" } };
 
-describe("T2-2 status rule (proposal from the capture)", () => {
+describe("T2-2 status rule (owner 04/12: every combination explicit; capture tab-level counts)", () => {
   it("entity 1 = cancelled", () => expect(returnStatusOf(1, "Hoan tien ngay", "a.request_refunded")).toBe("cancelled"));
   it("entity 2 + Tra hang & Hoan tien + request_refunded = returned", () =>
     expect(returnStatusOf(2, "Tra hang & Hoan tien", "a.request_refunded")).toBe("returned"));
-  it("entity 2 + Hoan tien ngay is NOT mapped (glossary conflict: owner ask), return_id alone is not a return", () =>
-    expect(returnStatusOf(2, "Hoan tien ngay", "a.request_refunded")).toBeNull());
+  it("entity 2 + Hoan tien ngay + request_refunded = refunded_accepted (refund granted, no goods back); return_id alone is not a return", () =>
+    expect(returnStatusOf(2, "Hoan tien ngay", "a.request_refunded")).toBe("refunded_accepted"));
   it("entity 3 and 4 + validation = refunded_not_received", () => {
     expect(returnStatusOf(3, "Tra hang & Hoan tien", "a.validation")).toBe("refunded_not_received");
     expect(returnStatusOf(4, "Tra hang", "a.validation")).toBe("refunded_not_received");
   });
-  it("request_period_ended / request_cancelled / dispute_rejected emit no status", () => {
-    expect(returnStatusOf(3, "Tra hang & Hoan tien", "a.request_period_ended")).toBeNull();
-    expect(returnStatusOf(2, "Tra hang & Hoan tien", "a.request_cancelled")).toBeNull();
-    expect(returnStatusOf(2, "Tra hang & Hoan tien", "a.dispute_rejected")).toBeNull();
+  it("a withdrawn or rejected request ends without a refund: the order keeps its own status", () => {
+    expect(returnStatusOf(2, "Tra hang & Hoan tien", "a.request_cancelled")).toBe("keeps_own");
+    expect(returnStatusOf(2, "Tra hang & Hoan tien", "a.dispute_rejected")).toBe("keeps_own");
+    expect(returnStatusOf(2, "Hoan tien ngay", "a.request_cancelled")).toBe("keeps_own");
+  });
+  it("what the capture cannot decide is an explicit unresolved, never null, never in_transit", () => {
+    expect(returnStatusOf(3, "Tra hang & Hoan tien", "a.request_period_ended")).toBe("unresolved");
+    expect(returnStatusOf(3, "Tra hang & Hoan tien", "a.request_refunded")).toBe("unresolved");
+    expect(returnStatusOf(4, "Tra hang", "a.request_approved")).toBe("unresolved");
+    expect(returnStatusOf(9, "x", "a.y")).toBe("unresolved");
+    expect(returnStatusOf(undefined, undefined, undefined)).toBe("unresolved");
   });
 });
 
@@ -78,7 +85,11 @@ describe("T2-1 trim + map: no buyer data leaves the page", () => {
     expect(rows.map((r) => [r.__order_id__, r.status])).toEqual([
       ["SN-CANCEL", "cancelled"],
       ["SN-RETURNED", "returned"],
+      ["SN-IMMEDIATE", "refunded_accepted"],
+      ["SN-WITHDRAWN", "keeps_own"],
+      ["SN-REJECTED", "keeps_own"],
       ["SN-BACK", "refunded_not_received"],
+      ["SN-ENDED", "unresolved"],
       ["SN-BACK4", "refunded_not_received"],
     ]);
     expect(rows[1]).toMatchObject({ return_id: "R1", refund_amount: 250000 });
@@ -102,8 +113,8 @@ describe("T2-1 reader wiring (orders pattern)", () => {
     expect(readerEndpointOf("POST", "/api/v4/seller_center/return/return_list/get_exceptional_case_list")).toBe("return_list");
     expect(READER_ENDPOINTS.return_list.capture).toBe(true);
   });
-  it("the dataset is held until the gateway accepts it (backend writer is outside this slice)", () => {
-    expect(HELD_DATASETS.has("order_returns")).toBe(true);
+  it("the dataset is accepted by the gateway (not held)", () => {
+    expect(HELD_DATASETS.has("order_returns")).toBe(false);
   });
   it("runReaderJob keeps the page's own answer, trimmed, and mapReaderJob maps it", async () => {
     let clock = NOW;
@@ -126,6 +137,64 @@ describe("T2-1 reader wiring (orders pattern)", () => {
     expect(outcome.status).toBe("done");
     expect(JSON.stringify(outcome.responses)).not.toMatch(/buyer|SYNTHETIC/);
     const mapped = mapReaderJob({ id: "returns" }, outcome.responses, NOW);
-    expect(mapped[0]?.rows.length).toBe(4);
+    expect(mapped[0]?.rows.length).toBe(8);
+  });
+});
+
+describe("T2-1 paging (page_number inferred from the capture's key name)", () => {
+  const pageOf = (n: number, rows: number, total: number) => ({
+    code: 0,
+    data: {
+      exceptional_case_list: Array.from({ length: rows }, (_, i) => item({ entity_type: 1, order_sn: `SN-${n}-${i}`, solution: "Hoan tien ngay", key: "request_refunded" })),
+      pagination_info: { total },
+    },
+  });
+  const envWith = (pages: Record<number, unknown>, sent: number[]): ReaderEnv => {
+    let clock = NOW;
+    const sleep = async (ms: number) => {
+      clock += ms;
+    };
+    return {
+      origin: SC,
+      pacer: new Pacer({ sleep, now: () => clock, random: () => 0 }),
+      now: () => clock,
+      session: () => ({}),
+      hasSession: () => true,
+      template: (endpoint) => (endpoint === "return_list" ? { query: {}, body: { page_number: 1, page_size: 40, flow_tab: 1 }, lastResponse: pages[1] } : undefined),
+      waitFor: pollingWaitFor(sleep, () => clock),
+      fetch: async (request) => {
+        const sentBody = JSON.parse(String(request.body));
+        sent.push(sentBody.page_number);
+        expect(sentBody.flow_tab).toBe(1); // every other key replayed as the page sent it
+        return { status: 200, text: async () => JSON.stringify(pages[sentBody.page_number] ?? pageOf(0, 0, 0)) } as never;
+      },
+    };
+  };
+
+  it("replays page 2, 3 ... until a short page, every answer trimmed", async () => {
+    const sent: number[] = [];
+    const outcome = await runReaderJob({ id: "returns" }, envWith({ 1: pageOf(1, 40, 85), 2: pageOf(2, 40, 85), 3: pageOf(3, 5, 85) }, sent));
+    expect(outcome.status).toBe("done");
+    expect(sent).toEqual([2, 3]);
+    expect(outcome.responses.length).toBe(3);
+    expect(JSON.stringify(outcome.responses)).not.toMatch(/buyer|SYNTHETIC/);
+    expect(mapReaderJob({ id: "returns" }, outcome.responses, NOW)[0]?.rows.length).toBe(85);
+  });
+
+  it("a short first page sends nothing; the stated total also stops the paging", async () => {
+    const sent: number[] = [];
+    await runReaderJob({ id: "returns" }, envWith({ 1: pageOf(1, 7, 7) }, sent));
+    expect(sent).toEqual([]);
+    const sent2: number[] = [];
+    await runReaderJob({ id: "returns" }, envWith({ 1: pageOf(1, 40, 40) }, sent2));
+    expect(sent2).toEqual([]);
+  });
+
+  it("never reads more than RETURNS_MAX_PAGES pages", async () => {
+    const sent: number[] = [];
+    const pages: Record<number, unknown> = {};
+    for (let n = 1; n <= 30; n += 1) pages[n] = pageOf(n, 40, 5000);
+    await runReaderJob({ id: "returns" }, envWith(pages, sent));
+    expect(sent.length).toBe(RETURNS_MAX_PAGES - 1);
   });
 });

@@ -64,8 +64,8 @@ export const READER_ENDPOINTS = {
     capture: true,
   },
   // -- returns list (batch-1204 T2, capture 04/12, shapes only): the page's own list call is kept as it loads
-  // (trimmed in the page to six fields: never the buyer). The method is POST by the request_token shape; the
-  // capture did not record it: verify on the next Chrome look.
+  // (trimmed in the page to six fields: never the buyer). POST with a JSON body (capture 04/12, addendum 2):
+  // page_number (1-based) and page_size 40 page the list; the other keys are replayed as the page sent them.
   return_list: { method: "POST", path: "/api/v4/seller_center/return/return_list/get_exceptional_case_list", capture: true },
   // -- product table (Connector 0.3.12, recorded 2026-11-09): the 30-day table of Hiệu quả của sản phẩm.
   // Replayed (GET) page by page from the page's own call, only the range and the page changed.

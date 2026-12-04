@@ -23,6 +23,7 @@ import {
   TRAFFIC_MAX_REQUESTS_PER_JOB,
   READER_POLL_MS,
   READER_TEMPLATE_WAIT_MS,
+  RETURNS_MAX_PAGES,
   type ReaderId,
   VOUCHER_MAX_ROWS,
   PRODUCT_PERIOD_DAYS,
@@ -1993,10 +1994,29 @@ async function readAffiliateDays(env: ReaderEnv, id: ReaderId, days: string[], c
 }
 
 /**
- * batch-1204 T2: the returns list, the page's own answer (capture only, first page of 40). Pages after the
- * first are not replayed: the capture recorded the answer's shape, not the request's paging field, and a
- * request the Connector has not seen is never invented. The answer is trimmed here, in the page.
+ * batch-1204 T2: the returns list. The page's own answer is page 1; later pages are replayed (POST,
+ * only `page_number` changed, every other body key as the page sent it) through the Pacer and the shared
+ * budget until a page is short (fewer rows than `page_size`), the stated total is reached, or
+ * RETURNS_MAX_PAGES. Every answer is trimmed here, in the page, before it is kept.
+ * page_number is inferred from the capture's key name (a page-2 request was never captured): a refused
+ * or unreadable page ends the job with the pages already read.
  */
+const RETURNS_PAGE_SIZE = 40;
+
+function returnsTotal(body: unknown): number | undefined {
+  const payload = payloadOf(body);
+  if (!isRecord(payload)) return undefined;
+  const info = isRecord(payload.pagination_info) ? payload.pagination_info : {};
+  const n = Number(payload.total ?? info.total);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+function returnsRows(body: unknown): number {
+  const payload = payloadOf(body);
+  const list = isRecord(payload) ? payload.exceptional_case_list : undefined;
+  return Array.isArray(list) ? list.length : 0;
+}
+
 async function readReturns(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
   const answered = () => env.template("return_list")?.lastResponse !== undefined;
   if (!(await env.waitFor(() => env.hasSession() || answered(), READER_TEMPLATE_WAIT_MS)) && !answered()) {
@@ -2005,14 +2025,28 @@ async function readReturns(env: ReaderEnv, collected: ReaderResponse[]): Promise
   await env.waitFor(answered, READER_TEMPLATE_WAIT_MS);
   const template = env.template("return_list");
   if (template?.lastResponse === undefined) throw new Stop(fail("needs_template", collected, "return_list"));
+  const first = template.lastResponse;
   collected.push({
     endpoint: "return_list",
     url: `${env.origin}${READER_ENDPOINTS.return_list.path}`,
     status: template.lastStatus ?? 200,
-    body: trimCaptured("return_list", template.lastResponse),
+    body: trimCaptured("return_list", first),
     capturedAt: env.now(),
     source: "page",
   });
+  const size = isRecord(template.body) && Number(template.body.page_size) > 0 ? Number(template.body.page_size) : RETURNS_PAGE_SIZE;
+  const total = returnsTotal(first);
+  let read = returnsRows(first);
+  let last = read;
+  for (let page = 2; page <= RETURNS_MAX_PAGES; page += 1) {
+    if (last < size || (total !== undefined && read >= total) || !env.hasSession()) break;
+    const request = buildReaderRequest(env.origin, "return_list", template, { body: { page_number: page, page_size: size } }, env.session());
+    const answer = await send(env, request, collected, {}, true);
+    if (classify(answer.status, answer.body) !== "ok") break;
+    answer.body = trimReturnList(answer.body); // the buyer never stays in a kept answer
+    last = returnsRows(answer.body);
+    read += last;
+  }
 }
 
 /** The newest day the affiliate service has data for (`latest_report_date`), any shape. */

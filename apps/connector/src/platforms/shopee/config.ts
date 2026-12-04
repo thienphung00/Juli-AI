@@ -207,6 +207,9 @@ export const READERS_ACTIVE: Record<ReaderId, boolean> = {
   affiliate_bills: true,
 };
 
+/** batch-1204 T2: pages of the returns list read in one run (40 rows each, newest first; the lane cap is the same). */
+export const RETURNS_MAX_PAGES = 10;
+
 /** The scheduler that OPENS the report pages itself (a background tab per page, once a day). */
 export const SCHEDULER_ACTIVE = true;
 
@@ -256,7 +259,7 @@ export const READER_DATASETS: Record<ReaderId, readonly Dataset[]> = {
  * and a page that only feeds held datasets is not opened. Empty since the backend registered
  * item_snapshot and shop_health_daily (migration 112); add a name here to hold a dataset back.
  */
-export const HELD_DATASETS: ReadonlySet<ReaderDataset> = new Set<ReaderDataset>(["order_returns"]);
+export const HELD_DATASETS: ReadonlySet<ReaderDataset> = new Set<ReaderDataset>();
 
 /** The scheduler's pace: one page (tab) at a time, a gap between pages, a cap on waiting. */
 export const READER_RUN_PERIOD_MINUTES = 24 * 60;

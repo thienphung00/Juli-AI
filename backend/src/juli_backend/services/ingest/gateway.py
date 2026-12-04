@@ -77,6 +77,7 @@ from juli_backend.services.ingest.mapping import (
     WRITE_MARKET_SEARCH,
     WRITE_ORDER_INCOME,
     WRITE_ORDER_LINES,
+    WRITE_ORDER_RETURNS,
     WRITE_PERIOD,
     WRITE_PROMOTIONS,
     WRITE_SHOP_HEALTH,
@@ -109,6 +110,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeMarketSearchRow,
     ShopeeOrderIncomeRow,
     ShopeeOrderLineRow,
+    ShopeeOrderReturnRow,
     ShopeeProductFlagRow,
     ShopeeProductPeriodRow,
     ShopeePromotionRow,
@@ -121,6 +123,7 @@ from juli_backend.services.ingest.writers import (
     write_affiliate_lines,
     write_item_snapshots,
     write_order_lines,
+    write_order_returns,
     write_shop_health,
 )
 from juli_backend.services.privacy.payload_allowlist import allowlist_payload, ingest_endpoint
@@ -940,6 +943,8 @@ async def _write(
         )
     elif spec.writes == WRITE_ORDER_LINES:
         await write_order_lines(session, _typed(rows, ShopeeOrderLineRow), body, provenance)
+    elif spec.writes == WRITE_ORDER_RETURNS:
+        await write_order_returns(session, _typed(rows, ShopeeOrderReturnRow), body, provenance)
     elif spec.writes == WRITE_ORDER_INCOME:
         return await write_order_income(
             session, _typed(rows, ShopeeOrderIncomeRow), body, provenance

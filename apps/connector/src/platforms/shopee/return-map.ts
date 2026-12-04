@@ -6,21 +6,31 @@
 // items and the free-text reasons are never copied. The order number leaves the mapper only as
 // `__order_id__` (the service worker swaps it for the shop's keyed `order_ref`, like every order reader).
 //
-// Status rule (04/12 capture, read from the page, NOT from Shopee docs; owner/verifier confirm):
-//   entity_type 1                                            -> cancelled
-//   entity_type 2 + "Trả hàng & Hoàn tiền" + request_refunded -> returned
-//   entity_type 3 | 4 + status key "validation"               -> refunded_not_received
-// Everything else emits NO status (the row is skipped): "Hoàn tiền ngay" on entity_type 2 (it conflicts
-// with the glossary's refunded_accepted = refund window still open: owner ask), request_period_ended,
-// request_cancelled, dispute_rejected, request_approved. `return_id` alone never means a return: it is
-// present on every entity_type 2 row.
+// Status rule (04/12 capture, tab-level counts; read from the page, NOT from Shopee docs). The key is
+// (entity_type, request_solution_text, status_text_key suffix); the capture gave the three tabs'
+// marginal counts, not the cross counts, so a combination it cannot decide stays an EXPLICIT status:
+//   entity 1 (any solution / key)                              -> cancelled           (Hủy tab, 40 of 40)
+//   entity 2 + "Trả hàng & Hoàn tiền" + request_refunded       -> returned
+//   entity 2 + "Hoàn tiền ngay" + request_refunded             -> refunded_accepted   (refund granted, no goods back)
+//   entity 3|4 + validation                                    -> refunded_not_received (13 rows, "Chờ bạn xác nhận hàng trả về")
+//   entity 2|3|4 + request_cancelled | dispute_rejected        -> keeps_own  (request withdrawn / rejected: no refund,
+//                                                                 the order keeps the status its own page gives)
+//   everything else (entity 3|4 + request_refunded / request_period_ended / request_approved, an unseen
+//   entity_type, a missing field)                              -> unresolved (posted and counted, the line is not moved)
+// `return_id` alone never means a return: it is present on every entity_type 2 row.
 
 import { RAW_ORDER_ID } from "./affiliate-map";
 import type { Mapped, Row } from "./map";
 import { classify, payloadOf, type ReaderResponse } from "./reader";
 import { gmt7Date } from "../../core/time";
 
-export type ReturnStatus = "cancelled" | "returned" | "refunded_not_received";
+export type ReturnStatus =
+  | "cancelled"
+  | "returned"
+  | "refunded_accepted"
+  | "refunded_not_received"
+  | "keeps_own"
+  | "unresolved";
 
 const LIST_KEY = "exceptional_case_list";
 
@@ -42,15 +52,18 @@ function plain(value: unknown): string {
     : "";
 }
 
-/** The mapped Shopee status of one case, or null (no status is emitted, never a guess). */
-export function returnStatusOf(entityType: unknown, solution: unknown, statusKey: unknown): ReturnStatus | null {
+/** The mapped status of one case; `unresolved` (explicit, counted, never in_transit) when the capture cannot decide. */
+export function returnStatusOf(entityType: unknown, solution: unknown, statusKey: unknown): ReturnStatus {
   const type = Number(entityType);
   const text = plain(solution);
   const key = typeof statusKey === "string" ? statusKey.toLowerCase() : "";
   if (type === 1) return "cancelled";
-  if (type === 2 && text === "tra hang hoan tien" && key.endsWith("request_refunded")) return "returned";
-  if ((type === 3 || type === 4) && key.endsWith("validation")) return "refunded_not_received";
-  return null;
+  const end = (suffix: string) => key.endsWith(suffix);
+  if (type === 2 && text === "tra hang hoan tien" && end("request_refunded")) return "returned";
+  if (type === 2 && text === "hoan tien ngay" && end("request_refunded")) return "refunded_accepted";
+  if ((type === 3 || type === 4) && end("validation")) return "refunded_not_received";
+  if ([2, 3, 4].includes(type) && (end("request_cancelled") || end("dispute_rejected"))) return "keeps_own";
+  return "unresolved";
 }
 
 function listOf(body: unknown): unknown[] | undefined {
@@ -99,7 +112,7 @@ export function mapReturnList(responses: ReaderResponse[], capturedAt: number): 
       const header = isRecord(entry.header) ? entry.header : {};
       const status = returnStatusOf(entry.entity_type, entry.request_solution_text, header.status_text_key);
       const sn = typeof entry.order_sn === "string" ? entry.order_sn.trim() : "";
-      if (status === null || sn === "" || seen.has(sn)) continue;
+      if (sn === "" || seen.has(sn)) continue;
       seen.add(sn);
       const row: Row = { [RAW_ORDER_ID]: sn, status };
       const refund = amount(entry.display_refund_amount);
