@@ -692,6 +692,7 @@ async def write_item_snapshots(
         for snapshot in found.scalars():
             latest.setdefault((snapshot.item_id, snapshot.variation_id), snapshot)
     values = []
+    confirm: dict[uuid.UUID, str] = {}  # snapshot id -> its item id
     for row in rows:
         fields = snapshot_fields(row)
         previous = latest.get((row.item_id, row.model_id))
@@ -699,6 +700,10 @@ async def write_item_snapshots(
             if captured <= previous.captured_at:
                 continue
             if all(_same(getattr(previous, name), fields[name]) for name in TRACKED):
+                # migration 142: an unchanged read confirms the state instead of inserting, so
+                # the as-of rule knows how long it held (the stale limit counts from the confirm)
+                if previous.last_confirmed_at is None or previous.last_confirmed_at < captured:
+                    confirm[previous.id] = row.item_id
                 continue
         values.append(
             {
@@ -719,10 +724,16 @@ async def write_item_snapshots(
     insert = _insert(session)
     for part in _chunks(values):
         await session.execute(insert(PlatformItemSnapshot).values(part).on_conflict_do_nothing())
-    if values:
-        # batch-1204 T1-6: a new snapshot may answer the earlier unknown Connector lines of these
-        # items (same transaction; idempotent; a file row is never touched).
-        await recompute_as_of_prices(
-            session, shop_id, item_ids={str(v["item_id"]) for v in values}, platform=platform
+    for part in _chunks(sorted(confirm, key=str)):
+        await session.execute(
+            update(PlatformItemSnapshot)
+            .where(PlatformItemSnapshot.id.in_(part))
+            .values(last_confirmed_at=captured)
         )
+    touched = {str(v["item_id"]) for v in values} | set(confirm.values())
+    if touched:
+        # batch-1204 T1-6: a new snapshot, or a confirm that makes an old one fresh again, may
+        # answer the earlier unknown Connector lines of these items (same transaction;
+        # idempotent; a file row is never touched).
+        await recompute_as_of_prices(session, shop_id, item_ids=touched, platform=platform)
     return len(values)

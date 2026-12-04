@@ -33,7 +33,7 @@ def snap(**over) -> Snapshot:
         "list_price": D(100000),
         "current_price": D(80000),
     }
-    return Snapshot(**{**base, **over})
+    return Snapshot(**{**base, **over})  # last_confirmed_at defaults to None
 
 
 def campaign(**over) -> dict:
@@ -47,14 +47,14 @@ def campaign(**over) -> dict:
     return {**base, **over}
 
 
-# -- T1-3: the stale limit is a registry constant ---------------------------------------
+# -- T1-3: the stale limit is a registry constant --
 
 
 def test_stale_limit_is_a_registry_constant_of_three_days() -> None:
     assert registry.OFFER_PRICE_STALE_DAYS == 3
 
 
-# -- T1-1: which lines the join applies to ---------------------------------------------
+# -- T1-1: which lines the join applies to --
 
 
 def test_only_extension_lines_with_original_equal_deal_and_no_promo_are_eligible() -> None:
@@ -90,7 +90,7 @@ def test_pick_snapshot_is_the_latest_captured_at_or_before_the_order() -> None:
     assert pick_snapshot([at], ORDERED) is at  # captured_at <= ordered_at
 
 
-# -- T1-2: the two accept branches ------------------------------------------------------
+# -- T1-2: the two accept branches --
 
 
 def test_accept_price_equality_branch_when_no_campaign_fields_exist() -> None:
@@ -115,7 +115,7 @@ def test_the_campaign_window_is_start_inclusive_end_exclusive() -> None:
     assert at_end.list_price is None and at_end.reason == "outside_campaign_window"
 
 
-# -- T1-2: every unknown case (never 0, never a guess) -----------------------------------
+# -- T1-2: every unknown case (never 0, never a guess) --
 
 
 @pytest.mark.parametrize(
@@ -170,7 +170,7 @@ def test_a_snapshot_after_the_order_is_unknown_not_used() -> None:
     assert got.list_price is None and got.reason == "no_snapshot"
 
 
-# -- T1-4: programme_discount = (list - paid) x qty, Uu dai is ONE registry id -----------------
+# -- T1-4: programme_discount = (list - paid) x qty, Uu dai is ONE registry id --
 
 
 def test_programme_discount_of_a_derived_line_is_list_minus_paid_times_qty() -> None:
@@ -214,3 +214,52 @@ def test_uu_dai_is_one_registry_id_made_of_promo_voucher_and_combo() -> None:
     assert metric.formula == ("sum", "cost_offer_promo", "cost_offer_voucher", "cost_offer_combo")
     note = METRICS["cost_offer_promo"].sources[Platform.shopee].note
     assert "as_of_list_price" in note
+
+
+# -- last_confirmed_at: the freshness of an unchanged snapshot (owner 04/12, after #317) --
+#
+# Rule: a snapshot S is the state at the order when S is the latest row with captured_at <=
+# ordered_at (no change was recorded since). Its freshness reference is the LATEST read that saw it
+# unchanged, ``max(captured_at, last_confirmed_at)``; S is stale only when the order is more than
+# the stale limit AFTER that reference. A confirm AFTER the order counts (reads on both sides saw
+# the same state, so the price held across the order); a confirm before it counts up to the limit.
+# A change-and-revert between two reads is invisible by construction (the reads are daily).
+
+LIMIT = timedelta(days=registry.OFFER_PRICE_STALE_DAYS)
+
+
+def test_a_confirm_after_the_order_keeps_an_old_snapshot_valid() -> None:
+    old = snap(
+        captured_at=ORDERED - timedelta(days=20),
+        last_confirmed_at=ORDERED + timedelta(hours=6),
+    )
+    assert resolve_list_price(old, ORDERED, D(80000)).list_price == D(100000)
+
+
+def test_a_confirm_before_the_order_counts_up_to_the_stale_limit() -> None:
+    confirmed = ORDERED - LIMIT
+    at_limit = snap(captured_at=ORDERED - timedelta(days=20), last_confirmed_at=confirmed)
+    assert resolve_list_price(at_limit, ORDERED, D(80000)).list_price == D(100000)
+    older = snap(
+        captured_at=ORDERED - timedelta(days=20),
+        last_confirmed_at=confirmed - timedelta(seconds=1),
+    )
+    got = resolve_list_price(older, ORDERED, D(80000))
+    assert got.list_price is None and got.reason == "stale_snapshot"
+
+
+def test_without_a_confirm_the_capture_time_is_the_reference() -> None:
+    got = resolve_list_price(
+        snap(captured_at=ORDERED - LIMIT - timedelta(seconds=1), last_confirmed_at=None),
+        ORDERED,
+        D(80000),
+    )
+    assert got.reason == "stale_snapshot"
+
+
+def test_a_confirm_earlier_than_the_capture_is_ignored() -> None:
+    bad = snap(
+        captured_at=ORDERED - LIMIT - timedelta(hours=1),
+        last_confirmed_at=ORDERED - timedelta(days=30),
+    )
+    assert resolve_list_price(bad, ORDERED, D(80000)).reason == "stale_snapshot"

@@ -9,8 +9,12 @@ a 0 discount, never a guess).
 
 Accept rule (all must hold):
 
-- the snapshot is the latest one with ``captured_at <= ordered_at`` and no more than
-  ``registry.OFFER_PRICE_STALE_DAYS`` older than the order;
+- the snapshot is the latest one with ``captured_at <= ordered_at`` (no change was recorded since)
+  and fresh: the order is no more than ``registry.OFFER_PRICE_STALE_DAYS`` after its freshness
+  reference, ``max(captured_at, last_confirmed_at)``. An unchanged read updates
+  ``last_confirmed_at`` instead of inserting, so a read AFTER the order that saw the same state
+  keeps it valid (reads on both sides agree); a read before the order counts up to the limit. A
+  change-and-revert between two daily reads cannot be seen by any snapshot rule;
 - its ``current_price`` equals the paid unit price and its ``list_price`` is above it;
 - when it carries campaign fields (``promotion_detail.ongoing_campaigns``): the campaign window
   holds the order time (``start <= ordered_at < end``), the campaign type is known and the
@@ -67,6 +71,18 @@ class Snapshot:
     campaign_end: datetime | None = None
     campaign_price: Decimal | None = None
     campaign_count: int | None = None
+    #: The latest read that saw this state unchanged (migration 142); None = never re-read.
+    last_confirmed_at: datetime | None = None
+
+    @property
+    def fresh_until(self) -> datetime:
+        """The freshness reference: the latest read that saw the state, never before its capture."""
+        confirmed = self.last_confirmed_at
+        return (
+            confirmed
+            if confirmed is not None and confirmed > self.captured_at
+            else self.captured_at
+        )
 
     @property
     def has_campaign(self) -> bool:
@@ -138,7 +154,7 @@ def resolve_list_price(
         return _unknown("no_price_before_combo")
     if snapshot is None or snapshot.captured_at > ordered_at:
         return _unknown("no_snapshot")
-    if ordered_at - snapshot.captured_at > timedelta(days=OFFER_PRICE_STALE_DAYS):
+    if ordered_at - snapshot.fresh_until > timedelta(days=OFFER_PRICE_STALE_DAYS):
         return _unknown("stale_snapshot")
     if snapshot.has_campaign:
         refused = _campaign_refusal(snapshot, ordered_at, paid)

@@ -206,6 +206,9 @@ class PlatformItemSnapshot(Base):
     promo_campaign_type: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     promo_campaign_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     promo_campaign_count: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    #: Migration 142: the latest read that saw this state unchanged (an unchanged read updates it
+    #: instead of inserting). NULL = never re-read; naive UTC like ``captured_at``.
+    last_confirmed_at: Mapped[datetime | None] = mapped_column(nullable=True)
     stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sold_total: Mapped[int | None] = mapped_column(Integer, nullable=True)
     rating: Mapped[Decimal | None] = mapped_column(Numeric(4, 2), nullable=True)

@@ -557,11 +557,25 @@ describe("product list: ongoing campaigns per model (batch-1204 T1-5)", () => {
     }
   });
 
-  it("an unknown campaign shape is drift and is never guessed at", () => {
+  it("an unknown campaign shape skips only that model's campaign fields and is soft drift", () => {
     const bad = mapProductList([response("product_list", productsCampaignsBad, { page: 1 })], NOW);
-    expect(bad.snapshot.drift?.unexpected).toEqual(["promotion_detail.ongoing_campaigns"]);
-    expect(bad.snapshot.rows).toEqual([]);
-    expect(mapped.snapshot.drift).toBeNull();
+    expect(bad.snapshot.drift).toBeNull(); // the dataset is NOT stopped
+    expect(bad.softDrift).toEqual({ unexpected: ["promotion_detail.ongoing_campaigns"], missing: [] });
+    const rows = bad.snapshot.rows;
+    expect(rows.find((r) => r.model_id === "7001")).toMatchObject({ origin_price: 50000, promotion_price: 40000 });
+    expect(JSON.stringify(rows)).not.toContain("promo_campaign");
+    expect(rows.find((r) => r.model_id === "7002")).toMatchObject({ origin_price: 50000 });
+    expect(mapped.softDrift).toBeNull();
+  });
+
+  it("a bad campaign row names its own model: the other models of the item keep theirs", () => {
+    const mixed = JSON.parse(JSON.stringify(productsCampaigns));
+    mixed.data.products[0].promotion_detail.ongoing_campaigns.push({ model_id: 6002, campaign_type: 4, promotion_price: "x" });
+    const out = mapProductList([response("product_list", mixed, { page: 1 })], NOW);
+    const find = (id: string) => out.snapshot.rows.find((r) => r.model_id === id)!;
+    expect(find("6002")).not.toHaveProperty("promo_campaign_price"); // that model: none
+    expect(find("6001")).toMatchObject({ promo_campaign_price: 80000, promo_campaign_count: 2 });
+    expect(out.softDrift?.unexpected).toEqual(["promotion_detail.ongoing_campaigns"]);
   });
 
   it("a product list without promotion_detail is unchanged (no drift, no campaign fields)", () => {

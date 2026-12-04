@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shopee_profit import (
@@ -47,6 +47,7 @@ from juli_backend.services.shopee_profit.as_of_list_price import (
     pick_snapshot,
     resolve_list_price,
 )
+from juli_backend.services.shopee_profit.order_profit import REFUND_STATUSES, OrderStatus
 
 #: ``order_lines.price_source`` of a line whose list price Juli derived (migration 142).
 PRICE_SOURCE = "as_of_snapshot"
@@ -55,6 +56,7 @@ PRICE_SOURCE = "as_of_snapshot"
 #: (3, 4, 8, 11) is unmapped, so it is never refined to ``flash_sale``.
 DERIVED_PROMO_KIND = "discount"
 _CHUNK = 400
+_MAX_ITEM_FILTER = 5000
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class RecomputeResult:
     derived: int = 0
     unknown: int = 0
     unknown_by_reason: dict[str, int] = field(default_factory=dict)
+    #: derived on price equality alone (no campaign fields to confirm it)
+    low_confidence: int = 0
 
 
 def utc(value: datetime | None) -> datetime | None:
@@ -84,6 +88,7 @@ def _snapshot(row: PlatformItemSnapshot) -> Snapshot:
         campaign_end=utc(row.promo_end),
         campaign_price=row.promo_campaign_price,
         campaign_count=row.promo_campaign_count,
+        last_confirmed_at=utc(row.last_confirmed_at),
     )
 
 
@@ -96,7 +101,8 @@ async def load_history(
     session: AsyncSession, shop_id: uuid.UUID, rows: Sequence[ShopeeOrderLine]
 ) -> dict[tuple[str, str, str], list[Snapshot]]:
     """The catalogue snapshots that can answer these lines: per ``(platform, item, variation)``,
-    captured from the stale limit before the first order up to the last order."""
+    captured up to the last order and last seen (confirmed) no earlier than the stale limit before
+    the first order."""
     if not rows:
         return {}
     instants = [as_vn(r.ordered_at) for r in rows]
@@ -116,8 +122,12 @@ async def load_history(
                     PlatformItemSnapshot.shop_id == shop_id,
                     PlatformItemSnapshot.platform == platform,
                     PlatformItemSnapshot.item_id.in_(ordered[start : start + _CHUNK]),
-                    PlatformItemSnapshot.captured_at >= low.replace(tzinfo=None),
                     PlatformItemSnapshot.captured_at <= high.replace(tzinfo=None),
+                    # an old snapshot a recent read confirmed can still answer
+                    func.coalesce(
+                        PlatformItemSnapshot.last_confirmed_at, PlatformItemSnapshot.captured_at
+                    )
+                    >= low.replace(tzinfo=None),
                 )
             )
             for snap in found.scalars():
@@ -137,21 +147,43 @@ def resolve_line(
     return resolve_list_price(snapshot, ordered, paid)
 
 
+def in_unknown_basis(row: ShopeeOrderLine) -> bool:
+    """The line is in the Ưu đãi basis, so an unknown list price is a hole in a figure: every
+    status but ``cancelled`` and the refund statuses (contract 10: an unfinished order counts in
+    đơn / GMV but carries no fee or profit; a cancelled or refunded one is not a sale). The list
+    price itself is derived whatever the status, it is a fact of the line."""
+    return row.status != OrderStatus.CANCELLED and row.status not in REFUND_STATUSES
+
+
+@dataclass(frozen=True)
+class RowsResolved:
+    found: dict[uuid.UUID, Resolution]
+    #: reason -> lines in the basis that stay unknown (never a 0 discount)
+    unknown: Counter[str]
+    #: lines in the basis accepted on price equality alone
+    low_confidence: int
+
+
 async def resolve_rows(
     session: AsyncSession, shop_id: uuid.UUID, rows: Sequence[ShopeeOrderLine]
-) -> tuple[dict[uuid.UUID, Resolution], Counter[str]]:
-    """Read-only: ``{line id: resolution}`` of the unresolved Connector lines, and the reasons the
-    unknown ones are unknown."""
+) -> RowsResolved:
+    """Read-only: ``{line id: resolution}`` of the unresolved Connector lines, the reasons the
+    unknown ones (in the Ưu đãi basis) are unknown, and how many were accepted on price alone."""
     todo = [r for r in rows if is_unresolved(r)]
     history = await load_history(session, shop_id, todo)
     found: dict[uuid.UUID, Resolution] = {}
     unknown: Counter[str] = Counter()
+    low = 0
     for row in todo:
         result = resolve_line(row, history)
         found[row.id] = result
+        if not in_unknown_basis(row):
+            continue
         if result.list_price is None:
             unknown[result.reason or "unknown"] += 1
-    return found, unknown
+        elif result.low_confidence:
+            low += 1
+    return RowsResolved(found, unknown, low)
 
 
 def derived_fields(row: ShopeeOrderLine, resolution: Resolution) -> tuple[Decimal, str]:
@@ -180,12 +212,15 @@ async def recompute_as_of_prices(
     )
     if platform is not None:
         stmt = stmt.where(ShopeeOrderLine.platform == platform)
+    if item_ids is not None and len(item_ids) > _MAX_ITEM_FILTER:
+        item_ids = None  # a whole-catalogue read: every unresolved line of the shop
     if item_ids is not None:
         if not item_ids:
             return RecomputeResult()
         stmt = stmt.where(ShopeeOrderLine.item_id.in_(sorted(item_ids)))
     rows = list((await session.execute(stmt)).scalars())
-    found, unknown = await resolve_rows(session, shop_id, rows)
+    resolved = await resolve_rows(session, shop_id, rows)
+    found, unknown = resolved.found, resolved.unknown
     derived = 0
     now = datetime.now(UTC)
     for row in rows:
@@ -200,7 +235,9 @@ async def recompute_as_of_prices(
         row.updated_at = now
     if derived and not dry_run:
         await session.flush()
-    return RecomputeResult(len(rows), derived, sum(unknown.values()), dict(unknown))
+    return RecomputeResult(
+        len(rows), derived, sum(unknown.values()), dict(unknown), resolved.low_confidence
+    )
 
 
 async def recompute_shop(session: AsyncSession, shop_id: uuid.UUID) -> RecomputeResult:

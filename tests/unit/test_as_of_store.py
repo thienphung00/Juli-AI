@@ -32,7 +32,7 @@ from tests.support.consent import grant_service_consent
 ITEM, MODEL = "9001", "9101"
 #: the order, GMT+7 wall clock (naive = Vietnam local)
 ORDERED = datetime(2026, 11, 20, 10, 0)
-READ_AT = datetime(2026, 11, 20, 12, 0)  # naive UTC, the ingest clock
+READ_AT = datetime(2026, 11, 30, 0, 0)  # naive UTC, the ingest clock (after every capture here)
 
 
 @pytest.fixture(autouse=True)
@@ -74,7 +74,11 @@ def _snapshot_body(model_row: dict[str, Any], captured: str) -> dict[str, Any]:
         "source": "extension",
         "source_version": "0.3.37",
         "captured_at": captured,
-        "period": {"start": "2026-11-20", "end": "2026-11-20", "granularity": "period"},
+        "period": {
+            "start": captured[:10],
+            "end": captured[:10],
+            "granularity": "period",
+        },  # the read day
         "order_type": None,
         "rows": [{"item_id": ITEM, "model_id": MODEL, **model_row}],
     }
@@ -114,7 +118,7 @@ async def _lines(session, shop) -> dict[str, ShopeeOrderLine]:
     return {r.order_ref: r for r in (await session.execute(stmt)).scalars()}
 
 
-# -- T1-5: the snapshot post stores the campaign fields --------------------------------------
+# -- T1-5: the snapshot post stores the campaign fields --
 
 
 async def test_the_snapshot_post_stores_the_campaign_fields(session):
@@ -142,7 +146,7 @@ async def test_a_changed_campaign_makes_a_new_snapshot_an_unchanged_one_does_not
     assert len((await session.execute(select(PlatformItemSnapshot))).scalars().all()) == 2
 
 
-# -- T1-6: the recompute, triggered by the snapshot post ------------------------------------------
+# -- T1-6: the recompute, triggered by the snapshot post --
 
 
 async def test_the_snapshot_post_resolves_the_earlier_unknown_connector_lines(session):
@@ -244,7 +248,7 @@ async def test_no_shop_id_appears_in_the_module_source():
     assert "uuid.UUID(" not in source
 
 
-# -- the loader resolves an unresolved Connector line in memory ------------------------------------
+# -- the loader resolves an unresolved Connector line in memory --
 
 
 async def test_load_order_lines_resolves_in_memory_and_counts_the_unknown(session):
@@ -307,3 +311,142 @@ async def test_the_dry_run_read_path_lists_one_shop_id_per_line_it_would_derive(
     monkeypatch.setattr("juli_backend.database.tenant_context.with_shop_scope", _scope)
     assert await as_of_store.dry_run_read_path(session) == [shop.id, shop.id]
     assert {r.original_price for r in (await _lines(session, shop)).values()} == {D(80000)}
+
+
+# -- last_confirmed_at: an unchanged read confirms the snapshot instead of inserting --
+
+
+async def test_an_unchanged_read_confirms_the_latest_snapshot_instead_of_inserting(session):
+    shop = await _shop(session)
+    await _post(session, shop, _snapshot_body(_campaign_row(), "2026-11-20T09:00:00+07:00"))
+    await _post(session, shop, _snapshot_body(_campaign_row(), "2026-11-21T09:00:00+07:00"))
+    (snap,) = (await session.execute(select(PlatformItemSnapshot))).scalars().all()
+    assert snap.captured_at == datetime(2026, 11, 20, 2, 0)  # the first sighting stays
+    assert snap.last_confirmed_at == datetime(2026, 11, 21, 2, 0)
+    # an older late post never moves the confirm backwards
+    await _post(session, shop, _snapshot_body(_campaign_row(), "2026-11-20T20:00:00+07:00"))
+    await session.refresh(snap)
+    assert snap.last_confirmed_at == datetime(2026, 11, 21, 2, 0)
+
+
+async def test_a_changed_read_inserts_a_new_row_and_leaves_the_old_confirm_alone(session):
+    shop = await _shop(session)
+    await _post(session, shop, _snapshot_body(_campaign_row(), "2026-11-20T09:00:00+07:00"))
+    await _post(
+        session,
+        shop,
+        _snapshot_body(_campaign_row(promotion_price=70000), "2026-11-22T09:00:00+07:00"),
+    )
+    rows = (
+        (
+            await session.execute(
+                select(PlatformItemSnapshot).order_by(PlatformItemSnapshot.captured_at)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [r.current_price for r in rows] == [D(80000), D(70000)]
+    assert rows[0].last_confirmed_at is None and rows[1].last_confirmed_at is None
+
+
+async def test_a_confirm_after_the_order_resolves_a_line_the_first_read_left_stale(session):
+    shop = await _shop(session)
+    # ordered 20/11 10:00 VN; first read 15/11 (5 days before): stale on its own
+    session.add(_line(shop, "A"))
+    await session.flush()
+    body = _snapshot_body(
+        _campaign_row(promo_start="2026-11-15T00:00:00Z"), "2026-11-15T09:00:00+07:00"
+    )
+    await _post(session, shop, body)
+    assert (await _lines(session, shop))["A"].price_source is None  # stale: unknown, counted
+    await _post(
+        session,
+        shop,
+        _snapshot_body(
+            _campaign_row(promo_start="2026-11-15T00:00:00Z"), "2026-11-21T09:00:00+07:00"
+        ),
+    )
+    a = (await _lines(session, shop))["A"]
+    assert (a.original_price, a.price_source) == (D(100000), "as_of_snapshot")
+
+
+async def test_load_order_lines_uses_an_old_snapshot_that_was_confirmed_recently(session):
+    shop = await _shop(session)
+    session.add(_line(shop, "A"))
+    session.add(
+        PlatformItemSnapshot(
+            shop_id=shop.id,
+            platform="shopee",
+            item_id=ITEM,
+            variation_id=MODEL,
+            captured_at=datetime(2026, 10, 1, 2, 0),
+            last_confirmed_at=datetime(2026, 11, 20, 2, 0),
+            list_price=D(100000),
+            current_price=D(80000),
+            source="extension",
+            source_rank=3,
+        )
+    )
+    await session.flush()
+    day = date(2026, 11, 20)
+    load = await loaders.load_order_lines(session, shop.id, Window(day, day))
+    assert load.lines[0].original_price == D(100000)
+    assert load.unknown_list_price_lines == 0
+
+
+# -- one consistent handling of unknown / partial (owner standard, batch 4) --
+
+
+async def test_unknown_is_counted_only_for_lines_that_count_in_the_sales_basis(session):
+    shop = await _shop(session)
+    mismatch = {"deal_price": D(75000), "original_price": D(75000)}  # no snapshot matches this
+    session.add_all(
+        [
+            _line(shop, "DELIVERED", **mismatch),
+            _line(shop, "TRANSIT", status="in_transit", **mismatch),  # counted in đơn / GMV
+            _line(shop, "CANCELLED", status="cancelled", **mismatch),  # outside the basis
+            _line(shop, "RETURNED", status="returned", **mismatch),  # not a sale
+            _line(shop, "REFUND", status="refunded_accepted", **mismatch),  # not a sale
+        ]
+    )
+    await session.flush()
+    await _post(session, shop, _snapshot_body(_campaign_row(), "2026-11-20T09:00:00+07:00"))
+    result = await as_of_store.recompute_as_of_prices(session, shop.id)
+    assert result.unknown == 2  # DELIVERED and TRANSIT only
+    day = date(2026, 11, 20)
+    load = await loaders.load_order_lines(session, shop.id, Window(day, day))
+    assert load.unknown_list_price_lines == 2
+
+
+async def test_a_resolved_line_is_resolved_whatever_its_status(session):
+    shop = await _shop(session)
+    session.add_all([_line(shop, "A", status="cancelled"), _line(shop, "B", status="in_transit")])
+    await session.flush()
+    await _post(session, shop, _snapshot_body(_campaign_row(), "2026-11-20T09:00:00+07:00"))
+    rows = await _lines(session, shop)
+    # the list price is a fact of the line, not of its status; the readers' basis decides use
+    assert {r.original_price for r in rows.values()} == {D(100000)}
+
+
+async def test_the_low_confidence_lines_are_counted_beside_the_unknown(session):
+    shop = await _shop(session)
+    session.add(_line(shop, "A"))
+    session.add(
+        PlatformItemSnapshot(
+            shop_id=shop.id,
+            platform="shopee",
+            item_id=ITEM,
+            variation_id=MODEL,
+            captured_at=datetime(2026, 11, 20, 2, 0),
+            list_price=D(100000),
+            current_price=D(80000),  # no campaign fields: price equality alone
+            source="extension",
+            source_rank=3,
+        )
+    )
+    await session.flush()
+    day = date(2026, 11, 20)
+    load = await loaders.load_order_lines(session, shop.id, Window(day, day))
+    assert load.unknown_list_price_lines == 0
+    assert load.low_confidence_list_price_lines == 1

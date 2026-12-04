@@ -4,8 +4,8 @@ source on order lines.
 - the revision id fits alembic (<= 32), chains on the tree's current head and the tree keeps ONE
   head (re-point ``down_revision`` when 141 lands first; the test follows the file, it pins no
   head);
-- literal SQL only (no f-string, so no bandit B608), four nullable columns, no default;
-- the additive gate accepts it; ``downgrade`` drops exactly the four;
+- literal SQL only (no f-string, so no bandit B608), five nullable columns, no default;
+- the additive gate accepts it; ``downgrade`` drops exactly the five;
 - the models carry the same four columns.
 
 The Postgres run of upgrade / downgrade is the owner's / CI's (the sandbox cannot reach it)."""
@@ -23,7 +23,12 @@ REPO = Path(__file__).resolve().parents[2]
 MIGRATION = (
     REPO / "backend/src/juli_backend/database/migrations/versions/142_campaign_price_source.py"
 )
-SNAPSHOT_COLUMNS = {"promo_campaign_type", "promo_campaign_price", "promo_campaign_count"}
+SNAPSHOT_COLUMNS = {
+    "promo_campaign_type",
+    "promo_campaign_price",
+    "promo_campaign_count",
+    "last_confirmed_at",
+}
 
 
 def _module():
@@ -50,7 +55,7 @@ def test_142_fits_alembic_and_the_tree_keeps_one_head():
     assert mig.down_revision in {r.revision for r in script.walk_revisions()}
 
 
-def test_upgrade_is_literal_sql_adding_four_nullable_columns_without_default():
+def test_upgrade_is_literal_sql_adding_five_nullable_columns_without_default():
     up = _body("upgrade")
     assert 'f"' not in up and "f'" not in up  # literal SQL (bandit B608)
     added = re.findall(r"ALTER TABLE public\.(\w+) ADD COLUMN (\w+) ([\w(), ]+?)\"", up)
@@ -63,9 +68,10 @@ def test_upgrade_is_literal_sql_adding_four_nullable_columns_without_default():
     assert types["promo_campaign_type"] == "smallint"
     assert types["promo_campaign_price"] == "numeric(18, 2)"
     assert types["price_source"] == "varchar(16)"
+    assert types["last_confirmed_at"] == "timestamp"  # like captured_at: naive UTC
 
 
-def test_downgrade_drops_exactly_the_four_columns():
+def test_downgrade_drops_exactly_the_five_columns():
     down = _body("downgrade")
     dropped = set(re.findall(r"ALTER TABLE public\.(\w+) DROP COLUMN (\w+)", down))
     assert dropped == {
@@ -90,3 +96,13 @@ def test_the_models_carry_the_same_columns():
     assert all(snapshot[c].nullable for c in SNAPSHOT_COLUMNS)
     price_source = ShopeeOrderLine.__table__.columns["price_source"]
     assert price_source.nullable and price_source.type.length == 16
+
+
+def test_the_only_new_update_right_is_on_last_confirmed_at_with_its_shop_policy():
+    up, down = _body("upgrade"), _body("downgrade")
+    grants = re.findall(r"GRANT (.*?) ON public\.(\w+) TO juli_app", up)
+    assert grants == [("UPDATE (last_confirmed_at)", "platform_item_snapshots")]
+    assert "FOR UPDATE USING (shop_id = app_current_shop_id())" in up
+    assert "WITH CHECK (shop_id = app_current_shop_id())" in up
+    assert "REVOKE UPDATE (last_confirmed_at) ON public.platform_item_snapshots" in down
+    assert "DROP POLICY IF EXISTS platform_item_snapshots_update_public" in down

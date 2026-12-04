@@ -359,9 +359,11 @@ class OrderLinesLoad:
     export_bounds: tuple[date, date] | None = None
     #: order_ref -> the income export's actuals for that order (P91 D-12).
     income: dict[str, IncomeOrder] = field(default_factory=dict)
-    #: batch-1204 T1: Connector lines with no list price the catalogue snapshots could not give
-    #: (unknown, never a 0 discount); the readers may show them as "not known".
+    #: batch-1204 T1: Connector lines in the Ưu đãi basis (not cancelled, not a refund status) with
+    #: no list price the catalogue snapshots could give (unknown, never a 0 discount).
     unknown_list_price_lines: int = 0
+    #: Connector lines whose list price was accepted on price equality alone (no campaign fields)
+    low_confidence_list_price_lines: int = 0
 
     @property
     def covers_window(self) -> bool:
@@ -399,7 +401,7 @@ async def load_order_lines(
     rows = await repo.in_window(shop_id, window.start, window.end)
     # batch-1204 T1: a Connector line states no list price; the catalogue snapshot as of the order
     # gives it, by the strict rule, else the line is counted as unknown (as_of_store).
-    resolved, unknown = await as_of_store.resolve_rows(session, shop_id, rows)
+    resolved = await as_of_store.resolve_rows(session, shop_id, rows)
     raw = [
         RawLine(
             order_ref=r.order_ref,
@@ -438,7 +440,7 @@ async def load_order_lines(
         )
         for r in rows
     ]
-    raw = [_with_list_price(line, row, resolved) for line, row in zip(raw, rows, strict=True)]
+    raw = [_with_list_price(line, row, resolved.found) for line, row in zip(raw, rows, strict=True)]
     days = await repo.days_with_lines(shop_id, window.start, window.end)
     income = await load_income(session, shop_id, {r.order_ref for r in raw})
     return OrderLinesLoad(
@@ -447,7 +449,8 @@ async def load_order_lines(
         len(days),
         await repo.day_bounds(shop_id),
         income,
-        unknown_list_price_lines=sum(unknown.values()),
+        unknown_list_price_lines=sum(resolved.unknown.values()),
+        low_confidence_list_price_lines=resolved.low_confidence,
     )
 
 

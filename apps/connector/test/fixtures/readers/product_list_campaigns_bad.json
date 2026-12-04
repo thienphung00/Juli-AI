@@ -31,6 +31,14 @@
               "origin_price": 50000,
               "promotion_price": 40000
             }
+          },
+          {
+            "id": 7002,
+            "name": "B",
+            "price_detail": {
+              "origin_price": 50000,
+              "promotion_price": 50000
+            }
           }
         ]
       }
