@@ -224,7 +224,9 @@ def ads_period_figures(
     complete = (
         daily.window_days > 0
         and daily.days_covered == daily.window_days
-        and not daily.spend_unknown_days  # a covered day with no cost figure is not 0
+        and not getattr(
+            daily, "spend_unknown_days", ()
+        )  # a covered day with no cost figure is not 0
         and SOURCE_INCOME_TOPUP not in daily.source_by_day.values()  # spend with no ads report
     )
     spend = daily.spend if complete else None
