@@ -475,6 +475,8 @@ class PeriodView:
     item_prices: dict[str, tuple[Decimal | None, Decimal | None]] = field(default_factory=dict)
     #: active, non-excluded catalogue listings (item id -> name), sold or not (P92 B-9).
     active_items: dict[str, str] = field(default_factory=dict)
+    #: item id -> the listing's platform status (catalogue first, else the ``products`` row).
+    statuses: dict[str, str] = field(default_factory=dict)
     _metrics: Any = field(default=None, repr=False, compare=False)
 
     @property
@@ -656,4 +658,8 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
             i: (info.current_price, info.list_price) for i, info in ctx.catalog.items.items()
         },
         active_items=_active_items(ctx),
+        statuses={
+            **ctx.catalog.product_statuses,
+            **{i: info.status for i, info in ctx.catalog.items.items() if info.status},
+        },
     )

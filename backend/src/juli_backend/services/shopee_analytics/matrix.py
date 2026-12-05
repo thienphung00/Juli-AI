@@ -187,6 +187,7 @@ def product_row(view: PeriodView, product_id: str, platform: str = "shopee") -> 
     return {
         "product_id": product_id,
         "name": view.names.get(product_id) or product_id,
+        "status": getattr(view, "statuses", {}).get(product_id),
         "gmv": num(gmv),
         "gmv_basis": split.basis if split else "order_lines",
         "orders": split.orders if split else (total.orders if total else None),

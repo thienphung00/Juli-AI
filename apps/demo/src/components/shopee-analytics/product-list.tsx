@@ -11,7 +11,7 @@ import { useResource } from "../../lib/shopee-analytics/use-resource";
 import type { Matrix } from "../../lib/shopee-analytics/types";
 import { PeriodBar } from "./period-bar";
 import { StockPanel } from "./stock-panel";
-import { Empty, Ini, PageHead, PriceMargin, ResourceState, Section, initialsOf } from "./ui";
+import { Empty, Ini, PageHead, PriceMargin, ResourceState, Section, TextChip, deadStatusLabel, initialsOf } from "./ui";
 
 /** Sản phẩm (the nav entry): the shop's products by GMV, each opening its product page. */
 export function ProductListView({ params }: { readonly params: URLSearchParams }) {
@@ -49,6 +49,7 @@ function List({ matrix, state }: { readonly matrix: Matrix; readonly state: Wind
               <span>
                 <span className="sa-mname__t">{p.name}</span>
                 <span className="sa-hint sa-block">{p.product_id}</span>
+                {deadStatusLabel(p.status) ? <TextChip tone="warn">{deadStatusLabel(p.status)}</TextChip> : null}
               </span>
               <span>
                 <span className="sa-fcell__label">GMV</span>

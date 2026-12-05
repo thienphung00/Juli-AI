@@ -29,6 +29,13 @@ export function ChipView({ chip, invert = false, testId }: { readonly chip: Chip
   );
 }
 
+/** Short label for a listing the platform no longer sells (DELETED, PLATFORM_DEACTIVATED); null for any other status. */
+export function deadStatusLabel(status: string | null | undefined): string | null {
+  if (status === "DELETED") return "Đã xoá";
+  if (status === "PLATFORM_DEACTIVATED") return "Sàn đã gỡ";
+  return null;
+}
+
 export function TextChip({ tone, children }: { readonly tone: Tone | "warn" | "pink" | "info"; readonly children: ReactNode }) {
   return <span className={`sa-chip sa-chip--${tone}`}>{children}</span>;
 }

@@ -436,6 +436,27 @@ describe("Sản phẩm: list", () => {
     expect(within(idle).getByTestId("sa-price-margin")).toHaveTextContent("chưa tính");
   });
 
+  it("marks a listing the platform deleted or deactivated, keeps its price, and leaves live ones unmarked", async () => {
+    const m = matrix();
+    const [a, b, ...rest] = m.products;
+    const deleted = { ...a!, status: "DELETED", price_min: 99_000, price_max: 99_000, list_price: 99_000 };
+    const gone = { ...b!, status: "PLATFORM_DEACTIVATED" };
+    const live = rest[0] ? { ...rest[0], status: "NORMAL" } : null;
+    renderWith(
+      <ProductListView params={params()} />,
+      fakeApi({ matrix: { ...m, products: [deleted, gone, ...(live ? [live] : [])] } }),
+    );
+    const rows = await screen.findByTestId("sa-product-rows");
+    const links = within(rows).getAllByRole("link");
+    expect(links[0]).toHaveTextContent("Đã xoá");
+    expect(links[0]).toHaveTextContent("99,000 đ");
+    expect(links[1]).toHaveTextContent("Sàn đã gỡ");
+    if (live) {
+      expect(links[2]).not.toHaveTextContent("Đã xoá");
+      expect(links[2]).not.toHaveTextContent("Sàn đã gỡ");
+    }
+  });
+
   it("empty", async () => {
     renderWith(<ProductListView params={params()} />, fakeApi({ matrix: matrix({ products: [], product_count: 0 }) }));
     await waitFor(() => expect(screen.getByTestId("sa-product-empty")).toBeInTheDocument());
