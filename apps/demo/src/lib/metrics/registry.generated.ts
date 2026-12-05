@@ -73,6 +73,8 @@ export type MetricId =
   | "cost_marketing_pct"
   | "roi"
   | "roas"
+  | "placed_ad_gmv"
+  | "channel_overlap_gmv"
   | "roas_direct"
   | "roas_break_even"
   | "roi_kol"
@@ -166,6 +168,8 @@ export const METRIC_DEFS: Readonly<Record<MetricId, MetricDefinition>> = {
   cost_marketing_pct: { id: "cost_marketing_pct", label_vi: "Chi phí marketing (% doanh thu thực)", unit: "pct_points", rounding: "pct_0_1", summable: false, perDayAllowed: false },
   roi: { id: "roi", label_vi: "ROI", unit: "x", rounding: "x_0_1", summable: false, perDayAllowed: false },
   roas: { id: "roas", label_vi: "ROAS", unit: "x", rounding: "x_0_1", summable: false, perDayAllowed: false },
+  placed_ad_gmv: { id: "placed_ad_gmv", label_vi: "GMV Quảng cáo (đặt hàng)", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  channel_overlap_gmv: { id: "channel_overlap_gmv", label_vi: "GMV trùng giữa các kênh", unit: "vnd", rounding: "dong", summable: false, perDayAllowed: false },
   roas_direct: { id: "roas_direct", label_vi: "ROAS trực tiếp", unit: "x", rounding: "x_0_1", summable: false, perDayAllowed: false },
   roas_break_even: { id: "roas_break_even", label_vi: "ROAS hoà vốn", unit: "x", rounding: "x_0_1", summable: false, perDayAllowed: false },
   roi_kol: { id: "roi_kol", label_vi: "ROI KOL", unit: "x", rounding: "x_0_1", summable: false, perDayAllowed: false },
