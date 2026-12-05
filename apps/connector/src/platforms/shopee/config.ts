@@ -207,8 +207,10 @@ export const READERS_ACTIVE: Record<ReaderId, boolean> = {
   affiliate_bills: true,
 };
 
-/** batch-1204 T2: pages of the returns list read in one run (40 rows each, newest first; the lane cap is the same). */
+/** batch-1204 T2: SAFETY STOP of the returns paging inside the date window (40 rows a page; reaching it is reported). */
 export const RETURNS_MAX_PAGES = 10;
+/** The returns window when the job names none (the scheduler passes the orders' window). */
+export const RETURNS_DEFAULT_DAYS = 30;
 
 /** The scheduler that OPENS the report pages itself (a background tab per page, once a day). */
 export const SCHEDULER_ACTIVE = true;

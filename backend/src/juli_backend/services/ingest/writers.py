@@ -735,10 +735,12 @@ async def write_order_returns(
     shop_id, platform = provenance["shop_id"], provenance["platform"]
     #: ``keeps_own`` / ``unresolved`` move nothing; they are counted so none is dropped silently
     not_applied = {"keeps_own": 0, "unresolved": 0}
+    by_combo: dict[str, int] = defaultdict(int)
     wanted: dict[str, str] = {}
     for row in rows:
         if row.status in not_applied:
             not_applied[row.status] += 1
+            by_combo[f"{row.status}:{row.combo or 'unknown'}"] += 1
         else:
             wanted[row.order_ref] = row.status
     rank = _rank(provenance)
@@ -777,5 +779,6 @@ async def write_order_returns(
             "orders_without_lines": len(wanted) - len(found),
             "keeps_own": not_applied["keeps_own"],
             "unresolved": not_applied["unresolved"],
+            "not_applied_by_combo": dict(sorted(by_combo.items())),
         },
     )

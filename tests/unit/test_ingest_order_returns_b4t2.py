@@ -180,11 +180,24 @@ async def test_keeps_own_and_unresolved_move_nothing_and_are_counted(session, ca
     shop = await _shop(session)
     await _seed(session, shop)
     rows = [
-        {"order_ref": REF, "status": "keeps_own"},
-        {"order_ref": OTHER, "status": "unresolved"},
+        {
+            "order_ref": REF,
+            "status": "keeps_own",
+            "combo": "2|tra hang hoan tien|request_cancelled",
+        },
+        {"order_ref": OTHER, "status": "unresolved", "combo": "2|hoan tien ngay|request_refunded"},
+        {
+            "order_ref": "a" * 32,
+            "status": "unresolved",
+            "combo": "2|hoan tien ngay|request_refunded",
+        },
     ]
     with caplog.at_level("INFO"):
         await _ingest(session, shop, "order_returns", _returns(rows))
     assert await _status(session, shop) == {REF: {"delivered"}}
     applied = [r for r in caplog.records if r.message == "order_returns_applied"]
-    assert (applied[0].keeps_own, applied[0].unresolved) == (1, 1)
+    assert (applied[0].keeps_own, applied[0].unresolved) == (1, 2)
+    assert applied[0].not_applied_by_combo == {
+        "keeps_own:2|tra hang hoan tien|request_cancelled": 1,
+        "unresolved:2|hoan tien ngay|request_refunded": 2,
+    }

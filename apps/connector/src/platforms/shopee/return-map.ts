@@ -6,17 +6,21 @@
 // items and the free-text reasons are never copied. The order number leaves the mapper only as
 // `__order_id__` (the service worker swaps it for the shop's keyed `order_ref`, like every order reader).
 //
-// Status rule (04/12 capture, tab-level counts; read from the page, NOT from Shopee docs). The key is
-// (entity_type, request_solution_text, status_text_key suffix); the capture gave the three tabs'
-// marginal counts, not the cross counts, so a combination it cannot decide stays an EXPLICIT status:
-//   entity 1 (any solution / key)                              -> cancelled           (Hủy tab, 40 of 40)
-//   entity 2 + "Trả hàng & Hoàn tiền" + request_refunded       -> returned
-//   entity 2 + "Hoàn tiền ngay" + request_refunded             -> refunded_accepted   (refund granted, no goods back)
-//   entity 3|4 + validation                                    -> refunded_not_received (13 rows, "Chờ bạn xác nhận hàng trả về")
-//   entity 2|3|4 + request_cancelled | dispute_rejected        -> keeps_own  (request withdrawn / rejected: no refund,
-//                                                                 the order keeps the status its own page gives)
-//   everything else (entity 3|4 + request_refunded / request_period_ended / request_approved, an unseen
-//   entity_type, a missing field)                              -> unresolved (posted and counted, the line is not moved)
+// Status rule (capture 04/12 + addendum 3 of 05/12: cross counts of all 700 rows; owner decision #319).
+// Meanings (owner): refunded_accepted = a refund GRANTED and the goods are COMING BACK (return in
+// progress); refunded_not_received = the parcel is on its way back; returned = the goods are back and
+// the buyer is refunded. A combination is mapped ONLY when its meaning supports it:
+//   entity 1 (612 rows, "Hoan tien ngay" + request_refunded)            -> cancelled
+//   entity 3 + validation (19 rows)                                      -> refunded_not_received
+//   entity 2 + "Tra hang & Hoan tien" + request_refunded + return_info  (20 rows) -> decided by
+//       return_info.logistics_status: goods arrived -> returned; goods still coming -> refunded_accepted;
+//       any other / unseen value -> unresolved (the values are not recorded in the capture yet, so both
+//       sets below are empty: every such row is unresolved until a capture fills them)
+//   entity 2 + request_cancelled | dispute_rejected (6 + 2 + 1 rows)    -> keeps_own (request withdrawn /
+//       rejected: no refund, the order keeps its own status)
+//   everything else -> unresolved: refund WITHOUT return ("Hoan tien ngay", entity 2, 13 rows), entity 3
+//       request_period_ended (18) and request_refunded (8), entity 4 request_approved (1), unseen
+// `unresolved` is posted with its combination and COUNTED by combination; the line is not moved.
 // `return_id` alone never means a return: it is present on every entity_type 2 row.
 
 import { RAW_ORDER_ID } from "./affiliate-map";
@@ -52,17 +56,46 @@ function plain(value: unknown): string {
     : "";
 }
 
-/** The mapped status of one case; `unresolved` (explicit, counted, never in_transit) when the capture cannot decide. */
-export function returnStatusOf(entityType: unknown, solution: unknown, statusKey: unknown): ReturnStatus {
+/**
+ * return_info.logistics_status values PROVEN by a capture to mean "the goods arrived back at the seller" /
+ * "the goods are still coming back". The 05/12 capture recorded only that 33 entity-2 rows carry return_info,
+ * not the values: both sets are empty until a capture fills them (never a guessed number).
+ */
+export const RETURN_GOODS_ARRIVED: Set<string> = new Set();
+export const RETURN_GOODS_COMING: Set<string> = new Set();
+
+/** The last segment of the status key, lower-case: "x.y.request_refunded" -> "request_refunded". */
+function keySuffix(statusKey: unknown): string {
+  const key = typeof statusKey === "string" ? statusKey.toLowerCase() : "";
+  return (key.split(".").pop() ?? "").replace(/[^a-z0-9_]/g, "");
+}
+
+/** The combination a row belongs to ("2|tra hang hoan tien|request_refunded"), for the counted log line. */
+export function returnCombo(entityType: unknown, solution: unknown, statusKey: unknown): string {
+  const type = Number.isFinite(Number(entityType)) ? String(Number(entityType)) : "x";
+  return `${type}|${plain(solution).slice(0, 40)}|${keySuffix(statusKey).slice(0, 40)}`;
+}
+
+/** The mapped status of one case; `unresolved` (explicit, counted, never in_transit) when the meaning does not decide. */
+export function returnStatusOf(
+  entityType: unknown,
+  solution: unknown,
+  statusKey: unknown,
+  returnInfo?: unknown,
+): ReturnStatus {
   const type = Number(entityType);
   const text = plain(solution);
-  const key = typeof statusKey === "string" ? statusKey.toLowerCase() : "";
+  const key = keySuffix(statusKey);
   if (type === 1) return "cancelled";
-  const end = (suffix: string) => key.endsWith(suffix);
-  if (type === 2 && text === "tra hang hoan tien" && end("request_refunded")) return "returned";
-  if (type === 2 && text === "hoan tien ngay" && end("request_refunded")) return "refunded_accepted";
-  if ((type === 3 || type === 4) && end("validation")) return "refunded_not_received";
-  if ([2, 3, 4].includes(type) && (end("request_cancelled") || end("dispute_rejected"))) return "keeps_own";
+  if (type === 3 && key === "validation") return "refunded_not_received";
+  if (type === 2 && text === "tra hang hoan tien" && key === "request_refunded" && isRecord(returnInfo)) {
+    const logistics = returnInfo.logistics_status;
+    const value = typeof logistics === "number" || typeof logistics === "string" ? String(logistics) : "";
+    if (RETURN_GOODS_ARRIVED.has(value)) return "returned";
+    if (RETURN_GOODS_COMING.has(value)) return "refunded_accepted";
+    return "unresolved";
+  }
+  if (type === 2 && (key === "request_cancelled" || key === "dispute_rejected")) return "keeps_own";
   return "unresolved";
 }
 
@@ -85,6 +118,10 @@ export function trimReturnList(body: unknown): unknown {
       display_refund_amount: entry.display_refund_amount,
       entity_type: entry.entity_type,
       header: { status_text_key: header.status_text_key },
+      // only the two state fields of return_info (numbers / short codes): no reason text, no buyer
+      ...(isRecord(entry.return_info)
+        ? { return_info: { status: entry.return_info.status, logistics_status: entry.return_info.logistics_status } }
+        : {}),
     };
   });
   return { code: isRecord(body) ? (body.code ?? 0) : 0, data: { [LIST_KEY]: kept } };
@@ -110,11 +147,11 @@ export function mapReturnList(responses: ReaderResponse[], capturedAt: number): 
     for (const entry of list) {
       if (!isRecord(entry)) continue;
       const header = isRecord(entry.header) ? entry.header : {};
-      const status = returnStatusOf(entry.entity_type, entry.request_solution_text, header.status_text_key);
+      const status = returnStatusOf(entry.entity_type, entry.request_solution_text, header.status_text_key, entry.return_info);
       const sn = typeof entry.order_sn === "string" ? entry.order_sn.trim() : "";
       if (sn === "" || seen.has(sn)) continue;
       seen.add(sn);
-      const row: Row = { [RAW_ORDER_ID]: sn, status };
+      const row: Row = { [RAW_ORDER_ID]: sn, status, combo: returnCombo(entry.entity_type, entry.request_solution_text, header.status_text_key) };
       const refund = amount(entry.display_refund_amount);
       if (refund !== undefined) row.refund_amount = refund;
       if (entry.return_id !== undefined && entry.return_id !== null && String(entry.return_id) !== "") row.return_id = String(entry.return_id);

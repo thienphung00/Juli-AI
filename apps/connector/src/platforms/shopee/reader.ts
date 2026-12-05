@@ -23,6 +23,7 @@ import {
   TRAFFIC_MAX_REQUESTS_PER_JOB,
   READER_POLL_MS,
   READER_TEMPLATE_WAIT_MS,
+  RETURNS_DEFAULT_DAYS,
   RETURNS_MAX_PAGES,
   type ReaderId,
   VOUCHER_MAX_ROWS,
@@ -44,7 +45,7 @@ import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, p
 import type { Pacer } from "./runner";
 import { itemRowsIn } from "./map";
 import { buildBackfillDayPlan } from "./sync";
-import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../core/time";
+import { gmt7Date, gmt7DateStart, gmt7DayStart, lastFinishedDays } from "../../core/time";
 
 /** What the hook learned from the page's own call to an endpoint (kept in page memory only). */
 export interface Template {
@@ -1994,12 +1995,15 @@ async function readAffiliateDays(env: ReaderEnv, id: ReaderId, days: string[], c
 }
 
 /**
- * batch-1204 T2: the returns list. The page's own answer is page 1; later pages are replayed (POST,
- * only `page_number` changed, every other body key as the page sent it) through the Pacer and the shared
- * budget until a page is short (fewer rows than `page_size`), the stated total is reached, or
- * RETURNS_MAX_PAGES. Every answer is trimmed here, in the page, before it is kept.
- * page_number is inferred from the capture's key name (a page-2 request was never captured): a refused
- * or unreadable page ends the job with the pages already read.
+ * batch-1204 T2 (owner #319): the returns list BY DATE RANGE. The request's own `create_time_range`
+ * {lower_value, upper_value} (epoch SECONDS; the filter is on the request's creation time, assumed from the
+ * name) is set from the job's window (`sinceDay` .. now, GMT+7 days; default RETURNS_DEFAULT_DAYS back),
+ * and pages 1.. are replayed (POST, every other body key as the page sent it, only `page_number` and the
+ * range changed) through the Pacer and the shared budget until a short page or the stated total. The page's
+ * own (unfiltered) answer is only the request template. RETURNS_MAX_PAGES is a safety stop: hitting it with
+ * a full page is REPORTED ("partial:page_cap"), never silent. Every kept answer is trimmed here, in the page.
+ * page_number is inferred from the capture's key name; a refused or unreadable page ends the job with the
+ * pages already read.
  */
 const RETURNS_PAGE_SIZE = 40;
 
@@ -2017,7 +2021,14 @@ function returnsRows(body: unknown): number {
   return Array.isArray(list) ? list.length : 0;
 }
 
-async function readReturns(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
+/** The job's window as epoch seconds: `sinceDay` 00:00 GMT+7 .. now (the default reaches RETURNS_DEFAULT_DAYS back). */
+export function returnsRange(nowMs: number, sinceDay?: string): { lower_value: number; upper_value: number } {
+  const now = Math.floor(nowMs / 1000);
+  const lower = sinceDay && /^\d{4}-\d{2}-\d{2}$/.test(sinceDay) ? gmt7DateStart(sinceDay) : gmt7DayStart(now) - RETURNS_DEFAULT_DAYS * 86_400;
+  return { lower_value: lower, upper_value: now };
+}
+
+async function readReturns(env: ReaderEnv, collected: ReaderResponse[], sinceDay?: string): Promise<string | undefined> {
   const answered = () => env.template("return_list")?.lastResponse !== undefined;
   if (!(await env.waitFor(() => env.hasSession() || answered(), READER_TEMPLATE_WAIT_MS)) && !answered()) {
     throw new Stop(fail("needs_data_page", collected, "return_list"));
@@ -2025,28 +2036,20 @@ async function readReturns(env: ReaderEnv, collected: ReaderResponse[]): Promise
   await env.waitFor(answered, READER_TEMPLATE_WAIT_MS);
   const template = env.template("return_list");
   if (template?.lastResponse === undefined) throw new Stop(fail("needs_template", collected, "return_list"));
-  const first = template.lastResponse;
-  collected.push({
-    endpoint: "return_list",
-    url: `${env.origin}${READER_ENDPOINTS.return_list.path}`,
-    status: template.lastStatus ?? 200,
-    body: trimCaptured("return_list", first),
-    capturedAt: env.now(),
-    source: "page",
-  });
   const size = isRecord(template.body) && Number(template.body.page_size) > 0 ? Number(template.body.page_size) : RETURNS_PAGE_SIZE;
-  const total = returnsTotal(first);
-  let read = returnsRows(first);
-  let last = read;
-  for (let page = 2; page <= RETURNS_MAX_PAGES; page += 1) {
-    if (last < size || (total !== undefined && read >= total) || !env.hasSession()) break;
-    const request = buildReaderRequest(env.origin, "return_list", template, { body: { page_number: page, page_size: size } }, env.session());
+  const range = returnsRange(env.now(), sinceDay);
+  let read = 0;
+  for (let page = 1; page <= RETURNS_MAX_PAGES; page += 1) {
+    const request = buildReaderRequest(env.origin, "return_list", template, { body: { page_number: page, page_size: size, create_time_range: range } }, env.session());
     const answer = await send(env, request, collected, {}, true);
-    if (classify(answer.status, answer.body) !== "ok") break;
+    if (classify(answer.status, answer.body) !== "ok") return page === 1 ? undefined : `partial:page_${page}`;
+    const total = returnsTotal(answer.body);
+    const rows = returnsRows(answer.body);
     answer.body = trimReturnList(answer.body); // the buyer never stays in a kept answer
-    last = returnsRows(answer.body);
-    read += last;
+    read += rows;
+    if (rows < size || (total !== undefined && read >= total)) return undefined;
   }
+  return "partial:page_cap"; // a full page after the safety stop: said, not silent
 }
 
 /** The newest day the affiliate service has data for (`latest_report_date`), any shape. */
@@ -2115,7 +2118,7 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
         await readItemLists(env, job.days ?? [], collected);
         break;
       case "returns":
-        await readReturns(env, collected);
+        partial = await readReturns(env, collected, job.sinceDay);
         break;
       case "order_income":
         partial = await readOrderIncome(env, job.orderIds ?? [], collected, job.orderSns, job);

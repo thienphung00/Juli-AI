@@ -1164,6 +1164,14 @@ class ShopeeOrderReturnRow(PeriodRowBase):
     ]
     refund_amount: Money | None = None
     return_id: Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z_-]{1,64}$")] | None = None
+    #: the (entity_type | solution | status key) combination the status came from, for the counted
+    #: log line of ``keeps_own`` / ``unresolved`` rows (a code, never free text)
+    combo: (
+        Annotated[
+            str, StringConstraints(pattern=r"^[0-9x]{1,2}\|[a-z0-9 ]{0,40}\|[a-z0-9_]{0,40}$")
+        ]
+        | None
+    ) = None
 
     def key(self) -> tuple[Any, ...]:
         return (self.order_ref,)
