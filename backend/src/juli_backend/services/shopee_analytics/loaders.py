@@ -314,6 +314,7 @@ async def load_context(session: AsyncSession, shop_id: uuid.UUID) -> ShopContext
         ),
     )
     catalog.product_names = await PlatformItemsRepo(session).listed_names(shop_id)
+    catalog.product_statuses = await PlatformItemsRepo(session).listed_statuses(shop_id)
     rule_rows = await ShopRulesReadRepo(session).current(shop_id, RULE_KEYS_READ)
     rules = read_rules(RuleRow(r.rule_key, r.scope_ref, r.value) for r in rule_rows)
     scope_to_sku = {

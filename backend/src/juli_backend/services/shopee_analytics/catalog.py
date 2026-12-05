@@ -53,6 +53,8 @@ class Catalog:
     #: S2: item id -> the name the shop's ``products`` rows hold (a TikTok shop only). Shown
     #: where the catalogue has no name; these ids are not catalogue items.
     product_names: dict[str, str] = field(default_factory=dict)
+    #: item id -> the status the shop's ``products`` rows hold (a TikTok shop only).
+    product_statuses: dict[str, str] = field(default_factory=dict)
 
     def name(self, item_id: str) -> str:
         info = self.items.get(item_id)

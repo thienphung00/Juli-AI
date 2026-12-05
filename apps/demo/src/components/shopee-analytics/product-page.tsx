@@ -23,7 +23,7 @@ import { MarketPriceBlock } from "./market-price-block";
 import { VariationExpand } from "../shopee-decisions/builder-p92/variations";
 import { CostTab, HistoryTab, KeywordsTab, PerformanceTab, SourcesTab } from "./product-tabs";
 import { StockPanel } from "./stock-panel";
-import { Empty, Notice, PillLink, ResourceState, Section, TextChip } from "./ui";
+import { Empty, Notice, PillLink, ResourceState, Section, TextChip, deadStatusLabel } from "./ui";
 import type { WindowState } from "../../lib/shopee-analytics/params";
 import { readWindow } from "../../lib/shopee-analytics/params";
 
@@ -325,9 +325,8 @@ function statusLabel(s: string): string {
     UNLIST: "Đã ẩn",
     unlist: "Đã ẩn",
     BANNED: "Bị khoá",
-    DELETED: "Đã xoá",
   };
-  return map[s] ?? s;
+  return map[s] ?? deadStatusLabel(s) ?? s;
 }
 
 function PriceBlock({ h, sel, readOnly, costImportHref }: { readonly h: ProductHeader; readonly sel: SkuCost | null; readonly readOnly: boolean; readonly costImportHref: string }) {

@@ -309,6 +309,8 @@ export interface ProductAds {
 export interface MatrixProduct {
   readonly product_id: string;
   readonly name: string;
+  /** The listing's platform status (e.g. NORMAL, DELETED, PLATFORM_DEACTIVATED); null when unknown. */
+  readonly status?: string | null;
   /** A URL or Seller Centre's bare image id (shown through `shopeeImageSrc`). */
   readonly image_url?: string | null;
   readonly gmv: N;

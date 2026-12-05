@@ -304,6 +304,11 @@ class PlatformItemsRepo(ShopScopedRepo[PlatformItem]):
         named = ((p.tiktok_product_id, _real_name(p.title, p.name)) for p in products)
         return {item_id: name for item_id, name in named if name is not None}
 
+    async def listed_statuses(self, shop_id: uuid.UUID) -> dict[str, str]:
+        """TikTok product id -> its stored ``products`` status; products with none are absent."""
+        products = await _TikTokProducts(self._session).rows(shop_id)
+        return {p.tiktok_product_id: p.status for p in products if p.status}
+
     async def listed_product(self, shop_id: uuid.UUID, item_id: str) -> ListedProduct | None:
         """One TikTok product's stored title, price and SKU quantities; None when not listed."""
         found = await _TikTokProducts(self._session).rows(

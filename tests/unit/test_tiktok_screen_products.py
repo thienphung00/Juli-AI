@@ -194,6 +194,25 @@ async def test_a_platform_items_name_wins_over_the_products_table(session, clien
     assert page["header"]["title"] == page["nguon"]["name"] == "Tên trên sàn"
 
 
+async def test_a_products_platform_status_reaches_the_matrix_row(session, client, listed):
+    """A DELETED / PLATFORM_DEACTIVATED product is marked on the product list; the rest carry
+    their own status (the price stays: owner 2026-12-05)."""
+    for item_id, status in ((TITLED, "PLATFORM_DEACTIVATED"), (NAMED, "DELETED")):
+        await session.execute(
+            update(Product)
+            .where(Product.shop_id == listed.shop_id, Product.tiktok_product_id == item_id)
+            .values(status=status)
+        )
+    await session.commit()
+    statuses = await PlatformItemsRepo(session).listed_statuses(listed.shop_id)
+    assert statuses[TITLED] == "PLATFORM_DEACTIVATED" and statuses[NAMED] == "DELETED"
+    assert statuses[UNSOLD] == "ACTIVE"
+    matrix = await _get(client, "matrix")
+    by_id = {p["product_id"]: p["status"] for p in matrix["products"]}
+    assert by_id[TITLED] == "PLATFORM_DEACTIVATED"
+    assert by_id[NAMED] == "DELETED"
+
+
 async def test_another_shops_products_never_name_this_one(session, listed):
     other = await make_shop(session, await make_user(session), platform="tiktok")
     await _product(session, other, "1004", title="Của shop khác")
