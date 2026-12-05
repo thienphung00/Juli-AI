@@ -93,6 +93,8 @@ export interface ParsedOrders {
 const PROFIT = new Set<OrderStatusName>(["delivered", "refunded_accepted"]);
 const STATUS_PREFIXES: readonly (readonly [string, OrderStatusName])[] = [
   ["hoàn thành", "delivered"],
+  // owner #328: "Đã giao cho ĐVVC" = handed to the carrier, not delivered (before "đã giao")
+  ["đã giao cho đvvc", "in_transit"],
   ["đã giao", "delivered"],
   ["người mua xác nhận đã nhận được hàng", "delivered"],
   ["đã hủy", "cancelled"],

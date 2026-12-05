@@ -176,20 +176,16 @@ def _ranked_where(stmt: Any, table: Any) -> Any:
     )
 
 
-def canonical_status(raw: str, *, paid: bool) -> str:
-    """The order-line status to store (T5 §3, Q-T5-3): a canonical value as it is; anything
-    else ``in_transit`` when the line has a payment time, else ``pending``, and logged.
-
-    T8-5 BLOCKED (owner #323, no migration): ``order_lines.status`` is NOT NULL, so an unknown
-    text cannot be stored as NULL (read as ``OrderStatus.UNKNOWN``) without dropping that
-    constraint. Until the owner decides, the old fallback stays; the read side already treats
-    NULL / an off-vocabulary value as unknown (``order_profit.status_from_stored``)."""
+def canonical_status(raw: str, *, paid: bool) -> str | None:
+    """The order-line status to store (T5 §3, Q-T5-3): a canonical value as it is; anything else
+    ``None`` (batch-1204 T8-5, owner #327, migration 143): stored as NULL and read as unknown
+    (counted, shown "-"), never guessed as ``in_transit`` or ``pending``. The text is logged; the
+    raw post stays in ``raw_payloads``. ``paid`` is kept for the callers' signature."""
     value = raw.strip().lower()
     if value in ORDER_LINE_STATUSES:
         return value
-    fallback = "in_transit" if paid else "pending"
-    logger.warning("order_line_status_unknown", extra={"status": raw[:64], "stored_as": fallback})
-    return fallback
+    logger.warning("order_line_status_unknown", extra={"status": raw[:64], "stored_as": None})
+    return None
 
 
 def _insert(session: AsyncSession) -> Any:

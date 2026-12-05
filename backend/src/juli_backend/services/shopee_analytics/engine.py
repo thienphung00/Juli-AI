@@ -84,7 +84,7 @@ class RawLine:
     line_no: int
     ordered_at: datetime
     paid_at: datetime | None
-    status: str
+    status: str | None
     item_id: str
     sku: str | None
     variation_sku: str | None

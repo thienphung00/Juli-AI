@@ -154,6 +154,10 @@ describe("the pieces", () => {
     expect(mapStatus("Người mua xác nhận đã nhận được hàng, tuy nhiên Người mua vẫn có thể gửi yêu cầu Trả hàng/Hoàn tiền tới ngày 2026-11-07.", "", true)).toBe("delivered");
     expect(mapStatus("Đã hủy", "Đã Chấp Thuận Yêu Cầu", false)).toBe("cancelled");
     expect(mapStatus("Đang giao", "", false)).toBe("in_transit");
+    // owner #328: handed to the carrier is in transit, never delivered via the "đã giao" prefix
+    expect(mapStatus("Đã giao cho ĐVVC", "", false)).toBe("in_transit");
+    expect(mapStatus("Đã giao cho ĐVVC 2026-11-03", "", false)).toBe("in_transit");
+    expect(mapStatus("Đã giao hàng", "", true)).toBe("delivered");
     expect(mapStatus("Hoàn thành", "Đã Chấp Thuận Yêu Cầu", true)).toBe("refunded_accepted");
     expect(mapStatus("Hoàn thành", "Đã Chấp Thuận Yêu Cầu", false)).toBe("refunded_not_received");
     expect(mapStatus("Hoàn thành", "Yêu Cầu Đang Chờ", true)).toBe("delivered");

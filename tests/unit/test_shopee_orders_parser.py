@@ -366,6 +366,10 @@ def test_the_browser_hash_algorithm_vector_is_pinned():
     [
         ("Hoàn thành", "", True, "delivered"),
         ("Đã giao", None, True, "delivered"),
+        # owner #328: handed to the carrier is in transit, with or without a date after it
+        ("Đã giao cho ĐVVC", None, False, "in_transit"),
+        ("Đã giao cho ĐVVC 2026-11-03", None, False, "in_transit"),
+        ("Đã giao hàng", None, True, "delivered"),
         (
             "Người mua xác nhận đã nhận được hàng, tuy nhiên Người mua vẫn có thể gửi yêu cầu "
             "Trả hàng/Hoàn tiền tới ngày 2026-11-07.",

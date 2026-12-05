@@ -265,3 +265,32 @@ def test_the_export_profit_title_names_the_unknown_orders():
     assert len(titles) == 1
     assert "1 đơn đủ chi phí" in titles[0]
     assert titles[0].endswith(", 1 đơn chưa rõ)")
+
+
+# --------------------------------------------------------------------- T8-2 round 2: ads, refund
+
+
+def test_a_missing_ad_allocation_keeps_the_order_in_profit_by_owner_decision():
+    # owner #327 (5): the shop profit charges ALL ad spend at shop level, so a line whose ad
+    # share cannot be split is not an unknown order; only that line's own profit is None
+    ads = _pair("a1", ad_attributed=True)
+    assert ads[1].missing == ("ads_allocation",)
+    assert ads[1].contribution is not None and ads[1].profit is None
+    both = _figure([_pair("k1"), ads])
+    assert (both.orders, both.unknown_orders) == (2, 0)
+
+
+def test_a_refund_with_no_settlement_row_is_outside_profit_and_not_a_guess():
+    # the refund cost is max(0, -payout) of the settlement row; no row = no cost yet, so the
+    # order is outside the profit base (like in transit), never charged 0 as if it were known
+    done = _pair("k1")
+    refund = _pair("r1", status=OrderStatus.REFUNDED_ACCEPTED)
+    assert refund[1].excluded_reason == "no_fee_no_profit"
+    assert refund[1].contribution is None and refund[1].profit is None
+    both = _figure([done, refund])
+    assert (both.profit, both.margin_pct, both.buyer_paid) == (
+        _figure([done]).profit,
+        _figure([done]).margin_pct,
+        _figure([done]).buyer_paid,
+    )
+    assert both.orders == 1  # the refund order is not a sale (glossary: refund statuses)

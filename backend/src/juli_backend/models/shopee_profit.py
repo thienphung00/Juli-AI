@@ -275,8 +275,9 @@ class ShopeeOrderLine(Base):
     ordered_at: Mapped[datetime] = mapped_column(ORDER_TIME)
     #: The GMT+7 calendar day of ``ordered_at``; every per-day reader groups by it.
     day: Mapped[date] = mapped_column(Date, default=_day_default)
-    #: One of :data:`ORDER_LINE_STATUSES`.
-    status: Mapped[str] = mapped_column(String(64))
+    #: One of :data:`ORDER_LINE_STATUSES`; NULL = a status text no mapping knows (migration 143,
+    #: batch-1204 T8-5): read as unknown, never a guess.
+    status: Mapped[str | None] = mapped_column(String(64), nullable=True)
     item_id: Mapped[str] = mapped_column(String(64))
     variation_id: Mapped[str] = mapped_column(
         String(64), default=ITEM_LEVEL_VARIATION, server_default=ITEM_LEVEL_VARIATION

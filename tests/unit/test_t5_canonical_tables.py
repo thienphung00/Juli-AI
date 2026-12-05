@@ -249,14 +249,16 @@ def test_a_canonical_status_is_stored_as_it_is(status):
     assert canonical_status(status.upper(), paid=False) == status
 
 
-def test_an_unknown_status_is_in_transit_when_paid_else_pending_and_logged(caplog):
+def test_an_unknown_status_is_stored_as_none_and_logged(caplog):
+    # T8-5 (owner #327, migration 143): the old default (in_transit when paid, else pending)
+    # guessed a status; an unmapped text is now NULL, read as unknown, logged with its text
     with caplog.at_level(logging.WARNING, logger="juli_backend.services.ingest.writers"):
-        assert canonical_status("SHIPPED", paid=True) == "in_transit"
-        assert canonical_status("mystery", paid=False) == "pending"
+        assert canonical_status("SHIPPED", paid=True) is None
+        assert canonical_status("mystery", paid=False) is None
     logged = [r for r in caplog.records if r.getMessage() == "order_line_status_unknown"]
     assert [(getattr(r, "status"), getattr(r, "stored_as")) for r in logged] == [
-        ("SHIPPED", "in_transit"),
-        ("mystery", "pending"),
+        ("SHIPPED", None),
+        ("mystery", None),
     ]
 
 
@@ -310,7 +312,7 @@ async def test_order_line_writer_reads_naive_times_as_vietnam_local(session):
     second = stored[f"{2:032x}"]
     assert second.ordered_at == datetime(2026, 10, 1, 17, 30, tzinfo=UTC)
     assert second.day == DAY + timedelta(days=1)
-    assert stored[f"{3:032x}"].status == "pending"
+    assert stored[f"{3:032x}"].status is None  # T8-5: an unknown text is NULL, not a guess
     fourth = stored[f"{4:032x}"]
     assert fourth.ordered_at == datetime(2026, 9, 30, 20, 0, tzinfo=UTC)
     assert fourth.day == DAY

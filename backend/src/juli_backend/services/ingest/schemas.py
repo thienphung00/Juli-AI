@@ -1066,8 +1066,8 @@ Text120 = Annotated[str, StringConstraints(max_length=120)]
 
 
 #: The canonical order-line statuses (migration 134, T5 §3): the writer stores one of these; any
-#: other value a sender posts becomes ``in_transit`` when the line was paid, else ``pending``
-#: (``writers.canonical_status``, logged).
+#: other value a sender posts is stored as NULL, read as unknown (``writers.canonical_status``,
+#: logged; migration 143).
 #: The same tuple as ``models.shopee_profit.ORDER_LINE_STATUSES`` (a unit test keeps them equal).
 ORDER_STATUSES: tuple[str, ...] = (
     "pending",
@@ -1090,7 +1090,7 @@ class ShopeeOrderLineRow(PeriodRowBase):
     keyed hash.
 
     Money is VND. ``status`` is an :data:`ORDER_STATUSES` value (another value is stored as
-    ``in_transit`` when paid, else ``pending``; the wire keeps ``shopee_subsidy``, stored as
+    NULL, read as unknown; the wire keeps ``shopee_subsidy``, stored as
     ``order_lines.platform_subsidy``). Naive times are Vietnam local. Order-level amounts
     (shop voucher, Shopee voucher, combo, buyer shipping, bank promotion, actual fees) are
     already SPLIT across the order's lines by line value (``Σ`` of the lines is the order's
