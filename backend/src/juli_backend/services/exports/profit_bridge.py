@@ -61,8 +61,6 @@ class ProfitBridge:
     orders: int | None
     lost_gmv: float
     lost_orders: int
-    #: Shopee stated no cancelled day total: the cancelled line is a dash, never 0 or a guess
-    lost_unknown: bool
     pending_gmv: float  # in transit: no outcome yet, outside the profit
     pending_orders: int
     #: the refund orders (REFUND_STATUSES): no sale. None = a dash (no refund-status line and no
@@ -97,6 +95,8 @@ class ProfitBridge:
     profit: float | None  # the dashboard's profit (known_cost_profit)
     margin_pct: float | None
     withheld: bool = False  # R1: share outside 70-100 %: gộp, đóng góp and ròng are "—"
+    #: Shopee stated no cancelled day total: the cancelled line is a dash, never 0 or a guess
+    lost_unknown: bool = False
 
 
 def _f(value: Decimal | None) -> float | None:
