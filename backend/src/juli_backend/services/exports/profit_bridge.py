@@ -13,7 +13,7 @@ Two blocks:
   total holds an order cancelled after confirmation but not one cancelled before it, which the
   order file still lists (no field tells the two apart), so on Shopee's total the cancelled line
   is the registry's ONE cancelled figure (``cancelled_gmv`` / ``cancelled_orders``: Shopee's day
-  totals first, the line-based share only as a flagged fallback, both in the metrics layer). The
+  totals only; none = unknown, a dash, in the metrics layer). The
   refund line is Shopee's returned day total (``refund_gmv``) when it is fed, else the refund
   lines' share; a dash when neither exists. What is left is split over the in-transit and
   delivered orders by their buyer paid (the basis of Shopee's day totals), whole đồng,
@@ -61,6 +61,8 @@ class ProfitBridge:
     orders: int | None
     lost_gmv: float
     lost_orders: int
+    #: Shopee stated no cancelled day total: the cancelled line is a dash, never 0 or a guess
+    lost_unknown: bool
     pending_gmv: float  # in transit: no outcome yet, outside the profit
     pending_orders: int
     #: the refund orders (REFUND_STATUSES): no sale. None = a dash (no refund-status line and no
@@ -216,6 +218,7 @@ def profit_bridge(view: Any) -> ProfitBridge:
         orders=view.metrics.orders,
         lost_gmv=float(lost_gmv),
         lost_orders=lost_orders,
+        lost_unknown=refunds_in_gmv and bool(getattr(view.metrics, "cancelled_unknown", False)),
         pending_gmv=float(pending_gmv),
         pending_orders=len({ln.order_id for ln, _ in pending}),
         # held in Shopee's total: its share; else the order file's (outside the sale lines)

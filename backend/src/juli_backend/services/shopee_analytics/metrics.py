@@ -81,29 +81,24 @@ def cancelled_share(pairs: Iterable[tuple[Any, Any]], scale: Decimal | None) -> 
 
 
 def cancelled_row(
-    gmv: Decimal | None, orders: int | None, estimated: bool = False
+    gmv: Decimal | None, orders: int | None, unknown: bool = False
 ) -> dict[str, Any] | None:
-    """The own row, only when non-zero. ``estimated`` is set only on the flagged line fallback."""
-    if not gmv and not orders:
+    """The own row, only when Shopee's total states it and it is non-zero (unknown = no row)."""
+    if unknown or (not gmv and not orders):
         return None
-    row: dict[str, Any] = {"label": CANCELLED_LABEL, "gmv": num(gmv), "orders": orders or 0}
-    if estimated:
-        row["estimated"] = True
-    return row
+    return {"label": CANCELLED_LABEL, "gmv": num(gmv), "orders": orders or 0}
 
 
-def cancelled_of(view: PeriodView, scale: Decimal | None) -> tuple[Decimal, int, bool]:
-    """(GMV, đơn, estimated) of the cancelled-after-confirm orders: THE single definition
-    (registry ids ``cancelled_gmv`` / ``cancelled_orders``). Shopee's own day totals first; the
-    line-based share (:func:`cancelled_share`) only when the window has none, flagged."""
+def cancelled_of(view: PeriodView) -> tuple[Decimal, int, bool]:
+    """(GMV, đơn, unknown) of the cancelled-after-confirm orders: THE single definition (registry
+    ids ``cancelled_gmv`` / ``cancelled_orders``) = Shopee's own day totals of the window. The
+    order lines are never a fallback (a cancelled line may be outside Shopee's total): no total is
+    unknown, shown as no row, never a scaled guess."""
     totals = view.data.totals
-    line_gmv, line_orders = cancelled_share(view.pairs, scale)
     held_orders = getattr(totals, "cancelled_orders", None)
-    gmv = resolve_cancelled(getattr(totals, "cancelled_gmv", None), line_gmv)
-    orders = resolve_cancelled(
-        None if held_orders is None else Decimal(held_orders), Decimal(line_orders)
-    )
-    return gmv.value, int(orders.value), gmv.estimated or orders.estimated
+    gmv = resolve_cancelled(getattr(totals, "cancelled_gmv", None))
+    orders = resolve_cancelled(None if held_orders is None else Decimal(held_orders))
+    return gmv.value, int(orders.value), gmv.unknown or orders.unknown
 
 
 def allocate(total: Decimal, parts: dict[str, Decimal]) -> dict[str, Decimal]:
@@ -172,8 +167,8 @@ class ShopMetrics:
     #: owner #103 10a: the cancelled-after-confirmation share (inside the shop GMV, in no product)
     cancelled_gmv: Decimal = ZERO
     cancelled_orders: int = 0
-    #: True = the line-based fallback (no Shopee day total for the window): flagged, same id
-    cancelled_estimated: bool = False
+    #: True = Shopee stated no cancelled day total for the window: unknown (no row), not 0
+    cancelled_unknown: bool = False
 
     def coverage(self) -> dict[str, Any]:
         """ "N/30 ngày có dữ liệu": the one coverage every surface of this window shows."""
@@ -248,8 +243,9 @@ class ShopMetrics:
             "gmv_scale": ratio(self.gmv_scale),
             "unattributed_gmv": num(self.unattributed_gmv),
             "cancelled_after_confirm": cancelled_row(
-                self.cancelled_gmv, self.cancelled_orders, self.cancelled_estimated
+                self.cancelled_gmv, self.cancelled_orders, self.cancelled_unknown
             ),
+            "cancelled_known": not self.cancelled_unknown,
             "read_from": self.read_from,
             "sources": dict(self.sources),
             "split_note": SPLIT_NOTE,
@@ -278,6 +274,7 @@ def _splits(
     gmv: Decimal | None,
     orders: int | None,
     spread: Mapping[str, SpreadDay] | None = None,
+    cancelled_in_total: Decimal = ZERO,
 ) -> tuple[dict[str, ProductSplit], Decimal | None, Decimal | None]:
     """Per product: order lines (all listings, excluded ones too, so the shop adds up) scaled to
     the shop totals. Returns the splits and the GMV / đơn scale factors. ``spread`` = the day's
@@ -286,9 +283,10 @@ def _splits(
     line_gmv: dict[str, Decimal] = defaultdict(lambda: ZERO)
     units: dict[str, int] = defaultdict(int)
     order_ids: dict[str, set[str]] = defaultdict(set)
-    # owner #99: Shopee's shop total still holds an order cancelled after confirmation, so the
-    # scale is made with EVERY sale line; the cancelled lines' share is then left out of the
-    # product (the products add up to the shop minus that share, by design)
+    # owner #99 + 05/12: Shopee's shop total holds the cancelled-after-confirm amount it STATES
+    # (``cancelled_in_total``, its day totals) and nothing else of the cancelled lines. The scale is
+    # made with the NON-cancelled sale lines against the total less that amount, so a cancelled
+    # order outside Shopee's total never shrinks the products (products + cancelled = the shop)
     canc_gmv: dict[str, Decimal] = defaultdict(lambda: ZERO)
     canc_units: dict[str, int] = defaultdict(int)
     canc_orders: dict[str, set[str]] = defaultdict(set)
@@ -302,20 +300,26 @@ def _splits(
             canc_gmv[ln.product_id] += ln.order_value
             canc_units[ln.product_id] += ln.qty
             canc_orders[ln.product_id].add(ln.order_id)
+    kept_gmv = {i: line_gmv[i] - canc_gmv[i] for i in line_gmv}
     total_line_gmv = sum(line_gmv.values(), ZERO)
+    total_kept_gmv = sum(kept_gmv.values(), ZERO)
     total_line_orders = view.line_orders
     if total_line_gmv > 0:
-        scale = (gmv / total_line_gmv) if gmv is not None else None
+        product_gmv = None if gmv is None else max(gmv - cancelled_in_total, ZERO)
+        if product_gmv is None:
+            scale = None
+        else:  # no kept line (only cancelled ones): the products are 0, the scale stays 1
+            scale = product_gmv / total_kept_gmv if total_kept_gmv > 0 else Decimal(1)
         o_scale = (
             Decimal(orders) / Decimal(total_line_orders)
             if orders is not None and total_line_orders
             else None
         )
-        shares = allocate(gmv, dict(line_gmv)) if gmv is not None else dict(line_gmv)
+        shares = allocate(product_gmv, kept_gmv) if product_gmv is not None else dict(kept_gmv)
         out = {}
         for i in line_gmv:
             kept_orders = order_ids[i] - canc_orders[i]
-            own = shares[i] - shares[i] * canc_gmv[i] / line_gmv[i]
+            own = shares[i]
             out[i] = ProductSplit(
                 i,
                 own.quantize(Decimal(1), rounding=ROUND_HALF_UP),
@@ -395,9 +399,9 @@ def shop_metrics(
     """The window's core numbers, once. Every screen's headline comes from here. ``spread``: the
     rebuild's per-day share of longer Shopee periods (P99, :mod:`.period_spread`)."""
     gmv, orders = view.shop_gmv, view.shop_orders
-    splits, scale, _ = _splits(view, gmv, orders, spread)
+    cancelled = cancelled_of(view)
+    splits, scale, _ = _splits(view, gmv, orders, spread, cancelled[0])
     views, clicks = _funnel(view)
-    cancelled = cancelled_of(view, scale)
     daily = view.data.ads_daily
     p = view.profit
     profit: Decimal | None = p.profit if p.profit is not None else p.profit_on_covered
@@ -430,7 +434,7 @@ def shop_metrics(
         else ZERO,
         cancelled_gmv=cancelled[0],
         cancelled_orders=cancelled[1],
-        cancelled_estimated=cancelled[2],
+        cancelled_unknown=cancelled[2],
         days_with_data=_raw_days(view) if orders is not None else 0,
         sources={
             "gmv": gmv_tag,

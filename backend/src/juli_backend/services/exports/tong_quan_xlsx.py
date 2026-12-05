@@ -492,8 +492,8 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
     )
     top = (
         ("GMV (giá trị đơn đặt)", b.gmv, b.orders, source_label("gmv")),
-        (f"− {METRICS['cancelled_gmv'].label_vi}", -b.lost_gmv, b.lost_orders,
-         source_label("cancelled_gmv")),
+        (f"− {METRICS['cancelled_gmv'].label_vi}", None if b.lost_unknown else -b.lost_gmv,
+         None if b.lost_unknown else b.lost_orders, source_label("cancelled_gmv")),
         (f"− {METRICS['in_transit_gmv'].label_vi}", -b.pending_gmv, b.pending_orders,
          source_label("in_transit_gmv")),
         *refunds,

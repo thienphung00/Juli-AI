@@ -460,11 +460,11 @@ def _build() -> dict[str, MetricDef]:
     )
 
     # Order outcomes of the shop total (batch-1204 T2, owner #314 / #316): contract-10 OrderStatus
-    # meanings. ONE cancelled formula: Shopee's own day totals first (shop_overview extra
-    # cancelled_sales / cancelled_orders), the line-based share only as a FLAGGED fallback
+    # meanings. ONE cancelled formula: Shopee's own day totals (shop_overview extra
+    # cancelled_sales / cancelled_orders); no total = unknown, never a line guess
     # (components.resolve_cancelled). in_transit = confirmed, not delivered, inside đơn and GMV,
     # no fee, no profit; the refund statuses are not sales.
-    totals_note = "Shopee day totals first; line-based share only as a flagged fallback"
+    totals_note = "Shopee day totals only; no total = unknown (a dash), never a line-based guess"
     b.add(
         "cancelled_gmv",
         "Đơn hủy",

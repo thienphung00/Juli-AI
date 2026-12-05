@@ -92,10 +92,10 @@ def test_registry_ids_exist_with_the_contract_10_meanings():
     assert order_outcomes({"gmv": D(1)})["refund_gmv"] is None  # absent = no figure, not 0
 
 
-def test_day_totals_first_and_the_line_share_only_as_a_flagged_fallback():
-    assert resolve_cancelled(D(150_000), D(999)) == Resolved(D(150_000), False)
-    assert resolve_cancelled(None, D(999)).estimated is True
-    assert resolve_cancelled(D(0), D(999)).value == 0  # a real 0 total beats the fallback
+def test_day_totals_only_and_no_total_is_unknown_never_a_line_guess():
+    assert resolve_cancelled(D(150_000)) == Resolved(D(150_000), False)
+    assert resolve_cancelled(None) == Resolved(D(0), True)  # unknown: a dash, not a scaled guess
+    assert resolve_cancelled(D(0)).unknown is False  # a real 0 total is a known 0
     assert resolve_refund(None, None) is None  # both sources missing: a dash, never 0
     assert resolve_refund(D(5), D(9)) == D(5)
     assert resolve_refund(None, D(9)) == D(9)
@@ -105,18 +105,55 @@ def _dash_view(totals, pairs):
     return SimpleNamespace(pairs=pairs, data=SimpleNamespace(totals=totals))
 
 
-def test_the_dashboard_row_uses_the_shopee_totals_and_flags_the_fallback():
+def test_the_dashboard_row_is_shopee_totals_or_unknown():
     pairs = [_pair("c1", 50_000, 3, status=OrderStatus.CANCELLED)]
     held = SimpleNamespace(cancelled_gmv=D(70_000), cancelled_orders=2)
-    gmv, orders, estimated = dash.cancelled_of(_dash_view(held, pairs), D(1))
-    assert (gmv, orders, estimated) == (D(70_000), 2, False)
+    assert dash.cancelled_of(_dash_view(held, pairs)) == (D(70_000), 2, False)
     none = SimpleNamespace(cancelled_gmv=None, cancelled_orders=None)
-    gmv, orders, estimated = dash.cancelled_of(_dash_view(none, pairs), D(1))
-    assert (gmv, orders, estimated) == (D(50_000), 1, True)
-    assert dash.cancelled_row(gmv, orders, True)["estimated"] is True
-    assert "estimated" not in dash.cancelled_row(
-        D(70_000), 2
-    )  # JSON key stays, flag only on fallback
+    assert dash.cancelled_of(_dash_view(none, pairs))[2] is True
+    assert dash.cancelled_row(D(70_000), 2) == {
+        "label": "Đơn hủy sau xác nhận",
+        "gmv": 70_000,
+        "orders": 2,
+    }
+    assert dash.cancelled_row(D(0), 0, True) is None  # unknown: no row
+    assert dash.cancelled_row(D(70_000), 2, True) is None
+
+
+def _split_view(cancelled_amount):
+    from tests.unit.test_r1_dec_ads_cancel import _line
+
+    pairs = [
+        (_line("o1", "A", 100_000), None),
+        (_line("o2", "B", cancelled_amount, OrderStatus.CANCELLED), None),
+    ]
+    return SimpleNamespace(pairs=pairs, line_orders=2)
+
+
+def test_a_day_whose_total_excludes_the_cancelled_order_keeps_the_products_whole():
+    """gmv (Shopee total) 100.000 < line gmv 200.000 because the cancelled 100.000 order is NOT
+    in the total, and Shopee's day total says cancelled 0: no cancelled row, product A keeps its
+    whole 100.000 (the old scale 0.5 gave A 50.000 and a 'cancelled' 50.000)."""
+    splits = dash._splits(_split_view(100_000), D(100_000), 1, None, D(0))[0]
+    assert splits["A"].gmv == D(100_000)
+    assert dash.cancelled_row(D(0), 0, False) is None
+
+
+def test_a_day_whose_total_holds_the_cancelled_order_shows_shopees_amount():
+    """gmv 200.000 holds the cancelled 100.000 order and Shopee's total says so: the row is
+    that 100.000 and product A is the rest (100.000); products + cancelled = the shop."""
+    splits = dash._splits(_split_view(100_000), D(200_000), 2, None, D(100_000))[0]
+    assert splits["A"].gmv == D(100_000)
+    assert splits["B"].gmv == 0
+    assert dash.cancelled_row(D(100_000), 1) == {
+        "label": "Đơn hủy sau xác nhận", "gmv": 100_000, "orders": 1,
+    }  # fmt: skip
+    assert sum(x.gmv for x in splits.values()) + D(100_000) == D(200_000)
+
+
+def test_with_no_cancelled_total_the_cancelled_lines_do_not_take_a_share_of_the_total():
+    splits = dash._splits(_split_view(100_000), D(100_000), 1, None, D(0))[0]
+    assert sum(x.gmv for x in splits.values()) == D(100_000)  # unattributed stays 0
 
 
 def test_do_luong_cancel_rate_reads_shopee_cancelled_orders_first():

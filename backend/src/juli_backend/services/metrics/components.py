@@ -89,8 +89,8 @@ _ALL = (
     _c(
         "cancelled_gmv",
         V,
-        "cancelled after confirmation: Shopee day totals (extra.cancelled_sales); the line-based "
-        "share is a flagged fallback (resolve_cancelled)",
+        "cancelled after confirmation: Shopee day totals (extra.cancelled_sales); no total is "
+        "unknown, never a line-based guess (resolve_cancelled)",
         "shop_overview",
         _C,
         "extra.cancelled_sales",
@@ -377,18 +377,20 @@ def gate_source(platform: Platform, source: str, components: Components) -> Comp
 
 @dataclass(frozen=True)
 class Resolved:
-    """A figure and whether it is the fallback (flagged), never silent."""
+    """A figure and whether it is unknown (``value`` is 0 then: a dash, never a guess)."""
 
     value: Decimal
-    estimated: bool
+    unknown: bool
 
 
-def resolve_cancelled(total: Decimal | None, fallback: Decimal) -> Resolved:
-    """THE cancelled formula (owner #316): Shopee's day total first; the line-based share only
-    when the window has no such total, flagged ``estimated``. Every consumer calls this."""
-    if total is not None:
-        return Resolved(total, False)
-    return Resolved(fallback, True)
+def resolve_cancelled(total: Decimal | None) -> Resolved:
+    """THE cancelled formula (owner #316, rule 05/12): Shopee's day total of the window, nothing
+    else. Order lines are NOT a fallback: a cancelled line may sit outside Shopee's total (its day
+    total already leaves the order out), so scaling or summing lines would present orders as
+    "cancelled after confirm" that the total never held. No total = unknown (a dash)."""
+    if total is None:
+        return Resolved(Decimal(0), True)
+    return Resolved(total, False)
 
 
 def resolve_refund(total: Decimal | None, line_refunds: Decimal | None) -> Decimal | None:

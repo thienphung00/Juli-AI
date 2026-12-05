@@ -120,6 +120,13 @@ def _aff_cost_day(view: PeriodView, day: date, product: str | None = None) -> fl
     return None if cost is None else float(cost)
 
 
+def _cancelled_pair(metrics: Any) -> tuple[float, float]:
+    """(GMV, đơn) of the cancelled row; an unknown total is the zero pair (no row is added)."""
+    if getattr(metrics, "cancelled_unknown", False):
+        return (0.0, 0.0)
+    return (float(metrics.cancelled_gmv), float(metrics.cancelled_orders))
+
+
 def day_channels(
     gmv_by: dict[str, float | None], total: float | None, *, no_ads: bool = False
 ) -> dict[str, float | None]:
@@ -507,10 +514,8 @@ async def collect_tong_quan(
         rows.extend(
             with_cancelled_row(
                 rest,
-                (float(view.metrics.cancelled_gmv), float(view.metrics.cancelled_orders)),
-                (float(pview.metrics.cancelled_gmv), float(pview.metrics.cancelled_orders))
-                if pview is not None
-                else (0.0, 0.0),
+                _cancelled_pair(view.metrics),
+                _cancelled_pair(pview.metrics) if pview is not None else (0.0, 0.0),
             )
         )
 
