@@ -16,6 +16,15 @@ from juli_backend.repositories.repos import GraphRepo
 logger = logging.getLogger(__name__)
 
 
+def _naive_utc_now() -> datetime:
+    """Current UTC time without tzinfo.
+
+    ``campaigns.completed_at`` and ``graph_edges.computed_at`` are naive
+    ``DateTime`` columns; asyncpg rejects tz-aware values for them.
+    """
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
 @dataclass(frozen=True)
 class OutcomeIngestResult:
     campaign_id: uuid.UUID
@@ -74,7 +83,7 @@ async def ingest_campaign_outcome(
         if predicted_conversion is not None:
             campaign.predicted_conversion = predicted_conversion
         campaign.status = "completed"
-        campaign.completed_at = datetime.now(UTC)
+        campaign.completed_at = _naive_utc_now()
         campaign.idempotency_key = idempotency_key
         await session.flush()
     else:
@@ -89,7 +98,7 @@ async def ingest_campaign_outcome(
             realized_conversion=realized_conversion,
             idempotency_key=idempotency_key,
         )
-        campaign.completed_at = datetime.now(UTC)
+        campaign.completed_at = _naive_utc_now()
         await session.flush()
 
     weight = compute_calibration_weight(
@@ -108,7 +117,7 @@ async def ingest_campaign_outcome(
             ),
         }
     )
-    computed_at = datetime.now(UTC)
+    computed_at = _naive_utc_now()
     edge_count = 0
     for product_id in product_ids:
         await repo.upsert_edge(
