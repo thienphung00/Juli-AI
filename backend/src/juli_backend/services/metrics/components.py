@@ -85,6 +85,71 @@ _ALL = (
     _c("gmv", V, "platform-reported shop GMV", "shop_overview", _C, "gmv"),
     _c("orders", N, "platform-reported orders", "shop_overview", _C, "orders"),
     _c("units", N, "platform-reported units sold", "shop_overview", _C, "units"),
+    # order outcomes (batch-1204 T2): Shopee's day totals (shop_overview JSONB extra), not columns
+    _c(
+        "cancelled_gmv",
+        V,
+        "cancelled after confirmation: Shopee day totals (extra.cancelled_sales); no total is "
+        "unknown, never a line-based guess (resolve_cancelled)",
+        "shop_overview",
+        _C,
+        "extra.cancelled_sales",
+        in_doc=False,
+    ),
+    _c(
+        "cancelled_orders",
+        N,
+        "cancelled orders of Shopee's day totals (extra.cancelled_orders)",
+        "shop_overview",
+        _C,
+        "extra.cancelled_orders",
+        in_doc=False,
+    ),
+    _c(
+        "returned_gmv",
+        V,
+        "refund / return sales of Shopee's day totals (extra.returned_sales); None until fed",
+        "shop_overview",
+        _C,
+        "extra.returned_sales",
+        in_doc=False,
+    ),
+    _c(
+        "returned_orders",
+        N,
+        "refund / return orders of Shopee's day totals (extra.returned_orders); None until fed",
+        "shop_overview",
+        _C,
+        "extra.returned_orders",
+        in_doc=False,
+    ),
+    _c(
+        "in_transit_gmv",
+        V,
+        "GMV of the in-transit order lines (confirmed, not delivered)",
+        "order_lines",
+        _C,
+        "in_transit_gmv",
+        in_doc=False,
+    ),
+    _c(
+        "in_transit_orders",
+        N,
+        "in-transit orders",
+        "order_lines",
+        _C,
+        "in_transit_orders",
+        in_doc=False,
+    ),
+    _c(
+        "payout",
+        V,
+        "Shopee payout of the orders with an income row",
+        "order_income",
+        _C,
+        "payout",
+        in_doc=False,
+    ),
     # order lines, confirmed, GMT+7 day
     _c("line_gmv", V, "GMV of confirmed order lines", "order_lines", _C, "gmv"),
     _c("line_orders", N, "distinct confirmed orders in the lines", "order_lines", _C, "order_id"),
@@ -308,3 +373,34 @@ def gate_source(platform: Platform, source: str, components: Components) -> Comp
     if source_available(platform, source):
         return components
     return {cid: None for cid in components}
+
+
+@dataclass(frozen=True)
+class Resolved:
+    """A figure and whether it is unknown (``value`` is 0 then: a dash, never a guess)."""
+
+    value: Decimal
+    unknown: bool
+
+
+def resolve_cancelled(total: Decimal | None) -> Resolved:
+    """THE cancelled formula (owner #316, rule 05/12): Shopee's day total of the window, nothing
+    else. Order lines are NOT a fallback: a cancelled line may sit outside Shopee's total (its day
+    total already leaves the order out), so scaling or summing lines would present orders as
+    "cancelled after confirm" that the total never held. No total = unknown (a dash)."""
+    if total is None:
+        return Resolved(Decimal(0), True)
+    return Resolved(total, False)
+
+
+def resolve_refund(total: Decimal | None, line_refunds: Decimal | None) -> Decimal | None:
+    """The refund figure (registry ``refund_gmv``). Per-order refund-status lines (the returns list,
+    ``order_returns``) come FIRST: Shopee's returned day totals were seen at 0 on every day while
+    the returns page lists hundreds of requests, so a stated 0 is not a known refund of 0. Then a
+    POSITIVE day total. ``None`` (a dash, never 0) when neither exists. ``line_refunds`` is
+    ``None`` when the window has no refund-status line at all."""
+    if line_refunds is not None:
+        return line_refunds
+    if total is not None and total > 0:
+        return total
+    return None

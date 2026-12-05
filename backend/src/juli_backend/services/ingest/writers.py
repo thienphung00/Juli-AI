@@ -69,6 +69,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeAffiliateOrderLineRow,
     ShopeeItemSnapshotRow,
     ShopeeOrderLineRow,
+    ShopeeOrderReturnRow,
     ShopeeShopHealthDailyRow,
 )
 from juli_backend.services.shopee_profit.as_of_store import recompute_as_of_prices
@@ -754,3 +755,79 @@ async def write_item_snapshots(
         # idempotent; a file row is never touched).
         await recompute_as_of_prices(session, shop_id, item_ids=touched, platform=platform)
     return len(values)
+
+
+# -- order returns (batch-1204 T2) ------------------------------------------------------------
+
+#: How final a stored status is for this dataset: a post moves a line up, never down or sideways.
+#: ``cancelled`` and ``returned`` are final; ``refunded_accepted`` (refund granted) can become
+#: ``refunded_not_received`` or ``returned``; ``refunded_not_received`` (the parcel is on its way
+#: back) can become ``returned``; every other status is below all of them.
+_RETURN_STRENGTH = {
+    "refunded_accepted": 1,
+    "refunded_not_received": 2,
+    "returned": 3,
+    "cancelled": 3,
+}
+
+
+async def write_order_returns(
+    session: AsyncSession,
+    rows: list[ShopeeOrderReturnRow],
+    body: IngestBody,
+    provenance: dict[str, Any],
+) -> None:
+    """Move the STATUS of the lines of each returned / cancelled order. Never creates a line (an
+    order the shop has no line for stays unknown: counted in one log line), never touches a line a
+    higher-ranked source wrote, never lowers a status, and repeating a post changes nothing. The
+    refund amount is not stored here (the refund cost is the settlement's)."""
+    shop_id, platform = provenance["shop_id"], provenance["platform"]
+    #: ``keeps_own`` / ``unresolved`` move nothing; they are counted so none is dropped silently
+    not_applied = {"keeps_own": 0, "unresolved": 0}
+    by_combo: dict[str, int] = defaultdict(int)
+    wanted: dict[str, str] = {}
+    for row in rows:
+        if row.status in not_applied:
+            not_applied[row.status] += 1
+            by_combo[f"{row.status}:{row.combo or 'unknown'}"] += 1
+        else:
+            wanted[row.order_ref] = row.status
+    rank = _rank(provenance)
+    found: set[str] = set()
+    moved = 0
+    for part in _chunks(sorted(wanted)):
+        stored = await session.execute(
+            select(
+                ShopeeOrderLine.id,
+                ShopeeOrderLine.order_ref,
+                ShopeeOrderLine.status,
+                ShopeeOrderLine.source_rank,
+            ).where(
+                ShopeeOrderLine.shop_id == shop_id,
+                ShopeeOrderLine.platform == platform,
+                ShopeeOrderLine.order_ref.in_(part),
+            )
+        )
+        for line_id, ref, status, line_rank in stored:
+            found.add(ref)
+            new = wanted[ref]
+            if line_rank > rank or _RETURN_STRENGTH.get(new, 0) <= _RETURN_STRENGTH.get(status, 0):
+                continue
+            await session.execute(
+                update(ShopeeOrderLine)
+                .where(ShopeeOrderLine.id == line_id, ShopeeOrderLine.shop_id == shop_id)
+                .values(status=new, updated_at=provenance["updated_at"])
+            )
+            moved += 1
+    logger.info(
+        "order_returns_applied",
+        extra={
+            "shop_id": str(shop_id),
+            "orders": len(wanted),
+            "lines_moved": moved,
+            "orders_without_lines": len(wanted) - len(found),
+            "keeps_own": not_applied["keeps_own"],
+            "unresolved": not_applied["unresolved"],
+            "not_applied_by_combo": dict(sorted(by_combo.items())),
+        },
+    )

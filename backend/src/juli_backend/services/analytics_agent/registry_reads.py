@@ -104,3 +104,25 @@ def _marketing(
         float(total) if isinstance(total, Decimal) else None,
         float(pct) if isinstance(pct, Decimal) else None,
     )
+
+
+#: the order-outcome ids of the shop total (batch-1204 T2): the same ids the dashboard, Đo lường
+#: and the export read; no formula lives here
+ORDER_OUTCOME_IDS = (
+    "cancelled_gmv",
+    "cancelled_orders",
+    "in_transit_gmv",
+    "refund_gmv",
+    "delivered_revenue",
+    "payout",
+)
+
+
+def order_outcomes(components: Any) -> dict[str, Decimal | None]:
+    """Cancelled, in-transit, refund, delivered revenue and payout of one window over its registry
+    components, each evaluated by the registry (``None`` = no figure: a dash, never 0)."""
+    out: dict[str, Decimal | None] = {}
+    for metric_id in ORDER_OUTCOME_IDS:
+        v = raw_value(metric_id, components)
+        out[metric_id] = v if isinstance(v, Decimal) else None
+    return out

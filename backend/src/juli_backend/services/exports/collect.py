@@ -120,9 +120,11 @@ def _aff_cost_day(view: PeriodView, day: date, product: str | None = None) -> fl
     return None if cost is None else float(cost)
 
 
-def _day_totals(rows: funnel.FunnelRows) -> dict[date, Decimal]:
-    """Shopee's own GMV of each stored day with order data (the bridge's cancelled orders)."""
-    return {d.day: Decimal(d.gmv) for d in rows.shop_days if d.gmv is not None}
+def _cancelled_pair(metrics: Any) -> tuple[float, float]:
+    """(GMV, đơn) of the cancelled row; an unknown total is the zero pair (no row is added)."""
+    if getattr(metrics, "cancelled_unknown", False):
+        return (0.0, 0.0)
+    return (float(metrics.cancelled_gmv), float(metrics.cancelled_orders))
 
 
 def day_channels(
@@ -512,10 +514,8 @@ async def collect_tong_quan(
         rows.extend(
             with_cancelled_row(
                 rest,
-                (float(view.metrics.cancelled_gmv), float(view.metrics.cancelled_orders)),
-                (float(pview.metrics.cancelled_gmv), float(pview.metrics.cancelled_orders))
-                if pview is not None
-                else (0.0, 0.0),
+                _cancelled_pair(view.metrics),
+                _cancelled_pair(pview.metrics) if pview is not None else (0.0, 0.0),
             )
         )
 
@@ -584,7 +584,7 @@ async def collect_tong_quan(
         product_id=product_id, skus=skus, prev_kind=prev_kind, goal_gmv=goal_gmv,
         goal_profit=goal_profit, months=months, koc=koc, affiliate_share=share,
         analysis=analysis, no_ads=no_ads,
-        bridge=None if product_id else profit_bridge(view, _day_totals(frows)),
+        bridge=None if product_id else profit_bridge(view),
     )  # fmt: skip
 
 

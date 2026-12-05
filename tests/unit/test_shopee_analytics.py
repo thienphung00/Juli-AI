@@ -301,9 +301,12 @@ async def test_matrix_rows_carry_flows_levers_and_a_labelled_ads_overlay(session
     # line, then a product leaves out its cancelled-after-confirmation lines; that share is its
     # own row, so the products plus it add up to the shop GMV
     assert body["sums"]["gmv_shop"] == 7 * 275_000
-    assert stored.cancelled_gmv > 0
+    # 05/12: the seed states no Shopee cancelled day total, so the cancelled row is unknown (0, no
+    # row), never a scaled share of the lines. The one seed day whose only line is a cancelled
+    # order has its 275.000 in no product and in no cancelled row: it is unattributed GMV
+    assert stored.cancelled_gmv == 0
     assert sum(r["gmv"] for r in by.values()) + float(stored.cancelled_gmv) == pytest.approx(
-        body["sums"]["gmv_shop"], abs=len(by)
+        body["sums"]["gmv_shop"] - 275_000, abs=len(by)
     )
     assert gloves["gmv"] == pytest.approx(float(stored.products["1001"].gmv), abs=1)
     assert gloves["ads"]["basis"]["label"] == "đơn đã đặt"

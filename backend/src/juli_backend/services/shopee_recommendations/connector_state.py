@@ -94,6 +94,7 @@ READER_DATASETS: dict[str, tuple[str, ...]] = {
     "ads_products": ("ads_campaign_period",),
     "orders": ("order_lines",),
     "order_income": ("order_income",),
+    "returns": ("order_returns",),
     "traffic": (
         "traffic_overview",
         "shop_traffic",

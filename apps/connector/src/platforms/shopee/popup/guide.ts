@@ -80,6 +80,11 @@ export const READER_GUIDE: Record<ReaderId, PageGuide> = {
     path: null,
     pulls: "Doanh thu thực nhận, phí sàn, phí vận chuyển, voucher của từng đơn đã hoàn thành.",
   },
+  returns: {
+    title: "Đơn hàng › Trả hàng / Hoàn tiền / Hủy",
+    path: "/portal/sale/returnrefundcancel",
+    pulls: "Mã đơn, hướng xử lý, số tiền hoàn và trạng thái của đơn hủy, trả hàng, hoàn tiền. Không lấy tên người mua.",
+  },
   affiliate: {
     title: "Tiếp Thị Liên Kết › Báo cáo chuyển đổi",
     path: "/portal/web-seller-affiliate/conversion_report",
@@ -160,6 +165,7 @@ export const DATASET_LABELS: Record<Dataset, string> = {
   product_period: "Hiệu quả sản phẩm 30 ngày",
   order_lines: "Dòng đơn hàng",
   order_income: "Doanh thu từng đơn",
+  order_returns: "Đơn trả hàng / hoàn tiền",
   promotions: "Chương trình khuyến mãi",
   promotion_daily: "Khuyến mãi theo ngày",
   flash_sale: "Flash Sale",

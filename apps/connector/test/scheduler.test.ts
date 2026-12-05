@@ -254,6 +254,7 @@ describe("planJobs", () => {
       "products",
       "orders",
       "order_income",
+      "returns",
       "vouchers",
       "ads",
       "ads_detail",
