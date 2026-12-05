@@ -113,6 +113,7 @@ describe("mapMarketSearch: Shopee's current answer (item_basic null)", () => {
       pos: 1,
       is_ad: false,
       item_id: "2000001",
+      category: "100001",
       shop_id: "666001",
       shop_title: "Shop mẫu 1",
       title: "Hộp đựng mẫu loại 1",
@@ -137,6 +138,7 @@ describe("mapMarketSearch: Shopee's current answer (item_basic null)", () => {
       pos: 2,
       is_ad: false,
       item_id: "2000002",
+      category: "100001",
       shop_id: "666002",
       shop_title: "Shop mẫu 2",
       title: "Hộp đựng mẫu loại 2",
@@ -155,6 +157,7 @@ describe("mapMarketSearch: Shopee's current answer (item_basic null)", () => {
       pos: 3,
       is_ad: false,
       item_id: "2000003",
+      category: "100001",
       shop_id: "666003",
       title: "Hộp đựng mẫu loại 3",
       price: 132000,
@@ -259,10 +262,65 @@ describe("mapMarketSearch: Shopee's current answer (item_basic null)", () => {
   it("the page hook keeps only the mapped paths", () => {
     const trimmed = trimSearchBody(current);
     const out = JSON.stringify(trimmed);
-    const gone = ["user_secret", "extra_tracking", "unlisted_", "shop_icon", "liked_count", "catid", "is_sold_out", "item_basic", "images", "rating_count", "original_price", "deduction_info", "display_ad_tag"];
+    const gone = ["user_secret", "extra_tracking", "unlisted_", "shop_icon", "liked_count", "is_sold_out", "item_basic", "images", "rating_count", "original_price", "deduction_info", "display_ad_tag"];
     for (const dropped of gone) expect(out).not.toContain(dropped);
     expect(mapMarketSearch("k", trimmed, NOW).rows).toEqual(mapMarketSearch("k", current, NOW).rows);
     expect(trimSearchBody(trimmed)).toEqual(trimmed);
+  });
+});
+
+describe("T3-1: the card's category (catid) stays on the row", () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const catidOf = (rows: any[]) => rows.map((r) => r.category);
+
+  it("a current card keeps item_data.catid as a digit string, direct and through the page hook", () => {
+    expect(catidOf(mapMarketSearch("k", current, NOW).rows)).toEqual(["100001", "100001", "100001"]);
+    const trimmed = trimSearchBody(current);
+    expect(JSON.stringify(trimmed)).toContain("100001");
+    expect(catidOf(mapMarketSearch("k", trimmed, NOW).rows)).toEqual(["100001", "100001", "100001"]);
+  });
+
+  it("a string catid and a real zero are kept as they are; absent or non-digit stays absent, never 0", () => {
+    const body = cloneCurrent();
+    body.items[0].item_data.catid = "100002";
+    body.items[1].item_data.catid = 0;
+    delete body.items[2].item_data.catid;
+    for (const answer of [body, trimSearchBody(body)]) {
+      const rows = mapMarketSearch("k", answer, NOW).rows;
+      expect(rows[0]?.category).toBe("100002");
+      expect(rows[1]?.category).toBe("0");
+      expect(rows[2]).not.toHaveProperty("category");
+    }
+    for (const bad of [null, "", "12a", -5, 1.5, "-3", " 7", {}, [1], true]) {
+      const spoiled = cloneCurrent();
+      spoiled.items[0].item_data.catid = bad;
+      for (const answer of [spoiled, trimSearchBody(spoiled)]) {
+        expect(mapMarketSearch("k", answer, NOW).rows[0]).not.toHaveProperty("category");
+      }
+    }
+  });
+
+  it("an ad card keeps its own catid", () => {
+    const body = cloneCurrent();
+    body.items[1].adsid = 7;
+    body.items[1].item_data.catid = 100009;
+    const rows = mapMarketSearch("k", trimSearchBody(body), NOW).rows;
+    expect(rows[1]).toMatchObject({ is_ad: true, category: "100009" });
+  });
+
+  it("the old-card path (item_basic) keeps catid the same way", () => {
+    const body = clone();
+    body.items[0].item_basic.catid = 100003;
+    body.items[1].item_basic.catid = "100004";
+    body.items[2].item_basic.catid = "x1";
+    for (const answer of [body, trimSearchBody(body)]) {
+      const rows = mapMarketSearch("k", answer, NOW).rows;
+      expect(rows[0]?.category).toBe("100003");
+      expect(rows[1]?.category).toBe("100004");
+      expect(rows[2]).not.toHaveProperty("category");
+    }
+    // a card of the unchanged fixture states none
+    expect(mapMarketSearch("k", fixture, NOW).rows.every((r) => !("category" in r))).toBe(true);
   });
 });
 

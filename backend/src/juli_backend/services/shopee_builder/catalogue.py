@@ -54,6 +54,14 @@ def fold(text: str) -> str:
     return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
 
 
+def names_only(path: Any) -> tuple[str, ...]:
+    """A category path for a screen: only when it holds names. The Connector now stores Shopee's
+    numeric ids (batch-1204 T3); no screen prints a raw id (owner decision #316), so a path with
+    any all-digit entry is empty here."""
+    entries = tuple(str(p) for p in (path or ()))
+    return () if any(p.strip().isdigit() for p in entries) else entries
+
+
 def is_active(status: str | None, name: str | None = None) -> bool:
     """Not an unlisted / banned / deleted listing: by its status, or by Shopee's deleted-listing
     name (an older catalogue row with no status still carries it)."""
@@ -148,7 +156,7 @@ def picker(
     for item_id in ids:
         info = ctx.catalog.items.get(item_id)
         status = info.status if info else None
-        path = tuple(getattr(info, "category_path", ()) or ())
+        path = names_only(getattr(info, "category_path", ()))
         if not is_active(status, getattr(info, "name", None)):
             continue
         excluded = item_id in view.excluded

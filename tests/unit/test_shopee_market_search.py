@@ -219,6 +219,126 @@ async def test_an_older_read_uploaded_later_does_not_replace_the_days_summary(se
     assert summary.median_price_page1 == Decimal("5000")
 
 
+# -- batch-1204 T3: the category (catid) of a card and of a keyword ------------------------------
+
+
+async def _category_of(session) -> tuple[dict[int, Any], Any]:
+    cards = (await session.execute(select(MarketListingSnapshot))).scalars().all()
+    summary = (await session.execute(select(MarketKeywordSnapshot))).scalar_one()
+    return {c.pos: c.category for c in cards}, summary.category
+
+
+async def test_t3_2_listing_row_keeps_its_own_catid_ads_too_and_keyword_votes_without_ads(session):
+    shop = await _shop(session)
+    await _seed(session, shop)
+    rows = [
+        _card(1, 1000, category="100002"),
+        _card(2, 1000, category="100001"),
+        _card(3, 1000, category="100001"),
+        _card(4, 1000),  # states none: no vote
+        _card(5, 1000, is_ad=True, category="100009"),  # an ad: its own row, no vote
+        _card(6, 1000, is_ad=True, category="100009"),
+        _card(7, 1000, is_ad=True, category="100009"),
+    ]
+    await _ingest(session, shop, "market_search", _body(rows))
+    per_card, keyword = await _category_of(session)
+    assert per_card == {
+        1: "100002",
+        2: "100001",
+        3: "100001",
+        4: None,
+        5: "100009",
+        6: "100009",
+        7: "100009",
+    }
+    assert keyword == "100001"  # most common among the non-ad cards; the three ads do not count
+
+
+async def test_t3_2_a_tie_goes_to_the_catid_of_the_lowest_position(session):
+    shop = await _shop(session)
+    await _seed(session, shop)
+    rows = [
+        _card(1, 1000),
+        _card(2, 1000, category="200"),
+        _card(3, 1000, category="100"),
+        _card(4, 1000, category="100"),
+        _card(5, 1000, category="200"),
+    ]
+    await _ingest(session, shop, "market_search", _body(rows))
+    assert (await _category_of(session))[1] == "200"  # 100 and 200 tie 2-2; pos 2 < pos 3
+
+
+async def test_t3_2_no_card_with_a_catid_leaves_the_keyword_empty(session):
+    shop = await _shop(session)
+    await _seed(session, shop)
+    rows = [_card(1, 1000), _card(2, 1000), _card(3, 1000, is_ad=True, category="100009")]
+    await _ingest(session, shop, "market_search", _body(rows))
+    per_card, keyword = await _category_of(session)
+    assert per_card == {1: None, 2: None, 3: "100009"}
+    assert keyword is None
+
+
+async def test_t3_2_a_repost_of_the_same_card_updates_the_category(session):
+    shop = await _shop(session)
+    await _seed(session, shop)
+    # the first read comes from a Connector that sent no category
+    await _ingest(session, shop, "market_search", _body([_card(1, 1000), _card(2, 2000)]))
+    assert await _category_of(session) == ({1: None, 2: None}, None)
+    # the same cards again (same key and capture time), now with it
+    again = _body([_card(1, 1000, category="300"), _card(2, 2000, category="300")])
+    await _ingest(session, shop, "market_search", again)
+    per_card, keyword = await _category_of(session)
+    assert per_card == {1: "300", 2: "300"}
+    assert keyword == "300"
+    # and a later correction replaces it
+    fixed = _body([_card(1, 1000, category="400"), _card(2, 2000, category="400")])
+    await _ingest(session, shop, "market_search", fixed)
+    per_card, keyword = await _category_of(session)
+    assert (per_card, keyword) == ({1: "400", 2: "400"}, "400")
+
+
+async def test_t3_2_a_post_without_a_category_never_clears_a_stored_one(session):
+    shop = await _shop(session)
+    await _seed(session, shop)
+    await _ingest(
+        session, shop, "market_search", _body([_card(1, 1000, category="300"), _card(2, 2000)])
+    )
+    # the same cards again from a Connector that sends no category (a changed price makes it a
+    # new body, the card keys are the same)
+    await _ingest(session, shop, "market_search", _body([_card(1, 1100), _card(2, 2100)]))
+    per_card, keyword = await _category_of(session)
+    assert per_card == {1: "300", 2: None}
+    assert keyword == "300"
+    cards = (await session.execute(select(MarketListingSnapshot))).scalars().all()
+    assert {c.pos: c.price for c in cards} == {1: Decimal("1100"), 2: Decimal("2100")}
+
+
+async def test_t3_2_a_category_that_is_not_a_digit_string_is_refused(session):
+    shop = await _shop(session)
+    await _seed(session, shop)
+    for bad in ("abc", "", "1 2", -5, "9" * 33):
+        with pytest.raises(IngestRejected):
+            await _ingest(session, shop, "market_search", _body([_card(1, 1000, category=bad)]))
+
+
+async def test_t3_3_our_item_is_matched_to_its_category_by_item_id_or_not_at_all(session):
+    shop = await _shop(session)
+    await _seed(session, shop)
+    rows = [
+        _card(1, 1000, category="111"),
+        _card(2, 1000, category="222"),
+        _card(3, 1000),  # states no category
+    ]
+    await _ingest(session, shop, "market_search", _body(rows))
+    # an item that is in the stored results: its category
+    assert await market.category_of_item(session, item_id="9001", shop_id="501") == "111"
+    assert await market.category_of_item(session, item_id="9002", shop_id="502") == "222"
+    # an item that is not in them, a card that states none, another shop's item id: none, no guess
+    assert await market.category_of_item(session, item_id="123456", shop_id="501") is None
+    assert await market.category_of_item(session, item_id="9003", shop_id="503") is None
+    assert await market.category_of_item(session, item_id="9001", shop_id="999") is None
+
+
 # -- batch-1201-c M1: only Connector 0.3.38 or newer gets keywords or posts them ------------------
 
 

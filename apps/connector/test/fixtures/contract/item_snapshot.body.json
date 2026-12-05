@@ -36,7 +36,12 @@
    "promo_has_ams_commission": true,
    "promo_wholesale": false,
    "unlisted": false,
-   "campaign_count": 2
+   "campaign_count": 2,
+   "category_path": [
+    "100001",
+    "100002",
+    "100003"
+   ]
   },
   {
    "item_id": "1001",

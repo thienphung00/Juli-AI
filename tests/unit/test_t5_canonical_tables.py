@@ -30,6 +30,7 @@ from juli_backend.models.shopee_profit import (
     ORDER_LINE_STATUSES,
     VN_TZ,
     CanonicalTime,
+    PlatformItemSnapshot,
     ShopeeAffiliateLine,
     ShopeeOrderIncome,
     ShopeeOrderLine,
@@ -42,8 +43,11 @@ from juli_backend.services.ingest.schemas import (
     ShopeeOrderLineRow,
 )
 from juli_backend.services.ingest.writers import (
+    TRACKED,
     canonical_status,
+    snapshot_fields,
     write_affiliate_lines,
+    write_item_snapshots,
     write_order_lines,
 )
 from tests.support.builders import make_tenant
@@ -346,6 +350,79 @@ async def test_stock_history_writer_keeps_read_at_as_utc(session):
     stored = (await session.execute(select(ShopeeStockHistory))).scalar_one()
     assert stored.variation_id == "55"
     assert stored.read_at == datetime(2026, 10, 1, 17, 0, tzinfo=UTC)
+
+
+# ------------------------------------- batch-1204 T3-4: our product's category path (item row)
+
+
+def _snap(category_path=None, **over) -> schemas.ShopeeItemSnapshotRow:
+    values: dict = {"item_id": "1001", "total_available_stock": 10, "price_min": 5000}
+    if category_path is not None:
+        values["category_path"] = category_path
+    values.update(over)
+    return schemas.ShopeeItemSnapshotRow.model_validate(values)
+
+
+async def _snapshots(session, shop) -> list[PlatformItemSnapshot]:
+    found = await session.execute(
+        select(PlatformItemSnapshot)
+        .where(PlatformItemSnapshot.shop_id == shop.id)
+        .order_by(PlatformItemSnapshot.captured_at)
+    )
+    return list(found.scalars())
+
+
+def test_t3_4_the_row_takes_a_digit_id_path_and_refuses_anything_else():
+    assert _snap(["100636", "100010", "100222"]).category_path == ["100636", "100010", "100222"]
+    assert _snap().category_path is None  # an old Connector omits it
+    for bad in ([100636], ["a"], ["Nhà cửa"], [""], ["-1"], "100", ["1"] * 9):
+        with pytest.raises(ValueError):
+            _snap(bad)
+
+
+def test_t3_4_snapshot_fields_carry_the_path_and_track_it():
+    assert "category_path" in TRACKED
+    assert snapshot_fields(_snap(["1", "2", "3"]))["category_path"] == ["1", "2", "3"]
+    assert snapshot_fields(_snap())["category_path"] is None
+    assert snapshot_fields(_snap(["1", "2"], model_id="55"))["category_path"] == ["1", "2"]
+
+
+async def test_t3_4_the_path_is_stored_on_the_item_row_and_a_change_makes_a_snapshot(session):
+    _, shop = await make_tenant(session)
+    day1 = {**_provenance(shop.id), "captured_at": datetime(2026, 10, 1, 3, 0)}
+    day2 = {**_provenance(shop.id), "captured_at": datetime(2026, 10, 2, 3, 0)}
+    day3 = {**_provenance(shop.id), "captured_at": datetime(2026, 10, 3, 3, 0)}
+    first = [_snap(["100636", "100010", "100222"]), _snap(model_id="55")]
+    assert await write_item_snapshots(session, first, None, day1) == 2
+    stored = {s.variation_id: s for s in await _snapshots(session, shop)}
+    assert stored[""].category_path == ["100636", "100010", "100222"]
+    assert stored["55"].category_path == []  # the model row has none
+    # the same read again: nothing changed, nothing written
+    assert await write_item_snapshots(session, first, None, day2) == 0
+    # the item moved category: one new item snapshot
+    moved = [_snap(["100636", "100010", "100999"]), _snap(model_id="55")]
+    assert await write_item_snapshots(session, moved, None, day3) == 1
+    latest = (await _snapshots(session, shop))[-1]
+    assert latest.variation_id == "" and latest.category_path == ["100636", "100010", "100999"]
+
+
+async def test_t3_4_an_old_connector_omitting_it_is_not_a_change_and_keeps_the_stored_path(session):
+    _, shop = await make_tenant(session)
+
+    def day(n: int) -> dict:
+        return {**_provenance(shop.id), "captured_at": datetime(2026, 10, n, 3, 0)}
+
+    await write_item_snapshots(session, [_snap(["1", "2", "3"])], None, day(1))
+    # same product, no path (old Connector): not "changed to []"
+    assert await write_item_snapshots(session, [_snap()], None, day(2)) == 0
+    # stock moved while the path is omitted: a new snapshot that keeps the stored path
+    assert await write_item_snapshots(session, [_snap(total_available_stock=9)], None, day(3)) == 1
+    latest = (await _snapshots(session, shop))[-1]
+    assert latest.stock == 9 and latest.category_path == ["1", "2", "3"]
+    # a first-ever read without it stores an empty path
+    await write_item_snapshots(session, [_snap(item_id="2002")], None, day(3))
+    other = [s for s in await _snapshots(session, shop) if s.item_id == "2002"]
+    assert [s.category_path for s in other] == [[]]
 
 
 # ------------------------------------------------------------------------ the readers (T8)

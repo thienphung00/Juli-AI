@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import SOURCE_RANK
@@ -183,7 +183,7 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         "id": uuid.uuid4(),
         "platform": PLATFORM,
         "keyword": row.keyword,
-        "category": None,
+        "category": row.category,
         "sort": row.sort,
         "page": row.page,
         "pos": row.pos,
@@ -200,6 +200,23 @@ def card_values(row: Any, *, collected_at: datetime, source: str, source_version
         "collector": source,
         "extra": extra,
     }
+
+
+def _keyword_category(cards: list[Any]) -> str | None:
+    """The most common ``category`` among a keyword group's (non-ad) cards. A tie goes to the
+    category of the card at the lowest position; cards without one cast no vote; none gives
+    ``None`` (batch-1204 T3-2)."""
+    votes: dict[str, int] = {}
+    first: dict[str, tuple[int, int]] = {}
+    for card in cards:
+        if not card.category:
+            continue
+        votes[card.category] = votes.get(card.category, 0) + 1
+        at = (card.page, card.pos)
+        first[card.category] = min(first.get(card.category, at), at)
+    if not votes:
+        return None
+    return min(votes, key=lambda c: (-votes[c], first[c]))
 
 
 def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any]]:
@@ -220,7 +237,7 @@ def keyword_summaries(rows: list[Any], collected_on: date) -> list[dict[str, Any
                 "id": uuid.uuid4(),
                 "platform": PLATFORM,
                 "keyword": keyword,
-                "category": None,
+                "category": _keyword_category(cards),
                 "sort": sort,
                 "collected_on": collected_on,
                 "pages": max(c.page for c in cards),
@@ -277,20 +294,26 @@ async def write_market_search(
             stmt = stmt.on_conflict_do_update(
                 index_elements=key,
                 set_={
-                    c: stmt.excluded[c]
-                    for c in (
-                        "platform_item_id",
-                        "platform_shop_id",
-                        "title",
-                        "price",
-                        "discount_pct",
-                        "rating",
-                        "sold_text",
-                        "sold_monthly",
-                        "sold_lifetime",
-                        "collector",
-                        "extra",
-                    )
+                    # a post that states no category (an older Connector) never clears a stored one
+                    "category": func.coalesce(
+                        stmt.excluded.category, MarketListingSnapshot.category
+                    ),
+                    **{
+                        c: stmt.excluded[c]
+                        for c in (
+                            "platform_item_id",
+                            "platform_shop_id",
+                            "title",
+                            "price",
+                            "discount_pct",
+                            "rating",
+                            "sold_text",
+                            "sold_monthly",
+                            "sold_lifetime",
+                            "collector",
+                            "extra",
+                        )
+                    },
                 },
                 where=rank <= SOURCE_RANK[source],
             )
@@ -303,17 +326,22 @@ async def write_market_search(
             stmt = stmt.on_conflict_do_update(
                 index_elements=["platform", "keyword", "sort", "collected_on"],
                 set_={
-                    c: stmt.excluded[c]
-                    for c in (
-                        "pages",
-                        "n_cards",
-                        "n_shops",
-                        "median_price_page1",
-                        "share_discounted",
-                        "sold_monthly_median",
-                        "sold_monthly_p75",
-                        "extra",
-                    )
+                    "category": func.coalesce(
+                        stmt.excluded.category, MarketKeywordSnapshot.category
+                    ),
+                    **{
+                        c: stmt.excluded[c]
+                        for c in (
+                            "pages",
+                            "n_cards",
+                            "n_shops",
+                            "median_price_page1",
+                            "share_discounted",
+                            "sold_monthly_median",
+                            "sold_monthly_p75",
+                            "extra",
+                        )
+                    },
                 },
                 where=or_(
                     MarketKeywordSnapshot.extra["collected_at"].as_string().is_(None),
@@ -327,6 +355,7 @@ async def write_market_search(
 __all__ = [
     "ENV_FLAG",
     "allowed_keywords",
+    "category_of_item",
     "due",
     "enabled",
     "keyword_summaries",
@@ -335,3 +364,23 @@ __all__ = [
     "shop_keywords",
     "write_market_search",
 ]
+
+
+async def category_of_item(session: AsyncSession, *, item_id: str, shop_id: str) -> str | None:
+    """The category (``catid``) of one of the shop's own products, when that product appears in
+    the stored market results: the newest stored card with this item id AND shop id that states
+    one. ``None`` when it does not appear or states none: never a guess (batch-1204 T3-3).
+    A product's own ``category_path[-1]`` is the other source; this one is the fallback."""
+    return (
+        await session.execute(
+            select(MarketListingSnapshot.category)
+            .where(
+                MarketListingSnapshot.platform == PLATFORM,
+                MarketListingSnapshot.platform_item_id == item_id,
+                MarketListingSnapshot.platform_shop_id == shop_id,
+                MarketListingSnapshot.category.is_not(None),
+            )
+            .order_by(MarketListingSnapshot.collected_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
