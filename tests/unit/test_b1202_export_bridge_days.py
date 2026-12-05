@@ -89,14 +89,13 @@ def test_bridge_adds_up_when_shopee_total_leaves_out_a_pre_confirmation_cancel(o
     view = _bridge_view(pairs, 1_030_000, cancelled=(Decimal(50_000), 1))
     b = profit_bridge(view)
     assert (b.lost_gmv, b.lost_orders) == (50_000, 1)
-    assert (b.pending_gmv, b.paid_success) == (100_000, 880_000)
-    held = (b.refund_gmv or 0.0) if b.refunds_in_gmv else 0.0
-    assert b.gmv - b.lost_gmv - b.pending_gmv - held == b.paid_success
+    # T8-7: no refund line and no returned total = refund unknown, so Doanh thu đơn thành công is
+    # a dash (never GMV minus an assumed 0 refund); the rows above it stay
+    assert (b.pending_gmv, b.paid_success, b.refund_gmv) == (100_000, None, None)
     ws, rows = _sheet_rows(b)
-    first, last = rows["GMV (giá trị đơn đặt)"], rows[SUCCESS]
-    # a dash row (refund: no refund line and no returned total yet) adds nothing
-    shown = [ws.cell(r, 2).value for r in range(first, last)]
-    assert sum(v for v in shown if isinstance(v, int | float)) == ws.cell(last, 2).value
+    last = rows[SUCCESS]
+    # the delivered row is a dash, not a figure computed over the unknown refund
+    assert ws.cell(last, 2).value == tq.DASH
 
 
 def test_bridge_on_the_flagged_line_fallback_still_adds_up_in_whole_dong():
@@ -111,9 +110,8 @@ def test_bridge_on_the_flagged_line_fallback_still_adds_up_in_whole_dong():
     view = _bridge_view(pairs, 1_030_000)
     b = profit_bridge(view)
     assert b.lost_gmv == float(view.metrics.cancelled_gmv)
-    held = (b.refund_gmv or 0.0) if b.refunds_in_gmv else 0.0
-    assert b.gmv - b.lost_gmv - b.pending_gmv - held == b.paid_success
-    assert all(float(x).is_integer() for x in (b.lost_gmv, b.pending_gmv, b.paid_success))
+    assert b.paid_success is None  # T8-7: the refund is unknown, so no delivered figure
+    assert all(float(x).is_integer() for x in (b.lost_gmv, b.pending_gmv))
 
 
 def test_bridge_keeps_the_order_figures_when_shopee_total_holds_every_order():

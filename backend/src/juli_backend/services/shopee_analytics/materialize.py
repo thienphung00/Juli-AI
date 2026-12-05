@@ -76,7 +76,7 @@ from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.flows import FLOW_ORDER, RESIDUAL_KEY, FlowTable
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
-from juli_backend.services.shopee_profit.shop_profit import known_cost_net_gmv
+from juli_backend.services.shopee_profit.shop_profit import known_cost_net_gmv, unknown_order_count
 
 logger = logging.getLogger(__name__)
 
@@ -385,6 +385,7 @@ def day_rows(
             "profit_partial": bool(m.profit_is_partial),
             KNOWN_COST_GMV_KEY: str(_money(known_cost_net_gmv(view.pairs))),
             ROWS_VERSION_KEY: ROWS_VERSION,
+            **({"unknown_order_count": n} if (n := unknown_order_count(view.pairs)) else {}),
             **(
                 {"cancelled_gmv": str(m.cancelled_gmv), "cancelled_orders": m.cancelled_orders}
                 if m.cancelled_gmv or m.cancelled_orders

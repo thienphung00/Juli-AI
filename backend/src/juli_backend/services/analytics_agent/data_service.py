@@ -288,6 +288,8 @@ def voucher_figures_of(view: Any) -> dict[str, Any]:
         "gmv": gmv,
         "cost": cost,
         "known_orders": len(known_orders),
+        # T8-7: the voucher orders in the GMV whose profit is unknown (a count, never hidden)
+        "unknown_orders": len(orders & unknown),
         "known_gmv_share_pct": share,
     }
 

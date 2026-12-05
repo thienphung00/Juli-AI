@@ -212,7 +212,11 @@ describe("get_one_order -> order_lines", () => {
     expect(status({ status_info: { status: "Trả hàng/Hoàn tiền" }, status_info_v2: undefined })).toBe("refunded_not_received");
     expect(status({ status_info: { status: "Đang giao" }, status_info_v2: undefined })).toBe("in_transit");
     expect(status({ status_info: undefined, status_info_v2: undefined, complete_time: ts("2026-11-12") })).toBe("delivered");
-    expect(status({ status_info: undefined, status_info_v2: undefined })).toBe("in_transit");
+    // T8-5 (owner #323): no text, no code, no completion time is an unknown status, not in_transit
+    expect(status({ status_info: undefined, status_info_v2: undefined })).toBe("unknown");
+    expect(orderStatusOf("Chờ xác nhận")).toBe("in_transit");
+    expect(orderStatusOf("Chưa thanh toán")).toBe("in_transit");
+    expect(orderStatusOf("Trạng thái mới lạ")).toBe("unknown");
     expect(orderStatusOf("Đã giao cho ĐVVC")).toBe("in_transit");
     expect(orderStatusOf("Đã giao")).toBe("delivered");
     expect(orderStatusOf("Hoàn thành")).toBe("delivered");

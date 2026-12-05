@@ -276,6 +276,7 @@ def test_the_profit_sheet_shows_unknown_offers_as_a_dash():
         gmv=1_000_000, orders=10, lost_gmv=0, lost_orders=0, pending_gmv=0, pending_orders=0,
         refund_gmv=0, refund_orders=0, refunds_in_gmv=False, paid_success=850_000,
         success_orders=9, offers=50_000, payout=None, payout_orders=0, known_orders=0,
+        unknown_orders=0,
         known_gmv_share_pct=0.0, revenue=0, vat_output=0, fees=0, fees_real_pct=0.0, cogs=0,
         cogs_real_pct=0.0, packaging=0, packaging_real_pct=0.0, commission=0, shipping_other=0,
         ads=None, ads_no_order_days=0, other_marketing=0, profit=None, margin_pct=None,

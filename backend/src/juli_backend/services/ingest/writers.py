@@ -54,7 +54,7 @@ from juli_backend.services.ingest.affiliate_commission import seller_commission
 from juli_backend.services.ingest.combo_discount_check import log_combo_discount_mismatches
 from juli_backend.services.ingest.combo_parent import keep_named_combos
 from juli_backend.services.ingest.income import resplit_order_vouchers
-from juli_backend.services.ingest.item_ids import UNRESOLVED_PREFIX
+from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM, UNRESOLVED_PREFIX
 from juli_backend.services.ingest.kol_key import kol_key
 from juli_backend.services.ingest.precedence import count_gap_fills, log_gap_fills
 from juli_backend.services.ingest.rank_guard import (
@@ -178,7 +178,12 @@ def _ranked_where(stmt: Any, table: Any) -> Any:
 
 def canonical_status(raw: str, *, paid: bool) -> str:
     """The order-line status to store (T5 §3, Q-T5-3): a canonical value as it is; anything
-    else ``in_transit`` when the line has a payment time, else ``pending``, and logged."""
+    else ``in_transit`` when the line has a payment time, else ``pending``, and logged.
+
+    T8-5 BLOCKED (owner #323, no migration): ``order_lines.status`` is NOT NULL, so an unknown
+    text cannot be stored as NULL (read as ``OrderStatus.UNKNOWN``) without dropping that
+    constraint. Until the owner decides, the old fallback stays; the read side already treats
+    NULL / an off-vocabulary value as unknown (``order_profit.status_from_stored``)."""
     value = raw.strip().lower()
     if value in ORDER_LINE_STATUSES:
         return value
@@ -245,8 +250,13 @@ def _line_item(
         named = [c for c in candidates if _same_name(c[2], row.variation_name)]
         item_id, variation_id, _ = (named or candidates)[0]
         return item_id, variation_id
-    label = row.variation_sku or row.sku or "unknown"
-    return f"{UNRESOLVED_PREFIX}{label}"[:MAX_ITEM_ID], ITEM_LEVEL_VARIATION
+    label = row.variation_sku or row.sku
+    if not label:
+        return f"{UNRESOLVED_PREFIX}unknown", ITEM_LEVEL_VARIATION
+    if label == "unresolved_item":  # the Connector's own marker (read_days keeps it as a hole)
+        return f"{UNRESOLVED_PREFIX}unresolved_item", ITEM_LEVEL_VARIATION
+    # T8-9: ONE explicit unmapped id; the SKU label stays in the sku columns, never in item_id
+    return UNMAPPED_ITEM, ITEM_LEVEL_VARIATION
 
 
 async def write_order_lines(

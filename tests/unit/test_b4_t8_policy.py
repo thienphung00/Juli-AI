@@ -1,0 +1,267 @@
+"""Batch 4 T8: one policy for missing or unfinished data (owner #318, #322, #323).
+
+A missing real cost falls back to ASSUMED (1/3 of the list price); any OTHER missing operand makes
+the order unknown: dropped whole from the profit numerator and denominator, still in GMV and
+orders, counted. An unfinished (in transit) or unknown-status order has no fee and no profit, but
+is in GMV and orders. Synthetic, made-up figures only.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from juli_backend.services.exports.profit_bridge import profit_bridge
+from juli_backend.services.shopee_analytics.engine import resolve_costs
+from juli_backend.services.shopee_profit.ladder import unknown_orders
+from juli_backend.services.shopee_profit.order_profit import (
+    OrderLine,
+    OrderStatus,
+    SkuCost,
+    line_profit,
+    status_from_stored,
+)
+from juli_backend.services.shopee_profit.shop_profit import (
+    AdCampaign,
+    known_cost_profit,
+    shop_profit,
+    unknown_order_count,
+)
+from tests.unit.test_b1202_export_bridge_days import _bridge_view
+
+D = Decimal
+DAY = date(2026, 11, 3)
+COST = SkuCost(sku="S", cogs=D(30_000), packaging=D(1_000))
+
+
+def _line(order: str, **over) -> OrderLine:
+    base = dict(
+        order_id=order,
+        sku="S",
+        product_id="P",
+        order_date=DAY,
+        qty=1,
+        original_price=D(100_000),
+        deal_price=D(100_000),
+        actual_fees=D(10_000),
+    )
+    base.update(over)
+    return OrderLine(**base)
+
+
+def _pair(order: str, cost: SkuCost | None = COST, **over):
+    ln = _line(order, **over)
+    return ln, line_profit(ln, cost)
+
+
+def _figure(pairs):
+    sp = shop_profit(pairs, campaigns=[AdCampaign("c", D(0))], product_ad_spend={})
+    return known_cost_profit(sp, pairs, D(sum(ln.order_value for ln, _ in pairs)), None)
+
+
+# --------------------------------------------------------------------- T8-5: the read side
+
+
+def test_a_stored_status_outside_the_vocabulary_or_null_is_unknown_not_in_transit():
+    assert status_from_stored(None) is OrderStatus.UNKNOWN
+    assert status_from_stored("awaiting_magic") is OrderStatus.UNKNOWN
+    assert status_from_stored("pending") is OrderStatus.IN_TRANSIT  # a real not-yet-delivered one
+    assert status_from_stored("delivered") is OrderStatus.DELIVERED
+
+
+def test_an_unknown_status_line_has_no_profit_and_is_counted_as_unknown():
+    ln, pb = _pair("u1", status=OrderStatus.UNKNOWN)
+    assert pb.excluded_reason == "status_unknown"
+    assert pb.contribution is None
+    assert unknown_order_count([(ln, pb)]) == 1
+
+
+# --------------------------------------------------------------------- T8-2: missing operands
+
+
+def test_a_known_order_is_the_baseline_with_zero_unknown():
+    kp = _figure([_pair("k1")])
+    assert (kp.orders, kp.unknown_orders) == (1, 0)
+    assert kp.profit is not None
+
+
+MISSING = {
+    "fee": dict(actual_fees=None),
+    "discount": dict(voucher_unknown=True),
+    "affiliate_commission": dict(affiliate=True, commission=None),
+}
+
+
+@pytest.mark.parametrize("operand", sorted(MISSING))
+def test_an_order_with_one_missing_operand_is_dropped_whole_but_kept_in_gmv(operand):
+    known, unknown = _pair("k1"), _pair("x1", **MISSING[operand])
+    only_known = _figure([known])
+    both = _figure([known, unknown])
+    assert unknown[1].contribution is None
+    assert unknown_orders([known, unknown]) == {"x1"}
+    # dropped whole from the numerator AND the denominator: the figure is the known order's
+    assert (both.profit, both.margin_pct, both.buyer_paid) == (
+        only_known.profit,
+        only_known.margin_pct,
+        only_known.buyer_paid,
+    )
+    # still counted: GMV of both, one unknown order shown beside the coverage
+    assert both.unknown_orders == 1
+    assert both.orders == 1
+    assert sum(ln.order_value for ln, _ in [known, unknown]) == D(200_000)
+
+
+def test_a_missing_real_cost_is_assumed_one_third_not_unknown():
+    ln = _line("a1")
+    costs = resolve_costs([_ShopLine(ln)], _rules())
+    assert costs.by_key["S"].cogs == D(33_333)  # 1/3 of the 100.000 list price, whole dong
+    assert costs.cogs_is_real("S") is False
+    assert costs.cogs_source["S"] == "assumed"
+
+
+def test_a_real_cost_wins_over_the_assumed_third():
+    from juli_backend.services.shopee_analytics.rules_view import ProfitRules
+
+    costs = resolve_costs([_ShopLine(_line("a1"))], ProfitRules(sku_cost={"S": D(20_000)}))
+    assert costs.by_key["S"].cogs == D(20_000)
+    assert costs.cogs_is_real("S") is True
+
+
+def test_the_two_cost_resolvers_agree_on_the_third_and_differ_only_by_the_margin_rule():
+    from juli_backend.services.shop_rules.economics import ShopEconomics
+
+    engine = resolve_costs([_ShopLine(_line("a1"))], _rules()).by_key["S"].cogs
+    plain = ShopEconomics().unit_cost_labelled(sku_id=None, product_id=None, unit_price=D(100_000))
+    assert plain is not None and plain.source == "assumed_one_third"
+    assert round(plain.cost) == engine  # same guess without a default margin
+    # the difference (T8-1, listed): economics.py honours default_gross_margin_pct, the engine
+    # has no such input and keeps the 1/3 ratio
+    margin = ShopEconomics(default_gross_margin_pct=D(50)).unit_cost_labelled(
+        sku_id=None, product_id=None, unit_price=D(100_000)
+    )
+    assert margin is not None and margin.cost == D(50_000)
+    assert margin.source == "default_margin_rule"
+
+
+def _rules():
+    from juli_backend.services.shopee_analytics.rules_view import ProfitRules
+
+    return ProfitRules()
+
+
+class _ShopLine:
+    """The few ShopLine fields ``resolve_costs`` reads."""
+
+    def __init__(self, line: OrderLine) -> None:
+        self.line = line
+        self.cost_key = line.sku
+        self.ordered_on = line.order_date
+        self.components = ()
+        self.scope = None
+        self.base_key = None
+        self.pack_count = 1
+        self.pack_source = "single"
+        self.vat = None
+
+
+# --------------------------------------------------------------------- T8-3: bridge = ladder
+
+
+def test_the_bridge_ladder_and_shop_figure_drop_the_same_unknown_order():
+    pairs = [_pair("k1"), _pair("x1", actual_fees=None)]
+    kp = _figure(pairs)
+    view = _bridge_view(pairs, 200_000)
+    b = profit_bridge(view)
+    assert unknown_orders(pairs) == {"x1"}
+    assert b.known_orders == kp.orders == 1
+    assert b.unknown_orders == kp.unknown_orders == 1
+    assert b.revenue == float(sum(pb.revenue for ln, pb in pairs if ln.order_id == "k1"))
+
+
+# --------------------------------------------------------------------- T8-4: unfinished orders
+
+
+def test_an_in_transit_order_is_in_gmv_with_no_fee_and_no_profit():
+    done, moving = _pair("k1"), _pair("t1", status=OrderStatus.IN_TRANSIT)
+    assert moving[1].fees_total is None
+    assert moving[1].profit is None
+    assert moving[1].excluded_reason == "no_fee_no_profit"
+    kp = _figure([done, moving])
+    assert kp.profit == _figure([done]).profit
+    assert kp.unknown_orders == 0  # in transit has its own ids, it is not an unknown order
+    assert sum(ln.order_value for ln, _ in [done, moving]) == D(200_000)
+
+
+# --------------------------------------------------------------------- T8-7: the delivered row
+
+
+def test_delivered_revenue_is_blank_when_the_refund_total_is_unknown():
+    pairs = [_pair("k1")]
+    b = profit_bridge(_bridge_view(pairs, 100_000, cancelled=(D(0), 0)))
+    assert b.refund_gmv is None
+    assert b.paid_success is None
+
+
+# --------------------------------------------------------------------- T8-9: unmapped item ids
+
+
+def test_a_line_whose_sku_the_catalogue_does_not_know_gets_the_one_unmapped_item_id():
+    from types import SimpleNamespace
+
+    from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM, is_placeholder_item
+    from juli_backend.services.ingest.writers import _line_item
+
+    row = lambda **kw: SimpleNamespace(  # noqa: E731
+        sku=kw.get("sku"), variation_sku=kw.get("variation_sku"), variation_name=None
+    )
+    for sku in ("ABC-1", "XYZ-9"):
+        assert _line_item(row(sku=sku), {}) == (UNMAPPED_ITEM, "")  # never the raw SKU label
+    assert _line_item(row(), {})[0] == "sku:unknown"  # no SKU at all: the read-days hole
+    assert _line_item(row(sku="unresolved_item"), {})[0] == "sku:unresolved_item"
+    assert is_placeholder_item(UNMAPPED_ITEM)
+
+
+def test_a_placeholder_item_has_no_category_and_no_learned_fee_rate():
+    from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM
+    from juli_backend.services.shopee_analytics.engine import build_fee_context
+
+    class _Cat:
+        items = {UNMAPPED_ITEM: type("I", (), {"category_path": ["1", "2"]})()}
+
+        def name(self, item_id):
+            return "n"
+
+    seen = build_fee_context(
+        [UNMAPPED_ITEM], _Cat(), item_rates={UNMAPPED_ITEM: D("9")}
+    ).rate_by_item[UNMAPPED_ITEM]
+    plain = build_fee_context(
+        [UNMAPPED_ITEM], type("C", (), {"items": {}, "name": lambda s, i: "n"})()
+    )
+    assert seen.rate == plain.rate_by_item[UNMAPPED_ITEM].rate  # the learned 9 % is ignored
+
+
+# --------------------------------------------------------------------- T8-7: the other surfaces
+
+
+def test_chat_coverage_words_carry_the_unknown_count_only_when_there_is_one():
+    from juli_backend.services.analytics_agent.entities import coverage_vi
+
+    base = {"known_orders": 4, "known_gmv_share_pct": 80.0}
+    assert "chưa rõ" not in coverage_vi(base)
+    assert coverage_vi({**base, "unknown_orders": 2}).endswith(", 2 đơn chưa rõ")
+    assert coverage_vi({"known_orders": 4, "unknown_orders": 1}) == (
+        "trên 4 đơn có chi phí, 1 đơn chưa rõ"
+    )
+
+
+def test_the_export_profit_title_names_the_unknown_orders():
+    from tests.unit.test_b1202_export_bridge_days import _sheet_rows
+
+    pairs = [_pair("k1"), _pair("x1", actual_fees=None)]
+    ws, rows = _sheet_rows(profit_bridge(_bridge_view(pairs, 200_000)))
+    titles = [label for label in rows if str(label).startswith("LỢI NHUẬN (")]
+    assert len(titles) == 1
+    assert "1 đơn đủ chi phí" in titles[0]
+    assert titles[0].endswith(", 1 đơn chưa rõ)")

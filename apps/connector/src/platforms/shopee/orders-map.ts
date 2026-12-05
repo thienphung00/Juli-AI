@@ -245,11 +245,13 @@ export function trimOrderDetail(body: unknown): unknown {
 const MAX_LINES = 10_000;
 const MONEY_FIELDS = ["item_price", "original_price", "order_price", "deal_price", "price_before_discount"] as const;
 
-type OrderStatusName = "delivered" | "cancelled" | "in_transit" | "refunded_accepted" | "refunded_not_received";
+type OrderStatusName = "delivered" | "cancelled" | "in_transit" | "refunded_accepted" | "refunded_not_received" | "unknown";
 
 /**
- * Seller Centre's status as text or number -> the contract-10 value. Unknown = in_transit (not
- * counted as sold). 0.3.20: the order page's Vietnamese text ("Đã giao cho ĐVVC" is handed to the
+ * Seller Centre's status as text or number -> the contract-10 value. A text no rule knows is
+ * "unknown" (batch-1204 T8-5): the backend stores it without a status, counts it and shows it as
+ * unknown; it is never guessed as in_transit. The not-yet-delivered texts the order file also
+ * maps to in_transit are listed below, so they stay in_transit. 0.3.20: the order page's Vietnamese text ("Đã giao cho ĐVVC" is handed to the
  * carrier, not delivered; "Hoàn thành" is complete, not a refund).
  */
 export function orderStatusOf(value: unknown): OrderStatusName {
@@ -260,7 +262,10 @@ export function orderStatusOf(value: unknown): OrderStatusName {
   }
   if (/đvvc|dvvc|đang giao|chờ giao|chờ lấy|vận chuyển|shipping|shipped|transit/.test(t)) return "in_transit";
   if (/complete|deliver|hoàn thành|đã giao|đã nhận/.test(t)) return "delivered";
-  return "in_transit";
+  if (/chưa thanh toán|chờ xác nhận|đang xử lý|cần xử lý|đã xử lý|đã gửi hàng|đang chuẩn bị|pending|unpaid/.test(t)) {
+    return "in_transit";
+  }
+  return "unknown";
 }
 
 /** An order's status: the shown text first, then the code; a completion time means delivered. */

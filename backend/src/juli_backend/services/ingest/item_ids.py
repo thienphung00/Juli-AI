@@ -13,9 +13,15 @@ from typing import Any
 UNRESOLVED_PREFIX = "sku:"
 
 
+#: T8-9: the ONE item id of a line whose SKU the catalogue does not know (never the raw SKU label,
+#: which stays in the line's ``sku`` / ``variation_sku`` columns). ``sku:unknown`` (no SKU at all)
+#: and ``sku:unresolved_item`` (the Connector could not name the line) stay as the read-days holes.
+UNMAPPED_ITEM = f"{UNRESOLVED_PREFIX}unmapped"
+
+
 def is_placeholder_item(item_id: Any) -> bool:
     """True for an ingest placeholder (``sku:…``), never for a real listing id."""
     return isinstance(item_id, str) and item_id.startswith(UNRESOLVED_PREFIX)
 
 
-__all__ = ["UNRESOLVED_PREFIX", "is_placeholder_item"]
+__all__ = ["UNMAPPED_ITEM", "UNRESOLVED_PREFIX", "is_placeholder_item"]

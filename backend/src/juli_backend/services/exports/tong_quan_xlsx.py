@@ -515,7 +515,8 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
         "" if b.known_gmv_share_pct is None
         else f", {b.known_gmv_share_pct:.1f} % GMV".replace(".", ",")
     )  # fmt: skip
-    put(ws, r, 1, f"LỢI NHUẬN ({b.known_orders} đơn đủ chi phí{share})", bold=True)
+    unknown = f", {b.unknown_orders} đơn chưa rõ" if b.unknown_orders else ""  # T8-7
+    put(ws, r, 1, f"LỢI NHUẬN ({b.known_orders} đơn đủ chi phí{share}{unknown})", bold=True)
     r += 1
     base = r
     put(ws, r, 1, "Doanh thu tính lợi nhuận (sau VAT đầu ra)")

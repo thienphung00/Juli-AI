@@ -103,7 +103,11 @@ from zoneinfo import ZoneInfo
 
 from juli_backend.services.shopee_profit.income import IncomeOrder, split_amount, split_income
 from juli_backend.services.shopee_profit.order_profit import OrderLine as ProfitLine
-from juli_backend.services.shopee_profit.order_profit import OrderStatus, PromoKind
+from juli_backend.services.shopee_profit.order_profit import (
+    OrderStatus,
+    PromoKind,
+    status_from_stored,
+)
 
 ZERO = Decimal(0)
 #: The day boundary of every metric (P101 T6): midnight Asia/Ho_Chi_Minh.
@@ -116,7 +120,6 @@ SETTLEMENT_KEY: tuple[str, ...] = ("shop_id", "platform", "order_ref")
 #: The line fee fields whose sum is the compute input's ``actual_fees``.
 LINE_FEE_FIELDS: tuple[str, ...] = ("fee_fixed", "fee_service", "fee_payment", "fee_other")
 
-_STATUS: dict[str, OrderStatus] = {s.value: s for s in OrderStatus}
 _PROMO_KIND: dict[str, PromoKind] = {
     "discount": PromoKind.PROMOTION,
     "flash_sale": PromoKind.FLASH_SALE,
@@ -349,11 +352,12 @@ def day_of(moment: datetime) -> date:
     return aware.astimezone(DAY_ZONE).date()
 
 
-def compute_status(value: str) -> OrderStatus:
-    """The ``OrderStatus`` of a stored status. A value outside the vocabulary (a mapper kept it
-    raw and flagged it) counts as ``in_transit``: no fee and no profit until it is understood,
-    never silently ``delivered``."""
-    return _STATUS.get(value, OrderStatus.IN_TRANSIT)
+def compute_status(value: str | None) -> OrderStatus:
+    """The ``OrderStatus`` of a stored status. A NULL or a value outside the vocabulary counts
+    as ``OrderStatus.UNKNOWN`` (batch-1204 T8-5): no fee and no profit, counted and shown as
+    unknown; never ``in_transit`` and never silently ``delivered``. A stored status the profit
+    engine has no member for (pending, confirmed, on_hold) is an order not delivered yet."""
+    return status_from_stored(value)
 
 
 def _cost_key(line: OrderLine) -> str:

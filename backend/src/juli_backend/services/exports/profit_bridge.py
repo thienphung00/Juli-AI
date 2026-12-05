@@ -37,7 +37,7 @@ from typing import Any
 
 from juli_backend.services.shopee_analytics.metrics import allocate
 from juli_backend.services.shopee_analytics.shared import shop_profit_of, shop_profit_raw
-from juli_backend.services.shopee_profit.ladder import affiliate_cost
+from juli_backend.services.shopee_profit.ladder import affiliate_cost, unknown_orders
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
 from juli_backend.services.shopee_profit.order_profit import REFUND_STATUSES, OrderStatus
 
@@ -71,13 +71,16 @@ class ProfitBridge:
     #: subtracts them; False = the headline is the sale lines, which already leave them out
     refunds_in_gmv: bool
     #: the delivered orders' share of the GMV (buyer paid, VAT included): GMV - the lines above
-    paid_success: float
+    #: None (a dash) when the refund or the cancelled total is unknown (T8-7), never a guess
+    paid_success: float | None
     success_orders: int
     offers: float  # khuyến mãi + voucher + combo of the counted lines: inside the buyer paid
     payout: float | None  # Shopee's payout of the orders with an income row
     payout_orders: int
     # the profit ladder (the known-cost orders, as the dashboard profit)
     known_orders: int
+    #: orders in the GMV whose profit is unknown: out of every figure below whole (T8-3, T8-7)
+    unknown_orders: int
     known_gmv_share_pct: float | None
     revenue: float  # buyer paid - output VAT (0 for an accepted refund)
     vat_output: float
@@ -187,6 +190,16 @@ def _refund_figure(
     return float(sum((ln.order_value for ln, _ in refunds), ZERO))
 
 
+def _delivered_unknown(view: Any, refunds: list[Any], refunds_in_gmv: bool) -> bool:
+    """Doanh thu đơn thành công is blank when the headline GMV holds the refunds and cancelled
+    orders (Shopee's totals) and either total is unknown (registry ``delivered_revenue``)."""
+    if not refunds_in_gmv:
+        return False
+    if getattr(view.metrics, "cancelled_unknown", False):
+        return True
+    return not refunds and returned_total(view) is None
+
+
 def profit_bridge(view: Any) -> ProfitBridge:
     """The two blocks of the "Lợi nhuận" sheet for the view's window (see the module doc)."""
     pairs = list(view.pairs)
@@ -197,7 +210,7 @@ def profit_bridge(view: Any) -> ProfitBridge:
     refunds = [(ln, pb) for ln, pb in pairs if ln.status in REFUND_BRIDGE_STATUSES]
     success = [(ln, pb) for ln, pb in pairs if ln.status is OrderStatus.DELIVERED]
     counted = [(ln, pb) for ln, pb in pairs if pb.excluded_reason is None]
-    unknown = {ln.order_id for ln, pb in counted if pb.contribution is None}
+    unknown = unknown_orders(pairs)  # the ONE rule of the ladder and the shop figure (T8-3)
     known = [(ln, pb) for ln, pb in counted if ln.order_id not in unknown]
     with_income = [(ln, pb) for ln, pb in counted if ln.income is not None]
 
@@ -227,12 +240,15 @@ def profit_bridge(view: Any) -> ProfitBridge:
         refund_gmv=_refund_figure(view, refunds, held_refunds, refunds_in_gmv),
         refund_orders=len({ln.order_id for ln, _ in refunds}),
         refunds_in_gmv=refunds_in_gmv,
-        paid_success=float(success_gmv),
+        paid_success=(
+            None if _delivered_unknown(view, refunds, refunds_in_gmv) else float(success_gmv)
+        ),
         success_orders=len({ln.order_id for ln, _ in success}),
         offers=float(sum((pb.promo_discount + pb.voucher + pb.bundle for _, pb in counted), ZERO)),
         payout=float(sum(payouts, ZERO)) if payouts else None,
         payout_orders=len({ln.order_id for ln, _ in with_income}),
         known_orders=kp.orders,
+        unknown_orders=kp.unknown_orders,
         known_gmv_share_pct=_f(kp.gmv_share_pct),
         revenue=float(revenue),
         # an accepted refund earns 0 (no VAT is taken out of a revenue it does not have)

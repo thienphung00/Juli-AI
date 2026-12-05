@@ -32,6 +32,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from juli_backend.models.shopee_profit import vn_day
+from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM
 from juli_backend.services.metrics.registry import COGS_FALLBACK_SHARE
 from juli_backend.services.shopee_analytics.catalog import Catalog
 from juli_backend.services.shopee_analytics.fee_table import (
@@ -49,11 +50,11 @@ from juli_backend.services.shopee_profit.income import IncomeOrder, split_income
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div, to_dong
 from juli_backend.services.shopee_profit.order_profit import (
     OrderLine,
-    OrderStatus,
     ProfitBreakdown,
     PromoKind,
     SkuCost,
     line_profit,
+    status_from_stored,
 )
 from juli_backend.services.shopee_profit.pack import (
     SOURCE_NAME,
@@ -73,7 +74,6 @@ _PROMO_KIND = {
     "discount": PromoKind.PROMOTION,
     "flash_sale": PromoKind.FLASH_SALE,
 }
-_STATUS = {s.value: s for s in OrderStatus}
 
 
 @dataclass(frozen=True)
@@ -266,7 +266,7 @@ def to_shop_lines(
                     bank_promo=r.bank_promo,
                     # T5 vocabulary: a status the profit engine has no member for (pending,
                     # confirmed, on_hold) is an order not delivered yet: no fee, no profit
-                    status=_STATUS.get(r.status, OrderStatus.IN_TRANSIT),
+                    status=status_from_stored(r.status),
                 ),
                 ordered_on=r.order_day,
                 cost_key=key,
@@ -441,11 +441,14 @@ def build_fee_context(
         with_service_fee(ctx.default_schedule, service_rate), piship
     )
     for item_id in dict.fromkeys(item_ids):
-        info = catalog.items.get(item_id)
+        # T8-9: the ONE unmapped item mixes every SKU the catalogue does not know, so it has no
+        # category and no learned rate (the seed rate). Older ``sku:<label>`` ids keep theirs.
+        unmapped = item_id == UNMAPPED_ITEM
+        info = None if unmapped else catalog.items.get(item_id)
         choice = choose_fixed_fee_rate(
             info.category_path if info else None,
             catalog.name(item_id),
-            learned=(item_rates or {}).get(item_id),
+            learned=None if unmapped else (item_rates or {}).get(item_id),
         )
         ctx.rate_by_item[item_id] = choice
         db = (db_schedules or {}).get(item_id)
