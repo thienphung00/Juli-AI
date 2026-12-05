@@ -207,6 +207,11 @@ FEE_ITEM_HALF_LIFE_DAYS = 7
 #: a learned item rate is rounded to this step (Shopee publishes rates in half points)
 FEE_ITEM_RATE_STEP = Decimal("0.005")
 
+#: Ưu đãi of a Connector line (owner #316): the list price comes from the catalogue snapshot as of
+#: the order; a snapshot captured more than this many days before the order gives none (unknown,
+#: never a 0 discount)
+OFFER_PRICE_STALE_DAYS = 3
+
 #: cost of goods assumed when a SKU has no imported cost: this share of the list price
 COGS_FALLBACK_SHARE = Decimal(1) / Decimal(3)
 
@@ -602,7 +607,13 @@ def _build() -> dict[str, MetricDef]:
         "cost_offer_promo": (
             "Khuyến mãi",
             "offer_promo",
-            _src("order_lines", _SC, "promo", "non-cancelled confirmed lines"),
+            _src(
+                "order_lines",
+                _SC,
+                "promo",
+                "non-cancelled confirmed lines; a Connector line's list price = the catalogue "
+                "snapshot as of the order (shopee_profit.as_of_list_price), else unknown",
+            ),
         ),
         "cost_offer_voucher": (
             "Voucher",

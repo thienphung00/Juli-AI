@@ -72,6 +72,7 @@ from juli_backend.services.shopee_analytics.windows import (
     choose_anchor,
     choose_periods,
 )
+from juli_backend.services.shopee_profit import as_of_store
 from juli_backend.services.shopee_profit.ads_days import (
     SOURCE_CONNECTOR,
     SOURCE_DAILY_REPORT,
@@ -359,6 +360,11 @@ class OrderLinesLoad:
     export_bounds: tuple[date, date] | None = None
     #: order_ref -> the income export's actuals for that order (P91 D-12).
     income: dict[str, IncomeOrder] = field(default_factory=dict)
+    #: batch-1204 T1: Connector lines in the Ưu đãi basis (not cancelled, not a refund status) with
+    #: no list price the catalogue snapshots could give (unknown, never a 0 discount).
+    unknown_list_price_lines: int = 0
+    #: Connector lines whose list price was accepted on price equality alone (no campaign fields)
+    low_confidence_list_price_lines: int = 0
 
     @property
     def covers_window(self) -> bool:
@@ -394,6 +400,9 @@ async def load_order_lines(
 ) -> OrderLinesLoad:
     repo = ShopeeOrderLinesRepo(session)
     rows = await repo.in_window(shop_id, window.start, window.end)
+    # batch-1204 T1: a Connector line states no list price; the catalogue snapshot as of the order
+    # gives it, by the strict rule, else the line is counted as unknown (as_of_store).
+    resolved = await as_of_store.resolve_rows(session, shop_id, rows)
     raw = [
         RawLine(
             order_ref=r.order_ref,
@@ -432,9 +441,30 @@ async def load_order_lines(
         )
         for r in rows
     ]
+    raw = [_with_list_price(line, row, resolved.found) for line, row in zip(raw, rows, strict=True)]
     days = await repo.days_with_lines(shop_id, window.start, window.end)
     income = await load_income(session, shop_id, {r.order_ref for r in raw})
-    return OrderLinesLoad(raw, window, len(days), await repo.day_bounds(shop_id), income)
+    return OrderLinesLoad(
+        raw,
+        window,
+        len(days),
+        await repo.day_bounds(shop_id),
+        income,
+        unknown_list_price_lines=sum(resolved.unknown.values()),
+        low_confidence_list_price_lines=resolved.low_confidence,
+    )
+
+
+def _with_list_price(
+    line: RawLine, row: ShopeeOrderLine, resolved: Mapping[uuid.UUID, Any]
+) -> RawLine:
+    """The line with the list price its catalogue snapshot proves (``as_of_store``); a line that
+    is not resolved, or not known, keeps the prices it was stored with."""
+    found = resolved.get(row.id)
+    if found is None or found.list_price is None:
+        return line
+    original, kind = as_of_store.derived_fields(row, found)
+    return replace(line, original_price=original, promo_kind=kind)
 
 
 async def load_income(

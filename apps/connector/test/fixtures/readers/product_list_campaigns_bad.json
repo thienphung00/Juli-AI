@@ -1,0 +1,48 @@
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "products": [
+      {
+        "id": 2002,
+        "name": "San pham hinh dang la",
+        "status": 1,
+        "price_detail": {
+          "price_min": 50000,
+          "price_max": 50000,
+          "selling_price_min": 50000,
+          "selling_price_max": 50000
+        },
+        "promotion_detail": {
+          "ongoing_campaigns": [
+            {
+              "model_id": 7001,
+              "campaign_type": 3,
+              "promotion_price": "40000"
+            },
+            "not-an-object"
+          ]
+        },
+        "model_list": [
+          {
+            "id": 7001,
+            "name": "A",
+            "price_detail": {
+              "origin_price": 50000,
+              "promotion_price": 40000
+            }
+          },
+          {
+            "id": 7002,
+            "name": "B",
+            "price_detail": {
+              "origin_price": 50000,
+              "promotion_price": 50000
+            }
+          }
+        ]
+      }
+    ],
+    "total": 1
+  }
+}

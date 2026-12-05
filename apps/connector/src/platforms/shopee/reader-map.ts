@@ -171,6 +171,70 @@ export function campaignCounts(body: unknown): Map<string, number> {
 export interface ProductMapping {
   catalog: Mapped;
   snapshot: Mapped;
+  /**
+   * 0.3.x (batch-1204 T1): a campaign row of an unknown shape. Only that model's campaign fields
+   * are left out; the rest of the snapshot is posted. NOT part of `snapshot.drift` (that stops the
+   * whole dataset), so the caller reports it as a notice.
+   */
+  softDrift: Drift | null;
+}
+
+/** One ongoing campaign of a model (Seller Centre's ``promotion_detail.ongoing_campaigns[]``). */
+interface OngoingCampaign {
+  campaignType: number;
+  start: string;
+  end: string;
+  price: number;
+}
+
+/**
+ * The item's ongoing campaigns grouped by ``model_id``. Only ONGOING campaigns are listed by the
+ * page. A row of an unknown shape (not an object, no model id, no price or window) is never guessed
+ * at: its model (every model of the item when the row names none) gets NO campaign fields, and
+ * the shape is reported as soft drift. The rest of the snapshot is kept.
+ */
+function ongoingCampaigns(
+  detail: unknown,
+  divisor: number,
+): { byModel: Map<string, OngoingCampaign[]>; badModels: Set<string>; badItem: boolean; drift: boolean } {
+  const byModel = new Map<string, OngoingCampaign[]>();
+  const badModels = new Set<string>();
+  let badItem = false;
+  let drift = false;
+  if (detail === undefined || detail === null) return { byModel, badModels, badItem, drift };
+  const list = isRecord(detail) ? detail.ongoing_campaigns : undefined;
+  if (list === undefined || list === null) return { byModel, badModels, badItem, drift: !isRecord(detail) };
+  if (!Array.isArray(list)) return { byModel, badModels, badItem: true, drift: true };
+  for (const entry of list) {
+    const modelId = isRecord(entry) ? digits(entry.model_id) : undefined;
+    const campaignType = isRecord(entry) ? nonNeg(entry.campaign_type) : undefined;
+    const start = isRecord(entry) ? instant(entry.start_time) : undefined;
+    const end = isRecord(entry) ? instant(entry.end_time) : undefined;
+    const price = isRecord(entry) ? money(entry.promotion_price, divisor) : undefined;
+    if (!isRecord(entry) || modelId === undefined || campaignType === undefined || start === undefined || end === undefined || price === undefined) {
+      drift = true;
+      if (modelId === undefined) badItem = true;
+      else badModels.add(modelId);
+      continue;
+    }
+    const rows = byModel.get(modelId) ?? [];
+    rows.push({ campaignType, start, end, price });
+    byModel.set(modelId, rows);
+  }
+  return { byModel, badModels, badItem, drift };
+}
+
+/** The snapshot fields of a model's campaigns: the lowest promotion price wins, plus a count. */
+function campaignFields(campaigns: OngoingCampaign[] | undefined): Row {
+  const out: Row = {};
+  if (!campaigns || campaigns.length === 0) return out;
+  const lowest = campaigns.reduce((a, b) => (b.price < a.price ? b : a));
+  out.promo_campaign_type = lowest.campaignType;
+  out.promo_start = lowest.start;
+  out.promo_end = lowest.end;
+  out.promo_campaign_price = lowest.price;
+  out.promo_campaign_count = campaigns.length;
+  return out;
 }
 
 /**
@@ -187,6 +251,7 @@ export function mapProductList(responses: ReaderResponse[], capturedAt: number):
   const date = todayOf(capturedAt);
   const unexpected: string[] = [];
   const missing: string[] = [];
+  const softUnexpected: string[] = [];
   const items = new Map<string, Record<string, unknown>>();
   for (const response of dataResponses(responses, "product_list")) {
     const found = findList(payloadOf(response.body), isProduct);
@@ -256,6 +321,10 @@ export function mapProductList(responses: ReaderResponse[], capturedAt: number):
     }
 
     const models = Array.isArray(item.model_list) ? item.model_list.filter(isRecord) : [];
+    const ongoing = ongoingCampaigns(item.promotion_detail, divisor);
+    if (ongoing.drift && !softUnexpected.includes("promotion_detail.ongoing_campaigns")) {
+      softUnexpected.push("promotion_detail.ongoing_campaigns");
+    }
     for (const model of models) {
       const modelId = digits(model.id);
       if (modelId === undefined) {
@@ -272,6 +341,9 @@ export function mapProductList(responses: ReaderResponse[], capturedAt: number):
       put(row, "image", text(model.image, 300));
       put(row, "origin_price", money(modelPrice.origin_price, divisor));
       put(row, "promotion_price", money(modelPrice.promotion_price, divisor));
+      if (!ongoing.badItem && !ongoing.badModels.has(modelId)) {
+        Object.assign(row, campaignFields(ongoing.byModel.get(modelId)));
+      }
       Object.assign(row, stockFields(model.stock_detail));
       const modelStats = isRecord(model.statistics) ? model.statistics : {};
       put(row, "sold_count", nonNeg(modelStats.sold_count));
@@ -287,6 +359,7 @@ export function mapProductList(responses: ReaderResponse[], capturedAt: number):
   return {
     catalog: { ...base, dataset: "item_catalog", endpoint: "get_product_list", rows: drift ? [] : catalogRows },
     snapshot: { ...base, dataset: "item_snapshot", endpoint: "get_product_list", rows: drift ? [] : snapshotRows },
+    softDrift: softUnexpected.length ? { unexpected: softUnexpected, missing: [] } : null,
   };
 }
 

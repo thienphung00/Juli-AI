@@ -10,6 +10,14 @@ no clock; `Decimal` VND; frozen dataclasses.
 
 ## Public API
 
+- `as_of_list_price` (batch-1204 T1): `resolve_list_price(snapshot, ordered_at, paid)`, `pick_snapshot`,
+  `paid_unit_price`, `is_eligible` -- the strict accept rule for the list price of a Connector line
+  (catalogue snapshot as of the order, 3-day stale limit `registry.OFFER_PRICE_STALE_DAYS`, campaign
+  window / type / price when present), else UNKNOWN (never a 0 discount). Pure.
+- `as_of_store` (the one DB-bound module here): `resolve_rows` (read-only, used by
+  `shopee_analytics.loaders.load_order_lines`), `recompute_as_of_prices` (the job: writes
+  `original_price`, `promo_kind` discount, `price_source` as_of_snapshot; idempotent; triggered by a
+  snapshot post and `recompute_shop` in the daily rebuild), `dry_run_read_path` (dryrun_job.py).
 - `fees`: `FeeComponent`, `FeeFormula.fee(line, fixed=)`, `FeeFormula.split_fixed(weights)`,
   `FeeSchedule.formula_on(date)`. Fixed per-order fees are charged once per order.
 - `order_profit`: `OrderLine`, `SkuCost`, `AdsPool`, `line_profit(...)`,
