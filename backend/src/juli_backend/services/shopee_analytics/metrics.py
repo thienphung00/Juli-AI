@@ -419,7 +419,9 @@ def shop_metrics(
         views=views,
         clicks=clicks,
         ad_spend=view.ads.known_spend,
-        ads_roas_placed=safe_div(daily.gmv, daily.spend) if daily.spend else None,
+        ads_roas_placed=safe_div(daily.gmv, daily.spend)
+        if daily.spend and not daily.spend_unknown_days
+        else None,
         profit=profit,
         profit_is_partial=p.margin_is_partial or p.profit is None,
         margin_pct=p.margin_pct,

@@ -39,7 +39,7 @@ def class_totals_of(
     out: dict[date, dict[str, Decimal] | None] = {}
     for day, figure in days.items():
         by_type = getattr(figure, "by_type", None) or {}
-        if getattr(figure, "spend", ZERO) < 0 or not by_type or set(by_type) == {"all"}:
+        if (getattr(figure, "spend", ZERO) or ZERO) < 0 or not by_type or set(by_type) == {"all"}:
             out[day] = None
             continue
         cells: dict[str, Decimal] = defaultdict(Decimal)

@@ -40,7 +40,8 @@ def test_measured_spend_equals_the_dashboards_connector_day(monkeypatch: pytest.
     rows = [
         _camp("c1", {"cost": 100_000}),
         _camp("c2", {"cost": 40_000}),
-        # a row with no `cost` but a CSV-style `ads_expense`: the dashboards count 0 for it
+        # a row with no `cost` but a CSV-style `ads_expense`: the dashboard day is unknown (T5),
+        # Đo lường still counts 0 for the row
         _camp("c3", {"ads_expense": 70_000}),
         SimpleNamespace(**{**_camp("all", {"cost": 1}).__dict__}),
     ]
@@ -53,7 +54,8 @@ def test_measured_spend_equals_the_dashboards_connector_day(monkeypatch: pytest.
     dash = asyncio.run(loaders._connector_ad_days(none, none, Window(DAY, DAY)))
     measured = measure.campaign_days_of(rows, None)
     total = sum(float(measured[k][DAY].spend) for k in measured)
-    assert total == float(dash[DAY].spend) == 140_000.0
+    assert total == 140_000.0
+    assert dash[DAY].spend is None  # c3 states no cost: the day's spend is unknown, not 140k
     assert measured["c3"][DAY].spend == 0.0  # before: 70_000 from `ads_expense`
 
 

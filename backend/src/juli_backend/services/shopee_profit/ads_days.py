@@ -54,9 +54,10 @@ class TypeFigure:
 
 @dataclass(frozen=True)
 class DayAds:
-    """One day's ad figures and the source they came from."""
+    """One day's ad figures and the source they came from. ``spend`` is ``None`` when the source
+    states no cost for the day (unknown, never 0); a stated 0 is ``Decimal(0)``."""
 
-    spend: Decimal
+    spend: Decimal | None
     gmv: Decimal
     orders: Decimal
     source: str

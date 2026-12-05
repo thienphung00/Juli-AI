@@ -75,6 +75,14 @@ def partition_channels(
     return max(total - (a or 0.0) - (f or 0.0), 0.0), a, f
 
 
+def channel_overlap(total: float | None, ads: float | None, aff: float | None) -> float | None:
+    """``max(0, ads + aff - total)``: the excess :func:`partition_channels` drops; ``None`` when
+    any figure is unknown."""
+    if total is None or ads is None or aff is None:
+        return None
+    return max(max(ads, 0.0) + max(aff, 0.0) - total, 0.0)
+
+
 def reorder_need(rate: float | None, stock: float | None) -> float | None:
     """Cần nhập (units): rate x (LEAD_DAYS + COVER_DAYS) - stock, at least 0; unknown without
     either."""

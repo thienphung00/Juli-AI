@@ -225,6 +225,16 @@ def partition_channels(
     return ads_part, aff_part, total - ads_part - aff_part
 
 
+def channel_overlap(
+    total: Decimal | None, ads: Decimal | None, affiliate: Decimal | None
+) -> Decimal | None:
+    """T5-3: the excess ``partition_channels`` drops, ``max(0, ads + affiliate - total)``, from the
+    same three figures; ``None`` when any is unknown. The partition values are not changed."""
+    if total is None or ads is None or affiliate is None:
+        return None
+    return max(max(ads, Decimal(0)) + max(affiliate, Decimal(0)) - total, Decimal(0))
+
+
 def _rest(a: Decimal | None, b: Decimal | None) -> Decimal | None:
     """``a - b`` clamped at 0 (a derived organic cell is never negative); ``None`` unknown."""
     return None if a is None or b is None else max(a - b, Decimal(0))
@@ -563,6 +573,13 @@ def _partition_product_rows(rows: list[dict[str, Any]], total: Decimal | None) -
     if a_part is None or o_part is None:
         return
     ads["overlay_gmv"] = ads["gmv"]
+    ads["overlap_gmv"] = num(
+        channel_overlap(
+            total,
+            Decimal(str(ads["gmv"])),
+            None if aff["gmv"] is None else Decimal(str(aff["gmv"])),
+        )
+    )
     ads["gmv"] = num(a_part)
     if aff["gmv"] is not None:
         aff["gmv"] = num(f_part)
@@ -1665,6 +1682,9 @@ async def channel_split_products(
                 "ads_gmv": num(ads_part),
                 "affiliate_gmv": num(aff_part),
                 "ads_overlay_gmv": num(ads_gmv),
+                "channel_overlap_gmv": num(channel_overlap(total, ads_gmv, aff_gmv))
+                if platform == Platform.shopee
+                else None,
                 "weakest_metric": weakest_metric(values, item),
             }
         )

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from juli_backend.services.metrics.components import Components
@@ -32,6 +33,23 @@ def channel_partition(
         value = raw_value(f"channel_gmv_{ch}", comps)
         out[ch] = value if isinstance(value, Decimal) else None
     return out
+
+
+def channel_overlap(
+    gmv: Decimal | None, affiliate_gmv: Decimal | None, ads_gmv: Decimal | None
+) -> Decimal | None:
+    """``max(0, ads + affiliate - gmv)``: what :func:`channel_partition` drops; ``None`` when any
+    figure is unknown. Interim figure until the registry carries an id for it."""
+    if gmv is None or affiliate_gmv is None or ads_gmv is None:
+        return None
+    return max(max(ads_gmv, ZERO) + max(affiliate_gmv, ZERO) - gmv, ZERO)
+
+
+def channel_overlap_by_day(
+    days: Mapping[date, tuple[Decimal | None, Decimal | None, Decimal | None]],
+) -> dict[date, Decimal | None]:
+    """Per day ``(gmv, ads_gmv, affiliate_gmv)`` -> that day's overlap (never negative)."""
+    return {d: channel_overlap(g, aff, ads) for d, (g, ads, aff) in days.items()}
 
 
 @dataclass(frozen=True)

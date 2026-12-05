@@ -326,6 +326,8 @@ def day_rows(
     traffic_spread = {i: s for i, s in spread.items() if s.traffic_period is not None}
     p = view.profit
     ad_source = view.data.ads_daily.source_by_day.get(day)
+    # T5: a covered day whose source states no cost has unknown spend: NULL, never 0
+    spend_known = day in view.data.ads_daily.spend_by_day
     # P100 B.2: a day is complete when Shopee posted its daily totals (shop_overview); a day
     # without traffic_overview keeps views / clicks None, it no longer holds the window back
     complete = view.data.totals.basis == "daily"
@@ -369,7 +371,7 @@ def day_rows(
         "views": shop_views,
         "visitors": None,
         "product_clicks": shop_clicks,
-        "ads_spend": _money(m.ad_spend) if ad_source else None,
+        "ads_spend": _money(m.ad_spend) if ad_source and spend_known else None,
         "ads_gmv": _money(_ads_gmv(view)) if ad_source else None,
         "profit": _money(day_profit),
         "margin_profit": _money(p.covered_margin_profit),
