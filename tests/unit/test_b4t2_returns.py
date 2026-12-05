@@ -97,7 +97,10 @@ def test_day_totals_only_and_no_total_is_unknown_never_a_line_guess():
     assert resolve_cancelled(None) == Resolved(D(0), True)  # unknown: a dash, not a scaled guess
     assert resolve_cancelled(D(0)).unknown is False  # a real 0 total is a known 0
     assert resolve_refund(None, None) is None  # both sources missing: a dash, never 0
-    assert resolve_refund(D(5), D(9)) == D(5)
+    assert resolve_refund(D(5), D(9)) == D(9)  # per-order lines come first
+    assert resolve_refund(D(0), None) is None  # a stated 0 total is unpopulated, not a known 0
+    assert resolve_refund(D(0), D(9)) == D(9)
+    assert resolve_refund(D(5), None) == D(5)
     assert resolve_refund(None, D(9)) == D(9)
 
 
@@ -230,3 +233,23 @@ def test_export_source_labels_come_from_the_registry_not_hand_written_strings():
     assert ws.cell(
         rows[METRICS["delivered_revenue"].label_vi + " (khách trả, gồm VAT)"], 5
     ).value != ("file đơn hàng")
+
+
+def test_day_totals_of_zero_and_refund_lines_in_the_window_use_the_lines_never_zero():
+    """Shape of the real shop: returned_sales / returned_orders are 0 on every day, yet the returns
+    page lists refunded orders (lines with a refund status). The refund is the lines' value."""
+    pairs = [
+        _pair("d1", 900_000, 3, 300_000),
+        _pair("r1", 70_000, 4, status=OrderStatus.RETURNED),
+    ]
+    b = profit_bridge(_bridge_view(pairs, 970_000, (0, 0), returned=D(0)))
+    assert b.refund_gmv not in (None, 0.0)
+    assert b.refund_gmv > 0 and b.refund_orders == 1
+    assert b.gmv - b.lost_gmv - b.pending_gmv - b.refund_gmv == b.paid_success
+
+
+def test_day_totals_of_zero_and_no_refund_line_is_a_dash_not_a_zero():
+    pairs = [_pair("d1", 900_000, 3, 300_000)]
+    b = profit_bridge(_bridge_view(pairs, 900_000, (0, 0), returned=D(0)))
+    assert b.refund_gmv is None
+    assert returned_total(_bridge_view(pairs, 900_000, (0, 0), returned=D(0))) is None

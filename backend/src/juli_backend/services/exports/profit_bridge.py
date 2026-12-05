@@ -109,9 +109,11 @@ def _pct(part: Decimal, whole: Decimal) -> float | None:
 
 
 def returned_total(view: Any) -> Decimal | None:
-    """Registry id ``refund_gmv``: Shopee's returned day totals; ``None`` until fed."""
+    """Shopee's returned day totals of the window when they state something (> 0); ``None`` when
+    absent OR 0: the totals read 0 on every day of a real shop whose returns page lists hundreds
+    of requests, so a stated 0 is unpopulated, not a known refund of 0."""
     got = getattr(getattr(getattr(view, "data", None), "totals", None), "returned_gmv", None)
-    return None if got is None else Decimal(got)
+    return None if got is None or Decimal(got) <= 0 else Decimal(got)
 
 
 def _revenue_lines(
@@ -149,7 +151,7 @@ def _revenue_lines(
         "refunds": value(refunds, totals) if totals else ZERO,
         "success": value(success, totals),
     }
-    if totals and returned is not None:  # Shopee's returned total is the refund figure
+    if totals and returned is not None and not refunds:  # no refund line: Shopee's total stands
         held = min(max(returned, ZERO), max(gmv - cancelled, ZERO))
         share = allocate(
             gmv - cancelled - held, {"pending": parts["pending"], "success": parts["success"]}
@@ -175,8 +177,8 @@ def _revenue_lines(
 def _refund_figure(
     view: Any, refunds: list[Any], held: Decimal, refunds_in_gmv: bool
 ) -> float | None:
-    """Registry ``refund_gmv`` for the sheet: ``None`` (a dash, never 0) when the shop has no
-    refund-status line AND Shopee's returned totals are absent."""
+    """Registry ``refund_gmv`` for the sheet: the refund-status lines first, then a positive
+    Shopee returned total; ``None`` (a dash, never 0) when neither exists."""
     returned = returned_total(view)
     if not refunds and returned is None:
         return None
