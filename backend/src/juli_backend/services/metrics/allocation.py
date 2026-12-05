@@ -38,11 +38,11 @@ def channel_partition(
 def channel_overlap(
     gmv: Decimal | None, affiliate_gmv: Decimal | None, ads_gmv: Decimal | None
 ) -> Decimal | None:
-    """``max(0, ads + affiliate - gmv)``: what :func:`channel_partition` drops; ``None`` when any
-    figure is unknown. Interim figure until the registry carries an id for it."""
-    if gmv is None or affiliate_gmv is None or ads_gmv is None:
-        return None
-    return max(max(ads_gmv, ZERO) + max(affiliate_gmv, ZERO) - gmv, ZERO)
+    """What :func:`channel_partition` drops (registry ``channel_overlap_gmv``); ``None`` when any
+    figure is unknown."""
+    comps: Components = {"gmv": gmv, "affiliate_gmv": affiliate_gmv, "ads_gmv_platform": ads_gmv}
+    value = raw_value("channel_overlap_gmv", comps)
+    return value if isinstance(value, Decimal) else None
 
 
 def channel_overlap_by_day(

@@ -88,5 +88,19 @@ def test_overlap_never_negative_and_unknown_stays_unknown() -> None:
 def test_overlap_by_day_and_partition_values_unchanged() -> None:
     days = {DAY: (D(100), D(70), D(60)), DAY.replace(day=4): (D(100), D(10), D(20))}
     assert allocation.channel_overlap_by_day(days) == {DAY: D(30), DAY.replace(day=4): D(0)}
-    assert channel_split.partition_channels(D(100), D(70), D(60)) == (D(70), D(30), D(0))
+    assert channel_split.partition_channels(D(100), D(70), D(60)) == (D(40), D(60), D(0))
     assert calc.partition_channels(100.0, 70.0, 60.0, None) == (0.0, 40.0, 60.0)
+
+
+def test_channel_split_and_report_calc_and_registry_split_alike() -> None:
+    # ads + affiliate (130) over the total (100); an order both affiliate and ad-attributed
+    ads, aff, organic = channel_split.partition_channels(D(100), D(70), D(60))
+    c_organic, c_ads, c_aff = calc.partition_channels(100.0, 70.0, 60.0, None)
+    reg = allocation.channel_partition(D(100), D(60), D(70))
+    assert (ads, aff, organic) == (D(40), D(60), D(0))
+    assert (float(ads), float(aff), float(organic)) == (c_ads, c_aff, c_organic)
+    assert (reg["ads"], reg["affiliate"], reg["organic"]) == (ads, aff, organic)
+
+
+def test_affiliate_first_when_affiliate_alone_exceeds_total() -> None:
+    assert channel_split.partition_channels(D(100), D(30), D(150)) == (D(0), D(100), D(0))
