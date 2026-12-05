@@ -815,6 +815,29 @@ def _build() -> dict[str, MetricDef]:
         basis=Basis.platform,
         shopee=_src("ads_report", OrderBasis.placed, "gmv", "broad, placed — labelled"),
     )
+    # Placed ad GMV and the channel overlap (batch-1204 T8-8, for T5): the ads report's GMV on the
+    # placed basis, and by how much ads + affiliate exceed the shop total, per day, never negative
+    b.add(
+        "placed_ad_gmv",
+        "GMV Quảng cáo (đặt hàng)",
+        V,
+        D,
+        "ads_gmv_platform",
+        summable=True,
+        basis=Basis.platform,
+        shopee=_src("ads_report", OrderBasis.placed, "gmv", "broad, placed"),
+    )
+    b.add(
+        "channel_overlap_gmv",
+        "GMV trùng giữa các kênh",
+        V,
+        D,
+        clamp0(sub(s("placed_ad_gmv", "affiliate_gmv"), "gmv")),
+        summable=False,
+        levels=(Level.shop,),
+        basis=Basis.estimated,
+        note="max(0, ads + affiliate - shop GMV) per day; a window adds the days",
+    )
     b.add(
         "roas_direct",
         "ROAS trực tiếp",
