@@ -255,6 +255,9 @@ def _scope_for(item_id: str, variation_id: str | None) -> tuple[str, str]:
 
 
 def _check_variation(rows: Sequence[Mapping[str, Any]], variation_id: str | None) -> None:
+    if variation_id == "":
+        # An empty id has no variation scope: it would silently write the product-level cost.
+        raise CostEditorError("Phân loại không hợp lệ, hãy lưu theo cả sản phẩm")
     if variation_id is not None and variation_id not in {
         str(r.get("variation_id") or "") for r in rows
     }:

@@ -33,10 +33,11 @@ export const COST_WARNING_TEXT: Readonly<Record<CostWarning["code"], string>> = 
 
 const SET_BY_LABEL: Readonly<Record<string, string>> = { seller: "Người bán", team: "Juli" };
 
-/** The digits of what was typed ("10.200" and "10200" are the same cost); null when there are none. */
+/** Whole dong, with or without thousands separators ("10.200" = "10200"); null for anything else. */
 export function parseCost(text: string): number | null {
-  const digits = text.replace(/\D/g, "");
-  return digits === "" ? null : Number(digits);
+  const t = text.trim().replace(/\s/g, "");
+  if (!/^(\d+|\d{1,3}([.,]\d{3})+)$/.test(t)) return null;
+  return Number(t.replace(/[.,]/g, ""));
 }
 
 function whenText(row: { readonly set_by: string | null; readonly set_by_user_id: string | null; readonly set_at: string | null }): string {
@@ -210,7 +211,7 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
                 <b>{row.name ?? "Mặc định"}</b>
                 <span>×{row.pack_count}</span>
                 <span data-testid="cost-total">{total === null ? "—" : fmtVnd(total)}</span>
-                {level === "variation"
+                {level === "variation" && key !== ""
                   ? inputRow(key, row.cost_source === "variation" ? row.unit_cost : null, row.cost_source === "variation" ? whenText(row) : "", `Giá vốn 1 đơn vị, ${row.name ?? "Mặc định"}`)
                   : null}
               </div>

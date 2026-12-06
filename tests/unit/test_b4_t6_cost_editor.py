@@ -90,6 +90,12 @@ def test_a_variation_that_is_not_the_products_is_refused_and_a_negative_cost_too
     assert "≥ 0" in str(negative.value)
 
 
+def test_an_empty_variation_id_is_refused_instead_of_writing_the_product_level_cost():
+    with pytest.raises(cost_editor.CostEditorError) as empty:
+        cost_editor.preview(ProfitRules(), "11", "", D(1), ROWS)
+    assert "Phân loại" in str(empty.value)
+
+
 def test_the_editor_rows_say_where_each_cost_comes_from_and_who_set_it():
     user = uuid.uuid4()
     stored = shop_rules.ShopRules()

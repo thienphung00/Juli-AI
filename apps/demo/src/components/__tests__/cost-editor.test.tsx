@@ -62,6 +62,12 @@ describe("CostEditor", () => {
     expect(parseCost("")).toBeNull();
   });
 
+  it("refuses decimals instead of reading them as a 10x larger cost", () => {
+    expect(parseCost("10.5")).toBeNull();
+    expect(parseCost("1,5")).toBeNull();
+    expect(parseCost("1.234.567")).toBe(1234567);
+  });
+
   it("picks a product from the list, with no id field, and shows unit x pack per variation", async () => {
     await open(fakeApi());
     const rows = screen.getAllByTestId("cost-row");
