@@ -94,9 +94,11 @@ logger = logging.getLogger(__name__)
 #: product-day read by both item traffic readers counts once (``loaders.once_per_product_day``);
 #: 10 (owner 02/12): the profit charges every day's ad spend, a day without a known-cost profit
 #: stores ``-spend``; 11 (batch 2): fee / profit rules of the 04/12 deploy; 12 (batch 3, ads
-#: resolver per campaign x product x day): a day's ad cost follows the resolver. Bump it to
+#: resolver per campaign x product x day): a day's ad cost follows the resolver; 13 (batch 4):
+#: absent ad spend is NULL not 0, unknown order status is NULL, unknown-status GMV leaves delivered
+#: revenue, a lone-variation cost reaches an unresolved line. Bump it to
 #: rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 12
+ROWS_VERSION = 13
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
