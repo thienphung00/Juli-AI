@@ -73,7 +73,11 @@ async def default_reader(session: Any, shop: uuid.UUID, win: Any) -> dict[str, D
 
 
 async def collect(
-    factory: Callable[[], Any], shops: list[uuid.UUID], win: Any, reader: Reader
+    factory: Callable[[], Any],
+    shops: list[uuid.UUID],
+    win: Any,
+    reader: Reader,
+    limit_seconds: float | None = None,
 ) -> list[dict[str, Any]]:
     """One read-only transaction per shop through `reader`: [{platform, values}]."""
     from sqlalchemy import text
@@ -82,6 +86,11 @@ async def collect(
     for sid in shops:
         async with factory() as s:
             await s.execute(text("SET TRANSACTION READ ONLY"))
+            if limit_seconds:
+                await s.execute(
+                    text("SELECT set_config('statement_timeout', :ms, true)"),
+                    {"ms": str(int(limit_seconds * 1000))},
+                )
             values = dict(await reader(s, sid, win))
             await s.rollback()
         platform = str(values.pop("_platform", "?"))
@@ -173,6 +182,7 @@ def run_worker(root: Path, args: argparse.Namespace) -> list[dict[str, Any]]:
         "SUPABASE_URL": os.environ.get("SUPABASE_URL", "https://metric-diff.invalid"),
     }
     cmd = [PY, str(Path(__file__).resolve()), "--worker", "--window", args.window]
+    cmd += ["--limit-seconds", str(args.limit_seconds)]
     for s in args.shop:
         cmd += ["--shop", s]
     if args.end:
@@ -202,7 +212,13 @@ async def worker_main(args: argparse.Namespace) -> int:
     eng = smoke.ro_engine()
     try:
         factory = async_sessionmaker(eng, expire_on_commit=False)
-        rows = await collect(factory, [uuid.UUID(s) for s in args.shop], win, default_reader)
+        rows = await collect(
+            factory,
+            [uuid.UUID(s) for s in args.shop],
+            win,
+            default_reader,
+            limit_seconds=args.limit_seconds,
+        )
     finally:
         await eng.dispose()
     print(json.dumps(rows))
@@ -218,6 +234,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--end", help="last day YYYY-MM-DD (default: yesterday, Vietnam)")
     ap.add_argument("--reasons", type=Path, help="file of `metric: reason` lines")
     ap.add_argument("--out", type=Path, help="write the report here (under fasttrack-notes/)")
+    ap.add_argument(
+        "--limit-seconds", type=float, default=300, help="statement timeout per read (default 300)"
+    )
     ap.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     if args.worker:
