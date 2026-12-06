@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-from juli_backend.services.shopee_analytics.rules_view import ProfitRules
+from juli_backend.services.shopee_analytics.rules_view import ProfitRules, resolve_unit_cost
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.pack import (
     SOURCE_NAME,
@@ -67,18 +67,7 @@ def unit_cost(
     if components:
         cogs = components_cost(components, dict(rules.sku_cost))
     else:
-        single = next(
-            (
-                v
-                for v in (
-                    rules.sku_cost.get(scope),
-                    rules.sku_cost.get(base),
-                    rules.product_cost.get(item_id),
-                )
-                if v is not None
-            ),
-            None,
-        )
+        single = resolve_unit_cost(rules, scope=scope, base=base, item=item_id)
         cogs = None if single is None else single * pack
     packaging = next(
         (
