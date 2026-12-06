@@ -88,6 +88,51 @@ def test_a_failed_or_foreign_run_runs_the_full_gate():
     assert failed[0] == "none" and wrong_wf[0] == "none"
 
 
+def _fork_art(run_id: int) -> dict:
+    art = _art(run_id)
+    art["workflow_run"]["head_repository_id"] = 2
+    return art
+
+
+def _expired_art(run_id: int) -> dict:
+    return {**_art(run_id), "expired": True}
+
+
+def test_an_artifact_that_does_not_qualify_never_makes_the_gate_valid():
+    cases = {
+        "fork": ([_fork_art(5)], {5: _run(5)}),
+        "expired": ([_expired_art(5)], {5: _run(5)}),
+        "not a pull_request event": ([_art(5)], {5: _run(5, event="push")}),
+        "not fasttrack-pr.yml": ([_art(5)], {5: _run(5, path=".github/workflows/pr.yml")}),
+    }
+    got = {
+        name: gate_status.deploy_gate_mode("t" * 40, _get(arts, runs), "o/r")[0]
+        for name, (arts, runs) in cases.items()
+    }
+    assert got == {name: "none" for name in cases}
+
+
+def test_a_disqualified_newer_artifact_does_not_hide_a_valid_older_one():
+    # The API lists newest first. A newer artifact from a fork says nothing about the tests
+    # of this tree, so the older same-repo pull_request run still counts.
+    arts = [_fork_art(9), _art(5)]
+    mode, detail = gate_status.deploy_gate_mode(
+        "t" * 40, _get(arts, {9: _run(9), 5: _run(5)}), "o/r"
+    )
+    assert (mode, "run 5" in detail) == ("valid", True)
+
+
+def test_the_latest_run_for_the_tree_decides_so_an_older_pass_is_not_valid_after_a_newer_failure():
+    # Artifacts are listed newest first. Run 9 (newer) concluded failure (e.g. a re-run
+    # failed after the gate artifact was uploaded); run 5 (older) passed. Same tree: the
+    # latest verdict wins, so the full gate runs. Failing closed costs one slow deploy.
+    arts = [_art(9), _art(5)]
+    runs = {9: _run(9, conclusion="failure"), 5: _run(5)}
+    mode, detail = gate_status.deploy_gate_mode("t" * 40, _get(arts, runs), "o/r")
+    assert mode == "none"
+    assert "run 9 concluded failure" in detail
+
+
 def test_any_doubt_runs_the_full_gate():
     def boom(path: str):
         raise RuntimeError("api unreachable")

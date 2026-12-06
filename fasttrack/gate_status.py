@@ -14,6 +14,10 @@ Keyed by TREE, so a merge commit whose tree equals the tested PR merge commit is
 --no-ci skips the GitHub lookup (predeploy.sh uses it for its local verdict).
 Exit 0 = valid for a tag, 1 = not.
 
+Trust: a same-repo branch with push access can forge a gate artifact through a modified
+fasttrack-pr.yml. Accepted, because push access can already change the deploy workflow itself;
+the mitigation is owner-only branch protection / CODEOWNERS on .github/workflows.
+
 --ci-only [--github-output FILE] is the deploy workflow's decision (W50 A9): it asks GitHub only
 (the runner has no local records) with GITHUB_TOKEN (needs `permissions: actions: read`) and
 writes ``gate=valid|none`` and ``tree=<tree>`` to FILE ($GITHUB_OUTPUT). ``valid`` lets the deploy
@@ -97,8 +101,9 @@ def ci_gate(tree: str, get: Callable[[str], Any], repo: str) -> tuple[bool, str]
             rejected.append(f"run {wr['id']} is not {PR_WORKFLOW} on a pull_request")
             continue
         if run.get("conclusion") != "success":
-            rejected.append(f"run {wr['id']} concluded {run.get('conclusion')}")
-            continue
+            # The latest qualifying run for this tree decides (artifacts come newest first):
+            # an older pass must not outvote a newer failure.
+            return False, f"NOT valid — run {wr['id']} concluded {run.get('conclusion')}"
         prs = ",".join(f"#{pr.get('number')}" for pr in run.get("pull_requests") or [])
         return True, f"PASS run {run['id']} {prs} {run.get('updated_at')} {run.get('html_url')}"
     if rejected:
