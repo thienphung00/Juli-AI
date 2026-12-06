@@ -221,7 +221,9 @@ async def test_lookup_renders_data_answer_without_llm_text_or_card() -> None:
     assert [i["label_vi"] for i in sink.of("more")[0]["items"]] == ["Theo sản phẩm", "Theo ngày"]
 
 
-async def test_tiktok_before_w3_says_data_missing_and_no_card() -> None:
+async def test_tiktok_chat_is_on_answers_from_data_with_no_card_and_no_data_missing() -> None:
+    # T3 (was `before_w3_says_data_missing`): TikTok is in ANALYTICS_PLATFORMS, so a why question
+    # runs its chain; there is no TikTok card engine, so no card and no "Chưa có đề xuất" box
     llm = FakeLLM({"restated_vi": "Vì sao đơn giảm", "intents": [intent()]}, text=TEXT)
     sink, res = await go(
         req(text="q", platform="tiktok"),
@@ -229,9 +231,8 @@ async def test_tiktok_before_w3_says_data_missing_and_no_card() -> None:
         jev=FakeJev(lambda s, q: full()),
         data=data_orders(),
     )
-    # #110 rule 7: no box that only says "Chưa có đề xuất cho TikTok"
-    assert sink.of("label")[0]["text_vi"] == "Thiếu dữ liệu" and not sink.of("no_card")
-    assert not sink.of("card") and res.stop_reasons == ["data_missing"]
+    assert sink.of("path") and not sink.of("no_card") and not sink.of("card")
+    assert res.stop_reasons != ["data_missing"] and not res.cards
 
 
 async def test_parse_failure_offers_templates() -> None:

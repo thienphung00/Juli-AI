@@ -121,6 +121,17 @@ def _labels_for(module: Any, platform: str) -> Any:
     raise EngineUnavailable("analytics_agent has no label table")
 
 
+def templates_for(templates: list[TemplateInfo], platform: str) -> list[TemplateInfo]:
+    """The templates a shop of this platform is offered: Shopee gets the engine's list as it is;
+    a TikTok shop gets only the keys the engine names for it (one list, in ``analytics_agent``)."""
+    if platform != "tiktok":
+        return list(templates)
+    from juli_backend.services.analytics_agent import engine as agent_engine
+
+    keys = agent_engine.TIKTOK_TEMPLATE_KEYS
+    return [t for t in templates if t.key in keys]
+
+
 class AnalyticsAgentEngine:
     """The real engine: ``analytics_agent.run``."""
 

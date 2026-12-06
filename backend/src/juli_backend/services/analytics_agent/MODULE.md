@@ -79,4 +79,19 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   "Tab cửa hàng" (`labels.tiktok_labels`); TikTok kinds carry no Shopee wording.
 - Names: a TikTok port adds the `products` names (`PlatformItemsRepo.listed_names`, the same read
   as `Catalog.display_name`) to the listing map.
-- T3 note: `engine._tiktok_profit_gate_open` ("any day") should read `data.ads_known` instead.
+
+## TikTok Chat ON (T3)
+
+- `ANALYTICS_PLATFORMS = ("shopee", "tiktok")`; `ServiceData` gets the request's platform for a
+  non-Shopee ask (a Shopee ask builds it exactly as before).
+- Gate: an ads-dependent metric (`ADS_DEPENDENT_METRICS`) on TikTok is "—" (`ads_scope_missing`)
+  unless `data.ads_known` is true on EVERY day of the current AND comparison period; it runs
+  before any product is resolved, and ads entities (`ADS_ENTITIES`) get one "no data" line.
+- Advise / weekly analysis / explain / create on TikTok: one label line (`NO_TIKTOK_CARD_VI`),
+  no draft; the Jev router is not asked for plan / create / explain intents. A follow-up never
+  reads ads money out of a kept result.
+- Templates: `templates_for(platform)`; TikTok = GMV, conversion, visibility
+  (`TIKTOK_TEMPLATE_KEYS`); the others are refused before any model call. The route lists them
+  through `juli_agent_api.templates_for`.
+- Prompts: a TikTok ask wraps the model port (`_PlatformLLM`): "Shopee" reads "TikTok Shop";
+  a Shopee ask uses the port as is (byte-identical).
