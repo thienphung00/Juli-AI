@@ -178,7 +178,14 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             mode, detail = "none", f"could not build a GitHub client ({str(exc)[:160]})"
         print(f"deploy gate for tree {tree}: {mode} — {detail}")
-        print("test jobs: " + ("SKIPPED (gate is VALID for this exact tree)" if mode == "valid" else "RUN (full gate)"))
+        print(
+            "test jobs: "
+            + (
+                "SKIPPED (gate is VALID for this exact tree)"
+                if mode == "valid"
+                else "RUN (full gate)"
+            )
+        )
         if a.github_output:
             write_github_output(a.github_output, mode, tree)
         return 0

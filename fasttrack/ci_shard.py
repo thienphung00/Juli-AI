@@ -61,9 +61,7 @@ def shards_by_duration(paths: list[str], m: int, durations: dict[str, float]) ->
     return _pack([(durations.get(p, fallback), p) for p in unique], m)
 
 
-def shards(
-    paths: list[str], m: int, durations_path: Path | None = None
-) -> list[list[str]]:
+def shards(paths: list[str], m: int, durations_path: Path | None = None) -> list[list[str]]:
     """The M shards of ``paths``: by recorded duration when a durations file exists, else size."""
     durations = load_durations(durations_path)
     if durations:

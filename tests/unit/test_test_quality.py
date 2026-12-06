@@ -341,49 +341,6 @@ def test_the_ops_round_trip_tests_are_credited_through_their_helper() -> None:
     assert not {f.symbol for f in qd.scan_file(REPO_ROOT, path)} & helper_only
 
 
-def test_prior_figure_set_excludes_helper_newcomers_but_not_vacuous_ones(tmp_path: Path) -> None:
-    """P55: the fixed-set claim cannot be moved by helper-style tests, only by real ones.
-
-    A helper-credited test absent from the recorded set leaves the claim; a
-    genuinely assertion-free newcomer stays in it (and in the headline), so the
-    fixed set never hides a vacuous test.
-    """
-    _write(
-        tmp_path,
-        "tests/test_old.py",
-        """
-        def _assert_ok(value):
-            assert value
-
-
-        def test_old_helper_style():
-            _assert_ok(compute())
-
-
-        def test_new_helper_style():
-            _assert_ok(compute())
-
-
-        def test_new_vacuous():
-            compute()
-        """,
-    )
-    identities = qd.reconciliation_identities(tmp_path, roots=("tests",))
-    recorded = frozenset({("tests/test_old.py", "test_old_helper_style")})
-
-    prior_set = qd.prior_figure_identities(identities, recorded)
-
-    assert identities[qd.PRIOR_FIGURE_LAYER] == {
-        ("tests/test_old.py", "test_old_helper_style"),
-        ("tests/test_old.py", "test_new_helper_style"),
-        ("tests/test_old.py", "test_new_vacuous"),
-    }
-    assert prior_set == {
-        ("tests/test_old.py", "test_old_helper_style"),
-        ("tests/test_old.py", "test_new_vacuous"),
-    }
-
-
 def test_weak_and_mock_return_classes_are_ratchet_not_blocking(tmp_path: Path) -> None:
     """``asserts_mock_return`` and ``weak_assertions_only`` never block.
 
@@ -823,218 +780,182 @@ def test_no_composite_score_is_emitted(tmp_path: Path) -> None:
         assert after["detectors"][rule] == report["detectors"][rule], rule
 
 
-#: #1682: how far the `and_no_mock_assert_called` layer may sit from the prior
-#: ~97 reading before the reconciliation stops being a claim about the same
-#: measurement. It is a count of tests, not a ratio, so it does not move with
-#: the corpus; today the gap is 9 (97 -> 106, over the recorded fixed set, P55).
-PRIOR_FIGURE_LAYER_DRIFT = 15
-
-
-#: Two full corpus scans (~6,800 functions, plus the imported helper modules
-#: P55 resolves) take most of pytest's default 30 s on their own; the same
-#: allowance and reason as tests/unit/test_quality_reconcile.py.
-CORPUS_SCAN_TIMEOUT = pytest.mark.timeout(180)
+#: Two full corpus scans (the working tree and the merge-base tree, ~13,000 functions each
+#: plus the imported helper modules) take most of pytest's default 30 s on their own.
+CORPUS_SCAN_TIMEOUT = pytest.mark.timeout(600)
 
 
 @CORPUS_SCAN_TIMEOUT
-def test_reconciliation_reproduces_from_the_tree_it_describes() -> None:
-    """The recorded reading is re-derived here, not taken on trust.
+def test_the_corpus_counts_are_derived_and_consistent_on_the_real_tree() -> None:
+    """Nothing is committed, so nothing can be stale; the derivation must still be sound.
 
-    The lie this exists to catch is the one the reconciliation itself would be
-    most likely to tell: a number typed into a constant beside a confident note.
-    A self-consistent dict proves nothing, so this re-runs the real scan and
-    requires the committed figure to match it exactly. If a later change adds or
-    fixes a zero-assertion test, this fails and the constant is updated in the
-    same commit — which is the point, because that is a change in the thing
-    being measured.
+    The layers narrow, end on the headline AS A SET (two equal counts over different tests
+    would be a coincidence dressed as an explanation), and every class is present even at zero.
+    A fail-closed reading matters most on the real corpus: an exception swallowed into "0
+    findings" would report the repository as clean.
     """
-    reconciliation = qd.RECONCILIATION
-
-    assert reconciliation["reported"] == qd.REPORTED_ZERO_ASSERTION_TESTS
-    assert reconciliation["reportedCorpus"] == qd.REPORTED_TEST_FUNCTIONS
-    assert reconciliation["delta"] == reconciliation["measured"] - reconciliation["reported"]
-
     scan = qd.scan_corpus(REPO_ROOT, roots=qd.TEST_ROOTS)
     counts = qd.counts_by_rule(scan.findings)
-
-    assert counts[qd.RULE_ZERO_ASSERTION] == reconciliation["measured"], (
-        "the committed reconciliation no longer reproduces from this tree; "
-        "re-run `python -m eval.quality_detectors scan` and update it"
-    )
-    # The corpus total is the reconciliation's *denominator*, not its claim. It
-    # moves whenever any slice anywhere lands a test -- three concurrent peers did
-    # so while this branch was open (4389 -> 4390 -> 4401 -> 4406), and CI tests the
-    # merge result, so an exact pin here turns an unrelated peer's merge into a red
-    # build without ever having caught a wrong number. The committed figure is still
-    # held to a tolerance, so a grossly wrong denominator (a typo, or a reading taken
-    # over the wrong roots) still fails; what is no longer asserted is that no one
-    # else added a test.
-    assert (
-        abs(scan.test_functions - reconciliation["measuredCorpus"]) <= 0.02 * scan.test_functions
-    ), (
-        f"recorded corpus {reconciliation['measuredCorpus']} is more than 2% from the "
-        f"live reading {scan.test_functions}; re-run "
-        "`python -m eval.quality_detectors scan` and update the reconciliation"
-    )
-
-    # Fail-closed matters most on the real corpus: an exception swallowed into
-    # "0 findings" would report the repository as clean, which is exactly the
-    # lie this slice exists to stop. Every class must be present, even at zero.
     assert set(counts) == set(qd.RULE_CODES)
     for finding in scan.findings:
         assert Identity.parse(finding.identity().key()) == finding.identity()
 
-    # The decomposition must actually decompose: each layer subtracts one kind
-    # of evidence, so the counts are monotonically non-increasing and end on the
-    # headline. A layer table that does not narrow is a post-hoc story.
-    layers = list(reconciliation["layers"].values())
-    assert layers == sorted(layers, reverse=True)
-    assert layers[-1] == reconciliation["measured"]
-    assert reconciliation["priorFigureLayer"] in reconciliation["layers"]
-
-    # And the reconciliation's actual claim: the prior measurement was taken at
-    # this layer, and the layer still reads close to it.
-    #
-    # #1682: this was a scaled comparison -- the prior figure multiplied by
-    # corpus growth -- and it failed the moment the W5 wave met main, at a corpus
-    # of 4,798, while passing on either side alone. The model was the defect, not
-    # the tolerance. This layer is an absolute count over a set that does not grow
-    # with the corpus: it read 107 at 4,545, at 4,638, at 4,675 and at 4,798. Any
-    # comparison that scales one side by corpus size therefore diverges
-    # mechanically as the repository grows, and says nothing about the code.
-    # Rates fail the same way and for the same reason -- 107/corpus falls as the
-    # corpus rises, so the gap against 97/4,048 widens from 0.17 to 0.61
-    # percentage points between 4,798 and 6,000. The corpus-independent form is
-    # the direct one: the two readings of the same layer differ by a number of
-    # tests, and that number is the claim.
-    #
-    # P55 (D64): "a set that does not grow with the corpus" was an observation,
-    # not a property -- the layer is the OLD detector's reading, so every new
-    # test that asserts only through a helper lands in it (the nine
-    # `test_ops_round_trips.py` tests took it 106 -> 115 with the headline exact).
-    # The claim is now evaluated over the fixed set it is about: the layer less
-    # the helper-credited tests absent from `eval/quality_prior_figure_set.json`
-    # (the layer's helper-credited members at the fast-track branch point).
-    # The tolerance is untouched. Regenerate with
-    # `python -m eval.quality_detectors reconcile --write`, which prunes departed
-    # identities and never adds one.
     identities = qd.reconciliation_identities(REPO_ROOT, roots=qd.TEST_ROOTS)
-    recorded = qd.load_prior_figure_set()
-    helper_credited = qd.helper_credited_identities(identities)
-    stale = recorded - helper_credited
-    assert not stale, (
-        f"{len(stale)} recorded prior-figure identities are no longer helper-credited tests "
-        f"in this tree (e.g. {sorted(stale)[:3]}); re-run `reconcile --write` to prune them"
-    )
-    prior_set = qd.prior_figure_identities(identities, recorded)
-    assert len(prior_set) == reconciliation["priorFigureSet"], (
-        "the committed prior-figure set count no longer reproduces; re-run `reconcile --write`"
-    )
-    assert prior_set <= identities[reconciliation["priorFigureLayer"]]
-    drift = abs(len(prior_set) - qd.REPORTED_ZERO_ASSERTION_TESTS)
-    assert drift <= PRIOR_FIGURE_LAYER_DRIFT, (
-        f"the prior ~{qd.REPORTED_ZERO_ASSERTION_TESTS} figure no longer reconciles at the "
-        f"layer it was taken: over the recorded set that layer reads {len(prior_set)}, a "
-        f"difference of {drift} tests. Neither number may be assumed correct until it does. "
-        "This is a claim about a fixed set of tests, so corpus growth is not an explanation "
-        "for it moving."
-    )
-
-    # #1535: the three assertions below are the ones whose absence let this
-    # constant ship wrong. Before them the test checked only that the layers
-    # narrowed and that the LAST one matched -- so five of the six were
-    # unfalsifiable, and every figure in the prose note had no oracle at all.
-    # Two of the three figures recorded with the layers in #1503 were already
-    # wrong on the day they were written (the tree measured 4429 functions and
-    # 443 modules against a recorded 4406 and 441) and survived because only the
-    # figure a test checks was ever right.
-
-    # AC1 (#1535): the final layer must be the headline as a SET, not merely as a
-    # count. Two equal counts over different tests would be a coincidence dressed
-    # as an explanation, and a count-only check cannot tell the two apart.
+    assert list(identities) == list(qd.RECONCILIATION_LAYER_ORDER)
+    sizes = [len(ids) for ids in identities.values()]
+    assert sizes == sorted(sizes, reverse=True)
     zero_assertion_ids = {
         (f.path, f.symbol) for f in scan.findings if f.rule_code == qd.RULE_ZERO_ASSERTION
     }
-    assert identities[qd.RECONCILIATION_LAYER_ORDER[-1]] == zero_assertion_ids, (
-        "the last layer and the detector's own zero_assertion findings agree on "
-        "count but not on which tests they are"
-    )
+    assert identities[qd.RECONCILIATION_LAYER_ORDER[-1]] == zero_assertion_ids
 
 
 @CORPUS_SCAN_TIMEOUT
-def test_reconciliation_layers_are_derived_and_every_one_matches_the_committed_value() -> None:
-    """AC2 (#1535). Every layer is recomputed, not just the last one.
+def test_no_bad_pattern_count_rises_against_the_merge_base() -> None:
+    """A11: the gate. Counts on the merge-base tree against HEAD; only a rise fails.
 
-    Before this existed the guard checked only that the layers narrowed and that
-    the final one equalled the headline, so five of the six were unfalsifiable:
-    any set of counts consistent with monotonicity would pass. A committed layer
-    can never legitimately differ from the computed one -- the decomposition is
-    arithmetic over the corpus, not a judgement -- so it is derived here and
-    required to agree exactly.
+    In CI a missing base is a failure (a shallow clone must not turn the gate into a silent
+    pass); on a developer machine without the fetched base it skips with the reason.
     """
-    derived = qd.reconciliation_layers(REPO_ROOT, roots=qd.TEST_ROOTS)
-
-    assert derived == qd.RECONCILIATION_LAYERS, (
-        "the committed layer decomposition no longer reproduces from this tree; "
-        f"derived {derived}, committed {qd.RECONCILIATION_LAYERS} -- re-run "
-        "`python -m eval.quality_detectors scan` and update both together"
-    )
-    assert list(derived) == list(qd.RECONCILIATION_LAYER_ORDER)
-    counts = list(derived.values())
-    assert counts == sorted(counts, reverse=True)
-
-
-@CORPUS_SCAN_TIMEOUT
-def test_reconciliation_note_states_no_stale_corpus_layer_or_ratio_figure() -> None:
-    """AC3 (#1535). Every figure the prose states must be the current one.
-
-    The note is prose, so nothing read it, so this branch's first commit shipped
-    three stale numbers inside it: a scaled ratio still computed from the
-    superseded corpus, a rate belonging to the previous layer values, and a gap
-    quoted between two pre-fix figures. Review caught them by hand. A module
-    whose subject is numbers that do not reproduce must not itself state numbers
-    that do not reproduce.
-    """
-    reconciliation = qd.RECONCILIATION
-    note = reconciliation["note"]
-    layers_by_name = reconciliation["layers"]
-    prior_layer = layers_by_name[reconciliation["priorFigureLayer"]]
-
-    then_rate = 100 * qd.REPORTED_ZERO_ASSERTION_TESTS / qd.REPORTED_TEST_FUNCTIONS
-    now_rate = 100 * prior_layer / qd.MEASURED_TEST_FUNCTIONS
-    helper_credited = (
-        layers_by_name["and_no_unittest_self_assert"] - layers_by_name["and_no_asserting_helper"]
-    )
-    raise_credited = (
-        layers_by_name["and_no_asserting_helper"] - layers_by_name["and_no_raise_assertionerror"]
+    try:
+        result = qd.compare_with_base(REPO_ROOT)
+    except qd.BaseUnavailable as exc:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            pytest.fail(f"the ratchet has no base to compare with: {exc}")
+        pytest.skip(str(exc))
+    assert result.regressions == [], (
+        f"a test-quality detector count rose against {result.base[:10]}: {result.regressions}. "
+        "Give each new test a plain `assert` (e.g. on `excinfo.value` after `pytest.raises`)."
     )
 
-    for figure in (
-        f"Measured here: {qd.MEASURED_ZERO_ASSERTION_TESTS} zero-assertion tests",
-        f"corpus of {qd.MEASURED_TEST_FUNCTIONS:,} test functions",
-        f"({qd.MEASURED_TEST_MODULES} test modules)",
-        f"layer reads {prior_layer} today",
-        f"less the {prior_layer - reconciliation['priorFigureSet']} helper-credited tests",
-        f"it reads {reconciliation['priorFigureSet']}, a difference of "
-        f"{abs(reconciliation['priorFigureSet'] - qd.REPORTED_ZERO_ASSERTION_TESTS)} tests",
-        f"({then_rate:.2f}% then, {now_rate:.2f}% now)",
-        f"gap between {prior_layer} and {qd.MEASURED_ZERO_ASSERTION_TESTS} "
-        f"is {helper_credited} tests",
-        f"plus {raise_credited} that raise AssertionError",
-    ):
-        assert figure in note, (
-            f"the reconciliation note no longer states {figure!r}; a figure in the "
-            "prose has gone stale against the constants beside it"
+
+def _make_repo(root: Path, *, with_detector_module: bool = False) -> None:
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.email", "t@example.invalid")
+    _git(root, "config", "user.name", "t")
+    _write(root, "tests/unit/test_base.py", "def test_ok():\n    assert 1 + 1 == 2\n")
+    if with_detector_module:
+        (root / "eval").mkdir()
+        (root / "eval" / "quality_detectors.py").write_text(
+            (REPO_ROOT / "eval" / "quality_detectors.py").read_text(encoding="utf-8"),
+            encoding="utf-8",
         )
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "base")
 
-    # The module count is a denominator like the corpus, so it gets the same
-    # tolerance rather than an exact pin -- an unrelated peer adding a test file
-    # must not turn this red.
-    scan = qd.scan_corpus(REPO_ROOT, roots=qd.TEST_ROOTS)
-    assert abs(scan.files - qd.MEASURED_TEST_MODULES) <= 0.02 * scan.files, (
-        f"recorded module count {qd.MEASURED_TEST_MODULES} is more than 2% from "
-        f"the live reading {scan.files}"
+
+def _commit_on_branch(root: Path, name: str, rel: str, body: str) -> None:
+    _git(root, "checkout", "-q", "-b", name, "main")
+    _write(root, rel, body)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", name)
+
+
+def test_a_branch_adding_a_zero_assert_test_fails(tmp_path: Path) -> None:
+    _make_repo(tmp_path)
+    _commit_on_branch(tmp_path, "bad", "tests/unit/test_new.py", "def test_nothing():\n    run()\n")
+
+    result = qd.compare_with_base(tmp_path, base="main", roots=("tests",))
+
+    assert "rules.zero_assertion: 0 -> 1" in result.regressions
+    assert "layers.no_assert_statement: 0 -> 1" in result.regressions
+
+
+def test_a_branch_adding_a_raises_only_test_fails_on_its_layer(tmp_path: Path) -> None:
+    _make_repo(tmp_path)
+    _commit_on_branch(
+        tmp_path,
+        "raises",
+        "tests/unit/test_new.py",
+        "import pytest\n\n\ndef test_refuses():\n"
+        "    with pytest.raises(ValueError):\n        run()\n",
     )
+
+    result = qd.compare_with_base(tmp_path, base="main", roots=("tests",))
+
+    assert result.regressions == ["layers.no_assert_statement: 0 -> 1"]
+
+
+def test_a_branch_adding_normal_tests_passes_with_no_edit_to_the_module(tmp_path: Path) -> None:
+    _make_repo(tmp_path, with_detector_module=True)
+    _commit_on_branch(
+        tmp_path,
+        "normal",
+        "tests/unit/test_new.py",
+        "def test_a():\n    assert 2 > 1\n\n\ndef test_b():\n    assert 3 > 1\n",
+    )
+
+    result = qd.compare_with_base(tmp_path, base="main", roots=("tests", "eval"))
+
+    assert result.regressions == []
+    assert result.head_counts["rules"] == result.base_counts["rules"]
+    changed = _git(tmp_path, "diff", "--name-only", "main", "normal").split()
+    assert changed == ["tests/unit/test_new.py"]
+
+
+def test_a_branch_fixing_a_bad_test_passes(tmp_path: Path) -> None:
+    _make_repo(tmp_path)
+    _commit_on_branch(tmp_path, "bad", "tests/unit/test_new.py", "def test_nothing():\n    run()\n")
+    _git(tmp_path, "checkout", "-q", "main")
+    _git(tmp_path, "merge", "-q", "bad")
+    _git(tmp_path, "checkout", "-q", "-b", "fix")
+    _write(tmp_path, "tests/unit/test_new.py", "def test_nothing():\n    assert run() is None\n")
+    _git(tmp_path, "commit", "-qam", "fix")
+
+    result = qd.compare_with_base(tmp_path, base="main", roots=("tests",))
+
+    assert result.regressions == []
+    assert result.base_counts["rules"]["zero_assertion"] == 1
+    assert result.head_counts["rules"]["zero_assertion"] == 0
+
+
+def test_two_branches_each_adding_tests_merge_without_conflict(tmp_path: Path) -> None:
+    """The W49 conflict: every deploy-tip merge conflicted on committed totals in this module."""
+    _make_repo(tmp_path, with_detector_module=True)
+    _commit_on_branch(
+        tmp_path, "one", "tests/unit/test_one.py", 'def test_one():\n    assert len("ab") == 2\n'
+    )
+    _commit_on_branch(
+        tmp_path, "two", "tests/unit/test_two.py", 'def test_two():\n    assert len("abc") == 3\n'
+    )
+
+    _git(tmp_path, "checkout", "-q", "one")
+    _git(tmp_path, "merge", "-q", "--no-edit", "two")
+
+    assert _git(tmp_path, "status", "--porcelain").strip() == ""
+    merged = qd.compare_with_base(tmp_path, base="main", roots=("tests", "eval"))
+    assert merged.regressions == []
+
+
+def test_resolve_base_prefers_the_pr_base_ref_in_ci(tmp_path: Path, monkeypatch) -> None:
+    _make_repo(tmp_path)
+    base = _git(tmp_path, "rev-parse", "HEAD").strip()
+    _commit_on_branch(
+        tmp_path, "feat", "tests/unit/test_new.py", 'def test_a():\n    assert len("ab") == 2\n'
+    )
+    monkeypatch.delenv(qd.BASE_ENV, raising=False)
+    monkeypatch.setenv("GITHUB_BASE_REF", "main")
+    _git(tmp_path, "update-ref", "refs/remotes/origin/main", "main")
+
+    assert qd.resolve_base(tmp_path) == base
+    assert qd.resolve_base(tmp_path, explicit="main") == base
+
+
+def test_an_unresolvable_base_raises_rather_than_passing(tmp_path: Path, monkeypatch) -> None:
+    _make_repo(tmp_path)
+    monkeypatch.delenv(qd.BASE_ENV, raising=False)
+    monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
+
+    with pytest.raises(qd.BaseUnavailable):
+        qd.resolve_base(tmp_path)
+
+
+def test_the_module_commits_no_corpus_totals() -> None:
+    """The committed figures are gone for good: a total here is a merge conflict waiting."""
+    text = Path(qd.__file__).read_text(encoding="utf-8")
+    for name in ("MEASURED_TEST_FUNCTIONS", "MEASURED_TEST_MODULES", "RECONCILIATION_LAYERS"):
+        assert name not in text, name
+    assert not hasattr(qd, "reconcile_source")
 
 
 def test_this_slice_adds_no_debt_to_the_thing_it_measures() -> None:
