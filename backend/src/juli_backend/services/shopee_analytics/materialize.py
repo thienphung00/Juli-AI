@@ -429,7 +429,9 @@ def day_rows(
                 "units": s.units,
                 "views": views,
                 "clicks": clicks,
-                "ads_spend": _money(view.ads.product_spend.get(item_id)),
+                "ads_spend": None
+                if view.ads.spend_unknown  # a day without a cost figure: the split is partial
+                else _money(view.ads.product_spend.get(item_id)),
                 "profit": _money(profit),
                 "line_gmv": _money(s.line_gmv),
                 "line_orders": s.line_orders,

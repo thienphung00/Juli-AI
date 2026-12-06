@@ -929,8 +929,9 @@ def _add_type_cell(cell: list[Decimal | None], cost: Decimal | None, r: Any) -> 
 
 def _type_day(cells: Mapping[str, list[Decimal | None]], source: str) -> DayAds:
     spends = [c[0] for c in cells.values()]
+    known = [v for v in spends if v is not None]
     return DayAds(
-        None if any(v is None for v in spends) else sum(spends, ZERO),
+        sum(known, ZERO) if len(known) == len(spends) else None,
         sum((_z(c[1]) for c in cells.values()), ZERO),
         sum((_z(c[2]) for c in cells.values()), ZERO),
         source,
@@ -958,7 +959,7 @@ async def _period_ad_windows(
             campaign=p.platform_source or "",
             start=p.period_start,
             end=p.period_end,
-            spend=_z((p.extra or {}).get("ads_expense")),
+            spend=_d((p.extra or {}).get("ads_expense")),
             item_id=p.item_id or None,
             gmv=p.gmv,
             orders=p.orders,
@@ -1254,6 +1255,8 @@ class AdsRow:
     impressions: Decimal
     running: bool | None
     period: tuple[date, date]
+    #: False = the report row states no ``ads_expense`` (``spend`` 0 is then a stand-in, T5)
+    spend_known: bool = True
 
 
 @dataclass
@@ -1271,6 +1274,7 @@ def _ads_row(p: Any) -> AdsRow:
         key=p.segment,
         item_id=p.item_id or "",
         spend=_z(extra.get("ads_expense")),
+        spend_known=extra.get("ads_expense") is not None,
         gmv=_z(p.gmv),
         direct_gmv=_z(extra.get("direct_sales")),
         orders=_z(p.orders),
@@ -1354,7 +1358,7 @@ async def load_resolved_ad_spend(
         AdDay(
             campaign=r.platform_source or "",
             day=r.day,
-            spend=_z((r.extra or {}).get("cost")),
+            spend=campaign_day_spend_known(r.extra),
             gmv=r.gmv,
             orders=r.orders,
             order_basis=r.order_type,
@@ -1896,6 +1900,8 @@ async def load_product_ads_input(
     # spend. A day whose campaigns sum to 0 has its total left out (no product gets it: it is the
     # remainder, in Đo lường's ``UNATTRIBUTED``); a day without a per-type split is as read.
     spent = {k: _z((r.extra or {}).get("cost")) for k, r in chosen.items()}
+    # (internal: the campaign-day cost is scaled to the day's one total; a day whose cost is
+    # absent is unknown through ``ads_daily.spend_unknown_days``, which the allocation reads)
     classes = {k: ad_type_class((r.extra or {}).get("ad_type")) for k, r in chosen.items()}
     resolved = await load_ad_days(session, shop_id, window)
     factor, _rest = campaign_ad_days.day_factors(
@@ -1921,6 +1927,7 @@ async def load_product_ads_input(
             p.period_start,
             p.period_end,
             _z((p.extra or {}).get("ads_expense")),
+            (p.extra or {}).get("ads_expense") is not None,
         )
         for p in rows
         if p.item_id

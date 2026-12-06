@@ -169,12 +169,15 @@ class AdsAllocation:
     #: total_spend - the campaigns' spend (negative when their estimated days exceed the total)
     remainder: Decimal = ZERO
     remainder_gmv: Decimal | None = None
+    #: T5: a day / report row used states no spend, so ``total_spend`` is a partial sum
+    spend_unknown: bool = False
 
     @property
     def known_spend(self) -> Decimal | None:
         """The window's ad cost; ``None`` when there is no ad-cost data for it (no daily rows, no
-        report): missing is never 0 (owner #99). A read day that spent 0 is 0."""
-        return None if self.basis == "none" else self.total_spend
+        report) or a day / report row states none: missing is never 0 (owner #99). A read day
+        that spent 0 is 0."""
+        return None if self.basis == "none" or self.spend_unknown else self.total_spend
 
     def ad_campaigns(self) -> list[AdCampaign]:
         out = [AdCampaign(c.key, c.spend, c.gmv, c.name, c.direct_gmv) for c in self.campaigns]
@@ -345,6 +348,12 @@ def allocate_ads(
     product_ads: ProductAdsInput | None = None,
 ) -> AdsAllocation:
     rows: list[AdsRow] = reports.campaign_rows
+    spend_unknown = (
+        bool(getattr(daily, "spend_unknown_days", ()))
+        or bool(getattr(resolved, "spend_unknown", False))
+        or any(not r.spend_known for r in rows)
+        or (product_ads is not None and any(not r.spend_known for r in product_ads.report_rows))
+    )
     daily_total: Decimal | None
     if daily.days_covered > 0 and daily.spend > 0:
         # P100 A.5: the one per-day spend (Connector day, else the daily report, else the period
@@ -404,6 +413,7 @@ def allocate_ads(
         label,
         remainder,
         daily.gmv if not camps else None,
+        spend_unknown,
     )
 
 

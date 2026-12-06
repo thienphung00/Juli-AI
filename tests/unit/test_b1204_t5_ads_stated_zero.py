@@ -104,3 +104,16 @@ def test_channel_split_and_report_calc_and_registry_split_alike() -> None:
 
 def test_affiliate_first_when_affiliate_alone_exceeds_total() -> None:
     assert channel_split.partition_channels(D(100), D(30), D(150)) == (D(0), D(100), D(0))
+
+
+def test_report_calc_overlap_is_the_registry_figure_not_a_second_formula(monkeypatch) -> None:
+    seen: list[tuple] = []
+
+    def fake(gmv, affiliate, ads):
+        seen.append((gmv, affiliate, ads))
+        return D(7)
+
+    monkeypatch.setattr(allocation, "channel_overlap", fake)
+    assert calc.channel_overlap(100.0, 70.0, 60.0) == 7.0  # whatever the registry says
+    assert seen == [(D(100), D(60), D(70))]
+    assert calc.channel_overlap(None, 70.0, 60.0) is None

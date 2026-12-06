@@ -487,9 +487,9 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
         shop_units=stored.units,
         views=stored.views,
         clicks=stored.clicks,
-        ad_spend=stored.ads_spend,
+        ad_spend=None if stored.ads_spend_unknown else stored.ads_spend,
         ads_roas_placed=safe_div(stored.ads_gmv, stored.ads_spend)
-        if stored.ads_gmv is not None and stored.ads_spend
+        if stored.ads_gmv is not None and stored.ads_spend and not stored.ads_spend_unknown
         else None,
         profit=stored.profit,
         profit_is_partial=stored.profit_partial,
