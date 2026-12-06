@@ -249,12 +249,12 @@ DISTINCT = [
 
 @pytest.mark.parametrize(("a", "b"), DUPLICATES)
 def test_paraphrases_are_duplicates(a, b):
-    assert state.is_duplicate_question(a, b)
+    assert state.is_duplicate_question(a, b) is True
 
 
 @pytest.mark.parametrize(("a", "b"), DISTINCT)
 def test_near_but_different_questions_are_not_duplicates(a, b):
-    assert not state.is_duplicate_question(a, b)
+    assert state.is_duplicate_question(a, b) is False
 
 
 def test_ask_prints_a_q_id_and_refuses_duplicates(repo, capsys):

@@ -586,10 +586,13 @@ def test_the_brief_template_and_pipeline_carry_the_w48_rows_and_rules():
     for rule in (
         "Grill exit checklist",
         "state.py decide",
-        "state.py handover",
         "suite-lock",
-        "context_guard.py",
         "state.py ready",
+        "state.py ledger",
+        "state.py ask",
+        "--supersedes",
     ):
         assert rule in pipe
-    assert "~6 h of work" not in pipe  # W49: sessions rotate on context size
+    # W50 G1: no context guard, no rotation, no handover; the ledger is the handoff.
+    for gone in ("~6 h of work", "context_guard", "state.py handover"):
+        assert gone not in pipe
