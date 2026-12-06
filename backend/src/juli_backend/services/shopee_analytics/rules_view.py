@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.services.shopee_profit.cost_order import first_unit_cost
 from juli_backend.services.shopee_profit.pack import Component, parse_components
 
 SKU_COST = "sku_cost"
@@ -199,6 +200,11 @@ def rules_summary(rules: ProfitRules) -> Mapping[str, Any]:
         "cost_includes_vat": rules.cost_includes_vat,
         "excluded_count": len(rules.excluded),
         "sku_alias_collision_count": len(rules.sku_alias_collisions),
+        # T6b-B: the colliding SKU texts and the scopes sharing each (data only, sorted)
+        "sku_alias_collisions": [
+            {"sku": sku, "scopes": list(scopes)}
+            for sku, scopes in sorted(rules.sku_alias_collisions.items())
+        ],
         "targets": {k: (float(v) if v is not None else None) for k, v in rules.targets.items()},
     }
 
@@ -237,15 +243,38 @@ def with_sku_aliases(rules: ProfitRules, scope_to_sku: Mapping[str, str]) -> Pro
     return replace(aliased, sku_alias_collisions={**rules.sku_alias_collisions, **collisions})
 
 
+def item_lone_cost(rules: ProfitRules, item: str) -> Decimal | None:
+    """T6-J1: the cost of ``item``'s ONE catalogue variation, when the catalogue lists exactly one
+    variation and it has an ``item:variation`` rule; else None (several variations, an unlisted
+    item, or no rule: a line with no variation then needs a ``product_cost``)."""
+    variations = rules.catalog_variations.get(item, ())
+    if len(variations) == 1 and variations[0]:
+        return rules.sku_cost.get(f"{item}:{variations[0]}")
+    return None
+
+
 def only_variation_costs(rules: ProfitRules) -> dict[str, Decimal]:
-    """T6-J1: item id -> the cost of its ONE catalogue variation, for an item the catalogue lists
-    with EXACTLY one variation that has an ``item:variation`` rule. An item with several catalogue
-    variations (whatever rules exist) or an unlisted one has no entry: a line with no variation then
-    needs a ``product_cost``, else it stays assumed."""
+    """T6-J1: item id -> :func:`item_lone_cost`, for every item that has one (a precomputed view
+    for a loop over many lines)."""
     out: dict[str, Decimal] = {}
-    for item, variations in rules.catalog_variations.items():
-        if len(variations) == 1 and variations[0]:
-            value = rules.sku_cost.get(f"{item}:{variations[0]}")
-            if value is not None:
-                out[item] = value
+    for item in rules.catalog_variations:
+        value = item_lone_cost(rules, item)
+        if value is not None:
+            out[item] = value
     return out
+
+
+def resolve_unit_cost(
+    rules: ProfitRules,
+    *,
+    scope: str | None,
+    base: str | None,
+    item: str,
+    only_variation: Mapping[str, Decimal] | None = None,
+) -> Decimal | None:
+    """:func:`first_unit_cost` on ProfitRules. ``only_variation`` is the precomputed
+    :func:`only_variation_costs` (engine loop); without it the item's lone cost is read directly."""
+    lone = only_variation.get(item) if only_variation is not None else item_lone_cost(rules, item)
+    return first_unit_cost(
+        rules.sku_cost, rules.product_cost, scope=scope, base=base, item=item, lone=lone
+    )

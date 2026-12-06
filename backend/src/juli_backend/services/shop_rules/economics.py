@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.services.metrics.registry import COGS_FALLBACK_SHARE
 from juli_backend.services.shop_rules.rules import RuleValue, ShopRules, get_rules
+from juli_backend.services.shopee_profit.cost_order import first_unit_cost
 
 _HUNDRED = Decimal(100)
 
@@ -93,10 +94,13 @@ class ShopEconomics:
 
         ``None`` only when there is neither a cost nor a price to take a third of.
         """
-        if sku_id and sku_id in self.sku_cost:
-            return CostEstimate(self.sku_cost[sku_id], "sku")
-        if product_id and product_id in self.product_cost:
-            return CostEstimate(self.product_cost[product_id], "product")
+        # the shared cost order (T6b); TikTok rules have no variation scope or catalogue list, so
+        # no lone-variation fallback and no SKU aliases exist here
+        found = first_unit_cost(
+            self.sku_cost, self.product_cost, scope=None, base=sku_id, item=product_id or ""
+        )
+        if found is not None:
+            return CostEstimate(found, "sku" if sku_id and sku_id in self.sku_cost else "product")
         if unit_price is None or unit_price <= 0:
             return None
         if self.default_gross_margin_pct is not None:
