@@ -301,7 +301,7 @@ def eval_voucher(
         base_gmv_per_day=_scope_gmv_per_day(env, items),
         base_orders_per_day=_scope_orders_per_day(env, items),
         aov=aov,
-        profit_per_gmv=safe_div(cpo, aov) if cpo is not None and aov else None,
+        profit_per_gmv=rr.margin_contribution(cpo, aov) if cpo is not None and aov else None,
         extra_cost_per_day=dchi,
         dchi_per_day=dchi,
         orders_basis_per_day=c.used_scenario / Decimal(days),
@@ -646,7 +646,7 @@ def eval_price(
         base_gmv_per_day=_scope_gmv_per_day(env, [item]),
         base_orders_per_day=_scope_orders_per_day(env, [item]),
         aov=aov,
-        profit_per_gmv=safe_div(pi, aov) if pi is not None and aov else None,
+        profit_per_gmv=rr.margin_contribution(pi, aov) if pi is not None and aov else None,
         extra_cost_per_day=((-delta / window) if delta_known else ZERO) * slot,
         certain_dgmv_per_day=(gmv_after - gmv_before) / window * slot,
         dchi_per_day=(
@@ -1453,7 +1453,9 @@ def eval_add_on(
         base_orders_per_day=Decimal(n_main) / window,
         aov=aov,
         # the add-on's own margin at the add-on price: the extra GMV is add-on revenue
-        profit_per_gmv=safe_div(contrib_total, paid_total) if paid_total > 0 else None,
+        profit_per_gmv=rr.margin_contribution(contrib_total, paid_total)
+        if paid_total > 0
+        else None,
         extra_cost_per_day=cost_total / window,
         dchi_per_day=cost_total / window,
         lift_scale=size_scale(float(off_sum / len(specs)), config.ADDON_REF_PCT),
@@ -1592,6 +1594,20 @@ def eval_gift(
         for _, pb in pairs
         if pb.excluded_reason is None and pb.contribution is not None
     ]
+    # registry net_revenue_known: what the buyers paid on the lines whose contribution is known
+    paid_per_order = (
+        sum(
+            (
+                pb.buyer_paid
+                for _, pb in pairs
+                if pb.excluded_reason is None and pb.contribution is not None
+            ),
+            ZERO,
+        )
+        / Decimal(len(by_order))
+        if by_order
+        else None
+    )
     n_orders = len(by_order)
     cpo = sum(contrib, ZERO) / Decimal(n_orders) if contrib and n_orders else None
     window = Decimal(env.window_days)
@@ -1612,7 +1628,9 @@ def eval_gift(
         base_gmv_per_day=_scope_gmv_per_day(env, [main] if main else None),
         base_orders_per_day=_scope_orders_per_day(env, [main] if main else None),
         aov=gmv_per_order,
-        profit_per_gmv=safe_div(cpo, gmv_per_order) if cpo is not None and gmv_per_order else None,
+        profit_per_gmv=rr.margin_contribution(cpo, gmv_per_order)
+        if cpo is not None and gmv_per_order
+        else None,
         extra_cost_per_day=total_cost / window,
         dchi_per_day=total_cost / window,
         lift_scale=size * share,
@@ -1639,13 +1657,15 @@ def eval_gift(
             if typed is not None
             else None,
             "profit_per_order_now": num(cpo),
-            "margin_before_pct": pct(pct_points(safe_div(cpo, gmv_per_order)))
-            if cpo is not None and gmv_per_order
+            "margin_before_pct": pct(pct_points(rr.margin_contribution(cpo, paid_per_order)))
+            if cpo is not None and paid_per_order
             else None,
             "margin_after_pct": pct(
-                pct_points(safe_div(cpo - total_cost / Decimal(n_orders), gmv_per_order))
+                pct_points(
+                    rr.margin_contribution(cpo - total_cost / Decimal(n_orders), paid_per_order)
+                )
             )
-            if cpo is not None and gmv_per_order and n_orders
+            if cpo is not None and paid_per_order and n_orders
             else None,
             "break_even_extra_orders": be,
         },
