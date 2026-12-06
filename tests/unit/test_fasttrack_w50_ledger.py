@@ -229,6 +229,10 @@ DUPLICATES = [
     ("Có tính thuế VAT trong lợi nhuận không?", "Co tinh thue VAT trong loi nhuan khong"),
 ]
 DISTINCT = [
+    ("Should we drop unknown orders?", "Should we NOT drop unknown orders?"),
+    ("Có nên gộp đơn hủy vào GMV?", "Không nên gộp đơn hủy vào GMV?"),
+    ("Đừng gửi email tồn kho lúc 7 giờ?", "Gửi email tồn kho lúc 7 giờ?"),
+    ("Do we ship the hook now, yes?", "Do we ship the hook now?"),
     ("Should the hook include the fork source?", "Should the hook include the clear source?"),
     (
         "Do we drop unknown orders from the profit bridge?",
@@ -495,3 +499,68 @@ def test_a_state_file_from_before_w50_loads_and_renders(repo, capsys):
     assert st_main("ledger") == 0
     assert st_main("ask", "new one?", "--batch", BATCH, "--rec", "r") == 0
     assert "Q2" in capsys.readouterr().out
+
+
+def test_ledger_header_carries_tag_migrations_and_facts(repo, capsys):
+    _ledger_state()
+    st_main("tag-record", "deploy-1", "b" * 40, "--session", "s")
+    st_main("tag-result", "deploy-1", "--conclusion", "success", "--run-id", "77")
+    st_main("claim-migration", "131", "--name", "n", "--branch", "slice", "--batch", BATCH)
+    st_main("claim-migration", "140", "--name", "m", "--branch", "other", "--batch", "b2")
+    st_main("fact", "prod-head", "139", "--session", "s")
+    st_main("fact", "probe-path", "/tmp/p.json", "--batch", BATCH)
+    st_main("fact", "other-batch-fact", "x", "--batch", "b2")
+    st_main("fact", "old-fact", "y")
+    with state.locked_state() as st:
+        st["facts"]["old-fact"]["at"] = "2020-01-01T00:00:00Z"
+    capsys.readouterr()
+    st_main("ledger", "--batch", BATCH)
+    out = capsys.readouterr().out
+    assert "deploy-1" in out and "success" in out and "run 77" in out
+    assert "131" in out and "claimed" in out and "140" not in out
+    assert "prod-head = 139" in out and "probe-path = /tmp/p.json" in out
+    assert "other-batch-fact" not in out and "old-fact" not in out
+    assert out.index("deploy-1") < out.index("probe-path") < out.index("A2")
+
+
+def test_ledger_caps_the_fact_lines(repo, capsys):
+    st_main("batch", BATCH, "--status", "building")
+    for n in range(30):
+        st_main("fact", f"f{n:02d}", "v", "--batch", BATCH)
+    capsys.readouterr()
+    st_main("ledger", "--batch", BATCH)
+    out = capsys.readouterr().out
+    assert sum(1 for ln in out.splitlines() if ln.startswith("  f")) == state.LEDGER_MAX_FACTS
+    assert "more facts" in out
+
+
+def test_decide_items_sets_the_item_decision_and_supersede_flips_it(repo):
+    st_main("item", "add", "main", "K1", "--track", "s1", "--text", "x")
+    st_main("item", "set", "K1", "--status", "done")
+    st_main("decide", "first", "--batch", "main", "--items", "K1")
+    assert _state()["items"][0]["decision"] == 1
+    st_main("decide", "second", "--batch", "main", "--supersedes", "D1")
+    assert _state()["items"][0]["status"] == "re-brief"
+
+
+def test_hook_sessions_are_pruned_after_14_days_and_show_lists_only_the_last_24_h(repo, capsys):
+    state.record_session("keep-new", BATCH, "startup")
+    with state.locked_state() as st:
+        st["sessions"]["gone-old"] = {"hook": True, "seen_at": "2020-01-01T00:00:00Z"}
+        st["sessions"]["quiet-2d"] = {
+            "hook": True,
+            "seen_at": state.dt.datetime.fromtimestamp(
+                state.time.time() - 2 * 86400, state.dt.timezone.utc
+            ).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        st["sessions"]["named-old"] = {"role": "coordinator", "updated_at": "2020-01-01T00:00:00Z"}
+    state.record_session("keep-new2", BATCH, "resume")
+    sessions = _state()["sessions"]
+    assert "gone-old" not in sessions
+    assert {"keep-new", "keep-new2", "quiet-2d", "named-old"} <= set(sessions)
+    assert [e["kind"] for e in _events()].count("session-seen") == 2
+    capsys.readouterr()
+    st_main("show")
+    out = capsys.readouterr().out
+    assert "keep-new" in out and "named-old" in out and "quiet-2d" not in out
+    assert "+1 hook-recorded sessions not seen in the last 24 h" in out

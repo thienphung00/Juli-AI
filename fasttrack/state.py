@@ -97,6 +97,9 @@ ACTIVE_BATCH = ("building", "ready", "pr-open")
 ITEM_STATUSES = ("todo", "doing", "waiting", "done")
 ITEM_CLOSED = ("done", "dropped")
 LEDGER_MAX_CHARS = 12000
+LEDGER_MAX_FACTS = 10
+LEDGER_FACT_DAYS = 7
+HOOK_SESSION_KEEP_DAYS = 14
 AB_FIELDS = (
     "owner_defects",
     "done_disproved",
@@ -794,8 +797,14 @@ def render(st: dict[str, Any]) -> str:
             f"last tag    {t['tag']} {t['sha'][:8]} -> {t.get('conclusion')} (run {t.get('run_id')})"
         )
     lines.append("sessions:")
+    older_hook = 0
     for n, s in sorted(st["sessions"].items()):
+        if s.get("hook") and hours_since(s.get("seen_at") or "1970-01-01T00:00:00Z") > 24:
+            older_hook += 1
+            continue
         lines.append(f"  {n:16} {s.get('role', '')[:40]:40} owns={','.join(s.get('owns', []))}")
+    if older_hook:
+        lines.append(f"  (+{older_hook} hook-recorded sessions not seen in the last 24 h)")
     lines.append("batches:")
     for n, b in sorted(st["batches"].items()):
         lines.append(
@@ -833,9 +842,11 @@ def render(st: dict[str, Any]) -> str:
 _STOPWORDS = frozenset(
     "a an the is are be been to of for on in at it its this that these those should "
     "we do does did can could would will shall i you our my with and or vs as by from "
-    "please which what when how also any there their then than if so not no yes "
-    "co khong la va thi cua cho de nay do duoc nhung cac mot".split()
+    "please which what when how also any there their then than if so "
+    "co la va thi cua cho de nay do duoc nhung cac mot".split()
 )
+# Negations (and yes/no) are never stopwords: "drop X?" and "NOT drop X?" differ.
+_NEGATIONS = frozenset("not no never dont doesnt yes khong dung chua".split())
 _NUM_RE = re.compile(r"\d")
 # Two questions are the same when >= 80 % of their meaningful words match (Dice) and no
 # unmatched word carries a number. Calibrated on paraphrase pairs in
@@ -885,7 +896,7 @@ def is_duplicate_question(a: str, b: str) -> bool:
         else:
             unmatched.append(x)
     unmatched += [y for i, y in enumerate(wb) if i not in used]
-    if any(_NUM_RE.search(w) for w in unmatched):
+    if any(_NUM_RE.search(w) or w in _NEGATIONS for w in unmatched):
         return False
     return 2 * len(used) / (len(wa) + len(wb)) >= DUPLICATE_DICE
 
@@ -954,7 +965,16 @@ def record_session(session_id: str, batch: str | None, source: str, wait_s: floa
     """The SessionStart hook's silent registration (decisions-seen + metrics only, G1
     addendum): never blocks longer than wait_s on the state lock."""
     with locked_state(wait_s=wait_s) as st:
-        s = st["sessions"].setdefault(session_id, {"role": "claude session (hook)"})
+        cutoff = HOOK_SESSION_KEEP_DAYS * 24
+        for sid in [
+            k
+            for k, v in st["sessions"].items()
+            if v.get("hook")
+            and k != session_id
+            and hours_since(v.get("seen_at") or "1970-01-01T00:00:00Z") > cutoff
+        ]:
+            del st["sessions"][sid]
+        s = st["sessions"].setdefault(session_id, {"role": "claude session (hook)", "hook": True})
         s.setdefault("started_at", now())
         s.update(batch=batch, source=source, seen_at=now(), updated_at=now())
         if st["decisions"]:
@@ -1037,6 +1057,7 @@ def render_ledger(
                 f"slice {key[len(batch) + 1 :]}: "
                 f"{v.get('state')} gate sha={str(v.get('sha'))[:8]} tag={v.get('tag')}"
             )
+    lines += _header_extras(st, batch)
     urgent = [i for i in items if i.get("status") in ("waiting", "re-brief")]
     if urgent:
         lines.append("ITEMS WAITING / RE-BRIEF:")
@@ -1070,6 +1091,40 @@ def render_ledger(
             + ", ".join(f"{i['id']}{'' if i['status'] == 'done' else '(dropped)'}" for i in closed)
         )
     return _cap(lines, max_chars, batch)
+
+
+def _header_extras(st: dict[str, Any], batch: str) -> list[str]:
+    """What the old handoff carried: last deploy tag, the batch's migration claims, the
+    batch's facts and global facts of the last 7 days (capped)."""
+    out: list[str] = []
+    if st["tags"]:
+        t = st["tags"][-1]
+        out.append(
+            f"last deploy tag: {t['tag']} {str(t.get('sha'))[:8]} -> {t.get('conclusion')} "
+            f"(run {t.get('run_id')})"
+        )
+    claims = [
+        f"{n} {m.get('name', '')} {m.get('status')}"
+        for n, m in sorted(st["migrations"].items(), key=lambda x: int(x[0]))
+        if claim_batch(m) == batch
+    ]
+    if claims:
+        out.append(f"migrations: {'; '.join(claims)}")
+    facts = [
+        (k, f)
+        for k, f in sorted(st["facts"].items(), key=lambda x: str(x[1].get("at")), reverse=True)
+        if f.get("batch") == batch
+        or (not f.get("batch") and f.get("at") and hours_since(f["at"]) <= LEDGER_FACT_DAYS * 24)
+    ]
+    if facts:
+        out.append(f"facts (this batch + global, last {LEDGER_FACT_DAYS} days):")
+        out += [
+            f"  {k} = {str(f.get('value'))[:160]} ({f.get('at')})"
+            for k, f in facts[:LEDGER_MAX_FACTS]
+        ]
+        if len(facts) > LEDGER_MAX_FACTS:
+            out.append(f"  ... {len(facts) - LEDGER_MAX_FACTS} more facts: state.py show")
+    return out
 
 
 def _cap(lines: list[str], max_chars: int, batch: str | None) -> str:
@@ -1156,6 +1211,9 @@ def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         rec["batch"] = args.batch
     if args.items:
         rec["items"] = [x.strip() for x in args.items.split(",") if x.strip()]
+        for iid in rec["items"]:
+            for it in find_items(st, iid, args.batch):
+                it.update(decision=nid, updated_at=now())
     if args.rules_out:
         rec["rules_out"] = args.rules_out
     if old_id is not None:
@@ -1340,6 +1398,7 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("key")
     f.add_argument("value")
     f.add_argument("--session", default="")
+    f.add_argument("--batch", help="a fact of this batch (shown in its ledger)")
     a = sub.add_parser("ask")
     a.add_argument("text")
     a.add_argument("--session")
@@ -1582,6 +1641,8 @@ def main(argv: list[str] | None = None) -> int:
             event("tag-result", tag=args.tag, conclusion=args.conclusion, run_id=args.run_id)
         elif args.cmd == "fact":
             st["facts"][args.key] = {"value": args.value, "by": args.session, "at": now()}
+            if args.batch:
+                st["facts"][args.key]["batch"] = args.batch
             event("fact", key=args.key, value=args.value, session=args.session)
         elif args.cmd == "ask":
             return ask_command(st, args)
