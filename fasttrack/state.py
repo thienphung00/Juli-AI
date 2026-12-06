@@ -46,6 +46,24 @@ Commands (all print a short human summary; --json for machine output):
   suite-lock acquire|release --session S [--what TEXT]
                                          one full test suite on this Mac at a time (W47: two
                                          suites at once cost ~4 h); `check` reports the holder
+
+W50 batch ledger (grill 2026-12-07 G1/G2/G3/G7): ownership is by BATCH, `--session` is
+optional everywhere (old forms keep working; session-keyed claims are still honoured).
+  item add BATCH ID --track SLICE --text T [--decision D<n>]
+  item set ID --status todo|doing|waiting|done [--evidence E] [--batch B]
+  drop ID --approved-by "owner <date>" [--batch B]
+                                         items gate `ready`/`done` of their track (slice)
+  ask TEXT --batch B --rec R [--scope]   prints Q<n>; a near-duplicate exits 3 with the
+                                         earlier answer ("duplicate of Q<n>: ...") or
+                                         "already open as Q<n>"
+  answer Q<n> TEXT                       (the old integer id still works)
+  decide TEXT [--batch B] [--items I1,I2] [--rules-out T] [--supersedes D<n>]
+                                         supersede marks the old decision's items re-brief
+  ledger [--batch B] [--max-chars N]     the batch ledger (the SessionStart hook and the
+                                         fasttrack-handoff skill print it); no batch = one
+                                         line per active batch
+  claim-migration N --batch B ...        claim for a batch; `check --batch B` compares
+                                         batch-to-batch (migrations, `batch --owns` paths)
 """
 
 from __future__ import annotations
@@ -60,7 +78,10 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import unicodedata
 import urllib.parse
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +93,10 @@ BATCH_STATUSES = ("building", "ready", "pr-open", "merged", "abandoned")
 MIGRATION_STATUSES = ("claimed", "merged", "live", "released")
 SLICE_STATES = ("in progress", "ready", "done")
 SUITE_LOCK_STALE_HOURS = 6
+ACTIVE_BATCH = ("building", "ready", "pr-open")
+ITEM_STATUSES = ("todo", "doing", "waiting", "done")
+ITEM_CLOSED = ("done", "dropped")
+LEDGER_MAX_CHARS = 12000
 AB_FIELDS = (
     "owner_defects",
     "done_disproved",
@@ -126,15 +151,41 @@ def empty_state() -> dict[str, Any]:
         "decisions": [],
         "suite_lock": None,
         "slices": {},
+        "items": [],
     }
 
 
+def _lock(lock: Any, wait_s: float | None) -> None:
+    """Block on the state lock, or give up after `wait_s` (TimeoutError)."""
+    if wait_s is None:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("state lock busy") from None
+            time.sleep(0.01)
+
+
+def read_state() -> dict[str, Any]:
+    """Unlocked read (STATE.json is replaced atomically), defaults filled in."""
+    path = state_dir() / "STATE.json"
+    st = json.loads(path.read_text()) if path.exists() else empty_state()
+    for k, v in empty_state().items():
+        st.setdefault(k, v)
+    return st
+
+
 @contextlib.contextmanager
-def locked_state(write: bool = True):
+def locked_state(write: bool = True, wait_s: float | None = None):
     d = state_dir()
     d.mkdir(parents=True, exist_ok=True)
     with open(d / "STATE.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        _lock(lock, wait_s)
         path = d / "STATE.json"
         st = json.loads(path.read_text()) if path.exists() else empty_state()
         for k, v in empty_state().items():
@@ -312,8 +363,47 @@ def migration_numbers_in(ref: str) -> set[int]:
     return nums
 
 
-def blockers(st: dict[str, Any], session: str, branch: str | None) -> tuple[list[str], list[str]]:
-    """(blocking, advisory) messages for `session` working on `branch`."""
+def claim_batch(claim: dict[str, Any]) -> str | None:
+    """The batch a migration claim belongs to: its `batch`, else (claims made before W50)
+    the branch it was claimed for, which is the batch branch."""
+    return claim.get("batch") or claim.get("branch")
+
+
+def claim_holder(claim: dict[str, Any]) -> str | None:
+    return claim.get("batch") or claim.get("session")
+
+
+def owns_claim(claim: dict[str, Any], session: str | None, batch: str | None) -> bool:
+    return bool(
+        (session and claim.get("session") == session) or (batch and claim_batch(claim) == batch)
+    )
+
+
+def _paths_overlap(a: str, b: str) -> bool:
+    a, b = a.rstrip("/"), b.rstrip("/")
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def path_overlaps(st: dict[str, Any], batch: str) -> list[str]:
+    """Other active batches whose `--owns` paths overlap `batch`'s."""
+    mine = st["batches"].get(batch, {}).get("owns") or []
+    out = []
+    for name, b in sorted(st["batches"].items()):
+        if name == batch or b.get("status") not in ACTIVE_BATCH:
+            continue
+        both = sorted(
+            {f"{x}~{y}" for x in mine for y in b.get("owns") or [] if _paths_overlap(x, y)}
+        )
+        if both:
+            out.append(f"owned paths overlap with batch {name}: {', '.join(both)}")
+    return out
+
+
+def blockers(
+    st: dict[str, Any], session: str | None, branch: str | None, batch: str | None = None
+) -> tuple[list[str], list[str]]:
+    """(blocking, advisory) messages for `session` and/or `batch` working on `branch`."""
+    who = batch or session
     block: list[str] = []
     adv: list[str] = []
     tip = st["deploy_branch"].get("tip")
@@ -345,15 +435,19 @@ def blockers(st: dict[str, Any], session: str, branch: str | None) -> tuple[list
                     block.append(
                         f"migration {n} on {branch} is not claimed — `state.py claim-migration {n} ...`"
                     )
-                elif c.get("session") != session:
-                    block.append(f"migration {n} is claimed by {c.get('session')}, not {session}")
+                elif not owns_claim(c, session, batch):
+                    block.append(f"migration {n} is claimed by {claim_holder(c)}, not {who}")
+    if batch:
+        block.extend(path_overlaps(st, batch))
     for a in st["asks"]:
-        if a.get("status") == "open" and a.get("session") == session:
-            adv.append(f"open owner ask #{a['id']}: {a['text'][:120]}")
-    me = st["sessions"].get(session, {})
+        if a.get("status") == "open" and (
+            (session and a.get("session") == session) or (batch and a.get("batch") == batch)
+        ):
+            adv.append(f"open owner ask #{a['id']} (Q{a['id']}): {a['text'][:120]}")
+    me = st["sessions"].get(session, {}) if session else st["batches"].get(batch or "", {})
     seen = me.get("decisions_seen", 0)
     for d in st["decisions"]:
-        if d["id"] > seen and d.get("by") != session:
+        if d["id"] > seen and (not session or d.get("by") != session):
             adv.append(
                 f"OWNER DECISION #{d['id']} ({d['at']}, via {d.get('by')}): {d['text'][:200]}"
             )
@@ -376,9 +470,14 @@ def hours_since(ts: str) -> float:
     return (dt.datetime.now(dt.timezone.utc) - t).total_seconds() / 3600
 
 
-def mark_decisions_seen(st: dict[str, Any], session: str) -> None:
-    if session in st["sessions"] and st["decisions"]:
-        st["sessions"][session]["decisions_seen"] = st["decisions"][-1]["id"]
+def mark_decisions_seen(st: dict[str, Any], session: str | None, batch: str | None = None) -> None:
+    if not st["decisions"]:
+        return
+    last = st["decisions"][-1]["id"]
+    if session and session in st["sessions"]:
+        st["sessions"][session]["decisions_seen"] = last
+    elif not session and batch and batch in st["batches"]:
+        st["batches"][batch]["decisions_seen"] = last
 
 
 def handover(st: dict[str, Any], src: str, dst: str, approved_by: str) -> list[str]:
@@ -449,6 +548,9 @@ def ab_assign(st: dict[str, Any], batch: str, slice_id: str, session: str) -> st
 
 _ROW_RE = re.compile(r"^\s*\|(.*)\|\s*$")
 _SEP_RE = re.compile(r"^[\s:|-]+$")
+# W50 A7: a DATA row (shape probe, printed by brief_rules.py) must predate the code like a
+# PLATFORM capture; DATAJOB (dry run of the slice's own job) is made after it, so not checked.
+_DATA_ROW = re.compile(r"(?i)^DATA(?!JOB)")
 _PATH_TOKEN = re.compile(r"""[`'"(),;<>\[\]]""")
 
 
@@ -625,7 +727,7 @@ def evidence_problems(
         if not ev:
             problems.append(f"row {rid}: evidence cell is empty")
             continue
-        if rid.upper().startswith("PLATFORM"):
+        if rid.upper().startswith("PLATFORM") or _DATA_ROW.match(rid):
             if is_waived(ev):
                 continue
             if ev.lower().startswith("waived"):
@@ -723,8 +825,386 @@ def render(st: dict[str, Any]) -> str:
 
 
 # --------------------------------------------------------------------------------------
+# W50 batch ledger: items (G3), questions asked once (G2), decisions + supersede (G7)
+# --------------------------------------------------------------------------------------
+
+# Words that carry no meaning for "is this the same question" (English + Vietnamese
+# without diacritics: the text is folded to ASCII first).
+_STOPWORDS = frozenset(
+    "a an the is are be been to of for on in at it its this that these those should "
+    "we do does did can could would will shall i you our my with and or vs as by from "
+    "please which what when how also any there their then than if so not no yes "
+    "co khong la va thi cua cho de nay do duoc nhung cac mot".split()
+)
+_NUM_RE = re.compile(r"\d")
+# Two questions are the same when >= 80 % of their meaningful words match (Dice) and no
+# unmatched word carries a number. Calibrated on paraphrase pairs in
+# tests/unit/test_fasttrack_w50_ledger.py: real paraphrases score 0.86-1.0, near-but-
+# different questions score <= 0.75 or differ only in a number (t6/t8, 07:00/08:00, which
+# score 0.80-0.83 and are caught by the number rule).
+DUPLICATE_DICE = 0.8
+
+
+def _fold(text: str) -> list[str]:
+    t = text.replace("đ", "d").replace("Đ", "D")
+    t = "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+    words = re.findall(r"[a-z0-9]+", t.lower())
+    out = []
+    for w in words:
+        if w in _STOPWORDS:
+            continue
+        for suf in ("ing", "ed", "es", "s", "ly"):
+            if len(w) > len(suf) + 3 and w.endswith(suf):
+                w = w[: -len(suf)]
+                break
+        if w not in out:
+            out.append(w)
+    return out
+
+
+def _word_match(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    if _NUM_RE.search(a + b) or min(len(a), len(b)) < 4:
+        return False
+    return a.startswith(b) or b.startswith(a) or SequenceMatcher(None, a, b).ratio() >= 0.8
+
+
+def is_duplicate_question(a: str, b: str) -> bool:
+    """Normalised word similarity (stdlib difflib per word, Dice over words); no LLM."""
+    wa, wb = _fold(a), _fold(b)
+    if not wa or not wb:
+        return a.strip().lower() == b.strip().lower()
+    used: set[int] = set()
+    unmatched: list[str] = []
+    for x in wa:
+        for i, y in enumerate(wb):
+            if i not in used and _word_match(x, y):
+                used.add(i)
+                break
+        else:
+            unmatched.append(x)
+    unmatched += [y for i, y in enumerate(wb) if i not in used]
+    if any(_NUM_RE.search(w) for w in unmatched):
+        return False
+    return 2 * len(used) / (len(wa) + len(wb)) >= DUPLICATE_DICE
+
+
+def find_duplicate(st: dict[str, Any], text: str, batch: str | None) -> dict[str, Any] | None:
+    """The earlier ask this one repeats. With a batch: any question of that batch, or an
+    answered question of another batch. Without one (old form): any answered question.
+    Answered matches win over open ones."""
+    pool = [
+        a
+        for a in st["asks"]
+        if (batch and a.get("batch") == batch) or a.get("status") == "answered"
+    ]
+    hits = [a for a in pool if is_duplicate_question(text, a.get("text", ""))]
+    hits.sort(key=lambda a: (a.get("status") != "answered", -a["id"]))
+    return hits[0] if hits else None
+
+
+def parse_qid(raw: str) -> int:
+    return int(raw[1:] if raw[:1] in ("Q", "q") else raw.lstrip("#"))
+
+
+def parse_did(raw: str) -> int:
+    return int(raw[1:] if raw[:1] in ("D", "d") else raw.lstrip("#"))
+
+
+def find_items(st: dict[str, Any], item_id: str, batch: str | None) -> list[dict[str, Any]]:
+    return [i for i in st["items"] if i["id"] == item_id and (batch is None or i["batch"] == batch)]
+
+
+def open_items(st: dict[str, Any], track: str, batch: str | None) -> list[dict[str, Any]]:
+    """Items of a slice that block `ready`/`done` (anything not done or dropped)."""
+    return [
+        i
+        for i in st["items"]
+        if i.get("track") == track
+        and (batch is None or i.get("batch") == batch)
+        and i.get("status") not in ITEM_CLOSED
+    ]
+
+
+def supersede(st: dict[str, Any], old_id: int, new_id: int) -> list[str]:
+    """Mark decision old_id superseded and every item linked to it `re-brief`."""
+    old = next(d for d in st["decisions"] if d["id"] == old_id)
+    old.update(superseded_by=new_id, superseded_at=now())
+    linked = set(old.get("items") or [])
+    flipped = []
+    for i in st["items"]:
+        in_scope = not old.get("batch") or i.get("batch") == old.get("batch")
+        if (i.get("decision") == old_id or (i["id"] in linked and in_scope)) and i.get(
+            "status"
+        ) != "dropped":
+            i.update(status="re-brief", updated_at=now())
+            flipped.append(i["id"])
+    event(
+        "decision-superseded",
+        id=old_id,
+        by_decision=new_id,
+        items=flipped,
+        batch=old.get("batch"),
+    )
+    return flipped
+
+
+def record_session(session_id: str, batch: str | None, source: str, wait_s: float = 0.1) -> None:
+    """The SessionStart hook's silent registration (decisions-seen + metrics only, G1
+    addendum): never blocks longer than wait_s on the state lock."""
+    with locked_state(wait_s=wait_s) as st:
+        s = st["sessions"].setdefault(session_id, {"role": "claude session (hook)"})
+        s.setdefault("started_at", now())
+        s.update(batch=batch, source=source, seen_at=now(), updated_at=now())
+        if st["decisions"]:
+            s["decisions_seen"] = st["decisions"][-1]["id"]
+    event("session-seen", session_id=session_id, batch=batch, source=source)
+
+
+def resolve_batch(st: dict[str, Any], branch: str | None) -> str | None:
+    """The batch a git branch works on: the batch branch itself, or a track branch
+    `<stem>-<track>` where `<track>` is the track of an item of a batch starting with
+    `<stem>` (fasttrack/batch-1207-w50-t1 -> fasttrack/batch-1207-w50-pipeline)."""
+    if not branch:
+        return None
+    if branch in st["batches"]:
+        return branch
+    best: tuple[int, str] | None = None
+    for i in st.get("items", []):
+        track, batch = i.get("track") or "", i.get("batch") or ""
+        if not track or not branch.endswith(f"-{track}"):
+            continue
+        stem = branch[: -len(track) - 1]
+        if batch.startswith(stem) and (best is None or len(stem) > best[0]):
+            best = (len(stem), batch)
+    return best[1] if best else None
+
+
+def _stale(b: dict[str, Any]) -> bool:
+    ts = b.get("updated_at")
+    return not ts or hours_since(ts) > STALE_HOURS
+
+
+def render_batches_summary(st: dict[str, Any], cmd: str = "python fasttrack/state.py") -> str:
+    """One line per active batch; stale ones (> 24 h) collapsed into one line at the end."""
+    live, stale = [], []
+    for name, b in sorted(st["batches"].items()):
+        if b.get("status") not in ACTIVE_BATCH:
+            continue
+        if _stale(b):
+            stale.append(name)
+            continue
+        items = [i for i in st["items"] if i.get("batch") == name]
+        n_open = len([i for i in items if i.get("status") not in ITEM_CLOSED])
+        qs = len([a for a in st["asks"] if a.get("batch") == name and a.get("status") == "open"])
+        live.append(
+            f"  {name} {b.get('status')} pr={b.get('pr')} head={str(b.get('head'))[:8]} "
+            f"items open {n_open}/{len(items)} questions open {qs}"
+        )
+    lines = [f"Active fast-track batches ({len(live)}):", *live]
+    if stale:
+        lines.append(f"{len(stale)} stale batches (> {STALE_HOURS} h): {', '.join(stale)}")
+    lines.append(f"Full ledger of one batch: {cmd} ledger --batch <batch>")
+    return "\n".join(lines)
+
+
+def _item_line(i: dict[str, Any]) -> str:
+    extra = f" [D{i['decision']}]" if i.get("decision") else ""
+    extra += f" — {i['evidence'][:100]}" if i.get("evidence") else ""
+    return f"  {i['id']} ({i.get('status')}) {i.get('track')}: {i.get('text', '')[:160]}{extra}"
+
+
+def render_ledger(
+    st: dict[str, Any], batch: str | None = None, max_chars: int = LEDGER_MAX_CHARS
+) -> str:
+    """The batch ledger, most important first, cut to max_chars from the bottom."""
+    if not batch:
+        return _cap(render_batches_summary(st).splitlines(), max_chars, None)
+    b = st["batches"].get(batch, {})
+    items = [i for i in st["items"] if i.get("batch") == batch]
+    asks = [a for a in st["asks"] if a.get("batch") == batch]
+    lines = [
+        f"BATCH LEDGER {batch}: status={b.get('status', 'unregistered')} pr={b.get('pr')} "
+        f"head={str(b.get('head'))[:8]} pushed={b.get('pushed')} "
+        f"deploy tip={str(st['deploy_branch'].get('tip'))[:8]}"
+    ]
+    if b.get("owns"):
+        lines.append(f"owns: {', '.join(b['owns'])}")
+    for key, v in sorted(st["slices"].items()):
+        if key.startswith(f"{batch}/"):
+            lines.append(
+                f"slice {key[len(batch) + 1 :]}: "
+                f"{v.get('state')} gate sha={str(v.get('sha'))[:8]} tag={v.get('tag')}"
+            )
+    urgent = [i for i in items if i.get("status") in ("waiting", "re-brief")]
+    if urgent:
+        lines.append("ITEMS WAITING / RE-BRIEF:")
+        lines += [_item_line(i) for i in urgent]
+    open_q = [a for a in asks if a.get("status") == "open"]
+    if open_q:
+        lines.append("OPEN QUESTIONS (ask the owner once, in one numbered message):")
+        lines += [f"  Q{a['id']}: {a['text'][:200]} — rec: {a.get('rec') or '-'}" for a in open_q]
+    work = [i for i in items if i.get("status") in ("todo", "doing")]
+    if work:
+        lines.append("ITEMS TODO / DOING:")
+        lines += [_item_line(i) for i in work]
+    decs = [d for d in st["decisions"] if d.get("batch") == batch][-10:]
+    if decs:
+        lines.append("DECISIONS (latest 10):")
+        for d in decs:
+            sup = f" SUPERSEDED by D{d['superseded_by']}" if d.get("superseded_by") else ""
+            ro = f"; rules out: {d['rules_out']}" if d.get("rules_out") else ""
+            its = f" items={','.join(d['items'])}" if d.get("items") else ""
+            lines.append(f"  D{d['id']}{sup}: {d['text'][:200]}{ro}{its}")
+    answered = [a for a in asks if a.get("status") == "answered"]
+    if answered:
+        lines.append("ANSWERED QUESTIONS (do not ask again):")
+        lines += [
+            f"  Q{a['id']}: {a['text'][:100]} -> {str(a.get('answer'))[:140]}" for a in answered
+        ]
+    closed = [i for i in items if i.get("status") in ITEM_CLOSED]
+    if closed:
+        lines.append(
+            f"ITEMS DONE/DROPPED ({len(closed)}): "
+            + ", ".join(f"{i['id']}{'' if i['status'] == 'done' else '(dropped)'}" for i in closed)
+        )
+    return _cap(lines, max_chars, batch)
+
+
+def _cap(lines: list[str], max_chars: int, batch: str | None) -> str:
+    text = "\n".join(lines)
+    if len(text) <= max_chars:
+        return text
+    full = f"ledger --batch {batch}" if batch else "ledger"
+    kept = list(lines)
+    while kept:
+        note = f"... {len(lines) - len(kept)} lines cut; full: python fasttrack/state.py {full}"
+        text = "\n".join([*kept, note])
+        if len(text) <= max_chars:
+            return text
+        kept.pop()
+    return note[:max_chars]
+
+
+# --------------------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------------------
+
+
+def _item_lookup_problem(item_id: str, found: list[dict[str, Any]]) -> str:
+    if not found:
+        return f"REFUSED no item {item_id} (state.py item add first)"
+    batches = ", ".join(sorted(i["batch"] for i in found))
+    return f"REFUSED item {item_id} exists in several batches ({batches}): pass --batch"
+
+
+def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """G2: one question, asked once. Exit 3 on a near-duplicate when the ask is batch-scoped;
+    the old `--session` form only warns (old-pipeline sessions keep working)."""
+    if not (args.session or args.batch):
+        print("REFUSED ask needs --batch (or the old --session)", file=sys.stderr)
+        return 1
+    dup = find_duplicate(st, args.text, args.batch)
+    if dup and args.batch:
+        event("ask-duplicate", batch=args.batch, matched=dup["id"], session=args.session)
+        if dup.get("status") == "answered":
+            print(f"duplicate of Q{dup['id']}: {dup.get('answer')}")
+        else:
+            print(f"already open as Q{dup['id']}: {dup['text'][:160]}")
+        return 3
+    if dup:
+        print(f"WARN looks answered already, Q{dup['id']}: {dup.get('answer')}")
+    nid = max([a["id"] for a in st["asks"]] or [0]) + 1
+    rec: dict[str, Any] = {
+        "id": nid,
+        "session": args.session or "",
+        "text": args.text,
+        "status": "open",
+        "at": now(),
+    }
+    if args.batch:
+        rec["batch"] = args.batch
+    if args.rec:
+        rec["rec"] = args.rec
+    if args.scope:
+        rec["scope"] = True
+    st["asks"].append(rec)
+    event("ask", id=nid, session=args.session, batch=args.batch)
+    if args.scope:
+        event("scope-ask", id=nid, batch=args.batch, session=args.session)
+    if args.batch:
+        print(f"Q{nid}")
+    else:
+        print(f"ask #{nid} recorded (Q{nid})")
+    return 0
+
+
+def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    old_id = None
+    if args.supersedes:
+        try:
+            old_id = parse_did(args.supersedes)
+        except ValueError:
+            old_id = -1
+        if not any(d["id"] == old_id for d in st["decisions"]):
+            print(f"REFUSED no decision {args.supersedes} to supersede", file=sys.stderr)
+            return 1
+    nid = max([d["id"] for d in st["decisions"]] or [0]) + 1
+    rec: dict[str, Any] = {"id": nid, "text": args.text, "by": args.session, "at": now()}
+    if args.batch:
+        rec["batch"] = args.batch
+    if args.items:
+        rec["items"] = [x.strip() for x in args.items.split(",") if x.strip()]
+    if args.rules_out:
+        rec["rules_out"] = args.rules_out
+    if old_id is not None:
+        rec["supersedes"] = old_id
+    st["decisions"].append(rec)
+    event("decision", id=nid, session=args.session, batch=args.batch)
+    print(f"D{nid}: decision #{nid} recorded; every other session sees it on its next check")
+    if old_id is not None:
+        flipped = supersede(st, old_id, nid)
+        print(f"D{old_id} superseded; items to re-brief: {', '.join(flipped) or 'none'}")
+    return 0
+
+
+def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    if args.item_cmd == "add":
+        if find_items(st, args.item_id, args.batch):
+            print(f"REFUSED item {args.item_id} already exists in {args.batch}", file=sys.stderr)
+            return 1
+        rec: dict[str, Any] = {
+            "id": args.item_id,
+            "batch": args.batch,
+            "track": args.track,
+            "text": args.text,
+            "status": "todo",
+            "evidence": "",
+            "at": now(),
+            "updated_at": now(),
+        }
+        if args.decision:
+            try:
+                rec["decision"] = parse_did(args.decision)
+            except ValueError:
+                print(f"REFUSED {args.decision} is not a decision id (D<n>)", file=sys.stderr)
+                return 1
+        st["items"].append(rec)
+        event("item-add", id=args.item_id, batch=args.batch, track=args.track)
+        print(f"item {args.item_id} added to {args.batch} (track {args.track})")
+        return 0
+    found = find_items(st, args.item_id, args.batch)
+    if len(found) != 1:
+        print(_item_lookup_problem(args.item_id, found), file=sys.stderr)
+        return 1
+    it = found[0]
+    it.update(status=args.status, updated_at=now())
+    if args.evidence is not None:
+        it["evidence"] = args.evidence
+    event("item-status", id=it["id"], batch=it["batch"], status=args.status)
+    print(f"item {it['id']} -> {args.status}")
+    return 0
 
 
 def slice_command(args: argparse.Namespace) -> int:
@@ -743,7 +1223,15 @@ def slice_command(args: argparse.Namespace) -> int:
         key = f"{batch or '?'}/{args.slice}"
         rec = st["slices"].get(key, {})
         tags = {t["tag"]: t for t in st["tags"]}
+        blocking_items = open_items(st, args.slice, batch)
     problems: list[str] = []
+    if blocking_items:
+        problems.append(
+            "open items for slice "
+            + f"{args.slice}: "
+            + ", ".join(f"{i['id']} ({i.get('status')})" for i in blocking_items)
+            + " (state.py item set / drop --approved-by)"
+        )
     if args.cmd == "ready":
         try:
             gp, merge_sha = gate_problem(args.sha, lambda path: github_get(path), args.pr)
@@ -811,7 +1299,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("show")
     sub.add_parser("refresh")
     c = sub.add_parser("check")
-    c.add_argument("--session", required=True)
+    c.add_argument("--session")
+    c.add_argument("--batch", help="the batch you work on (W50: ownership is by batch)")
     c.add_argument("--branch")
     c.add_argument("--no-refresh", action="store_true")
     s = sub.add_parser("session")
@@ -823,13 +1312,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     b = sub.add_parser("batch")
     b.add_argument("branch")
-    b.add_argument("--session", required=True)
+    b.add_argument("--session", default="")
+    b.add_argument("--owns", help="comma-separated paths this batch writes (check compares)")
     b.add_argument("--status", choices=BATCH_STATUSES)
     b.add_argument("--pr", type=int)
     b.add_argument("--note")
     m = sub.add_parser("claim-migration")
     m.add_argument("number", type=int)
-    m.add_argument("--session", required=True)
+    m.add_argument("--session")
+    m.add_argument("--batch", help="claim for a batch (any session on it owns the claim)")
     m.add_argument("--name", required=True)
     m.add_argument("--branch", required=True)
     m.add_argument("--transfer-from", help="session that holds the claim now")
@@ -840,7 +1331,7 @@ def main(argv: list[str] | None = None) -> int:
     t = sub.add_parser("tag-record")
     t.add_argument("tag")
     t.add_argument("sha")
-    t.add_argument("--session", required=True)
+    t.add_argument("--session", default="")
     tr = sub.add_parser("tag-result")
     tr.add_argument("tag")
     tr.add_argument("--conclusion", required=True)
@@ -848,27 +1339,54 @@ def main(argv: list[str] | None = None) -> int:
     f = sub.add_parser("fact")
     f.add_argument("key")
     f.add_argument("value")
-    f.add_argument("--session", required=True)
+    f.add_argument("--session", default="")
     a = sub.add_parser("ask")
     a.add_argument("text")
-    a.add_argument("--session", required=True)
+    a.add_argument("--session")
+    a.add_argument("--batch")
+    a.add_argument("--rec", help="your recommended answer")
+    a.add_argument("--scope", action="store_true", help="scope growth past the brief (G7)")
     an = sub.add_parser("answer")
-    an.add_argument("id", type=int)
+    an.add_argument("id", help="Q<n> (or the old integer id)")
     an.add_argument("text")
     aa = sub.add_parser("ab-assign")
     aa.add_argument("batch")
     aa.add_argument("slice")
-    aa.add_argument("--session", required=True)
+    aa.add_argument("--session", default="")
     de = sub.add_parser("decide")
     de.add_argument("text")
-    de.add_argument("--session", required=True)
+    de.add_argument("--session")
+    de.add_argument("--batch")
+    de.add_argument("--items", help="comma-separated item ids this decision drives")
+    de.add_argument("--rules-out", help="what this decision rules out")
+    de.add_argument("--supersedes", help="D<n>: its linked items become re-brief")
+    it = sub.add_parser("item")
+    isub = it.add_subparsers(dest="item_cmd", required=True)
+    ia = isub.add_parser("add")
+    ia.add_argument("batch")
+    ia.add_argument("item_id")
+    ia.add_argument("--track", required=True, help="slice name used by ready/done")
+    ia.add_argument("--text", required=True)
+    ia.add_argument("--decision", help="D<n> this item is built on")
+    iset = isub.add_parser("set")
+    iset.add_argument("item_id")
+    iset.add_argument("--status", required=True, choices=ITEM_STATUSES)
+    iset.add_argument("--evidence")
+    iset.add_argument("--batch", help="needed when the id exists in two batches")
+    dr = sub.add_parser("drop")
+    dr.add_argument("item_id")
+    dr.add_argument("--approved-by", required=True, help="e.g. 'owner 2026-12-07'")
+    dr.add_argument("--batch")
+    lg = sub.add_parser("ledger")
+    lg.add_argument("--batch")
+    lg.add_argument("--max-chars", type=int, default=LEDGER_MAX_CHARS)
     ho = sub.add_parser("handover")
     ho.add_argument("--from", dest="src", required=True)
     ho.add_argument("--to", dest="dst", required=True)
     ho.add_argument("--approved-by", required=True, help="who approved, e.g. 'owner 2026-11-23'")
     sl = sub.add_parser("suite-lock")
     sl.add_argument("action", choices=("acquire", "release"))
-    sl.add_argument("--session", required=True)
+    sl.add_argument("--session", default="")
     sl.add_argument("--what", default="")
     for name in ("ready", "done"):
         rd = sub.add_parser(name)
@@ -898,6 +1416,15 @@ def main(argv: list[str] | None = None) -> int:
     for fld in AB_FIELDS:
         ar.add_argument(f"--{fld.replace('_', '-')}")
     args = p.parse_args(argv)
+    if args.cmd in ("check", "claim-migration") and not (args.session or args.batch):
+        p.error(f"{args.cmd} needs --batch (or the old --session)")
+    if args.cmd == "suite-lock" and not args.session:
+        p.error("suite-lock needs --session (the lock holder's name)")
+
+    if args.cmd == "ledger":
+        with locked_state(write=False) as st:
+            print(render_ledger(st, args.batch, args.max_chars))
+        return 0
 
     if args.cmd in ("show",):
         with locked_state(write=False) as st:
@@ -914,8 +1441,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "check":
         with locked_state() as st:
             warn = [] if args.no_refresh else refresh(st)
-            block, adv = blockers(st, args.session, args.branch)
-            mark_decisions_seen(st, args.session)
+            block, adv = blockers(st, args.session, args.branch, args.batch)
+            mark_decisions_seen(st, args.session, args.batch)
         for w in warn:
             print(f"WARN    {w}")
         for x in adv:
@@ -923,7 +1450,9 @@ def main(argv: list[str] | None = None) -> int:
         for x in block:
             print(f"BLOCKED {x}")
         print("check: BLOCKED" if block else "check: OK")
-        event("check", session=args.session, branch=args.branch, blocked=len(block))
+        event(
+            "check", session=args.session, batch=args.batch, branch=args.branch, blocked=len(block)
+        )
         return 1 if block else 0
 
     if args.cmd in ("ready", "done"):
@@ -949,7 +1478,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             rh = remote_head(args.branch)
             b.update(
-                session=args.session,
+                session=args.session or b.get("session", ""),
                 head=head,
                 base=base or b.get("base"),
                 remote_head=rh,
@@ -966,13 +1495,19 @@ def main(argv: list[str] | None = None) -> int:
                 b["pr"] = args.pr
             if args.note:
                 b["notes"].append({"at": now(), "text": args.note})
+            if args.owns is not None:
+                b["owns"] = [x.strip() for x in args.owns.split(",") if x.strip()]
             event("batch", batch=args.branch, session=args.session, status=b["status"], head=head)
         elif args.cmd == "claim-migration":
             key = str(args.number)
             cur = st["migrations"].get(key)
-            holder = cur.get("session") if cur else None
-            transfer = bool(args.transfer_from) and holder not in (None, args.session)
-            if args.transfer_from and args.transfer_from != holder:
+            holder = claim_holder(cur) if cur else None
+            mine = bool(cur) and owns_claim(cur, args.session, args.batch)
+            transfer = bool(args.transfer_from) and holder is not None and not mine
+            if args.transfer_from and args.transfer_from not in (
+                holder,
+                (cur or {}).get("session"),
+            ):
                 print(
                     f"REFUSED migration {key} is held by {holder}, not {args.transfer_from}",
                     file=sys.stderr,
@@ -987,7 +1522,7 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            if holder not in (None, args.session) and not transfer:
+            if holder is not None and not mine and not transfer:
                 print(
                     f"REFUSED migration {key} already claimed by {holder} ({cur.get('name')}); "
                     f"to move it: --transfer-from {holder} --approved-by <who>",
@@ -995,12 +1530,14 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
             st["migrations"][key] = {
-                "session": args.session,
+                "session": args.session or "",
                 "name": args.name,
                 "branch": args.branch,
                 "status": "claimed",
                 "at": now(),
             }
+            if args.batch:
+                st["migrations"][key]["batch"] = args.batch
             if transfer:
                 st["migrations"][key].update(transferred_from=holder, approved_by=args.approved_by)
                 event(
@@ -1011,7 +1548,13 @@ def main(argv: list[str] | None = None) -> int:
                     approved_by=args.approved_by,
                 )
             else:
-                event("claim-migration", number=args.number, session=args.session, name=args.name)
+                event(
+                    "claim-migration",
+                    number=args.number,
+                    session=args.session,
+                    batch=args.batch,
+                    name=args.name,
+                )
         elif args.cmd == "migration":
             st["migrations"].setdefault(str(args.number), {})["status"] = args.status
             event("migration", number=args.number, status=args.status)
@@ -1041,34 +1584,48 @@ def main(argv: list[str] | None = None) -> int:
             st["facts"][args.key] = {"value": args.value, "by": args.session, "at": now()}
             event("fact", key=args.key, value=args.value, session=args.session)
         elif args.cmd == "ask":
-            nid = max([a["id"] for a in st["asks"]] or [0]) + 1
-            st["asks"].append(
-                {
-                    "id": nid,
-                    "session": args.session,
-                    "text": args.text,
-                    "status": "open",
-                    "at": now(),
-                }
-            )
-            event("ask", id=nid, session=args.session)
-            print(f"ask #{nid} recorded")
+            return ask_command(st, args)
         elif args.cmd == "answer":
+            try:
+                qid = parse_qid(args.id)
+            except ValueError:
+                print(f"REFUSED {args.id} is not a question id (Q<n>)", file=sys.stderr)
+                return 1
+            if not any(a["id"] == qid for a in st["asks"]):
+                print(f"REFUSED no question Q{qid}", file=sys.stderr)
+                return 1
             for a in st["asks"]:
-                if a["id"] == args.id:
+                if a["id"] == qid:
                     a.update(status="answered", answer=args.text, answered_at=now())
-            event("answer", id=args.id)
+            event("answer", id=qid)
+            print(f"Q{qid} answered")
         elif args.cmd == "decide":
-            nid = max([d["id"] for d in st["decisions"]] or [0]) + 1
-            st["decisions"].append({"id": nid, "text": args.text, "by": args.session, "at": now()})
-            event("decision", id=nid, session=args.session)
-            print(f"decision #{nid} recorded; every other session sees it on its next check")
+            return decide_command(st, args)
+        elif args.cmd == "item":
+            return item_command(st, args)
+        elif args.cmd == "drop":
+            found = find_items(st, args.item_id, args.batch)
+            if len(found) != 1:
+                print(_item_lookup_problem(args.item_id, found), file=sys.stderr)
+                return 1
+            if not args.approved_by.strip():
+                print("REFUSED drop needs --approved-by (owner approval)", file=sys.stderr)
+                return 1
+            found[0].update(status="dropped", approved_by=args.approved_by, updated_at=now())
+            event(
+                "item-drop", id=args.item_id, batch=found[0]["batch"], approved_by=args.approved_by
+            )
+            print(f"item {args.item_id} dropped ({args.approved_by})")
         elif args.cmd == "handover":
             if args.src == args.dst:
                 print("REFUSED --from and --to are the same session", file=sys.stderr)
                 return 1
             moved = handover(st, args.src, args.dst, args.approved_by)
             print(f"handover {args.src} -> {args.dst}: {', '.join(moved) or 'nothing open'}")
+            print(
+                "note: handover is no longer needed: ownership is by batch (W50 G1 addendum); "
+                "claim with --batch and check with --batch"
+            )
         elif args.cmd == "suite-lock":
             refused = suite_lock(st, args.action, args.session, args.what)
             if refused:
