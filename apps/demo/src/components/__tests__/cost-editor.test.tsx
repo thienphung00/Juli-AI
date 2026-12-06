@@ -1,0 +1,103 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import type { BuilderApi, CostEditorData, PickerProduct } from "../../lib/shopee-decisions/builder-api";
+import { CostEditor, parseCost } from "../shop-inputs/cost-editor";
+
+/** T6: the picker-driven cost row. Synthetic products only. */
+
+const PRODUCT = {
+  item_id: "11",
+  name: "Găng tay",
+  image_url: null,
+  orders_30d: 1,
+  orders_90d: 1,
+  gmv_30d: 1,
+  gmv_90d: 1,
+  price: 150000,
+  stock: 1,
+  variation_count: 2,
+  has_cost: false,
+  missing_cost_chip: "thiếu giá vốn",
+  excluded: false,
+  exclude_reason: null,
+} as PickerProduct;
+
+const NO_ACTOR = { set_by: null, set_by_user_id: null, set_at: null } as const;
+
+const DATA: CostEditorData = {
+  name: "Găng tay",
+  item_id: "11",
+  product_cost: null,
+  product_cost_actor: NO_ACTOR,
+  variations: [
+    { variation_id: "a", name: "Hộp 10", sku: "G-A", list_price: 150000, pack_count: 10, pack_source: "set", has_cost: true, cost_source: "variation", unit_cost: 10200, total: 102000, set_by: "seller", set_by_user_id: "0a1b2c3d-0000", set_at: "2026-12-05T10:30:00" },
+    { variation_id: "b", name: "Hộp 1", sku: "G-B", list_price: 20000, pack_count: 1, pack_source: "single", has_cost: false, cost_source: null, unit_cost: null, total: null, ...NO_ACTOR },
+  ],
+};
+
+function fakeApi(over: Partial<BuilderApi> = {}): BuilderApi {
+  return {
+    products: vi.fn().mockResolvedValue({ products: [PRODUCT] }),
+    costRows: vi.fn().mockResolvedValue(DATA),
+    costPreview: vi.fn().mockResolvedValue({ previews: [{ variation_id: "b", pack_count: 1, pack_source: "single", bom: false, total: 7000, applies: true, list_price: 20000 }], warnings: [] }),
+    saveCost: vi.fn().mockResolvedValue({ rule_key: "sku_cost", scope_ref: "11:b", unit_cost: 7000, set_by: "seller", set_by_user_id: null, set_at: "2026-12-06T01:00:00", previews: [], warnings: [{ code: "ten_times" }] }),
+    clearCost: vi.fn().mockResolvedValue(undefined),
+    ...over,
+  } as unknown as BuilderApi;
+}
+
+async function open(api: BuilderApi) {
+  render(<CostEditor api={api} />);
+  const select = await screen.findByLabelText("Sản phẩm");
+  await waitFor(() => expect(within(select).getByRole("option", { name: "Găng tay" })).toBeTruthy());
+  await userEvent.selectOptions(select, "11");
+  await screen.findAllByTestId("cost-row");
+}
+
+describe("CostEditor", () => {
+  it("parses what the seller types as digits only", () => {
+    expect(parseCost("10.200")).toBe(10200);
+    expect(parseCost("")).toBeNull();
+  });
+
+  it("picks a product from the list, with no id field, and shows unit x pack per variation", async () => {
+    await open(fakeApi());
+    const rows = screen.getAllByTestId("cost-row");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]!).getByTestId("cost-total").textContent).toMatch(/102[.,]000/);
+    expect(within(rows[0]!).getByText("×10")).toBeTruthy();
+    expect(screen.queryByPlaceholderText(/mã/i)).toBeNull();
+    expect(screen.getByText(/Người bán · 0a1b2c3d · 05\/12\/2026/)).toBeTruthy();
+  });
+
+  it("previews unit x pack from the server while typing and saves per variation", async () => {
+    const api = fakeApi();
+    await open(api);
+    const input = screen.getByLabelText("Giá vốn 1 đơn vị, Hộp 1");
+    await userEvent.type(input, "7000");
+    await waitFor(() => expect(api.costPreview).toHaveBeenCalledWith("11", "b", 7000));
+    await waitFor(() => expect(within(screen.getAllByTestId("cost-row")[1]!).getByTestId("cost-total").textContent).toMatch(/7[.,]000/));
+    const row = screen.getAllByTestId("cost-row")[1]!;
+    await userEvent.click(within(row).getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.saveCost).toHaveBeenCalledWith("11", "b", 7000));
+    expect((await screen.findAllByRole("alert"))[0]!.textContent).toContain("10 lần");
+  });
+
+  it("saves per product when the scope is the whole product", async () => {
+    const api = fakeApi();
+    await open(api);
+    await userEvent.click(screen.getByRole("button", { name: "Cả sản phẩm" }));
+    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị, cả sản phẩm"), "5000");
+    await userEvent.click(screen.getAllByRole("button", { name: "Lưu" })[0]!);
+    await waitFor(() => expect(api.saveCost).toHaveBeenCalledWith("11", null, 5000));
+  });
+
+  it("deletes a stored cost", async () => {
+    const api = fakeApi();
+    await open(api);
+    await userEvent.click(within(screen.getAllByTestId("cost-row")[0]!).getByRole("button", { name: "Xoá" }));
+    await waitFor(() => expect(api.clearCost).toHaveBeenCalledWith("11", "a"));
+  });
+});

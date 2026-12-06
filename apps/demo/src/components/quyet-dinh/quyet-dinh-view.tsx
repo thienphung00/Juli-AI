@@ -68,6 +68,8 @@ import {
 } from "./do-luong-panel";
 import { VideoAnalysis } from "../content-analysis/video-analysis";
 import { ContentRunPanel, contentChip, contentPhase } from "./content-run-panel";
+import { createBuilderApi, DEMO_BUILDER_BASE } from "../../lib/shopee-decisions/builder-api";
+import { CostEditor } from "../shop-inputs/cost-editor";
 import { RulesEditor, type RulesEditorProps } from "./rules-editor";
 import { RunPanel, type LoadState, type PhotoState } from "./run-panel";
 
@@ -188,6 +190,10 @@ export function QuyetDinhView({
   const markGuide = useGuideMark();
   const guideSandbox = useSandboxReviewer();
   const auth: AuthedOptions = useMemo(() => ({ token, shopId: shop.id }), [token, shop.id]);
+  const costEditor = useMemo(
+    () => (platform === "shopee" && !sample ? <CostEditor api={createBuilderApi({ base: DEMO_BUILDER_BASE, token, shopId: shop.id })} /> : undefined),
+    [platform, sample, token, shop.id],
+  );
   const nowMs = useNow();
 
   // -- reads ------------------------------------------------------------------
@@ -593,6 +599,7 @@ export function QuyetDinhView({
       {query.rulesOpen ? (
         rules.status === "ready" ? (
           <RulesEditor
+            costEditor={costEditor}
             offApiReadOnly={sample && !simulated}
             platform={platform}
             onClose={() => navigate({ rulesOpen: false })}

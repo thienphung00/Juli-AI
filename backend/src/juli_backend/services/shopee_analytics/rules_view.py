@@ -111,6 +111,9 @@ class ProfitRules:
     targets: dict[str, Decimal | None] = field(default_factory=dict)
     #: month ("YYYY-MM") -> target name -> value, from the seller import's monthly targets (Step 4).
     targets_by_month: dict[str, dict[str, Decimal]] = field(default_factory=dict)
+    #: T6-J3: seller SKU text -> the scopes sharing it whose rule values differ (a shared combo
+    #: SKU). Such a text is never aliased: the exact ``item:variation`` scope is the only match.
+    sku_alias_collisions: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def target(self, name: str) -> Decimal | None:
         return self.targets.get(name)
@@ -192,6 +195,7 @@ def rules_summary(rules: ProfitRules) -> Mapping[str, Any]:
         "prices_include_vat": rules.prices_include_vat,
         "cost_includes_vat": rules.cost_includes_vat,
         "excluded_count": len(rules.excluded),
+        "sku_alias_collision_count": len(rules.sku_alias_collisions),
         "targets": {k: (float(v) if v is not None else None) for k, v in rules.targets.items()},
     }
 
@@ -199,20 +203,43 @@ def rules_summary(rules: ProfitRules) -> Mapping[str, Any]:
 def with_sku_aliases(rules: ProfitRules, scope_to_sku: Mapping[str, str]) -> ProfitRules:
     """The seller import keys per-SKU rules by ``item_id`` or ``item_id:variation_id``; order lines
     carry the seller SKU text. Add each imported value under its seller SKU too (an explicit
-    seller-SKU key wins)."""
+    seller-SKU key wins).
+
+    T6-J3: one SKU text on several scopes whose values differ (a shared combo SKU) is a collision:
+    it is not aliased (the first would win by accident) and is listed in ``sku_alias_collisions``;
+    the exact ``item:variation`` scope still matches its own lines."""
+    collisions: dict[str, tuple[str, ...]] = {}
 
     def alias(values: dict[str, Decimal]) -> dict[str, Decimal]:
         out = dict(values)
-        for scope, value in values.items():
+        by_sku: dict[str, list[str]] = {}
+        for scope in values:
             sku = scope_to_sku.get(scope)
-            if sku and sku not in out:
-                out[sku] = value
+            if sku:
+                by_sku.setdefault(sku, []).append(scope)
+        for sku, scopes in by_sku.items():
+            if len({values[scope] for scope in scopes}) > 1:
+                collisions[sku] = tuple(sorted({*collisions.get(sku, ()), *scopes}))
+            elif sku not in out:
+                out[sku] = values[scopes[0]]
         return out
 
-    return replace(
+    aliased = replace(
         rules,
         sku_cost=alias(rules.sku_cost),
         packaging_by_key=alias(rules.packaging_by_key),
         max_discount_pct=alias(rules.max_discount_pct),
         vat_rate=alias(rules.vat_rate),
     )
+    return replace(aliased, sku_alias_collisions={**rules.sku_alias_collisions, **collisions})
+
+
+def only_variation_costs(sku_cost: Mapping[str, Decimal]) -> dict[str, Decimal]:
+    """T6-J1: item id -> the cost of its ONE ``item:variation`` rule. An item with several
+    variation rules has no such entry: a line with no variation then needs a ``product_cost``."""
+    seen: dict[str, list[Decimal]] = {}
+    for scope, value in sku_cost.items():
+        item, sep, variation = scope.partition(":")
+        if sep and item and variation:
+            seen.setdefault(item, []).append(value)
+    return {item: values[0] for item, values in seen.items() if len(values) == 1}

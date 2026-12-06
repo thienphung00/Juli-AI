@@ -533,6 +533,69 @@ export interface BannerSaved {
   readonly source: string;
 }
 
+// ── T6: the cost editor (Cài đặt › Thông số shop) ───────────────────────
+
+/** Where a stored unit cost comes from: its own variation, the whole product, or none (assumed 1/3). */
+export type CostSource = "variation" | "product" | null;
+
+export interface CostEditorRow {
+  /** `""` = the product has no variations. */
+  readonly variation_id: string;
+  readonly name: string | null;
+  readonly sku: string | null;
+  readonly list_price: N;
+  readonly pack_count: number;
+  readonly pack_source: string;
+  readonly has_cost: boolean;
+  readonly cost_source: CostSource;
+  /** The cost of ONE unit as the seller entered it. */
+  readonly unit_cost: N;
+  /** Unit cost x pack factor, what one sold unit costs. */
+  readonly total: N;
+  readonly set_by: string | null;
+  readonly set_by_user_id: string | null;
+  readonly set_at: string | null;
+}
+
+export interface CostEditorData {
+  readonly name: string;
+  readonly item_id: string;
+  readonly product_cost: N;
+  readonly product_cost_actor: { readonly set_by: string | null; readonly set_by_user_id: string | null; readonly set_at: string | null };
+  readonly variations: readonly CostEditorRow[];
+}
+
+export interface CostPreviewRow {
+  readonly variation_id: string;
+  readonly pack_count: number;
+  readonly pack_source: string;
+  readonly bom: boolean;
+  readonly total: N;
+  /** False where another cost still wins for that variation. */
+  readonly applies: boolean;
+  readonly list_price: N;
+}
+
+export interface CostWarning {
+  /** `ten_times`: about 10x the stored cost; `at_or_above_price`: unit x pack reaches the list price. */
+  readonly code: "ten_times" | "at_or_above_price";
+  readonly variation_id?: string;
+}
+
+export interface CostPreviewResult {
+  readonly previews: readonly CostPreviewRow[];
+  readonly warnings: readonly CostWarning[];
+}
+
+export interface CostSaved extends CostPreviewResult {
+  readonly rule_key: string;
+  readonly scope_ref: string;
+  readonly unit_cost: number;
+  readonly set_by: string;
+  readonly set_by_user_id: string | null;
+  readonly set_at: string;
+}
+
 export interface BuilderApi {
   /** P100 S2-E: the banner editor (seller base only; absent on Ops). */
   banner?(itemId: string, cardId?: string | null): Promise<BannerContext>;
@@ -552,6 +615,11 @@ export interface BuilderApi {
   draftTitle(body: { readonly itemId: string; readonly keywords: readonly string[]; readonly count?: number; readonly regenerate?: boolean }): Promise<TitleDrafts>;
   draftCover(body: { readonly itemId: string; readonly count?: number }): Promise<CoverDrafts>;
   draftDescription(body: { readonly itemId: string; readonly count?: number }): Promise<DescriptionDrafts>;
+  /** T6 (seller base only): the picker-driven cost row. `variationId` null = the whole product. */
+  costRows?(itemId: string): Promise<CostEditorData>;
+  costPreview?(itemId: string, variationId: string | null, unitCost: number): Promise<CostPreviewResult>;
+  saveCost?(itemId: string, variationId: string | null, unitCost: number): Promise<CostSaved>;
+  clearCost?(itemId: string, variationId: string | null): Promise<void>;
   exclusions(): Promise<ExclusionList>;
   exclude(itemId: string, reason: string, note?: string | null): Promise<ExclusionRow>;
   undoExclusion(itemId: string, note?: string | null): Promise<void>;
@@ -687,6 +755,14 @@ export function createBuilderApi(options: BuilderClientOptions): BuilderApi {
     ...(seller
       ? {
           banner: (id: string, cardId?: string | null) => call<BannerContext>("GET", `/builder/products/${item(id)}/banner`, undefined, cardId ? new URLSearchParams({ card_id: cardId }) : undefined),
+          costRows: (id: string) => call<CostEditorData>("GET", `/builder/products/${item(id)}/cost`),
+          costPreview: (id: string, variationId: string | null, unitCost: number) =>
+            call<CostPreviewResult>("POST", `/builder/products/${item(id)}/cost/preview`, { variation_id: variationId, unit_cost: unitCost }),
+          saveCost: (id: string, variationId: string | null, unitCost: number) =>
+            call<CostSaved>("PUT", `/builder/products/${item(id)}/cost`, { variation_id: variationId, unit_cost: unitCost }),
+          clearCost: async (id: string, variationId: string | null) => {
+            await call<unknown>("DELETE", `/builder/products/${item(id)}/cost`, undefined, variationId ? new URLSearchParams({ variation_id: variationId }) : undefined);
+          },
           saveBanner: (b: { readonly itemId: string; readonly cardId?: string | null; readonly spec: BannerSpec }) =>
             call<BannerSaved>("POST", "/builder/banner", { item_id: b.itemId, ...(b.cardId ? { card_id: b.cardId } : {}), spec: b.spec }),
         }

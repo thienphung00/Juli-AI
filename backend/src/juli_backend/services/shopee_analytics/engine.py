@@ -32,7 +32,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from juli_backend.models.shopee_profit import vn_day
-from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM
+from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM, is_placeholder_item
 from juli_backend.services.metrics.registry import COGS_FALLBACK_SHARE
 from juli_backend.services.shopee_analytics.catalog import Catalog
 from juli_backend.services.shopee_analytics.fee_table import (
@@ -44,7 +44,7 @@ from juli_backend.services.shopee_analytics.fee_table import (
     with_piship_fee,
     with_service_fee,
 )
-from juli_backend.services.shopee_analytics.rules_view import ProfitRules
+from juli_backend.services.shopee_analytics.rules_view import ProfitRules, only_variation_costs
 from juli_backend.services.shopee_profit.fees import FeeSchedule
 from juli_backend.services.shopee_profit.income import IncomeOrder, split_income
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div, to_dong
@@ -345,14 +345,20 @@ class Costs:
         return self.cogs_source.get(key) == SRC_REAL
 
 
-def _unit_cost(sl: ShopLine, rules: ProfitRules) -> Decimal | None:
+def _unit_cost(
+    sl: ShopLine, rules: ProfitRules, only_variation: Mapping[str, Decimal] | None = None
+) -> Decimal | None:
     """The cost of ONE item of the line's SKU: this variation's own, else the SKU's, else the
-    product's."""
+    product's, else (a line with no variation, T6-J1) its item's only variation rule. A ``sku:``
+    placeholder item is no listing: it never reaches the variation fallback (T6-J2)."""
     ln = sl.line
+    item = ln.product_id
+    lone = None if only_variation is None or is_placeholder_item(item) else only_variation.get(item)
     return _first_present(
         rules.sku_cost.get(sl.scope) if sl.scope else None,
         rules.sku_cost.get(sl.base_key or sl.cost_key),
-        rules.product_cost.get(ln.product_id),
+        rules.product_cost.get(item),
+        lone if ":" not in (sl.scope or "") else None,
     )
 
 
@@ -365,6 +371,7 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
         if prev is None or sl.ordered_on >= prev.ordered_on:
             newest[sl.cost_key] = sl
     costs = Costs()
+    only_variation = only_variation_costs(rules.sku_cost)
     for key, sl in newest.items():
         ln = sl.line
         costs.list_price[key] = ln.original_price
@@ -376,7 +383,7 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
             )
             costs.bom.add(key)
         else:
-            unit = _unit_cost(sl, rules)
+            unit = _unit_cost(sl, rules, only_variation)
             cogs = None if unit is None else unit * sl.pack_count
         cogs_src = SRC_REAL
         if cogs is None:
