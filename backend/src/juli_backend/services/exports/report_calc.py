@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, timedelta
+from decimal import Decimal
+
+from juli_backend.services.metrics import allocation
 
 #: Cần nhập = bán / ngày x (LEAD_DAYS + COVER_DAYS) - tồn kho, at least 0 (owner Q2, 2026-11-17)
 LEAD_DAYS = 7
@@ -73,6 +76,15 @@ def partition_channels(
     if a is None and f is None:
         return organic, ads, aff
     return max(total - (a or 0.0) - (f or 0.0), 0.0), a, f
+
+
+def channel_overlap(total: float | None, ads: float | None, aff: float | None) -> float | None:
+    """The excess :func:`partition_channels` drops (registry ``channel_overlap_gmv``, evaluated by
+    :func:`allocation.channel_overlap`: no formula here); ``None`` when any figure is unknown."""
+    if total is None or ads is None or aff is None:
+        return None
+    got = allocation.channel_overlap(Decimal(repr(total)), Decimal(repr(aff)), Decimal(repr(ads)))
+    return None if got is None else float(got)
 
 
 def reorder_need(rate: float | None, stock: float | None) -> float | None:

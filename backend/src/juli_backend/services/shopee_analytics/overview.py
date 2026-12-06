@@ -354,7 +354,10 @@ def _ads_block(view: PeriodView, platform: str = "shopee") -> dict[str, Any]:
             daily.gmv if daily.days_covered else known_sum([c.gmv for c in ads.campaigns])
         ),
         "orders_placed": num(daily.orders if daily.days_covered else None),
-        "roas": ratio(safe_div(daily.gmv, daily.spend), 2) if daily.spend else None,
+        "roas": ratio(safe_div(daily.gmv, daily.spend), 2)
+        if daily.spend and not daily.spend_unknown_days
+        else None,
+        "spend_unknown_days": len(daily.spend_unknown_days),
         "spend_per_day": num(
             None
             if ads.known_spend is None

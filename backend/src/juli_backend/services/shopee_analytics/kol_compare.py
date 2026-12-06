@@ -208,16 +208,18 @@ def stream_strip(view: PeriodView, model: KolModel) -> dict[str, Any]:
     daily = view.data.ads_daily
     has_ads = daily.days_covered > 0 or ads.total_spend > 0
     ads_gmv = daily.gmv if daily.days_covered else known_sum([c.gmv for c in ads.campaigns])
+    # T5: a window with a day that states no cost has no ad cost (never a partial sum)
+    cost = None if getattr(ads, "spend_unknown", False) else ads.total_spend
     advertising = _stream(
         "ads",
         "Quảng cáo (Dịch vụ hiển thị)",
         gmv=ads_gmv if has_ads else None,
         orders=daily.orders if daily.days_covered else None,
         basis=BASIS_ADS,
-        cost=ads.total_spend if has_ads else None,
+        cost=cost if has_ads else None,
         cost_basis=BASIS_ADS if has_ads else None,
-        cost_pct_gmv=pct_of(safe_div(ads.total_spend, ads_gmv))
-        if has_ads and ads_gmv is not None and ads_gmv > 0
+        cost_pct_gmv=pct_of(safe_div(cost, ads_gmv))
+        if has_ads and cost is not None and ads_gmv is not None and ads_gmv > 0
         else None,
         profit=None,
         profit_reason=NO_SOURCE_PROFIT,

@@ -192,6 +192,10 @@ def _ads_components(view: Any, split: dict[str, Any]) -> dict[str, Decimal | Non
     comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
     comps["gmv"] = dec(split["kpis"].get("gmv"))
     comps["ads_gmv_confirmed"] = dec((by.get("ads") or {}).get("gmv"))
+    daily = getattr(getattr(view, "data", None), "ads_daily", None)
+    comps["ads_gmv_platform"] = (  # registry placed_ad_gmv: the placed basis, own source
+        daily.gmv if daily is not None and daily.days_covered else None
+    )
     aff = by.get("affiliate")
     comps["affiliate_gmv"] = Decimal(0) if aff is None else dec(aff.get("gmv"))
     return comps
@@ -220,6 +224,9 @@ def ads_period_figures(
     complete = (
         daily.window_days > 0
         and daily.days_covered == daily.window_days
+        and not getattr(
+            daily, "spend_unknown_days", ()
+        )  # a covered day with no cost figure is not 0
         and SOURCE_INCOME_TOPUP not in daily.source_by_day.values()  # spend with no ads report
     )
     spend = daily.spend if complete else None

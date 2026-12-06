@@ -52,7 +52,7 @@ class AdDay:
 
     campaign: str
     day: date
-    spend: Decimal
+    spend: Decimal | None  # None = the day states no cost (unknown, never 0)
     gmv: Decimal | None = None
     orders: Decimal | None = None
     order_basis: str = BASIS_PLACED
@@ -65,7 +65,7 @@ class AdWindow:
     campaign: str
     start: date
     end: date
-    spend: Decimal
+    spend: Decimal | None  # None = the report states no ``ads_expense`` (unknown, never 0)
     item_id: str | None = None  # None = a campaign-level row
     gmv: Decimal | None = None
     orders: Decimal | None = None
@@ -77,6 +77,8 @@ class CampaignSpend:
     connector: Decimal = ZERO
     csv: Decimal = ZERO
     prorated: bool = False
+    #: a day / window of this campaign states no spend: ``total`` is then the known part only
+    spend_unknown: bool = False
 
     @property
     def total(self) -> Decimal:
@@ -97,7 +99,13 @@ class AdSpendResult:
 
     @property
     def total(self) -> Decimal:
+        """The KNOWN spend summed (an internal figure: read ``spend_unknown`` before showing it)."""
         return sum((c.total for c in self.campaigns.values()), ZERO)
+
+    @property
+    def spend_unknown(self) -> bool:
+        """Some day / window used states no spend: ``total`` is a partial sum, not a spend."""
+        return any(c.spend_unknown for c in self.campaigns.values())
 
     @property
     def connector_total(self) -> Decimal:
@@ -150,7 +158,10 @@ def resolve_ad_spend(
 
     for d in daily:
         slot = result.campaigns.setdefault(campaign_key(d.campaign), CampaignSpend())
-        slot.connector += d.spend
+        if d.spend is None:
+            slot.spend_unknown = True
+        else:
+            slot.connector += d.spend
 
     free = {d for d in _days(start, end) if d not in covered}
     by_campaign: dict[str, dict[tuple[date, date], list[AdWindow]]] = defaultdict(
@@ -173,6 +184,9 @@ def resolve_ad_spend(
             slot = result.campaigns.setdefault(key, CampaignSpend())
             slot.prorated = slot.prorated or share != 1
             for row in rows:
+                if row.spend is None:
+                    slot.spend_unknown = True
+                    continue
                 part = row.spend * share
                 slot.csv += part
                 if row.item_id:

@@ -69,6 +69,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import IngestDatasetStatus
+from juli_backend.services.metrics import allocation
 from juli_backend.services.metrics.compute import raw_value
 from juli_backend.services.metrics.registry import (
     METRICS,
@@ -215,14 +216,23 @@ def ad_report_by_class(ad_types: AdTypes | None) -> dict[str, dict[str, Decimal 
 def partition_channels(
     total: Decimal | None, ads: Decimal | None, affiliate: Decimal | None
 ) -> tuple[Decimal | None, Decimal | None, Decimal | None]:
-    """C4: ``(ads, affiliate, organic)`` that add up to ``total``: ads (a placed-order overlay) is
-    capped at the total, affiliate at what is left, organic = the rest. An unknown ads figure
-    leaves ads and organic unknown; an unknown total, everything."""
+    """C4: ``(ads, affiliate, organic)`` that add up to ``total``, affiliate first (the registry's
+    ``channel_gmv_*`` order, decree 2026-11-15): affiliate is capped at the total, ads (a
+    placed-order overlay) at what is left, organic = the rest. An unknown ads figure leaves ads
+    and organic unknown; an unknown total, everything."""
     if total is None or ads is None:
         return ads, affiliate, None
-    ads_part = min(max(ads, Decimal(0)), total)
-    aff_part = min(max(affiliate or Decimal(0), Decimal(0)), total - ads_part)
+    aff_part = min(max(affiliate or Decimal(0), Decimal(0)), total)
+    ads_part = min(max(ads, Decimal(0)), total - aff_part)
     return ads_part, aff_part, total - ads_part - aff_part
+
+
+def channel_overlap(
+    total: Decimal | None, ads: Decimal | None, affiliate: Decimal | None
+) -> Decimal | None:
+    """T5-3: the excess ``partition_channels`` drops, from the registry's ``channel_overlap_gmv``
+    (via :func:`allocation.channel_overlap`); ``None`` when any figure is unknown."""
+    return allocation.channel_overlap(total, affiliate, ads)
 
 
 def _rest(a: Decimal | None, b: Decimal | None) -> Decimal | None:
@@ -563,6 +573,13 @@ def _partition_product_rows(rows: list[dict[str, Any]], total: Decimal | None) -
     if a_part is None or o_part is None:
         return
     ads["overlay_gmv"] = ads["gmv"]
+    ads["overlap_gmv"] = num(
+        channel_overlap(
+            total,
+            Decimal(str(ads["gmv"])),
+            None if aff["gmv"] is None else Decimal(str(aff["gmv"])),
+        )
+    )
     ads["gmv"] = num(a_part)
     if aff["gmv"] is not None:
         aff["gmv"] = num(f_part)
@@ -1263,6 +1280,9 @@ def registry_channel_rows(
     comps: dict[str, Decimal | None] = dict(components_of(view.pairs))
     comps["gmv"] = gmv
     comps["ads_gmv_confirmed"] = dec(split["rows"]["ads"]["gmv"])
+    comps["ads_gmv_platform"] = (  # registry placed_ad_gmv: the placed basis, own source
+        view.data.ads_daily.gmv if view.data.ads_daily.days_covered else None
+    )
     comps["affiliate_gmv"] = dec(split["rows"]["affiliate"]["gmv"])
     comps["ads_spend"] = view.profit.total_ad_spend
     out: dict[str, dict[str, Decimal | None]] = {}
@@ -1665,6 +1685,9 @@ async def channel_split_products(
                 "ads_gmv": num(ads_part),
                 "affiliate_gmv": num(aff_part),
                 "ads_overlay_gmv": num(ads_gmv),
+                "channel_overlap_gmv": num(channel_overlap(total, ads_gmv, aff_gmv))
+                if platform == Platform.shopee
+                else None,
                 "weakest_metric": weakest_metric(values, item),
             }
         )

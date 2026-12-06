@@ -46,7 +46,9 @@ SORTS = ("gmv", "bien", "orders", "profit")
 def ads_overlay(
     view: PeriodView, product_id: str, pp: ProductProfit | None = None, platform: str = "shopee"
 ) -> dict[str, Any]:
-    spend = view.ads.product_spend.get(product_id)
+    # T5: a window with a day that states no cost has no product spend (a partial split)
+    unknown = view.ads.spend_unknown
+    spend = None if unknown else view.ads.product_spend.get(product_id)
     fig = view.ads.product_figures.get(product_id)
     pp = pp or view.profit.products.get(product_id)
     return {
@@ -55,10 +57,10 @@ def ads_overlay(
         "spend": num(spend),
         "gmv_placed": num(fig.gmv if fig else None),
         "direct_gmv_placed": num(fig.direct_gmv if fig else None),
-        "roas_broad": ratio(fig.roas_broad if fig else None, 2),
-        "roas_direct": ratio(fig.roas_direct if fig else None, 2),
+        "roas_broad": ratio(fig.roas_broad if fig and not unknown else None, 2),
+        "roas_direct": ratio(fig.roas_direct if fig and not unknown else None, 2),
         "break_even_roas": ratio(pp.break_even_roas if pp else None, 2),
-        "below_break_even": pp.ads_below_break_even if pp else None,
+        "below_break_even": None if unknown or pp is None else pp.ads_below_break_even,
     }
 
 

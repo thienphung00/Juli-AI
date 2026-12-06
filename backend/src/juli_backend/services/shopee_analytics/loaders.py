@@ -128,6 +128,12 @@ def campaign_day_spend(extra: Any) -> Decimal:
     return _z((extra or {}).get("cost"))
 
 
+def campaign_day_spend_known(extra: Any) -> Decimal | None:
+    """:func:`campaign_day_spend` that keeps an ABSENT ``cost`` as ``None`` (unknown); a stated 0
+    stays 0. The CSV-only ``ads_expense`` is never read here."""
+    return _d((extra or {}).get("cost"))
+
+
 @dataclass
 class Agg:
     """Summed counts of one source (None = the source reports none, never 0)."""
@@ -768,6 +774,9 @@ class AdsDaily:
     source_by_day: dict[date, str] = field(default_factory=dict)
     #: P100 B.3: the window's days with no ad figure ("chưa có dữ liệu", never 0 or borrowed)
     missing_days: tuple[date, ...] = ()
+    #: T5: covered days whose source states no cost: unknown spend, left out of ``spend`` and
+    #: ``spend_by_day`` (never 0)
+    spend_unknown_days: tuple[date, ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -800,7 +809,7 @@ async def _connector_ad_days(
         extra = r.extra or {}
         kind = str(extra.get("ad_type") or "connector")
         cell = per_day[day].setdefault(kind, [ZERO, ZERO, ZERO, ZERO, ZERO])
-        _add_type_cell(cell, campaign_day_spend(extra), r)
+        _add_type_cell(cell, campaign_day_spend_known(extra), r)
     return {day: _type_day(cells, SOURCE_CONNECTOR) for day, cells in per_day.items()}
 
 
@@ -860,7 +869,7 @@ async def _daily_report_ad_days(
         raw = (r.extra or {}).get("ads_expense")
         if raw is not None:
             priced.add(r.day)
-        cost = _z(raw)
+        cost = _d(raw)
         if r.segment == "all":  # Shopee's own total of the types: only when the types are missing
             totals[r.day] = {"all": [ZERO, ZERO, ZERO, ZERO, ZERO]}
             _add_type_cell(totals[r.day]["all"], cost, r)
@@ -907,10 +916,11 @@ def is_shop_plus(ad_type: str | None) -> bool:
     return ad_type_class(ad_type) == AD_SHOP_PLUS
 
 
-def _add_type_cell(cell: list[Decimal | None], cost: Decimal, r: Any) -> None:
+def _add_type_cell(cell: list[Decimal | None], cost: Decimal | None, r: Any) -> None:
     """Add one ads row to a type's ``[spend, gmv, orders, impressions, clicks]`` of a day; a row
-    without impressions / clicks makes the type's day figure unknown (``None``)."""
-    cell[0] = _z(cell[0]) + cost
+    without impressions / clicks, or without a cost figure, makes the type's day figure unknown
+    (``None``); a stated cost of 0 is a figure."""
+    cell[0] = None if cost is None or cell[0] is None else cell[0] + cost
     cell[1] = _z(cell[1]) + _z(r.gmv)
     cell[2] = _z(cell[2]) + _z(r.orders)
     for i, value in ((3, r.impressions), (4, r.clicks)):
@@ -918,12 +928,14 @@ def _add_type_cell(cell: list[Decimal | None], cost: Decimal, r: Any) -> None:
 
 
 def _type_day(cells: Mapping[str, list[Decimal | None]], source: str) -> DayAds:
+    spends = [c[0] for c in cells.values()]
+    known = [v for v in spends if v is not None]
     return DayAds(
-        sum((_z(c[0]) for c in cells.values()), ZERO),
+        sum(known, ZERO) if len(known) == len(spends) else None,
         sum((_z(c[1]) for c in cells.values()), ZERO),
         sum((_z(c[2]) for c in cells.values()), ZERO),
         source,
-        {k: TypeFigure(_z(c[0]), _z(c[1]), _z(c[2]), c[3], c[4]) for k, c in cells.items()},
+        {k: TypeFigure(c[0], _z(c[1]), _z(c[2]), c[3], c[4]) for k, c in cells.items()},
     )
 
 
@@ -947,7 +959,7 @@ async def _period_ad_windows(
             campaign=p.platform_source or "",
             start=p.period_start,
             end=p.period_end,
-            spend=_z((p.extra or {}).get("ads_expense")),
+            spend=_d((p.extra or {}).get("ads_expense")),
             item_id=p.item_id or None,
             gmv=p.gmv,
             orders=p.orders,
@@ -1022,12 +1034,15 @@ def ads_daily_of(days: Mapping[date, DayAds], window: Window) -> AdsDaily:
         }  # fmt: skip
     )
     for figure in days.values():
-        spend += figure.spend
+        if figure.spend is not None:
+            spend += figure.spend
         gmv += figure.gmv
         orders += figure.orders
         for kind, t in figure.by_type.items():
             cell = by_type[kind]
-            cell["spend"] = _z(cell["spend"]) + (t.spend or ZERO)
+            cell["spend"] = (
+                None if t.spend is None or cell["spend"] is None else (cell["spend"] + t.spend)
+            )
             cell["gmv"] = _z(cell["gmv"]) + t.gmv
             cell["orders"] = _z(cell["orders"]) + t.orders
             # P100 B.4c: one day of the type without the count makes the window's unknown
@@ -1050,9 +1065,10 @@ def ads_daily_of(days: Mapping[date, DayAds], window: Window) -> AdsDaily:
         dict(by_type),
         len(days),
         window.days,
-        {d: f.spend for d, f in days.items()},
+        {d: f.spend for d, f in days.items() if f.spend is not None},
         {d: f.source for d, f in days.items()},
         missing,
+        tuple(sorted(d for d, f in days.items() if f.spend is None)),
     )
 
 
@@ -1239,6 +1255,8 @@ class AdsRow:
     impressions: Decimal
     running: bool | None
     period: tuple[date, date]
+    #: False = the report row states no ``ads_expense`` (``spend`` 0 is then a stand-in, T5)
+    spend_known: bool = True
 
 
 @dataclass
@@ -1256,6 +1274,7 @@ def _ads_row(p: Any) -> AdsRow:
         key=p.segment,
         item_id=p.item_id or "",
         spend=_z(extra.get("ads_expense")),
+        spend_known=extra.get("ads_expense") is not None,
         gmv=_z(p.gmv),
         direct_gmv=_z(extra.get("direct_sales")),
         orders=_z(p.orders),
@@ -1339,7 +1358,7 @@ async def load_resolved_ad_spend(
         AdDay(
             campaign=r.platform_source or "",
             day=r.day,
-            spend=_z((r.extra or {}).get("cost")),
+            spend=campaign_day_spend_known(r.extra),
             gmv=r.gmv,
             orders=r.orders,
             order_basis=r.order_type,
@@ -1881,6 +1900,8 @@ async def load_product_ads_input(
     # spend. A day whose campaigns sum to 0 has its total left out (no product gets it: it is the
     # remainder, in Đo lường's ``UNATTRIBUTED``); a day without a per-type split is as read.
     spent = {k: _z((r.extra or {}).get("cost")) for k, r in chosen.items()}
+    # (internal: the campaign-day cost is scaled to the day's one total; a day whose cost is
+    # absent is unknown through ``ads_daily.spend_unknown_days``, which the allocation reads)
     classes = {k: ad_type_class((r.extra or {}).get("ad_type")) for k, r in chosen.items()}
     resolved = await load_ad_days(session, shop_id, window)
     factor, _rest = campaign_ad_days.day_factors(
@@ -1906,6 +1927,7 @@ async def load_product_ads_input(
             p.period_start,
             p.period_end,
             _z((p.extra or {}).get("ads_expense")),
+            (p.extra or {}).get("ads_expense") is not None,
         )
         for p in rows
         if p.item_id

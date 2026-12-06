@@ -36,25 +36,39 @@ class _FakeRepo:
         return self.rows
 
 
-def test_measured_spend_equals_the_dashboards_connector_day(monkeypatch: pytest.MonkeyPatch):
-    rows = [
-        _camp("c1", {"cost": 100_000}),
-        _camp("c2", {"cost": 40_000}),
-        # a row with no `cost` but a CSV-style `ads_expense`: the dashboards count 0 for it
-        _camp("c3", {"ads_expense": 70_000}),
-        SimpleNamespace(**{**_camp("all", {"cost": 1}).__dict__}),
-    ]
+def _both(rows: list[Any], monkeypatch: pytest.MonkeyPatch):
     _FakeRepo.rows = rows
     monkeypatch.setattr(loaders, "PlatformDailyMetricsRepo", _FakeRepo)
     from juli_backend.services.shopee_analytics.windows import Window
 
     none: Any = None
-
     dash = asyncio.run(loaders._connector_ad_days(none, none, Window(DAY, DAY)))
-    measured = measure.campaign_days_of(rows, None)
+    return dash, measure.campaign_days_of(rows, None)
+
+
+def test_measured_spend_equals_the_dashboards_connector_day(monkeypatch: pytest.MonkeyPatch):
+    rows = [
+        _camp("c1", {"cost": 100_000}),
+        _camp("c2", {"cost": 40_000, "ads_expense": 70_000}),  # `ads_expense` is never read
+        SimpleNamespace(**{**_camp("all", {"cost": 1}).__dict__}),
+    ]
+    dash, measured = _both(rows, monkeypatch)
     total = sum(float(measured[k][DAY].spend) for k in measured)
-    assert total == float(dash[DAY].spend) == 140_000.0
-    assert measured["c3"][DAY].spend == 0.0  # before: 70_000 from `ads_expense`
+    assert total == float(dash[DAY].spend) == 140_000.0  # the original equality, unchanged
+
+
+def test_a_row_with_no_cost_is_unknown_on_both_screens(monkeypatch: pytest.MonkeyPatch):
+    rows = [
+        _camp("c1", {"cost": 100_000}),
+        # no `cost` but a CSV-style `ads_expense`: neither screen counts it as spend
+        _camp("c3", {"ads_expense": 70_000}),
+    ]
+    dash, measured = _both(rows, monkeypatch)
+    assert dash[DAY].spend is None
+    assert measured["c3"][DAY].spend == 0.0
+    assert measured["c3"][DAY].spend_unknown is True
+    assert measured["c3"][DAY].value("roas") is None
+    assert measured["c1"][DAY].spend_unknown is False
 
 
 def test_stored_day_profit_is_the_calculation_layers_rule():
