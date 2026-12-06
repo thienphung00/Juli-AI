@@ -6,7 +6,7 @@
 - Batch branch / worktree: `…` (absolute path). Start with `cd "<path>" || exit 1` and confirm `git rev-parse --show-toplevel`.
 - Base: the batch branch at `<sha>`, which contains deploy tip `<sha>` (`state.py check` was OK at `<time>`).
 - Owned paths (edit only these): `…`. Anything else is a routing error: stop and report it.
-- Migration: none | `NNN_name`, claimed in state by `<session>`.
+- Migration: none | `NNN_name`, claimed in state by the batch (`state.py claim-migration N --batch <batch>`).
 
 ## 2. Goal
 One paragraph, in the owner's words where possible.
@@ -40,7 +40,7 @@ no explanatory captions or "ước tính" badges; Shop = all products (the defau
 - Run targeted tests and `fasttrack/predeploy.sh --fast`. Never run whole suites (only the coordinator's `predeploy.sh` does, and it takes the `state.py suite-lock`; whole suites normally run on GitHub).
 - Postgres tests: `fasttrack/bin/pg-test.sh <path>`. Any command for the owner goes through `fasttrack/bin/cmdlint.py` first.
 - Wait for background jobs with Monitor; don't end your turn on a running job.
-- **Never guess, never ask mid-task.** An unanswered question: `state.py ask "<q>" --batch <batch> --rec "<recommendation>"`, set the item `waiting` (`state.py item set <id> --status waiting`), and continue with your other items. Scope growth past this brief is an `ask` and stops that item. If a decision is superseded (`re-brief`), pause only the items linked to it.
+- **Never guess, never ask mid-task.** An unanswered question: `state.py ask "<q>" --batch <batch> --rec "<recommendation>"`, set the item `waiting` (`state.py item set <id> --status waiting`), and continue with your other items. Scope growth past this brief is `state.py ask "<q>" --batch <batch> --rec "<recommendation>" --scope` (only `--scope` logs the `scope-ask` event that M15m counts) and stops that item. An `ask` that exits 3 is a duplicate: an answered one prints the answer, an open one prints `already open as Q<n>`. After a re-brief, resume with `state.py item set <id> --status todo|doing`. If a decision is superseded (`re-brief`), pause only the items linked to it.
 - Parallel by default: other tracks run at the same time. Edit only your owned paths.
 - No client data in fixtures, commits or PR text (the repo is public).
 

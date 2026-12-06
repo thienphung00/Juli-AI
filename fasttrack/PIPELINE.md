@@ -15,7 +15,7 @@ This page is the single operating reference. Handoffs link to it instead of rest
 | 6. Gate | GitHub | merge the current tip into the batch branch, push it, open the PR (step 7). `fasttrack-pr.yml` runs all five gate jobs on GitHub; `gate_status.py` reports VALID (via ci). A local `predeploy.sh` still counts, but is optional. |
 | 7. PR | coordinator | `fasttrack/bin/open_pr.py` (public-repo scrub). The PR body lists what is **NOT** in this deploy. |
 | 8. Merge | **owner** | |
-| 9. Tag | **owner** | `! <worktree>/fasttrack/bin/tag-deploy.sh <sha> --session <name> --push` |
+| 9. Tag | **owner** | `! <worktree>/fasttrack/bin/tag-deploy.sh <sha> --session <name> --push` (the script's `--session` takes any name; no registration) |
 | 10. Watch + verify live | coordinator | `fasttrack/bin/deploy_watch.py <tag>` (under Monitor), then the **LIVE** acceptance row: dashboard vs a direct read-only query on the sample shop + 1 real shop. Write `DEPLOY_REPORT.md` (each check pass/fail with evidence). "Live" is said only when every check passes. |
 
 The owner is always required for: grill approval, the acceptance table, migrations, auth, security, prod data writes, client data, PR merge, deploy tag, SSH/VPS. Everything else runs without asking.
@@ -29,11 +29,13 @@ The grill closes only when the owner has answered each line, in the grill log:
 4. **Vendor behaviour:** each Shopee / TikTok assumption has a capture or probe planned as a PLATFORM row.
 5. **Acceptance table** approved.
 
-A change after close is a new decision: `state.py decide` and a new grill-log line, never a silent edit to a brief.
+6. **Decisions link to items (G7):** each decision names the ledger items it drives (`state.py decide … --items I1,I2`) and what it rules out (`--rules-out "…"`) before the grill closes.
+
+A change after close is a new decision: `state.py decide "<text>" --batch <batch> --supersedes D<n>` and a new grill-log line, never a silent edit to a brief.
 
 ## Skills, hooks and headless runs (active from cutover)
 - **`deploy` skill:** steps 6 → 10 as one checklist, ending with `DEPLOY_REPORT.md`.
-- **`fasttrack-handoff` skill:** the hand-off for a fresh session, built from `state.py show`.
+- **`fasttrack-handoff` skill:** the hand-off for a fresh session, `state.py ledger --batch <batch>` plus what the ledger lacks (worktrees, uncommitted work).
 - **`orchestrate-batch` skill:** one coordinator splits a batch into worktree tracks, gates each track and merges them in dependency order.
 - **PreToolUse hook** (`pipeline-eval/hooks/git_gate.py`), active only once `<git common dir>/fasttrack-state/V2_ACTIVE` exists:
   - blocks `--tags` pushes;
@@ -59,10 +61,10 @@ A change after close is a new decision: `state.py decide` and a new grill-log li
 ## Items, questions, parallel tracks (W50 G2, G3, G7)
 
 - **Every item is a ledger row.** Each point from the grill, a brief or an owner request: `state.py item add <batch> <id> --track <slice> --text "…" [--decision D<n>]`. Status moves with `state.py item set <id> --status todo|doing|waiting|done --evidence "…"`. `ready` and `done` refuse while an item of the slice is open. An item is dropped only with `state.py drop <id> --approved-by "owner <date>"`. An executor report lists every item id with evidence.
-- **Questions are asked once.** `state.py ask "<text>" --batch <batch> --rec "<recommendation>"` prints `Q<n>`. A near-duplicate of an answered question prints `duplicate of Q<n>: <answer>` and exits 3: use the answer. Answer with `state.py answer Q<n> "<text>"`. The coordinator sends all waiting questions to the owner in one numbered message, each with its recommendation. A term answer also goes to `GLOSSARY.md`.
-- **Executors never guess.** Unanswered question: `state.py ask … --batch`, set the item `waiting`, continue with the other items. Scope growth past the brief is an `ask` and stops that item.
-- **Decisions link to items.** `state.py decide "<text>" --batch <batch> --items I1,I2 --rules-out "…"`. A changed decision uses `--supersedes D<n>`: its linked items become `re-brief`, only those executors pause, and nothing is built on the old decision. M15 (post-grill design churn) is counted from `decision-superseded` and `scope-ask` events.
-- **Parallel by default.** Dispatch every track whose dependencies are met in ONE message (cap 4 executors). Run tracks one after another only when they share a write path or one depends on another, and record the reason in the ledger. While a batch waits on CI, the owner or a deploy, the coordinator starts the next approved batch's tracks if `state.py check` shows disjoint paths and no migration clash.
+- **Questions are asked once.** `state.py ask "<text>" --batch <batch> --rec "<recommendation>"` prints `Q<n>`. `ask` refuses with exit 3 in two cases: a near-duplicate of an answered question prints `duplicate of Q<n>: <answer>` (use that answer); a duplicate of an open question prints `already open as Q<n>` (wait for it). Answer with `state.py answer Q<n> "<text>"`. The coordinator sends all waiting questions to the owner in one numbered message, each with its recommendation. A term answer also goes to `GLOSSARY.md`.
+- **Executors never guess.** Unanswered question: `state.py ask … --batch`, set the item `waiting`, continue with the other items. Scope growth past the brief is `state.py ask "<text>" --batch <batch> --rec "<recommendation>" --scope`: only `--scope` logs the `scope-ask` event that M15m counts. It stops that item.
+- **Decisions link to items.** `state.py decide "<text>" --batch <batch> --items I1,I2 --rules-out "…"`. A changed decision uses `--supersedes D<n>`: its linked items become `re-brief`, only those executors pause, and nothing is built on the old decision. When the re-brief is issued, resume the item with `state.py item set <id> --status todo|doing`. M15m (post-grill design churn) is counted from `decision-superseded` and `scope-ask` events.
+- **Parallel by default.** Dispatch every track whose dependencies are met in ONE message (cap 4 executors). Run tracks one after another only when they share a write path or one depends on another, and record the reason with `state.py batch <batch> --note "sequential: <track> after <track>: <reason>"` (`decide` is for owner decisions). While a batch waits on CI, the owner or a deploy, the coordinator starts the next approved batch's tracks if `state.py check` shows disjoint paths and no migration clash.
 - **Data slices (metrics, loaders, jobs, backfills, migrations) (G4).** Before code: `fasttrack/bin/shape_probe.py` via the read-only DSN (output local, ids hashed). Tests use the probe's edge cases as synthetic fixtures. Before ready: `fasttrack/bin/metric_diff.py --base <sha> --head <sha> --shop <id> --reasons <file>` on the sample shop and one real shop; every difference has a stated reason in the report. The DATA row's evidence starts with the probe file path, which must predate the slice's first commit.
 - **Registry boy-scout rule (G6).** A slice that edits a file with allowlisted ratio rows converts them to registry reads in the same slice. `brief_rules.py` prints the REGISTRY row; the shrunk allowlist is the evidence.
 - **Deploy time (G5).** The deploy workflow skips the test jobs when `gate_status.py` is VALID for the exact tree being deployed; a different tree runs the full gate. Targets: PR gate ≤ 25 min, deploy ≤ 10 min on a VALID tree. The weekly eval reports both medians, total CI hours and merge → live time. The branch-protection setting on `fasttrack/optimize-product` (required check "Deploy gate (all five jobs passed)", not strict) is the owner's.
