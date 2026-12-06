@@ -12,9 +12,11 @@ function windowOf(link: JuliLink): WindowState | undefined {
   return { query: { period: "custom", from: link.from, to: link.to }, compare: true };
 }
 
-/** TikTok shops open the same shared Phân tích / product pages as Shopee (W3), so `platform` does not change a route. */
-export function juliHref(link: JuliLink, _platform: "shopee" | "tiktok" = "shopee"): string {
-  void _platform;
+/**
+ * TikTok shops open the same shared Phân tích / product pages as Shopee (W3). The ads page is
+ * Shopee-only, so a TikTok ads link opens the shared margin view instead.
+ */
+export function juliHref(link: JuliLink, platform: "shopee" | "tiktok" = "shopee"): string {
   switch (link.kind) {
     case "metric":
       return sellerLinks.analysis({ metric: link.metric }, windowOf(link));
@@ -23,7 +25,7 @@ export function juliHref(link: JuliLink, _platform: "shopee" | "tiktok" = "shope
     case "product":
       return link.item_id ? sellerLinks.product(link.item_id, {}, windowOf(link)) : sellerLinks.products(windowOf(link));
     case "ads":
-      return sellerLinks.dashboard("quang-cao");
+      return platform === "tiktok" ? sellerLinks.analysis({ metric: "margin" }, windowOf(link)) : sellerLinks.dashboard("quang-cao");
     case "card":
       return link.card_code ? sellerLinks.card(link.card_code, "juli") : "/decisions";
   }

@@ -72,9 +72,13 @@ describe("juliHref (U7)", () => {
       { kind: "channel", metric: "ctor", channel: "product_card", ...window },
       { kind: "product", item_id: "1001", ...window },
       { kind: "product" },
-      { kind: "ads" },
     ] as const;
     for (const link of links) expect(juliHref(link, "tiktok")).toBe(juliHref(link, "shopee"));
+    // The ads page is Shopee-only: a TikTok ads link opens the shared margin view, never /quang-cao.
+    const ads = juliHref({ kind: "ads", ...window }, "tiktok");
+    expect(ads).not.toContain("/quang-cao");
+    expect(ads).toContain("/phan-tich");
+    expect(ads).toContain("metric=margin");
     const metric = juliHref({ kind: "metric", metric: "ctor", ...window }, "tiktok");
     expect(metric).toContain("/phan-tich");
     expect(metric).toContain("metric=ctor");
