@@ -490,6 +490,12 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
         if b.refunds_in_gmv
         else ()
     )
+    unknown_row = (  # only a window that has such an order (no empty row on a clean shop)
+        ((f"− {METRICS['unknown_status_gmv'].label_vi}", -b.unknown_status_gmv,
+          b.unknown_status_orders, source_label("unknown_status_gmv")),)
+        if b.unknown_status_orders
+        else ()
+    )  # fmt: skip
     top = (
         ("GMV (giá trị đơn đặt)", b.gmv, b.orders, source_label("gmv")),
         (f"− {METRICS['cancelled_gmv'].label_vi}", None if b.lost_unknown else -b.lost_gmv,
@@ -497,6 +503,7 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
         (f"− {METRICS['in_transit_gmv'].label_vi}", -b.pending_gmv, b.pending_orders,
          source_label("in_transit_gmv")),
         *refunds,
+        *unknown_row,
         (f"{METRICS['delivered_revenue'].label_vi} (khách trả, gồm VAT)", b.paid_success,
          b.success_orders, source_label("delivered_revenue")),
         # the same figure as the Tổng quan sheet's ưu đãi row: unknown there is unknown here

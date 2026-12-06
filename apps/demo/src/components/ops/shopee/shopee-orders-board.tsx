@@ -23,6 +23,7 @@ export const ORDER_STATUS_LABEL: Record<OrderStatusKey, string> = {
   in_transit: "Đang xử lý / vận chuyển",
   cancelled: "Đã hủy",
   refunded_not_received: "Hoàn tiền (chưa nhận hàng)",
+  unknown: "-", // a status no mapping knows: shown "-", never the raw word
 };
 
 export const ORDER_LEVER_LABEL: Record<OrderLeverKey, string> = {
@@ -48,7 +49,7 @@ const PAGE = 100;
 const SELECT: CSSProperties = { font: "inherit", fontSize: 13, padding: "6px 8px", borderRadius: 8, border: `1px solid ${C.line}` };
 const LABEL: CSSProperties = { display: "flex", flexDirection: "column", gap: 3, fontSize: 12, fontWeight: 600 };
 
-const statusText = (s: string) => ORDER_STATUS_LABEL[s as OrderStatusKey] ?? s;
+export const statusText = (s: string) => ORDER_STATUS_LABEL[s as OrderStatusKey] ?? s;
 const leverText = (l: string) => ORDER_LEVER_LABEL[l as OrderLeverKey] ?? l;
 
 export function ShopeeOrdersBody({ shopId, api }: { readonly shopId: string; readonly api: ShopeeOrdersApi }) {

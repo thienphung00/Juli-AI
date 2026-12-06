@@ -216,6 +216,14 @@ describe("get_one_order -> order_lines", () => {
     expect(status({ status_info: undefined, status_info_v2: undefined })).toBe("unknown");
     expect(orderStatusOf("Chờ xác nhận")).toBe("in_transit");
     expect(orderStatusOf("Chưa thanh toán")).toBe("in_transit");
+    // Shopee's real text for an unpaid order is a known status, not an unknown one (round 3)
+    expect(orderStatusOf("Chờ thanh toán")).toBe("in_transit");
+    expect(orderStatusOf("CHỜ THANH TOÁN")).toBe("in_transit");
+    expect(orderStatusOf("Cho thanh toan")).toBe("in_transit");
+    expect(status({ status_info: { status: "Chờ thanh toán" }, status_info_v2: undefined })).toBe("in_transit");
+    // numeric codes stay unknown
+    expect(orderStatusOf(7)).toBe("unknown");
+    expect(orderStatusOf("12")).toBe("unknown");
     expect(orderStatusOf("Trạng thái mới lạ")).toBe("unknown");
     expect(orderStatusOf("Đã giao cho ĐVVC")).toBe("in_transit");
     expect(orderStatusOf("Đã giao")).toBe("delivered");

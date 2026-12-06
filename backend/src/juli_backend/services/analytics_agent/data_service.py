@@ -266,10 +266,10 @@ def voucher_figures_of(view: Any) -> dict[str, Any]:
     Connector's voucher settings (`voucher_settings_in_window`), never a result."""
     from juli_backend.services.shopee_profit.ladder import components_of
     from juli_backend.services.shopee_profit.order_profit import counts_in_sales
-    from juli_backend.services.shopee_profit.shop_profit import unknown_orders
+    from juli_backend.services.shopee_profit.shop_profit import unknown_order_ids
 
     pairs = list(view.pairs)
-    unknown = unknown_orders(pairs)
+    unknown = unknown_order_ids(pairs)  # the export's rule: an unknown-status order counts too
     used = [(ln, pb) for ln, pb in pairs if ln.shop_voucher_share > 0 and counts_in_sales(ln)]
     orders = {ln.order_id for ln, _ in used}
     gmv = sum((ln.order_value for ln, _ in used), Decimal(0))

@@ -83,7 +83,7 @@ def test_registry_ids_exist_with_the_contract_10_meanings():
     comps = {
         "gmv": D(1_000_000), "cancelled_gmv": D(100_000), "in_transit_gmv": D(200_000),
         "returned_gmv": D(50_000), "cancelled_orders": D(2), "in_transit_orders": D(3),
-        "returned_orders": D(1), "payout": D(500_000),
+        "returned_orders": D(1), "payout": D(500_000), "unknown_status_gmv": D(0),
     }  # fmt: skip
     assert evaluate("delivered_revenue", comps).value == D(650_000)
     out = order_outcomes(comps)

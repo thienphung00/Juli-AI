@@ -288,15 +288,21 @@ def unknown_orders(pairs: Pairs) -> set[str]:
     }
 
 
+def unknown_order_ids(pairs: Pairs) -> set[str]:
+    """The orders :func:`unknown_order_count` counts, by id (the Chat voucher cell restricts
+    them to its own orders)."""
+    ids = unknown_orders(pairs)
+    ids |= {ln.order_id for ln, _ in pairs if getattr(ln, "status", None) is OrderStatus.UNKNOWN}
+    return ids
+
+
 def unknown_order_count(pairs: Pairs) -> int:
     """Sale orders whose profit is unknown (batch-1204 T8-7): an order with a counted line whose
     cost, fee or another operand is missing (:func:`unknown_orders`), plus an order whose status
     no mapping knows (``OrderStatus.UNKNOWN``). They stay in đơn and GMV, out of every profit
     figure whole; shown as a count beside the coverage, never as 0. In-transit orders are not
     in it: they have their own ids (``in_transit_orders``)."""
-    ids = unknown_orders(pairs)
-    ids |= {ln.order_id for ln, _ in pairs if getattr(ln, "status", None) is OrderStatus.UNKNOWN}
-    return len(ids)
+    return len(unknown_order_ids(pairs))
 
 
 def _net_value(ln: OrderLine) -> Decimal:
@@ -584,6 +590,8 @@ class KnownCostProfit:
             "orders": self.orders,
             "gmv": _money(self.gmv),
             "gmv_share_pct": None if self.gmv_share_pct is None else float(self.gmv_share_pct),
+            # T8 round 3: the orders in the GMV whose profit is unknown, a number beside coverage
+            "unknown_orders": self.unknown_orders,
             "net_revenue": _money(self.buyer_paid),  # no "buyer" key in any payload
             "ads_charged": self._ads(self.ads_charged),
             "ads_basis": self.ads_basis,

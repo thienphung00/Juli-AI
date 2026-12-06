@@ -294,3 +294,140 @@ def test_a_refund_with_no_settlement_row_is_outside_profit_and_not_a_guess():
         _figure([done]).buyer_paid,
     )
     assert both.orders == 1  # the refund order is not a sale (glossary: refund statuses)
+
+
+# --------------------------------------------------------------------- round 3: unknown-status GMV
+
+
+def _unknown_status_view():
+    pairs = [
+        _pair("d1"),
+        _pair("t1", status=OrderStatus.IN_TRANSIT),
+        _pair("r1", status=OrderStatus.REFUNDED_ACCEPTED),
+        _pair("u1", status=OrderStatus.UNKNOWN),
+    ]
+    return pairs, _bridge_view(pairs, 400_000, cancelled=(D(0), 0))
+
+
+def test_unknown_status_gmv_is_its_own_component_and_not_delivered_revenue():
+    pairs, view = _unknown_status_view()
+    b = profit_bridge(view)
+    assert b.unknown_status_gmv == 100_000 and b.unknown_status_orders == 1
+    assert b.paid_success == 100_000  # only the delivered order; the unknown one is not guessed
+    assert b.gmv - b.lost_gmv - b.pending_gmv - b.refund_gmv - b.unknown_status_gmv == (
+        b.paid_success
+    )
+
+
+def test_unknown_status_gmv_is_out_of_delivered_on_the_sale_line_headline_too():
+    pairs = [_pair("d1"), _pair("u1", status=OrderStatus.UNKNOWN)]
+    view = _bridge_view(pairs, 200_000)
+    view.gmv_from_totals = False
+    b = profit_bridge(view)
+    assert (b.unknown_status_gmv, b.paid_success) == (100_000, 100_000)
+
+
+def test_no_unknown_status_leaves_the_delivered_figure_as_it_was():
+    pairs = [_pair("d1"), _pair("t1", status=OrderStatus.IN_TRANSIT)]
+    view = _bridge_view(pairs, 200_000)
+    view.gmv_from_totals = False
+    b = profit_bridge(view)
+    assert (b.unknown_status_gmv, b.unknown_status_orders, b.paid_success) == (0, 0, 100_000)
+
+
+def test_the_registry_delivered_revenue_subtracts_the_unknown_status_gmv():
+    from juli_backend.services.metrics import METRICS
+    from juli_backend.services.metrics.compute import raw_value
+
+    comps = {
+        "gmv": D(400_000),
+        "cancelled_gmv": D(0),
+        "in_transit_gmv": D(100_000),
+        "returned_gmv": D(100_000),
+        "unknown_status_gmv": D(100_000),
+    }
+    assert "unknown_status_gmv" in METRICS["delivered_revenue"].components
+    assert raw_value("delivered_revenue", comps) == D(100_000)
+    # an unknown component stays unknown (a dash), never 0
+    assert raw_value("delivered_revenue", {**comps, "unknown_status_gmv": None}) is None
+
+
+def test_the_export_shows_the_unknown_status_row_only_when_there_is_one():
+    from tests.unit.test_b1202_export_bridge_days import _sheet_rows
+
+    pairs, view = _unknown_status_view()
+    ws, rows = _sheet_rows(profit_bridge(view))
+    label = next(k for k in rows if str(k).startswith("− Đơn chưa rõ trạng thái"))
+    assert ws.cell(rows[label], 2).value == -100_000
+    assert ws.cell(rows[label], 4).value == 1
+    clean = _bridge_view([_pair("d1")], 100_000)
+    _, rows2 = _sheet_rows(profit_bridge(clean))
+    assert not any(str(k).startswith("− Đơn chưa rõ trạng thái") for k in rows2)
+
+
+# --------------------------------------------------------------------- round 3: the count shown
+
+
+def test_the_chat_voucher_count_includes_unknown_status_orders_like_the_export():
+    from types import SimpleNamespace
+
+    from juli_backend.services.analytics_agent.data_service import voucher_figures_of
+
+    pairs = [
+        _pair("k1", shop_voucher_share=D(5_000)),
+        _pair("u1", status=OrderStatus.UNKNOWN, shop_voucher_share=D(5_000)),
+    ]
+    figures = voucher_figures_of(SimpleNamespace(pairs=pairs))
+    assert (figures["orders"], figures["known_orders"], figures["unknown_orders"]) == (2, 1, 1)
+
+
+def test_the_known_cost_profit_json_and_overview_carry_the_unknown_count_as_a_number():
+    kp = _figure([_pair("k1"), _pair("u1", status=OrderStatus.UNKNOWN)])
+    assert kp.json()["unknown_orders"] == 1
+    assert _figure([_pair("k1")]).json()["unknown_orders"] == 0
+
+
+async def test_materialize_writes_the_unknown_order_count_only_for_a_day_with_one(session):
+    from sqlalchemy import select, update
+
+    from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+    from juli_backend.models.shopee_profit import ShopeeOrderLine
+    from juli_backend.services.shopee_analytics import materialize
+    from tests.support.shopee_analytics import CUR_END, seed_shopee_shop
+
+    seeded = await seed_shopee_shop(session, materialized=False)
+    await materialize.rebuild_days(session, seeded.shop_id, [CUR_END])
+
+    async def detail():
+        row = (
+            await session.execute(
+                select(ShopeeShopMetricsDaily).where(
+                    ShopeeShopMetricsDaily.shop_id == seeded.shop_id,
+                    ShopeeShopMetricsDaily.day == CUR_END,
+                )
+            )
+        ).scalar_one()
+        return row.detail or {}
+
+    assert "unknown_order_count" not in await detail()
+    done = await session.execute(
+        update(ShopeeOrderLine)
+        .where(ShopeeOrderLine.shop_id == seeded.shop_id, ShopeeOrderLine.day == CUR_END)
+        .values(status=None)
+    )
+    assert done.rowcount > 0
+    await session.flush()
+    await materialize.rebuild_days(session, seeded.shop_id, [CUR_END])
+    assert (await detail()).get("unknown_order_count", 0) > 0
+
+
+def test_the_orders_screen_filter_accepts_the_unknown_status():
+    import re
+
+    from juli_backend.api.routes.ops_shopee_orders import ops_orders
+    from juli_backend.services.shopee_analytics.orders import STATUSES
+
+    assert OrderStatus.UNKNOWN.value in STATUSES
+    pattern = f"^({'|'.join(STATUSES)})$"
+    assert re.match(pattern, "unknown") and not re.match(pattern, "awaiting_magic")
+    assert ops_orders is not None  # the route builds its Query pattern from the same STATUSES

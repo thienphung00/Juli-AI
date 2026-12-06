@@ -262,7 +262,7 @@ export function orderStatusOf(value: unknown): OrderStatusName {
   }
   if (/đvvc|dvvc|đang giao|chờ giao|chờ lấy|vận chuyển|shipping|shipped|transit/.test(t)) return "in_transit";
   if (/complete|deliver|hoàn thành|đã giao|đã nhận/.test(t)) return "delivered";
-  if (/chưa thanh toán|chờ xác nhận|đang xử lý|cần xử lý|đã xử lý|đã gửi hàng|đang chuẩn bị|pending|unpaid/.test(t)) {
+  if (/chưa thanh toán|chờ thanh toán|cho thanh toan|chờ xác nhận|đang xử lý|cần xử lý|đã xử lý|đã gửi hàng|đang chuẩn bị|pending|unpaid/.test(t)) {
     return "in_transit";
   }
   return "unknown";

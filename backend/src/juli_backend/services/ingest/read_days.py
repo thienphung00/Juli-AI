@@ -430,7 +430,7 @@ def _unsettled_condition(shop_id: uuid.UUID, platform: str, now: datetime):
     return (
         ShopeeOrderLine.shop_id == shop_id,
         ShopeeOrderLine.platform == platform,
-        ShopeeOrderLine.status != "cancelled",
+        ShopeeOrderLine.status.is_distinct_from("cancelled"),
         or_(
             ShopeeOrderLine.completed_at < moment - SETTLE_AFTER,
             (ShopeeOrderLine.completed_at.is_(None))
@@ -504,7 +504,7 @@ async def unsettled_status(
             ).where(
                 ShopeeOrderLine.shop_id == shop_id,
                 ShopeeOrderLine.platform == platform,
-                ShopeeOrderLine.status != "cancelled",
+                ShopeeOrderLine.status.is_distinct_from("cancelled"),
                 ShopeeOrderLine.completed_at < moment - UNSETTLED_FLAG_AFTER,
                 ShopeeOrderLine.day >= today - timedelta(days=WINDOW_DAYS),
                 ~settled,

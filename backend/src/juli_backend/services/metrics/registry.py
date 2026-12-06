@@ -547,14 +547,27 @@ def _build() -> dict[str, MetricDef]:
         shopee=_src("order_lines", _SC, "in_transit_orders"),
     )
     b.add(
+        "unknown_status_gmv",
+        "Đơn chưa rõ trạng thái",
+        V,
+        D,
+        "unknown_status_gmv",
+        summable=True,
+        levels=(Level.shop,),
+        shopee=_src(
+            "order_lines", _SC, "unknown_status_gmv", "status no rule maps: in GMV, no outcome"
+        ),
+    )
+    b.add(
         "delivered_revenue",
         "Doanh thu đơn thành công",
         V,
         D,
-        sub("gmv", "cancelled_gmv", "in_transit_gmv", "refund_gmv"),
+        sub("gmv", "cancelled_gmv", "in_transit_gmv", "refund_gmv", "unknown_status_gmv"),
         summable=True,
         levels=(Level.shop,),
-        note="GMV - cancelled - in transit - refunds (the delivered orders' share of the shop GMV)",
+        note="GMV - cancelled - in transit - refunds - unknown status (the delivered orders' "
+        "share of the shop GMV; an unknown-status order is never counted delivered)",
     )
     b.add(
         "payout",

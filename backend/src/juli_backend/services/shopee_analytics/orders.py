@@ -27,6 +27,7 @@ STATUSES = (
     "cancelled",
     "refunded_not_received",
     "returned",
+    "unknown",  # a status no mapping knows (stored NULL): shown "-", filterable (T8 round 3)
 )
 MAX_LIMIT = 500
 

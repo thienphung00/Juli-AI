@@ -297,6 +297,7 @@ def _profit_block(view: PeriodView) -> dict[str, Any]:
         # P100 B.5: the bridge on the known-cost basis; its lines add up exactly to profit_vnd
         "bridge": fig.json()["bridge"],
         "known_cost_orders": fig.orders,
+        "unknown_orders": fig.unknown_orders,
         "known_cost_gmv_share_pct": fig.json()["gmv_share_pct"],
         "profit_on_covered_vnd": None if fig.withheld else num(p.profit_on_covered),
         "margin_pct": fig.json()["margin_pct"],

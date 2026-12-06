@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, case, select, update
+from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import SOURCE_EXTENSION, SOURCE_RANK
@@ -52,7 +52,7 @@ from juli_backend.models.shopee_profit import (
 )
 from juli_backend.services.ingest.affiliate_commission import seller_commission
 from juli_backend.services.ingest.combo_discount_check import log_combo_discount_mismatches
-from juli_backend.services.ingest.combo_parent import keep_named_combos
+from juli_backend.services.ingest.combo_parent import EARLY, keep_named_combos
 from juli_backend.services.ingest.income import resplit_order_vouchers
 from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM, UNRESOLVED_PREFIX
 from juli_backend.services.ingest.kol_key import kol_key
@@ -62,6 +62,7 @@ from juli_backend.services.ingest.rank_guard import (
     payload_captured_at,
     ranked_set,
     ranked_where,
+    stored_rank,
 )
 from juli_backend.services.ingest.schemas import (
     IngestBody,
@@ -119,7 +120,25 @@ def _ranked_set(stmt: Any, table: Any, columns: Iterable[str]) -> dict[str, Any]
         stored_captured=payload_captured_at(table),
         incoming_captured=excluded_payload_captured_at(),
     )
+    out = _keep_forward_status(stmt, table, out)
     return _keep_split_vouchers(stmt, table, _fill_unresolved_item(stmt, table, out))
+
+
+def _keep_forward_status(stmt: Any, table: Any, out: dict[str, Any]) -> dict[str, Any]:
+    """T8 round 3 (owner #328, "Đã giao cho ĐVVC" = in transit): a stored ``delivered`` line is
+    never lowered by an EQUAL-rank re-import that says the order is still on its way (``EARLY``:
+    pending, confirmed, on_hold, in_transit). A higher-rank post (Connector over a file) still
+    decides, pinned by test_t5_null_never_overwrites. Other moves (cancelled, refund statuses)
+    follow the ranked rule; a NULL status never clears (ranked rule)."""
+    if "status" not in out:
+        return out
+    lowered = and_(
+        table.c.status == "delivered",
+        stmt.excluded.status.in_(sorted(EARLY)),
+        stored_rank(table) == stmt.excluded.source_rank,  # a HIGHER rank still decides (see doc)
+    )
+    out["status"] = case((lowered, table.c.status), else_=out["status"])
+    return out
 
 
 #: batch-1124-a S1: the line columns the Connector's income fills (``split_order_vouchers``).
@@ -146,14 +165,20 @@ def _keep_split_vouchers(stmt: Any, table: Any, out: dict[str, Any]) -> dict[str
 def _fill_unresolved_item(stmt: Any, table: Any, out: dict[str, Any]) -> dict[str, Any]:
     """C1: a stored placeholder item (``sku:<label>``, ``sku:unknown`` when the list row had no
     item) counts as unknown, like a NULL: any post that names a real item fills it, whatever its
-    rank (the variation follows the item), and a placeholder never replaces a real item. The
+    rank (the variation follows the item), and a placeholder never replaces a real item; the
+    generic ``sku:unmapped`` never replaces any stored item id either. The
     rest of the row keeps source precedence."""
     if "item_id" not in out:
         return out
     stored_unresolved = table.c.item_id.startswith(UNRESOLVED_PREFIX)
     incoming_unresolved = stmt.excluded.item_id.startswith(UNRESOLVED_PREFIX)
     fill = and_(stored_unresolved, ~incoming_unresolved)
-    keep = and_(~stored_unresolved, incoming_unresolved)
+    # T8 round 3: the generic "unmapped" id never replaces what the line already has (a stored
+    # ``sku:<label>`` or a real id): cost lookup, learned fee rate and grouping must not move
+    keep = or_(
+        and_(~stored_unresolved, incoming_unresolved),
+        and_(stmt.excluded.item_id == UNMAPPED_ITEM, table.c.item_id != UNMAPPED_ITEM),
+    )
     out["item_id"] = case(
         (fill, stmt.excluded.item_id), (keep, table.c.item_id), else_=out["item_id"]
     )

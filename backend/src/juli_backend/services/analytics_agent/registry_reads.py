@@ -113,6 +113,7 @@ ORDER_OUTCOME_IDS = (
     "cancelled_orders",
     "in_transit_gmv",
     "refund_gmv",
+    "unknown_status_gmv",
     "delivered_revenue",
     "payout",
 )

@@ -36,6 +36,7 @@ export type MetricId =
   | "refund_orders"
   | "in_transit_gmv"
   | "in_transit_orders"
+  | "unknown_status_gmv"
   | "delivered_revenue"
   | "payout"
   | "cost_coverage"
@@ -131,6 +132,7 @@ export const METRIC_DEFS: Readonly<Record<MetricId, MetricDefinition>> = {
   refund_orders: { id: "refund_orders", label_vi: "Số đơn hoàn tiền / trả hàng", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
   in_transit_gmv: { id: "in_transit_gmv", label_vi: "Đơn đang giao", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   in_transit_orders: { id: "in_transit_orders", label_vi: "Số đơn đang giao", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  unknown_status_gmv: { id: "unknown_status_gmv", label_vi: "Đơn chưa rõ trạng thái", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   delivered_revenue: { id: "delivered_revenue", label_vi: "Doanh thu đơn thành công", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   payout: { id: "payout", label_vi: "Thực nhận từ Shopee", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   cost_coverage: { id: "cost_coverage", label_vi: "Độ phủ giá vốn", unit: "ratio", rounding: "ratio_0_001", summable: false, perDayAllowed: false },

@@ -100,6 +100,10 @@ class ProfitBridge:
     withheld: bool = False  # R1: share outside 70-100 %: gộp, đóng góp and ròng are "—"
     #: Shopee stated no cancelled day total: the cancelled line is a dash, never 0 or a guess
     lost_unknown: bool = False
+    #: GMV of the unknown-status orders (registry ``unknown_status_gmv``): in the GMV, in no
+    #: outcome, so out of the delivered revenue (T8 round 3)
+    unknown_status_gmv: float = 0.0
+    unknown_status_orders: int = 0
 
 
 def _f(value: Decimal | None) -> float | None:
@@ -125,9 +129,12 @@ def _revenue_lines(
     pending: list[Any],
     refunds: list[Any],
     success: list[Any],
-) -> tuple[Decimal, int, Decimal, Decimal, Decimal]:
-    """(cancelled, its đơn, in transit, refunds, delivered) on the headline GMV's basis (module
-    doc). No headline GMV: the order file's own figures."""
+    unknown: list[Any],
+) -> tuple[Decimal, int, Decimal, Decimal, Decimal, Decimal]:
+    """(cancelled, its đơn, in transit, refunds, delivered, unknown status) on the headline GMV's
+    basis (module doc). The unknown-status GMV is its own part (T8 round 3): it is in the GMV but
+    in no outcome, so it is never part of the delivered remainder. No headline GMV: the order
+    file's own figures."""
 
     def value(pairs: list[Any], buyer_paid: bool) -> Decimal:
         return sum(((pb.buyer_paid if buyer_paid else ln.order_value) for ln, pb in pairs), ZERO)
@@ -142,6 +149,7 @@ def _revenue_lines(
             value(pending, False),
             value(refunds, False),
             value(success, True),
+            value(unknown, False),
         )
     if not totals:  # the sale lines hold every cancelled line
         cancelled = value(lost, False)
@@ -153,19 +161,21 @@ def _revenue_lines(
         "pending": value(pending, totals),
         "refunds": value(refunds, totals) if totals else ZERO,
         "success": value(success, totals),
+        "unknown": value(unknown, totals),
     }
     if totals and returned is not None and not refunds:  # no refund line: Shopee's total stands
         held = min(max(returned, ZERO), max(gmv - cancelled, ZERO))
         share = allocate(
-            gmv - cancelled - held, {"pending": parts["pending"], "success": parts["success"]}
+            gmv - cancelled - held,
+            {k: parts[k] for k in ("pending", "success", "unknown")},
         )
-        share = {"pending": share["pending"], "refunds": held, "success": share["success"]}
         return (
             cancelled,
             lost_orders,
             share["pending"],
             held,
-            gmv - cancelled - share["pending"] - held,
+            gmv - cancelled - share["pending"] - held - share["unknown"],
+            share["unknown"],
         )
     share = allocate(gmv - cancelled, parts)
     return (
@@ -173,7 +183,8 @@ def _revenue_lines(
         lost_orders,
         share["pending"],
         share["refunds"],
-        gmv - cancelled - share["pending"] - share["refunds"],
+        gmv - cancelled - share["pending"] - share["refunds"] - share["unknown"],
+        share["unknown"],
     )
 
 
@@ -209,6 +220,7 @@ def profit_bridge(view: Any) -> ProfitBridge:
     pending = [(ln, pb) for ln, pb in pairs if ln.status in PENDING_STATUSES]
     refunds = [(ln, pb) for ln, pb in pairs if ln.status in REFUND_BRIDGE_STATUSES]
     success = [(ln, pb) for ln, pb in pairs if ln.status is OrderStatus.DELIVERED]
+    unknown_status = [(ln, pb) for ln, pb in pairs if ln.status is OrderStatus.UNKNOWN]
     counted = [(ln, pb) for ln, pb in pairs if pb.excluded_reason is None]
     unknown = unknown_orders(pairs)  # the ONE rule of the ladder and the shop figure (T8-3)
     known = [(ln, pb) for ln, pb in counted if ln.order_id not in unknown]
@@ -217,8 +229,8 @@ def profit_bridge(view: Any) -> ProfitBridge:
     revenue = sum((pb.revenue for _, pb in known), ZERO)
     real_fees = sum((pb.revenue for _, pb in known if pb.fee_source in REAL_FEE_SOURCES), ZERO)
     payouts = [ln.income.payout for ln, _ in with_income if ln.income.payout is not None]
-    lost_gmv, lost_orders, pending_gmv, held_refunds, success_gmv = _revenue_lines(
-        view, lost, pending, refunds, success
+    lost_gmv, lost_orders, pending_gmv, held_refunds, success_gmv, unknown_gmv = _revenue_lines(
+        view, lost, pending, refunds, success, unknown_status
     )
     refunds_in_gmv = bool(getattr(view, "gmv_from_totals", False))
     coverage = view.coverage
@@ -244,6 +256,8 @@ def profit_bridge(view: Any) -> ProfitBridge:
             None if _delivered_unknown(view, refunds, refunds_in_gmv) else float(success_gmv)
         ),
         success_orders=len({ln.order_id for ln, _ in success}),
+        unknown_status_gmv=float(unknown_gmv),
+        unknown_status_orders=len({ln.order_id for ln, _ in unknown_status}),
         offers=float(sum((pb.promo_discount + pb.voucher + pb.bundle for _, pb in counted), ZERO)),
         payout=float(sum(payouts, ZERO)) if payouts else None,
         payout_orders=len({ln.order_id for ln, _ in with_income}),

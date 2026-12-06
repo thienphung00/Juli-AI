@@ -142,6 +142,15 @@ _ALL = (
         in_doc=False,
     ),
     _c(
+        "unknown_status_gmv",
+        V,
+        "GMV of the order lines whose status no rule maps (NULL status): in the GMV, in no outcome",
+        "order_lines",
+        _C,
+        "unknown_status_gmv",
+        in_doc=False,
+    ),
+    _c(
         "payout",
         V,
         "Shopee payout of the orders with an income row",
