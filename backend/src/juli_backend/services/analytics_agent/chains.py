@@ -475,7 +475,8 @@ async def _count_chain(
         else:
             steps.append("step2: factors missing -> skip formula split")
 
-    srows = await data.source_daily(a0, b1, item_id)
+    # a source outside the shop total (TikTok's Tab cửa hàng) is in no sum and no rate / mix
+    srows = [r for r in await data.source_daily(a0, b1, item_id) if r.get("in_total", True)]
 
     def seg(a: date, b: date, num: str, den: str | None) -> dict[str, tuple[float, float]]:
         out: dict[str, tuple[float, float]] = {}

@@ -19,6 +19,7 @@ SHOPEE_SOURCES = {
     "ads_other": "Khác",
     "the_san_pham": "Thẻ sản phẩm",
 }
+TIKTOK_TAB_SHOP = "Tab cửa hàng"
 METRICS_VI = {
     "gmv": "GMV",
     "orders": "Đơn hàng",
@@ -90,7 +91,9 @@ def tiktok_labels() -> LabelTable:
 
     keep = {k for k, spec in TRAFFIC_SOURCES.items() if Platform.tiktok in spec.available_on}
     sources = {k: v for k, v in SHOPEE_SOURCES.items() if k in keep}
-    return LabelTable("tiktok", sources, dict(METRICS_VI), dict(KINDS_VI))
+    sources["trang_shop"] = TIKTOK_TAB_SHOP  # glossary: TikTok's term, never "Trang shop"
+    kinds = {k: v for k, v in KINDS_VI.items() if "Shopee" not in v}
+    return LabelTable("tiktok", sources, dict(METRICS_VI), kinds)
 
 
 def labels_for(platform: str) -> LabelTable:

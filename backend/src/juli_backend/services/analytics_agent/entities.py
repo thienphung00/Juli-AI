@@ -463,6 +463,8 @@ async def run_entity(
         return await _voucher_answers(data, intent, metric, w, latest, item_id)
     if kind == "affiliate":
         now = await data.entity_totals(kind, w.cur[0], w.cur[1], item_id)
+        if now.get("unknown"):  # a TikTok shop: no affiliate source, unknown never 0
+            return []
         before = await data.entity_totals(kind, w.prev[0], w.prev[1], item_id) if w.prev else None
         want = "cost" if _COST.search(blob) else (metric or "orders")
         if want not in ("orders", "gmv", "aov", "cost"):

@@ -10,6 +10,10 @@ from typing import Any, Literal, Protocol
 
 AgentEvent = dict[str, Any]
 
+#: the one reason a TikTok shop's voucher / affiliate / KOL / ad-line reader gives: Juli has no
+#: source for it, so the answer is unknown, never 0 (T2)
+TIKTOK_UNKNOWN_REASON = "tiktok_source_missing"
+
 
 @dataclass(frozen=True)
 class Usage:
