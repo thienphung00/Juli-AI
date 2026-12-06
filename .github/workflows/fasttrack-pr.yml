@@ -4,7 +4,7 @@ name: Fast-track PR checks
 # Phase 1 (owner-approved 2026-11-17) ran unit, static and frontend here; phase 2 (owner,
 # 2026-11-17: "everything can run on GitHub") adds heads and the database check, so this
 # workflow runs all five gate jobs of fasttrack/predeploy.sh: heads, frontend, static,
-# unit (4 shards) and check (4 shards, each with its own throwaway Postgres service).
+# unit (8 shards) and check (8 shards, each with its own throwaway Postgres service).
 # The jobs are copied from fasttrack-deploy.yml (same commands, same shards); keep them in
 # step (test_pr_checks_run_the_deploy_gates_commands_without_secrets pins it).
 #
@@ -81,14 +81,14 @@ jobs:
         run: pnpm lint:landing && pnpm type-check:landing && pnpm test:landing
 
   backend-unit:
-    name: Backend unit suite (no database, shard ${{ matrix.shard }}/4)
+    name: Backend unit suite (no database, shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # P96: four parallel shards of tests/unit; each test file runs in exactly one shard.
+    # P96 / W50 A10: eight shards of tests/unit, packed by recorded duration (fasttrack/ci/test-durations.json); each test file runs in exactly one shard.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       PYTHONUNBUFFERED: "1"
       JULI_REQUIRE_ARCHIVED_COMMITS: "1"
@@ -137,10 +137,20 @@ jobs:
         run: |
           set -euo pipefail
           find tests/unit -type f -name 'test_*.py' | sort > /tmp/unit_files.txt
-          python fasttrack/ci_shard.py "${{ matrix.shard }}" 4 < /tmp/unit_files.txt > /tmp/shard_files.txt
-          echo "shard ${{ matrix.shard }}/4: $(wc -l < /tmp/shard_files.txt) of $(wc -l < /tmp/unit_files.txt) test files"
+          python fasttrack/ci_shard.py "${{ matrix.shard }}" 8 < /tmp/unit_files.txt > /tmp/shard_files.txt
+          echo "shard ${{ matrix.shard }}/8: $(wc -l < /tmp/shard_files.txt) of $(wc -l < /tmp/unit_files.txt) test files"
           # shellcheck disable=SC2046
-          python -X faulthandler -m pytest $(cat /tmp/shard_files.txt) -m "not live" -q --tb=short -p no:cacheprovider
+          python -X faulthandler -m pytest $(cat /tmp/shard_files.txt) -m "not live" -q --tb=short -p no:cacheprovider \
+            --junitxml="/tmp/junit-unit-${{ matrix.shard }}.xml"
+      # W50 A10: per-file timings for fasttrack/bin/update_test_durations.py (not a gate input).
+      - name: Upload junit (shard timings)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-unit-${{ matrix.shard }}
+          path: /tmp/junit-unit-${{ matrix.shard }}.xml
+          retention-days: 14
+          if-no-files-found: ignore
 
   static:
     name: Static analysis (mypy + bandit)
@@ -165,16 +175,16 @@ jobs:
         run: bandit -r backend/src/juli_backend -ll
 
   check:
-    name: fasttrack/check.sh (shard ${{ matrix.shard }}/4)
+    name: fasttrack/check.sh (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # P96 (owner, 2026-11-06): four parallel shards, each with its own database; every selected
+    # P96 (owner, 2026-11-06), 8 since W50 A10: parallel shards, each with its own database; every selected
     # test file runs in exactly one shard (fasttrack/ci_shard.py), isolation / gitleaks / ruff in
-    # shard 1. `needs: check` downstream waits for all four; any failed shard fails `check`.
+    # shard 1. `needs: check` downstream waits for all eight; any failed shard fails `check`.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: postgres:16
@@ -234,7 +244,7 @@ jobs:
           # test_destructive_migration_isolation pins for every pytest workflow
           # (P53, D62). It means nothing while DATABASE_URL is empty.
           JULI_TEST_DATABASE_DISPOSABLE: "1"
-        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${{ matrix.shard }}/4"
+        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${{ matrix.shard }}/8"
 
   gate:
     name: Deploy gate (all five jobs passed)
