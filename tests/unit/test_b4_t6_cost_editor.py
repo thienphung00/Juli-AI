@@ -1,4 +1,4 @@
-"""B4 T6 part B: the picker-driven cost row (unit cost x pack, soft warnings, per variation or
+"""B4 T6 part B: the picker-driven cost row (unit cost x pack, no warning, several variations or
 per product, audited writes, the actor taken from the signed-in caller). Synthetic shops only."""
 
 from __future__ import annotations
@@ -25,12 +25,12 @@ ROWS = [
 ]
 
 
-# ----------------------------------------------------------------------- preview and warnings
+# ----------------------------------------------------------------------- preview
 
 
 def test_the_preview_is_the_unit_cost_times_the_pack_factor_per_variation():
     rules = ProfitRules(pack_count={"11:a": 10})
-    previews, warned = cost_editor.preview(rules, "11", "a", D(10_200), ROWS)
+    previews = cost_editor.preview(rules, "11", ["a"], D(10_200), ROWS)
     assert previews == [
         {
             "variation_id": "a",
@@ -42,58 +42,68 @@ def test_the_preview_is_the_unit_cost_times_the_pack_factor_per_variation():
             "list_price": 150_000,
         }
     ]
-    assert warned == []  # the glove case: 10.200 x 10 = 102.000, below the list price
 
 
 def test_the_pack_factor_is_read_from_the_variation_name_when_no_rule_sets_it():
-    previews, _ = cost_editor.preview(ProfitRules(), "11", "b", D(50_000), ROWS)
+    previews = cost_editor.preview(ProfitRules(), "11", ["b"], D(50_000), ROWS)
     assert (previews[0]["pack_count"], previews[0]["pack_source"]) == (3, "name")
     assert previews[0]["total"] == 150_000
 
 
 def test_a_product_level_cost_previews_every_variation_and_a_variation_cost_still_wins():
     rules = ProfitRules(sku_cost={"11:b": D(1_000)})
-    previews, _ = cost_editor.preview(rules, "11", None, D(40_000), ROWS)
+    previews = cost_editor.preview(rules, "11", None, D(40_000), ROWS)
     by_id = {p["variation_id"]: p for p in previews}
     assert by_id["a"]["applies"] is True and by_id["a"]["total"] == 40_000
     assert by_id["b"]["applies"] is False  # its own sku_cost (x its pack) is what the engine reads
 
 
-def test_a_cost_about_ten_times_the_stored_one_warns_and_other_ratios_do_not():
-    rules = ProfitRules(sku_cost={"11:a": D(10_000)})
-    for unit, expected in ((100_000, True), (80_000, True), (120_000, True), (70_000, False)):
-        _, warned = cost_editor.preview(rules, "11", "a", D(unit), ROWS)
-        assert (cost_editor.WARN_TEN_TIMES in [w["code"] for w in warned]) is expected, unit
-    _, warned = cost_editor.preview(rules, "11", "a", D(121_000), ROWS)
-    assert cost_editor.WARN_TEN_TIMES not in [w["code"] for w in warned]
-
-
-def test_unit_times_pack_at_the_list_price_warns_with_the_variation():
-    rules = ProfitRules(pack_count={"11:a": 10})
-    _, warned = cost_editor.preview(rules, "11", "a", D(15_000), ROWS)  # 150.000 = list price
-    assert warned == [
-        {
-            "code": cost_editor.WARN_AT_OR_ABOVE_PRICE,
-            "variation_id": "a",
-            "total": 150_000,
-            "list_price": 150_000,
-        }
+def test_several_selected_variations_each_preview_unit_times_their_own_pack():
+    previews = cost_editor.preview(ProfitRules(), "11", ["a", "b"], D(10_000), ROWS)
+    assert [(p["variation_id"], p["pack_count"], p["total"]) for p in previews] == [
+        ("a", 1, 10_000),
+        ("b", 3, 30_000),
     ]
 
 
-def test_a_variation_that_is_not_the_products_is_refused_and_a_negative_cost_too():
-    with pytest.raises(cost_editor.CostEditorError) as unknown:
-        cost_editor.preview(ProfitRules(), "11", "zzz", D(1), ROWS)
-    assert "Phân loại" in str(unknown.value)
+def test_no_warning_is_produced_for_the_ten_times_the_glove_or_the_price_case():
+    assert not hasattr(cost_editor, "warnings")
+    glove = ProfitRules(pack_count={"11:a": 10}, sku_cost={"11:a": D(10_200)})
+    for rules, unit, variation, total in (
+        (ProfitRules(sku_cost={"11:a": D(10_000)}), 100_000, "a", 100_000),  # ratio 10
+        (ProfitRules(sku_cost={"11:a": D(10_000)}), 80_000, "a", 80_000),  # ratio 8
+        (glove, 10_200, "a", 102_000),  # the glove: 10.200 x 10
+        (ProfitRules(pack_count={"11:a": 10}), 15_000, "a", 150_000),  # = the list price
+        (ProfitRules(), 500_000, "a", 500_000),  # above the list price
+    ):
+        previews = cost_editor.preview(rules, "11", [variation], D(unit), ROWS)
+        assert previews[0]["total"] == total
+        assert set(previews[0]) == {
+            "variation_id",
+            "pack_count",
+            "pack_source",
+            "bom",
+            "total",
+            "applies",
+            "list_price",
+        }
+
+
+def test_the_request_is_refused_whole_for_an_empty_list_a_stranger_or_an_empty_id():
+    for bad, word in (
+        (["a", "zzz"], "không thuộc"),
+        ([], "Chưa chọn"),
+        (["a", ""], "không hợp lệ"),
+    ):
+        with pytest.raises(cost_editor.CostEditorError) as refused:
+            cost_editor.preview(ProfitRules(), "11", bad, D(1), ROWS)
+        assert word in str(refused.value)
     with pytest.raises(cost_editor.CostEditorError) as negative:
-        cost_editor.preview(ProfitRules(), "11", "a", D(-1), ROWS)
+        cost_editor.preview(ProfitRules(), "11", ["a"], D(-1), ROWS)
     assert "≥ 0" in str(negative.value)
-
-
-def test_an_empty_variation_id_is_refused_instead_of_writing_the_product_level_cost():
-    with pytest.raises(cost_editor.CostEditorError) as empty:
-        cost_editor.preview(ProfitRules(), "11", "", D(1), ROWS)
-    assert "Phân loại" in str(empty.value)
+    with pytest.raises(cost_editor.CostEditorError) as many:
+        cost_editor.preview(ProfitRules(), "11", [str(i) for i in range(201)], D(1), ROWS)
+    assert "Tối đa" in str(many.value)
 
 
 def test_the_editor_rows_say_where_each_cost_comes_from_and_who_set_it():
@@ -141,12 +151,12 @@ async def _versions(session, shop_id, scope):
     return (await session.scalars(stmt.order_by(ShopRuleVersion.version))).all()
 
 
-async def _save(session, shop_id, user_id, variation_id, unit, rules=None):
+async def _save(session, shop_id, user_id, variation_ids, unit, rules=None):
     return await cost_editor.save_cost(
         session,
         shop_id,
         item_id="11",
-        variation_id=variation_id,
+        variation_ids=variation_ids,
         unit=unit,
         rows=ROWS,
         rules=rules or ProfitRules(),
@@ -159,9 +169,15 @@ async def test_a_saved_cost_is_a_versioned_write_with_the_editor_reason_and_the_
     session, tenant
 ):
     owner, shop = tenant
-    out = await _save(session, shop.id, owner.id, "a", 12_000)
-    assert (out["rule_key"], out["scope_ref"], out["unit_cost"]) == ("sku_cost", "11:a", 12_000)
-    assert (out["set_by"], out["set_by_user_id"]) == ("seller", str(owner.id))
+    out = await _save(session, shop.id, owner.id, ["a"], 12_000)
+    [saved] = out["saved"]
+    assert (saved["rule_key"], saved["scope_ref"], saved["unit_cost"]) == (
+        "sku_cost",
+        "11:a",
+        12_000,
+    )
+    assert (saved["set_by"], saved["set_by_user_id"]) == ("seller", str(owner.id))
+    assert "warnings" not in out
     [version] = await _versions(session, shop.id, "11:a")
     assert (version.reason, version.set_by, version.set_by_user_id) == (
         cost_editor.EDITOR_REASON,
@@ -172,23 +188,52 @@ async def test_a_saved_cost_is_a_versioned_write_with_the_editor_reason_and_the_
 
 
 @pytest.mark.asyncio
+async def test_one_save_applies_one_cost_to_every_selected_variation(session, tenant):
+    owner, shop = tenant
+    out = await _save(session, shop.id, owner.id, ["a", "b"], 9_000)
+    assert [(s["scope_ref"], s["unit_cost"]) for s in out["saved"]] == [
+        ("11:a", 9_000),
+        ("11:b", 9_000),
+    ]
+    for scope in ("11:a", "11:b"):
+        [version] = await _versions(session, shop.id, scope)
+        assert (version.reason, version.set_by, version.value) == ("cost editor", "seller", 9_000)
+    await _save(session, shop.id, owner.id, ["a", "b"], 9_000)  # same value: no new version
+    await _save(session, shop.id, owner.id, ["a"], 9_500)  # only "a" changes
+    assert len(await _versions(session, shop.id, "11:a")) == 2
+    assert len(await _versions(session, shop.id, "11:b")) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_bad_variation_in_the_list_writes_nothing_at_all(session, tenant):
+    owner, shop = tenant
+    with pytest.raises(cost_editor.CostEditorError) as refused:
+        await _save(session, shop.id, owner.id, ["a", "zzz"], 9_000)
+    assert "không thuộc" in str(refused.value)
+    assert await _versions(session, shop.id, "11:a") == []
+    assert await session.scalar(select(ShopRule).where(ShopRule.shop_id == shop.id)) is None
+
+
+@pytest.mark.asyncio
 async def test_the_same_value_appends_no_new_version_and_a_new_value_appends_one(session, tenant):
     owner, shop = tenant
-    await _save(session, shop.id, owner.id, "a", 12_000)
-    await _save(session, shop.id, owner.id, "a", 12_000)
+    await _save(session, shop.id, owner.id, ["a"], 12_000)
+    await _save(session, shop.id, owner.id, ["a"], 12_000)
     assert len(await _versions(session, shop.id, "11:a")) == 1
-    await _save(session, shop.id, owner.id, "a", 13_000)
+    await _save(session, shop.id, owner.id, ["a"], 13_000)
     assert [v.version for v in await _versions(session, shop.id, "11:a")] == [1, 2]
 
 
 @pytest.mark.asyncio
-async def test_a_product_level_save_writes_product_cost_and_a_warning_never_blocks(session, tenant):
+async def test_a_product_level_save_writes_product_cost_with_no_warning_even_at_ten_times(
+    session, tenant
+):
     owner, shop = tenant
     out = await _save(session, shop.id, owner.id, None, 40_000)
-    assert (out["rule_key"], out["scope_ref"]) == ("product_cost", "11")
+    assert (out["saved"][0]["rule_key"], out["saved"][0]["scope_ref"]) == ("product_cost", "11")
     rules = ProfitRules(product_cost={"11": D(40_000)})
-    out = await _save(session, shop.id, owner.id, None, 400_000, rules)  # x10: soft, still saved
-    assert [w["code"] for w in out["warnings"]][:1] == [cost_editor.WARN_TEN_TIMES]
+    out = await _save(session, shop.id, owner.id, None, 400_000, rules)
+    assert "warnings" not in out
     row = await session.scalar(
         select(ShopRule).where(ShopRule.shop_id == shop.id, ShopRule.rule_key == "product_cost")
     )
@@ -196,15 +241,25 @@ async def test_a_product_level_save_writes_product_cost_and_a_warning_never_bloc
 
 
 @pytest.mark.asyncio
-async def test_clearing_a_cost_returns_to_the_fallback_and_says_when_nothing_was_set(
-    session, tenant
-):
+async def test_clearing_deletes_each_selected_variation_and_counts_what_existed(session, tenant):
     owner, shop = tenant
-    await _save(session, shop.id, owner.id, "a", 12_000)
-    assert await cost_editor.clear_cost(session, shop.id, item_id="11", variation_id="a") is True
-    assert await cost_editor.clear_cost(session, shop.id, item_id="11", variation_id="a") is False
-    left = await session.scalar(select(ShopRule).where(ShopRule.shop_id == shop.id))
-    assert left is None
+    await _save(session, shop.id, owner.id, ["a", "b"], 12_000)
+    assert (
+        await cost_editor.clear_cost(
+            session, shop.id, item_id="11", variation_ids=["a", "b"], rows=ROWS
+        )
+        == 2
+    )
+    assert (
+        await cost_editor.clear_cost(session, shop.id, item_id="11", variation_ids=["a"], rows=ROWS)
+        == 0
+    )
+    assert await session.scalar(select(ShopRule).where(ShopRule.shop_id == shop.id)) is None
+    with pytest.raises(cost_editor.CostEditorError) as refused:
+        await cost_editor.clear_cost(
+            session, shop.id, item_id="11", variation_ids=["zzz"], rows=ROWS
+        )
+    assert "không thuộc" in str(refused.value)
 
 
 # ----------------------------------------------------------------------- the route
@@ -224,26 +279,38 @@ async def test_the_route_takes_the_actor_from_the_caller_and_refuses_a_body_set_
     async with authenticated_client(session, user=owner, shop=shop) as client:
         refused = await client.put(
             "/v1/demo/shopee/builder/products/11/cost",
-            json={"variation_id": "a", "unit_cost": 9_000, "set_by": "team"},
+            json={"variation_ids": ["a"], "unit_cost": 9_000, "set_by": "team"},
         )
         assert refused.status_code == 422, refused.text
         saved = await client.put(
             "/v1/demo/shopee/builder/products/11/cost",
-            json={"variation_id": "a", "unit_cost": 9_000},
+            json={"variation_ids": ["a", "b"], "unit_cost": 9_000},
         )
         assert saved.status_code == 200, saved.text
-        assert saved.json()["set_by"] == "seller"
-        assert saved.json()["set_by_user_id"] == str(owner_id)
+        assert [x["set_by"] for x in saved.json()["saved"]] == ["seller", "seller"]
+        assert saved.json()["saved"][0]["set_by_user_id"] == str(owner_id)
+        assert "warnings" not in saved.json()
         previewed = await client.post(
             "/v1/demo/shopee/builder/products/11/cost/preview",
-            json={"variation_id": "a", "unit_cost": 9_000},
+            json={"variation_ids": ["a"], "unit_cost": 9_000},
         )
+        assert "warnings" not in previewed.json()
         assert previewed.json()["previews"][0]["total"] == 9_000
         unset = await client.delete(
-            "/v1/demo/shopee/builder/products/11/cost", params={"variation_id": "a"}
+            "/v1/demo/shopee/builder/products/11/cost",
+            params=[("variation_ids", "a"), ("variation_ids", "b")],
         )
         assert unset.status_code == 204
         again = await client.delete(
-            "/v1/demo/shopee/builder/products/11/cost", params={"variation_id": "a"}
+            "/v1/demo/shopee/builder/products/11/cost", params={"variation_ids": "a"}
         )
         assert again.status_code == 404
+        stranger = await client.delete(
+            "/v1/demo/shopee/builder/products/11/cost", params={"variation_ids": "zzz"}
+        )
+        assert stranger.status_code == 422
+        too_many = await client.put(
+            "/v1/demo/shopee/builder/products/11/cost",
+            json={"variation_ids": [str(i) for i in range(201)], "unit_cost": 1},
+        )
+        assert too_many.status_code == 422

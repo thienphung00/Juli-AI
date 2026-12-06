@@ -6,11 +6,11 @@ The seller picks a product from the builder's list and enters the cost of ONE un
 stored per variation (``sku_cost`` scope ``item:variation``) or per product (``product_cost``), both
 through ``write_rule`` with the version reason ``cost editor``. Nothing here is a second formula.
 
-Soft warnings (they never block a save): the new unit cost is about 10x the one already stored
-(ratio 8 to 12, the typo of a pack price entered as a unit price), or unit x pack reaches the
-variation's list price.
+The seller can apply ONE unit cost to several variations of the product in a single save
+(``variation_ids``): every id is validated first and the whole request is refused if any is empty
+or not the product's. There is no warning on the value: the seller sees unit x pack only.
 
-Pure functions, plus ``cost_rows`` / ``save_cost`` / ``clear_cost`` for the routes.
+Pure functions, plus ``save_cost`` / ``clear_cost`` for the routes.
 """
 
 from __future__ import annotations
@@ -23,7 +23,12 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.services.shop_inputs.versions import Actor, rules_changed, write_rule
+from juli_backend.services.shop_inputs.versions import (
+    Actor,
+    RuleChange,
+    rules_changed,
+    write_versions,
+)
 from juli_backend.services.shop_rules import rules as shop_rules
 from juli_backend.services.shopee_analytics.rules_view import PRODUCT_COST, SKU_COST, ProfitRules
 from juli_backend.services.shopee_recommendations.unit_cost import scope_of, unit_cost
@@ -31,10 +36,8 @@ from juli_backend.services.shopee_recommendations.unit_cost import scope_of, uni
 EDITOR_REASON = "cost editor"
 #: the editor's actor is the signed-in seller; ``set_by`` is never read from a request body
 EDITOR_SET_BY = "seller"
-RATIO_LOW = Decimal(8)
-RATIO_HIGH = Decimal(12)
-WARN_TEN_TIMES = "ten_times"
-WARN_AT_OR_ABOVE_PRICE = "at_or_above_price"
+#: the most variations one save may name
+MAX_VARIATIONS = 200
 SCOPE_VARIATION = "variation"
 SCOPE_PRODUCT = "product"
 
@@ -50,35 +53,33 @@ def _number(value: Any) -> Decimal:
         raise CostEditorError("Giá vốn phải là một số") from None
 
 
-def _dec(value: Any) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
-
-
 def candidate_rules(
-    rules: ProfitRules, item_id: str, variation_id: str | None, unit: Decimal
+    rules: ProfitRules, item_id: str, variation_ids: Sequence[str] | None, unit: Decimal
 ) -> ProfitRules:
     """``rules`` with the cost the seller is about to save (what the engine would read)."""
-    if variation_id:
-        return replace(rules, sku_cost={**rules.sku_cost, scope_of(item_id, variation_id): unit})
+    if variation_ids:
+        added = {scope_of(item_id, vid): unit for vid in variation_ids}
+        return replace(rules, sku_cost={**rules.sku_cost, **added})
     return replace(rules, product_cost={**rules.product_cost, item_id: unit})
 
 
 def preview_rows(
     rules: ProfitRules,
     item_id: str,
-    variation_id: str | None,
+    variation_ids: Sequence[str] | None,
     unit: Decimal,
     rows: Sequence[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
     """Per affected variation: the pack factor and ``unit x pack`` (``unit_cost()`` on the rules
-    with the new cost). A variation-level save affects that variation; a product-level save every
-    variation (``applies`` False where a variation's own cost still wins, or a bill of materials
-    costs it)."""
-    cand = candidate_rules(rules, item_id, variation_id, unit)
+    with the new cost). A variation-level save affects the named variations; a product-level save
+    every variation (``applies`` False where a variation's own cost still wins, or a bill of
+    materials costs it)."""
+    cand = candidate_rules(rules, item_id, variation_ids, unit)
+    chosen = None if variation_ids is None else set(variation_ids)
     out: list[dict[str, Any]] = []
     for row in rows:
         vid = str(row.get("variation_id") or "")
-        if variation_id is not None and vid != variation_id:
+        if chosen is not None and vid not in chosen:
             continue
         cost = unit_cost(
             cand, item_id, vid, seller_sku=row.get("sku"), variation_name=row.get("name")
@@ -98,57 +99,25 @@ def preview_rows(
     return out
 
 
-def warnings(
-    rules: ProfitRules,
-    item_id: str,
-    variation_id: str | None,
-    unit: Decimal,
-    previews: Sequence[Mapping[str, Any]],
-) -> list[dict[str, Any]]:
-    """Soft warnings for saving ``unit`` (never blocking)."""
-    found: list[dict[str, Any]] = []
-    existing = (
-        rules.sku_cost.get(scope_of(item_id, variation_id))
-        if variation_id
-        else rules.product_cost.get(item_id)
-    )
-    if existing is not None and existing > 0 and RATIO_LOW <= unit / existing <= RATIO_HIGH:
-        found.append(
-            {"code": WARN_TEN_TIMES, "existing": _json(existing), "unit_cost": _json(unit)}
-        )
-    for p in previews:
-        price, total = _dec(p.get("list_price")), _dec(p.get("total"))
-        if p.get("applies") and price and total is not None and total >= price:
-            found.append(
-                {
-                    "code": WARN_AT_OR_ABOVE_PRICE,
-                    "variation_id": p["variation_id"],
-                    "total": p["total"],
-                    "list_price": p["list_price"],
-                }
-            )
-    return found
-
-
 def preview(
     rules: ProfitRules,
     item_id: str,
-    variation_id: str | None,
+    variation_ids: Sequence[str] | None,
     unit: Any,
     rows: Sequence[Mapping[str, Any]],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """``(previews, warnings)`` of saving ``unit``; nothing is written."""
-    _check_variation(rows, variation_id)
-    amount = _checked(item_id, variation_id, unit)
-    previews = preview_rows(rules, item_id, variation_id, amount, rows)
-    return previews, warnings(rules, item_id, variation_id, amount, previews)
+) -> list[dict[str, Any]]:
+    """The per-variation ``unit x pack`` of saving ``unit``; nothing is written."""
+    ids = _check_variations(rows, variation_ids)
+    amount = _checked(item_id, ids, unit)
+    return preview_rows(rules, item_id, ids, amount, rows)
 
 
-def _checked(item_id: str, variation_id: str | None, unit: Any) -> Decimal:
+def _checked(item_id: str, variation_ids: Sequence[str] | None, unit: Any) -> Decimal:
     amount = _number(unit)
-    rule_key, scope = _scope_for(item_id, variation_id)
+    rule_key, scopes = _scopes_for(item_id, variation_ids)
     try:
-        shop_rules.validate_rule(rule_key, scope, amount)
+        for scope in scopes:
+            shop_rules.validate_rule(rule_key, scope, amount)
     except shop_rules.RuleValidationError as exc:
         raise CostEditorError(str(exc)) from None
     return amount
@@ -248,20 +217,31 @@ async def load_editor_data(
     return EditorData(env.name(item_id), rows, env.rules, stored)
 
 
-def _scope_for(item_id: str, variation_id: str | None) -> tuple[str, str]:
-    if variation_id:
-        return SKU_COST, scope_of(item_id, variation_id)
-    return PRODUCT_COST, item_id
+def _scopes_for(item_id: str, variation_ids: Sequence[str] | None) -> tuple[str, list[str]]:
+    if variation_ids:
+        return SKU_COST, [scope_of(item_id, vid) for vid in variation_ids]
+    return PRODUCT_COST, [item_id]
 
 
-def _check_variation(rows: Sequence[Mapping[str, Any]], variation_id: str | None) -> None:
-    if variation_id == "":
+def _check_variations(
+    rows: Sequence[Mapping[str, Any]], variation_ids: Sequence[str] | None
+) -> list[str] | None:
+    """The distinct variation ids (order kept), or None for a product-level request. Refuses the
+    whole request when the list is empty, too long, holds an empty id or one the product lacks."""
+    if variation_ids is None:
+        return None
+    ids = list(dict.fromkeys(variation_ids))
+    if not ids:
+        raise CostEditorError("Chưa chọn phân loại nào")
+    if len(ids) > MAX_VARIATIONS:
+        raise CostEditorError(f"Tối đa {MAX_VARIATIONS} phân loại mỗi lần lưu")
+    if "" in ids:
         # An empty id has no variation scope: it would silently write the product-level cost.
         raise CostEditorError("Phân loại không hợp lệ, hãy lưu theo cả sản phẩm")
-    if variation_id is not None and variation_id not in {
-        str(r.get("variation_id") or "") for r in rows
-    }:
+    known = {str(r.get("variation_id") or "") for r in rows}
+    if any(vid not in known for vid in ids):
         raise CostEditorError("Phân loại không thuộc sản phẩm này")
+    return ids
 
 
 async def save_cost(
@@ -269,54 +249,68 @@ async def save_cost(
     shop_id: uuid.UUID,
     *,
     item_id: str,
-    variation_id: str | None,
+    variation_ids: Sequence[str] | None,
     unit: Any,
     rows: Sequence[Mapping[str, Any]],
     rules: ProfitRules,
     user_id: uuid.UUID,
 ) -> dict[str, Any]:
-    """Save one unit cost (per variation, or per product when ``variation_id`` is None) through
-    ``write_rule`` with the reason ``cost editor``; the actor is the signed-in seller. Returns the
-    preview and the soft warnings of the new value; the caller commits."""
-    previews, warned = preview(rules, item_id, variation_id, unit, rows)
-    rule_key, scope = _scope_for(item_id, variation_id)
-    amount = _checked(item_id, variation_id, unit)
-    row = await write_rule(
+    """Save one unit cost for the named variations (one ``sku_cost`` rule each), or for the whole
+    product when ``variation_ids`` is None, as ONE change set with the reason ``cost editor``; the
+    actor is the signed-in seller. Everything is validated before the first write. A value equal to
+    the stored one appends no version. The caller commits."""
+    ids = _check_variations(rows, variation_ids)
+    amount = _checked(item_id, ids, unit)
+    previews = preview_rows(rules, item_id, ids, amount, rows)
+    rule_key, scopes = _scopes_for(item_id, ids)
+    await write_versions(
         session,
         shop_id,
-        rule_key=rule_key,
-        scope_ref=scope,
-        value=amount,
+        [RuleChange(rule_key, scope, amount) for scope in scopes],
         actor=Actor(set_by=EDITOR_SET_BY, user_id=user_id),
         reason=EDITOR_REASON,
     )
-    return {
-        "rule_key": row.rule_key,
-        "scope_ref": row.scope_ref,
-        "unit_cost": row.value,
-        "set_by": row.set_by,
-        "set_by_user_id": None if row.set_by_user_id is None else str(row.set_by_user_id),
-        "set_at": row.set_at.isoformat(),
-        "previews": previews,
-        "warnings": warned,
-    }
+    stored = await shop_rules.get_rules(session, shop_id)
+    book = stored.product_cost if rule_key == PRODUCT_COST else stored.sku_cost
+    saved = []
+    for scope in scopes:
+        value = book[scope]
+        saved.append(
+            {
+                "rule_key": rule_key,
+                "scope_ref": scope,
+                "unit_cost": value.value,
+                **_actor_fields(value),
+            }
+        )
+    return {"saved": saved, "previews": previews}
 
 
 async def clear_cost(
-    session: AsyncSession, shop_id: uuid.UUID, *, item_id: str, variation_id: str | None
-) -> bool:
-    """Delete one cost value: the line costs fall back to the next rule, else the 1/3 fallback.
-    Returns whether a value existed."""
-    rule_key, scope = _scope_for(item_id, variation_id)
-    existed = await shop_rules.delete_rule(session, shop_id, rule_key=rule_key, scope_ref=scope)
-    if existed:
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    item_id: str,
+    variation_ids: Sequence[str] | None,
+    rows: Sequence[Mapping[str, Any]],
+) -> int:
+    """Delete the cost of the named variations (or of the product): the lines fall back to the next
+    rule, else the 1/3 fallback. Validated like a save. Returns how many values existed."""
+    ids = _check_variations(rows, variation_ids)
+    rule_key, scopes = _scopes_for(item_id, ids)
+    removed = 0
+    for scope in scopes:
+        if await shop_rules.delete_rule(session, shop_id, rule_key=rule_key, scope_ref=scope):
+            removed += 1
+    if removed:
         await rules_changed(session, shop_id, [rule_key])
-    return existed
+    return removed
 
 
 __all__ = [
     "EDITOR_REASON",
     "EDITOR_SET_BY",
+    "MAX_VARIATIONS",
     "CostEditorError",
     "EditorData",
     "candidate_rules",
@@ -326,5 +320,4 @@ __all__ = [
     "preview",
     "preview_rows",
     "save_cost",
-    "warnings",
 ]

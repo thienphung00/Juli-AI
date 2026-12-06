@@ -114,6 +114,9 @@ class ProfitRules:
     #: T6-J3: seller SKU text -> the scopes sharing it whose rule values differ (a shared combo
     #: SKU). Such a text is never aliased: the exact ``item:variation`` scope is the only match.
     sku_alias_collisions: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: T6-J1: item id -> the variation ids the catalogue lists for it (set by the loader). An item
+    #: the catalogue does not list has no entry: a line with no variation then stays assumed.
+    catalog_variations: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def target(self, name: str) -> Decimal | None:
         return self.targets.get(name)
@@ -234,12 +237,15 @@ def with_sku_aliases(rules: ProfitRules, scope_to_sku: Mapping[str, str]) -> Pro
     return replace(aliased, sku_alias_collisions={**rules.sku_alias_collisions, **collisions})
 
 
-def only_variation_costs(sku_cost: Mapping[str, Decimal]) -> dict[str, Decimal]:
-    """T6-J1: item id -> the cost of its ONE ``item:variation`` rule. An item with several
-    variation rules has no such entry: a line with no variation then needs a ``product_cost``."""
-    seen: dict[str, list[Decimal]] = {}
-    for scope, value in sku_cost.items():
-        item, sep, variation = scope.partition(":")
-        if sep and item and variation:
-            seen.setdefault(item, []).append(value)
-    return {item: values[0] for item, values in seen.items() if len(values) == 1}
+def only_variation_costs(rules: ProfitRules) -> dict[str, Decimal]:
+    """T6-J1: item id -> the cost of its ONE catalogue variation, for an item the catalogue lists
+    with EXACTLY one variation that has an ``item:variation`` rule. An item with several catalogue
+    variations (whatever rules exist) or an unlisted one has no entry: a line with no variation then
+    needs a ``product_cost``, else it stays assumed."""
+    out: dict[str, Decimal] = {}
+    for item, variations in rules.catalog_variations.items():
+        if len(variations) == 1 and variations[0]:
+            value = rules.sku_cost.get(f"{item}:{variations[0]}")
+            if value is not None:
+                out[item] = value
+    return out

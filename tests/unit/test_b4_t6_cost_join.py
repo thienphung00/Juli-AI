@@ -6,6 +6,7 @@ placeholder item, a shared combo SKU text. A line with no real cost stays ASSUME
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 
@@ -91,32 +92,103 @@ def test_a_line_with_no_variation_takes_the_product_cost():
     assert costs.cogs_is_real(sl.cost_key) is True
 
 
-def test_a_line_with_no_variation_takes_the_only_variation_rule_of_its_item():
-    rules = read_rules([RuleRow("sku_cost", "22:v", 7_000)])
-    sl, costs = _cost(_raw(1, item_id="22"), rules)
-    assert sl.variation_id == "v"  # the single model is the line's own: the exact rule
-    only = read_rules([RuleRow("sku_cost", "11:a", 7_000)])
-    sl, costs = _cost(_raw(2), only)
-    assert sl.variation_id == ""
+def _with_catalogue(rules: ProfitRules, catalog) -> ProfitRules:
+    """What the loader adds: the variation ids the catalogue lists per item."""
+    return replace(
+        rules,
+        catalog_variations={
+            i: tuple(v.variation_id for v in c.variations) for i, c in catalog.items.items()
+        },
+    )
+
+
+class _Line:
+    """The few ShopLine fields ``resolve_costs`` reads, for a line with no variation."""
+
+    def __init__(self, item: str) -> None:
+        from juli_backend.services.shopee_profit.order_profit import OrderLine
+
+        self.line = OrderLine(
+            order_id="o1",
+            sku=item,
+            product_id=item,
+            order_date=datetime(2026, 10, 3).date(),
+            qty=1,
+            original_price=D(99_000),
+            deal_price=D(90_000),
+        )
+        self.cost_key = item
+        self.ordered_on = self.line.order_date
+        self.components = ()
+        self.scope = item
+        self.base_key = item
+        self.pack_count = 1
+        self.pack_source = "single"
+        self.vat = None
+
+
+def _lone(rules: ProfitRules, item: str = "22"):
+    costs = resolve_costs([_Line(item)], rules)
+    return costs.by_key[item].cogs, costs.cogs_source[item]
+
+
+def test_a_line_with_no_variation_takes_the_rule_of_an_item_with_exactly_one_variation():
+    rules = ProfitRules(sku_cost={"22:v": D(7_000)}, catalog_variations={"22": ("v",)})
+    assert _lone(rules) == (D(7_000), "real")
+
+
+def test_a_lone_rule_among_three_catalogue_variations_stays_assumed():
+    rules = ProfitRules(sku_cost={"22:v": D(7_000)}, catalog_variations={"22": ("v", "w", "x")})
+    assert _lone(rules) == (D(33_000), "assumed")
+
+
+def test_an_item_the_catalogue_does_not_list_stays_assumed_even_with_one_rule():
+    assert _lone(ProfitRules(sku_cost={"22:v": D(7_000)})) == (D(33_000), "assumed")
+
+
+def test_one_catalogue_variation_without_a_rule_stays_assumed():
+    rules = ProfitRules(sku_cost={"22:other": D(7_000)}, catalog_variations={"22": ("v",)})
+    assert _lone(rules) == (D(33_000), "assumed")
+
+
+def test_the_loader_view_of_the_catalogue_lists_each_items_variation_ids():
+    catalog = _catalog()
+    rules = _with_catalogue(ProfitRules(), catalog)
+    assert rules.catalog_variations["11"] == ("a", "b")
+    assert rules.catalog_variations["22"] == ("v",)
+
+
+def test_a_variation_line_of_a_lone_variation_item_resolves_by_its_exact_scope():
+    rules = _with_catalogue(read_rules([RuleRow("sku_cost", "22:v", 7_000)]), _catalog())
+    sl, costs = _cost(_raw(2, item_id="22"), rules)
+    assert sl.variation_id == "v"
     assert costs.by_key[sl.cost_key].cogs == D(7_000)
-    assert costs.cogs_is_real(sl.cost_key) is True
 
 
 def test_several_variation_rules_and_no_product_cost_stay_assumed():
-    rules = read_rules([RuleRow("sku_cost", "11:a", 7_000), RuleRow("sku_cost", "11:b", 9_000)])
+    rules = _with_catalogue(
+        read_rules([RuleRow("sku_cost", "11:a", 7_000), RuleRow("sku_cost", "11:b", 9_000)]),
+        _catalog(),
+    )
     sl, costs = _cost(_raw(1), rules)
     assert costs.by_key[sl.cost_key].cogs == D(33_000)
     assert costs.cogs_source[sl.cost_key] == "assumed"
 
 
 def test_the_product_cost_wins_over_the_only_variation_rule():
-    rules = read_rules([RuleRow("sku_cost", "11:a", 7_000), RuleRow("product_cost", "11", 5_000)])
+    rules = _with_catalogue(
+        read_rules([RuleRow("sku_cost", "11:a", 7_000), RuleRow("product_cost", "11", 5_000)]),
+        _catalog(),
+    )
     sl, costs = _cost(_raw(1), rules)
     assert costs.by_key[sl.cost_key].cogs == D(5_000)
 
 
 def test_a_variation_rule_of_another_item_never_reaches_the_line():
-    rules = read_rules([RuleRow("sku_cost", "22:v", 7_000), RuleRow("sku_cost", "111:x", 3_000)])
+    rules = _with_catalogue(
+        read_rules([RuleRow("sku_cost", "22:v", 7_000), RuleRow("sku_cost", "111:x", 3_000)]),
+        _catalog(),
+    )
     sl, costs = _cost(_raw(1), rules)  # item 11: "111:x" shares only a text prefix
     assert costs.cogs_source[sl.cost_key] == "assumed"
 
@@ -125,9 +197,13 @@ def test_a_variation_rule_of_another_item_never_reaches_the_line():
 
 
 def test_a_placeholder_item_line_is_assumed_and_never_matches_a_variation_rule():
-    rules = read_rules(
-        [RuleRow("sku_cost", f"{UNMAPPED_ITEM}:x", 7_000), RuleRow("sku_cost", "11:a", 7_000)]
+    rules = _with_catalogue(
+        read_rules(
+            [RuleRow("sku_cost", f"{UNMAPPED_ITEM}:x", 7_000), RuleRow("sku_cost", "11:a", 7_000)]
+        ),
+        _catalog(),
     )
+    rules = replace(rules, catalog_variations={**rules.catalog_variations, UNMAPPED_ITEM: ("x",)})
     sl, costs = _cost(_raw(1, item_id=UNMAPPED_ITEM, sku="UNKNOWN-SKU"), rules)
     assert sl.product_id == UNMAPPED_ITEM
     assert costs.by_key[sl.cost_key].cogs == D(33_000)

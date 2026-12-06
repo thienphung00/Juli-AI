@@ -80,11 +80,13 @@ async def builder_variations(
 
 
 class CostBody(BaseModel):
-    """One unit cost. ``variation_id`` None = the whole product. No ``set_by``: the actor is the
-    signed-in seller."""
+    """One unit cost for the named variations (``variation_ids``, at most 200), or for the whole
+    product when it is null. No ``set_by``: the actor is the signed-in seller."""
 
     model_config = ConfigDict(extra="forbid")
-    variation_id: str | None = Field(default=None, max_length=64)
+    variation_ids: list[Annotated[str, Field(max_length=64)]] | None = Field(
+        default=None, max_length=cost_editor.MAX_VARIATIONS
+    )
     unit_cost: float | int | str
     as_of: date | None = None
 
@@ -125,15 +127,15 @@ async def builder_cost_preview(
     shop: Shop = Depends(_gate_r),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """``unit x pack`` and the soft warnings of a cost, nothing written."""
+    """``unit x pack`` per variation of a cost, nothing written."""
     data = await _cost_data(session, shop.id, item_id, body.as_of)
     try:
-        previews, warned = cost_editor.preview(
-            data.rules, item_id, body.variation_id, body.unit_cost, data.rows
+        previews = cost_editor.preview(
+            data.rules, item_id, body.variation_ids, body.unit_cost, data.rows
         )
     except cost_editor.CostEditorError as exc:
         raise HTTPException(422, detail=str(exc)) from None
-    return {"previews": previews, "warnings": warned}
+    return {"previews": previews}
 
 
 @router.put("/builder/products/{item_id}/cost")
@@ -144,8 +146,8 @@ async def builder_cost_save(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Save one unit cost per variation or per product (``write_rule``, reason ``cost editor``).
-    Warnings are returned with the saved value and never block it."""
+    """Save one unit cost for the named variations or the product, as one change set with the
+    reason ``cost editor``; every id is validated before the first write."""
     shop_id, user_id = shop.id, user.id
     data = await _cost_data(session, shop_id, item_id, body.as_of)
     try:
@@ -153,7 +155,7 @@ async def builder_cost_save(
             session,
             shop_id,
             item_id=item_id,
-            variation_id=body.variation_id,
+            variation_ids=body.variation_ids,
             unit=body.unit_cost,
             rows=data.rows,
             rules=data.rules,
@@ -169,21 +171,29 @@ async def builder_cost_save(
 @router.delete("/builder/products/{item_id}/cost", status_code=204)
 async def builder_cost_clear(
     item_id: common.ItemPath,
-    variation_id: Annotated[str | None, Query(max_length=64)] = None,
+    variation_ids: Annotated[
+        list[Annotated[str, Field(max_length=64)]] | None,
+        Query(max_length=cost_editor.MAX_VARIATIONS),
+    ] = None,
     shop: Shop = Depends(_gate_w),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    """Delete the cost: the lines fall back to the next rule, else the assumed 1/3 of the price."""
+    """Delete the cost of the named variations (or the product): the lines fall back to the next
+    rule, else the assumed 1/3 of the price."""
     shop_id = shop.id
+    data = await _cost_data(session, shop_id, item_id, None)
     try:
-        existed = await cost_editor.clear_cost(
-            session, shop_id, item_id=item_id, variation_id=variation_id
+        removed = await cost_editor.clear_cost(
+            session, shop_id, item_id=item_id, variation_ids=variation_ids, rows=data.rows
         )
         await session.commit()
+    except cost_editor.CostEditorError as exc:
+        await session.rollback()
+        raise HTTPException(422, detail=str(exc)) from None
     except Exception:
         await session.rollback()
         raise
-    if not existed:
+    if not removed:
         raise HTTPException(404, detail="Chưa có giá vốn")
     return Response(status_code=204)
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 
 import { fmtVnd } from "../../lib/shop-inputs/format";
 import { shopeeImageSrc } from "../../lib/shopee-analytics/image-src";
@@ -9,7 +9,6 @@ import type {
   CostEditorData,
   CostEditorRow,
   CostPreviewRow,
-  CostWarning,
   PickerProduct,
 } from "../../lib/shopee-decisions/builder-api";
 import { ProductSelect } from "../shopee-decisions/builder-p92/shared";
@@ -17,19 +16,13 @@ import { ProductSelect } from "../shopee-decisions/builder-p92/shared";
 /**
  * T6: the cost row of Cài đặt › Thông số shop. The seller picks a product from the list, enters the
  * cost of ONE unit, and sees what the server makes of it (unit x pack factor). The cost is saved per
- * variation or for the whole product; deleting it returns the line to the assumed 1/3 of the price.
+ * variation, for several selected variations at once, or for the whole product; deleting it returns the line to the assumed 1/3 of the price.
  * No id is ever typed. The numbers come from the server; nothing is computed here.
  */
 
 type Level = "variation" | "product";
 
-const PRODUCT_KEY = "__product__";
 const PREVIEW_DELAY_MS = 250;
-
-export const COST_WARNING_TEXT: Readonly<Record<CostWarning["code"], string>> = {
-  ten_times: "Gấp khoảng 10 lần giá vốn đang lưu",
-  at_or_above_price: "Giá vốn một đơn vị bán không thấp hơn giá niêm yết",
-};
 
 const SET_BY_LABEL: Readonly<Record<string, string>> = { seller: "Người bán", team: "Juli" };
 
@@ -56,11 +49,10 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
   const [itemId, setItemId] = useState("");
   const [level, setLevel] = useState<Level>("variation");
   const [data, setData] = useState<CostEditorData | null>(null);
-  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
+  const [text, setText] = useState("");
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [previews, setPreviews] = useState<Readonly<Record<string, CostPreviewRow>>>({});
-  const [warnings, setWarnings] = useState<Readonly<Record<string, readonly CostWarning[]>>>({});
   const [error, setError] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -92,37 +84,36 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
 
   const pick = (id: string) => {
     setItemId(id);
-    setDrafts({});
+    setText("");
+    setSelected(new Set());
     setPreviews({});
-    setWarnings({});
     void load(id);
   };
 
-  const variationOf = (key: string): string | null => (key === PRODUCT_KEY ? null : key);
+  const unit = parseCost(text);
+  const ids: readonly string[] | null = level === "product" ? null : [...selected];
 
-  const onType = (key: string, text: string) => {
-    setDrafts((d) => ({ ...d, [key]: text }));
-    const unit = parseCost(text);
-    if (timer.current) clearTimeout(timer.current);
-    if (unit === null || !api.costPreview) return;
-    timer.current = setTimeout(() => {
-      api.costPreview?.(itemId, variationOf(key), unit).then(
-        (r) => {
-          setPreviews((p) => ({ ...p, ...Object.fromEntries(r.previews.map((row) => [row.variation_id, row])) }));
-          setWarnings((w) => ({ ...w, [key]: r.warnings }));
-        },
-        () => setError("Giá vốn chưa hợp lệ."),
+  // The server's unit x pack of what is typed, for the selected variations (or the whole product).
+  useEffect(() => {
+    if (!itemId || unit === null || !api.costPreview || (level === "variation" && selected.size === 0)) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      api.costPreview?.(itemId, level === "product" ? null : [...selected], unit).then(
+        (r) => live && setPreviews(Object.fromEntries(r.previews.map((row) => [row.variation_id, row]))),
+        () => live && setError("Giá vốn chưa hợp lệ."),
       );
     }, PREVIEW_DELAY_MS);
-  };
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, itemId, level, selected, unit]);
 
-  const save = async (key: string) => {
-    const unit = parseCost(drafts[key] ?? "");
+  const save = async () => {
     if (unit === null || !api.saveCost) return;
     try {
-      const saved = await api.saveCost(itemId, variationOf(key), unit);
-      setWarnings((w) => ({ ...w, [key]: saved.warnings }));
-      setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key)));
+      await api.saveCost(itemId, ids, unit);
+      setText("");
       setPreviews({});
       setError(null);
       await load(itemId);
@@ -131,11 +122,10 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
     }
   };
 
-  const clear = async (key: string) => {
+  const clear = async () => {
     if (!api.clearCost) return;
     try {
-      await api.clearCost(itemId, variationOf(key));
-      setWarnings((w) => ({ ...w, [key]: [] }));
+      await api.clearCost(itemId, ids);
       setError(null);
       await load(itemId);
     } catch {
@@ -143,45 +133,31 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
     }
   };
 
+  const toggle = (vid: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(vid)) next.add(vid);
+      return next;
+    });
+
+  const choosable = (data?.variations ?? []).filter((r) => r.variation_id !== "").map((r) => r.variation_id);
+  const allChosen = choosable.length > 0 && choosable.every((v) => selected.has(v));
+
   const picked = products.find((p) => p.item_id === itemId) ?? null;
   const image = shopeeImageSrc(picked?.image_url);
 
-  const inputRow = (key: string, stored: number | null, actor: string, label: string) => {
-    const draft = drafts[key];
-    const shown = draft ?? (stored === null ? "" : String(stored));
-    return (
-      <div style={line}>
-        <input
-          aria-label={label}
-          inputMode="numeric"
-          onChange={(e) => onType(key, e.target.value)}
-          placeholder="₫"
-          style={{ width: 130 }}
-          value={shown}
-        />
-        <button disabled={parseCost(draft ?? "") === null} onClick={() => void save(key)} type="button">
-          Lưu
-        </button>
-        {stored !== null ? (
-          <button onClick={() => void clear(key)} type="button">
-            Xoá
-          </button>
-        ) : null}
-        {actor ? <span className="sd-muted">{actor}</span> : null}
-        {(warnings[key] ?? []).map((w) => (
-          <span key={w.code + (w.variation_id ?? "")} role="alert" style={{ color: "#b45309" }}>
-            {COST_WARNING_TEXT[w.code]}
-          </span>
-        ))}
-      </div>
-    );
-  };
-
   const totalOf = (row: CostEditorRow): number | null => {
     const p = previews[row.variation_id];
-    const editing = level === "product" ? drafts[PRODUCT_KEY] !== undefined : drafts[row.variation_id] !== undefined;
-    return p && editing && p.applies ? p.total : row.total;
+    const typed = unit !== null && (level === "product" || selected.has(row.variation_id));
+    return p && typed && p.applies ? p.total : row.total;
   };
+
+  const canClear = data
+    ? level === "product"
+      ? data.product_cost !== null
+      : data.variations.some((r) => selected.has(r.variation_id) && r.cost_source === "variation")
+    : false;
+  const canSave = unit !== null && (level === "product" || selected.size > 0);
 
   return (
     <section aria-label="Giá vốn theo sản phẩm" data-testid="cost-editor" style={box}>
@@ -201,23 +177,51 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
         ) : null}
       </div>
       {error ? <span role="alert">{error}</span> : null}
-      {data && level === "product" ? inputRow(PRODUCT_KEY, data.product_cost, whenText(data.product_cost_actor), "Giá vốn 1 đơn vị, cả sản phẩm") : null}
+      {data && level === "variation" && choosable.length > 0 ? (
+        <label style={line}>
+          <input checked={allChosen} onChange={() => setSelected(allChosen ? new Set() : new Set(choosable))} type="checkbox" />
+          Chọn tất cả
+        </label>
+      ) : null}
       {data
         ? data.variations.map((row) => {
             const key = row.variation_id;
             const total = totalOf(row);
+            const stored = row.cost_source === "variation" ? row.unit_cost : null;
             return (
               <div data-testid="cost-row" key={key || "default"} style={line}>
+                {level === "variation" && key !== "" ? (
+                  <input aria-label={`Chọn ${row.name ?? "Mặc định"}`} checked={selected.has(key)} onChange={() => toggle(key)} type="checkbox" />
+                ) : null}
                 <b>{row.name ?? "Mặc định"}</b>
                 <span>×{row.pack_count}</span>
                 <span data-testid="cost-total">{total === null ? "—" : fmtVnd(total)}</span>
-                {level === "variation" && key !== ""
-                  ? inputRow(key, row.cost_source === "variation" ? row.unit_cost : null, row.cost_source === "variation" ? whenText(row) : "", `Giá vốn 1 đơn vị, ${row.name ?? "Mặc định"}`)
-                  : null}
+                {stored !== null ? <span className="sd-muted">{whenText(row)}</span> : null}
               </div>
             );
           })
         : null}
+      {data ? (
+        <div style={line}>
+          <input
+            aria-label="Giá vốn 1 đơn vị"
+            inputMode="numeric"
+            onChange={(e) => setText(e.target.value)}
+            placeholder="₫"
+            style={{ width: 130 }}
+            value={text}
+          />
+          <button disabled={!canSave} onClick={() => void save()} type="button">
+            Lưu
+          </button>
+          {canClear ? (
+            <button onClick={() => void clear()} type="button">
+              Xoá
+            </button>
+          ) : null}
+          {level === "product" && data.product_cost !== null ? <span className="sd-muted">{whenText(data.product_cost_actor)}</span> : null}
+        </div>
+      ) : null}
     </section>
   );
 }

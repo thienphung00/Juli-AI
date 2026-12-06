@@ -330,6 +330,13 @@ async def load_context(session: AsyncSession, shop_id: uuid.UUID) -> ShopContext
         if i.seller_sku
     }
     rules = with_sku_aliases(rules, scope_to_sku)
+    rules = replace(
+        rules,
+        catalog_variations={
+            item_id: tuple(v.variation_id for v in info.variations)
+            for item_id, info in catalog.items.items()
+        },
+    )
     formulas = await PlatformFeeFormulasReadRepo(session).for_platform()
     formula_rows = [
         fee_table.FormulaRow(

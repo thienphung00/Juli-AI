@@ -41,8 +41,13 @@ function fakeApi(over: Partial<BuilderApi> = {}): BuilderApi {
   return {
     products: vi.fn().mockResolvedValue({ products: [PRODUCT] }),
     costRows: vi.fn().mockResolvedValue(DATA),
-    costPreview: vi.fn().mockResolvedValue({ previews: [{ variation_id: "b", pack_count: 1, pack_source: "single", bom: false, total: 7000, applies: true, list_price: 20000 }], warnings: [] }),
-    saveCost: vi.fn().mockResolvedValue({ rule_key: "sku_cost", scope_ref: "11:b", unit_cost: 7000, set_by: "seller", set_by_user_id: null, set_at: "2026-12-06T01:00:00", previews: [], warnings: [{ code: "ten_times" }] }),
+    costPreview: vi.fn().mockResolvedValue({
+      previews: [
+        { variation_id: "a", pack_count: 10, pack_source: "set", bom: false, total: 70000, applies: true, list_price: 150000 },
+        { variation_id: "b", pack_count: 1, pack_source: "single", bom: false, total: 7000, applies: true, list_price: 20000 },
+      ],
+    }),
+    saveCost: vi.fn().mockResolvedValue({ saved: [], previews: [] }),
     clearCost: vi.fn().mockResolvedValue(undefined),
     ...over,
   } as unknown as BuilderApi;
@@ -57,7 +62,7 @@ async function open(api: BuilderApi) {
 }
 
 describe("CostEditor", () => {
-  it("parses what the seller types as digits only", () => {
+  it("parses what the seller types as whole dong", () => {
     expect(parseCost("10.200")).toBe(10200);
     expect(parseCost("")).toBeNull();
   });
@@ -78,32 +83,56 @@ describe("CostEditor", () => {
     expect(screen.getByText(/Người bán · 0a1b2c3d · 05\/12\/2026/)).toBeTruthy();
   });
 
-  it("previews unit x pack from the server while typing and saves per variation", async () => {
+  it("applies one cost to every selected variation in a single save", async () => {
     const api = fakeApi();
     await open(api);
-    const input = screen.getByLabelText("Giá vốn 1 đơn vị, Hộp 1");
-    await userEvent.type(input, "7000");
-    await waitFor(() => expect(api.costPreview).toHaveBeenCalledWith("11", "b", 7000));
-    await waitFor(() => expect(within(screen.getAllByTestId("cost-row")[1]!).getByTestId("cost-total").textContent).toMatch(/7[.,]000/));
-    const row = screen.getAllByTestId("cost-row")[1]!;
-    await userEvent.click(within(row).getByRole("button", { name: "Lưu" }));
-    await waitFor(() => expect(api.saveCost).toHaveBeenCalledWith("11", "b", 7000));
-    expect((await screen.findAllByRole("alert"))[0]!.textContent).toContain("10 lần");
+    await userEvent.click(screen.getByLabelText("Chọn Hộp 10"));
+    await userEvent.click(screen.getByLabelText("Chọn Hộp 1"));
+    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị"), "7000");
+    await waitFor(() => expect(api.costPreview).toHaveBeenCalledWith("11", ["a", "b"], 7000));
+    await waitFor(() => expect(within(screen.getAllByTestId("cost-row")[0]!).getByTestId("cost-total").textContent).toMatch(/70[.,]000/));
+    expect(within(screen.getAllByTestId("cost-row")[1]!).getByTestId("cost-total").textContent).toMatch(/7[.,]000/);
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.saveCost).toHaveBeenCalledTimes(1));
+    expect(api.saveCost).toHaveBeenCalledWith("11", ["a", "b"], 7000);
+  });
+
+  it("selects every variation with Chọn tất cả and clears the selection again", async () => {
+    const api = fakeApi();
+    await open(api);
+    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    expect((screen.getByLabelText("Chọn Hộp 10") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Chọn Hộp 1") as HTMLInputElement).checked).toBe(true);
+    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị"), "5000");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.saveCost).toHaveBeenCalledWith("11", ["a", "b"], 5000));
+    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    expect((screen.getByLabelText("Chọn Hộp 10") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("does not save with nothing selected and shows no warning text", async () => {
+    const api = fakeApi();
+    await open(api);
+    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị"), "100000");
+    expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(api.saveCost).not.toHaveBeenCalled();
   });
 
   it("saves per product when the scope is the whole product", async () => {
     const api = fakeApi();
     await open(api);
     await userEvent.click(screen.getByRole("button", { name: "Cả sản phẩm" }));
-    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị, cả sản phẩm"), "5000");
-    await userEvent.click(screen.getAllByRole("button", { name: "Lưu" })[0]!);
+    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị"), "5000");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.saveCost).toHaveBeenCalledWith("11", null, 5000));
   });
 
-  it("deletes a stored cost", async () => {
+  it("deletes the stored cost of the selected variations", async () => {
     const api = fakeApi();
     await open(api);
-    await userEvent.click(within(screen.getAllByTestId("cost-row")[0]!).getByRole("button", { name: "Xoá" }));
-    await waitFor(() => expect(api.clearCost).toHaveBeenCalledWith("11", "a"));
+    await userEvent.click(screen.getByLabelText("Chọn Hộp 10"));
+    await userEvent.click(screen.getByRole("button", { name: "Xoá" }));
+    await waitFor(() => expect(api.clearCost).toHaveBeenCalledWith("11", ["a"]));
   });
 });

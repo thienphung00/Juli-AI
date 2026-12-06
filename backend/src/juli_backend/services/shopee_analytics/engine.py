@@ -371,7 +371,7 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
         if prev is None or sl.ordered_on >= prev.ordered_on:
             newest[sl.cost_key] = sl
     costs = Costs()
-    only_variation = only_variation_costs(rules.sku_cost)
+    only_variation = only_variation_costs(rules)
     for key, sl in newest.items():
         ln = sl.line
         costs.list_price[key] = ln.original_price
