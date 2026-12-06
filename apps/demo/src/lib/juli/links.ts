@@ -12,11 +12,9 @@ function windowOf(link: JuliLink): WindowState | undefined {
   return { query: { period: "custom", from: link.from, to: link.to }, compare: true };
 }
 
-export function juliHref(link: JuliLink, platform: "shopee" | "tiktok" = "shopee"): string {
-  if (platform === "tiktok" && link.kind !== "card") {
-    // TikTok has no Shopee Phân tích / product pages; its single analytics page takes no parameters.
-    return "/analytics";
-  }
+/** TikTok shops open the same shared Phân tích / product pages as Shopee (W3), so `platform` does not change a route. */
+export function juliHref(link: JuliLink, _platform: "shopee" | "tiktok" = "shopee"): string {
+  void _platform;
   switch (link.kind) {
     case "metric":
       return sellerLinks.analysis({ metric: link.metric }, windowOf(link));
