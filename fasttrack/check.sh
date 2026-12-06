@@ -26,7 +26,7 @@
 #                        points at a database already at head; otherwise it is
 #                        reported SKIPPED.
 #   --skip-gitleaks      skip step 3 (local use only; the deploy never passes it).
-#   --shard N/M          run as shard N of M (the deploy runs 4 in parallel): every shard
+#   --shard N/M          run as shard N of M (the deploy runs 8 in parallel): every shard
 #                        migrates its own database; steps 2-4 run in shard 1 only; step 5
 #                        runs this shard's part of the selected files (fasttrack/ci_shard.py:
 #                        each file in exactly one shard). Default 1/1 = the whole check.

@@ -9,9 +9,9 @@
 #   heads      plan (migration heads)                    infra/scripts/migration_heads.py heads -> exactly 1
 #   frontend   frontend                                  pnpm lint/type-check/test demo, @juli/ui, @juli/utils, @juli/connector, landing
 #   static     static                                    mypy backend/src/juli_backend ; bandit -ll
-#   unit       backend-unit (all 4 shards, serially)     pytest tests/unit -m "not live"
+#   unit       backend-unit (all 8 shards, serially)     pytest tests/unit -m "not live"
 #              (+ unit-xdist, the gate speed-up trial: same files, -n 4 --dist loadfile; see below)
-#   check      check (all 4 shards = --shard 1/1)        fasttrack/check.sh --since origin/main (throwaway Postgres)
+#   check      check (all 8 shards = --shard 1/1)        fasttrack/check.sh --since origin/main (throwaway Postgres)
 #
 # NOT mirrored (need prod secrets/VPS): build artifacts, backup, deploy, health check.
 #
