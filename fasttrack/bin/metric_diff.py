@@ -173,9 +173,12 @@ def export_sha(sha: str, dest: Path) -> Path:
     return dest
 
 
-def run_worker(root: Path, args: argparse.Namespace) -> list[dict[str, Any]]:
+def run_worker(root: Path, args: argparse.Namespace, sha: str) -> list[dict[str, Any]]:
+    # a warm bytecode cache per commit: a repeat run of the same sha skips the cold compile
+    pyc = Path(tempfile.gettempdir()) / "metric-diff-pyc" / sha[:40].replace("/", "_")
     env = {
         **os.environ,
+        "PYTHONPYCACHEPREFIX": str(pyc),
         "PYTHONPATH": f"{root / 'backend' / 'src'}:{root}",
         ROOT_ENV: str(root),
         "SUPABASE_JWT_SECRET": os.environ.get("SUPABASE_JWT_SECRET", "metric-diff-unused"),
@@ -254,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="metric-diff-") as tmp:
         sides = {}
         for name, sha in (("base", args.base), ("head", args.head)):
-            sides[name] = run_worker(export_sha(sha, Path(tmp) / name), args)
+            sides[name] = run_worker(export_sha(sha, Path(tmp) / name), args, sha)
     lines, code = compare(sides["base"], sides["head"], reasons, lc.METRICS)
     win = lc.window_of(args.window, date.fromisoformat(args.end) if args.end else None)
     report = "\n".join([f"base {args.base[:10]} -> head {args.head[:10]} | {win.text()}", *lines])

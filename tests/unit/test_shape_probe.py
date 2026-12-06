@@ -204,3 +204,16 @@ def test_bad_dsn_file_is_a_usage_error_and_never_printed(tmp_path, capsys):
     assert shape.main(["t", "--dsn-file", str(dsn), "--out", str(tmp_path / "o.md")]) == 2
     err = capsys.readouterr()
     assert "nope" not in err.out
+
+
+@requires_postgres
+async def test_partial_ratio_flag_changes_what_counts_as_partial(table, tmp_path):
+    dsn = tmp_path / "ro.dsn"
+    dsn.write_text(PG_URL.replace("postgresql+asyncpg://", "postgresql://") + "\n")
+    out = tmp_path / "probe.md"
+    args = [table, "--dsn-file", str(dsn), "--out", str(out), "--shop", str(SHOP)]
+    assert await asyncio.to_thread(shape.main, [*args, "--partial-ratio", "0.5"]) == 0
+    assert "partial days: " + str(DAY0 + timedelta(days=4)) in out.read_text()
+    assert await asyncio.to_thread(shape.main, [*args, "--partial-ratio", "0.1"]) == 0
+    text_out = out.read_text()
+    assert "partial = < 0.1 x median" in text_out and "partial days: none" in text_out
