@@ -70,6 +70,7 @@ _HASHED_NAME = re.compile(
     r"(^|_)(id|ids|no|number|ref|reference|name|names|title|email|phone|address|note|notes|description|comment|message|"
     r"url|token|sku|code|text|body|username|keyword|query)$"
 )
+_SCAN_MARKERS = ("on_conflict", "ON CONFLICT", "__tablename__")
 _CONFLICT_SQL = re.compile(
     r"INSERT\s+INTO\s+(?:\w+\.)?(\w+)[^;]*?ON\s+CONFLICT\s*\(([^)]*)\)", re.I | re.S
 )
@@ -121,8 +122,13 @@ def scan_assumed_keys(src: Path = SRC_ROOT) -> dict[str, list[tuple[str, ...]]]:
     """table -> key column tuples the code relies on via ON CONFLICT (no hand list)."""
     trees: list[tuple[Path, ast.AST]] = []
     for p in sorted(src.rglob("*.py")):
+        text = p.read_text(errors="replace")
+        if not any(
+            m in text for m in _SCAN_MARKERS
+        ):  # most files cannot hold a key: skip the parse
+            continue
         try:
-            trees.append((p, ast.parse(p.read_text(errors="replace"))))
+            trees.append((p, ast.parse(text)))
         except SyntaxError:
             continue
     tables: dict[str, str] = {}
