@@ -1,0 +1,295 @@
+"""Every tracked file belongs to exactly one component (fasttrack/components.toml).
+
+Non-test files match path globs; test files are assigned by rule (core for support code, the
+component owning the modules a test imports, a filename keyword, then tests/COMPONENTS.toml).
+The map test fails listing the offenders, so a new file without an owner or with two is caught on
+the PR. The rest pins the reader API (load_components, component_of, docs_for, load_rules) that the
+state tooling imports.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location(
+    "fasttrack_components", REPO / "fasttrack" / "components.py"
+)
+comp = importlib.util.module_from_spec(_spec)
+sys.modules["fasttrack_components"] = comp
+_spec.loader.exec_module(comp)
+
+LAYERS = {"platform", "contract", "feature", "surface", "tooling"}
+# G10 component list (separate repos are [repo.*] tables, not components).
+EXPECTED = {
+    "core", "metrics", "data", "shopee", "tiktok", "cards", "chat", "market", "connector", "jobs",
+    "forecast", "dashboard", "demo", "landing", "ui-shared", "ios", "pipeline", "infra",
+}  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def comps():
+    return comp.load_components(REPO)
+
+
+@pytest.fixture(scope="module")
+def tracked() -> list[str]:
+    out = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=REPO, check=True, capture_output=True, text=True
+    ).stdout
+    return sorted(p for p in out.split("\0") if p and (REPO / p).exists())
+
+
+def test_every_tracked_file_has_exactly_one_component(comps, tracked):
+    explicit = comp.load_test_assignments(REPO)
+    frozen = frozenset(tracked)
+    unassigned: list[str] = []
+    double: list[str] = []
+    for path in tracked:
+        if path.startswith("tests/"):
+            owner, _how = comp.assign_test(path, comps, REPO, frozen, explicit)
+            if owner is None:
+                unassigned.append(path)
+            continue
+        owners = comp.owners_of(path, comps)
+        if not owners:
+            unassigned.append(path)
+        elif len(owners) > 1:
+            double.append(f"{path} -> {', '.join(owners)}")
+    assert len(tracked) > 1000
+    assert unassigned == [], (
+        f"{len(unassigned)} tracked files belong to no component. Add a glob to "
+        "fasttrack/components.toml (tests: tests/COMPONENTS.toml):\n" + "\n".join(unassigned[:80])
+    )
+    assert double == [], (
+        f"{len(double)} tracked files match two components. Narrow a glob or add an exclude:\n"
+        + "\n".join(double[:80])
+    )
+
+
+def test_explicit_test_entries_are_needed_and_match_files(comps, tracked):
+    explicit = comp.load_test_assignments(REPO)
+    frozen = frozenset(tracked)
+    unknown = sorted(c for c in explicit.values() if c not in comps)
+    stale = []
+    redundant = []
+    for pattern in explicit:
+        rx = comp.glob_to_regex(pattern)
+        files = [p for p in tracked if rx.fullmatch(p)]
+        if not files:
+            stale.append(pattern)
+            continue
+        hows = {f: comp.assign_test(f, comps, REPO, frozen, {})[1] for f in files}
+        if all(how != "none" for how in hows.values()):
+            redundant.append(f"{pattern} (all {len(files)} matched files are assigned by rule)")
+    assert unknown == []
+    assert stale == [], "tests/COMPONENTS.toml entries that match no tracked file: " + ", ".join(
+        stale
+    )
+    assert redundant == [], "entries the rules already assign, delete them: " + ", ".join(
+        redundant[:20]
+    )
+
+
+def test_components_are_the_g10_set_with_known_layers(comps):
+    assert set(comps) == EXPECTED
+    bad_layer = {n: c.layer for n, c in comps.items() if c.layer not in LAYERS}
+    assert bad_layer == {}
+    no_text = [n for n, c in comps.items() if not c.description]
+    assert no_text == []
+    feature = sorted(n for n, c in comps.items() if c.layer == "feature")
+    assert feature == ["cards", "chat", "forecast", "jobs", "market"]
+
+
+def test_component_rules_and_docs_resolve(comps):
+    rules = comp.load_rules(REPO)
+    ids = [r.id for r in rules]
+    assert len(ids) == len(set(ids))
+    unknown_rules = {
+        n: sorted(set(c.rules) - set(ids)) for n, c in comps.items() if set(c.rules) - set(ids)
+    }
+    assert unknown_rules == {}
+    unknown_comps = {
+        r.id: sorted(set(r.components) - set(comps) - {"all"})
+        for r in rules
+        if set(r.components) - set(comps) - {"all"}
+    }
+    assert unknown_comps == {}
+    missing_docs = [
+        f"{n}: {d}"
+        for n, c in comps.items()
+        for d in c.docs
+        if d.endswith(".md") and " " not in d and not (REPO / d).exists()
+    ]
+    assert missing_docs == []
+
+
+def test_rules_are_complete():
+    rules = comp.load_rules(REPO)
+    assert len(rules) == 45
+    for r in rules:
+        assert r.text.strip() != "", r.id
+        assert len(r.terms) >= 3, r.id
+        assert all(t == t.lower() for t in r.terms), r.id
+        assert r.source.strip() != "", r.id
+        assert r.check.strip() != "", r.id
+        assert r.components != (), r.id
+    r9 = next(r for r in rules if r.id == "R9")
+    assert "tests/unit/test_platform_layering.py" in r9.check
+
+
+# ---- reader API on a synthetic repo ------------------------------------------------------
+
+
+def _write(root: Path, rel: str, body: str) -> None:
+    p = root / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(textwrap.dedent(body), encoding="utf-8")
+
+
+def test_glob_semantics():
+    rx = comp.glob_to_regex
+    assert rx("a/*.py").fullmatch("a/x.py") is not None
+    assert rx("a/*.py").fullmatch("a/b/x.py") is None
+    assert rx("a/**").fullmatch("a/b/c/x.py") is not None
+    assert rx("a/**/x.py").fullmatch("a/x.py") is not None
+    assert rx("a/{b,c}/x").fullmatch("a/c/x") is not None
+    assert rx("a/{b,c}/x").fullmatch("a/d/x") is None
+    assert rx("a/{x,y}.py").fullmatch("a/y.py") is not None
+    assert rx("a.py").fullmatch("aXpy") is None
+    with pytest.raises(ValueError) as excinfo:
+        rx("a/{b")
+    assert "unbalanced" in str(excinfo.value)
+
+
+def test_load_components_component_of_docs_for(tmp_path):
+    _write(
+        tmp_path,
+        "fasttrack/components.toml",
+        """
+        [component.alpha]
+        layer = "feature"
+        description = "a"
+        paths = ["src/a/**", "docs/{x,y}.md"]
+        exclude = ["src/a/skip/**"]
+        docs = ["docs/x.md", "ADR-001"]
+        rules = ["R1"]
+
+        [component.beta]
+        layer = "platform"
+        description = "b"
+        paths = ["src/b/**", "src/a/skip/**"]
+        """,
+    )
+    comps = comp.load_components(tmp_path)
+    assert list(comps) == ["alpha", "beta"]
+    assert comps["alpha"].paths == ("src/a/**", "docs/{x,y}.md")
+    assert comps["alpha"].rules == ("R1",)
+    assert comp.component_of("src/a/m.py", comps) == "alpha"
+    assert comp.component_of("src/a/skip/m.py", comps) == "beta"
+    assert comp.component_of("docs/y.md", comps) == "alpha"
+    assert comp.component_of("elsewhere/z.py", comps) is None
+    assert comp.docs_for("alpha", comps) == ["docs/x.md", "ADR-001"]
+    assert comp.docs_for("beta", comps) == []
+    assert comp.docs_for("nope", comps) == []
+
+
+def test_two_owners_are_reported_and_component_of_refuses(tmp_path):
+    _write(
+        tmp_path,
+        "fasttrack/components.toml",
+        """
+        [component.one]
+        paths = ["src/**"]
+        [component.two]
+        paths = ["src/shared/**"]
+        """,
+    )
+    comps = comp.load_components(tmp_path)
+    assert comp.owners_of("src/shared/m.py", comps) == ["one", "two"]
+    assert comp.component_of("src/shared/m.py", comps) is None
+    assert comp.owners_of("src/m.py", comps) == ["one"]
+
+
+def test_load_rules_reads_fields(tmp_path):
+    _write(
+        tmp_path,
+        "fasttrack/RULES.toml",
+        """
+        [[rule]]
+        id = "R1"
+        text = "one formula"
+        terms = ["metric", "registry"]
+        source = "doc.md:1"
+        check = "tests/x.py"
+        components = ["metrics"]
+
+        [[rule]]
+        id = "R2"
+        text = "two"
+        terms = ["x"]
+        source = "memory y.md"
+        """,
+    )
+    rules = comp.load_rules(tmp_path)
+    assert [r.id for r in rules] == ["R1", "R2"]
+    assert rules[0].terms == ("metric", "registry")
+    assert rules[0].check == "tests/x.py"
+    assert rules[1].check == "none"
+    assert rules[1].components == ()
+
+
+def test_test_assignment_order(tmp_path):
+    _write(
+        tmp_path,
+        "fasttrack/components.toml",
+        """
+        [component.core]
+        paths = ["backend/src/juli_backend/core/**"]
+        [component.cards]
+        paths = ["backend/src/juli_backend/services/cards/**"]
+        [component.pipeline]
+        paths = ["fasttrack/**"]
+        """,
+    )
+    _write(tmp_path, "backend/src/juli_backend/core/a.py", "")
+    _write(tmp_path, "backend/src/juli_backend/services/cards/b.py", "")
+    _write(tmp_path, "backend/src/juli_backend/services/cards/c.py", "")
+    _write(tmp_path, "fasttrack/ci.py", "")
+    _write(
+        tmp_path,
+        "tests/unit/test_votes.py",
+        "from juli_backend.services.cards import b, c\nfrom juli_backend.core import a\n",
+    )
+    _write(tmp_path, "tests/unit/test_cards_words.py", "x = 1\n")
+    _write(tmp_path, "tests/unit/test_refs.py", 'P = "fasttrack/ci.py"\n')
+    _write(tmp_path, "tests/unit/test_orphan.py", "x = 1\n")
+    _write(tmp_path, "tests/support/helper.py", "")
+    tracked = frozenset(
+        {
+            "backend/src/juli_backend/core/a.py",
+            "backend/src/juli_backend/services/cards/b.py",
+            "backend/src/juli_backend/services/cards/c.py",
+            "fasttrack/ci.py",
+        }
+    )
+    comps = comp.load_components(tmp_path)
+
+    def at(path, explicit=None):
+        return comp.assign_test(path, comps, tmp_path, tracked, explicit or {})
+
+    assert at("tests/support/helper.py") == ("core", "core-fixed")
+    assert at("tests/unit/test_votes.py") == ("cards", "import")
+    assert at("tests/unit/test_refs.py") == ("pipeline", "import")
+    assert at("tests/unit/test_cards_words.py") == ("cards", "keyword")
+    assert at("tests/unit/test_orphan.py") == (None, "none")
+    assert at("tests/unit/test_orphan.py", {"tests/unit/test_orph*.py": "core"}) == (
+        "core",
+        "explicit",
+    )

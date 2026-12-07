@@ -1,0 +1,465 @@
+# fasttrack/components.toml (DRAFT, W50b inventory, 2026-12-07). Client-free.
+# component -> path globs (fnmatch; ** crosses dirs; {a,b} alternation) -> docs -> owner rules (ids from RULES.toml.draft).
+# A check fails on a tracked file in no component or two. Tests are assigned by rule, not glob: see [tests] below.
+
+[tests]
+rule = "a test file belongs to the component that owns the juli_backend.* modules (or apps/*, packages/*, fasttrack/, agent-runtime/, infra/) it imports, by majority; tests/support/**, tests/conftest.py, tests/README.md and tests/fixtures/import_boundaries/** belong to core; no-import tests need an explicit entry in tests/COMPONENTS.toml"
+draft_result = "1178 of 1348 test files assigned by import, 119 by filename keyword, 51 by hand (listed in inventory.md section c-components)"
+
+[component.core]
+layer = "contract"
+description = "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs"
+paths = [
+  "backend/src/juli_backend/__init__.py",
+  "backend/src/juli_backend/orm_base.py",
+  "backend/src/juli_backend/core/**",
+  "backend/src/juli_backend/database/**",
+  "backend/src/juli_backend/models/models.py",
+  "backend/src/juli_backend/models/{businesses,consent,subscriptions,trial_signups,pseudonym_keys,llm_call_log,ops,card_events}.py",
+  "backend/src/juli_backend/api/{__init__,app,main,dependencies,middleware,build_info}.py",
+  "backend/src/juli_backend/api/MODULE.md",
+  "backend/src/juli_backend/api/README.md",
+  "backend/src/juli_backend/api/routes/{__init__,me,shops,shop_invites,businesses,trial_signups,ops,ops_billing,ops_trial_signups,ops_contract_shops,webhook_tiktok}.py",
+  "backend/src/juli_backend/repositories/{__init__,_base,commerce,consent,decisions,identity,graph,pseudonym_keys,production_write,repos,workflow}.py",
+  "backend/src/juli_backend/repositories/MODULE.md",
+  "backend/src/juli_backend/services/{businesses,consent,privacy,subscriptions,ops,seeds,llm_gate,onboarding,capabilities,feedback,operations,shop_team,trial_signups}/**",
+  "backend/src/juli_backend/services/{shop_team,trial_signups}.py",
+  "backend/{constraints.txt,pyproject.toml,README.md}",
+  "alembic.ini",
+  "requirements.txt",
+  "pytest.ini",
+  "ruff.toml",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "turbo.json",
+  "skills-lock.json",
+  "README.md",
+  "CONTEXT.md",
+  "dictionary.md",
+  "done.md",
+  "EXECUTION.md",
+  "CLAUDE.md",
+  ".gitleaks.toml",
+  ".gitleaksignore",
+  ".importlinter.toml",
+  ".mcp.json",
+  "apps/README.md",
+  "backend/src/juli_backend/api/capability_gate.py",
+  "backend/src/juli_backend/models/__init__.py",
+  "backend/src/juli_backend/services/__init__.py",
+  "backend/src/juli_backend/services/alerts/**",
+  ".gitignore",
+  ".gitattributes",
+  ".pre-commit-config.yaml",
+  ".env.example",
+  ".editorconfig",
+  ".nvmrc",
+  "docs/security/**",
+  "docs/api/**",
+  "docs/architecture/**",
+  "docs/README.md",
+  "docs/templates/**",
+  "docs/CUTOVER_RUNBOOK_PRODUCTION_WRITE_ROLE.md",
+  "docs/adr/**",
+  "docs/handoffs/**",
+  "docs/ml/**",
+  "docs/product/client-data-compliance/**",
+  "docs/product/execution_layer.md",
+  "docs/product/phases/**",
+  "docs/product/features/**",
+]
+docs = ["EXECUTION.md", "docs/architecture/MODULES.md", "backend/src/juli_backend/database/MODULE.md", "backend/src/juli_backend/api/MODULE.md", "ADR-001", "ADR-002", "ADR-017", "ADR-018", "ADR-086", "ADR-089", "ADR-116"]
+rules = ["R6", "R21", "R22", "R23", "R25"]
+
+[component.metrics]
+layer = "contract"
+description = "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)"
+paths = [
+  "backend/src/juli_backend/services/metrics/**",
+  "backend/src/juli_backend/services/change_strength.py",
+  "backend/src/juli_backend/models/{kpi_contracts,shopee_metrics}.py",
+  "scripts/{gen_metric_contract,load_kpi_contract,load_shopee_exports,sanitize_contract_collection}.py",
+  "packages/contracts/**",
+  "docs/chi-so/**",
+  "backend/src/juli_backend/api/routes/demo_analytics.py",
+  "backend/src/juli_backend/services/{scoring,impact,card_measure}/**",
+]
+docs = ["backend/src/juli_backend/services/metrics/MODULE.md", "fasttrack/GLOSSARY.md", "ADR-077", "ADR-106", "ADR-107"]
+rules = ["R1", "R2", "R3", "R4", "R8", "R14"]
+
+[component.data]
+layer = "contract"
+# Workers owned by data (exceptions to jobs, one feature each): workers/services, workers/impact_reader and the ingestion, reconcile, retention, history, backfill and precompute tasks.
+description = "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills"
+paths = [
+  "backend/src/juli_backend/services/{etl,ingestion,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,analytics_kpi_masking,analytics_kpi_precompute,gold_kpi_cache,aggregates,kpi_cache}/**",
+  "backend/src/juli_backend/services/gold_kpi_envelope_{contract,serving}.py",
+  "backend/src/juli_backend/repositories/{bronze,backfill,ingestion_state,analytics}.py",
+  "backend/src/juli_backend/models/{ingest,ingestion,platform_data,order_costs,order_status,history}.py",
+  "backend/src/juli_backend/workers/services/**",
+  "backend/src/juli_backend/workers/impact_reader/**",
+  "backend/src/juli_backend/workers/tasks/{shop_ingestion,cdp_batch_reconcile,processed_events_retention,product_history,businesses_backfill,card_events_backfill,material_analytics_precompute,impact_reader}.py",
+  "backend/src/juli_backend/services/{product_history,order_costs,webhook}/**",
+  "backend/src/juli_backend/services/product_name.py",
+  "scripts/{backfill_shopee_metrics,recompute_card_results}.py",
+  "docs/product/data-platform/**",
+  "docs/integrations/tiktok_corpora/**",
+  "scripts/{extract_tiktok_fixtures}.py",
+]
+docs = ["ADR-038", "ADR-046", "ADR-112", "ADR-113", "ADR-115", "docs/product/data-platform/"]
+rules = ["R5", "R7", "R8", "R9", "R23"]
+
+[component.connector]
+layer = "platform"
+description = "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)"
+paths = [
+  "apps/connector/**",
+  "backend/src/juli_backend/api/routes/{ingest,ingest_connector_ticks,ingest_fill,ingest_market,ingest_order_ref,connector_fill_flag,connector_read_days}.py",
+  "backend/src/juli_backend/services/ingest/**",
+  "backend/src/juli_backend/models/shopee_{connector,fill}.py",
+  "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
+  "docs/runbooks/ingest-gateway-runbook.md",
+]
+exclude = [
+  "backend/src/juli_backend/services/ingest/tiktok_*.py",
+]
+docs = ["apps/connector/PRIVACY.md", "ADR-117"]
+rules = ["R5", "R7", "R11", "R17"]
+
+[component.shopee]
+layer = "platform"
+platform = "shopee"
+description = "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)"
+paths = [
+  "backend/src/juli_backend/services/{shopee_analytics,shopee_builder,shopee_kpi,shopee_profit,shopee_recommendations,optimize_product,shop_keywords,shop_inputs,shop_proposals,planned_changes,run_changes,lever_flows}/**",
+  "backend/src/juli_backend/services/{shopee_kpi_daily,shopee_reco_learning_daily,shopee_reco_refresh}.py",
+  "backend/src/juli_backend/api/routes/*shopee*.py",
+  "backend/src/juli_backend/api/routes/{ops_planned_changes,ops_proposals,ops_shop_inputs,planned_changes_common}.py",
+  "backend/src/juli_backend/models/{shopee_plans,shopee_profit,shopee_opportunities,shopee_recommendations,shop_keywords,shop_proposals,planned_changes,run_changes,lever_flows}.py",
+  "backend/src/juli_backend/repositories/shopee_analytics.py",
+  "backend/src/juli_backend/workers/tasks/{shopee_*,rescore_shop_cards,stock_alert}.py",
+  "backend/src/juli_backend/services/stock_alert/**",
+  "backend/src/juli_backend/models/stock_alert.py",
+  "backend/src/juli_backend/api/routes/{ops_stock_alert,demo_stock_alert}.py",
+  "scripts/shopee_exports/**",
+  "docs/integrations/shopee/**",
+  "fasttrack/shopee-isv-services-information.md",
+  "backend/src/juli_backend/repositories/combo_lines.py",
+  "backend/src/juli_backend/api/reviewer.py",
+  "backend/src/juli_backend/api/routes/{reviewer,demo_shop_inputs}.py",
+  "backend/src/juli_backend/services/{reviewer,sample_shop}/**",
+  "scripts/sample_shop/**",
+  "scripts/{optimize_product_catalog_scan,optimize_product_strategy_evidence,shopee_analytics_acceptance,shopee_kpi_parity,shopee_kpi_run,shopee_listing_acceptance,shopee_orders_acceptance,shopee_reco_acceptance,shopeeanalytics_keywords,stock_alert_status}.py",
+  "docs/runbooks/reviewer-login-runbook.md",
+  "scripts/convert_seller_cost_file.py",
+]
+exclude = [
+  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py",
+  "backend/src/juli_backend/api/routes/shopee_market_common.py",
+  "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
+]
+docs = ["ADR-094", "ADR-099", "ADR-109", "ADR-111", "ADR-117", "ADR-118", "ADR-119", "ADR-120", "ADR-121", "ADR-122", "fasttrack/shopee-isv-services-information.md"]
+rules = ["R3", "R4", "R9", "R12", "R13", "R14"]
+
+[component.tiktok]
+layer = "platform"
+platform = "tiktok"
+description = "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch"
+paths = [
+  "backend/src/juli_backend/services/tiktok/**",
+  "backend/src/juli_backend/services/tiktok_sync_status/**",
+  "backend/src/juli_backend/services/ingest/tiktok_*.py",
+  "backend/src/juli_backend/integrations/**",
+  "backend/src/juli_backend/api/routes/{auth_tiktok,auth_tiktok_business_account_holder,auth_tiktok_business_advertiser,debug_tiktok,tiktok_sync_status}.py",
+  "backend/src/juli_backend/repositories/tiktok_credentials.py",
+  "packages/tiktok-events/**",
+  "docs/integrations/tiktok_api/**",
+  "docs/integrations/tiktok_platform/**",
+  "scripts/tiktok_corpora_catalog/**",
+  "infra/apiwatch/**",
+  "backend/src/juli_backend/workers/tasks/credential_refresh_beat.py",
+  "docs/runbooks/{tiktok-pixel-runbook,apiwatch,app-review-runbook}.md",
+  ".github/workflows/apiwatch.yml",
+]
+docs = ["ADR-034", "ADR-048", "ADR-080", "ADR-081", "docs/integrations/tiktok_api/"]
+rules = ["R3", "R9", "R11"]
+
+[component.cards]
+layer = "feature"
+# ai/** has one owner: cards (the Python ML/ranking helpers feed action cards; chat uses services/analytics_agent, not ai/).
+# content_analysis and content_cards live here: content_analysis imports content_cards.guardrails and emits card content specs.
+description = "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)"
+paths = [
+  "backend/src/juli_backend/services/{action_cards,card_events,card_change_verification,content_cards,decision_reasons,execution,demo_execution,demo_decisions,agent_runs,agent}/**",
+  "backend/src/juli_backend/services/card_change_verification.py",
+  "backend/src/juli_backend/api/routes/{action_cards,agent_runs,executions,outcomes,recommendations,workflow_outcomes,products,orders,creators,demo_execution,demo_decisions,demo_planned_changes,demo_run_changes,demo_run_flows,demo_rules}.py",
+  "backend/src/juli_backend/api/agent_run_sse.py",
+  "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons}.py",
+  "backend/src/juli_backend/workers/tasks/{action_card_refresh,agent_workflow,card_change_verification,tool_execution}.py",
+  "docs/product/agent-workflow-execution/**",
+  "backend/src/juli_backend/ai/**",
+  "backend/src/juli_backend/services/shop_rules/**",
+  "backend/src/juli_backend/services/shop_diagnosis/**",
+  "backend/src/juli_backend/services/shop_diagnosis_daily/**",
+  "backend/src/juli_backend/models/shop_diagnosis.py",
+  "backend/src/juli_backend/repositories/shop_diagnosis.py",
+  "backend/src/juli_backend/api/routes/shop_diagnosis.py",
+  "backend/src/juli_backend/workers/tasks/{shop_diagnosis,shop_quick_scan}.py",
+  "backend/src/juli_backend/services/content_analysis/**",
+  "backend/src/juli_backend/models/content_analysis.py",
+  "backend/src/juli_backend/api/routes/{demo_content_analysis,demo_content_runs,demo_analysis}.py",
+  "backend/src/juli_backend/workers/tasks/{content_analysis,content_runs}.py",
+  "docs/runbooks/content-analysis-runbook.md",
+  "scripts/demo_analysis_sample.py",
+  "scripts/{shop_diagnosis_fetch,shop_diagnosis_report,shop_optimization_report,*_monthly_kpi_and_diagnosis}.py",
+]
+docs = ["ADR-068", "ADR-069", "ADR-073", "ADR-087", "ADR-107", "ADR-108", "docs/product/execution_layer.md"]
+rules = ["R1", "R9", "R10", "R11", "R12"]
+
+[component.chat]
+layer = "feature"
+description = "Juli tab analytics agent (Chat) and its API"
+paths = [
+  "backend/src/juli_backend/services/{analytics_agent,juli_agent_api}/**",
+  "backend/src/juli_backend/api/routes/juli_agent.py",
+  "backend/src/juli_backend/models/agent_chat.py",
+  "scripts/chat_bank_advisor_cost.py",
+]
+docs = ["ADR-123", "backend/src/juli_backend/services/analytics_agent/MODULE.md"]
+rules = ["R1", "R9", "R27", "R43"]
+
+[component.market]
+layer = "feature"
+description = "market search: market stats, the market reader models and their routes (Shopee market price, public search)"
+paths = [
+  "backend/src/juli_backend/services/market_stats*",
+  "backend/src/juli_backend/models/market.py",
+  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py",
+  "backend/src/juli_backend/api/routes/shopee_market_common.py",
+]
+docs = ["ADR-117", "ADR-051"]
+rules = ["R6", "R9"]
+
+[component.jobs]
+layer = "feature"
+description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)"
+# Exceptions (a task that is one component's job stays with it): data = workers/services, workers/impact_reader and the
+# ingestion/retention/backfill tasks; shopee = shopee_* tasks, rescore_shop_cards, stock_alert; cards = card, agent,
+# diagnosis and content tasks; connector = connector_freshness_alert; tiktok = credential_refresh_beat;
+# forecast = shopee_layer4_rebuild.
+paths = [
+  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper}.py",
+  "backend/src/juli_backend/workers/{MODULE,README}.md",
+  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper}.py",
+]
+docs = ["backend/src/juli_backend/workers/MODULE.md", "docs/runbooks/"]
+rules = ["R5"]
+
+[component.forecast]
+layer = "feature"
+# shopee_layer4_rebuild is a forecast job: it stays with forecast, not jobs and not shopee.
+description = "forecast service, eval harness, backtests"
+paths = [
+  "backend/src/juli_backend/services/forecast/**",
+  "scripts/f3_backtest_readonly.py",
+  "eval/**",
+  "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
+]
+docs = ["forecast-model-grill (outside repo)", "ADR-121"]
+rules = ["R8"]
+
+[component.dashboard]
+layer = "surface"
+description = "apps/dashboard (TypeScript app, split by app directory only; the directory does not exist yet)"
+paths = [
+  "apps/dashboard/**",
+]
+docs = ["fasttrack/UI-PRINCIPLES.md"]
+rules = ["R1", "R2", "R15", "R16", "R17", "R18"]
+
+[component.demo]
+layer = "surface"
+description = "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports"
+paths = [
+  "apps/demo/**",
+  "backend/src/juli_backend/services/exports/**",
+  "scripts/exports/**",
+  "docs/runbooks/demo-deploy-runbook.md",
+]
+docs = ["apps/demo/MODULE.md", "fasttrack/UI-PRINCIPLES.md", "ADR-094", "ADR-099"]
+rules = ["R1", "R2", "R15", "R16", "R17", "R18", "R19"]
+
+[component.landing]
+layer = "surface"
+description = "apps/landing site, SEO scripts, content plan"
+paths = [
+  "apps/landing/**",
+  "scripts/seo/**",
+  "fasttrack/{content-plan,grill-content-plan,keyword-map}.md",
+  "docs/runbooks/frontend-deploy-runbook.md",
+]
+docs = ["apps/landing/MODULE.md"]
+rules = ["R15", "R20"]
+
+[component.ui-shared]
+layer = "surface"
+description = "packages/ui, theme, brand, utils, design docs, Design-md, shadcn skill"
+paths = [
+  "packages/ui/**",
+  "packages/theme/**",
+  "packages/brand/**",
+  "packages/utils/**",
+  "docs/product/design/**",
+  "Design-md/**",
+  ".agents/skills/**",
+]
+docs = ["docs/product/design/", "ADR-015", "ADR-054", "ADR-102"]
+rules = ["R15", "R18"]
+
+[component.ios]
+layer = "surface"
+description = "SwiftUI iOS app (LEGACY marker present)"
+paths = [
+  "ios/**",
+]
+docs = ["ios/MODULE.md", "ios/LEGACY.md"]
+rules = []
+
+[component.pipeline]
+layer = "tooling"
+# agent-runtime/** (including its artifacts) counts under pipeline only, until T5 deletes it and this glob.
+description = "fast-track pipeline: fasttrack/, agent-runtime/ (legacy loop), .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, architecture-audit"
+paths = [
+  "fasttrack/**",
+  "agent-runtime/**",
+  ".cursor/**",
+  ".claude/**",
+  ".github/**",
+  ".devcontainer/**",
+  "scripts/{clean-local.sh,generate_requirements.py,capture-ui-screenshots.mjs}",
+]
+exclude = [
+  "fasttrack/{content-plan,grill-content-plan,keyword-map}.md",
+  "fasttrack/shopee-isv-services-information.md",
+  ".github/workflows/apiwatch.yml",
+  ".github/workflows/{release,rollback,uptime,release-shape,admin-allow-ssh-ip}.yml",
+]
+docs = ["fasttrack/PIPELINE.md", "fasttrack/DECISIONS.md", "agent-runtime/LEGACY.md"]
+rules = ["R24", "R26", "R28", "R29", "R30", "R31", "R32", "R33", "R34", "R35", "R36", "R37", "R38", "R39", "R40", "R41"]
+
+[component.infra]
+layer = "tooling"
+description = "deploy workflows, nginx, runbooks, screenshots, deployment docs"
+paths = [
+  "infra/**",
+  ".github/workflows/{release,rollback,uptime,release-shape,admin-allow-ssh-ip}.yml",
+  "docs/deployment/**",
+  "docs/runbooks/**",
+  "screenshots/**",
+]
+exclude = [
+  "infra/apiwatch/**",
+  "docs/runbooks/{ingest-gateway-runbook,tiktok-pixel-runbook,apiwatch,app-review-runbook,content-analysis-runbook,frontend-deploy-runbook,demo-deploy-runbook,reviewer-login-runbook}.md",
+]
+docs = ["docs/runbooks/", "docs/deployment/", "ADR-020", "ADR-057"]
+rules = ["R26", "R38"]
+
+# ---- features: the rows of the conformance matrix (tests/unit/test_feature_conformance.py) ----
+# One row per capability-bound feature. `capabilities` are ids from services/capabilities/registry.py. A platform whose
+# capability route is `none` for any of them needs a `declared` reason ("pending: ..." = an adapter is still coming,
+# "unsupported: ..." = the platform does not offer it); a supported cell must not be declared. `market` has no
+# capability-bound feature yet.
+[feature.price_change]
+component = "cards"
+capabilities = ["write_price"]
+
+[feature.listing_edit]
+component = "cards"
+capabilities = ["write_listing"]
+
+[feature.stock_update]
+component = "cards"
+capabilities = ["write_stock"]
+declared = { shopee = "pending: no Connector form map yet" }
+
+[feature.discount_promo]
+component = "cards"
+capabilities = ["promo_discount"]
+
+[feature.flash_sale]
+component = "cards"
+capabilities = ["promo_flash_sale"]
+
+[feature.bmsm_promo]
+component = "cards"
+capabilities = ["promo_bmsm"]
+
+[feature.voucher_create]
+component = "cards"
+capabilities = ["voucher"]
+
+[feature.bundle_deal]
+component = "cards"
+capabilities = ["bundle"]
+
+[feature.ads_campaign]
+component = "cards"
+capabilities = ["ads_campaign", "read_ads"]
+
+[feature.affiliate_commission]
+component = "cards"
+capabilities = ["affiliate_commission"]
+
+[feature.live_schedule]
+component = "cards"
+capabilities = ["live_schedule"]
+declared = { shopee = "unsupported: not offered on Shopee VN seller flows in Juli", tiktok = "unsupported: TikTok Shop has no API to schedule a LIVE for a shop" }
+
+[feature.shop_tab]
+component = "cards"
+capabilities = ["shop_tab"]
+declared = { shopee = "pending: not offered yet" }
+
+[feature.shop_totals_answers]
+component = "chat"
+capabilities = ["read_shop_totals", "read_orders"]
+
+[feature.unsettled_orders_answers]
+component = "chat"
+capabilities = ["unsettled_orders"]
+declared = { tiktok = "pending: no settlement read for TikTok Shop in Juli yet" }
+
+[feature.order_forecast]
+component = "forecast"
+capabilities = ["read_orders"]
+
+[feature.daily_kpi_refresh]
+component = "jobs"
+capabilities = ["read_shop_totals", "read_orders"]
+
+# ---- separate repos / folders (not in the juli repo; own CLAUDE.md where present) ----
+[repo.content-engine]
+path = "/Users/macos/Juli-AI-v2/juli-content-engine"
+docs = ["CLAUDE.md", "PLAYBOOK.md"]
+
+[repo.client-ops]
+path = "/Users/macos/Juli-AI-v2/juli-client-ops"
+docs = ["CLAUDE.md", "README.md", "handoff/"]
+note = "client data lives here, never in the juli repo"
+
+[repo.sim-pilot]
+path = "/Users/macos/juli-sim-pilot"
+docs = ["research/findings_ledger.md", "PIPELINE.md"]
+
+[repo.leadgen]
+path = "/Users/macos/Juli-AI-leadgen-work-local"
+also = ["/Users/macos/lead-generation-w-claude", "/Users/macos/juli-prospects"]
+note = "outreach is owner-approved only (CLAUDE.md workspace)"
+
+[repo.public-mirror]
+path = "/Users/macos/Juli-AI-v2/Juli-AI"
+remote = "github.com/thienphung00/Juli-AI (public)"
+note = "checkout of the public repo, same content as the juli repo; no client data"
+
+# Other local folders seen: /Users/macos/juli-ops, /Users/macos/juli-frontend, /Users/macos/juli-fasttrack (old handoff folder), /Users/macos/Juli-AI-v2/juli-design, /Users/macos/Juli-AI-v2/onboarding-<client> (client folder; belongs with client-ops), /Users/macos/Juli-AI-v2/pipeline-eval (weekly eval + hooks; belongs with pipeline, outside the repo). Owner decides whether they become repos or archive.
