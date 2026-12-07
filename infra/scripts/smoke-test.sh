@@ -116,7 +116,7 @@ else
             continue
         fi
         login_chunk_body="$(curl -sS "https://${APP_DOMAIN}${login_page_chunk}")"
-        if printf '%s' "${login_chunk_body}" | grep -qE 'loginAsReviewer|Đăng nhập demo|Tiếp tục'; then
+        if grep -qE 'loginAsReviewer|Đăng nhập demo|Tiếp tục' <<< "${login_chunk_body}"; then
             login_demo_ok=true
             break
         fi

@@ -176,6 +176,75 @@ done'''
     assert "demo:unchanged" in result.stdout
 
 
+def test_a_change_inside_a_diff_larger_than_the_pipe_buffer_is_still_detected(
+    tmp_path: Path,
+) -> None:
+    """2026-12-07: a 1557-file diff (~77 KB of names) made `printf | grep -q` under
+    pipefail exit 141 (SIGPIPE), so the api and demo lanes were skipped as unchanged
+    and the deploy reported success with the old release still live."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@t",
+    }
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=env
+        ).stdout.strip()
+
+    git("init", "-q")
+    (repo / "backend").mkdir()
+    (repo / "backend" / "api.py").write_text("v1")
+    git("add", "-A")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    # `backend/` sorts before `docs/`, so the match comes early and >64 KB follows it.
+    (repo / "backend" / "api.py").write_text("v2")
+    docs = repo / "docs" / ("long-directory-name-" * 3)
+    docs.mkdir(parents=True)
+    for i in range(1500):
+        (docs / f"scrubbed-document-number-{i:05d}.md").write_text(str(i))
+    git("add", "-A")
+    git("commit", "-qm", "big scrub")
+    head = git("rev-parse", "HEAD")
+    names = git("diff", "--name-only", base, head)
+    assert len(names.encode()) > 128 * 1024, "fixture must exceed the pipe buffer"
+
+    releases = tmp_path / "releases"
+    live = releases / "live"
+    git("worktree", "add", "-f", str(live), base)
+    for link in ("current", "demo-current", "landing-current"):
+        (releases / link).symlink_to(live)
+
+    body = f'''
+CANONICAL_ROOT="{repo}"
+RELEASES_ROOT="{releases}"
+for l in api demo landing; do
+    if lane_changed "$l" "{head}"; then echo "$l:changed"; else echo "$l:unchanged"; fi
+done'''
+    result = run_sourced(body)
+    assert result.returncode == 0, result.stderr
+    assert "api:changed" in result.stdout
+    assert "demo:unchanged" in result.stdout
+    assert "landing:unchanged" in result.stdout
+
+
+def test_no_deploy_script_pipes_a_variable_into_grep_q() -> None:
+    """Under pipefail, `printf "$big" | grep -q` fails with SIGPIPE on large input."""
+    import re
+
+    pattern = re.compile(r"(printf|echo)\b[^|\n]*\$\{?\w+\}?[^|\n]*\|\s*grep\s+-\w*q")
+    for name in ("deploy.sh", "smoke-test.sh"):
+        text = (REPO_ROOT / "infra" / "scripts" / name).read_text(encoding="utf-8")
+        hits = [ln for ln in text.splitlines() if pattern.search(ln) and "cors_header" not in ln]
+        assert hits == [], f"{name}: {hits}"
+
+
 def test_release_record_carries_only_observed_outcomes(tmp_path: Path) -> None:
     """AC: a defaulted or assumed success cannot be recorded."""
     body = f'''
