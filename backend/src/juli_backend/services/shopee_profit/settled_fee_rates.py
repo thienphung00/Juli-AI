@@ -37,6 +37,8 @@ LEARNED_CODES = (FEE_FIXED, FEE_SERVICE, FEE_PAYMENT)
 #: newest settlements read per shop
 LEARN_ROWS = 3000
 #: a learned schedule applies to every order (the version starts before any order)
+#: platforms whose orders carry the platform's own settlement fees (no Shopee seed)
+SETTLEMENT_ONLY_PLATFORMS = frozenset({"tiktok"})
 EPOCH = date(2000, 1, 1)
 #: one settled order: (order day, {fee code: amount the seller bore or None}, fee base)
 SettledOrder = tuple[date | None, Mapping[str, Decimal | None], Decimal | None]

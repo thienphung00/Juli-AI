@@ -24,7 +24,14 @@ from juli_backend.services.metrics.registry import (
     Platform,
     source_for,
 )
-from juli_backend.services.shopee_analytics import ads_gate, materialize, tiktok_days
+from juli_backend.services.shopee_analytics import (
+    ads_gate,
+    loaders,
+    materialize,
+    service,
+    tiktok_days,
+)
+from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit import settled_fee_rates as sfr
 from tests.support.builders import make_shop, make_user
 
@@ -239,6 +246,25 @@ async def test_a_day_without_an_analytics_row_reads_like_a_shopee_day_without_a_
     row = await _day(session, shop.id, DAY)
     assert row.gmv == Decimal(100_000) and row.orders == 1 and not row.complete
     assert row.sources["gmv"] == "order_lines" and row.sources["orders"] == "order_lines"
+
+
+async def test_the_live_context_carries_the_same_learned_rates_as_the_rebuild(session):
+    shop = await _tiktok_shop(session, settled=6)
+    ctx = await loaders.load_context(session, shop.id)
+    learned = sfr.learn(_orders(6))
+    assert ctx.settled_stamp == learned.stamp == ctx.fee_stamp
+    assert [r.components for r in ctx.formula_rows] == [learned.components()]
+    none = await loaders.load_context(session, (await _tiktok_shop(session, settled=2)).id)
+    assert none.settled_stamp == "none" and none.formula_rows == []
+
+
+async def test_the_stored_and_the_live_tiktok_profit_of_a_day_are_equal(session):
+    shop = await _tiktok_shop(session, settled=6)
+    await materialize.rebuild_days(session, shop.id, [DAY])
+    stored = _before_ads(await _day(session, shop.id, DAY))
+    ctx = await loaders.load_context(session, shop.id)
+    live = await service.load_view(session, shop.id, ctx, Window(DAY, DAY))
+    assert stored is not None and live.profit.profit == stored
 
 
 # ---------------------------------------------------------------- B6-10: Shopee rows unchanged

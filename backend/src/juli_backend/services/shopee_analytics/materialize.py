@@ -54,7 +54,6 @@ from juli_backend.models.shopee_profit import (
 )
 from juli_backend.repositories import PlatformDailyMetricsRepo
 from juli_backend.services.shopee_analytics import (
-    fee_table,
     funnel_check,
     loaders,
     period_spread,
@@ -674,18 +673,10 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
     ctx0 = await loaders.load_context(session, shop_id)
     shop = await session.get(Shop, shop_id)
     settlement_only = shop is not None and shop.platform in tiktok_days.SETTLEMENT_ONLY_PLATFORMS
-    learned = settled_fee_rates.SettledFeeRates()
-    if settlement_only and shop is not None:
-        # P101 W3 (M-5), B6-2: a TikTok order's fees are its settlement's, never Shopee's; an order
-        # with no settlement yet is estimated from the rates learned on this shop's own settled
-        # orders (the Shopee learned-rate pattern), no rate learned = unknown (below)
-        learned = await settled_fee_rates.load(session, shop_id, shop.platform)
-        ctx0 = replace(
-            ctx0,
-            formula_rows=[fee_table.FormulaRow((), settled_fee_rates.EPOCH, learned.components())]
-            if not learned.empty
-            else [],
-        )
+    # P101 W3 (M-5), B6-2: a TikTok order's fees are its settlement's; an order with no settlement
+    # yet is estimated from the rates learned on this shop's own settled orders (load_context, the
+    # one context the live path reads too); no rate learned = unknown (below)
+    no_rate = settlement_only and ctx0.settled_stamp == "none"
     series: dict[period_spread.Period, dict[date, ShopDay]] = {}  # one read per period
     # P101 W3: a shop's daily analytics (none for a Shopee shop: nothing below changes for it)
     analytics = await tiktok_days.load_days(session, shop_id, wanted)
@@ -710,10 +701,10 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
         if tiktok_days.unsettled_items(view):
             rows.shop["detail"] = {
                 **(rows.shop.get("detail") or {}),
-                FEE_RATE_KEY: learned.stamp if settlement_only else ctx0.fee_stamp,
+                FEE_RATE_KEY: ctx0.fee_stamp,
             }
         if settlement_only and shop is not None:
-            if learned.empty:  # no learned rate: an unsettled order's fee is unknown, not guessed
+            if no_rate:  # no learned rate: an unsettled order's fee is unknown, not guessed
                 rows = tiktok_days.settled_profit_only(rows, tiktok_days.unsettled_items(view))
             rows = tiktok_days.without_ads_profit(rows, shop.platform)  # owner W3-Q5 = a
         have = set(

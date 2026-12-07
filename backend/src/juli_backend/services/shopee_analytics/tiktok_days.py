@@ -44,7 +44,7 @@ from juli_backend.models.shopee_metrics import RESIDUAL_ITEM
 from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
 from juli_backend.services.shop_diagnosis.channels import Channel, Counts, read_counts
 from juli_backend.services.shopee_analytics import ads_gate
-from juli_backend.services.shopee_profit import registry_ratios
+from juli_backend.services.shopee_profit import registry_ratios, settled_fee_rates
 from juli_backend.services.shopee_profit.flows import FLOW_LABELS, FlowMetrics, FlowTable
 
 #: = ``integrations.tiktok.mapping.A34_BLOCKS_KEY`` (restated, as ``optimize_product_cards``
@@ -427,7 +427,7 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
 #: Platforms whose profit stands on the order's settlement alone (coordinator, M-5): their
 #: shops never read the Shopee fee formula table, and a delivered order with no settlement row
 #: has no profit yet (None), never a formula estimate. Data, not a platform check.
-SETTLEMENT_ONLY_PLATFORMS = frozenset({"tiktok"})
+SETTLEMENT_ONLY_PLATFORMS = settled_fee_rates.SETTLEMENT_ONLY_PLATFORMS
 
 
 def unsettled_items(view: Any) -> set[str]:
