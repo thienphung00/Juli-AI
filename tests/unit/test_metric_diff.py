@@ -1,0 +1,162 @@
+"""`fasttrack/bin/metric_diff.py` (W50 A8): base vs head headline metrics, read-only.
+
+Postgres cases run on the LOCAL throwaway database (`fasttrack/bin/pg-test.sh
+tests/unit/test_metric_diff.py`); they skip without one.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+import uuid
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+REPO = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location("metric_diff", REPO / "fasttrack/bin/metric_diff.py")
+md = importlib.util.module_from_spec(_spec)
+sys.modules["metric_diff"] = md
+_spec.loader.exec_module(md)
+
+PG_URL = os.environ.get("DATABASE_URL", "").strip()
+requires_postgres = pytest.mark.skipif(
+    not PG_URL.startswith("postgresql"), reason="DATABASE_URL is not set to a Postgres instance"
+)
+pytestmark = pytest.mark.timeout(120)
+
+METRICS = (("gmv", "GMV", "money"), ("orders", "Đơn", "count"), ("margin", "Biên", "pp"))
+SHOP = uuid.uuid4()
+
+
+def _rows(gmv: str, orders: str = "10", margin: str | None = "12.5") -> list[dict]:
+    return [{"platform": "shopee", "values": {"gmv": gmv, "orders": orders, "margin": margin}}]
+
+
+def test_identical_sides_have_no_difference():
+    lines, code = md.compare(_rows("1000"), _rows("1000"), {}, METRICS)
+    assert code == 0 and "unexplained_differences=0" in lines[-1]
+
+
+def test_a_difference_without_a_reason_fails():
+    lines, code = md.compare(_rows("1000"), _rows("900"), {}, METRICS)
+    assert code == 1 and "UNEXPLAINED" in "\n".join(lines)
+    assert "-10.00%" in "\n".join(lines) and "unexplained_differences=1" in lines[-1]
+
+
+def test_a_reason_line_explains_it():
+    lines, code = md.compare(
+        _rows("1000"), _rows("900"), {"gmv": "cancelled orders now dropped"}, METRICS
+    )
+    assert code == 0 and "cancelled orders now dropped" in "\n".join(lines)
+
+
+def test_missing_on_one_side_is_a_difference_not_a_zero():
+    _, code = md.compare(_rows("1000"), _rows("1000", margin=None), {}, METRICS)
+    assert code == 1
+
+
+def test_a_reason_for_another_metric_does_not_cover_it():
+    _, code = md.compare(_rows("1000"), _rows("900"), {"orders": "x"}, METRICS)
+    assert code == 1
+
+
+def test_reasons_file_is_one_metric_per_line(tmp_path):
+    f = tmp_path / "reasons.txt"
+    f.write_text("# comment\ngmv: dropped cancelled\n\norders : none\nbad line\n")
+    assert md.read_reasons(f) == {"gmv": "dropped cancelled", "orders": "none"}
+    assert md.read_reasons(None) == {}
+
+
+def test_export_holds_the_commit_tree_and_not_the_working_changes(tmp_path):
+    dest = md.export_sha("HEAD", tmp_path / "x")
+    assert (dest / "fasttrack" / "bin" / "live_check.py").is_file()
+    assert (dest / "backend" / "src" / "juli_backend").is_dir()
+
+
+def test_bad_shop_id_is_a_usage_error(capsys):
+    assert md.main(["--base", "HEAD", "--shop", "not-a-uuid"]) == 2
+
+
+# ------------------------------------------- Postgres fixture: a reader that drops rows
+@pytest.fixture
+def orders_table():
+    name = "metric_diff_t_" + uuid.uuid4().hex[:10]
+    eng = create_engine(PG_URL)
+    with eng.begin() as c:
+        c.execute(text(f"CREATE TABLE public.{name} (shop_id uuid, status text, gmv numeric)"))  # noqa: S608
+        for status, gmv in (("completed", 100), ("completed", 50), ("cancelled", 30)):
+            c.execute(
+                text(f"INSERT INTO public.{name} VALUES (:s, :st, :g)"),  # noqa: S608
+                {"s": SHOP, "st": status, "g": gmv},
+            )
+    yield name
+    with eng.begin() as c:
+        c.execute(text(f"DROP TABLE IF EXISTS public.{name}"))
+    eng.dispose()
+
+
+def _reader(table: str, *, drop_cancelled: bool):
+    async def read(session, shop, _win):
+        extra = " AND status <> 'cancelled'" if drop_cancelled else ""
+        row = (
+            await session.execute(
+                text(f"SELECT sum(gmv), count(*) FROM public.{table} WHERE shop_id = :s{extra}"),  # noqa: S608
+                {"s": shop},
+            )
+        ).one()
+        return {"gmv": Decimal(row[0]), "orders": Decimal(row[1]), "_platform": "shopee"}
+
+    return read
+
+
+async def _side(table: str, *, drop_cancelled: bool) -> list[dict]:
+    from juli_backend.core.config.runtime import async_database_url
+
+    eng = create_async_engine(async_database_url(PG_URL))
+    try:
+        factory = async_sessionmaker(eng, expire_on_commit=False)
+        return await md.collect(
+            factory, [SHOP], None, _reader(table, drop_cancelled=drop_cancelled)
+        )
+    finally:
+        await eng.dispose()
+
+
+@requires_postgres
+async def test_head_that_drops_rows_is_flagged_and_a_reason_clears_it(orders_table):
+    base = await _side(orders_table, drop_cancelled=False)
+    head = await _side(orders_table, drop_cancelled=True)
+    assert base[0]["values"]["orders"] == "3" and head[0]["values"]["orders"] == "2"
+    lines, code = md.compare(base, head, {}, METRICS[:2])
+    assert code == 1 and "UNEXPLAINED" in "\n".join(lines)
+    reasons = {"gmv": "cancelled excluded by design", "orders": "cancelled excluded by design"}
+    assert md.compare(base, head, reasons, METRICS[:2])[1] == 0
+
+
+@requires_postgres
+async def test_same_code_both_sides_exits_0(orders_table):
+    base = await _side(orders_table, drop_cancelled=False)
+    head = await _side(orders_table, drop_cancelled=False)
+    assert md.compare(base, head, {}, METRICS[:2])[1] == 0
+
+
+@requires_postgres
+async def test_a_write_in_the_read_path_is_rejected(orders_table):
+    async def writer(session, _shop, _win):
+        await session.execute(text(f"DELETE FROM public.{orders_table}"))  # noqa: S608
+        return {}
+
+    from juli_backend.core.config.runtime import async_database_url
+
+    eng = create_async_engine(async_database_url(PG_URL))
+    try:
+        with pytest.raises(Exception) as err:  # noqa: PT011 - SQLSTATE asserted below
+            await md.collect(async_sessionmaker(eng, expire_on_commit=False), [SHOP], None, writer)
+        assert getattr(err.value.orig, "sqlstate", None) == "25006"
+    finally:
+        await eng.dispose()
