@@ -761,14 +761,25 @@ async def run_layer4_rebuild_fanout(
             try:
                 async with with_sticky_shop_scope(session, shop.shop_id):
                     days += await rebuild(session, shop.shop_id, today=today)
-                    # B6-7: the days an older rule built, or a long run marked outdated, past
-                    # the 90-day window (never raises; a failure is retried next night)
-                    days += await materialize.rebuild_outdated(session, shop.shop_id)
                     await session.commit()
             except Exception as exc:
                 await session.rollback()
                 logger.error(
                     "tiktok_layer4_rebuild_failed",
+                    extra={"shop_id": str(shop.shop_id), "error_type": type(exc).__name__},
+                    exc_info=True,
+                )
+            # B6-7: the days an older rule built, or a long run marked outdated, past the
+            # 90-day window. Its own try after the recent rebuild is committed: a failure here
+            # never undoes that rebuild nor stops the next shop (retried next night).
+            try:
+                async with with_sticky_shop_scope(session, shop.shop_id):
+                    days += await materialize.rebuild_outdated(session, shop.shop_id)
+                    await session.commit()
+            except Exception as exc:
+                await session.rollback()
+                logger.error(
+                    "tiktok_outdated_rebuild_failed",
                     extra={"shop_id": str(shop.shop_id), "error_type": type(exc).__name__},
                     exc_info=True,
                 )

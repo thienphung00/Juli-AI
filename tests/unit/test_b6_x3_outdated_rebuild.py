@@ -83,3 +83,59 @@ async def test_the_tiktok_nightly_also_rebuilds_outdated_days(monkeypatch):
     )
     assert [c[0] for c in calls] == ["recent", "outdated"]
     assert days == 5
+
+
+async def test_a_failing_outdated_pass_never_stops_the_next_shop_or_undoes_the_recent_rebuild(
+    monkeypatch,
+):
+    shops = [SimpleNamespace(shop_id=uuid.UUID(int=i)) for i in (1, 2)]
+    log: list[str] = []
+
+    class _Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def commit(self):
+            log.append("commit")
+
+        async def rollback(self):
+            log.append("rollback")
+
+    class _Scope:
+        async def __aenter__(self):
+            return None
+
+        async def __aexit__(self, *exc):
+            return None
+
+    async def enumerate_shops(_s):
+        return shops
+
+    async def rebuild(_s, shop_id, *, today):
+        log.append(f"recent:{shop_id.int}")
+        return 3
+
+    async def outdated(_s, shop_id):
+        log.append(f"outdated:{shop_id.int}")
+        if shop_id.int == 1:
+            raise RuntimeError("boom")
+        return 2
+
+    import juli_backend.database.tenant_context as tc
+
+    monkeypatch.setattr(tc, "with_sticky_shop_scope", lambda s, i: _Scope())
+    monkeypatch.setattr(materialize, "rebuild_outdated", outdated)
+    days = await shop_ingestion.run_layer4_rebuild_fanout(
+        lambda: _Session(),
+        enumerate_fn=enumerate_shops,
+        rebuild_fn=rebuild,
+        now=datetime(2026, 12, 7, tzinfo=UTC),
+    )
+    assert log == [
+        "recent:1", "commit", "outdated:1", "rollback",
+        "recent:2", "commit", "outdated:2", "commit",
+    ]  # fmt: skip
+    assert days == 3 + 3 + 2
