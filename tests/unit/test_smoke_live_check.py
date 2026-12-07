@@ -694,3 +694,82 @@ def test_live_check_holds_no_transaction_while_waiting_on_http(
     )  # fmt: skip
     run(live.amain(args))
     assert events.index("rollback") < events.index("http")
+
+
+# ------------------------------------------------------------------ B6-F: the three margins
+#: a window whose day rows also store the registry's ladder components on every day
+LADDER_DAILY = {
+    **DAILY,
+    "cogs": 300_000, "packaging": 20_000, "fees": 90_000, "shipping_net": 40_000,
+    "cogs_days": 7, "packaging_days": 7, "fees_days": 7, "shipping_net_days": 7,
+}  # fmt: skip
+
+
+def test_registry_margins_all_divide_by_net_revenue_known_stored_as_buyer_paid_known() -> None:
+    from juli_backend.services.metrics import COMPONENTS, METRICS
+    from juli_backend.services.metrics.registry import Platform
+
+    for mid in ("margin_gross", "margin_contribution", "margin"):
+        assert METRICS[mid].formula[0] == "div"
+        assert METRICS[mid].formula[-1] == "net_revenue_known"  # one base for all three
+    assert (
+        COMPONENTS["net_revenue_known"].sources[Platform.shopee].field
+        == "buyer_paid_known"  # the column live_check falls back to
+    )
+    assert set(live.LADDER_COMPONENTS["margin_gross"]) == {"cogs", "packaging"}
+    assert set(live.LADDER_COMPONENTS["margin_contribution"]) == {
+        "cogs", "packaging", "fees", "shipping_net",
+    }  # fmt: skip
+
+
+def test_three_margins_from_stored_ladder_components() -> None:
+    ref = live.reference_from_rows(PLAT, LADDER_DAILY, WIN)
+    base = Decimal(900_000)
+    assert ref["margin_base"] == "buyer_paid_known"
+    assert ref["margin_gross"] == (base - 320_000) / base * 100
+    assert ref["margin_contribution"] == (base - 450_000) / base * 100
+    assert ref["margin"] == Decimal(400_000) / base * 100
+    assert ref["ladder_missing"] == {}
+    api = {k: ref[k] for k, _, _ in live.METRICS}
+    c = by(live.compare(api, ref))
+    for mid in ("margin_gross", "margin_contribution", "margin"):
+        assert c[mid].status == live.OK and c[mid].cause == "÷ buyer_paid_known"
+    api["margin_contribution"] = ref["margin_contribution"] + Decimal("0.5")
+    assert by(live.compare(api, ref))["margin_contribution"].status == live.MISMATCH
+
+
+def test_stored_net_revenue_known_column_wins_as_the_base() -> None:
+    daily = {**LADDER_DAILY, "net_revenue_known": 1_000_000, "net_revenue_known_days": 7}
+    ref = live.reference_from_rows(PLAT, daily, WIN)
+    assert ref["margin_base"] == "net_revenue_known"
+    assert ref["margin"] == Decimal(40)
+    assert ref["margin_gross"] == Decimal(68)
+
+
+def test_a_component_missing_on_one_day_keeps_its_margin_unverifiable() -> None:
+    daily = {**LADDER_DAILY, "cogs_days": 6}  # one day without a stored cogs
+    ref = live.reference_from_rows(PLAT, daily, WIN)
+    assert ref["margin_gross"] is None and ref["margin_contribution"] is None
+    assert ref["ladder_missing"]["margin_gross"] == ["cogs"]
+    c = cmp(good_api(), daily=daily)
+    assert c["margin_gross"].status == live.UNVERIFIABLE
+    assert c["margin_gross"].cause == "no stored writer for cogs"
+    assert c["margin"].status == live.OK  # profit / base needs no ladder component
+
+
+def test_gross_verified_while_contribution_names_its_missing_components() -> None:
+    daily = {**LADDER_DAILY, "fees_days": 0, "shipping_net_days": 0}
+    ref = live.reference_from_rows(PLAT, daily, WIN)
+    assert ref["margin_gross"] is not None and ref["margin_contribution"] is None
+    c = by(live.compare({k: ref[k] for k, _, _ in live.METRICS}, ref))
+    assert c["margin_gross"].status == live.OK
+    assert c["margin_contribution"].status == live.UNVERIFIABLE
+    assert c["margin_contribution"].cause == "no stored writer for fees, shipping_net"
+
+
+def test_today_unwritten_ladder_names_every_missing_component() -> None:
+    c = cmp(good_api())  # DAILY: no ladder column stored (prod 2026-12-07: 100 % NULL)
+    assert c["margin_gross"].cause == "no stored writer for cogs, packaging"
+    assert c["margin_contribution"].cause == (
+        "no stored writer for cogs, packaging, fees, shipping_net"
+    )
