@@ -316,3 +316,6 @@ async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(
     ctx = await loaders.load_context(session, shop.id)
     live = await service.load_view(session, shop.id, ctx, Window(DAY, DAY))
     assert live.profit.profit is None and live.profit.covered_margin_profit is None
+    assert live.profit.products and all(
+        pp.profit is None and pp.margin_pct is None for pp in live.profit.products.values()
+    )

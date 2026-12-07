@@ -605,7 +605,18 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
         # B6-2 / #327: a settlement-only (TikTok) shop with no learned fee rate: a delivered order
         # without a settlement has no known fee, so the day's profit is unknown (NULL), exactly
         # as the stored row (``tiktok_days.settled_profit_only``)
-        profit = replace(profit, profit=None, covered_margin_profit=None)
+        unsettled = {
+            ln.product_id for ln, _ in pairs if ln.status.carries_profit and ln.income is None
+        }
+        profit = replace(
+            profit,
+            profit=None,
+            covered_margin_profit=None,
+            products={
+                i: replace(pp, profit=None) if i in unsettled else pp
+                for i, pp in profit.products.items()
+            },
+        )
     matrix = build_source_matrix(pairs)
 
     # Totals from only some days of the window (the file upload trails the Connector's sync)

@@ -113,7 +113,9 @@ class ProductProfit:
     gmv_covered: Decimal
     contribution: Decimal  # covered lines, before ads
     ad_spend: Decimal  # from the ads report by product
-    profit: Decimal  # contribution - ad_spend (partial when coverage < 100 %)
+    #: contribution - ad_spend (partial when coverage < 100 %); None = unknown (a settlement-only
+    #: shop's unsettled order with no learned fee rate, #327)
+    profit: Decimal | None
     line_ads_display: Decimal  # display aid: sum of the line-level ad split
     excluded_orders: int = 0  # cancelled / undelivered: in ``gmv`` only, outside the profit base
     ads: AdsFigures | None = None  # the report row, when given
@@ -501,7 +503,10 @@ def scope_margin_pct(profit: ShopProfit, item_ids: Sequence[str] = ()) -> Decima
     if len(rows) == 1:
         return rows[0].margin_pct
     covered = sum((p.buyer_paid_covered for p in rows), ZERO)
-    return pct_points(rr.margin(sum((p.profit for p in rows), ZERO), covered))
+    known = [p.profit for p in rows]
+    if any(v is None for v in known):  # one product's profit is unknown: so is the scope's
+        return None
+    return pct_points(rr.margin(sum((v for v in known if v is not None), ZERO), covered))
 
 
 NO_KNOWN_COST_LABEL = "chưa có đơn nào có đủ chi phí"
