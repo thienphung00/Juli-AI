@@ -319,7 +319,7 @@ async def test_t3_2_a_category_that_is_not_a_digit_string_is_refused(session):
     for bad in ("abc", "", "1 2", -5, "9" * 33):
         with pytest.raises(IngestRejected) as refused:
             await _ingest(session, shop, "market_search", _body([_card(1, 1000, category=bad)]))
-        assert refused.value is not None, bad
+        assert refused.value.status == 422, bad
 
 
 async def test_t3_3_our_item_is_matched_to_its_category_by_item_id_or_not_at_all(session):

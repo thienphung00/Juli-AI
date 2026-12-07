@@ -58,12 +58,24 @@ def test_stale_limit_is_a_registry_constant_of_three_days() -> None:
 
 
 def test_only_extension_lines_with_original_equal_deal_and_no_promo_are_eligible() -> None:
-    assert is_eligible("extension", D(80000), D(80000), "none")
-    assert not is_eligible("file", D(80000), D(80000), "none")  # file rows keep their own price
-    assert not is_eligible("extension", D(100000), D(80000), "none")  # already has a list price
-    assert not is_eligible("extension", D(80000), D(80000), "flash_sale")  # promo stated
-    assert not is_eligible("extension", D(80000), D(80000), "discount")
-    assert not is_eligible("api", D(80000), D(80000), "none")
+    answers = {
+        "extension, original = deal, no promo": is_eligible(
+            "extension", D(80000), D(80000), "none"
+        ),
+        "file rows keep their own price": is_eligible("file", D(80000), D(80000), "none"),
+        "already has a list price": is_eligible("extension", D(100000), D(80000), "none"),
+        "flash sale stated": is_eligible("extension", D(80000), D(80000), "flash_sale"),
+        "discount stated": is_eligible("extension", D(80000), D(80000), "discount"),
+        "api source": is_eligible("api", D(80000), D(80000), "none"),
+    }
+    assert answers == {
+        "extension, original = deal, no promo": True,
+        "file rows keep their own price": False,
+        "already has a list price": False,
+        "flash sale stated": False,
+        "discount stated": False,
+        "api source": False,
+    }
 
 
 def test_a_combo_line_is_eligible_and_is_judged_on_the_price_before_the_combo() -> None:
