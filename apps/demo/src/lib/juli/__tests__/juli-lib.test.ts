@@ -64,6 +64,34 @@ describe("juliHref (U7)", () => {
     expect(juliHref({ kind: "ads" })).toBe("/quang-cao");
     expect(juliHref({ kind: "card", card_code: "JC-1" })).toContain("the=JC-1");
   });
+
+  it("L1: a TikTok link opens the same shared page with the same metric, product and period", () => {
+    const window = { from: "2026-11-12", to: "2026-11-18" };
+    const links = [
+      { kind: "metric", metric: "ctor", ...window },
+      { kind: "channel", metric: "ctor", channel: "product_card", ...window },
+      { kind: "product", item_id: "1001", ...window },
+      { kind: "product" },
+    ] as const;
+    for (const link of links) expect(juliHref(link, "tiktok")).toBe(juliHref(link, "shopee"));
+    // The ads page is Shopee-only: a TikTok ads link opens the shared margin view, never /quang-cao.
+    const ads = juliHref({ kind: "ads", ...window }, "tiktok");
+    expect(ads).not.toContain("/quang-cao");
+    expect(ads).toContain("/phan-tich");
+    expect(ads).toContain("metric=margin");
+    const metric = juliHref({ kind: "metric", metric: "ctor", ...window }, "tiktok");
+    expect(metric).toContain("/phan-tich");
+    expect(metric).toContain("metric=ctor");
+    expect(metric).toContain("tu=2026-11-12");
+    expect(juliHref({ kind: "product", item_id: "1001", ...window }, "tiktok")).toContain("/san-pham/1001");
+    expect(juliHref({ kind: "card", card_code: "JC-1" }, "tiktok")).toBe(juliHref({ kind: "card", card_code: "JC-1" }, "shopee"));
+  });
+
+  it("Shopee links stay byte for byte", () => {
+    expect(juliHref({ kind: "metric", metric: "ctor", from: "2026-11-12", to: "2026-11-18" })).toMatchInlineSnapshot(`"/phan-tich?metric=ctor&ky=tuy-chon&tu=2026-11-12&den=2026-11-18"`);
+    expect(juliHref({ kind: "product", item_id: "1001", from: "2026-11-12", to: "2026-11-18" })).toMatchInlineSnapshot(`"/san-pham/1001?ky=tuy-chon&tu=2026-11-12&den=2026-11-18"`);
+    expect(juliHref({ kind: "ads" })).toBe("/quang-cao");
+  });
 });
 
 function sseResponse(frames: string[], keepOpen = false): Response {

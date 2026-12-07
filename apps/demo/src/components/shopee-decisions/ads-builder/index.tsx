@@ -6,6 +6,7 @@ import { ShopeeApiError } from "../../../lib/shopee-analytics/client";
 import type { BuilderApi, PickerProduct } from "../../../lib/shopee-decisions/builder-api";
 import { useRecoMaybe } from "../../../lib/shopee-decisions/context";
 import type { Breach } from "../../../lib/shopee-decisions/types";
+import { queuePlace } from "../../../lib/shopee-decisions/builder-p92";
 import { breachWarnLines } from "../../../lib/shopee-decisions/versions";
 import { BreachDialog } from "../versions";
 import type { AdsResponse, BuilderP98Api } from "../../../lib/shopee-decisions/builder-p98-api";
@@ -69,7 +70,7 @@ export function AdsBuilder({ api, products, initialItems = [] }: { readonly api:
     try {
       if (act.kind === "choose") {
         const out = await builder.choose({ versions: [row.spec], chosen: 0, acknowledgeBreaches: ack });
-        setDone((d) => ({ ...d, [`choose-${act.index}`]: `Đã chuyển sang Quyết định · thẻ thủ công ${out.code ?? out.id}.` }));
+        setDone((d) => ({ ...d, [`choose-${act.index}`]: `Đã lưu · thẻ thủ công ${out.code ?? out.id}${queuePlace(out) ? ` · ${queuePlace(out)}` : ""}.` }));
       } else {
         const out = await builder.group({ versions: [row.spec], members: [0], days: planDays(row.days), start: row.spec["start"] ? String(row.spec["start"]) : null, acknowledgeBreaches: ack });
         setDone((d) => ({ ...d, [`plan-${act.index}`]: `Đã thêm vào Kế hoạch (${out.saved.map((c) => c.code ?? c.id).join(", ")}). Chưa thực hiện gì.` }));

@@ -24,6 +24,16 @@ export type Kind92 =
   | "affiliate"
   | "price_display";
 
+/**
+ * Where a saved card is, from its place in the product's queue (P91 D-1): Quyết định shows place 1 only,
+ * the others wait on the product's Sản phẩm page. Null when the card has no queue place (shop-wide, draft).
+ */
+export function queuePlace(result: { readonly product_queue?: number | null; readonly status: string }): string | null {
+  const n = result.product_queue;
+  if (n == null || result.status === "draft") return null;
+  return n === 1 ? "đang ở Quyết định" : `thứ ${n} của sản phẩm, chờ ở trang Sản phẩm`;
+}
+
 export const MAX_VERSIONS = 4;
 /** Shopee's own title limit (its field shows n/120): the one constant, shared with the card page. */
 export const MAX_TITLE = MAX_TITLE_CHARS;

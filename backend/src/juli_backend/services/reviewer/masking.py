@@ -387,7 +387,7 @@ class ReviewerMasker:
         #: P86: whole-word, diacritics-insensitive terms: the shop-name / operator words,
         #: the catalog-derived brands, and (while walking) a payload's ``brand`` values.
         self._brand_terms: set[str] = {*terms, *dictionary.catalog_brands}
-        self._brand_fold: re.Pattern[str] | None = None
+        self._brand_fold: brands.BrandMatcher | None = None
 
     # -- collect -------------------------------------------------------------------
 
