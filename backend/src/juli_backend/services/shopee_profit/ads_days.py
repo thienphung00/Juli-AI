@@ -98,7 +98,8 @@ def resolve_ad_days(
 def _period_day(
     by_campaign: Mapping[str, Mapping[tuple[date, date], list[AdWindow]]], day: date
 ) -> DayAds | None:
-    spend = gmv = orders = ZERO
+    spend: Decimal | None = ZERO
+    gmv = orders = ZERO
     found = False
     for by_window in by_campaign.values():
         # the newest report answers the day, an older overlapping one never adds to it
@@ -107,7 +108,8 @@ def _period_day(
                 continue
             span = Decimal((w_end - w_start).days + 1)
             for row in rows:
-                spend += row.spend / span
+                # a row with no stated cost makes the day's spend unknown, never 0
+                spend = None if spend is None or row.spend is None else spend + row.spend / span
                 gmv += (row.gmv or ZERO) / span
                 orders += (row.orders or ZERO) / span
             found = True

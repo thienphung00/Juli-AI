@@ -256,11 +256,12 @@ async def dry_run_read_path(session: AsyncSession) -> list[uuid.UUID]:
     One shop id per line the job WOULD derive (so the dry run's row count is the number of lines
     it would write), over every Shopee shop; nothing is written (``dry_run``)."""
     from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.models.ingest import PLATFORM_SHOPEE
     from juli_backend.services.ops.overview import list_shops
 
     would: list[uuid.UUID] = []
     for shop in await list_shops(session):
-        if shop.platform != "shopee":
+        if shop.platform != PLATFORM_SHOPEE:
             continue
         async with with_shop_scope(session, shop.shop_id):
             result = await recompute_as_of_prices(session, shop.shop_id, dry_run=True)

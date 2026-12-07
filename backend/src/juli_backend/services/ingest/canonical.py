@@ -154,6 +154,9 @@ class OrderLine:
     seller_subsidy: Decimal = ZERO
     platform_subsidy: Decimal = ZERO
     promo_kind: str = "none"
+    #: migration 142: ``as_of_snapshot`` on a line whose list price Juli derived; a posted line
+    #: states its own price, so it is None here (a re-read overwrite clears a derived mark)
+    price_source: str | None = None
     voucher_code: str | None = None
     buyer_shipping_fee: Decimal | None = None
     bank_promo: Decimal | None = None

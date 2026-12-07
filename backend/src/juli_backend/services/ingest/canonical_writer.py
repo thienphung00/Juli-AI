@@ -78,6 +78,7 @@ _LINE_FIELDS: tuple[str, ...] = (
     "seller_subsidy",
     "platform_subsidy",
     "promo_kind",
+    "price_source",
     "voucher_code",
     "buyer_shipping_fee",
     "bank_promo",
