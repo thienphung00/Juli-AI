@@ -92,7 +92,7 @@ layer = "contract"
 # Workers owned by data (exceptions to jobs, one feature each): workers/services, workers/impact_reader and the ingestion, reconcile, retention, history, backfill and precompute tasks.
 description = "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills"
 paths = [
-  "backend/src/juli_backend/services/{etl,ingest_dispatch,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,analytics_kpi_masking,analytics_kpi_precompute,gold_kpi_cache,aggregates,kpi_cache}/**",
+  "backend/src/juli_backend/services/{etl,ingest_dispatch,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,analytics_kpi_masking,gold_kpi_cache,aggregates,kpi_cache}/**",
   "backend/src/juli_backend/services/gold_kpi_envelope_{contract,serving}.py",
   "backend/src/juli_backend/repositories/{bronze,backfill,ingestion_state,analytics}.py",
   "backend/src/juli_backend/models/{ingest,ingestion,platform_data,order_costs,order_status,history}.py",
