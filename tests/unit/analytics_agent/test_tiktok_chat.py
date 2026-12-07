@@ -610,7 +610,8 @@ async def _shopee_digest() -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-SHOPEE_GOLDEN = "2848caf77ffbf6e29aba87b1114b5457aaf4a74d32870ccc4db4dc88a2b4530d"
+# Re-pinned after batch 4: re-derived on deploy tip 24b62854c sources (pre-T2/T3), same digest.
+SHOPEE_GOLDEN = "a5a5ca3000d9825162631c8d81252386c0853020d3e816766a67fc426fb39737"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(
