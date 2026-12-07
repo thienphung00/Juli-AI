@@ -71,7 +71,10 @@ def test_too_few_settled_orders_learn_nothing_and_the_stamp_is_none():
 def test_a_negative_or_unstated_fee_is_never_a_rate():
     rows = _orders(6, fixed="-0.1")
     rows = [(d, {**f, sfr.FEE_PAYMENT: None}, b) for d, f, b in rows]
-    assert sfr.learn(rows).empty
+    got = sfr.learn(rows)
+    assert got.rates == {}
+    assert got.stamp == "none"
+    assert got.components() == ()
 
 
 def test_the_newest_settlements_weigh_most():
