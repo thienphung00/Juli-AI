@@ -90,6 +90,12 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
 - P86: free text is scrubbed of brand words (catalog-derived, shop name, `REVIEWER_MASK_TERMS`,
   payload `brand` values) behind the structural mask; generic product words never are
   (`tests/unit/test_p86_reviewer_brand_scrub.py`). Reviewer display only.
+- b1207: a brand matches whole-word (letters/digits are word edges, any script) with its own
+  diacritics, or unaccented when the term is accented. A token that differs from the term only
+  by accents and is a Vietnamese syllable (`lam` vs `làm`, `Dương` vs `dượng`) stays visible;
+  a non-syllable accent variant (`Lumióra`) still masks. Rule-based (syllable shape), not a
+  stop-list, so it needs no upkeep; `GENERIC_WORDS` still blocks derivation of common words
+  (`tests/unit/test_b1207_reviewer_overmask.py`).
 - batch-1201: the JSON reads of Tổng quan / Phân tích / Sản phẩm are on every pin
   (`api/reviewer.ANALYTICS_READ_ENDPOINTS`); the Excel exports are not. On a masked pin the mask
   also covers `item_id`, `kol_key`, `kol_handle`, `voucher_code`, ranking rows' `id` / `label`,
