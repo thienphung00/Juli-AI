@@ -261,7 +261,7 @@ async def test_a_user_without_an_ops_role_is_refused(session, monkeypatch):
 
 
 def test_connector_campaign_types_have_a_vietnamese_label():
-    """P100: days the Connector read carry its campaign_type; ORY's DVHT table showed the raw
+    """P100: days the Connector read carry its campaign_type; shop B's DVHT table showed the raw
     keys ``product_manual`` / ``product_mpd`` beside the daily report's labelled types."""
     for key in ("product_manual", "product_mpd"):
         label = dash.AD_TYPE_LABELS[key]

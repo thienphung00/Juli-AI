@@ -5,7 +5,7 @@ Owner grill, 9 Nov 2026, after verifying production `86c6f673` (Connector 0.3.10
 its Monday steps 2–5 (gates, mock shapes, bug-log fields written down) and resumes when this contract's
 T1 and T2 are done. P94 and P95 wait.
 
-Why: on ORY, Tổng quan misses data the Connector could read, the tabs show different numbers for the
+Why: on client shop B, Tổng quan misses data the Connector could read, the tabs show different numbers for the
 same metric, and in Kế hoạch adding and removing options gives different totals. Approved cards still
 have to be typed into Seller Centre by hand for every kind except title and description.
 
@@ -19,7 +19,7 @@ have to be typed into Seller Centre by hand for every kind except title and desc
 | F4 | KOL rows only mark existing order-export lines; 5 of 8 affiliate datasets are written and read by no screen; numeric `order_id` or a different money scale would stop the dataset. | `ingest/writers.py:232-297`; `affiliate-map.ts:123, 186, 239` |
 | F5 | Kế hoạch: re-adding an option resets it to V1 with empty inputs; a shop voucher's reach = union of the other options' products; only the first voucher is stacked while every option's P50 is still summed; "today" margin moves with the plan's products; each call reloads the newest anchor day. | `sr/plans.py:398`; `plan.tsx:96`; `sr/mega.py:167, 203`; `sr/plan_aggregate.py:112-142, 327-347` |
 | F6 | No single metrics layer: Tổng quan (Shopee totals), Sản phẩm (export or lines per row), Luồng (export period, raw SQL), builder (90 d mixed), Kế hoạch (lines added onto totals) each pick their own GMV, window and anchor. Cards P25, plan P50. | `shopee_analytics/compute.py`, `matrix.py:134-142`, `ops/shopee_dashboards.py:420-426`, `shopee_builder/catalogue.py:110-154`, `sr/cards.py:166` |
-| F7 | Fill-in types only title and description first line, for ORY's explicit id. Voucher, combo, ads, affiliate: no server payload, no matcher, no recon of any create form; the filler handles text inputs only (no select / radio / date picker). Approval queues nothing. | `sr/fill.py:38-39, 83-86`; `connector/src/fill/*`; `config.ts:275` |
+| F7 | Fill-in types only title and description first line, for client shop B's explicit id. Voucher, combo, ads, affiliate: no server payload, no matcher, no recon of any create form; the filler handles text inputs only (no select / radio / date picker). Approval queues nothing. | `sr/fill.py:38-39, 83-86`; `connector/src/fill/*`; `config.ts:275` |
 | F8 | Two AOVs on Tổng quan for the same shop and window: one is Shopee shop totals GMV ÷ đơn (`rankings.py:300-305`, the "AOV · Tất cả" cell), the other is the traffic-flow table's GMV ÷ đơn (Connector mydata, `overview.py:122-145`) or the matrix line GMV ÷ đơn (`tong-quan-matrix.tsx:70`). Different source, different previous window → 159.265 vs 158.845, ▼9,7 % vs ▼9,9 %. | as listed |
 
 ## Decisions (D85)
@@ -47,7 +47,7 @@ have to be typed into Seller Centre by hand for every kind except title and desc
    so read-back starts without a typed id. Never submits. `CONNECTOR_FILL_LISTING` stays the kill switch; the
    allowlist is "this token's shop", not `PILOT_SHOP_IDS`.
 7. **Fill order.** Voucher → Combo nhiều sản phẩm → Quảng cáo → Affiliate / KOL. Each starts with a
-   read-only recon of its create form on ORY's Seller Centre, driven by the agent in the owner's Chrome, never
+   read-only recon of its create form on client shop B's Seller Centre, driven by the agent in the owner's Chrome, never
    clicking Lưu / Xác nhận / Tạo.
 8. **Local p96 work** (worktree `p96-strategies`, uncommitted) is ported onto this branch as Connector
    **0.3.11**: migration 122 `shopee_affiliate_lines` + KOL view from Connector lines, ads campaign settings and
@@ -79,7 +79,7 @@ have to be typed into Seller Centre by hand for every kind except title and desc
 17. **Ads levers = Shopee's edit form**: daily budget (≥ ₫100.000 or unlimited), ROAS (system / custom; warn
     above Shopee's hint; warn on a second change within 7 days — performance support is lost), products,
     dates. Keyword bids leave the builder (no such field in Shopee's product-ads form).
-18. **ORY now:** campaign 160675212 (Nước Rửa Chén 500ml) at ₫22.000/day (below ₫100.000) and ROAS 5.0 (hint
+18. **client shop B now:** campaign 160675212 (Nước Rửa Chén 500ml) at ₫22.000/day (below ₫100.000) and ROAS 5.0 (hint
     ≤ 3.5), 0 views on 08-11 → an ads card for Ops today.
 
 19. **Bot risk (owner, 2026-11-09).** Shopee's Điều Khoản Dịch Vụ Chung (k) forbids account access through
@@ -106,7 +106,7 @@ have to be typed into Seller Centre by hand for every kind except title and desc
 | Port p96 local: migration 122 + KOL from Connector lines; ads settings + edit-page reader; seller Connector tab; Shopee-only pairing guard | KOL tab fills with no order export; tests from p96 pass on this base; LOG names 0.3.11 |
 | Ads: an entry without `campaign_id` is skipped and counted, not drift; a day is done only when campaigns posted or Shopee shows zero campaigns | GMV Max shop entry fixture posts the other campaigns |
 | Post `placed` and `confirmed` for traffic and ads | Quảng cáo charts fill from the Connector alone |
-| KOL: `order_id` accepts number or string; money scale chosen from a captured answer, not assumed; nested GraphQL period read | fixtures from ORY captures |
+| KOL: `order_id` accepts number or string; money scale chosen from a captured answer, not assumed; nested GraphQL period read | fixtures from client shop B captures |
 | Recon then readers: shop totals, order list + income, product period, ads per product | Tổng quan has no `shop_totals_partial` / `order_lines_partial` on a shop with only a Connector; files still accepted |
 | The 5 unread affiliate datasets: show on KOL or stop posting | none written and unread |
 | `fasttrack/LOG.md` entries for 0.3.8–0.3.10 (missing) and 0.3.11 | — |
@@ -115,7 +115,7 @@ have to be typed into Seller Centre by hand for every kind except title and desc
 
 | Task | AC |
 |---|---|
-| `ShopMetrics` read model: GMV, đơn, AOV, units, lượt xem, CTR, CTOR, chi QC, ROAS, profit, biên, with one window / anchor function | Tổng quan, Phân tích, Sản phẩm, Luồng, builder, cards, Kế hoạch read it; Luồng drops raw SQL; a test asserts the same value on every tab for ORY fixtures |
+| `ShopMetrics` read model: GMV, đơn, AOV, units, lượt xem, CTR, CTOR, chi QC, ROAS, profit, biên, with one window / anchor function | Tổng quan, Phân tích, Sản phẩm, Luồng, builder, cards, Kế hoạch read it; Luồng drops raw SQL; a test asserts the same value on every tab for client shop B fixtures |
 | Kế hoạch per D85.4 | add → remove → add idempotent; total independent of option order; shop voucher reach constant; duplicate exclusive field refused with Vietnamese text |
 | So sánh per D85.9 | seven before → after rows per version |
 | One AOV (D85.2) | the two Tổng quan AOVs agree or the second is labelled "theo Seller Centre" |
@@ -126,7 +126,7 @@ have to be typed into Seller Centre by hand for every kind except title and desc
 |---|---|
 | Fill queue: approval → job for the token's shop; Connector polls, opens the page | no fill for another shop's token |
 | Filler: selects, radios, date pickers, repeated rows (combo items, keywords) | unit tests on recorded forms |
-| Voucher (recon first): name, code, dates, value / %, max, min spend, usage, per-buyer, scope, products | fills ORY's form; person saves; voucher_id posted; read-back verifies |
+| Voucher (recon first): name, code, dates, value / %, max, min spend, usage, per-buyer, scope, products | fills client shop B's form; person saves; voucher_id posted; read-back verifies |
 | Combo nhiều sản phẩm, then Quảng cáo, then Affiliate / KOL | same pattern, each after its recon |
 
 ### T4 — Tự tạo phương án: compare and run many (demo + backend agents; after T2's plan math)

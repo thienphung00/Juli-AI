@@ -8,7 +8,7 @@ clock starts is :mod:`.verification`'s one rule: an unconfirmed card is neither 
 from, and a card whose read-back failed is never learned from.
 
 Nothing here changes a card or a proposal's text; it appends `impact_final` events and rewrites
-the shop's own calibration rows. No row of ORY ever reaches another shop's calibration.
+the shop's own calibration rows. No row of client shop B ever reaches another shop's calibration.
 """
 
 from __future__ import annotations

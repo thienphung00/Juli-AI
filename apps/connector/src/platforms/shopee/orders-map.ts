@@ -11,7 +11,7 @@
 // The order id leaves the mapper only as `__order_id__`; the service worker replaces it by
 // `order_ref` (the shop's keyed hash) before posting, exactly like the affiliate reader.
 //
-// 0.3.20 (captured 2026-11-15, ORY, field names only): the list page no longer calls the two list
+// 0.3.20 (captured 2026-11-15, client shop B, field names only): the list page no longer calls the two list
 // endpoints (it loads through Shopee's DRM bundle). The reader takes the order ids from the list
 // page's links and reads each order with GET /api/v3/order/get_one_order (`{code, data:{order}}`):
 // data.order_id / order_sn / status / status_info.status (Vietnamese text) / create_time /
@@ -19,7 +19,7 @@
 // order_price, item_model{sku, name, model_id}, product{sku}, line_item_id and the combo lists
 // (bundle_deal_model / bundle_deal_product / item_list). `trimOrderDetail` is the same allowlist.
 //
-// TODO(first capture, ORY, one order list page and one order page): the card / income shapes below
+// TODO(first capture, client shop B, one order list page and one order page): the card / income shapes below
 // are the recon's field NAMES arranged by the usual Seller Centre conventions, not a captured body.
 // Check: (1) the card list key and the per-card item list; (2) `status` as text or number;
 // (3) money scale (read from the answer by magnitude, else x100 000 for cards, x1 for income);
@@ -404,7 +404,7 @@ export function mapOrderLines(responses: ReaderResponse[], capturedAt: number): 
     const completedAt = wallClock(order.complete_time ?? order.completed_time ?? order.order_complete_time);
     // get_one_order has no pay time (only `payby_date`, the deadline). Juli counts a line as
     // confirmed by `paid_at`, so an order past payment (COD included) is confirmed at its
-    // creation; one still "Chờ thanh toán" (unpaid) carries none (verified on ORY 2026-11-15).
+    // creation; one still "Chờ thanh toán" (unpaid) carries none (verified on client shop B 2026-11-15).
     const paidAt = wallClock(order.pay_time ?? order.paid_time) ?? (awaitingPayment(order) ? undefined : orderedAt);
     items.forEach((item, index) => {
       const qty = num(item.amount ?? item.quantity ?? item.qty);

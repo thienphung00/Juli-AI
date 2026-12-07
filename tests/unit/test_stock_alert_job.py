@@ -367,7 +367,7 @@ def test_card_effect_split_over_variations_by_orders():
     assert data.card_windows([past], TODAY) == []
 
 
-# ------------------------------------------------------- ORY 16/11 fixes (Combo 3 / Combo 5 shape)
+# ---------------------------------------------------- shop B 16/11 fixes (Combo 3 / Combo 5 shape)
 
 NOW16 = datetime(2026, 11, 16, 0, 0)  # 07:00 GMT+7
 TODAY16 = date(2026, 11, 16)

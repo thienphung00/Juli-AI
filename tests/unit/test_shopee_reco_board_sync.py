@@ -38,7 +38,7 @@ from tests.support.shopee_reco import seed_reco_shop
 
 NOW = datetime(2026, 10, 8, 3, 0)
 TODAY = NOW.date()
-DONE, RUNNING, PROPOSED = "Đã thực hiện", "Đang thử nghiệm", "Đề xuất – Chờ ORY phê duyệt"
+DONE, RUNNING, PROPOSED = "Đã thực hiện", "Đang thử nghiệm", "Đề xuất – Chờ ClientShopB phê duyệt"
 HEADER = [
     "STT", "Mã", "Hạng mục", "Mã SP", "Sản phẩm", "Phương án", "Dữ liệu cụ thể",
     "Ngày thực hiện", "Trạng thái)", "Thời gian đo (ngày)", "Ngày chốt đo", "Chỉ số mục tiêu 1",
@@ -56,7 +56,7 @@ def _r(stt, ref, category, items, plan, data, on, status, days, detail=""):
 
 ROWS = [
     _r(1, "TD-1", "Tiêu đề sản phẩm", 1001, "Sửa tên sản phẩm (thẻ demo: Đã làm)",
-       "Trước: Găng tay tự hủy sinh học STAHAUS\nSau: Găng Tay Tự Hủy Sinh Học STAHAUS – Hộp 100"
+       "Trước: Găng tay tự hủy sinh học BRANDB\nSau: Găng Tay Tự Hủy Sinh Học BRANDB – Hộp 100"
        "\nLý do: cụm 'găng tay tự hủy'", datetime(2026, 10, 5), DONE, 31),
     _r(2, "VC-P1", "Voucher", "Toàn shop (gồm 3 SP)",
        "Voucher P1 (Trước sale): giảm 7.500đ cho đơn từ 149.000đ",
@@ -66,7 +66,7 @@ ROWS = [
        "Ngân sách nhóm 100.000đ/ngày. Hôm nay: chi 94.172đ, ROAS 3,43. ROAS hoà vốn 3,40.",
        datetime(2026, 10, 5), DONE, 3),
     _r(4, "DS-02b", "Mua kèm deal sốc", 1002,
-       "Mua kèm deal sốc 02: mua Nước rửa chén Ory 500ml → tặng 1 xơ mướp oval",
+       "Mua kèm deal sốc 02: mua Nước rửa chén ClientShopB 500ml → tặng 1 xơ mướp oval",
        "7,400đ quà/đơn · LN/đơn 24,234đ → 16,834đ", datetime(2026, 10, 5), DONE, 14),
     _r(5, "TTLK-1", "Tiếp thị liên kết", 1002,
        "Chiến dịch mở rộng 3 (12%: NRC + túi đay) + chiến dịch mục tiêu 3 KOC",
@@ -83,7 +83,7 @@ ROWS = [
     _r(9, "VC-R", "Voucher", "Toàn shop (gồm 3 SP)",
        "Báo cáo voucher so với dự kiến", "Trước sale: 2 lượt", datetime(2026, 10, 6), DONE, 1),
     _r(10, "KOC-2", "Tiếp thị liên kết", 1002,
-       "Ory trao đổi bên dịch vụ KOC: số KOC, chi phí phát sinh (nếu có)", "",
+       "ClientShopB trao đổi bên dịch vụ KOC: số KOC, chi phí phát sinh (nếu có)", "",
        datetime(2026, 10, 5), DONE, 1),
     _r(11, "QC-8", "Quảng cáo", 1001, "CDN/01 nâng ROAS bước 3", "ROAS 8.6 từ 26/10",
        datetime(2026, 10, 26), "Đã huỷ", 7),
@@ -135,7 +135,7 @@ def test_the_sheet_maps_each_row_to_its_kind_status_dates_and_run_days():
     plans = _plans()
     td1 = plans["TD-1"]
     assert [c.kind for c in td1.cards] == ["title"]
-    assert td1.cards[0].spec["title"] == "Găng Tay Tự Hủy Sinh Học STAHAUS – Hộp 100"
+    assert td1.cards[0].spec["title"] == "Găng Tay Tự Hủy Sinh Học BRANDB – Hộp 100"
     assert (td1.row.status, td1.row.on, td1.row.days) == ("done", date(2026, 10, 5), 31)
     voucher = plans["VC-P1"].cards[0].spec
     assert (voucher["scope"], voucher["value"], voucher["min_spend"]) == ("shop", 7500, 149000)

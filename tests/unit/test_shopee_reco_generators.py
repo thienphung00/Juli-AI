@@ -175,7 +175,7 @@ async def test_voucher_cap_lowers_a_live_voucher(session):
         PlatformPromotion(
             shop_id=seeded.shop_id,
             promo_type="voucher",
-            program_name="Ory 10k",
+            program_name="ClientShopB 10k",
             starts_at=datetime(2026, 9, 1),
             ordinal=0,
             period_start=CUR_START,

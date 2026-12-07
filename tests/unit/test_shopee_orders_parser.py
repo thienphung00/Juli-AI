@@ -1,7 +1,7 @@
 """P90 step 2: the order export parser (``scripts/shopee_exports/orders.py``).
 
 Synthetic workbooks in the real export's layout: 62 columns, one row per order LINE, the
-headers captured from ORY's export (names only), every value invented. The buyer's columns
+headers captured from client shop B's export (names only), every value invented. The buyer's columns
 carry CANARIES. Checks:
 
 - a header allowlist: the buyer columns are never decoded (a cell that would raise if decoded

@@ -3,7 +3,7 @@
 The registry is data, so most of these tests walk every metric: every id of doc §5 exists,
 every formula reads known ids without a cycle, summable metrics are sums, and every ratio is
 ``None`` when its denominator is 0 or missing. The rest pin the evaluator's rules, the two
-written allocation rules (ORY October 2026 as the acceptance case, doc §10) and ``kol_status``.
+written allocation rules (shop B October 2026 as the acceptance case, doc §10) and ``kol_status``.
 """
 
 from __future__ import annotations
@@ -221,7 +221,7 @@ def test_every_ratio_is_none_when_its_denominator_is_zero_or_missing(
 # -- evaluator rules --------------------------------------------------------------------------
 
 
-def test_ory_october_volume_and_aov() -> None:
+def test_client_shop_b_october_volume_and_aov() -> None:
     comps = {"gmv": D(21_336_200), "orders": D(123)}
     gmv = evaluate("gmv", comps, as_of=AS_OF)
     assert gmv.value == D(21_336_200)
@@ -373,22 +373,22 @@ def test_channel_profit_adds_up_to_shop_profit() -> None:
     assert to_dong(sum(channels, D(0))) == raw_value("profit", comps) == D(380)
 
 
-ORY_SHOP_PROFIT = D(2_838_185)
-ORY_PRODUCTS_PROFIT = D(6_234_547)
-ORY_COST_ADS = D(3_397_017)
+CLIENT_SHOP_B_SHOP_PROFIT = D(2_838_185)
+CLIENT_SHOP_B_PRODUCTS_PROFIT = D(6_234_547)
+CLIENT_SHOP_B_COST_ADS = D(3_397_017)
 
 
-def test_shop_lines_ory_october() -> None:
+def test_shop_lines_client_shop_b_october() -> None:
     shop = {
-        "profit": ORY_SHOP_PROFIT,
-        "ads_spend": ORY_COST_ADS,
+        "profit": CLIENT_SHOP_B_SHOP_PROFIT,
+        "ads_spend": CLIENT_SHOP_B_COST_ADS,
         "other_marketing": D(0),
         "gmv": D(21_336_200),
         "orders": D(123),
     }
     products = [
         {
-            "profit": ORY_PRODUCTS_PROFIT,
+            "profit": CLIENT_SHOP_B_PRODUCTS_PROFIT,
             "ads_spend": D(0),
             "line_gmv": D(21_336_200),
             "line_orders": D(123),
@@ -402,7 +402,7 @@ def test_shop_lines_ory_october() -> None:
         "Chênh lệch cơ sở",
         "Chênh lệch làm tròn / phân bổ",
     ]
-    assert by_key["ads_unassigned"].profit == -ORY_COST_ADS
+    assert by_key["ads_unassigned"].profit == -CLIENT_SHOP_B_COST_ADS
     assert by_key["other_marketing"].profit == 0
     assert (by_key["basis_gap"].gmv, by_key["basis_gap"].orders) == (D(0), D(0))
     # shop − Σ product = −3 396 362 against ads −3 397 017: the 655 đ is the labelled remainder

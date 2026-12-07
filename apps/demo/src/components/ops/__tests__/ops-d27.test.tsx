@@ -34,7 +34,7 @@ function settingsApi() {
 
 async function openSettings(a = settingsApi()) {
   render(<OpsShopSettings api={a} me={ME} shopId={SHOP_ID} />);
-  await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" });
+  await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" });
   return a;
 }
 
@@ -52,7 +52,7 @@ describe("Cài đặt shop: every change is confirmed (D27.5, OpsConfirm.dc.html
   it("a stage click opens before → after; Quay lại changes nothing", async () => {
     const a = await openSettings();
     fireEvent.click(screen.getByRole("radio", { name: /Tự vận hành/ }));
-    const dialog = screen.getByRole("dialog", { name: "Đổi giai đoạn của Mỹ phẩm Thảo Nhi?" });
+    const dialog = screen.getByRole("dialog", { name: "Đổi giai đoạn của Mỹ phẩm Lan Chi?" });
     expect(within(dialog).getByTestId("confirm-row")).toHaveTextContent("Giai đoạnThử nghiệm → Tự vận hành");
     expect(dialog).toHaveTextContent("Áp dụng ngay cho thẻ và lượt chạy mới. Nhật ký ghi 1 dòng.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
@@ -92,7 +92,7 @@ describe("Cài đặt shop: every change is confirmed (D27.5, OpsConfirm.dc.html
     fireEvent.click(screen.getByRole("button", { name: "Sửa Giới hạn chi phí OpenAI" }));
     fireEvent.change(screen.getByLabelText("Trần USD mỗi tháng"), { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu thay đổi (4)" }));
-    const dialog = screen.getByRole("dialog", { name: "Lưu 4 thay đổi cho Mỹ phẩm Thảo Nhi?" });
+    const dialog = screen.getByRole("dialog", { name: "Lưu 4 thay đổi cho Mỹ phẩm Lan Chi?" });
     expect(screen.queryByRole("region", { name: "Thay đổi chưa lưu" })).toBeNull();
     const rows = within(dialog).getAllByTestId("confirm-row");
     expect(rows.map((r) => r.textContent)).toEqual([
@@ -146,11 +146,11 @@ describe("Quy tắc edits are confirmed (D27.5)", () => {
       methods.push(init?.method ?? "GET");
       return new Response(JSON.stringify({ data: rules }), { status: 200, headers: { "Content-Type": "application/json" } });
     });
-    render(<OpsRules baseFetch={base as unknown as typeof fetch} canEdit shopId={SHOP_ID} shopName="Mỹ phẩm Thảo Nhi" />);
+    render(<OpsRules baseFetch={base as unknown as typeof fetch} canEdit shopId={SHOP_ID} shopName="Mỹ phẩm Lan Chi" />);
     const tone = await screen.findByTestId("rule-content_tone");
     fireEvent.change(within(tone).getByRole("textbox"), { target: { value: "Nghiêm túc" } });
     fireEvent.click(within(tone).getByRole("button", { name: "Lưu" }));
-    const dialog = await screen.findByRole("dialog", { name: "Lưu quy tắc cho Mỹ phẩm Thảo Nhi?" });
+    const dialog = await screen.findByRole("dialog", { name: "Lưu quy tắc cho Mỹ phẩm Lan Chi?" });
     expect(within(dialog).getByTestId("confirm-row")).toHaveTextContent("Giọng vănVui vẻ → Nghiêm túc");
     fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -191,7 +191,7 @@ describe("Nhật ký (D27.4, D27.6, OpsLog.dc.html)", () => {
     const [first, second, third, fourth] = screen.getAllByTestId("ops-audit-row");
     expect(first).toHaveTextContent("11/10 09:40");
     expect(first).toHaveTextContent("thien.phung");
-    expect(await within(first).findByText("Mỹ phẩm Thảo Nhi")).toBeInTheDocument();
+    expect(await within(first).findByText("Mỹ phẩm Lan Chi")).toBeInTheDocument();
     expect(first).toHaveTextContent("Giai đoạn: Thử nghiệm → Tự vận hành");
     expect(within(first).getByTestId("audit-merged")).toHaveTextContent("gộp 4 lần đổi trong 10 phút");
     expect(within(second).queryByTestId("audit-merged")).toBeNull();
@@ -256,9 +256,9 @@ describe("Mô phỏng in one place (D27.8)", () => {
   });
 
   it("Tổng quan marks the remembered shop on load and survives broken storage", async () => {
-    window.localStorage.setItem(CURRENT_SHOP_KEY, JSON.stringify({ id: SHOP_ID, name: "Mỹ phẩm Thảo Nhi" }));
+    window.localStorage.setItem(CURRENT_SHOP_KEY, JSON.stringify({ id: SHOP_ID, name: "Mỹ phẩm Lan Chi" }));
     const { unmount } = render(<OpsOverview api={{ overview: async () => OVERVIEW, disconnect: vi.fn() }} me={ME} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Mỹ phẩm Thảo Nhi" })).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mỹ phẩm Lan Chi" })).toHaveAttribute("aria-pressed", "true"));
     unmount();
     const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("denied");
@@ -267,8 +267,8 @@ describe("Mô phỏng in one place (D27.8)", () => {
       throw new Error("denied");
     });
     render(<OpsOverview api={{ overview: async () => OVERVIEW, disconnect: vi.fn() }} me={ME} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Mỹ phẩm Thảo Nhi" }));
-    expect(screen.getByRole("button", { name: "Mỹ phẩm Thảo Nhi" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(await screen.findByRole("button", { name: "Mỹ phẩm Lan Chi" }));
+    expect(screen.getByRole("button", { name: "Mỹ phẩm Lan Chi" })).toHaveAttribute("aria-pressed", "true");
     spy.mockRestore();
     set.mockRestore();
   });
@@ -281,10 +281,10 @@ describe("Mô phỏng in one place (D27.8)", () => {
   });
 
   it("/ops/mo-phong opens the remembered shop's simulation in place", async () => {
-    window.localStorage.setItem(CURRENT_SHOP_KEY, JSON.stringify({ id: SHOP_ID, name: "Mỹ phẩm Thảo Nhi" }));
+    window.localStorage.setItem(CURRENT_SHOP_KEY, JSON.stringify({ id: SHOP_ID, name: "Mỹ phẩm Lan Chi" }));
     const simulation = vi.fn(async () => sim());
     render(<OpsSimulateCurrent api={{ simulation, createScenario: vi.fn(), setTarget: vi.fn() }} me={ME} />);
-    expect(await screen.findByRole("heading", { name: "Mô phỏng · Mỹ phẩm Thảo Nhi" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mô phỏng · Mỹ phẩm Lan Chi" })).toBeInTheDocument();
     expect(simulation).toHaveBeenCalledWith(SHOP_ID, 30);
     expect(screen.getByRole("link", { name: "Đổi shop ở Tổng quan ›" })).toHaveAttribute("href", "/ops");
     expect(screen.getByText("Mô phỏng", { selector: "[aria-current='page']" })).toBeInTheDocument();

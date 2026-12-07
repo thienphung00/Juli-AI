@@ -682,7 +682,7 @@ async def test_ops_marks_done_and_the_execution_is_recorded_by_staff(
 def _priors_doc(item="1001", med=0.9, weight=0.0):
     return {
         "format": "juli-sim/priors/v1",
-        "run_id": "ory-priors-test",
+        "run_id": "client-shop-b-priors-test",
         "platform": "shopee",
         "shop_alias": "alias",
         "gate": {
@@ -723,7 +723,9 @@ async def test_the_audited_sim_import_stores_the_run_and_a_zero_gate_changes_no_
         "status": "fail",
         "override": False,
     }
-    assert (await ops.get(f"{base}/sim-priors")).json()["active"]["run_id"] == "ory-priors-test"
+    assert (await ops.get(f"{base}/sim-priors")).json()["active"][
+        "run_id"
+    ] == "client-shop-b-priors-test"
     audit = [
         a
         for a in (await session.scalars(select(OpsAuditLog))).all()

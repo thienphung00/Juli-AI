@@ -97,7 +97,7 @@ _CARD_LIKE: dict[str, str] = {
     "psd_label_my_purchase": "my_orders",  # the code Seller Centre actually sends (seen 2026-11-19)
     "psd_label_others": "other",
 }
-#: Seller Centre's level-2 source labels (``… › Theo nguồn lưu lượng``, every Ory export
+#: Seller Centre's level-2 source labels (``… › Theo nguồn lưu lượng``, every client shop B export
 #: 11/2025-10/2026) → Juli's ``segment`` code, per L1 source (ADR-117 §1). An L2 row is a
 #: breakdown of its L1 total (segment ``all``) and is never added to it. A label not
 #: listed is refused (422), never filed under ``other``.
@@ -647,7 +647,7 @@ class ShopeeAffiliateBillPeriodRow(PeriodRowBase):
 class ShopeeAdsKeywordPeriodRow(ShopeeAdsCampaignPeriodRow):
     """``shopee.ads_keyword_period``: ``ads_keyword_<range>.csv``, one campaign x product x
     keyword over the window. ``keyword`` is None for a campaign-level or automatic-placement
-    row (the ORY report lists ``-`` as the type and an "automatic ad" label as the keyword)."""
+    row (the shop B report lists ``-`` as the type and an "automatic ad" label as the keyword)."""
 
     keyword: Annotated[str, StringConstraints(min_length=1, max_length=255)] | None = None
     keyword_type: Annotated[str, StringConstraints(max_length=64)] | None = None

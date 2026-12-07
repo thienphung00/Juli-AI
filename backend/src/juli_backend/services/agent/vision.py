@@ -201,7 +201,7 @@ def build_image_inspector(
 
     ADR-116 §5: the call goes through ``gate`` (``llm_images`` for the photo,
     ``llm_processing`` for the copy; ``store: false``). A refusal -- a shop that
-    granted text only, such as Ory -- is a missing inspection (``inspected: false``),
+    granted text only, such as client shop B -- is a missing inspection (``inspected: false``),
     never a failed run.
     """
 

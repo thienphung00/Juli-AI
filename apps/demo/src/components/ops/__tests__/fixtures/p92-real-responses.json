@@ -506,7 +506,7 @@
     "products": [
      {
       "item_id": "1001",
-      "name": "Găng tay tự hủy sinh học STAHAUS"
+      "name": "Găng tay tự hủy sinh học BRANDB"
      }
     ],
     "related": [
@@ -532,7 +532,7 @@
     "products": [
      {
       "item_id": "1002",
-      "name": "Nước rửa chén Ory 500ml"
+      "name": "Nước rửa chén ClientShopB 500ml"
      }
     ],
     "related": []
@@ -560,7 +560,7 @@
     "best_volume": null,
     "item_id": "1002",
     "keywords": 1,
-    "name": "Nước rửa chén Ory 500ml",
+    "name": "Nước rửa chén ClientShopB 500ml",
     "status": "de_xuat_tieu_de"
    },
    {
@@ -574,7 +574,7 @@
     "best_volume": 300,
     "item_id": "1001",
     "keywords": 1,
-    "name": "Găng tay tự hủy sinh học STAHAUS",
+    "name": "Găng tay tự hủy sinh học BRANDB",
     "status": "co_tu_khoa"
    }
   ],
@@ -1033,7 +1033,7 @@
     "list_price": 100000,
     "margin_basis": "ước tính",
     "margin_pct": 42.5,
-    "name": "Găng tay tự hủy sinh học STAHAUS",
+    "name": "Găng tay tự hủy sinh học BRANDB",
     "orders": 8.0,
     "page_views": null,
     "price_basis": "order_lines",
@@ -1073,7 +1073,7 @@
     "list_price": 60000,
     "margin_basis": "ước tính",
     "margin_pct": 16.3,
-    "name": "Nước rửa chén Ory 500ml",
+    "name": "Nước rửa chén ClientShopB 500ml",
     "orders": 5.0,
     "page_views": null,
     "price_basis": "order_lines",
@@ -1159,7 +1159,7 @@
     "buyers": null,
     "ends_at": null,
     "gmv": 90000.0,
-    "name": "Ory 1k",
+    "name": "ClientShopB 1k",
     "orders": 1.0,
     "promo_type": "voucher",
     "starts_at": "2026-09-01T00:00:00",
@@ -1171,7 +1171,7 @@
     "buyers": null,
     "ends_at": null,
     "gmv": 180000.0,
-    "name": "Ory 2k",
+    "name": "ClientShopB 2k",
     "orders": 2.0,
     "promo_type": "voucher",
     "starts_at": "2026-09-01T00:00:00",

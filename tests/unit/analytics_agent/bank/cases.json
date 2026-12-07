@@ -3757,7 +3757,7 @@
      "data_answer"
     ],
     "require": [
-     "Găng tay tự hủy sinh học STAHAUS"
+     "Găng tay tự hủy sinh học BRANDB"
     ]
    },
    "status": "xfail",
@@ -3782,7 +3782,7 @@
      "data_answer"
     ],
     "require": [
-     "Găng tay tự hủy sinh học STAHAUS"
+     "Găng tay tự hủy sinh học BRANDB"
     ]
    },
    "status": "xfail",
@@ -3807,7 +3807,7 @@
      "data_answer"
     ],
     "require": [
-     "Găng tay tự hủy sinh học STAHAUS"
+     "Găng tay tự hủy sinh học BRANDB"
     ]
    },
    "status": "xfail",

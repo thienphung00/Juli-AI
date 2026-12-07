@@ -222,7 +222,7 @@ Branch `fasttrack/p17-onboarding-speed` from 09960b20 — not merged, not deploy
 
 ## P42 — legal pages: data rights and processing layers (owner, 2026-10-16)
 
-Reason: the website legal text lacked layer 1 (data rights) and layer 2 (processing, processors, AI provider, cross-border). Website only; the md sources and the Ory contract are out of scope for this task (owner).
+Reason: the website legal text lacked layer 1 (data rights) and layer 2 (processing, processors, AI provider, cross-border). Website only; the md sources and the client shop B contract are out of scope for this task (owner).
 
 | Task | ACs | Status | Owner |
 |---|---|---|---|
@@ -446,7 +446,7 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 | P68 follow-ups E12 (unscoped webhook side-effect paths) and E13 (webhook/poll dedupe key) | E12, E13 | todo | — |
 | Owner: deploy P68 | — | done: 0d64ca4a (migration 102), 2032d13f, f34827bd; E10 stopped the drained slot on all three | owner |
 
-## P90 — Shopee broad → precise for ORY (D82, ADR-120, 2026-11-03)
+## P90 — Shopee broad → precise for client shop B (D82, ADR-120, 2026-11-03)
 
 | Task | ACs | Status | Owner |
 |---|---|---|---|
@@ -462,9 +462,9 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 | Connector: product list, ads, voucher, discount, affiliate, income readers; export trigger; market module | — | done for products / prices+stock / ads / vouchers / health / item traffic (0.3.1–0.3.3); income + affiliate via files | agents |
 | UI build | — | done (Step 9a/9b) | agents |
 | Freeze lifted: owner approved `contracts/p90-plan.md` (2026-11-03); Step 1 started | — | done | owner |
-| Step 1 — loader correctness on ORY's real files (G-01, G-02, G-23, parser tests) | p90-plan Step 1 | done (080f1038; dry-run 5/5 folders exit 0, 0 refusals; 455 passed) | step-1 agent |
+| Step 1 — loader correctness on client shop B's real files (G-01, G-02, G-23, parser tests) | p90-plan Step 1 | done (080f1038; dry-run 5/5 folders exit 0, 0 refusals; 455 passed) | step-1 agent |
 | Step 2 — order export parser + browser PII strip, migration 113, reserved datasets | p90-plan Step 2 | done (merge 94169394; Oct 121 orders / AOV 172.025đ reproduced, GMV gap +0,01 %, 0 buyer columns read; 959 passed) | step-2 agent |
-| Ops: ORY contract shop exists (created 02/11, consent on); connector pilot gate = d73a240b-… | Step 5 prereq | done (2026-11-04) | orchestrator |
+| Ops: client shop B contract shop exists (created 02/11, consent on); connector pilot gate = d73a240b-… | Step 5 prereq | done (2026-11-04) | orchestrator |
 | Env: set JULI_ORDER_REF_MASTER_KEY in the backend before the first order upload (rotation = reload history) | Step 2 | done (owner, AWS secret, 2026-11-04) | owner |
 | Goal (owner 2026-11-04): implement Steps 4–9 via sub-agents, parallel where disjoint; one deploy at the end, install after | — | done — ready to deploy (fasttrack/ops-reco-pipeline incl. upstream 9eba0442/f2074bb5); checklist contracts/p90-deploy-checklist.md | orchestrator |
 | Wave 1: Steps 4, 5, 5/6 (+114), 7, sim port | — | done | agents |
@@ -472,14 +472,14 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 | Wave 3: Step 9a analytics UI, 9b Quyết định + assisted execution UI, 9c backend gaps + listing family + ratchet/inventory | — | done | agents |
 | Later (Step 7): Ops readers merge `shop_overview_period` months like `_merge_months` | — | done (Steps 5/6) | agent |
 | Assisted execution: execution sheet, deep links, "Đã làm", read-back verify / mismatch / not_seen (Steps 5 + 9) | p90-plan § Assisted execution | done | agents |
-| Release blocker: connector `PILOT_SHOP_IDS` must be ORY's Juli shop id only (owner), not "*", before 0.3.0 ships | — | done (2026-11-04) | orchestrator |
+| Release blocker: connector `PILOT_SHOP_IDS` must be client shop B's Juli shop id only (owner), not "*", before 0.3.0 ships | — | done (2026-11-04) | orchestrator |
 
 | Open (owner): decide `test_no_public_table_holds_update_beyond_its_call_site` (red on base with 23 tables; P90 adds shopee_order_lines, shopee_sim_prior_runs, shopee_reco_calibrations); decide a schedule for learning/calibration (manual from Ops today) | — | todo | owner |
 
 | **Deployed** 2026-11-04: `fasttrack-deploy-20261104T0513Z` (6ff39429 = P90 + PR #2261 route warm-up / test-quality / migration doc), run 41777980080 attempt 2; one pre-migrate dump; 110→115 applied; demo 40/40, /health ok. Attempt 1 failed on DATABASE_DIRECT_URL auth (owner fixed the secret, refresh-secrets.sh on the VPS) | — | done | owner + orchestrator |
-| Post-deploy: Ops Tổng quan loads ORY data to 02/11; Thông số shop template (117 SKU / 95 products) downloads | p90-deploy-checklist § smoke | done | orchestrator |
-| Connector installed + paired (ORY, 2026-11-04); live fixes: 0.3.2 ads money + ROAS target ÷ 100 000, Shopee -1000000 "no value"; 0.3.3 real rate > 1 (video ctr 2 on 12/10) to extra. Products, prices+stock, vouchers, health, item traffic, shop traffic posted; 30-day backfill 22/30 → resuming on 0.3.3; ads with the next reader run (branch fasttrack/connector-0.3.2, c1f8e0d3 + 936c35f4, not yet on origin) | Step 5 first-run checks | doing | orchestrator + owner |
-| ORY order exports (Oct 2026, Nov 2025) uploaded to production | p90 Step 2 | todo (owner, Ops upload) | owner |
+| Post-deploy: Ops Tổng quan loads client shop B data to 02/11; Thông số shop template (117 SKU / 95 products) downloads | p90-deploy-checklist § smoke | done | orchestrator |
+| Connector installed + paired (client shop B, 2026-11-04); live fixes: 0.3.2 ads money + ROAS target ÷ 100 000, Shopee -1000000 "no value"; 0.3.3 real rate > 1 (video ctr 2 on 12/10) to extra. Products, prices+stock, vouchers, health, item traffic, shop traffic posted; 30-day backfill 22/30 → resuming on 0.3.3; ads with the next reader run (branch fasttrack/connector-0.3.2, c1f8e0d3 + 936c35f4, not yet on origin) | Step 5 first-run checks | doing | orchestrator + owner |
+| client shop B order exports (Oct 2026, Nov 2025) uploaded to production | p90 Step 2 | todo (owner, Ops upload) | owner |
 
 ## P91 — every card per aspect, versions, plans, KOL, income, listing changes (contract p91-plan.md, 2026-11-04)
 
@@ -497,10 +497,10 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 | D-14 VAT in card what-ifs, variation_name in the browser order upload, P90/P91 UPDATE call sites registered (23 older tables remain, separate ticket), daily learning after the KPI beat (pilot shops), seller-support shipping reference-only + Ops warning | p91 D-14 | done on fasttrack/reco-versions | integration agent |
 | Merge D-12 + D-13, full deploy gate (counts in LOG 2026-11-04 "P91 ready to deploy"), deploy checklist `contracts/p91-deploy-checklist.md` | — | done, ready for the owner's one deploy (gate green at 7fad9773 on fasttrack/reco-versions; only docs commits after it) | integration agent |
 
-| ORY VAT answered (owner, 2026-11-04): 8 % all items, 10 % cleaning chemicals; prices and giá vốn include VAT; per-listing list kept with the client files (mixed combos at 10 %), uploaded with the cost file after the deploy. 8 % reduction ends 31/12/2026: re-upload rates in January | checklist §5.7 | answered, upload post-deploy | owner + orchestrator |
+| client shop B VAT answered (owner, 2026-11-04): 8 % all items, 10 % cleaning chemicals; prices and giá vốn include VAT; per-listing list kept with the client files (mixed combos at 10 %), uploaded with the cost file after the deploy. 8 % reduction ends 31/12/2026: re-upload rates in January | checklist §5.7 | answered, upload post-deploy | owner + orchestrator |
 | Seller Centre edits 2026-11-04 (assisted, owner saves): TD1, TD2, TD5 saved; TD3, TD6, TD8 filled awaiting Cập nhật; XM1–XM4 on 05/11 via Connector fill-in after the deploy; TD6 cover images once designed | planned-changes import dates them | in progress | owner + orchestrator |
 
-| Open (owner): costs for P300002/P300003; KOL sample sheet + KOL packaging/delivery costs; run the deploy (checklist), then post-deploy steps: backfill-codes, connector 0.3.4 reload, `CONNECTOR_FILL_LISTING=1` when wanted, import the planned-changes list, income + cost files via the converter; confirm ORY's Ops stage is Pilot (daily learning); ticket for the 23 older UPDATE-grant tables | — | todo | owner |
+| Open (owner): costs for P300002/P300003; KOL sample sheet + KOL packaging/delivery costs; run the deploy (checklist), then post-deploy steps: backfill-codes, connector 0.3.4 reload, `CONNECTOR_FILL_LISTING=1` when wanted, import the planned-changes list, income + cost files via the converter; confirm client shop B's Ops stage is Pilot (daily learning); ticket for the 23 older UPDATE-grant tables | — | todo | owner |
 
 ## P92 — Tự tạo phương án, precise strategies compared, market prices (contract p92-plan.md, 2026-11-05)
 
@@ -513,7 +513,7 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 | B-9 giá + biên with basis on every product table (Sản phẩm, luồng, Xếp hạng, Phân tích) incl. the Ops/Demo funnel table; fee backtest in Ops | p92 B-9 | done | builder agent + integration |
 | B-10 Giá thị trường: Connector 0.3.5 market search reader, ingest, product block, builder marker (mounted in giảm giá / đổi giá / flash sale panels), draft plan steps composed in order. **Seller sees only median and average**; listings and shop names Ops-only | p92 B-10 | done, merged (fasttrack/p92-market); reader built from recon, first live capture still to verify | market agent + integration |
 | Integration, full deploy gate (counts in LOG 2026-11-05 "P92 ready to deploy"), deploy checklist `contracts/p92-deploy-checklist.md` | — | done, ready for the owner's one deploy; no migration | integration agent |
-| Open (owner): run the deploy; Connector 0.3.5 reload + first-capture check, then `CONNECTOR_MARKET_SEARCH=1` + `CONNECTOR_MARKET_SHOP_IDS`; read the fee-backtest gap on ORY (<= 1 % of buyer-paid); ticket for the 23 older UPDATE-grant tables | checklist §5 | todo | owner |
+| Open (owner): run the deploy; Connector 0.3.5 reload + first-capture check, then `CONNECTOR_MARKET_SEARCH=1` + `CONNECTOR_MARKET_SHOP_IDS`; read the fee-backtest gap on client shop B (<= 1 % of buyer-paid); ticket for the 23 older UPDATE-grant tables | checklist §5 | todo | owner |
 | Release 2026-11-05b: merge of reco-fixes (Gỡ thẻ, voucher units/notes, card freshness + beat, builder bugs 1-9, V8, V13) and view-fixes (V1-V7, V10-V12, X1-X2); Xếp hạng products gated on the V2 previous-period test; one `ShopLine.variation_id`; checklist section "Release 2026-11-05b"; includes P93 (migration 121_shop_members, deferred 102 backfill is a manual step) | contracts/p92-deploy-checklist.md | done, gate in LOG 2026-11-05 "Release 1105"; P94 not included | integration agent |
 
 ## P93 — Shop team: several seller people on one shop (contract p93-shop-team.md, 2026-11-05)
@@ -524,11 +524,11 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 | Invites ADD members (one person per link, e-mail bound; only the same e-mail's older link is replaced; current member refused); first accept of a shop with no seller member still hands it over | p93 | done | builder agent |
 | Ops "Thành viên shop": list, "Mời thêm", "Gỡ" (in-page dialog, audited `member_add` / `member_remove`); no seller endpoint; `/nhan-shop` says "tham gia đội ngũ" | p93 | done | builder agent |
 | Attribution: seller actions already record `user.id` (the acting member); write-approval now admits any member | p93 | done, test | builder agent |
-| Open (owner): run the deploy with migration 121, then the deferred backfill; smoke in `p92-deploy-checklist.md` §8 (invite two e-mails on ORY, remove one) | checklist §8 | todo | owner |
+| Open (owner): run the deploy with migration 121, then the deferred backfill; smoke in `p92-deploy-checklist.md` §8 (invite two e-mails on client shop B, remove one) | checklist §8 | todo | owner |
 
 ## P96 — Tự tạo phương án: estimates follow the lever, no raw errors (D84, 2026-11-05)
 
-Source: the ORY Ops bug sweep of 2026-11-05 (bug IDs A1–N1 in LOG 2026-11-05 "P96").
+Source: the client shop B Ops bug sweep of 2026-11-05 (bug IDs A1–N1 in LOG 2026-11-05 "P96").
 
 | Task | ACs | Status | Owner |
 |---|---|---|---|
@@ -537,8 +537,8 @@ Source: the ORY Ops bug sweep of 2026-11-05 (bug IDs A1–N1 in LOG 2026-11-05 "
 | Variations: default = a selling variation; `sku_no_orders` vs `sku_unknown`; no empty variation_id | — | in progress | frontend + backend agents |
 | Price: "Thay đổi" ± label, typed price used exactly (115.000 ≠ 114.900), flash-sale slots and hours count | D84.8 | in progress | frontend + backend agents |
 | Phân tích replaces Xếp hạng (owner 2026-11-06): per-KPI product table inside Phân tích, KPI chips rank by their own number, Xếp hạng URLs redirect (seller, Ops view-as, Ops tab); critical list shows previous-window drops; no flag below 5 % under the median; heading counts the filter; no TikTok analysis call for Shopee shops | — | done (P96b) | integration agent |
-| KOL tab empty for ORY: Connector 0.3.6 reads the 8 affiliate Seller Centre pages and marks order lines (hashed order ids via the paired connector's order-ref key). Display name, avatar and platform user id are dropped in the page | — | done (0.3.6, deployed on fasttrack-deploy-20261106T0300Z) | connector agent |
-| Next (owner order): Ops QA extension (separate from Connector) logging to the backend; Seller Centre ad types (GMV tối đa tự động / ROAS tùy chỉnh, Tìm kiếm, Khám phá, Cửa hàng, nhóm) — needs field limits read from ORY's Seller Centre create forms first | — | todo | — |
+| KOL tab empty for client shop B: Connector 0.3.6 reads the 8 affiliate Seller Centre pages and marks order lines (hashed order ids via the paired connector's order-ref key). Display name, avatar and platform user id are dropped in the page | — | done (0.3.6, deployed on fasttrack-deploy-20261106T0300Z) | connector agent |
+| Next (owner order): Ops QA extension (separate from Connector) logging to the backend; Seller Centre ad types (GMV tối đa tự động / ROAS tùy chỉnh, Tìm kiếm, Khám phá, Cửa hàng, nhóm) — needs field limits read from client shop B's Seller Centre create forms first | — | todo | — |
 
 ## P97 — Shopee data you can trust; Connector fills approved cards (contract p97-shopee-data.md, D85, 2026-11-09)
 
@@ -554,7 +554,7 @@ Leads over the 9 Nov one-shell plan (branch `cursor/plan-2026-11-09-5df0`), whic
 | Recon of shop totals, order list, income pages (for T1 readers) | p97 D85.5 | done 2026-11-09 (recon file); income page needs the main account, per-order income works | orchestrator + owner |
 | T4 Tự tạo phương án: table picker, one card many targets, groups / Chạy cùng nhau (P94), combo tiers, Listing combo mới, ads levers, P50 + range | p97 T4 | done, merged into `fasttrack/p97-shopee-data` (migration 125 on 123: re-parent onto T3's 124 at merge); P50 + range was T2's; not changed: single-card `_decide` still refuses several versions of an exclusive card (groups live in the plan), Listing combo has no fill, plan windows ignore a group's own period | demo + backend agents |
 | Recon done 2026-11-09: voucher, combo, ads create + edit, affiliate open + targeted (`contracts/p97-recon-2026-11-09.md`); Thêm sản phẩm, Mua kèm, Quà tặng, Flash Sale deferred (owner) | p97 recon | done for P97 scope | orchestrator + owner |
-| ORY ads card: campaign 160675212 below ₫100.000/day minimum, ROAS 5.0 above hint, 0 views 08-11 | D85.18 | skipped (owner, 2026-11-09) | — |
+| client shop B ads card: campaign 160675212 below ₫100.000/day minimum, ROAS 5.0 above hint, 0 views 08-11 | D85.18 | skipped (owner, 2026-11-09) | — |
 
 ## P2–P6
 

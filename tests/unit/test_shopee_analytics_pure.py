@@ -110,7 +110,7 @@ def test_the_seed_rates_are_the_contracts_and_a_category_beats_a_name_hint():
     assert fee_table.choose_fixed_fee_rate(glove, "anything") == fee_table.RateChoice(
         D("0.15"), fee_table.SOURCE_SEED_CATEGORY, glove
     )
-    bag = fee_table.choose_fixed_fee_rate(None, "Túi Rác Tự Hủy Sinh Học STAHAUS")
+    bag = fee_table.choose_fixed_fee_rate(None, "Túi Rác Tự Hủy Sinh Học BRANDB")
     assert (bag.rate, bag.source) == (D("0.10"), fee_table.SOURCE_SEED_NAME_HINT)
     foil = fee_table.choose_fixed_fee_rate(None, "Màng nhôm bọc thực phẩm")
     assert foil.rate == D("0.16")
@@ -280,8 +280,8 @@ def test_the_target_rules_are_read_by_alias_and_absent_means_none():
 
 
 def test_a_voucher_is_valued_from_its_name_only_when_the_name_says_so():
-    assert voucher_value_from_name("Ory 5k") == D(5000)
-    assert voucher_value_from_name("Ory - 1k") == D(1000)
+    assert voucher_value_from_name("ClientShopB 5k") == D(5000)
+    assert voucher_value_from_name("ClientShopB - 1k") == D(1000)
     assert voucher_value_from_name("Giảm 2,5k") == D(2500)
     assert voucher_value_from_name("Voucher Thông Minh của Dịch Vụ Hiển Thị") is None
 

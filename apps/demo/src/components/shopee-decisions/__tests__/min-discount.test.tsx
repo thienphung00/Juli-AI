@@ -7,7 +7,7 @@ import type { VariationRow } from "../../../lib/shopee-decisions/builder-api";
 import { DiscountPanel } from "../builder-p92/panels-offers";
 import type { PanelCtx } from "../builder-p92/shared";
 
-/** ORY 2026-11-14: Chương Trình Của Shop at 10 % was refused only after a round trip (the product already sells at 82.620đ, needs ≥ 17 %). */
+/** client shop B 2026-11-14: Chương Trình Của Shop at 10 % was refused only after a round trip (the product already sells at 82.620đ, needs ≥ 17 %). */
 const product = pickerProducts().products[0]!;
 const base = variationList().variations[0]!;
 const variation: VariationRow = { ...base, list_price: 99_000, selling_price: 82_620, paid_price: 82_620, min_discount_pct: 17 };

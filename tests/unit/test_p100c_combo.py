@@ -320,7 +320,7 @@ def test_roi_is_none_without_cost_and_when_not_estimable():
     assert j["roi"]["value"] is None
 
 
-# -- J: stacking verified on a real ORY order (combo on top of the programme price; fees after) --
+# -- J: stacking verified on a real B order (combo on top of the programme price; fees after) --
 
 
 def test_combo_tier_applies_on_the_programme_price():

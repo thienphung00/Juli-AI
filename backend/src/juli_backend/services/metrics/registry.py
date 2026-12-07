@@ -169,7 +169,7 @@ FEE_TRANSACTION_RATE = Decimal("0.06")
 FEE_INFRASTRUCTURE_VND = Decimal(3000)
 #: phi co dinh rate when neither a category nor a name hint is known (median of the seed)
 FEE_DEFAULT_FIXED_RATE = Decimal("0.105")
-#: the code-level seed: ORY's categories from the 23/05/2026 non-Mall table (VAT incl.)
+#: the code-level seed: client shop B's categories from the 23/05/2026 non-Mall table (VAT incl.)
 FEE_SEED_EFFECTIVE_FROM = date(2026, 5, 23)
 FEE_SEED_VERSION = "shopee-non-mall-2026-05-23"
 _HOME = "Nhà cửa & Đời sống"

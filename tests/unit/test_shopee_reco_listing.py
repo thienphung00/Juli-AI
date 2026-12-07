@@ -177,7 +177,7 @@ def test_no_volume_no_keyword_proposal():
 
 
 def test_the_unit_price_is_read_from_the_size_in_the_title():
-    u = lst.unit_price("Nước rửa chén Ory 500ml", D(90_000))
+    u = lst.unit_price("Nước rửa chén ClientShopB 500ml", D(90_000))
     assert u is not None and u.per_label == "100ml" and u.per_price == D(18_000)
     assert u.line(D(90_000)) == "90.000đ / 500ml ≈ 18.000đ mỗi 100ml"
     k = lst.unit_price("Bột giặt 2kg", D(100_000))
@@ -328,7 +328,7 @@ async def test_the_title_sheet_carries_the_read_back_through_platform_items_name
 async def test_an_edited_title_is_recomputed_and_a_bad_one_is_refused(env):
     (cand,) = gen.gen_title(env, None, "1001")
     card = {**_card(env, cand), "id": "c1"}
-    ok = recompute_card(env, card, {"title": "Túi rác sinh học găng tay tự hủy STAHAUS"}, now=NOW)
+    ok = recompute_card(env, card, {"title": "Túi rác sinh học găng tay tự hủy BRANDB"}, now=NOW)
     assert ok is not None and ok["certain"]["audit_after"]["core_missing"] == []
     assert recompute_card(env, card, {"title": "x" * 121}, now=NOW) is None
     assert recompute_card(env, card, {"title": "   "}, now=NOW) is None

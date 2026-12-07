@@ -96,7 +96,7 @@ async def ads_group_sums(
 async def vouchers(session: AsyncSession, shop_id: uuid.UUID, ctx: loaders.ShopContext) -> None:
     """Every voucher month Nov 2025 - Oct 2026: seller cost = value x confirmed orders.
 
-    The value is read from the voucher's own name ("Ory 5k"); a voucher the ads service made
+    The value is read from the voucher's own name ("shop B 5k"); a voucher the ads service made
     for the shop ("Voucher Thông Minh", ``created_by_shopee``) pays a seller share that is not
     a fixed value, so it is counted apart. Where an order export covers the month, the file's
     orders per value are compared with the order lines' (cancelled orders keep a voucher in the

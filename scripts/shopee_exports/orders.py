@@ -13,7 +13,7 @@ the export: fix the table here, never guess). Cells of unchosen columns are not 
 The order id never leaves this module: it is hashed (``parse.order_ref``, the affiliate
 lane's keyed HMAC) as each row is read. Errors name a column and a count, never a cell value.
 
-Layout facts measured on ORY's October and November 2026 exports (``fasttrack/contracts/
+Layout facts measured on client shop B's October and November 2026 exports (``fasttrack/contracts/
 p90-fields.md`` A19), asserted here on every load:
 
 - the price, quantity and subsidy columns are per LINE; ``Giá ưu đãi`` x ``Số lượng`` is the

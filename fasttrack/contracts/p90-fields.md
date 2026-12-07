@@ -1,9 +1,9 @@
 # Field-level extraction spec: Shopee seller view (as built)
 
 Branch state read: `/Users/macos/Juli-AI-v2/juli/.worktrees/ops-reco-pipeline` (branch `fasttrack/ops-reco-pipeline`, HEAD `302999f7`). Nothing in any git repo was modified.
-Contract: `fasttrack/contracts/p90-metrics.md` (section numbers `§1`..`§10` below). Real header names come from `scratchpad/cols/headers.txt` and the raw files under `~/.juli-shop-snapshots/sim-pilot/ory/seller_center/*/raw/` (headers only; no values quoted).
+Contract: `fasttrack/contracts/p90-metrics.md` (section numbers `§1`..`§10` below). Real header names come from `scratchpad/cols/headers.txt` and the raw files under `~/.juli-shop-snapshots/sim-pilot/client-shop-b/seller_center/*/raw/` (headers only; no values quoted).
 
-As-built evidence added in this pass: `scripts/load_shopee_exports.py --dry-run` was run on the four real ORY folders (counts only):
+As-built evidence added in this pass: `scripts/load_shopee_exports.py --dry-run` was run on the four real client shop B folders (counts only):
 
 | Folder | Result |
 |---|---|
@@ -186,7 +186,7 @@ Sheets: `Tổng quan` (NOT PARSED: period summary, silently ignored), `Biểu đ
 | `Đơn vị được bán (đặt hàng)` / `(đơn đặt hàng được xác nhận)` | units | placed / confirmed | → `units` | none | LOADED | none |
 | `Người mua (đặt hàng)` / `(Đơn đặt hàng được xác nhận)` | count | placed / confirmed | → `buyers` | none | LOADED | none |
 | `Bán hàng cho mỗi người mua (đặt hàng) (VND)` / `(đơn đặt hàng được xác nhận) (VND)` | VND | placed / confirmed | → `daily.extra.sales_per_buyer` / `promos.extra.sales_per_buyer` | none | LOADED | none |
-| `Các giao dịch gói đặt hàng (…)`, `Bán hàng của các mặt hàng chính (…)`, `Bán hàng bổ trợ (…)`, `Đơn vị của các mặt hàng chính được bán (…)`, `Đơn vị của các mặt hàng bổ sung được bán (…)`, `Bán hàng của các mặt hàng chính cho mỗi người mua (…)`, `Doanh số bán hàng của các mặt hàng chính cho mỗi người mua (…)` | | | dropped: `-` in every ORY export so far (bundle / add-on breakdown) | §3 combo split (would be needed once ORY runs Combo / Mua kèm) | NOT PARSED (dropped) | `EXP::test_twin_promotion_programs_get_ordinals` (header includes `Các giao dịch gói đặt hàng (đặt hàng)`) |
+| `Các giao dịch gói đặt hàng (…)`, `Bán hàng của các mặt hàng chính (…)`, `Bán hàng bổ trợ (…)`, `Đơn vị của các mặt hàng chính được bán (…)`, `Đơn vị của các mặt hàng bổ sung được bán (…)`, `Bán hàng của các mặt hàng chính cho mỗi người mua (…)`, `Doanh số bán hàng của các mặt hàng chính cho mỗi người mua (…)` | | | dropped: `-` in every client shop B export so far (bundle / add-on breakdown) | §3 combo split (would be needed once client shop B runs Combo / Mua kèm) | NOT PARSED (dropped) | `EXP::test_twin_promotion_programs_get_ordinals` (header includes `Các giao dịch gói đặt hàng (đặt hàng)`) |
 
 ## A7. `productoverview<YYYYMMDD>-<YYYYMMDD>.xlsx`, sheet `overview` → dataset `product_overview`
 
@@ -432,7 +432,7 @@ None of these has a parser, a header capture or a test. Header names must be cap
 | Needed file | Where in Seller Centre | Fields the contract needs from it | Status | Test |
 |---|---|---|---|---|
 | Order export (Đơn hàng › Xuất), then "Lịch sử Xuất Báo cáo"; recon: ≈ 5 660 orders visible; path D = trigger the export, collect the file, strip PII in the browser | Bán hàng › Đơn hàng | per order line: order id (to be hashed), order time, status (+ delivered time), item id, model id, SKU, qty, original price, deal price (after seller promotion), seller-promotion amount, shop voucher amount, Shopee voucher amount, combo / Mua kèm discount, bank promotion, buyer-paid shipping, total buyer paid, voucher code, (fees if present) | NOT AVAILABLE | `EXP::test_files_the_loader_does_not_know_are_never_opened`, `EXP::test_buyer_level_and_unlisted_reports_are_never_opened` (never opened) |
-| Income export (Tài chính › Doanh thu) | Tài chính › Doanh thu | per order: commission fee, fixed fee (phí cố định), service fee, transaction fee (phí xử lý giao dịch), infrastructure fee, payment fee, voucher/Freeship Xtra fee, payout amount, release date, refund amounts | NOT AVAILABLE: the ORY sub-account sidebar has no Tài chính › Doanh thu (Hạnh must grant the finance section) | none |
+| Income export (Tài chính › Doanh thu) | Tài chính › Doanh thu | per order: commission fee, fixed fee (phí cố định), service fee, transaction fee (phí xử lý giao dịch), infrastructure fee, payment fee, voucher/Freeship Xtra fee, payout amount, release date, refund amounts | NOT AVAILABLE: the client shop B sub-account sidebar has no Tài chính › Doanh thu (Hạnh must grant the finance section) | none |
 | Returns / refunds ("Trả hàng/Hoàn tiền") list | Bán hàng › Trả hàng/Hoàn tiền | per order: return reason class ("Hoàn tiền ngay" vs "Chưa nhận được hàng"), accepted/not, refund amount (decides `OrderStatus`) | NOT AVAILABLE | none |
 | Fee schedule: "Shopee non-Mall_ Phi Co Dinh tu 23.05.2026.pdf" (47 pages), articles 2150 / 2139 / 25223 | Học viện Shopee | fixed-fee % by L1›L2›L3 category (§10a); 6 % transaction; 3.000đ infrastructure | have the PDF (outside the repo); NOT PARSED | `PRF::test_fee_components_bases_and_caps`, `P90::test_non_mall_formula_bases_once_per_order` (formula only, rates injected) |
 | Category per item (L1/L2/L3 or category id) | product detail page / category-tree endpoint | to pick the fixed-fee rate per item | NOT AVAILABLE from the product list (recon: "Missing here: rating, category path"); only the dropped affiliate report columns (A16) carry it | none |
@@ -440,7 +440,7 @@ None of these has a parser, a header capture or a test. Header names must be cap
 
 # B. Juli Connector endpoints (`apps/connector/src`)
 
-Common to all: Chrome extension on `banhang.shopee.vn`, the seller's own session, read-only, ≥ 2 s + jitter between requests (`MIN_REQUEST_GAP_MS`), stop on CAPTCHA/login. Post body: `source = "extension"` (rank 2 = file), `source_version` = extension version, `captured_at`, `period {start = end = mapped.date, granularity}`, `order_type`, optional `platform_shop_id`, `rows` (≤ 400 per post, `MAX_ROWS_PER_POST`). Numbers are read as JSON numbers (or numeric strings); a negative/non-numeric value is dropped, not posted. Rates must be fractions; a "percentage where a fraction is expected" is drift (dataset stopped, nothing posted). Strings the contract does not name never leave the browser. Gate: `READERS_ACTIVE` all true, `PILOT_SHOP_IDS = ["*"]` (open item P90 freeze: must become ORY's shop id before 0.3.0), `ITEM_READERS_ACTIVE = false`, `HELD_DATASETS = {item_snapshot, shop_health_daily}`. `MONEY_DIVISOR = {products: 1, ads: 1, vouchers: 1}` is UNVERIFIED (money might arrive as VND × 100 000): ceilings `MAX_PLAUSIBLE_PRICE_VND` 500 000 000 and `MAX_PLAUSIBLE_AD_VND` 5 000 000 000 turn a wrong scale into drift. `LOADED*` below = mapper and gateway live, never run live.
+Common to all: Chrome extension on `banhang.shopee.vn`, the seller's own session, read-only, ≥ 2 s + jitter between requests (`MIN_REQUEST_GAP_MS`), stop on CAPTCHA/login. Post body: `source = "extension"` (rank 2 = file), `source_version` = extension version, `captured_at`, `period {start = end = mapped.date, granularity}`, `order_type`, optional `platform_shop_id`, `rows` (≤ 400 per post, `MAX_ROWS_PER_POST`). Numbers are read as JSON numbers (or numeric strings); a negative/non-numeric value is dropped, not posted. Rates must be fractions; a "percentage where a fraction is expected" is drift (dataset stopped, nothing posted). Strings the contract does not name never leave the browser. Gate: `READERS_ACTIVE` all true, `PILOT_SHOP_IDS = ["*"]` (open item P90 freeze: must become client shop B's shop id before 0.3.0), `ITEM_READERS_ACTIVE = false`, `HELD_DATASETS = {item_snapshot, shop_health_daily}`. `MONEY_DIVISOR = {products: 1, ads: 1, vouchers: 1}` is UNVERIFIED (money might arrive as VND × 100 000): ceilings `MAX_PLAUSIBLE_PRICE_VND` 500 000 000 and `MAX_PLAUSIBLE_AD_VND` 5 000 000 000 turn a wrong scale into drift. `LOADED*` below = mapper and gateway live, never run live.
 
 ## B1. `GET /api/mydata/v1/product/traffic/overview/` (daily sync + 30-day backfill) → dataset `traffic_overview`
 
@@ -594,7 +594,7 @@ Day = capture day (GMT+7). Held by the connector (`HELD_DATASETS`) and RESERVED 
 
 | Endpoint | Content | Would feed | Status |
 |---|---|---|---|
-| `/api/marketing/v3/public/discount/list/`, `/discount/active/`, `/discount/metrics/` | discount programme settings (ORY has no programme running: `data = null`) | §3 `khuyen_mai` programme settings (discount %, dates, item list) | NOT AVAILABLE (no sample shape) |
+| `/api/marketing/v3/public/discount/list/`, `/discount/active/`, `/discount/metrics/` | discount programme settings (client shop B has no programme running: `data = null`) | §3 `khuyen_mai` programme settings (discount %, dates, item list) | NOT AVAILABLE (no sample shape) |
 | `/portal/marketing/shop-flash-sale/list` | Flash Sale schedule (not opened) | §3 Flash Sale price | NOT AVAILABLE |
 | `/api/v3/affiliateplatform/gql`, `creator/list`, `commissions/category_setting`, `dashboard/latest_report_date` | affiliate commission settings by category | §6 hoa hồng %, §4 | NOT AVAILABLE (path D = the page's own CSV exports, A15) |
 | Orders list `/portal/sale/order` ("Xuất", "Lịch sử Xuất Báo cáo") | the order export | §3/§4 order lines | NOT AVAILABLE (path D not built; no list endpoint observed) |
@@ -618,7 +618,7 @@ Pre-filled by Juli from Seller Centre ("42 SKU rows of 12 products", the seller'
 | `giảm tối đa (%)` | 0..100 | n/a | → rule `max_discount_pct` (exists, scope = SKU id, 0-100) | §6 "min with the seller's cap" (`seller_max_discount_rate`) | Storage exists; importer NOT AVAILABLE | `tests/unit/test_shop_rules_off_api.py` |
 | `tồn kho` | count | n/a | NO rule key; stock also read by connector B6 (RESERVED) | product header stock; days to sell-out | NOT AVAILABLE | none |
 | `ngày nhập lại` | date | n/a | NO rule key | product header restock date | NOT AVAILABLE | none |
-| `nhóm` | text (e.g. Thương hiệu ORY / Phân phối) | n/a | NO rule key | product header group; Ưu tiên tag | NOT AVAILABLE | none |
+| `nhóm` | text (e.g. Thương hiệu client shop B / Phân phối) | n/a | NO rule key | product header group; Ưu tiên tag | NOT AVAILABLE | none |
 | `trạng thái` | text | n/a | NO rule key | product header (seller-side status) | NOT AVAILABLE | none |
 
 ## C2. Sheet `Mục tiêu` (one row per month)

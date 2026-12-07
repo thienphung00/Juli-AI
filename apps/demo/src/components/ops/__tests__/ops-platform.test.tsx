@@ -84,7 +84,7 @@ describe("Cài đặt shop of a Shopee shop", () => {
 
   it("hides the TikTok promotions API and says Shopee", async () => {
     render(<OpsShopSettings api={api(SHOPEE_SETTINGS)} me={ME} shopId={SHOP_ID} />);
-    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" })).toBeInTheDocument();
     expect(screen.getByTestId("ops-shop-platform")).toHaveTextContent("Shopee");
     expect(screen.getAllByTestId("ops-setting")).toHaveLength(6);
     expect(screen.queryByText("API khuyến mãi")).toBeNull();
@@ -92,7 +92,7 @@ describe("Cài đặt shop of a Shopee shop", () => {
 
   it("a TikTok shop keeps the promotions API row", async () => {
     render(<OpsShopSettings api={api(SETTINGS)} me={ME} shopId={SHOP_ID} />);
-    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" })).toBeInTheDocument();
     expect(screen.getByTestId("ops-shop-platform")).toHaveTextContent("TikTok Shop");
     expect(screen.getAllByTestId("ops-setting")).toHaveLength(7);
     expect(screen.getAllByText("API khuyến mãi").length).toBeGreaterThan(0);
@@ -103,7 +103,7 @@ describe("Cài đặt shop of a Shopee shop", () => {
     expect(await screen.findByRole("heading", { name: "Thông số shop" })).toBeInTheDocument();
     shopee.unmount();
     render(<OpsShopSettings api={api(SETTINGS)} me={ME} shopId={SHOP_ID} />);
-    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Thông số shop" })).toBeNull();
   });
 });

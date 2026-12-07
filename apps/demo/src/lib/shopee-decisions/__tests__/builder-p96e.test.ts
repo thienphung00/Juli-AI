@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildVersion, comboPriceOf, initialForms, marginText, refusalText } from "../builder-p92";
 import { pickerProducts, variationList } from "./builder-fixtures";
 
-/** P96e (ORY, 2026-11-06): a combo "Giá cố định" of 10đ gave −7.404.531.027đ and "Biên −1.404.170,0%". */
+/** P96e (client shop B, 2026-11-06): a combo "Giá cố định" of 10đ gave −7.404.531.027đ and "Biên −1.404.170,0%". */
 
 const product = pickerProducts().products[0]!;
 const ctx = { product, variations: variationList().variations.slice(0, 2) };

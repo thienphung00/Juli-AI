@@ -1,7 +1,7 @@
 """KOL lines from the Connector's affiliate conversion report (migration 122, P96, 2026-11-06).
 
 Phân tích › KOL used to read only the order export's lines that the report had MARKED as affiliate,
-so a KOL sale the export did not hold yet (ORY's export ended 04/11) never showed. ``merge`` gives
+so a KOL sale the export did not hold yet (B's export ended 04/11) never showed. ``merge`` gives
 the KOL model every affiliate line of the period, one source per order:
 
 - an order the export holds keeps the EXPORT's line (real fees, real prices); if the export line was

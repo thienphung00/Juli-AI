@@ -121,7 +121,7 @@ async def test_only_pilot_stage_shops_and_listed_ids_are_chosen(session, monkeyp
 async def test_a_real_shop_with_an_executed_card_is_chosen_without_a_pilot_stage(
     session, monkeypatch
 ):
-    # F7: ORY had no Ops stage row, so its executed cards were never measured
+    # F7: client shop B had no Ops stage row, so its executed cards were never measured
     real, idle, sample = await _shop(session), await _shop(session), await _shop(session)
     sample.kind = "sample"
     await _proposal(session, real, item_id="1", status="executed")

@@ -474,7 +474,7 @@ async def test_the_backfill_scores_roas_target_and_budget_changes_and_vouchers_o
         PlatformPromotion(
             shop_id=sid,
             promo_type="voucher",
-            program_name="Ory 5k",
+            program_name="ClientShopB 5k",
             starts_at=datetime(2026, 9, 20, 8),
             ordinal=0,
             period_start=date(2026, 9, 1),
@@ -499,7 +499,7 @@ async def test_the_backfill_scores_roas_target_and_budget_changes_and_vouchers_o
         assert row["usable"] <= row["candidates"]
         assert row["coverage"] is None or 0.0 <= row["coverage"] <= 1.0
     text = json.dumps(out)
-    for secret in ("2002", "c1", "Ory", "1001"):
+    for secret in ("2002", "c1", "ClientShopB", "1001"):
         assert secret not in text  # counts only: no id or name in the report
     states = await store.load_calibrations(session, sid)
     roas = states[("ads_roas_target", "roas")]

@@ -8,12 +8,12 @@ consent for experiments — same consent table); ADR-089 (fleet work under RLS);
 (`juli_app` role, RLS); ADR-020 / ADR-030 (Secrets Manager via IAM Roles Anywhere); ADR-075
 (`action_card_approvals`). Fast-track: D73 (reviewer sandbox constraints stay), D30.3 (lift-range
 calibration). Grill log: [`docs/product/client-data-compliance/GRILL_LOG.md`](../product/client-data-compliance/GRILL_LOG.md).
-Client commitments: `juli-client-ops/clients/ory/contract/phu_luc_02_nda.md` (NDA) and
+Client commitments: `juli-client-ops/clients/client-shop-b/contract/phu_luc_02_nda.md` (NDA) and
 `.../compliance/backend_handoff_nda_zdr.md` (C1–C12, T1–T14).
 
 ## Context
 
-Juli signed (Ory, 2026-10) an NDA and a sub-processor list that commit it to: no buyer contact
+Juli signed (client shop B, 2026-10) an NDA and a sub-processor list that commit it to: no buyer contact
 data (C1); a recorded approval before every change to the shop, with parameters and approver (C2);
 no training or fine-tuning on client data, even anonymised, without separate written consent (C3);
 only listed sub-processors (C4, T14); access / approval logs and deletion evidence (C5); deletion
@@ -42,7 +42,7 @@ What this branch has (head `f34827bd`, MIG head 102):
   `approved_by_user_id` NOT NULL. `production_write_authorizations` / `production_write_audit`
   (`:1676`, `:1735`) are keyed by `tiktok_product_id`.
 - **Production holds no non-public client data yet** (owner, 2026-10-26): Juli Ops
-  (`ops.app-juli.com`) and the Connector hold public data only; Ory's phase 1 has not started.
+  (`ops.app-juli.com`) and the Connector hold public data only; client shop B's phase 1 has not started.
 
 ## Decision
 
@@ -67,8 +67,8 @@ except setting `revoked_at` once; one open row per (shop, scope).
 |---|---|---|---|
 | `service` | Analysis for that shop, its client layer (§3), KPI work | The contract or Terms of Service; no separate step | Granted with the contract / ToS acceptance |
 | `llm_processing` | Sending that shop's listing text and aggregate metrics to OpenAI (§5) | Contract / Terms + approved sub-processor list or privacy policy | Granted when the client approves the list that names OpenAI |
-| `llm_images` | Sending product images to OpenAI (image inspection) | Only a list / policy that names images | Self-serve: with the Terms (privacy policy names images). Ory v1: **not granted** |
-| `llm_media` | Sending video / LIVE frames and audio to OpenAI (content analysis, transcription) | Only a list / policy that names them | Self-serve: with the Terms. Ory v1: **not granted** |
+| `llm_images` | Sending product images to OpenAI (image inspection) | Only a list / policy that names images | Self-serve: with the Terms (privacy policy names images). Client shop B v1: **not granted** |
+| `llm_media` | Sending video / LIVE frames and audio to OpenAI (content analysis, transcription) | Only a list / policy that names them | Self-serve: with the Terms. Client shop B v1: **not granted** |
 | `pooled_training` | That shop's data in shared models | Separate written opt-in | **Off** |
 
 `method` ∈ {`contract_paper`, `in_app_click`, `email`}. A paper contract locks the in-app toggle
@@ -159,7 +159,7 @@ scope)`, is the only reader; it fails closed (no row, revoked, or lookup error �
   `batches`, `fine_tuning`, `evals`.
 - **ZDR is deferred** (owner, 2026-10-26). Until OpenAI approves it for `juli-client-data`,
   OpenAI's abuse-monitoring retention (up to 30 days) applies, as the sub-processor list sent to
-  Ory already states. When requesting it, confirm whether `whisper-1` transcription is covered.
+  Client shop B already states. When requesting it, confirm whether `whisper-1` transcription is covered.
 - A future per-client project (an enterprise asking for its own ZDR or residency) is a routing
   table `shop → project`; not built now.
 

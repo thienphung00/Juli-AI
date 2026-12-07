@@ -28,9 +28,9 @@ from juli_backend.services.reviewer import pin_cache as reviewer_pin_cache
 JWT_SECRET = "reviewer-test-jwt-secret"
 SHOP_NAME = "ClientShopA Vietnam Store"
 TIKTOK_SHOP_ID = "7494012345678901234"
-PRODUCT_TITLE = "Nồi chiên không dầu ClientShopA FJ-AF55 5.5L"
+PRODUCT_TITLE = "Nồi chiên không dầu ClientShopA MDL-A55 5.5L"
 TIKTOK_PRODUCT_ID = "1729384756102938475"
-SELLER_SKU = "FJW-AF55-BLK"
+SELLER_SKU = "MDL-A55-BLK"
 TIKTOK_SKU_ID = "1729384756102938999"
 #: Strings that must never reach a reviewer.
 SECRETS = (

@@ -12,11 +12,11 @@ describe("Nhận shop (P9-B, D25.7)", () => {
   it("previews and accepts in JSON bodies, asking about the team's access", async () => {
     const fetchImpl = vi.fn(async (url: string) =>
       url.endsWith("/preview")
-        ? new Response(JSON.stringify({ data: { shop_name: "Mỹ phẩm Thảo Nhi", keep_ops_access_asked: true, expires_at: "x" } }), { status: 200 })
+        ? new Response(JSON.stringify({ data: { shop_name: "Mỹ phẩm Lan Chi", keep_ops_access_asked: true, expires_at: "x" } }), { status: 200 })
         : new Response(JSON.stringify({ data: { shop_id: "s1", kept_ops_access: false } }), { status: 200 }),
     );
     render(<AcceptInvite fetchImpl={fetchImpl as unknown as typeof fetch} inviteToken="tok-123456789012345678901" />);
-    expect(await screen.findByText(/Mỹ phẩm Thảo Nhi/)).toBeInTheDocument();
+    expect(await screen.findByText(/Mỹ phẩm Lan Chi/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Tham gia shop" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Bạn đã tham gia đội ngũ của shop."));
@@ -28,7 +28,7 @@ describe("Nhận shop (P9-B, D25.7)", () => {
 
   it("says the person joins the shop team, with the same role as everyone on it", async () => {
     const fetchImpl = vi.fn(
-      async () => new Response(JSON.stringify({ data: { shop_name: "Mỹ phẩm Thảo Nhi", keep_ops_access_asked: false, expires_at: "x" } }), { status: 200 }),
+      async () => new Response(JSON.stringify({ data: { shop_name: "Mỹ phẩm Lan Chi", keep_ops_access_asked: false, expires_at: "x" } }), { status: 200 }),
     );
     render(<AcceptInvite fetchImpl={fetchImpl as unknown as typeof fetch} inviteToken="tok-123456789012345678901" />);
     expect(await screen.findByText(/tham gia đội ngũ của shop/)).toBeInTheDocument();
@@ -41,7 +41,7 @@ describe("Nhận shop (P9-B, D25.7)", () => {
       async () =>
         new Response(
           JSON.stringify({
-            data: { shop_name: "Mỹ phẩm Thảo Nhi", keep_ops_access_asked: false, expires_at: "x", already_joined: true, shop_id: "s1" },
+            data: { shop_name: "Mỹ phẩm Lan Chi", keep_ops_access_asked: false, expires_at: "x", already_joined: true, shop_id: "s1" },
           }),
           { status: 200 },
         ),

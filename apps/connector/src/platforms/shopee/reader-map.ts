@@ -1,6 +1,6 @@
 // Pure mapping: the responses of one reader job → ingest posts (ADR-120 d.14).
 //
-// Field names come from the 2026-11-03 recon of the ORY Seller Centre (response SHAPES only;
+// Field names come from the 2026-11-03 recon of the client shop B Seller Centre (response SHAPES only;
 // docs/integrations/shopee/seller-centre-recon-2026-11-03.md). Where the recon did not pin a
 // wrapper or a unit the mapper is tolerant (it finds the list by its element shape) and the
 // open points are named in the reader report. Policy, unlike the `/api/mydata` mappers:

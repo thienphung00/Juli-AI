@@ -203,7 +203,7 @@ describe("Xem như shop: read-only controls (P22)", () => {
     render(<OpsViewAs api={{ viewSession }} baseFetch={fetchStub} me={ME} shopId={SHOP_ID} />);
     expect(await screen.findByRole("button", { name: /Xem thêm/ })).toBeInTheDocument();
     await act(async () => release(VIEW_SESSION));
-    await waitFor(() => expect(screen.getByTestId("view-as-banner")).toHaveTextContent("Đang xem như Mỹ phẩm Thảo Nhi"));
+    await waitFor(() => expect(screen.getByTestId("view-as-banner")).toHaveTextContent("Đang xem như Mỹ phẩm Lan Chi"));
   });
 });
 

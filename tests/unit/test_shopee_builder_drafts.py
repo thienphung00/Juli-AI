@@ -38,7 +38,7 @@ class FakeLLM:
 
 FACTS = drafts.ProductFacts(
     item_id="1001",
-    title="Găng tay tự hủy sinh học STAHAUS",
+    title="Găng tay tự hủy sinh học BRANDB",
     variations=(
         {
             "variation_id": "v3",
@@ -72,14 +72,14 @@ async def test_titles_keep_every_ticked_keyword_and_stay_within_the_title_limit(
         {
             "drafts": [
                 {
-                    "title": "Găng tay tự hủy sinh học STAHAUS hộp 100 chiếc dùng một lần",
+                    "title": "Găng tay tự hủy sinh học BRANDB hộp 100 chiếc dùng một lần",
                     "note": "a",
                 },
-                {"title": "STAHAUS găng tay tự hủy sinh học bền, sạch", "note": "b"},
+                {"title": "BRANDB găng tay tự hủy sinh học bền, sạch", "note": "b"},
                 {"title": "Găng tay " + "rất dài " * 20, "note": "too long"},
-                {"title": "Túi rác tự hủy sinh học STAHAUS", "note": "no keyword"},
+                {"title": "Túi rác tự hủy sinh học BRANDB", "note": "no keyword"},
                 {
-                    "title": "Găng tay tự hủy sinh học STAHAUS hộp 100 chiếc dùng một lần",
+                    "title": "Găng tay tự hủy sinh học BRANDB hộp 100 chiếc dùng một lần",
                     "note": "dup",
                 },
             ]
@@ -88,8 +88,8 @@ async def test_titles_keep_every_ticked_keyword_and_stay_within_the_title_limit(
     out = await drafts.draft_titles(client, FACTS, ["găng tay", "tự hủy sinh học"], count=3)
     titles = [d["title"] for d in out["drafts"]]
     assert titles == [
-        "Găng tay tự hủy sinh học STAHAUS hộp 100 chiếc dùng một lần",
-        "STAHAUS găng tay tự hủy sinh học bền, sạch",
+        "Găng tay tự hủy sinh học BRANDB hộp 100 chiếc dùng một lần",
+        "BRANDB găng tay tự hủy sinh học bền, sạch",
     ]
     assert all(
         d["chars"] <= config.MAX_TITLE_CHARS and d["keywords"]["missing"] == []
@@ -109,26 +109,28 @@ async def test_a_title_never_claims_a_certification_or_an_ingredient_it_was_not_
     client = FakeLLM(
         {
             "drafts": [
-                {"title": "Găng tay tự hủy sinh học STAHAUS đạt chuẩn FDA", "note": ""},
-                {"title": "Găng tay tự hủy sinh học STAHAUS chiết xuất lô hội", "note": ""},
-                {"title": "Găng tay tự hủy sinh học STAHAUS giá 12.345đ", "note": ""},
-                {"title": "Găng tay tự hủy sinh học STAHAUS rẻ vô địch", "note": ""},
-                {"title": "Găng tay tự hủy sinh học STAHAUS giá 100.000đ", "note": ""},
+                {"title": "Găng tay tự hủy sinh học BRANDB đạt chuẩn FDA", "note": ""},
+                {"title": "Găng tay tự hủy sinh học BRANDB chiết xuất lô hội", "note": ""},
+                {"title": "Găng tay tự hủy sinh học BRANDB giá 12.345đ", "note": ""},
+                {"title": "Găng tay tự hủy sinh học BRANDB rẻ vô địch", "note": ""},
+                {"title": "Găng tay tự hủy sinh học BRANDB giá 100.000đ", "note": ""},
             ]
         }
     )
     out = await drafts.draft_titles(client, FACTS, ["găng tay"])
-    assert [d["title"] for d in out["drafts"]] == ["Găng tay tự hủy sinh học STAHAUS giá 100.000đ"]
+    assert [d["title"] for d in out["drafts"]] == ["Găng tay tự hủy sinh học BRANDB giá 100.000đ"]
     why = " | ".join(d["reason"] for d in out["dropped"])
     assert "fda" in why and "chiết xuất" in why and "12345" in why and "từ không được dùng" in why
     assert out["warnings"]  # only one title passed
 
 
 async def test_a_claim_word_the_product_already_states_is_allowed():
-    facts = drafts.ProductFacts(item_id="1", title="Nước rửa chén hữu cơ Ory 500ml")
-    client = FakeLLM({"drafts": [{"title": "Nước rửa chén hữu cơ Ory 500ml êm tay", "note": ""}]})
+    facts = drafts.ProductFacts(item_id="1", title="Nước rửa chén hữu cơ ClientShopB 500ml")
+    client = FakeLLM(
+        {"drafts": [{"title": "Nước rửa chén hữu cơ ClientShopB 500ml êm tay", "note": ""}]}
+    )
     out = await drafts.draft_titles(client, facts, ["nước rửa chén"])
-    assert out["drafts"][0]["title"] == "Nước rửa chén hữu cơ Ory 500ml êm tay"
+    assert out["drafts"][0]["title"] == "Nước rửa chén hữu cơ ClientShopB 500ml êm tay"
 
 
 async def test_nothing_valid_is_an_error_with_the_reasons_and_a_bad_answer_is_llm_trouble():
@@ -373,7 +375,7 @@ async def test_the_keyword_table_joins_title_suggestions_competitors_and_the_ads
     seeded = await seed_reco_shop(session)
     await _market(session, seeded.shop_id)
     out = await keywords.keyword_table(
-        session, seeded.shop_id, "1001", title="Găng tay tự hủy sinh học STAHAUS", as_of=AS_OF
+        session, seeded.shop_id, "1001", title="Găng tay tự hủy sinh học BRANDB", as_of=AS_OF
     )
     by = {r["keyword"]: r for r in out["keywords"]}
     seed = by["găng tay"]
@@ -403,7 +405,7 @@ async def test_the_keyword_table_joins_title_suggestions_competitors_and_the_ads
 async def test_a_source_that_is_not_stored_comes_back_absent_with_its_reason(session):
     seeded = await seed_reco_shop(session)
     out = await keywords.keyword_table(
-        session, seeded.shop_id, "1001", title="Găng tay tự hủy sinh học STAHAUS", as_of=AS_OF
+        session, seeded.shop_id, "1001", title="Găng tay tự hủy sinh học BRANDB", as_of=AS_OF
     )
     assert out["keywords"] == []  # nothing is invented
     reasons = {s["key"]: s["reason"] for s in out["sources"]}
@@ -425,7 +427,7 @@ async def test_draft_facts_use_the_shops_own_numbers_only(session):
     seeded = await seed_reco_shop(session)
     await session.commit()
     env, facts = await builder.draft_facts(session, seeded.shop_id, "1001", as_of=AS_OF, now=NOW)
-    assert facts.title == "Găng tay tự hủy sinh học STAHAUS" and facts.item_id == "1001"
+    assert facts.title == "Găng tay tự hủy sinh học BRANDB" and facts.item_id == "1001"
     row = facts.variations[0]
     assert row["selling_price"] == 90_000 and row["list_price"] == 100_000
     assert facts.prices() >= {90_000, 100_000} and facts.discount_pcts() == {10}

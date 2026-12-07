@@ -5,19 +5,19 @@ migration). The owner ran the VPS backfill and loaded Connector 0.3.16. This fil
 locally on `fasttrack/p99-combo` in worktree `.worktrees/p97-shopee-data` (not pushed); start
 from `fasttrack/optimize-product` = `412f3fbd` plus this commit. Standing rules unchanged: ask before
 push/tag (per sha), SSH, merging PRs, any browser use beyond the task; never write client shop A;
-synthetic data only in the repo; owner runs prod SQL / VPS commands (read-only, ORY-scoped);
+synthetic data only in the repo; owner runs prod SQL / VPS commands (read-only, client shop B-scoped);
 questions in plain chat. zsh: quote refspecs as `"${S}:refs/heads/…"` and confirm
 `origin/<branch>` == sha before tagging.
 
 Two sessions:
 - **Session 1 — Shopee client**: the real seller app (app-juli.com) + backend + Connector, on
-  ORY's data.
+  Client shop B's data.
 - **Session 2 — ISV demo client**: a minimal synthetic shop on the real backend, same code paths,
   only finished features. Starts after Session 1's pieces land.
 
 ---
 
-## A. What the P99 check on ORY found (11/10–09/11)
+## A. What the P99 check on client shop B found (11/10–09/11)
 
 Working: product 26107129526 = 50 orders (shop 78–85; Shopee file 52), AOV 82–275k (was 12.5k),
 views 300–1.6k/day (was 21.306 every day), product ≤ shop every day; one margin per product
@@ -50,7 +50,7 @@ Still wrong (all are Session 1 work, part 1):
 
 ## B. Decisions (Q1–Q25)
 
-1. Session 1 = real app + backend + Connector on ORY (not an Open Platform API client yet).
+1. Session 1 = real app + backend + Connector on client shop B (not an Open Platform API client yet).
 2. ISV demo = synthetic shop, but the **same functional features and code paths**.
 3. Field labels copy Shopee's forms word for word (see C).
 4. **ROI = ΔGMV ÷ cost** (incremental). Ads / Affiliate also show Shopee's attributed ROAS as a
@@ -99,12 +99,12 @@ Still wrong (all are Session 1 work, part 1):
     after ads = ad orders × (break-even CPA − CPA)); Δ total profit and ROI from *incremental*
     orders (ads on/off days); Shopee ROAS as reference. Placed-order counts are adjusted for the
     shop's cancel rate.
-16. **Verify Shopee's stacking first** on one real past ORY order with both a programme and a
+16. **Verify Shopee's stacking first** on one real past client shop B order with both a programme and a
     combo (order export price breakdown, read-only): does the combo tier apply to the programme
     price? voucher min spend after combo? fees on buyer-paid?
 17. Missing days → "chưa có dữ liệu", excluded from totals and rates, window labelled "N/30 ngày
     có dữ liệu".
-18. ISV demo shop: **minimal** synthetic shop in the prod DB, filled by a script in ORY's shape.
+18. ISV demo shop: **minimal** synthetic shop in the prod DB, filled by a script in client shop B's shape.
     LLM calls only for titles, limited (Q22). juli-content-engine / Remotion make **no** LLM
     call (checked: no LLM SDK in its own code; whisper.cpp is local).
 19. Measuring: shortest window that shows a ≥30 % change, ≥3 days, first readout day 7.
@@ -188,7 +188,7 @@ not-estimable path `engine/engine.py:458`; wire `engine/contract.py:259`; UI
 - Public sources give no official Shopee limit on text or frames on covers (only third-party
   blogs); keep text short and re-check Seller Centre's image policy before launch.
 
-## E. Session 1 — Shopee client (real app, ORY), in order
+## E. Session 1 — Shopee client (real app, client shop B), in order
 
 1. **Data repair** (A.1–A.8): missing days → NULL/"chưa có dữ liệu" (materialize + stored
    sums + coverage label); unknown cost → NULL profit; previous-period rows (re-run backfill
@@ -210,7 +210,7 @@ Ads card work only after the ads numbers are fixed (B.15).
 
 ## F. Session 2 — ISV demo client
 
-- Minimal synthetic shop (≈6 products, ORY's shape, synthetic names/values) loaded by a script
+- Minimal synthetic shop (≈6 products, client shop B's shape, synthetic names/values) loaded by a script
   into the prod DB; same backend and code paths as Session 1.
 - Screens: **Tổng quan, Phân tích, Sản phẩm, Quyết định** — Tự tạo offers only the strategies
   finished in Session 1 (Combo Khuyến Mãi first; Chương Trình Của Shop, Deal Sốc when done).
@@ -221,8 +221,8 @@ Ads card work only after the ads numbers are fixed (B.15).
 
 Current builder: `services/shop_keywords/decompose.py:464` (`decompose`) +
 `collection.normalize_keyword`, called by `seeds.generate`. On 4 synthetic-shaped titles it
-returns fragments and boilerplate: `có vat`, `tay tự hủy sinh`, `stahaus túi đựng thực`,
-`hủy sinh học stahaus`, and `stahaus nước rửa chén` (wrong brand: one brand applied to every
+returns fragments and boilerplate: `có vat`, `tay tự hủy sinh`, `brandb túi đựng thực`,
+`hủy sinh học brandb`, and `brandb nước rửa chén` (wrong brand: one brand applied to every
 title).
 
 Rules to implement:
@@ -239,7 +239,7 @@ Rules to implement:
    at least one title or is a product-type head noun ("găng tay", "nước rửa chén").
 5. **Boilerplate stop-list**: "hàng chính hãng", "có vat", "combo", "chính hãng", "siêu",
    "giá rẻ", "freeship" …
-6. **Brand per title**, not one brand for the shop (ORY vs STAHAUS).
+6. **Brand per title**, not one brand for the shop (client shop B vs BRANDB).
 7. **One LLM call per shop before lookups** (owner, 2026-11-11). Today Từ khoá uses **no LLM**:
    `decompose` splits titles into patterns (type_function, common_phrase, brand_type,
    brand_function) and the owner looks the seeds up by hand on shopeeanalytics.com (free account;
@@ -252,7 +252,7 @@ Rules to implement:
    group the model tied to a source title and is shown as "từ gần nghĩa" for the owner to tick;
    item_ids are never dropped. Re-run only when titles change (≤ 1/week). Fewer, cleaner seeds =
    fewer manual lookups.
-Tests from synthetic titles in the same shapes (no ORY/client shop A data in the repo); the LLM is faked
+Tests from synthetic titles in the same shapes (no client shop B/client shop A data in the repo); the LLM is faked
 in tests.
 
 ## H. LLM features and cost (estimate, 2026-11-11)
@@ -279,7 +279,7 @@ outside this table.
 
 ## I. Replace the manual keyword lookups — Shopee's own keyword data (checked 2026-11-11)
 
-Read in ORY's Seller Centre, nothing created:
+Read in client shop B's Seller Centre, nothing created:
 - **Product ads (Dịch vụ Hiển thị Sản phẩm) no longer take keywords**: creation offers only "Tối Đa
   Doanh Thu ROAS Tối Ưu bởi Hệ Thống" / "Tối đa Doanh thu Tùy chỉnh ROAS" (ROAS ước tính per
   product, e.g. 6,26 – 11,22). No keyword list there.
@@ -315,7 +315,7 @@ Design (scales to many shops — each shop gets its own keywords and profile):
 
 ## J. Read in Seller Centre 2026-11-11 (session 1, read-only, nothing saved)
 
-**Stacking (B.16) — order 260606CCN6JBPX, 06/06/2026, Nước Rửa Chén Ory 500ml × 2:**
+**Stacking (B.16) — order 260606CCN6JBPX, 06/06/2026, Nước Rửa Chén client shop B 500ml × 2:**
 - Chương Trình Của Shop "Giảm giá trực tiếp sản phẩm" (31/03–12/06/2026): Giá gốc ₫100.000 →
   Giá sau giảm ₫78.100 (22 %GIẢM).
 - Combo "Combo Khuyến mãi" (bundle_deal 443113169043684, Mua 2 giảm 20 %): 2 × 78.100 = 156.200
@@ -330,7 +330,7 @@ Design (scales to many shops — each shop gets its own keywords and profile):
 - `GET /api/marketing/v3/bundle_deal/list/` (tracking reader, B.12): `bundle_deal_rule`
   {rule_type (2 = %), min_amount, discount_percentage, discount_value, fix_price,
   additional_tiers[]}, start_time/end_time (epoch s), status, time_status (3 running, 4 ended).
-  ORY has a running combo "JULI/CBT-1/T11" since 11/11 10:30 (5 % for 2, 10 % for 3).
+  Client shop B has a running combo "JULI/CBT-1/T11" since 11/11 10:30 (5 % for 2, 10 % for 3).
 
 **Shop+ keyword picker (I) — response shape** (`POST /api/pas/v1/setup_helper/list_recommended_keyword/`
 body `{campaign_type:"shop", reference_id:<uuid per page>, suggest_log_data:{page:"suggest_creation"}}`;

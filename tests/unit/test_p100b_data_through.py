@@ -50,7 +50,7 @@ async def test_the_payloads_carry_data_through(session):
 
 
 def test_a_stale_order_line_read_does_not_date_the_gmv_back():
-    """ORY 2026-11-15: shop totals to 14/11, order lines only to 04/11. GMV / đơn read
+    """client shop B 2026-11-15: shop totals to 14/11, order lines only to 04/11. GMV / đơn read
     "đến 14/11"; Lợi nhuận / Tổng chi phí read "đến 04/11"."""
     latest = _latest(shop_overview=date(2026, 11, 14), order_lines=date(2026, 11, 4))
     out = data_through(latest, date(2026, 11, 14), ads_last=date(2026, 11, 13))

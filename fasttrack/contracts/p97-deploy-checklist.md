@@ -43,11 +43,11 @@ logged (`shopee_metrics_rebuild_failed`) and never fails the ingest.
 1. Backfill the metrics tables (VPS, API environment):
    `python scripts/backfill_shopee_metrics.py --database-url "$DATABASE_DIRECT_URL" --all-shopee --dry-run`, then
    without `--dry-run`. Until a shop is backfilled, screens read the raw tables as before.
-2. Reload Juli Connector 0.3.13 on ORY's Chrome (`apps/connector/dist`, chrome://extensions → Reload). Next day,
+2. Reload Juli Connector 0.3.13 on client shop B's Chrome (`apps/connector/dist`, chrome://extensions → Reload). Next day,
    check in Ops: shop totals, product period, order lines, per-order income, ads per product, KOL lines posted;
    no `system_connector_stop` event in the Ops audit log. Any `TODO(first capture)` mapper that reports drift is
    a recon fix, not a data error.
-3. Fill-in, watched: set `CONNECTOR_FILL_LISTING=1`, approve one voucher card on ORY, open the job from the
+3. Fill-in, watched: set `CONNECTOR_FILL_LISTING=1`, approve one voucher card on client shop B, open the job from the
    execution checklist, check every field, press Xác nhận yourself, then check the captured voucher id. Then one
    ads budget / ROAS edit, one affiliate commission bulk edit, one combo. Set the flag back to off if any field
    lands wrong.

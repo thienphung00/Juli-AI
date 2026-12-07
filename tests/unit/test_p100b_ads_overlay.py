@@ -1,6 +1,6 @@
 """P100 B.4a/b: the day's "trong đó Quảng cáo" overlay of Thẻ sản phẩm (materialize).
 
-ORY 11/10-09/11 showed Thẻ sản phẩm (organic) at −24 đơn: the overlay's placed orders were
+Client shop B 11/10-09/11 showed Thẻ sản phẩm (organic) at −24 đơn: the overlay's placed orders were
 subtracted from the sources' confirmed orders. Pure; synthetic rows.
 """
 

@@ -83,7 +83,7 @@ async def test_no_title_scores_an_uplift_until_measured(session, shop):
         shop,
         kind="title",
         item_id="1001",
-        title="Găng tay tự hủy sinh học STAHAUS, găng tay dùng một lần, găng tay nitrile y tế",
+        title="Găng tay tự hủy sinh học BRANDB, găng tay dùng một lần, găng tay nitrile y tế",
     )
     junk = await one(session, shop, kind="title", item_id="1001", title="abc xyz")
     assert keyword_title["ok"] and junk["ok"]
@@ -95,7 +95,7 @@ async def test_no_title_scores_an_uplift_until_measured(session, shop):
 
 async def test_a_title_holding_the_same_keywords_as_today_shows_no_delta(session, shop):
     same = await one(
-        session, shop, kind="title", item_id="1001", title="Găng tay tự hủy sinh học STAHAUS"
+        session, shop, kind="title", item_id="1001", title="Găng tay tự hủy sinh học BRANDB"
     )
     # #93 (owner, F5): no title uplift until measured, so no Δ at all (was an estimable 0)
     assert same["ok"] and same["result"]["estimable"] is False

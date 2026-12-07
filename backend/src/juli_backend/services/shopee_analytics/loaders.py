@@ -1394,7 +1394,7 @@ _VALUE_IN_NAME = re.compile(r"(\d+(?:[.,]\d+)?)\s*k\b", re.IGNORECASE)
 
 
 def voucher_value_from_name(name: str) -> Decimal | None:
-    """The seller names a voucher by its value ("Ory 5k" = 5.000đ); None when it does not."""
+    """The seller names a voucher by its value ("shop B 5k" = 5.000đ); None when it does not."""
     hit = _VALUE_IN_NAME.search(name)
     if hit is None:
         return None

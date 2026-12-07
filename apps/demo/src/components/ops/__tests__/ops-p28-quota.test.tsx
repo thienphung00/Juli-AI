@@ -42,7 +42,7 @@ function api(p: ShopSettingsPage) {
 async function open(p: ShopSettingsPage) {
   const a = api(p);
   render(<OpsShopSettings api={a} me={ME} shopId={SHOP_ID} />);
-  await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" });
+  await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" });
   return a;
 }
 
@@ -62,7 +62,7 @@ describe("Nhiều thẻ mỗi ô (D33)", () => {
     fireEvent.click(within(section).getByRole("button", { name: "Nhiều thẻ mỗi ô" }));
     const bar = screen.getByRole("region", { name: "Thay đổi chưa lưu" });
     fireEvent.click(within(bar).getByRole("button", { name: "Lưu thay đổi (1)" }));
-    const dialog = screen.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Thảo Nhi?" });
+    const dialog = screen.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Lan Chi?" });
     expect(within(dialog).getAllByTestId("confirm-row").map((r) => r.textContent)).toEqual(["Nhiều thẻ mỗi ôTắt → Bật"]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Xác nhận lưu" }));
     await waitFor(() => expect(a.putSettings).toHaveBeenCalledWith(SHOP_ID, { card_quota_mode: true }));

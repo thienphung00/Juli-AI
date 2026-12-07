@@ -4,7 +4,7 @@ import { createBuilderApi, type VariationRow } from "../builder-api";
 import { breakEvenText, buildVersion, defaultVariationId, initialForms, refusalText, unitLines, type Forms } from "../builder-p92";
 import { outcome, pickerProducts, variationList } from "./builder-fixtures";
 
-/** P96 (2026-11-05 ORY sweep): the builder refuses in Vietnamese what the server would 422, never prints codes. */
+/** P96 (2026-11-05 client shop B sweep): the builder refuses in Vietnamese what the server would 422, never prints codes. */
 
 const product = pickerProducts().products[0]!;
 const ctx = { product, variations: variationList().variations.slice(0, 2) };

@@ -49,7 +49,7 @@ SOURCE_LABELS = {
 }
 _OPEN_WORDS = ("mở rộng", "mo rong", "open")
 #: The Connector posts the conversion report's campaign type as a code: "5" = Seller Open
-#: Campaign (checked in Seller Centre on ORY, 2026-11-13).
+#: Campaign (checked in Seller Centre on client shop B, 2026-11-13).
 _OPEN_CODES = frozenset({"5"})
 
 

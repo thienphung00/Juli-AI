@@ -970,7 +970,7 @@ async def test_the_last_failed_attempt_deletes_the_file(engine, session, conf, v
 async def test_a_shop_without_media_consent_ends_failed_and_nothing_reaches_openai(
     engine, session, conf, video, monkeypatch
 ):
-    """ADR-116 §5: a text-only grant (Ory) blocks audio. The task hands its real
+    """ADR-116 §5: a text-only grant (client shop B) blocks audio. The task hands its real
     transcriber the shop's gate; the gate refuses before any HTTP, logs a refused
     row, and the analysis ends ``failed`` / ``consent_required`` -- never retried."""
     from sqlalchemy import select
