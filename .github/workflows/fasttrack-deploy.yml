@@ -4,6 +4,17 @@ name: Fast-track deploy
 # ACCEPTANCE AC-0.5). `main` is frozen while the fast track runs, so release.yml
 # (push-to-main) never fires; this is the only way the branch reaches production.
 #
+# W50 A9 (owner, 2026-12-07): when fasttrack-pr.yml already passed all five gate jobs for the
+# EXACT tree being deployed (artifact fasttrack-gate-<tree>, the rule fasttrack/gate_status.py
+# uses), `validate` outputs gate=valid and the test jobs (frontend, backend-unit, static,
+# check) are skipped: validate -> build -> plan -> backup -> deploy. Any other tree (no PR
+# artifact, e.g. a hotfix tagged from a batch branch; a failed run; any API error) gets
+# gate=none and the full gate runs as before. plan and backup are never skipped by this.
+# GitHub semantics (docs cited in the W50 t2 report): a job whose needed job is skipped is
+# skipped too unless its `if` uses a status function, so backup/deploy use !cancelled() and
+# accept `skipped` from a test job ONLY when validate said gate == 'valid'; the artifact list
+# is read across workflows with the REST API and `permissions: actions: read`.
+#
 # Each job `needs` its predecessor, so a failure anywhere stops everything after it:
 #   validate -> plan -> check --------------------> backup -> deploy
 #   validate -> build ------------------------------^   (build, frontend, backend-unit
@@ -98,6 +109,8 @@ concurrency:
 
 permissions:
   contents: read
+  # W50 A9: validate lists fasttrack-pr.yml's artifacts and runs (REST, read-only).
+  actions: read
 
 env:
   FASTTRACK_BRANCH: fasttrack/optimize-product
@@ -106,6 +119,9 @@ jobs:
   validate:
     name: Validate the requested SHA
     runs-on: ubuntu-latest
+    outputs:
+      gate: ${{ steps.gate.outputs.gate }}
+      tree: ${{ steps.gate.outputs.tree }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -142,6 +158,17 @@ jobs:
           fi
           echo "OK: ${SHA} is on ${FASTTRACK_BRANCH}"
           git log -1 --format='%H %s' "${SHA}"
+      # W50 A9: is the PR gate already VALID for this exact tree? Fails closed: any doubt
+      # prints gate=none and the full gate runs. Always exits 0.
+      - name: Is the deploy gate already VALID for this tree?
+        id: gate
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 fasttrack/gate_status.py "${SHA}" --ci-only --github-output "${GITHUB_OUTPUT}" \
+            | tee -a "${GITHUB_STEP_SUMMARY}"
 
   # AC-7.9. The demo lane normally downloads a juli-demo-<short-sha> tarball from a
   # release.yml run for the SHA; a fast-track SHA never has one, so build it here
@@ -252,6 +279,7 @@ jobs:
     name: Frontend checks (demo + landing)
     runs-on: ubuntu-latest
     needs: validate
+    if: needs.validate.outputs.gate != 'valid'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -285,15 +313,16 @@ jobs:
         run: pnpm lint:landing && pnpm type-check:landing && pnpm test:landing
 
   backend-unit:
-    name: Backend unit suite (no database, shard ${{ matrix.shard }}/4)
+    name: Backend unit suite (no database, shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     needs: validate
+    if: needs.validate.outputs.gate != 'valid'
     timeout-minutes: 45
-    # P96: four parallel shards of tests/unit; each test file runs in exactly one shard.
+    # P96 / W50 A10: eight shards of tests/unit, packed by recorded duration (fasttrack/ci/test-durations.json); each test file runs in exactly one shard.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       PYTHONUNBUFFERED: "1"
       JULI_REQUIRE_ARCHIVED_COMMITS: "1"
@@ -343,8 +372,8 @@ jobs:
         run: |
           set -euo pipefail
           find tests/unit -type f -name 'test_*.py' | sort > /tmp/unit_files.txt
-          python fasttrack/ci_shard.py "${{ matrix.shard }}" 4 < /tmp/unit_files.txt > /tmp/shard_files.txt
-          echo "shard ${{ matrix.shard }}/4: $(wc -l < /tmp/shard_files.txt) of $(wc -l < /tmp/unit_files.txt) test files"
+          python fasttrack/ci_shard.py "${{ matrix.shard }}" 8 < /tmp/unit_files.txt > /tmp/shard_files.txt
+          echo "shard ${{ matrix.shard }}/8: $(wc -l < /tmp/shard_files.txt) of $(wc -l < /tmp/unit_files.txt) test files"
           # shellcheck disable=SC2046
           python -X faulthandler -m pytest $(cat /tmp/shard_files.txt) -m "not live" -q --tb=short -p no:cacheprovider
 
@@ -352,6 +381,7 @@ jobs:
     name: Static analysis (mypy + bandit)
     runs-on: ubuntu-latest
     needs: validate
+    if: needs.validate.outputs.gate != 'valid'
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -452,15 +482,20 @@ jobs:
   backup:
     name: Back up the production database
     runs-on: ubuntu-latest
-    needs: [plan, check, build, frontend, backend-unit, static]
+    needs: [validate, plan, check, build, frontend, backend-unit, static]
     if: >-
       !cancelled()
+      && needs.validate.result == 'success'
       && needs.plan.outputs.backup == 'true'
-      && needs.check.result == 'success'
+      && (needs.check.result == 'success'
+          || (needs.check.result == 'skipped' && needs.validate.outputs.gate == 'valid'))
       && needs.build.result == 'success'
-      && needs.frontend.result == 'success'
-      && needs.backend-unit.result == 'success'
-      && needs.static.result == 'success'
+      && (needs.frontend.result == 'success'
+          || (needs.frontend.result == 'skipped' && needs.validate.outputs.gate == 'valid'))
+      && (needs.backend-unit.result == 'success'
+          || (needs.backend-unit.result == 'skipped' && needs.validate.outputs.gate == 'valid'))
+      && (needs.static.result == 'success'
+          || (needs.static.result == 'skipped' && needs.validate.outputs.gate == 'valid'))
     environment: production
     steps:
       - uses: actions/checkout@v7
@@ -502,19 +537,20 @@ jobs:
               bash "${HOME}/fasttrack-artifacts/backup-database.sh"
 
   check:
-    name: fasttrack/check.sh (shard ${{ matrix.shard }}/4)
+    name: fasttrack/check.sh (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
-    needs: plan
+    needs: [validate, plan]
+    if: needs.validate.outputs.gate != 'valid'
     # Same wall as fasttrack-pr.yml's check job (a healthy shard takes ~15 min). Without it a
     # hung test held the shard for GitHub's 6 h default (deploy 20261124T1428Z, twice).
     timeout-minutes: 60
-    # P96 (owner, 2026-11-06): four parallel shards, each with its own database; every selected
+    # P96 (owner, 2026-11-06), 8 since W50 A10: parallel shards, each with its own database; every selected
     # test file runs in exactly one shard (fasttrack/ci_shard.py), isolation / gitleaks / ruff in
-    # shard 1. `needs: check` downstream waits for all four; any failed shard fails `check`.
+    # shard 1. `needs: check` downstream waits for all eight; any failed shard fails `check`.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: postgres:16
@@ -575,26 +611,31 @@ jobs:
           # test_destructive_migration_isolation pins for every pytest workflow
           # (P53, D62). It means nothing while DATABASE_URL is empty.
           JULI_TEST_DATABASE_DISPOSABLE: "1"
-        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${{ matrix.shard }}/4"
+        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${{ matrix.shard }}/8"
 
   deploy:
     name: Deploy to the VPS
     runs-on: ubuntu-latest
-    needs: [plan, backup, check, build, frontend, backend-unit, static]
+    needs: [validate, plan, backup, check, build, frontend, backend-unit, static]
     # The implicit success() fails as soon as ANY ancestor was skipped (a skipped
     # backup, P62-A), so every direct need is checked explicitly instead. A SKIPPED
     # backup counts as success only when plan succeeded and did not ask for one; a
     # failed, cancelled or wrongly skipped backup stops the deploy.
     if: >-
       !cancelled()
+      && needs.validate.result == 'success'
       && needs.plan.result == 'success'
       && (needs.backup.result == 'success'
           || (needs.backup.result == 'skipped' && needs.plan.outputs.backup == 'false'))
-      && needs.check.result == 'success'
+      && (needs.check.result == 'success'
+          || (needs.check.result == 'skipped' && needs.validate.outputs.gate == 'valid'))
       && needs.build.result == 'success'
-      && needs.frontend.result == 'success'
-      && needs.backend-unit.result == 'success'
-      && needs.static.result == 'success'
+      && (needs.frontend.result == 'success'
+          || (needs.frontend.result == 'skipped' && needs.validate.outputs.gate == 'valid'))
+      && (needs.backend-unit.result == 'success'
+          || (needs.backend-unit.result == 'skipped' && needs.validate.outputs.gate == 'valid'))
+      && (needs.static.result == 'success'
+          || (needs.static.result == 'skipped' && needs.validate.outputs.gate == 'valid'))
     environment: production
     steps:
       # The demo tarball built above, copied to the VPS with the same host/user/key/

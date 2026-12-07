@@ -42,18 +42,20 @@ CLI::
     python -m eval.quality_detectors scan               # per-class counts
     python -m eval.quality_detectors report             # full JSON report
     python -m eval.quality_detectors mutate --base main # diff-scoped mutation
-    python -m eval.quality_detectors reconcile --write  # re-derive recorded figures
-                                                        # (+ prune the prior-figure set)
+    python -m eval.quality_detectors ratchet [--base REF]  # counts vs the merge base
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import io
 import json
 import os
 import subprocess
 import sys
+import tarfile
+import tempfile
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -103,9 +105,7 @@ BLOCKING_CLASSES = frozenset(RULE_CODES) - RATCHET_ONLY_CLASSES
 DEBT_CLASS_PREFIX = "test_quality_"
 
 #: The prior measurement, carried as a reference point and never as ground
-#: truth. It has not been independently reproduced; ``RECONCILIATION`` below
-#: records this module's own reading beside it and explains the divergence
-#: rather than reconciling it away.
+#: truth. It has not been independently reproduced and is not asserted anywhere.
 REPORTED_ZERO_ASSERTION_TESTS = 97
 REPORTED_TEST_FUNCTIONS = 4048
 
@@ -1432,319 +1432,164 @@ def build_report(
     return report
 
 
-#: This module's own reading of the repository, recorded beside the prior figure
-#: rather than reconciled away. Regenerate with
-#: ``python -m eval.quality_detectors scan`` and update both numbers together.
-MEASURED_ZERO_ASSERTION_TESTS = 49
-MEASURED_TEST_FUNCTIONS = 13106
-#: Test modules the corpus figure is spread over. Like the corpus it is a
-#: denominator, not a claim, so it is held to a tolerance rather than pinned.
-MEASURED_TEST_MODULES = 1221
+# --------------------------------------------------------------------------
+# base-vs-HEAD ratchet (W50 A11)
+# --------------------------------------------------------------------------
+#
+# Nothing about the corpus is committed here any more. The old design recorded
+# the corpus size, the module count, the zero-assertion headline and six layer
+# counts as constants (plus prose repeating them), and a test re-derived them
+# from the tree, so every PR that added a test edited this file and every
+# deploy-tip merge conflicted on it. The comparison is now made at gate time:
+# the same counts are computed on the merge-base tree and on HEAD, and the gate
+# fails only when a bad-pattern count RISES. Adding normal tests, or fixing bad
+# ones, needs no edit to this module.
+#
+# Base resolution (``resolve_base``), first match wins:
+#   1. an explicit ref (``--base`` / ``QUALITY_BASE_REF``);
+#   2. in a GitHub PR run, ``origin/$GITHUB_BASE_REF`` (the workflows check out
+#      with ``fetch-depth: 0``, so the ref and the merge base exist);
+#   3. locally and on a deploy tag, ``origin/fasttrack/optimize-product``.
+# The base is ``git merge-base HEAD <ref>``. If no ref resolves, ``BaseUnavailable``
+# is raised: the CI test fails on it, and a local run skips with the reason, so a
+# shallow clone can never turn the gate into a silent pass.
 
-#: The measured decomposition that reconciles the two figures. Each layer
-#: subtracts one kind of evidence that a test *can* fail; the prior ~97 lands on
-#: the third layer, this module's headline on the fifth.
-RECONCILIATION_LAYERS: dict[str, int] = {
-    # 441 -> 449 with #1704, re-derived from this branch's tree after rebasing
-    # onto d34b542a by `python -m eval.quality_detectors reconcile --write`,
-    # never hand-typed and never carried over from the pre-rebase reading (448
-    # on the old base). The top layer is a repo-wide count, so it moves whenever
-    # main does -- 438 at d33c4f5b, 439 once #2072 landed, 440 with #1702, 441
-    # once #1703 and #1950 merged -- and has to be re-derived on every rebase.
-    # The +8 is eight tests whose only verification is `pytest.raises`, each
-    # named from this tree by `reconciliation_identities` rather than assumed:
-    # seven in `test_tool_dispatcher_domains.py` (`::test_domainless_spec_is_
-    # refused`, the empty-domain-string and registry-evasion refusals, the two
-    # cross-domain refusals, and the test-domain registry's shadow and
-    # empty-`subject_types` refusals) and one in
-    # `test_agent_tool_registry_contract.py`
-    # (`::test_capability_whose_domain_cannot_dispatch_it_fails_naming_it`).
-    # Every layer below is UNCHANGED at 121/106/106/53/49, which is the check
-    # that matters and the signature that nothing about this slice moved: the
-    # second layer credits `pytest.raises`, so all eight drop out of it and the
-    # headline is untouched at 49.
-    # 449 -> 452 on fasttrack P8 (re-derived by `reconciliation_identities`):
-    # three tests whose only verification is `pytest.raises` --
-    # `test_shop_metric_rankings.py::test_a_snapshot_missing_a_window_is_refused`,
-    # `integration/test_shop_metric_rankings_two_tenant.py::test_unknown_streams_
-    # and_metrics_are_refused_by_the_table` (P8-A) and
-    # `test_agent_tool_product_diagnoses.py::TestHandler::test_programming_errors_
-    # still_propagate` (P8-G). With P8-C (+2: `test_shop_rules.py::test_out_of_range_values_are_refused`,
-    # `test_run_changes_revert.py::test_another_shops_run_is_not_found`) -> 454.
-    # With P10-B (+2: `test_lever_flows_promotion.py::test_a_promotion_run_without_
-    # a_cost_fails_loudly`, `test_lever_flows_wiring.py::test_resume_after_external_
-    # wait_refuses_a_run_that_is_not_waiting`) -> 456.
-    # Every lower layer is unchanged.
-    # With P14-C/F (+3: `test_shop_rules_off_api.py::test_out_of_range_values_
-    # are_refused`, `test_order_costs.py::test_both_reads_are_exact_production_
-    # read_gets`, `test_order_costs.py::test_path_helpers_refuse_a_non_numeric_
-    # order_id`) -> 459, re-derived by `reconciliation_identities` on the P14
-    # integration tree. Every lower layer is unchanged.
-    # 473 -> 493 / 121 -> 130 / 106 -> 115 / 106 -> 115 on fast track P53 (D62,
-    # 2026-10-18), re-derived from the tree by `reconcile --write` plus
-    # `reconciliation_layers` for the lower layers, after phases P15-P52 merged
-    # without re-deriving. The two layers that are the ratchet's subject are
-    # UNCHANGED at 53 and 49: every new test without a bare `assert` either uses
-    # `pytest.raises`/`mock.assert_called*` or delegates to a same-file asserting
-    # helper, so the zero-assertion headline did not move.
-    # Fast track P55 (D64, 2026-10-19): the fifth layer is renamed
-    # `and_no_asserting_helper` because it now also credits helpers imported
-    # from `conftest.py` / a `tests` package and asserting methods of same-file
-    # classes (`HelperResolver`). Every count is UNCHANGED on this tree and on
-    # the branch point: no zero-assertion test delegated through an import.
-    # Fast track P61-C (D71.3): 496 -> 495. The `pytest.raises`-only
-    # "assistant.text.delta is rejected" envelope test became a delta
-    # validation test that also asserts on the error; no new raises-only test.
-    # Fast track P61-E (D71.5): +1 in the first four layers. The any-shop journey test
-    # delegates every assertion to same-file step helpers (`_step_*`), so the helper layer
-    # below and the zero-assertion headline did not move. P64 (D73): +1 no_assert_statement.
-    # P75: +1 in the first four layers (the route-shape test asserts through
-    # ``_assert_clean``, a same-file asserting helper; the helper layer did not move).
-    # P76-1 (D78): +2 no_assert_statement (two `pytest.raises`-only strict-schema tests).
-    # P91 integration: +1 no_assert_statement, found drifting when the P91 branches were merged.
-    # P92 B-10: +3 no_assert_statement (new tests that only check a refusal, e.g. the
-    # market_search dataset's bad card / excluded seed); the later layers did not move.
-    # P100 wave: +2 no_assert_statement (combo tier refusals checked only via
-    # `pytest.raises`); the later layers did not move.
-    # P100 wave 2 + S2 (#2279-#2281): +9 no_assert_statement (Shopee field refusals checked
-    # via `pytest.raises`); the two assertion-free S2 tests gained assertions, so the later
-    # layers did not move.
-    # P100 canvas (Tổng quan / Phân tích / Quyết định / exports): +1 no_assert_statement (a
-    # refusal checked only via `pytest.raises`); the later layers did not move.
-    "no_assert_statement": 575,
-    "and_no_pytest_raises": 133,
-    "and_no_mock_assert_called": 118,
-    "and_no_unittest_self_assert": 118,
-    "and_no_asserting_helper": 53,
-    "and_no_raise_assertionerror": 49,
-}
-
-#: The layer the prior ~97 reading was taken at (a detector that credits
-#: ``pytest.raises`` and ``mock.assert_called*`` but no helper delegation).
-PRIOR_FIGURE_LAYER = "and_no_mock_assert_called"
-
-#: #1682's claim is about a FIXED set of tests, but the prior-figure layer is
-#: not one: a new test that asserts only through a helper is invisible to that
-#: old detector and lands in the layer, so the layer grows with every such test
-#: (P55: the nine `test_ops_round_trips.py` tests took it from 106 to 115 while
-#: the headline stayed exact). The claim is therefore evaluated over the layer
-#: less the helper-credited tests that are NOT in this recorded set -- the
-#: helper-credited members of the layer at the fast-track branch point
-#: (0739f4da), derived by `prior_figure_identities` on that tree. Genuinely
-#: assertion-free newcomers still enter it (and move the exact headline pin).
-#: `reconcile --write` only prunes identities that have left the tree or stopped
-#: being helper-credited; it never adds one, so the set cannot grow to absorb a
-#: drift. Adding to it is a hand edit that review must see.
-PRIOR_FIGURE_SET_PATH = Path(__file__).with_name("quality_prior_figure_set.json")
-PRIOR_FIGURE_SET_SCHEMA = "quality-prior-figure-set/1"
-#: The prior-figure layer over that fixed set, re-derived by `reconcile`.
-PRIOR_FIGURE_SET_TESTS = 106
+DEFAULT_BASE_REF = "origin/fasttrack/optimize-product"
+BASE_ENV = "QUALITY_BASE_REF"
 
 
-def helper_credited_identities(
-    identities: Mapping[str, set[tuple[str, str]]],
-) -> set[tuple[str, str]]:
-    """Tests whose first (and so only remaining) evidence is an asserting helper."""
-    return identities["and_no_unittest_self_assert"] - identities["and_no_asserting_helper"]
+class BaseUnavailable(Exception):
+    """No base ref could be resolved to a merge base (shallow clone, no origin)."""
 
 
-def load_prior_figure_set(path: Path = PRIOR_FIGURE_SET_PATH) -> frozenset[tuple[str, str]]:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise MeasurementError(f"unreadable prior-figure set {path}: {exc}") from exc
-    if payload.get("schema") != PRIOR_FIGURE_SET_SCHEMA:
-        raise MeasurementError(f"{path}: schema is not {PRIOR_FIGURE_SET_SCHEMA}")
-    ids: set[tuple[str, str]] = set()
-    for key in payload["helperCredited"]:
-        rel, sep, qual = key.partition("::")
-        if not sep:
-            raise MeasurementError(f"{path}: malformed identity {key!r}")
-        ids.add((rel, qual))
-    return frozenset(ids)
+def _git_out(repo_root: Path, *args: str) -> str | None:
+    done = subprocess.run(
+        ["git", *args], cwd=repo_root, capture_output=True, text=True, check=False
+    )
+    return done.stdout.strip() if done.returncode == 0 and done.stdout.strip() else None
 
 
-def prior_figure_identities(
-    identities: Mapping[str, set[tuple[str, str]]],
-    recorded: frozenset[tuple[str, str]],
-) -> set[tuple[str, str]]:
-    """The prior-figure layer over the fixed set #1682's claim is about."""
-    newcomers = helper_credited_identities(identities) - recorded
-    return identities[PRIOR_FIGURE_LAYER] - newcomers
+def resolve_base(repo_root: Path, explicit: str | None = None) -> str:
+    """The merge-base commit of HEAD with the base ref (see the section comment)."""
+    candidates: list[str] = []
+    if explicit:
+        candidates.append(explicit)
+    if os.environ.get(BASE_ENV):
+        candidates.append(os.environ[BASE_ENV])
+    if os.environ.get("GITHUB_BASE_REF"):
+        candidates.append(f"origin/{os.environ['GITHUB_BASE_REF']}")
+    candidates.append(DEFAULT_BASE_REF)
+    for ref in candidates:
+        base = _git_out(repo_root, "merge-base", "HEAD", ref)
+        if base:
+            return base
+    raise BaseUnavailable(
+        f"no merge base of HEAD with any of {candidates}; fetch the base with full history "
+        "(`git fetch --unshallow origin` / `fetch-depth: 0`) or pass --base"
+    )
 
 
-def prior_figure_set_payload(recorded: frozenset[tuple[str, str]], anchor: str) -> dict[str, Any]:
-    return {
-        "schema": PRIOR_FIGURE_SET_SCHEMA,
-        "anchor": anchor,
-        "note": (
-            "Helper-credited members of the and_no_mock_assert_called layer at the "
-            "anchor commit (the fast-track branch point). See PRIOR_FIGURE_SET_PATH "
-            "in eval/quality_detectors.py. `reconcile --write` prunes; it never adds."
-        ),
-        "helperCredited": sorted(f"{rel}::{qual}" for rel, qual in recorded),
-    }
+def _rule_counts(repo_root: Path, roots: Sequence[str] | None) -> dict[str, int]:
+    return counts_by_rule(scan_corpus(repo_root, roots).findings)
 
 
-RECONCILIATION: dict[str, Any] = {
-    "reported": REPORTED_ZERO_ASSERTION_TESTS,
-    "reportedCorpus": REPORTED_TEST_FUNCTIONS,
-    "measured": MEASURED_ZERO_ASSERTION_TESTS,
-    "measuredCorpus": MEASURED_TEST_FUNCTIONS,
-    "delta": MEASURED_ZERO_ASSERTION_TESTS - REPORTED_ZERO_ASSERTION_TESTS,
-    "measuredAt": "2026-09-10",
-    "roots": list(TEST_ROOTS),
-    "layers": dict(RECONCILIATION_LAYERS),
-    "priorFigureLayer": PRIOR_FIGURE_LAYER,
-    "priorFigureSet": PRIOR_FIGURE_SET_TESTS,
-    "note": (
-        "Neither figure is wrong; they count different things, and the layer "
-        "decomposition above shows exactly where they part. Measured here: 49 "
-        "zero-assertion tests in a corpus of 13,106 test functions over tests/ "
-        "backend/ scripts/ agent-runtime/ eval/ (1221 test modules). The prior "
-        "~97-of-4,048 reading corresponds to the `and_no_mock_assert_called` "
-        "layer — a detector that credits `pytest.raises` and `mock.assert_called*` "
-        "as assertions but not delegation to an asserting helper. That "
-        "layer reads 118 today over the whole corpus, but the claim is about a fixed set: "
-        "less the 12 helper-credited tests that are not in the recorded set "
-        "(`eval/quality_prior_figure_set.json`, the layer's helper-credited members at the "
-        "fast-track branch point), "
-        "it reads 106, a difference of 9 tests from the prior reading. "
-        "That difference is the claim, and it is stated in tests rather than "
-        "scaled by corpus size: this layer is an absolute count over a set that "
-        "does not grow with the corpus — it read 107 at 4,545, at 4,638, at 4,675, at 4,798, "
-        "at 4,798, at 4,878, at 5,002 and at 5,071, and 106 at 5,773 (the branch point) — "
-        "so scaling either side by corpus growth "
-        "diverges "
-        "mechanically as the repository grows and says nothing about the code "
-        "(#1682). The rates are recorded beside it as readings, not as the claim "
-        "(2.40% then, 0.90% now). "
-        "So the prior measurement "
-        "reproduces, and the gap between 118 and 49 is 65 tests whose only "
-        "assertion is inside a "
-        "same-file or imported test-support asserting helper "
-        "plus 4 that raise AssertionError directly. "
-        "Both were inspected: `tests/unit/test_agent_prompt_budget_gate.py` and "
-        "`tests/integration/test_two_tenant_isolation_proof.py` are typical, and "
-        "every one of them can genuinely fail. Crediting them is a correction to "
-        "the prior reading, not a weakening of the detector — a test that fails "
-        "when the code breaks is not a vacuous test, wherever its assert lives. "
-        "The divergence is recorded rather than averaged away, and the number "
-        "the ratchet freezes is the reproducible one: "
-        "`python -m eval.quality_detectors scan`."
-    ),
-}
+def _layer_counts(repo_root: Path, roots: Sequence[str] | None) -> dict[str, int]:
+    return reconciliation_layers(repo_root, roots)
+
+
+def measure_counts(
+    repo_root: Path, roots: Sequence[str] | None = TEST_ROOTS
+) -> dict[str, dict[str, int]]:
+    """Every detector count of one tree: the five rule classes and the six layers."""
+    repo_root = Path(repo_root)
+    return {"rules": _rule_counts(repo_root, roots), "layers": _layer_counts(repo_root, roots)}
+
+
+def _extract_ref(repo_root: Path, ref: str, dest: Path, roots: Sequence[str] | None) -> None:
+    """The test roots of ``ref`` written under ``dest`` (``git archive``, no checkout)."""
+    present = [
+        r
+        for r in (roots or TEST_ROOTS)
+        if _git_out(repo_root, "ls-tree", "--name-only", ref, "--", r)
+    ]
+    if not present:
+        return
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", ref, "--", *present],
+        cwd=repo_root,
+        capture_output=True,
+        check=True,
+    ).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(dest, filter="data")
+
+
+def measure_both(
+    repo_root: Path, ref: str, roots: Sequence[str] | None = TEST_ROOTS
+) -> tuple[dict[str, dict[str, int]], dict[str, dict[str, int]]]:
+    """(counts at ``ref``, counts of the working tree), the four scans run in parallel.
+
+    Each corpus scan parses ~1,200 test modules, so the four of them (two trees, rules and
+    layers) are spread over processes: the gate costs about one scan of wall time.
+    """
+    from concurrent.futures import ProcessPoolExecutor
+
+    repo_root = Path(repo_root)
+    with tempfile.TemporaryDirectory() as tmp:
+        base_root = Path(tmp)
+        _extract_ref(repo_root, ref, base_root, roots)
+        tasks = {
+            ("base", "rules"): (_rule_counts, base_root),
+            ("base", "layers"): (_layer_counts, base_root),
+            ("head", "rules"): (_rule_counts, repo_root),
+            ("head", "layers"): (_layer_counts, repo_root),
+        }
+        try:
+            with ProcessPoolExecutor(max_workers=4) as pool:
+                futures = {k: pool.submit(fn, root, roots) for k, (fn, root) in tasks.items()}
+                got = {key: fut.result() for key, fut in futures.items()}
+        except (
+            OSError,
+            NotImplementedError,
+        ):  # no process semaphores (sandbox): same result, serial
+            got = {key: fn(root, roots) for key, (fn, root) in tasks.items()}
+    return (
+        {"rules": got[("base", "rules")], "layers": got[("base", "layers")]},
+        {"rules": got[("head", "rules")], "layers": got[("head", "layers")]},
+    )
+
+
+@dataclass(frozen=True)
+class RatchetResult:
+    base: str
+    base_counts: dict[str, dict[str, int]]
+    head_counts: dict[str, dict[str, int]]
+
+    @property
+    def regressions(self) -> list[str]:
+        """``"<group>.<detector>: base -> head"`` for each count that rose."""
+        out = []
+        for group in ("rules", "layers"):
+            for name, head in self.head_counts[group].items():
+                base = self.base_counts[group].get(name, 0)
+                if head > base:
+                    out.append(f"{group}.{name}: {base} -> {head}")
+        return out
+
+
+def compare_with_base(
+    repo_root: Path, base: str | None = None, roots: Sequence[str] | None = TEST_ROOTS
+) -> RatchetResult:
+    """Counts on the merge-base tree against HEAD's working tree."""
+    repo_root = Path(repo_root)
+    base_sha = resolve_base(repo_root, base)
+    base_counts, head_counts = measure_both(repo_root, base_sha, roots)
+    return RatchetResult(base=base_sha, base_counts=base_counts, head_counts=head_counts)
 
 
 # --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
-
-
-def reconcile_source(root: Path, source: str) -> tuple[str, dict[str, object]]:
-    """This module's own source with every recorded figure re-derived (#1731).
-
-    The corpus constants and the prose note beside them must move together --
-    `test_reconciliation_note_states_no_stale_corpus_layer_or_ratio_figure`
-    checks the prose against the constants -- so a merge resolution here is
-    eight coordinated edits, done by hand four times in one working day. Getting
-    the *file* wrong is worse than getting a number wrong: both sides of the
-    merge edit the same paragraph, and a textual splice of two such edits is how
-    PR #1616 acquired an F401, where git merged an import from one side with a
-    function body from the other and reported no conflict at all.
-
-    Returns the rewritten source and the figures used, so a caller can report
-    what moved rather than diffing to find out.
-    """
-    live = scan_corpus(root, roots=TEST_ROOTS)
-    identities = reconciliation_identities(root, roots=TEST_ROOTS)
-    layers = {name: len(ids) for name, ids in identities.items()}
-    prior_layer = layers[RECONCILIATION["priorFigureLayer"]]
-    recorded = load_prior_figure_set() & frozenset(helper_credited_identities(identities))
-    prior_set = len(prior_figure_identities(identities, recorded))
-    newcomers = prior_layer - prior_set
-    counts = counts_by_rule(live.findings)
-    headline = counts[RULE_ZERO_ASSERTION]
-
-    then_rate = 100 * REPORTED_ZERO_ASSERTION_TESTS / REPORTED_TEST_FUNCTIONS
-    now_rate = 100 * prior_layer / live.test_functions
-    figures = {
-        "testFunctions": live.test_functions,
-        "testModules": live.files,
-        "noAssertStatement": layers["no_assert_statement"],
-        "zeroAssertion": headline,
-        "priorFigureLayer": prior_layer,
-        "priorFigureSet": prior_set,
-        "priorFigureSetRecorded": len(recorded),
-        "thenRate": round(then_rate, 2),
-        "nowRate": round(now_rate, 2),
-    }
-
-    edits = [
-        (
-            f"MEASURED_TEST_FUNCTIONS = {MEASURED_TEST_FUNCTIONS}",
-            f"MEASURED_TEST_FUNCTIONS = {live.test_functions}",
-        ),
-        (
-            f"MEASURED_TEST_MODULES = {MEASURED_TEST_MODULES}",
-            f"MEASURED_TEST_MODULES = {live.files}",
-        ),
-        (
-            f'"no_assert_statement": {RECONCILIATION_LAYERS["no_assert_statement"]},',
-            f'"no_assert_statement": {layers["no_assert_statement"]},',
-        ),
-        (
-            f"corpus of {MEASURED_TEST_FUNCTIONS:,} test functions",
-            f"corpus of {live.test_functions:,} test functions",
-        ),
-        (f"({MEASURED_TEST_MODULES} test modules)", f"({live.files} test modules)"),
-        (
-            f"layer reads {RECONCILIATION_LAYERS[RECONCILIATION['priorFigureLayer']]} today",
-            f"layer reads {prior_layer} today",
-        ),
-        (
-            f"PRIOR_FIGURE_SET_TESTS = {PRIOR_FIGURE_SET_TESTS}",
-            f"PRIOR_FIGURE_SET_TESTS = {prior_set}",
-        ),
-        (
-            f'"less the {RECONCILIATION_LAYERS[PRIOR_FIGURE_LAYER] - PRIOR_FIGURE_SET_TESTS} '
-            "helper-credited tests",
-            f'"less the {newcomers} helper-credited tests',
-        ),
-        (
-            f'"it reads {PRIOR_FIGURE_SET_TESTS}, a difference of '
-            f"{abs(PRIOR_FIGURE_SET_TESTS - REPORTED_ZERO_ASSERTION_TESTS)} tests",
-            f'"it reads {prior_set}, a difference of '
-            f"{abs(prior_set - REPORTED_ZERO_ASSERTION_TESTS)} tests",
-        ),
-        (
-            f"({100 * REPORTED_ZERO_ASSERTION_TESTS / REPORTED_TEST_FUNCTIONS:.2f}% then, "
-            f"{100 * RECONCILIATION_LAYERS[RECONCILIATION['priorFigureLayer']] / MEASURED_TEST_FUNCTIONS:.2f}% now)",
-            f"({then_rate:.2f}% then, {now_rate:.2f}% now)",
-        ),
-    ]
-    for old, new in edits:
-        # The anchor is checked even when the value is unchanged. Checking only
-        # the edits that move would mean that once the figures are current this
-        # stops verifying the file's shape at all -- a hand-mangled constant
-        # would pass silently, which is the state a command named "reconcile"
-        # must never leave behind.
-        if source.count(old) != 1:
-            raise MeasurementError(
-                f"cannot re-derive: expected exactly one occurrence of {old!r}, "
-                f"found {source.count(old)}. Refusing to guess -- resolve by hand."
-            )
-        if old != new:
-            source = source.replace(old, new)
-    return source, figures
-
-
-def reconcile_prior_figure_set(root: Path) -> dict[str, Any]:
-    """The recorded prior-figure set with departed identities pruned, never extended."""
-    payload = json.loads(PRIOR_FIGURE_SET_PATH.read_text(encoding="utf-8"))
-    identities = reconciliation_identities(root, roots=TEST_ROOTS)
-    kept = load_prior_figure_set() & frozenset(helper_credited_identities(identities))
-    return prior_figure_set_payload(kept, anchor=str(payload["anchor"]))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1757,11 +1602,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     report_cmd = sub.add_parser("report", help="full JSON report, no composite")
     report_cmd.add_argument("--root", default=str(REPO_ROOT))
 
-    rec = sub.add_parser(
-        "reconcile", help="re-derive every recorded corpus figure, constants and prose together"
+    rat = sub.add_parser(
+        "ratchet", help="fail when a detector count rose against the merge base (W50 A11)"
     )
-    rec.add_argument("--root", default=str(REPO_ROOT))
-    rec.add_argument("--write", action="store_true", help="apply the edits in place")
+    rat.add_argument("--root", default=str(REPO_ROOT))
+    rat.add_argument("--base", default=None, help=f"base ref (default {DEFAULT_BASE_REF})")
 
     mutate = sub.add_parser("mutate", help="diff-scoped mutation testing")
     mutate.add_argument("--root", default=str(REPO_ROOT))
@@ -1783,21 +1628,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"  {rule:<24} {counts[rule]:>5}  [{enforcement(rule)}]")
             return 0
 
-        if args.command == "reconcile":
-            path = Path(__file__).resolve()
-            rewritten, figures = reconcile_source(root, path.read_text(encoding="utf-8"))
-            for name, value in figures.items():
-                print(f"  {name}: {value}")
-            pruned = reconcile_prior_figure_set(root)
-            if args.write:
-                path.write_text(rewritten, encoding="utf-8")
-                PRIOR_FIGURE_SET_PATH.write_text(
-                    json.dumps(pruned, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-                )
-                print("written" if rewritten else "unchanged")
-            else:
-                print("dry run; pass --write to apply")
-            return 0
+        if args.command == "ratchet":
+            try:
+                result = compare_with_base(root, args.base)
+            except BaseUnavailable as exc:
+                print(f"FAIL: {exc}", file=sys.stderr)
+                return 1
+            print(f"merge base: {result.base}")
+            for group in ("rules", "layers"):
+                for name, head in result.head_counts[group].items():
+                    print(
+                        f"  {group}.{name:<28} {result.base_counts[group].get(name, 0):>5} -> {head:>5}"
+                    )
+            for line in result.regressions:
+                print(f"REGRESSION {line}", file=sys.stderr)
+            return 1 if result.regressions else 0
 
         if args.command == "report":
             print(json.dumps(build_report(root), indent=2))

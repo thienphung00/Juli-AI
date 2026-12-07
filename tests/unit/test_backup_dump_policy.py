@@ -186,6 +186,8 @@ def _eval_node(node: ast.expr) -> object:
         return all(values) if isinstance(node.op, ast.And) else any(values)
     if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.Eq):
         return _eval_node(node.left) == _eval_node(node.comparators[0])
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.NotEq):
+        return _eval_node(node.left) != _eval_node(node.comparators[0])
     raise AssertionError(f"unsupported expression: {ast.dump(node)}")
 
 
@@ -216,12 +218,24 @@ def test_plan_reads_production_revision_and_decides(deploy_wf: dict):
     assert "$GITHUB_OUTPUT" in run
 
 
-GATES = {"check", "build", "frontend", "backend-unit", "static"}
+#: Jobs the A9 gate decision may skip (the PR workflow already ran them on the same tree).
+TEST_GATES = {"check", "frontend", "backend-unit", "static"}
+#: Every gate backup and deploy wait for. `build` is never skipped.
+GATES = TEST_GATES | {"build"}
+
+
+def _results(plan: str = "success", **over: str) -> dict[str, str]:
+    base = {"validate": "success", "plan": plan, **{g: "success" for g in GATES}}
+    return base | over
+
+
+def _outs(gate: str = "none", plan_backup: str = "true") -> dict[str, dict[str, str]]:
+    return {"validate": {"gate": gate}, "plan": {"backup": plan_backup}}
 
 
 def test_backup_runs_only_when_plan_says_so_and_uses_the_shared_script(deploy_wf: dict):
     backup = deploy_wf["jobs"]["backup"]
-    assert set(backup["needs"]) == {"plan"} | GATES
+    assert set(backup["needs"]) == {"validate", "plan"} | GATES
     assert backup["environment"] == "production"
     text = yaml.safe_dump(backup)
     assert "infra/scripts/backup-database.sh" in text
@@ -232,22 +246,39 @@ def test_backup_runs_only_when_plan_says_so_and_uses_the_shared_script(deploy_wf
 def test_backup_waits_for_every_gate_and_a_forced_plan(deploy_wf: dict):
     """P62-C: no dump for a deploy whose tests fail (2026-10-26: 2 of 5 dumps were)."""
     expr = deploy_wf["jobs"]["backup"]["if"]
-    ok = {"plan": "success", **{g: "success" for g in GATES}}
-    assert _eval_if(expr, ok, {"plan": {"backup": "true"}}) is True
-    assert _eval_if(expr, ok, {"plan": {"backup": "false"}}) is False
+    assert _eval_if(expr, _results(), _outs("none", "true")) is True
+    assert _eval_if(expr, _results(), _outs("none", "false")) is False
     for gate in GATES:
         for bad in ("failure", "skipped", "cancelled"):
-            got = _eval_if(expr, {**ok, gate: bad}, {"plan": {"backup": "true"}})
+            got = _eval_if(expr, _results(**{gate: bad}), _outs("none", "true"))
             assert got is False, (gate, bad)
+
+
+def test_backup_after_a_valid_tree_skip_still_needs_plan_build_and_no_failures(deploy_wf: dict):
+    """A9: a test job may be SKIPPED only when the gate is VALID; migration safety stays."""
+    expr = deploy_wf["jobs"]["backup"]["if"]
+    skipped = _results(**{g: "skipped" for g in TEST_GATES})
+    assert _eval_if(expr, skipped, _outs("valid", "true")) is True
+    assert _eval_if(expr, skipped, _outs("valid", "false")) is False  # plan still decides
+    assert _eval_if(expr, skipped, _outs("none", "true")) is False  # no VALID tree: refuse
+    assert _eval_if(expr, skipped, _outs("", "true")) is False
+    for gate in TEST_GATES:
+        for bad in ("failure", "cancelled"):
+            got = _eval_if(expr, _results(**{gate: bad}), _outs("valid", "true"))
+            assert got is False, (gate, bad)
+    for bad in ("failure", "skipped", "cancelled"):
+        assert _eval_if(expr, _results(build=bad), _outs("valid", "true")) is False, bad
+        assert _eval_if(expr, _results(validate=bad), _outs("valid", "true")) is False, bad
 
 
 def test_check_no_longer_waits_for_a_backup(deploy_wf: dict):
     check = deploy_wf["jobs"]["check"]
-    assert check["needs"] == "plan"
-    assert "if" not in check
+    assert check["needs"] == ["validate", "plan"]
+    assert "backup" not in check["needs"]
+    assert check["if"] == "needs.validate.outputs.gate != 'valid'"
 
 
-DEPLOY_NEEDS = {"plan", "backup"} | GATES
+DEPLOY_NEEDS = {"validate", "plan", "backup"} | GATES
 
 
 @pytest.mark.parametrize(
@@ -266,27 +297,59 @@ def test_deploy_treats_only_a_legitimately_skipped_backup_as_success(
     deploy_wf: dict, plan: str, plan_backup: str, backup: str, runs: bool
 ):
     deploy = deploy_wf["jobs"]["deploy"]
-    results = {g: "success" for g in GATES} | {"plan": plan, "backup": backup}
-    got = _eval_if(deploy["if"], results, {"plan": {"backup": plan_backup}})
-    assert got is runs
+    for gate, skipped_tests in (("none", False), ("valid", True)):
+        results = _results(plan, backup=backup)
+        if skipped_tests:
+            results |= {g: "skipped" for g in TEST_GATES}
+        got = _eval_if(deploy["if"], results, _outs(gate, plan_backup))
+        assert got is runs, gate
 
 
 def test_deploy_needs_every_gate_and_checks_each_result(deploy_wf: dict):
     deploy = deploy_wf["jobs"]["deploy"]
     assert set(deploy["needs"]) == DEPLOY_NEEDS
     all_ok = {job: "success" for job in DEPLOY_NEEDS}
-    assert _eval_if(deploy["if"], all_ok, {}) is True
-    for job in GATES:
+    outs = _outs("none", "false")
+    assert _eval_if(deploy["if"], all_ok, outs) is True
+    for job in GATES | {"validate"}:
         for bad in ("failure", "skipped", "cancelled"):
             results = {**all_ok, job: bad}
-            assert _eval_if(deploy["if"], results, {}) is False, (job, bad)
+            assert _eval_if(deploy["if"], results, outs) is False, (job, bad)
+
+
+def test_deploy_after_a_valid_tree_skip_runs_and_otherwise_refuses(deploy_wf: dict):
+    """A9: validate -> build -> plan -> backup -> deploy when the tests were skipped."""
+    expr = deploy_wf["jobs"]["deploy"]["if"]
+    skipped = _results(backup="skipped", **{g: "skipped" for g in TEST_GATES})
+    assert _eval_if(expr, skipped, _outs("valid", "false")) is True
+    assert _eval_if(expr, skipped, _outs("none", "false")) is False
+    assert _eval_if(expr, skipped, _outs("", "false")) is False
+    # a skipped test job is only excused, never a failed or cancelled one
+    for gate in TEST_GATES:
+        for bad in ("failure", "cancelled"):
+            results = _results(
+                backup="skipped", **{**{g: "skipped" for g in TEST_GATES}, gate: bad}
+            )
+            assert _eval_if(expr, results, _outs("valid", "false")) is False, (gate, bad)
+    # the always-run jobs are never excused by a VALID tree
+    for job in ("build", "plan", "validate"):
+        for bad in ("failure", "skipped", "cancelled"):
+            results = {**skipped, job: bad}
+            assert _eval_if(expr, results, _outs("valid", "false")) is False, (job, bad)
+    # migration safety: a needed backup that was skipped or failed still stops the deploy
+    for bad in ("skipped", "failure", "cancelled"):
+        results = {**skipped, "backup": bad}
+        assert _eval_if(expr, results, _outs("valid", "true")) is False, bad
 
 
 def test_the_p55_gates_are_unchanged(deploy_wf: dict):
     jobs = deploy_wf["jobs"]
-    for job in ("build", "frontend", "backend-unit", "static"):
+    assert jobs["build"]["needs"] == "validate"
+    assert "if" not in jobs["build"]
+    for job in ("frontend", "backend-unit", "static"):
         assert jobs[job]["needs"] == "validate", job
-        assert "if" not in jobs[job], job
+        # A9: the only condition is the VALID-tree skip
+        assert jobs[job]["if"] == "needs.validate.outputs.gate != 'valid'", job
 
 
 # ------------------------------------------------------- safe-alembic-upgrade.sh

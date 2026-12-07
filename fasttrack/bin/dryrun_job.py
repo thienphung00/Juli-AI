@@ -48,6 +48,15 @@ for _p in (REPO / "backend" / "src", REPO):
 DEFAULT_DSN_FILE = Path.home() / ".juli-prod-ro.dsn"
 DEFAULT_LIMIT_SECONDS = 60
 APP_ROLE = "juli_app"
+#: right after SET TRANSACTION READ ONLY: a killed run must not leave its prod session open (W50:
+#: sessions stayed `idle in transaction` for > 1 h). The server drops an idle-in-transaction
+#: session after 120 s and probes a silent client every 30 s (server-side TCP keepalives).
+RO_SESSION_SETTINGS = (
+    "SET idle_in_transaction_session_timeout = '120s'",
+    "SET tcp_keepalives_idle = 30",
+    "SET tcp_keepalives_interval = 10",
+    "SET tcp_keepalives_count = 3",
+)
 SQLSTATE_READ_ONLY = "25006"  # read_only_sql_transaction
 SQLSTATE_TIMEOUT = "57014"  # query_canceled (statement_timeout)
 
@@ -336,6 +345,8 @@ async def run(
 
         async with engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))
+            for setting in RO_SESSION_SETTINGS:
+                await conn.execute(text(setting))
             await conn.execute(
                 text("SELECT set_config('default_transaction_read_only', 'on', false)")
             )

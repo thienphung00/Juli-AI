@@ -13,7 +13,12 @@ What it does, for one executor brief:
      readers, fees, API fields), the slice needs a real page capture or sandbox probe plus
      the doc it was checked against, BEFORE the first edit.
   3. DATAJOB row: backfill / job / migration terms need a read-only dry run (dryrun_job.py).
-  4. LIB row: when the brief touches a library API, a Context7 lookup (`npx ctx7@latest`)
+  4. DATA row (W50 A7): data paths/terms (metrics, loaders, jobs, backfills, migrations) need a
+     `shape_probe.py` file (evidence cell starts with its path), a fixture per edge case it
+     reports, and the `metric_diff.py` output (A8).
+  5. REGISTRY row (W50 A14): a brief naming a file in the registry guard's allowlist
+     (`tests/unit/test_registry_single_source.py`) must convert that file's hand-written ratios.
+  6. LIB row: when the brief touches a library API, a Context7 lookup (`npx ctx7@latest`)
      cited in `## Sources`.
 
 The output is local: notes can name clients, so never paste it into a committed file or PR
@@ -80,6 +85,22 @@ LIB_TERMS = (
     "library",
 )
 DATAJOB_TERMS = ("backfill", "job", "migration", "recompute", "alembic")
+#: W50 A7: paths / terms of a data slice (metrics, loaders, jobs, backfills, migrations)
+DATA_TERMS = (
+    "services/metrics",
+    "loader",
+    "workers/tasks",
+    "jobs/",
+    "backfill",
+    "migration",
+    "alembic",
+    "materialize",
+    "layer4",
+    "recompute",
+)
+REGISTRY_GUARD = (
+    Path(__file__).resolve().parents[2] / "tests" / "unit" / "test_registry_single_source.py"
+)
 DECISION_MAX = 5  # decisions printed per brief (A11)
 DECISION_MIN_SHARED = 2  # distinct SPECIFIC words a decision must share with the brief
 STOP = set(
@@ -195,6 +216,57 @@ def hits(text: str, terms: tuple[str, ...]) -> list[str]:
     return [t for t in terms if re.search(r"(?<![a-z])" + re.escape(t), low)]
 
 
+def allowlisted_ratios(guard: Path) -> dict[str, int]:
+    """file (under juli_backend/) -> number of allowlisted hand-written ratios, parsed from the
+    guard's `Allow("<file>", "<ratio>", <count>, ...)` rows. {} when the guard is absent."""
+    import ast
+
+    if not guard.is_file():
+        return {}
+    out: dict[str, int] = {}
+    for node in ast.walk(ast.parse(guard.read_text())):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "Allow"
+            and len(node.args) >= 3
+            and all(isinstance(a, ast.Constant) for a in node.args[:3])
+        ):
+            f, _ratio, count = (a.value for a in node.args[:3])
+            if isinstance(f, str) and isinstance(count, int):
+                out[f] = out.get(f, 0) + count
+    return out
+
+
+def registry_hits(text: str, guard: Path) -> dict[str, int]:
+    """Allowlisted files the brief names (as a path or its `juli_backend/...` tail)."""
+    return {f: n for f, n in allowlisted_ratios(guard).items() if f in text}
+
+
+def data_row(terms: list[str]) -> str:
+    return (
+        f"| DATA | `fasttrack/bin/shape_probe.py <table>` on the read-only DSN BEFORE the first edit "
+        f"for each table the slice reads (terms: {', '.join(terms[:6])}); tests carry a fixture "
+        "for each edge case the probe reports (duplicates on keys, status values, nulls, partial "
+        "days, gaps); the A8 diff `fasttrack/bin/metric_diff.py --base <sha> --shop <id> "
+        "--window 7d` with a reason for every difference | standing rule (W50 G4) | the evidence "
+        "cell STARTS with the probe file path (it must predate the slice's first commit: "
+        "`state.py ready` checks), then the fixture test names and the diff output path | |"
+    )
+
+
+def registry_row(hits_: dict[str, int]) -> str:
+    parts = "; ".join(
+        f"convert the {n} allowlisted ratio(s) in {f}" for f, n in sorted(hits_.items())
+    )
+    return (
+        f"| REGISTRY | {parts} to registry reads (services/metrics, see "
+        "`analytics_agent/registry_reads.py`); shrink the allowlist rows | standing rule (W50 G6) "
+        "| `tests/unit/test_registry_single_source.py` passes with the rows removed | "
+        "evidence = the diff of the allowlist |"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -204,6 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--top-decisions", type=int, default=DECISION_MAX)
     ap.add_argument("--memory-dir", type=Path, default=None)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--registry-guard", type=Path, default=REGISTRY_GUARD)
     a = ap.parse_args(argv)
     text = a.brief.read_text()
     mem = a.memory_dir or Path(os.environ.get("JULI_MEMORY_DIR") or default_memory_dir())
@@ -213,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
     decisions = rank_decisions(bw, load_decisions(), a.top_decisions)
     plat, lib = hits(text, PLATFORM_TERMS), hits(text, LIB_TERMS)
     datajob = hits(text, DATAJOB_TERMS)
+    data = hits(text, DATA_TERMS)
+    reg = registry_hits(text, a.registry_guard)
     if a.json:
         print(
             json.dumps(
@@ -224,6 +299,8 @@ def main(argv: list[str] | None = None) -> int:
                     "platform": plat,
                     "library": lib,
                     "datajob": datajob,
+                    "data": data,
+                    "registry": reg,
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -255,7 +332,11 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"| DATAJOB | dry run of every backfill / job / migration on the read-only DSN with `fasttrack/bin/dryrun_job.py` (built by track t2), output path as evidence; owner runs the real write (terms: {', '.join(datajob[:6])}) | standing rule (W49 G2) | dry-run output path in `## Sources` | |"
         )
-    if not (chosen or decisions or plat or lib or datajob):
+    if data:
+        print(data_row(data))
+    if reg:
+        print(registry_row(reg))
+    if not (chosen or decisions or plat or lib or datajob or data or reg):
         print("| — | no standing rule matched: the coordinator confirms none applies | | | |")
     print("\n### §4 memory notes to read")
     for n in chosen:
