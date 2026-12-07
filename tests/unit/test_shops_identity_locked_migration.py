@@ -10,8 +10,9 @@
 - on Postgres (``fasttrack/bin/pg-test.sh``): juli_app gets ``permission denied`` updating
   ``shops.kind`` / ``shopee_shop_id`` / ``platform`` / ``shop_name`` and ``ingest_tokens.shop_id``,
   and still updates ``shops.is_active`` and the token columns pairing writes;
-  ``mark_shop_sandbox`` flips real -> sandbox for a member only, never a sample / sandbox shop,
-  and PUBLIC cannot execute it."""
+  ``mark_shop_sandbox`` flips real -> sandbox for a member only, and only when the shop holds a
+  ``sandbox_write`` credential (130's backfill rule), never a sample / sandbox shop, and PUBLIC
+  cannot execute it."""
 
 from __future__ import annotations
 
@@ -112,6 +113,12 @@ def test_mark_shop_sandbox_is_one_narrow_security_definer_function_for_juli_app_
     assert body.count("public.app_current_user_id()") == 6
     for relation in ("public.business_members AS bm", "public.shop_members AS m"):
         assert relation in body, relation
+    # security review finding 3: a member's REAL shop flips only when it was connected under a
+    # sandbox_write credential (the condition 130's backfill uses), never on membership alone
+    assert (
+        "AND EXISTS (SELECT 1 FROM public.tiktok_credentials AS c "
+        "WHERE c.shop_id = s.id AND c.capability = 'sandbox_write')"
+    ) in body
     # with public off the path, every relation and helper is schema-qualified
     named = re.findall(r"\b(?:FROM|JOIN|UPDATE)\s+([a-z_.]+)", body)
     assert {n for n in named if "." not in n} == {"changed"}  # the CTE
@@ -195,6 +202,20 @@ def _token(conn: Connection, shop_id: uuid.UUID) -> uuid.UUID:
         {"id": token_id, "shop": shop_id, "hash": uuid.uuid4().hex * 2},
     )
     return token_id
+
+
+def _credential(conn: Connection, shop_id: uuid.UUID, capability: str) -> None:
+    """A TikTok credential row for ``shop_id`` filed under ``capability``."""
+    conn.execute(
+        text(
+            "INSERT INTO public.tiktok_credentials "
+            "(id, shop_id, merchant_authorization_id, capability, access_token, refresh_token, "
+            " token_expires_at, status, refresh_count, created_at, updated_at) "
+            "VALUES (:id, :s, :m, :c, 'a', 'r', now() + interval '30 days', 'active', 0, "
+            " now(), now())"
+        ),
+        {"id": uuid.uuid4(), "s": shop_id, "m": f"b5-145-{uuid.uuid4().hex[:12]}", "c": capability},
+    )
 
 
 def _kind(conn: Connection, shop_id: uuid.UUID) -> str:
@@ -322,6 +343,7 @@ def _mark(conn: Connection, shop: uuid.UUID, user: uuid.UUID) -> bool:
 def test_pg_mark_shop_sandbox_flips_a_members_real_shop_only(conn):
     owner, stranger = _user(conn), _user(conn)
     shop = _shop(conn, owner)
+    _credential(conn, shop, "sandbox_write")
 
     assert _mark(conn, shop, stranger) is False  # not a member: nothing changes
     assert _kind(conn, shop) == "real"
@@ -331,9 +353,27 @@ def test_pg_mark_shop_sandbox_flips_a_members_real_shop_only(conn):
 
 
 @requires_postgres
+def test_pg_mark_shop_sandbox_needs_a_sandbox_write_credential(conn):
+    """Security review finding 3: membership alone never flips a real shop."""
+    owner = _user(conn)
+    bare, production = _shop(conn, owner), _shop(conn, owner)
+    _credential(conn, production, "production_read")
+
+    assert _mark(conn, bare, owner) is False  # no credential at all
+    assert _mark(conn, production, owner) is False  # a production credential only
+    assert (_kind(conn, bare), _kind(conn, production)) == ("real", "real")
+
+    _credential(conn, bare, "sandbox_write")
+    assert _mark(conn, bare, owner) is True
+    assert _kind(conn, bare) == "sandbox"
+
+
+@requires_postgres
 def test_pg_mark_shop_sandbox_never_touches_a_sample_or_sandbox_shop(conn):
     owner = _user(conn)
     sample, sandbox = _shop(conn, owner, kind="sample"), _shop(conn, owner, kind="sandbox")
+    for shop in (sample, sandbox):
+        _credential(conn, shop, "sandbox_write")
     assert _mark(conn, sample, owner) is False
     assert _mark(conn, sandbox, owner) is False
     assert (_kind(conn, sample), _kind(conn, sandbox)) == ("sample", "sandbox")
@@ -343,6 +383,7 @@ def test_pg_mark_shop_sandbox_never_touches_a_sample_or_sandbox_shop(conn):
 def test_pg_mark_shop_sandbox_without_a_user_scope_changes_nothing(conn):
     owner = _user(conn)
     shop = _shop(conn, owner)
+    _credential(conn, shop, "sandbox_write")
     with conn.begin_nested():
         _as_app(conn)
         changed = conn.execute(

@@ -24,9 +24,11 @@ WHAT IT DOES.
   marks a shop connected under a ``sandbox_write`` credential ``'sandbox'``
   (``core/security/tiktok_oauth.py``). SECURITY DEFINER (owner bypasses RLS, so the user check is
   explicit): it changes ``kind`` ``'real'`` -> ``'sandbox'`` only, never to or from anything
-  else, and only for a shop the CURRENT app user (``app_current_user_id()``, the GUC
-  ``with_user_scope`` sets) may act on -- the same predicate as the ``shops_update_public`` policy
-  (130: business member, shop member, or owner with no row). Returns whether a row changed.
+  else, only for a shop that holds a ``sandbox_write`` credential (130's backfill condition;
+  the connect writes that row earlier in the same transaction), and only for a shop the CURRENT
+  app user (``app_current_user_id()``, the GUC ``with_user_scope`` sets) may act on -- the same
+  predicate as the ``shops_update_public`` policy (130: business member, shop member, or owner
+  with no row). Membership alone never flips a real shop. Returns whether a row changed.
   ``search_path = pg_catalog, pg_temp``, every relation qualified; EXECUTE revoked from PUBLIC,
   granted to ``juli_app`` only (061 / 102 shape).
 
@@ -81,6 +83,8 @@ def upgrade() -> None:
                    updated_at = pg_catalog.now()
              WHERE s.id = p_shop
                AND s.kind = 'real'
+               AND EXISTS (SELECT 1 FROM public.tiktok_credentials AS c
+                            WHERE c.shop_id = s.id AND c.capability = 'sandbox_write')
                AND public.app_current_user_id() IS NOT NULL
                AND (
                     EXISTS (SELECT 1 FROM public.business_members AS bm
