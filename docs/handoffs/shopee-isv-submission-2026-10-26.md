@@ -31,7 +31,7 @@ sandbox shop through the reviewer account `shopee-review@app-juli.com`.
   SANDBOX7657274686031759124. `shops.tiktok_shop_id` holds the **cipher** `TaFcIwAA…`; the sandbox
   shop's numeric id is `7494751643546977923` (read from `shops.tiktok_numeric_shop_id` 26/10
   after the P68 backfill; NOT the number in its display name).
-  `7495274531001436791` is **Fujiwa's** numeric id (correction 26/10, see E11/E14).
+  `7495274531001436791` is **client shop A's** numeric id (correction 26/10, see E11/E14).
 - Reviewer account: `shopee-review@app-juli.com`, **expires 14/11/2026** (reset not yet run).
 
 **Confirmed working on production (reviewer view):**

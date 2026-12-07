@@ -432,11 +432,11 @@ async def amain(args: argparse.Namespace) -> int:
                     await s.execute(text("select platform from shops where id=:s"), {"s": sid})
                 ).scalar_one()
                 plat, daily = await sql_rows(s, sid, platform, win)
-                api = (
-                    await http_api(args.base_url, shop, token, win)
-                    if http
-                    else await in_process_api(s, sid, platform, win)
-                )
+                if http:  # no prod transaction may stay open while we wait on the network
+                    await s.rollback()
+                    api = await http_api(args.base_url, shop, token, win)
+                else:
+                    api = await in_process_api(s, sid, platform, win)
                 await s.rollback()
             results.append(
                 ShopResult(
@@ -466,7 +466,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--baseline", help="JSON of accepted mismatches: those print PRE-EXISTING")
     ap.add_argument("--write-baseline", help="record this run's mismatches as the baseline")
     ap.add_argument("--out", help="write the report here (under ~/Juli-AI-v2/fasttrack-notes/)")
-    return asyncio.run(amain(ap.parse_args(argv)))
+    ap.add_argument(
+        "--limit-seconds",
+        type=float,
+        default=smoke.DEFAULT_LIMIT_SECONDS,
+        help="hard wall-clock limit; exits 3 when reached (default 600)",
+    )
+    args = ap.parse_args(argv)
+    return asyncio.run(smoke.with_wall_limit(amain(args), args.limit_seconds))
 
 
 if __name__ == "__main__":

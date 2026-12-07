@@ -14,7 +14,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PR_TEMPLATE_PATH = REPO_ROOT / ".github" / "pull_request_template.md"
 CODE_REVIEW_RULE_PATH = REPO_ROOT / ".cursor" / "rules" / "code-review.mdc"
-SLICE_ROUTING_PATH = REPO_ROOT / "agent-runtime" / "config" / "slice-routing.yml"
 PRD_PATH = REPO_ROOT / "docs" / "product" / "phases" / "modular-monolith-upgrade" / "PRD.md"
 
 pytestmark = pytest.mark.mmu_contract
@@ -95,17 +94,3 @@ def test_prd_and_template_headings_align(pr_template_text: str) -> None:
     for heading, _detail in MMU_PR_REVIEW_QUESTIONS:
         assert heading in prd_text, f"PRD missing canonical heading: {heading}"
         assert heading in pr_template_text
-
-
-def test_slice_routing_bootstraps_mmu_four() -> None:
-    routing = _read(SLICE_ROUTING_PATH)
-    assert "MMU-4:" in routing
-    assert ".github/pull_request_template.md" in routing
-
-
-def test_no_ci_behavior_change_in_mmu_four_slice() -> None:
-    """AC3: MMU-4 must not change CI gates (owned by MMU-3 #556)."""
-    routing = _read(SLICE_ROUTING_PATH)
-    mmu4_block = routing.split("MMU-4:")[1].split("\nMMU-")[0]
-    required_section = mmu4_block.split("requiredModules:", 1)[-1].split("loadWhenNeeded:", 1)[0]
-    assert ".github/workflows" not in required_section

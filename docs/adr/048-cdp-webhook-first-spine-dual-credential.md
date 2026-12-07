@@ -23,7 +23,7 @@ Shared Compute ([ADR-047](047-cdp-lambda-layers-prd-split.md)). PRD sequencing: 
 **3.5-B** blocked on **A1**, not full A2.  
 **Out of scope for this release (Demo UI fix + CDP P0 slices):** OAuth, Sign-up, Sign-in
 implementation, or enabling the Demo Sign-in control — the stub stays **disabled** and
-non-functional; only **Mock mode** + Fujiwa **`production_read`** ship now.
+non-functional; only **Mock mode** + client shop A **`production_read`** ship now.
 
 ## Context
 
@@ -34,7 +34,7 @@ still hands off to ETL via `make_etl_handoff` **without** enqueueing KPI compute
 material events. Demo KPIs therefore advance mainly from poll/backfill, not the
 webhook-first path the product locked.
 
-Separately, Fujiwa polling already wires Analytics GET targets (A-25, A-31–A-39 per
+Separately, client shop A polling already wires Analytics GET targets (A-25, A-31–A-39 per
 #424) but several gaps waste Partner quota or leave KPI holes: A-38/A-39 bestselling
 calls that do not persist; unbounded A-31/A-33 detail fan-out at list-page scale;
 missing A-7 cancellations poll vs webhook #11 (`REVERSE_STATUS_UPDATE`); finance
@@ -42,7 +42,7 @@ unsettled/statement surfaces deferred; video performance list analytics not yet 
 compute path. Full poll on every material webhook would not scale toward ~100 shops.
 
 Credential policy also needed a grill lock before CDP P0 + Demo UI work: **Mock mode**
-must keep Fujiwa **`production_read`** for the public masked reference shop (no visitor
+must keep client shop A **`production_read`** for the public masked reference shop (no visitor
 OAuth). **Sign-in mode** (OAuth / Sign-up / Sign-in) is a **future Phase 3 release** —
 not the same ship train as current Demo UI + CDP P0. This ADR records the **future dual
 credential design** so Phase 3 does not cross-mix `production_read` and per-shop
@@ -55,7 +55,7 @@ implementation in the current release.
    production mount (`webhook_tiktok.py` → `make_etl_handoff`), after successful ETL
    handoff for **material** catalog types (ADR-038 §5a), enqueue shop-scoped
    **fetch-then-precompute** (Celery). Reuse existing poll/backfill callables with
-   **targeted fetch** for the affected domain — not a full Fujiwa poll cycle on every
+   **targeted fetch** for the affected domain — not a full client shop A poll cycle on every
    event.
 
 2. **P0 ingest/API priorities (sequenced):**
@@ -77,7 +77,7 @@ implementation in the current release.
      not unconditional A-31/A-33 detail fan-out across entire list pages.
    - **Daily staggered per-shop reconcile** as the multi-shop backstop (shop-scoped
      schedule spread across the day). ADR-038's **hourly** Mock reference-shop job
-     remains valid for 2.10 exit on the single Fujiwa tenant; staggered daily reconcile
+     remains valid for 2.10 exit on the single client shop A tenant; staggered daily reconcile
      is the pattern for scale beyond that exception.
    - **Stop unbounded A-31/A-33 fan-out** during routine poll/webhook-driven paths;
      detail fetches require an explicit trigger (backfill partition, targeted gap, or
@@ -85,16 +85,16 @@ implementation in the current release.
 
 5. **Demo dual credential model (future design — not this release):**
    - **This release (Demo UI fix + CDP P0):** **Mock mode only.** Public Demo reads and
-     reference-shop ingest continue on Fujiwa **`production_read`**. The Demo Sign-in
+     reference-shop ingest continue on client shop A **`production_read`**. The Demo Sign-in
      control remains **disabled** (stub non-functional). No OAuth, Sign-up, or Sign-in
      implementation.
    - **Mock / public Demo (2.10+):** continues **`production_read`** on the configured
-     reference shop (Fujiwa) for masked Analytics/Decision reads and server-side ingest.
+     reference shop (client shop A) for masked Analytics/Decision reads and server-side ingest.
      No visitor OAuth; no `seller_connect` fallback for reference-shop precompute.
    - **Sign-in / Phase 3 (future):** when Sign-in ships, enable TikTok Shop **seller OAuth**
      (`seller_connect` capability) so **new shops** connect by logging in with TikTok
      on the Demo Sign-in path. Each connected shop uses its own OAuth row for reads and
-     (post-approval) writes — isolated from Fujiwa `production_read`.
+     (post-approval) writes — isolated from client shop A `production_read`.
    - **Dual model (future):** reference `production_read` for public Demo data; per-shop
      `seller_connect` for authenticated new shops. Resolver paths must not cross-mix
      capabilities (reaffirms ADR-030 strict `production_read` isolation for backfill/CLI).
@@ -133,7 +133,7 @@ implementation in the current release.
 
 | Option | Outcome |
 |--------|---------|
-| Poll-heavy spine (full Fujiwa cycle per webhook) | Rejected — Partner rate limits and compute cost explode at scale |
+| Poll-heavy spine (full client shop A cycle per webhook) | Rejected — Partner rate limits and compute cost explode at scale |
 | Drop A-38/A-39 calls without ETL decision | Rejected — silent quota burn; must persist or stop calling |
 | Single credential for Demo (seller_connect only) | Rejected — breaks masked public reference shop without visitor OAuth |
 | Keep hourly-only reconcile at 100 shops | Rejected — replaced by daily staggered per-shop backstop at scale |

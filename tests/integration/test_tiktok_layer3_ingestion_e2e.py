@@ -35,12 +35,12 @@ from juli_backend.repositories.repos import (
     WorkflowWebhookSignalsRepo,
 )
 from juli_backend.services.etl.consumer import EtlConsumer
-from juli_backend.services.ingestion.handoff import make_etl_handoff
+from juli_backend.services.ingest_dispatch.handoff import make_etl_handoff
 from juli_backend.services.webhook.app import WEBHOOK_PATH, create_app
 from juli_backend.workers.services.polling.orchestrate import (
-    FujiwaPollConfig,
+    ClientShopAPollConfig,
     PollCycleFailedError,
-    run_fujiwa_poll_cycle,
+    run_client_shop_a_poll_cycle,
 )
 from tests.integration.tiktok_recorded_replay import load_sample, recorded_tiktok_replay
 
@@ -90,11 +90,11 @@ async def user(session, user_id):
 
 
 @pytest_asyncio.fixture
-async def fujiwa_shop(session, user):
+async def client_shop_a_shop(session, user):
     shop = Shop(
         id=uuid.uuid4(),
         user_id=user.id,
-        shop_name="Fujiwa Layer3 Store",
+        shop_name="ClientShopA Layer3 Store",
         tiktok_shop_id=PRODUCTION_AUTH_ID,
     )
     session.add(shop)
@@ -103,10 +103,10 @@ async def fujiwa_shop(session, user):
 
 
 @pytest_asyncio.fixture
-async def fujiwa_credential(session, fujiwa_shop):
+async def client_shop_a_credential(session, client_shop_a_shop):
     expires_at = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7)
     return await TikTokCredentialRepo(session).create(
-        shop_id=fujiwa_shop.id,
+        shop_id=client_shop_a_shop.id,
         access_token="layer3_access",
         refresh_token="layer3_refresh",
         token_expires_at=expires_at,
@@ -147,7 +147,7 @@ def mock_rate_limiter():
 
 @pytest.fixture
 def poll_config():
-    return FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET)
+    return ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET)
 
 
 @pytest.fixture
@@ -175,16 +175,16 @@ def etl_handoff(etl_consumer):
 
 @pytest.fixture
 def run_replay_poll(session, oauth_service, mock_rate_limiter, etl_handoff, poll_config):
-    async def _run(*, fujiwa_credential, fail_paths=None):
+    async def _run(*, client_shop_a_credential, fail_paths=None):
         with recorded_tiktok_replay(fail_paths=fail_paths):
-            await run_fujiwa_poll_cycle(
-                shop_id=fujiwa_credential.shop_id,
+            await run_client_shop_a_poll_cycle(
+                shop_id=client_shop_a_credential.shop_id,
                 session=session,
                 config=poll_config,
                 oauth_service=oauth_service,
                 rate_limiter=mock_rate_limiter,
                 handoff_fn=etl_handoff,
-                resolve_credential=AsyncMock(return_value=fujiwa_credential),
+                resolve_credential=AsyncMock(return_value=client_shop_a_credential),
                 factory=ProductionReadClientFactory(),
             )
             await session.commit()
@@ -197,15 +197,15 @@ class TestPollToEtlIngestion:
     async def test_poll_cycle_persists_canonical_entities_via_etl(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
+        client_shop_a_shop,
+        client_shop_a_credential,
         run_replay_poll,
     ):
         """Recorded poll responses upsert orders and products through ETL."""
-        await run_replay_poll(fujiwa_credential=fujiwa_credential)
+        await run_replay_poll(client_shop_a_credential=client_shop_a_credential)
 
-        orders = await OrdersRepo(session).list(fujiwa_shop.id)
-        products = await ProductsRepo(session).list(fujiwa_shop.id)
+        orders = await OrdersRepo(session).list(client_shop_a_shop.id)
+        products = await ProductsRepo(session).list(client_shop_a_shop.id)
 
         assert len(orders) == 1
         assert orders[0].tiktok_order_id == EXPECTED_ORDER_ID
@@ -216,22 +216,25 @@ class TestPollToEtlIngestion:
     async def test_repoll_is_idempotent_for_etl_upserts(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
+        client_shop_a_shop,
+        client_shop_a_credential,
         run_replay_poll,
     ):
         """Second poll with identical fixtures does not duplicate canonical rows."""
-        await run_replay_poll(fujiwa_credential=fujiwa_credential)
-        order_count_after_first = len(await OrdersRepo(session).list(fujiwa_shop.id))
-        product_count_after_first = len(await ProductsRepo(session).list(fujiwa_shop.id))
+        await run_replay_poll(client_shop_a_credential=client_shop_a_credential)
+        order_count_after_first = len(await OrdersRepo(session).list(client_shop_a_shop.id))
+        product_count_after_first = len(await ProductsRepo(session).list(client_shop_a_shop.id))
         processed_after_first = (
             await session.execute(select(func.count()).select_from(ProcessedEvent))
         ).scalar_one()
 
-        await run_replay_poll(fujiwa_credential=fujiwa_credential)
+        await run_replay_poll(client_shop_a_credential=client_shop_a_credential)
 
-        assert len(await OrdersRepo(session).list(fujiwa_shop.id)) == order_count_after_first
-        assert len(await ProductsRepo(session).list(fujiwa_shop.id)) == product_count_after_first
+        assert len(await OrdersRepo(session).list(client_shop_a_shop.id)) == order_count_after_first
+        assert (
+            len(await ProductsRepo(session).list(client_shop_a_shop.id))
+            == product_count_after_first
+        )
         processed_after_second = (
             await session.execute(select(func.count()).select_from(ProcessedEvent))
         ).scalar_one()
@@ -241,8 +244,8 @@ class TestPollToEtlIngestion:
     async def test_rate_limit_backoff_completes_poll_without_raising(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
+        client_shop_a_shop,
+        client_shop_a_credential,
         oauth_service,
         etl_handoff,
         poll_config,
@@ -260,28 +263,28 @@ class TestPollToEtlIngestion:
             sleep_calls.append(seconds)
 
         with recorded_tiktok_replay():
-            await run_fujiwa_poll_cycle(
-                shop_id=fujiwa_credential.shop_id,
+            await run_client_shop_a_poll_cycle(
+                shop_id=client_shop_a_credential.shop_id,
                 session=session,
                 config=poll_config,
                 oauth_service=oauth_service,
                 rate_limiter=rate_limiter,
                 handoff_fn=etl_handoff,
-                resolve_credential=AsyncMock(return_value=fujiwa_credential),
+                resolve_credential=AsyncMock(return_value=client_shop_a_credential),
                 factory=ProductionReadClientFactory(),
                 sleep=fake_sleep,
             )
             await session.commit()
 
         assert sleep_calls == [0.01]
-        assert len(await OrdersRepo(session).list(fujiwa_shop.id)) == 1
+        assert len(await OrdersRepo(session).list(client_shop_a_shop.id)) == 1
 
     @pytest.mark.asyncio
     async def test_partial_endpoint_failure_preserves_sync_state_and_partial_etl(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
+        client_shop_a_shop,
+        client_shop_a_credential,
         run_replay_poll,
     ):
         """When orders fail, products/returns still persist and prior cursors remain.
@@ -294,25 +297,25 @@ class TestPollToEtlIngestion:
         repo = TikTokSyncStateRepo(session)
         seeded_orders_cursor = EXPECTED_ORDER_CURSOR - 1
         await repo.save(
-            fujiwa_shop.id,
+            client_shop_a_shop.id,
             {"orders_last_update_time": seeded_orders_cursor},
         )
         await session.commit()
 
         with pytest.raises(PollCycleFailedError) as excinfo:
             await run_replay_poll(
-                fujiwa_credential=fujiwa_credential,
+                client_shop_a_credential=client_shop_a_credential,
                 fail_paths=frozenset({ORDER_SEARCH_PATH}),
             )
         assert [failure.resource for failure in excinfo.value.failures] == ["orders"]
 
-        loaded = await repo.load(fujiwa_shop.id)
+        loaded = await repo.load(client_shop_a_shop.id)
         assert loaded["orders_last_update_time"] == seeded_orders_cursor
         assert loaded["products_last_update_time"] == EXPECTED_PRODUCT_CURSOR
         assert loaded["returns_last_update_time"] == EXPECTED_RETURN_CURSOR
 
-        assert len(await OrdersRepo(session).list(fujiwa_shop.id)) == 0
-        assert len(await ProductsRepo(session).list(fujiwa_shop.id)) == 1
+        assert len(await OrdersRepo(session).list(client_shop_a_shop.id)) == 0
+        assert len(await ProductsRepo(session).list(client_shop_a_shop.id)) == 1
 
 
 class TestWebhookCatalogEtlHandoff:
@@ -350,7 +353,7 @@ class TestWebhookCatalogEtlHandoff:
     async def test_catalog_webhook_routes_to_etl_and_persists_order(
         self,
         session,
-        fujiwa_shop,
+        client_shop_a_shop,
         webhook_client,
         webhook_body,
     ):
@@ -365,11 +368,11 @@ class TestWebhookCatalogEtlHandoff:
         assert response.status_code == 200
         assert response.json() == {"code": 0}
 
-        orders = await OrdersRepo(session).list(fujiwa_shop.id)
+        orders = await OrdersRepo(session).list(client_shop_a_shop.id)
         assert len(orders) == 1
         assert orders[0].tiktok_order_id == "577000000000302"
 
-        signals = await WorkflowWebhookSignalsRepo(session).list_for_shop(fujiwa_shop.id)
+        signals = await WorkflowWebhookSignalsRepo(session).list_for_shop(client_shop_a_shop.id)
         assert len(signals) == 1
         assert signals[0].catalog_id == 1
         assert signals[0].event_type == "ORDER_STATUS_CHANGE"
@@ -378,7 +381,7 @@ class TestWebhookCatalogEtlHandoff:
     async def test_duplicate_catalog_webhook_dedupes_etl_and_signals(
         self,
         session,
-        fujiwa_shop,
+        client_shop_a_shop,
         webhook_client,
         webhook_body,
     ):
@@ -391,13 +394,15 @@ class TestWebhookCatalogEtlHandoff:
         assert first.status_code == 200
         assert second.status_code == 200
 
-        assert len(await OrdersRepo(session).list(fujiwa_shop.id)) == 1
-        assert len(await WorkflowWebhookSignalsRepo(session).list_for_shop(fujiwa_shop.id)) == 1
+        assert len(await OrdersRepo(session).list(client_shop_a_shop.id)) == 1
+        assert (
+            len(await WorkflowWebhookSignalsRepo(session).list_for_shop(client_shop_a_shop.id)) == 1
+        )
         processed_count = (
             await session.execute(
                 select(func.count())
                 .select_from(ProcessedEvent)
-                .where(ProcessedEvent.shop_id == fujiwa_shop.id)
+                .where(ProcessedEvent.shop_id == client_shop_a_shop.id)
             )
         ).scalar_one()
         assert processed_count == 1

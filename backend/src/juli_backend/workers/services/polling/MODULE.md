@@ -4,14 +4,14 @@
 
 Polls TikTok Shop resources on a schedule, respects rate limits, and hands each
 fetched record to the ingest pipeline (ETL). Maintains incremental sync state per
-shop. Fujiwa production-read orchestration is the Phase 2 P2-A1 entry point.
+shop. Client shop A production-read orchestration is the Phase 2 P2-A1 entry point.
 
 ## Public API
 
-- `run_fujiwa_poll_cycle(*, session, config, oauth_service, rate_limiter, handoff_fn, shop_id, resolve_credential=None, factory=None, create_resources=None, sync_state_repo=None, sleep=asyncio.sleep)` — scheduled/manual poll for orders, products, returns, inventory, and analytics; refreshes tokens, persists sync state, backs off on rate limits (also the ADR-021 manual-refresh poll hook). the required shop_id keyword names the shop being polled (#1995; required since fast track P61-D, which deleted the shop-less `fujiwa_poll_beat`): the credential is resolved by core.security's per-shop read resolver and must be a read capability **owned by that shop**, so a connecting seller polls under their own token; there is no fallback to the configured production merchant
-- `run_fujiwa_material_resource_fetch(...)` — same parameters and the same shop_id semantics; the material-precompute entry point
+- `run_client_shop_a_poll_cycle(*, session, config, oauth_service, rate_limiter, handoff_fn, shop_id, resolve_credential=None, factory=None, create_resources=None, sync_state_repo=None, sleep=asyncio.sleep)` — scheduled/manual poll for orders, products, returns, inventory, and analytics; refreshes tokens, persists sync state, backs off on rate limits (also the ADR-021 manual-refresh poll hook). the required shop_id keyword names the shop being polled (#1995; required since fast track P61-D, which deleted the shop-less `client_shop_a_poll_beat`): the credential is resolved by core.security's per-shop read resolver and must be a read capability **owned by that shop**, so a connecting seller polls under their own token; there is no fallback to the configured production merchant
+- `run_client_shop_a_material_resource_fetch(...)` — same parameters and the same shop_id semantics; the material-precompute entry point
 - `ResolveCredentialFn` — `Callable[[AsyncSession, uuid.UUID | None], Awaitable[TikTokCredential]]`; the credential-resolution seam both entrypoints inject. Widened by #1995 to carry the shop, because the poll is per-shop and the one-parameter alias could not express `resolve_read_credential_for_shop`
-- `FujiwaPollConfig(app_key, app_secret)` — app credentials for poll cycles
+- `ClientShopAPollConfig(app_key, app_secret)` — app credentials for poll cycles
 - `SyncOutcome(resource, shop_id, fetched, persisted, failed, pages, backfill, skipped, error)` — what one step actually did (#1950's triple). `ok` is false when the fetch errored, any row was rejected, or the step dropped everything; `dropped_everything` is `fetched > 0 and persisted == 0`. `persisted` counts rows the ETL handoff accepted without raising, which is NOT proof of a committed row: `HandoffFn` is typed `-> None` and `make_etl_handoff` discards `EtlConsumer.ingest`'s verdict, so a DLQ'd row counts as accepted
 - `PollStepDroppedRowsError(outcome)` — raised by a step that fetched rows from the vendor and persisted none of them. Carries the `SyncOutcome`
 - `PollCycleTimeoutError(*, stage, budget_seconds, elapsed_seconds)` — raised when a cycle outruns its wall-clock budget, naming the stage it stopped at
@@ -111,11 +111,11 @@ Out-of-scope workers removed (Phase 2 cleanup): `sync_livestreams`,
 - `juli_backend.integrations.tiktok` — resource modules, `RateLimiter`, `ProductionReadClientFactory`, exceptions
 - `juli_backend.core.security` — `resolve_production_read_credential` (fleet-wide entry only), `TikTokOAuthService`, and since #1995 the per-shop read resolver #1365 added beside them
 - `juli_backend.repositories.repos` — `TikTokSyncStateRepo`
-- `juli_backend.services.ingestion` — `HandoffFn` type
+- `juli_backend.services.ingest_dispatch` — `HandoffFn` type
 
 ## Key Behaviors
 
-- `run_fujiwa_poll_cycle` accepts any **read-capable** credential (production_read or seller_connect) owned by the shop named by its required shop_id; it rejects SANDBOX_VN by capability *and* by merchant id. The guard runs before the sticky shop scope is entered, so an unverified credential never confers a tenant scope (#1995)
+- `run_client_shop_a_poll_cycle` accepts any **read-capable** credential (production_read or seller_connect) owned by the shop named by its required shop_id; it rejects SANDBOX_VN by capability *and* by merchant id. The guard runs before the sticky shop scope is entered, so an unverified credential never confers a tenant scope (#1995)
 - The vendor client signs with the credential's own merchant authorization id, not the deployment-configured production merchant constant — the change that lets two shops call the vendor under their own authorizations
 - Token refresh via `refresh_merchant_tokens` before each cycle
 - Sync cursors persisted in `tiktok_sync_state` per shop + endpoint (`orders`, `products`, `returns`, `inventory`, analytics keys)
@@ -145,6 +145,6 @@ Out-of-scope workers removed (Phase 2 cleanup): `sync_livestreams`,
 
 ## Wiring
 
-Use `make_etl_handoff(etl_consumer)` from `juli_backend.services.ingestion`
+Use `make_etl_handoff(etl_consumer)` from `juli_backend.services.ingest_dispatch`
 the same way as the webhook receiver. The scheduled poll is `run_shop_cycle`
 (`ingestion.py`), enqueued per shop by `shop-poll-fanout`.

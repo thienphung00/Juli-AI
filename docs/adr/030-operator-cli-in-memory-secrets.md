@@ -8,7 +8,7 @@
 
 ## Context
 
-Phase 2.9 HITL (#472) needs a production-grade Fujiwa analytics backfill run. Operators
+Phase 2.9 HITL (#472) needs a production-grade client shop A analytics backfill run. Operators
 were manually exporting `DATABASE_URL`, TikTok app secrets, and encryption keys into the
 shell — insecure and multi-step. ADR-020 already stores runtime secrets in AWS Secrets
 Manager (`juli/api/production`) and materializes `/etc/juli/api.env` for systemd. That
@@ -28,7 +28,7 @@ own boto3 fetch with no wrapper.
   `KEY=value` to disk / never `source`s `/etc/juli/*.env` for this path.
 - **Systemd / `fetch-secrets.sh` disk delivery is unchanged for now** — full API/web
   cutover off on-disk env is an explicit follow-on ADR, not #472.
-- **CLI shape:** optional `--shop-id`; default resolves Fujiwa from the
+- **CLI shape:** optional `--shop-id`; default resolves client shop A from the
   `production_read` credential’s `shop_id`. Explicit `--shop-id` remains for later shops.
 - **Credentials:** CLI keeps strict `resolve_production_read_credential` (merchant
   `7658073774813611784` + `production_read`). Prefer restore of that row from a
@@ -43,10 +43,10 @@ own boto3 fetch with no wrapper.
 
 ## Consequences
 
-- Operators get a single command for Fujiwa budgeted backfill without pasting secrets.
+- Operators get a single command for client shop A budgeted backfill without pasting secrets.
 - Dual secret-delivery patterns coexist briefly (disk for systemd, in-memory for this
   CLI) until a follow-on migrates `juli-api` / `juli-web`.
-- Live Fujiwa run still requires a correct `production_read` row before Partner HTTP
+- Live client shop A run still requires a correct `production_read` row before Partner HTTP
   succeeds — secrets wiring alone does not invent that credential.
 
 ## Options considered

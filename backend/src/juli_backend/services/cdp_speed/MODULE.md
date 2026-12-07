@@ -4,7 +4,7 @@
 
 CDP **Speed layer** helpers for webhook-driven, OLTP-shaped freshness (ADR-047 A1).
 This package plans **bounded Partner fetches** after material webhooks — not full
-Fujiwa poll cycles or unbounded analytics fan-out.
+Client shop A poll cycles or unbounded analytics fan-out.
 
 ## Public API
 
@@ -33,9 +33,9 @@ from juli_backend.services.cdp_speed import (
 - ``static_fetch_resource(name)`` → ``FetchResource`` — canonical named resource
   definition, for callers outside the material matrix (e.g. the hourly gap plan)
   that must not duplicate endpoint-path literals inline (#880).
-- ``FUJIWA_POLL_RESOURCE_NAMES`` — frozenset of domain poll attrs
+- ``CLIENT_SHOP_A_POLL_RESOURCE_NAMES`` — frozenset of domain poll attrs
   (``orders``, ``products``, ``returns``, ``inventory``) for negative tests vs
-  ``_FUJIWA_POLL_STEPS``.
+  ``_CLIENT_SHOP_A_POLL_STEPS``.
 - ``run_shared_compute_job(session, job)`` / ``SharedComputeOrchestrator.run(job)``
   → executes **bronze append → silver upsert → gold envelope write → Decision scoring
   branch** in order for one shop-scoped material trigger (ADR-046 Q4). Accepts
@@ -101,7 +101,7 @@ from juli_backend.services.cdp_speed import (
 - ``QUOTA_GUARDED_RESOURCE_NAMES`` — frozenset of resource names blocked on routine
   material/hourly paths: A-38/A-39 bestselling ranks (ops-only, never a Demo KPI input)
   and A-31/A-33 unbounded order/video detail fan-out. Standalone module with no
-  orchestrator dependency — reusable by the hourly Fujiwa Mock reconciler (#632).
+  orchestrator dependency — reusable by the hourly client shop A Mock reconciler (#632).
 - ``is_quota_guarded(resource_name)`` → ``bool`` — O(1) membership check.
 - ``quota_guard_reason(resource_name)`` → structured defer reason string; raises
   ``KeyError`` if the resource isn't guarded (call after ``is_quota_guarded``).
@@ -129,8 +129,8 @@ bronze persistence (``analytics``, ``products``, ``inventory``, ``promotion``) a
 ``live_hours`` (A-28) sync through ``targeted_fetch_sync`` into bronze today (#880);
 the remaining resource_attrs above stay deferred.
 
-**Forbidden on material path:** ``_FUJIWA_POLL_STEPS`` (all four domain polls),
-``run_fujiwa_poll_cycle``, unbounded ``sync_analytics`` A-31–A-39 fan-out. The hourly
+**Forbidden on material path:** ``_CLIENT_SHOP_A_POLL_STEPS`` (all four domain polls),
+``run_client_shop_a_poll_cycle``, unbounded ``sync_analytics`` A-31–A-39 fan-out. The hourly
 reference-shop gap plan (orders, analytics_shop, ctor, live_hours) was retired with
 ``GET /v1/demo/analytics`` (fast track P61-D, owner D72.5); ``live_hours`` bronze is now
 requested by no plan builder (DEBT P61-D). The executor (P61-D, owner-approved) resolves the
@@ -172,7 +172,7 @@ planner — batch gap plans live under ``cdp_batch`` (A2).
 ## Must not
 
 - Import or invoke ``cdp_batch`` governors or fleet defer knobs
-- Import or invoke ``run_fujiwa_poll_cycle``, ``run_fujiwa_material_resource_fetch``,
-  or ``_FUJIWA_POLL_STEPS`` on the material Shared Compute path
-- Return the full Fujiwa poll quadruple for a single material event
+- Import or invoke ``run_client_shop_a_poll_cycle``, ``run_client_shop_a_material_resource_fetch``,
+  or ``_CLIENT_SHOP_A_POLL_STEPS`` on the material Shared Compute path
+- Return the full client shop A poll quadruple for a single material event
 - Expand material analytics to ``sync_analytics`` detail fan-out

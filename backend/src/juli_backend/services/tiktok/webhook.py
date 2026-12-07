@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from juli_backend.services.ingestion.handoff import HandoffFn
+from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 from juli_backend.services.tiktok.dispatcher import TikTokWebhookDispatcher
 from juli_backend.services.tiktok.schemas import TikTokWebhookPayload
 from juli_backend.services.tiktok.signature import TikTokWebhookSignatureVerifier

@@ -105,7 +105,7 @@ describe("Thời hạn tab", () => {
       "Mẹ Bông Kids",
       "Gốm Hà Nam",
       "Mỹ phẩm Thảo Nhi",
-      "Fujiwa Vietnam Store",
+      "ClientShopA Vietnam Store",
       "Shop Mới",
     ]);
     expect(screen.getAllByTestId("term-pill").map((p) => p.textContent)).toEqual([
@@ -147,7 +147,7 @@ describe("Thời hạn tab", () => {
     expect(within(periods).getByTestId("term-period")).toHaveTextContent("30 ngày");
     expect(within(periods).getByTestId("term-period")).toHaveTextContent("Hợp đồngHĐ-2026-008 · thien.phung");
     expect(screen.getByTestId("term-seller-sees")).toHaveTextContent("Gói Juli của shop đã hết hạn ngày 09/10/2026. Juli vẫn chạy thêm 4 ngày");
-    fireEvent.click(screen.getByRole("button", { name: "Fujiwa Vietnam Store" }));
+    fireEvent.click(screen.getByRole("button", { name: "ClientShopA Vietnam Store" }));
     expect(screen.getByTestId("term-seller-sees")).toHaveTextContent("Không thấy gì khác.");
   });
 

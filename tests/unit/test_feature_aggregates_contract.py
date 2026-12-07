@@ -64,7 +64,7 @@ async def shop_with_synced_data(session, user_id):
     shop = Shop(
         id=uuid.uuid4(),
         user_id=user_id,
-        shop_name="Fujiwa Aggregate Shop",
+        shop_name="ClientShopA Aggregate Shop",
         tiktok_shop_id="7658073774813611784",
         created_at=datetime.now(UTC) - timedelta(days=120),
     )

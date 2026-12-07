@@ -1,6 +1,6 @@
 # ADR-092: Process Order — a per-window dispatch batch, one confirmation, and a region-correct chain
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-04
 **Deciders:** grill-with-docs (Architect) with user
 

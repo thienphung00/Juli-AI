@@ -1,7 +1,7 @@
 # Validate Skill: Per-Check Reference
 
 Each gate is a single Python script under
-[`agent-runtime/scripts/validate/`](../../../agent-runtime/scripts/validate/) that exits 0 on PASS and 1
+`archive/agent-runtime-2026-12:agent-runtime/scripts/validate/` that exits 0 on PASS and 1
 on FAIL. The validation artifact's `checks[]` array has one entry per gate
 listed below, in this order.
 
@@ -20,7 +20,7 @@ Every gate is one of two classes, recorded per-check as `classification` in
   `status` or `readyForMerge`.
 
 The advisory set is a single named constant in
-[`generate_validation_artifact.py`](../../../agent-runtime/scripts/ci/generate_validation_artifact.py)
+`generate_validation_artifact.py`
 (`ADVISORY_CHECKS`), not a predicate or config key, and it contains exactly
 one gate today: **`unpushed_issue_work`**. It is advisory because it is a
 repo-wide gate — its own docstring says so — that scans every branch and
@@ -36,9 +36,9 @@ changed.
 
 ## 1. `review_artifact_present`
 
-**Script:** [`agent-runtime/scripts/validate/check_review_artifact.py`](../../../agent-runtime/scripts/validate/check_review_artifact.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_review_artifact.py`
 
-**Reads:** `agent-runtime/artifacts/reviews/review-issue-<n>.json`
+**Reads:** `archive/agent-runtime-2026-12:agent-runtime/artifacts/reviews/review-issue-<n>.json`
 
 **Passes if:**
 - File exists at the canonical path.
@@ -53,15 +53,15 @@ changed.
   `warnings[]`), `status` must be `PASS_WITH_WARNINGS`, not `PASS`.
 - Legacy top-level `warnings[]` entries must be migrated into `criticalFindings`;
   non-empty `warnings[]` fails this check (regenerate via
-  `agent-runtime/scripts/ci/generate_review_artifact.py` or `normalize_review_artifacts.py`).
+  `archive/agent-runtime-2026-12:agent-runtime/scripts/ci/generate_review_artifact.py` or `normalize_review_artifacts.py`).
 - Structural validity only — blocking CRITICAL findings and `FAIL` status are
   enforced by `critical_findings_resolved`.
 
 ## 2. `implementation_artifact_present`
 
-**Script:** [`agent-runtime/scripts/validate/check_implementation_artifact.py`](../../../agent-runtime/scripts/validate/check_implementation_artifact.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_implementation_artifact.py`
 
-**Reads:** `agent-runtime/artifacts/implementations/implementation-issue-<n>.json`
+**Reads:** `archive/agent-runtime-2026-12:agent-runtime/artifacts/implementations/implementation-issue-<n>.json`
 
 **Passes if:**
 - File exists at the canonical path.
@@ -76,7 +76,7 @@ changed.
 
 ## 3. `acceptance_criteria_mapped`
 
-**Script:** [`agent-runtime/scripts/validate/check_acceptance_mapping.py`](../../../agent-runtime/scripts/validate/check_acceptance_mapping.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_acceptance_mapping.py`
 
 **Reads:** review artifact's `testCoverage.acceptance`.
 
@@ -90,7 +90,7 @@ changed.
 
 ## 4. `module_boundaries`
 
-**Script:** [`agent-runtime/scripts/validate/check_module_boundaries.py`](../../../agent-runtime/scripts/validate/check_module_boundaries.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_module_boundaries.py`
 
 **Reads:**
 - [`docs/architecture/map.md`](../../../docs/architecture/map.md) (authoritative module list)
@@ -108,7 +108,7 @@ changed.
 
 ## 5. `module_md_sync`
 
-**Script:** [`agent-runtime/scripts/validate/check_module_drift.py`](../../../agent-runtime/scripts/validate/check_module_drift.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_module_drift.py`
 
 **Reads:** Each touched module's `MODULE.md` vs Python AST of public symbols.
 
@@ -122,7 +122,7 @@ changed.
 
 ## 6. `handoff_structure`
 
-**Script:** [`agent-runtime/scripts/validate/check_handoff.py`](../../../agent-runtime/scripts/validate/check_handoff.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_handoff.py`
 
 **Reads:** Any legacy `docs/handoffs/<topic>-NN.md` referenced by the PR or branch.
 
@@ -140,7 +140,7 @@ changed.
 
 ## 7. `adr_requirement`
 
-**Script:** [`agent-runtime/scripts/validate/check_adr.py`](../../../agent-runtime/scripts/validate/check_adr.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_adr.py`
 
 **Reads:** review artifact's `criticalFindings[]` and `interfaceChanges[]`,
 plus `docs/adr/`.
@@ -160,7 +160,7 @@ hyphen-separated lowercase slug. The `adr-NNN.md` form is rejected.
 
 ## 8. `done_md_completion`
 
-**Script:** [`agent-runtime/scripts/validate/check_done_md.py`](../../../agent-runtime/scripts/validate/check_done_md.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_done_md.py`
 
 **Reads:** Root [`done.md`](../../../done.md).
 
@@ -174,7 +174,7 @@ for the conditional table).
 
 ## 9. `critical_findings_resolved`
 
-**Script:** [`agent-runtime/scripts/validate/check_critical_findings_resolved.py`](../../../agent-runtime/scripts/validate/check_critical_findings_resolved.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_critical_findings_resolved.py`
 
 **Reads:** review artifact `status`, `criticalFindings`, `testCoverage`, `mlGates`,
 `priorReviewBlockers`.
@@ -196,7 +196,7 @@ production data exposure are never cleared.
 
 ## 10. `findings_acknowledged`
 
-**Script:** [`agent-runtime/scripts/validate/check_findings_acknowledged.py`](../../../agent-runtime/scripts/validate/check_findings_acknowledged.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_findings_acknowledged.py`
 
 **Passes if (when `status == "PASS_WITH_WARNINGS"`):**
 - **Every** WARNING finding has `acceptanceByReviewer: true`, `ownerAck: true`, and
@@ -219,7 +219,7 @@ Post-deploy, link incidents via `productionOutcome.incidents[].linkedFinding`.
 
 ## 11. `reviewer_signoff_present`
 
-**Script:** [`agent-runtime/scripts/validate/check_reviewer_signoff.py`](../../../agent-runtime/scripts/validate/check_reviewer_signoff.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_reviewer_signoff.py`
 
 **Passes if (when `status == "PASS_WITH_WARNINGS"`):**
 - `reviewerSignoff.statement`, `reviewerSignoff.timestamp`, and
@@ -227,7 +227,7 @@ Post-deploy, link incidents via `productionOutcome.incidents[].linkedFinding`.
 
 ## 12. `owner_signoff_present`
 
-**Script:** [`agent-runtime/scripts/validate/check_owner_signoff.py`](../../../agent-runtime/scripts/validate/check_owner_signoff.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_owner_signoff.py`
 
 **Passes if (when `status == "PASS_WITH_WARNINGS"`):**
 - `ownerSignoff.statement`, `ownerSignoff.timestamp`, and
@@ -235,7 +235,7 @@ Post-deploy, link incidents via `productionOutcome.incidents[].linkedFinding`.
 
 ## 13. `ml_gates_enforced`
 
-**Script:** [`agent-runtime/scripts/validate/check_ml_gates.py`](../../../agent-runtime/scripts/validate/check_ml_gates.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_ml_gates.py`
 
 **Passes if (when any `modulesTouched` path is under `src/modules/ml/`):**
 - `mlGates.coldStartThresholdDocumented: true`
@@ -250,7 +250,7 @@ Post-deploy, link incidents via `productionOutcome.incidents[].linkedFinding`.
 
 ## 14. `unpushed_issue_work` (advisory)
 
-**Script:** [`agent-runtime/scripts/validate/check_unpushed_issue_work.py`](../../../agent-runtime/scripts/validate/check_unpushed_issue_work.py)
+**Script:** `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_unpushed_issue_work.py`
 
 **Classification: advisory** (see "Blocking vs advisory" above) — a FAIL here
 is fully reported in `checks[]` and `advisoryFailures[]` but never fails

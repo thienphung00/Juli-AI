@@ -17,7 +17,7 @@ cd "$ROOT"
 
 case "${1:-}" in
   migrate)
-    "$PYTHON" agent-runtime/scripts/ci/ensure_postgrest_client_roles.py
+    "$PYTHON" infra/scripts/ensure_postgrest_client_roles.py
     "$PYTHON" -m alembic upgrade head
     ;;
   load)

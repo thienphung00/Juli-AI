@@ -9,7 +9,7 @@
   pauses at the same CONFIRM step before any TikTok write, and the confirmed write is resolved
   on the same sandbox write leg as Duyệt's (``_write_resources_for_leg``);
 - a run the reviewer did not start is a 404 -- nothing created;
-- on any other pin (Fujiwa, another seller, the sandbox shop turned production) it is 403
+- on any other pin (client shop A, another seller, the sandbox shop turned production) it is 403
   ``sandbox_only`` with a ``reviewer_write_refused`` audit row -- nothing created, no client.
 
 Real signed tokens through the real ``get_current_user`` (the gate lives there), SQLite.
@@ -324,12 +324,12 @@ async def test_a_seller_still_reverts_its_own_run(session, world, monkeypatch, e
     assert await _audits(session, "reviewer_sandbox_revert") == []
 
 
-@pytest.mark.parametrize("pin", ["fujiwa", "seller", "production_sandbox"])
+@pytest.mark.parametrize("pin", ["client_shop_a", "seller", "production_sandbox"])
 async def test_reviewer_revert_on_any_other_pin_is_403_sandbox_only_and_audited(
     session, world, monkeypatch, enqueued, pin
 ):
-    sandbox, fujiwa, seller, reviewer_id = world
-    target = {"fujiwa": fujiwa, "seller": seller, "production_sandbox": sandbox}[pin]
+    sandbox, client_shop_a, seller, reviewer_id = world
+    target = {"client_shop_a": client_shop_a, "seller": seller, "production_sandbox": sandbox}[pin]
     if pin == "production_sandbox":
         # The sandbox shop turned production: writes disabled, masked again.
         session.add(ProductionWriteShop(shop_id=sandbox.shop.id, enabled_by="owner"))

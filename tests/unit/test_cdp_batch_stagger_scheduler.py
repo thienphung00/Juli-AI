@@ -25,7 +25,7 @@ STAGGER_SCHEDULER_PATH = (
 
 
 def test_window_minute_is_stable_for_same_shop_id() -> None:
-    shop_id = "fujiwa-mock-reference"
+    shop_id = "client-shop-a-mock-reference"
     assert window_minute_for_shop(shop_id) == window_minute_for_shop(shop_id)
 
 
@@ -129,12 +129,12 @@ def test_module_documents_public_interface_and_deferred_scheduler() -> None:
     assert "celery beat" in lowered or "beat / periodic" in lowered
 
 
-def test_out_of_scope_no_fujiwa_hourly_exception() -> None:
-    """Does not implement hourly Fujiwa exception — A1 Speed owns that path."""
+def test_out_of_scope_no_client_shop_a_hourly_exception() -> None:
+    """Does not implement hourly client shop A exception — A1 Speed owns that path."""
     module_text = MODULE_MD.read_text(encoding="utf-8").lower()
     scheduler_text = STAGGER_SCHEDULER_PATH.read_text(encoding="utf-8").lower()
-    assert "fujiwa" in module_text
+    assert "client shop a" in module_text
     assert "hourly" in module_text
     assert "out of scope" in module_text
     assert "hourly" not in scheduler_text
-    assert "fujiwa" not in scheduler_text
+    assert "client shop a" not in scheduler_text

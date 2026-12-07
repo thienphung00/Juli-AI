@@ -178,7 +178,7 @@ class TestWorkflowSignals:
         shop = Shop(
             id=uuid.uuid4(),
             user_id=user_id,
-            shop_name="Fujiwa",
+            shop_name="ClientShopA",
             tiktok_shop_id="7658073774813611784",
         )
         session.add_all([user, shop])
@@ -217,7 +217,7 @@ class TestAccountLifecycleWebhooks:
         shop_a = Shop(
             id=uuid.uuid4(),
             user_id=user_id,
-            shop_name="Fujiwa",
+            shop_name="ClientShopA",
             tiktok_shop_id="7658073774813611784",
             is_active=True,
         )
@@ -261,7 +261,7 @@ class TestAccountLifecycleWebhooks:
         shop = Shop(
             id=uuid.uuid4(),
             user_id=user_id,
-            shop_name="Fujiwa",
+            shop_name="ClientShopA",
             tiktok_shop_id="7658073774813611784",
         )
         session.add_all([user, shop])

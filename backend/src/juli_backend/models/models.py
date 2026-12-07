@@ -230,7 +230,7 @@ class TikTokCredential(Base):
 
 
 class TikTokSyncState(Base):
-    """Per-endpoint incremental sync cursor AND last verdict for Fujiwa polling.
+    """Per-endpoint incremental sync cursor AND last verdict for client shop A polling.
 
     The verdict columns are #1950's fourth criterion. Before them the only
     evidence a poll endpoint had ever worked was the presence of a cursor row,

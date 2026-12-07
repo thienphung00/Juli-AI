@@ -10,7 +10,7 @@
 
 ## Problem
 
-Public **`apps/demo`** (Mock mode, Fujiwa **`production_read`**, CDP envelopes) still
+Public **`apps/demo`** (Mock mode, client shop A **`production_read`**, CDP envelopes) still
 behaves like Phase 2.6 mock IA in places: Analytics Main KPI selector follows
 ADR-023 placeholders many of which cannot be envelope-backed; trust copy exposes
 backend/fixture language; Decisions automation UX shows confidence, silent prefills,
@@ -99,7 +99,7 @@ SPS, ROAS, CSAT, inventory turnover, fulfillment accuracy, Bestselling.
 
 - [ADR-046](046-cdp-medallion-physical-model.md): bronze/silver/gold/ops schemas, one-writer rule, serving vs ML gold fork — **3.5-A physical model** ([#598](https://github.com/thienphung00/Juli-AI/issues/598)); Track B reads serving gold only. **Q2 cutover:** schemas first, per-domain migrate (orders→silver, KPI→`gold.kpi_envelopes`); Demo stays green via gold/compat view; no long-term dual-write; bronze MVP = webhook + targeted fetch for Demo KPI domains only. **Q3:** flexible `payload.kpis` map (no per-KPI DB columns). **Q4:** one shop-scoped Shared Compute job per material trigger (bronze append → silver upsert → gold envelope write). **Q5:** Demo Main KPI catalog **locked at five** — no sixth card; Bestselling removed from B′.
 - [ADR-048](048-cdp-webhook-first-spine-dual-credential.md): webhook-first CDP spine; OAuth/Sign-in deferred this release.
-- Mock mode + Fujiwa **`production_read`** only; **`seller_connect`** future Phase 3.
+- Mock mode + client shop A **`production_read`** only; **`seller_connect`** future Phase 3.
 - [ADR-023](023-four-destination-analytics-ownership.md) IA unchanged; authenticated dashboard Main KPI catalog unchanged until future ADR.
 
 ---

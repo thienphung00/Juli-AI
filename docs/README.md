@@ -8,7 +8,6 @@ Read **one tier at a time.** Do not load peer files unless the routing table bel
 |----------|------|----------|
 | Architecture | [`architecture/`](architecture/) | MODULES planning SoT, system design, map, data sources |
 | API & schemas | [`api/`](api/) | Canonical entity schemas, feature store |
-| Deployment | [`deployment/`](deployment/) | CI implementation guide, troubleshooting |
 | Runbooks | [`runbooks/`](runbooks/) | VPS wiring, frontend/backend deploy, smoke sign-off |
 | ADRs | [`adr/`](adr/) | Architecture decision records |
 | Product | [`product/`](product/) | Phase docs, feature PRDs, design system |
@@ -45,7 +44,6 @@ module goals; do not load every peer Tier 1 file.
 | TikTok API family names | [`integrations/tiktok_api/endpoints.md`](integrations/tiktok_api/endpoints.md) | Seller, Products, Promotion, … (families documented alongside the field maps) |
 | Pre-MVP history | [`product/phases/phase-1-completed.md`](product/phases/phase-1-completed.md) | Historical summary only |
 | Deploy runbooks | [`runbooks/`](runbooks/) | Step-by-step VPS, frontend, backend, smoke sign-off |
-| CI gates | [`deployment/implementation-guide.md`](deployment/implementation-guide.md) | Validate pipeline, artifact contracts |
 
 ### Historical phase docs (not authoritative)
 

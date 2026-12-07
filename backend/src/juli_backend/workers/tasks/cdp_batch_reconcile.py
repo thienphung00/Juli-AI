@@ -3,7 +3,7 @@
 Enqueues BatchReconcileOrchestrator jobs based on StaggerScheduler windows:
 - One reconcile window per shop per UTC day (no global hourly full poll)
 - Guarded by config flag CDP_BATCH_STAGGERED_RECONCILE_ENABLED (default OFF)
-- Rollout allowlist restricts to Fujiwa reference shop + N stub shops
+- Rollout allowlist restricts to client shop A reference shop + N stub shops
 - Rejects fake_refresh / visitor-triggered enqueue (PRD US #25)
 - Does not duplicate A1 hourly exception (US #27)
 

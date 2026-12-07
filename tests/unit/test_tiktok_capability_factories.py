@@ -144,7 +144,9 @@ class TestProductionReadClientFactory:
 
         client._session.post.assert_not_called()
 
-    def test_fujiwa_inventory_resource_update_blocked(self, factory_config: ClientFactoryConfig):
+    def test_client_shop_a_inventory_resource_update_blocked(
+        self, factory_config: ClientFactoryConfig
+    ):
         client = ProductionReadClientFactory().create(factory_config)
         client._session = MagicMock()
         resource = InventoryResource(client)
@@ -185,7 +187,9 @@ class TestProductionReadClientFactory:
 
 
 class TestSandboxWriteClientFactory:
-    def test_rejects_fujiwa_merchant_auth_id(self, sandbox_factory_config: ClientFactoryConfig):
+    def test_rejects_client_shop_a_merchant_auth_id(
+        self, sandbox_factory_config: ClientFactoryConfig
+    ):
         with pytest.raises(ValueError, match="sandbox_write credential"):
             SandboxWriteClientFactory().create(
                 ClientFactoryConfig(
@@ -256,7 +260,7 @@ class TestRedactShopIdentifier:
 
 
 class TestMerchantAuthSeparation:
-    def test_fujiwa_auth_id_absent_from_sandbox_factory_constant(self):
+    def test_client_shop_a_auth_id_absent_from_sandbox_factory_constant(self):
         assert PRODUCTION_AUTH_ID != SANDBOX_AUTH_ID
 
     def test_product_detail_allowed_on_production(self, factory_config: ClientFactoryConfig):

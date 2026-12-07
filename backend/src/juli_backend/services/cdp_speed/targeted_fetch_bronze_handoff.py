@@ -19,7 +19,7 @@ from juli_backend.services.etl import (
     append_targeted_order_payload,
     append_targeted_return_payload,
 )
-from juli_backend.services.ingestion.handoff import HandoffFn
+from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 
 logger = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 """Reviewer configuration from the environment (P32-A, D42).
 
-``REVIEWER_SHOP_ID`` -- the reference shop (Fujiwa's ``shops.id``). Never a
+``REVIEWER_SHOP_ID`` -- the reference shop (client shop A's ``shops.id``). Never a
 literal in code: the seller paths do not know it exists. Optional (D42
 amendment, 2026-10-15): unset, a reviewer has no shop and the demo shows its
 sample shop; set, the reviewer is pinned to that shop, masked.
@@ -9,7 +9,7 @@ sample shop; set, the reviewer is pinned to that shop, masked.
 The reviewer switches between them with ``X-Shop-Id`` (``api/reviewer.py``). Set,
 it wins over ``REVIEWER_SHOP_ID``, which stays as the one-pin form. Each pin is
 classified on its own (``sandbox.classify_pin``): a seller's shop is masked and
-read-only, Juli's own sandbox shop is live. D77: Fujiwa (masked) first, the sandbox
+read-only, Juli's own sandbox shop is live. D77: Client shop A (masked) first, the sandbox
 shop second.
 ``REVIEWER_MASK_TERMS`` -- extra brand words to hide, comma-separated.
 ``REVIEWER_SAMPLE_SHOP_IDS`` (P100 S2-B) -- the pins that may be the synthetic Shopee sample
@@ -35,7 +35,7 @@ def _parse(raw: str) -> uuid.UUID | None:
         return None
 
 
-#: P100 S2-B: shops that are never the unmasked sample shop, whatever the env says (Fujiwa, a
+#: P100 S2-B: shops that are never the unmasked sample shop, whatever the env says (client shop A, a
 #: real seller's shop). The one place this id is a literal; the seller paths still never see it.
 NEVER_SAMPLE_SHOP_IDS: frozenset[uuid.UUID] = frozenset(
     {uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f")}

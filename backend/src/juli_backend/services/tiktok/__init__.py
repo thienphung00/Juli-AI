@@ -30,7 +30,7 @@ from juli_backend.services.tiktok.webhook_catalog import (
 # ("import from the package root only") forbids and
 # `check_module_boundaries.py` reports.
 _LAZY_EXPORTS = {
-    "build_fujiwa_poll_vendor_resources": "juli_backend.services.tiktok.poll_resources",
+    "build_client_shop_a_poll_vendor_resources": "juli_backend.services.tiktok.poll_resources",
     "make_binding_verifier": "juli_backend.services.tiktok.credential_binding",
     # P58-B: the bootstrap / poll / history run backfills a missing shop_cipher.
     "backfill_shop_cipher": "juli_backend.services.tiktok.credential_binding",
@@ -62,7 +62,7 @@ __all__ = [
     "backfill_shop_cipher",
     "backfill_tiktok_numeric_shop_id",
     "list_authorized_shops",
-    "build_fujiwa_poll_vendor_resources",
+    "build_client_shop_a_poll_vendor_resources",
     "make_binding_verifier",
     "resolve_catalog_entry",
     "resolve_ingest_channel",

@@ -32,8 +32,8 @@ requires_postgres = pytest.mark.skipif(
 pytestmark = [requires_postgres, pytest.mark.migration_heavy]
 
 SECRET = "reviewer-two-tenant-secret-0123456789"
-A_NAME = "Fujiwa Vietnam Store"
-A_TITLE = "Nồi chiên không dầu Fujiwa 5L"
+A_NAME = "ClientShopA Vietnam Store"
+A_TITLE = "Nồi chiên không dầu ClientShopA 5L"
 B_NAME = "Mộc Lan Fashion"
 B_TITLE = "Áo thun nữ Mộc Lan"
 
@@ -218,7 +218,7 @@ async def test_reviewer_reads_only_the_pinned_shop(app, world, owner_engine):
     for text_ in (me.text, listed.text, sim_a.text):
         for secret in (
             A_NAME,
-            "Fujiwa",
+            "ClientShopA",
             A_TITLE,
             B_NAME,
             B_TITLE,

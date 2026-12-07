@@ -11,11 +11,11 @@ nothing is written to TikTok. Examples::
 
     # live — needs DATABASE_URL, TIKTOK_APP_KEY, TIKTOK_APP_SECRET
     python scripts/shop_optimization_report.py --as-of 2026-10-05 \
-        --out-dir out/fujiwa-report --shop-name "Fujiwa Vietnam Store"
+        --out-dir out/client-shop-a-report --shop-name "ClientShopA Vietnam Store"
 
     # rebuild from a snapshot already in <out-dir>/snapshot, no network;
     # --owner-tests copies the owner's own tests into the snapshot
-    python scripts/shop_optimization_report.py --replay --out-dir out/fujiwa-report \
+    python scripts/shop_optimization_report.py --replay --out-dir out/client-shop-a-report \
         --owner-tests owner_tests.json
 
 Live mode also fetches ``orders.json``: orders *created* in the previous + current

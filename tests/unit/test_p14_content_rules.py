@@ -356,7 +356,7 @@ def test_the_prompts_carry_the_frame_and_the_sellers_voice_never_juli_s():
     for needle in ("HOOK (0–3 giây)", "SETUP", "VALUE", "CTA", "thân thiện, xưng mình", "Mẫu hook"):
         assert needle in system
     assert "Không nói về Juli" in system
-    for founder in ("tôi xây Juli", "mình xây Juli", "founder", "Fujiwa", "ICP"):
+    for founder in ("tôi xây Juli", "mình xây Juli", "founder", "ClientShopA", "ICP"):
         assert founder not in system
     live = prompts.system_prompt("live", guardrails.ContentRules())
     assert "ASBC" in live and "chưa đặt giọng văn" in live

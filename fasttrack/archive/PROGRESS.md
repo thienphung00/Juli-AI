@@ -154,7 +154,7 @@ Branch `fasttrack/p17-onboarding-speed` from 09960b20 — not merged, not deploy
 
 | Task | ACs | Status | Owner |
 |---|---|---|---|
-| P32-A Contract + reviewer access: password sign-in, reviewer role / expiry / provisioning, Fujiwa pin + mask, server-side write barrier, simulated Duyệt → Thực thi, audit, banner + UI | 32.1–32.8 | done, merged into `fasttrack/optimize-product` 2026-10-15 — not deployed; migration `090_reviewer_accounts` | P32-A agent (Opus) |
+| P32-A Contract + reviewer access: password sign-in, reviewer role / expiry / provisioning, client shop A pin + mask, server-side write barrier, simulated Duyệt → Thực thi, audit, banner + UI | 32.1–32.8 | done, merged into `fasttrack/optimize-product` 2026-10-15 — not deployed; migration `090_reviewer_accounts` | P32-A agent (Opus) |
 | P32-B Landing / privacy / terms: Shopee status in text (VN + EN) | 32.9 | done on branch `fasttrack/p32b-shopee-copy` (d5b1c276, 767e9797) — merged into `fasttrack/optimize-product` 2026-10-15, not deployed | P32-B agent (Sonnet) |
 | P32-D D42 amendment (owner 2026-10-15): reviewer uses the sample shop; `REVIEWER_SHOP_ID` optional (unset → `/v1/reviewer/me` `shop: null`, no 503); demo sample mode with banner "dữ liệu mẫu", no connect strip, offline simulated Duyệt → Thực thi | 32.5, 32.7 | done on branch `fasttrack/p32d-reviewer-sample` (from f3c84b55) — not merged, not deployed | P32-D agent (Opus) |
 | P32-E D42 amendment 2 (owner 2026-10-15): every seller feature usable as a labelled browser-side simulation for the reviewer in sample mode (Từ chối, run after Thực thi, consent edits, photo, Seller Center, content cards, Hoàn tác, Đo lường day 7 / 14, Quy tắc, Phân tích video, "Đặt lại dữ liệu mẫu"); only request `GET /v1/reviewer/me`; no backend change | 32.5, 32.7, 32.10 | done on branch `fasttrack/p32e-reviewer-all-features` (from 9d6352b3) — not merged, not deployed | P32-E agent (Opus) |
@@ -397,12 +397,12 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 |---|---|---|---|
 | P60-0a TikTok webhook coverage for seller-side changes | D70.11 (2) | done (c413d448, `P0_TIKTOK_WEBHOOKS.md`) | agent (Sonnet) |
 | P60-0b Gap map D1–D16 vs this branch | D70 | done (`GAP_MAP_FASTTRACK.md`) | agent (Sonnet) |
-| P60-0c `fujiwa_db_coverage.sql` on production (read-only) | D70.16 | todo | owner |
-| P60-0d Max history depth per endpoint, measured on Fujiwa (read-only) | D70.3 | todo | owner + agent |
+| P60-0c `client_shop_a_db_coverage.sql` on production (read-only) | D70.16 | todo | owner |
+| P60-0d Max history depth per endpoint, measured on client shop A (read-only) | D70.3 | todo | owner + agent |
 | P60-ADR ADR-112..115 + ADR-107 amendment + notes on 029 / 046 / 077 / 104 / 105 | D70 | done (owner flags open — LOG 2026-10-20) | agents (Opus) |
 | P60-1a `card_events` minimum + RLS + writer + backfill from existing tables | D70.9 | done, merged (ff 9bbd313a; full unit suite 7764 passed, 245 skipped); owner: deploy + run card_events_backfill_fanout — LOG 2026-10-20 P60-1a | agent (Opus) |
 | P60-1b Content hashes on `run_write_values`; `external_changes` source juli / seller_revert / seller_change → `card_events` | D70.11 (1)(3) | done, merged (P60-1b); migration 096; owner: deploy + run card_events_backfill_fanout — LOG 2026-10-20 P60-1b | agent (Opus) |
-| P60-1c `valid_from` / `valid_to` + current view over `product_snapshots`; confirm `product_history_fanout` live for Fujiwa | D70.4 | todo | — |
+| P60-1c `valid_from` / `valid_to` + current view over `product_snapshots`; confirm `product_history_fanout` live for client shop A | D70.4 | todo | — |
 | P60-1d Raw Get Product body as product bronze | D70.4, D70.8 | todo | — |
 | P60-1e One `gold.ml_feature_snapshots` row per proposal | D70.12 (2) | todo | — |
 | P60-1f `persisted` no longer counts DLQ rows (#1950) | D70.8 | todo | — |
@@ -415,7 +415,7 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 | P61-A Agent reads per shop (hotfix) + two-shop no-leak test | D71.1 | done, merged (ff c6bc698b) | agent |
 | P61-B Production write per shop (P5), flags off; honest sandbox UX; measurement ignores sandbox runs | D71.2 | done, merged (dispatched path only; agent-run production leg = P61-F); flags off | agent |
 | P61-C Token streaming: adapter → `assistant.text.delta` → SSE → demo caret; ADR-071 amendment | D71.3 | done, merged (ff 9470ffb7); owner after deploy: one live run, check `assistant.text.delta` then `assistant.text` rows; off switch `LLM_STREAMING=off` | agent |
-| P61-D Hardcode / beat / flag cleanup, startup env check, reject route, delete `fujiwa_poll_beat` | D71.4 | done, merged (P61-D); superseded by P61-G: no merchant env vars | agent |
+| P61-D Hardcode / beat / flag cleanup, startup env check, reject route, delete `client_shop_a_poll_beat` | D71.4 | done, merged (P61-D); superseded by P61-G: no merchant env vars | agent |
 | P61-G Merchant identity from the connect flow, no env/hardcode (owner 2026-10-21) | D71.6 | done, merged (587cdcce); migration 099; env vars removed — owner: unset/remove both TIKTOK_*_MERCHANT_ID on the VPS | agent |
 | P61-G2 Sandbox collision = other shop's credential only (owner 2026-10-21, production fact: sandbox shop has sandbox_write + seller_connect, one cipher) | D71.6a | done on branch fasttrack/p61-g2-same-shop (not merged); migration 100; blocks the production deploy | agent |
 | P61-F Agent-run production leg (resume resolves capability + one-time authorization for the pending write; refuse live when the image is sandbox-staged; revert reads the real listing) + migration data step marking pre-097 sandbox-written runs `write_mode='simulated'` (owner 2026-10-21) | D71.2 | merged-ready on b700317f (branch fasttrack/p61-f-agent-prod-write contains origin/fasttrack/optimize-product 22b9ddb4; fast-forward pending); no migration in `versions/` (101 is a deferred data step, see DEBT P61-F); flags still off | agent |
@@ -442,7 +442,7 @@ Plan of record: `docs/product/data-platform/GRILL_LOG.md` (D16 order) corrected 
 | P68-B15 "Đồng bộ ngay" runs the commerce steps (orders/products/returns) inside the 60 min interval, at most once per 3 min per shop | B15 | done, merged #2182 (3d68f889) | agent (Sonnet) |
 | P68-B12 rebuild the stored orders-sourced report when an order in its window is paid/cancelled/returned (debounced 120 s, lookup cached 60 s) | B12 | done, merged #2183 (1d29e467) | agent (Sonnet) |
 | P68-E10 deploy.sh stops the drained `juli-api-candidate-<old>` slot after the public check; warns unless exactly one slot is active | E10 | done, merged #2184 (7958237d); first real run = next deploy | agent (Sonnet) |
-| P68-E11 store TikTok's numeric shop id beside the cipher (migration 102); webhooks resolve by either | E11 | done, live (#2185, #2188, #2189); backfilled 26/10: Fujiwa 7495274531001436791, sandbox 7494751643546977923 | agent (Opus) + lead |
+| P68-E11 store TikTok's numeric shop id beside the cipher (migration 102); webhooks resolve by either | E11 | done, live (#2185, #2188, #2189); backfilled 26/10: Client shop A 7495274531001436791, sandbox 7494751643546977923 | agent (Opus) + lead |
 | P68 follow-ups E12 (unscoped webhook side-effect paths) and E13 (webhook/poll dedupe key) | E12, E13 | todo | — |
 | Owner: deploy P68 | — | done: 0d64ca4a (migration 102), 2032d13f, f34827bd; E10 stopped the drained slot on all three | owner |
 
@@ -566,7 +566,7 @@ Not started. See SPEC §4. P3 no longer waits on FastMoss (D22): next after P7. 
   ARN from the live IAM policy, remove the `juli-web` unit + `/etc/juli/web.env` on the VPS, and run
   the one-time rollback drill (docs/runbooks/rollback-runbook.md §6–7).
 - FastMoss REST API trial + 1,000-request minimum (P2, optional since D22).
-- Confirm Fujiwa's TikTok authorisation allows product writes (blocks P5).
+- Confirm client shop A's TikTok authorisation allows product writes (blocks P5).
 - Consent screen #2061 (launch, not this branch).
 - Dependabot keeps reopening PRs because its config is read from `main`
   (frozen). Either accept periodic closes, or allow a one-line change on `main`

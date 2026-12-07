@@ -1,6 +1,6 @@
 # ADR-072: Agent prompt architecture — monolithic versioned workflow prompts over a typed playbook artifact
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-11
 **Deciders:** grill-with-docs (Architect) with user
 

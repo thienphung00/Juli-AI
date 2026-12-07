@@ -1,6 +1,6 @@
 # ADR-070: Agent-safe sanitization contract — bound IDs, source roles, caps, error translation
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-11
 **Deciders:** grill-with-docs (Architect) with user
 

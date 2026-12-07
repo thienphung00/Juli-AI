@@ -40,16 +40,16 @@ objectives:
 - Targeted Partner fetch (event→resource map); Shared Compute Orchestrator bronze→silver→gold per material trigger
 - Precompute exactly five Demo KPIs into `gold.kpi_envelopes.payload.kpis` (ADR-049); Redis read-through; public Demo GET
 - Speed-path hygiene: A-7 poll + webhook #11 reconcile; A-38/A-39 persist-or-stop; A-31/A-33 fan-out guard
-- Hourly Fujiwa Mock reconciler only; exit = webhook-driven `computed_at` advances for all five KPIs on Demo Analytics
+- Hourly client shop A Mock reconciler only; exit = webhook-driven `computed_at` advances for all five KPIs on Demo Analytics
 
 as_built_gaps:
 | claim | evidence | severity |
 |-------|----------|----------|
 | Deployed material handoff → compute enqueue | `TikTokWebhookService.handle` handoffs to ETL only (`webhook.py:169-170`); `EtlConsumer.before_persist` hook exists but unwired (`consumer.py:164-165`); no Material Compute Dispatcher module | **critical** |
-| Targeted fetch (not full poll) | `run_fujiwa_poll_cycle` runs all `_FUJIWA_POLL_STEPS` + full `sync_analytics` A-31–A-39 (`orchestrate.py:74-229`); #532 explicitly reuses full poll steps — conflicts with A1 P0 | **critical** |
+| Targeted fetch (not full poll) | `run_client_shop_a_poll_cycle` runs all `_CLIENT_SHOP_A_POLL_STEPS` + full `sync_analytics` A-31–A-39 (`orchestrate.py:74-229`); #532 explicitly reuses full poll steps — conflicts with A1 P0 | **critical** |
 | Shared Compute Orchestrator | No orchestrator module; backfill uses separate partition runners (`analytics_backfill/orchestrator.py`); ETL writes silver-surrogate tables directly | **critical** |
 | Five KPI precompute → gold | Local checkout lacks `analytics_kpi_precompute` / migration 020; live has `public.analytics_kpi_envelopes` but column detail not in `db-key-tables.txt`; artifacts show only GMV (#526) on origin/main | **critical** |
-| Hourly Fujiwa reconciler | No Celery beat / hourly job found; only manual `run_fujiwa_poll_cycle` (`workers/services/polling/orchestrate.py`) | **high** |
+| Hourly client shop A reconciler | No Celery beat / hourly job found; only manual `run_client_shop_a_poll_cycle` (`workers/services/polling/orchestrate.py`) | **high** |
 | Shop-scoped idempotent speed jobs | ETL idempotency via `public.processed_events` (`consumer.py:156-162`); no compute-job dedupe/mutex/coalesce (#532 #68 15-min coalesce not implemented locally) | **high** |
 | A-31/A-33 fan-out guard | `sync_analytics` in poll path; backfill forbids A-33 bucket (`orchestrator.py:36-37`) but routine poll has no guard | **high** |
 | Redis envelope cache | No envelope cache module in backend grep; required per ADR-038/047 Serving layer | **high** |
@@ -58,7 +58,7 @@ as_built_gaps:
 scores: {schema: FAIL, deps: PASS, scalability: PARTIAL, agent_clarity: PARTIAL}
 
 agent_risks:
-- Agent may implement #532 pattern (reuse `_FUJIWA_POLL_STEPS` + full `sync_analytics`) and violate A1 "targeted fetch only" scalability requirement
+- Agent may implement #532 pattern (reuse `_CLIENT_SHOP_A_POLL_STEPS` + full `sync_analytics`) and violate A1 "targeted fetch only" scalability requirement
 - Material webhook catalog IDs (#1,#2,#5,#12,#27,#39,#67,#68) live in #532 body, not #601 — agent may mis-classify triggers
 - `metric_id` keys not enumerated in #601 (ADR-049 table names KPIs but not keys like `gmv_tiktok`; #525 uses `gmv_tiktok`)
 - A-7 "poll + webhook #11 reconcile" scoped to A1 but ADR-046 puts A-7 merge in silver — overlap with A0 first-domain cutover unclear
@@ -71,7 +71,7 @@ agent_risks:
 - **Dependency graph is correct:** A0 → A1 → #599; A2 parallel after A0 (`ADR-047`, both issue bodies). A1 correctly blocked on medallion foundation.
 - **Legacy 2.10 debt spans both:** Live `public.analytics_kpi_envelopes` + Phase 2.10 precompute work (#525–#528) predates medallion; A0 must define rename/migrate/compatibility before A1 populates five keys.
 - **Raw vs domain split unfinished:** `webhook_raw_events` + ETL direct-upsert pattern is pre-medallion; A0 first-domain cutover and A1 speed path both need the same bronze→silver promotion boundary.
-- **Poll spine is the main scalability antagonist:** Current Fujiwa orchestration and #532 design are poll-heavy; A1 targeted fetch is the critical scalability differentiator but is underspecified vs existing code paths.
+- **Poll spine is the main scalability antagonist:** Current client shop A orchestration and #532 design are poll-heavy; A1 targeted fetch is the critical scalability differentiator but is underspecified vs existing code paths.
 - **Budget split is ADR-correct:** Partner-only budget exists (`analytics_backfill/budget.py`); dual Partner + Postgres I/O budgets belong to A2 — not a gap in A0/A1 PRDs.
 - **#599 Decisions blocking:** Correctly on **A1 Speed only**, not A0 or A2 (`issue-599.md` Comment 2, `ADR-047` §3). Stale wording in #599 assumptions ("Phase 3.5-A must exit") should be read as A1 per the 2026-07-30 split comment.
 
@@ -81,8 +81,8 @@ agent_risks:
 1. **Add explicit legacy→gold cutover spec to #598:** map `public.analytics_kpi_envelopes (shop_id, kind)` → `gold.kpi_envelopes (shop_id PK)` with compat view preserving `payload.kpis` shape.
 2. **Name first-slice DDL in #598:** bronze append table(s), `silver.orders`/`silver.returns` keys, and whether `public.webhook_raw_events` moves to `bronze.*` or stays as read-only shim.
 3. **Add scalability acceptance criteria to #598:** bronze `(shop_id, received_at)` indexing, batch append guidance, optional GIN on `gold.kpi_envelopes.payload` for future containment queries.
-4. **Supersede #532 poll-reuse in #601:** state explicitly that `_FUJIWA_POLL_STEPS` full cycle is **forbidden** on material webhook path; link Targeted Fetch Planner event→resource matrix.
+4. **Supersede #532 poll-reuse in #601:** state explicitly that `_CLIENT_SHOP_A_POLL_STEPS` full cycle is **forbidden** on material webhook path; link Targeted Fetch Planner event→resource matrix.
 5. **Inline material webhook catalog + metric_id keys in #601:** catalog IDs (#1,#2,#5,#12,#27,#39,#67,#68 coalesce) and five `payload.kpis` keys aligned with ADR-049/#525.
 6. **Split A-7 ownership:** A0 = silver schema + upsert contract; A1 = poll + webhook #11 reconcile logic and cancellation-rate KPI — one sentence each in both issues.
-7. **Define hourly reconciler in #601:** Celery beat task, same orchestrator entrypoint, `enqueue_reason=reconcile_hourly`, Fujiwa shop allowlist only.
+7. **Define hourly reconciler in #601:** Celery beat task, same orchestrator entrypoint, `enqueue_reason=reconcile_hourly`, client shop A shop allowlist only.
 8. **Add one-writer module map to #598:** which service owns bronze append, silver upsert, gold envelope write post-cutover — prevents A1 agent writing gold from poll workers directly.

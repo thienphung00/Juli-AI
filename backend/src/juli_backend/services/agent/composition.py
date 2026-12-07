@@ -7,10 +7,8 @@ docstring names as "a small composition-root addition inside services/agent
 **Why this module, and why it lives here.** `.importlinter.toml`'s MMU-2
 cross-package depth cap (`max_cross_package_depth = 2`) only restricts
 imports that CROSS a top-level package boundary (e.g. `workers` -> the
-`services` row in `[allowed_edges]`) -- `agent-runtime/scripts/ci/
-check_import_boundaries.py::check_import`'s own first check
-(`importer_package == target_package: return None`) never applies that cap
-to an import between two files inside the SAME top-level package. This
+`services` row in `[allowed_edges]`); it never applies to an import between
+two files inside the SAME top-level package. This
 module lives inside `services.agent` (top-level package `services`)
 specifically so it can import the two depth-3+ collaborators a real
 Optimize Product run needs --
@@ -57,7 +55,7 @@ work; `build_read_resources`/`build_write_resources` below close it.
   (`resolve_read_credential_for_shop`, re-exported at `core.security`'s
   depth-2 facade) and that credential's merchant authorization id (P61-A,
   D71.1 -- it used to resolve the singleton production merchant for every
-  non-sandbox shop, so every shop read Fujiwa's catalogue).
+  non-sandbox shop, so every shop read client shop A's catalogue).
 - `build_write_resources` reuses `services/execution/sandbox_guard.py`'s
   `load_sandbox_write_resources` byte-for-byte -- the same call
   `services/execution/listing_handlers.py`'s `_load_listing_resources`

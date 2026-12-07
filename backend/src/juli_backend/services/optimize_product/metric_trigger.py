@@ -2,7 +2,7 @@
 
 D29.2 opened a card only when a product's GMV fell beyond its own band, so a
 product whose CTOR fell 20 % while its impressions rose 25 % kept GMV flat and
-was never proposed -- Fujiwa's best sellers got no card. D39.1 opens a
+was never proposed -- client shop A's best sellers got no card. D39.1 opens a
 candidate when ANY funnel metric (Lượt hiển thị, CTR, CTOR, AOV) falls beyond
 its own band, on its channel (D32), even when GMV holds:
 

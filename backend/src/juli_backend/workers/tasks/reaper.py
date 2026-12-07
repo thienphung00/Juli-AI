@@ -82,8 +82,7 @@ kill.
 
 **Imports stay at the public `services.agent` root.** `workers/` is a
 different top-level package from `services/`, so the MMU-2 import-boundary
-contract (`.importlinter.toml`, `max_cross_package_depth=2`,
-`agent-runtime/scripts/ci/check_import_boundaries.py`) caps how deep this
+contract (`.importlinter.toml`, `max_cross_package_depth=2`) caps how deep this
 module may reach into it: `juli_backend.services.agent` (depth 2) is the
 deepest allowed target, exactly the seam `workers/tasks/agent_workflow.py`
 already uses for `WorkflowRunner` (`from juli_backend.services.agent import

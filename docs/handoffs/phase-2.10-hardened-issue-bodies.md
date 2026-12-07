@@ -250,7 +250,7 @@ Unauthenticated **GET** Analytics endpoint that returns a **masked** envelope fo
 - **Path:** `GET /v1/demo/analytics`
 - **Auth:** none
 - **Query:** optional `range=7d|30d|90d` for client chart windows only — **must not** accept `shop_id` (ignore or `400` if present)
-- **Env / settings:** `DEMO_REFERENCE_SHOP_ID` (uuid of Fujiwa / `production_read` shop row). Bound server-side only.
+- **Env / settings:** `DEMO_REFERENCE_SHOP_ID` (uuid of client shop A / `production_read` shop row). Bound server-side only.
 - **Response:** HTTP 200 JSON — masked Analytics envelope compatible with #525 `payload` shape (`envelope_version`, `kpis`, …). Include `Content-Type: application/json`.
 - **Read path:** Redis read-through → Postgres SoT (#529); apply masking (#530) before response.
 - **Must not** enqueue Transform→Compute or Partner fetch.
@@ -287,7 +287,7 @@ After Phase 2 catalog ingest, **enqueue Analytics precompute** only for material
 
 ### API fetch after webhook (settled for this slice)
 - On material ACK + successful ETL handoff: enqueue a **shop-scoped fetch-then-precompute** job (Celery task).
-- **Fetch reuse:** call the existing Fujiwa poll workers for the affected shop — same resources as `_FUJIWA_POLL_STEPS` in `workers/services/polling/orchestrate.py`: orders, products, returns, inventory (`ORDER_SEARCH` / `PRODUCT_SEARCH` / `RETURN_SEARCH` / `INVENTORY_SEARCH`). Do **not** invent a parallel HTTP client.
+- **Fetch reuse:** call the existing client shop A poll workers for the affected shop — same resources as `_CLIENT_SHOP_A_POLL_STEPS` in `workers/services/polling/orchestrate.py`: orders, products, returns, inventory (`ORDER_SEARCH` / `PRODUCT_SEARCH` / `RETURN_SEARCH` / `INVENTORY_SEARCH`). Do **not** invent a parallel HTTP client.
 - **Analytics intervals:** if the job needs fresher A-36/A-34/A-28/A-29 rows, reuse existing analytics sync/backfill callables already used by poll/backfill — do not start a full 2.9 orchestrator run. Prefer incremental/recent window fetch; gaps remain truthful.
 - After fetch success (or when raw rows already sufficient): run Analytics KPI precompute (#526/#527) → upsert envelope → refresh Redis (#529).
 - Non-material types: ingest only; **no** fetch-enqueue and **no** precompute enqueue.

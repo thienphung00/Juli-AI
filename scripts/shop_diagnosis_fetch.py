@@ -10,10 +10,10 @@ The owner runs it himself, with ``!`` in the agent session, so credentials never
 pass through the agent (runbook step 1)::
 
     # needs DATABASE_URL, TIKTOK_APP_KEY, TIKTOK_APP_SECRET
-    python scripts/shop_diagnosis_fetch.py --shop fujiwa            # ends yesterday (UTC+7)
-    python scripts/shop_diagnosis_fetch.py --shop fujiwa --end 2026-10-06
+    python scripts/shop_diagnosis_fetch.py --shop client_shop_a            # ends yesterday (UTC+7)
+    python scripts/shop_diagnosis_fetch.py --shop client_shop_a --end 2026-10-06
     # per-video last-30 / prior-30 metrics on that snapshot (P8-B), nothing else
-    python scripts/shop_diagnosis_fetch.py --shop fujiwa --end 2026-10-06 --video-windows
+    python scripts/shop_diagnosis_fetch.py --shop client_shop_a --end 2026-10-06 --video-windows
 
 Writes the snapshot layout documented in
 ``juli_backend.services.shop_diagnosis.snapshot`` to

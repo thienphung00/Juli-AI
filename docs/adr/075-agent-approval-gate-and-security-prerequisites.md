@@ -1,6 +1,6 @@
 # ADR-075: Agent approval gate and security prerequisites — approve-is-run-creation, decision requests, authenticated demo
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-12
 **Deciders:** grill-with-docs (Architect) with user
 

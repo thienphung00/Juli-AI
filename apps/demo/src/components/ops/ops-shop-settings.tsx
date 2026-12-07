@@ -640,7 +640,7 @@ const GROUP_NUMBERS: typeof DIAG_NUMBERS = [
   {
     key: "group_drift_sigma",
     title: "Nhóm thử nghiệm: trôi tuần (σ)",
-    help: "Dao động tuần-qua-tuần khi không đổi gì (Fujiwa: 0,15); dùng để tính sàn của khoảng 90 % hiện ở mỗi nhóm",
+    help: "Dao động tuần-qua-tuần khi không đổi gì (ví dụ: 0,15); dùng để tính sàn của khoảng 90 % hiện ở mỗi nhóm",
     unit: "σ / tuần",
     step: 0.01,
   },

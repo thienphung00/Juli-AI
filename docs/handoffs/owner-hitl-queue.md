@@ -94,7 +94,7 @@ deployed release sha, which #1336's precondition 4 reads.
 **No decision is recorded either way.** #1335 made owner authorization *become a row*, and
 `production_write_authorizations` currently holds **0 rows**. So this is not "declined" — it is
 unanswered. Requires functional RLS and the red-team pass first. The mutation is a single
-listing of the owner's choosing. Standing rule until then: sandbox-only writes, never Fujiwa
+listing of the owner's choosing. Standing rule until then: sandbox-only writes, never client shop A
 (`2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f`).
 
 ### 4. T+7 impact reading — **not satisfied; the only two rows are the forbidden kind**
@@ -238,7 +238,7 @@ all non-sensitive), publishing needs **no Google verification review** once the 
 | Sandbox-write merchant | `7658096633384781588` |
 | Sandbox product (edited, now a real listing) | `1736363193934775939` |
 | Gate walk card (`optimize_product_2`, active) | `0aa74318-a560-4c2f-bbaa-f1f5e5f4e3d5` |
-| Fujiwa production shop | `2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f` — **never write to it** |
+| Client shop A production shop | `2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f` — **never write to it** |
 | W6 wave branch | `feature/agent-w6-wave` (manifest `agent-runtime/artifacts/waves/wave-agent-w6.json`) |
 | API is blue/green | candidates on ports 8000/8020 — grep BOTH journals when checking what's live |
 | Supabase project | `rmxzbvgiwrvjuzlzqdcz` — the project the API verifies JWTs against; Google sign-in must be configured on **this** one |

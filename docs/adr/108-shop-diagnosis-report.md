@@ -1,6 +1,6 @@
 # ADR-108: Shop diagnosis report — GMV split into TikTok's five channels, each channel's funnel from Lượt hiển thị sản phẩm to GMV, hero-product profiles and a daily event timeline, built by hand first
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-08
 **Deciders:** grill-with-docs (Architect) with the owner, fourteen questions plus one
 consolidation round.
@@ -18,7 +18,7 @@ cards**.
 
 ## Context
 
-The Fujiwa work (2026-10-06 → 10-08) answered the owner's real questions only after a chain of
+The client shop A work (2026-10-06 → 10-08) answered the owner's real questions only after a chain of
 hand analyses outside the card report: a 30-day vs prior-30-day channel split, per-channel
 funnels, daily flash-sale and voucher checks, and per-product profiles. Three findings could
 not have come from the card report:
@@ -71,7 +71,7 @@ TikTok's SKU orders.
    - A rate over a window is the ratio of the window's totals, as Seller Center computes it
      for a date range. It is never an average of daily rates.
 
-   Verified on Fujiwa, 07/09–06/10:
+   Verified on client shop A, 07/09–06/10:
    - Summing the 30 daily files reproduces TikTok's 30-day aggregate exactly for the top five
      products: impressions, clicks, SKU orders, GMV and `click_order_rate`.
    - TikTok's `aov` equals GMV ÷ SKU orders.
@@ -89,7 +89,7 @@ TikTok's SKU orders.
    used. Orders are fetched by **create time** for the same 60 days; promotions and vouchers
    with their full history. Days of a platform sale (9.9, 10.10, …) are **marked, not
    dropped**. Every figure in a table is a **daily average** over its 30-day window.
-   Rejected: one aggregate call per window (disagreed with the daily path on Fujiwa).
+   Rejected: one aggregate call per window (disagreed with the daily path on client shop A).
 
 3. **Refresh: once a day.** In phase 1 the operator runs the fetch each morning (it adds only
    yesterday) and rebuilds; the page is republished to the **same link per shop**, which serves
@@ -111,7 +111,7 @@ TikTok's SKU orders.
    CTR, CTOR, AOV — by log shares: for factor *f*, `ΔGMV × ln(f₁/f₀) ÷ ln(GMV₁/GMV₀)`.
    - **Tab Cửa hàng** has no add-to-cart data; those cells read *"TikTok không cung cấp"*. Its
      SKU orders are derived as CTOR × clicks and labelled *ước tính*. The block's fields carry
-     a `shop_tab_` prefix; the reader must map them explicitly (the Fujiwa shop-wide table lost
+     a `shop_tab_` prefix; the reader must map them explicitly (the client shop A shop-wide table lost
      this channel by reading it as zero).
    - **Video and LIVE của người bán**: buyers often order without a cart, so "đơn trên thêm
      giỏ" reads *"khách mua ngay"* and CTOR carries the note *"gồm khách mua thẳng"*.
@@ -198,7 +198,7 @@ TikTok's SKU orders.
 12. **Analysis only.** The report ends each hero profile with its conclusion and *Cần xem tiếp*.
     The existing card code is untouched but not rendered here — its product selection and
     diagnosis follow the older rules, and two contradictory sets on one page is what produced
-    two different "5 cards" for Fujiwa. Mapping conclusions to cards (and to ADR-107's journey)
+    two different "5 cards" for client shop A. Mapping conclusions to cards (and to ADR-107's journey)
     is a separate grill when Juli automates.
 
 13. **Code and run order.**
@@ -212,7 +212,7 @@ TikTok's SKU orders.
       HTML page, a JSON of every number, and the message draft.
     - Snapshots live **outside the repo**, one folder per shop and end date; order data holds
       buyer information and is never committed.
-    - Tests use synthetic snapshots, never Fujiwa data.
+    - Tests use synthetic snapshots, never client shop A data.
     - A runbook: (1) the owner runs the fetch with `!` so credentials never pass through the
       agent; (2) build; (3) read the page and its labels; (4) edit the message; (5) send;
       (6) keep the page and the sent message with the snapshot.
@@ -228,7 +228,7 @@ TikTok's SKU orders.
 ## Consequences
 
 - One page per shop answers "which channel moved GMV, through which factor, for which product,
-  and what was running at the time" — the Fujiwa questions — without hand work.
+  and what was running at the time" — the client shop A questions — without hand work.
 - First run per shop costs ~60 A-34 calls (paginated by product), plus orders; each daily
   refresh costs one day.
 - The page deliberately shows no technical identifiers, so this ADR and the code's

@@ -1,4 +1,4 @@
-"""add tiktok_sync_state for Fujiwa polling cursors (#298)
+"""add tiktok_sync_state for client shop A polling cursors (#298)
 
 Revision ID: 009_tiktok_sync_state
 Revises: 008_merchant_capability

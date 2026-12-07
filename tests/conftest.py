@@ -446,7 +446,7 @@ def _shared_database_at_head():
     from juli_backend.core.config.runtime import sync_database_url
 
     repo_root = Path(__file__).resolve().parents[1]
-    sys.path.insert(0, str(repo_root / "agent-runtime" / "scripts" / "ci"))
+    sys.path.insert(0, str(repo_root / "infra" / "scripts"))
     from ensure_postgrest_client_roles import (  # noqa: E402
         ensure_roles,
         seed_supabase_bootstrap_grants,

@@ -8,7 +8,7 @@
 Machine-enforced modular monolith import contract for `juli_backend`. The
 allowed-edge matrix and deep-import policy live in [`.importlinter.toml`](../../.importlinter.toml)
 at the repo root. CI runs the AST checker via
-[`agent-runtime/scripts/ci/check_import_boundaries.py`](../../agent-runtime/scripts/ci/check_import_boundaries.py).
+`archive/agent-runtime-2026-12:agent-runtime/scripts/ci/check_import_boundaries.py`.
 
 ## What is enforced
 
@@ -27,13 +27,13 @@ Violations name the **importer file**, **importer package**, and **target module
 
 ```bash
 # Warn-only scan of production backend (exit 0 even when violations exist)
-python agent-runtime/scripts/ci/check_import_boundaries.py
+python archive/agent-runtime-2026-12:agent-runtime/scripts/ci/check_import_boundaries.py
 
 # Strict mode — fails on any violation (PR gate / synthetic fixtures)
-python agent-runtime/scripts/ci/check_import_boundaries.py --strict
+python archive/agent-runtime-2026-12:agent-runtime/scripts/ci/check_import_boundaries.py --strict
 
 # Synthetic contract proof
-python agent-runtime/scripts/ci/check_import_boundaries.py \
+python archive/agent-runtime-2026-12:agent-runtime/scripts/ci/check_import_boundaries.py \
   --config tests/fixtures/import_boundaries/synthetic/.importlinter.toml \
   --scan-root tests/fixtures/import_boundaries/synthetic/backend/src/juli_backend \
   --strict
@@ -49,7 +49,7 @@ grandfather pre-MM3 debt: CI fails only on **new** violations beyond the baselin
 Regenerate the baseline after intentional remediation:
 
 ```bash
-python agent-runtime/scripts/ci/check_import_boundaries.py \
+python archive/agent-runtime-2026-12:agent-runtime/scripts/ci/check_import_boundaries.py \
   --write-baseline docs/architecture/import-boundary-baseline.json
 ```
 
@@ -97,7 +97,7 @@ When [MODULES.md](MODULES.md) adds a new backend module:
 4. **Update [map.md](map.md)** and the module's `MODULE.md` public surface in
    the same PR as the code landing (same change set as MODULES.md).
 5. **Run** `pytest tests/unit/test_import_boundaries.py` and
-   `python agent-runtime/scripts/ci/check_import_boundaries.py --strict` on
+   `python archive/agent-runtime-2026-12:agent-runtime/scripts/ci/check_import_boundaries.py --strict` on
    fixtures.
 
 Do **not** add microservices or new deployables — this contract guards a single
@@ -105,10 +105,10 @@ backend package tree only.
 
 ## Related checks
 
-- [`check_module_boundaries.py`](../../agent-runtime/scripts/validate/check_module_boundaries.py)
+- `check_module_boundaries.py`
   — MODULE.md public-surface imports on changed files (separate gate).
-- [`audit_cycles.py`](../../agent-runtime/scripts/ci/audit_cycles.py) — Tarjan
+- `audit_cycles.py` — Tarjan
   cycle audit from `map.md` (PR `--ci` mode + nightly artifact).
-- [`check_ownership_registry.py`](../../agent-runtime/scripts/ci/check_ownership_registry.py)
+- `check_ownership_registry.py`
   — ORM table and Celery task owner drift vs
   [`ownership-registry.yml`](ownership-registry.yml).

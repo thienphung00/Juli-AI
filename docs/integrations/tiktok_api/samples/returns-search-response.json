@@ -2,7 +2,7 @@
   "_meta": {
     "captured_at": "2026-07-09",
     "region": "VN",
-    "merchant": "Fujiwa",
+    "merchant": "ClientShopA",
     "endpoint": "POST /return_refund/202602/returns/search",
     "api_version": "202602",
     "contract_section": "§A-6",
@@ -25,12 +25,12 @@
           "return_id": "4035463945335048707",
           "return_line_items": [
             {
-              "product_name": "Thùng 24 Lon Nước Uống Giàu Hydrogen Cao Cấp Fujiwa",
+              "product_name": "Thùng 24 Lon Nước Uống Giàu Hydrogen Cao Cấp ClientShopA",
               "refund_amount": {
                 "currency": "VND",
                 "refund_total": "432000"
               },
-              "seller_sku": "FUJIWA04-24",
+              "seller_sku": "CLIENTSHOPA04-24",
               "sku_id": "1730420785344318071"
             }
           ],

@@ -16,7 +16,7 @@ numeric series unchanged. Buyer PII remains forbidden.
 
 ## Payload contract (input)
 
-Expects precompute envelope dict (see ``analytics_kpi_precompute/MODULE.md``) optionally
+Expects an analytics KPI envelope dict (the retired precompute shape) optionally
 extended with an ``identity`` block:
 
 ```json
