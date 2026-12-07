@@ -86,7 +86,7 @@ def test_a_cancelled_line_keeps_its_place_in_the_scale_and_its_share_is_not_give
         (_line("o2", "B", 100_000, OrderStatus.CANCELLED), None),
     ]
     view = SimpleNamespace(pairs=pairs, line_orders=2)
-    out = _splits(view, D(200_000), 2)[0]
+    out = _splits(view, D(200_000), 2, None, D(100_000))[0]  # Shopee's total says 100k cancelled
     assert out["A"].gmv == D(100_000) and out["A"].orders == 1
     assert out["B"].gmv == 0 and out["B"].orders == 0 and out["B"].units == 0
 
@@ -94,7 +94,7 @@ def test_a_cancelled_line_keeps_its_place_in_the_scale_and_its_share_is_not_give
 def test_a_day_of_only_cancelled_lines_has_no_period_fallback():
     pairs = [(_line("o2", "B", 100_000, OrderStatus.CANCELLED), None)]
     view = SimpleNamespace(pairs=pairs, line_orders=1)
-    out, scale, _ = _splits(view, D(100_000), 1)
+    out, scale, _ = _splits(view, D(100_000), 1, None, D(100_000))
     assert scale == 1 and out["B"].gmv == 0 and out["B"].basis == "scaled_order_lines"
 
 

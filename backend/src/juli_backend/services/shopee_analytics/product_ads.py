@@ -37,6 +37,8 @@ class ReportRow:
     start: date
     end: date
     spend: Decimal
+    #: False = the report row states no ``ads_expense`` (``spend`` 0 is a stand-in, T5)
+    spend_known: bool = True
 
 
 @dataclass(frozen=True)

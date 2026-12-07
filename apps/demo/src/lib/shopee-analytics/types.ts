@@ -34,6 +34,8 @@ export interface ShopProfitFigure {
   readonly orders: number;
   readonly gmv: N;
   readonly gmv_share_pct: N;
+  /** orders in the GMV whose profit is unknown: a number beside the coverage, "-" when absent */
+  readonly unknown_orders?: number;
   readonly label: string;
 }
 
@@ -151,6 +153,7 @@ export interface ProfitBlock {
     readonly ads_label: string;
   };
   readonly known_cost_orders?: number;
+  readonly unknown_orders?: number;
   readonly known_cost_gmv_share_pct?: N;
   readonly profit_on_covered_vnd: N;
   readonly margin_pct: N;

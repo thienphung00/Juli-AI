@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.services.shopee_profit.cost_order import first_unit_cost
 from juli_backend.services.shopee_profit.pack import Component, parse_components
 
 SKU_COST = "sku_cost"
@@ -111,6 +112,12 @@ class ProfitRules:
     targets: dict[str, Decimal | None] = field(default_factory=dict)
     #: month ("YYYY-MM") -> target name -> value, from the seller import's monthly targets (Step 4).
     targets_by_month: dict[str, dict[str, Decimal]] = field(default_factory=dict)
+    #: T6-J3: seller SKU text -> the scopes sharing it whose rule values differ (a shared combo
+    #: SKU). Such a text is never aliased: the exact ``item:variation`` scope is the only match.
+    sku_alias_collisions: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: T6-J1: item id -> the variation ids the catalogue lists for it (set by the loader). An item
+    #: the catalogue does not list has no entry: a line with no variation then stays assumed.
+    catalog_variations: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def target(self, name: str) -> Decimal | None:
         return self.targets.get(name)
@@ -192,6 +199,12 @@ def rules_summary(rules: ProfitRules) -> Mapping[str, Any]:
         "prices_include_vat": rules.prices_include_vat,
         "cost_includes_vat": rules.cost_includes_vat,
         "excluded_count": len(rules.excluded),
+        "sku_alias_collision_count": len(rules.sku_alias_collisions),
+        # T6b-B: the colliding SKU texts and the scopes sharing each (data only, sorted)
+        "sku_alias_collisions": [
+            {"sku": sku, "scopes": list(scopes)}
+            for sku, scopes in sorted(rules.sku_alias_collisions.items())
+        ],
         "targets": {k: (float(v) if v is not None else None) for k, v in rules.targets.items()},
     }
 
@@ -199,20 +212,71 @@ def rules_summary(rules: ProfitRules) -> Mapping[str, Any]:
 def with_sku_aliases(rules: ProfitRules, scope_to_sku: Mapping[str, str]) -> ProfitRules:
     """The seller import keys per-SKU rules by ``item_id`` or ``item_id:variation_id``; order lines
     carry the seller SKU text. Add each imported value under its seller SKU too (an explicit
-    seller-SKU key wins)."""
+    seller-SKU key wins).
+
+    T6-J3: one SKU text on several scopes whose values differ (a shared combo SKU) is a collision:
+    it is not aliased (the first would win by accident) and is listed in ``sku_alias_collisions``;
+    the exact ``item:variation`` scope still matches its own lines."""
+    collisions: dict[str, tuple[str, ...]] = {}
 
     def alias(values: dict[str, Decimal]) -> dict[str, Decimal]:
         out = dict(values)
-        for scope, value in values.items():
+        by_sku: dict[str, list[str]] = {}
+        for scope in values:
             sku = scope_to_sku.get(scope)
-            if sku and sku not in out:
-                out[sku] = value
+            if sku:
+                by_sku.setdefault(sku, []).append(scope)
+        for sku, scopes in by_sku.items():
+            if len({values[scope] for scope in scopes}) > 1:
+                collisions[sku] = tuple(sorted({*collisions.get(sku, ()), *scopes}))
+            elif sku not in out:
+                out[sku] = values[scopes[0]]
         return out
 
-    return replace(
+    aliased = replace(
         rules,
         sku_cost=alias(rules.sku_cost),
         packaging_by_key=alias(rules.packaging_by_key),
         max_discount_pct=alias(rules.max_discount_pct),
         vat_rate=alias(rules.vat_rate),
+    )
+    return replace(aliased, sku_alias_collisions={**rules.sku_alias_collisions, **collisions})
+
+
+def item_lone_cost(rules: ProfitRules, item: str) -> Decimal | None:
+    """T6-J1: the cost of ``item``'s ONE catalogue variation, when the catalogue lists exactly one
+    variation and it has an ``item:variation`` rule; else None (several variations, an unlisted
+    item, or no rule: a line with no variation then needs a ``product_cost``)."""
+    # duck-typed rules (a stand-in without a catalogue list) simply have no lone variation
+    catalogue = getattr(rules, "catalog_variations", None) or {}
+    variations = catalogue.get(item, ())
+    if len(variations) == 1 and variations[0]:
+        return rules.sku_cost.get(f"{item}:{variations[0]}")
+    return None
+
+
+def only_variation_costs(rules: ProfitRules) -> dict[str, Decimal]:
+    """T6-J1: item id -> :func:`item_lone_cost`, for every item that has one (a precomputed view
+    for a loop over many lines)."""
+    out: dict[str, Decimal] = {}
+    for item in getattr(rules, "catalog_variations", None) or {}:
+        value = item_lone_cost(rules, item)
+        if value is not None:
+            out[item] = value
+    return out
+
+
+def resolve_unit_cost(
+    rules: ProfitRules,
+    *,
+    scope: str | None,
+    base: str | None,
+    item: str,
+    only_variation: Mapping[str, Decimal] | None = None,
+) -> Decimal | None:
+    """:func:`first_unit_cost` on ProfitRules. ``only_variation`` is the precomputed
+    :func:`only_variation_costs` (engine loop); without it the item's lone cost is read directly."""
+    lone = only_variation.get(item) if only_variation is not None else item_lone_cost(rules, item)
+    return first_unit_cost(
+        rules.sku_cost, rules.product_cost, scope=scope, base=base, item=item, lone=lone
     )

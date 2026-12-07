@@ -192,10 +192,12 @@ def _pct_vi(v: float) -> str:
 def coverage_vi(t: dict[str, Any]) -> str:
     """The cost's coverage in Tổng quan's words (`KnownCostProfit.label`): the voucher orders
     with every cost known and their share of the voucher GMV."""
+    unknown = int(t.get("unknown_orders") or 0)
+    tail = f", {unknown} đơn chưa rõ" if unknown else ""  # T8-7: the unknown count
     if t.get("known_gmv_share_pct") is None:
-        return f"trên {int(t['known_orders'])} đơn có chi phí"
+        return f"trên {int(t['known_orders'])} đơn có chi phí{tail}"
     share = _pct_vi(t["known_gmv_share_pct"])
-    return f"trên {int(t['known_orders'])} đơn có chi phí, {share} % GMV"
+    return f"trên {int(t['known_orders'])} đơn có chi phí, {share} % GMV{tail}"
 
 
 def cost_title(title: str, t: dict[str, Any]) -> str:

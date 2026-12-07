@@ -56,6 +56,8 @@ GMV_WARN_RATE = Decimal("0.02")
 
 #: R1 (owner 2026-11-25): Lợi nhuận ròng and everything derived from it (levels, margin, ROI) is
 #: shown only when the known-cost share of the period's GMV lies in this closed range
+#: statuses with no outcome yet: in transit, or a status text nothing maps (T8-5)
+_NOT_FINISHED = frozenset({OrderStatus.IN_TRANSIT, OrderStatus.UNKNOWN})
 MIN_KNOWN_GMV_SHARE_PCT = Decimal("70")
 MAX_KNOWN_GMV_SHARE_PCT = Decimal("100")
 
@@ -284,6 +286,23 @@ def unknown_orders(pairs: Pairs) -> set[str]:
     return {
         ln.order_id for ln, pb in pairs if pb.excluded_reason is None and pb.contribution is None
     }
+
+
+def unknown_order_ids(pairs: Pairs) -> set[str]:
+    """The orders :func:`unknown_order_count` counts, by id (the Chat voucher cell restricts
+    them to its own orders)."""
+    ids = unknown_orders(pairs)
+    ids |= {ln.order_id for ln, _ in pairs if getattr(ln, "status", None) is OrderStatus.UNKNOWN}
+    return ids
+
+
+def unknown_order_count(pairs: Pairs) -> int:
+    """Sale orders whose profit is unknown (batch-1204 T8-7): an order with a counted line whose
+    cost, fee or another operand is missing (:func:`unknown_orders`), plus an order whose status
+    no mapping knows (``OrderStatus.UNKNOWN``). They stay in đơn and GMV, out of every profit
+    figure whole; shown as a count beside the coverage, never as 0. In-transit orders are not
+    in it: they have their own ids (``in_transit_orders``)."""
+    return len(unknown_order_ids(pairs))
 
 
 def _net_value(ln: OrderLine) -> Decimal:
@@ -542,6 +561,8 @@ class KnownCostProfit:
     ads_known: bool = True
     #: why the gate withheld the profit when it is not the known-cost share (internal, not shown)
     withheld_reason: str | None = None
+    #: T8-7: the orders in GMV whose profit is unknown (a missing operand, or an unknown status)
+    unknown_orders: int = 0
 
     @property
     def label(self) -> str:
@@ -569,6 +590,8 @@ class KnownCostProfit:
             "orders": self.orders,
             "gmv": _money(self.gmv),
             "gmv_share_pct": None if self.gmv_share_pct is None else float(self.gmv_share_pct),
+            # T8 round 3: the orders in the GMV whose profit is unknown, a number beside coverage
+            "unknown_orders": self.unknown_orders,
             "net_revenue": _money(self.buyer_paid),  # no "buyer" key in any payload
             "ads_charged": self._ads(self.ads_charged),
             "ads_basis": self.ads_basis,
@@ -625,7 +648,7 @@ def stored_day_profit_trusted(
     day's GMV (``day_gmv``, else the day's lines) is outside the 70-100 % range. A day without a
     line is trusted (a zero-order day's stored profit is its ads)."""
     day_pairs = [(ln, pb) for ln, pb in pairs if ln.order_date == day]
-    if any(getattr(ln, "status", None) is OrderStatus.IN_TRANSIT for ln, _ in day_pairs):
+    if any(getattr(ln, "status", None) in _NOT_FINISHED for ln, _ in day_pairs):
         return False
     if not check_share or not day_pairs:
         return True
@@ -677,7 +700,7 @@ def known_cost_profit(
     unknown = {ln.order_id for ln, pb in counted if pb.contribution is None}
     known = [(ln, pb) for ln, pb in counted if ln.order_id not in unknown]
     known_orders = {ln.order_id for ln, _ in known}
-    moving = [(ln, pb) for ln, pb in pairs if getattr(ln, "status", None) is OrderStatus.IN_TRANSIT]
+    moving = [(ln, pb) for ln, pb in pairs if getattr(ln, "status", None) in _NOT_FINISHED]
     paid_all = sum((pb.revenue for _, pb in counted + moving), ZERO)
     paid_known = sum((pb.revenue for _, pb in known), ZERO)
     contribution = sum((pb.contribution or ZERO for _, pb in known), ZERO)
@@ -725,4 +748,5 @@ def known_cost_profit(
         ads_total=ads_total,
         ads_no_order_days=no_order_days,
         ads_known=ads_known,
+        unknown_orders=unknown_order_count(pairs),
     )

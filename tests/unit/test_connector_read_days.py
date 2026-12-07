@@ -488,6 +488,25 @@ async def test_unsettled_freshness_counts_orders_over_two_days_after_completion(
     }
 
 
+async def test_an_unknown_status_order_is_read_for_its_settlement_a_cancelled_one_is_not(session):
+    """T8 round 3: a NULL-status line (an unmapped status text) is still an order to read for its
+    payment: the status test is "not cancelled", NULL included."""
+    _user, shop = await _shopee_tenant(session)
+    d = datetime
+    done = dict(completed=d(2026, 11, 10, 9))
+    session.add_all(
+        [
+            _order_line(shop.id, "n" * 64, d(2026, 11, 9, 9), status=None, **done),
+            _order_line(shop.id, "c" * 64, d(2026, 11, 9, 9), status="cancelled", **done),
+        ]
+    )
+    await session.commit()
+    answer = await read_days.read_days(session, shop.id, "shopee", now=NOW_UTC)
+    assert answer["unsettled_orders"] == {"2026-11-09": ["n" * 64]}
+    stat = await read_days.unsettled_status(session, shop.id, "shopee", now=NOW_UTC)
+    assert stat == {"count": 1, "oldest_completed_on": "2026-11-10"}
+
+
 # -- batch-1202-a1 (A1 server planner for Connector 0.3.37) --------------------------------------
 
 

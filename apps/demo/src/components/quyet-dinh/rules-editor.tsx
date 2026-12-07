@@ -53,6 +53,8 @@ export interface RulesEditorProps {
   readonly platform: RulesPlatform;
   /** Display names by scope ref (`item_id` or `item_id:model_id`) for the cost rows, when known. */
   readonly scopeNames?: Readonly<Record<string, string>>;
+  /** T6: the picker-driven cost row (Shopee). When given it replaces the typed product-id cost row. */
+  readonly costEditor?: ReactNode;
 }
 
 /** 422 → the rule's own range, in the seller's words (the backend's text is English). */
@@ -640,6 +642,7 @@ export function RulesEditor({
   fixedSetBy,
   platform,
   scopeNames,
+  costEditor,
 }: RulesEditorProps) {
   const write = useRulesControl();
   const [team, setTeam] = useState(false);
@@ -793,16 +796,18 @@ export function RulesEditor({
           setBy={setBy}
           suffix="%"
         />
-        <ScopedRule
-          entries={rules.product_cost}
-          names={scopeNames}
-          onDelete={onDelete}
-          onSave={onSave}
-          ruleKey="product_cost"
-          scopeLabel={platform === "tiktok" ? "Mã sản phẩm TikTok" : "Mã sản phẩm"}
-          setBy={setBy}
-          suffix="₫/sản phẩm"
-        />
+        {costEditor ?? (
+          <ScopedRule
+            entries={rules.product_cost}
+            names={scopeNames}
+            onDelete={onDelete}
+            onSave={onSave}
+            ruleKey="product_cost"
+            scopeLabel={platform === "tiktok" ? "Mã sản phẩm TikTok" : "Mã sản phẩm"}
+            setBy={setBy}
+            suffix="₫/sản phẩm"
+          />
+        )}
         <ScopedRule
           entries={rules.max_discount_pct}
           names={scopeNames}

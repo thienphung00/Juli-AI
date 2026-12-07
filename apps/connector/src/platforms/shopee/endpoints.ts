@@ -63,6 +63,10 @@ export const READER_ENDPOINTS = {
     path: "/api/v4/accounting/pc/seller_income/income_detail/get_order_income_components",
     capture: true,
   },
+  // -- returns list (batch-1204 T2, capture 04/12, shapes only): the page's own list call is kept as it loads
+  // (trimmed in the page to six fields: never the buyer). POST with a JSON body (capture 04/12, addendum 2):
+  // page_number (1-based) and page_size 40 page the list; the other keys are replayed as the page sent them.
+  return_list: { method: "POST", path: "/api/v4/seller_center/return/return_list/get_exceptional_case_list", capture: true },
   // -- product table (Connector 0.3.12, recorded 2026-11-09): the 30-day table of Hiệu quả của sản phẩm.
   // Replayed (GET) page by page from the page's own call, only the range and the page changed.
   product_performance: { method: "GET", path: "/api/mydata/v4/product/performance/" },
@@ -161,6 +165,7 @@ export const READER_PAGES: Record<ReaderId, { path: string }> = {
   orders: { path: "/portal/sale/order" },
   // The prefix of every order page; readerPageUrl names the order.
   order_income: { path: "/portal/sale/order/" },
+  returns: { path: "/portal/sale/returnrefundcancel" },
   traffic: { path: "/datacenter/traffic/overview" },
   // 0.3.38: the item lists are read from the same /datacenter page as item_traffic (contract 3.3)
   item_lists: { path: "/datacenter/product/traffic" },

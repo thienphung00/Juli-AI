@@ -73,7 +73,7 @@ async def load_ad_spend(
         AdDay(
             campaign=row.platform_source or "",
             day=row.day,
-            spend=_number((row.extra or {}).get("cost")) or Decimal(0),
+            spend=_number((row.extra or {}).get("cost")),
             gmv=row.gmv,
             orders=row.orders,
             order_basis=row.order_type,
@@ -108,7 +108,7 @@ async def load_ad_spend(
             campaign=row.platform_source or "",
             start=row.period_start,
             end=row.period_end,
-            spend=_number((row.extra or {}).get("ads_expense")) or Decimal(0),
+            spend=_number((row.extra or {}).get("ads_expense")),
             item_id=row.item_id or None,
             gmv=row.gmv,
             orders=row.orders,

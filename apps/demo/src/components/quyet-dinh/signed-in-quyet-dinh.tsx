@@ -44,6 +44,7 @@ import { REVIEWER_READ_ONLY_TITLE, REVIEWER_SANDBOX_READ_ONLY_TITLE } from "../.
 import { isLivePinReviewer, isReadOnlyPinReviewer, isSandboxReviewer, useReviewer } from "../../lib/reviewer/mode";
 import { AppPageHeader } from "../app-shell/page-header";
 import { SellerViewProvider } from "../seller-view-context";
+import { costEditorFor } from "./cost-editor-slot";
 import { QuyetDinhView, type QdQuery } from "./quyet-dinh-view";
 import { ReviewerSimulation } from "./reviewer-simulation";
 
@@ -136,6 +137,7 @@ export function SignedInQuyetDinh({
     return (
       <SellerViewProvider readOnly={false}>
         <QuyetDinhView
+          costEditorFor={costEditorFor}
           platform={platform}
           cardsRefresh={cardsRefresh}
           clients={clients}
@@ -160,6 +162,7 @@ export function SignedInQuyetDinh({
         simulateApprove
       >
         <QuyetDinhView
+          costEditorFor={costEditorFor}
           platform={platform}
           cardsRefresh={cardsRefresh}
           clients={reviewerClients}
@@ -182,6 +185,7 @@ export function SignedInQuyetDinh({
   }
   return (
     <QuyetDinhView
+          costEditorFor={costEditorFor}
           platform={platform}
       cardsRefresh={cardsRefresh}
       clients={clients}

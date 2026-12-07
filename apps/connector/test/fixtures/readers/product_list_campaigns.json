@@ -1,0 +1,77 @@
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "products": [
+      {
+        "id": 2001,
+        "name": "San pham mau chien dich",
+        "status": 1,
+        "price_detail": {
+          "price_min": 100000,
+          "price_max": 100000,
+          "selling_price_min": 80000,
+          "selling_price_max": 90000
+        },
+        "promotion_detail": {
+          "ongoing_campaigns": [
+            {
+              "product_id": 2001,
+              "model_id": 6001,
+              "campaign_type": 3,
+              "promo_source": 1,
+              "start_time": 1796000000,
+              "end_time": 1796086400,
+              "promotion_price": "90000"
+            },
+            {
+              "product_id": 2001,
+              "model_id": 6001,
+              "campaign_type": 8,
+              "promo_source": 1,
+              "start_time": 1796010000,
+              "end_time": 1796096400,
+              "promotion_price": "80000"
+            },
+            {
+              "product_id": 2001,
+              "model_id": 6002,
+              "campaign_type": 4,
+              "promo_source": 1,
+              "start_time": 1796000000,
+              "end_time": 1796086400,
+              "promotion_price": "95000"
+            }
+          ]
+        },
+        "model_list": [
+          {
+            "id": 6001,
+            "name": "A",
+            "price_detail": {
+              "origin_price": 100000,
+              "promotion_price": 80000
+            }
+          },
+          {
+            "id": 6002,
+            "name": "B",
+            "price_detail": {
+              "origin_price": 100000,
+              "promotion_price": 95000
+            }
+          },
+          {
+            "id": 6003,
+            "name": "C",
+            "price_detail": {
+              "origin_price": 100000,
+              "promotion_price": 100000
+            }
+          }
+        ]
+      }
+    ],
+    "total": 1
+  }
+}

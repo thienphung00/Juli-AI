@@ -90,6 +90,8 @@ class DayAgg:
     orders: float = 0.0
     gmv: float = 0.0
     spend: float = 0.0
+    #: True = a row of the day states no cost: ``spend`` is the known part, ROAS is unknown (T5)
+    spend_unknown: bool = False
 
     def value(self, metric: str) -> float | None:
         if metric == "ctr":
@@ -105,7 +107,7 @@ class DayAgg:
         if metric in ("ads_gmv", "gmv"):
             return self.gmv
         if metric == "roas":
-            return self.gmv / self.spend if self.spend else None
+            return None if self.spend_unknown else (self.gmv / self.spend if self.spend else None)
         return None
 
 
@@ -195,7 +197,11 @@ def campaign_days_of(
         a.clicks += float(r.clicks or 0)
         a.orders += float(extra.get("direct_order") or 0) * keep
         a.gmv += float(extra.get("direct_gmv") or 0)
-        a.spend += float(loaders.campaign_day_spend(extra))
+        known = loaders.campaign_day_spend_known(extra)
+        if known is None:
+            a.spend_unknown = True  # absent cost: unknown, not a 0 spend
+        else:
+            a.spend += float(known)
     return out
 
 
@@ -1159,6 +1165,7 @@ def _sum_days(parts: Iterable[Mapping[date, DayAgg]]) -> dict[date, DayAgg]:
             o.orders += a.orders
             o.gmv += a.gmv
             o.spend += a.spend
+            o.spend_unknown = o.spend_unknown or a.spend_unknown
     return dict(out)
 
 

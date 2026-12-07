@@ -72,6 +72,7 @@ from juli_backend.services.shopee_analytics.windows import (
     choose_anchor,
     choose_periods,
 )
+from juli_backend.services.shopee_profit import as_of_store
 from juli_backend.services.shopee_profit.ads_days import (
     SOURCE_CONNECTOR,
     SOURCE_DAILY_REPORT,
@@ -125,6 +126,12 @@ def campaign_day_spend(extra: Any) -> Decimal:
     CSV-only ``ads_expense``. The ONE read of that figure: the Tổng quan / Quảng cáo ad days
     (:func:`_connector_ad_days`) and Đo lường (``measure.campaign_days_of``) both call it."""
     return _z((extra or {}).get("cost"))
+
+
+def campaign_day_spend_known(extra: Any) -> Decimal | None:
+    """:func:`campaign_day_spend` that keeps an ABSENT ``cost`` as ``None`` (unknown); a stated 0
+    stays 0. The CSV-only ``ads_expense`` is never read here."""
+    return _d((extra or {}).get("cost"))
 
 
 @dataclass
@@ -323,6 +330,13 @@ async def load_context(session: AsyncSession, shop_id: uuid.UUID) -> ShopContext
         if i.seller_sku
     }
     rules = with_sku_aliases(rules, scope_to_sku)
+    rules = replace(
+        rules,
+        catalog_variations={
+            item_id: tuple(v.variation_id for v in info.variations)
+            for item_id, info in catalog.items.items()
+        },
+    )
     formulas = await PlatformFeeFormulasReadRepo(session).for_platform()
     formula_rows = [
         fee_table.FormulaRow(
@@ -359,6 +373,11 @@ class OrderLinesLoad:
     export_bounds: tuple[date, date] | None = None
     #: order_ref -> the income export's actuals for that order (P91 D-12).
     income: dict[str, IncomeOrder] = field(default_factory=dict)
+    #: batch-1204 T1: Connector lines in the Ưu đãi basis (not cancelled, not a refund status) with
+    #: no list price the catalogue snapshots could give (unknown, never a 0 discount).
+    unknown_list_price_lines: int = 0
+    #: Connector lines whose list price was accepted on price equality alone (no campaign fields)
+    low_confidence_list_price_lines: int = 0
 
     @property
     def covers_window(self) -> bool:
@@ -394,6 +413,9 @@ async def load_order_lines(
 ) -> OrderLinesLoad:
     repo = ShopeeOrderLinesRepo(session)
     rows = await repo.in_window(shop_id, window.start, window.end)
+    # batch-1204 T1: a Connector line states no list price; the catalogue snapshot as of the order
+    # gives it, by the strict rule, else the line is counted as unknown (as_of_store).
+    resolved = await as_of_store.resolve_rows(session, shop_id, rows)
     raw = [
         RawLine(
             order_ref=r.order_ref,
@@ -432,9 +454,30 @@ async def load_order_lines(
         )
         for r in rows
     ]
+    raw = [_with_list_price(line, row, resolved.found) for line, row in zip(raw, rows, strict=True)]
     days = await repo.days_with_lines(shop_id, window.start, window.end)
     income = await load_income(session, shop_id, {r.order_ref for r in raw})
-    return OrderLinesLoad(raw, window, len(days), await repo.day_bounds(shop_id), income)
+    return OrderLinesLoad(
+        raw,
+        window,
+        len(days),
+        await repo.day_bounds(shop_id),
+        income,
+        unknown_list_price_lines=sum(resolved.unknown.values()),
+        low_confidence_list_price_lines=resolved.low_confidence,
+    )
+
+
+def _with_list_price(
+    line: RawLine, row: ShopeeOrderLine, resolved: Mapping[uuid.UUID, Any]
+) -> RawLine:
+    """The line with the list price its catalogue snapshot proves (``as_of_store``); a line that
+    is not resolved, or not known, keeps the prices it was stored with."""
+    found = resolved.get(row.id)
+    if found is None or found.list_price is None:
+        return line
+    original, kind = as_of_store.derived_fields(row, found)
+    return replace(line, original_price=original, promo_kind=kind)
 
 
 async def load_income(
@@ -505,10 +548,47 @@ class ShopTotals:
     days_covered: int
     window_days: int
     period: tuple[date, date] | None = None
+    #: batch-1204 T2: Shopee's own cancelled / returned day totals (shop_overview ``extra``),
+    #: summed over the window; ``None`` = no day carries the key (never 0). The cancelled pair
+    #: is set only when EVERY counted day carries it, else the flagged line fallback is used.
+    cancelled_gmv: Decimal | None = None
+    cancelled_orders: int | None = None
+    returned_gmv: Decimal | None = None
+    returned_orders: int | None = None
 
     @property
     def complete(self) -> bool:
         return self.basis in ("daily", "period")
+
+
+def _extra_number(row: Any, key: str) -> Decimal | None:
+    value = (getattr(row, "extra", None) or {}).get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        return None
+    return Decimal(str(value))
+
+
+def day_outcome_totals(rows: Iterable[Any]) -> dict[str, Decimal | None]:
+    """Shopee's cancelled / returned day totals of the window's ``shop_overview`` confirmed day
+    rows (T2-3: JSONB ``extra`` keys ``cancelled_sales`` / ``cancelled_orders`` /
+    ``returned_sales`` / ``returned_orders``). A pair is the sum over the days that carry it and is
+    ``None`` when no day does, or, for the cancelled pair, when a counted day lacks it (the
+    flagged fallback then covers the whole window, never a mix)."""
+    counted = [r for r in rows if r.segment == "all" and order_day(r) is not None]
+    out: dict[str, Decimal | None] = {}
+    for name, key in (
+        ("cancelled_gmv", "cancelled_sales"),
+        ("cancelled_orders", "cancelled_orders"),
+        ("returned_gmv", "returned_sales"),
+        ("returned_orders", "returned_orders"),
+    ):
+        values = [_extra_number(r, key) for r in counted]
+        got = [v for v in values if v is not None]
+        whole = bool(got) and len(got) == len(counted)
+        out[name] = (
+            sum(got, ZERO) if (whole if name.startswith("cancelled") else bool(got)) else None
+        )
+    return out
 
 
 async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Window) -> ShopTotals:
@@ -528,8 +608,17 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
             by_day[r.day] = got
     gmv = sum((v[0] for v in by_day.values()), ZERO)
     orders = sum((v[1] for v in by_day.values()), ZERO)
+    out = day_outcome_totals(rows)
+    cancelled_orders = out["cancelled_orders"]
+    returned_orders = out["returned_orders"]
+    outcomes: dict[str, Any] = {
+        "cancelled_gmv": out["cancelled_gmv"],
+        "cancelled_orders": None if cancelled_orders is None else _int(cancelled_orders),
+        "returned_gmv": out["returned_gmv"],
+        "returned_orders": None if returned_orders is None else _int(returned_orders),
+    }
     if len(by_day) == window.days:
-        return ShopTotals(gmv, _int(orders), "daily", len(by_day), window.days)
+        return ShopTotals(gmv, _int(orders), "daily", len(by_day), window.days, **outcomes)
     period_repo = PlatformPeriodMetricsRepo(session)
     prows = await period_repo.overlapping(
         shop_id,
@@ -550,16 +639,19 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
             (window.start, window.end),
         )
     if by_day:
-        return ShopTotals(gmv, _int(orders), "partial_daily", len(by_day), window.days)
+        return ShopTotals(gmv, _int(orders), "partial_daily", len(by_day), window.days, **outcomes)
     return ShopTotals(None, None, "none", 0, window.days)
 
 
 def cancel_rate_of(rows: Iterable[Any]) -> Decimal | None:
-    """P100 B.15: the shop's share of placed orders that are never confirmed (cancelled, unpaid),
-    from Tổng quan's ``shop_overview`` day rows on both bases: 1 − confirmed ÷ placed over the
-    days that have both. ``None`` = no such day, or no placed order."""
+    """P100 B.15: the shop's share of placed orders that are never confirmed (cancelled, unpaid).
+    Batch-1204 T2 (one cancelled definition): Shopee's own cancelled-order day totals first
+    (confirmed rows' ``extra.cancelled_orders`` ÷ placed orders, over the days that have both);
+    only when no day has them, 1 − confirmed ÷ placed (the flagged fallback). ``None`` = no such
+    day, or no placed order."""
     placed: dict[date, Decimal] = {}
     confirmed: dict[date, Decimal] = {}
+    cancelled: dict[date, Decimal] = {}
     for r in rows:
         if r.segment != "all":
             continue
@@ -570,10 +662,17 @@ def cancel_rate_of(rows: Iterable[Any]) -> Decimal | None:
             placed[r.day] = got[1]
         elif r.order_type == CONFIRMED:
             confirmed[r.day] = got[1]
+            held = _extra_number(r, "cancelled_orders")
+            if held is not None:
+                cancelled[r.day] = held
     both = placed.keys() & confirmed.keys()
     p = sum((placed[d] for d in both), ZERO)
     if p <= 0:
         return None
+    with_total = both & cancelled.keys()
+    if with_total == both:
+        c_total = sum((cancelled[d] for d in with_total), ZERO)
+        return min(max(ZERO, c_total / p), Decimal(1))
     c = sum((confirmed[d] for d in both), ZERO)
     return min(max(ZERO, 1 - c / p), Decimal(1))
 
@@ -682,6 +781,9 @@ class AdsDaily:
     source_by_day: dict[date, str] = field(default_factory=dict)
     #: P100 B.3: the window's days with no ad figure ("chưa có dữ liệu", never 0 or borrowed)
     missing_days: tuple[date, ...] = ()
+    #: T5: covered days whose source states no cost: unknown spend, left out of ``spend`` and
+    #: ``spend_by_day`` (never 0)
+    spend_unknown_days: tuple[date, ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -714,7 +816,7 @@ async def _connector_ad_days(
         extra = r.extra or {}
         kind = str(extra.get("ad_type") or "connector")
         cell = per_day[day].setdefault(kind, [ZERO, ZERO, ZERO, ZERO, ZERO])
-        _add_type_cell(cell, campaign_day_spend(extra), r)
+        _add_type_cell(cell, campaign_day_spend_known(extra), r)
     return {day: _type_day(cells, SOURCE_CONNECTOR) for day, cells in per_day.items()}
 
 
@@ -774,7 +876,7 @@ async def _daily_report_ad_days(
         raw = (r.extra or {}).get("ads_expense")
         if raw is not None:
             priced.add(r.day)
-        cost = _z(raw)
+        cost = _d(raw)
         if r.segment == "all":  # Shopee's own total of the types: only when the types are missing
             totals[r.day] = {"all": [ZERO, ZERO, ZERO, ZERO, ZERO]}
             _add_type_cell(totals[r.day]["all"], cost, r)
@@ -821,10 +923,11 @@ def is_shop_plus(ad_type: str | None) -> bool:
     return ad_type_class(ad_type) == AD_SHOP_PLUS
 
 
-def _add_type_cell(cell: list[Decimal | None], cost: Decimal, r: Any) -> None:
+def _add_type_cell(cell: list[Decimal | None], cost: Decimal | None, r: Any) -> None:
     """Add one ads row to a type's ``[spend, gmv, orders, impressions, clicks]`` of a day; a row
-    without impressions / clicks makes the type's day figure unknown (``None``)."""
-    cell[0] = _z(cell[0]) + cost
+    without impressions / clicks, or without a cost figure, makes the type's day figure unknown
+    (``None``); a stated cost of 0 is a figure."""
+    cell[0] = None if cost is None or cell[0] is None else cell[0] + cost
     cell[1] = _z(cell[1]) + _z(r.gmv)
     cell[2] = _z(cell[2]) + _z(r.orders)
     for i, value in ((3, r.impressions), (4, r.clicks)):
@@ -832,12 +935,14 @@ def _add_type_cell(cell: list[Decimal | None], cost: Decimal, r: Any) -> None:
 
 
 def _type_day(cells: Mapping[str, list[Decimal | None]], source: str) -> DayAds:
+    spends = [c[0] for c in cells.values()]
+    known = [v for v in spends if v is not None]
     return DayAds(
-        sum((_z(c[0]) for c in cells.values()), ZERO),
+        sum(known, ZERO) if len(known) == len(spends) else None,
         sum((_z(c[1]) for c in cells.values()), ZERO),
         sum((_z(c[2]) for c in cells.values()), ZERO),
         source,
-        {k: TypeFigure(_z(c[0]), _z(c[1]), _z(c[2]), c[3], c[4]) for k, c in cells.items()},
+        {k: TypeFigure(c[0], _z(c[1]), _z(c[2]), c[3], c[4]) for k, c in cells.items()},
     )
 
 
@@ -861,7 +966,7 @@ async def _period_ad_windows(
             campaign=p.platform_source or "",
             start=p.period_start,
             end=p.period_end,
-            spend=_z((p.extra or {}).get("ads_expense")),
+            spend=_d((p.extra or {}).get("ads_expense")),
             item_id=p.item_id or None,
             gmv=p.gmv,
             orders=p.orders,
@@ -936,12 +1041,15 @@ def ads_daily_of(days: Mapping[date, DayAds], window: Window) -> AdsDaily:
         }  # fmt: skip
     )
     for figure in days.values():
-        spend += figure.spend
+        if figure.spend is not None:
+            spend += figure.spend
         gmv += figure.gmv
         orders += figure.orders
         for kind, t in figure.by_type.items():
             cell = by_type[kind]
-            cell["spend"] = _z(cell["spend"]) + (t.spend or ZERO)
+            cell["spend"] = (
+                None if t.spend is None or cell["spend"] is None else (cell["spend"] + t.spend)
+            )
             cell["gmv"] = _z(cell["gmv"]) + t.gmv
             cell["orders"] = _z(cell["orders"]) + t.orders
             # P100 B.4c: one day of the type without the count makes the window's unknown
@@ -964,9 +1072,10 @@ def ads_daily_of(days: Mapping[date, DayAds], window: Window) -> AdsDaily:
         dict(by_type),
         len(days),
         window.days,
-        {d: f.spend for d, f in days.items()},
+        {d: f.spend for d, f in days.items() if f.spend is not None},
         {d: f.source for d, f in days.items()},
         missing,
+        tuple(sorted(d for d, f in days.items() if f.spend is None)),
     )
 
 
@@ -1153,6 +1262,8 @@ class AdsRow:
     impressions: Decimal
     running: bool | None
     period: tuple[date, date]
+    #: False = the report row states no ``ads_expense`` (``spend`` 0 is then a stand-in, T5)
+    spend_known: bool = True
 
 
 @dataclass
@@ -1170,6 +1281,7 @@ def _ads_row(p: Any) -> AdsRow:
         key=p.segment,
         item_id=p.item_id or "",
         spend=_z(extra.get("ads_expense")),
+        spend_known=extra.get("ads_expense") is not None,
         gmv=_z(p.gmv),
         direct_gmv=_z(extra.get("direct_sales")),
         orders=_z(p.orders),
@@ -1253,7 +1365,7 @@ async def load_resolved_ad_spend(
         AdDay(
             campaign=r.platform_source or "",
             day=r.day,
-            spend=_z((r.extra or {}).get("cost")),
+            spend=campaign_day_spend_known(r.extra),
             gmv=r.gmv,
             orders=r.orders,
             order_basis=r.order_type,
@@ -1795,6 +1907,8 @@ async def load_product_ads_input(
     # spend. A day whose campaigns sum to 0 has its total left out (no product gets it: it is the
     # remainder, in Đo lường's ``UNATTRIBUTED``); a day without a per-type split is as read.
     spent = {k: _z((r.extra or {}).get("cost")) for k, r in chosen.items()}
+    # (internal: the campaign-day cost is scaled to the day's one total; a day whose cost is
+    # absent is unknown through ``ads_daily.spend_unknown_days``, which the allocation reads)
     classes = {k: ad_type_class((r.extra or {}).get("ad_type")) for k, r in chosen.items()}
     resolved = await load_ad_days(session, shop_id, window)
     factor, _rest = campaign_ad_days.day_factors(
@@ -1820,6 +1934,7 @@ async def load_product_ads_input(
             p.period_start,
             p.period_end,
             _z((p.extra or {}).get("ads_expense")),
+            (p.extra or {}).get("ads_expense") is not None,
         )
         for p in rows
         if p.item_id

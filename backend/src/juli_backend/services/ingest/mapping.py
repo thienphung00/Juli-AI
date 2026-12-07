@@ -101,6 +101,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeMarketSearchRow,
     ShopeeOrderIncomeRow,
     ShopeeOrderLineRow,
+    ShopeeOrderReturnRow,
     ShopeeProductFlagRow,
     ShopeeProductOverviewRow,
     ShopeeProductPeriodRow,
@@ -703,6 +704,7 @@ WRITE_PROMOTIONS = "promotions"  # platform_promotions
 WRITE_ITEMS = "items"  # platform_items only
 WRITE_ORDER_LINES = "order_lines"  # order_lines (upsert)
 WRITE_AFFILIATE_LINES = "affiliate_lines"  # marks existing order_lines
+WRITE_ORDER_RETURNS = "order_returns"  # status of existing order_lines (moves up only)
 WRITE_ORDER_INCOME = "order_income"  # order_settlements (upsert by rank)
 WRITE_ADS_LOG = "ads_log"  # ads_change_log (append-only)
 WRITE_ITEM_SNAPSHOTS = "item_snapshots"  # platform_item_snapshots (insert on change)
@@ -1053,6 +1055,16 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
         "Per period, the shop's affiliate content: sales, orders, contents, views, likes.",
         GRANULARITY_PERIOD,
         WRITE_PERIOD,
+    ),
+    ("shopee", "order_returns"): DatasetSpec(
+        "shopee",
+        "order_returns",
+        ShopeeOrderReturnRow,
+        _not_metrics,
+        False,
+        "Per order of the returns list (Trả hàng / Hoàn tiền / Hủy): moves its lines' status.",
+        GRANULARITY_PERIOD,
+        WRITE_ORDER_RETURNS,
     ),
     ("shopee", "affiliate_order_lines"): DatasetSpec(
         "shopee",

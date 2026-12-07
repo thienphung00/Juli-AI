@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, case, select, update
+from sqlalchemy import and_, case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import SOURCE_EXTENSION, SOURCE_RANK
@@ -52,9 +52,9 @@ from juli_backend.models.shopee_profit import (
 )
 from juli_backend.services.ingest.affiliate_commission import seller_commission
 from juli_backend.services.ingest.combo_discount_check import log_combo_discount_mismatches
-from juli_backend.services.ingest.combo_parent import keep_named_combos
+from juli_backend.services.ingest.combo_parent import EARLY, keep_named_combos
 from juli_backend.services.ingest.income import resplit_order_vouchers
-from juli_backend.services.ingest.item_ids import UNRESOLVED_PREFIX
+from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM, UNRESOLVED_PREFIX
 from juli_backend.services.ingest.kol_key import kol_key
 from juli_backend.services.ingest.precedence import count_gap_fills, log_gap_fills
 from juli_backend.services.ingest.rank_guard import (
@@ -62,6 +62,7 @@ from juli_backend.services.ingest.rank_guard import (
     payload_captured_at,
     ranked_set,
     ranked_where,
+    stored_rank,
 )
 from juli_backend.services.ingest.schemas import (
     IngestBody,
@@ -69,8 +70,10 @@ from juli_backend.services.ingest.schemas import (
     ShopeeAffiliateOrderLineRow,
     ShopeeItemSnapshotRow,
     ShopeeOrderLineRow,
+    ShopeeOrderReturnRow,
     ShopeeShopHealthDailyRow,
 )
+from juli_backend.services.shopee_profit.as_of_store import recompute_as_of_prices
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +120,25 @@ def _ranked_set(stmt: Any, table: Any, columns: Iterable[str]) -> dict[str, Any]
         stored_captured=payload_captured_at(table),
         incoming_captured=excluded_payload_captured_at(),
     )
+    out = _keep_forward_status(stmt, table, out)
     return _keep_split_vouchers(stmt, table, _fill_unresolved_item(stmt, table, out))
+
+
+def _keep_forward_status(stmt: Any, table: Any, out: dict[str, Any]) -> dict[str, Any]:
+    """T8 round 3 (owner #328, "Đã giao cho ĐVVC" = in transit): a stored ``delivered`` line is
+    never lowered by an EQUAL-rank re-import that says the order is still on its way (``EARLY``:
+    pending, confirmed, on_hold, in_transit). A higher-rank post (Connector over a file) still
+    decides, pinned by test_t5_null_never_overwrites. Other moves (cancelled, refund statuses)
+    follow the ranked rule; a NULL status never clears (ranked rule)."""
+    if "status" not in out:
+        return out
+    lowered = and_(
+        table.c.status == "delivered",
+        stmt.excluded.status.in_(sorted(EARLY)),
+        stored_rank(table) == stmt.excluded.source_rank,  # a HIGHER rank still decides (see doc)
+    )
+    out["status"] = case((lowered, table.c.status), else_=out["status"])
+    return out
 
 
 #: batch-1124-a S1: the line columns the Connector's income fills (``split_order_vouchers``).
@@ -144,14 +165,20 @@ def _keep_split_vouchers(stmt: Any, table: Any, out: dict[str, Any]) -> dict[str
 def _fill_unresolved_item(stmt: Any, table: Any, out: dict[str, Any]) -> dict[str, Any]:
     """C1: a stored placeholder item (``sku:<label>``, ``sku:unknown`` when the list row had no
     item) counts as unknown, like a NULL: any post that names a real item fills it, whatever its
-    rank (the variation follows the item), and a placeholder never replaces a real item. The
+    rank (the variation follows the item), and a placeholder never replaces a real item; the
+    generic ``sku:unmapped`` never replaces any stored item id either. The
     rest of the row keeps source precedence."""
     if "item_id" not in out:
         return out
     stored_unresolved = table.c.item_id.startswith(UNRESOLVED_PREFIX)
     incoming_unresolved = stmt.excluded.item_id.startswith(UNRESOLVED_PREFIX)
     fill = and_(stored_unresolved, ~incoming_unresolved)
-    keep = and_(~stored_unresolved, incoming_unresolved)
+    # T8 round 3: the generic "unmapped" id never replaces what the line already has (a stored
+    # ``sku:<label>`` or a real id): cost lookup, learned fee rate and grouping must not move
+    keep = or_(
+        and_(~stored_unresolved, incoming_unresolved),
+        and_(stmt.excluded.item_id == UNMAPPED_ITEM, table.c.item_id != UNMAPPED_ITEM),
+    )
     out["item_id"] = case(
         (fill, stmt.excluded.item_id), (keep, table.c.item_id), else_=out["item_id"]
     )
@@ -174,15 +201,16 @@ def _ranked_where(stmt: Any, table: Any) -> Any:
     )
 
 
-def canonical_status(raw: str, *, paid: bool) -> str:
-    """The order-line status to store (T5 §3, Q-T5-3): a canonical value as it is; anything
-    else ``in_transit`` when the line has a payment time, else ``pending``, and logged."""
+def canonical_status(raw: str, *, paid: bool) -> str | None:
+    """The order-line status to store (T5 §3, Q-T5-3): a canonical value as it is; anything else
+    ``None`` (batch-1204 T8-5, owner #327, migration 143): stored as NULL and read as unknown
+    (counted, shown "-"), never guessed as ``in_transit`` or ``pending``. The text is logged; the
+    raw post stays in ``raw_payloads``. ``paid`` is kept for the callers' signature."""
     value = raw.strip().lower()
     if value in ORDER_LINE_STATUSES:
         return value
-    fallback = "in_transit" if paid else "pending"
-    logger.warning("order_line_status_unknown", extra={"status": raw[:64], "stored_as": fallback})
-    return fallback
+    logger.warning("order_line_status_unknown", extra={"status": raw[:64], "stored_as": None})
+    return None
 
 
 def _insert(session: AsyncSession) -> Any:
@@ -243,8 +271,13 @@ def _line_item(
         named = [c for c in candidates if _same_name(c[2], row.variation_name)]
         item_id, variation_id, _ = (named or candidates)[0]
         return item_id, variation_id
-    label = row.variation_sku or row.sku or "unknown"
-    return f"{UNRESOLVED_PREFIX}{label}"[:MAX_ITEM_ID], ITEM_LEVEL_VARIATION
+    label = row.variation_sku or row.sku
+    if not label:
+        return f"{UNRESOLVED_PREFIX}unknown", ITEM_LEVEL_VARIATION
+    if label == "unresolved_item":  # the Connector's own marker (read_days keeps it as a hole)
+        return f"{UNRESOLVED_PREFIX}unresolved_item", ITEM_LEVEL_VARIATION
+    # T8-9: ONE explicit unmapped id; the SKU label stays in the sku columns, never in item_id
+    return UNMAPPED_ITEM, ITEM_LEVEL_VARIATION
 
 
 async def write_order_lines(
@@ -609,12 +642,18 @@ TRACKED = (
     "list_price",
     "current_price",
     "promo_label",
+    "promo_start",
+    "promo_end",
+    "promo_campaign_type",
+    "promo_campaign_price",
+    "promo_campaign_count",
     "stock",
     "sold_total",
     "likes",
     "status",
     "created_on",
     "image_urls",
+    "category_path",
 )
 
 
@@ -637,12 +676,23 @@ def snapshot_fields(row: ShopeeItemSnapshotRow) -> dict[str, Any]:
         "list_price": list_price,
         "current_price": current,
         "promo_label": label,
+        "promo_start": _naive(row.promo_start),
+        "promo_end": _naive(row.promo_end),
+        "promo_campaign_type": (
+            None if row.promo_campaign_type is None else int(row.promo_campaign_type)
+        ),
+        "promo_campaign_price": row.promo_campaign_price,
+        "promo_campaign_count": (
+            None if row.promo_campaign_count is None else int(row.promo_campaign_count)
+        ),
         "stock": None if row.total_available_stock is None else int(row.total_available_stock),
         "sold_total": None if row.sold_count is None else int(row.sold_count),
         "likes": None if row.liked_count is None else int(row.liked_count),
         "status": "unlisted" if row.unlisted else None,
         "created_on": created.date() if created is not None else None,
         "image_urls": [row.image] if row.image else [],
+        # None = this Connector did not send it: no change, the stored path stays (T3-4)
+        "category_path": None if row.category_path is None else list(row.category_path),
     }
 
 
@@ -650,6 +700,20 @@ def _same(old: Any, new: Any) -> bool:
     if isinstance(old, Decimal) or isinstance(new, Decimal):
         return old is not None and new is not None and Decimal(old) == Decimal(new)
     return old == new
+
+
+def _unchanged(previous: PlatformItemSnapshot, fields: dict[str, Any], name: str) -> bool:
+    if name == "category_path" and fields[name] is None:
+        return True  # not sent by this Connector: not a change
+    return _same(getattr(previous, name), fields[name])
+
+
+def _category_path(fields: dict[str, Any], previous: PlatformItemSnapshot | None) -> list[str]:
+    """The path a new snapshot stores: the one sent, else the stored one (an old Connector sends
+    none), else empty."""
+    if fields["category_path"] is not None:
+        return list(fields["category_path"])
+    return list(previous.category_path) if previous is not None else []
 
 
 async def write_item_snapshots(
@@ -677,13 +741,18 @@ async def write_item_snapshots(
         for snapshot in found.scalars():
             latest.setdefault((snapshot.item_id, snapshot.variation_id), snapshot)
     values = []
+    confirm: dict[uuid.UUID, str] = {}  # snapshot id -> its item id
     for row in rows:
         fields = snapshot_fields(row)
         previous = latest.get((row.item_id, row.model_id))
         if previous is not None:
             if captured <= previous.captured_at:
                 continue
-            if all(_same(getattr(previous, name), fields[name]) for name in TRACKED):
+            if all(_unchanged(previous, fields, name) for name in TRACKED):
+                # migration 142: an unchanged read confirms the state instead of inserting, so
+                # the as-of rule knows how long it held (the stale limit counts from the confirm)
+                if previous.last_confirmed_at is None or previous.last_confirmed_at < captured:
+                    confirm[previous.id] = row.item_id
                 continue
         values.append(
             {
@@ -694,8 +763,8 @@ async def write_item_snapshots(
                 "variation_id": row.model_id or ITEM_LEVEL_VARIATION,
                 "captured_at": captured,
                 "image_hashes": [],
-                "category_path": [],
                 **fields,
+                "category_path": _category_path(fields, previous),
                 "source": provenance["source"],
                 "source_rank": provenance["source_rank"],
                 "raw_payload_id": provenance["raw_payload_id"],
@@ -704,4 +773,92 @@ async def write_item_snapshots(
     insert = _insert(session)
     for part in _chunks(values):
         await session.execute(insert(PlatformItemSnapshot).values(part).on_conflict_do_nothing())
+    for part in _chunks(sorted(confirm, key=str)):
+        await session.execute(
+            update(PlatformItemSnapshot)
+            .where(PlatformItemSnapshot.id.in_(part))
+            .values(last_confirmed_at=captured)
+        )
+    touched = {str(v["item_id"]) for v in values} | set(confirm.values())
+    if touched:
+        # batch-1204 T1-6: a new snapshot, or a confirm that makes an old one fresh again, may
+        # answer the earlier unknown Connector lines of these items (same transaction;
+        # idempotent; a file row is never touched).
+        await recompute_as_of_prices(session, shop_id, item_ids=touched, platform=platform)
     return len(values)
+
+
+# -- order returns (batch-1204 T2) ------------------------------------------------------------
+
+#: How final a stored status is for this dataset: a post moves a line up, never down or sideways.
+#: ``cancelled`` and ``returned`` are final; ``refunded_accepted`` (refund granted) can become
+#: ``refunded_not_received`` or ``returned``; ``refunded_not_received`` (the parcel is on its way
+#: back) can become ``returned``; every other status is below all of them.
+_RETURN_STRENGTH = {
+    "refunded_accepted": 1,
+    "refunded_not_received": 2,
+    "returned": 3,
+    "cancelled": 3,
+}
+
+
+async def write_order_returns(
+    session: AsyncSession,
+    rows: list[ShopeeOrderReturnRow],
+    body: IngestBody,
+    provenance: dict[str, Any],
+) -> None:
+    """Move the STATUS of the lines of each returned / cancelled order. Never creates a line (an
+    order the shop has no line for stays unknown: counted in one log line), never touches a line a
+    higher-ranked source wrote, never lowers a status, and repeating a post changes nothing. The
+    refund amount is not stored here (the refund cost is the settlement's)."""
+    shop_id, platform = provenance["shop_id"], provenance["platform"]
+    #: ``keeps_own`` / ``unresolved`` move nothing; they are counted so none is dropped silently
+    not_applied = {"keeps_own": 0, "unresolved": 0}
+    by_combo: dict[str, int] = defaultdict(int)
+    wanted: dict[str, str] = {}
+    for row in rows:
+        if row.status in not_applied:
+            not_applied[row.status] += 1
+            by_combo[f"{row.status}:{row.combo or 'unknown'}"] += 1
+        else:
+            wanted[row.order_ref] = row.status
+    rank = _rank(provenance)
+    found: set[str] = set()
+    moved = 0
+    for part in _chunks(sorted(wanted)):
+        stored = await session.execute(
+            select(
+                ShopeeOrderLine.id,
+                ShopeeOrderLine.order_ref,
+                ShopeeOrderLine.status,
+                ShopeeOrderLine.source_rank,
+            ).where(
+                ShopeeOrderLine.shop_id == shop_id,
+                ShopeeOrderLine.platform == platform,
+                ShopeeOrderLine.order_ref.in_(part),
+            )
+        )
+        for line_id, ref, status, line_rank in stored:
+            found.add(ref)
+            new = wanted[ref]
+            if line_rank > rank or _RETURN_STRENGTH.get(new, 0) <= _RETURN_STRENGTH.get(status, 0):
+                continue
+            await session.execute(
+                update(ShopeeOrderLine)
+                .where(ShopeeOrderLine.id == line_id, ShopeeOrderLine.shop_id == shop_id)
+                .values(status=new, updated_at=provenance["updated_at"])
+            )
+            moved += 1
+    logger.info(
+        "order_returns_applied",
+        extra={
+            "shop_id": str(shop_id),
+            "orders": len(wanted),
+            "lines_moved": moved,
+            "orders_without_lines": len(wanted) - len(found),
+            "keeps_own": not_applied["keeps_own"],
+            "unresolved": not_applied["unresolved"],
+            "not_applied_by_combo": dict(sorted(by_combo.items())),
+        },
+    )

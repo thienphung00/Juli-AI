@@ -291,6 +291,69 @@
    "english_mix": "doanh net revenue",
    "shorthand": "dt thực"
   },
+  "cancelled_gmv": {
+   "accent": "đơn hủy",
+   "no_accent": "don huy",
+   "typo": "đơn hủy",
+   "english_mix": "đơn cancelled gmv",
+   "shorthand": "đơn hủy"
+  },
+  "cancelled_orders": {
+   "accent": "số đơn hủy",
+   "no_accent": "so don huy",
+   "typo": "số đơn hủy",
+   "english_mix": "số cancelled orders",
+   "shorthand": "số đơn hủy"
+  },
+  "refund_gmv": {
+   "accent": "đơn hoàn tiền / trả hàng",
+   "no_accent": "don hoan tien / tra hang",
+   "typo": "đơn hoànn tiềnn / trả hàngg",
+   "english_mix": "đơn hoàn tiền refund gmv",
+   "shorthand": "đơn hoàn tiền / trả hàng"
+  },
+  "refund_orders": {
+   "accent": "số đơn hoàn tiền / trả hàng",
+   "no_accent": "so don hoan tien / tra hang",
+   "typo": "số đơn hoànn tiềnn / trả hàngg",
+   "english_mix": "số đơn hoàn refund orders",
+   "shorthand": "số đơn hoàn tiền / trả hàng"
+  },
+  "in_transit_gmv": {
+   "accent": "đơn đang giao",
+   "no_accent": "don dang giao",
+   "typo": "đơn đangg giaoo",
+   "english_mix": "đơn in transit gmv",
+   "shorthand": "đơn đang giao"
+  },
+  "in_transit_orders": {
+   "accent": "số đơn đang giao",
+   "no_accent": "so don dang giao",
+   "typo": "số đơn đangg giaoo",
+   "english_mix": "số đơn in transit orders",
+   "shorthand": "số đơn đang giao"
+  },
+  "unknown_status_gmv": {
+   "accent": "đơn chưa rõ trạng thái",
+   "no_accent": "don chua ro trang thai",
+   "typo": "đơn chưaa rõ trạngg tháii",
+   "english_mix": "đơn chưa unknown status gmv",
+   "shorthand": "đơn chưa rõ trạng thái"
+  },
+  "delivered_revenue": {
+   "accent": "doanh thu đơn thành công",
+   "no_accent": "doanh thu don thanh cong",
+   "typo": "doanhh thu đơn thànhh côngg",
+   "english_mix": "doanh thu delivered revenue",
+   "shorthand": "dt đơn thành công"
+  },
+  "payout": {
+   "accent": "thực nhận từ shopee",
+   "no_accent": "thuc nhan tu shopee",
+   "typo": "thựcc nhậnn từ shopeee",
+   "english_mix": "thực nhận payout",
+   "shorthand": "thực nhận từ shopee"
+  },
   "cost_coverage": {
    "accent": "độ phủ giá vốn",
    "no_accent": "do phu gia von",
@@ -535,6 +598,20 @@
    "typo": "roass",
    "english_mix": "roas roas",
    "shorthand": "roas"
+  },
+  "placed_ad_gmv": {
+   "accent": "gmv quảng cáo (đặt hàng)",
+   "no_accent": "gmv quang cao (dat hang)",
+   "typo": "gmv quảngg cáo (đặt hàng)",
+   "english_mix": "gmv quảng placed ad gmv",
+   "shorthand": "gmv qc (đặt hàng)"
+  },
+  "channel_overlap_gmv": {
+   "accent": "gmv trùng giữa các kênh",
+   "no_accent": "gmv trung giua cac kenh",
+   "typo": "gmv trùngg giữaa các kênhh",
+   "english_mix": "gmv trùng channel overlap gmv",
+   "shorthand": "gmv trùng giữa các kênh"
   },
   "roas_direct": {
    "accent": "roas trực tiếp",

@@ -263,12 +263,15 @@ def test_settlement_split_by_buyer_paid_with_fee_other_and_no_tax_deduction() ->
     assert breakdown.fee_source == "income"
 
 
-def test_unknown_status_counts_as_in_transit_never_delivered() -> None:
+def test_unknown_status_is_unknown_never_in_transit_or_delivered() -> None:
+    # T8-5 (owner #323): the old default read an unmapped status as in_transit
     out = profit_order_lines([_line(status="awaiting_magic")])
 
-    assert compute_status("awaiting_magic") is OrderStatus.IN_TRANSIT
-    assert out[0].status is OrderStatus.IN_TRANSIT
-    assert line_profit(out[0], None).excluded_reason == "no_fee_no_profit"
+    assert compute_status("awaiting_magic") is OrderStatus.UNKNOWN
+    assert compute_status(None) is OrderStatus.UNKNOWN
+    assert compute_status("pending") is OrderStatus.IN_TRANSIT
+    assert out[0].status is OrderStatus.UNKNOWN
+    assert line_profit(out[0], None).excluded_reason == "status_unknown"
 
 
 def test_zero_quantity_lines_are_left_out_and_orders_cannot_mix() -> None:

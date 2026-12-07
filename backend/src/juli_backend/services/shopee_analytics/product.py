@@ -556,6 +556,9 @@ def header_block(
     ambiguous_skus: set[str] | frozenset[str] = frozenset(),
     platform: str = "shopee",
 ) -> dict[str, Any]:
+    # imported here: the builder package imports this one (circular at module level)
+    from juli_backend.services.shopee_builder.catalogue import names_only
+
     # S3: a TikTok header's price is the stored one only, never an order line's
     lines = [] if platform == Platform.tiktok else [ln for ln, _ in _lines_of(view, product_id)]
     last_line = max(lines, key=lambda ln: ln.order_date) if lines else None
@@ -586,9 +589,14 @@ def header_block(
             (snap.status if snap and snap.status else None) or (info.status if info else None),
             "status",
         ),
-        "category_path": list(snap.category_path)
-        if snap and snap.category_path
-        else (list(info.category_path) if info and info.category_path else None),
+        "category_path": list(
+            names_only(
+                snap.category_path
+                if snap and snap.category_path
+                else (info.category_path if info else ())
+            )
+        )
+        or None,
         "images": snap.image_urls if snap else [],
         "price": {
             "list": num(

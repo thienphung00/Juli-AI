@@ -83,6 +83,8 @@ export type ReaderDataset =
   | "ads_campaign_period"
   | "order_lines"
   | "order_income"
+  /** batch-1204 T2: per-order status from the returns list (held until the gateway accepts it). */
+  | "order_returns"
   /** 0.3.29 (F4.7): Kênh Marketing › Khuyến mãi của Shop (Chương trình của Shop). */
   /** F4.7: the programme snapshot, derived from the promotion_daily answers (terms only). */
   | "promotions"
@@ -116,6 +118,8 @@ export type ReaderId =
   | "ads_products"
   | "orders"
   | "order_income"
+  /** batch-1204 T2: Trả hàng / Hoàn tiền / Hủy list (read-only, the page's own answer). */
+  | "returns"
   /** Connector 0.3.19: Phân Tích Bán Hàng › Truy cập read in the scheduler's own tab (no open tab needed). */
   | "traffic"
   /** 0.3.38 (contract 3.3): the item lists (item_performance, item_by_source) read in the scheduler's own /datacenter tab, no seller tab needed. Planned before item_traffic (READER_IDS). */
@@ -153,6 +157,8 @@ export const READER_IDS: readonly ReaderId[] = [
   // Connector 0.3.11 (P97 T1): order lines, then the per-order income of the orders just read.
   "orders",
   "order_income",
+  // batch-1204 T2: the returns list, right after the order readers (same Seller Centre portal section).
+  "returns",
   "vouchers",
   "ads",
   // Connector 0.3.7: right after the list, on the ongoing campaigns the list just named.
@@ -188,6 +194,7 @@ export const READERS_ACTIVE: Record<ReaderId, boolean> = {
   ads_products: true,
   orders: true,
   order_income: true,
+  returns: true,
   traffic: true,
   item_lists: true,
   affiliate: true,
@@ -199,6 +206,11 @@ export const READERS_ACTIVE: Record<ReaderId, boolean> = {
   affiliate_content: true,
   affiliate_bills: true,
 };
+
+/** batch-1204 T2: SAFETY STOP of the returns paging inside the date window (40 rows a page; reaching it is reported). */
+export const RETURNS_MAX_PAGES = 10;
+/** The returns window when the job names none (the scheduler passes the orders' window). */
+export const RETURNS_DEFAULT_DAYS = 30;
 
 /** The scheduler that OPENS the report pages itself (a background tab per page, once a day). */
 export const SCHEDULER_ACTIVE = true;
@@ -231,6 +243,7 @@ export const READER_DATASETS: Record<ReaderId, readonly Dataset[]> = {
   ads_products: ["ads_campaign_period"],
   orders: ["order_lines"],
   order_income: ["order_income"],
+  returns: ["order_returns"],
   traffic: ["traffic_overview", "shop_traffic", "product_overview", "promotion_daily", "flash_sale"],
   item_lists: ["item_performance", "item_by_source"],
   affiliate: ["affiliate_order_lines"],
@@ -399,6 +412,7 @@ export const FRESH_LANE_CAPS: Readonly<Partial<Record<ReaderId, number>>> = {
   products: 20,
   orders: 60,
   order_income: 100,
+  returns: 10,
   vouchers: 15,
   ads: 25,
   ads_detail: 30,

@@ -3,9 +3,11 @@
 import { useMemo, type ReactNode } from "react";
 
 import { createShopInputsApi } from "../../lib/shop-inputs/api";
+import { DEMO_BUILDER_BASE, createBuilderApi } from "../../lib/shopee-decisions/builder-api";
 import { kolEnabled } from "../../lib/shopee-decisions/plan-client";
 import type { ShopInputsApi } from "../../lib/shop-inputs/types";
 import { AppPageHeader } from "../app-shell/page-header";
+import { CostEditor } from "./cost-editor";
 import { ShopInputsPanel } from "./shop-inputs-panel";
 
 export const SHOP_INPUTS_TAB_LABEL = "Thông số shop";
@@ -37,6 +39,10 @@ export function ShopInputsSettings({
       }),
     [api, auth.token, auth.shopId, auth.fetchImpl],
   );
+  const builder = useMemo(
+    () => createBuilderApi({ base: DEMO_BUILDER_BASE, token: auth.token, shopId: auth.shopId, fetchImpl: auth.fetchImpl }),
+    [auth.token, auth.shopId, auth.fetchImpl],
+  );
   return (
     <section aria-labelledby="shop-inputs-title" className="qd-page">
       <AppPageHeader
@@ -50,6 +56,7 @@ export function ShopInputsSettings({
         titleId="shop-inputs-title"
       />
       {tabs}
+      {api ? null : <CostEditor api={builder} />}
       <ShopInputsPanel api={client} kolSamples={kolEnabled()} />
     </section>
   );

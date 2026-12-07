@@ -76,7 +76,7 @@ from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.flows import FLOW_ORDER, RESIDUAL_KEY, FlowTable
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
-from juli_backend.services.shopee_profit.shop_profit import known_cost_net_gmv
+from juli_backend.services.shopee_profit.shop_profit import known_cost_net_gmv, unknown_order_count
 
 logger = logging.getLogger(__name__)
 
@@ -94,9 +94,11 @@ logger = logging.getLogger(__name__)
 #: product-day read by both item traffic readers counts once (``loaders.once_per_product_day``);
 #: 10 (owner 02/12): the profit charges every day's ad spend, a day without a known-cost profit
 #: stores ``-spend``; 11 (batch 2): fee / profit rules of the 04/12 deploy; 12 (batch 3, ads
-#: resolver per campaign x product x day): a day's ad cost follows the resolver. Bump it to
+#: resolver per campaign x product x day): a day's ad cost follows the resolver; 13 (batch 4):
+#: absent ad spend is NULL not 0, unknown order status is NULL, unknown-status GMV leaves delivered
+#: revenue, a lone-variation cost reaches an unresolved line. Bump it to
 #: rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 12
+ROWS_VERSION = 13
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -326,6 +328,8 @@ def day_rows(
     traffic_spread = {i: s for i, s in spread.items() if s.traffic_period is not None}
     p = view.profit
     ad_source = view.data.ads_daily.source_by_day.get(day)
+    # T5: a covered day whose source states no cost has unknown spend: NULL, never 0
+    spend_known = day in view.data.ads_daily.spend_by_day
     # P100 B.2: a day is complete when Shopee posted its daily totals (shop_overview); a day
     # without traffic_overview keeps views / clicks None, it no longer holds the window back
     complete = view.data.totals.basis == "daily"
@@ -369,7 +373,7 @@ def day_rows(
         "views": shop_views,
         "visitors": None,
         "product_clicks": shop_clicks,
-        "ads_spend": _money(m.ad_spend) if ad_source else None,
+        "ads_spend": _money(m.ad_spend) if ad_source and spend_known else None,
         "ads_gmv": _money(_ads_gmv(view)) if ad_source else None,
         "profit": _money(day_profit),
         "margin_profit": _money(p.covered_margin_profit),
@@ -385,6 +389,7 @@ def day_rows(
             "profit_partial": bool(m.profit_is_partial),
             KNOWN_COST_GMV_KEY: str(_money(known_cost_net_gmv(view.pairs))),
             ROWS_VERSION_KEY: ROWS_VERSION,
+            **({"unknown_order_count": n} if (n := unknown_order_count(view.pairs)) else {}),
             **(
                 {"cancelled_gmv": str(m.cancelled_gmv), "cancelled_orders": m.cancelled_orders}
                 if m.cancelled_gmv or m.cancelled_orders
@@ -427,7 +432,9 @@ def day_rows(
                 "units": s.units,
                 "views": views,
                 "clicks": clicks,
-                "ads_spend": _money(view.ads.product_spend.get(item_id)),
+                "ads_spend": None
+                if view.ads.spend_unknown  # a day without a cost figure: the split is partial
+                else _money(view.ads.product_spend.get(item_id)),
                 "profit": _money(profit),
                 "line_gmv": _money(s.line_gmv),
                 "line_orders": s.line_orders,

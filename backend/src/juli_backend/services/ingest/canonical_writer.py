@@ -78,6 +78,7 @@ _LINE_FIELDS: tuple[str, ...] = (
     "seller_subsidy",
     "platform_subsidy",
     "promo_kind",
+    "price_source",
     "voucher_code",
     "buyer_shipping_fee",
     "bank_promo",
@@ -234,6 +235,8 @@ def _line_changes(stored: ShopeeOrderLine | None, line: OrderLine) -> bool:
         stated["source_rank"] = SOURCE_RANK.get(line.source, 0)
         return _differs(stored, stated)
     incoming = {n: getattr(line, n) for n in (*_LINE_FIELDS, *_LINE_TIMES)}
+    # a lower-ranked post may fill a NULL status (an unknown one, migration 143)
+    incoming["status"] = canonical_status(line.status, paid=line.paid_at is not None)
     return _fills(stored, incoming)
 
 

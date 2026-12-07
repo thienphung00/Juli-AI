@@ -117,6 +117,9 @@ class StoredWindow:
     data_days: frozenset[date] = frozenset()
     #: product rows over their shop's đơn / GMV that day (stale period stamps), capped on read
     capped_rows: int = 0
+    #: T5: a stored day has ad GMV but a NULL ``ads_spend`` (its source stated no cost): the
+    #: summed ``ads_spend`` is a partial sum, never a spend
+    ads_spend_unknown: bool = False
 
     @property
     def days_with_data(self) -> int:
@@ -210,6 +213,7 @@ async def load_stored(
         clicks=_isum([r.product_clicks for r in rows]),
         ads_spend=_sum([r.ads_spend for r in rows]),
         ads_gmv=_sum([r.ads_gmv for r in rows]),
+        ads_spend_unknown=any(r.ads_gmv is not None and r.ads_spend is None for r in rows),
         profit=_sum([known_profit(r) for r in rows]),
         margin_profit=_sum([r.margin_profit for r in rows]),
         buyer_paid_known=_sum([r.buyer_paid_known for r in rows]),

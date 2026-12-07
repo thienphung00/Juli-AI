@@ -689,6 +689,38 @@
       "tenant_scoped": true
     },
     {
+      "path": "/v1/demo/shopee/builder/products/{item_id}/cost",
+      "methods": [
+        "DELETE"
+      ],
+      "requires_auth": true,
+      "tenant_scoped": true
+    },
+    {
+      "path": "/v1/demo/shopee/builder/products/{item_id}/cost",
+      "methods": [
+        "GET"
+      ],
+      "requires_auth": true,
+      "tenant_scoped": true
+    },
+    {
+      "path": "/v1/demo/shopee/builder/products/{item_id}/cost",
+      "methods": [
+        "PUT"
+      ],
+      "requires_auth": true,
+      "tenant_scoped": true
+    },
+    {
+      "path": "/v1/demo/shopee/builder/products/{item_id}/cost/preview",
+      "methods": [
+        "POST"
+      ],
+      "requires_auth": true,
+      "tenant_scoped": true
+    },
+    {
       "path": "/v1/demo/shopee/builder/products/{item_id}/keywords",
       "methods": [
         "GET"

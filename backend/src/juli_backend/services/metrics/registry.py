@@ -34,7 +34,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-DERIVATION_VERSION = "2026-12-04.1"
+DERIVATION_VERSION = "2026-12-06.1"
 
 #: an expression: a bare id, or ``(operator, *operands)``
 Expr = str | tuple[Any, ...]
@@ -206,6 +206,11 @@ FEE_ITEM_MIN_ORDERS = 10
 FEE_ITEM_HALF_LIFE_DAYS = 7
 #: a learned item rate is rounded to this step (Shopee publishes rates in half points)
 FEE_ITEM_RATE_STEP = Decimal("0.005")
+
+#: Ưu đãi of a Connector line (owner #316): the list price comes from the catalogue snapshot as of
+#: the order; a snapshot captured more than this many days before the order gives none (unknown,
+#: never a 0 discount)
+OFFER_PRICE_STALE_DAYS = 3
 
 #: cost of goods assumed when a SKU has no imported cost: this share of the list price
 COGS_FALLBACK_SHARE = Decimal(1) / Decimal(3)
@@ -469,6 +474,113 @@ def _build() -> dict[str, MetricDef]:
         shopee=_src("order_lines", _SC, "buyer_paid", "deal×qty − seller voucher − combo − VAT"),
     )
 
+    # Order outcomes of the shop total (batch-1204 T2, owner #314 / #316): contract-10 OrderStatus
+    # meanings. ONE cancelled formula: Shopee's own day totals (shop_overview extra
+    # cancelled_sales / cancelled_orders); no total = unknown, never a line guess
+    # (components.resolve_cancelled). in_transit = confirmed, not delivered, inside đơn and GMV,
+    # no fee, no profit; the refund statuses are not sales.
+    totals_note = "Shopee day totals only; no total = unknown (a dash), never a line-based guess"
+    b.add(
+        "cancelled_gmv",
+        "Đơn hủy",
+        V,
+        D,
+        "cancelled_gmv",
+        summable=True,
+        levels=(Level.shop,),
+        basis=Basis.platform,
+        shopee=_src("shop_overview", _SC, "extra.cancelled_sales", totals_note),
+    )
+    b.add(
+        "cancelled_orders",
+        "Số đơn hủy",
+        C,
+        Rounding.whole,
+        "cancelled_orders",
+        summable=True,
+        levels=(Level.shop,),
+        basis=Basis.platform,
+        shopee=_src("shop_overview", _SC, "extra.cancelled_orders", totals_note),
+    )
+    b.add(
+        "refund_gmv",
+        "Đơn hoàn tiền / trả hàng",
+        V,
+        D,
+        "returned_gmv",
+        summable=True,
+        levels=(Level.shop,),
+        basis=Basis.platform,
+        shopee=_src("shop_overview", _SC, "extra.returned_sales", "dash until the totals arrive"),
+    )
+    b.add(
+        "refund_orders",
+        "Số đơn hoàn tiền / trả hàng",
+        C,
+        Rounding.whole,
+        "returned_orders",
+        summable=True,
+        levels=(Level.shop,),
+        basis=Basis.platform,
+        shopee=_src("shop_overview", _SC, "extra.returned_orders", "dash until the totals arrive"),
+    )
+    b.add(
+        "in_transit_gmv",
+        "Đơn đang giao",
+        V,
+        D,
+        "in_transit_gmv",
+        summable=True,
+        levels=(Level.shop,),
+        shopee=_src(
+            "order_lines", _SC, "in_transit_gmv", "confirmed, not delivered: no outcome yet"
+        ),
+    )
+    b.add(
+        "in_transit_orders",
+        "Số đơn đang giao",
+        C,
+        Rounding.whole,
+        "in_transit_orders",
+        summable=True,
+        levels=(Level.shop,),
+        shopee=_src("order_lines", _SC, "in_transit_orders"),
+    )
+    b.add(
+        "unknown_status_gmv",
+        "Đơn chưa rõ trạng thái",
+        V,
+        D,
+        "unknown_status_gmv",
+        summable=True,
+        levels=(Level.shop,),
+        shopee=_src(
+            "order_lines", _SC, "unknown_status_gmv", "status no rule maps: in GMV, no outcome"
+        ),
+    )
+    b.add(
+        "delivered_revenue",
+        "Doanh thu đơn thành công",
+        V,
+        D,
+        sub("gmv", "cancelled_gmv", "in_transit_gmv", "refund_gmv", "unknown_status_gmv"),
+        summable=True,
+        levels=(Level.shop,),
+        note="GMV - cancelled - in transit - refunds - unknown status (the delivered orders' "
+        "share of the shop GMV; an unknown-status order is never counted delivered)",
+    )
+    b.add(
+        "payout",
+        "Thực nhận từ Shopee",
+        V,
+        D,
+        "payout",
+        summable=True,
+        levels=(Level.shop,),
+        basis=Basis.platform,
+        shopee=_src("order_income", _SC, "payout", "orders with an income row"),
+    )
+
     # Profit ladder (decision #44): Doanh thu thực -> Lợi nhuận gộp -> Lợi nhuận đóng góp (the card
     # basis, before ads and affiliate) -> Lợi nhuận ròng; three margins, all ÷ doanh thu thực
     b.add(
@@ -602,7 +714,13 @@ def _build() -> dict[str, MetricDef]:
         "cost_offer_promo": (
             "Khuyến mãi",
             "offer_promo",
-            _src("order_lines", _SC, "promo", "non-cancelled confirmed lines"),
+            _src(
+                "order_lines",
+                _SC,
+                "promo",
+                "non-cancelled confirmed lines; a Connector line's list price = the catalogue "
+                "snapshot as of the order (shopee_profit.as_of_list_price), else unknown",
+            ),
         ),
         "cost_offer_voucher": (
             "Voucher",
@@ -709,6 +827,29 @@ def _build() -> dict[str, MetricDef]:
         summable=False,
         basis=Basis.platform,
         shopee=_src("ads_report", OrderBasis.placed, "gmv", "broad, placed — labelled"),
+    )
+    # Placed ad GMV and the channel overlap (batch-1204 T8-8, for T5): the ads report's GMV on the
+    # placed basis, and by how much ads + affiliate exceed the shop total, per day, never negative
+    b.add(
+        "placed_ad_gmv",
+        "GMV Quảng cáo (đặt hàng)",
+        V,
+        D,
+        "ads_gmv_platform",
+        summable=True,
+        basis=Basis.platform,
+        shopee=_src("ads_report", OrderBasis.placed, "gmv", "broad, placed"),
+    )
+    b.add(
+        "channel_overlap_gmv",
+        "GMV trùng giữa các kênh",
+        V,
+        D,
+        clamp0(sub(s("placed_ad_gmv", "affiliate_gmv"), "gmv")),
+        summable=False,
+        levels=(Level.shop,),
+        basis=Basis.estimated,
+        note="max(0, ads + affiliate - shop GMV) per day; a window adds the days",
     )
     b.add(
         "roas_direct",
@@ -970,3 +1111,21 @@ def _build() -> dict[str, MetricDef]:
 
 
 METRICS: Mapping[str, MetricDef] = MappingProxyType(_build())
+
+
+#: How a source reads on a screen / in the export ("Nguồn số liệu"): one place, by dataset.
+SOURCE_LABELS_VI: Mapping[str, str] = MappingProxyType(
+    {
+        "shop_overview": "Seller Centre (tổng quan shop)",
+        "order_lines": "Connector (đơn hàng)",
+        "order_income": "Connector (thu nhập đơn)",
+        "derived": "Juli tính từ các số trên",
+    }
+)
+
+
+def source_label(metric_id: str, platform: Platform = Platform.shopee) -> str:
+    """The source line of a metric for a screen or the export, read from its :class:`SourceSpec`
+    (never a hand-written "file đơn hàng"): ``"<dataset label>"``."""
+    spec = METRICS[metric_id].sources[platform]
+    return SOURCE_LABELS_VI.get(spec.dataset, spec.dataset)

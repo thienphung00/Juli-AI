@@ -22,7 +22,7 @@
 
 import type { RulesPlatform } from "../../lib/quyet-dinh/off-api-rules";
 import type { DemoDecisionItem } from "@juli/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { DemoDecisionApproveError } from "../../lib/decision-approve-error";
 import { describeApproveError } from "../../lib/quyet-dinh/approve-errors";
@@ -158,6 +158,7 @@ export function QuyetDinhView({
   onSimulateMeasure,
   openRunOnApprove = false,
   platform,
+  costEditorFor,
 }: {
   readonly token: string;
   /** The shop's marketplace: the rules panel names it. */
@@ -184,10 +185,16 @@ export function QuyetDinhView({
   readonly onSimulateMeasure?: (stage: "day7" | "final") => number;
   /** P64 (D73.4): the partner account on the live sandbox — Duyệt opens the run it started (SSE). */
   readonly openRunOnApprove?: boolean;
+  /** The signed-in doors' cost editor (`cost-editor-slot.tsx`); the sample door passes none. */
+  readonly costEditorFor?: (auth: AuthedOptions) => ReactNode;
 }) {
   const markGuide = useGuideMark();
   const guideSandbox = useSandboxReviewer();
   const auth: AuthedOptions = useMemo(() => ({ token, shopId: shop.id }), [token, shop.id]);
+  const costEditor = useMemo(
+    () => (platform === "shopee" && !sample && costEditorFor ? costEditorFor(auth) : undefined),
+    [platform, sample, costEditorFor, auth],
+  );
   const nowMs = useNow();
 
   // -- reads ------------------------------------------------------------------
@@ -593,6 +600,7 @@ export function QuyetDinhView({
       {query.rulesOpen ? (
         rules.status === "ready" ? (
           <RulesEditor
+            costEditor={costEditor}
             offApiReadOnly={sample && !simulated}
             platform={platform}
             onClose={() => navigate({ rulesOpen: false })}

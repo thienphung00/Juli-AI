@@ -9,6 +9,7 @@
     "status": 1,
     "cover_image": "vn-sample-cover-a",
     "parent_sku": "SKU-A",
+    "category_path": [100001, 100002, 100003],
     "create_time": 1777600000,
     "modify_time": 1790000000,
     "price_detail": {

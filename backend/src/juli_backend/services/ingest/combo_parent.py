@@ -129,7 +129,7 @@ async def _move_status(
         if at is not None and before is not None and before > at:
             continue  # an older read uploaded late
         values: dict[str, Any] = {"updated_at": provenance["updated_at"]}
-        if status not in EARLY or line.status in EARLY:
+        if status is not None and (status not in EARLY or line.status in EARLY):
             values["status"] = status
         if first.completed_at is not None:
             values["completed_at"] = as_vn(first.completed_at)

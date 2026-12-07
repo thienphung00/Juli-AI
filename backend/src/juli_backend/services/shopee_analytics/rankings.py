@@ -125,11 +125,17 @@ class M:
     buyer_paid: Decimal = ZERO
     discount: Decimal = ZERO
     list_value: Decimal = ZERO
-    spend: Decimal = ZERO
+    spend: Decimal | None = ZERO  # None = unknown (a day without a cost figure, T5)
     chi: Decimal = ZERO  # QC + voucher + khuyến mãi + combo + hoa hồng (contract 5)
     extra: dict[str, Any] = field(default_factory=dict)
     views: Decimal | None = None  # P96b: None = the source reports no views
     clicks: Decimal | None = None
+
+
+def _daily_spend(d: Any) -> Decimal | None:
+    """The ads days' spend, or ``None`` when any day of the window states none (a partial sum is
+    never shown as the window's spend)."""
+    return None if getattr(d, "spend_unknown_days", ()) else d.spend
 
 
 def _measure(m: M | None, key: str, days: int) -> Decimal | None:
@@ -319,7 +325,7 @@ def _cell_products(view: PeriodView, source: str, sub: str | None) -> M:
         )
     if source == "ads":
         d = view.data.ads_daily
-        return M(d.gmv, d.orders, None, ZERO, spend=d.spend)
+        return M(d.gmv, d.orders, None, ZERO, spend=_daily_spend(d))
     fig = shop_profit_of(view)  # P100 B.5: the one known-cost shop profit, every screen
     discount = sum((pb.promo_discount + pb.voucher + pb.bundle for _, pb in view.pairs), ZERO)
     views, clicks = _funnel_sum(view.flows.shop.rows) if view.flows else (None, None)
@@ -330,7 +336,7 @@ def _cell_products(view: PeriodView, source: str, sub: str | None) -> M:
         fig.buyer_paid,  # its margin base (known-cost orders' buyer paid)
         discount,
         sum((pb.list_value for _, pb in view.pairs), ZERO),
-        view.ads.total_spend,
+        None if view.ads.spend_unknown else view.ads.total_spend,
         views=views,
         clicks=clicks,
     )
@@ -396,7 +402,7 @@ def _keywords(view: PeriodView) -> Rows:
         m = acc[key]
         m.gmv += r.gmv
         m.orders += r.orders
-        m.spend += r.spend
+        m.spend = (m.spend or ZERO) + r.spend
     return {k: (names[k], m, {"keyword": k.split("|", 1)[1]}) for k, m in acc.items()}
 
 
@@ -404,13 +410,13 @@ def _cell_other(kind: str, view: PeriodView) -> M:
     if kind == "campaigns" or kind == "keywords":
         d = view.data.ads_daily
         if d.complete:
-            return M(d.gmv, d.orders, None, ZERO, spend=d.spend)
+            return M(d.gmv, d.orders, None, ZERO, spend=_daily_spend(d))
         return M(
             sum((c.gmv for c in view.ads.campaigns if c.gmv is not None), ZERO),
             sum((c.orders for c in view.ads.campaigns if c.orders is not None), ZERO),
             None,
             ZERO,
-            spend=view.ads.total_spend,
+            spend=None if view.ads.spend_unknown else view.ads.total_spend,
         )
     if kind == "kols":
         a = view.data.traffic.sources.get(FlowSource.LIEN_KET)

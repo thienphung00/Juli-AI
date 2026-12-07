@@ -243,6 +243,18 @@ LIVE_PIN_ROUTES: dict[tuple[str, str], tuple[Literal["read", "write"], str]] = {
         "Tự tạo › Mô tả: viết",
     ),
     ("POST", _R + "demo_shopee_builder:builder_banner_save"): ("write", "Ảnh bìa: lưu banner"),
+    # batch-1204 T6: the cost editor -- classified like the shop-inputs routes (the cost is a shop
+    # input): reads and the preview are reads, save / clear follow ``apply_shop_inputs`` (write)
+    (_GET, _R + "demo_shopee_builder:builder_cost_rows"): ("read", "Thông số shop: giá vốn"),
+    ("POST", _R + "demo_shopee_builder:builder_cost_preview"): (
+        "read",
+        "Thông số shop: giá vốn, xem trước",
+    ),
+    ("PUT", _R + "demo_shopee_builder:builder_cost_save"): ("write", "Thông số shop: giá vốn"),
+    ("DELETE", _R + "demo_shopee_builder:builder_cost_clear"): (
+        "write",
+        "Thông số shop: xoá giá vốn",
+    ),
     ("PUT", _R + "demo_shopee_builder:add_exclusion"): ("write", "Loại trừ"),
     ("DELETE", _R + "demo_shopee_builder:undo_exclusion"): ("write", "Loại trừ: hoàn tác"),
     # -- Thẻ, lượt chạy và nội dung

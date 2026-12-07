@@ -23,6 +23,8 @@ import healthConfigs from "./fixtures/readers/health_metric_configs.json";
 import healthList from "./fixtures/readers/health_metric_list.json";
 import healthOverview from "./fixtures/readers/health_overview.json";
 import products1 from "./fixtures/readers/product_list.json";
+import productsCampaignsBad from "./fixtures/readers/product_list_campaigns_bad.json";
+import productsCampaigns from "./fixtures/readers/product_list_campaigns.json";
 import products2 from "./fixtures/readers/product_list_page2.json";
 import trafficDetails from "./fixtures/readers/traffic_details.json";
 import vouchers from "./fixtures/readers/voucher_list.json";
@@ -86,6 +88,7 @@ describe("product list", () => {
       promo_wholesale: false,
       unlisted: false,
       campaign_count: 2,
+      category_path: ["100001", "100002", "100003"],
     });
     expect(hong).toEqual({
       item_id: "1001",
@@ -102,6 +105,29 @@ describe("product list", () => {
     });
     expect(xanh).toMatchObject({ model_id: "5002", sellable_stock: 17, tier_index: "1" });
     expect(b).toMatchObject({ item_id: "1002", unlisted: true, campaign_count: 0, low_stock_status: 2 });
+  });
+
+  it("T3-4: category_path is digit ids root to leaf on the ITEM snapshot row only; anything else is left out", () => {
+    const { snapshot, catalog } = mapProductList(responses, NOW);
+    const withPath = snapshot.rows.filter((r) => "category_path" in r);
+    expect(withPath).toHaveLength(1);
+    expect(withPath[0]).toMatchObject({ item_id: "1001", category_path: ["100001", "100002", "100003"] });
+    expect(withPath[0]).not.toHaveProperty("model_id");
+    // item 1002 states none: absent, never []
+    expect(snapshot.rows.find((r) => r.item_id === "1002" && !r.model_id)).not.toHaveProperty("category_path");
+    // not on the catalog rows
+    expect(JSON.stringify(catalog.rows)).not.toContain("category_path");
+    for (const bad of [["a", "b"], [], "100001", { 0: 1 }, [100001, null], [-1, 2], [1.5], Array(9).fill(1)]) {
+      const body = JSON.parse(JSON.stringify(products1));
+      body.data.products[0].category_path = bad;
+      const mapped = mapProductList([response("product_list", body, { page: 1 })], NOW);
+      expect(mapped.snapshot.drift).toBeNull();
+      expect(mapped.snapshot.rows[0]).not.toHaveProperty("category_path");
+    }
+    // string ids are kept as they are
+    const body = JSON.parse(JSON.stringify(products1));
+    body.data.products[0].category_path = ["7", "8"];
+    expect(mapProductList([response("product_list", body, { page: 1 })], NOW).snapshot.rows[0]).toMatchObject({ category_path: ["7", "8"] });
   });
 
   it("dedupes an item that moved between pages and ignores error pages", () => {
@@ -521,5 +547,64 @@ describe("0.3.15: ads daily amounts are VND (raw x 100 000), an uncapped budget 
     const run = (e: unknown) => mapAdsDaily([{ endpoint: "ads_homepage", url: "u", status: 200, capturedAt: 1, source: "replay", day: "2026-11-02", body: { code: 0, data: { entry_list: [e] } } } as never])[0]!.rows[0];
     expect(run(entry({ top: { title: "Cũ" } }))).toMatchObject({ campaign_name: "Cũ" });
     expect(run(entry({ campaign: { name: "Mới" } }))).toMatchObject({ campaign_name: "Mới" });
+  });
+});
+
+describe("product list: ongoing campaigns per model (batch-1204 T1-5)", () => {
+  const mapped = mapProductList([response("product_list", productsCampaigns, { page: 1 })], NOW);
+  const model = (id: string) => mapped.snapshot.rows.find((r) => r.model_id === id)!;
+
+  it("reads campaign type, window (epoch seconds -> ISO) and promotion price per model", () => {
+    expect(model("6002")).toMatchObject({
+      promo_campaign_type: 4,
+      promo_start: new Date(1796000000 * 1000).toISOString(),
+      promo_end: new Date(1796086400 * 1000).toISOString(),
+      promo_campaign_price: 95000,
+      promo_campaign_count: 1,
+    });
+  });
+
+  it("two campaigns on one model keep the lowest promotion price and a count", () => {
+    expect(model("6001")).toMatchObject({
+      promo_campaign_type: 8,
+      promo_start: new Date(1796010000 * 1000).toISOString(),
+      promo_end: new Date(1796096400 * 1000).toISOString(),
+      promo_campaign_price: 80000,
+      promo_campaign_count: 2,
+    });
+  });
+
+  it("a model with no ongoing campaign carries no campaign fields", () => {
+    const row = model("6003");
+    for (const key of ["promo_campaign_type", "promo_start", "promo_end", "promo_campaign_price", "promo_campaign_count"]) {
+      expect(row).not.toHaveProperty(key);
+    }
+  });
+
+  it("an unknown campaign shape skips only that model's campaign fields and is soft drift", () => {
+    const bad = mapProductList([response("product_list", productsCampaignsBad, { page: 1 })], NOW);
+    expect(bad.snapshot.drift).toBeNull(); // the dataset is NOT stopped
+    expect(bad.softDrift).toEqual({ unexpected: ["promotion_detail.ongoing_campaigns"], missing: [] });
+    const rows = bad.snapshot.rows;
+    expect(rows.find((r) => r.model_id === "7001")).toMatchObject({ origin_price: 50000, promotion_price: 40000 });
+    expect(JSON.stringify(rows)).not.toContain("promo_campaign");
+    expect(rows.find((r) => r.model_id === "7002")).toMatchObject({ origin_price: 50000 });
+    expect(mapped.softDrift).toBeNull();
+  });
+
+  it("a bad campaign row names its own model: the other models of the item keep theirs", () => {
+    const mixed = JSON.parse(JSON.stringify(productsCampaigns));
+    mixed.data.products[0].promotion_detail.ongoing_campaigns.push({ model_id: 6002, campaign_type: 4, promotion_price: "x" });
+    const out = mapProductList([response("product_list", mixed, { page: 1 })], NOW);
+    const find = (id: string) => out.snapshot.rows.find((r) => r.model_id === id)!;
+    expect(find("6002")).not.toHaveProperty("promo_campaign_price"); // that model: none
+    expect(find("6001")).toMatchObject({ promo_campaign_price: 80000, promo_campaign_count: 2 });
+    expect(out.softDrift?.unexpected).toEqual(["promotion_detail.ongoing_campaigns"]);
+  });
+
+  it("a product list without promotion_detail is unchanged (no drift, no campaign fields)", () => {
+    const plain = mapProductList([response("product_list", products1, { page: 1 })], NOW);
+    expect(plain.snapshot.drift).toBeNull();
+    expect(JSON.stringify(plain.snapshot.rows)).not.toContain("promo_campaign");
   });
 });

@@ -173,6 +173,8 @@ PROFIT_STATUSES = frozenset({DELIVERED, REFUNDED_ACCEPTED})
 #: confirmed receipt may still ask for a return until a date: the order is delivered.
 _STATUS_PREFIXES: tuple[tuple[str, str], ...] = (
     ("hoàn thành", DELIVERED),
+    # owner #328: "Đã giao cho ĐVVC" = handed to the carrier, not delivered (before "đã giao")
+    ("đã giao cho đvvc", IN_TRANSIT),
     ("đã giao", DELIVERED),
     ("người mua xác nhận đã nhận được hàng", DELIVERED),
     ("đã hủy", CANCELLED),

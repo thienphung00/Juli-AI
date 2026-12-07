@@ -88,6 +88,10 @@ class OrderStatus(StrEnum):
     CANCELLED = "cancelled"
     REFUNDED_NOT_RECEIVED = "refunded_not_received"
     RETURNED = "returned"
+    #: Read time only, never stored (owner #323, no migration): a line whose stored status is
+    #: NULL (a status text no mapping knows). Counted in đơn and GMV, no fee, no profit, shown
+    #: "-"; not in_transit, not a sale outcome.
+    UNKNOWN = "unknown"
 
     @property
     def carries_profit(self) -> bool:
@@ -115,11 +119,28 @@ class OrderStatus(StrEnum):
 REFUND_STATUSES = frozenset(
     {OrderStatus.REFUNDED_ACCEPTED, OrderStatus.REFUNDED_NOT_RECEIVED, OrderStatus.RETURNED}
 )
+#: ``excluded_reason`` of a line whose order status is unknown (counted, never profit).
+EXCLUDED_STATUS_UNKNOWN = "status_unknown"
 #: ``fee_source`` of a refund line: the settlement's deduction, or no settlement row yet.
 FEE_SOURCE_SETTLEMENT = "settlement"
 FEE_SOURCE_NO_SETTLEMENT = "no_settlement"
 #: The one fee component of a refund line.
 FEE_SETTLEMENT_DEDUCTION = "settlement_deduction"
+
+
+def status_from_stored(value: str | None) -> OrderStatus:
+    """The ``OrderStatus`` of a stored ``order_lines.status`` (batch-1204 T8-5). A status the
+    engine has no member for (pending, confirmed, on_hold) is an order not delivered yet:
+    ``in_transit``. NULL or a value outside the vocabulary is ``UNKNOWN`` (counted, shown "-"),
+    never ``in_transit`` and never silently ``delivered``."""
+    from juli_backend.models.shopee_profit import ORDER_LINE_STATUSES
+
+    if value is None or value not in ORDER_LINE_STATUSES:
+        return OrderStatus.UNKNOWN
+    return _KNOWN_STATUS.get(value, OrderStatus.IN_TRANSIT)
+
+
+_KNOWN_STATUS = {s.value: s for s in OrderStatus if s is not OrderStatus.UNKNOWN}
 
 
 def settlement_deduction(line: OrderLine) -> Decimal | None:
@@ -387,7 +408,11 @@ def line_profit(
             margin_rate=None,
             missing=(),
             status=line.status,
-            excluded_reason="no_fee_no_profit",
+            excluded_reason=(
+                EXCLUDED_STATUS_UNKNOWN
+                if line.status is OrderStatus.UNKNOWN
+                else "no_fee_no_profit"
+            ),
         )
     missing: list[str] = []  # a sale (``delivered``) from here on
     if line.voucher_unknown:

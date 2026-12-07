@@ -410,6 +410,9 @@ export function planJobs(args: {
       }
     } else if (id === "order_income") {
       if (args.incomeDay !== todayDay) todayJobs.push({ id });
+    } else if (id === "returns") {
+      // batch-1204 T2 (#319): the returns list by date range, the orders' window
+      todayJobs.push({ id, sinceDay: ordersSinceDay(todayDay, args.ordersCoveredDay) });
     } else if (id === "affiliate_content") {
       // 0.3.32: yesterday's content is there from 13:30 GMT+7; earlier, its own read-back run reads it
       if (gmt7Minute(args.nowMs) >= CONTENT_READY_MINUTE_GMT7) todayJobs.push({ id });

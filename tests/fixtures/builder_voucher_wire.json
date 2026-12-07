@@ -123,7 +123,8 @@
    "margin_pct": null,
    "net_revenue": 1737000,
    "orders": 22,
-   "profit": null
+   "profit": null,
+   "unknown_orders": 0
   },
   "spend_cap": 500000.0,
   "spend_per_day": 20566.666666666668,

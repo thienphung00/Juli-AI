@@ -270,13 +270,13 @@ describe("order list: PII stays in the page", () => {
     expect(mapOrderLines([], NOW).rows).toEqual([]);
   });
 
-  it("status words map to the contract values; unknown is in_transit, never delivered", () => {
+  it("status words map to the contract values; an unmapped text or code is unknown, never delivered or in_transit", () => {
     expect(orderStatusOf("completed")).toBe("delivered");
     expect(orderStatusOf("Đã hủy")).toBe("cancelled");
     expect(orderStatusOf("cancelled")).toBe("cancelled");
     expect(orderStatusOf("return_refund")).toBe("refunded_not_received");
     expect(orderStatusOf("shipping")).toBe("in_transit");
-    expect(orderStatusOf(3)).toBe("in_transit");
+    expect(orderStatusOf(3)).toBe("unknown");
   });
 
   it("the hashed id is the order number (order_sn) when the card has both; the API id is kept for the income call", () => {

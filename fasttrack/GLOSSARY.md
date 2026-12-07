@@ -36,11 +36,19 @@ Every term here was misread by an agent at least once and then corrected by the 
 | Term | Means | Not |
 |---|---|---|
 | **returned** | the goods are back with the seller and the buyer is refunded. Revenue 0, no goods cost; the cost is the refund cost below plus the packaging. Not counted in đơn / GMV / AOV. | an open refund |
-| **refunded_accepted** | the refund window is still open (the buyer may still get a refund). Revenue 0, cost = the refund cost below. Not counted in đơn / GMV / AOV (owner 2026-11-18). | a finished return |
+| **refunded_accepted** | a refund GRANTED and the goods are COMING BACK (a return in progress) (owner #319, 05/12; before: "the refund window is still open"). Revenue 0, cost = the refund cost below. Not counted in đơn / GMV / AOV (owner 2026-11-18). | a refund without a return ("Hoàn tiền ngay"); a finished return |
 | **refunded_not_received** | the return parcel is on its way back to the seller. Revenue 0, cost = the refund cost below. Not counted in đơn / GMV / AOV (owner 2026-11-18). | goods already back (that is `returned`) |
 | **Refund cost** (owner 2026-11-18) | for `refunded_accepted`, `refunded_not_received` and `returned`: what the settlement deducted from the seller, max(0, −payout) of the order's settlement row, counted as soon as a settlement row exists whatever the status says; no settlement row = no cost yet. Revenue 0. | the sum of the fee / shipping / return-shipping columns (the payout already nets them; summing double counts) |
 | **Canonical order tables** | `order_lines`, `order_settlements`, `affiliate_lines`, `stock_history` and the `*_metrics_daily` tables (migration 134, T5): one table per fact for every platform; `day` is the GMT+7 day of the order | Shopee-only tables (`shopee_*` names stay as views for one release) |
 | **Source precedence** (owner 2026-11-18) | API > Connector > file. On `order_lines`, `affiliate_lines` and `order_settlements`: a post of the same or a higher rank replaces with its non-null values (a NULL never clears a stored value); a lower-ranked post (a file under the Connector) only fills columns that are NULL in the stored row, and the row's source / rank / version / payload stay with the higher writer (each fill is counted in one `ingest_gap_fill` log line). An order no higher source wrote comes from the file in full (history backfill). | a file overwriting what the Connector read |
+| **cancelled** (đơn hủy) | an order cancelled after payment (Shopee returns page, tab Đơn Hủy, `entity_type` 1). Registry `cancelled_gmv` / `cancelled_orders`: ONE formula: Shopee's own day totals (shop_overview `extra.cancelled_sales` / `cancelled_orders`). No total = unknown (a dash); order lines are never a fallback, because a cancelled line can sit outside Shopee's total (05/12). Not a sale. | a refund status |
+| **in_transit** (đơn đang giao) | confirmed, handed to the carrier, not delivered. Counted in đơn and GMV, no fee, no profit until delivered. Registry `in_transit_gmv` / `in_transit_orders`. "Đã giao cho ĐVVC" (handed to the carrier) and "Chờ thanh toán" map here. An unmapped status text is NOT in_transit: it is **unknown** (stored NULL, counted in đơn and GMV, shown "-"). | delivered; a refund |
+| **Delivered revenue** (Doanh thu đơn thành công) | registry `delivered_revenue` = GMV − cancelled − in_transit − refund (the delivered orders' share of the shop GMV). Unknown-status GMV (`unknown_status_gmv`) is subtracted too (owner 2026-12-06). A dash when `refund_gmv` is unknown. | the order-line GMV |
+| **refund_gmv / refund_orders** | Shopee's returned day totals (`extra.returned_sales` / `returned_orders`). A dash (never 0) until they or a refund-status line exist. | the settlement refund cost |
+| **payout** (Thực nhận từ Shopee) | registry `payout`: what Shopee transferred for the orders that have an income row. | revenue |
+| **Day totals** | the per-day figures Seller Centre states for the whole shop (shop_overview rows; the extra keys `cancelled_sales`, `cancelled_orders`, `returned_sales`, `returned_orders` sit in the row's JSONB `extra`, not in columns). | order-line sums |
+| **entity_type** (returns list, read from the page 04/12) | 1 = cancellation after payment, 2 = buyer-initiated return / refund request (has `return_id`), 3 / 4 = failed-delivery return (4 seen once). `return_id` alone never means a return. | a Shopee-documented enum |
+| **Returns list → status** (`order_returns`, owner #319 05/12; key = entity_type + `request_solution_text` + `header.status_text_key` suffix; counts are the 700 rows of the 05/12 capture) | entity 1 + "Hoàn tiền ngay" + request_refunded (612) → `cancelled`; entity 3 + validation ("Chờ bạn xác nhận hàng trả về", 19) → `refunded_not_received`; entity 2 + "Trả hàng & Hoàn tiền" + request_refunded + return_info (20) → by `return_info.logistics_status`: goods arrived → `returned`, goods still coming → `refunded_accepted`, any other or unseen value → `unresolved` (values not yet recorded); entity 2 + request_cancelled (6 + 2) or dispute_rejected (1) → `keeps_own` (no refund, the order keeps its own status); everything else → `unresolved`: a refund WITHOUT a return (entity 2 "Hoàn tiền ngay" + request_refunded, 13), entity 3 request_period_ended (18) and request_refunded (8), entity 4 request_approved (1), anything unseen. `keeps_own` / `unresolved` are only counted (by combination, in the `order_returns_applied` log line); no migration, no new status, the line is not moved. A status only moves up (refunded_accepted → refunded_not_received → returned); cancelled and returned are final. The list is read by date range (`create_time_range`, epoch seconds, the orders' window). | |
 
 ## Flow and surfaces
 | Term | Means |
@@ -88,10 +96,24 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **Số liệu đến hết dd/mm** | the newest complete day the answer's numbers include (`clip_to_freshness`). Every Chat summary names it with the window. Not the Connector's "Đang đọc đến" status on Cài đặt. (decisions #36/#37) |
 | **Ngày sale** | a double day (1.1 … 12.12), the 15th and the 25th (`shopee_kpi.flow_glm.calendar_row`). Marked in comparisons; a sale week is never the baseline. |
 | **Giá vốn** | the cost of goods, VAT-inclusive, per unit / item. Missing giá vốn means profit is not trusted. |
+| **Giá vốn thật (real cost)** | a rule the seller entered (`sku_cost` scope `item:variation`, or `product_cost`) that the order line actually matched. Flag `cogs_source` / `cogs_is_real`, set per line (SKU), never per shop. | the 1/3 fallback |
+| **ASSUMED** | a line with no matching cost rule: its giá vốn is the 1/3 fallback (`COGS_FALLBACK_SHARE` x list price), source `SRC_ASSUMED`, caption "giá vốn giả định (1/3 giá)". Per line, never per shop. A `sku:` placeholder item (`sku:unmapped`) never matches a rule. | a real cost that happens to equal 1/3 |
+| **Unit cost (giá vốn một đơn vị)** | the cost of ONE unit, as the seller enters it and as the engine `_unit_cost` resolves it (`sku_cost[item:variation]` > `sku_cost[seller SKU]` > `product_cost[item]`), before the pack factor. | the cost of a whole pack |
+| **Pack factor (hệ số gói)** | how many units one sold line contains: rule `pack_count`, else the name regex (`combo`, `set N`), else 1; a BOM (`pack_components`) overrides. Line cost = unit cost x pack factor. | a quantity ordered |
+| **Variation (phân loại)** | the `item:variation` level under a product (Shopee model). A `product_cost` covers every variation of its product; a `sku_cost` on `item:variation` covers one. An order line with an empty `variation_id` uses the product-level cost, or the variation rule only when the catalogue lists exactly ONE variation for the item and it has a rule; otherwise it stays ASSUMED. | the product (item) itself |
 | **Tuần** / **tuần trước** / **tuần này** | a week is Mon–Sun. "Tuần trước" = the last complete Mon–Sun. "Tuần này" = Monday to the newest complete day, against the same days last week. |
 | **7 ngày qua** | the last 7 complete days. |
 | **Đề xuất card** | a card in the seller's Đề xuất tab. Chat points to an existing one (flagging duplicates) or drafts a Draft card; it never sends or executes one. |
 | **Ngày chi dưới ngân sách** (tạm, chờ owner) | a day when the shop's ad spend is below its summed daily budget AND it had 0 orders (weekly analysis, Juli Chat). |
+
+## Market category (batch 4 T3, owner 2026-12-04)
+| Term | Means |
+|---|---|
+| **Ngành hàng** | the Shopee category of a listing (owner confirmed 04/12). Not a Juli grouping. |
+| **catid** | Shopee's numeric id of a listing's leaf category, stored as a digit string (`category` on market rows). Absent stays absent, never 0. Ids stay internal: no screen prints one (decision #316). |
+| **category_path** | the digit-id array of our own product's category, root to leaf (3 ids seen), no names. Our leaf = `category_path[-1]` = the market `category`. |
+| **Market row** | a stored Shopee search result. A **listing row** is one card (its own catid, ad cards too). A **keyword row** is the (keyword, sort) group: its category is the most common catid of the non-ad cards, a tie goes to the lowest position, none gives empty. |
+| **Ad card** | a sponsored card in Shopee search results (`is_ad`). It keeps its catid on its listing row but casts no vote for the keyword row. Not DVHT. |
 
 ## Pipeline states (W49, owner decision 2026-11-30)
 | Term | Means |
@@ -99,3 +121,15 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **Slice** | one executor track of a batch (`<batch>/<slice>`, e.g. `t1`), with its own worktree, branch and acceptance table |
 | **Ready** | a recorded state: `state.py ready` found the gate VALID for the PR's merge commit tree and every acceptance row with evidence. Saying "ready" without that command's `ready:` line is "in progress". |
 | **Done** | a recorded state: `state.py done` found the slice ready, its deploy tag recorded as success and the LIVE row filled |
+
+## Missing and unfinished data (batch 4 T5/T8, owner 2026-12-05)
+| Term | Means | Not |
+|---|---|---|
+| **unknown (vs 0)** | a figure no source states. Shown "-" with the coverage % and the unknown-order count, never 0, never a guess. An order with any unknown operand (fee, discount, commission, cost not assumable, status) is dropped whole from every profit numerator and denominator; it stays in GMV and đơn. Ad spend: a day the Connector states 0 is 0; a day with no cost figure is unknown (stored NULL). | a stated 0 |
+| **unsettled** | a delivered order whose settlement row has not arrived: fee and profit unknown until it does; in GMV and đơn. | cancelled |
+| **known_orders** | orders whose every counted line has all its costs; profit and its coverage ("trên N đơn có chi phí") are on them. `unknown_orders` = the sale orders in the GMV that are not. | all orders |
+| **unmapped item** (`sku:unmapped`) | the one item id of a line whose SKU the catalogue does not know; its SKU stays in the sku columns. No category, no learned fee rate, never matches a cost rule; counts in shop totals only. A re-post never overwrites a stored item id with it. | a real product |
+| **Placed (đặt)** | the order-placed basis of the Shopee ads report and Connector ad figures. Ad GMV and ROAS are placed. | confirmed |
+| **Confirmed (xác nhận)** | the confirmed-order basis used by the shop totals. Never divide a placed figure by a confirmed one; a direct mixed-basis ratio is withheld. | placed |
+| **Channel overlap** | `max(0, ads GMV + affiliate GMV − total GMV)`: GMV claimed by both channels. The partition is affiliate-first (owner 2026-12-05): affiliate takes its GMV, ads the rest, organic what remains. Registry `channel_overlap_gmv`. | a negative number |
+

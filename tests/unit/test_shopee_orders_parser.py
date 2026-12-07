@@ -366,6 +366,10 @@ def test_the_browser_hash_algorithm_vector_is_pinned():
     [
         ("Hoàn thành", "", True, "delivered"),
         ("Đã giao", None, True, "delivered"),
+        # owner #328: handed to the carrier is in transit, with or without a date after it
+        ("Đã giao cho ĐVVC", None, False, "in_transit"),
+        ("Đã giao cho ĐVVC 2026-11-03", None, False, "in_transit"),
+        ("Đã giao hàng", None, True, "delivered"),
         (
             "Người mua xác nhận đã nhận được hàng, tuy nhiên Người mua vẫn có thể gửi yêu cầu "
             "Trả hàng/Hoàn tiền tới ngày 2026-11-07.",
@@ -667,7 +671,8 @@ async def test_order_lines_land_in_the_table_and_a_reload_moves_status_without_e
         Decimal(4000),
         Decimal(2000),
     )
-    assert (one.sku, one.variation_sku, one.item_id) == ("SKU-A", "SKU-A-1", "sku:SKU-A-1")
+    # T8-9: an unmapped SKU gets the ONE unmapped item id; its label stays in the sku columns
+    assert (one.sku, one.variation_sku, one.item_id) == ("SKU-A", "SKU-A-1", "sku:unmapped")
     assert one.ad_attributed is None and one.affiliate is False
     # timestamptz since migration 134: the export's naive time is Vietnam local
     assert one.paid_at == datetime(2026, 10, 5, 10, 20, tzinfo=VN_TZ)

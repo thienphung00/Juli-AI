@@ -297,6 +297,7 @@ def _profit_block(view: PeriodView) -> dict[str, Any]:
         # P100 B.5: the bridge on the known-cost basis; its lines add up exactly to profit_vnd
         "bridge": fig.json()["bridge"],
         "known_cost_orders": fig.orders,
+        "unknown_orders": fig.unknown_orders,
         "known_cost_gmv_share_pct": fig.json()["gmv_share_pct"],
         "profit_on_covered_vnd": None if fig.withheld else num(p.profit_on_covered),
         "margin_pct": fig.json()["margin_pct"],
@@ -353,7 +354,10 @@ def _ads_block(view: PeriodView, platform: str = "shopee") -> dict[str, Any]:
             daily.gmv if daily.days_covered else known_sum([c.gmv for c in ads.campaigns])
         ),
         "orders_placed": num(daily.orders if daily.days_covered else None),
-        "roas": ratio(safe_div(daily.gmv, daily.spend), 2) if daily.spend else None,
+        "roas": ratio(safe_div(daily.gmv, daily.spend), 2)
+        if daily.spend and not daily.spend_unknown_days
+        else None,
+        "spend_unknown_days": len(daily.spend_unknown_days),
         "spend_per_day": num(
             None
             if ads.known_spend is None

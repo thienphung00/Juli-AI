@@ -54,7 +54,10 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: digest is the previous pin (14c86f25…7c3b2cb57): only every shop row's ``detail.rows_v`` moved.
 #: Re-pinned on batch-1203c: ROWS_VERSION 11 -> 12. Rebuilt with the version forced back to 11 the
 #: digest is the previous pin (8c392601…e4c9506c): only every shop row's ``detail.rows_v`` moved.
-BASE_DIGEST = "1de04069237577ed437cb056c4e36f0add18de1022197bd2c10b8170a9d56607"
+#: Re-pinned on batch-1204: ROWS_VERSION 12 -> 13. With the version forced back to 12 the digest is
+#: b3f81919…300a10f, the same as the batch-1204 integration base (T1-T3 only): T5, T6 and T8
+#: moved no fixture row; only every shop row's ``detail.rows_v`` moved with this bump.
+BASE_DIGEST = "38426d79bd4717806f0b8bae65b53ca1a6a2cabea8bbe5d2834a9e2ce9dcb7a1"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it

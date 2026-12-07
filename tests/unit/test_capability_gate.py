@@ -29,7 +29,11 @@ BODY = {"code": "not_a_shopee_shop", "message": "this shop is not on Shopee"}
 # batch-1118g F3.1: +1 each for the revert-fill routes: seller
 # POST /demo/shopee/recommendations/{id}/revert-fill (`_gate_w`) and ops
 # POST /ops/shops/{shop_id}/shopee/recommendations/{card_id}/revert-fill (`require_ops_capability`)
-SELLER_GATED = 90  # +1 F6 (board import status / revoke-inactive seller route)
+# +1 F6 (board import status / revoke-inactive seller route)
+# +4 batch-1204 T6: the cost editor routes of demo_shopee_builder (`builder_cost_rows`,
+# `builder_cost_preview` GET/POST on `_gate_r`, `builder_cost_save` PUT, `builder_cost_clear`
+# DELETE on `_gate_w`): Shopee-only, each refuses a TikTok shop through the same gate
+SELLER_GATED = 94
 OPS_GATED = 94
 
 

@@ -16,7 +16,13 @@ export function opsDashboardsBase(shopId: string): string {
   return `/v1/ops/shops/${encodeURIComponent(shopId)}/shopee`;
 }
 
-export type OrderStatusKey = "delivered" | "refunded_accepted" | "in_transit" | "cancelled" | "refunded_not_received";
+export type OrderStatusKey =
+  | "delivered"
+  | "refunded_accepted"
+  | "in_transit"
+  | "cancelled"
+  | "refunded_not_received"
+  | "unknown";
 export type OrderLeverKey = "promotion" | "flash_sale" | "voucher" | "combo" | "affiliate";
 export type OrdersPeriod = "7d" | "30d" | "90d" | "month" | "custom";
 

@@ -32,6 +32,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from juli_backend.models.shopee_profit import vn_day
+from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM
 from juli_backend.services.metrics.registry import COGS_FALLBACK_SHARE
 from juli_backend.services.shopee_analytics.catalog import Catalog
 from juli_backend.services.shopee_analytics.fee_table import (
@@ -43,17 +44,21 @@ from juli_backend.services.shopee_analytics.fee_table import (
     with_piship_fee,
     with_service_fee,
 )
-from juli_backend.services.shopee_analytics.rules_view import ProfitRules
+from juli_backend.services.shopee_analytics.rules_view import (
+    ProfitRules,
+    only_variation_costs,
+    resolve_unit_cost,
+)
 from juli_backend.services.shopee_profit.fees import FeeSchedule
 from juli_backend.services.shopee_profit.income import IncomeOrder, split_income
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div, to_dong
 from juli_backend.services.shopee_profit.order_profit import (
     OrderLine,
-    OrderStatus,
     ProfitBreakdown,
     PromoKind,
     SkuCost,
     line_profit,
+    status_from_stored,
 )
 from juli_backend.services.shopee_profit.pack import (
     SOURCE_NAME,
@@ -73,7 +78,6 @@ _PROMO_KIND = {
     "discount": PromoKind.PROMOTION,
     "flash_sale": PromoKind.FLASH_SALE,
 }
-_STATUS = {s.value: s for s in OrderStatus}
 
 
 @dataclass(frozen=True)
@@ -84,7 +88,7 @@ class RawLine:
     line_no: int
     ordered_at: datetime
     paid_at: datetime | None
-    status: str
+    status: str | None
     item_id: str
     sku: str | None
     variation_sku: str | None
@@ -266,7 +270,7 @@ def to_shop_lines(
                     bank_promo=r.bank_promo,
                     # T5 vocabulary: a status the profit engine has no member for (pending,
                     # confirmed, on_hold) is an order not delivered yet: no fee, no profit
-                    status=_STATUS.get(r.status, OrderStatus.IN_TRANSIT),
+                    status=status_from_stored(r.status),
                 ),
                 ordered_on=r.order_day,
                 cost_key=key,
@@ -345,14 +349,18 @@ class Costs:
         return self.cogs_source.get(key) == SRC_REAL
 
 
-def _unit_cost(sl: ShopLine, rules: ProfitRules) -> Decimal | None:
+def _unit_cost(
+    sl: ShopLine, rules: ProfitRules, only_variation: Mapping[str, Decimal] | None = None
+) -> Decimal | None:
     """The cost of ONE item of the line's SKU: this variation's own, else the SKU's, else the
-    product's."""
-    ln = sl.line
-    return _first_present(
-        rules.sku_cost.get(sl.scope) if sl.scope else None,
-        rules.sku_cost.get(sl.base_key or sl.cost_key),
-        rules.product_cost.get(ln.product_id),
+    product's, else (a line with no variation, T6-J1) its item's only variation rule. A ``sku:``
+    placeholder item is no listing: it never reaches the variation fallback (T6-J2)."""
+    return resolve_unit_cost(
+        rules,
+        scope=sl.scope,
+        base=sl.base_key or sl.cost_key,
+        item=sl.line.product_id,
+        only_variation=only_variation,
     )
 
 
@@ -365,6 +373,7 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
         if prev is None or sl.ordered_on >= prev.ordered_on:
             newest[sl.cost_key] = sl
     costs = Costs()
+    only_variation = only_variation_costs(rules)
     for key, sl in newest.items():
         ln = sl.line
         costs.list_price[key] = ln.original_price
@@ -376,7 +385,7 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
             )
             costs.bom.add(key)
         else:
-            unit = _unit_cost(sl, rules)
+            unit = _unit_cost(sl, rules, only_variation)
             cogs = None if unit is None else unit * sl.pack_count
         cogs_src = SRC_REAL
         if cogs is None:
@@ -441,11 +450,14 @@ def build_fee_context(
         with_service_fee(ctx.default_schedule, service_rate), piship
     )
     for item_id in dict.fromkeys(item_ids):
-        info = catalog.items.get(item_id)
+        # T8-9: the ONE unmapped item mixes every SKU the catalogue does not know, so it has no
+        # category and no learned rate (the seed rate). Older ``sku:<label>`` ids keep theirs.
+        unmapped = item_id == UNMAPPED_ITEM
+        info = None if unmapped else catalog.items.get(item_id)
         choice = choose_fixed_fee_rate(
             info.category_path if info else None,
             catalog.name(item_id),
-            learned=(item_rates or {}).get(item_id),
+            learned=None if unmapped else (item_rates or {}).get(item_id),
         )
         ctx.rate_by_item[item_id] = choice
         db = (db_schedules or {}).get(item_id)

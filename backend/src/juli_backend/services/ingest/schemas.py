@@ -1066,8 +1066,8 @@ Text120 = Annotated[str, StringConstraints(max_length=120)]
 
 
 #: The canonical order-line statuses (migration 134, T5 §3): the writer stores one of these; any
-#: other value a sender posts becomes ``in_transit`` when the line was paid, else ``pending``
-#: (``writers.canonical_status``, logged).
+#: other value a sender posts is stored as NULL, read as unknown (``writers.canonical_status``,
+#: logged; migration 143).
 #: The same tuple as ``models.shopee_profit.ORDER_LINE_STATUSES`` (a unit test keeps them equal).
 ORDER_STATUSES: tuple[str, ...] = (
     "pending",
@@ -1090,7 +1090,7 @@ class ShopeeOrderLineRow(PeriodRowBase):
     keyed hash.
 
     Money is VND. ``status`` is an :data:`ORDER_STATUSES` value (another value is stored as
-    ``in_transit`` when paid, else ``pending``; the wire keeps ``shopee_subsidy``, stored as
+    NULL, read as unknown; the wire keeps ``shopee_subsidy``, stored as
     ``order_lines.platform_subsidy``). Naive times are Vietnam local. Order-level amounts
     (shop voucher, Shopee voucher, combo, buyer shipping, bank promotion, actual fees) are
     already SPLIT across the order's lines by line value (``Σ`` of the lines is the order's
@@ -1130,6 +1130,51 @@ class ShopeeOrderLineRow(PeriodRowBase):
 
     def key(self) -> tuple[Any, ...]:
         return (self.order_ref, self.line_no)
+
+
+#: statuses a post may set on a line, then the two that move nothing but are counted:
+#: ``keeps_own`` (request withdrawn / rejected: no refund, the order keeps its own status) and
+#: ``unresolved`` (the capture cannot decide; explicit, never in_transit, never dropped silently)
+ORDER_RETURN_STATUSES = (
+    "cancelled",
+    "returned",
+    "refunded_accepted",
+    "refunded_not_received",
+    "keeps_own",
+    "unresolved",
+)
+
+
+class ShopeeOrderReturnRow(PeriodRowBase):
+    """``order_returns``: one order of the Connector's returns list (Trả hàng / Hoàn tiền / Hủy),
+    reduced in the page to the order number, a mapped status and the refund amount. It only
+    moves the STATUS of lines that already exist (never creates one). There is no field for a
+    buyer, a product name or a free-text reason; ``order_ref`` is the shop's keyed hash.
+    ``refund_amount`` is what the list states; absent stays absent, never 0 (it is not stored on
+    the lines: the refund cost is the settlement's)."""
+
+    order_ref: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+    status: Literal[
+        "cancelled",
+        "returned",
+        "refunded_accepted",
+        "refunded_not_received",
+        "keeps_own",
+        "unresolved",
+    ]
+    refund_amount: Money | None = None
+    return_id: Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z_-]{1,64}$")] | None = None
+    #: the (entity_type | solution | status key) combination the status came from, for the counted
+    #: log line of ``keeps_own`` / ``unresolved`` rows (a code, never free text)
+    combo: (
+        Annotated[
+            str, StringConstraints(pattern=r"^[0-9x]{1,2}\|[a-z0-9 ]{0,40}\|[a-z0-9_]{0,40}$")
+        ]
+        | None
+    ) = None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.order_ref,)
 
 
 class ShopeeOrderIncomeRow(PeriodRowBase):
@@ -1359,8 +1404,20 @@ class ShopeeItemSnapshotRow(PeriodRowBase):
     unlisted: bool | None = None
     #: Active campaigns the item is in (``get_campaign_info_by_item_list``), when read.
     campaign_count: Count | None = None
+    #: batch-1204 T1-5: the model's ongoing campaign(s) (``promotion_detail.ongoing_campaigns``).
+    #: With 2 or more the lowest ``promotion_price`` is kept (window and type are that campaign's)
+    #: and ``promo_campaign_count`` says how many there were. The type's meaning is unmapped.
+    promo_campaign_type: Count | None = None
+    promo_start: datetime | None = None
+    promo_end: datetime | None = None
+    promo_campaign_price: Money | None = None
+    promo_campaign_count: Count | None = None
     tier_index: Annotated[str, StringConstraints(max_length=32)] | None = None
     is_default: bool | None = None
+    #: batch-1204 T3-4: the item's category ids, root to leaf (digit strings, no names), from the
+    #: product-list call the Connector already makes. Item row only; an old Connector omits it
+    #: (``None`` = no change, never "changed to empty"). Ids stay internal (decision #316).
+    category_path: Annotated[list[ItemId], Field(max_length=8)] | None = None
 
     def key(self) -> tuple[Any, ...]:
         return (self.item_id, self.model_id)
@@ -1406,6 +1463,9 @@ class ShopeeMarketSearchRow(PeriodRowBase):
     item_id: ItemId
     shop_id: ItemId | None = None
     shop_title: Annotated[str, StringConstraints(max_length=120)] | None = None
+    #: batch-1204 T3: the card's own Shopee category id (``catid``, a digit string); ids stay
+    #: internal (decision #316), an old Connector sends none.
+    category: ItemId | None = None
     title: Annotated[str, StringConstraints(min_length=1, max_length=500)]
     price: Money
     price_min: Money | None = None

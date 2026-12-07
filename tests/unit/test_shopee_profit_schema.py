@@ -56,6 +56,7 @@ MIGRATION = MIGRATIONS / "versions/112_shopee_profit_and_history.py"
 LATER_MIGRATION = MIGRATIONS / "versions/113_shopee_orders_and_logs.py"
 KOL_MIGRATION = MIGRATIONS / "versions/118_shopee_kol_lines.py"  # P91 D-9
 INCOME_MIGRATION = MIGRATIONS / "versions/119_shopee_order_income.py"
+CAMPAIGN_MIGRATION = MIGRATIONS / "versions/142_campaign_price_source.py"  # batch-1204 T1
 BACKFILL = MIGRATIONS / "deferred/101_write_mode_backfill.py"
 NOW = datetime(2026, 11, 3, 3, 0)
 
@@ -97,6 +98,12 @@ def _income_added_columns() -> set[str]:
     return set(re.findall(r'op\.add_column\(\s*LINES,\s*sa\.Column\(\s*"(\w+)"', source))
 
 
+def _campaign_added_columns(table: str) -> set[str]:
+    """Migration 142 (batch-1204 T1) adds its columns with literal ``ADD COLUMN`` statements."""
+    source = CAMPAIGN_MIGRATION.read_text("utf-8")
+    return set(re.findall(rf"ALTER TABLE public\.{table} ADD COLUMN (\w+)", source))
+
+
 def _upgrade_body() -> str:
     return MIGRATION.read_text("utf-8").split("def upgrade")[1].split("def downgrade")[0]
 
@@ -111,7 +118,7 @@ def test_migration_112_fits_alembic_and_the_deferred_tail_moved_onto_it():
     # P90 step 2's 113 went on 112 and took the deferred tail.
     later = LATER_MIGRATION.read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
-    assert 'down_revision: str | None = "136_drop_t5_compat_views"' in BACKFILL.read_text("utf-8")
+    assert 'down_revision: str | None = "143_order_status_nullable"' in BACKFILL.read_text("utf-8")
 
 
 def test_the_additive_gate_accepts_migration_112():
@@ -161,7 +168,7 @@ def test_migration_vocabularies_match_the_models():
 )
 def test_every_model_column_is_created_by_the_migration(model):
     source = MIGRATION.read_text("utf-8")
-    created = _created_columns(source)
+    created = _created_columns(source) | _campaign_added_columns(model.__tablename__)
     if model is ShopeeOrderLine:
         # Migration 113 adds the order-export columns to this table, 118 the KOL, 119 the
         # variation name.
@@ -234,6 +241,7 @@ def test_order_lines_have_no_column_that_could_hold_a_buyer():
         _added_columns(LATER_MIGRATION.read_text("utf-8"))
         | _added_columns(KOL_MIGRATION.read_text("utf-8"))
         | _income_added_columns()
+        | _campaign_added_columns("order_lines")
     )
     assert added and added.isdisjoint(_created_columns(source))
     assert _created_columns(source) | added == pre_t5_columns(ShopeeOrderLine)  # T5 renames

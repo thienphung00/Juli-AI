@@ -108,7 +108,7 @@ def test_c4_channels_partition_the_product_gmv():
 
 def test_c4_an_overlay_above_the_gmv_is_capped_and_the_sum_stays_100_percent():
     ads, aff, org = partition_channels(D(100), D(80), D(50))
-    assert (ads, aff, org) == (D(80), D(20), D(0))
+    assert (ads, aff, org) == (D(50), D(50), D(0))  # affiliate first (Q5)
     assert ads + aff + org == D(100)
     assert partition_channels(D(100), D(150), D(0)) == (D(100), D(0), D(0))
     assert partition_channels(D(100), None, D(10)) == (None, D(10), None)
@@ -117,7 +117,7 @@ def test_c4_an_overlay_above_the_gmv_is_capped_and_the_sum_stays_100_percent():
 def test_c4_builder_step1_case_ads_report_above_confirmed_gmv():
     """Tự tạo step 1 (channel-split/products): GMV 1,460,018 with an ads-report GMV of 3,907,290."""
     ads, aff, org = partition_channels(D(1_460_018), D(3_907_290), D(100_000))
-    assert (ads, aff, org) == (D(1_460_018), D(0), D(0))
+    assert (ads, aff, org) == (D(1_360_018), D(100_000), D(0))  # affiliate first (Q5)
     assert ads + aff + org == D(1_460_018)
 
 
