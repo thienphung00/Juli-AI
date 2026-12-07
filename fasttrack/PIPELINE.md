@@ -54,6 +54,7 @@ A change after close is a new decision: `state.py decide "<text>" --batch <batch
 - **Owner decisions are state, not relays.** When the owner decides something that another session needs, record it with `state.py decide "<decision>" --batch <batch>`. Every other session's next `check` prints it once, so nobody relays it (W47: a relayed decision reached S2 contradicted).
 - **The batch owns its claims.** Migration claims, holds and paths belong to the batch. Any session working on the batch owns them; there is nothing to register or transfer. Never edit `STATE.json` by hand.
 - **One full suite on this Mac:** `predeploy.sh` (full or `--jobs`) takes `state.py suite-lock` and releases it on exit; any other whole-suite run takes it by hand. `check` names the holder.
+- **Excluded commands run standalone (W50b).** Commands excluded from the sandbox (`fasttrack/bin/wt.sh`, `fasttrack/bin/pg-test.sh`, `fasttrack/bin/tag-deploy.sh`, `git worktree`, `pnpm install`) match on the text of the call: call each one alone, by its relative or absolute path, never chained with `&&`/`;`/`cd`, never behind a redirect or `$(...)`, never wrapped in `bash` or `bash -c`.
 - **Open owner questions** go through the ledger (next section). Never ask the owner the same thing twice.
 - **Whole suites run on GitHub.** The deploy gate is the PR's `fasttrack-pr.yml` run, so sessions no longer queue for this machine. Locally: targeted tests and `predeploy.sh --fast`. A full local `predeploy.sh` is optional; if one runs, it runs alone (two at once took 4 h and both failed on timeouts, 2026-11-17).
 - **Sessions run on (W50 G1).** There is no context guard, no 250k warning, no 400k block and no rotation. Sessions auto-compact; `/clear` is the owner's choice. The SessionStart hook injects `state.py ledger --batch <batch>` at start, resume, `/clear` and compaction, so the ledger is the handoff. Long reads (logs, transcripts, big diffs) go to an Explore or executor agent, not the coordinator's own context.
@@ -87,6 +88,7 @@ fasttrack/predeploy.sh [--fast | --jobs a,b | --dry-run]
 $PY fasttrack/gate_status.py <sha>                               # VALID via ci (PR run) or local; --no-ci = local only
 $PY fasttrack/bin/open_pr.py --head B --title T --body-file F --session S [--dry-run]
 fasttrack/bin/tag-deploy.sh <sha> --session S [--push]          # --push = owner only
+fasttrack/bin/tag-deploy.sh <sha> --session S --auto --batch B   # only after `state.py autotag approve B --approved-by "owner <date>" --quote "<owner words>"`; sha must contain the batch head
 $PY fasttrack/bin/deploy_watch.py <tag>
 fasttrack/bin/pg-test.sh tests/integration/test_x.py
 echo "<command>" | $PY fasttrack/bin/cmdlint.py

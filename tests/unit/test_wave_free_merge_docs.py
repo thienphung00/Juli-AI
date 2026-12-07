@@ -376,9 +376,11 @@ def test_the_two_harnesses_agree_on_what_is_sanctioned() -> None:
 
 def test_artifact_retention_guard_paragraph_no_longer_claims_dormancy() -> None:
     """AC5: #1976's dormancy caveat ("It is dormant whenever issue PRs target
-    `main` directly") is removed from CLAUDE.md — #1977 widened the three
-    jobs' trigger conditions, so the guard is no longer dormant on that path."""
-    text = CLAUDE_MD.read_text(encoding="utf-8")
+    `main` directly") is removed — #1977 widened the three jobs' trigger
+    conditions, so the guard is no longer dormant on that path. W50b (owner
+    decision D340) moved the paragraph from CLAUDE.md to agent-runtime/LEGACY.md
+    with the rest of the legacy loop."""
+    text = (CLAUDE_MD.parent / "agent-runtime" / "LEGACY.md").read_text(encoding="utf-8")
 
     assert "is dormant whenever issue PRs target" not in text
     assert "verified 2026-09-15 on #1945," not in text
