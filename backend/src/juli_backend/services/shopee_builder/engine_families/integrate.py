@@ -159,7 +159,10 @@ def margin_basis(profit: shop_profit.ShopProfit, item_ids: Sequence[str]) -> Mar
     else:
         rows = [profit.products[i] for i in items if i in profit.products]
         net = sum((p.buyer_paid_covered for p in rows), ZERO)
-        num = sum((p.organic_contribution for p in rows), ZERO) if rows else None
+        contribs = [p.organic_contribution for p in rows]
+        num = sum((c for c in contribs if c is not None), ZERO) if rows else None
+        if any(c is None for c in contribs):
+            num = None
         gmv = sum((p.gmv_covered for p in rows), ZERO)
     if net <= 0 or gmv <= 0:
         return None

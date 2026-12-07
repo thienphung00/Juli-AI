@@ -275,4 +275,4 @@ def test_hint_warning_reads_the_settings_snapshot_target():
 
 
 def test_engine_version_for_f6():
-    assert config.ENGINE_VERSION == "2026-12-07.1"  # tag 6: card ROAS hoa von = registry
+    assert config.ENGINE_VERSION == "2026-12-07.2"  # tag 6: card ROAS hoa von = registry

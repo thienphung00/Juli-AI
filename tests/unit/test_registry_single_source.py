@@ -95,7 +95,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/shopee_analytics/product.py", "clicks/views", 1, 8, "CTR by hand"),
     Allow("services/shopee_analytics/rankings.py", "clicks/views", 1, 8, "CTR by hand"),
     Allow("services/shopee_analytics/rankings.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/shopee_analytics/tiktok_days.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_builder/engine/contract.py", "clicks/views", 1, 8, "CTR by hand"),
     Allow("services/shopee_builder/engine/contract.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_builder/engine/contract.py", "orders/clicks", 1, 8, "CTOR by hand"),
