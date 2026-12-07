@@ -1,0 +1,202 @@
+"""The sample shop's nightly reload (b5, owner #335 option a): no CLI, no manual step.
+
+``juli_backend.sample_shop_reload`` (beat 17:30 UTC = 00:30 GMT+7) calls
+:func:`reload_sample_shop`: the 30-day window of THE sample shop moves to end yesterday (GMT+7).
+
+1. Find the shop: the one ``kind = 'sample'`` Shopee shop whose ``shopee_shop_id`` is inside the
+   reserved synthetic range, with no credential and not a forbidden id. On Postgres the owner
+   function ``public.sample_shop_replace_generated`` (migration 144) finds and checks it (it takes
+   no shop id); elsewhere (the unit tests' SQLite) the same rules run here. Any refusal: logged,
+   ``status = "refused"``, nothing written.
+2. Already current (its stored days end yesterday): ``status = "current"``, nothing written.
+3. Otherwise :func:`loader.load` with the new end date, ``replace`` = the owner function on
+   Postgres (the old window's generated rows go, for this shop only; ``juli_app`` holds no DELETE
+   on them), then the same ingest / materialize / decisions path the CLI runs as ``juli_app``.
+   Cards, approvals, plans and the seed's rows stay (a plain reload).
+
+No LLM, no network.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from juli_backend.services.sample_shop import loader
+from juli_backend.services.sample_shop.generator import generate
+from juli_backend.services.sample_shop.reset import ResetRefused
+
+logger = logging.getLogger(__name__)
+
+#: migration 144: SECURITY DEFINER, EXECUTE for juli_app only, takes no shop id
+OWNER_FUNCTION = "public.sample_shop_replace_generated"
+_CALL = text("SELECT out_shop_id, out_deleted FROM public.sample_shop_replace_generated(:delete)")
+_REFUSED = "sample shop reload refused"
+
+
+@dataclass
+class ReloadReport:
+    #: "reloaded" | "current" | "refused"
+    status: str
+    shop_id: uuid.UUID | None
+    end_date: date
+    deleted: int = 0
+    stored: int = 0
+    duplicate: int = 0
+    days_materialized: int = 0
+    reason: str = ""
+
+    def as_dict(self) -> dict[str, object]:
+        out = asdict(self)
+        out["shop_id"] = str(self.shop_id) if self.shop_id else None
+        out["end_date"] = self.end_date.isoformat()
+        return out
+
+
+def target_end_date(now: datetime) -> date:
+    """Yesterday in GMT+7 (``now`` is naive UTC)."""
+    return (now + timedelta(hours=7)).date() - timedelta(days=1)
+
+
+async def _uses_owner_function(factory: async_sessionmaker[AsyncSession]) -> bool:
+    """Postgres (migration 144's function): the deployed database. Else the unit tests' SQLite."""
+    async with factory() as session:
+        return session.get_bind().dialect.name == "postgresql"
+
+
+async def _call_owner_function(
+    factory: async_sessionmaker[AsyncSession], *, delete: bool
+) -> tuple[uuid.UUID, int]:
+    """The owner function's (shop id, deleted rows); its refusal -> :class:`SampleShopRefused`."""
+    async with factory() as session:
+        try:
+            row = (await session.execute(_CALL, {"delete": delete})).one()
+            await session.commit()
+        except DBAPIError as exc:
+            await session.rollback()
+            message = str(exc.orig) if exc.orig is not None else str(exc)
+            if _REFUSED in message:
+                raise loader.SampleShopRefused(message.splitlines()[0]) from None
+            raise
+    return uuid.UUID(str(row[0])), int(row[1])
+
+
+async def _find_here(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID:
+    """The owner function's rules, run in Python (databases without migration 144)."""
+    from juli_backend.database import Shop
+
+    async with factory() as session:
+        rows = (
+            await session.execute(
+                select(Shop.id, Shop.platform, Shop.shopee_shop_id).where(
+                    Shop.kind == loader.SAMPLE_SHOP_KIND
+                )
+            )
+        ).all()
+        found = [
+            r for r in rows if r.platform == "shopee" and loader.in_reserved_range(r.shopee_shop_id)
+        ]
+        if not found:
+            raise loader.SampleShopRefused(f"{_REFUSED}: no sample shop in the reserved range")
+        if len(found) > 1:
+            raise loader.SampleShopRefused(
+                f"{_REFUSED}: {len(found)} sample shops in the reserved range"
+            )
+        shop = found[0]
+        loader.check_target(
+            shop.id,
+            platform=shop.platform,
+            shopee_shop_id=shop.shopee_shop_id,
+            has_credentials=await loader._has_credentials(session, shop.id),
+        )
+        return shop.id
+
+
+async def _find(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID:
+    if await _uses_owner_function(factory):
+        shop_id, _ = await _call_owner_function(factory, delete=False)
+        if shop_id in loader.FORBIDDEN_SHOP_IDS:
+            raise loader.SampleShopRefused(f"shop {shop_id} is never written by the sample loader")
+        return shop_id
+    return await _find_here(factory)
+
+
+async def _last_day(factory: async_sessionmaker[AsyncSession], shop_id: uuid.UUID) -> date | None:
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
+
+    async with factory() as session:
+        async with with_shop_scope(session, shop_id):
+            return await session.scalar(
+                select(func.max(ShopeeShopMetricsDaily.day)).where(
+                    ShopeeShopMetricsDaily.shop_id == shop_id
+                )
+            )
+
+
+def _replace_through_owner_function(shop_id: uuid.UUID) -> loader.Replace:
+    async def replace(factory: async_sessionmaker[AsyncSession], sid: uuid.UUID) -> int:
+        if sid != shop_id:  # the loader resolved another shop: never delete for it
+            raise loader.SampleShopRefused(f"{_REFUSED}: shop {sid} is not the one found")
+        found, deleted = await _call_owner_function(factory, delete=True)
+        if found != sid:  # pragma: no cover - the function finds the same one shop
+            raise loader.SampleShopRefused(f"{_REFUSED}: the owner function found another shop")
+        return deleted
+
+    return replace
+
+
+async def reload_sample_shop(
+    factory: async_sessionmaker[AsyncSession], *, now: datetime | None = None
+) -> ReloadReport:
+    """Move the sample shop's window to end yesterday (GMT+7); idempotent per day."""
+    from juli_backend.repositories import utc_now_naive
+
+    now = now or utc_now_naive()
+    end = target_end_date(now)
+    try:
+        shop_id = await _find(factory)
+    except (loader.SampleShopRefused, ResetRefused) as exc:
+        logger.warning("sample_shop_reload refused: %s", exc)
+        return ReloadReport("refused", None, end, reason=str(exc))
+    last = await _last_day(factory, shop_id)
+    if last is not None and last >= end:
+        logger.info("sample_shop_reload current: shop=%s ends %s", shop_id, last)
+        return ReloadReport("current", shop_id, end)
+    owner_function = await _uses_owner_function(factory)
+    replace = _replace_through_owner_function(shop_id) if owner_function else None
+    try:
+        loaded = await loader.load(
+            factory, generate(end), shop_id=shop_id, now=now, replace=replace
+        )
+    except (loader.SampleShopRefused, ResetRefused) as exc:
+        logger.warning("sample_shop_reload refused: %s", exc)
+        return ReloadReport("refused", shop_id, end, reason=str(exc))
+    report = ReloadReport(
+        "reloaded",
+        loaded.shop_id,
+        end,
+        deleted=loaded.deleted,
+        stored=loaded.outcome.get("stored", 0),
+        duplicate=loaded.outcome.get("duplicate", 0),
+        days_materialized=loaded.days_materialized,
+    )
+    logger.info(
+        "sample_shop_reload reloaded: shop=%s end=%s deleted=%d stored=%d duplicate=%d days=%d",
+        report.shop_id,
+        end,
+        report.deleted,
+        report.stored,
+        report.duplicate,
+        report.days_materialized,
+    )
+    return report
+
+
+__all__ = ["OWNER_FUNCTION", "ReloadReport", "reload_sample_shop", "target_end_date"]

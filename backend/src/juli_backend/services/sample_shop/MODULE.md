@@ -2,8 +2,8 @@
 
 ## Responsibility
 The synthetic Shopee sample shop ("Dữ liệu mẫu", P100 Session 2) shared by the loader
-(`scripts/sample_shop`, which imports this package; the backend never imports `scripts/`) and the
-API. Contract: `fasttrack/contracts/p100-s2-demo.md`.
+(`scripts/sample_shop`, a thin CLI that imports this package; the backend never imports
+`scripts/`), the worker's nightly reload and the API. Contract: `fasttrack/contracts/p100-s2-demo.md`.
 
 ## Public Interface
 - `catalog` — the six synthetic products (`PRODUCTS`), the reserved Seller Centre id range
@@ -18,6 +18,21 @@ API. Contract: `fasttrack/contracts/p100-s2-demo.md`.
   style profile, 3 titles per product, banners on the open voucher / cover cards) and the title
   route's sample helpers (`latest_title`, `live_titles_used`, `llm_title_row`,
   `SAMPLE_LIVE_TITLES_PER_PRODUCT`).
+
+- `generator` (moved from `scripts/`, b5) — `generate(end_date)` → `SampleShop`: the 30 days of
+  Connector-shaped posts, pure and deterministic.
+- `loader` (b5) — `load(factory, sample, shop_id=, now=, replace=)`: ensure the shop (the safety
+  rules: `check_target`, `SampleShopRefused`), replace its generated data, write costs, ingest
+  through `services.ingest`, `materialize.backfill_shop`, `decisions.run`. The CLI
+  (`python -m scripts.sample_shop`) and the job call it.
+- `reset` (moved, b5) — `GENERATED_TABLES` / `REVIEWER_TABLES` / `SEED_TABLES` / `KEEP_TABLES`,
+  `replace_generated` (a reload, owner connection) and `wipe` (the operator's `--reset`).
+- `decisions` (moved, b5) — the loader's session handling around `seed`.
+- `reload` (b5) — `reload_sample_shop(factory, now=)`, the beat task
+  `juli_backend.sample_shop_reload` (17:30 UTC = 00:30 GMT+7): the window moves to end yesterday
+  (GMT+7), a no-op when already current; on Postgres it deletes through migration 144's
+  `public.sample_shop_replace_generated(p_delete)` (SECURITY DEFINER, EXECUTE for `juli_app`
+  only, takes no shop id, finds and checks THE sample shop itself). Cards stay.
 
 ## Rules
 - No LLM, no network, no platform call: arithmetic and fixed strings only. (The one live title

@@ -290,6 +290,13 @@ celery_app.conf.update(
             "task": "juli_backend.shopee_layer4_rebuild",
             "schedule": crontab(hour=22, minute=27),
         },
+        # b5 (owner #335): the reviewer sample shop's window moves to end yesterday (GMT+7), no
+        # CLI. 17:30 UTC = 00:30 GMT+7, after the VN day closes; hour 17 is used by no slot above.
+        # Writes only THE sample shop (migration 144's owner function). Default queue.
+        "sample-shop-reload": {
+            "task": "juli_backend.sample_shop_reload",
+            "schedule": crontab(hour=17, minute=30),
+        },
         "businesses-backfill": {
             "task": "juli_backend.businesses_backfill",
             "schedule": crontab(minute="6-59/10"),
