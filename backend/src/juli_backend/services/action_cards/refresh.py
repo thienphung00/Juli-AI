@@ -113,7 +113,7 @@ async def maybe_poll_tiktok_data(session: AsyncSession, shop_id: uuid.UUID) -> N
     from juli_backend.core.security.tiktok_oauth import TikTokOAuthService
     from juli_backend.integrations.tiktok import RateLimiter, TikTokAuth
     from juli_backend.services.etl.consumer import EtlConsumer
-    from juli_backend.services.ingestion import make_etl_handoff
+    from juli_backend.services.ingest_dispatch import make_etl_handoff
     from juli_backend.workers.services.polling import FujiwaPollConfig, run_fujiwa_poll_cycle
 
     async def _dlq_handoff(channel: str, shop_key: str, payload: bytes) -> None:

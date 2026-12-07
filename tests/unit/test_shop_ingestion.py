@@ -42,7 +42,7 @@ from juli_backend.models.models import (
 from juli_backend.repositories import ShopIngestionStateRepo, TikTokCredentialRepo
 from juli_backend.services.etl.consumer import EtlConsumer
 from juli_backend.services.ingest.tiktok_canonical import backfill_create_time_from
-from juli_backend.services.ingestion import make_etl_handoff
+from juli_backend.services.ingest_dispatch import make_etl_handoff
 from juli_backend.workers.services.polling import FujiwaPollConfig
 from juli_backend.workers.services.polling import ingestion as ingestion_module
 from juli_backend.workers.services.polling.ingestion import (
@@ -287,7 +287,7 @@ class _RecordingDispatcher:
 
 class TestOAuthCallbackEnqueuesBootstrap:
     async def _callback(self, monkeypatch, *, dispatcher, fail_commit=False):
-        from juli_backend.services.ingestion import set_bootstrap_dispatcher
+        from juli_backend.services.ingest_dispatch import set_bootstrap_dispatcher
         from juli_backend.services.tiktok import oauth
 
         events: list[str] = []
@@ -342,7 +342,7 @@ class TestOAuthCallbackEnqueuesBootstrap:
 
     @pytest.mark.asyncio
     async def test_an_unbound_dispatcher_does_not_fail_the_callback(self, monkeypatch, caplog):
-        from juli_backend.services.ingestion import set_bootstrap_dispatcher
+        from juli_backend.services.ingest_dispatch import set_bootstrap_dispatcher
         from juli_backend.services.tiktok import oauth
 
         monkeypatch.setattr(

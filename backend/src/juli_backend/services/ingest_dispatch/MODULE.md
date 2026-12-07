@@ -1,4 +1,4 @@
-# backend/src/juli_backend/services/ingestion
+# backend/src/juli_backend/services/ingest_dispatch
 
 ## Purpose
 

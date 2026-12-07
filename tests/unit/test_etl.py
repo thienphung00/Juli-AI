@@ -81,7 +81,7 @@ def _order_record(
 
 
 async def test_make_etl_handoff_wires_producer_to_consumer(session, shop, publish_dlq):
-    from juli_backend.services.ingestion.handoff import make_etl_handoff
+    from juli_backend.services.ingest_dispatch.handoff import make_etl_handoff
 
     consumer = EtlConsumer(session=session, publish_dlq=publish_dlq)
     handoff = make_etl_handoff(consumer)

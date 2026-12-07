@@ -27,7 +27,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from juli_backend.services.etl.consumer import EtlConsumer
-from juli_backend.services.ingestion import make_etl_handoff
+from juli_backend.services.ingest_dispatch import make_etl_handoff
 from juli_backend.workers.services.polling import FujiwaPollConfig
 from juli_backend.workers.services.polling.ingestion import (
     enumerate_pollable_shops,

@@ -106,7 +106,7 @@ from juli_backend.services.ingest import (
     TikTokCanonicalSync,
     record_touched_days,
 )
-from juli_backend.services.ingestion import HandoffFn
+from juli_backend.services.ingest_dispatch import HandoffFn
 from juli_backend.services.onboarding import history_days_available, max_lookback_days
 from juli_backend.services.order_costs import OrderCostsResult, sync_order_costs
 from juli_backend.services.tiktok import (

@@ -109,7 +109,7 @@ it as the follow-up that makes real runs on a seller's own shop possible; before
 ## Dependencies
 
 - ``juli_backend.integrations.tiktok`` — Partner API client types (via OAuth/verify paths)
-- ``juli_backend.services.ingestion`` — ``HandoffFn`` contract for ETL handoff
+- ``juli_backend.services.ingest_dispatch`` — ``HandoffFn`` contract for ETL handoff
 - ``juli_backend.database`` — credential and shop persistence (OAuth callback wiring)
 - No direct ETL transform imports — ingest channels are resolved and handed off upstream
 

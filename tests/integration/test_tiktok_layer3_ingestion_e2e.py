@@ -35,7 +35,7 @@ from juli_backend.repositories.repos import (
     WorkflowWebhookSignalsRepo,
 )
 from juli_backend.services.etl.consumer import EtlConsumer
-from juli_backend.services.ingestion.handoff import make_etl_handoff
+from juli_backend.services.ingest_dispatch.handoff import make_etl_handoff
 from juli_backend.services.webhook.app import WEBHOOK_PATH, create_app
 from juli_backend.workers.services.polling.orchestrate import (
     FujiwaPollConfig,

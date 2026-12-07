@@ -16,7 +16,7 @@ THIN_ADAPTER_ROUTES: dict[str, dict[str, frozenset[str]]] = {
         "forbidden_modules": frozenset(
             {
                 "juli_backend.services.etl.consumer",
-                "juli_backend.services.ingestion.handoff",
+                "juli_backend.services.ingest_dispatch.handoff",
                 "juli_backend.services.tiktok.webhook_handlers",
                 "juli_backend.services.tiktok.webhook_raw_log",
                 "juli_backend.services.webhook.app",

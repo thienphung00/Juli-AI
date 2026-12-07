@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from juli_backend.services.cdp_speed import webhook_catalog_enqueue_reason
 from juli_backend.services.etl.consumer import ProcessOutcome
 from juli_backend.services.etl.record import IngestRecord
-from juli_backend.services.ingestion.handoff import HandoffFn
+from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 from juli_backend.services.tiktok.webhook_catalog import catalog_id_for_event
 from juli_backend.services.webhook.material_dispatch import maybe_enqueue_material_analytics_compute
 
