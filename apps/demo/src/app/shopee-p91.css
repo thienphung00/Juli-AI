@@ -883,6 +883,41 @@ button.sv-head:disabled {
   background: #fdecec;
 }
 
+/* Tồn kho (batch 2): Sản phẩm · Tồn hiện tại · Bán/ngày · Hết hàng khoảng · Cần nhập thêm */
+.kh-stock {
+  margin-top: 12px;
+}
+
+.kh-stock__table {
+  border: 1px solid var(--qd-border-2);
+  border-radius: 10px;
+}
+
+.kh-stock__row {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) repeat(4, minmax(84px, 1fr));
+  gap: 8px;
+  border-bottom: 1px solid var(--qd-line-2);
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.kh-stock__row > :not(:first-child) {
+  text-align: right;
+}
+
+.kh-stock__row--head {
+  background: var(--qd-soft);
+  color: var(--qd-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.kh-stock__row--sku > span:first-child {
+  padding-left: 14px;
+  color: var(--qd-muted);
+}
+
 .kh-cap {
   display: flex;
   flex-direction: column;
