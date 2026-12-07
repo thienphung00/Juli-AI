@@ -20,6 +20,8 @@ SHOPEE_SOURCES = {
     "the_san_pham": "Thẻ sản phẩm",
 }
 TIKTOK_TAB_SHOP = "Tab cửa hàng"
+#: kinds named after a Seller Centre programme: no such kind on an open-API platform
+SELLER_CENTRE_ONLY_KINDS = frozenset({"program_registration"})
 METRICS_VI = {
     "gmv": "GMV",
     "orders": "Đơn hàng",
@@ -92,7 +94,7 @@ def tiktok_labels() -> LabelTable:
     keep = {k for k, spec in TRAFFIC_SOURCES.items() if Platform.tiktok in spec.available_on}
     sources = {k: v for k, v in SHOPEE_SOURCES.items() if k in keep}
     sources["trang_shop"] = TIKTOK_TAB_SHOP  # glossary: TikTok's term, never "Trang shop"
-    kinds = {k: v for k, v in KINDS_VI.items() if "Shopee" not in v}
+    kinds = {k: v for k, v in KINDS_VI.items() if k not in SELLER_CENTRE_ONLY_KINDS}
     return LabelTable("tiktok", sources, dict(METRICS_VI), kinds)
 
 

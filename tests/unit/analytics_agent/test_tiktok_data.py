@@ -180,7 +180,8 @@ async def test_lookup_of_gmv_orders_aov_is_still_answered() -> None:
         out = await lookup.run_lookup(
             _port(), tiktok_labels(), "metric_total", metric, PRESET, AS_OF
         )
-        assert out["value_raw"] is not None, metric
+        assert isinstance(out["value_raw"], int | float), metric
+        assert out["value"] != "—", metric
 
 
 async def test_the_gate_opens_only_when_every_day_of_the_period_has_ads_spend() -> None:
@@ -436,7 +437,7 @@ async def test_the_platform_reaches_the_services_only_for_tiktok(
         async def _q(sql: str, **p: Any) -> list[dict[str, Any]]:
             return [{"day": d, "ads_spend": 1.0} for d in days(a, b)]
 
-        port._q = _q  # type: ignore[method-assign]
+        monkeypatch.setattr(port, "_q", _q)
         await port.overview(a, b)
         await port.critical(a, b)
         await port.metric_view("gmv", a, b, None)

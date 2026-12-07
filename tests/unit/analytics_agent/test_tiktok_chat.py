@@ -14,12 +14,12 @@ import os
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Literal, cast
 
 import pytest
 
 from juli_backend.services.analytics_agent import AskRequest, engine, labels_for, run
-from juli_backend.services.analytics_agent.types import TEMPLATES, Usage
+from juli_backend.services.analytics_agent.types import TEMPLATES, LLMPort, Usage
 from tests.unit.analytics_agent.fakes import (
     AS_OF,
     FakeCardEngine,
@@ -148,7 +148,7 @@ async def ask(
     parsed: dict[str, Any] | None = None,
     jev: FakeJev | None = None,
     data: AdsData | None = None,
-    platform: str = "tiktok",
+    platform: Literal["shopee", "tiktok"] = "tiktok",
     engine_port: Any = None,
     llm: RecLLM | None = None,
     **req_kw: Any,
@@ -160,7 +160,7 @@ async def ask(
     res = await run(
         AskRequest(
             shop_id=SHOP,
-            platform=platform,  # type: ignore[arg-type]
+            platform=platform,
             as_of=AS_OF,
             text=None if template else text,
             template=template,
@@ -276,9 +276,9 @@ def test_every_kept_money_word_is_either_gated_or_known_not_to_need_ads() -> Non
 @pytest.mark.parametrize("metric", ["margin", "cost_ratio", "ads_spend", "profit"])
 def test_a_kept_ads_money_answer_is_not_reused_on_tiktok(metric: str) -> None:
     kept = {"metrics": ["orders", metric]}
-    assert engine._kept_has_ads_money("tiktok", kept)
-    assert not engine._kept_has_ads_money("shopee", kept)
-    assert not engine._kept_has_ads_money("tiktok", {"metrics": ["orders", "gmv"]})
+    assert engine._kept_has_ads_money("tiktok", kept) is True
+    assert engine._kept_has_ads_money("shopee", kept) is False
+    assert engine._kept_has_ads_money("tiktok", {"metrics": ["orders", "gmv"]}) is False
 
 
 def test_every_system_prompt_is_free_of_shopee_after_the_tiktok_replacement() -> None:
@@ -287,7 +287,7 @@ def test_every_system_prompt_is_free_of_shopee_after_the_tiktok_replacement() ->
 
     from juli_backend.services import analytics_agent
 
-    wrap = engine._PlatformLLM(None, "TikTok Shop")  # type: ignore[arg-type]
+    wrap = engine._PlatformLLM(cast(LLMPort, None), "TikTok Shop")
     seen = 0
     for mod in pkgutil.walk_packages(analytics_agent.__path__, analytics_agent.__name__ + "."):
         module = importlib.import_module(mod.name)
@@ -308,14 +308,17 @@ async def test_the_agent_turn_also_goes_through_the_platform_wrapper() -> None:
             return [], Usage()
 
     inner = Inner()
-    wrap = engine._PlatformLLM(inner, "TikTok Shop")  # type: ignore[arg-type]
+    wrap = engine._PlatformLLM(cast(LLMPort, inner), "TikTok Shop")
     await wrap.agent("Bạn là trợ lý Shopee", [], [])
     assert inner.systems == ["Bạn là trợ lý TikTok Shop"]
 
 
 async def test_a_period_with_one_day_without_ads_stays_a_dash() -> None:
     """The gate reads EVERY day of the requested period (T2 `ads_known`), not any day."""
-    first_day_missing = lambda d: d > AS_OF - timedelta(days=7)  # noqa: E731
+
+    def first_day_missing(d: date) -> bool:
+        return d > AS_OF - timedelta(days=7)
+
     it = intent(question_type="status", metric_phrase="profit")
     sink, _, llm, jev, _ = await ask(
         parsed={"restated_vi": "Lợi nhuận", "intents": [it]},

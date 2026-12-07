@@ -123,12 +123,15 @@ def _labels_for(module: Any, platform: str) -> Any:
 
 def templates_for(templates: list[TemplateInfo], platform: str) -> list[TemplateInfo]:
     """The templates a shop of this platform is offered: Shopee gets the engine's list as it is;
-    a TikTok shop gets only the keys the engine names for it (one list, in ``analytics_agent``)."""
-    if platform != "tiktok":
+    a shop read through the open API (TikTok) gets only the keys the engine names for it (one
+    list, in ``analytics_agent``)."""
+    from juli_backend.services.capabilities import reads_seller_centre
+
+    if reads_seller_centre(platform):
         return list(templates)
     from juli_backend.services.analytics_agent import engine as agent_engine
 
-    keys = agent_engine.TIKTOK_TEMPLATE_KEYS
+    keys = agent_engine.API_SHOP_TEMPLATE_KEYS
     return [t for t in templates if t.key in keys]
 
 

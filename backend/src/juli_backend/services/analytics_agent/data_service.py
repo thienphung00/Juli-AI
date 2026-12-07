@@ -22,6 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.services.analytics_agent.types import TIKTOK_UNKNOWN_REASON
+from juli_backend.services.capabilities import reads_seller_centre
 from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
 from juli_backend.services.shopee_analytics import ads_gate
 from juli_backend.services.shopee_analytics.catalog import DELETED_PRODUCT_NAME
@@ -457,7 +458,9 @@ class ServiceData:
 
     @property
     def _tiktok(self) -> bool:
-        return self.platform == "tiktok"
+        """Read through the open API (TikTok Shop), not Seller Centre pages: no stock history,
+        voucher / affiliate lines, ads rows or engine cards here (``reads_seller_centre``)."""
+        return not reads_seller_centre(self.platform)
 
     async def ads_known(self, a: date, b: date) -> bool:
         """Is the shop's ads spend known on EVERY day of [a, b]? (NULL is not 0; a missing day

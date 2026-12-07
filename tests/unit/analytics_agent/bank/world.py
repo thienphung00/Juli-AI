@@ -108,10 +108,11 @@ def build_sqlite(path: Path, *, tiktok: bool = False) -> uuid.UUID:
         async with async_sessionmaker(eng, expire_on_commit=False)() as s:
             sid = await seed_into(s)
             if tiktok:
-                for table in ("shop_metrics_daily", "product_metrics_daily"):
-                    await s.execute(
-                        text(f"update {table} set ads_spend = null, ads_gmv = null")  # noqa: S608
-                    )
+                for sql in (
+                    "update shop_metrics_daily set ads_spend = null, ads_gmv = null",
+                    "update product_metrics_daily set ads_spend = null, ads_gmv = null",
+                ):
+                    await s.execute(text(sql))
             await s.commit()
         await eng.dispose()
         return sid

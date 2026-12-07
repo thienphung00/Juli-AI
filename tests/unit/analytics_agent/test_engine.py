@@ -222,7 +222,7 @@ async def test_lookup_renders_data_answer_without_llm_text_or_card() -> None:
 
 
 async def test_tiktok_chat_is_on_answers_from_data_with_no_card_and_no_data_missing() -> None:
-    # T3 (was `before_w3_says_data_missing`): TikTok is in ANALYTICS_PLATFORMS, so a why question
+    # T3 (was `before_w3_says_data_missing`): TikTok has Chat (read_shop_totals), so a why question
     # runs its chain; there is no TikTok card engine, so no card and no "Chưa có đề xuất" box
     llm = FakeLLM({"restated_vi": "Vì sao đơn giảm", "intents": [intent()]}, text=TEXT)
     sink, res = await go(
