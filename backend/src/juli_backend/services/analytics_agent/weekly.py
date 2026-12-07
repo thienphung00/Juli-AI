@@ -297,7 +297,8 @@ async def run_weekly(
         actions.append(("ads_budget", None, "ngày chi dưới ngân sách không có đơn"))
 
     # 4. which traffic source fell
-    srows = await data.source_daily(w.prev[0], w.cur[1])
+    # a source outside the shop total (TikTok's Tab cửa hàng) is no channel that dropped
+    srows = [r for r in await data.source_daily(w.prev[0], w.cur[1]) if r.get("in_total", True)]
     sn, sb = source_gmv(w.cur, srows), source_gmv(w.prev, srows)
     fell = sorted(
         ((k, sn.get(k, 0.0) - v) for k, v in sb.items() if sn.get(k, 0.0) < v), key=lambda t: t[1]

@@ -13,7 +13,7 @@ import hashlib
 import logging
 import os
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -52,6 +52,13 @@ from juli_backend.services.analytics_agent.types import (
     LabelTable,
     LLMPort,
     Template,
+    Usage,
+)
+from juli_backend.services.capabilities import (
+    Route,
+    can,
+    platform_name,
+    reads_seller_centre,
 )
 from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
 
@@ -91,9 +98,57 @@ LABELS_FOR_OFFER = {
 NO_TIKTOK_CARD_VI = "Chưa có đề xuất cho TikTok"
 #: the window a template widens to when its fixed 7 days hold no data (owner #113)
 TEMPLATE_WIDER = "last_30d_vs_prev_30d"
-ANALYTICS_PLATFORMS = ("shopee",)  # TikTok joins when P101 W3 opens its analytics routes (U12)
-#: Platforms whose recommendation engine can fill a draft card (Shopee only for now).
-CARD_PLATFORMS = ("shopee",)
+#: owner 06/12: a TikTok shop (read through the open API, not Seller Centre) has 3 templates while
+#: its profit is "—"; the margin and cost templates are off (not offered, refused when asked)
+API_SHOP_TEMPLATE_KEYS = ("improve_gmv", "improve_conversion", "increase_visibility")
+#: the one line such a shop gets for advice / weekly analysis / explain / create (no card engine)
+API_SHOP_OFFER_VI = (
+    "Juli có thể xem số liệu (đơn, GMV, lượt xem, CTR…) và giải thích vì sao một chỉ số đổi. "
+    "Bạn muốn làm gì?"
+)
+
+
+def templates_for(platform: str) -> tuple[Template, ...]:
+    """The templates a shop of this platform is offered (Seller Centre shops: all five)."""
+    if not reads_seller_centre(platform):
+        return tuple(t for t in TEMPLATES if t.key in API_SHOP_TEMPLATE_KEYS)
+    return TEMPLATES
+
+
+class _PlatformLLM:
+    """A TikTok shop's model port: the system prompts say "TikTok Shop", never "Shopee" (the
+    Vietnamese answers the model writes are built from them). A Shopee ask uses the port as it
+    is, so its prompts stay byte-identical."""
+
+    def __init__(self, inner: LLMPort, platform_word: str) -> None:
+        self._inner, self._word = inner, platform_word
+
+    def _say(self, system: str) -> str:
+        return system.replace("Shopee", self._word)
+
+    async def parse(
+        self, system: str, tool: dict[str, Any], user: str
+    ) -> tuple[dict[str, Any] | None, Usage]:
+        return await self._inner.parse(self._say(system), tool, user)
+
+    def stream_text(self, system: str, user: str) -> AsyncIterator[str]:
+        return self._inner.stream_text(self._say(system), user)
+
+    async def text(self, system: str, user: str) -> tuple[str, Usage]:
+        return await self._inner.text(self._say(system), user)
+
+    async def agent(
+        self,
+        system: str,
+        tools: list[dict[str, Any]],
+        messages: list[dict[str, Any]],
+        *,
+        force_tool: str | None = None,
+    ) -> tuple[list[dict[str, Any]], Usage]:
+        return await self._inner.agent(self._say(system), tools, messages, force_tool=force_tool)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
 
 
 class _Out:
@@ -173,27 +228,103 @@ async def _latest(data: DataPort, as_of: date) -> date | None:
 
 
 def _platform_has_analytics(platform: str) -> bool:
-    from juli_backend.services.capabilities.registry import Route, can
-
-    return platform in ANALYTICS_PLATFORMS and can(platform, "read_shop_totals").route != Route.none
+    return can(platform, "read_shop_totals").route != Route.none
 
 
 #: money metrics that need the shop's ads spend (profit, the margins, the break-even ROAS)
-ADS_DEPENDENT_METRICS = frozenset({"profit", "margin", "roas_break_even", "cost_ratio"})
+ADS_DEPENDENT_METRICS = frozenset(
+    {
+        "profit",
+        "margin",
+        "roas_break_even",
+        "cost_ratio",
+        "ads_spend",
+        "roas",
+        "product_profit",
+        "ads_gmv",
+        "ads_unattributed",
+        "ads_no_order_days",
+        "other_marketing",
+        "cost_total",
+        "cost_ads",
+        "cost_affiliate",
+        "cost_offers",
+    }
+)
+#: entities whose figures are the ads' own (no TikTok source: one line, nothing is read)
+ADS_ENTITIES = frozenset({"campaign", "ads_total", "ad_line", "product_loss"})
+#: kept-result metrics (`followup.keep`) that are ads-dependent money
+#: (the registry's ads-dependent keys, plus the kept vocabulary's own words for the same money)
+_KEPT_ADS_METRICS = ADS_DEPENDENT_METRICS | frozenset(
+    {"break_even", "spend", "profit_per_order", "cpa"}
+)
+#: chains whose figures are ads-dependent money whatever metric the router named (the chain's
+#: metric can be rewritten after the gate: it is checked again on the executed chain)
+ADS_CHAINS = frozenset({"profit_change", "cost_change", "ads_change"})
 
 
-async def _tiktok_profit_gate_open(data: DataPort, as_of: date) -> bool:
-    """True when the shop's ads spend is known: any day carries an ads figure (NULL is not 0)."""
-    return any(r.get("ads_spend") is not None for r in await data.shop_daily(as_of))
+def _requested_ranges(
+    intent: dict[str, Any],
+    dec: dict[str, Any],
+    as_of: date,
+    latest: date | None,
+) -> list[tuple[date, date]]:
+    """The periods a metric answer reads: the current window and the one it is compared with."""
+    preset = str(dec.get("window") or "last_30d_vs_prev_30d")
+    w = windows.build_windows(
+        preset,
+        windows.anchor_for(preset, as_of, latest or as_of),
+        sale_aware=True,
+        **_window_args(intent, dec),
+    )
+    if latest is not None and w.cur[0] <= latest:
+        w = windows.clip_to_freshness(w, latest)
+    return [w.cur, *([w.prev] if w.prev else [])]
 
 
-async def _tiktok_profit_gated(platform: str, metric: str, data: DataPort, as_of: date) -> bool:
-    """Owner W3-Q5 = a: a TikTok shop's profit and margins are "—" (reason `ads_scope_missing`)
-    until its ads spend is known; never a before-ads number under the profit label."""
-    return (
-        platform == "tiktok"
-        and metric in ADS_DEPENDENT_METRICS
-        and not await _tiktok_profit_gate_open(data, as_of)
+async def _tiktok_profit_gated(
+    platform: str,
+    metric: str,
+    data: DataPort,
+    ranges: list[tuple[date, date]],
+) -> bool:
+    """Owner W3-Q5 = a: a TikTok shop's profit, margins, ROI, break-even ROAS, ads and total cost
+    are "—" (reason `ads_scope_missing`) unless its ads spend is known on EVERY day of the
+    requested periods; never a before-ads number under the profit label."""
+    if reads_seller_centre(platform) or metric not in ADS_DEPENDENT_METRICS:
+        return False
+    for a, b in ranges:
+        if not await data.ads_known(a, b):
+            return True
+    return False
+
+
+def _ads_dash(labels: Any, metric: str) -> dict[str, Any]:
+    """The one answer an ads-dependent metric gets on a TikTok shop without ads spend: a dash."""
+    return {
+        "type": "data_answer",
+        "kind": "metric_total",
+        "title_vi": labels.metric(metric),
+        "value": "—",
+        "value_raw": None,
+        "reason_code": REASON_ADS_SCOPE_MISSING,
+        "stop": "data_answer",
+    }
+
+
+def _kept_has_ads_money(platform: str, kept: dict[str, Any]) -> bool:
+    """A TikTok shop's follow-up never reads profit / ads figures out of a kept result: it is
+    asked afresh, where the ads gate decides (C2)."""
+    kept_metrics = set(kept.get("metrics") or [])
+    return not reads_seller_centre(platform) and bool(_KEPT_ADS_METRICS & kept_metrics)
+
+
+def _card_only(platform: str, intent: dict[str, Any]) -> bool:
+    """A TikTok intent that is advice, a plan, a card request or a card explanation: refused by
+    code, so the Jev router is not asked (`routing.decide` ignores its answers for these)."""
+    return not reads_seller_centre(platform) and (
+        intent.get("question_type") in ("create_card", "explain_card")
+        or routing.wants_advice(intent)
     )
 
 
@@ -238,12 +369,13 @@ async def run(
     """Run one ask. `data` / `card_engine` default to the service-backed adapters over
     `read_session_factory`."""
     t0 = time.monotonic()
+    llm = _PlatformLLM(llm, platform_name(req.platform))  # "Shopee" -> "Shopee": unchanged
     result = AnswerResult()
     out = _Out(sink, result)
     clock = now or (lambda: datetime.now(VN))
     if data is None:
         assert read_session_factory is not None, "read_session_factory or data is required"
-        data = ServiceData(read_session_factory, req.shop_id)
+        data = ServiceData(read_session_factory, req.shop_id, platform=req.platform)
         # F5 (owner #288): old data is judged on the real clock, as the builder judges it
         card_engine = card_engine or ServiceCardEngine(read_session_factory, req.shop_id, now=clock)
     as_of = req.as_of or (clock().date() - timedelta(days=1))
@@ -283,16 +415,18 @@ async def _unsupported(
     """J11: nothing fits -> Juli offers the closest thing it can do, or asks ONE question; never a
     number. The unmet request is logged (hash, restatement, parser output) in the run's routing."""
     metric = routing.metric_from_phrase((intent or {}).get("metric_phrase"))
+    if not reads_seller_centre(platform) and metric in ADS_DEPENDENT_METRICS:
+        metric = None  # never offer a number the shop cannot have
     offer = (
         f"Juli có thể cho bạn xem {LABELS_FOR_OFFER.get(metric, metric)} theo kỳ bạn chọn. "
         "Bạn muốn xem kỳ nào?"
         if metric
-        else OFFER_VI
+        else (OFFER_VI if reads_seller_centre(platform) else API_SHOP_OFFER_VI)
     )
     ev: dict[str, Any] = {
         "type": "unsupported",
         "text_vi": offer,
-        "templates": [t.key for t in TEMPLATES],
+        "templates": [t.key for t in templates_for(platform)],
     }
     if switch:
         ev["switch_platform"] = switch
@@ -324,12 +458,14 @@ async def _run(
     pinned = (req.pending or {}).get("anchor") if req.choice else None
     if pinned:
         as_of = date.fromisoformat(pinned)
-    latest = await _latest(data, as_of) if _platform_has_analytics(req.platform) else None
-    blocks: list[tuple[dict[str, Any], dict[str, Any]]] = []  # (intent, decision)
-    more: list[dict[str, Any]] = []
+    if template is not None and template.key not in {t.key for t in templates_for(req.platform)}:
+        template = None  # a template this platform does not have: refused before any model call
     if req.template and template is None:
         await _unsupported(out, result, req.platform)
         return
+    latest = await _latest(data, as_of) if _platform_has_analytics(req.platform) else None
+    blocks: list[tuple[dict[str, Any], dict[str, Any]]] = []  # (intent, decision)
+    more: list[dict[str, Any]] = []
     if template:
         restated = routing.RESTATE_PREFIX + template.label_vi
         blocks.append(
@@ -369,7 +505,11 @@ async def _run(
             await _unsupported(out, result, req.platform, text=req.text)
             return
         restated = parsed["restated"]
-        if req.previous and (pick := followup.classify(req.text or "", parsed, req.previous)):
+        if (
+            req.previous
+            and (pick := followup.classify(req.text or "", parsed, req.previous))
+            and not _kept_has_ads_money(req.platform, pick.kept)
+        ):
             got = followup.answer(req.text or "", pick.kept)
             if got is not None:  # #136: 1-3 sentences from the kept result, no re-run, no frame
                 await out.emit({"type": "restated", "text_vi": restated})
@@ -403,7 +543,7 @@ async def _run(
         more = parsed["more"] + parsed["intents"][max_intents or routing.MAX_INTENTS :]
         # owner #115: a pairing the capability table does not have is refused before routing
         refused = {id(i): r for i in intents if (r := applies.refusal(i, labels)) is not None}
-        asked = [i for i in intents if id(i) not in refused]
+        asked = [i for i in intents if id(i) not in refused and not _card_only(req.platform, i)]
         # one Jev routing request per intent, in parallel
         replies = iter(await asyncio.gather(*(routing.route(jev, i) for i in asked)))
         for intent in intents:
@@ -413,7 +553,11 @@ async def _run(
                 )
                 blocks.append((intent, {"outcome": applies.STOP, "refusal": no}))
                 continue
-            answers, u = next(replies)
+            if _card_only(req.platform, intent):
+                answers: dict[str, dict[str, Any]] = {}
+                u = Usage()
+            else:
+                answers, u = next(replies)
             result.cost_usd += u.cost_usd
             dec = routing.decide(intent, answers)
             result.routing.append(
@@ -723,6 +867,20 @@ async def _answer_inner(
     latest: date | None = None,
 ) -> None:
     mode = dec.get("mode", "why")
+    card_modes = ("explain", "create", "advise", "analysis")
+    if not reads_seller_centre(req.platform) and mode in card_modes:
+        # a TikTok shop: no card engine, and advice / the weekly analysis / a stored card all
+        # carry profit: one line, no draft, no profit (C2, C5)
+        await out.emit(
+            {
+                "type": "label",
+                "stop_reason": "data_missing",
+                "text_vi": NO_TIKTOK_CARD_VI,
+                "detail_vi": None,
+            }
+        )
+        result.stop_reasons.append("data_missing")
+        return
     if mode == "explain":  # T4: explain one stored card (explain.py)
         await out.emit(present.status("checking_data"))
         text = intent.get("raw_text") or intent.get("msg_text") or req.text
@@ -738,7 +896,7 @@ async def _answer_inner(
         what = await create_card.run_create(
             intent=intent,
             data=data,
-            engine=engine if req.platform in CARD_PLATFORMS else None,
+            engine=engine if reads_seller_centre(req.platform) else None,
             jev=jev,
             labels=labels,
             as_of=as_of,
@@ -851,6 +1009,26 @@ async def _answer_inner(
         )
         result.stop_reasons.append("data_missing")
         return
+    if not reads_seller_centre(req.platform):
+        gate_metric = dec.get("metric") or lookup.default_metric(dec.get("chain"))
+        ranges = _requested_ranges(intent, dec, as_of, latest)
+        if routing.entity_kind(intent) in ADS_ENTITIES:  # the ads' own rows: no TikTok source
+            await out.emit(
+                {
+                    "type": "label",
+                    "stop_reason": "data_missing",
+                    "text_vi": entities.NO_DATA_VI,
+                    "detail_vi": None,
+                }
+            )
+            result.stop_reasons.append("data_missing")
+            return
+        if await _tiktok_profit_gated(req.platform, gate_metric, data, ranges):
+            # W3-Q5: profit, margins, ROI, ads and total cost are "—" until the ads spend is
+            # known on every day of the period; nothing is read, no product is resolved
+            await out.emit(_ads_dash(labels, gate_metric))
+            result.stop_reasons.append("data_answer")
+            return
     item_id: str | None = dec.get("item_id")
     if dec.get("scope") == "product" and not item_id and intent.get("product_phrase"):
         prod, u = await routing.resolve_product(data, jev, intent)
@@ -893,22 +1071,6 @@ async def _answer_inner(
         result.stop_reasons.append("data_missing")
         return
     await out.emit(present.status("checking_data"))
-    gate_metric = dec.get("metric") or lookup.default_metric(dec.get("chain"))
-    if await _tiktok_profit_gated(req.platform, gate_metric, data, as_of):
-        # W3-Q5: profit and the margins are "—" until the shop's ads spend is known
-        await out.emit(
-            {
-                "type": "data_answer",
-                "kind": "metric_total",
-                "title_vi": labels.metric(gate_metric),
-                "value": "—",
-                "value_raw": None,
-                "reason_code": REASON_ADS_SCOPE_MISSING,
-                "stop": "data_answer",
-            }
-        )
-        result.stop_reasons.append("data_answer")
-        return
     kw = _window_args(intent, dec)
     entity = routing.entity_kind(intent)
     prod_money = bool(
@@ -1005,6 +1167,16 @@ async def _answer_inner(
         and metric not in routing.CHAIN_ALLOWED_METRICS.get(chain_name, set())
     ):
         metric = CHAIN_METRIC[chain_name]
+    ads_money = chain_name in ADS_CHAINS or metric in ADS_DEPENDENT_METRICS
+    if not reads_seller_centre(req.platform) and ads_money:
+        # the chain (or its rewritten metric) is ads money the first gate did not see
+        chain_metric = metric if metric in ADS_DEPENDENT_METRICS else CHAIN_METRIC[chain_name]
+        if await _tiktok_profit_gated(
+            req.platform, chain_metric, data, _requested_ranges(intent, dec, as_of, latest)
+        ):
+            await out.emit(_ads_dash(labels, chain_metric))
+            result.stop_reasons.append("data_answer")
+            return
     chain = await asyncio.wait_for(
         run_chain(data, chain_name, metric, preset, as_of, item_id=item_id, **kw), chain_timeout_s()
     )
@@ -1039,7 +1211,7 @@ async def _answer_inner(
         await out.emit(lab)
     # card stage: chain -> card decision -> answer
     outcome = cardstage.CardOutcome()
-    if req.platform in CARD_PLATFORMS and engine is not None:
+    if reads_seller_centre(req.platform) and engine is not None:
         await out.emit(present.status("preparing_card"))
         outcome = await cardstage.card_stage(
             chains=[chain],
