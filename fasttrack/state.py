@@ -87,6 +87,18 @@ W50b (grill 2026-12-07 G9/G10; components + rules from fasttrack/components.py, 
                                          migration take --component, default the batch's)
   msg TO TEXT [--batch B] [--session S]  message to a component or session (ledger + hook show
   msg --read (--batch B | --to X)        unread ones); --read marks them read
+
+W52 live results (owner D359/D360; the deploy workflow's live-check / screen-walk jobs):
+  live-result TAG --new N --pre M --metrics K --run-id R [--unverifiable Z]
+              [--screens S --screen-mismatches X --screen-failed F]
+                                         record the tag's live result (deploy_watch.py does it
+                                         from the job logs); new 0 auto-fills `done` for every
+                                         ready slice of every batch the tag contains; new > 0
+                                         adds a critical item LIVE-<time> to the tag's batches
+  live-waive TAG --approved-by "owner <date>" --reason R
+  live-gate [--no-fetch]                 exit 1 while the last deployed tag has a NEW live
+                                         mismatch without a waiver, or no live result 60 min
+                                         after it was tagged (tag-deploy.sh, the train)
 """
 
 from __future__ import annotations
@@ -2405,6 +2417,357 @@ def slice_command(args: argparse.Namespace) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------------------
+# W52 T3d / T4 (owner D359/D360): the tag's LIVE result. The deploy workflow's `live-check` and
+# `screen-walk` jobs run on the VPS and print one counts line each to the public log; this reads
+# those lines (GitHub jobs + logs API), records them on the tag, auto-fills `done` when there is no
+# new mismatch, adds a critical item when there is, and gates the next tag (`live-gate`).
+# --------------------------------------------------------------------------------------
+
+DEPLOY_JOB_NAME = "Deploy to the VPS"
+LIVE_JOB_PREFIX = "Live check on the VPS"
+SCREEN_JOB_PREFIX = "Screen walk on the VPS"
+LIVE_GATE_MINUTES = 60
+LIVE_GATE_LOOKBACK = 5  # newest tags walked to find the last successful deploy
+LIVE_LINE_RE = re.compile(
+    r"LIVE_CHECK tag=(?P<tag>[A-Za-z0-9._-]+) shops=(?P<shops>\d+) metrics=(?P<metrics>\d+) "
+    r"new=(?P<new>\d+) pre_existing=(?P<pre>\d+) unverifiable=(?P<unverifiable>\d+)"
+)
+SCREEN_LINE_RE = re.compile(
+    r"SCREEN_WALK tag=(?P<tag>[A-Za-z0-9._-]+) screens=(?P<screens>\d+) "
+    r"mismatches=(?P<mismatches>\d+)(?: failed=(?P<failed>\d+))?"
+)
+_RUNNING = (None, "pending", "in_progress", "queued")
+
+
+def github_get_text(path: str) -> str:
+    """GET a plain-text endpoint (a job's log: a 302 to a signed URL, so `-L`)."""
+    tok = github_token()
+    if not tok:
+        raise RuntimeError("no GitHub token (gh auth token is empty)")
+    cmd = [
+        "curl",
+        "-sS",
+        "-f",
+        "-L",
+        "-H",
+        f"Authorization: Bearer {tok}",
+        "-H",
+        "Accept: application/vnd.github+json",
+        f"https://api.github.com{path}",
+    ]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if out.returncode != 0:
+        raise RuntimeError(f"GET {path}: {out.stderr.strip()[:200]}")
+    return out.stdout
+
+
+def _last_match(rx: re.Pattern[str], text: str) -> dict[str, int | str] | None:
+    hits = list(rx.finditer(text or ""))
+    if not hits:
+        return None
+    m = hits[-1].groupdict()
+    return {k: (v if k == "tag" else int(v)) for k, v in m.items() if v is not None}
+
+
+def parse_live_line(text: str) -> dict[str, int | str] | None:
+    """The last `LIVE_CHECK tag=... shops= metrics= new= pre_existing= unverifiable=` in a log."""
+    return _last_match(LIVE_LINE_RE, text)
+
+
+def parse_screen_line(text: str) -> dict[str, int | str] | None:
+    return _last_match(SCREEN_LINE_RE, text)
+
+
+def run_live_jobs(run_id: int, get_json: Any = None, get_text: Any = None) -> dict[str, Any]:
+    """The deploy job's conclusion and the live-check / screen-walk jobs' conclusions and counts
+    lines for one fasttrack-deploy.yml run. A job that is absent (a run from before W52) is
+    reported as "absent"; a log is read only once its job concluded."""
+    get_json = get_json or github_get
+    get_text = get_text or github_get_text
+    jobs = get_json(f"/repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100").get("jobs", [])
+    out: dict[str, Any] = {
+        "deploy": None,
+        "live_job": "absent",
+        "live": None,
+        "screen_job": "absent",
+        "screen": None,
+    }
+    for j in jobs:
+        name = j.get("name") or ""
+        concl = j.get("conclusion")
+        if name == DEPLOY_JOB_NAME:
+            out["deploy"] = concl or j.get("status")
+            continue
+        for prefix, job_key, line_key, parse in (
+            (LIVE_JOB_PREFIX, "live_job", "live", parse_live_line),
+            (SCREEN_JOB_PREFIX, "screen_job", "screen", parse_screen_line),
+        ):
+            if name.startswith(prefix):
+                out[job_key] = concl or j.get("status") or "pending"
+                if concl and concl != "skipped":
+                    out[line_key] = parse(get_text(f"/repos/{REPO}/actions/jobs/{j['id']}/logs"))
+    return out
+
+
+def deploy_succeeded(t: dict[str, Any]) -> bool:
+    """The deploy itself succeeded (a failed live-check job fails the RUN, not the deploy)."""
+    if t.get("deploy_conclusion"):
+        return t["deploy_conclusion"] == "success"
+    return t.get("conclusion") == "success"
+
+
+def _tag_index(st: dict[str, Any], tag: str) -> int | None:
+    for i, t in enumerate(st["tags"]):
+        if t["tag"] == tag:
+            return i
+    return None
+
+
+def batches_in_tag(st: dict[str, Any], tag: str) -> tuple[list[str], list[str]]:
+    """(batches whose head the tag contains, those of them the previous deployed tag lacked)."""
+    i = _tag_index(st, tag)
+    if i is None:
+        return [], []
+    sha = st["tags"][i].get("sha")
+    prev = next((t.get("sha") for t in reversed(st["tags"][:i]) if deploy_succeeded(t)), None)
+    contained: list[str] = []
+    fresh: list[str] = []
+    if not sha:
+        return contained, fresh
+    for name, b in st["batches"].items():
+        head = b.get("head")
+        if b.get("status") == "abandoned" or not head or head == b.get("base"):
+            continue
+        if not is_ancestor(head, sha):
+            continue
+        contained.append(name)
+        if not prev or not is_ancestor(head, prev):
+            fresh.append(name)
+    return contained, fresh
+
+
+def record_live_result(
+    st: dict[str, Any],
+    tag: str,
+    *,
+    new: int,
+    pre: int,
+    metrics: int,
+    run_id: int | None,
+    unverifiable: int | None = None,
+    screen: dict[str, Any] | None = None,
+) -> list[str]:
+    """Record the tag's live result. new == 0: every `ready` slice of every batch the tag contains
+    becomes `done` with evidence `live-check run R: metrics K new 0` (the LIVE row), except slices
+    with open items or that need a SCREEN row. new > 0: a critical item `LIVE-<tag time>` on each
+    batch the tag brought (no metric->component map exists in components.toml or the registry, so
+    attribution is every such batch). Returns the lines to print."""
+    i = _tag_index(st, tag)
+    if i is None:
+        return [f"REFUSED tag {tag} is not recorded (state.py tag-record)"]
+    t = st["tags"][i]
+    live = {
+        "new": new,
+        "pre": pre,
+        "metrics": metrics,
+        "run_id": run_id,
+        "unverifiable": unverifiable,
+        "at": now(),
+    }
+    if screen:
+        live["screen"] = screen
+    t["live"] = live
+    event("live-result", tag=tag, new=new, pre=pre, metrics=metrics, run_id=run_id, screen=screen)
+    lines = [f"live result {tag}: metrics {metrics} new {new} pre-existing {pre} (run {run_id})"]
+    if screen:
+        lines.append(
+            f"screen walk {tag}: screens {screen.get('screens')} mismatches "
+            f"{screen.get('mismatches')} failed {screen.get('failed', 0)}"
+        )
+    contained, fresh = batches_in_tag(st, tag)
+    if new == 0:
+        evidence = f"live-check run {run_id}: metrics {metrics} new 0"
+        for name in contained:
+            for key, rec in st["slices"].items():
+                if not key.startswith(f"{name}/") or rec.get("state") != "ready":
+                    continue
+                slice_id = key[len(name) + 1 :]
+                if open_items(st, slice_id, name):
+                    lines.append(f"not done {key}: open items")
+                    continue
+                if slice_needs_screen(slice_id, st):
+                    lines.append(f"not done {key}: the SCREEN row is not filled")
+                    continue
+                rec.update(
+                    state="done", tag=tag, at=now(), live_evidence=evidence, auto="live-check"
+                )
+                event("slice-done", slice=key, tag=tag, auto="live-check")
+                lines.append(f"done: {key} tag {tag} ({evidence})")
+        return lines
+    item_id = "LIVE-" + tag.rsplit("-", 1)[-1]
+    for name in fresh or contained:
+        if find_items(st, item_id, name):
+            continue
+        rec_item: dict[str, Any] = {
+            "id": item_id,
+            "batch": name,
+            "track": "live",
+            "text": f"NEW live mismatch after {tag}: {new} new (live-check run {run_id}); "
+            "table in ~/live-checks/<tag>.txt on the VPS; fix, accept into baseline.txt, "
+            "or state.py live-waive",
+            "status": "todo",
+            "severity": "critical",
+            "evidence": "",
+            "at": now(),
+            "updated_at": now(),
+        }
+        comps = batch_components(st, name)
+        if comps:
+            rec_item["components"] = comps
+        st["items"].append(rec_item)
+        event("item-add", id=item_id, batch=name, track="live", severity="critical")
+        lines.append(f"critical item {item_id} added to {name}")
+    return lines
+
+
+def _fill_from_run(st: dict[str, Any], t: dict[str, Any], fetch: Any) -> None:
+    """Best effort: read the tag's run jobs (deploy conclusion, live/screen lines) into state."""
+    if not fetch or not t.get("run_id"):
+        return
+    try:
+        info = fetch(t["run_id"])
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return
+    apply_run_info(st, t["tag"], info, t["run_id"])
+
+
+def apply_run_info(st: dict[str, Any], tag: str, info: dict[str, Any], run_id: int) -> list[str]:
+    """Store run_live_jobs() output on the tag; a counts line becomes the live result."""
+    i = _tag_index(st, tag)
+    if i is None:
+        return [f"REFUSED tag {tag} is not recorded"]
+    t = st["tags"][i]
+    if info.get("deploy"):
+        t["deploy_conclusion"] = info["deploy"]
+    t["live_job"] = info.get("live_job")
+    t["screen_job"] = info.get("screen_job")
+    live = info.get("live")
+    if live and (t.get("live") or {}).get("run_id") != run_id:
+        return record_live_result(
+            st,
+            tag,
+            new=int(live["new"]),
+            pre=int(live["pre"]),
+            metrics=int(live["metrics"]),
+            run_id=run_id,
+            unverifiable=int(live["unverifiable"]),
+            screen=info.get("screen"),
+        )
+    if info.get("screen") and t.get("live"):
+        t["live"]["screen"] = info["screen"]
+    return []
+
+
+def live_gate(
+    st: dict[str, Any], now_ts: dt.datetime | None = None, fetch: Any = None
+) -> tuple[list[str], list[str]]:
+    """(problems, notes) for a NEW deploy tag: the last successfully deployed tag must have a live
+    result with new == 0, or an owner waiver; with no live result 60 min after it was tagged the
+    gate refuses. A run without the live-check job (before W52) does not need one."""
+    now_ts = now_ts or dt.datetime.now(dt.timezone.utc)
+    concluded = [t for t in st["tags"] if t.get("conclusion") not in _RUNNING]
+    for t in list(reversed(concluded))[:LIVE_GATE_LOOKBACK]:
+        if "live_job" not in t or (t.get("live") is None and t.get("live_job") not in ("absent",)):
+            _fill_from_run(st, t, fetch)
+        if deploy_succeeded(t):
+            break
+    else:
+        return [], ["live gate: no successful deploy tag in state"]
+    tag = t["tag"]
+    if t.get("live_waiver"):
+        w = t["live_waiver"]
+        return [], [f"live gate: {tag} waived by {w.get('approved_by')} ({w.get('reason')})"]
+    live = t.get("live")
+    if live is not None:
+        if int(live.get("new") or 0) > 0:
+            return [
+                f"{tag} has {live['new']} NEW live mismatch(es) (live-check run "
+                f"{live.get('run_id')}): fix it, accept it in ~/live-checks/baseline.txt on the "
+                f'VPS and re-run, or state.py live-waive {tag} --approved-by "owner <date>" --reason R'
+            ], []
+        return [], [f"live gate: {tag} live result new 0 (metrics {live.get('metrics')})"]
+    if t.get("live_job") == "absent":
+        return [], [f"live gate: {tag}'s run has no live-check job (before W52): not required"]
+    try:
+        tagged = dt.datetime.strptime(t.get("at") or "", "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=dt.timezone.utc
+        )
+    except ValueError:
+        tagged = None
+    minutes = (now_ts - tagged).total_seconds() / 60 if tagged else None
+    if minutes is None or minutes >= LIVE_GATE_MINUTES:
+        return [
+            f"{tag} has no live result {LIVE_GATE_MINUTES}+ min after it was tagged (live-check "
+            f"job: {t.get('live_job') or 'unknown'}): run fasttrack/bin/deploy_watch.py {tag} "
+            f'--once, or state.py live-waive {tag} --approved-by "owner <date>" --reason R'
+        ], []
+    return [], [f"live gate: {tag} live result pending ({minutes:.0f} min after the tag)"]
+
+
+def live_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """`live-result`, `live-waive` and `live-gate` (W52)."""
+    if args.cmd == "live-result":
+        screen = None
+        if args.screens is not None:
+            screen = {
+                "screens": args.screens,
+                "mismatches": args.screen_mismatches or 0,
+                "failed": args.screen_failed or 0,
+            }
+        lines = record_live_result(
+            st,
+            args.tag,
+            new=args.new,
+            pre=args.pre,
+            metrics=args.metrics,
+            run_id=args.run_id,
+            unverifiable=args.unverifiable,
+            screen=screen,
+        )
+        refused = [x for x in lines if x.startswith("REFUSED")]
+        for x in lines:
+            print(x, file=sys.stderr if x.startswith("REFUSED") else sys.stdout)
+        return 1 if refused else 0
+    if args.cmd == "live-waive":
+        i = _tag_index(st, args.tag)
+        if i is None:
+            print(f"REFUSED tag {args.tag} is not recorded", file=sys.stderr)
+            return 1
+        if not AUTOTAG_BY_RE.match(args.approved_by.strip()):
+            print('REFUSED --approved-by must be "owner YYYY-MM-DD"', file=sys.stderr)
+            return 1
+        if not args.reason.strip():
+            print("REFUSED --reason is empty", file=sys.stderr)
+            return 1
+        st["tags"][i]["live_waiver"] = {
+            "approved_by": args.approved_by.strip(),
+            "reason": args.reason.strip(),
+            "at": now(),
+        }
+        event("live-waive", tag=args.tag, approved_by=args.approved_by, reason=args.reason)
+        print(f"live waiver recorded for {args.tag} ({args.approved_by})")
+        return 0
+    fetch = None if args.no_fetch else (lambda run_id: run_live_jobs(run_id))
+    problems, notes = live_gate(st, fetch=fetch)
+    for x in notes:
+        print(f"NOTE    {x}")
+    for x in problems:
+        print(f"BLOCKED {x}")
+    print("live-gate: BLOCKED" if problems else "live-gate: OK")
+    return 1 if problems else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="state.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -2587,6 +2950,22 @@ def main(argv: list[str] | None = None) -> int:
     ar.add_argument("slice")
     for fld in AB_FIELDS:
         ar.add_argument(f"--{fld.replace('_', '-')}")
+    lr = sub.add_parser("live-result", help="W52: record a tag's live-check result")
+    lr.add_argument("tag")
+    lr.add_argument("--new", type=int, required=True)
+    lr.add_argument("--pre", type=int, required=True)
+    lr.add_argument("--metrics", type=int, required=True)
+    lr.add_argument("--run-id", type=int)
+    lr.add_argument("--unverifiable", type=int)
+    lr.add_argument("--screens", type=int)
+    lr.add_argument("--screen-mismatches", type=int)
+    lr.add_argument("--screen-failed", type=int)
+    lw = sub.add_parser("live-waive", help="W52: owner waiver for a tag's live result")
+    lw.add_argument("tag")
+    lw.add_argument("--approved-by", required=True, help='e.g. "owner 2026-12-08"')
+    lw.add_argument("--reason", required=True)
+    lgp = sub.add_parser("live-gate", help="W52: may a new deploy tag be made? (tag-deploy.sh)")
+    lgp.add_argument("--no-fetch", action="store_true", help="state only, no GitHub read")
     args = p.parse_args(argv)
     if args.cmd in ("check", "claim-migration") and not (args.session or args.batch):
         p.error(f"{args.cmd} needs --batch (or the old --session)")
@@ -2656,6 +3035,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"REFUSED {x}", file=sys.stderr)
         print("autotag: BLOCKED" if probs else f"autotag: OK {args.batch}")
         return 1 if probs else 0
+
+    if args.cmd in ("live-result", "live-waive", "live-gate"):
+        with locked_state() as st:
+            return live_command(st, args)
 
     with locked_state() as st:
         if args.cmd == "session":

@@ -16,6 +16,7 @@
 #     The fast PR check alone is NOT enough for a tag. Normally the train tags by itself;
 #     this script is the owner's manual path;
 #   - no earlier deploy tag is still running (fasttrack/state.py);
+#   - the last deployed tag has a clean live result or an owner waiver (state.py live-gate, W52 T4);
 # --auto (implies --push) additionally needs, and names the failed condition otherwise:
 #   - the owner approved auto-tag for batch <B> (fact autotag:<B>, written only by
 #     `state.py autotag approve <B> --approved-by "owner <date>" --quote "<words>"`);
@@ -40,7 +41,7 @@ while [ $# -gt 0 ]; do
     --push) PUSH=1; shift ;;
     --auto) AUTO=1; PUSH=1; shift ;;
     --batch) BATCH="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) SHA="$1"; shift ;;
   esac
 done
@@ -71,6 +72,12 @@ cat "${TMPDIR:-/tmp}/tag-deploy-check.$$"; rm -f "${TMPDIR:-/tmp}/tag-deploy-che
 import json,sys; t=json.load(sys.stdin)["tags"]
 sys.exit(1 if t and t[-1].get("conclusion") in (None,"pending","in_progress","queued") else 0)' \
   || fail "an earlier deploy tag has no result yet"
+
+# W52 T4: the last deployed tag's LIVE result (fasttrack-deploy.yml live-check job, recorded by
+# deploy_watch.py): a NEW mismatch without an owner waiver, or no result 60 min after the tag,
+# refuses the next tag. The train uses the same check (state.py live-gate).
+echo "== live gate (the last deployed tag's live check)"
+"${PY}" fasttrack/state.py live-gate || fail "the last deployed tag's live check is not clean (see above): fix it, or the owner waives it: ${PY} fasttrack/state.py live-waive <tag> --approved-by \"owner <date>\" --reason <why>"
 
 if [ "${AUTO}" = 1 ]; then
   "${PY}" fasttrack/state.py check --session "${SESSION}" --batch "${BATCH}" >/dev/null 2>&1 \
