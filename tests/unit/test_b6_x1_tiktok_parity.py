@@ -307,3 +307,12 @@ def test_the_old_rows_version_is_outdated_so_the_re_pin_is_proven():
     old = {materialize.ROWS_VERSION_KEY: 14}
     assert materialize._is_outdated(old, "none")
     assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 15}, "none")
+
+
+async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(session):
+    shop = await _tiktok_shop(session, settled=2)
+    await materialize.rebuild_days(session, shop.id, [DAY])
+    assert _before_ads(await _day(session, shop.id, DAY)) is None
+    ctx = await loaders.load_context(session, shop.id)
+    live = await service.load_view(session, shop.id, ctx, Window(DAY, DAY))
+    assert live.profit.profit is None and live.profit.covered_margin_profit is None

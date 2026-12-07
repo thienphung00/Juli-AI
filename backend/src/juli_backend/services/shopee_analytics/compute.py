@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
@@ -599,6 +599,13 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
         product_ads=ads.product_figures,
         ads_known=ads.known_spend is not None,
     )
+    if ctx.settled_stamp == "none" and any(
+        ln.status.carries_profit and ln.income is None for ln, _ in pairs
+    ):
+        # B6-2 / #327: a settlement-only (TikTok) shop with no learned fee rate: a delivered order
+        # without a settlement has no known fee, so the day's profit is unknown (NULL), exactly
+        # as the stored row (``tiktok_days.settled_profit_only``)
+        profit = replace(profit, profit=None, covered_margin_profit=None)
     matrix = build_source_matrix(pairs)
 
     # Totals from only some days of the window (the file upload trails the Connector's sync)
