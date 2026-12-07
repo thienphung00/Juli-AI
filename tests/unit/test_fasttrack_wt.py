@@ -176,3 +176,12 @@ def test_remove_refuses_main_checkout_and_missing_worktree(env):
     )
     assert r2.returncode == 1
     assert "does not exist" in r2.stderr
+
+
+def test_help_prints_the_whole_usage_including_into(env):
+    r = wt(env, "--help")
+    assert r.returncode == 0
+    lines = r.stdout.splitlines()
+    assert lines[0] == "fasttrack/bin/wt.sh add <name> [--from <ref>] [--branch <branch>]"
+    assert "remove <name> [--into <batch-branch>]" in lines[1]
+    assert lines[-1].endswith("or into --into <batch-branch> (origin/<it> or the local branch).")

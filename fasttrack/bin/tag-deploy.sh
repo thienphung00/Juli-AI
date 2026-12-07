@@ -14,10 +14,13 @@
 #     fasttrack-pr.yml run on GitHub, or a passing local fasttrack/predeploy.sh;
 #   - no earlier deploy tag is still running (fasttrack/state.py);
 # --auto (implies --push) additionally needs, and names the failed condition otherwise:
-#   - the owner approved auto-tag for batch <B> (fact autotag:<B>=approved, written only by
-#     a `state.py decide` that mentions it);
+#   - the owner approved auto-tag for batch <B> (fact autotag:<B>, written only by
+#     `state.py autotag approve <B> --approved-by "owner <date>" --quote "<words>"`);
 #   - every slice of <B> has a recorded ready line;
-#   - `state.py check --batch <B>` prints OK (no holds, claims or blockers).
+#   - `state.py check --batch <B>` prints OK (no holds, claims or blockers);
+#   - <sha> contains the batch: the batch head recorded in state is an ancestor of <sha>.
+# It pushes a tag over the network: when called from a sandboxed session it must be an excluded
+# command (owner-install/sandbox-snippet.json lists `fasttrack/bin/tag-deploy.sh *`); call it standalone.
 # Without --auto the behaviour is unchanged.
 # then makes ONE tag (never --tags), pushes it, and records it in the shared state.
 set -uo pipefail
@@ -34,7 +37,7 @@ while [ $# -gt 0 ]; do
     --push) PUSH=1; shift ;;
     --auto) AUTO=1; PUSH=1; shift ;;
     --batch) BATCH="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) SHA="$1"; shift ;;
   esac
 done
@@ -45,7 +48,7 @@ fail() { echo "REFUSED: $*" >&2; exit 1; }
 if [ "${AUTO}" = 1 ]; then
   [ -n "${BATCH}" ] || fail "--auto needs --batch <B>"
   echo "== auto-tag conditions (batch ${BATCH})"
-  "${PY}" fasttrack/state.py autotag "${BATCH}" || fail "auto-tag: the owner approval or a slice ready line is missing for ${BATCH} (see above)"
+  "${PY}" fasttrack/state.py autotag check "${BATCH}" || fail "auto-tag: the owner approval or a slice ready line is missing for ${BATCH} (see above)"
 fi
 
 git fetch -q origin "${DEPLOY_BRANCH}" || fail "cannot fetch origin/${DEPLOY_BRANCH}"
@@ -69,6 +72,13 @@ sys.exit(1 if t and t[-1].get("conclusion") in (None,"pending","in_progress","qu
 if [ "${AUTO}" = 1 ]; then
   "${PY}" fasttrack/state.py check --session "${SESSION}" --batch "${BATCH}" >/dev/null 2>&1 \
     || fail "auto-tag: state.py check --batch ${BATCH} is not OK (a hold, claim or blocker); run it to see which"
+  BATCH_HEAD="$("${PY}" fasttrack/state.py --json show | "${PY}" -c '
+import json, sys
+print((json.load(sys.stdin)["batches"].get(sys.argv[1]) or {}).get("head") or "")' "${BATCH}")"
+  [ -n "${BATCH_HEAD}" ] || fail "auto-tag: no head recorded for batch ${BATCH} (state.py batch ${BATCH} --session <you>)"
+  git cat-file -e "${BATCH_HEAD}^{commit}" 2>/dev/null || fail "auto-tag: batch head ${BATCH_HEAD:0:8} is not in this clone (fetch first)"
+  git merge-base --is-ancestor "${BATCH_HEAD}" "${SHA}" \
+    || fail "auto-tag: ${SHA:0:8} does not contain batch ${BATCH} (head ${BATCH_HEAD:0:8}); merge the batch first"
 fi
 
 TAG="fasttrack-deploy-$(date -u +%Y%m%dT%H%MZ)"

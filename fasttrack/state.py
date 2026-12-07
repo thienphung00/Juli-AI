@@ -34,8 +34,10 @@ Commands (all print a short human summary; --json for machine output):
   handover --from S0 --to S --approved-by WHO
                                          move S0's open batches + migration claims to S and mark
                                          S0 inactive (W47: a stale claim blocked a push)
-  autotag BATCH                          OK only if a `decide` recorded autotag:BATCH=approved and every
-                                         slice of BATCH has a ready line (used by tag-deploy.sh --auto)
+  autotag approve B --approved-by "owner <date>" --quote "<owner words>"
+                                         the ONLY way to approve auto-tag (a decide never does)
+  autotag check B                        OK only if approved and every slice of B has a ready line
+                                         (used by tag-deploy.sh --auto)
   ready SLICE --report P (--pr N | --sha MERGE_SHA) [--batch B] [--branch BR] [--session S]
                                          record the slice "ready" ONLY if gate_status says VALID for
                                          the PR's merge commit tree (CI or a full local run) and every row of the report's
@@ -51,7 +53,7 @@ Commands (all print a short human summary; --json for machine output):
 
 W50 batch ledger (grill 2026-12-07 G1/G2/G3/G7): ownership is by BATCH, `--session` is
 optional everywhere (old forms keep working; session-keyed claims are still honoured).
-  item add BATCH ID --track SLICE --text T [--decision D<n>]
+  item add BATCH ID --track SLICE --text T [--decision D<n>] [--severity critical|normal]
   item set ID --status todo|doing|waiting|done [--evidence E] [--batch B]
   drop ID --approved-by "owner <date>" [--batch B]
                                          items gate `ready`/`done` of their track (slice)
@@ -1365,6 +1367,7 @@ def render_batches_summary(st: dict[str, Any], cmd: str = "python fasttrack/stat
 
 def _item_line(i: dict[str, Any]) -> str:
     extra = f" [D{i['decision']}]" if i.get("decision") else ""
+    extra += " [CRITICAL]" if i.get("severity") == "critical" else ""
     extra += f" — {i['evidence'][:100]}" if i.get("evidence") else ""
     return f"  {i['id']} ({i.get('status')}) {i.get('track')}: {i.get('text', '')[:160]}{extra}"
 
@@ -1580,16 +1583,14 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     return 0
 
 
-AUTOTAG_RE = re.compile(r"autotag:([\w./-]+?)=approved")
-
-
 def autotag_problems(st: dict[str, Any], batch: str) -> list[str]:
     """What stops `tag-deploy.sh --auto` for this batch (state-side conditions only)."""
     out: list[str] = []
     fact = st["facts"].get(f"autotag:{batch}")
     if not fact or fact.get("value") != "approved" or not fact.get("decision"):
         out.append(
-            f"owner has not approved auto-tag for {batch} (no `decide` with autotag:{batch}=approved)"
+            f"owner has not approved auto-tag for {batch} "
+            f'(state.py autotag approve {batch} --approved-by "owner <date>" --quote "<owner words>")'
         )
     tracks = {
         i.get("track")
@@ -1603,6 +1604,42 @@ def autotag_problems(st: dict[str, Any], batch: str) -> list[str]:
         if st["slices"].get(f"{batch}/{t}", {}).get("state") not in ("ready", "done"):
             out.append(f"slice {t} has no recorded ready line (state.py ready)")
     return out
+
+
+AUTOTAG_BY_RE = re.compile(r"^owner \d{4}-\d{2}-\d{2}\b")
+
+
+def autotag_approve(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """The ONLY writer of the autotag:<batch> fact. Records a decision plus an `autotag-approved`
+    event that carries the owner's words, so the weekly eval can check each approval against an
+    owner message. `decide` text never sets it (a negation or a forgery in a decision is just text)."""
+    if not AUTOTAG_BY_RE.match(args.approved_by or ""):
+        print('REFUSED --approved-by must look like "owner 2026-12-07"', file=sys.stderr)
+        return 1
+    quote = (args.quote or "").strip()
+    if not quote:
+        print("REFUSED --quote <the owner's words> is required", file=sys.stderr)
+        return 1
+    nid = max([d["id"] for d in st["decisions"]] or [0]) + 1
+    st["decisions"].append(
+        {
+            "id": nid,
+            "text": f'owner approved auto-tag for {args.batch}: "{quote}"',
+            "by": args.approved_by,
+            "at": now(),
+            "batch": args.batch,
+        }
+    )
+    st["facts"][f"autotag:{args.batch}"] = {
+        "value": "approved",
+        "by": args.approved_by,
+        "at": now(),
+        "decision": nid,
+        "quote": quote,
+    }
+    event("autotag-approved", batch=args.batch, by=args.approved_by, decision=nid, quote=quote)
+    print(f"autotag:{args.batch} approved by {args.approved_by} (D{nid})")
+    return 0
 
 
 def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
@@ -1650,14 +1687,6 @@ def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if args.overrides:
         rec["overrides"] = {"rule": args.overrides, "reason": args.reason}
     st["decisions"].append(rec)
-    for m in AUTOTAG_RE.finditer(args.text):  # W50b B2: only a decision can approve auto-tag
-        st["facts"][f"autotag:{m.group(1)}"] = {
-            "value": "approved",
-            "by": args.session,
-            "at": now(),
-            "decision": nid,
-        }
-        print(f"autotag:{m.group(1)}=approved recorded from D{nid}")
     event("decision", id=nid, session=args.session, batch=args.batch)
     if args.overrides:
         event(
@@ -1722,6 +1751,7 @@ def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
             "track": args.track,
             "text": args.text,
             "status": "todo",
+            "severity": args.severity,
             "evidence": "",
             "at": now(),
             "updated_at": now(),
@@ -1844,7 +1874,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("show")
     sub.add_parser("refresh")
     at = sub.add_parser("autotag")
-    at.add_argument("batch")
+    atsub = at.add_subparsers(dest="autotag_cmd", required=True)
+    atc = atsub.add_parser("check")
+    atc.add_argument("batch")
+    ata = atsub.add_parser("approve")
+    ata.add_argument("batch")
+    ata.add_argument("--approved-by", required=True, help='e.g. "owner 2026-12-07"')
+    ata.add_argument("--quote", required=True, help="the owner's words approving auto-tag")
     c = sub.add_parser("check")
     c.add_argument("--session")
     c.add_argument("--batch", help="the batch you work on (W50: ownership is by batch)")
@@ -1933,6 +1969,12 @@ def main(argv: list[str] | None = None) -> int:
     ia.add_argument("--text", required=True)
     ia.add_argument("--decision", help="D<n> this item is built on")
     ia.add_argument("--component", help="component(s) of the item (default: the batch's)")
+    ia.add_argument(
+        "--severity",
+        choices=("critical", "normal"),
+        default="normal",
+        help="a critical gap stops the run (batch-goal step 14)",
+    )
     mg = sub.add_parser("msg")
     mg.add_argument("to", nargs="?", help="a component or a session name")
     mg.add_argument("text", nargs="?")
@@ -2030,7 +2072,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in ("ready", "done"):
         return slice_command(args)
 
-    if args.cmd == "autotag":
+    if args.cmd == "autotag" and args.autotag_cmd == "check":
         with locked_state(write=False) as st:
             probs = autotag_problems(st, args.batch)
         for x in probs:
@@ -2201,6 +2243,8 @@ def main(argv: list[str] | None = None) -> int:
             return decide_command(st, args)
         elif args.cmd == "msg":
             return msg_command(st, args)
+        elif args.cmd == "autotag":
+            return autotag_approve(st, args)
         elif args.cmd == "item":
             return item_command(st, args)
         elif args.cmd == "drop":

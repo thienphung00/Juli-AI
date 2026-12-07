@@ -34,7 +34,7 @@ while [ $# -gt 0 ]; do
 done
 case "${CMD}" in
   add|remove) ;;
-  -h|--help|"") sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) fail "unknown command '${CMD}' (add|remove)" ;;
 esac
 [[ "${NAME}" =~ ^b[A-Za-z0-9._-]*$ ]] || fail "worktree name '${NAME}' must match b* (letters, digits, . _ -; no slash)"
