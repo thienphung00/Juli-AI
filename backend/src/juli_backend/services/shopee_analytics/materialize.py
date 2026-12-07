@@ -71,7 +71,7 @@ from juli_backend.services.shopee_analytics.metrics import (
 )
 from juli_backend.services.shopee_analytics.period_spread import ShopDay, SpreadDay
 from juli_backend.services.shopee_analytics.shared import shop_profit_raw
-from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
+from juli_backend.services.shopee_analytics.stored import ORDER_TYPE, OUTCOME_FIGURES
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.flows import FLOW_ORDER, RESIDUAL_KEY, FlowTable
 from juli_backend.services.shopee_profit.money import ZERO
@@ -102,6 +102,19 @@ ROWS_VERSION = 13
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
+
+
+def outcome_detail(totals: Any) -> dict[str, Any]:
+    """B5-3: the day's Shopee-stated cancelled / returned figures as detail keys. A key is written
+    whenever Shopee's day total states it, a stated 0 included (``"0"``): key present = covered;
+    key absent = no Shopee total that day, never 0."""
+    out: dict[str, Any] = {}
+    for name in OUTCOME_FIGURES:
+        got = getattr(totals, name, None)
+        if got is not None:
+            out[name] = got if name.endswith("orders") else str(got)
+    return out
+
 
 #: ingest datasets that cannot change a day's shop or product numbers
 IGNORED_DATASETS = frozenset({"market_search", "shop_health", "ads_change_log", "item_snapshot"})
@@ -390,11 +403,7 @@ def day_rows(
             KNOWN_COST_GMV_KEY: str(_money(known_cost_net_gmv(view.pairs))),
             ROWS_VERSION_KEY: ROWS_VERSION,
             **({"unknown_order_count": n} if (n := unknown_order_count(view.pairs)) else {}),
-            **(
-                {"cancelled_gmv": str(m.cancelled_gmv), "cancelled_orders": m.cancelled_orders}
-                if m.cancelled_gmv or m.cancelled_orders
-                else {}
-            ),
+            **outcome_detail(view.data.totals),
         },
         "complete": complete,
     }

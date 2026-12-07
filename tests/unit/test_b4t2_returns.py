@@ -16,7 +16,13 @@ from juli_backend.services.metrics.components import Resolved, resolve_cancelled
 from juli_backend.services.metrics.compute import evaluate
 from juli_backend.services.metrics.registry import METRICS, source_label
 from juli_backend.services.shopee_analytics import metrics as dash
-from juli_backend.services.shopee_analytics.loaders import cancel_rate_of, day_outcome_totals
+from juli_backend.services.shopee_analytics.loaders import (
+    cancel_rate_of,
+    day_outcome_cover,
+    day_outcome_totals,
+)
+from juli_backend.services.shopee_analytics.materialize import outcome_detail
+from juli_backend.services.shopee_analytics.stored import outcome_rollup
 from juli_backend.services.shopee_profit.order_profit import OrderStatus
 from juli_backend.services.shopee_profit.shop_profit import AdCampaign, shop_profit
 from tests.unit.test_c1_in_transit_ads import ZERO, _pair
@@ -62,10 +68,98 @@ def test_registry_reads_the_day_totals_summed_over_the_window():
     assert (got["returned_gmv"], got["returned_orders"]) == (D(50_000), D(1))
 
 
-def test_a_day_without_the_cancelled_key_sends_the_window_to_the_flagged_fallback():
-    got = day_outcome_totals([_day(1, cancelled_sales=100_000, cancelled_orders=2), _day(2)])
-    assert got["cancelled_gmv"] is None and got["cancelled_orders"] is None
-    assert day_outcome_totals([_day(1), _day(2)])["returned_gmv"] is None  # never 0
+# ---- B5-3: ONE rule per figure: full / partial (with coverage) / unknown ---------------------
+
+FIGURES = ("cancelled_gmv", "cancelled_orders", "returned_gmv", "returned_orders")
+KEYS = {
+    "cancelled_gmv": "cancelled_sales", "cancelled_orders": "cancelled_orders",
+    "returned_gmv": "returned_sales", "returned_orders": "returned_orders",
+}  # fmt: skip
+
+
+def _five(figure, carrying):
+    """Five counted days; the 1-based days in ``carrying`` state ``figure`` (value 10 x day)."""
+    return [_day(d, **({KEYS[figure]: 10 * d} if d in carrying else {})) for d in range(1, 6)]
+
+
+def test_every_figure_follows_full_partial_unknown_over_the_counted_days():
+    for figure in FIGURES:
+        full = day_outcome_cover(_five(figure, {1, 2, 3, 4, 5}))[figure]
+        assert (full.total, full.covered, full.counted) == (D(150), 5, 5)
+        part = day_outcome_cover(_five(figure, {1, 3, 4}))[figure]
+        assert (part.total, part.covered, part.counted) == (D(80), 3, 5)  # 10 + 30 + 40
+        none = day_outcome_cover(_five(figure, set()))[figure]
+        assert (none.total, none.covered, none.counted) == (None, 0, 5)  # unknown, never 0
+
+
+def test_day_outcome_totals_is_the_partial_sum_for_cancelled_too():
+    rows = _five("cancelled_gmv", {1, 3, 4})
+    assert day_outcome_totals(rows)["cancelled_gmv"] == D(80)
+    assert day_outcome_totals(_five("cancelled_gmv", set()))["cancelled_gmv"] is None
+
+
+def test_a_stated_zero_is_covered_and_an_absent_key_is_not():
+    rows = [_day(1, cancelled_sales=0), _day(2, cancelled_sales=70), _day(3)]
+    got = day_outcome_cover(rows)["cancelled_gmv"]
+    assert (got.total, got.covered, got.counted) == (D(70), 2, 3)
+    only_zero = day_outcome_cover([_day(1, cancelled_sales=0), _day(2)])["cancelled_gmv"]
+    assert (only_zero.total, only_zero.covered) == (D(0), 1)  # a stated 0 is known, not unknown
+
+
+def test_shop_totals_without_coverage_data_read_as_full():
+    held = SimpleNamespace(cancelled_gmv=D(70_000), cancelled_orders=2)
+    assert dash.cancelled_coverage_of(_dash_view(held, [])) is None  # None = full (default)
+    part = SimpleNamespace(
+        cancelled_gmv=D(80), cancelled_orders=3,
+        outcome_days={"cancelled_gmv": (3, 5), "cancelled_orders": (4, 5)},
+    )  # fmt: skip
+    assert dash.cancelled_of(_dash_view(part, [])) == (D(80), 3, False)  # partial is KNOWN
+    assert dash.cancelled_coverage_of(_dash_view(part, [])) == (3, 5)  # the lower of the two
+    none = SimpleNamespace(
+        cancelled_gmv=None, cancelled_orders=None,
+        outcome_days={"cancelled_gmv": (0, 5), "cancelled_orders": (0, 5)},
+    )  # fmt: skip
+    assert dash.cancelled_of(_dash_view(none, []))[2] is True
+
+
+def _stored_day(**detail):
+    return SimpleNamespace(detail=detail)
+
+
+def test_stored_rollup_follows_the_same_rule_and_agrees_with_the_live_path():
+    live = day_outcome_cover([_day(1, cancelled_sales=0), _day(2, cancelled_sales=70), _day(3)])
+    stored = outcome_rollup(
+        [_stored_day(cancelled_gmv="0"), _stored_day(cancelled_gmv="70"), _stored_day()]
+    )
+    assert stored["cancelled_gmv"] == live["cancelled_gmv"] == (D(70), 2, 3)
+    assert outcome_rollup([_stored_day(), _stored_day()])["returned_orders"] == (None, 0, 2)
+    full = outcome_rollup([_stored_day(returned_orders=1), _stored_day(returned_orders=0)])
+    assert full["returned_orders"] == (D(1), 2, 2)
+
+
+def test_a_legacy_stored_day_has_no_marker_so_a_missing_key_is_not_covered_never_0():
+    """Rows built before the marker wrote cancelled only when non-zero: a day with no key may
+    have stated 0 or have had no total; it reads as not covered until rebuilt."""
+    legacy = [
+        _stored_day(cancelled_gmv="150000", cancelled_orders=2, rows_v=13),
+        _stored_day(rows_v=13),
+        _stored_day(rows_v=13),
+    ]
+    got = outcome_rollup(legacy)
+    assert got["cancelled_gmv"] == (D(150_000), 1, 3)  # partial, not a full total
+    assert got["returned_gmv"] == (None, 0, 3)
+    assert outcome_rollup([_stored_day(rows_v=13)] * 2)["cancelled_gmv"] == (None, 0, 2)
+    assert outcome_rollup([_stored_day(rows_v=13), _stored_day()])["cancelled_orders"][0] is None
+
+
+def test_the_day_row_writes_a_key_for_every_stated_figure_including_zero():
+    totals = SimpleNamespace(
+        cancelled_gmv=D(0), cancelled_orders=0, returned_gmv=D(50_000), returned_orders=None
+    )
+    assert outcome_detail(totals) == {
+        "cancelled_gmv": "0", "cancelled_orders": 0, "returned_gmv": "50000",
+    }  # fmt: skip
+    assert outcome_detail(SimpleNamespace(cancelled_gmv=None)) == {}  # no total: no key
 
 
 # ---- T2-4: ONE cancelled formula -------------------------------------------------------------

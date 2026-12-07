@@ -89,6 +89,16 @@ def cancelled_row(
     return {"label": CANCELLED_LABEL, "gmv": num(gmv), "orders": orders or 0}
 
 
+def cancelled_coverage(days: tuple[int, int] | None, unknown: bool) -> dict[str, Any] | None:
+    """The cancelled figure's coverage as data (no caption): days with the total, counted days
+    and their share; ``None`` when unknown (nothing to cover). Full = 1.0."""
+    if unknown:
+        return None
+    if days is None:
+        return {"days_with": None, "days": None, "share": 1.0}
+    return {"days_with": days[0], "days": days[1], "share": days[0] / days[1] if days[1] else 1.0}
+
+
 def cancelled_of(view: PeriodView) -> tuple[Decimal, int, bool]:
     """(GMV, đơn, unknown) of the cancelled-after-confirm orders: THE single definition (registry
     ids ``cancelled_gmv`` / ``cancelled_orders``) = Shopee's own day totals of the window. The
@@ -99,6 +109,14 @@ def cancelled_of(view: PeriodView) -> tuple[Decimal, int, bool]:
     gmv = resolve_cancelled(getattr(totals, "cancelled_gmv", None))
     orders = resolve_cancelled(None if held_orders is None else Decimal(held_orders))
     return gmv.value, int(orders.value), gmv.unknown or orders.unknown
+
+
+def cancelled_coverage_of(view: PeriodView) -> tuple[int, int] | None:
+    """(days with Shopee's cancelled total, counted days) of the window, the lower of the two
+    cancelled figures; ``None`` = not tracked = the full total (default for old callers)."""
+    held = getattr(view.data.totals, "outcome_days", None) or {}
+    pairs = [held[k] for k in ("cancelled_gmv", "cancelled_orders") if k in held]
+    return min(pairs, key=lambda p: (p[0], -p[1])) if pairs else None
 
 
 def allocate(total: Decimal, parts: dict[str, Decimal]) -> dict[str, Decimal]:
@@ -169,6 +187,8 @@ class ShopMetrics:
     cancelled_orders: int = 0
     #: True = Shopee stated no cancelled day total for the window: unknown (no row), not 0
     cancelled_unknown: bool = False
+    #: B5-3: (days with Shopee's cancelled total, counted days); ``None`` = the full total
+    cancelled_days: tuple[int, int] | None = None
 
     def coverage(self) -> dict[str, Any]:
         """ "N/30 ngày có dữ liệu": the one coverage every surface of this window shows."""
@@ -246,6 +266,7 @@ class ShopMetrics:
                 self.cancelled_gmv, self.cancelled_orders, self.cancelled_unknown
             ),
             "cancelled_known": not self.cancelled_unknown,
+            "cancelled_coverage": cancelled_coverage(self.cancelled_days, self.cancelled_unknown),
             "read_from": self.read_from,
             "sources": dict(self.sources),
             "split_note": SPLIT_NOTE,
@@ -437,6 +458,7 @@ def shop_metrics(
         cancelled_gmv=cancelled[0],
         cancelled_orders=cancelled[1],
         cancelled_unknown=cancelled[2],
+        cancelled_days=cancelled_coverage_of(view),
         days_with_data=_raw_days(view) if orders is not None else 0,
         sources={
             "gmv": gmv_tag,
@@ -455,6 +477,23 @@ def _raw_days(view: PeriodView) -> int:
     if t.basis in ("daily", "period"):
         return view.window.days
     return max(t.days_covered, view.data.lines.days_with_orders)
+
+
+def _stored_cancelled_days(stored: StoredWindow) -> tuple[int, int] | None:
+    held = [
+        stored.outcomes[k] for k in ("cancelled_gmv", "cancelled_orders") if k in stored.outcomes
+    ]
+    if not held:
+        return None
+    low = min(held, key=lambda c: (c.covered, -c.counted))
+    return (low.covered, low.counted)
+
+
+def _stored_cancelled_unknown(stored: StoredWindow) -> bool:
+    """No stored day carries one of the cancelled figures: unknown (a dash), never 0. A missing
+    key (also a row built before the marker) is not covered."""
+    days = _stored_cancelled_days(stored)
+    return days is not None and days[0] == 0
 
 
 def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
@@ -504,6 +543,8 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
         unattributed_gmv=stored.residual_gmv - stored.cancelled_gmv,
         cancelled_gmv=stored.cancelled_gmv,
         cancelled_orders=stored.cancelled_orders,
+        cancelled_unknown=_stored_cancelled_unknown(stored),
+        cancelled_days=_stored_cancelled_days(stored),
         read_from="tables",
         sources=dict(stored.sources),
         days_with_data=stored.days_with_data,

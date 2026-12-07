@@ -14,7 +14,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,6 +84,42 @@ class StoredProduct:
     scaled: bool = False
 
 
+#: B5-3: Shopee's cancelled / returned day totals, as the stored day detail names them
+OUTCOME_FIGURES = ("cancelled_gmv", "cancelled_orders", "returned_gmv", "returned_orders")
+
+
+class OutcomeCover(NamedTuple):
+    """One figure over a window's counted days: the sum of the days that carry it (``None`` when
+    none does: unknown, never 0), the days that carry it and the counted days. ``covered ==
+    counted`` is the full total, ``0 < covered < counted`` a partial one."""
+
+    total: Decimal | None
+    covered: int
+    counted: int
+
+
+def outcome_cover(values: list[Decimal | None]) -> OutcomeCover:
+    """THE rule: a day carries the figure when its value is stated (a stated 0 included)."""
+    got = [v for v in values if v is not None]
+    return OutcomeCover(sum(got, ZERO) if got else None, len(got), len(values))
+
+
+def outcome_rollup(rows: Any) -> dict[str, OutcomeCover]:
+    """The window's four figures from the stored day rows' ``detail``. A day carries a figure
+    when its key is PRESENT (``"0"`` = Shopee stated 0); an absent key (no Shopee total, or a row
+    built before the marker existed) is not covered, never read as 0."""
+    days = list(rows)
+    return {
+        name: outcome_cover(
+            [
+                None if (r.detail or {}).get(name) is None else Decimal(str(r.detail[name]))
+                for r in days
+            ]
+        )
+        for name in OUTCOME_FIGURES
+    }
+
+
 @dataclass
 class StoredWindow:
     window: Window
@@ -108,6 +144,10 @@ class StoredWindow:
     #: owner #103 10a: the cancelled-after-confirmation share of the stored days (detail keys)
     cancelled_gmv: Decimal = ZERO
     cancelled_orders: int = 0
+    #: B5-3: per figure (cancelled_gmv / cancelled_orders / returned_gmv / returned_orders) the sum
+    #: over the stored days that carry it, and (covered days, counted days); empty = not tracked
+    #: (read as full). A key absent from a day's detail is NOT covered, never 0.
+    outcomes: dict[str, OutcomeCover] = field(default_factory=dict)
     sources: dict[str, str] = field(default_factory=dict)
 
     #: the days of the window that have a stored row (complete or not)
@@ -202,6 +242,7 @@ async def load_stored(
         else Decimal(str(r.detail["aov_sc_net_gmv"]))
         for r in rows
     ]
+    outcomes = outcome_rollup(rows)
     return StoredWindow(
         window=window,
         days_stored=len(all_rows),
@@ -223,10 +264,9 @@ async def load_stored(
         profit_partial=any((r.detail or {}).get("profit_partial") for r in rows),
         products=products,
         residual_gmv=residual,
-        cancelled_gmv=sum(
-            (Decimal(str((r.detail or {}).get("cancelled_gmv") or 0)) for r in rows), ZERO
-        ),
-        cancelled_orders=sum(int((r.detail or {}).get("cancelled_orders") or 0) for r in rows),
+        cancelled_gmv=outcomes["cancelled_gmv"].total or ZERO,
+        cancelled_orders=int(outcomes["cancelled_orders"].total or 0),
+        outcomes=outcomes,
         sources=sources,
         days=frozenset(r.day for r in all_rows),
         data_days=frozenset(shop_day),
