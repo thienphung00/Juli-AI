@@ -13,6 +13,9 @@ const artifactDir = process.env.DEMO_E2E_ARTIFACT_DIR;
 
 export default defineConfig({
   testDir: "./e2e",
+  // W52 T6: e2e/live is the post-deploy screen walk against the public site, run on the VPS only
+  // with its own config (e2e/live/playwright.live.config.ts).
+  testIgnore: ["live/**"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

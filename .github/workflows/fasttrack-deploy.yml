@@ -728,3 +728,61 @@ jobs:
           done
           echo "::error::https://api.app-juli.com/health did not report status=ok after deploy (last: ${body:-<none>})"
           exit 1
+
+  # W52 T3 (owner D359/D360): after the deploy, are the live numbers right? live_check.py runs ON
+  # THE VPS (the deploy's SSH action and secrets), in-process over the VPS's read-only DSN file,
+  # for the shops listed in the VPS-only ~/juli-live-check.env (sample shop first, then one real
+  # shop; no shop id is in the repo), window 7d. This log is PUBLIC: infra/scripts/live-check-vps.sh
+  # prints ONE line, `LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z`;
+  # the table stays in ~/live-checks/<tag>.txt on the VPS. A NEW mismatch (not in
+  # ~/live-checks/baseline.txt) fails this job: the deploy already happened, the failure marks the
+  # tag's live result, which fasttrack/bin/deploy_watch.py records (state.py live-result) and which
+  # tag-deploy.sh's live gate reads before the next tag.
+  live-check:
+    name: Live check on the VPS (counts only)
+    runs-on: ubuntu-latest
+    needs: [validate, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - name: live_check.py on the VPS
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('dispatch-{0}', github.run_id) }}
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_SSH_PORT || 22 }}
+          command_timeout: 15m
+          envs: SHA,TAG
+          script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" live "${TAG}" "${SHA}"
+
+  # W52 T6: a headless Chromium walk of the seller screens on the PUBLIC site with the SAMPLE shop
+  # login (VPS env file), after the live check (pass or fail): Tổng quan headline vs the API values
+  # live_check wrote, then the main tabs, screenshots in ~/live-checks/<tag>/ on the VPS. ONE log
+  # line: `SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F`. Needs the one-time Playwright
+  # install in ~/live-screen on the VPS.
+  screen-walk:
+    name: Screen walk on the VPS (counts only)
+    runs-on: ubuntu-latest
+    needs: [validate, deploy, live-check]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    environment: production
+    timeout-minutes: 20
+    steps:
+      - name: Playwright screen walk on the VPS
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('dispatch-{0}', github.run_id) }}
+        with:
+          host: ${{ secrets.VPS_SSH_HOST }}
+          username: ${{ secrets.VPS_SSH_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_SSH_PORT || 22 }}
+          command_timeout: 15m
+          envs: SHA,TAG
+          script: bash "${HOME}/Juli-AI-v2/infra/scripts/live-check-vps.sh" screen "${TAG}" "${SHA}"

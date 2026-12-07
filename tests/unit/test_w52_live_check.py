@@ -1,0 +1,658 @@
+"""W52 T3/T4/T6 (owner D359/D360): the automatic live check after a deploy.
+
+- live_check.py --summary-only: stdout is ONE counts line (public Actions log), the table goes to
+  --out, text baseline lines turn a mismatch PRE-EXISTING, --api-json feeds the screen walk;
+- infra/scripts/live-check-vps.sh prints exactly one line per run, whatever the tool prints;
+- state.py live-result (auto `done` / critical item), live-waive, live-gate; run_live_jobs reads
+  the jobs + log lines; deploy_watch.py retries transient GitHub errors;
+- fasttrack-deploy.yml has the live-check and screen-walk jobs over the deploy's SSH action;
+- the screen walk's selectors exist in the demo source.
+Fixture rows, fake GitHub and temp git repos only: no network, no database, no shop data."""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+BIN = REPO / "fasttrack" / "bin"
+TAG = "fasttrack-deploy-20261208T1200Z"
+SHOP_ID = "0f0e0d0c-0b0a-4000-8000-0000000000aa"  # fabricated, not a real shop
+
+
+def _load(name: str, path: Path) -> Any:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+live = _load("live_check", BIN / "live_check.py")
+state = _load("w52_state", REPO / "fasttrack" / "state.py")
+dw = _load("deploy_watch", BIN / "deploy_watch.py")
+
+
+# ---------------------------------------------------------------------------- live_check.py
+def _results() -> list[Any]:
+    """Shop 1: one new GMV mismatch, two unverifiable ladder margins; shop 2: one baselined ads."""
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    ref = live.reference_from_rows(
+        {"gmv": 123456789, "orders": 4321, "days": 7},
+        {
+            "ads_spend": 9876543,
+            "profit": 2345678,
+            "buyer_paid_known": 100000000,
+            "known_cost_gmv": 120000000,
+            "key_days": 7,
+            "days": 7,
+            "profit_days": 7,
+            "line_days": 7,
+        },
+        win,
+    )
+    api = {
+        "gmv": Decimal(123999999),
+        "orders": Decimal(4321),
+        "aov": Decimal(123456789) / Decimal(4321),
+        "ads": Decimal(9876543),
+        "profit": Decimal(2345678),
+        "margin_gross": None,
+        "margin_contribution": None,
+        "margin": Decimal(2345678) / Decimal(100000000) * 100,
+    }
+    one = live.ShopResult("shop 1 (shopee)", live.compare(api, ref))
+    api2 = {**api, "gmv": Decimal(123456789), "ads": Decimal(1)}
+    two = live.ShopResult("shop 2 (shopee)", live.compare(api2, ref))
+    return [one, two]
+
+
+def test_counts_line_carries_only_counts_and_the_tag() -> None:
+    res = _results()
+    line = live.summary_line(TAG, res)
+    n = live.counts(res)
+    assert n == {"shops": 2, "metrics": 16, "new": 2, "pre_existing": 0, "unverifiable": 4}
+    assert line == (f"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=2 pre_existing=0 unverifiable=4")
+    with pytest.raises(ValueError, match="tag must be"):
+        live.summary_line("bad tag; rm -rf", res)
+
+
+def test_summary_only_stdout_has_no_digits_but_the_counts_and_no_shop_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def fake_collect(args: Any, win: Any, http: bool, token: str) -> list[Any]:
+        return _results()
+
+    monkeypatch.setattr(live, "collect", fake_collect)
+    out = tmp_path / "live-checks" / f"{TAG}.txt"
+    apij = tmp_path / "live-checks" / TAG / "api.json"
+    base = tmp_path / "live-checks" / "baseline.txt"
+    base.parent.mkdir(parents=True)
+    # shop 2's ads mismatch is accepted (copied from an earlier report's baseline lines)
+    ads_cause = next(c.cause for c in _results()[1].checks if c.metric == "ads")
+    base.write_text(
+        f"# accepted 2026-12-08\n{live.baseline_line('shop 2 (shopee)', 'ads', ads_cause)}\n"
+    )
+    rc = live.main(
+        [
+            "--shop",
+            SHOP_ID,
+            "--shop",
+            SHOP_ID.replace("aa", "bb"),
+            "--end",
+            "2026-12-07",
+            "--summary-only",
+            "--tag",
+            TAG,
+            "--out",
+            str(out),
+            "--api-json",
+            str(apij),
+            "--baseline",
+            str(base),
+        ]
+    )
+    stdout = capsys.readouterr().out
+    assert rc == 1  # a new mismatch remains on shop 1
+    lines = stdout.splitlines()
+    assert len(lines) == 1
+    m = re.fullmatch(
+        rf"LIVE_CHECK tag={re.escape(TAG)} shops=(\d+) metrics=(\d+) new=(\d+) "
+        r"pre_existing=(\d+) unverifiable=(\d+)",
+        lines[0],
+    )
+    assert m is not None
+    assert [int(x) for x in m.groups()] == [2, 16, 1, 1, 4]
+    rest = lines[0].replace(f"tag={TAG}", "")
+    assert re.findall(r"\d+", rest) == ["2", "16", "1", "1", "4"]
+    assert SHOP_ID not in stdout and "shop 1" not in stdout and "2026-12" not in stdout
+    # the table and the copy-ready baseline lines are in --out only
+    table = out.read_text()
+    assert "123,999,999" in table and "PRE-EXISTING" in table
+    assert live.BASELINE_HEADER in table
+    assert "shop 1 (shopee) | gmv | " in table
+    data = json.loads(apij.read_text())
+    assert data["window"] == {"start": "2026-12-01", "end": "2026-12-07"}
+    assert data["shops"][0]["label"] == "shop 1 (shopee)"
+    assert data["shops"][0]["values"]["gmv"] == "123999999"
+    assert data["shops"][0]["values"]["margin_gross"] is None
+
+
+def test_summary_only_needs_out(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        live.main(["--shop", SHOP_ID, "--summary-only", "--tag", TAG])
+    assert exc.value.code == 2
+    assert "--summary-only needs --out" in capsys.readouterr().err
+
+
+def test_text_baseline_lines_and_json_both_read(tmp_path: Path) -> None:
+    txt = "# comment\n\nshop 1 (shopee) | gmv | source: x | with a bar\n"
+    assert live.parse_baseline_text(txt) == [
+        {"shop": "shop 1 (shopee)", "metric": "gmv", "cause": "source: x | with a bar"}
+    ]
+    js = json.dumps([{"shop": "shop 1 (shopee)", "metric": "ads", "cause": "c"}])
+    assert live.parse_baseline_text(js)[0]["metric"] == "ads"
+    with pytest.raises(ValueError, match="baseline line"):
+        live.parse_baseline_text("just one field\n")
+    assert live.read_baseline(tmp_path / "missing.txt") == []
+
+
+# ---------------------------------------------------------------------------- VPS script
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture()
+def vps(tmp_path: Path) -> dict[str, Any]:
+    home = tmp_path / "home"
+    canon = home / "Juli-AI-v2"
+    canon.mkdir(parents=True)
+    _git(canon, "init", "-q", "-b", "main")
+    _git(canon, "config", "user.email", "t@example.invalid")
+    _git(canon, "config", "user.name", "t")
+    (canon / "x").write_text("x")
+    _git(canon, "add", "-A")
+    _git(canon, "commit", "-qm", "x")
+    sha = _git(canon, "rev-parse", "HEAD")
+    rel = home / "releases" / "r1"
+    (rel / ".venv" / "bin").mkdir(parents=True)
+    (home / "releases" / "current").symlink_to(rel)
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "LIVE_CHECK_ENV": str(home / "juli-live-check.env"),
+    }
+    return {"home": home, "sha": sha, "env": env, "py": rel / ".venv" / "bin" / "python"}
+
+
+def _vps(v: dict[str, Any], mode: str = "live") -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", str(REPO / "infra/scripts/live-check-vps.sh"), mode, TAG, v["sha"]],
+        env=v["env"],
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_vps_script_without_config_prints_one_line_and_fails(vps: dict[str, Any]) -> None:
+    r = _vps(vps)
+    assert r.returncode == 2
+    assert r.stdout == f"LIVE_CHECK tag={TAG} error=no-config\n"
+    assert r.stderr == ""
+
+
+def test_vps_script_passes_only_the_counts_line_and_live_checks_exit(vps: dict[str, Any]) -> None:
+    home = vps["home"]
+    (home / ".juli-prod-ro.dsn").write_text("postgresql://ro@example.invalid/db\n")
+    (home / "juli-live-check.env").write_text(f"LIVE_CHECK_SHOPS={SHOP_ID}, {SHOP_ID}\n")
+    vps["py"].write_text(
+        "#!/usr/bin/env bash\n"
+        'echo "$@" > "$HOME/args.txt"\n'
+        f"echo 'window 2026-12-01..2026-12-07 shop {SHOP_ID} gmv 123456'\n"
+        f"echo 'LIVE_CHECK tag={TAG} shops=2 metrics=16 new=1 pre_existing=0 unverifiable=4'\n"
+        "echo 'traceback 42' >&2\n"
+        "exit 1\n"
+    )
+    vps["py"].chmod(0o755)
+    r = _vps(vps)
+    assert r.returncode == 1
+    assert r.stdout == (
+        f"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=1 pre_existing=0 unverifiable=4\n"
+    )
+    assert r.stderr == ""
+    args = (home / "args.txt").read_text().split()
+    assert args[:5] == ["fasttrack/bin/live_check.py", "--shop", SHOP_ID, "--shop", SHOP_ID]
+    for flag in ("--summary-only", "--baseline", "--out", "--api-json", "--dsn-file"):
+        assert flag in args
+    assert args[args.index("--window") + 1] == "7d"
+    assert args[args.index("--out") + 1] == str(home / "live-checks" / f"{TAG}.txt")
+    assert args[args.index("--baseline") + 1] == str(home / "live-checks" / "baseline.txt")
+    assert "traceback 42" in (home / "live-checks" / f"{TAG}.err").read_text()
+
+
+def test_vps_script_without_readonly_dsn_refuses(vps: dict[str, Any]) -> None:
+    (vps["home"] / "juli-live-check.env").write_text(f"LIVE_CHECK_SHOPS={SHOP_ID}\n")
+    r = _vps(vps)
+    assert (r.returncode, r.stdout) == (2, f"LIVE_CHECK tag={TAG} error=no-readonly-dsn\n")
+
+
+def test_vps_screen_mode_without_login_or_playwright(vps: dict[str, Any]) -> None:
+    home = vps["home"]
+    (home / "juli-live-check.env").write_text(f"LIVE_CHECK_SHOPS={SHOP_ID}\n")
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (2, f"SCREEN_WALK tag={TAG} error=no-login\n")
+    (home / "juli-live-check.env").write_text("LIVE_SCREEN_EMAIL=a\nLIVE_SCREEN_PASSWORD=b\n")
+    (home / "live-checks" / TAG).mkdir(parents=True, exist_ok=True)
+    (home / "live-checks" / TAG / "api.json").write_text("{}")
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (2, f"SCREEN_WALK tag={TAG} error=no-playwright\n")
+
+
+# ---------------------------------------------------------------------------- state.py
+@pytest.fixture()
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """base -> old batch head (deployed by the previous tag) -> new batch head (this tag)."""
+    r = tmp_path / "r"
+    r.mkdir()
+    _git(r, "init", "-q", "-b", "main")
+    _git(r, "config", "user.email", "t@example.invalid")
+    _git(r, "config", "user.name", "t")
+    shas = {}
+    for name in ("base", "old", "new", "later"):
+        (r / name).write_text(name)
+        _git(r, "add", "-A")
+        _git(r, "commit", "-qm", name)
+        shas[name] = _git(r, "rev-parse", "HEAD")
+    monkeypatch.chdir(r)
+    monkeypatch.setenv("JULI_FASTTRACK_STATE_DIR", str(tmp_path / "state"))
+    with state.locked_state() as st:
+        st["batches"] = {
+            "fasttrack/batch-old": {"head": shas["old"], "base": shas["base"], "status": "merged"},
+            "fasttrack/batch-new": {"head": shas["new"], "base": shas["old"], "status": "merged"},
+            "fasttrack/batch-later": {
+                "head": shas["later"],
+                "base": shas["new"],
+                "status": "ready",
+            },
+        }
+        st["slices"] = {
+            "fasttrack/batch-new/s1": {"state": "ready"},
+            "fasttrack/batch-new/s2": {"state": "ready"},
+            "fasttrack/batch-new/s3": {"state": "in progress"},
+            "fasttrack/batch-old/s0": {"state": "ready"},
+            "fasttrack/batch-later/s9": {"state": "ready"},
+        }
+        st["items"] = [
+            {"id": "X1", "batch": "fasttrack/batch-new", "track": "s2", "status": "doing"}
+        ]
+        st["tags"] = [
+            {
+                "tag": "fasttrack-deploy-20261207T1000Z",
+                "sha": shas["old"],
+                "at": "2026-12-07T10:00:00Z",
+                "conclusion": "success",
+                "run_id": 1,
+                "live_job": "absent",
+            },
+            {
+                "tag": TAG,
+                "sha": shas["new"],
+                "at": "2026-12-08T12:00:00Z",
+                "conclusion": "failure",
+                "run_id": 2,
+            },
+        ]
+    return shas
+
+
+def _st() -> dict[str, Any]:
+    return state.read_state()
+
+
+def test_live_result_new_zero_auto_fills_done_for_the_tags_ready_slices(repo: dict) -> None:
+    rc = state.main(
+        ["live-result", TAG, "--new", "0", "--pre", "1", "--metrics", "16", "--run-id", "2"]
+    )
+    assert rc == 0
+    st = _st()
+    t = st["tags"][1]
+    assert {k: t["live"][k] for k in ("new", "pre", "metrics", "run_id")} == {
+        "new": 0,
+        "pre": 1,
+        "metrics": 16,
+        "run_id": 2,
+    }
+    s = st["slices"]
+    assert s["fasttrack/batch-new/s1"]["state"] == "done"
+    assert s["fasttrack/batch-new/s1"]["live_evidence"] == "live-check run 2: metrics 16 new 0"
+    assert s["fasttrack/batch-new/s1"]["tag"] == TAG
+    assert s["fasttrack/batch-new/s2"]["state"] == "ready"  # open item X1
+    assert s["fasttrack/batch-new/s3"]["state"] == "in progress"  # never ready
+    assert s["fasttrack/batch-old/s0"]["state"] == "done"  # contained in the tag too
+    assert s["fasttrack/batch-later/s9"]["state"] == "ready"  # not in the tag
+    assert not [i for i in st["items"] if i["id"].startswith("LIVE-")]
+
+
+def test_slice_needs_screen_hook_is_false_for_now() -> None:
+    assert state.slice_needs_screen({"state": "ready"}) is False
+
+
+def test_live_result_new_mismatch_adds_a_critical_item_to_the_batches_the_tag_brought(
+    repo: dict,
+) -> None:
+    rc = state.main(
+        ["live-result", TAG, "--new", "2", "--pre", "0", "--metrics", "16", "--run-id", "2"]
+    )
+    assert rc == 0
+    st = _st()
+    live_items = [i for i in st["items"] if i["id"] == "LIVE-20261208T1200Z"]
+    assert [(i["batch"], i["severity"], i["status"], i["track"]) for i in live_items] == [
+        ("fasttrack/batch-new", "critical", "todo", "live")
+    ]
+    assert st["slices"]["fasttrack/batch-new/s1"]["state"] == "ready"
+    # recording twice does not duplicate the item
+    state.main(["live-result", TAG, "--new", "2", "--pre", "0", "--metrics", "16", "--run-id", "2"])
+    assert len([i for i in _st()["items"] if i["id"] == "LIVE-20261208T1200Z"]) == 1
+
+
+def test_live_result_for_an_unknown_tag_is_refused(repo: dict) -> None:
+    assert state.main(["live-result", "nope", "--new", "0", "--pre", "0", "--metrics", "1"]) == 1
+
+
+NOW = dt.datetime(2026, 12, 8, 14, 0, tzinfo=dt.UTC)
+
+
+def _gate(fetch: Any = None, now: dt.datetime = NOW) -> tuple[list[str], list[str]]:
+    with state.locked_state() as st:
+        return state.live_gate(st, now_ts=now, fetch=fetch)
+
+
+def test_live_gate_reads_the_deploy_job_not_the_run_and_blocks_a_new_mismatch(repo: dict) -> None:
+    info = {
+        "deploy": "success",
+        "live_job": "failure",
+        "live": {"tag": TAG, "shops": 2, "metrics": 16, "new": 3, "pre": 0, "unverifiable": 4},
+        "screen_job": "success",
+        "screen": {"tag": TAG, "screens": 5, "mismatches": 0, "failed": 0},
+    }
+    probs, _ = _gate(fetch=lambda run_id: info)
+    assert len(probs) == 1
+    assert probs[0].startswith(f"{TAG} has 3 NEW live mismatch(es) (live-check run 2)")
+    t = _st()["tags"][1]
+    assert t["deploy_conclusion"] == "success"
+    assert t["live"]["screen"]["screens"] == 5
+    assert any(i["id"] == "LIVE-20261208T1200Z" for i in _st()["items"])
+    # CLI form, state only
+    assert state.main(["live-gate", "--no-fetch"]) == 1
+
+
+def test_live_waive_needs_owner_and_reason_then_unblocks(repo: dict) -> None:
+    state.main(["live-result", TAG, "--new", "1", "--pre", "0", "--metrics", "16", "--run-id", "2"])
+    with state.locked_state() as st:
+        st["tags"][1]["deploy_conclusion"] = "success"
+    assert state.main(["live-waive", TAG, "--approved-by", "agent", "--reason", "x"]) == 1
+    assert (
+        state.main(["live-waive", TAG, "--approved-by", "owner 2026-12-08", "--reason", " "]) == 1
+    )
+    assert (
+        state.main(["live-waive", TAG, "--approved-by", "owner 2026-12-08", "--reason", "known"])
+        == 0
+    )
+    probs, notes = _gate()
+    assert probs == []
+    assert notes == [f"live gate: {TAG} waived by owner 2026-12-08 (known)"]
+
+
+def test_live_gate_no_result_blocks_after_60_minutes_only(repo: dict) -> None:
+    with state.locked_state() as st:
+        st["tags"][1].update(deploy_conclusion="success", live_job="cancelled")
+    probs, notes = _gate(now=dt.datetime(2026, 12, 8, 12, 30, tzinfo=dt.UTC))
+    assert probs == [] and notes == [f"live gate: {TAG} live result pending (30 min after the tag)"]
+    probs, _ = _gate(now=dt.datetime(2026, 12, 8, 13, 0, tzinfo=dt.UTC))
+    assert probs and probs[0].startswith(f"{TAG} has no live result 60+ min after it was tagged")
+
+
+def test_live_gate_skips_a_failed_deploy_and_accepts_a_run_without_the_job(repo: dict) -> None:
+    with state.locked_state() as st:
+        st["tags"][1].update(deploy_conclusion="failure", live_job="skipped")
+    probs, notes = _gate()
+    assert probs == []
+    assert notes == [
+        "live gate: fasttrack-deploy-20261207T1000Z's run has no live-check job (before W52): "
+        "not required"
+    ]
+
+
+def test_live_gate_clean_result_passes(repo: dict) -> None:
+    state.main(["live-result", TAG, "--new", "0", "--pre", "2", "--metrics", "16", "--run-id", "2"])
+    with state.locked_state() as st:
+        st["tags"][1]["deploy_conclusion"] = "success"
+    assert _gate() == ([], [f"live gate: {TAG} live result new 0 (metrics 16)"])
+
+
+def test_run_live_jobs_reads_conclusions_and_the_last_counts_lines() -> None:
+    jobs = {
+        "jobs": [
+            {"id": 11, "name": "Deploy to the VPS", "conclusion": "success"},
+            {"id": 12, "name": "Live check on the VPS (counts only)", "conclusion": "failure"},
+            {
+                "id": 13,
+                "name": "Screen walk on the VPS (counts only)",
+                "conclusion": None,
+                "status": "in_progress",
+            },
+        ]
+    }
+    logs = {
+        "/repos/thienphung00/Juli-AI/actions/jobs/12/logs": (
+            "2026-12-08T12:30:00.0Z ======CMD======\n"
+            f"2026-12-08T12:31:00.1Z LIVE_CHECK tag={TAG} shops=2 metrics=16 new=1 "
+            "pre_existing=2 unverifiable=4\n"
+        )
+    }
+    asked: list[str] = []
+
+    def get_text(path: str) -> str:
+        asked.append(path)
+        return logs[path]
+
+    info = state.run_live_jobs(9, get_json=lambda p: jobs, get_text=get_text)
+    assert info == {
+        "deploy": "success",
+        "live_job": "failure",
+        "live": {"tag": TAG, "shops": 2, "metrics": 16, "new": 1, "pre": 2, "unverifiable": 4},
+        "screen_job": "in_progress",
+        "screen": None,
+    }
+    assert asked == ["/repos/thienphung00/Juli-AI/actions/jobs/12/logs"]  # unfinished job: no log
+    old_run = state.run_live_jobs(
+        9, get_json=lambda p: {"jobs": jobs["jobs"][:1]}, get_text=get_text
+    )
+    assert (old_run["live_job"], old_run["screen_job"]) == ("absent", "absent")
+
+
+def test_screen_line_parses() -> None:
+    assert state.parse_screen_line(f"x SCREEN_WALK tag={TAG} screens=5 mismatches=1 failed=0") == {
+        "tag": TAG,
+        "screens": 5,
+        "mismatches": 1,
+        "failed": 0,
+    }
+    assert state.parse_live_line("nothing here") is None
+
+
+# ---------------------------------------------------------------------------- deploy_watch.py
+def test_deploy_watch_survives_two_transient_errors(
+    repo: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = {"n": 0}
+    run = {"id": 2, "status": "completed", "conclusion": "success", "html_url": "u"}
+
+    def flaky_get(path: str) -> Any:
+        if "workflows/fasttrack-deploy.yml/runs" in path:
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                raise RuntimeError("GET x: curl: (35) TLS connect error")
+            return {"workflow_runs": [run]}
+        if path.endswith("/runs/2/jobs?per_page=100"):
+            return {
+                "jobs": [
+                    {"id": 11, "name": "Deploy to the VPS", "conclusion": "success"},
+                    {
+                        "id": 12,
+                        "name": "Live check on the VPS (counts only)",
+                        "conclusion": "success",
+                    },
+                ]
+            }
+        raise AssertionError(path)
+
+    def get_text(path: str) -> str:
+        return f"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=0 pre_existing=1 unverifiable=4\n"
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(dw.state, "github_get", flaky_get)
+    monkeypatch.setattr(dw.state, "github_get_text", get_text)
+    monkeypatch.setattr(dw.time, "sleep", sleeps.append)
+    assert dw.main([TAG, "--once"]) == 0
+    assert calls["n"] == 3
+    assert sleeps == [2.0, 4.0]
+    out = capsys.readouterr().out
+    assert "network: try 1/5 failed" in out and "network: try 2/5 failed" in out
+    t = _st()["tags"][1]
+    assert t["conclusion"] == "success" and t["deploy_conclusion"] == "success"
+    assert t["live"]["new"] == 0 and t["live"]["metrics"] == 16 and t["live"]["run_id"] == 2
+    assert _st()["slices"]["fasttrack/batch-new/s1"]["state"] == "done"
+
+
+def test_deploy_watch_gives_up_with_a_clear_message(
+    repo: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def down(path: str) -> Any:
+        raise RuntimeError("curl: (35) TLS connect error")
+
+    monkeypatch.setattr(dw.state, "github_get", down)
+    monkeypatch.setattr(dw.time, "sleep", lambda s: None)
+    assert dw.main([TAG, "--once"]) == 3
+    out = capsys.readouterr().out
+    assert f"{TAG}: GitHub unreachable, giving up after 5 tries" in out
+    assert "TLS connect error" in out
+
+
+# ---------------------------------------------------------------------------- workflow + tag gate
+WF = REPO / ".github" / "workflows" / "fasttrack-deploy.yml"
+
+
+@pytest.mark.parametrize(
+    ("job", "mode", "needs"),
+    [
+        ("live-check", "live", ["validate", "deploy"]),
+        ("screen-walk", "screen", ["validate", "deploy", "live-check"]),
+    ],
+)
+def test_workflow_runs_the_vps_script_over_the_deploy_ssh_action(
+    job: str, mode: str, needs: list[str]
+) -> None:
+    wf = yaml.safe_load(WF.read_text())
+    jobs = wf["jobs"]
+    j = jobs[job]
+    assert j["needs"] == needs
+    assert j["if"] == "${{ !cancelled() && needs.deploy.result == 'success' }}"
+    assert j["environment"] == "production"
+    assert [s.get("uses") for s in j["steps"]] == ["appleboy/ssh-action@v1.2.5"]
+    step = j["steps"][0]
+    deploy_ssh = next(
+        s for s in jobs["deploy"]["steps"] if s.get("uses") == "appleboy/ssh-action@v1.2.5"
+    )
+    for k in ("host", "username", "key", "port"):
+        assert step["with"][k] == deploy_ssh["with"][k]
+    assert step["with"]["script"] == (
+        f'bash "${{HOME}}/Juli-AI-v2/infra/scripts/live-check-vps.sh" {mode} "${{TAG}}" "${{SHA}}"'
+    )
+    assert step["with"]["envs"] == "SHA,TAG"
+    assert "run" not in step  # nothing runs on the runner: no shop data can reach the log
+    assert j["name"].startswith((state.LIVE_JOB_PREFIX, state.SCREEN_JOB_PREFIX))
+    assert jobs["deploy"]["name"] == state.DEPLOY_JOB_NAME
+
+
+def test_no_shop_id_in_the_committed_live_files() -> None:
+    uuid_re = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    for rel in (
+        ".github/workflows/fasttrack-deploy.yml",
+        "infra/scripts/live-check-vps.sh",
+        "apps/demo/e2e/live/screen-walk.spec.ts",
+        "apps/demo/e2e/live/screens.json",
+        "apps/demo/e2e/live/playwright.live.config.ts",
+    ):
+        text = (REPO / rel).read_text()
+        assert not uuid_re.search(text), rel
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text()
+    assert "@app-juli.com" not in spec and "password:" not in spec.lower()
+
+
+def test_tag_deploy_runs_the_live_gate() -> None:
+    sh = (REPO / "fasttrack" / "bin" / "tag-deploy.sh").read_text()
+    gate = sh.index("fasttrack/state.py live-gate ||")
+    assert sh.index("== shared state") < gate < sh.index('TAG="fasttrack-deploy-')
+
+
+# ---------------------------------------------------------------------------- screen walk selectors
+SCREENS = json.loads((REPO / "apps/demo/e2e/live/screens.json").read_text())
+SRC = REPO / "apps" / "demo" / "src"
+TONG_QUAN = (SRC / "components" / "shopee-analytics" / "tong-quan.tsx").read_text()
+#: how each headline testid is built in tong-quan.tsx
+EVIDENCE = {
+    "sa-tile-gmv": ("data-testid={`sa-tile-${key}`}", 'tile("gmv",'),
+    "sa-tile-profit": ("data-testid={`sa-tile-${key}`}", 'tile("profit",'),
+    "sa-cost-ads": ("data-testid={`sa-cost-${key}`}", 'line("ads",'),
+    "sa-margin": ("data-testid={`sa-${id}`}", 'marginLine("margin",'),
+    "sa-tiles": ('data-testid="sa-tiles"',),
+}
+
+
+def test_screen_walk_selectors_exist_in_the_demo_source() -> None:
+    ov = SCREENS["overview"]
+    ids = [ov["ready"], *(h["testid"] for h in ov["headline"])]
+    assert ids == ["sa-tiles", "sa-tile-gmv", "sa-tile-profit", "sa-cost-ads", "sa-margin"]
+    for tid in ids:
+        for snippet in EVIDENCE[tid]:
+            assert snippet in TONG_QUAN, (tid, snippet)
+    assert 'className="sa-tile__value"' in TONG_QUAN
+    assert {h["metric"] for h in ov["headline"]} <= {m[0] for m in live.METRICS}
+    assert set(ov["not_on_screen"]) == {"orders", "aov"}
+    for page in [ov, *SCREENS["tabs"]]:
+        assert (SRC / "app" / page["path"].strip("/") / "page.tsx").is_file(), page["path"]
+    sign_in = SCREENS["sign_in"]
+    all_src = "\n".join(p.read_text() for p in (SRC / "components").rglob("*.tsx"))
+    for k in ("form", "email_label", "password_label"):
+        assert sign_in[k] in all_src, k
+
+
+def test_main_playwright_config_never_runs_the_live_walk() -> None:
+    cfg = (REPO / "apps/demo/playwright.config.ts").read_text()
+    assert 'testIgnore: ["live/**"]' in cfg
+    live_cfg = (REPO / "apps/demo/e2e/live/playwright.live.config.ts").read_text()
+    assert 'testMatch: "screen-walk.spec.ts"' in live_cfg and "webServer" not in live_cfg
+
+
+def test_window_is_carried_in_the_screen_url() -> None:
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text()
+    assert "ky=tuy-chon&tu=${api.window.start}&den=${api.window.end}" in spec
+    params = (SRC / "lib" / "shopee-analytics" / "params.ts").read_text()
+    assert '"tuy-chon": "custom"' in params and 'params.get("tu")' in params
+    assert asyncio.iscoroutinefunction(live.collect)
