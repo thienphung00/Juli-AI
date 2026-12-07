@@ -258,9 +258,9 @@ celery_app.conf.update(
         # Connector's main pass; one audit row per shop per VN day. Default queue.
         "connector-freshness-alert": {
             "task": "juli_backend.connector_freshness_alert",
-            # Weekly (Monday and Thursday, so no 7-day expiry gap is lost) until Connector
-            # 0.3.38 lands: remove this entry with 0.3.38.
-            "schedule": crontab(hour=3, minute=30, day_of_week="1,4"),
+            # Daily after the main pass (owner 2026-12-07). The version gate in
+            # freshness.alert_shop still judges a Connector below 0.3.38 on 30-day windows.
+            "schedule": crontab(hour=3, minute=30),
         },
         # P101 W1 (owner rule T2): give every pre-130 shop its business, then require one
         # (services/businesses/backfill.py). Every 10 minutes and once at worker start; a run
