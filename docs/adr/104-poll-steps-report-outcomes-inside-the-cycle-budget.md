@@ -1,6 +1,6 @@
 # ADR-104: A poll step reports its outcome, and runs inside the cycle's remaining budget
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-16
 **Deciders:** Owner, Architect, integrations Executor, Review (#2009)
 **Related:** #1969, #1948, #1950, #1967, #1978, PR #2009, ADR-021, ADR-031

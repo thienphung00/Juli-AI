@@ -15,7 +15,7 @@ asking one question at a time, with a recommended answer for each. Simultaneousl
 builds and updates `CONTEXT.md` and `docs/adr/` ADRs inline as decisions crystallise.
 
 Owns the `grill-with-docs` step in the Architect sequence
-`focus` → `grill-with-docs` → `to-prd` → `to-issues`. Skip or shorten only when scope
+`focus` → `grill-with-docs`. Skip or shorten only when scope
 is already fixed (e.g. decomposing an existing signed-off PRD).
 
 Format rules for CONTEXT and ADRs: follow [`.cursor/skills/standalone/domain-modeling/SKILL.md`](../domain-modeling/SKILL.md) — summarised below.
@@ -82,7 +82,5 @@ Format rules for CONTEXT and ADRs: follow [`.cursor/skills/standalone/domain-mod
 | Agent / skill | How this interacts |
 |---------------|-------------------|
 | Architect Agent | Canonical planning/rescope step after `focus`, before `to-prd` |
-| `to-prd` | Consumes the grill summary; does not re-interview |
-| `to-issues` | Runs after PRD; grilling already settled scope TBDs |
 | `domain-modeling` | CONTEXT.md / ADR format authority |
 | `improve-codebase-architecture` / `restructure` | May invoke grilling mid-workflow for design intent |

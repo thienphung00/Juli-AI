@@ -1,6 +1,6 @@
 # ADR-099: The demo computes real readings over synthetic series
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-08
 **Supersedes:** nothing. **Depends on:** ADR-077 (impact measurement), ADR-094 (demo surface splits)
 

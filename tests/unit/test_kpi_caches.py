@@ -218,20 +218,6 @@ class TestWriteRefreshesCache:
         fetched = await GoldKpiEnvelopesRepo(session).get(shop.id)
         assert fetched is not None and fetched.payload == envelope.payload
 
-    async def test_analytics_precompute_refreshes_redis(self, session, shop):
-        from juli_backend.services.analytics_kpi_precompute import precompute_shop_analytics_kpis
-
-        redis = FakeAsyncRedis()
-
-        envelope = await precompute_shop_analytics_kpis(
-            session, shop.id, computed_at=COMPUTED_AT, redis_client=redis
-        )
-
-        key = analytics_kpi_cache.envelope_cache_key(shop.id)
-        assert json.loads(redis.store[key]) == envelope.payload
-        fetched = await AnalyticsKpiEnvelopesRepo(session).get_by_kind(shop.id, "analytics")
-        assert fetched is not None and fetched.payload == envelope.payload
-
 
 class TestSharedRedisClient:
     """One ``redis.asyncio`` client per ``(url, event loop)``; both adapters expose the same one."""

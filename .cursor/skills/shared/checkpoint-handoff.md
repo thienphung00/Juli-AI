@@ -207,7 +207,6 @@ Templates live in `docs/templates/handoffs/` — load the specific file only whe
 | Implementation → Review Agent | [`docs/templates/handoffs/implementation-review.md`](../../../docs/templates/handoffs/implementation-review.md) |
 | `review` → `validate` | [`docs/templates/handoffs/review-validate.md`](../../../docs/templates/handoffs/review-validate.md) |
 | `ship` (optional) | [`docs/templates/handoffs/ship-complete.md`](../../../docs/templates/handoffs/ship-complete.md) |
-| Planning → `to-prd` | [`docs/templates/handoffs/planning-to-prd.md`](../../../docs/templates/handoffs/planning-to-prd.md) |
 
 ---
 
@@ -224,7 +223,7 @@ Templates live in `docs/templates/handoffs/` — load the specific file only whe
 ## Integration
 
 - **Agent runtime:** [`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md) — phase model and ownership
-- **Standalone skills** (`to-prd`, `to-issues`, `focus`, `review`, `validate`, `ship`, `qa`): each links here for persistence rules
+- **Standalone skills** (`focus`, `review`, `validate`, `ship`, `qa`): each links here for persistence rules
 - **Validate gate:** `agent-runtime/scripts/validate/check_handoff.py` skips when no legacy handoff on branch;
   `docs/handoffs/issue-*-{phase}.md` files are the continuity source alongside `EXECUTION.md`
 - **Parallel agents:** [`docs/handoffs/worktree-branch-topology.md`](../../../docs/handoffs/worktree-branch-topology.md) + [`.cursor/rules/issue-workflow.mdc`](../../../.cursor/rules/issue-workflow.mdc) — each window reads its issue checkpoint first; update [`docs/handoffs/parallel-status.md`](../../../docs/handoffs/parallel-status.md) when coordinating a run

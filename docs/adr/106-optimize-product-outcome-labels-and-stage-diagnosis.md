@@ -1,6 +1,6 @@
 # ADR-106: Optimize Product optimises a funnel factor — outcome labels, stage diagnosis, and a per-product cycle
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-06
 **Deciders:** grill-with-docs (Architect) with the owner, grounded in the TikTok Academy VN
 corpus (≈ 25 pages read: product-card diagnosis, product traffic, Product Optimizer, promotion

@@ -1,6 +1,6 @@
 # ADR-082: Agent run product binding — server-derived from the shop, highest revenue first
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-21
 **Deciders:** grill-with-docs (Architect) with user
 

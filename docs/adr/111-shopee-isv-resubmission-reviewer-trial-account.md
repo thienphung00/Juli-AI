@@ -1,6 +1,6 @@
 # ADR-111: Shopee ISV resubmission — a per-platform, expiring reviewer trial account that shows the live TikTok Shop integration on masked Fujiwa data with simulated approval and execution, and public pages that state Shopee's status honestly
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-14
 **Deciders:** grill session (Architect) with the owner, seven questions.
 **Builds on:** [ADR-037](037-phase-2.10-demo-real-data-no-auth.md) and

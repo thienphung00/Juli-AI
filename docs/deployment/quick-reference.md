@@ -54,7 +54,7 @@ Cheat sheet for [ADR-003](../adr/003-ai-native-cicd-policy.md). Pair with
 See [`agent-runtime/docs/agent-runtime.md`](../../agent-runtime/docs/agent-runtime.md).
 
 ```
-Planning:       focus -> to-prd -> to-issues
+Planning:       focus -> grill-with-docs
 Implementation: focus (Meta) -> Executor (built-in TDD)
 Review:         review -> validate -> ship
 Bug filing:     qa -> focus -> Executor -> review -> validate -> ship
@@ -62,7 +62,7 @@ Bug filing:     qa -> focus -> Executor -> review -> validate -> ship
 
 | Step | Output |
 |------|--------|
-| Planning (`to-prd`, `to-issues`) | PRD + tracer-bullet issues with acceptance criteria |
+| Planning (`grill-with-docs`) | Settled scope and decisions |
 | `focus` | Context loading plan |
 | Executor (domain skill) | Tests + implementation on a feature branch |
 | `review` | `agent-runtime/artifacts/reviews/review-issue-<n>.json` |

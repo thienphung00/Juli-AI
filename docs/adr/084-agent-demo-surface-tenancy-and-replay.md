@@ -1,6 +1,6 @@
 # ADR-084: The demo surface — its own tenant, tool-captured scenarios, honest executability
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-25
 **Deciders:** grill-with-docs (Architect) with owner
 

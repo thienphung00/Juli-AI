@@ -224,8 +224,6 @@ catalog:
       - ship
       - validate
       - qa
-      - to-prd
-      - to-issues
       - open-design-system
       - ui-ux-design
     domain:
