@@ -649,7 +649,10 @@ def test_d2_override_without_any_overlap_refused(repo, capsys):
 
 def test_d6_rule_terms_match_whole_words_only(repo):
     rules = FALLBACK.load_rules(None)
-    ids = lambda text: [r.id for r in state.rule_overlaps(text, rules, ["metrics"])]  # noqa: E731
+
+    def ids(text):
+        return [r.id for r in state.rule_overlaps(text, rules, ["metrics"])]
+
     assert ids("GMV is computed from the shop total") == []
     assert ids("a recompute job runs nightly") == ["R5"]
     assert ids("taxes stay out") == []

@@ -50,7 +50,7 @@ Two rules are always in force; both are inlined below.
 
 ### Git
 
-- Conventional commits: `feat|fix|refactor|docs|test|chore|perf|ci: <description>`. Never `--no-verify`.
+- Conventional commits: `feat|fix|refactor|docs|test|chore|perf|ci: <description>`. Never `--no-verify`; the `--admin` merge bypass is withdrawn (#1436).
 - One writer per tree; sub-agents never `checkout`/`reset`/`stash` in the primary directory. Worktrees are
   created and removed with `fasttrack/bin/wt.sh` (the sandbox blocks `git worktree add/remove`).
 - Everything else the old text said here (checkout preflight, `feature/*` from `main`, standard and

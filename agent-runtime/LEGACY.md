@@ -26,3 +26,24 @@ work ships. Since DECISIONS **D4** the fast track (`fasttrack/`: SPEC, DECISIONS
 
 Retiring any of it means changing those readers first (Phase 2 of the 2026-10-18 audit, owner
 decision per item).
+
+## Artifact retention guard (moved from CLAUDE.md, W50b / D340)
+
+**Artifact retention guard (#1064, widened #1977).** Beside the Meta gate above: an
+issue-tier PR whose head branch resolves to issue `<N>` fails CI when
+`agent-runtime/artifacts/status/issue-<N>.json` is absent, or present but not a `PASS`
+record — the one artifact CI can actually see, since it is the only one of the six
+directories under `agent-runtime/artifacts/` that stays tracked. Job
+`artifact-retention-guard` in `pr.yml` (existence + status check only, via
+[`check_artifact_retention_guard.py`](agent-runtime/scripts/ci/check_artifact_retention_guard.py))
+is fail-closed (missing/malformed/unreadable/wrong-schema all fail, never a silent pass)
+and red until the status record lands — the earliest point a Wave-2-style silent artifact
+loss (ADR-079) becomes visible. `classify-tier` still derives tier from the **base ref**
+alone (`feature/*-wave` ⇒ `issue`, `main` ⇒ `main`), but this guard, `validate-gates` and
+`merge-status` run at `tier == 'issue'` *or* `tier == 'main'` whenever `resolve-issue`
+resolves an issue number — so a direct-to-main issue PR (the W6 topology; previously
+SKIPPED on #1945, #1954, #1956, #1965, #1975) runs them like a wave-based one. A
+wave→main merge PR still skips all three: its head is the wave branch itself, which
+resolves no issue number. Tests are unaffected — `full-regression` is the main-tier
+counterpart to issue-tier's split `test`/`integration-tests`.
+Not wired into required branch-protection checks — that is a repository-settings change
