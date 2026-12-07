@@ -23,9 +23,10 @@ from __future__ import annotations
 import importlib.util
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
+import requests
 from pydantic import ValidationError, create_model
 from sqlalchemy import select
 
@@ -99,12 +100,12 @@ def test_unknown_fields_are_still_refused():
 def test_the_backend_before_146_refuses_the_field_so_the_connector_must_gate_on_version():
     """The schema as deployed before this slice (same fields, no ``soft_drift``, extra=forbid):
     a new Connector sending the count to it gets the route's 422 (``_validation_error``)."""
-    fields = {
+    fields: dict[str, Any] = {
         name: (info.annotation, info)
         for name, info in DriftReport.model_fields.items()
         if name != "soft_drift"
     }
-    old_backend = create_model(  # type: ignore[call-overload]
+    old_backend = create_model(
         "DriftReportBefore146", __config__=DriftReport.model_config, **fields
     )
     old_backend.model_validate(_report())  # an old Connector: fine on both
@@ -331,7 +332,7 @@ def _client(data: dict[str, Any]) -> tiktok_client.TikTokClient:
     c = tiktok_client.TikTokClient(
         app_key="k", app_secret="s", access_token="t", base_url="https://x", shop_cipher="c"
     )
-    c._session = _Session(data)  # type: ignore[assignment]
+    c._session = cast(requests.Session, _Session(data))
     return c
 
 
