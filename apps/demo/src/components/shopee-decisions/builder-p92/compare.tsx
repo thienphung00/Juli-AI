@@ -8,7 +8,7 @@ import { metricLabel } from "../../../lib/metrics";
 import { DASH, fmt, pp, vnCount, vnd } from "../../../lib/shopee-analytics/format";
 import type { BuilderApi, BuilderEvaluation, BuilderToday, BuilderOutcome, BuilderVersion, ChooseResult, GroupResult } from "../../../lib/shopee-decisions/builder-api";
 import { aggRows } from "../../../lib/shopee-decisions/plan-model";
-import { bandText, baseText, beforeAfterText, bestBadge, breachesOfOutcome, breakEvenText, marginText, metricValue, refusalText, unitLines, versionFacts, voucherMaxText, voucherUsageText, type Forms, type Kind92, type VersionFact, type VersionNames } from "../../../lib/shopee-decisions/builder-p92";
+import { bandText, baseText, beforeAfterText, bestBadge, breachesOfOutcome, breakEvenText, marginText, metricValue, queuePlace, refusalText, unitLines, versionFacts, voucherMaxText, voucherUsageText, type Forms, type Kind92, type VersionFact, type VersionNames } from "../../../lib/shopee-decisions/builder-p92";
 import type { Breach } from "../../../lib/shopee-decisions/types";
 import { ackText, breachWarnLines } from "../../../lib/shopee-decisions/versions";
 import { TextChip } from "../../shopee-analytics/ui";
@@ -499,7 +499,7 @@ export function CompareView({
       {saved ? (
         <div className="sa-notice sa-notice--info" data-testid="p2-chosen" role="status">
           <b>
-            Đã chuyển P{saved.index + 1} sang Quyết định · thẻ thủ công {saved.result.code ?? saved.result.id} · nguồn: thủ công
+            Đã lưu P{saved.index + 1} · thẻ thủ công {saved.result.code ?? saved.result.id} · {queuePlace(saved.result) ?? "nguồn: thủ công"}
           </b>
           <br />
           Cửa sổ đo tự động 14 ngày (Đề xuất)

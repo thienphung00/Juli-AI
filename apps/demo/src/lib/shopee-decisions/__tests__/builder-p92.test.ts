@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { P_SPONGE, P_ZIP, pickerProducts, variationList } from "./builder-fixtures";
-import { bandText, breakEvenText, KINDS_92, buildVersion, initialForms, kmoney, num, voucherChips } from "../builder-p92";
+import { bandText, breakEvenText, KINDS_92, buildVersion, initialForms, kmoney, num, queuePlace, voucherChips } from "../builder-p92";
 import { outcome } from "./builder-fixtures";
 
 const ctx = { product: pickerProducts().products[0]!, variations: variationList().variations.slice(0, 2) };
@@ -113,5 +113,19 @@ describe("beforeAfterText (So sánh, D85.9)", () => {
     expect(t.main).toContain("không đổi");
     expect(t.main).not.toContain("→");
     expect(t.range).toContain("không bịa");
+  });
+});
+
+describe("queuePlace (HF-1/HF-3: say where a saved card went)", () => {
+  it("place 1 is on Quyết định", () => {
+    expect(queuePlace({ product_queue: 1, status: "sent" })).toBe("đang ở Quyết định");
+  });
+  it("a later place waits on the product page", () => {
+    expect(queuePlace({ product_queue: 3, status: "sent" })).toBe("thứ 3 của sản phẩm, chờ ở trang Sản phẩm");
+  });
+  it("no place for shop-wide cards and drafts", () => {
+    expect(queuePlace({ product_queue: null, status: "sent" })).toBeNull();
+    expect(queuePlace({ status: "sent" })).toBeNull();
+    expect(queuePlace({ product_queue: 2, status: "draft" })).toBeNull();
   });
 });
