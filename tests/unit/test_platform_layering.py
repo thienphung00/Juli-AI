@@ -56,9 +56,6 @@ class Allow:
 
 ALLOWED = (
     Allow("services/action_cards/optimize_product_cards.py", 1, "diagnosis source tag 'tiktok'"),
-    Allow(
-        "services/analytics_agent/engine.py", 4, "Chat: platform gate, CARD_PLATFORMS, TikTok label"
-    ),
     Allow("services/analytics_agent/labels.py", 1, "label table chosen by platform"),
     Allow("services/card_change_verification.py", 1, "verification for Shopee only (PLATFORM)"),
     Allow("services/card_events/verification.py", 8, "canonical-table filters pinned to PLATFORM"),
@@ -157,7 +154,7 @@ def test_feature_components_do_not_branch_on_a_platform_name():
     assert new == {}, f"{FIX_HINT}\n(file: (found, allowed)) {new}"
     assert stale == {}, f"allowlist rows whose branch is gone, delete or lower them: {stale}"
     assert dict(found) == allowed
-    assert sum(found.values()) == 16
+    assert sum(found.values()) == 12
 
 
 def test_allowlist_rows_are_unique_positive_and_in_feature_components():

@@ -115,10 +115,10 @@ async def answer(engine, session):
     return {"shop_id": shop.id, "message_id": msg.id, "factory": factory, "session": session}
 
 
-async def _run(answer, fake, **kw) -> AgentMessage:
+async def _run(answer, fake, platform: str = "shopee", **kw) -> AgentMessage:
     await execute(
         message_id=answer["message_id"],
-        request={"shop_id": answer["shop_id"], "platform": "shopee", "text": "GMV?"},
+        request={"shop_id": answer["shop_id"], "platform": platform, "text": "GMV?"},
         engine=fake,
         ports_factory=fake_ports,
         write_factory=answer["factory"],
@@ -153,6 +153,16 @@ async def test_a_router_outage_ends_as_the_template_buttons(answer):
     assert types == ["status", "needs_choice", "done"]
     choice = row.events[1]["payload"]
     assert choice["item"] == "template" and len(choice["options"]) == 5
+
+
+async def test_a_router_outage_on_a_tiktok_shop_offers_only_the_three_tiktok_templates(answer):
+    row = await _run(answer, _EngineThatFailsLikeT1(raises=JevUnavailable("down")), "tiktok")
+    choice = row.events[1]["payload"]
+    assert [o["value"] for o in choice["options"]] == [
+        "improve_gmv",
+        "improve_conversion",
+        "increase_visibility",
+    ]
 
 
 async def test_an_overloaded_writer_ends_as_busy(answer):

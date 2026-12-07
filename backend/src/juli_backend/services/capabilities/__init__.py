@@ -6,6 +6,13 @@ routes and the frontend platform checks are not replaced yet.
 
 from __future__ import annotations
 
-from juli_backend.services.capabilities.registry import CAPABILITIES, Capability, Route, can
+from juli_backend.services.capabilities.registry import (
+    CAPABILITIES,
+    Capability,
+    Route,
+    can,
+    platform_name,
+    reads_seller_centre,
+)
 
-__all__ = ["CAPABILITIES", "Capability", "Route", "can"]
+__all__ = ["CAPABILITIES", "Capability", "Route", "can", "platform_name", "reads_seller_centre"]

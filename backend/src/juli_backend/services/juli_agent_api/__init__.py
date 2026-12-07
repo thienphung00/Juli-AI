@@ -50,6 +50,7 @@ from juli_backend.services.juli_agent_api.engine import (
     read_only_session_factory,
     set_engine,
     set_ports_factory,
+    templates_for,
 )
 from juli_backend.services.juli_agent_api.events import (
     TERMINAL_EVENT_TYPES,
@@ -105,5 +106,6 @@ __all__ = [
     "send_card",
     "set_engine",
     "set_ports_factory",
+    "templates_for",
     "start_ask",
 ]
