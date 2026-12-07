@@ -729,6 +729,46 @@ jobs:
           echo "::error::https://api.app-juli.com/health did not report status=ok after deploy (last: ${body:-<none>})"
           exit 1
 
+      # W52 (coordinator, 2026-12-07): a green deploy that deployed nothing. 20261207T1541Z
+      # passed while deploy.sh skipped the API lane, because the check above only reads
+      # status=ok. The live API must be on the tagged sha unless nothing in the api lane changed
+      # between the two: the same prefixes as deploy.sh's lane_path_filters api (keep in sync).
+      # Prints the two short shas only.
+      - name: Checkout (history, for the api-lane diff)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Live API is on the tagged sha (when the api lane changed)
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+        run: |
+          set -uo pipefail
+          live=""
+          for _ in $(seq 1 5); do
+            live="$(curl -sS -m 10 https://api.app-juli.com/health 2>/dev/null \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sha") or "")' 2>/dev/null || true)"
+            [ "${live}" = "${SHA}" ] && break
+            sleep 6
+          done
+          if [ "${live}" = "${SHA}" ]; then
+            echo "PASS: live API ${SHA:0:8} = tagged ${SHA:0:8}"
+            exit 0
+          fi
+          if ! [[ "${live}" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "${live}^{commit}" 2>/dev/null; then
+            echo "::error::live API sha is unknown or not in this repo's history; tagged ${SHA:0:8}"
+            exit 1
+          fi
+          changed="$(git diff --name-only "${live}" "${SHA}" -- backend/ requirements.txt \
+            infra/systemd/juli-api.service infra/systemd/juli-celery-worker.service \
+            infra/systemd/juli-celery-beat.service | wc -l | tr -d ' ')"
+          if [ "${changed}" != "0" ]; then
+            echo "::error::the API should have moved but did not: live ${live:0:8}, tagged ${SHA:0:8}"
+            exit 1
+          fi
+          echo "PASS: live API ${live:0:8}, tagged ${SHA:0:8}: no api-lane change between them"
+
   # W52 T3 (owner D359/D360): after the deploy, are the live numbers right? live_check.py runs ON
   # THE VPS (the deploy's SSH action and secrets), in-process over the VPS's read-only DSN file,
   # for the shops listed in the VPS-only ~/juli-live-check.env (sample shop first, then one real

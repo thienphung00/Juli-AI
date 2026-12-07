@@ -656,3 +656,101 @@ def test_window_is_carried_in_the_screen_url() -> None:
     params = (SRC / "lib" / "shopee-analytics" / "params.ts").read_text()
     assert '"tuy-chon": "custom"' in params and 'params.get("tu")' in params
     assert asyncio.iscoroutinefunction(live.collect)
+
+
+# ---------------------------------------------------------------------------- api moved?
+API_STEP = "Live API is on the tagged sha (when the api lane changed)"
+
+
+def _api_step() -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    steps = yaml.safe_load(WF.read_text())["jobs"]["deploy"]["steps"]
+    return steps, next(s for s in steps if s.get("name") == API_STEP)
+
+
+def test_api_moved_step_follows_the_health_check_with_full_history() -> None:
+    steps, step = _api_step()
+    names = [s.get("name") for s in steps]
+    i = names.index(API_STEP)
+    assert names[i - 2 : i] == [
+        "Post-deploy health check (public)",
+        "Checkout (history, for the api-lane diff)",
+    ]
+    co = steps[i - 1]
+    assert co["uses"] == "actions/checkout@v7"
+    assert co["with"] == {
+        "ref": "${{ inputs.sha || github.sha }}",
+        "fetch-depth": 0,
+        "persist-credentials": False,
+    }
+    assert step["env"] == {"SHA": "${{ inputs.sha || github.sha }}"}
+    # the path filter is deploy.sh's api lane, word for word
+    sh = (REPO / "infra/scripts/deploy.sh").read_text()
+    lane = re.search(r"api\)\s+printf '%s\\n' (.*?) ;;", sh, re.S)
+    assert lane is not None
+    want = lane.group(1).replace("\\\n", " ").split()
+    got = re.search(
+        r'git diff --name-only "\$\{live\}" "\$\{SHA\}" -- (.*?) \| wc', step["run"], re.S
+    )
+    assert got is not None
+    assert got.group(1).replace("\\\n", " ").split() == want
+    # it echoes short shas only, never the health body
+    echoes = [ln for ln in step["run"].splitlines() if "echo" in ln]
+    assert echoes and all("body" not in ln for ln in echoes)
+    assert all(":0:8}" in ln for ln in echoes)
+
+
+def _run_api_step(
+    tmp_path: Path, live: str, sha: str, repo_dir: Path
+) -> subprocess.CompletedProcess[str]:
+    _, step = _api_step()
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    (bindir / "curl").write_text(
+        f'#!/usr/bin/env bash\necho \'{{"status": "ok", "sha": "{live}"}}\'\n'
+    )
+    (bindir / "curl").chmod(0o755)
+    (bindir / "sleep").write_text("#!/usr/bin/env bash\nexit 0\n")
+    (bindir / "sleep").chmod(0o755)
+    env = {"PATH": f"{bindir}:{os.environ['PATH']}", "SHA": sha, "HOME": str(tmp_path)}
+    return subprocess.run(
+        ["bash", "-c", step["run"]], cwd=repo_dir, env=env, capture_output=True, text=True
+    )
+
+
+@pytest.fixture()
+def lane_repo(tmp_path: Path) -> dict[str, Any]:
+    r = tmp_path / "lane"
+    r.mkdir()
+    _git(r, "init", "-q", "-b", "main")
+    _git(r, "config", "user.email", "t@example.invalid")
+    _git(r, "config", "user.name", "t")
+    shas = {}
+    for name, path in (("base", "README"), ("docs", "docs/x.md"), ("api", "backend/x.py")):
+        (r / path).parent.mkdir(parents=True, exist_ok=True)
+        (r / path).write_text(name)
+        _git(r, "add", "-A")
+        _git(r, "commit", "-qm", name)
+        shas[name] = _git(r, "rev-parse", "HEAD")
+    return {"dir": r, **shas}
+
+
+def test_api_moved_step_behaviour(tmp_path: Path, lane_repo: dict[str, Any]) -> None:
+    d = lane_repo["dir"]
+    base, docs, api = lane_repo["base"], lane_repo["docs"], lane_repo["api"]
+    ok = _run_api_step(tmp_path, api, api, d)
+    assert (ok.returncode, ok.stdout.strip()) == (0, f"PASS: live API {api[:8]} = tagged {api[:8]}")
+    docs_only = _run_api_step(tmp_path, base, docs, d)
+    assert docs_only.returncode == 0
+    assert docs_only.stdout.strip() == (
+        f"PASS: live API {base[:8]}, tagged {docs[:8]}: no api-lane change between them"
+    )
+    stuck = _run_api_step(tmp_path, docs, api, d)
+    assert stuck.returncode == 1
+    assert stuck.stdout.strip() == (
+        f"::error::the API should have moved but did not: live {docs[:8]}, tagged {api[:8]}"
+    )
+    unknown = _run_api_step(tmp_path, "unknown", api, d)
+    assert unknown.returncode == 1
+    assert unknown.stdout.strip() == (
+        f"::error::live API sha is unknown or not in this repo's history; tagged {api[:8]}"
+    )
