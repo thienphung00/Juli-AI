@@ -57,7 +57,10 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1204: ROWS_VERSION 12 -> 13. With the version forced back to 12 the digest is
 #: b3f81919…300a10f, the same as the batch-1204 integration base (T1-T3 only): T5, T6 and T8
 #: moved no fixture row; only every shop row's ``detail.rows_v`` moved with this bump.
-BASE_DIGEST = "38426d79bd4717806f0b8bae65b53ca1a6a2cabea8bbe5d2834a9e2ce9dcb7a1"
+#: Re-pinned on batch-1205-b (B5-3): ROWS_VERSION 13 -> 14. Rebuilt with the version forced back to
+#: 13 the digest is the previous pin (38426d79…dcb7a1): only every shop row's ``detail.rows_v``
+#: moved; no other fixture row changed with the B5-3 partial-total rule.
+BASE_DIGEST = "1ae5500a1ccc01edc59338610bccdfa1418f92b45543770f50f7381bb5ee057e"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
