@@ -6,7 +6,7 @@ throttles by network origin — issue #898) cannot express a useful limit here.
 This is the one application-level rate limit in the epic, keyed on shop
 identity.
 
-Exit gate (agent-runtime/artifacts/release-evidence-plan-issue-899.json):
+Exit gate (issue #899 release evidence plan):
 AC1 → two rapid calls for one shop produce one enqueue and one rejection
 AC2 → two rapid calls for two different shops produce two enqueues
 AC3 → the call succeeds again after the cooldown window elapses

@@ -37,7 +37,7 @@ from juli_backend.services.cdp_speed.targeted_fetch_sync import (
     sync_returns,
 )
 from juli_backend.services.ingest import tiktok_canonical
-from juli_backend.services.ingestion.handoff import HandoffFn
+from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 
 logger = logging.getLogger(__name__)
 

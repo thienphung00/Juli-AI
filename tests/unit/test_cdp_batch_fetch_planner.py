@@ -37,7 +37,7 @@ from juli_backend.services.cdp_batch.batch_fetch_planner import (
 )
 from juli_backend.services.cdp_batch.stagger_scheduler import assign_window
 from juli_backend.services.cdp_speed.targeted_fetch_planner import (
-    FUJIWA_POLL_RESOURCE_NAMES,
+    CLIENT_SHOP_A_POLL_RESOURCE_NAMES,
     FULL_SYNC_ANALYTICS_RESOURCE_NAMES,
 )
 
@@ -85,7 +85,7 @@ def test_ac2_no_gap_does_not_emit_cold_start_fleet_resources() -> None:
     plan = plan_batch_fetch(shop_id="shop-619", detected_gaps=frozenset())
 
     names = {r.name for r in plan.resources}
-    assert names.isdisjoint(FUJIWA_POLL_RESOURCE_NAMES)
+    assert names.isdisjoint(CLIENT_SHOP_A_POLL_RESOURCE_NAMES)
     assert names.isdisjoint(FULL_SYNC_ANALYTICS_RESOURCE_NAMES)
 
 
@@ -98,7 +98,7 @@ def test_domain_gap_includes_matching_resource_not_full_quadruple(
     assert plan.should_fetch
     assert any(r.name == gap_kind for r in plan.resources)
     poll_attrs = frozenset(r.resource_attr for r in plan.resources if r.name in DOMAIN_GAP_KINDS)
-    assert poll_attrs != FUJIWA_POLL_RESOURCE_NAMES
+    assert poll_attrs != CLIENT_SHOP_A_POLL_RESOURCE_NAMES
 
 
 def test_p1_deferred_gaps_sequence_finance_and_video_analytics() -> None:

@@ -10,7 +10,7 @@ carry the correct `merchant_authorization_id`, pass every guard, and hold a
 token authorized for the *production* shop.
 
 That is not hypothetical. On 2026-08-18 exactly that row existed: correct
-label, correct auth id, and a token TikTok reported as authorized for Fujiwa
+label, correct auth id, and a token TikTok reported as authorized for client shop A
 Vietnam Store, with the same `shop_cipher` as the `production_read` row. Had a
 cipher been present on it, an agent "sandbox write" would have issued a real
 price update against the live store, permitted by every check in the system.

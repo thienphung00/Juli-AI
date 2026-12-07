@@ -1,6 +1,6 @@
 # ADR-081: Refresh-token rotation — three-layer refresh, one guarded door, vendor-authoritative expiry
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-18
 **Deciders:** grill-with-docs (Architect) with owner, during W4 planning
 

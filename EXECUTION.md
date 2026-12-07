@@ -22,7 +22,7 @@ Live work is the **agent-workflow-execution waves** — W8
 **That programme's phase, slice and gate law lives in
 [`docs/product/agent-workflow-execution/PLAN.md`](docs/product/agent-workflow-execution/PLAN.md),
 not here**, and its designs are
-[ADR-068](docs/adr/068-agent-workflow-execution-boundary.md)–[ADR-097](docs/adr/097-bootstrap-anchor-tracks-the-runs-actual-base.md)
+[ADR-068](docs/adr/068-agent-workflow-execution-boundary.md)–ADR-097 (retired; tag `archive/agent-runtime-2026-12`)
 (see the [ADR index](docs/adr/README.md)). The phase tables below have not been reflowed onto the waves —
 a Product-lead pass is owed.
 
@@ -75,7 +75,7 @@ Read **down** the hierarchy — never load peer Tier 1 files unless the task spa
 **Phase 2.6 — Demo frontend (mock):** [`phase-2.6/PRD.md`](docs/product/phases/phase-2.6/PRD.md)  
 **Phase 2.7 — Landing frontend (mock):** [`phase-2.7/PRD.md`](docs/product/phases/phase-2.7/PRD.md)  
 **Phase 2.9 — Analytics historical backfill:** [`phase-2.9/PRD.md`](docs/product/phases/phase-2.9/PRD.md)  
-**Phase 2.9-B — Fujiwa T1 shop GMV experiment:** [`phase-2.9-b/PRD.md`](docs/product/phases/phase-2.9-b/PRD.md)  
+**Phase 2.9-B — client shop A T1 shop GMV experiment:** [`phase-2.9-b/PRD.md`](docs/product/phases/phase-2.9-b/PRD.md)  
 **Phase 2.10 — Demo dual-layer real data (no auth):** [`phase-2.10/PRD.md`](docs/product/phases/phase-2.10/PRD.md)  
 **Phase 3 forward:** [`phase-3-landing-demo.md`](docs/product/phases/phase-3-landing-demo.md)
 
@@ -89,8 +89,8 @@ Read **down** the hierarchy — never load peer Tier 1 files unless the task spa
 | **2.5 — Deployment Architecture** | Monorepo restructure, independent deploys | 0 (internal) | Frontend and backend independently deployable on intended domains |
 | **2.6 — Demo Frontend (mock)** | `apps/demo` build-out, ADR-023 IA, mock data, public Demo deployment | Public (mock Demo; no auth) | Home + Decisions complete for web + mobile-web and publicly reachable over HTTPS at `demo.app-juli.com`; Mock/Sign-in toggle present (Sign-in non-interactive stub); Analytics (#404) and Settings (#405) non-blocking stretch ([ADR-026](docs/adr/026-phase-2.6-analytics-optional-exit-gate.md)) |
 | **2.7 — Landing Frontend (mock)** | `apps/landing` build-out, mock/static content | 0 (internal) | Landing frontend complete for web + mobile-web |
-| **2.9 — Analytics historical backfill** | Idempotent Partner Analytics → shared Supabase schema (Fujiwa; parallel to 2.6/2.7) | 0 (internal) | ≥95% days A-36+A-29 and ≥90% days A-34 for 2026-03-16→`latest_available_date`; resumable partitions; no UI ([ADR-029](docs/adr/029-phase-2.9-analytics-historical-backfill.md)) |
-| **2.9-B — Fujiwa T1 shop GMV experiment** | Offline T1 ETS on Fujiwa A-36 GMV (pathfinder for Phase 4; reads 2.9 data) | 0 (internal) | CLI + local artifacts; holdout MAPE vs naive; no product DB writes; no hop-2 ([ADR-032](docs/adr/032-fujiwa-t1-gmv-experiment-scope.md)) |
+| **2.9 — Analytics historical backfill** | Idempotent Partner Analytics → shared Supabase schema (client shop A; parallel to 2.6/2.7) | 0 (internal) | ≥95% days A-36+A-29 and ≥90% days A-34 for 2026-03-16→`latest_available_date`; resumable partitions; no UI ([ADR-029](docs/adr/029-phase-2.9-analytics-historical-backfill.md)) |
+| **2.9-B — client shop A T1 shop GMV experiment** | Offline T1 ETS on client shop A A-36 GMV (pathfinder for Phase 4; reads 2.9 data) | 0 (internal) | CLI + local artifacts; holdout MAPE vs naive; no product DB writes; no hop-2 ([ADR-032](docs/adr/032-client-shop-a-t1-gmv-experiment-scope.md)) |
 | **2.10 — Demo dual-layer real data** | Wire masked reference-shop Analytics + Decisions on public Demo (no OAuth); precompute + required Redis cache | Public (Mock mode; no auth) | 2.10-A Analytics live from precompute; 2.10-B Decisions from rules pipeline + emission budget; dry-run only; Sign-in stub stays disabled ([ADR-037](docs/adr/037-phase-2.10-demo-real-data-no-auth.md), [ADR-038](docs/adr/038-phase-2.10-dual-layer-pipeline.md)) |
 | **3 — Landing + Demo Sign-in** | Deploy Landing; enable Demo Sign-in OAuth; Login-mode hybrid refresh | Public (Demo Sign-in adds OAuth) | LP deployed; Sign-in mode live for reference shop; PostHog; Mock mode remains |
 | **3.5 — Full Web Application** | Auth, connected shops, real backend | Early adopters | Demo replaced by production web app |
@@ -110,8 +110,8 @@ re-baselined since 2026-07-04 and lags the ADR record.
 | **2.5** | Product monorepo (`apps/`, `packages/`, `backend/`, `infra/`) · domain routing · CI/CD |
 | **2.6** | `apps/demo` (ADR-023 IA, mock data) · `packages/ui` + `packages/theme` + `packages/contracts` · element→composition UI build order · Mock/Sign-in toggle (Sign-in non-interactive stub) · public HTTPS deployment at `demo.app-juli.com` · Analytics + Settings full depth optional ([ADR-026](docs/adr/026-phase-2.6-analytics-optional-exit-gate.md)) |
 | **2.7** | `apps/landing` (mock/static content) · consumes `packages/ui` + `packages/theme` |
-| **2.9** | Historical Analytics backfill (A-2/A-36/A-34/A-28/A-29/A-37) → shared `analytics_performance_intervals` · idempotent partitions · ~400-call runs · Fujiwa first ([ADR-029](docs/adr/029-phase-2.9-analytics-historical-backfill.md)) — **parallel / non-blocking vs 2.6/2.7** |
-| **2.9-B** | Fujiwa T1 shop GMV ETS experiment (read A-36; offline CLI artifacts; Design A holdout; soft MAPE bar) ([ADR-032](docs/adr/032-fujiwa-t1-gmv-experiment-scope.md)) — **separate parent from 2.9; does not change backfill exit** |
+| **2.9** | Historical Analytics backfill (A-2/A-36/A-34/A-28/A-29/A-37) → shared `analytics_performance_intervals` · idempotent partitions · ~400-call runs · client shop A first ([ADR-029](docs/adr/029-phase-2.9-analytics-historical-backfill.md)) — **parallel / non-blocking vs 2.6/2.7** |
+| **2.9-B** | client shop A T1 shop GMV ETS experiment (read A-36; offline CLI artifacts; Design A holdout; soft MAPE bar) ([ADR-032](docs/adr/032-client-shop-a-t1-gmv-experiment-scope.md)) — **separate parent from 2.9; does not change backfill exit** |
 | **2.10** | Demo dual-layer wire: material webhooks + hourly Mock recompute → precompute Postgres + required Redis → Analytics (2.10-A) + Decisions (2.10-B); identity-mask public reads; Fake Demo Refresh; dry-run Decision execution; rules pipeline + emission budget ([ADR-037](docs/adr/037-phase-2.10-demo-real-data-no-auth.md), [ADR-038](docs/adr/038-phase-2.10-dual-layer-pipeline.md)) |
 | **3** | `apps/landing` deploy to `app-juli.com` · Demo Sign-in/OAuth enabled · Login-mode hybrid real refresh · PostHog · Mock mode remains |
 | **3.5** | `apps/dashboard` ADR-023 rebuild · multi-tenant auth · per-seller TikTok connection · real API integration |
@@ -305,7 +305,7 @@ Detail: [`phase-2.7/PRD.md`](docs/product/phases/phase-2.7/PRD.md)
 
 ## Phase 2.9 — Analytics Historical Backfill (brief)
 
-**Goal:** Backfill Fujiwa Partner Analytics history (2026-03-16 → `latest_available_date`)
+**Goal:** Backfill client shop A Partner Analytics history (2026-03-16 → `latest_available_date`)
 into the **shared** Supabase analytics schema so Phase 2.6 shape and Phase 3 real data
 reuse one table — without UI wiring or a pricing-model fit in this phase.
 
@@ -314,7 +314,7 @@ Partner calls per run (may span hours or multiple days) · endpoints **A-2, A-36
 A-28, A-29, A-37** · GMV (TikTok) not Net Revenue · Ads and Product Impressions/Views
 out · additive nullable columns as needed ([ADR-029](docs/adr/029-phase-2.9-analytics-historical-backfill.md)).
 
-**Parallel / non-blocking** vs Phase 2.6 and 2.7 exit gates. Fujiwa for exit;
+**Parallel / non-blocking** vs Phase 2.6 and 2.7 exit gates. Client shop A for exit;
 `shop_id`-parameterized for later shops.
 
 ### Slices (wave 1 — foundation)
@@ -349,18 +349,18 @@ Detail: [`phase-2.9/PRD.md`](docs/product/phases/phase-2.9/PRD.md)
 
 ---
 
-## Phase 2.9-B — Fujiwa T1 Shop GMV Forecast Experiment (brief)
+## Phase 2.9-B — client shop A T1 Shop GMV Forecast Experiment (brief)
 
-**Goal:** Offline **T1 ETS** pathfinder on Fujiwa daily shop GMV (A-36 from Phase 2.9
+**Goal:** Offline **T1 ETS** pathfinder on client shop A daily shop GMV (A-36 from Phase 2.9
 shared schema) — forecast-quality experiment for Phase 4, not Juli ROI and not hop-2
 driver regression.
 
 Focus: Design A ~70/30 holdout · soft MAPE vs naive/mean · local CLI artifacts only ·
 multi-model `forecasting` package (shop GMV beside inventory depletion) ·
-[ADR-032](docs/adr/032-fujiwa-t1-gmv-experiment-scope.md).
+[ADR-032](docs/adr/032-client-shop-a-t1-gmv-experiment-scope.md).
 
 **Separate parent** from Phase 2.9 backfill — does not change backfill exit gates, ETL,
-or Partner budgets. Depends on usable Fujiwa A-36 history for meaningful metrics.
+or Partner budgets. Depends on usable client shop A A-36 history for meaningful metrics.
 
 ### Exit gate
 
@@ -380,7 +380,7 @@ Detail: [`phase-2.9-b/PRD.md`](docs/product/phases/phase-2.9-b/PRD.md)
 precomputed Analytics and Decisions **without** visitor login/OAuth. Production-shaped
 spine: material webhooks → API fetch → Postgres → transform/compute → precompute +
 **required Redis** → Analytics Layer + Decision Layer. Designed for multi-shop scale;
-2.10 proves it on one reference shop (Fujiwa).
+2.10 proves it on one reference shop (client shop A).
 
 **Slices:**
 - **2.10-A — Analytics Layer:** KPI read model from 2.9-warmed analytics (+ aggregates

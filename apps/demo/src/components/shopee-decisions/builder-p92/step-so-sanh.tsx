@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ShopeeApiError } from "../../../lib/shopee-analytics/client";
 import { DASH, fmt, pp, vnd } from "../../../lib/shopee-analytics/format";
 import type { BuilderApi, BuilderEvaluation, BuilderOutcome, ChooseResult, GroupResult } from "../../../lib/shopee-decisions/builder-api";
-import { breachesOfOutcome, refusalText } from "../../../lib/shopee-decisions/builder-p92";
+import { breachesOfOutcome, queuePlace, refusalText } from "../../../lib/shopee-decisions/builder-p92";
 import { deltaOf, hasCost, metricsFor, strategyOfResult, reasonLine, type Metric } from "../../../lib/shopee-decisions/card-rows";
 import { metricLabel, roiText } from "../../../lib/metrics";
 import { roiLabel, shopeeOf, withShopee, type OptionResult } from "../../../lib/shopee-decisions/option-result";
@@ -383,6 +383,7 @@ export function StepSoSanh(p: StepSoSanhProps) {
               Đã lưu · {saved.result.code ?? saved.result.id} · {rows[saved.index]?.name ?? `P${saved.index + 1}`} là phương án chính
             </b>
             {saved.result.status === "draft" || p.staffDraft ? " · nháp" : ""}
+            {queuePlace(saved.result) ? <span data-testid="p4-place"> · {queuePlace(saved.result)}</span> : null}
             {p.planHref ? (
               <>
                 {" · "}

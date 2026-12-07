@@ -25,7 +25,7 @@ source of truth.
     voice and copy **rules only** (address form, naming conventions, money/dates,
     error/empty patterns, governance). Renamed from `context.md`.
 - We will: Rewire Focus, design README / flows / ux_principles, and
-  `agent-runtime/config/slice-routing.yml` to those paths — **no stub** at the old
+  `archive/agent-runtime-2026-12:agent-runtime/config/slice-routing.yml` to those paths — **no stub** at the old
   `context.md` path.
 - We will: Require Focus to load **both** files for any UI, copy, report, or
   design-surface task.

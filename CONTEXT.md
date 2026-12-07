@@ -56,7 +56,7 @@ The product policy that caps how many new/changed Decisions a shop is shown per 
 _Avoid_: unlimited realtime Decision spam on every webhook, treating config defaults as immutable product law
 
 **Agentic versions**:
-The HITL harness maturity timeline for the Agent Runtime module. Uses **Version** numbering (not Phase — Phase is reserved for **Product phases** in EXECUTION.md). **SoT:** `agent-runtime/docs/agent-runtime-migration.md` (timeline + legacy “Agent Runtime Phase 6” → **Agentic Version 1** rename) and MODULES §11. Exit gates and delivery slices live in the migration doc — not here.
+The HITL harness maturity timeline for the Agent Runtime module. Uses **Version** numbering (not Phase — Phase is reserved for **Product phases** in EXECUTION.md). **SoT:** `archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime-migration.md` (timeline + legacy “Agent Runtime Phase 6” → **Agentic Version 1** rename) and MODULES §11. Exit gates and delivery slices live in the migration doc — not here.
 _Avoid_: Agentic Phase N, Phase 6 (legacy label), Agentic rows in EXECUTION.md, renumbering bootstrap 1–5 as Agentic Version 1–5
 
 **Schema-only migration**:
@@ -256,18 +256,18 @@ _Avoid_: per-app copies of the logo, binary assets inside `@juli/ui`, mixing bir
 
 **Mock/Sign-in mode toggle**:
 `apps/demo`'s mode switch. **Mock mode** (2.10 default): shared masked reference-shop precompute; **material webhooks** (#1, #2, #5, #12, #27, #39, #67, #68 with coalesce) + hourly reconciliation advance data; **Demo Refresh is fake** (re-read cache/UI only); Decision actions are **dry-run**. **Sign-in mode** (Phase 3+): one user per shop; hybrid material webhooks + real Refresh recompute; approval-gated executors. See [ADR-038](docs/adr/038-phase-2.10-dual-layer-pipeline.md).
-_Avoid_: Mock visitor force-recompute, Fujiwa live writes from public Demo, assuming Sign-in is required to read masked KPIs
+_Avoid_: Mock visitor force-recompute, client shop A live writes from public Demo, assuming Sign-in is required to read masked KPIs
 
 **Demo dry-run execution**:
 Decision/Action paths on public Mock Demo that look like TikTok writes but only persist local/demo execution records — never call Partner write APIs with the reference merchant's OAuth credentials.
-_Avoid_: sandbox-but-real writes against Fujiwa from public Demo
+_Avoid_: sandbox-but-real writes against client shop A from public Demo
 
 **Public Demo read API**:
 Unauthenticated HTTP GETs used by `apps/demo` (Mock mode) to load masked Analytics/Decision envelopes for the one server-configured reference shop. Visitor cannot supply arbitrary `shop_id`. See [ADR-038](docs/adr/038-phase-2.10-dual-layer-pipeline.md).
 _Avoid_: public tenant switcher, requiring visitor JWT to read Demo KPIs in 2.10
 
 **Masked reference-shop data**:
-Reference-shop (Fujiwa) metrics for public Demo: **identity mask, real magnitudes** — aliased shop name and stable id/title aliases; real GMV/trend numbers and chart shapes. Not a second fake dataset. See [ADR-038](docs/adr/038-phase-2.10-dual-layer-pipeline.md).
+Reference-shop (client shop A) metrics for public Demo: **identity mask, real magnitudes** — aliased shop name and stable id/title aliases; real GMV/trend numbers and chart shapes. Not a second fake dataset. See [ADR-038](docs/adr/038-phase-2.10-dual-layer-pipeline.md).
 _Avoid_: mock data (2.6 fixtures), numeric noise/scale-factor masking, multi-shop Demo tenancy
 
 **`packages/contracts`**:
@@ -275,11 +275,11 @@ Shared TypeScript fixture/type package for Decision/Action Card, execution, and 
 _Avoid_: assuming these types are auto-generated from data-models
 
 **Reference shop**:
-The one pre-connected TikTok shop (e.g. Fujiwa/SANDBOX_VN) whose real data powers `apps/demo`'s Sign-in mode in Phase 3. Phase 3 does not add per-visitor self-serve TikTok connection — that is Phase 3.5.
+The one pre-connected TikTok shop (e.g. Client shop A/SANDBOX_VN) whose real data powers `apps/demo`'s Sign-in mode in Phase 3. Phase 3 does not add per-visitor self-serve TikTok connection — that is Phase 3.5.
 _Avoid_: implying Phase 3 opens self-serve TikTok OAuth to arbitrary public visitors
 
 **production_read credential**:
-The `tiktok_credentials` row for Fujiwa Partner Section A reads — merchant `7658073774813611784` + capability `production_read`. Required by analytics backfill and Fujiwa poll; distinct from `seller_connect` OAuth rows.
+The `tiktok_credentials` row for client shop A Partner Section A reads — merchant `7658073774813611784` + capability `production_read`. Required by analytics backfill and client shop A poll; distinct from `seller_connect` OAuth rows.
 _Avoid_: using `seller_connect` as a silent fallback for production analytics reads
 
 ## Seller workspace
@@ -570,12 +570,12 @@ _Avoid_: a global shop-level event sequence (breaks exact replay), one SSE conne
 
 ## GMV impact measurement
 
-**Fujiwa T1 GMV experiment**:
-Disposable offline calibration — single T1 ETS on Fujiwa daily shop GMV for observed-vs-counterfactual incremental GMV. Pathfinder for Phase 4 T1; local offline artifacts only. See [ADR-032](docs/adr/032-fujiwa-t1-gmv-experiment-scope.md).
+**Client shop A T1 GMV experiment**:
+Disposable offline calibration — single T1 ETS on client shop A daily shop GMV for observed-vs-counterfactual incremental GMV. Pathfinder for Phase 4 T1; local offline artifacts only. See [ADR-032](docs/adr/032-client-shop-a-t1-gmv-experiment-scope.md).
 _Avoid_: treating outputs as decision-grade, persisting experiment rows into Analytics product tables
 
 **Mediated Juli GMV impact**:
-The intended future way to estimate Juli's effect on client GMV: compose **Juli → Product/LIVE mediators** and **mediators → GMV** elasticities. Requires shipped workflows plus enough history; calibration-grade until promotion gates exist. Hop detail: [ADR-032](docs/adr/032-fujiwa-t1-gmv-experiment-scope.md).
+The intended future way to estimate Juli's effect on client GMV: compose **Juli → Product/LIVE mediators** and **mediators → GMV** elasticities. Requires shipped workflows plus enough history; calibration-grade until promotion gates exist. Hop detail: [ADR-032](docs/adr/032-client-shop-a-t1-gmv-experiment-scope.md).
 _Avoid_: direct Juli→GMV as the only story, Value calculator assumption tabs as measured Juli impact
 
 ## Shopee option estimates
@@ -629,15 +629,15 @@ _Avoid_: citing these as existing tenant isolation, assuming RLS-enabled means R
 ## CI / test lanes
 
 **Three-tier CI**:
-Branch validation in `pr.yml` (#657+): **issue** (`pull_request` → `feature/*-wave`), **wave** (`push` → `feature/*-wave`), **main** (`pull_request` / `merge_group` → `main`/`staging`). Cheap path-filtered checks on issue; integration/architecture on wave push; full regression/E2E/security on wave→main. See [ADR-052](docs/adr/052-wave-free-merge-deferred-artifact-gate.md). Extends ADR-003 / ADR-040 / #657.
+Branch validation in `pr.yml` (#657+): **issue** (`pull_request` → `feature/*-wave`), **wave** (`push` → `feature/*-wave`), **main** (`pull_request` / `merge_group` → `main`/`staging`). Cheap path-filtered checks on issue; integration/architecture on wave push; full regression/E2E/security on wave→main. See ADR-052 (retired; tag `archive/agent-runtime-2026-12`). Extends ADR-003 / ADR-040 / #657.
 _Avoid_: assuming local `main` worktrees match `origin/main`, calling `ai-review` an LLM step, requiring issue PRs to re-green after sibling merges into wave, skipping artifact CI entirely (option B)
 
 **Wave artifact gate (D)**:
-On wave→main, CI reads a committed manifest on the wave branch (e.g. `agent-runtime/artifacts/waves/wave-<id>.json` with `{ "issues": […] }`) and checks each listed issue has review/validation artifacts with `status: PASS` (existence + status; not full `meta_prepare_executor` / check suite on every issue push). Issue→wave (**A**): `classify-tier`, `changes`, `gitleaks`, `policy-checks`, plus path-filtered `lint` / `typecheck` / `test` / `frontend` / `demo-frontend` — no artifact jobs. **Manifest ownership (B):** each issue→wave PR must bump the wave manifest to include its issue number; `policy-checks` fails if missing. **Wave push** path-filters **before→after** for integration/architecture/contracts only. Full regression/E2E/security + artifact-gate on **wave→main**. Parallel-status handoffs stay human ops UI — not the CI parser. See [ADR-052](docs/adr/052-wave-free-merge-deferred-artifact-gate.md).
+On wave→main, CI reads a committed manifest on the wave branch (e.g. `archive/agent-runtime-2026-12:agent-runtime/artifacts/waves/wave-<id>.json` with `{ "issues": […] }`) and checks each listed issue has review/validation artifacts with `status: PASS` (existence + status; not full `meta_prepare_executor` / check suite on every issue push). Issue→wave (**A**): `classify-tier`, `changes`, `gitleaks`, `policy-checks`, plus path-filtered `lint` / `typecheck` / `test` / `frontend` / `demo-frontend` — no artifact jobs. **Manifest ownership (B):** each issue→wave PR must bump the wave manifest to include its issue number; `policy-checks` fails if missing. **Wave push** path-filters **before→after** for integration/architecture/contracts only. Full regression/E2E/security + artifact-gate on **wave→main**. Parallel-status handoffs stay human ops UI — not the CI parser. See ADR-052 (retired; tag `archive/agent-runtime-2026-12`).
 _Avoid_: per-push issue-tier validate-artifacts as the merge SoT, trusting agent-local artifacts with no CI check at main, parsing `parallel-status*.md` as the artifact SoT, forcing all path filters true on every wave push, post-merge-only manifest edits as the primary path
 
 **Free-merge (wave)**:
-Path-disjoint issue PRs may merge into `feature/*-wave` without forcing siblings to update-from-base and re-wait CI. Mechanism: **skip issue-tier workflow (or heavy jobs) when only the base advanced** — head SHA unchanged; no “up to date with base” ruleset on `feature/*-wave`. Wave push path-filters against **before→after** of that push (domains just landed). Wave→main runs main-tier gates (full / path-aware as today) plus the wave artifact gate. See [ADR-052](docs/adr/052-wave-free-merge-deferred-artifact-gate.md).
+Path-disjoint issue PRs may merge into `feature/*-wave` without forcing siblings to update-from-base and re-wait CI. Mechanism: **skip issue-tier workflow (or heavy jobs) when only the base advanced** — head SHA unchanged; no “up to date with base” ruleset on `feature/*-wave`. Wave push path-filters against **before→after** of that push (domains just landed). Wave→main runs main-tier gates (full / path-aware as today) plus the wave artifact gate. See ADR-052 (retired; tag `archive/agent-runtime-2026-12`).
 _Avoid_: sync-before-merge between sibling issue PRs on the same wave, treating base-only CI re-runs as merge blockers, requiring up-to-date with wave, diffing wave vs main on every wave push
 
 **PR-safe Tests**:
@@ -674,7 +674,7 @@ _Avoid_: RAG, vector store, loading whole documents or whole corpora by default,
 ## Agent runtime (Executor domains)
 
 **Domain executor skill**:
-Meta-assigned primary skill under `.cursor/skills/domain/<name>/` — see skill-catalog and `agent-runtime/config/slice-routing.yml`.
+Meta-assigned primary skill under `.cursor/skills/domain/<name>/` — see skill-catalog and `archive/agent-runtime-2026-12:agent-runtime/config/slice-routing.yml`.
 _Avoid_: marketplace plugin skills as domain executors
 
 **Integrations domain**:

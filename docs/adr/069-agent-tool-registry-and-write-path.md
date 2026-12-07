@@ -1,6 +1,6 @@
 # ADR-069: Agent tool registry — decision-point granularity, in-run write path, ToolSpec module
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-11
 **Deciders:** grill-with-docs (Architect) with user
 

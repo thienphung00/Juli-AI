@@ -1,7 +1,7 @@
 # P91 deploy checklist (branch fasttrack/reco-versions)
 
 One deploy for all of P91 (D-1 to D-14). Never pushed, tagged or merged into another branch by the
-integration agent. The owner runs the deploy. Never write Fujiwa (shop 2b1da87b...). Synthetic data only
+integration agent. The owner runs the deploy. Never write client shop A (shop 2b1da87b...). Synthetic data only
 in the repo and its tests; the client files named below stay outside it.
 
 Builds on P90 (`p90-deploy-checklist.md`, deployed as `fasttrack-deploy-20261104T0513Z`); production is

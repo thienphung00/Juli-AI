@@ -391,7 +391,7 @@ async def _waiting_run(session, shop, *, with_card: bool = True):
                 "tool_name": "update_product_listing",
                 "arguments": arguments,
             },
-            "product_detail": {"title": "Son môi Fujiwa số 12", "description": "<p>cũ</p>"},
+            "product_detail": {"title": "Son môi ClientShopA số 12", "description": "<p>cũ</p>"},
         },
     )
     session.add(
@@ -694,8 +694,12 @@ async def test_an_edited_consent_binds_the_run_to_the_edited_values(session, enq
     [
         ({"description": "   "}, "description", "không được để trống"),
         ({"description": "x" * 10_001}, "description", "tối đa 10.000 ký tự"),
-        ({"title": "Son môi Fujiwa số 12 chính hãng"}, "title", "không đề xuất sửa tiêu đề"),
-        ({"description": "<p>Son môi số 12 không còn tên hãng</p>"}, "description", '"Fujiwa"'),
+        ({"title": "Son môi ClientShopA số 12 chính hãng"}, "title", "không đề xuất sửa tiêu đề"),
+        (
+            {"description": "<p>Son môi số 12 không còn tên hãng</p>"},
+            "description",
+            '"ClientShopA"',
+        ),
     ],
 )
 async def test_an_edit_that_breaks_a_rule_is_refused_with_a_vietnamese_reason(
@@ -705,14 +709,14 @@ async def test_an_edit_that_breaks_a_rule_is_refused_with_a_vietnamese_reason(
     run, _card, _product = await _waiting_run(session, shop)
     run.state = {
         **run.state,
-        "product_detail": {"description": "<p>Son môi Fujiwa số 12</p>"},
+        "product_detail": {"description": "<p>Son môi ClientShopA số 12</p>"},
     }
     await shop_rules.set_rule(
         session,
         shop.id,
         rule_key="protected_terms",
         scope_ref=None,
-        value=["Fujiwa"],
+        value=["ClientShopA"],
         set_by="seller",
         set_by_user_id=user.id,
     )

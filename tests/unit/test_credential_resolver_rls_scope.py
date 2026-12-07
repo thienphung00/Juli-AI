@@ -1,13 +1,13 @@
 """Regression for #2019: the credential resolve ran outside any shop scope, so
 RLS hid the credential it needed.
 
-From 05:28 UTC 2026-09-16 the `fujiwa-poll-cycle` beat entry (#1949) failed
+From 05:28 UTC 2026-09-16 the `client-shop-a-poll-cycle` beat entry (#1949) failed
 every fifteen minutes with
 
     NotFound('No credentials for merchant 7658073774813611784 with
              capability production_read')
 
-raised from `workers/services/polling/orchestrate.py::run_fujiwa_poll_cycle`.
+raised from `workers/services/polling/orchestrate.py::run_client_shop_a_poll_cycle`.
 `orders` and `inventory_items` held at zero for the whole window. The
 credential was present, `active`, and unexpired. What was absent was the tenant
 GUC: `tiktok_credentials_select_public` carries qual
@@ -33,7 +33,7 @@ fixture where row-level security does not exist, so a scope-less read returns
 the row and the defect is invisible. These tests therefore run against real
 Postgres, under the real policies, as the real non-bypassing runtime role --
 the session factory from `tests.support.postgres`, the same reasoning as
-`test_fujiwa_poll_cycle_scope_across_commits.py`.
+`test_client_shop_a_poll_cycle_scope_across_commits.py`.
 """
 
 from __future__ import annotations
@@ -137,8 +137,8 @@ def _seed_credential(
                 "merchant_id": merchant_id,
                 "capability": capability.value,
                 "cipher": cipher,
-                "access": "fujiwa-access",
-                "refresh": "fujiwa-refresh",
+                "access": "client-shop-a-access",
+                "refresh": "client-shop-a-refresh",
                 # Far from expiry, so `_lazy_refresh`'s own freshness guard
                 # returns without a vendor call and this test needs no HTTP
                 # double: the resolve, not the refresh, is under test.

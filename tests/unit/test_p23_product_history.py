@@ -156,7 +156,7 @@ async def seeded(factory):
         shop = Shop(
             id=uuid.uuid4(),
             user_id=user.id,
-            shop_name="Fujiwa",
+            shop_name="ClientShopA",
             tiktok_shop_id=f"tt-{uuid.uuid4().hex[:8]}",
             is_active=True,
         )
@@ -167,7 +167,7 @@ async def seeded(factory):
             access_token="access",
             refresh_token="refresh",
             token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7),
-            merchant_authorization_id="merchant-fujiwa",
+            merchant_authorization_id="merchant-client-shop-a",
             capability=TikTokCapability.SELLER_CONNECT.value,
             shop_cipher="cipher",
         )

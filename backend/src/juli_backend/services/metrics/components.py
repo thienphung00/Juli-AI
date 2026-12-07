@@ -404,12 +404,9 @@ def resolve_cancelled(total: Decimal | None) -> Resolved:
 
 def resolve_refund(total: Decimal | None, line_refunds: Decimal | None) -> Decimal | None:
     """The refund figure (registry ``refund_gmv``). Per-order refund-status lines (the returns list,
-    ``order_returns``) come FIRST: Shopee's returned day totals were seen at 0 on every day while
-    the returns page lists hundreds of requests, so a stated 0 is not a known refund of 0. Then a
-    POSITIVE day total. ``None`` (a dash, never 0) when neither exists. ``line_refunds`` is
-    ``None`` when the window has no refund-status line at all."""
+    ``order_returns``) come FIRST. Then Shopee's returned day total, a stated 0 included (owner
+    Q95: a stated 0 is a known 0). ``None`` (a dash, never 0) when neither exists.
+    ``line_refunds`` is ``None`` when the window has no refund-status line at all."""
     if line_refunds is not None:
         return line_refunds
-    if total is not None and total > 0:
-        return total
-    return None
+    return total

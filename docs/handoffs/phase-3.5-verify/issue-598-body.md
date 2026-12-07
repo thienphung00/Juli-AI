@@ -2,7 +2,7 @@
 
 - Architect split locked in [ADR-047](docs/adr/047-cdp-lambda-layers-prd-split.md): **A0 Foundation** is medallion + serving only; **Speed (A1)** and **Batch (A2)** are separate PRDs.
 - Grill handoff ([ADR-046](docs/adr/046-cdp-medallion-physical-model.md)) is authoritative for physical model; no re-interview.
-- **Fujiwa Mock Demo reference shop only** for prove-out; OAuth / multi-tenant deferred (3.5-C / ADR-050).
+- **Client shop A Mock Demo reference shop only** for prove-out; OAuth / multi-tenant deferred (3.5-C / ADR-050).
 - **Track B Demo UI ([#600](https://github.com/thienphung00/Juli-AI/issues/600))** and **3.5-B Decisions ([#599](https://github.com/thienphung00/Juli-AI/issues/599))** are separate tracks; B blocked on **A1 Speed**, not A0 or A2.
 - A0 exit does **not** require deployed material webhook handoff or five Demo KPI precompute — those are **A1**.
 - Live baseline today is flat `public.*` (including `analytics_kpi_envelopes`, `webhook_raw_events`, `analytics_backfill_partitions`) — A0 must **name the cutover**, not invent greenfield-only schemas that orphan existing tables.
@@ -25,7 +25,7 @@ Ship **Phase 3.5-A0 Foundation** — medallion physical model + serving layer �
 6. **Gold client exposure:** views/RPC + RLS for Demo/public read path; bronze/silver/ops unreachable to anon PostgREST.
 7. **Shared Compute Orchestrator hooks:** job boundary documented (Q4) — implementation wired in **A1**; A0 proves schema + first domain cutover + empty or seed envelope row.
 
-**Mock mode only:** production_read on Fujiwa; Sign-in disabled.
+**Mock mode only:** production_read on client shop A; Sign-in disabled.
 
 ### Locked cutover design (Executor must not invent)
 
@@ -83,7 +83,7 @@ Ship **Phase 3.5-A0 Foundation** — medallion physical model + serving layer �
 - **Cutover sequence:** (1) schema bootstrap + grants, (2) **ops move of `analytics_backfill_partitions`**, (3) orders/returns → bronze→silver, (4) migrate/seed `gold.kpi_envelopes` from legacy envelope table + compat view, (5) retire legacy writers for migrated domain.
 - **Orchestrator:** Q4 job boundary documented; full bronze→silver→gold stages wired in **A1 Speed**.
 - **Demo KPI keys:** five KPI precompute is **A1** ([ADR-049](docs/adr/049-demo-analytics-main-kpi-override.md)); A0 may expose honest unavailable envelope shell with `payload.kpis` shape.
-- **Credential model:** Mock production_read Fujiwa only; OAuth out of scope.
+- **Credential model:** Mock production_read client shop A only; OAuth out of scope.
 
 ## Testing Decisions
 
@@ -95,7 +95,7 @@ Ship **Phase 3.5-A0 Foundation** — medallion physical model + serving layer �
 
 ## Out of Scope
 
-- **A1 Speed** — deployed material handoff, targeted fetch, five Demo KPI precompute, hourly Fujiwa reconciler
+- **A1 Speed** — deployed material handoff, targeted fetch, five Demo KPI precompute, hourly client shop A reconciler
 - **A2 Batch** — daily staggered reconcile, dual budgets (Partner + Postgres I/O), cold-start fleet engine
 - **3.5-B Decisions ([#599](https://github.com/thienphung00/Juli-AI/issues/599))** — blocked on A1
 - **Track B Demo UI ([#600](https://github.com/thienphung00/Juli-AI/issues/600))**

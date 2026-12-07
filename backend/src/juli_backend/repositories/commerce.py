@@ -5,8 +5,7 @@ repository here is a :class:`ShopScopedRepo` whose ``_lookup_attrs`` name the
 vendor's natural key, so ETL upserts are idempotent per shop.
 
 One-writer rule: ``OrdersRepo.upsert`` and ``ReturnsRepo.upsert`` may only be
-called from ``services.etl`` (enforced by ``agent-runtime/scripts/ci/
-medallion_one_writer.py``). Readers may be many.
+called from ``services.etl``. Readers may be many.
 """
 
 from __future__ import annotations

@@ -116,10 +116,10 @@ registry.
 | [Workers & Async](#8-workers--async) | as-built | `workers/` · `services/execution` |
 | [Edge / Gateway](#9-edge--gateway) | as-built | `infra/nginx` · `infra/systemd` |
 | [Cross-cutting](#10-cross-cutting) | partial | scattered primitives |
-| [Agent Runtime](#11-agent-runtime) | partial | `agent-runtime/` · `.cursor/skills/` |
+| [Agent Runtime](#11-agent-runtime) | partial | `archive/agent-runtime-2026-12:agent-runtime/` · `.cursor/skills/` |
 | [CI/CD & Infra](#12-cicd--infra) | as-built | `.github/workflows` · `infra/scripts` |
 | [Docs & Governance](#13-docs--governance) | as-built | `docs/` · `EXECUTION.md` · `CONTEXT.md` |
-| [Testing](#14-testing) | as-built | `tests/` · `agent-runtime/scripts/validate` |
+| [Testing](#14-testing) | as-built | `tests/` · `archive/agent-runtime-2026-12:agent-runtime/scripts/validate` |
 
 **Omitted from this catalog:** Sentry/APM (not a planning module yet); empty
 `integrations/{identity,catalog,ordering}/` stubs (no source — cleanup later; not modules).
@@ -360,7 +360,7 @@ registry.
   - **Decision persistence (MMU-11):** `services/action_cards` is the sole write owner for
     `action_cards` and retained legacy `recommendations`; API routes delegate, scoring +
     legacy persist stay in the owning module.
-  - **In progress:** Fujiwa T1 experiment / backtest pathfinders as scheduled.
+  - **In progress:** client shop A T1 experiment / backtest pathfinders as scheduled.
   - **Planned:** Phase 2.10-A KPI envelopes; 2.10-B rules wire + emission budget;
     Haiku copy (Phase 4); production inference schedule.
 - **Related EXECUTION slices:** Phase 2 scoring; 2.9-B T1; 2.10-A/B; Phase 4 ML/LLM
@@ -458,7 +458,7 @@ registry.
 ## 11. Agent Runtime
 
 - **Status:** partial *(gates strong; Agentic Version 1 measured loop complete on #513; Version 2+ remaining)*
-- **Path:** `agent-runtime/`, `.cursor/skills/`, `reference/hermes-agent/`
+- **Path:** `archive/agent-runtime-2026-12:agent-runtime/`, `.cursor/skills/`, `reference/hermes-agent/`
 - **Purpose:** HITL agentic development harness — phases, artifacts, validate gates —
   that builds the product (not a seller-facing runtime service).
 - **Goals:**
@@ -469,7 +469,7 @@ registry.
   - Close **Agentic Version 1**: at least one live proposed → applied → measured harness
     loop (not fixture-only); **measured complete** on issue **#513** (C4c).
   - Enforce intent-review artifact presence in CI (parity with Guardrails contract).
-  - Maintain canonical doc paths (`agent-runtime/docs/agent-runtime.md`; no `web/` or
+  - Maintain canonical doc paths (`archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime.md`; no `web/` or
     `decisions/` drift).
   - Use hermes-agent as **reference** only.
 - **Features:**
@@ -486,8 +486,8 @@ registry.
 - **Related EXECUTION slices:** N/A as product phase — always-on for issue branches
 - **Out of scope:** Auto-shipping without human/PR gates; Meta implementing features;
   Sentry as harness dependency.
-- **Links:** [`agent-runtime/docs/agent-runtime.md`](../../agent-runtime/docs/agent-runtime.md) ·
-  [`agent-runtime-migration.md`](../../agent-runtime/docs/agent-runtime-migration.md) ·
+- **Links:** `archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime.md` ·
+  `agent-runtime-migration.md` ·
   evaluation canvas (IDE) · ADR-003, ADR-022, ADR-035, ADR-036
 
 ### 11.1 Hermes reference
@@ -562,7 +562,7 @@ declaring this module healthy for heavier Phase 3+ reliance.
 ## 14. Testing
 
 - **Status:** as-built
-- **Path:** `tests/`, `agent-runtime/scripts/validate/`
+- **Path:** `tests/`, `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/`
 - **Purpose:** Product correctness (pytest/turbo) plus harness validate gates for
   agent-produced work.
 - **Goals:**
@@ -576,7 +576,7 @@ declaring this module healthy for heavier Phase 3+ reliance.
   - **Planned:** TBD (Architect) E2E browser depth vs smoke balance.
 - **Related EXECUTION slices:** all implementation slices
 - **Out of scope:** Weakening flaky tests to go green.
-- **Links:** ADR-003 · validate scripts under `agent-runtime/scripts/validate/`
+- **Links:** ADR-003 · validate scripts under `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/`
 
 ---
 
@@ -592,7 +592,7 @@ declaring this module healthy for heavier Phase 3+ reliance.
 - **Purpose:** The **seller-facing agent** that executes a workflow end to end — LLM loop,
   guarded tool dispatch, write-path ledger, event stream, approval pause.
 - **Not to be confused with §11 Agent Runtime**, which is the HITL *harness that builds the
-  product*. §11 is `agent-runtime/` and `.cursor/skills/`; §16 is the product runtime a seller
+  product*. §11 is `archive/agent-runtime-2026-12:agent-runtime/` and `.cursor/skills/`; §16 is the product runtime a seller
   actually triggers. The two were conflated until #1136 because §16 did not exist, and §11 was
   never in `planningModules` either — so every agent-era table was filed under a neighbouring
   module by per-table judgment rather than by rule.

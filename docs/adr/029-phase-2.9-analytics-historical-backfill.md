@@ -5,7 +5,7 @@ Accepted
 
 ## Context
 
-Phase 2.9 needs historical TikTok Shop Analytics for Fujiwa (2026-03-16 →
+Phase 2.9 needs historical TikTok Shop Analytics for client shop A (2026-03-16 →
 `latest_available_date`) so Demo/Dashboard Analytics and a later pricing-model
 dataset can share one Supabase shape. Alternatives: a parallel research mart;
 full Analytics endpoint fan-out (per-product / per-live minute); including Ads
@@ -39,7 +39,7 @@ unpublished; Juli calibrates from `100005` and a local ~10 req/min/endpoint buck
 - We will: Run 2.9 **parallel** to 2.6/2.7 (non-blocking). Exit coverage ≥95%
   days for A-36+A-29, ≥90% for A-34; gaps logged and resumable.
 - We will not: Wire Demo/Dashboard UI or a pricing-model fit/export contract in
-  2.9; require every credentialed shop for exit (Fujiwa only; `shop_id`-parameterized);
+  2.9; require every credentialed shop for exit (client shop A only; `shop_id`-parameterized);
   design backfill as a single quota-day mega-batch.
 
 ## Consequences

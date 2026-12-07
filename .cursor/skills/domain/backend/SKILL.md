@@ -8,8 +8,7 @@ description: >-
 
 # Backend Executor
 
-Juli product logic and `/v1/*` API. TDD + artifact handoff:
-[`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md).
+Juli product logic and `/v1/*` API.
 
 ## When to load
 
@@ -64,14 +63,6 @@ Deeper patterns: [`REFERENCE.md`](REFERENCE.md).
   `asyncio_mode = auto`, so no `pytest.mark.asyncio`
 - Doubles are hand-written with the real signatures (`tests/support/fakes.py`), never `MagicMock`
 - Vertical RED→GREEN; assert status + envelope, not call order
-
-TDD + artifact: see `agent-runtime/docs/agent-runtime.md` (surfaces above only).
-
-## Implementation artifact
-
-```bash
-python agent-runtime/scripts/ci/generate_implementation_artifact.py --issue <n> --executor-domain backend
-```
 
 ## Review focus
 

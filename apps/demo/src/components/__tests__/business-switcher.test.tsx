@@ -22,7 +22,7 @@ const PAYLOAD = {
         { id: "shop-2", name: "Ory TikTok", platform: "tiktok", kind: "real" },
       ],
     },
-    { id: BUSINESS_B, name: "Fujiwa", role: "member", shops: [{ id: "shop-3", name: "Fujiwa", platform: "tiktok", kind: "real" }] },
+    { id: BUSINESS_B, name: "ClientShopA", role: "member", shops: [{ id: "shop-3", name: "ClientShopA", platform: "tiktok", kind: "real" }] },
   ],
 };
 
@@ -49,7 +49,7 @@ describe("BusinessSwitcher", () => {
     const onSwitch = vi.fn();
     render(<BusinessSwitcher activeShopId="shop-1" fetchImpl={fetchOf(PAYLOAD)} onSwitch={onSwitch} token="t" />);
     await userEvent.click(await screen.findByRole("button", { name: "Doanh nghiệp: Ory" }));
-    await userEvent.click(screen.getByRole("button", { name: "Fujiwa" }));
+    await userEvent.click(screen.getByRole("button", { name: "ClientShopA" }));
     expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ id: "shop-3" }), expect.objectContaining({ id: BUSINESS_B }));
   });
 

@@ -17,7 +17,7 @@ Requirements satisfied:
 - Deliberate cases below floor (one reading fails) and suppressed (edge case)
 
 Seeding strategy:
-- Derive data shapes from Fujiwa's real 8,200 analytics_performance_intervals rows
+- Derive data shapes from client shop A's real 8,200 analytics_performance_intervals rows
 - Use realistic volume distributions and co-movement patterns
 - Build sibling series that correlate with target (T is for Pearson, not randomness)
 """
@@ -248,13 +248,13 @@ async def seed_demo_cohort_for_impact(session: AsyncSession) -> None:
     end_date = t + timedelta(days=14)
 
     # === Build analytics data ===
-    # Strategy: Use realistic patterns derived from Fujiwa data
+    # Strategy: Use realistic patterns derived from client shop A data
     # - Target: increasing trend (the effect of the mutation)
     # - High-corr siblings: co-moving with target (high Pearson correlation)
     # - Below-floor: consistently low volume
     # - Degenerate: very flat or zero pre-period
 
-    # Base patterns (from Fujiwa distribution observations)
+    # Base patterns (from client shop A distribution observations)
     # Volumes are calibrated against the `cao` GATE, not against the floor.
     # `assign_confidence` requires volume >= floor * FLOOR_MULTIPLIER_CAO (x3);
     # a series that merely clears the floor can never tier above `trung_binh`,

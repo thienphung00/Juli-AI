@@ -44,7 +44,7 @@ much of the skeleton (gap map §A/§B):
 - **Silver rows do not know their source.** No `bronze_id`, no `mapper_version`, no replay path.
 - **#1950 is still open.** `persisted` counts rows the ETL sent to the DLQ (see decision 5).
 - **One shop is still hard-wired.** `DEMO_REFERENCE_SHOP_ID` drives the daily analytics top-up and
-  the hourly mock reconcile; legacy `workers/tasks/fujiwa_poll_beat.py` still polls `shop_id=None`.
+  the hourly mock reconcile; legacy `workers/tasks/client_shop_a_poll_beat.py` still polls `shop_id=None`.
 
 The grill decided the shape (D70.1 A, D70.2 A, D70.3 A, D70.7 A, D70.8 A, D70.14 A, D70.15 A). This
 ADR turns it into tables, modules and jobs on top of what exists; it does not rebuild P1-B.
@@ -148,7 +148,7 @@ ADR turns it into tables, modules and jobs on top of what exists; it does not re
    first recommendation, labelled *sơ bộ*, only levers measurable within 30 days. L2 = 90 days of
    performance + orders + promotions → label removed, levers needing a long base unlocked (ADR-077
    14-day pre-period + controls). L3 = every endpoint at its `max_depth_days`, measured read-only on
-   Fujiwa (D70.16 P0, still open) and written into the adapter catalogue; until measured, L3 is
+   Client shop A (D70.16 P0, still open) and written into the adapter catalogue; until measured, L3 is
    unreachable and `readiness_detail` says so → training data (ADR-115).
 3. **Evaluator** `services/ingestion/readiness.py::evaluate(shop_id)`, run by `ingest_finish_job`
    after every job for that shop. It is the single source for the UI label, the recommenders'
@@ -214,9 +214,9 @@ ADR turns it into tables, modules and jobs on top of what exists; it does not re
    (a duplicate is already in Postgres); `_step_failed_the_cycle` is unchanged in shape.
 7. **Shopee** = a new adapter + mappers + redacted fixtures; nothing above bronze changes.
 
-### 6. Cutover on Fujiwa, then the fleet (D70.14)
+### 6. Cutover on client shop A, then the fleet (D70.14)
 
-1. **Parallel write.** On Fujiwa the new adapter + mappers write new bronze / silver from P2-priority
+1. **Parallel write.** On client shop A the new adapter + mappers write new bronze / silver from P2-priority
    jobs while every reader stays on legacy tables; both paths draw on the same coordinator
    buckets (§2.3). The extra calls are accepted for one shop.
 2. **Daily reconcile** `juli_backend.ingest_reconcile_daily` (kind `reconcile`) writes
@@ -231,7 +231,7 @@ ADR turns it into tables, modules and jobs on top of what exists; it does not re
    promotions / content (`…_PROMOTIONS_CONTENT`). Rollback = flag off. The legacy writer of a domain
    is deleted in a follow-up PR 14 days after its flag goes on — no long-lived double write
    (ADR-046).
-4. **Fleet.** Shops other than Fujiwa enter the new layer only after Fujiwa's performance domain is
+4. **Fleet.** Shops other than client shop A enter the new layer only after client shop A's performance domain is
    cut; first through `INGEST_PLATFORM_SHOP_ALLOWLIST`, then all.
 5. **Remove the hard-wired shop** (P5). Files that change:
    - `backend/src/juli_backend/workers/tasks/analytics_backfill_topup.py` (env read at line 35,
@@ -244,7 +244,7 @@ ADR turns it into tables, modules and jobs on top of what exists; it does not re
      (line 58) and `analytics-backfill-topup` (line 72) removed; `ingest-*` beats added.
    - `backend/src/juli_backend/workers/tasks/impact_reader.py` docstring (line 8) — the
      "other shops are suppressed" note goes; `backend/src/juli_backend/workers/MODULE.md:11`.
-   - `backend/src/juli_backend/workers/tasks/fujiwa_poll_beat.py` (`shop_id=None`) — deleted at
+   - `backend/src/juli_backend/workers/tasks/client_shop_a_poll_beat.py` (`shop_id=None`) — deleted at
      the orders cutover.
    - `infra/scripts/restore-analytics-history.sh` (lines 20, 58–59: require `SHOP_ID`, no
      fallback), `infra/scripts/env/api.env.example:74` (comment narrowed to the Demo binding).
@@ -284,7 +284,7 @@ ADR turns it into tables, modules and jobs on top of what exists; it does not re
   `ops.partitioned_tables` + `ingest_partition_maintain`, archive job (dry-run until month 14),
   `ops.ingest_shop_slo` skeleton. P1-B producers enqueue jobs; legacy steps unchanged.
 - **P3 TikTok adapter + mappers:** performance by channel, products, orders / returns; parallel
-  write on Fujiwa; `ingest_reconcile_daily`; per-domain flags flip in §6.3 order.
+  write on client shop A; `ingest_reconcile_daily`; per-domain flags flip in §6.3 order.
 - **P5 cold start for many shops:** readiness columns + evaluator + lever gating; remove
   `DEMO_REFERENCE_SHOP_ID` from ingestion (§6.5); retire `shop-history-extend`; allowlist, then all
   shops.
@@ -295,12 +295,12 @@ ADR turns it into tables, modules and jobs on top of what exists; it does not re
 payload survives mapper bugs and can be replayed; `persisted` finally means a committed row;
 readiness is one number the UI, recommenders and models agree on; Shopee is an adapter, not a fork.
 
-**Negative.** A second bronze path exists until each domain cuts over; Fujiwa pays ~2× calls during
+**Negative.** A second bronze path exists until each domain cuts over; client shop A pays ~2× calls during
 parallel write; partitioned tables need the PK to include `received_at` / the date and forbid FKs
 into bronze; an object-storage dependency for the archive; `last_persisted` values drop after the
 #1950 fix (expected, not a regression).
 
-**Follow-ups / owner.** (a) Measure `max_depth_days` per endpoint on Fujiwa (P0 open). (b) Confirm
+**Follow-ups / owner.** (a) Measure `max_depth_days` per endpoint on client shop A (P0 open). (b) Confirm
 reconcile tolerances and N = 7. (c) Confirm the archive bucket (Supabase Storage assumed).
 (d) Days 61–90 at P1 on connect changes D25.12's cadence — owner to confirm. (e) Renames of
 `tiktok_*` infra tables at P8.

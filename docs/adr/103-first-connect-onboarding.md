@@ -3,7 +3,7 @@
 **Status:** Proposed
 **Date:** 2026-09-14
 **Deciders:** grill-with-docs (Architect) with the owner
-**Supersedes:** [ADR-098](098-stage-keyed-onboarding-layer.md) in full. ADR-098 assumed the connected
+**Supersedes:** ADR-098 (retired; see git history) in full. ADR-098 assumed the connected
 seller's first list is *empty* and that onboarding's job is to explain the wait honestly. The owner's
 objective (2026-09-14) inverts that: the cold-start read **is** the product demo, and the score and
 insights it produces are the first thing the seller sees. ADR-098's stage explainers, setup card and
@@ -37,7 +37,7 @@ domains; `KPI_WORKFLOW_KEYS` maps KPI → workflow; `rank_workflow_recommendatio
 surface. Crucially, `run_daily_scoring_for_shop` makes **zero vendor calls** — it reads synced
 Postgres only. The entire cold-start latency budget is the poll.
 
-**What is measured, not assumed (Fujiwa Vietnam Store, read-only, 2026-09-14).** Of the 20 KPIs,
+**What is measured, not assumed (client shop A Vietnam Store, read-only, 2026-09-14).** Of the 20 KPIs,
 only a minority have data, and two of the four planned launch workflows have none at all:
 
 | Source | State |

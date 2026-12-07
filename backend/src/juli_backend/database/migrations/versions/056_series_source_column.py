@@ -7,7 +7,7 @@ column and NO DEFAULT at any point in the sequence.
 
 Expand-contract sequence:
 1. Add nullable series_source column (NO default)
-2. Backfill the two existing rows as 'measured' (real Fujiwa data, not synthetic)
+2. Backfill the two existing rows as 'measured' (real client shop A data, not synthetic)
 3. Alter column to set NOT NULL
 
 Why no default: A default would make the safe-looking value the one you get by
@@ -15,7 +15,7 @@ omission, which is backwards for a field whose entire job is preventing a
 synthetic reading from being mistaken for a measurement.
 
 Why 'measured' for backfill: The two existing rows were computed from real
-Fujiwa data (ADR-077 d.5). They were insufficient for the control set, hence
+Client shop A data (ADR-077 d.5). They were insufficient for the control set, hence
 confidence: suppressed and fallback_reason: insufficient_candidates, but real
 data is not synthetic data.
 
@@ -57,7 +57,7 @@ def upgrade() -> None:
     )
 
     # Step 2: Backfill the two existing rows as 'measured'
-    # The two existing rows were computed from real Fujiwa data (ADR-077 d.5).
+    # The two existing rows were computed from real client shop A data (ADR-077 d.5).
     # They are insufficient data (confidence: suppressed) but real, not synthetic.
     op.execute(
         """

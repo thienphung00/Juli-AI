@@ -58,8 +58,8 @@ class TestShopAwareReadRouting:
         await session.flush()
         await TikTokCredentialRepo(session).create(
             shop_id=shop_id,
-            access_token="fujiwa-access",
-            refresh_token="fujiwa-refresh",
+            access_token="client-shop-a-access",
+            refresh_token="client-shop-a-refresh",
             token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7),
             merchant_authorization_id=PRODUCTION_AUTH_ID,
             capability=TikTokCapability.PRODUCTION_READ.value,
@@ -127,8 +127,8 @@ class TestShopAwareReadRouting:
         # Create production credential for other shop
         await TikTokCredentialRepo(session).create(
             shop_id=other_shop_id,
-            access_token="fujiwa-access",
-            refresh_token="fujiwa-refresh",
+            access_token="client-shop-a-access",
+            refresh_token="client-shop-a-refresh",
             token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7),
             merchant_authorization_id=PRODUCTION_AUTH_ID,
             capability=TikTokCapability.PRODUCTION_READ.value,
@@ -157,8 +157,8 @@ class TestShopAwareReadRouting:
         # Create only production credential (no sandbox credential to resolve)
         await TikTokCredentialRepo(session).create(
             shop_id=shop_id,
-            access_token="fujiwa-access",
-            refresh_token="fujiwa-refresh",
+            access_token="client-shop-a-access",
+            refresh_token="client-shop-a-refresh",
             token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7),
             merchant_authorization_id=PRODUCTION_AUTH_ID,
             capability=TikTokCapability.PRODUCTION_READ.value,

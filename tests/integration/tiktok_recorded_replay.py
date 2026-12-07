@@ -45,7 +45,7 @@ _ITEMS_KEY_BY_PATH: dict[str, str] = {
     # Inventory is a full snapshot — never filter by update_time_ge.
 }
 
-# Empty Analytics envelopes for Fujiwa poll e2e (#424/#425). List endpoints return
+# Empty Analytics envelopes for client shop A poll e2e (#424/#425). List endpoints return
 # zero rows so detail GETs are not issued; path patterns cover dated A-37 URLs.
 _ANALYTICS_EXACT_DATA: dict[str, dict[str, Any]] = {
     ANALYTICS_SHOP_SKUS_PERFORMANCE_PATH: {"skus": [], "total_count": 0},
@@ -113,10 +113,7 @@ def _filter_incremental_items(
 
 def build_replay_responses() -> dict[str, dict[str, Any]]:
     """Load sanitized contract samples keyed by API path."""
-    return {
-        path: load_sample(filename)
-        for path, filename in _PATH_FIXTURES.items()
-    }
+    return {path: load_sample(filename) for path, filename in _PATH_FIXTURES.items()}
 
 
 @contextmanager

@@ -7,7 +7,7 @@ Labels: enhancement, PRD
 - **A0 Foundation ([#598](https://github.com/thienphung00/Juli-AI/issues/598)) must exit first** — medallion schemas, serving gold contract, first domain cutover live.
 - Architect split locked in [ADR-047](docs/adr/047-cdp-lambda-layers-prd-split.md): this PRD is the **Speed layer** (OLTP-shaped freshness path).
 - Grill handoff ([ADR-048](docs/adr/048-cdp-webhook-first-spine-dual-credential.md), [ADR-049](docs/adr/049-demo-analytics-main-kpi-override.md), [ADR-046](docs/adr/046-cdp-medallion-physical-model.md)) authoritative; no re-interview.
-- **Fujiwa Mock reference shop only**; OAuth / multi-tenant out of scope.
+- **Client shop A Mock reference shop only**; OAuth / multi-tenant out of scope.
 - **3.5-B Decisions ([#599](https://github.com/thienphung00/Juli-AI/issues/599))** blocked on **this A1 exit**, not A2 Batch.
 - **Track B Demo UI ([#600](https://github.com/thienphung00/Juli-AI/issues/600))** may parallel with fixtures until A1 `payload.kpis` keys land.
 - Default tests: Material compute dispatcher, Targeted fetch planner, Shared Compute Orchestrator speed path, KPI precompute (five Demo KPIs), Envelope cache, Hourly Mock reconciler.
@@ -30,7 +30,7 @@ Key themes:
 3. **Shared Compute Orchestrator (P0):** One shop-scoped job per material trigger: bronze append → silver upsert → gold envelope write (ADR-046 Q4).
 4. **Five Demo Main KPIs (P0):** Precompute GMV, AOV, CTOR, LIVE hours, cancellation rate as `payload.kpis` keys ([ADR-049](docs/adr/049-demo-analytics-main-kpi-override.md)). **No Bestselling (A-38/A-39)** as Demo KPI.
 5. **Speed-path ingest hygiene:** A-7 cancellations poll + webhook #11 reconcile; A-38/A-39 persist-or-stop (ops only); A-31/A-33 fan-out guard.
-6. **Hourly Fujiwa reconciler:** Narrow Mock reference-shop exception only (ADR-048) — fleet daily staggered reconcile is **A2 Batch**.
+6. **Hourly client shop A reconciler:** Narrow Mock reference-shop exception only (ADR-048) — fleet daily staggered reconcile is **A2 Batch**.
 7. **Public Demo Analytics read API:** Masked `gold.kpi_envelopes` for server-bound reference shop.
 
 **Mock mode only:** Fake Refresh; no OAuth; no Partner writes from public Demo.
@@ -47,11 +47,11 @@ Key themes:
 8. As a **prospective seller**, I want honest **unavailable** states when fields are missing, so that Juli never fabricates values.
 9. As a **platform operator**, I want material webhooks on the **deployed** API to enqueue compute after ETL, so that production matches documented architecture.
 10. As a **platform operator**, I want only **curated material webhook types** to trigger compute, so that Partner rate limits stay controlled.
-11. As a **platform operator**, I want **targeted fetch** after material events — not a full Fujiwa poll cycle — so that webhook-driven freshness scales.
+11. As a **platform operator**, I want **targeted fetch** after material events — not a full client shop A poll cycle — so that webhook-driven freshness scales.
 12. As a **platform operator**, I want **A-7 cancellations** polled and reconciled with webhook #11, so that cancellation KPIs are complete.
 13. As a **platform operator**, I want **A-38/A-39** to persist rank rows or stop calling, so that Partner quota is not silently wasted — without treating bestselling as Demo KPI.
 14. As a **platform operator**, I want **A-31/A-33 detail fan-out** blocked in routine paths, so that list-page scale does not explode Partner calls.
-15. As a **platform operator**, I want an **hourly** reconciliation job for Fujiwa Mock shop only, so that gaps without material events still refresh Analytics.
+15. As a **platform operator**, I want an **hourly** reconciliation job for client shop A Mock shop only, so that gaps without material events still refresh Analytics.
 16. As a **platform operator**, I want shop-scoped idempotent speed jobs, so that webhook bursts do not corrupt silver or gold.
 17. As a **backend engineer**, I want a **Targeted Fetch Planner** with explicit event→resource mapping, so that new webhook types extend fetch scope surgically.
 18. As a **backend engineer**, I want compute to reuse existing transform/compute callables, so that A1 does not fork KPI formulas.
@@ -73,10 +73,10 @@ Key themes:
 - **Phase boundary:** A1 = Speed layer only ([ADR-047](docs/adr/047-cdp-lambda-layers-prd-split.md)); depends on **A0** medallion foundation.
 - **Architecture:** Speed path on medallion ([ADR-046](docs/adr/046-cdp-medallion-physical-model.md)); webhook-first ([ADR-048](docs/adr/048-cdp-webhook-first-spine-dual-credential.md)); dual-layer cache ([ADR-038](docs/adr/038-phase-2.10-dual-layer-pipeline.md)); five Demo KPIs ([ADR-049](docs/adr/049-demo-analytics-main-kpi-override.md)).
 - **Lambda layer:** Speed (OLTP-shaped) writes **Serving layer** `gold.kpi_envelopes`; Batch reconcile deferred to A2.
-- **P0 sequencing:** (1) deployed material handoff → orchestrator enqueue, (2) targeted fetch planner, (3) A-7 in silver, (4) A-38/A-39 ops guard, (5) fan-out guard, (6) five KPI precompute → gold, (7) hourly Fujiwa reconciler, (8) public Demo Analytics GET.
+- **P0 sequencing:** (1) deployed material handoff → orchestrator enqueue, (2) targeted fetch planner, (3) A-7 in silver, (4) A-38/A-39 ops guard, (5) fan-out guard, (6) five KPI precompute → gold, (7) hourly client shop A reconciler, (8) public Demo Analytics GET.
 - **P1 (after P0):** finance unsettled + statements; video performance list analytics where KPI contracts require.
-- **Reconcile:** Hourly Fujiwa Mock only in A1; daily staggered fleet = **A2**.
-- **Credential model:** Mock production_read Fujiwa; Sign-in disabled.
+- **Reconcile:** Hourly client shop A Mock only in A1; daily staggered fleet = **A2**.
+- **Credential model:** Mock production_read client shop A; Sign-in disabled.
 - **Interactions:** Webhook ACK → ingest → material types enqueue targeted fetch → orchestrator (bronze→silver→gold) → Redis → Demo GET; hourly job uses same orchestrator with gap fetch plan.
 
 ## Testing Decisions
@@ -96,12 +96,12 @@ Key themes:
 - Bestselling as Demo KPI
 - Daily staggered fleet reconcile (A2)
 - Columnar warehouse
-- Poll-heavy spine (full Fujiwa cycle per webhook)
+- Poll-heavy spine (full client shop A cycle per webhook)
 - Trained ML inference as exit requirement
 
 ## Further Notes
 
 - **Blocking for B:** 3.5-B ([#599](https://github.com/thienphung00/Juli-AI/issues/599)) unblocks when webhook-driven `computed_at` advances on Demo Analytics for B′ five KPIs.
-- **Rollout:** Deploy speed wiring to production API mount; verify Fujiwa Mock freshness; Track B #600 swaps fixtures to live envelopes.
+- **Rollout:** Deploy speed wiring to production API mount; verify client shop A Mock freshness; Track B #600 swaps fixtures to live envelopes.
 - **Observability:** Log enqueue reason, fetch plan size, cache hit ratio; never log tokens/PII.
 - **Risks:** Shared Mock snapshot; #68 debounce up to 15 min inventory lag; P1 finance/video may stay unavailable until landed.

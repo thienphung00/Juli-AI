@@ -21,7 +21,7 @@ from juli_backend.services.tiktok.webhook_catalog import (
     is_material_catalog_id,
 )
 
-FUJIWA_POLL_RESOURCE_NAMES: frozenset[str] = frozenset(
+CLIENT_SHOP_A_POLL_RESOURCE_NAMES: frozenset[str] = frozenset(
     {"orders", "products", "returns", "inventory"}
 )
 

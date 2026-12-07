@@ -77,8 +77,8 @@ context/                   Intake notes, evidence, and source snapshots
 EN→VI terminology lives in repo-root [`dictionary.md`](../../../dictionary.md), not in
 this package.
 
-The agent-facing usage skill lives at
-`.cursor/skills/standalone/open-design-system/SKILL.md`.
+The agent-facing usage skill (`open-design-system`) was retired (D340, tag
+`archive/agent-runtime-2026-12`).
 
 ## Product destinations
 

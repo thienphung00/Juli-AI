@@ -3,7 +3,7 @@
 # A check fails on a tracked file in no component or two. Tests are assigned by rule, not glob: see [tests] below.
 
 [tests]
-rule = "a test file belongs to the component that owns the juli_backend.* modules (or apps/*, packages/*, fasttrack/, agent-runtime/, infra/) it imports, by majority; tests/support/**, tests/conftest.py, tests/README.md and tests/fixtures/import_boundaries/** belong to core; no-import tests need an explicit entry in tests/COMPONENTS.toml"
+rule = "a test file belongs to the component that owns the juli_backend.* modules (or apps/*, packages/*, fasttrack/, infra/) it imports, by majority; tests/support/**, tests/conftest.py and tests/README.md belong to core; no-import tests need an explicit entry in tests/COMPONENTS.toml"
 draft_result = "1178 of 1348 test files assigned by import, 119 by filename keyword, 51 by hand (listed in inventory.md section c-components)"
 
 [component.core]
@@ -50,7 +50,6 @@ paths = [
   "backend/src/juli_backend/services/__init__.py",
   "backend/src/juli_backend/services/alerts/**",
   ".gitignore",
-  ".gitattributes",
   ".pre-commit-config.yaml",
   ".env.example",
   ".editorconfig",
@@ -93,7 +92,7 @@ layer = "contract"
 # Workers owned by data (exceptions to jobs, one feature each): workers/services, workers/impact_reader and the ingestion, reconcile, retention, history, backfill and precompute tasks.
 description = "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills"
 paths = [
-  "backend/src/juli_backend/services/{etl,ingestion,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,analytics_kpi_masking,analytics_kpi_precompute,gold_kpi_cache,aggregates,kpi_cache}/**",
+  "backend/src/juli_backend/services/{etl,ingest_dispatch,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,analytics_kpi_masking,gold_kpi_cache,aggregates,kpi_cache}/**",
   "backend/src/juli_backend/services/gold_kpi_envelope_{contract,serving}.py",
   "backend/src/juli_backend/repositories/{bronze,backfill,ingestion_state,analytics}.py",
   "backend/src/juli_backend/models/{ingest,ingestion,platform_data,order_costs,order_status,history}.py",
@@ -328,11 +327,9 @@ rules = []
 
 [component.pipeline]
 layer = "tooling"
-# agent-runtime/** (including its artifacts) counts under pipeline only, until T5 deletes it and this glob.
-description = "fast-track pipeline: fasttrack/, agent-runtime/ (legacy loop), .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, architecture-audit"
+description = "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge"
 paths = [
   "fasttrack/**",
-  "agent-runtime/**",
   ".cursor/**",
   ".claude/**",
   ".github/**",
@@ -345,7 +342,7 @@ exclude = [
   ".github/workflows/apiwatch.yml",
   ".github/workflows/{release,rollback,uptime,release-shape,admin-allow-ssh-ip}.yml",
 ]
-docs = ["fasttrack/PIPELINE.md", "fasttrack/DECISIONS.md", "agent-runtime/LEGACY.md"]
+docs = ["fasttrack/PIPELINE.md", "fasttrack/DECISIONS.md"]
 rules = ["R24", "R26", "R28", "R29", "R30", "R31", "R32", "R33", "R34", "R35", "R36", "R37", "R38", "R39", "R40", "R41"]
 
 [component.infra]

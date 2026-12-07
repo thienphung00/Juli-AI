@@ -38,7 +38,7 @@ These can diverge: code may match a design that missed an AC, or satisfy every A
 
 **guardrails MUST:**
 
-1. Read `agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json` before judging.
+1. Read `archive/agent-runtime-2026-12:agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json` before judging.
 2. Treat `spec_fidelity` **as given** — do **not** re-judge intent-match.
 3. When `spec_fidelity == "fail"`: record that state on the review artifact (block merge); **skip** AC coverage gap analysis for that run (fix intent first).
 4. When `spec_fidelity == "pass"`: check the AC list **only** for **coverage gaps** (an AC exists with no corresponding test/behavior). A coverage gap is a distinct failure mode from Spec fidelity failure — never rename one as the other.

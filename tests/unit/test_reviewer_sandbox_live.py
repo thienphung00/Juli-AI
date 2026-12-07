@@ -60,7 +60,7 @@ from tests.support.builders import make_tenant, utc_now_naive
 
 SANDBOX_MERCHANT = "sandbox-merchant-7001"
 SANDBOX_SHOP_NAME = "Juli Sandbox VN"
-FUJIWA_MERCHANT = "prod-merchant-9001"
+CLIENT_SHOP_A_MERCHANT = "prod-merchant-9001"
 
 
 @pytest.fixture(autouse=True)
@@ -91,7 +91,7 @@ async def _credential(session, shop, capability: TikTokCapability, merchant: str
 
 @pytest.fixture
 async def world(session, monkeypatch):
-    """The sandbox shop (sandbox_write only), Fujiwa (production_read) and another seller."""
+    """The sandbox shop (sandbox_write only), client shop A (production_read) and another seller."""
     sandbox = await rv.seed_reference_shop(
         session,
         name=SANDBOX_SHOP_NAME,
@@ -100,7 +100,7 @@ async def world(session, monkeypatch):
         product_id="1730000000000000001",
         seller_sku="SBX-01",
     )
-    fujiwa = await rv.seed_reference_shop(session)
+    client_shop_a = await rv.seed_reference_shop(session)
     seller = await rv.seed_reference_shop(
         session,
         name="Other Seller Shop",
@@ -113,7 +113,11 @@ async def world(session, monkeypatch):
         session, sandbox.shop, TikTokCapability.SANDBOX_WRITE, SANDBOX_MERCHANT, "sbx-token"
     )
     await _credential(
-        session, fujiwa.shop, TikTokCapability.PRODUCTION_READ, FUJIWA_MERCHANT, "fuji-token"
+        session,
+        client_shop_a.shop,
+        TikTokCapability.PRODUCTION_READ,
+        CLIENT_SHOP_A_MERCHANT,
+        "fuji-token",
     )
     await _credential(
         session, seller.shop, TikTokCapability.SELLER_CONNECT, "seller-merchant-1", "sell-token"
@@ -121,7 +125,7 @@ async def world(session, monkeypatch):
     await session.commit()
     monkeypatch.setenv("REVIEWER_SHOP_ID", str(sandbox.shop.id))
     reviewer_id = await rv.make_reviewer(session)
-    return sandbox, fujiwa, seller, reviewer_id
+    return sandbox, client_shop_a, seller, reviewer_id
 
 
 def _headers(user_id, shop_id=None, **kw) -> dict[str, str]:
@@ -190,12 +194,12 @@ async def _runs(session) -> list[WorkflowRun]:
 # -- (a) ------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("pin", ["fujiwa", "seller"])
+@pytest.mark.parametrize("pin", ["client_shop_a", "seller"])
 async def test_a_reviewer_runs_on_a_seller_shop_pin_are_403_and_start_nothing(
     session, world, monkeypatch, enqueued, pin
 ):
-    sandbox, fujiwa, seller, reviewer_id = world
-    target = fujiwa if pin == "fujiwa" else seller
+    sandbox, client_shop_a, seller, reviewer_id = world
+    target = client_shop_a if pin == "client_shop_a" else seller
     monkeypatch.setenv("REVIEWER_SHOP_ID", str(target.shop.id))
     recorder = FactoryRecorder(monkeypatch)
     alias = shop_alias_id(target.shop.id)
@@ -416,7 +420,7 @@ def test_c_production_write_factory_refuses_inside_a_reviewer_request():
         app_key="k",
         app_secret="s",
         access_token="t",
-        merchant_auth_id=FUJIWA_MERCHANT,
+        merchant_auth_id=CLIENT_SHOP_A_MERCHANT,
         credential_capability=TikTokCapability.PRODUCTION_READ.value,
     )
     with reviewer_session(), pytest.raises(ReviewerProductionWriteRefused):
@@ -433,8 +437,8 @@ async def test_c_production_write_resolver_refuses_a_reviewer_request(session, w
         resolve_write_capability,
     )
 
-    _, fujiwa, _, _ = world
-    session.add(ProductionWriteShop(shop_id=fujiwa.shop.id, enabled_by="owner"))
+    _, client_shop_a, _, _ = world
+    session.add(ProductionWriteShop(shop_id=client_shop_a.shop.id, enabled_by="owner"))
     await session.commit()
     monkeypatch.setenv("PRODUCTION_WRITE_ENABLED", "true")
     monkeypatch.setattr(
@@ -447,14 +451,17 @@ async def test_c_production_write_resolver_refuses_a_reviewer_request(session, w
                 session,
                 tool_name="update_product_listing",
                 payload={"tiktok_product_id": rv.TIKTOK_PRODUCT_ID},
-                shop_id=fujiwa.shop.id,
+                shop_id=client_shop_a.shop.id,
             )
         assert refused.value.precondition is PreconditionName.REVIEWER_SESSION
         with pytest.raises(ReviewerProductionWriteRefused):
             await load_production_write_resources(
                 session,
-                shop_id=fujiwa.shop.id,
-                capability={"capability": "production_write", "shop_id": str(fujiwa.shop.id)},
+                shop_id=client_shop_a.shop.id,
+                capability={
+                    "capability": "production_write",
+                    "shop_id": str(client_shop_a.shop.id),
+                },
                 app_key="k",
                 app_secret="s",
             )
@@ -512,12 +519,12 @@ async def test_rules_reviewer_on_the_sandbox_pin_sets_bands_and_rules(session, w
     assert ("stability_band", "ctr") not in rows
 
 
-@pytest.mark.parametrize("pin", ["fujiwa", "seller", "production_sandbox"])
+@pytest.mark.parametrize("pin", ["client_shop_a", "seller", "production_sandbox"])
 async def test_rules_reviewer_on_any_other_pin_is_403_sandbox_only_and_audited(
     session, world, monkeypatch, pin
 ):
-    sandbox, fujiwa, seller, reviewer_id = world
-    target = {"fujiwa": fujiwa, "seller": seller, "production_sandbox": sandbox}[pin]
+    sandbox, client_shop_a, seller, reviewer_id = world
+    target = {"client_shop_a": client_shop_a, "seller": seller, "production_sandbox": sandbox}[pin]
     target_shop_id = target.shop.id
     if pin == "production_sandbox":
         # The sandbox shop turned production: writes disabled, masked again.
@@ -633,7 +640,7 @@ async def test_e_sandbox_credential_serves_reads_for_its_own_shop(session, world
 
 
 async def test_f_sandbox_credential_is_refused_for_any_other_shop(session, world):
-    sandbox, fujiwa, _, _ = world
+    sandbox, client_shop_a, _, _ = world
     _, empty_shop = await make_tenant(session)
     await session.commit()
     with pytest.raises(NoReadCredentialForShop):
@@ -652,12 +659,12 @@ async def test_f_sandbox_credential_is_refused_for_any_other_shop(session, world
     await session.commit()
     with pytest.raises(NoReadCredentialForShop):
         await resolve_read_credential_for_shop(session, stale.shop.id)
-    # The sandbox credential presented for Fujiwa's poll is refused by the ownership check.
+    # The sandbox credential presented for client shop A's poll is refused by the ownership check.
     sandbox_row = await resolve_read_credential_for_shop(session, sandbox.shop.id)
     from juli_backend.workers.services.polling.orchestrate import _assert_pollable_read_credential
 
     with pytest.raises(ValueError):
-        _assert_pollable_read_credential(sandbox_row, shop_id=fujiwa.shop.id)
+        _assert_pollable_read_credential(sandbox_row, shop_id=client_shop_a.shop.id)
     # And the read factory refuses it without the caller's own-shop proof.
     with pytest.raises(ValueError):
         ProductionReadClientFactory().create(
@@ -672,27 +679,27 @@ async def test_f_sandbox_credential_is_refused_for_any_other_shop(session, world
     from juli_backend.integrations.tiktok import is_own_shop_read_capability
 
     assert not is_own_shop_read_capability(
-        "sandbox_write", credential_shop_id=sandbox.shop.id, shop_id=fujiwa.shop.id
+        "sandbox_write", credential_shop_id=sandbox.shop.id, shop_id=client_shop_a.shop.id
     )
 
 
 async def test_g_the_sandbox_shop_is_pollable(session, world):
     from juli_backend.workers.services.polling.ingestion import enumerate_pollable_shops
 
-    sandbox, fujiwa, seller, _ = world
+    sandbox, client_shop_a, seller, _ = world
     pollable = {shop.shop_id for shop in await enumerate_pollable_shops(session)}
-    assert pollable == {sandbox.shop.id, fujiwa.shop.id, seller.shop.id}
+    assert pollable == {sandbox.shop.id, client_shop_a.shop.id, seller.shop.id}
 
 
 async def test_h_a_production_shops_read_path_is_unchanged(session, world):
     from juli_backend.workers.services.polling.orchestrate import _factory_config
 
-    sandbox, fujiwa, _, _ = world
-    credential = await resolve_read_credential_for_shop(session, fujiwa.shop.id)
+    sandbox, client_shop_a, _, _ = world
+    credential = await resolve_read_credential_for_shop(session, client_shop_a.shop.id)
     assert credential.capability == TikTokCapability.PRODUCTION_READ.value
-    assert credential.merchant_authorization_id == FUJIWA_MERCHANT
+    assert credential.merchant_authorization_id == CLIENT_SHOP_A_MERCHANT
     poll_config = type("Cfg", (), {"app_key": "k", "app_secret": "s"})()
-    config = _factory_config(poll_config, credential, shop_id=fujiwa.shop.id)
+    config = _factory_config(poll_config, credential, shop_id=client_shop_a.shop.id)
     assert config.own_shop_sandbox_read is False
     # A shop holding a read credential keeps it even beside the sandbox exception; a
     # shop with no sandbox pin is masked and read-only as in P32.
@@ -707,4 +714,4 @@ async def test_h_a_production_shops_read_path_is_unchanged(session, world):
                 own_shop_sandbox_read=False,
             )
         )
-    assert sandbox.shop.id != fujiwa.shop.id
+    assert sandbox.shop.id != client_shop_a.shop.id

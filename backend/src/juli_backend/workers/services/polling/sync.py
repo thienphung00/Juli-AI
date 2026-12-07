@@ -67,7 +67,7 @@ from juli_backend.integrations.tiktok import (
 from juli_backend.models.models import TikTokCredential
 from juli_backend.services.ingest import TikTokCanonicalSync, order_search_kwargs
 from juli_backend.services.ingest import noted_call as _noted
-from juli_backend.services.ingestion.handoff import HandoffFn
+from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +88,7 @@ class SyncOutcome:
     Postgres row -- ``HandoffFn`` is typed ``-> None`` and ``make_etl_handoff``
     discards ``EtlConsumer.ingest``'s ``ProcessOutcome``, so a row routed to the
     DLQ still counts as accepted here. Widening that contract belongs to #1950
-    in ``services/ingestion/handoff.py``, which this issue does not own. What
+    in ``services/ingest_dispatch/handoff.py``, which this issue does not own. What
     this number does catch -- and what was silently broken -- is the whole-step
     failure: handoff raising for every row.
     """

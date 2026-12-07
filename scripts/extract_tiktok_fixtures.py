@@ -96,7 +96,7 @@ ARRAY_TRUNCATE_KEYS = {
 
 
 def _extract_section_a(text: str) -> dict[str, str]:
-    section_start = text.find("# Section A — Fujiwa")
+    section_start = text.find("# Section A — client shop A")
     section_end = text.find("# Section B — SANDBOX")
     if section_start == -1 or section_end == -1:
         raise ValueError("Could not locate Section A boundaries")
@@ -199,7 +199,7 @@ def build_fixture(meta: dict[str, str], response: dict[str, Any]) -> dict[str, A
         "_meta": {
             "captured_at": "2026-07-09",
             "region": "VN",
-            "merchant": "Fujiwa",
+            "merchant": "ClientShopA",
             "endpoint": meta["endpoint"],
             "api_version": meta["api_version"],
             "contract_section": meta["contract_section"],

@@ -1,6 +1,6 @@
 # ADR-106: Optimize Product optimises a funnel factor — outcome labels, stage diagnosis, and a per-product cycle
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-06
 **Deciders:** grill-with-docs (Architect) with the owner, grounded in the TikTok Academy VN
 corpus (≈ 25 pages read: product-card diagnosis, product traffic, Product Optimizer, promotion
@@ -227,19 +227,19 @@ platform and one of its mechanics breaks Juli's own measurement:
   branches depend on the diagnosis scope exactly as ADR-090 d.3 already does, with the same
   degraded mode. Decisions 1–3 and 6 depend on nothing unverified.
 
-## Amendments — 2026-10-06, after the first live scan (Fujiwa, 37 listings)
+## Amendments — 2026-10-06, after the first live scan (client shop A, 37 listings)
 
 The read-only catalog scan (`scripts/optimize_product_catalog_scan.py`, PR #2101) ran the
-stage diagnosis over Fujiwa's live A-34 and GetProduct data. Two facts changed the design.
+stage diagnosis over client shop A's live A-34 and GetProduct data. Two facts changed the design.
 
-1. **Shop median needs three peers, not five, and the copy says how many.** Fujiwa has four
+1. **Shop median needs three peers, not five, and the copy says how many.** client shop A has four
    products above the CTOR and AOV floors; it will never reach five, and shops of its size are
    the launch customer, not the exception. `min_peers_for_median` becomes **3** (ADR-077 d.3's
    own control-pool minimum). Below `full_median_peers = 5` the card's lý do names the count —
    *"thấp hơn X % so với 4 sản phẩm đủ dữ liệu của shop"* — instead of claiming a "trung bình
    shop" the seller would read as a larger sample. Decision 4's rule is otherwise unchanged.
    *Rejected:* trend-only for small shops (misses a product that was always weak — on
-   Fujiwa the 1250 mL case's CTOR fell 23 % and the Hydrogen 270 mL CTR sat 33 % under its
+   Client shop A the 1250 mL case's CTOR fell 23 % and the Hydrogen 270 mL CTR sat 33 % under its
    peers; both are findable only with a peer comparison); FastMoss category benchmarks (no
    CTR/CTOR there).
 
@@ -252,10 +252,10 @@ stage diagnosis over Fujiwa's live A-34 and GetProduct data. Two facts changed t
    `refunds` on the total. TikTok's "Thẻ sản phẩm" is every non-LIVE, non-video surface, so
    the PRODUCT_CARD series is **product-card + Shop Tab**. The A-33 detail endpoint breaks
    traffic down per content type but reports orders all-channel, so a CTOR built from it is
-   wrong by construction — on Fujiwa's top seller it read 30 % where the A-34 block says
+   wrong by construction — on client shop A's top seller it read 30 % where the A-34 block says
    1.84 %. Decision 6's per-product A-33 backfill is therefore withdrawn; the nightly A-34
    fetch already covers every product, and the mapper only has to persist the blocks.
-   Measured on Fujiwa's top seller, the same product converts at 1.84 % from the product
+   Measured on client shop A's top seller, the same product converts at 1.84 % from the product
    card, 7.1 % from the Shop Tab, 10.1 % from LIVE and 4.7 % from affiliate video — the
    channel split is itself a diagnostic worth a later decision (`add_cart_rate` likewise
    enables TikTok's click → add-to-cart vs add-to-cart → payment rule).
@@ -271,7 +271,7 @@ evidence source) is now the binding prerequisite for content cards on this shop.
 
 ### Amendment 3 — 2026-10-07, report v2
 
-The first per-shop report on Fujiwa went to the owner, who corrected eight rules. Each is
+The first per-shop report on client shop A went to the owner, who corrected eight rules. Each is
 implemented in `optimize_product/` and the report; the rationale is the owner's.
 
 1. **The BMSM threshold comes from the real basket.** With an order export (`orders.json`) the
@@ -280,7 +280,7 @@ implemented in `optimize_product/` and the report; the rationale is the owner's.
    orders already buy `q` (`bmsm_min_share_at_threshold`); otherwise the product is skipped as
    `bmsm_threshold_unreached`. With no export, or fewer than 20 orders of the product
    (`bmsm_min_orders_for_histogram`), it falls back to `floor(mean items per order) + 1`, never
-   below 2. This replaces `ceil(items per order) + bmsm_threshold_plus`. On Fujiwa only 1–3 % of
+   below 2. This replaces `ceil(items per order) + bmsm_threshold_plus`. On client shop A only 1–3 % of
    orders buy three cases while 10–19 % buy two, so the old rule asked customers for a basket
    almost nobody builds; "from 2 items" asks for what a tenth of them already do.
 2. **A healthy CTR never routes to the card branch.** Under the CTOR label the card branch (cover
@@ -302,7 +302,7 @@ implemented in `optimize_product/` and the report; the rationale is the owner's.
    which call for opposite next steps.
 5. **Channel shares total 100 %.** "Tỷ trọng kênh" divides each channel's attributed orders by the
    sum over the five channel blocks, not by `sku_orders`, because TikTok attributes some orders
-   to more than one block. On Fujiwa the affiliate and shop channel blocks alone summed to about
+   to more than one block. On client shop A the affiliate and shop channel blocks alone summed to about
    121 %, which no reader can interpret.
 6. **An optional ratings filter.** `ratings.json` (`{"<product_id>": {"rating", "review_count"}}`,
    entered by hand or taken from FastMoss) blocks every card for a product under
@@ -326,7 +326,7 @@ implemented in `optimize_product/` and the report; the rationale is the owner's.
 ### Amendment 4 — 2026-10-07, traffic-source check
 
 A product's CTR can fall because a campaign, LIVE or affiliate video poured low-intent impressions
-onto it, and then rewriting the cover or title treats the wrong cause. Real Fujiwa data, Hydrogen
+onto it, and then rewriting the cover or title treats the wrong cause. Real client shop A data, Hydrogen
 270 mL, 30 days against the previous 30: impressions rose mostly from affiliate video (1.377 to
 4.283), yet CTR fell in every channel (product card 4,10 to 2,76 %, Shop Tab 3,72 to
 1,83 %, LIVE 4,66 to 3,14 %, affiliate video 4,79 to 2,73 %). A fall in every channel, including
@@ -387,7 +387,7 @@ mixed into the channels above.
 ### Amendment 5 — 2026-10-07, order windows, price levers, Seller Center cards
 
 **1. Orders are windowed by creation time (a correction).** The earlier evidence pull filtered the
-order search by `update_time`, so the "recent" sample on Fujiwa was orders created 2026-01-08 to
+order search by `update_time`, so the "recent" sample on client shop A was orders created 2026-01-08 to
 2026-07-07: every basket, discount-share and threshold figure described a span months before the
 report's 30-day windows. The live fetch now pulls orders by `create_time_ge` / `create_time_lt`
 over the previous and current 30 days (60 days to `as_of`), all pages, in 7-day slices so the
@@ -399,7 +399,7 @@ threshold, platform and seller discount share, buyer-paid shipping share, co-pur
 an order file holding older orders is never counted silently, and the technical notes print the
 actual first and last create date of the orders used and of those left out. With no orders in a
 window the figure reads "chưa đủ đơn trong khoảng thời gian" and BMSM falls back to the
-items-per-order rule. Replaying the Fujiwa snapshot (orders of 2026-01-08 to 2026-07-07) therefore
+items-per-order rule. Replaying the client shop A snapshot (orders of 2026-01-08 to 2026-07-07) therefore
 uses none of its 1000 orders.
 
 **2. Seller shipping discount (page-branch angle "giảm phí vận chuyển").** `SHIPPING_DISCOUNT`

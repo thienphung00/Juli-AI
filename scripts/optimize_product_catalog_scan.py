@@ -11,11 +11,11 @@ Examples::
 
     # live — needs DATABASE_URL, TIKTOK_APP_KEY, TIKTOK_APP_SECRET; read-only
     python scripts/optimize_product_catalog_scan.py --source live \
-        --snapshot-dir out/fujiwa-2026-10-05 --out-dir out/fujiwa-2026-10-05
+        --snapshot-dir out/client-shop-a-2026-10-05 --out-dir out/client-shop-a-2026-10-05
 
     # replay a saved snapshot, no network
     python scripts/optimize_product_catalog_scan.py --source snapshot \
-        --snapshot-dir out/fujiwa-2026-10-05 --out-dir out/fujiwa-2026-10-05
+        --snapshot-dir out/client-shop-a-2026-10-05 --out-dir out/client-shop-a-2026-10-05
 """
 
 from __future__ import annotations

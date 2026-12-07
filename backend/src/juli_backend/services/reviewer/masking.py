@@ -318,7 +318,7 @@ def title_alias(kind: str, raw: str) -> str:
 
 
 def brand_terms(shop_name: str | None, extra: Iterable[str] = ()) -> tuple[str, ...]:
-    """The brand words of a shop name (``Fujiwa Vietnam Store`` → ``Fujiwa``) plus extras."""
+    """Brand words of a shop name (``ClientShopA Vietnam Store`` → ``ClientShopA``) + extras."""
     words = re.split(r"[^\w]+", shop_name or "", flags=re.UNICODE)
     terms = {w for w in words if len(w) >= 3 and w.lower() not in _BRAND_STOP_WORDS}
     terms.update(t for t in extra if len(t) >= 3)
@@ -387,7 +387,7 @@ class ReviewerMasker:
         #: P86: whole-word, diacritics-insensitive terms: the shop-name / operator words,
         #: the catalog-derived brands, and (while walking) a payload's ``brand`` values.
         self._brand_terms: set[str] = {*terms, *dictionary.catalog_brands}
-        self._brand_fold: re.Pattern[str] | None = None
+        self._brand_fold: brands.BrandMatcher | None = None
 
     # -- collect -------------------------------------------------------------------
 

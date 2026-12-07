@@ -74,23 +74,6 @@ def test_mmu11_action_cards_public_api_exports_legacy_persist():
     assert callable(action_cards.persist_legacy_recommendations)
 
 
-def test_mmu11_registry_marks_decision_tables_action_cards_scoring_owner():
-    """AC: registry documents Action Cards / Scoring as decision-table write owner."""
-    import sys
-
-    sys.path.insert(0, str(REPO_ROOT / "agent-runtime" / "scripts" / "ci"))
-    from check_ownership_registry import load_ownership_registry
-
-    registry = load_ownership_registry()
-    for table in ("action_cards", "recommendations"):
-        entry = registry["databaseTables"][table]
-        assert entry["owner"] == "Intelligence"
-        assert entry["access"] == "write"
-        notes = entry.get("notes", "").lower()
-        assert "action cards" in notes or "action_cards" in notes
-        assert "scoring" in notes
-
-
 @pytest.mark.asyncio
 async def test_mmu11_get_recommendations_delegates_persist_when_empty(
     monkeypatch,

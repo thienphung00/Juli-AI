@@ -85,11 +85,13 @@ class TestNormalizeOrder:
 
 class TestNormalizeProduct:
     def test_maps_id_and_audit_status(self):
-        mapped = normalize_product({
-            "id": "prod-1",
-            "title": "Widget",
-            "audit": {"status": "ON_SALE"},
-        })
+        mapped = normalize_product(
+            {
+                "id": "prod-1",
+                "title": "Widget",
+                "audit": {"status": "ON_SALE"},
+            }
+        )
 
         assert mapped["product_id"] == "prod-1"
         assert mapped["name"] == "Widget"
@@ -98,15 +100,17 @@ class TestNormalizeProduct:
 
 class TestNormalizeReturn:
     def test_maps_return_id_nested_refund_and_line_items(self):
-        mapped = normalize_return({
-            "return_id": "ret-1",
-            "order_id": "ord-9",
-            "user_id": "buyer-1",
-            "refund": {"refund_total": "75.50"},
-            "return_line_items": [{"sku_id": "sku-x", "product_id": "prod-x"}],
-            "return_status": "APPROVED",
-            "update_time": 1_700_000_100,
-        })
+        mapped = normalize_return(
+            {
+                "return_id": "ret-1",
+                "order_id": "ord-9",
+                "user_id": "buyer-1",
+                "refund": {"refund_total": "75.50"},
+                "return_line_items": [{"sku_id": "sku-x", "product_id": "prod-x"}],
+                "return_status": "APPROVED",
+                "update_time": 1_700_000_100,
+            }
+        )
 
         assert mapped["tiktok_order_id"] == "ord-9"
         assert mapped["buyer_id"] == "buyer-1"
@@ -115,17 +119,19 @@ class TestNormalizeReturn:
         assert mapped["return_type"] == "other"
 
     def test_flattens_nested_refund_amount_object_from_contract_sample(self):
-        mapped = normalize_return({
-            "return_id": "4035463945335048707",
-            "order_id": "579238058323577347",
-            "refund_amount": {
-                "currency": "VND",
-                "refund_total": "864000",
-            },
-            "return_line_items": [{"sku_id": "1730420785344318071"}],
-            "return_status": "RETURN_OR_REFUND_REQUEST_COMPLETE",
-            "update_time": 1724833101,
-        })
+        mapped = normalize_return(
+            {
+                "return_id": "4035463945335048707",
+                "order_id": "579238058323577347",
+                "refund_amount": {
+                    "currency": "VND",
+                    "refund_total": "864000",
+                },
+                "return_line_items": [{"sku_id": "1730420785344318071"}],
+                "return_status": "RETURN_OR_REFUND_REQUEST_COMPLETE",
+                "update_time": 1724833101,
+            }
+        )
 
         assert mapped["refund_amount"] == "864000"
 
@@ -137,24 +143,28 @@ class TestNormalizeCreatorAndStatement:
         assert mapped["name"] == "Star"
 
     def test_normalize_livestream_maps_room_and_metrics(self):
-        mapped = normalize_livestream({
-            "room_id": "ls9",
-            "total_viewers": 500,
-            "orders_placed": 12,
-            "total_sale_gmv": "300.00",
-            "end_time": 1_700_000_000,
-        })
+        mapped = normalize_livestream(
+            {
+                "room_id": "ls9",
+                "total_viewers": 500,
+                "orders_placed": 12,
+                "total_sale_gmv": "300.00",
+                "end_time": 1_700_000_000,
+            }
+        )
         assert mapped["livestream_id"] == "ls9"
         assert mapped["viewer_count"] == 500
         assert mapped["order_count"] == 12
 
     def test_normalize_statement_maps_statement_fields(self):
-        mapped = normalize_statement({
-            "statement_id": "st-1",
-            "settlement_amount": "88.00",
-            "statement_time": 1_700_000_000,
-            "payment_status": "PAID",
-        })
+        mapped = normalize_statement(
+            {
+                "statement_id": "st-1",
+                "settlement_amount": "88.00",
+                "statement_time": 1_700_000_000,
+                "payment_status": "PAID",
+            }
+        )
         assert mapped["settlement_id"] == "st-1"
         assert mapped["amount"] == "88.00"
         assert mapped["status"] == "PAID"
@@ -171,7 +181,7 @@ class TestNormalizeInventory:
                         "skus": [
                             {
                                 "id": "1729700293904534135",
-                                "seller_sku": "FUJIWA02-450",
+                                "seller_sku": "CLIENTSHOPA02-450",
                                 "total_available_quantity": 995,
                                 "warehouse_inventory": [
                                     {

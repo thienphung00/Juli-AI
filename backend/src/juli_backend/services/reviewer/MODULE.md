@@ -39,7 +39,7 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
   `X-Shop-Id` names by alias or real id, else the default -- selection only; the shop entry
   decides acceptance), `shop_alias_id`, `extra_mask_terms` (`REVIEWER_MASK_TERMS`), `reviewer_sample_shop_ids`
   (P100 S2-B: `REVIEWER_SAMPLE_SHOP_IDS` ∩ the pins -- never adds a pin), `NEVER_SAMPLE_SHOP_IDS`
-  (Fujiwa, refused as sample whatever the env says).
+  (client shop A, refused as sample whatever the env says).
 - `simulation` — `simulate(card_item, step)`; imports no TikTok code.
 - `sandbox` (fast track P64, D73) — the live sandbox pin: `classify_pin` → `PinMode`
   (`sandbox` only when the pin IS the sandbox credential's shop and holds no `production_read`
@@ -51,7 +51,7 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
   2026-10-28): "Hoàn tác" (`start_run_revert`) is on the same list, for a run the reviewer
   started only; the revert run stops at the same confirmation and writes through the same
   sandbox leg. P100 S2-B: a third mode `sample` (the synthetic Shopee shop "Dữ liệu mẫu"):
-  listed in `REVIEWER_SAMPLE_SHOP_IDS`, not Fujiwa, no `tiktok_credentials` row of any
+  listed in `REVIEWER_SAMPLE_SHOP_IDS`, not client shop A, no `tiktok_credentials` row of any
   capability, no `production_write_shops` row, not the sandbox credential's shop, `platform`
   shopee with no TikTok shop id (an ingest token is fine: it cannot write to Shopee), and (batch-1201
   s4) `shops.kind = 'sample'`. Mask off,
@@ -90,6 +90,12 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
 - P86: free text is scrubbed of brand words (catalog-derived, shop name, `REVIEWER_MASK_TERMS`,
   payload `brand` values) behind the structural mask; generic product words never are
   (`tests/unit/test_p86_reviewer_brand_scrub.py`). Reviewer display only.
+- b1207: a brand matches whole-word (letters/digits are word edges, any script) with its own
+  diacritics, or unaccented when the term is accented. A token that differs from the term only
+  by accents and is a Vietnamese syllable (`lam` vs `làm`, `Dương` vs `dượng`) stays visible;
+  a non-syllable accent variant (`Lumióra`) still masks. Rule-based (syllable shape), not a
+  stop-list, so it needs no upkeep; `GENERIC_WORDS` still blocks derivation of common words
+  (`tests/unit/test_b1207_reviewer_overmask.py`).
 - batch-1201: the JSON reads of Tổng quan / Phân tích / Sản phẩm are on every pin
   (`api/reviewer.ANALYTICS_READ_ENDPOINTS`); the Excel exports are not. On a masked pin the mask
   also covers `item_id`, `kol_key`, `kol_handle`, `voucher_code`, ranking rows' `id` / `label`,
@@ -102,7 +108,7 @@ provisioning command. The HTTP gate is `api/reviewer.py`. Contract:
   sandbox -- never a seller's shop, never from the sample shop.
 - No password is stored, logged or returned except the CLI's one-time stdout line.
 - P74-A (D77): with several pins, everything a request does follows the pin `X-Shop-Id` selects
-  (`api/reviewer.reviewer_gate`): a masked pin (Fujiwa) is read-only with the simulation, every
+  (`api/reviewer.reviewer_gate`): a masked pin (client shop A) is read-only with the simulation, every
   run / rule route, every `LIVE_PIN_ROUTES` entry and "Đồng bộ ngay" refuse there (`tests/unit/test_reviewer_two_pins.py`);
   `classify_pin` logs `reviewer_pin_production_shop` as a warning for an expected production pin
   and as an error only when the sandbox credential's own shop turned production.

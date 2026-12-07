@@ -4,7 +4,7 @@ Production: P99 LIVE = `412f3fbd` (tag `fasttrack-deploy-20261110T1426Z`, run 42
 migration). The owner ran the VPS backfill and loaded Connector 0.3.16. This file is committed
 locally on `fasttrack/p99-combo` in worktree `.worktrees/p97-shopee-data` (not pushed); start
 from `fasttrack/optimize-product` = `412f3fbd` plus this commit. Standing rules unchanged: ask before
-push/tag (per sha), SSH, merging PRs, any browser use beyond the task; never write Fujiwa;
+push/tag (per sha), SSH, merging PRs, any browser use beyond the task; never write client shop A;
 synthetic data only in the repo; owner runs prod SQL / VPS commands (read-only, ORY-scoped);
 questions in plain chat. zsh: quote refspecs as `"${S}:refs/heads/…"` and confirm
 `origin/<branch>` == sha before tagging.
@@ -252,7 +252,7 @@ Rules to implement:
    group the model tied to a source title and is shown as "từ gần nghĩa" for the owner to tick;
    item_ids are never dropped. Re-run only when titles change (≤ 1/week). Fewer, cleaner seeds =
    fewer manual lookups.
-Tests from synthetic titles in the same shapes (no ORY/Fujiwa data in the repo); the LLM is faked
+Tests from synthetic titles in the same shapes (no ORY/client shop A data in the repo); the LLM is faked
 in tests.
 
 ## H. LLM features and cost (estimate, 2026-11-11)

@@ -231,9 +231,9 @@ else
         record migrations FAIL "no throwaway database"
     else
         use_db
-        if "${PYTHON}" agent-runtime/scripts/ci/ensure_postgrest_client_roles.py \
+        if "${PYTHON}" infra/scripts/ensure_postgrest_client_roles.py \
             && "${PYTHON}" -m alembic upgrade head \
-            && "${PYTHON}" agent-runtime/scripts/ci/check_public_schema_privileges.py \
+            && "${PYTHON}" infra/scripts/check_public_schema_privileges.py \
             && "${PYTHON}" -m alembic downgrade -1 \
             && "${PYTHON}" -m alembic upgrade head; then
             head_rev="$("${PYTHON}" -m alembic current 2>/dev/null | tail -n 1 || true)"
@@ -330,8 +330,7 @@ fi
 
 section "4/5 ruff"
 RUFF_BACKEND="$(printf '%s\n' "${CHANGED_PY}" | grep -E '^(backend|tests|scripts)/' || true)"
-RUFF_HARNESS="$(printf '%s\n' "${CHANGED_PY}" | grep -E '^agent-runtime/scripts/' || true)"
-RUFF_OTHER="$(printf '%s\n' "${CHANGED_PY}" | grep -vE '^(backend|tests|scripts|agent-runtime/scripts)/' | grep . || true)"
+RUFF_OTHER="$(printf '%s\n' "${CHANGED_PY}" | grep -vE '^(backend|tests|scripts)/' | grep . || true)"
 ruff_ok=1
 ruff_n=0
 ruff_group() {  # ruff_group <files> [--config <cfg>]
@@ -353,7 +352,6 @@ elif [ -z "${CHANGED_PY}" ]; then
 else
     echo "ruff: $(${RUFF} --version 2>&1)"
     ruff_group "${RUFF_BACKEND}" --config backend/pyproject.toml
-    ruff_group "${RUFF_HARNESS}" --config ruff.toml
     ruff_group "${RUFF_OTHER}"
     if [ "${ruff_ok}" -eq 1 ]; then
         record ruff PASS "check + format clean on ${ruff_n} file(s)"
@@ -373,7 +371,7 @@ SELECTED="$(
         printf '%s\n' "${CHANGED_PY}" | grep -E '^tests/(.*/)?test_[^/]*\.py$' || true
         # Tests named after a changed source module: foo.py -> test_foo.py, test_foo_*.py
         printf '%s\n' "${CHANGED_PY}" \
-            | grep -E '^(backend/src|agent-runtime/scripts|scripts|infra/scripts)/' \
+            | grep -E '^(backend/src|scripts|infra/scripts)/' \
             | while IFS= read -r src; do
                 mod="$(basename "${src}" .py)"
                 if [ "${mod}" = "__init__" ] || [ "${mod}" = "__main__" ] || [ "${mod}" = "conftest" ]; then

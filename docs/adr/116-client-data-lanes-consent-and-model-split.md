@@ -54,7 +54,7 @@ What this branch has (head `f34827bd`, MIG head 102):
 | Where | Non-tenant tables (no `shop_id`), each row with `source`, `collected_at` | Tenant tables with `shop_id` and RLS (`TABLE_CLASSIFICATION_MAP`) |
 | Shared model | Always allowed | Only for shops with `pooled_training` consent |
 
-Fujiwa is a development exception: `pooled_training` granted; its existing data is the test bed
+Client shop A is a development exception: `pooled_training` granted; its existing data is the test bed
 for the lane split.
 
 ### 2. One consent table, three scopes, channel recorded as evidence (D4)
@@ -94,7 +94,7 @@ scope)`, is the only reader; it fails closed (no row, revoked, or lookup error �
   Juli's own operating figures (OpenAI cost, run counts) are not client data.
   **Owner D14 / D15 / D17 (2026-10-27):** "neither borrow nor lend" stands (a proposed
   D12.3 letting non-consenting shops use the pooled figure was cancelled).
-  `pooled_training` is granted only to Juli's own shops (Fujiwa, the sandbox shop):
+  `pooled_training` is granted only to Juli's own shops (client shop A, the sandbox shop):
   TikTok Shop Developer ToS §2.7(g) and Partner Center ToS §3.8(e) forbid aggregating
   seller API data for Juli's own purposes; Shopee ToS §6.2(c) requires Shopee's written
   consent for derived seller-performance aggregates. As defence in depth a pooled cell is
@@ -181,7 +181,7 @@ scope)`, is the only reader; it fails closed (no row, revoked, or lookup error �
 - Phase 2 can start the day ISV is approved without a C1 / C3 / C8 breach on the first sync.
 - Answering "which models contain shop X" is one query (manifests list consent row ids; client
   layers carry `shop_id`).
-- Shared models learn only from public data and Fujiwa until a client opts in; early public-model
+- Shared models learn only from public data and client shop A until a client opts in; early public-model
   quality is bounded by public data. Accepted.
 - Fleet calibration loses other shops' readings until they opt in. Accepted (today it is one shop).
 - Every new platform adapter, ingest path or LLM call site must go through §4 / §5; a raw write or

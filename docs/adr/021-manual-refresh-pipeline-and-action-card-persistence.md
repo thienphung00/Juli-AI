@@ -46,7 +46,7 @@ decision before Phase 2 could exit:
 The aggregates → signals → recommendations → copy → persist chain runs **exactly once per
 call** to `POST /v1/action-cards/refresh`, dispatched to a Celery task so the HTTP handler
 never blocks. No Celery beat, no cron, no APScheduler, no background poller-on-a-timer.
-TikTok polling (`run_fujiwa_poll_cycle`) is likewise invoked by the same refresh flow (or
+TikTok polling (`run_client_shop_a_poll_cycle`) is likewise invoked by the same refresh flow (or
 manually via existing CLI/scripts) — not on a schedule.
 
 The pipeline **implementation does not change** — `run_daily_scoring_for_shop` /

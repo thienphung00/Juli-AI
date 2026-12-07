@@ -137,7 +137,7 @@ def test_each_resource_matches_sanitized_fixture_schema(
         assert result["id"] == data["id"]
 
 
-def test_fujiwa_production_read_factory_only():
+def test_client_shop_a_production_read_factory_only():
     resources = ProductionReadClientFactory().create_resources(
         ClientFactoryConfig(
             app_key="app-key",

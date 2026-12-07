@@ -82,7 +82,7 @@ shop neither borrows nor lends (D11 / D17).
 ## Pooled cells (`pooling.py`; owner D14 / D15 / D17, 2026-10-27)
 
 - D17 (D12.3 cancelled): only consenting shops contribute and only they receive a pooled
-  figure. `pooled_training` is granted only to Juli's own shops (Fujiwa, the sandbox
+  figure. `pooled_training` is granted only to Juli's own shops (client shop A, the sandbox
   shop): TikTok Shop Developer ToS §2.7(g) and Partner Center ToS §3.8(e) forbid
   aggregating seller API data for Juli's own purposes; Shopee ToS §6.2(c) requires
   Shopee's written consent for derived seller-performance aggregates. D14 / D15 are

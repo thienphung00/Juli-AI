@@ -26,9 +26,9 @@ Before loading feature docs for integration work, consult the project plugin ind
 | Sandbox order/product material for an OpenAPI test | `tts-openapi-sandbox-materials` | TTS Open Toolkit CLI (auth required) |
 | Partner Platform Changelog impact on this repo | `tts-openapi-guide` | TTS Open Toolkit CLI |
 | TikTok vendor depth / cross-corpus verification (Architect/Meta only) | — | — (`docs/integrations/tiktok_corpora/README.md` + selected catalog(s); ADR-051) |
-| Design-reference / layout inspiration before implementation | `open-design-system` | `open-design`, `Mobbin` (reference-only; ADR-043) |
+| Design-reference / layout inspiration before implementation | — | `open-design`, `Mobbin` (reference-only; ADR-043) |
 | Mobbin problem-section screen inspiration | — | `Mobbin` (`search_screens`, `search_flows`, `search_sections`) |
-| `apps/demo/` or `apps/landing/` Next.js UI (component, page, form) | `open-design-system` + Mobbin when references needed → `ui-ux-design`, `nextjs`, `react-best-practices` | `open-design`, `Mobbin` if gathering refs; then — |
+| `apps/demo/` or `apps/landing/` Next.js UI (component, page, form) | Mobbin when references needed → `ui-ux-design`, `nextjs`, `react-best-practices` | `open-design`, `Mobbin` if gathering refs; then — |
 | UI / frontend / copy / report / design-surface | **Required:** `dictionary.md`, `docs/product/design/design-context.md` (ADR-028 — not OD/Mobbin output) | — |
 | `apps/demo/` or `apps/landing/` deploy / env | `deployments-cicd`, `env-vars` | `plugin-vercel-vercel` |
 | shadcn registry primitive | `shadcn` (with `ui-ux-design`; atoms only → `@juli/ui`) | `shadcn` (prefer `user-shadcn`) |
@@ -38,7 +38,7 @@ Before loading feature docs for integration work, consult the project plugin ind
 For **design-reference** tasks (layout exploration, component patterns, problem-section
 screen inspiration), load in this order **before** Meta assigns the `ui-ux` executor:
 
-1. **Open Design** — `open-design-system` skill + `open-design` MCP
+1. **Open Design** — `open-design` MCP
 2. **Mobbin** — `Mobbin` MCP (reference-only; adapt to ADR-015 tokens)
 3. **`ui-ux-design`** — Next.js implementation skill
 4. **`ui-ux` executor** — product implementation in `apps/demo` / `apps/landing`
@@ -69,7 +69,7 @@ product API or schema work). TikTok docs are issue loads under
 | ETL consumer durability / migrations | `data-platform` | not `integrations` |
 | Juli `/v1/*` product API | `backend` | not `integrations` |
 
-Path-prefix scoring: `agent-runtime.config.yml` → `routing.domain_mappings.integrations`
+Path-prefix scoring (retired loop config, tag `archive/agent-runtime-2026-12`): `agent-runtime.config.yml` → `routing.domain_mappings.integrations`
 (longest prefix wins over generic `services/` / `workers/` backend prefixes).
 
 ## TikTok document corpora (ADR-051)
