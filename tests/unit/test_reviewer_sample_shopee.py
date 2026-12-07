@@ -88,6 +88,11 @@ READ_TEMPLATES: dict[tuple[str, str], str] = {
     ("GET", f"{REC}/execution"): "demo_shopee_reco_execution:get_execution",
     ("GET", f"{REC}/measurements"): "demo_shopee_reco_execution:get_measurements",
     ("GET", f"{DEMO}/builder/products"): "demo_shopee_builder:builder_products",
+    ("GET", f"{DEMO}/builder/products/{{item_id}}/cost"): "demo_shopee_builder:builder_cost_rows",
+    (
+        "POST",
+        f"{DEMO}/builder/products/{{item_id}}/cost/preview",
+    ): "demo_shopee_builder:builder_cost_preview",
     (
         "GET",
         f"{DEMO}/builder/products/{{item_id}}/variations",
@@ -134,6 +139,11 @@ WRITE_TEMPLATES: dict[tuple[str, str], str] = {
     ("POST", f"{DEMO}/builder/drafts/title"): "demo_shopee_builder:builder_title_drafts",
     ("POST", f"{DEMO}/builder/group"): "demo_shopee_builder:builder_group",
     ("POST", f"{DEMO}/builder/banner"): "demo_shopee_builder:builder_banner_save",
+    ("PUT", f"{DEMO}/builder/products/{{item_id}}/cost"): "demo_shopee_builder:builder_cost_save",
+    (
+        "DELETE",
+        f"{DEMO}/builder/products/{{item_id}}/cost",
+    ): "demo_shopee_builder:builder_cost_clear",
     ("PUT", f"{DEMO}/exclusions/{{item_id}}"): "demo_shopee_builder:add_exclusion",
     ("DELETE", f"{DEMO}/exclusions/{{item_id}}"): "demo_shopee_builder:undo_exclusion",
     ("POST", f"{REC}/plan/cards"): "demo_shopee_reco_plan:add_card",
@@ -363,6 +373,8 @@ def _body(method: str, template: str) -> dict[str, Any] | None:
         return None
     if template.endswith("/approve"):
         return {"chosen_version": 1, "acknowledge_breaches": True}
+    if template.endswith("/cost") or template.endswith("/cost/preview"):
+        return {"variation_ids": None, "unit_cost": "1000"}
     if template.endswith("/builder/compare"):
         return {"versions": [VOUCHER, TITLE], "as_of": AS_OF.isoformat()}
     if template.endswith("/evaluate"):
@@ -484,6 +496,7 @@ def test_the_sample_table_is_pinned_to_real_routes_and_kept_apart():
         f"{DEMO}/builder/compare",
         f"{DEMO}/builder/evaluate",
         f"{DEMO}/builder/kol/setup",
+        f"{DEMO}/builder/products/{{item_id}}/cost/preview",
         f"{REC}/compare",
     ]
 
@@ -688,6 +701,13 @@ async def test_every_sample_write_changes_only_the_sample_shops_rows(
             {"reason": "khac"},
         )  # fmt: skip
         await send(client, "DELETE", f"{DEMO}/exclusions/{{item_id}}", f"{DEMO}/exclusions/{ITEM}")
+        # batch-1204 T6: the cost editor -- a seller row of the sample shop, and back
+        cost = f"{DEMO}/builder/products/{{item_id}}/cost"
+        await send(
+            client, "PUT", cost, f"{DEMO}/builder/products/{ITEM}/cost",
+            {"variation_ids": None, "unit_cost": "1000"},
+        )  # fmt: skip
+        await send(client, "DELETE", cost, f"{DEMO}/builder/products/{ITEM}/cost")
     assert set(hit) == set(WRITE_TEMPLATES.values()), set(WRITE_TEMPLATES.values()) - set(hit)
     assert not tripwire.hits, tripwire.hits
     jobs = (await session.execute(select(ShopeeFillJob))).scalars().all()

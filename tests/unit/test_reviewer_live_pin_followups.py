@@ -304,6 +304,10 @@ LIVE_PIN_LABELS: dict[str, str] = {
     "GET demo_shopee_builder:builder_campaigns": "read",
     "POST demo_shopee_builder:builder_choose": "write",
     "GET demo_shopee_builder:builder_co_purchase": "read",
+    "GET demo_shopee_builder:builder_cost_rows": "read",
+    "POST demo_shopee_builder:builder_cost_preview": "read",
+    "PUT demo_shopee_builder:builder_cost_save": "write",
+    "DELETE demo_shopee_builder:builder_cost_clear": "write",
     "POST demo_shopee_builder:builder_compare": "read",
     "POST demo_shopee_builder:builder_cover_drafts": "write",
     "POST demo_shopee_builder:builder_description_drafts": "write",
@@ -395,6 +399,7 @@ _POST_READS = {
     "demo_shopee_reco_manual:compare_variants",
     "demo_shopee_builder:builder_evaluate",
     "demo_shopee_builder:builder_compare",
+    "demo_shopee_builder:builder_cost_preview",
     "demo_shopee_builder_p98:ads_setup",
     "demo_shopee_builder_p98:combo_options",
     "demo_shopee_builder_p98:kol_setup",
@@ -751,6 +756,7 @@ def _write_call(name: str, path: str, ids: dict[str, str]) -> tuple[str, dict[st
         "demo_shopee_builder:builder_cover_drafts": {"item_id": "1001"},
         "demo_shopee_builder:builder_description_drafts": {"item_id": "1001"},
         "demo_shopee_builder:builder_banner_save": {"item_id": "1001", "spec": {}},
+        "demo_shopee_builder:builder_cost_save": {"variation_ids": None, "unit_cost": "1000"},
         "demo_shopee_builder:add_exclusion": {"reason": "khac"},
         "demo_shopee_board:reset_board": {"confirm": True},
     }
@@ -824,7 +830,7 @@ async def _drive_writes(
 async def test_every_live_pin_write_answers_the_sandbox_reviewer_like_its_seller(
     session, world, published, monkeypatch, tmp_path
 ):
-    """F6 / X4: the 50 live-pin writes, each with a real record and a body that validates, as
+    """F6 / X4: the 52 live-pin writes, each with a real record and a body that validates, as
     the sandbox shop's seller (one database) and as the sandbox reviewer (an identical second
     one): the same status everywhere but for :data:`NAMED_SANDBOX_WRITE_DIFFERENCES`."""
     from juli_backend.api.routes import demo_content_analysis, demo_execution, demo_run_flows
@@ -858,7 +864,7 @@ async def test_every_live_pin_write_answers_the_sandbox_reviewer_like_its_seller
     names = {f"{m} {e.removeprefix(_R)}" for m, e in reviewer_gate.LIVE_PIN_WRITE_ENDPOINTS}
     assert {f"{r.method} {r.endpoint.removeprefix(_R)}" for r in _served()} >= names
     assert set(seller) == set(mine) == {n.split(" ", 1)[1] for n in names}
-    assert len(seller) == 50
+    assert len(seller) == 52
     refused = {n: v for n, (_, v) in mine.items() if v is not None}
     differing = {n for n in seller if seller[n][0] != mine[n][0]}
     assert differing | set(refused) <= set(NAMED_SANDBOX_WRITE_DIFFERENCES), {
