@@ -208,6 +208,8 @@ export class Connector {
       }
       return "drift";
     }
+    // batch-1205 T7-2: a soft drift is only logged (dataset + field names); the rows below are still posted
+    if (mapped.notice) console.warn(`[juli-connector] ${mapped.notice}`);
     if (mapped.rows.length === 0) {
       // 0.3.32: a real zero day of these datasets is posted with 0 rows so Juli counts the day as read
       if (!(mapped.answeredEmpty && POST_EMPTY_DATASETS.has(mapped.dataset))) return mapped.answeredEmpty ? "empty" : "ignored";
