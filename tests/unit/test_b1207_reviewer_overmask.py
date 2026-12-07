@@ -9,6 +9,7 @@ word and stays visible. Synthetic names only.
 from __future__ import annotations
 
 import json
+import unicodedata
 import uuid
 
 import pytest
@@ -85,3 +86,41 @@ def test_real_brand_is_masked_in_titles_variations_chat_and_card_text():
     assert "Studio" not in flat
     assert "làm gì tiếp" in out["events"][0]["text"]
     assert out["recommendation"]["draft"] == f"<p>Mua {BRAND_REPLACEMENT} chính hãng</p>"
+
+
+def _scrub(term: str, text: str) -> str:
+    return brands.scrub(text, brands.compile_terms([term]), "X")
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Ánh Duong", "ANH Dương", "anh dương", "Anh Dượng", "Ánh Dưỡng", "Ánh Dương"],
+)
+def test_multi_word_brand_masks_every_accent_variant_ánh_dương(text):
+    assert _scrub("Ánh Dương", f"mua {text} nhé") == "mua X nhé"
+
+
+@pytest.mark.parametrize(
+    ("term", "text"),
+    [("Kim Long", "Kim Lòng"), ("Kim Long", "Kím Long"), ("Hoa Sen", "Hoa Sên")],
+)
+def test_multi_word_brand_masks_accent_variants(term, text):
+    assert _scrub(term, f"mua {text} nhé") == "mua X nhé"
+
+
+def test_single_word_syllable_brand_keeps_its_accent_variants_visible():
+    assert _scrub("Lam", "làm Lam") == "làm X"
+
+
+@pytest.mark.parametrize(
+    ("term", "text"),
+    [
+        ("Lumióra", unicodedata.normalize("NFD", "Lumióra")),
+        ("Ánh Dương", unicodedata.normalize("NFD", "Ánh Dương")),
+        (unicodedata.normalize("NFD", "Ánh Dương"), "Ánh Dương"),
+        (unicodedata.normalize("NFD", "Lumióra"), "Lumióra"),
+        (unicodedata.normalize("NFD", "Lumióra"), unicodedata.normalize("NFD", "Lumióra")),
+    ],
+)
+def test_nfc_and_nfd_spellings_match_each_other(term, text):
+    assert _scrub(term, f"mua {text} nhé") == "mua X nhé"

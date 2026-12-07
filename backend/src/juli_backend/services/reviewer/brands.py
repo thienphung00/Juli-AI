@@ -66,10 +66,12 @@ def fold(text: str) -> str:
     """Lower-cased, diacritics removed, one output character per input character.
 
     Each character keeps its position, so a match found in the folded text maps straight
-    back onto the original (``đ`` → ``d``; a precomposed vowel → its base letter).
+    back onto the original (``đ`` → ``d``; a precomposed vowel → its base letter). The text
+    is taken as NFC first (decomposed input would leave its combining marks in the folded
+    text), so callers that map positions back must pass NFC text, as :func:`scrub` does.
     """
     out: list[str] = []
-    for char in text:
+    for char in unicodedata.normalize("NFC", text):
         base = unicodedata.normalize("NFD", char)[:1]
         lowered = base.lower()
         out.append("d" if base in ("đ", "Đ") else lowered if len(lowered) == 1 else base or char)
@@ -130,7 +132,8 @@ class BrandMatcher:
         #: folded term -> the lower-cased spellings given for it
         self.spellings: dict[str, set[str]] = defaultdict(set)
         for term in terms:
-            key = fold(term).strip() if term else ""
+            term = unicodedata.normalize("NFC", term) if term else ""
+            key = fold(term).strip()
             if len(key) >= MIN_TERM:
                 self.spellings[key].add(" ".join(term.lower().split()))
         parts = [
@@ -154,7 +157,10 @@ class BrandMatcher:
         own = self.spellings.get(folded, ())
         if spelled in own or spelled == folded:
             return True
-        return not all(_SYLLABLE.fullmatch(word) for word in folded.split())
+        words = folded.split()
+        if len(words) > 1:
+            return True
+        return not all(_SYLLABLE.fullmatch(word) for word in words)
 
 
 def compile_terms(terms: Iterable[str]) -> BrandMatcher | None:
@@ -167,6 +173,7 @@ def scrub(text: str, matcher: BrandMatcher | None, replacement: str) -> str:
     """``text`` with every brand term replaced (spans found on the folded text)."""
     if matcher is None or matcher.pattern is None or not text:
         return text
+    text = unicodedata.normalize("NFC", text)
     folded = fold(text)
     out: list[str] = []
     last = 0
