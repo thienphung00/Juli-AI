@@ -20,8 +20,10 @@ Inputs (field names as the repo already reads them: ``services/order_costs/parse
 
 Rules:
 
-- ``platform = "tiktok"``; ``order_ref = ref_of(order id)`` (identity by default: the TikTok
-  order id; pass a keyed hash to match the Shopee lanes, see the W2 report).
+- ``platform = "tiktok"``; ``order_ref = ref_of(order id)``. The canonical caller
+  (:mod:`.tiktok_canonical`) always passes the shop's keyed hash (``order_ref.tiktok_ref_fn``,
+  domain ``tiktok-order|``, batch 6 D358), so no platform order id reaches a canonical table; the
+  identity default is for pure unit use only.
 - One canonical line per TikTok line item, ``qty = 1`` (TikTok repeats a line item per unit).
   ``line_no`` = the item's place after sorting the line items by their numeric ``id`` (0-based),
   so a refetch that returns them in another order gives every item the same ``line_no``.
@@ -47,9 +49,13 @@ Rules:
   from ``display_status``, for a partial cancel); RETURNED -> ``returned``. A return / refund
   comes from the reverse-order ``return_status`` (:data:`RETURN_STATUS_MAP`, the official values),
   given PER LINE ITEM (``return_statuses``: line item id or SKU id -> status): only the returned
-  line changes, the others keep the order's status. An unknown status is
-  ``in_transit`` when the order has a payment time, else ``pending``, with warning
-  ``status_unrecognised:<raw>``, never a crash.
+  line changes, the others keep the order's status. An unknown status is ``None`` (stored NULL
+  = unknown: counted in đơn and GMV, shown "-", out of profit; owner #327, batch 6 B6-5), never
+  a guessed ``in_transit`` / ``pending``, with warning ``status_unrecognised:<raw>``, never a
+  crash.
+- A line item without a ``product_id`` is stored under the ONE placeholder item
+  ``sku:unmapped`` with the item-level variation (as the Shopee writer does, ``item_ids``); its
+  SKU stays in ``variation_sku``.
 - Money is ``Decimal`` from the payload strings; an order or statement whose currency is not
   VND is skipped (no lines, no settlement) with warning ``currency_not_vnd``.
 - Timestamps: unix seconds -> aware UTC ``datetime``; the writer stores ``day`` = the VN date.
@@ -80,12 +86,14 @@ from typing import Any
 
 from juli_backend.models.ingest import SOURCE_API, SOURCE_RANK
 from juli_backend.models.order_status import is_cancelled_status
+from juli_backend.models.shopee_profit import ITEM_LEVEL_VARIATION
 from juli_backend.services.ingest.canonical import (
     ZERO,
     OrderLine,
     OrderSettlement,
     day_of,
 )
+from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM
 from juli_backend.services.order_costs.parse import parse_amount
 from juli_backend.services.shopee_profit.income import split_amount
 from juli_backend.services.shopee_profit.order_profit import OrderStatus
@@ -257,12 +265,13 @@ def map_return_status(raw: Any) -> tuple[str | None, str | None]:
 
 def map_status(
     raw: Any, *, paid: bool = False, return_status: Any = None
-) -> tuple[str, str | None]:
+) -> tuple[str | None, str | None]:
     """``(order_lines status, warning or None)`` for a TikTok order / line status.
 
     A return / refund state (``return_status``, of this line) wins over a delivered or in-transit
     order, never over a cancellation or an unpaid / on-hold order. An unknown order status is
-    ``in_transit`` when ``paid``, else ``pending``."""
+    ``None`` (unknown, stored NULL), paid or not: never a guess (owner #327). ``paid`` is kept
+    for the callers' signature."""
     if _cancelled(raw):
         return OrderStatus.CANCELLED.value, None
     key = _key(raw)
@@ -272,8 +281,7 @@ def map_status(
     mapped = _STATUS_MAP.get(key)
     if mapped is not None:
         return mapped, None
-    fallback = OrderStatus.IN_TRANSIT.value if paid else "pending"
-    return fallback, f"{WARN_STATUS}:{_code(raw) or 'unknown'}"
+    return None, f"{WARN_STATUS}:{_code(raw) or 'unknown'}"
 
 
 # -- order -> lines -------------------------------------------------------------------------
@@ -364,6 +372,7 @@ def map_order_lines(
             if refund is not None and order_status not in {"pending", "on_hold", "cancelled"}:
                 status = refund
         original, seller_off, platform_off = originals[line_no], seller[line_no], platform[line_no]
+        product_id = _text(item.get("product_id"))
         shop_voucher = platform_voucher = ZERO
         detail = details.get(_text(item.get("id")))
         if detail is not None:
@@ -397,8 +406,10 @@ def map_order_lines(
                 status=status,
                 paid_at=paid_at,
                 completed_at=delivered_at if status in _DONE else None,
-                item_id=_text(item.get("product_id")) or "",
-                variation_id=_text(item.get("sku_id")) or "",
+                item_id=product_id or UNMAPPED_ITEM,
+                variation_id=(_text(item.get("sku_id")) or "")
+                if product_id
+                else ITEM_LEVEL_VARIATION,
                 variation_name=_text(item.get("sku_name"), 128),
                 variation_sku=_text(item.get("seller_sku"), 128),
                 qty=1,

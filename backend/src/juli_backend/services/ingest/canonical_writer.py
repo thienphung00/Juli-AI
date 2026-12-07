@@ -104,6 +104,13 @@ _LINE_TIMES: tuple[str, ...] = ("ordered_at", "paid_at", "completed_at")
 _SETTLEMENT_PROVENANCE = frozenset({"source", "source_rank", "source_version", "raw_payload_id"})
 
 
+def _status(line: OrderLine) -> str | None:
+    """The status to store: an unknown one (``None``) stays NULL, never a guess (#327)."""
+    if line.status is None:
+        return None
+    return canonical_status(line.status, paid=line.paid_at is not None)
+
+
 def line_values(line: OrderLine, now: datetime) -> dict[str, Any]:
     """The ``order_lines`` row of a canonical line: its fields, the canonical status, the
     aware times, ``day`` (VN date) and ``source_rank = SOURCE_RANK[source]``."""
@@ -111,7 +118,7 @@ def line_values(line: OrderLine, now: datetime) -> dict[str, Any]:
     for name in _LINE_TIMES:
         value[name] = as_vn(getattr(line, name))
     value["day"] = vn_day(line.ordered_at)
-    value["status"] = canonical_status(line.status, paid=line.paid_at is not None)
+    value["status"] = _status(line)
     value["id"] = uuid.uuid4()
     value["source_rank"] = SOURCE_RANK.get(line.source, 0)
     value["updated_at"] = now
@@ -231,12 +238,12 @@ def _line_changes(stored: ShopeeOrderLine | None, line: OrderLine) -> bool:
     if replaces(effective_rank(stored.source, stored.source_rank), SOURCE_RANK.get(line.source, 0)):
         stated = {n: getattr(line, n) for n in _LINE_FIELDS}
         stated.update({n: as_vn(getattr(line, n)) for n in _LINE_TIMES})
-        stated["status"] = canonical_status(line.status, paid=line.paid_at is not None)
+        stated["status"] = _status(line)
         stated["source_rank"] = SOURCE_RANK.get(line.source, 0)
         return _differs(stored, stated)
     incoming = {n: getattr(line, n) for n in (*_LINE_FIELDS, *_LINE_TIMES)}
     # a lower-ranked post may fill a NULL status (an unknown one, migration 143)
-    incoming["status"] = canonical_status(line.status, paid=line.paid_at is not None)
+    incoming["status"] = _status(line)
     return _fills(stored, incoming)
 
 

@@ -389,15 +389,17 @@ def test_the_documented_calcelled_typo_is_cancelled() -> None:
     assert by_sku["SYN-B"] == "cancelled" and by_sku["SYN-A"] == "confirmed"
 
 
-def test_unknown_status_is_in_transit_if_paid_else_pending_and_flagged() -> None:
+def test_unknown_status_is_unknown_paid_or_not_and_flagged() -> None:
+    """Batch 6 B6-5 (owner #327): an unknown status is NULL (unknown), never a guessed
+    in_transit / pending (was: in_transit when paid, else pending)."""
     paid = map_order(_order(status="AWAITING-MOON landing!"), shop_id=SHOP)
     unpaid_order = _order(status="AWAITING-MOON landing!")
     del unpaid_order["paid_time"]
     unpaid = map_order(unpaid_order, shop_id=SHOP)
 
     assert paid.warnings == ("status_unrecognised:awaiting_moon_landing",)
-    assert {ln.status for ln in paid.lines} == {"in_transit"}
-    assert {ln.status for ln in unpaid.lines} == {"pending"}
+    assert {ln.status for ln in paid.lines} == {None}
+    assert {ln.status for ln in unpaid.lines} == {None}
     assert unpaid.warnings == paid.warnings
     assert all(ln.completed_at is None for ln in paid.lines)
 
