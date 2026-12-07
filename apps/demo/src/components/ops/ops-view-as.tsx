@@ -20,6 +20,7 @@ import { readAuthSession } from "../../lib/supabase-auth";
 import { TermStrip } from "../app-shell/term-strip";
 import { HomeOverview } from "../home/home-overview";
 import { SignedInPhanTich } from "../phan-tich/signed-in-phan-tich";
+import { costEditorFor } from "../quyet-dinh/cost-editor-slot";
 import { resolveMeasureTab, QuyetDinhView } from "../quyet-dinh/quyet-dinh-view";
 import { REAL_QD_CLIENTS } from "../quyet-dinh/signed-in-quyet-dinh";
 import { SellerViewProvider } from "../seller-view-context";
@@ -358,7 +359,7 @@ export function OpsViewAs({
                 <OpsViewAsShopeeDecisions fetchImpl={baseFetch} params={qdParams} shopId={shopId} shopName={session?.shop.shop_name} />
               ) : null}
               {(tab === "decisions" && !isShopee) || tab === "rules" ? (
-                <QuyetDinhView clients={clients} key={tab} onNavigate={onNavigate} platform={platformOf(session?.shop.platform)} query={qdQuery} shop={{ id: shopId, name }} token={token} />
+                <QuyetDinhView clients={clients} costEditorFor={costEditorFor} key={tab} onNavigate={onNavigate} platform={platformOf(session?.shop.platform)} query={qdQuery} shop={{ id: shopId, name }} token={token} />
               ) : null}
             </div>
             </SellerViewProvider>
