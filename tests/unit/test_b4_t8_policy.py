@@ -213,9 +213,11 @@ def test_a_line_whose_sku_the_catalogue_does_not_know_gets_the_one_unmapped_item
     from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM, is_placeholder_item
     from juli_backend.services.ingest.writers import _line_item
 
-    row = lambda **kw: SimpleNamespace(  # noqa: E731
-        sku=kw.get("sku"), variation_sku=kw.get("variation_sku"), variation_name=None
-    )
+    def row(**kw: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            sku=kw.get("sku"), variation_sku=kw.get("variation_sku"), variation_name=None
+        )
+
     for sku in ("ABC-1", "XYZ-9"):
         assert _line_item(row(sku=sku), {}) == (UNMAPPED_ITEM, "")  # never the raw SKU label
     assert _line_item(row(), {})[0] == "sku:unknown"  # no SKU at all: the read-days hole

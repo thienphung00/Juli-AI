@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -521,7 +522,8 @@ def test_t3_6_the_product_header_never_carries_a_raw_category_id():
     def header(snap_path, info_path):
         snap = ItemHeader(item_id="1", title="t", category_path=snap_path)
         info = ItemInfo(item_id="1", name="t", category_path=info_path)
-        return header_block(info, snap, None, "1", date(2026, 12, 4), platform="tiktok")  # type: ignore[arg-type]
+        no_view: Any = None  # a TikTok header reads no period view
+        return header_block(info, snap, no_view, "1", date(2026, 12, 4), platform="tiktok")
 
     assert header(("Nhà cửa", "Bếp"), ())["category_path"] == ["Nhà cửa", "Bếp"]
     assert header((), ("Nhà cửa",))["category_path"] == ["Nhà cửa"]

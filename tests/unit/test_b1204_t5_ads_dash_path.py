@@ -8,7 +8,7 @@ from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import delete, select
 
@@ -282,7 +282,7 @@ def test_ratio_roas_broad_and_direct_are_placed_gmv_over_the_same_spend() -> Non
 
 
 def test_ratio_break_even_roas_is_compared_with_roas_direct_and_unknown_stays_unknown() -> None:
-    check = ProductProfit.ads_below_break_even.fget  # type: ignore[attr-defined]
+    check = cast(Any, ProductProfit.ads_below_break_even).fget
     assert check(SimpleNamespace(break_even_roas=D(2), roas_direct=D(1))) is True
     assert check(SimpleNamespace(break_even_roas=D(2), roas_direct=D(3))) is False
     assert check(SimpleNamespace(break_even_roas=None, roas_direct=D(3))) is None
