@@ -133,3 +133,12 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **Confirmed (xác nhận)** | the confirmed-order basis used by the shop totals. Never divide a placed figure by a confirmed one; a direct mixed-basis ratio is withheld. | placed |
 | **Channel overlap** | `max(0, ads GMV + affiliate GMV − total GMV)`: GMV claimed by both channels. The partition is affiliate-first (owner 2026-12-05): affiliate takes its GMV, ads the rest, organic what remains. Registry `channel_overlap_gmv`. | a negative number |
 
+## Connector drift and freshness (batch 5, owner 2026-12-07)
+| Term | Means | Not |
+|---|---|---|
+| **hard drift** | the Connector finds that a Shopee page answer no longer has the shape it expects (for example a money scale that looks changed, an empty product list with a total above 0, an item with no id). The dataset posts zero rows, is saved as stopped for that Connector version and the backend answers 409 `dataset_in_drift` until a newer version or an `ok` report. | a soft drift |
+| **soft drift** | only one part of a Shopee answer has an unknown shape (for example a campaign row with no model id, type, dates or price). The rest of the snapshot posts; only that part's fields are left out. Since 0.3.38 the Connector logs it (dataset and field names only); nothing is sent to the server (a counter is planned, batch 6). | a stopped dataset |
+| **freshness alert** | the Ops-only email (one per shop per VN day at most, `alert_shop`) raised when a missing day is about to expire from the read window or a reader has been silent. Task `juli_backend.connector_freshness_alert`. The seller sees no text from it. | a seller notice |
+| **beat** | an entry of the Celery beat schedule (`celery_app.py`). The `connector-freshness-alert` beat runs daily at 03:30 UTC (10:30 VN) after the main pass. | a task itself |
+| **version gate** (freshness) | a shop whose Connector is below 0.3.38, or of unknown version, is judged on the 30-day windows only (`read_days.wants_v2`); 0.3.38 and newer are also judged on the 60-day band. | a feature flag |
+

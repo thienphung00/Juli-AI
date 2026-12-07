@@ -241,12 +241,15 @@ describe("a line the order page cannot name (0.3.32, verifier)", () => {
     expect(outcome.detail).toBe("page_lines_unmatched:page_3:answer_1+2");
   });
 
-  it("the last read posts the lines as unresolved_item", async () => {
+  it("the last read posts the lines without any SKU (never a made-up one)", async () => {
     const env = envFor(unmatchedPage());
     const job = { id: "order_income" as const, orderIds: ["5001"], orderSns: [""], incomeFor: [false], fixBodies: [comboAnswer()], fixLast: [true] };
     const outcome = await runReaderJob(job, env);
-    expect(outcome.detail).toBe("unresolved_item");
+    expect(outcome.detail).toBe("page_lines_given_up");
+    expect(JSON.stringify(outcome.responses)).not.toContain("unresolved_item");
     const rows = mapOrderLines(outcome.responses, NOW).rows;
-    expect(rows.map((r) => r.variation_sku)).toEqual(["unresolved_item"]);
+    expect(rows).toHaveLength(1);
+    expect(rows.map((r) => r.variation_sku ?? null)).toEqual([null]);
+    expect(rows.map((r) => r.sku ?? null)).toEqual([null]);
   });
 });

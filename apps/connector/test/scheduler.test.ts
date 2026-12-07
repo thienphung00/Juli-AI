@@ -1843,7 +1843,7 @@ describe("0.3.32: one outcome per reader in a run (C2)", () => {
   });
 });
 
-describe("0.3.32: an order page that cannot name a line is read 3 times, then 'unresolved_item'", () => {
+describe("0.3.32: an order page that cannot name a line is read 3 times, then posted without a SKU", () => {
   it("counts one failed read a day, marks the third read as the last, then never queues the order again", async () => {
     const ctx = setup({ readers: ["order_income"] });
     const fix = { code: 0, data: { order_id: 26110009, order_sn: "261101ZZZZZZZZ", create_time: 1, items: [{ amount: 1, order_price: 1000 }] } };
@@ -1852,9 +1852,9 @@ describe("0.3.32: an order page that cannot name a line is read 3 times, then 'u
       responses.some((r) => r.endpoint === "order_detail") ? { order_income: "empty", order_lines: "posted" } : { order_income: "empty" };
     const lastFlags: boolean[] = [];
     for (let day = 0; day < 3; day += 1) {
-      // the third (last) read is answered as the reader does: the lines posted as unresolved_item
+      // the third (last) read is answered as the reader does: the lines posted without a SKU
       const answer: ReaderResponse[] = day === 2 ? [{ endpoint: "order_detail", url: "u", status: 200, body: fix, capturedAt: T0, source: "page", orderId: "26110009" }] : [];
-      await driveOrderPages(ctx, () => ({ responses: answer, ...(day === 2 ? { detail: "unresolved_item" } : { detail: "page_lines_unmatched" }) }));
+      await driveOrderPages(ctx, () => ({ responses: answer, ...(day === 2 ? { detail: "page_lines_given_up" } : { detail: "page_lines_unmatched" }) }));
       const msg = ctx.tabs.sent.filter((m) => (m.message as { job?: { id?: string } }).job?.id === "order_income").at(-1)?.message as { job: { fixLast?: boolean[] } };
       lastFlags.push(msg.job.fixLast?.[0] ?? false);
       if (day < 2) expect((await ctx.read())?.incomeQueue?.[0]?.fixFailedDays).toBe(day + 1);

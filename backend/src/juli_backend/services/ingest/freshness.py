@@ -16,7 +16,7 @@ for every per-day dataset and every day of ``[today - 60, today - 1]``. ``DaySta
 - ``expired``: not read and older than the dataset's window (``reason`` ``retention``);
 - ``missing``: not read, inside its window; ``expires_on`` = day + window + 1.
 
-The Ops alert (:func:`run_all`, Celery ``juli_backend.connector_freshness_alert``, 10:30 VN,
+The Ops alert (:func:`run_all`, Celery ``juli_backend.connector_freshness_alert``, 10:30 VN daily,
 after the main pass) flags a shop with a ``missing`` day expiring within :data:`ALERT_DAYS`, or
 a reader with no ok / empty outcome for 2 days. One audit row
 (``system_connector_freshness_alert``) per shop per
