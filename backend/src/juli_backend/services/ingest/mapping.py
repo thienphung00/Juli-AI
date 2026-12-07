@@ -1120,6 +1120,21 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
 }
 
 
+#: Datasets a platform API sync fetches itself (batch 6, T6-G): the TikTok poll steps
+#: (``workers/services/polling/orchestrate._CLIENT_SHOP_A_POLL_STEPS``). They share the drift row
+#: (``ingest_dataset_status``) with the Connector datasets above but are never in ``DATASETS``:
+#: no Connector posts them, so the gateway and the payload allowlist must not accept them, and
+#: ``dataset_status`` (the seller's Connector page, the popup) does not list them.
+API_DATASETS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("tiktok", "orders"),
+        ("tiktok", "products"),
+        ("tiktok", "returns"),
+        ("tiktok", "inventory"),
+    }
+)
+
+
 def dataset_spec(platform: str, dataset: str) -> DatasetSpec | None:
     return DATASETS.get((platform, dataset))
 

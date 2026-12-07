@@ -1027,6 +1027,12 @@ class DriftReport(BaseModel):
         default_factory=list, max_length=100
     )
     observed_at: datetime | None = None
+    #: Soft drifts seen since the last report (batch 6, T6-G): parts of an answer with an
+    #: unknown shape whose fields were left out while the rest posted. Optional so a Connector
+    #: that does not count passes; absent = not counted (unknown), never 0. A backend before
+    #: migration 146 refuses the field (``extra="forbid"``): the Connector sends it only to a
+    #: backend version that accepts it.
+    soft_drift: int | None = Field(default=None, ge=0, le=100_000, strict=True)
 
 
 class ConnectorEvent(BaseModel):

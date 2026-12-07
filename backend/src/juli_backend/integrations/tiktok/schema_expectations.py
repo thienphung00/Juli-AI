@@ -10,6 +10,14 @@ an empty page...) would read as "missing" on healthy responses.
 parent objects, from ``infra/apiwatch/snapshots/tiktok.json`` (2026-10-12). A field
 outside both sets is reported as ``unexpected`` (TikTok added it).
 
+``dataset`` / ``required`` (batch 6, T6-G) — the poll dataset whose own search answer this is
+(``services/ingest/mapping.API_DATASETS``), and the expected fields its mapper cannot do
+without. Inside a poll step (:func:`watching_drift`), a ``required`` field missing from that
+answer is a HARD drift: the client raises :class:`TikTokDatasetDriftError`, the step hands off
+nothing and the shared ``ingest_dataset_status`` row is flagged with the API version, like a
+Shopee hard drift. Any other drift (a missing optional field, an unexpected one) is SOFT:
+counted, never a stop. Outside a poll step nothing changes: the drift is only logged.
+
 When the code starts reading a new field or a version pin moves, update the entry;
 ``tests/unit/test_tiktok_schema_expectations.py`` checks every expected field is
 documented in the apiwatch snapshot. Runbook: docs/runbooks/apiwatch.md.
@@ -18,7 +26,10 @@ documented in the apiwatch snapshot. Runbook: docs/runbooks/apiwatch.md.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from typing import Any
 
 from juli_backend.integrations.schema_drift import report_schema_drift
@@ -27,6 +38,7 @@ PLATFORM = "tiktok"
 _PLACEHOLDER = re.compile(r"\{[^}]*\}")
 # TikTok ids are 15-20 digits; the six-digit version segment must stay as is.
 _ID_SEGMENT = re.compile(r"/\d{7,}(?=/|$)")
+_VERSION_SEGMENT = re.compile(r"/(\d{6})(?=/)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +47,10 @@ class Expectation:
     label: str
     expected: frozenset[str]
     documented: frozenset[str] = frozenset()
+    #: The poll dataset this endpoint's answer feeds (``API_DATASETS``); None = no stop.
+    dataset: str | None = None
+    #: Expected fields the dataset's mapper needs: missing -> hard drift (a stop).
+    required: frozenset[str] = frozenset()
 
     @property
     def key(self) -> tuple[str, str]:
@@ -147,6 +163,9 @@ EXPECTATIONS: tuple[Expectation, ...] = (
                 "products[].update_time",
             }
         ),
+        dataset="products",
+        # the product key and its name (normalize_product: product_id, name)
+        required=frozenset({"products[].id", "products[].title"}),
         documented=frozenset(
             {
                 "products[].product_sync_fail_reasons",
@@ -177,6 +196,20 @@ EXPECTATIONS: tuple[Expectation, ...] = (
                 "orders[].line_items[].sale_price",
                 "orders[].line_items[].platform_discount",
                 "orders[].line_items[].seller_discount",
+            }
+        ),
+        dataset="orders",
+        # the order key, its status, the watermark and the money (normalize_order / tiktok_mapper)
+        required=frozenset(
+            {
+                "orders[].id",
+                "orders[].status",
+                "orders[].update_time",
+                "orders[].payment",
+                "orders[].payment.currency",
+                "orders[].payment.total_amount",
+                "orders[].line_items",
+                "orders[].line_items[].sale_price",
             }
         ),
         documented=frozenset(
@@ -706,18 +739,112 @@ def expectation_for(method: str, path: str) -> Expectation | None:
     return _BY_KEY.get((method.upper(), template))
 
 
-def check_response_drift(method: str, path: str, data: Any) -> None:
-    """Report drift for a successful response of a watched endpoint. Never raises."""
+def api_version(path: str) -> str | None:
+    """The TikTok API version of a request path ("/order/202309/orders/search" -> "202309")."""
+    match = _VERSION_SEGMENT.search(path)
+    return match.group(1) if match else None
+
+
+@dataclass(frozen=True, slots=True)
+class DriftCheck:
+    """One drifted answer of a watched endpoint, sorted into hard and soft."""
+
+    endpoint: str
+    dataset: str | None
+    source_version: str | None
+    missing: tuple[str, ...]
+    unexpected: tuple[str, ...]
+    hard_missing: tuple[str, ...]
+
+    @property
+    def hard(self) -> bool:
+        return bool(self.hard_missing)
+
+    @property
+    def soft(self) -> bool:
+        return not self.hard and bool(self.missing or self.unexpected)
+
+
+@dataclass(slots=True)
+class DriftWatch:
+    """What one poll step's answers for ``dataset`` looked like (see :func:`watching_drift`)."""
+
+    dataset: str
+    #: answers of the dataset's own endpoint(s) that were checked (clean ones included)
+    responses: int = 0
+    source_version: str | None = None
+    hard: DriftCheck | None = None
+    soft: list[DriftCheck] = field(default_factory=list)
+
+
+class TikTokDatasetDriftError(Exception):
+    """A hard drift inside a watched poll step: the dataset stops (never a TikTokAPIError, so no
+    step's API-error arm swallows it)."""
+
+    def __init__(self, check: DriftCheck) -> None:
+        self.check = check
+        super().__init__(
+            f"{check.dataset}: {check.endpoint} lost required fields {list(check.hard_missing)}"
+        )
+
+
+_watch: ContextVar[DriftWatch | None] = ContextVar("tiktok_drift_watch", default=None)
+
+
+@contextmanager
+def watching_drift(watch: DriftWatch) -> Iterator[DriftWatch]:
+    """Record the answers of ``watch.dataset``'s endpoints and stop it on a hard drift."""
+    token = _watch.set(watch)
+    try:
+        yield watch
+    finally:
+        _watch.reset(token)
+
+
+def check_response_drift(method: str, path: str, data: Any) -> DriftCheck | None:
+    """Report drift for a successful response of a watched endpoint. Never raises.
+
+    Returns the drift sorted into hard / soft (None when the answer matches), and records it in
+    the active :class:`DriftWatch` when the endpoint feeds that watch's dataset."""
     try:
         expectation = expectation_for(method, path)
         if expectation is None or not isinstance(data, dict):
-            return
-        report_schema_drift(
+            return None
+        drift = report_schema_drift(
             PLATFORM,
             expectation.endpoint,
             data,
             expectation.expected,
             documented=expectation.documented,
         )
+        check = (
+            None
+            if drift is None
+            else DriftCheck(
+                endpoint=expectation.endpoint,
+                dataset=expectation.dataset,
+                source_version=api_version(path),
+                missing=drift.missing,
+                unexpected=drift.unexpected,
+                hard_missing=tuple(m for m in drift.missing if m in expectation.required),
+            )
+        )
+        watch = _watch.get()
+        if watch is not None and expectation.dataset == watch.dataset:
+            watch.responses += 1
+            watch.source_version = api_version(path)
+            if check is not None and check.hard and watch.hard is None:
+                watch.hard = check
+            elif check is not None and check.soft:
+                watch.soft.append(check)
+        return check
     except Exception:  # a drift check must never break the call it watches
-        return
+        return None
+
+
+def stop_on_hard_drift(check: DriftCheck | None) -> None:
+    """Inside a poll step watching ``check.dataset``: a hard drift stops the dataset (raises).
+    Anywhere else (agent tools, scans): nothing, the drift was only logged."""
+    watch = _watch.get()
+    if check is not None and check.hard and watch is not None and check.dataset == watch.dataset:
+        raise TikTokDatasetDriftError(check)
