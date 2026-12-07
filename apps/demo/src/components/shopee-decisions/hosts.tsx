@@ -47,7 +47,7 @@ export function sellerRecoHost(options: {
     p98: p92BuilderEnabled() ? createBuilderP98Api({ base: DEMO_BUILDER_BASE, token: options.token, shopId: options.shopId, fetchImpl: options.fetchImpl }) : undefined,
     kols: kolCandidatesOf(createKolApi({ base: DEMO_SHOPEE_BASE, token: options.token, shopId: options.shopId, fetchImpl: options.fetchImpl })),
     market: { base: DEMO_BUILDER_BASE, token: options.token, shopId: options.shopId, fetchImpl: options.fetchImpl },
-    plan: planEnabled() ? { api: createPlanApi({ base: DEMO_RECO_BASE, exportsBase: DEMO_EXPORTS_BASE, token: options.token, shopId: options.shopId, fetchImpl: options.fetchImpl }) } : undefined,
+    plan: planEnabled() ? { api: createPlanApi({ base: DEMO_RECO_BASE, exportsBase: DEMO_EXPORTS_BASE, stock: true, token: options.token, shopId: options.shopId, fetchImpl: options.fetchImpl }) } : undefined,
     href: (view) => withQuery("/decisions", decisionsQuery(view)),
     navigate: options.navigate,
   };

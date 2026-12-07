@@ -15,6 +15,7 @@ import { DataMissingNotice } from "./plan-results";
 import { PlanSplitTable } from "./plan-split";
 import { mil } from "../shopee-analytics/tong-quan";
 import { PlanSteps } from "./plan-steps";
+import { PlanStockBox } from "./plan-stock";
 import { p50Text } from "./top-cards";
 import { NavLink, RecoState, errorText } from "./ui";
 
@@ -459,6 +460,8 @@ function DraftPlan({ plan, api, byId, names, busy, error, ack, notice, onAct, on
       ) : null}
 
       {plan.windows ? <WindowBox api={api} busy={busy || done} onAct={onAct} plan={plan} /> : null}
+
+      <PlanStockBox api={api} plan={plan} />
 
       {error ? (
         <p className="sd-error" role="alert">
