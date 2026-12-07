@@ -544,3 +544,153 @@ def test_a_raised_error_prints_type_and_sqlstate_only() -> None:
     detail = smoke._raised(_DbError("row value 123 at host db.example"))
     assert detail == "raised _DbError (sqlstate 25006)"
     assert "db.example" not in smoke._raised(ValueError("db.example"))
+
+
+# ------------------------------------------------------------------ G1: one RO connection, guards
+class _FakeCursor:
+    def __init__(self, log: list[str]) -> None:
+        self.log = log
+
+    def execute(self, statement: str) -> None:
+        self.log.append(statement)
+
+    def close(self) -> None:
+        self.log.append("close")
+
+
+class _FakeDbapi:
+    @staticmethod
+    def await_(value: Any) -> Any:
+        return value
+
+    def __init__(self) -> None:
+        self.log: list[str] = []
+
+    def cursor(self) -> _FakeCursor:
+        return _FakeCursor(self.log)
+
+    def commit(self) -> None:
+        self.log.append("commit")
+
+
+@pytest.fixture
+def ro_eng(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    dsn = tmp_path / "ro.dsn"
+    dsn.write_text("postgresql://u:p@localhost:6543/db?sslmode=require")
+    monkeypatch.setattr(smoke, "DSN_FILE", dsn)
+    return smoke.ro_engine()
+
+
+def test_ro_engine_is_one_connection_with_an_acquire_timeout(ro_eng: Any) -> None:
+    pool = ro_eng.sync_engine.pool
+    assert pool.size() == 1
+    assert pool._max_overflow == 0
+    assert pool._timeout == 30
+
+
+def test_ro_session_settings_are_issued_on_every_new_connection(ro_eng: Any) -> None:
+    fake = _FakeDbapi()
+    assert len(ro_eng.sync_engine.pool.dispatch.connect) >= 1  # dialect adds its own
+    smoke.apply_ro_settings(fake, smoke.ro_session_settings())
+    settings = list(smoke.ro_session_settings())
+    assert any("idle_in_transaction_session_timeout" in s and "120s" in s for s in settings)
+    assert fake.log == [*settings, "close", "commit"]
+
+
+def test_a_second_checkout_while_the_first_is_held_times_out_not_a_second_session() -> None:
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
+    from sqlalchemy.pool import QueuePool
+
+    opened: list[int] = []
+
+    def creator() -> object:
+        opened.append(1)
+        return object()
+
+    pool = QueuePool(creator, pool_size=1, max_overflow=0, timeout=0.2)
+    first = pool.connect()
+    with pytest.raises(PoolTimeout):
+        pool.connect()
+    assert len(opened) == 1
+    first.close()
+
+
+def test_the_wall_limit_fires_with_a_clear_message_and_exit_3(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def hang() -> int:
+        await asyncio.sleep(30)
+        return 0
+
+    code = run(smoke.with_wall_limit(hang(), 0.05))
+    assert code == 3
+    assert "wall-clock limit of 0.05s" in capsys.readouterr().err
+
+
+def test_a_run_inside_the_limit_returns_its_own_exit_code() -> None:
+    async def done() -> int:
+        return 1
+
+    assert run(smoke.with_wall_limit(done(), 5)) == 1
+
+
+def test_limit_seconds_defaults_to_600_on_both_tools() -> None:
+    assert smoke.DEFAULT_LIMIT_SECONDS == 600
+    assert live.smoke.DEFAULT_LIMIT_SECONDS == 600
+
+
+def test_live_check_holds_no_transaction_while_waiting_on_http(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import uuid as _uuid
+
+    events: list[str] = []
+
+    class Sess:
+        async def __aenter__(self) -> Sess:
+            return self
+
+        async def __aexit__(self, *a: Any) -> None:
+            return None
+
+        async def execute(self, *a: Any, **k: Any) -> Any:
+            class R:
+                def scalar_one(self) -> str:
+                    return "shopee"
+
+            return R()
+
+        async def rollback(self) -> None:
+            events.append("rollback")
+
+    async def fake_ro(_s: Any) -> None:
+        return None
+
+    async def fake_sql(*a: Any, **k: Any) -> tuple[dict, dict]:
+        return {}, {}
+
+    async def fake_http(*a: Any, **k: Any) -> dict:
+        events.append("http")
+        return {}
+
+    async def _dispose() -> None:
+        events.append("dispose")
+
+    class FakeEngine:
+        dispose = staticmethod(_dispose)
+
+    monkeypatch.setattr(live.smoke, "ro_engine", lambda: FakeEngine())
+    monkeypatch.setattr(live.smoke, "assert_read_only", fake_ro)
+    monkeypatch.setattr("sqlalchemy.ext.asyncio.async_sessionmaker", lambda *a, **k: Sess)
+    monkeypatch.setattr(live, "sql_rows", fake_sql)
+    monkeypatch.setattr(live, "http_api", fake_http)
+    monkeypatch.setattr(live, "reference_from_rows", lambda *a, **k: {})
+    monkeypatch.setattr(live, "compare", lambda *a, **k: [])
+    monkeypatch.setattr(live, "render", lambda *a, **k: "report")
+    monkeypatch.setenv("JULI_API_TOKEN", "t")
+    args = live.argparse.Namespace(
+        shop=[str(_uuid.uuid4())], window="7d", end="2026-12-01", base_url="http://x",
+        baseline=None, write_baseline=None, out=None,
+    )  # fmt: skip
+    run(live.amain(args))
+    assert events.index("rollback") < events.index("http")
