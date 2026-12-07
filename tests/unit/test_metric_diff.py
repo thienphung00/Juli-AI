@@ -15,7 +15,9 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import Column, MetaData, Numeric, Table, Text, create_engine, func, select
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 REPO = Path(__file__).resolve().parents[2]
@@ -103,28 +105,39 @@ def test_bad_shop_id_is_a_usage_error(capsys):
 def orders_table():
     name = "metric_diff_t_" + uuid.uuid4().hex[:10]
     eng = create_engine(PG_URL)
+    tbl = _orders(name)
     with eng.begin() as c:
-        c.execute(text(f"CREATE TABLE public.{name} (shop_id uuid, status text, gmv numeric)"))  # noqa: S608
-        for status, gmv in (("completed", 100), ("completed", 50), ("cancelled", 30)):
-            c.execute(
-                text(f"INSERT INTO public.{name} VALUES (:s, :st, :g)"),  # noqa: S608
-                {"s": SHOP, "st": status, "g": gmv},
-            )
+        tbl.create(c)
+        c.execute(
+            tbl.insert(),
+            [
+                {"shop_id": SHOP, "status": st, "gmv": g}
+                for st, g in (("completed", 100), ("completed", 50), ("cancelled", 30))
+            ],
+        )
     yield name
     with eng.begin() as c:
-        c.execute(text(f"DROP TABLE IF EXISTS public.{name}"))
+        tbl.drop(c, checkfirst=True)
     eng.dispose()
+
+
+def _orders(name: str) -> Table:
+    return Table(
+        name,
+        MetaData(schema="public"),
+        Column("shop_id", UUID(as_uuid=True)),
+        Column("status", Text),
+        Column("gmv", Numeric),
+    )
 
 
 def _reader(table: str, *, drop_cancelled: bool):
     async def read(session, shop, _win):
-        extra = " AND status <> 'cancelled'" if drop_cancelled else ""
-        row = (
-            await session.execute(
-                text(f"SELECT sum(gmv), count(*) FROM public.{table} WHERE shop_id = :s{extra}"),  # noqa: S608
-                {"s": shop},
-            )
-        ).one()
+        t = _orders(table)
+        query = select(func.sum(t.c.gmv), func.count()).where(t.c.shop_id == shop)
+        if drop_cancelled:
+            query = query.where(t.c.status != "cancelled")
+        row = (await session.execute(query)).one()
         return {"gmv": Decimal(row[0]), "orders": Decimal(row[1]), "_platform": "shopee"}
 
     return read
@@ -164,14 +177,14 @@ async def test_same_code_both_sides_exits_0(orders_table):
 @requires_postgres
 async def test_a_write_in_the_read_path_is_rejected(orders_table):
     async def writer(session, _shop, _win):
-        await session.execute(text(f"DELETE FROM public.{orders_table}"))  # noqa: S608
+        await session.execute(_orders(orders_table).delete())
         return {}
 
     from juli_backend.core.config.runtime import async_database_url
 
     eng = create_async_engine(async_database_url(PG_URL))
     try:
-        with pytest.raises(Exception) as err:  # noqa: PT011 - SQLSTATE asserted below
+        with pytest.raises(DBAPIError) as err:
             await md.collect(async_sessionmaker(eng, expire_on_commit=False), [SHOP], None, writer)
         assert getattr(err.value.orig, "sqlstate", None) == "25006"
     finally:
