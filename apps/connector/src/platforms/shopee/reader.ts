@@ -41,7 +41,7 @@ import { isDatacenterPath, isMydataPath } from "./config";
 import { isReadOnlyOrderDetailPath, isReadOnlyOrderPath, isReadOnlyPasPath, READER_ENDPOINTS, READER_PAGES, type ReaderEndpoint } from "./endpoints";
 import { isNoCampaign } from "./promotion-map";
 import { trimReturnList } from "./return-map";
-import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, withPageSkus, withUnresolvedSkus } from "./orders-map";
+import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, PAGE_LINES_GIVEN_UP, withPageSkus, withUnresolvedSkus } from "./orders-map";
 import type { Pacer } from "./runner";
 import { itemRowsIn } from "./map";
 import { buildBackfillDayPlan } from "./sync";
@@ -83,7 +83,7 @@ export interface ReaderJob {
   incomeFor?: boolean[];
   /** order_income (0.3.32): per order, its trimmed get_one_order answer when a line named no SKU (else null). */
   fixBodies?: (unknown | null)[];
-  /** order_income (0.3.32): per order, this is its last page read for its lines (then "unresolved_item"). */
+  /** order_income (0.3.32): per order, this is its last page read for its lines (then its lines are posted without a SKU). */
   fixLast?: boolean[];
   /** affiliate: older purchase windows to read once (the 6-month history), each ≤ 31 days. */
   history?: ConversionWindow[];
@@ -1499,11 +1499,11 @@ function readOrderPage(
   let note: string | undefined;
   if (stored) {
     const matched = withPageSkus(stored, env.orderPageItems?.() ?? []);
-    // 0.3.32: the last allowed read (PAGE_FIX_MAX_FAILS) that still cannot match posts the lines as
-    // "unresolved_item": the order is not read again for them (Juli keeps the day as a hole)
+    // 0.3.32: the last allowed read (PAGE_FIX_MAX_FAILS) that still cannot match posts the lines
+    // without a SKU (never a made-up one): the order is not read again for them
     const fixed = matched ?? (job.fixLast?.[0] ? withUnresolvedSkus(stored) : null);
     if (fixed) collected.push({ endpoint: "order_detail", url: `${env.origin}${READER_PAGES.order_income.path}${opened}`, status: 200, body: fixed, capturedAt: at, source: "page", orderId: opened, ...sn });
-    note = matched ? undefined : fixed ? "unresolved_item" : linesMissNote(env.orderPageItems?.() ?? [], stored);
+    note = matched ? undefined : fixed ? PAGE_LINES_GIVEN_UP : linesMissNote(env.orderPageItems?.() ?? [], stored);
   }
   return ids.length > 1 ? "partial:one_order_per_page" : (note ?? incomeNote);
 }

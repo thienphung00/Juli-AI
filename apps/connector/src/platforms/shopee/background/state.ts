@@ -42,7 +42,7 @@ export interface IncomeQueued {
   income?: boolean;
   /** 0.3.32 (C1): the order's trimmed get_one_order answer when a line named no SKU (no buyer data). */
   fix?: unknown;
-  /** 0.3.32: page reads that could not name the line (one a day); at PAGE_FIX_MAX_FAILS it is posted "unresolved_item". */
+  /** 0.3.32: page reads that could not name the line (one a day); at PAGE_FIX_MAX_FAILS its lines are posted without a SKU. */
   fixFailedDays?: number;
   fixFailedDay?: string;
   /** 0.3.38 (#278): the keyed ref of an order queued ONLY because Juli named it; it leaves the queue on the first daily answer that does not name it. */
@@ -284,7 +284,7 @@ export interface ReaderSchedule {
    * order ids stay in this browser (chrome.storage.local) -- only hashed refs are ever posted.
    */
   incomeQueue?: IncomeQueued[];
-  /** 0.3.32: orders whose SKU-less lines were posted "unresolved_item": never queued for their lines again (newest last, capped). */
+  /** 0.3.32: orders whose SKU-less lines were posted without a SKU: never queued for their lines again (newest last, capped). */
   pageFixGivenUp?: string[];
   /** Orders completing before this time (ms) were queued already: only later ones are added. */
   incomeSince?: number;

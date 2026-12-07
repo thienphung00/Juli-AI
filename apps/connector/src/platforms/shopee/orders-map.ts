@@ -985,12 +985,15 @@ function fromSub(line: Record<string, unknown>, sub: Record<string, unknown> | u
 }
 
 
-/** 0.3.32: the SKU a line is posted with when its order page could not name it after 3 reads. */
-export const UNRESOLVED_SKU = "unresolved_item";
-/** Order page reads after which a SKU-less line is posted as UNRESOLVED_SKU and no longer read. */
+/** Order page reads after which a SKU-less line is posted without a SKU and no longer read. */
 export const PAGE_FIX_MAX_FAILS = 3;
+/** The outcome note of the last read that gave up on naming the lines (the lines are posted SKU-less). */
+export const PAGE_LINES_GIVEN_UP = "page_lines_given_up";
 
-/** The stored answer with UNRESOLVED_SKU on every line that names no SKU (null when none lacks one). */
+/**
+ * The stored answer with every SKU-less line posted as it is, without any `model_sku` (an honest
+ * missing item: Juli stores it as unmapped; the Connector never makes a SKU up). Null when none lacks one.
+ */
 export function withUnresolvedSkus(body: unknown): unknown | null {
   if (!isRecord(body)) return null;
   const order = payloadOf(body);
@@ -999,7 +1002,7 @@ export function withUnresolvedSkus(body: unknown): unknown | null {
   if (items.every(hasSku)) return null;
   const marked = items.map((item) => {
     if (hasSku(item)) return item;
-    const out: Record<string, unknown> = { ...item, model_sku: UNRESOLVED_SKU };
+    const out: Record<string, unknown> = { ...item };
     delete out.sub_items;
     return out;
   });

@@ -1084,8 +1084,9 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
   if (affiliate) return affiliate;
   switch (job.id) {
     case "products": {
-      const { catalog, snapshot } = mapProductList(responses, capturedAt);
-      return [catalog, snapshot];
+      const { catalog, snapshot, softDrift } = mapProductList(responses, capturedAt);
+      // batch-1205 T7-2: a soft drift is named on the snapshot post (field names only), no longer dropped
+      return [catalog, softDrift ? { ...snapshot, notice: `soft_drift:${snapshot.dataset}:${softDrift.unexpected.join(",")}` } : snapshot];
     }
     case "item_traffic":
       // 0.3.38: a day whose items were not all read is posted incomplete; a past-30 day of zeros is reported, not posted

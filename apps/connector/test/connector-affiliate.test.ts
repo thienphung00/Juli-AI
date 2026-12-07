@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Connector, type Tabs } from "../src/platforms/shopee/background/connector";
 import { loadState } from "../src/platforms/shopee/background/state";
 import { GatewayClient, GatewayError, type IngestBody, type TokenInfo } from "../src/platforms/shopee/ingest/client";
@@ -185,5 +185,24 @@ describe("KOL content (0.3.32, batch-1123-a C3)", () => {
     const out = await connector.postReader({ id: "affiliate_dashboard" }, [at("affiliate_seller_daily", { code: 0, data: {} })]);
     expect(Object.values(out)).not.toContain("posted");
     expect(client.posts).toEqual([]);
+  });
+});
+
+describe("batch-1205 T7-2: a soft drift notice is only logged", () => {
+  it("logs the notice (dataset + field names), still posts the rows, and sends nothing else", async () => {
+    const { client, connector } = setup();
+    const drift = vi.spyOn(client, "reportDrift");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const outcome = await connector.submit(
+      { dataset: "item_snapshot", endpoint: "get_product_list", date: "2026-11-05", orderType: null, granularity: "period", rows: [{ item_id: "1", model_id: "2" }], drift: null, notice: "soft_drift:item_snapshot:promotion_detail.ongoing_campaigns" },
+      NOW,
+    );
+    expect(outcome).toBe("posted");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain("soft_drift:item_snapshot:promotion_detail.ongoing_campaigns");
+    expect(client.posts).toHaveLength(1);
+    expect(JSON.stringify(client.posts[0]!.body)).not.toContain("soft_drift");
+    expect(drift).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
