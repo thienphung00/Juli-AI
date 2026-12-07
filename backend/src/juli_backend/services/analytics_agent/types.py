@@ -10,6 +10,10 @@ from typing import Any, Literal, Protocol
 
 AgentEvent = dict[str, Any]
 
+#: the one reason a TikTok shop's voucher / affiliate / KOL / ad-line reader gives: Juli has no
+#: source for it, so the answer is unknown, never 0 (T2)
+TIKTOK_UNKNOWN_REASON = "tiktok_source_missing"
+
 
 @dataclass(frozen=True)
 class Usage:
@@ -126,6 +130,7 @@ class DataPort(Protocol):
     async def budget_days(self, a: date, b: date) -> list[dict[str, Any]]: ...
     async def ad_lines(self, a: date, b: date) -> dict[str, dict[str, Any]] | None: ...
     async def ads_period(self, a: date, b: date) -> dict[str, Any] | None: ...
+    async def ads_known(self, a: date, b: date) -> bool: ...
 
 
 class CardEnginePort(Protocol):

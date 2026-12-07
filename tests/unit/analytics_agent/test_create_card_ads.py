@@ -274,7 +274,7 @@ async def test_chat_reads_cards_on_its_real_clock(monkeypatch) -> None:
             seen["now"] = now
 
     class Data(FakeData):
-        def __init__(self, factory: Any, shop: Any) -> None:
+        def __init__(self, factory: Any, shop: Any, platform: str = "shopee") -> None:
             super().__init__(shop_rows(date(2026, 9, 1), YDAY, gmv=1000.0, orders=3.0))
 
     monkeypatch.setattr(agent, "ServiceCardEngine", Spy)

@@ -36,14 +36,25 @@ def bank_shop(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Any]:
     return path, build_sqlite(path)
 
 
+@pytest.fixture(scope="session")
+def bank_tiktok_shop(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Any]:
+    """The same world with the ads spend unknown: what a TikTok shop's cases run on."""
+    path = tmp_path_factory.mktemp("chat_bank_tiktok") / "shop.sqlite"
+    return path, build_sqlite(path, tiktok=True)
+
+
 @pytest.mark.parametrize("case", [_param(c) for c in CASES])
 async def test_bank_case(
-    case: dict[str, Any], bank_shop: tuple[Path, Any], monkeypatch: pytest.MonkeyPatch
+    case: dict[str, Any],
+    bank_shop: tuple[Path, Any],
+    bank_tiktok_shop: tuple[Path, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     runner.ungate_if_asked(case, monkeypatch)
-    path, shop_id = bank_shop
+    platform = case.get("platform", "shopee")
+    path, shop_id = bank_tiktok_shop if platform == "tiktok" else bank_shop
     async with sqlite_factory(path) as factory:
-        data = SqliteServiceData(factory, shop_id)
+        data = SqliteServiceData(factory, shop_id, platform=platform)
         out = await runner.ask(factory, data, shop_id, case)
         problems = await runner.check(out, case, factory, shop_id)
     assert not problems, f"{case['id']} ({case['question']!r}):\n  - " + "\n  - ".join(problems)

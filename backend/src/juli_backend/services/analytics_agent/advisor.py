@@ -587,7 +587,7 @@ async def _idle(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
 async def _traffic(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
     w = await ctx.window(_preset(a))
     assert w.prev is not None
-    srows = await ctx.data.source_daily(w.prev[0], w.cur[1])
+    srows = [r for r in await ctx.data.source_daily(w.prev[0], w.cur[1]) if r.get("in_total", True)]
     now, before = weekly.source_gmv(w.cur, srows), weekly.source_gmv(w.prev, srows)
     keys = sorted(set(now) | set(before))
     return {
