@@ -187,8 +187,9 @@ async def test_the_connector_still_cannot_report_a_tiktok_api_dataset(session):
     report = DriftReport.model_validate(
         _report(platform="tiktok", dataset="orders", source_version=ORDERS_VERSION)
     )
-    with pytest.raises(LookupError):
+    with pytest.raises(LookupError) as excinfo:
         await svc.report_drift(session, shop_id=shop.id, report=report, now=NOW)
+    assert excinfo.type is LookupError
 
 
 # -- one dataset list: mapping.API_DATASETS ---------------------------------------------------
@@ -281,7 +282,8 @@ def test_a_missing_optional_field_or_an_unexpected_one_is_soft():
 def test_without_a_watch_a_hard_drift_only_logs_as_before(caplog):
     check = sx.check_response_drift("POST", ORDER_SEARCH_PATH, _orders_page(id=None))
     sx.stop_on_hard_drift(check)  # no active watch: never raises
-    assert any(r.message == "api_schema_drift" for r in caplog.records)
+    drift = [r for r in caplog.records if r.message == "api_schema_drift"]
+    assert len(drift) == 1
 
 
 def test_a_watch_stops_only_its_own_dataset():
@@ -335,10 +337,12 @@ def _client(data: dict[str, Any]) -> tiktok_client.TikTokClient:
 
 def test_the_client_raises_the_stop_only_inside_a_watch_for_that_dataset():
     c = _client(_orders_page(id=None))
-    assert c.post(ORDER_SEARCH_PATH, body={})["orders"]  # unwatched: unchanged behaviour
+    # unwatched: unchanged behaviour, the page comes back as sent
+    assert len(c.post(ORDER_SEARCH_PATH, body={})["orders"]) == 1
     with sx.watching_drift(sx.DriftWatch("orders")):
-        with pytest.raises(sx.TikTokDatasetDriftError):
+        with pytest.raises(sx.TikTokDatasetDriftError) as excinfo:
             c.post(ORDER_SEARCH_PATH, body={})
+    assert excinfo.type is sx.TikTokDatasetDriftError
 
 
 # -- B6-11b: the stop inside the TikTok sync ---------------------------------------------------
@@ -509,8 +513,9 @@ def test_both_real_callers_pass_the_drift_target():
     for module in (orchestrate, ingestion):
         src = Path(module.__file__).read_text("utf-8")
         calls = src.split("await _run_poll_step(")[1:]
-        assert calls, module.__name__
-        assert all("drift_target=" in c.split("\n            )")[0] for c in calls)
+        assert len(calls) > 0, module.__name__
+        missing = [c for c in calls if "drift_target=" not in c.split("\n            )")[0]]
+        assert missing == [], module.__name__
 
 
 def test_the_step_paths_carry_an_api_version():

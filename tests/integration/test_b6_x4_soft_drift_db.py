@@ -143,4 +143,4 @@ def test_zz_downgrade_drops_the_columns_and_upgrade_restores_them(owner_engine):
 def test_the_model_matches_the_migration(column):
     from juli_backend.models.ingest import IngestDatasetStatus
 
-    assert IngestDatasetStatus.__table__.c[column].nullable
+    assert IngestDatasetStatus.__table__.c[column].nullable is True

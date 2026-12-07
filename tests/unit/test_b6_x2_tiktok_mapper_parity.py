@@ -135,5 +135,6 @@ def test_tiktok_ref_fn_uses_the_shop_key(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_tiktok_ref_fn_without_a_master_key_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(refs.ENV_MASTER, raising=False)
 
-    with pytest.raises(refs.OrderRefKeyUnavailable):
+    with pytest.raises(refs.OrderRefKeyUnavailable) as excinfo:
         refs.tiktok_ref_fn(SHOP)
+    assert excinfo.type is refs.OrderRefKeyUnavailable
