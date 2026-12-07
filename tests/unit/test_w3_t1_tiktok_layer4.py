@@ -475,18 +475,20 @@ async def test_a_tiktok_profit_never_reads_the_shopee_fee_formulas(session):
     assert (await day_profits(other.id))[D3] is None, "no settlement: no formula estimate"
 
 
-async def test_the_rebuild_hands_a_tiktok_shop_no_fee_formula_rows(session, monkeypatch):
-    from juli_backend.services.shopee_analytics import fee_table
+async def test_the_rebuild_hands_a_tiktok_shop_no_shopee_fee_formula_rows(session, monkeypatch):
+    """A Shopee platform-default formula in the table never reaches a TikTok shop: its context
+    carries only the rates learned on its own settlements (none here, so no rows at all)."""
+    from types import SimpleNamespace
+
+    from juli_backend.repositories import PlatformFeeFormulasReadRepo
 
     shop = await seed_tiktok_shop(session)
-    sentinel = fee_table.FormulaRow((), date(2026, 1, 1), ())
-    real_context = loaders.load_context
+    sentinel = SimpleNamespace(category_path=(), effective_from=date(2026, 1, 1), components=())
 
-    async def with_formula(session, shop_id):
-        ctx = await real_context(session, shop_id)
-        ctx.formula_rows.append(sentinel)
-        return ctx
+    async def shopee_formulas(self):
+        return [sentinel]
 
+    monkeypatch.setattr(PlatformFeeFormulasReadRepo, "for_platform", shopee_formulas)
     seen: list[list] = []
     real_view = service.load_view
 
@@ -494,7 +496,6 @@ async def test_the_rebuild_hands_a_tiktok_shop_no_fee_formula_rows(session, monk
         seen.append(list(ctx.formula_rows))
         return await real_view(session, shop_id, ctx, window, **kw)
 
-    monkeypatch.setattr(loaders, "load_context", with_formula)
     monkeypatch.setattr(service, "load_view", spy)
     await materialize.rebuild_days(session, shop.id, [D1])
     assert seen == [[]]

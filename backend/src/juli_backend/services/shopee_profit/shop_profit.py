@@ -111,9 +111,11 @@ class ProductProfit:
     #: GMV of the sale lines inside ``buyer_paid_covered`` (no cancelled / undelivered / refund
     #: order): ``buyer_paid_covered / gmv_covered`` is the covered net/GMV ratio
     gmv_covered: Decimal
-    contribution: Decimal  # covered lines, before ads
+    contribution: Decimal | None  # covered lines, before ads; None = unknown (TikTok, no rate)
     ad_spend: Decimal  # from the ads report by product
-    profit: Decimal  # contribution - ad_spend (partial when coverage < 100 %)
+    #: contribution - ad_spend (partial when coverage < 100 %); None = unknown (a settlement-only
+    #: shop's unsettled order with no learned fee rate, #327)
+    profit: Decimal | None
     line_ads_display: Decimal  # display aid: sum of the line-level ad split
     excluded_orders: int = 0  # cancelled / undelivered: in ``gmv`` only, outside the profit base
     ads: AdsFigures | None = None  # the report row, when given
@@ -128,9 +130,9 @@ class ProductProfit:
     ads_known: bool = True
 
     @property
-    def organic_contribution(self) -> Decimal:
+    def organic_contribution(self) -> Decimal | None:
         """Decision #44: Lợi nhuận đóng góp of the covered lines, before ads AND affiliate."""
-        return self.contribution + self.affiliate_commission
+        return None if self.contribution is None else self.contribution + self.affiliate_commission
 
     @property
     def cost_coverage_rate(self) -> Decimal | None:
@@ -193,7 +195,7 @@ class ShopProfit:
     buyer_paid: Decimal
     buyer_paid_covered: Decimal
     gmv_covered: Decimal  # see ``ProductProfit.gmv_covered``
-    contribution: Decimal  # covered lines, before ads
+    contribution: Decimal | None  # covered lines, before ads; None = unknown (TikTok, no rate)
     total_ad_spend: Decimal  # all campaigns
     product_ad_spend: Decimal  # sum of the by-product spend
     unattributed_ad_spend: Decimal  # total - sum(product); includes zero-revenue campaigns
@@ -201,7 +203,9 @@ class ShopProfit:
     ad_spend_consistent: bool  # False when products claim more than the campaigns cost
     other_marketing_costs: Decimal
     profit: Decimal | None  # dong, ONLY at 100 % cost coverage (contract 9); else None
-    profit_on_covered: Decimal  # component: contribution - total ads - other (partial if < 100 %)
+    profit_on_covered: (
+        Decimal | None
+    )  # component: contribution - total ads - other (partial if < 100 %)
     covered_ad_charge: Decimal  # ads charged to covered lines (see module doc)
     covered_margin_profit: Decimal | None  # margin numerator (contract 9); None if no coverage
     reconciliation: GmvReconciliation
@@ -211,9 +215,9 @@ class ShopProfit:
     affiliate_commission: Decimal = ZERO
 
     @property
-    def organic_contribution(self) -> Decimal:
+    def organic_contribution(self) -> Decimal | None:
         """Decision #44: Lợi nhuận đóng góp of the covered lines, before ads AND affiliate."""
-        return self.contribution + self.affiliate_commission
+        return None if self.contribution is None else self.contribution + self.affiliate_commission
 
     @property
     def cost_coverage_rate(self) -> Decimal | None:
@@ -445,7 +449,11 @@ def shop_profit(
     total_ads = sum((c.spend for c in campaigns), ZERO)
     by_product = sum(product_ad_spend.values(), ZERO)
     unattributed = total_ads - by_product
-    contribution = sum((p.contribution for p in products.values()), ZERO)
+    contribution: Decimal | None = (
+        None
+        if any(p.contribution is None for p in products.values())
+        else sum((p.contribution or ZERO for p in products.values()), ZERO)
+    )
     missing: dict[str, int] = defaultdict(int)
     for p in products.values():
         for k, v in p.missing.items():
@@ -462,8 +470,9 @@ def shop_profit(
             if cs is not None:  # a product's report spend follows its covered share
                 covered_ads += q.ad_spend * cs
         covered_ads += unattributed * share
-        margin_num = contribution - covered_ads - other_marketing_costs * share
-    on_covered = contribution - total_ads - other_marketing_costs
+        if contribution is not None:
+            margin_num = contribution - covered_ads - other_marketing_costs * share
+    on_covered = None if contribution is None else contribution - total_ads - other_marketing_costs
     return ShopProfit(
         orders=len({ln.order_id for ln, _ in pairs if counts_in_sales(ln)}),
         gmv=sum((ln.order_value for ln, _ in pairs if counts_in_sales(ln)), ZERO),
@@ -501,7 +510,10 @@ def scope_margin_pct(profit: ShopProfit, item_ids: Sequence[str] = ()) -> Decima
     if len(rows) == 1:
         return rows[0].margin_pct
     covered = sum((p.buyer_paid_covered for p in rows), ZERO)
-    return pct_points(rr.margin(sum((p.profit for p in rows), ZERO), covered))
+    known = [p.profit for p in rows]
+    if any(v is None for v in known):  # one product's profit is unknown: so is the scope's
+        return None
+    return pct_points(rr.margin(sum((v for v in known if v is not None), ZERO), covered))
 
 
 NO_KNOWN_COST_LABEL = "chưa có đơn nào có đủ chi phí"

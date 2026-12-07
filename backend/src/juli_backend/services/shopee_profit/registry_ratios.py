@@ -34,6 +34,16 @@ def aov(gmv: Any, orders: Any) -> Decimal | None:
     return _read("aov", {"gmv": gmv, "orders": orders})
 
 
+def ctr(clicks: Any, views: Any) -> Decimal | None:
+    """Registry ``ctr`` = clicks / views."""
+    return _read("ctr", {"clicks": clicks, "views": views})
+
+
+def ctor(orders: Any, clicks: Any) -> Decimal | None:
+    """Registry ``ctor`` = orders / clicks."""
+    return _read("ctor", {"orders": orders, "clicks": clicks})
+
+
 def margin(profit: Any, net_revenue_known: Any) -> Decimal | None:
     """Registry ``margin`` = profit / net_revenue_known (a fraction)."""
     return _read("margin", {"net_revenue_known": net_revenue_known}, {"profit": profit})

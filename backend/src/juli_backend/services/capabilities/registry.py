@@ -102,7 +102,7 @@ _TIKTOK: Mapping[str, Capability] = MappingProxyType(
         "live_schedule": Capability(Route.none, "TikTok Shop chưa có API đặt lịch LIVE cho shop."),
         "shop_tab": Capability(Route.connector, "TikTok Shop không có API chỉnh tab Shop."),
         "unsettled_orders": Capability(
-            Route.none, "no settlement read for TikTok Shop in Juli yet"
+            Route.api, "TikTok Shop Open API reads the order settlements (finance)"
         ),
     }
 )

@@ -28,6 +28,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import PLATFORM_SHOPEE, PlatformDailyMetric
+from juli_backend.models.models import Shop
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.repositories import (
     AdCampaignPurposesReadRepo,
@@ -76,7 +77,7 @@ from juli_backend.services.shopee_analytics.windows import (
     choose_anchor,
     choose_periods,
 )
-from juli_backend.services.shopee_profit import as_of_store
+from juli_backend.services.shopee_profit import as_of_store, settled_fee_rates
 from juli_backend.services.shopee_profit.ads_days import (
     SOURCE_CONNECTOR,
     SOURCE_DAILY_REPORT,
@@ -179,10 +180,15 @@ class ShopContext:
     #: per-item phí cố định rates learned from settled orders, and the items too young to learn
     item_rates: Mapping[str, Decimal] = field(default_factory=dict)
     not_learned_items: Mapping[str, int] = field(default_factory=dict)
+    #: a settlement-only shop (TikTok): the stamp of the rates learned on its own settled orders
+    #: (``"none"`` = nothing learned, so an unsettled order's fee is unknown); None for Shopee
+    settled_stamp: str | None = None
 
     @property
     def fee_stamp(self) -> str:
         """What a stored day records as the fee estimate it used (see ``fee_table.fee_stamp``)."""
+        if self.settled_stamp is not None:
+            return self.settled_stamp
         return fee_table.fee_stamp(self.service_rate, self.piship, self.item_rates)
 
     def db_schedules(self, item_ids: list[str]) -> dict[str, FeeSchedule]:
@@ -352,11 +358,26 @@ async def load_context(session: AsyncSession, shop_id: uuid.UUID) -> ShopContext
         p.campaign_key: p.purpose for p in await AdCampaignPurposesReadRepo(session).latest(shop_id)
     }
     learning = await fee_learning(session, shop_id)
+    settled_stamp = None
+    shop = await session.get(Shop, shop_id)
+    platform = shop.platform if shop is not None else PLATFORM_SHOPEE
+    if platform in settled_fee_rates.SETTLEMENT_ONLY_PLATFORMS:
+        # B6-2: a TikTok order's fees are its settlement's; an order with no settlement yet is
+        # estimated from the rates learned on this shop's own settled orders, the same rows the
+        # stored rebuild uses (one path: stored and live read this context)
+        learned = await settled_fee_rates.load(session, shop_id, platform)
+        settled_stamp = learned.stamp
+        formula_rows = (
+            [fee_table.FormulaRow((), settled_fee_rates.EPOCH, learned.components())]
+            if not learned.empty
+            else []
+        )
     return ShopContext(
         catalog,
         rules,
         formula_rows,
         purposes,
+        settled_stamp=settled_stamp,
         service_rate=learning.service_rate,
         piship=learning.piship,
         item_rates=learning.item_rates,

@@ -41,6 +41,9 @@ from juli_backend.services.metrics.registry import (
     refs,
     source_available,
 )
+from juli_backend.services.metrics.registry import (
+    TIKTOK_SOURCES as TIKTOK_METRIC_SOURCES,
+)
 from juli_backend.services.shopee_profit.money import to_dong
 
 D = Decimal
@@ -151,7 +154,7 @@ def test_comparisons_are_an_enum_not_metrics() -> None:
 
 
 def test_derivation_version_is_dated() -> None:
-    assert DERIVATION_VERSION == "2026-12-07.1"
+    assert DERIVATION_VERSION == "2026-12-07.2"
 
 
 @pytest.mark.parametrize("metric_id", sorted(METRICS))
@@ -161,7 +164,10 @@ def test_formula_reads_known_ids_and_known_operators(metric_id: str) -> None:
         assert r in COMPONENTS or r in METRICS, f"{metric_id} reads unknown {r}"
     assert metric.components == tuple(dict.fromkeys(refs(metric.formula)))
     assert metric.label_vi
-    assert "shopee" in metric.sources and "tiktok" not in metric.sources
+    assert "shopee" in metric.sources
+    # TikTok has a source exactly where it supplies the metric (B6-3); ads and traffic-split
+    # metrics it does not supply stay Shopee-only
+    assert ("tiktok" in metric.sources) == (metric_id in TIKTOK_METRIC_SOURCES)
     if metric.coverage is not None:
         assert metric.coverage in METRICS
 

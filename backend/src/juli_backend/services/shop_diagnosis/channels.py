@@ -35,9 +35,11 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date
+from decimal import Decimal
 from enum import StrEnum
 
 from juli_backend.services.shop_diagnosis.snapshot import to_float
+from juli_backend.services.shopee_profit import registry_ratios
 
 
 class Channel(StrEnum):
@@ -219,7 +221,7 @@ class Counts:
 
     @property
     def ctr(self) -> float | None:
-        return _ratio(self.clicks, self.impressions)
+        return _float(registry_ratios.ctr(self.clicks, self.impressions))
 
     @property
     def add_to_cart_rate(self) -> float | None:
@@ -227,11 +229,19 @@ class Counts:
 
     @property
     def ctor(self) -> float | None:
-        return None if self.sku_orders is None else _ratio(self.sku_orders, self.clicks)
+        return (
+            None
+            if self.sku_orders is None
+            else _float(registry_ratios.ctor(self.sku_orders, self.clicks))
+        )
 
     @property
     def aov(self) -> float | None:
-        return None if self.sku_orders is None else _ratio(self.gmv, self.sku_orders)
+        return (
+            None
+            if self.sku_orders is None
+            else _float(registry_ratios.aov(self.gmv, self.sku_orders))
+        )
 
     @property
     def orders_per_add_to_cart(self) -> float | None:
@@ -252,6 +262,10 @@ def _add_optional(a: float | None, b: float | None) -> float | None:
     if a is None and b is None:
         return None
     return (a or 0.0) + (b or 0.0)
+
+
+def _float(value: Decimal | None) -> float | None:
+    return None if value is None else float(value)
 
 
 def _ratio(numerator: float, denominator: float) -> float | None:
