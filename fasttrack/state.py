@@ -34,6 +34,8 @@ Commands (all print a short human summary; --json for machine output):
   handover --from S0 --to S --approved-by WHO
                                          move S0's open batches + migration claims to S and mark
                                          S0 inactive (W47: a stale claim blocked a push)
+  autotag BATCH                          OK only if a `decide` recorded autotag:BATCH=approved and every
+                                         slice of BATCH has a ready line (used by tag-deploy.sh --auto)
   ready SLICE --report P (--pr N | --sha MERGE_SHA) [--batch B] [--branch BR] [--session S]
                                          record the slice "ready" ONLY if gate_status says VALID for
                                          the PR's merge commit tree (CI or a full local run) and every row of the report's
@@ -1578,6 +1580,31 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     return 0
 
 
+AUTOTAG_RE = re.compile(r"autotag:([\w./-]+?)=approved")
+
+
+def autotag_problems(st: dict[str, Any], batch: str) -> list[str]:
+    """What stops `tag-deploy.sh --auto` for this batch (state-side conditions only)."""
+    out: list[str] = []
+    fact = st["facts"].get(f"autotag:{batch}")
+    if not fact or fact.get("value") != "approved" or not fact.get("decision"):
+        out.append(
+            f"owner has not approved auto-tag for {batch} (no `decide` with autotag:{batch}=approved)"
+        )
+    tracks = {
+        i.get("track")
+        for i in st["items"]
+        if i.get("batch") == batch and i.get("status") != "dropped" and i.get("track")
+    }
+    tracks |= {k[len(batch) + 1 :] for k in st["slices"] if k.startswith(f"{batch}/")}
+    if not tracks:
+        out.append(f"batch {batch} has no slices recorded")
+    for t in sorted(tracks):
+        if st["slices"].get(f"{batch}/{t}", {}).get("state") not in ("ready", "done"):
+            out.append(f"slice {t} has no recorded ready line (state.py ready)")
+    return out
+
+
 def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if args.overrides and not (args.reason or "").strip():
         print("REFUSED --overrides needs --reason", file=sys.stderr)
@@ -1623,6 +1650,14 @@ def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if args.overrides:
         rec["overrides"] = {"rule": args.overrides, "reason": args.reason}
     st["decisions"].append(rec)
+    for m in AUTOTAG_RE.finditer(args.text):  # W50b B2: only a decision can approve auto-tag
+        st["facts"][f"autotag:{m.group(1)}"] = {
+            "value": "approved",
+            "by": args.session,
+            "at": now(),
+            "decision": nid,
+        }
+        print(f"autotag:{m.group(1)}=approved recorded from D{nid}")
     event("decision", id=nid, session=args.session, batch=args.batch)
     if args.overrides:
         event(
@@ -1808,6 +1843,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("show")
     sub.add_parser("refresh")
+    at = sub.add_parser("autotag")
+    at.add_argument("batch")
     c = sub.add_parser("check")
     c.add_argument("--session")
     c.add_argument("--batch", help="the batch you work on (W50: ownership is by batch)")
@@ -1993,6 +2030,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in ("ready", "done"):
         return slice_command(args)
 
+    if args.cmd == "autotag":
+        with locked_state(write=False) as st:
+            probs = autotag_problems(st, args.batch)
+        for x in probs:
+            print(f"REFUSED {x}", file=sys.stderr)
+        print("autotag: BLOCKED" if probs else f"autotag: OK {args.batch}")
+        return 1 if probs else 0
+
     with locked_state() as st:
         if args.cmd == "session":
             s = st["sessions"].setdefault(args.name, {})
@@ -2129,6 +2174,9 @@ def main(argv: list[str] | None = None) -> int:
                         t["run_id"] = args.run_id
             event("tag-result", tag=args.tag, conclusion=args.conclusion, run_id=args.run_id)
         elif args.cmd == "fact":
+            if args.key.startswith("autotag:"):
+                print("REFUSED autotag facts are written only by `decide`", file=sys.stderr)
+                return 1
             st["facts"][args.key] = {"value": args.value, "by": args.session, "at": now()}
             if args.batch:
                 st["facts"][args.key]["batch"] = args.batch
