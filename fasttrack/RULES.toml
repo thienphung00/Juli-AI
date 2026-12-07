@@ -179,7 +179,7 @@ id = "R22"
 text = "Never commit secrets; validate at boundaries; parameterised data access; authZ at the service layer; never log tokens/PII."
 terms = ["secret", "token", "pii", "sql", "authz", "validate"]
 source = "CLAUDE.md:28-32"
-check = "gitleaks (fasttrack-pr.yml static job); bandit B608 on f-string SQL; tenant tests"
+check = "gitleaks (fasttrack-gate.yml check job; fast PR check too); bandit B608 on f-string SQL; tenant tests"
 components = ["all"]
 
 [[rule]]
@@ -187,7 +187,7 @@ id = "R23"
 text = "Migrations are literal SQL, no pinned alembic head in tests, UTC Postgres; alembic revision ids are 32 chars max."
 terms = ["migration", "alembic", "revision", "postgres", "literal sql"]
 source = "memory fasttrack-deploy-migration-gates.md; memory alembic-revision-id-32-char-limit.md"
-check = "fasttrack-pr.yml check job (migration step); fails at upgrade time for long ids"
+check = "fasttrack-gate.yml check job + fast PR check (migration step); fails at upgrade time for long ids"
 components = ["core", "data"]
 
 [[rule]]
@@ -203,7 +203,7 @@ id = "R25"
 text = "A backend dependency used locally must be in backend[dev] + constraints.txt; a local pass can hide CI ModuleNotFoundError."
 terms = ["dependency", "constraints.txt", "backend[dev]", "modulenotfound", "pyproject"]
 source = "memory juli-backend-dep-closure-trap.md"
-check = "fasttrack-pr.yml (CI install from constraints)"
+check = "fasttrack-pr.yml + fasttrack-gate.yml (CI install from constraints)"
 components = ["core", "pipeline"]
 
 # ---------- Pipeline ----------
