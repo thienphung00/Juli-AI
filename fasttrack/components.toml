@@ -447,7 +447,6 @@ capabilities = ["read_shop_totals", "read_orders"]
 [feature.unsettled_orders_answers]
 component = "chat"
 capabilities = ["unsettled_orders"]
-declared = { tiktok = "pending: no settlement read for TikTok Shop in Juli yet" }
 
 [feature.order_forecast]
 component = "forecast"
