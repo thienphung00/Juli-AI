@@ -38,9 +38,12 @@ Commands (all print a short human summary; --json for machine output):
                                          the ONLY way to approve auto-tag (a decide never does)
   autotag check B                        OK only if approved and every slice of B has a ready line
                                          (used by tag-deploy.sh --auto)
+  train-label B                          W52: put `train:ready` on B's PR when `autotag check B` is
+                                         OK, else remove it (`ready` and `autotag approve` do this
+                                         too); the deploy train merges only labeled PRs
   ready SLICE --report P (--pr N | --sha MERGE_SHA) [--batch B] [--branch BR] [--session S]
-                                         record the slice "ready" ONLY if gate_status says VALID for
-                                         the PR's merge commit tree (CI or a full local run) and every row of the report's
+                                         record the slice "ready" ONLY if the PR's merge commit tree has
+                                         a green FAST PR check (W52) or a VALID full gate, and every row of the report's
                                          `## Acceptance` table has evidence (LIVE excepted); a PLATFORM
                                          row needs an existing capture older than the slice's first
                                          commit (or "waived: <reason>"). Exit 1 and say why otherwise.
@@ -711,6 +714,82 @@ def gate_problem(sha: str | None, get: Any, pr: int | None = None) -> tuple[str 
         f"gate is not VALID for sha {str(sha)[:12]} (tree {tree[:12]}): ci {detail}; "
         f"local {rows[0][1] if rows else 'no record'}{hint}"
     ), sha
+
+
+def ready_gate_problem(
+    sha: str | None, get: Any, pr: int | None = None
+) -> tuple[str | None, str | None]:
+    """W52 T2: `ready` needs the FAST PR check green for the PR's merge-commit tree (the full gate
+    runs once per deploy train). A full-gate record (gate_problem) still counts. Same return shape
+    as gate_problem."""
+    full_problem, merge_sha = gate_problem(sha, get, pr)
+    if not full_problem:
+        return None, merge_sha
+    gs = _load_gate_status()
+    if pr is not None:
+        merge_sha, tree, problem = pr_merge_sha_and_tree(pr, get)
+        if problem:
+            return problem, merge_sha
+    else:
+        assert sha
+        tree = gs.resolve_tree(sha)
+    try:
+        ok, detail = gs.fast_gate(str(tree), get, REPO)
+    except Exception as exc:  # network / token
+        ok, detail = False, f"could not check GitHub: {str(exc)[:160]}"
+    if ok:
+        return None, merge_sha
+    return f"{full_problem}; fast PR check: {detail}", merge_sha
+
+
+# --------------------------------------------------------------------------------------
+# W52 T1a: the `train:ready` label is how the deploy train (CI) learns what STATE.json knows
+# --------------------------------------------------------------------------------------
+
+
+def _load_train() -> Any:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "fasttrack_train", Path(__file__).resolve().parent / "train.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def origin_is_repo() -> bool:
+    """The label lives on REPO: never touch GitHub from a clone of anything else (test repos)."""
+    out = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
+    url = out.stdout.strip().removesuffix(".git") if out.returncode == 0 else ""
+    return url.endswith(REPO) and url[: -len(REPO)].endswith(("/", ":"))
+
+
+def sync_train_label(batch: str) -> str:
+    """Put `train:ready` on the batch PR when every slice is ready AND the owner approved auto-tag
+    (autotag_problems is empty); take it off otherwise. Best effort: prints why it did nothing."""
+    if os.environ.get("JULI_TRAIN_LABEL", "1") == "0":
+        return "train label: skipped (JULI_TRAIN_LABEL=0)"
+    if not origin_is_repo():
+        return f"train label: skipped (origin is not {REPO})"
+    with locked_state(write=False) as st:
+        problems = autotag_problems(st, batch)
+        known = (st["batches"].get(batch) or {}).get("pr")
+    try:
+        tr = _load_train()
+        tok = github_token()
+        if not tok:
+            return "train label: not synced (no GitHub token)"
+        api = tr.curl_api(tok)
+        pr = tr.find_batch_pr(api, REPO, batch, int(known) if known else None)
+        if pr is None:
+            return f"train label: no open PR from {batch} into {DEPLOY_BRANCH} yet"
+        msg = tr.sync_label(api, REPO, pr, problems)
+    except Exception as exc:  # network / token: the recorded state still stands
+        return f"train label: not synced ({str(exc)[:160]}); retry: state.py train-label {batch}"
+    event("train-label", batch=batch, pr=pr, ready=not problems)
+    return "train label: " + msg + ("" if not problems else f" ({len(problems)} condition(s) open)")
 
 
 def is_waived(evidence: str) -> bool:
@@ -1914,7 +1993,7 @@ def slice_command(args: argparse.Namespace) -> int:
         )
     if args.cmd == "ready":
         try:
-            gp, merge_sha = gate_problem(args.sha, lambda path: github_get(path), args.pr)
+            gp, merge_sha = ready_gate_problem(args.sha, lambda path: github_get(path), args.pr)
         except Exception as exc:  # network / token while resolving the PR
             gp, merge_sha = f"could not resolve PR #{args.pr}: {str(exc)[:160]}", None
         if gp:
@@ -1963,6 +2042,8 @@ def slice_command(args: argparse.Namespace) -> int:
         print(
             f"ready: {key} {via} gate VALID, {len(rows)} acceptance rows with evidence (LIVE after deploy)"
         )
+        if batch:
+            print(sync_train_label(batch))
     else:
         print(
             f"done: {key} tag {args.tag} success, LIVE row filled, {len(rows)} acceptance rows with evidence"
@@ -1986,6 +2067,8 @@ def main(argv: list[str] | None = None) -> int:
     ata.add_argument("batch")
     ata.add_argument("--approved-by", required=True, help='e.g. "owner 2026-12-07"')
     ata.add_argument("--quote", required=True, help="the owner's words approving auto-tag")
+    tl = sub.add_parser("train-label")
+    tl.add_argument("batch")
     c = sub.add_parser("check")
     c.add_argument("--session")
     c.add_argument("--batch", help="the batch you work on (W50: ownership is by batch)")
@@ -2176,6 +2259,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd in ("ready", "done"):
         return slice_command(args)
+
+    if args.cmd == "autotag" and args.autotag_cmd == "approve":
+        with locked_state() as st:
+            rc = autotag_approve(st, args)
+        if rc == 0:
+            print(sync_train_label(args.batch))
+        return rc
+
+    if args.cmd == "train-label":
+        print(sync_train_label(args.batch))
+        return 0
 
     if args.cmd == "autotag" and args.autotag_cmd == "check":
         with locked_state(write=False) as st:
