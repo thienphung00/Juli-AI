@@ -184,7 +184,7 @@ paths = [
   "docs/integrations/tiktok_platform/**",
   "scripts/tiktok_corpora_catalog/**",
   "infra/apiwatch/**",
-  "backend/src/juli_backend/workers/tasks/credential_refresh_beat.py",
+  "backend/src/juli_backend/workers/tasks/{credential_refresh_beat,tiktok_order_ref_rekey}.py",
   "docs/runbooks/{tiktok-pixel-runbook,apiwatch,app-review-runbook}.md",
   ".github/workflows/apiwatch.yml",
 ]
