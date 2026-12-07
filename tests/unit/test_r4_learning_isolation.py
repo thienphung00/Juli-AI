@@ -131,7 +131,7 @@ async def test_a_failing_shop_is_logged_with_type_step_and_frames_never_its_text
         return []
 
     monkeypatch.setattr(daily, "pilot_shop_ids", ids)
-    monkeypatch.setattr(daily, "shopee_shop_ids", none)
+    monkeypatch.setattr(daily, "materialized_shop_ids", none)
     monkeypatch.setattr(daily, "with_shop_scope", _Scope)
     monkeypatch.setattr(daily.measure, "run_learning", run_learning)
     with caplog.at_level(logging.ERROR, logger=daily.__name__):
