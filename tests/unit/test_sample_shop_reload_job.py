@@ -372,3 +372,29 @@ def test_the_run_lock_key_differs_from_the_functions_lock_key():
     """Same key would self-deadlock: the run holds its lock while the function waits on its own."""
     assert reload.RUN_LOCK_KEY == 0x6A6C2D736D70726E
     assert reload.RUN_LOCK_KEY != 0x6A6C2D736D70666E
+
+
+async def test_the_postgres_delete_names_the_shop_it_found_and_its_count_survives_a_mismatch(
+    engine, monkeypatch
+):
+    """L2 (migration 144 ``p_expected``): the delete call passes the id the find returned, and
+    the rows it deleted are recorded BEFORE the identity check, so a mismatch after a delete is
+    reported as ``refused_after_delete`` with its count, never as a clean refusal."""
+    factory, sid = await _loaded(engine)
+    calls: list[tuple[bool, uuid.UUID | None]] = []
+    other = uuid.uuid4()
+
+    async def owner_function(_factory, *, delete: bool, expected: uuid.UUID | None = None):
+        calls.append((delete, expected))
+        return (other, 5) if delete else (sid, 0)
+
+    async def postgres(_factory) -> bool:
+        return True
+
+    monkeypatch.setattr(reload, "_uses_owner_function", postgres)
+    monkeypatch.setattr(reload, "_call_owner_function", owner_function)
+    report = await reload.reload_sample_shop(factory, now=LATER)
+
+    assert calls == [(False, None), (True, sid)]
+    assert (report.status, report.deleted) == ("refused_after_delete", 5)
+    assert "found another shop" in report.reason

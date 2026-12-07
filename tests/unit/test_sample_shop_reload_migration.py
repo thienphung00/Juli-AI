@@ -1,13 +1,14 @@
 """b5 (owner #335 option a): migration 144, the sample shop reload's owner function.
 
 - the revision id fits alembic (<= 32), chains on 143, the tree keeps ONE head (none pinned);
-- literal SQL only; ONE SECURITY DEFINER function with a pinned search_path, EXECUTE revoked from
-  PUBLIC and granted to juli_app only; it takes no shop id; downgrade drops it;
+- literal SQL only; ONE SECURITY DEFINER function with ``search_path = pg_catalog, pg_temp``
+  (no ``public``), EXECUTE revoked from PUBLIC and granted to juli_app only; it takes no shop id to
+  write, only ``p_expected`` to check; downgrade drops it;
 - its table list is exactly the loader's ``reset.GENERATED_TABLES``;
 - on Postgres (the owner's / CI's run, ``fasttrack/bin/pg-test.sh``): it refuses a real, an
   out-of-range or a credentialed shop and writes nothing; it deletes the sample shop's generated
-  rows only (another shop's rows and the shop's kept rows stay); juli_app can execute, PUBLIC
-  cannot."""
+  rows only (another shop's rows and the shop's kept rows stay); a delete whose ``p_expected`` is
+  not the sample shop is refused and writes nothing; juli_app can execute, PUBLIC cannot."""
 
 from __future__ import annotations
 
@@ -76,22 +77,35 @@ def test_upgrade_is_one_literal_security_definer_function_for_juli_app_only():
     up = _body("upgrade")
     assert not F_STRING.search(up)  # literal SQL (bandit B608)
     assert up.count("CREATE OR REPLACE FUNCTION") == 1
-    assert "public.sample_shop_replace_generated(p_delete boolean)" in up
-    # pg_temp LAST: a caller's temp table never shadows a catalogue or public relation
-    assert "SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp\n" in up
+    assert "public.sample_shop_replace_generated(\n        p_delete boolean,\n" in up
+    # L1: no public on the path, pg_temp LAST: a caller's temp table never shadows a relation
+    assert "SECURITY DEFINER SET search_path = pg_catalog, pg_temp\n" in up
     body = _function_body()
     assert not UNQUALIFIED_PG.findall(body), sorted(set(UNQUALIFIED_PG.findall(body)))
+    # with public off the path, every relation the body names is schema-qualified
+    code = re.sub(r"--[^\n]*", "", body)  # SQL comments name no relation
+    named = re.findall(r"\b(?:FROM|JOIN|UPDATE)\s+([a-z_.]+)", code)
+    unqualified = {n for n in named if "." not in n} - {"unnest"}
+    assert not unqualified, sorted(unqualified)
     for catalogue in ("pg_constraint", "pg_class", "pg_namespace", "pg_attribute"):
         assert f"pg_catalog.{catalogue}" in body, catalogue
-    assert "REVOKE ALL ON FUNCTION public.sample_shop_replace_generated(boolean) FROM PUBLIC" in up
+    assert (
+        "REVOKE ALL ON FUNCTION public.sample_shop_replace_generated(boolean, uuid) FROM PUBLIC"
+        in up
+    )
     grants = re.findall(r"GRANT EXECUTE ON FUNCTION [^;]+ TO (\w+)", up)
     assert grants == ["juli_app"]
-    # it never takes a shop id from its caller: the one parameter is the delete switch
-    assert re.findall(r"sample_shop_replace_generated\(([^)]*)\)", up) == [
-        "p_delete boolean",
-        "boolean",
-        "boolean",
+    # it never takes the shop to write from its caller: the delete switch, and p_expected, which
+    # is only compared (L2)
+    signatures = re.findall(r"sample_shop_replace_generated\(([^)]*)\)", up)
+    assert [" ".join(s.split()) for s in signatures] == [
+        "p_delete boolean, p_expected uuid",
+        "boolean, uuid",
+        "boolean, uuid",
     ]
+    assert body.count("p_expected") == 2  # the one comparison, nothing else
+    assert "IF p_expected IS NULL OR p_expected <> v_shop THEN" in body
+    assert body.index("p_expected <> v_shop") < body.index("FOR v_fk IN")
     # the guards: kind, platform, reserved range, credentials
     for guard in (
         "s.kind = 'sample'",
@@ -135,7 +149,13 @@ def test_the_function_deletes_exactly_the_loaders_generated_tables():
 def test_downgrade_drops_the_function():
     down = _body("downgrade")
     assert not F_STRING.search(down)
-    assert "DROP FUNCTION IF EXISTS public.sample_shop_replace_generated(boolean)" in down
+    assert "DROP FUNCTION IF EXISTS public.sample_shop_replace_generated(boolean, uuid)" in down
+
+
+def test_the_pointer_clearing_loop_skips_temporary_tables():
+    """I1: a caller's temp table referencing a generated table is never a child to clear."""
+    query = _body("upgrade").split("FOR v_fk IN")[1].split("        LOOP")[0]
+    assert "AND cc.relpersistence = 'p'" in query
 
 
 # ------------------------------------------------------------------------------- Postgres
@@ -193,21 +213,29 @@ def _rows(conn: Connection, table: str, shop_id: uuid.UUID) -> int:
     return int(conn.execute(text(stmt), {"s": shop_id}).scalar_one())
 
 
-def _call_as_app(conn: Connection, delete: bool) -> tuple[uuid.UUID, int]:
+def _call_as_app(
+    conn: Connection, delete: bool, expected: uuid.UUID | None = None
+) -> tuple[uuid.UUID, int]:
     with conn.begin_nested():
         conn.execute(text("SET LOCAL ROLE juli_app"))
         row = conn.execute(
-            text("SELECT out_shop_id, out_deleted FROM public.sample_shop_replace_generated(:d)"),
-            {"d": delete},
+            text(
+                "SELECT out_shop_id, out_deleted FROM "
+                "public.sample_shop_replace_generated(:d, CAST(:e AS uuid))"
+            ),
+            {"d": delete, "e": expected},
         ).one()
         conn.execute(text("RESET ROLE"))
     return uuid.UUID(str(row[0])), int(row[1])
 
 
-def _refused(conn: Connection, match: str) -> None:
+def _refused(conn: Connection, match: str, expected: uuid.UUID | None = None) -> None:
     with pytest.raises(DBAPIError) as excinfo:
         with conn.begin_nested():
-            conn.execute(text("SELECT * FROM public.sample_shop_replace_generated(true)"))
+            conn.execute(
+                text("SELECT * FROM public.sample_shop_replace_generated(true, CAST(:e AS uuid))"),
+                {"e": expected},
+            )
     assert "sample shop reload refused" in str(excinfo.value)
     assert match in str(excinfo.value)
 
@@ -223,7 +251,7 @@ def test_pg_the_function_exists_and_only_juli_app_may_execute(conn):
     )
     definer, app_can, public_can, config = conn.execute(owner_check, {"role": RUNTIME_ROLE}).one()
     assert definer is True and app_can is True and public_can is False
-    assert config == "search_path=pg_catalog, public, pg_temp"
+    assert config == "search_path=pg_catalog, pg_temp"
 
 
 @requires_postgres
@@ -235,11 +263,22 @@ def test_pg_deletes_the_sample_shops_generated_rows_only(conn):
     assert (found, none_deleted) == (sample, 0)
     assert _rows(conn, "stock_history", sample) == 2  # p_delete = false writes nothing
 
-    found, deleted = _call_as_app(conn, delete=True)
+    found, deleted = _call_as_app(conn, delete=True, expected=found)
     assert (found, deleted) == (sample, 2)
     assert _rows(conn, "stock_history", sample) == 0
     assert _rows(conn, "shops", sample) == 1  # the shop row is kept
     assert _rows(conn, "stock_history", real) == 2  # another shop: untouched
+
+
+@requires_postgres
+def test_pg_a_delete_for_another_expected_shop_is_refused_and_writes_nothing(conn):
+    """L2: the delete runs only when the shop it finds is the one the caller found first."""
+    sample = _shop(conn, shopee_id=SAMPLE_ID, kind="sample")
+    real = _shop(conn, shopee_id="123456789", kind="real")
+    _refused(conn, "not the one expected", expected=real)
+    _refused(conn, "not the one expected", expected=None)
+    assert _rows(conn, "stock_history", sample) == 2
+    assert _rows(conn, "stock_history", real) == 2
 
 
 @requires_postgres

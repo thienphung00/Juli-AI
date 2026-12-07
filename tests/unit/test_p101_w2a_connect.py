@@ -361,3 +361,88 @@ async def test_the_shop_status_api_flags_reauth_and_leaves_the_credential_active
     assert body["capabilities_needing_reauth"] == ["promo_discount", "promo_flash_sale"]
     await session.refresh(cred)
     assert cred.status == "active"  # reads the granted scopes allow keep running
+
+
+# ---------------------------------------------------------------------------
+# 3. migration 145: on Postgres the flip goes through public.mark_shop_sandbox
+# ---------------------------------------------------------------------------
+
+
+class _PostgresSession:
+    """Just enough of an AsyncSession for ``_mark_shop_sandbox``'s Postgres branch."""
+
+    def __init__(self, changed: bool) -> None:
+        self.changed = changed
+        self.statements: list[tuple[str, dict]] = []
+
+    def get_bind(self):
+        class _Bind:
+            class dialect:  # noqa: N801 - mirrors Engine.dialect
+                name = "postgresql"
+
+        return _Bind()
+
+    async def execute(self, statement, params=None):
+        self.statements.append((str(statement), dict(params or {})))
+        changed = self.changed
+
+        class _Result:
+            def scalar_one(self):
+                return changed
+
+        return _Result()
+
+    async def flush(self):  # pragma: no cover - the Postgres branch never flushes
+        raise AssertionError("the Postgres branch writes through the function, not the ORM")
+
+
+@pytest.fixture
+def _no_scope(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from juli_backend.core.security import tiktok_oauth
+
+    scopes_seen: list[object] = []
+
+    @asynccontextmanager
+    async def user_scope(_session, user_id):
+        scopes_seen.append(user_id)
+        yield
+
+    monkeypatch.setattr(tiktok_oauth, "with_user_scope", user_scope)
+    return scopes_seen
+
+
+async def test_on_postgres_the_sandbox_flip_calls_the_owner_function_under_the_users_scope(
+    _no_scope,
+):
+    import uuid
+
+    from sqlalchemy import inspect
+
+    session = _PostgresSession(changed=True)
+    user_id = uuid.uuid4()
+    shop = Shop(id=uuid.uuid4(), user_id=user_id, shop_name="s", kind="real")
+
+    await _service(session, verifier=None)._mark_shop_sandbox(shop, user_id=user_id)
+
+    assert session.statements == [
+        ("SELECT public.mark_shop_sandbox(:shop_id)", {"shop_id": shop.id})
+    ]
+    assert _no_scope == [user_id]
+    assert shop.kind == "sandbox"
+    assert not inspect(shop).attrs.kind.history.has_changes()  # no ORM UPDATE follows
+
+
+async def test_on_postgres_a_refused_sandbox_flip_raises(_no_scope):
+    import uuid
+
+    session = _PostgresSession(changed=False)
+    user_id = uuid.uuid4()
+    shop = Shop(id=uuid.uuid4(), user_id=user_id, shop_name="s", kind="real")
+
+    with pytest.raises(RuntimeError) as excinfo:
+        await _service(session, verifier=None)._mark_shop_sandbox(shop, user_id=user_id)
+
+    assert "could not be marked sandbox" in str(excinfo.value)
+    assert shop.kind == "real"

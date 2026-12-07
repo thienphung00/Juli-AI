@@ -34,9 +34,13 @@ from juli_backend.services.sample_shop.reset import ResetRefused
 
 logger = logging.getLogger(__name__)
 
-#: migration 144: SECURITY DEFINER, EXECUTE for juli_app only, takes no shop id
+#: migration 144: SECURITY DEFINER, EXECUTE for juli_app only; takes no shop id to write, only
+#: ``p_expected`` (the id its find returned), which a delete must match or it writes nothing
 OWNER_FUNCTION = "public.sample_shop_replace_generated"
-_CALL = text("SELECT out_shop_id, out_deleted FROM public.sample_shop_replace_generated(:delete)")
+_CALL = text(
+    "SELECT out_shop_id, out_deleted FROM "
+    "public.sample_shop_replace_generated(:delete, CAST(:expected AS uuid))"
+)
 _REFUSED = "sample shop reload refused"
 #: the whole run's session-level advisory lock (``"jl-smprn"``, used by nothing else). NOT the
 #: owner function's own ``pg_advisory_xact_lock`` key (``"jl-smpfn"``, migration 144): the run
@@ -116,12 +120,21 @@ async def _uses_owner_function(factory: async_sessionmaker[AsyncSession]) -> boo
 
 
 async def _call_owner_function(
-    factory: async_sessionmaker[AsyncSession], *, delete: bool
+    factory: async_sessionmaker[AsyncSession],
+    *,
+    delete: bool,
+    expected: uuid.UUID | None = None,
 ) -> tuple[uuid.UUID, int]:
-    """The owner function's (shop id, deleted rows); its refusal -> :class:`SampleShopRefused`."""
+    """The owner function's (shop id, deleted rows); its refusal -> :class:`SampleShopRefused`.
+
+    ``expected``: the shop a delete is for (the find's answer); the function refuses any other."""
     async with factory() as session:
         try:
-            row = (await session.execute(_CALL, {"delete": delete})).one()
+            row = (
+                await session.execute(
+                    _CALL, {"delete": delete, "expected": str(expected) if expected else None}
+                )
+            ).one()
             await session.commit()
         except DBAPIError as exc:
             await session.rollback()
@@ -197,14 +210,18 @@ def _counting(replace: loader.Replace, deleted: list[int]) -> loader.Replace:
     return counted
 
 
-def _replace_through_owner_function(shop_id: uuid.UUID) -> loader.Replace:
+def _replace_through_owner_function(shop_id: uuid.UUID, deleted: list[int]) -> loader.Replace:
+    """The owner function's delete for ``shop_id`` only. Its committed row count is recorded in
+    ``deleted`` BEFORE the identity check, so a refusal after a delete still reports it."""
+
     async def replace(factory: async_sessionmaker[AsyncSession], sid: uuid.UUID) -> int:
         if sid != shop_id:  # the loader resolved another shop: never delete for it
             raise loader.SampleShopRefused(f"{_REFUSED}: shop {sid} is not the one found")
-        found, deleted = await _call_owner_function(factory, delete=True)
-        if found != sid:  # pragma: no cover - the function finds the same one shop
+        found, rows = await _call_owner_function(factory, delete=True, expected=sid)
+        deleted.append(rows)
+        if found != sid:  # the function refuses another shop itself (p_expected); belt and braces
             raise loader.SampleShopRefused(f"{_REFUSED}: the owner function found another shop")
-        return deleted
+        return rows
 
     return replace
 
@@ -241,11 +258,10 @@ async def _reload(
         return ReloadReport("current", shop_id, end)
     owner_function = await _uses_owner_function(factory)
     deleted: list[int] = []
-    replace = _counting(
-        _replace_through_owner_function(shop_id)
+    replace = (
+        _replace_through_owner_function(shop_id, deleted)
         if owner_function
-        else loader._replace_on_this_connection,
-        deleted,
+        else _counting(loader._replace_on_this_connection, deleted)
     )
     try:
         loaded = await loader.load(

@@ -781,10 +781,13 @@ async def test_the_sample_shop_holds_the_llm_consent_and_a_reload_restores_it(en
         assert await has_consent(session, first.shop_id, "service")
 
 
-async def test_the_sample_shop_is_tagged_sample_on_create_and_a_rerun_retags_a_real_one(engine):
+async def test_the_sample_shop_is_tagged_sample_on_create_and_a_rerun_never_retags_a_real_one(
+    engine,
+):
     """``shops.kind`` defaults to ``'real'``; fleet reads skip only ``sample``/``sandbox`` shops
-    (migration 133), so the loader tags its shop on create, and a shop loaded before the tag
-    existed (``'real'``) is retagged on its next run."""
+    (migration 133), so the loader tags its shop on create. A shop tagged anything else is REFUSED
+    on the next run and keeps its kind (owner #339 1b: retagging a shop is the spoofing vector,
+    and since migration 145 ``juli_app`` cannot UPDATE ``shops.kind`` at all)."""
     factory = async_sessionmaker(engine, expire_on_commit=False)
     shopee_id = str(SAMPLE_SHOPEE_SHOP_ID_MIN)
 
@@ -801,9 +804,57 @@ async def test_the_sample_shop_is_tagged_sample_on_create_and_a_rerun_retags_a_r
         assert shop is not None
         shop.kind = "real"
         await session.commit()
-    again, created_again = await loader.ensure_shop(factory, shopee_id, shop_id=shop_id, now=NOW)
-    assert (again, created_again) == (shop_id, False)
-    assert await kind(shop_id) == "sample"
+    for known in (shop_id, None):
+        with pytest.raises(loader.SampleShopRefused) as excinfo:
+            await loader.ensure_shop(factory, shopee_id, shop_id=known, now=NOW)
+        assert "never retags" in str(excinfo.value)
+        assert await kind(shop_id) == "real"
+
+
+async def test_the_sample_shop_insert_carries_its_kind_and_the_loader_never_updates_shops(engine):
+    """Since migration 145 ``juli_app`` may UPDATE only ``shops.is_active`` / ``updated_at``: the
+    loader writes ``kind = 'sample'`` in the INSERT itself, and a whole load (create + rerun)
+    issues no UPDATE of ``shops``."""
+    from sqlalchemy import event
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    statements: list[tuple[str, object]] = []
+
+    def record(_conn, _cursor, statement, parameters, _context, _many):
+        statements.append((" ".join(statement.split()), parameters))
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        first = await loader.load(factory, generate(END), now=NOW)
+        await loader.load(factory, generate(END), now=NOW)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+    assert first.created
+    inserts = [(s, p) for s, p in statements if s.startswith("INSERT INTO shops ")]
+    assert len(inserts) == 1
+    assert "kind" in inserts[0][0].split("VALUES")[0]
+    assert loader.SAMPLE_SHOP_KIND in tuple(inserts[0][1])  # type: ignore[arg-type]
+    assert not [s for s, _ in statements if s.startswith("UPDATE shops ")]
+
+
+async def test_connect_shopee_shop_takes_only_a_real_or_sample_kind(engine):
+    from juli_backend.database import User
+    from juli_backend.services.ingest import connect_shopee_shop
+
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        user = User(id=uuid.uuid4(), phone=None)
+        session.add(user)
+        await session.flush()
+        sample = await connect_shopee_shop(
+            session, user_id=user.id, shop_name="Mẫu", shopee_shop_id="990000000001", kind="sample"
+        )
+        real = await connect_shopee_shop(session, user_id=user.id, shop_name="Thật")
+        assert (sample.kind, real.kind) == ("sample", "real")
+        with pytest.raises(ValueError) as excinfo:
+            await connect_shopee_shop(session, user_id=user.id, shop_name="X", kind="sandbox")
+        assert "kind must be one of" in str(excinfo.value)
 
 
 async def test_the_s2_d2_strategies_evaluate_on_the_sample_shop(engine):

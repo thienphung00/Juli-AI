@@ -12,9 +12,10 @@ import uuid
 from collections.abc import Sequence
 from typing import NoReturn, Protocol, runtime_checkable
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from juli_backend.core.security.credential_refresh import (
     REFRESH_BUFFER,
@@ -385,11 +386,34 @@ class TikTokOAuthService:
         if filed_under is TikTokCapability.SANDBOX_WRITE and shop.kind == "real":
             # P101 W2a: what a shop IS comes from the credential capability it was connected
             # under, never from a shop id. Only real -> sandbox; a sample shop is never touched.
-            # `shops`' UPDATE policy is user-keyed, hence the owner's scope again.
-            async with with_user_scope(self._session, user_id):
+            await self._mark_shop_sandbox(shop, user_id=user_id)
+        return shop
+
+    async def _mark_shop_sandbox(self, shop: Shop, *, user_id: uuid.UUID) -> None:
+        """``shop.kind`` ``'real'`` -> ``'sandbox'``, under the connecting user's scope.
+
+        On PostgreSQL through migration 145's ``mark_shop_sandbox`` (``juli_app`` holds no UPDATE
+        on ``shops.kind``): it changes only a ``'real'`` shop that the scope's user may act on
+        (the user-keyed ``shops`` UPDATE policy's predicate), and only to ``'sandbox'``. Elsewhere
+        (the unit tests' SQLite) the same write through the ORM. A refusal raises: the old ORM
+        UPDATE raised too when the policy matched no row.
+        """
+        async with with_user_scope(self._session, user_id):
+            if self._session.get_bind().dialect.name != "postgresql":
                 shop.kind = "sandbox"
                 await self._session.flush()
-        return shop
+                return
+            changed = bool(
+                (
+                    await self._session.execute(
+                        text("SELECT public.mark_shop_sandbox(:shop_id)"), {"shop_id": shop.id}
+                    )
+                ).scalar_one()
+            )
+        if not changed:
+            raise RuntimeError(f"shop {shop.id} could not be marked sandbox")
+        # The write bypassed the ORM; keep the loaded instance in step without dirtying it.
+        set_committed_value(shop, "kind", "sandbox")
 
     async def _business_of(self, shop: Shop, *, user_id: uuid.UUID) -> uuid.UUID | None:
         """The business the first new shop got (from the Postgres trigger), for its siblings."""

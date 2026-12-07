@@ -8,7 +8,8 @@ The reviewer sample shop (``shops.kind = 'sample'``) reloads itself every night
 (``juli_backend.sample_shop_reload``, ``services/sample_shop/reload.py``) as ``juli_app``. Its
 inserts go through the app's own ingest path (grants already there); the DELETE of the old window
 does not: ``juli_app`` holds no DELETE on most of the generated tables (043 / 054 / 058 ...). So
-the delete runs in ``public.sample_shop_replace_generated(p_delete boolean)``, SECURITY DEFINER,
+the delete runs in ``public.sample_shop_replace_generated(p_delete boolean, p_expected uuid)``,
+SECURITY DEFINER,
 owned by the migration role, EXECUTE for ``juli_app`` only (revoked from PUBLIC).
 
 It takes NO shop id. It finds the one shop with ``kind = 'sample'``, platform ``shopee`` and a
@@ -16,12 +17,14 @@ It takes NO shop id. It finds the one shop with ``kind = 'sample'``, platform ``
 ``services/sample_shop/catalog.py``), and refuses (raises, nothing written) when there is not
 exactly one, or when that shop holds a credential (TikTok credential, ingest token,
 production-write row) or Connector data (an ``ingest_raw_payloads`` row with ``token_id`` set: the
-loader always posts NULL; ``juli_app`` may UPDATE ``shops.kind`` / ``shopee_shop_id``, so a real
-shop could be retagged). It first takes ``pg_advisory_xact_lock`` (one reload at a time). Every
-catalogue relation is written ``pg_catalog.<name>`` and ``pg_temp`` is LAST in its
-``search_path``: a caller's temp table cannot shadow what the function reads or builds SQL from.
-``p_delete = false`` only returns the shop id. ``p_delete = true`` then, in one transaction, for
-that shop only:
+loader always posts NULL; before 145 ``juli_app`` could UPDATE ``shops.kind`` /
+``shopee_shop_id``, so a real shop could have been retagged). It first takes
+``pg_advisory_xact_lock`` (one reload at a time). Its ``search_path`` is ``pg_catalog, pg_temp``
+(``public`` is not on it: every public relation is written ``public.<name>``, every catalogue
+relation ``pg_catalog.<name>``): a caller's temp table cannot shadow what the function reads or
+builds SQL from. ``p_delete = false`` only returns the shop id. ``p_delete = true`` refuses unless
+``p_expected`` (the id the caller's ``p_delete = false`` call returned) equals the shop it finds
+again -- a check only, never a shop id to write -- then, in one transaction, for that shop only:
 
 - clears the nullable pointers that a kept row of the shop holds into a generated table
   (``platform_items.raw_payload_id``, as ``reset.plan_reload_detaches``); a non-nullable one is
@@ -50,9 +53,12 @@ def upgrade() -> None:
     if op.get_bind().dialect.name != "postgresql":
         return
     op.execute("""
-    CREATE OR REPLACE FUNCTION public.sample_shop_replace_generated(p_delete boolean)
+    CREATE OR REPLACE FUNCTION public.sample_shop_replace_generated(
+        p_delete boolean,
+        p_expected uuid
+    )
     RETURNS TABLE (out_shop_id uuid, out_deleted bigint)
-    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     AS $fn$
     DECLARE
         v_tables text[] := ARRAY[
@@ -95,6 +101,7 @@ def upgrade() -> None:
             'public.shop_ingestion_state'
         ];
         v_shop uuid;
+        v_shops uuid[];
         v_found integer;
         v_remaining text[];
         v_ready text[];
@@ -107,13 +114,19 @@ def upgrade() -> None:
         -- ends (key 0x6A6C2D736D70666E = "jl-smpfn", used by nothing else; the worker's run-wide
         -- lock in services/sample_shop/reload.py is a different key, "jl-smprn")
         PERFORM pg_catalog.pg_advisory_xact_lock(7668554239285683822);
-        SELECT count(*), min(s.id::text)::uuid INTO v_found, v_shop
-          FROM public.shops AS s
-         WHERE s.kind = 'sample'
-           AND s.platform = 'shopee'
-           AND (CASE WHEN s.shopee_shop_id ~ '^[0-9]{1,18}$'
-                     THEN s.shopee_shop_id::bigint END)
-               BETWEEN 990000000000 AND 990000000999;
+        -- assignments, not SELECT ... INTO: the additive deploy gate reads a statement that
+        -- starts with SELECT and holds INTO as a data-moving SELECT INTO
+        v_shops := (
+            SELECT array_agg(s.id ORDER BY s.id)
+              FROM public.shops AS s
+             WHERE s.kind = 'sample'
+               AND s.platform = 'shopee'
+               AND (CASE WHEN s.shopee_shop_id ~ '^[0-9]{1,18}$'
+                         THEN s.shopee_shop_id::bigint END)
+                   BETWEEN 990000000000 AND 990000000999
+        );
+        v_found := coalesce(cardinality(v_shops), 0);
+        v_shop := v_shops[1];
         IF v_found = 0 THEN
             RAISE EXCEPTION 'sample shop reload refused: no sample shop in the reserved range'
                 USING ERRCODE = 'P0001';
@@ -128,8 +141,8 @@ def upgrade() -> None:
             RAISE EXCEPTION 'sample shop reload refused: the shop holds a credential'
                 USING ERRCODE = 'P0001';
         END IF;
-        -- juli_app may UPDATE shops (kind, shopee_shop_id): a real shop retagged as the sample
-        -- shop still holds the payloads its Connector posted (token_id set; the loader posts NULL)
+        -- a real shop retagged as the sample shop (juli_app could, before migration 145) still
+        -- holds the payloads its Connector posted (token_id set; the loader posts NULL)
         IF EXISTS (SELECT 1 FROM public.ingest_raw_payloads AS p
                     WHERE p.shop_id = v_shop AND p.token_id IS NOT NULL) THEN
             RAISE EXCEPTION 'sample shop reload refused: the shop holds Connector data'
@@ -139,6 +152,12 @@ def upgrade() -> None:
         IF NOT p_delete THEN
             RETURN QUERY SELECT v_shop, 0::bigint;
             RETURN;
+        END IF;
+        -- the caller names the shop it found (p_delete = false); any other one: write nothing.
+        -- Only a check: the function never takes the shop to write from its caller.
+        IF p_expected IS NULL OR p_expected <> v_shop THEN
+            RAISE EXCEPTION 'sample shop reload refused: the sample shop is not the one expected'
+                USING ERRCODE = 'P0001';
         END IF;
 
         -- a kept row of this shop pointing at a generated row loses only the pointer
@@ -168,6 +187,7 @@ def upgrade() -> None:
               JOIN pg_catalog.pg_namespace AS pn ON pn.oid = pc.relnamespace
              WHERE con.contype = 'f'
                AND NOT cc.relispartition
+               AND cc.relpersistence = 'p'
                AND pn.nspname || '.' || pc.relname = ANY (v_tables)
                AND cn.nspname || '.' || cc.relname <> ALL (v_tables)
                AND EXISTS (
@@ -187,23 +207,25 @@ def upgrade() -> None:
         END LOOP;
 
         -- the generated tables, each referencing table before the table it references
-        SELECT array_agg(t) INTO v_remaining
-          FROM unnest(v_tables) AS t
-         WHERE to_regclass(t) IS NOT NULL;
+        v_remaining := (
+            SELECT array_agg(t) FROM unnest(v_tables) AS t WHERE to_regclass(t) IS NOT NULL
+        );
         WHILE coalesce(cardinality(v_remaining), 0) > 0 LOOP
-            SELECT array_agg(t) INTO v_ready
-              FROM unnest(v_remaining) AS t
-             WHERE NOT EXISTS (
-                   SELECT 1
-                     FROM pg_catalog.pg_constraint AS con
-                     JOIN pg_catalog.pg_class AS cc ON cc.oid = con.conrelid
-                     JOIN pg_catalog.pg_namespace AS cn ON cn.oid = cc.relnamespace
-                    WHERE con.contype = 'f'
-                      AND NOT cc.relispartition
-                      AND con.confrelid = to_regclass(t)
-                      AND con.conrelid <> con.confrelid
-                      AND cn.nspname || '.' || cc.relname = ANY (v_remaining)
-             );
+            v_ready := (
+                SELECT array_agg(t)
+                  FROM unnest(v_remaining) AS t
+                 WHERE NOT EXISTS (
+                       SELECT 1
+                         FROM pg_catalog.pg_constraint AS con
+                         JOIN pg_catalog.pg_class AS cc ON cc.oid = con.conrelid
+                         JOIN pg_catalog.pg_namespace AS cn ON cn.oid = cc.relnamespace
+                        WHERE con.contype = 'f'
+                          AND NOT cc.relispartition
+                          AND con.confrelid = to_regclass(t)
+                          AND con.conrelid <> con.confrelid
+                          AND cn.nspname || '.' || cc.relname = ANY (v_remaining)
+                 )
+            );
             IF v_ready IS NULL THEN
                 RAISE EXCEPTION 'sample shop reload refused: foreign-key cycle among %',
                     v_remaining USING ERRCODE = 'P0001';
@@ -216,21 +238,23 @@ def upgrade() -> None:
                 GET DIAGNOSTICS v_rows = ROW_COUNT;
                 v_total := v_total + v_rows;
             END LOOP;
-            SELECT array_agg(t) INTO v_remaining
-              FROM unnest(v_remaining) AS t
-             WHERE t <> ALL (v_ready);
+            v_remaining := (
+                SELECT array_agg(t) FROM unnest(v_remaining) AS t WHERE t <> ALL (v_ready)
+            );
         END LOOP;
 
         RETURN QUERY SELECT v_shop, v_total;
     END
     $fn$;
     """)
-    op.execute("REVOKE ALL ON FUNCTION public.sample_shop_replace_generated(boolean) FROM PUBLIC")
+    op.execute(
+        "REVOKE ALL ON FUNCTION public.sample_shop_replace_generated(boolean, uuid) FROM PUBLIC"
+    )
     op.execute("""
     DO $$
     BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'juli_app') THEN
-            GRANT EXECUTE ON FUNCTION public.sample_shop_replace_generated(boolean) TO juli_app;
+            GRANT EXECUTE ON FUNCTION public.sample_shop_replace_generated(boolean, uuid) TO juli_app;
         END IF;
     END
     $$;
@@ -240,4 +264,4 @@ def upgrade() -> None:
 def downgrade() -> None:
     if op.get_bind().dialect.name != "postgresql":
         return
-    op.execute("DROP FUNCTION IF EXISTS public.sample_shop_replace_generated(boolean)")
+    op.execute("DROP FUNCTION IF EXISTS public.sample_shop_replace_generated(boolean, uuid)")
