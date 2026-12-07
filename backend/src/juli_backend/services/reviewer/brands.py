@@ -52,17 +52,26 @@ GENERIC_WORDS |= frozenset(
 )
 
 _TOKEN = re.compile(r"[^\W\d_]+", re.UNICODE)
-_ALNUM_EDGE = r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])"
+#: Word edges on the folded text: any letter or digit (not only ASCII, so a letter that does
+#: not decompose, such as ``ø``, still continues the word); ``_`` and punctuation are edges.
+_ALNUM_EDGE = r"(?<![^\W_])", r"(?![^\W_])"
+#: A Vietnamese syllable, written without diacritics: optional onset, a vowel nucleus, an
+#: optional coda. A folded token that is one syllable may be a common word.
+_SYLLABLE = re.compile(
+    r"(?:ngh|ng|nh|gh|gi|kh|ph|th|tr|ch|qu|[bcdghklmnpqrstvx])?[aeiouy]{1,3}(?:ch|ng|nh|[cmnpt])?"
+)
 
 
 def fold(text: str) -> str:
     """Lower-cased, diacritics removed, one output character per input character.
 
     Each character keeps its position, so a match found in the folded text maps straight
-    back onto the original (``đ`` → ``d``; a precomposed vowel → its base letter).
+    back onto the original (``đ`` → ``d``; a precomposed vowel → its base letter). The text
+    is taken as NFC first (decomposed input would leave its combining marks in the folded
+    text), so callers that map positions back must pass NFC text, as :func:`scrub` does.
     """
     out: list[str] = []
-    for char in text:
+    for char in unicodedata.normalize("NFC", text):
         base = unicodedata.normalize("NFD", char)[:1]
         lowered = base.lower()
         out.append("d" if base in ("đ", "Đ") else lowered if len(lowered) == 1 else base or char)
@@ -116,24 +125,61 @@ def usable(term: str | None) -> str | None:
     return text
 
 
-def compile_terms(terms: Iterable[str]) -> re.Pattern[str] | None:
-    """One pattern over the diacritics-folded text: whole-word, longest term first."""
-    folded = {fold(t).strip() for t in terms if t and len(fold(t).strip()) >= MIN_TERM}
-    if not folded:
-        return None
-    parts = [r"\s+".join(re.escape(w) for w in t.split()) for t in sorted(folded, key=len)[::-1]]
-    left, right = _ALNUM_EDGE
-    return re.compile(f"{left}(?:{'|'.join(parts)}){right}")
+class BrandMatcher:
+    """The compiled brand terms: a folded whole-word pattern plus each term's own spelling."""
+
+    def __init__(self, terms: Iterable[str]) -> None:
+        #: folded term -> the lower-cased spellings given for it
+        self.spellings: dict[str, set[str]] = defaultdict(set)
+        for term in terms:
+            term = unicodedata.normalize("NFC", term) if term else ""
+            key = fold(term).strip()
+            if len(key) >= MIN_TERM:
+                self.spellings[key].add(" ".join(term.lower().split()))
+        parts = [
+            r"\s+".join(re.escape(w) for w in key.split())
+            for key in sorted(self.spellings, key=len)[::-1]
+        ]
+        left, right = _ALNUM_EDGE
+        self.pattern: re.Pattern[str] | None = (
+            re.compile(f"{left}(?:{'|'.join(parts)}){right}") if parts else None
+        )
+
+    def hit(self, folded: str, original: str) -> bool:
+        """True when ``original`` (which folds to ``folded``) is one of the brand terms.
+
+        Same diacritics (case-insensitive) is the term. A spelling with no diacritics at all
+        is an accented term typed without them, still the term. Any other accent pattern is
+        the term only when it is not a Vietnamese word: ``lam`` the brand must not mask
+        ``làm`` / ``lắm``, while a garbled ``lumióra`` is no word and still masks.
+        """
+        spelled = " ".join(original.lower().split())
+        own = self.spellings.get(folded, ())
+        if spelled in own or spelled == folded:
+            return True
+        words = folded.split()
+        if len(words) > 1:
+            return True
+        return not all(_SYLLABLE.fullmatch(word) for word in words)
 
 
-def scrub(text: str, pattern: re.Pattern[str] | None, replacement: str) -> str:
-    """``text`` with every whole-word term replaced (spans found on the folded text)."""
-    if pattern is None or not text:
+def compile_terms(terms: Iterable[str]) -> BrandMatcher | None:
+    """The matcher over the diacritics-folded text: whole-word, longest term first."""
+    matcher = BrandMatcher(terms)
+    return matcher if matcher.pattern is not None else None
+
+
+def scrub(text: str, matcher: BrandMatcher | None, replacement: str) -> str:
+    """``text`` with every brand term replaced (spans found on the folded text)."""
+    if matcher is None or matcher.pattern is None or not text:
         return text
+    text = unicodedata.normalize("NFC", text)
     folded = fold(text)
     out: list[str] = []
     last = 0
-    for match in pattern.finditer(folded):
+    for match in matcher.pattern.finditer(folded):
+        if not matcher.hit(match.group(0), text[match.start() : match.end()]):
+            continue
         out.append(text[last : match.start()])
         out.append(replacement)
         last = match.end()
@@ -143,6 +189,7 @@ def scrub(text: str, pattern: re.Pattern[str] | None, replacement: str) -> str:
 
 __all__ = [
     "GENERIC_WORDS",
+    "BrandMatcher",
     "MIN_TITLES",
     "compile_terms",
     "derive_from_titles",
