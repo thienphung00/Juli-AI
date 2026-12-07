@@ -16,18 +16,13 @@ For every non-trivial task, read and follow [`.cursor/skills/standalone/focus/SK
 - **Harness optimization:** Meta Agent consumes execution artifacts after validation.
 - **MCP/plugin skills:** load only what Focus selects via [skill-catalog](../skills/skill-catalog/SKILL.md); read MCP tool schemas after selection, not at startup.
 
-Canonical agent phase model: [`agent-runtime/docs/agent-runtime.md`](../../agent-runtime/docs/agent-runtime.md).
-
 ## Meta Agent
 
 Central optimization node built on `focus`. Owns context routing, skill routing, executor
 domain assignment, and harness optimization. Consumes execution artifacts after Review
 Agent completes validation. Must not implement features or bypass Review Agent / Validate.
 
-**Before Executor:** always run
-`python agent-runtime/scripts/meta_prepare_executor.py --issue <N>`
-(auto-ensures parent/child workflow caches). Do not ask the user to prepare caches.
-Halt Executor unless the command prints `readyForExecutor: true`.
+The Meta hard gate (`meta_prepare_executor.py`) was retired with the legacy loop (D340).
 
 **Public-release gate:** Before assigning an Executor for a change that affects a public
 app, release workflow, infrastructure, or runtime configuration, Meta must require a
@@ -81,7 +76,7 @@ Parallel orchestration is how this repo accumulated 73 worktrees, 61 unmerged br
   prohibition on `worktree remove`, `branch -d`, `clean`, `commit`, `push`, and `checkout`.
   State it in the prompt; the tool list alone does not.
 - **Close what you open.** On PR merge:
-  `python agent-runtime/scripts/git/worktree_gc.py --close <task>`. A parent that spawns N
+  `fasttrack/bin/wt.sh remove <name>`. A parent that spawns N
   worktrees owns closing N worktrees.
 
 **Verify before you believe.** Two failure modes recur and both look like success:
@@ -92,9 +87,8 @@ Parallel orchestration is how this repo accumulated 73 worktrees, 61 unmerged br
 - *A sub-agent narrating `PASS` is not evidence.* Require the gate script's own output, and
   check the artifact's timestamp — a task can log success while a stage inside it threw.
 
-**Before assigning work**, the parent runs `checkout_preflight.py` (see
-[`git-baseline.mdc`](git-baseline.mdc)) and does not delegate out of a `FAIL` tree. A stale
-parent hands every child the same stale base.
+**Before assigning work**, the parent cuts tracks from the deploy tip. A stale parent hands
+every child the same stale base.
 
 ## Reading CI
 

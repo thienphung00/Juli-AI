@@ -50,7 +50,7 @@ User message
 
 | Task signal | Agent phase | Load |
 |-------------|-------------|------|
-| New initiative / rescope / canonical doc updates | Planning (Architect) | [`agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md) Planning section; canonical docs; `grill-with-docs` → `to-prd` path |
+| New initiative / rescope / canonical doc updates | Planning (Architect) | `archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime.md` Planning section; canonical docs; `grill-with-docs` → `to-prd` path |
 | Spec from conversation | Planning | `grill-with-docs` (if scope open) |
 | GitHub issue implementation | Implementation | Meta routing → **`meta_prepare_executor.py --issue N`** (ensure parent/child cache) → domain executor skill (`ui-ux`, `backend`, `data-platform`, `machine-learning`, `integrations`); built-in TDD |
 | Bug / failing test / Sentry | Implementation | `qa` first, then Meta routing + Executor |
@@ -59,7 +59,7 @@ User message
 | Architecture review / deepen modules | Ad-hoc (explore → report → grill → execute) | `improve-codebase-architecture`, `codebase-design`, `CONTEXT.md`, `docs/architecture/MODULES.md`, `docs/adr/`, `docs/architecture/map.md` |
 | Mechanical file/module moves (structure already decided) | Ad-hoc | `restructure` (test-invariant moves only) |
 | Parallel issues / worktrees | Implementation | `issue-workflow.mdc` + [`docs/handoffs/worktree-branch-topology.md`](../../../docs/handoffs/worktree-branch-topology.md) |
-| Quick GitHub commit / hotfix in `.worktrees/debug` (no `issue-<N>` branch) | Ad-hoc | Skip ADR-003 artifacts per [`agent-runtime.config.yml`](../../../agent-runtime/config/agent-runtime.config.yml) `artifact_gates.quickCommitSkip` — do not edit `pr.yml`/rules from this slot |
+| Quick GitHub commit / hotfix in `.worktrees/debug` (no `issue-<N>` branch) | Ad-hoc | Skip ADR-003 artifacts per `archive/agent-runtime-2026-12:agent-runtime/config/agent-runtime.config.yml` `artifact_gates.quickCommitSkip` — do not edit `pr.yml`/rules from this slot |
 | Multiple independent edits/explores in one session | Ad-hoc or Implementation | Task subagents always `model: composer-2.5-fast`; ≤3 concurrent (ask if more); prefer small parallel tasks per [`core-orchestration.mdc`](../../../rules/core-orchestration.mdc) § Composer sub-agents; parent synthesizes |
 
 Domain executor skills live under `.cursor/skills/domain/{ui-ux,backend,data-platform,machine-learning,integrations}/`.
@@ -90,9 +90,9 @@ for **technical / domain implementation**:
 | New vendor API | `api-docs` | Context7 **CLI** when SDK/library refs needed |
 | Seller/creator policy | `platform-docs` | — (WebFetch; Context7 CLI only for partner SDK docs) |
 | Library/framework during domain implementation | — | Context7 **CLI** (`npx ctx7@latest`) — Focus-selected |
-| Design-reference / layout inspiration before implementation | `open-design-system` | `open-design`, `Mobbin` (reference-only; ADR-043) |
+| Design-reference / layout inspiration before implementation | — | `open-design`, `Mobbin` (reference-only; ADR-043) |
 | Mobbin problem-section screen inspiration | — | `Mobbin` |
-| `apps/demo` / `apps/landing` Next.js UI | `open-design-system` + Mobbin when refs needed → `frontend-design` (anti-generic aesthetic direction) → `ui-ux-design` (Juli brand tokens/IA), `nextjs`, `react-best-practices`; `shadcn` if registry | `open-design`, `Mobbin` then `shadcn` |
+| `apps/demo` / `apps/landing` Next.js UI | Mobbin when refs needed → `frontend-design` (anti-generic aesthetic direction) → `ui-ux-design` (Juli brand tokens/IA), `nextjs`, `react-best-practices`; `shadcn` if registry | `open-design`, `Mobbin` then `shadcn` |
 | Supabase / migrations / RLS | `supabase`, `supabase-postgres-best-practices` | `supabase` |
 | Production error | `sentry-workflow` → platform SDK | `plugin-sentry-sentry` |
 | Figma design sync | `figma-use` (before `use_figma`) | `figma` |
@@ -114,7 +114,7 @@ Detect what the implementation involves:
 | Python code / FastAPI | → `backend` executor, `python-patterns`, `code-quality.mdc` |
 | Python tests / pytest | → `backend` executor, `python-testing`, `reliability.mdc` |
 | SwiftUI / iOS | → `ui-ux` executor, `swift-patterns` |
-| Frontend component / page / form | → `ui-ux` executor; **design-reference:** `open-design-system` + Mobbin MCP, then `frontend-design` (aesthetic direction — avoid templated/AI-generic looks) **before** `ui-ux-design` (Juli brand tokens/IA constraints win on conflict); ADR-028 `dictionary.md` + `design-context.md` for implementation |
+| Frontend component / page / form | → `ui-ux` executor; **design-reference:** Mobbin MCP, then `frontend-design` (aesthetic direction — avoid templated/AI-generic looks) **before** `ui-ux-design` (Juli brand tokens/IA constraints win on conflict); ADR-028 `dictionary.md` + `design-context.md` for implementation |
 | Background job | → Celery MCP, reliability, observability |
 | TikTok integration / webhook | → `integrations` executor, `docs/integrations/tiktok_api/`, `tiktok_platform/`, `data-sources.md`, affected MODULE.md |
 | TikTok vendor depth, gap-fill, cross-corpus synthesis | → **Architect/Meta only:** `docs/integrations/tiktok_corpora/README.md` + selected `{business,academy,partner}-catalog.json` → Grep → selective Read (ADR-051). **Executor/Review: DO NOT Load corpora.** |
@@ -204,7 +204,7 @@ Intelligence (src/intelligence/scoring):
   - Skip: in-stream websocket designs (forbidden)
 
 Interface (apps/demo, apps/landing, ios/):
-  - Load: MODULE.md for target app; design-reference: open-design-system + Mobbin MCP, then frontend-design (aesthetic direction) before ui-ux-design (Next.js apps, Juli brand tokens/IA) or swift-patterns (ios); dictionary.md + design-context.md for copy (ADR-028)
+  - Load: MODULE.md for target app; design-reference: Mobbin MCP, then frontend-design (aesthetic direction) before ui-ux-design (Next.js apps, Juli brand tokens/IA) or swift-patterns (ios); dictionary.md + design-context.md for copy (ADR-028)
   - Skip: Celery/Redis unless debugging a displayed lag issue (v2.0)
 
 AI features (post-MVP / OpenAI):
@@ -263,7 +263,7 @@ Explicitly DO NOT load:
 
 Target: **60-70% of context window for actual code and task**. Context docs should use 20-30%. Reserve 10% for agent reasoning.
 
-**Issue implementation hierarchy (do not restate):** cache → harnessUtility → this Context Plan → Tier-1 → one domain skill → Tier-2 → docs/MODULE → code. Artifacts are post-run telemetry/CI, not prompt filler. Full layers + anti-patterns: [`agent-runtime.md` § Context hierarchy](../../../agent-runtime/docs/agent-runtime.md#context-hierarchy-efficiency); machine-readable: [`agent-runtime.config.yml`](../../../agent-runtime/config/agent-runtime.config.yml) → `context_hierarchy` + `workflow_prompt_cache.injectionOrder`.
+**Issue implementation hierarchy (do not restate):** cache → harnessUtility → this Context Plan → Tier-1 → one domain skill → Tier-2 → docs/MODULE → code. Artifacts are post-run telemetry/CI, not prompt filler. Full layers + anti-patterns: `agent-runtime.md` § Context hierarchy; machine-readable: `agent-runtime.config.yml` → `context_hierarchy` + `workflow_prompt_cache.injectionOrder`.
 
 | Priority | Content | Budget |
 |----------|---------|--------|
@@ -334,17 +334,17 @@ When invoked, produce a context loading plan (template: `docs/handoffs/context-p
 | Agent | Uses Navigator For |
 |-------|-------------------|
 | Architect Agent | Planning context; canonical docs; `grill-with-docs` → `to-prd` / `to-issues` handoffs |
-| Meta Agent | Context routing, skill routing, executor domain assignment (IS built on focus). Before Executor: see [`core-orchestration.mdc`](../../../rules/core-orchestration.mdc) + [`prompt-caching`](../prompt-caching/SKILL.md). Single primary domain skill only. |
+| Meta Agent | Context routing, skill routing, executor domain assignment (IS built on focus). Before Executor: see [`core-orchestration.mdc`](../../../rules/core-orchestration.mdc) (Meta gate retired, D340). Single primary domain skill only. |
 | Executor Agent | Precisely scoped implementation context from injection plan; built-in TDD. Must not start without valid cache. |
 | Review Agent | `intent-review` (Spec + structure) + `guardrails` (domains + review artifact) + issue |
 
 ## Meta → Executor hard gate
 
-Always-on one-liner lives in [`.cursor/rules/core-orchestration.mdc`](../../../rules/core-orchestration.mdc). Session procedure: [`prompt-caching`](../prompt-caching/SKILL.md). Do **not** ask the user to prepare caches. Halt Executor unless `readyForExecutor: true`.
+Always-on one-liner lives in [`.cursor/rules/core-orchestration.mdc`](../../../rules/core-orchestration.mdc). The prompt-caching session procedure was retired with the legacy loop (D340).
 
 ## Meta Agent — Harness Optimization (post-validation)
 
-Focus-routed after `validate` (PASS or FAIL). Full procedure, schemas, and must-not list: [`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md) (§ Harness optimization / Product-development optimization). Handoff template: [`docs/templates/handoffs/validation-meta.md`](../../../docs/templates/handoffs/validation-meta.md). Benchmarks: [`agent-runtime-benchmarks.md`](../../../agent-runtime/docs/agent-runtime-benchmarks.md).
+Focus-routed after `validate` (PASS or FAIL). Full procedure, schemas, and must-not list: `archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime.md` (§ Harness optimization / Product-development optimization). Handoff template: [`docs/templates/handoffs/validation-meta.md`](../../../docs/templates/handoffs/validation-meta.md). Benchmarks: `agent-runtime-benchmarks.md`.
 
 Meta must not: implement features; bypass Review/Validate; auto-edit skills/rules/ADRs/PRDs/architecture docs; ship or merge PRs.
 
@@ -364,6 +364,6 @@ Not loading planning handoff edge cases, issue acceptance criteria, or system-de
 
 ## Additional Resources
 
-- Agent runtime architecture: [`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md)
-- Runtime artifacts: [`agent-runtime/docs/agent-runtime-artifacts.md`](../../../agent-runtime/docs/agent-runtime-artifacts.md)
+- Agent runtime architecture: `archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime.md`
+- Runtime artifacts: `archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime-artifacts.md`
 - For context routing rules, see [routing-rules.md](routing-rules.md)

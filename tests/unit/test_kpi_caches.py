@@ -288,16 +288,3 @@ class TestSharedRedisClient:
 
         assert type(client).closed == 1
         assert redis_client.get_shared_redis_client() is not client
-
-
-def test_release_evidence_plan_for_the_shared_client_is_committed():
-    """Operator note (#535): the VPS runtime-config plan behind the shared client is on record."""
-    from pathlib import Path
-
-    plan = json.loads(
-        Path("agent-runtime/artifacts/release-evidence-plan-issue-535.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert plan["planId"] == "rep-535-vps-redis-shared-client"
-    assert "demo.app-juli.com" in plan["affectedPublicSurfaces"]

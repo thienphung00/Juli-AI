@@ -104,9 +104,9 @@ Do not merge axes.
 Then write the machine contract (required):
 
 ```bash
-mkdir -p agent-runtime/artifacts/intent-reviews
+mkdir -p archive/agent-runtime-2026-12:agent-runtime/artifacts/intent-reviews
 # write JSON — see schema; or:
-python agent-runtime/scripts/ci/generate_intent_review_artifact.py --issue <n> --input-json /tmp/intent-review.json
+python archive/agent-runtime-2026-12:agent-runtime/scripts/ci/generate_intent_review_artifact.py --issue <n> --input-json /tmp/intent-review.json
 ```
 
 ### Artifact contract (required fields)
@@ -141,9 +141,9 @@ python agent-runtime/scripts/ci/generate_intent_review_artifact.py --issue <n> -
 | `smells` | Structural findings; empty array if none. **Blocking authority** for structure lives here |
 | `convention_notes` | Light citations; empty if none |
 
-Schema: [`agent-runtime/docs/schemas/intent-review-artifact.schema.json`](../../../agent-runtime/docs/schemas/intent-review-artifact.schema.json)
+Schema: `archive/agent-runtime-2026-12:agent-runtime/docs/schemas/intent-review-artifact.schema.json`
 
-Path: `agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json`
+Path: `archive/agent-runtime-2026-12:agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json`
 
 Commit on the feature branch with the code under review.
 

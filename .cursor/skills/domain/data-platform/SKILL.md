@@ -8,8 +8,7 @@ description: >-
 
 # Data Platform Executor
 
-Schema, migrations, repos, ETL durability. TDD + artifact handoff:
-[`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md).
+Schema, migrations, repos, ETL durability.
 
 ## When to load
 
@@ -63,14 +62,6 @@ Deeper patterns: [`REFERENCE.md`](REFERENCE.md).
   exemplar `tests/unit/test_repositories_base.py`, `tests/unit/test_repositories_commerce.py`
 - **Migration:** round-trip `tests/integration/test_migrations.py` (Postgres when reachable)
 - **ETL:** dedup + DLQ on public `EtlConsumer` entrypoints; no vendor HTTP
-
-TDD + artifact: see `agent-runtime/docs/agent-runtime.md` (surfaces above only).
-
-## Implementation artifact
-
-```bash
-python agent-runtime/scripts/ci/generate_implementation_artifact.py --issue <n> --executor-domain data-platform
-```
 
 ## Review focus
 

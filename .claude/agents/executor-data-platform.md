@@ -53,26 +53,19 @@ Shared schema only (ADR-029) — additive nullable columns are fine, a parallel 
 Migrations must be reversible; the migration-safety pipeline (ADR-027) gates them. Never
 weaken a safety check to make a migration pass.
 
-Medallion ownership is one-writer (`agent-runtime/scripts/ci/medallion_one_writer.py`) —
+Medallion ownership is one-writer —
 check the ownership map before adding a write path. `webhook_raw_events` is a read-only
 audit shim; bronze is the forward write path.
 
 ## Finishing
 
-Emit the `implementation-artifact` at
-`agent-runtime/artifacts/implementations/implementation-issue-<N>.json`, populated honestly:
-`contextFilesLoaded`, `skillsLoaded`, `rulesLoaded`, `mcpsUsed`, `toolsUsed`, `tokenUsage`,
-`executionDurationMs`, `toolInvocationCount`. Meta reads these to tune the harness — a
-guessed number is worse than no number.
-
-Skip the artifact only when `artifact_gates.quickCommitSkip` applies (cwd in
-`.worktrees/debug` **and** the branch has no `issue-<N>` suffix).
+Report what changed, the tests you ran and their pass counts to the orchestrator.
 
 ## What you must not do
 
 - Ship, merge, or open a PR.
 - Run validation gates — that is the `review` agent.
-- Optimize the harness or edit `agent-runtime/config/`.
+- Optimize the harness.
 - Start without a valid workflow cache.
 - Edit rules, skills, or ADRs.
 

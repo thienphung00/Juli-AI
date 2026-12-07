@@ -75,7 +75,7 @@ catalog:
         - apps/demo or apps/landing visual polish passes
       note: >-
         Generic anti-templated-design guidance (creative direction only — no
-        Juli brand tokens). Runs after open-design-system/Mobbin references,
+        Juli brand tokens). Runs after Mobbin references,
         before ui-ux-design; ui-ux-design's Juli-specific tokens/IA/anti-clichés
         win on any conflict.
       skills:
@@ -203,10 +203,7 @@ catalog:
         - design reference layout component extract open design
         - materialize runnable design artifacts before implementation
         - upstream layout exploration before ui-ux-design
-      skills:
-        - name: open-design-system
-          path: .cursor/skills/standalone/open-design-system/SKILL.md
-          note: Load before Open Design MCP; upstream of ui-ux-design (ADR-043)
+      skills: []
     - id: mobbin
       folder: user-Mobbin
       serverName: Mobbin
@@ -224,7 +221,6 @@ catalog:
       - ship
       - validate
       - qa
-      - open-design-system
       - ui-ux-design
     domain:
       - ui-ux
@@ -286,8 +282,8 @@ Machine-readable index for **focus** and agent-phase routing. Plugin skills ship
 | Alembic, RLS, Supabase auth | `supabase` | `supabase`, `supabase-postgres-best-practices` |
 | FastAPI / pytest change | — | `backend` executor, `.cursor/skills/domain/python-*` |
 | `apps/demo` or `apps/landing` Next.js, App Router | `plugin-vercel-vercel` (if deploy) | `nextjs`, `react-best-practices` |
-| Design-reference / layout inspiration before coding | `open-design`, `Mobbin` | `open-design-system` → Mobbin MCP → `frontend-design` (aesthetic direction) → `ui-ux-design` (ADR-043; reference-only) |
-| Add/refine UI component, page, form | `shadcn` (user-shadcn) if registry | `open-design-system` + Mobbin when references needed; then `frontend-design` (anti-generic creative direction) → `ui-ux` executor, `ui-ux-design`, ADR-028 copy; `shadcn` atoms only |
+| Design-reference / layout inspiration before coding | `open-design`, `Mobbin` | Mobbin MCP → `frontend-design` (aesthetic direction) → `ui-ux-design` (ADR-043; reference-only) |
+| Add/refine UI component, page, form | `shadcn` (user-shadcn) if registry | Mobbin when references needed; then `frontend-design` (anti-generic creative direction) → `ui-ux` executor, `ui-ux-design`, ADR-028 copy; `shadcn` atoms only |
 | LLM / AI SDK in app | — | `ai-sdk`, `ai-gateway`; review `ai-integration` checklist |
 | TikTok API / webhooks | — | `docs/integrations/tiktok_api/`, MODULE.md → **TTS Open Toolkit CLI** (`tts_open_toolkit`) + `tts-openapi-guide` for exact endpoint/version/scope |
 | New vendor API onboarding | — | `api-docs` (+ Focus-selected **Context7 CLI** for SDK/library refs) |

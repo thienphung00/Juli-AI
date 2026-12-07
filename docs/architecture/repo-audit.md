@@ -188,7 +188,7 @@ as **CI service containers** in `pr.yml` — not production deploy.
 | `execution_layer.md`, `system-design.md` | Canonical system docs |
 
 Phase 5 reorg maps these into the target eight-category tree. Agent-runtime-specific
-docs are candidates to move under a consolidated `agent-runtime/` folder (see §10).
+docs are candidates to move under a consolidated `archive/agent-runtime-2026-12:agent-runtime/` folder (see §10).
 
 ---
 
@@ -256,12 +256,12 @@ scripts, 3 harness scripts, `common.py` constants, skills, and 338 committed JSO
 files. This is the highest reference-churn surface in the repo after backend import
 rewrites.
 
-### Recommendation: consolidate under `agent-runtime/`
+### Recommendation: consolidate under `archive/agent-runtime-2026-12:agent-runtime/`
 
 Create a single top-level folder. **Do not** fold in `backend/ai/artifacts/` (ML domain).
 
 ```
-agent-runtime/
+archive/agent-runtime-2026-12:agent-runtime/
   README.md                         # merge artifacts/README.md + entry-point doc
   config/
     agent-runtime.config.yml        # ← root
@@ -291,7 +291,7 @@ agent-runtime/
     context-plan-template.md        # ← docs/handoffs/ (harness-editable target)
 ```
 
-**Keep outside `agent-runtime/` (consumers, not loop machinery):**
+**Keep outside `archive/agent-runtime-2026-12:agent-runtime/` (consumers, not loop machinery):**
 
 | Path | Reason |
 |------|--------|
@@ -336,9 +336,9 @@ simultaneous path rewrites is too much for one maintainer.
 |---|----------|--------|
 | 1 | Delete `apps/landing` scaffold or keep as named placeholder for future marketing app? | Phase 3 | **Delete** (locked) |
 | 2 | Delete `apps/mobile` scaffold (duplicates `ios/`)? | Phase 3 | **Delete** (locked) |
-| 3 | Move `done.md` into `agent-runtime/templates/` or keep at root? | Phase 7 | **Recommend: keep at root** — ephemeral per-issue working file; validate gate reads it there today |
+| 3 | Move `done.md` into `archive/agent-runtime-2026-12:agent-runtime/templates/` or keep at root? | Phase 7 | **Recommend: keep at root** — ephemeral per-issue working file; validate gate reads it there today |
 | 4 | Leave stub cross-links at old `artifacts/` path during Phase 7, or big-bang move? | Phase 7 | **Recommend: big-bang** — solo maintainer; one grep sweep beats maintaining stubs |
-| 5 | `docs/deployment/` — general CI docs vs fold agent-runtime sections into `agent-runtime/docs/`? | Phase 5 / 7 |
+| 5 | `docs/deployment/` — general CI docs vs fold agent-runtime sections into `archive/agent-runtime-2026-12:agent-runtime/docs/`? | Phase 5 / 7 |
 
 ---
 
@@ -348,7 +348,7 @@ simultaneous path rewrites is too much for one maintainer.
 - [x] `packages/`, pnpm, turbo inventoried → decommission in Phase 3
 - [x] `artifacts/`, `screenshots/`, `coverage/` inventoried → selective gitignore only
 - [x] `infra/`, `docs/` inventoried
-- [x] Agent optimization loop mapped → consolidate to `agent-runtime/` in Phase 7
+- [x] Agent optimization loop mapped → consolidate to `archive/agent-runtime-2026-12:agent-runtime/` in Phase 7
 - [x] No code changes made in Phase 0
 
 **Next:** Phase 1 (`refactor/backend-src-layout`) per [`docs/handoffs/repo-restructure-plan.md`](../handoffs/repo-restructure-plan.md).

@@ -65,7 +65,7 @@ def _latest_revision() -> str:
 
 LATEST_REVISION = _latest_revision()
 
-sys.path.insert(0, str(REPO_ROOT / "agent-runtime" / "scripts" / "ci"))
+sys.path.insert(0, str(REPO_ROOT / "infra" / "scripts"))
 from check_public_schema_privileges import (  # noqa: E402
     GOLD_ALLOWLIST,
     find_privilege_violations,

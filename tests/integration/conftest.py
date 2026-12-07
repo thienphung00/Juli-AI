@@ -202,7 +202,7 @@ def owner_engine():
     sync_url = _sync_url(url)
 
     repo_root = _Path(__file__).resolve().parents[2]
-    sys.path.insert(0, str(repo_root / "agent-runtime" / "scripts" / "ci"))
+    sys.path.insert(0, str(repo_root / "infra" / "scripts"))
     from ensure_postgrest_client_roles import (
         ensure_roles,
         seed_supabase_bootstrap_grants,

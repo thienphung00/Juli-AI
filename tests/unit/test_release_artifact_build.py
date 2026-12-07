@@ -162,19 +162,6 @@ def test_artifact_job_delegates_to_the_ci_artifact_builder() -> None:
     _index_of(steps, "build-release-artifact.sh")
 
 
-def test_release_metadata_job_is_not_repurposed_into_the_application_artifact() -> None:
-    """`generate-release-artifact` is release *metadata* and predates this slice.
-
-    Conflating the two concepts would silently drop provenance, so assert the
-    metadata job still exists and still uploads its JSON document.
-    """
-    jobs = _workflow()["jobs"]
-    assert "generate-release-artifact" in jobs
-    steps = _steps(jobs["generate-release-artifact"])
-    uploaded = steps[_upload_step_index(steps)]
-    assert str(uploaded["with"]["path"]).endswith(".json")
-
-
 # ---------------------------------------------------------------------------
 # The artifact is traceable to an exact commit
 # ---------------------------------------------------------------------------

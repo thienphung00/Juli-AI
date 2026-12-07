@@ -200,32 +200,6 @@ def test_mmu7_operations_adapter_delegates_to_public_api():
         )
 
 
-def test_mmu7_cycle_audit_no_operations_to_execution_edge():
-    """AC4: import graph has no operations → execution edge."""
-    import sys
-
-    sys.path.insert(0, str(REPO_ROOT / "agent-runtime" / "scripts" / "ci"))
-    from common import collect_import_graph, parse_architecture_map
-
-    modules = parse_architecture_map(REPO_ROOT / "docs" / "architecture" / "map.md")
-    graph = collect_import_graph(modules)
-
-    operations = "backend/src/juli_backend/services/operations"
-    execution_prefix = "backend/src/juli_backend/services/execution"
-
-    offenders = [
-        imported
-        for imported in graph.get(operations, set())
-        if imported.startswith(execution_prefix)
-    ]
-    assert not offenders, f"operations imports execution: {offenders}"
-
-
 def test_outcome_recording_callable_from_execution_finish_via_public_api() -> None:
     """AC2 alias for validate acceptance mapping."""
     test_mmu7_bind_celery_dispatchers_wires_outcome_recorder()
-
-
-def test_cycle_check_clean_for_execution_operations_pair() -> None:
-    """AC4 alias for validate acceptance mapping."""
-    test_mmu7_cycle_audit_no_operations_to_execution_edge()

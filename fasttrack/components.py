@@ -247,7 +247,7 @@ def _imports(source: str) -> list[str]:
 
 
 _REF = re.compile(
-    r"""["'/ ]((?:agent-runtime|fasttrack|infra|apps|docs|scripts|packages|\.github|\.claude|\.cursor|"""
+    r"""["'/ ]((?:fasttrack|infra|apps|docs|scripts|packages|\.github|\.claude|\.cursor|"""
     r"""backend/src/juli_backend|ios|eval)/[A-Za-z0-9_./-]*[A-Za-z0-9_])"""
 )
 
@@ -272,7 +272,6 @@ def _fixed_core(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
     return (
         path.startswith("tests/support/")
-        or path.startswith("tests/fixtures/import_boundaries/")
         or name in {"conftest.py", "README.md", "__init__.py", "COMPONENTS.toml"}
     )
 
