@@ -85,6 +85,8 @@ export interface ComboRow {
   readonly notes: readonly string[];
   readonly inputs?: unknown;
   readonly result?: OptionResult | null;
+  /** Owner 2026-12-07: the variation_set version "Thêm vào kế hoạch" saves; null for a bundle. */
+  readonly version?: BuilderVersion | null;
 }
 export interface ComboResponse {
   readonly as_of: string;
@@ -135,6 +137,8 @@ export interface KolSetupRow {
   readonly sample: KolSample | null;
   readonly inputs?: unknown;
   readonly result?: OptionResult | null;
+  /** Owner 2026-12-07: the affiliate version "Thêm vào kế hoạch" saves. */
+  readonly spec?: BuilderVersion | null;
 }
 export interface KolResponse {
   readonly as_of: string;
