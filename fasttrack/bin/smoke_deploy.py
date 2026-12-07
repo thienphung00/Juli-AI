@@ -393,9 +393,7 @@ def ro_engine() -> Any:
         },
     )
 
-    event.listen(
-        eng.sync_engine, "connect", lambda conn, _rec: apply_ro_settings(conn, settings)
-    )
+    event.listen(eng.sync_engine, "connect", lambda conn, _rec: apply_ro_settings(conn, settings))
     return eng
 
 

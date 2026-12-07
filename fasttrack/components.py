@@ -270,10 +270,12 @@ def load_test_assignments(root: str | Path) -> dict[str, str]:
 
 def _fixed_core(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
-    return (
-        path.startswith("tests/support/")
-        or name in {"conftest.py", "README.md", "__init__.py", "COMPONENTS.toml"}
-    )
+    return path.startswith("tests/support/") or name in {
+        "conftest.py",
+        "README.md",
+        "__init__.py",
+        "COMPONENTS.toml",
+    }
 
 
 def assign_test(

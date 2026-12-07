@@ -107,9 +107,7 @@ def find_privilege_violations(database_url: str) -> dict[str, list[tuple[str, st
 def main() -> int:
     database_url = os.environ.get("DATABASE_URL", "").strip()
     if not database_url:
-        print(
-            "check_public_schema_privileges: DATABASE_URL is not set", file=sys.stderr
-        )
+        print("check_public_schema_privileges: DATABASE_URL is not set", file=sys.stderr)
         return 1
 
     violations = find_privilege_violations(database_url)
