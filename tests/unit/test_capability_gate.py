@@ -33,7 +33,8 @@ BODY = {"code": "not_a_shopee_shop", "message": "this shop is not on Shopee"}
 # +4 batch-1204 T6: the cost editor routes of demo_shopee_builder (`builder_cost_rows`,
 # `builder_cost_preview` GET/POST on `_gate_r`, `builder_cost_save` PUT, `builder_cost_clear`
 # DELETE on `_gate_w`): Shopee-only, each refuses a TikTok shop through the same gate
-SELLER_GATED = 94
+# +1 batch b1207-restock: seller GET /demo/shopee/recommendations/plan/stock (`_gate_r`)
+SELLER_GATED = 95
 OPS_GATED = 94
 
 

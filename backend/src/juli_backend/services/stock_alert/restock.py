@@ -28,14 +28,15 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED
+from juli_backend.services.metrics.registry import PARAMS
 from juli_backend.services.stock_alert import data as stock_data
 from juli_backend.services.stock_alert import stock_basis as sb
 from juli_backend.services.stock_alert.forecast import CardEffect, days_left
 
-#: days from ordering to the stock being sellable; then the days it must last (defaults; a shop
-#: setting comes later)
-LEAD_DAYS = 7
-COVER_DAYS = 14
+#: days from ordering to the stock being sellable; then the days it must last (the registry's
+#: ``PARAMS`` defaults; a shop setting comes later)
+LEAD_DAYS = int(PARAMS["lead_time_days"])
+COVER_DAYS = int(PARAMS["cover_days"])
 
 
 @dataclass(frozen=True)
