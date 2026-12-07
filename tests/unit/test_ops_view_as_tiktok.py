@@ -20,8 +20,12 @@ import pytest
 from juli_backend.api.app import create_app
 from tests.support.api import authenticate, build_app, client_for
 from tests.support.builders import make_shop, make_user
+from tests.unit import test_w3_t2_routes_golden as golden
 from tests.unit.test_ops_shopee_dashboards import _ops_client
-from tests.unit.test_w3_t2_routes_golden import ROUTES, tiktok  # noqa: F401
+
+#: pytest collects the golden module's TikTok shop fixture under this name
+tiktok = golden.tiktok
+ROUTES = golden.ROUTES
 
 DEMO = "/v1/demo/shopee"
 PARAMS = {"period": "7d"}
