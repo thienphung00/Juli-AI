@@ -51,6 +51,17 @@ async def test_a_genuinely_new_line_with_an_unknown_sku_gets_the_unmapped_id(ses
     assert await _item_of(session, 1) == UNMAPPED_ITEM
 
 
+async def test_a_new_line_gets_the_unmapped_id_whatever_its_status(session):
+    """The Postgres gateway test posts a refunded_accepted line with a SKU label and no item id:
+    the status never changes the item id (new line: ``sku:unmapped``, label kept in the sku
+    column)."""
+    _, shop = await make_tenant(session)
+    for n, status in ((11, "delivered"), (12, "refunded_accepted")):
+        row = _row(n).model_copy(update={"status": status})
+        await write_order_lines(session, [row], None, _provenance(shop.id))
+        assert await _item_of(session, n) == UNMAPPED_ITEM
+
+
 async def _repost_over(session, stored_item: str) -> str:
     _, shop = await make_tenant(session)
     await write_order_lines(session, [_row(2)], None, _provenance(shop.id))

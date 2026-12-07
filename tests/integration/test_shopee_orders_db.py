@@ -265,7 +265,9 @@ async def test_the_gateway_writes_the_p90_datasets_as_the_runtime_role(shopee_te
     assert line.status == "refunded_accepted"
     assert (float(line.fee_fixed), float(line.fee_payment)) == (4000.0, 2000.0)
     assert (float(line.seller_subsidy), float(line.buyer_shipping_fee)) == (20000.0, 5000.0)
-    assert line.ad_attributed is None and line.item_id == "sku:SKU-A-1"
+    # T8-9: a SKU the catalogue does not know is stored under the ONE unmapped id (the label
+    # stays in the sku columns), whatever the line's status
+    assert line.ad_attributed is None and line.item_id == "sku:unmapped"
     # T5: a naive order time is Vietnam local, stored as timestamptz -- the same instant
     assert line.paid_at == datetime(2026, 10, 5, 10, 20, tzinfo=VN_TZ)
 
