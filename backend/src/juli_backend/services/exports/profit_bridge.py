@@ -206,6 +206,12 @@ def _refund_figure(
     if not refunds and returned is None:
         return None
     if refunds_in_gmv and view.metrics.gmv is not None:
+        # the held share is allocated from the GMV less the cancelled figure: a dash while that
+        # figure is unknown or covers under 100 % of the days (owner Q95)
+        if getattr(view.metrics, "cancelled_unknown", False) or not getattr(
+            view.metrics, "cancelled_complete", True
+        ):
+            return None
         return float(held)
     return float(sum((ln.order_value for ln, _ in refunds), ZERO))
 

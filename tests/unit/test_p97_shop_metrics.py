@@ -181,11 +181,13 @@ async def test_every_surface_shows_the_same_core_metrics(session, seeded, monkey
         # owner #103 10a: the cancelled-after-confirmation share is its own row, not a product's;
         # the products plus that row (plus the stored residual) are the shop
         # batch-1204 T2: the cancelled-after-confirm row is Shopee's own day total only (never a
-        # line share): this seed's totals state no cancelled sales, so the row is absent (known,
-        # not unknown) and the seed's cancelled order lines are not in the shop's GMV
+        # line share): this seed's totals state no cancelled sales (no key on any day), so the
+        # stored window reads it as unknown, like the live path (B5-3): no row, a dash for what
+        # is derived from it, never a 0
         cancelled = sm["cancelled_after_confirm"]
-        assert cancelled is None and sm["cancelled_known"] is True
-        assert listed + (sm["unattributed_gmv"] or 0) == pytest.approx(gmv, abs=1)
+        assert cancelled is None and sm["cancelled_known"] is False
+        assert sm["cancelled_complete"] is False and sm["unattributed_gmv"] is None
+        assert listed <= gmv
         # Phân tích (ranking cell of the "all" source)
         cell = rk["cell"]["now"]
         assert cell == pytest.approx(gmv / 7, abs=0.01)

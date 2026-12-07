@@ -187,13 +187,14 @@ def with_cancelled_row(
     *,
     now_complete: bool = True,
     prev_complete: bool = True,
+    now_unknown: bool = False,
+    prev_unknown: bool = False,
 ) -> list[tq.ProductRow]:
     """The "Cả shop" row without the cancelled-after-confirmation share, then (before it) that
     share as its own row ("Đơn hủy sau xác nhận", owner #103 10a), only when non-zero: the sheet
     still sums to the shop. ``now`` / ``prev`` = (GMV, đơn). A period whose cancelled total is
-    incomplete (owner Q95) shows its partial row, and the rest of that period is a dash."""
-    if not any((*now, *prev)):
-        return [rest]
+    incomplete (owner Q95) shows its partial row, and the rest of that period is a dash; an
+    unknown period's own row is a dash too, never 0."""
 
     def take(fig: tq.Figures, got: tuple[float, float], complete: bool) -> tq.Figures:
         return replace(
@@ -202,17 +203,23 @@ def with_cancelled_row(
             orders=None if fig.orders is None or not complete else fig.orders - got[1],
         )
 
-    def own(got: tuple[float, float]) -> tq.Figures:
-        return tq.Figures(gmv=got[0], orders=got[1])
+    def own(got: tuple[float, float], unknown: bool) -> tq.Figures:
+        return tq.Figures() if unknown else tq.Figures(gmv=got[0], orders=got[1])
 
+    shop = tq.ProductRow(
+        rest.product_id, rest.name, take(rest.now, now, now_complete),
+        take(rest.prev, prev, prev_complete),
+    )  # fmt: skip
+    if not any((*now, *prev)):
+        return [shop]  # nothing to show as a row; a period that is not complete is still a dash
     return [  # "Cả shop" stays the last row
-        tq.ProductRow(tq.CANCELLED_ROW_ID, tq.CANCELLED_ROW_NAME, own(now), own(prev)),
         tq.ProductRow(
-            rest.product_id,
-            rest.name,
-            take(rest.now, now, now_complete),
-            take(rest.prev, prev, prev_complete),
+            tq.CANCELLED_ROW_ID,
+            tq.CANCELLED_ROW_NAME,
+            own(now, now_unknown),
+            own(prev, prev_unknown),
         ),
+        shop,
     ]
 
 
@@ -526,6 +533,10 @@ async def collect_tong_quan(
                 _cancelled_pair(view.metrics),
                 _cancelled_pair(pview.metrics) if pview is not None else (0.0, 0.0),
                 now_complete=getattr(view.metrics, "cancelled_complete", True),
+                now_unknown=getattr(view.metrics, "cancelled_unknown", False),
+                prev_unknown=getattr(pview.metrics, "cancelled_unknown", False)
+                if pview is not None
+                else False,
                 prev_complete=getattr(pview.metrics, "cancelled_complete", True)
                 if pview is not None
                 else True,

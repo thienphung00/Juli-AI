@@ -198,7 +198,7 @@ def test_day_totals_only_and_no_total_is_unknown_never_a_line_guess():
     assert resolve_cancelled(D(0)).unknown is False  # a real 0 total is a known 0
     assert resolve_refund(None, None) is None  # both sources missing: a dash, never 0
     assert resolve_refund(D(5), D(9)) == D(9)  # per-order lines come first
-    assert resolve_refund(D(0), None) is None  # a stated 0 total is unpopulated, not a known 0
+    assert resolve_refund(D(0), None) == D(0)  # owner Q95: a stated 0 total is a known 0
     assert resolve_refund(D(0), D(9)) == D(9)
     assert resolve_refund(D(5), None) == D(5)
     assert resolve_refund(None, D(9)) == D(9)
@@ -440,3 +440,115 @@ def test_unattributed_gmv_is_unknown_while_the_cancelled_figure_is_incomplete():
     assert dash.unattributed_of(D(1000), D(700), D(100), True) == D(200)
     assert dash.unattributed_of(D(1000), D(700), D(100), False) is None  # a dash, never 0
     assert dash.unattributed_of(None, D(0), D(0), True) == D(0)
+
+
+# ---- verifier round 2 (F1-F4, F7) -------------------------------------------------------------
+
+
+def _refund_view(cancelled_complete):
+    """GMV 1000, cancelled 100 stated, pending 300, refund 100, delivered 600 (F1)."""
+    pairs = [
+        _pair("d1", 600, 3, 100),
+        _pair("t1", 300, 3, status=OrderStatus.IN_TRANSIT),
+        _pair("r1", 100, 3, status=OrderStatus.RETURNED),
+    ]
+    v = _bridge_view(pairs, 1000, (100, 1), returned=None)
+    v.metrics.cancelled_complete = cancelled_complete
+    return v
+
+
+def test_the_refund_row_is_a_dash_while_cancelled_is_partial_and_unchanged_when_full():
+    full = profit_bridge(_refund_view(True))
+    assert full.derived_unknown is False and full.refund_gmv is not None
+    part = profit_bridge(_refund_view(False))
+    assert part.derived_unknown is True
+    assert part.refund_gmv is None  # allocated from GMV less a partial cancelled: a dash
+    assert (part.lost_gmv, part.paid_success) == (100, None)  # the cancelled row stays partial
+
+
+def _two_day_lines():
+    from tests.unit.test_r1_dec_ads_cancel import _line
+
+    def view(*orders):
+        return SimpleNamespace(
+            pairs=[(_line(o, "A", 100), None) for o in orders], line_orders=len(orders)
+        )
+
+    return view
+
+
+def test_product_gmv_is_the_same_live_and_stored_on_a_partial_window():
+    """Day 1 states cancelled 20, day 2 has no key: the window is partial (1/2). Live scales the
+    window with the partial sum (200 - 20); stored adds the two day rows (80 + 100): both 180."""
+    view = _two_day_lines()
+    live = dash._splits(view("o1", "o2"), D(200), 2, None, D(20))[0]["A"].gmv
+    day1 = dash._splits(view("o1"), D(100), 1, None, D(20))[0]["A"].gmv
+    day2 = dash._splits(view("o2"), D(100), 1, None, D(0))[0]["A"].gmv
+    assert (live, day1 + day2) == (D(180), D(180))
+
+
+def _rest():
+    return tq.ProductRow("shop", "Shop", tq.Figures(gmv=1000.0, orders=10), tq.Figures())
+
+
+def test_an_unknown_period_dashes_the_rest_even_when_both_cancelled_pairs_are_zero():
+    got = with_cancelled_row(_rest(), (0.0, 0.0), (0.0, 0.0), now_complete=False, now_unknown=True)
+    assert [(r.now.gmv, r.now.orders) for r in got] == [(None, None)]  # no cancelled row, a dash
+    clean = with_cancelled_row(_rest(), (0.0, 0.0), (0.0, 0.0))
+    assert [(r.now.gmv, r.now.orders) for r in clean] == [(1000.0, 10.0)]  # full zero: untouched
+
+
+def test_an_unknown_period_never_renders_as_a_zero_cancelled_row():
+    got = with_cancelled_row(
+        _rest(), (0.0, 0.0), (50.0, 1.0), now_complete=False, now_unknown=True, prev_complete=True
+    )
+    assert (got[0].now.gmv, got[0].now.orders) == (None, None)  # unknown, not 0
+    assert (got[0].prev.gmv, got[0].prev.orders) == (50.0, 1.0)
+    assert (got[1].now.gmv, got[1].now.orders) == (None, None)
+
+
+def test_the_exact_period_branch_keeps_the_day_coverage(monkeypatch):
+    import asyncio
+
+    from juli_backend.services.shopee_analytics import loaders
+    from juli_backend.services.shopee_analytics.windows import Window
+
+    days = [_day(d, cancelled_sales=10 * d, cancelled_orders=d) for d in (1, 2, 3)]
+    period = SimpleNamespace(
+        period_start=date(2026, 11, 1), period_end=date(2026, 11, 5), gmv=500, orders=5
+    )
+
+    class Daily:
+        def __init__(self, _s):
+            pass
+
+        async def window(self, *a, **k):
+            return days
+
+    class Period:
+        def __init__(self, _s):
+            pass
+
+        async def overlapping(self, *a, **k):
+            return [period]
+
+    monkeypatch.setattr(loaders, "PlatformDailyMetricsRepo", Daily)
+    monkeypatch.setattr(loaders, "PlatformPeriodMetricsRepo", Period)
+    got = asyncio.run(
+        loaders.load_shop_totals(None, None, Window(date(2026, 11, 1), date(2026, 11, 5)))
+    )
+    assert got.basis == "period"
+    assert (got.cancelled_gmv, got.cancelled_orders) == (D(60), 6)
+    assert got.outcome_days["cancelled_gmv"] == (3, 3)
+    assert got.outcome_days["returned_gmv"] == (0, 3) and got.returned_gmv is None
+
+
+def test_returned_coverage_is_data_next_to_the_cancelled_one():
+    assert dash.cancelled_coverage((3, 5), False) == {"days_with": 3, "days": 5, "share": 0.6}
+    assert dash.outcome_days_of(
+        {"returned_gmv": (2, 5), "returned_orders": (4, 5)}, "returned"
+    ) == (
+        2,
+        5,
+    )
+    assert dash.outcome_days_of({}, "returned") is None  # not tracked = full

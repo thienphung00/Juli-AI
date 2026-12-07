@@ -129,12 +129,21 @@ def cancelled_of(view: PeriodView) -> tuple[Decimal, int, bool]:
     return gmv.value, int(orders.value), gmv.unknown or orders.unknown
 
 
-def cancelled_coverage_of(view: PeriodView) -> tuple[int, int] | None:
-    """(days with Shopee's cancelled total, counted days) of the window, the lower of the two
-    cancelled figures; ``None`` = not tracked = the full total (default for old callers)."""
-    held = getattr(view.data.totals, "outcome_days", None) or {}
-    pairs = [held[k] for k in ("cancelled_gmv", "cancelled_orders") if k in held]
+def outcome_days_of(held: Mapping[str, tuple[int, int]], prefix: str) -> tuple[int, int] | None:
+    """(days with Shopee's ``prefix`` total, counted days), the lower of the pair's two figures
+    (``cancelled`` / ``returned``); ``None`` = not tracked = the full total."""
+    pairs = [held[k] for k in (f"{prefix}_gmv", f"{prefix}_orders") if k in held]
     return min(pairs, key=lambda p: (p[0], -p[1])) if pairs else None
+
+
+def cancelled_coverage_of(view: PeriodView) -> tuple[int, int] | None:
+    """The window's cancelled coverage (see :func:`outcome_days_of`)."""
+    return outcome_days_of(getattr(view.data.totals, "outcome_days", None) or {}, "cancelled")
+
+
+def returned_coverage_of(view: PeriodView) -> tuple[int, int] | None:
+    """The window's returned coverage (see :func:`outcome_days_of`)."""
+    return outcome_days_of(getattr(view.data.totals, "outcome_days", None) or {}, "returned")
 
 
 def allocate(total: Decimal, parts: dict[str, Decimal]) -> dict[str, Decimal]:
@@ -207,6 +216,9 @@ class ShopMetrics:
     cancelled_unknown: bool = False
     #: B5-3: (days with Shopee's cancelled total, counted days); ``None`` = the full total
     cancelled_days: tuple[int, int] | None = None
+    #: B5-3 F7: Shopee's returned total coverage as data (days with it, counted days)
+    returned_days: tuple[int, int] | None = None
+    returned_unknown: bool = False
 
     @property
     def cancelled_complete(self) -> bool:
@@ -290,6 +302,7 @@ class ShopMetrics:
             "cancelled_known": not self.cancelled_unknown,
             "cancelled_complete": self.cancelled_complete,
             "cancelled_coverage": cancelled_coverage(self.cancelled_days, self.cancelled_unknown),
+            "returned_coverage": cancelled_coverage(self.returned_days, self.returned_unknown),
             "read_from": self.read_from,
             "sources": dict(self.sources),
             "split_note": SPLIT_NOTE,
@@ -446,8 +459,9 @@ def shop_metrics(
     cancelled = cancelled_of(view)
     cancelled_days = cancelled_coverage_of(view)
     complete = cancelled_is_complete(cancelled_days, cancelled[2])
-    # an incomplete cancelled figure never scales the products (as an unknown one never did)
-    splits, scale, _ = _splits(view, gmv, orders, spread, cancelled[0] if complete else ZERO)
+    # the same figure scales the products live and, day by day, in the stored rows: a partial
+    # sum is applied as stated (an unknown one is 0), so both paths give the same product GMV
+    splits, scale, _ = _splits(view, gmv, orders, spread, cancelled[0])
     views, clicks = _funnel(view)
     daily = view.data.ads_daily
     p = view.profit
@@ -485,6 +499,8 @@ def shop_metrics(
         cancelled_orders=cancelled[1],
         cancelled_unknown=cancelled[2],
         cancelled_days=cancelled_days,
+        returned_days=returned_coverage_of(view),
+        returned_unknown=_days_unknown(returned_coverage_of(view)),
         days_with_data=_raw_days(view) if orders is not None else 0,
         sources={
             "gmv": gmv_tag,
@@ -505,14 +521,16 @@ def _raw_days(view: PeriodView) -> int:
     return max(t.days_covered, view.data.lines.days_with_orders)
 
 
+def _days_unknown(days: tuple[int, int] | None) -> bool:
+    return days is not None and days[0] == 0
+
+
+def _stored_days(stored: StoredWindow, prefix: str) -> tuple[int, int] | None:
+    return outcome_days_of({k: (c.covered, c.counted) for k, c in stored.outcomes.items()}, prefix)
+
+
 def _stored_cancelled_days(stored: StoredWindow) -> tuple[int, int] | None:
-    held = [
-        stored.outcomes[k] for k in ("cancelled_gmv", "cancelled_orders") if k in stored.outcomes
-    ]
-    if not held:
-        return None
-    low = min(held, key=lambda c: (c.covered, -c.counted))
-    return (low.covered, low.counted)
+    return _stored_days(stored, "cancelled")
 
 
 def _stored_cancelled_unknown(stored: StoredWindow) -> bool:
@@ -578,6 +596,8 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
         cancelled_orders=stored.cancelled_orders,
         cancelled_unknown=_stored_cancelled_unknown(stored),
         cancelled_days=_stored_cancelled_days(stored),
+        returned_days=_stored_days(stored, "returned"),
+        returned_unknown=_days_unknown(_stored_days(stored, "returned")),
         read_from="tables",
         sources=dict(stored.sources),
         days_with_data=stored.days_with_data,

@@ -645,6 +645,7 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
             window.days,
             window.days,
             (window.start, window.end),
+            **outcomes,
         )
     if by_day:
         return ShopTotals(gmv, _int(orders), "partial_daily", len(by_day), window.days, **outcomes)
