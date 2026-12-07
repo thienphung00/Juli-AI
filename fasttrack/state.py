@@ -64,6 +64,22 @@ optional everywhere (old forms keep working; session-keyed claims are still hono
                                          line per active batch
   claim-migration N --batch B ...        claim for a batch; `check --batch B` compares
                                          batch-to-batch (migrations, `batch --owns` paths)
+
+W50b (grill 2026-12-07 G9/G10; components + rules from fasttrack/components.py, else warnings):
+  ask TEXT --batch B --rec R [--checked "p1,p2"] [--rules R1,R2] [--not-answered WHY]
+                                         searches the batch's component docs, GLOSSARY.md,
+                                         DECISIONS.md, pipeline-grill-*.md and decisions first:
+                                         a strong match prints "answered by <file>:<line>: ..."
+                                         and exits 4 (--not-answered records it anyway); weak
+                                         matches (top 3) are attached to the recorded ask
+  decide TEXT --batch B [--consistent | --overrides RULE --reason WHY]
+                                         exits 5 when the text overlaps RULES.toml terms of the
+                                         batch's components, unless one of the flags is given
+  batch B --component c1,c2              `check --batch B` blocks paths of other components in
+                                         the batch's diff vs the deploy tip (item add / claim-
+                                         migration take --component, default the batch's)
+  msg TO TEXT [--batch B] [--session S]  message to a component or session (ledger + hook show
+  msg --read (--batch B | --to X)        unread ones); --read marks them read
 """
 
 from __future__ import annotations
@@ -155,6 +171,7 @@ def empty_state() -> dict[str, Any]:
         "suite_lock": None,
         "slices": {},
         "items": [],
+        "messages": [],
     }
 
 
@@ -442,6 +459,9 @@ def blockers(
                     block.append(f"migration {n} is claimed by {claim_holder(c)}, not {who}")
     if batch:
         block.extend(path_overlaps(st, batch))
+        cblock, cadv = component_problems(st, batch, branch)
+        block.extend(cblock)
+        adv.extend(cadv)
     for a in st["asks"]:
         if a.get("status") == "open" and (
             (session and a.get("session") == session) or (batch and a.get("batch") == batch)
@@ -915,6 +935,310 @@ def find_duplicate(st: dict[str, Any], text: str, batch: str | None) -> dict[str
     return hits[0] if hits else None
 
 
+# --------------------------------------------------------------------------------------
+# W50b (grill 2026-12-07 G9/G10): docs-first asks, rule-checked decisions, components,
+# messages, session names. The component map and rules come from fasttrack/components.py
+# (track t3); without it every W50b check degrades to a warning (old checkouts keep working).
+# --------------------------------------------------------------------------------------
+
+GRILL_GLOB = "/Users/macos/Juli-AI-v2/pipeline-grill-*.md"
+DOCS_STRONG = 0.8  # share of the question's words a passage covers: "answered by"
+DOCS_WEAK = 0.5  # attached to the recorded ask
+DOCS_ATTACH = 3
+DOCS_MIN_WORDS = 3  # a shorter question is never "answered" by a passage
+_PASSAGE_START = re.compile(r"^\s{0,3}(?:[-*+] |\d+[.)] |\||#)")
+_MMDD = re.compile(r"^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")
+SESSION_NAME_FORM = "<component>-<task>-<MMDD>"
+
+
+def _components_api() -> Any:
+    """fasttrack/components.py beside this file, or None (pre-W50b checkout)."""
+    path = Path(__file__).resolve().parent / "components.py"
+    if not path.is_file():
+        return None
+    name = "juli_fasttrack_components_for_state"
+    try:
+        import importlib.util
+
+        mod = sys.modules.get(name)
+        if mod is None:
+            spec = importlib.util.spec_from_file_location(name, path)
+            if not spec or not spec.loader:
+                return None
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[name] = mod
+            spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        sys.modules.pop(name, None)
+        return None
+
+
+def repo_root() -> Path:
+    top = git("rev-parse", "--show-toplevel", check=False)
+    return Path(top) if top else Path(__file__).resolve().parent.parent
+
+
+def load_comps(root: Path | None = None) -> dict[str, Any] | None:
+    api = _components_api()
+    if api is None:
+        return None
+    try:
+        return api.load_components(root or repo_root())
+    except Exception:
+        return None
+
+
+def load_rule_list(root: Path | None = None) -> list[Any] | None:
+    api = _components_api()
+    if api is None:
+        return None
+    try:
+        return list(api.load_rules(root or repo_root()))
+    except Exception:
+        return None
+
+
+def batch_components(st: dict[str, Any], batch: str | None) -> list[str]:
+    return list((st["batches"].get(batch or "") or {}).get("components") or [])
+
+
+def split_list(raw: str | None) -> list[str]:
+    return [x.strip() for x in (raw or "").split(",") if x.strip()]
+
+
+def doc_passages(path: Path) -> list[tuple[int, str]]:
+    """(start line, text) per paragraph: a blank line, a list item, a table row or a
+    heading starts a new passage; indented continuation lines join the current one."""
+    out: list[tuple[int, str]] = []
+    buf: list[str] = []
+    start = 0
+    try:
+        lines = path.read_text(errors="ignore").splitlines()
+    except OSError:
+        return out
+    for n, line in enumerate(lines, 1):
+        if not line.strip() or (buf and _PASSAGE_START.match(line)):
+            if buf:
+                out.append((start, " ".join(buf)))
+                buf = []
+        if line.strip():
+            if not buf:
+                start = n
+            buf.append(line.strip())
+    if buf:
+        out.append((start, " ".join(buf)))
+    return out
+
+
+def _resolve_doc(root: Path, entry: str) -> list[Path]:
+    """A components.toml docs entry: a file, a directory (its *.md) or `ADR-nnn`."""
+    if re.fullmatch(r"ADR-\d+", entry):
+        return sorted((root / "docs" / "adr").glob(f"{entry}*.md"))
+    p = root / entry
+    if p.is_dir():
+        return sorted(p.glob("*.md"))
+    return [p] if p.is_file() else []
+
+
+def docs_corpus(st: dict[str, Any], batch: str | None, root: Path) -> list[tuple[str, Path]]:
+    """(label, path) in search order: the batch's component docs, GLOSSARY, DECISIONS,
+    grill pages. Recorded decisions are added by search_docs."""
+    out: list[tuple[str, Path]] = []
+    api = _components_api()
+    comps = load_comps(root)
+    if api is not None and comps is not None:
+        for c in batch_components(st, batch):
+            try:
+                entries = api.docs_for(c, comps)
+            except Exception:
+                entries = []
+            for e in entries:
+                out += [(str(p.relative_to(root)), p) for p in _resolve_doc(root, e)]
+    for rel in ("fasttrack/GLOSSARY.md", "fasttrack/DECISIONS.md"):
+        if (root / rel).is_file():
+            out.append((rel, root / rel))
+    import glob as _glob
+
+    out += [(g, Path(g)) for g in sorted(_glob.glob(GRILL_GLOB))]
+    seen: set[str] = set()
+    unique = []
+    for label, path in out:
+        key = str(path.resolve())
+        if key not in seen:
+            seen.add(key)
+            unique.append((label, path))
+    return unique
+
+
+def passage_cover(question_words: list[str], passage: str, cache: dict) -> float:
+    """Share of the question's folded words the passage covers (the duplicate check's word
+    match); a question word with a number or a negation left unmatched caps it below strong."""
+    if not question_words:
+        return 0.0
+    pw = _fold(passage)
+    unmatched = []
+    hit = 0
+    for x in question_words:
+        found = False
+        for y in pw:
+            key = (x, y)
+            m = cache.get(key)
+            if m is None:
+                m = cache[key] = _word_match(x, y)
+            if m:
+                found = True
+                break
+        if found:
+            hit += 1
+        else:
+            unmatched.append(x)
+    score = hit / len(question_words)
+    if any(_NUM_RE.search(w) or w in _NEGATIONS for w in unmatched):
+        score = min(score, DOCS_STRONG - 0.01)
+    return score
+
+
+def search_docs(
+    st: dict[str, Any], text: str, batch: str | None, root: Path | None = None
+) -> list[dict[str, Any]]:
+    """Passages scoring >= DOCS_WEAK, best first: {file, line, passage, score}."""
+    root = root or repo_root()
+    qw = _fold(text)
+    cache: dict = {}
+    hits: list[dict[str, Any]] = []
+    order = 0
+    for label, path in docs_corpus(st, batch, root):
+        for line, passage in doc_passages(path):
+            s = passage_cover(qw, passage, cache)
+            if s >= DOCS_WEAK:
+                hits.append(
+                    {
+                        "file": label,
+                        "line": line,
+                        "passage": passage[:400],
+                        "score": round(s, 3),
+                        "_o": order,
+                    }
+                )
+            order += 1
+    for d in st["decisions"]:
+        s = passage_cover(qw, d.get("text", ""), cache)
+        if s >= DOCS_WEAK:
+            hits.append(
+                {
+                    "file": f"state.py:D{d['id']}",
+                    "line": None,
+                    "passage": d.get("text", "")[:400],
+                    "score": round(s, 3),
+                    "_o": order,
+                }
+            )
+        order += 1
+    hits.sort(key=lambda h: (-h["score"], h["_o"]))
+    for h in hits:
+        h.pop("_o")
+    return hits
+
+
+def _where(h: dict[str, Any]) -> str:
+    return h["file"] if h.get("line") is None else f"{h['file']}:{h['line']}"
+
+
+def rule_overlaps(text: str, rules: list[Any], components: list[str]) -> list[Any]:
+    """Rules whose match terms occur in `text` (every folded word of a term matches a word
+    of the text). With components, only rules that bind one of them (or "all")."""
+    tw = _fold(text)
+    out = []
+    for r in rules:
+        binds = list(getattr(r, "components", ()) or ())
+        if components and binds and "all" not in binds and not set(binds) & set(components):
+            continue
+        for term in getattr(r, "terms", ()) or ():
+            words = _fold(term)
+            if words and all(any(_word_match(w, y) for y in tw) for w in words):
+                out.append(r)
+                break
+    return out
+
+
+def component_problems(
+    st: dict[str, Any], batch: str, ref: str | None, root: Path | None = None
+) -> tuple[list[str], list[str]]:
+    """(blocking, advisory): paths the batch's diff vs the deploy tip touches outside its
+    listed components. A batch without components is not checked (pre-W50b batches)."""
+    mine = batch_components(st, batch)
+    tip = st["deploy_branch"].get("tip")
+    if not mine or not tip:
+        return [], []
+    api = _components_api()
+    comps = load_comps(root)
+    if api is None or comps is None:
+        return [], ["components map not readable: write scope not checked"]
+    ref = ref or batch
+    if not git("rev-parse", "--verify", "--quiet", ref, check=False):
+        return [], [f"{ref} not found locally: write scope not checked"]
+    changed = git("diff", "--name-only", f"{tip}...{ref}", check=False).splitlines()
+    block, adv = [], []
+    for path in changed:
+        c = api.component_of(path, comps)
+        if c is None:
+            adv.append(f"{path} is in no component (components map check)")
+        elif c not in mine:
+            block.append(
+                f"{path} is component {c}, not in this batch's components ({', '.join(mine)})"
+                " — add it with `state.py batch <batch> --component ...` or move the change"
+            )
+    return block, adv
+
+
+def unread_messages(st: dict[str, Any], recipients: list[str]) -> list[dict[str, Any]]:
+    want = set(recipients)
+    return [m for m in st["messages"] if m.get("read_at") is None and m.get("to") in want]
+
+
+def message_recipients(st: dict[str, Any], batch: str) -> list[str]:
+    return [*batch_components(st, batch), batch]
+
+
+def session_name_ok(title: str | None, comps: set[str] | None, batch_comps: list[str]) -> bool:
+    """`<component>-<task>-<MMDD>`: the longest known component prefix (names like
+    `ui-shared` contain a dash), a non-empty task, a real month/day. Without a map any
+    lowercase prefix counts; with batch components the prefix must be one of them."""
+    if not title:
+        return False
+    m = re.fullmatch(r"([a-z0-9][a-z0-9-]*)-(\d{4})", title)
+    if not m or not _MMDD.match(m.group(2)):
+        return False
+    rest = m.group(1)
+    names = sorted(comps, key=len, reverse=True) if comps else []
+    comp = next((c for c in names if rest.startswith(c + "-") and len(rest) > len(c) + 1), None)
+    if comps and comp is None:
+        return False
+    if comp is None:
+        comp, _, task = rest.partition("-")
+        if not task:
+            return False
+    return not batch_comps or comp in batch_comps
+
+
+def session_name_hint(
+    st: dict[str, Any],
+    batch: str | None,
+    title: str | None,
+    today: str | None = None,
+    root: Path | None = None,
+) -> str | None:
+    """One line for the SessionStart hook when the session has no proper name; never blocks."""
+    comps = load_comps(root)
+    mine = batch_components(st, batch)
+    if session_name_ok(title, set(comps) if comps else None, mine):
+        return None
+    mmdd = today or dt.datetime.now().strftime("%m%d")
+    comp = mine[0] if mine else "<component>"
+    return f"name this session `{comp}-<task>-{mmdd}` (`{SESSION_NAME_FORM}`, /rename)"
+
+
 def parse_qid(raw: str) -> int:
     return int(raw[1:] if raw[:1] in ("Q", "q") else raw.lstrip("#"))
 
@@ -961,7 +1285,13 @@ def supersede(st: dict[str, Any], old_id: int, new_id: int) -> list[str]:
     return flipped
 
 
-def record_session(session_id: str, batch: str | None, source: str, wait_s: float = 0.1) -> None:
+def record_session(
+    session_id: str,
+    batch: str | None,
+    source: str,
+    wait_s: float = 0.1,
+    title: str | None = None,
+) -> None:
     """The SessionStart hook's silent registration (decisions-seen + metrics only, G1
     addendum): never blocks longer than wait_s on the state lock."""
     with locked_state(wait_s=wait_s) as st:
@@ -977,9 +1307,11 @@ def record_session(session_id: str, batch: str | None, source: str, wait_s: floa
         s = st["sessions"].setdefault(session_id, {"role": "claude session (hook)", "hook": True})
         s.setdefault("started_at", now())
         s.update(batch=batch, source=source, seen_at=now(), updated_at=now())
+        if title:
+            s["title"] = title
         if st["decisions"]:
             s["decisions_seen"] = st["decisions"][-1]["id"]
-    event("session-seen", session_id=session_id, batch=batch, source=source)
+    event("session-seen", session_id=session_id, batch=batch, source=source, session_title=title)
 
 
 def resolve_batch(st: dict[str, Any], branch: str | None) -> str | None:
@@ -1051,6 +1383,15 @@ def render_ledger(
     ]
     if b.get("owns"):
         lines.append(f"owns: {', '.join(b['owns'])}")
+    if b.get("components"):
+        lines.append(f"components: {', '.join(b['components'])}")
+    unread = unread_messages(st, message_recipients(st, batch))
+    if unread:
+        lines.append(f"UNREAD MESSAGES (state.py msg --read --batch {batch} when handled):")
+        lines += [
+            f"  M{m['id']} to {m['to']} from {m.get('from') or '-'} ({m['at']}): {m['text'][:240]}"
+            for m in unread
+        ]
     for key, v in sorted(st["slices"].items()):
         if key.startswith(f"{batch}/"):
             lines.append(
@@ -1171,6 +1512,35 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if dup:
         print(f"WARN looks answered already, Q{dup['id']}: {dup.get('answer')}")
     nid = max([a["id"] for a in st["asks"]] or [0]) + 1
+    hits: list[dict[str, Any]] = []
+    if args.batch:
+        hits = search_docs(st, args.text, args.batch)
+        strong = hits[0] if hits and hits[0]["score"] >= DOCS_STRONG else None
+        if strong and len(_fold(args.text)) < DOCS_MIN_WORDS:
+            strong = None
+        if strong and not args.not_answered:
+            event(
+                "ask-answered-by-docs",
+                batch=args.batch,
+                file=strong["file"],
+                line=strong["line"],
+                score=strong["score"],
+                session=args.session,
+            )
+            print(f"answered by {_where(strong)}: {strong['passage']}")
+            return 4
+        if strong:
+            event(
+                "ask-docs-overridden",
+                id=nid,
+                batch=args.batch,
+                file=strong["file"],
+                line=strong["line"],
+                score=strong["score"],
+                reason=args.not_answered,
+            )
+    else:
+        print("WARN no --batch: docs not searched (state.py ask TEXT --batch B)", file=sys.stderr)
     rec: dict[str, Any] = {
         "id": nid,
         "session": args.session or "",
@@ -1184,6 +1554,19 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         rec["rec"] = args.rec
     if args.scope:
         rec["scope"] = True
+    if hits:
+        rec["attached"] = hits[:DOCS_ATTACH]
+    if args.checked:
+        rec["checked"] = split_list(args.checked)
+    if args.rules:
+        rec["rules"] = split_list(args.rules)
+        known = load_rule_list()
+        if known is not None:
+            unknown = sorted(set(rec["rules"]) - {r.id for r in known})
+            if unknown:
+                print(f"WARN unknown rule ids: {', '.join(unknown)}", file=sys.stderr)
+    if args.not_answered:
+        rec["not_answered"] = args.not_answered
     st["asks"].append(rec)
     event("ask", id=nid, session=args.session, batch=args.batch)
     if args.scope:
@@ -1196,6 +1579,23 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
 
 
 def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    if args.overrides and not (args.reason or "").strip():
+        print("REFUSED --overrides needs --reason", file=sys.stderr)
+        return 1
+    rules = load_rule_list()
+    hit = rule_overlaps(args.text, rules or [], batch_components(st, args.batch))
+    if rules is None and args.batch:
+        print("WARN rules not readable (fasttrack/components.py): not checked", file=sys.stderr)
+    if hit and not args.batch:
+        for r in hit:
+            print(f"WARN overlaps {r.id}: {r.text}")
+    elif hit and not (args.consistent or args.overrides):
+        print("REFUSED this decision overlaps owner rules:")
+        for r in hit:
+            print(f"  {r.id}: {r.text} ({r.source})")
+        print('re-run with --consistent, or --overrides <rule id> --reason "..."')
+        event("decide-rule-overlap", batch=args.batch, rules=[r.id for r in hit])
+        return 5
     old_id = None
     if args.supersedes:
         try:
@@ -1218,12 +1618,61 @@ def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         rec["rules_out"] = args.rules_out
     if old_id is not None:
         rec["supersedes"] = old_id
+    if hit and args.consistent:
+        rec["consistent_with"] = [r.id for r in hit]
+    if args.overrides:
+        rec["overrides"] = {"rule": args.overrides, "reason": args.reason}
     st["decisions"].append(rec)
     event("decision", id=nid, session=args.session, batch=args.batch)
+    if args.overrides:
+        event(
+            "rule-override",
+            decision=nid,
+            rule=args.overrides,
+            reason=args.reason,
+            batch=args.batch,
+            session=args.session,
+        )
     print(f"D{nid}: decision #{nid} recorded; every other session sees it on its next check")
     if old_id is not None:
         flipped = supersede(st, old_id, nid)
         print(f"D{old_id} superseded; items to re-brief: {', '.join(flipped) or 'none'}")
+    return 0
+
+
+def msg_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """G10 (4): a message into the recipient's ledger (component or session name)."""
+    if args.read:
+        if args.read_to:
+            who = [args.read_to]
+        elif args.batch:
+            who = message_recipients(st, args.batch)
+        else:
+            print("REFUSED msg --read needs --batch B or --to X", file=sys.stderr)
+            return 1
+        unread = unread_messages(st, who)
+        for m in unread:
+            m["read_at"] = now()
+        event("msg-read", ids=[m["id"] for m in unread], batch=args.batch, to=args.read_to)
+        print(f"{len(unread)} message(s) marked read")
+        return 0
+    if not (args.to and args.text):
+        print("REFUSED msg needs TO and TEXT (or --read)", file=sys.stderr)
+        return 1
+    nid = max([m["id"] for m in st["messages"]] or [0]) + 1
+    rec: dict[str, Any] = {
+        "id": nid,
+        "to": args.to,
+        "text": args.text,
+        "from": args.session or "",
+        "at": now(),
+        "read_at": None,
+    }
+    if args.batch:
+        rec["batch"] = args.batch
+    st["messages"].append(rec)
+    event("msg", id=nid, to=args.to, batch=args.batch, session=args.session)
+    print(f"M{nid} to {args.to}")
     return 0
 
 
@@ -1248,6 +1697,9 @@ def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
             except ValueError:
                 print(f"REFUSED {args.decision} is not a decision id (D<n>)", file=sys.stderr)
                 return 1
+        comps = split_list(args.component) or batch_components(st, args.batch)
+        if comps:
+            rec["components"] = comps
         st["items"].append(rec)
         event("item-add", id=args.item_id, batch=args.batch, track=args.track)
         print(f"item {args.item_id} added to {args.batch} (track {args.track})")
@@ -1375,6 +1827,9 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--status", choices=BATCH_STATUSES)
     b.add_argument("--pr", type=int)
     b.add_argument("--note")
+    b.add_argument(
+        "--component", help="comma-separated components this batch writes (check blocks others)"
+    )
     m = sub.add_parser("claim-migration")
     m.add_argument("number", type=int)
     m.add_argument("--session")
@@ -1383,6 +1838,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--branch", required=True)
     m.add_argument("--transfer-from", help="session that holds the claim now")
     m.add_argument("--approved-by", help="who approved the transfer, e.g. 'owner, ask #6'")
+    m.add_argument("--component", help="component(s) of the claim (default: the batch's)")
     ms = sub.add_parser("migration")
     ms.add_argument("number", type=int)
     ms.add_argument("--status", required=True, choices=MIGRATION_STATUSES)
@@ -1405,6 +1861,13 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--batch")
     a.add_argument("--rec", help="your recommended answer")
     a.add_argument("--scope", action="store_true", help="scope growth past the brief (G7)")
+    a.add_argument("--checked", help="comma-separated paths you read before asking (G9)")
+    a.add_argument("--rules", help="comma-separated RULES.toml ids the recommendation follows")
+    a.add_argument(
+        "--not-answered",
+        metavar="WHY",
+        help="a docs passage matched strongly but does not answer: record anyway",
+    )
     an = sub.add_parser("answer")
     an.add_argument("id", help="Q<n> (or the old integer id)")
     an.add_argument("text")
@@ -1419,6 +1882,11 @@ def main(argv: list[str] | None = None) -> int:
     de.add_argument("--items", help="comma-separated item ids this decision drives")
     de.add_argument("--rules-out", help="what this decision rules out")
     de.add_argument("--supersedes", help="D<n>: its linked items become re-brief")
+    de.add_argument(
+        "--consistent", action="store_true", help="checked against the overlapping rules: fits"
+    )
+    de.add_argument("--overrides", metavar="RULE_ID", help="this decision overrides a rule")
+    de.add_argument("--reason", help="why the rule is overridden (with --overrides)")
     it = sub.add_parser("item")
     isub = it.add_subparsers(dest="item_cmd", required=True)
     ia = isub.add_parser("add")
@@ -1427,6 +1895,14 @@ def main(argv: list[str] | None = None) -> int:
     ia.add_argument("--track", required=True, help="slice name used by ready/done")
     ia.add_argument("--text", required=True)
     ia.add_argument("--decision", help="D<n> this item is built on")
+    ia.add_argument("--component", help="component(s) of the item (default: the batch's)")
+    mg = sub.add_parser("msg")
+    mg.add_argument("to", nargs="?", help="a component or a session name")
+    mg.add_argument("text", nargs="?")
+    mg.add_argument("--batch", help="the batch the message is about (sender side)")
+    mg.add_argument("--session", default="", help="sender")
+    mg.add_argument("--read", action="store_true", help="mark unread messages read")
+    mg.add_argument("--to", dest="read_to", help="with --read: messages to this recipient")
     iset = isub.add_parser("set")
     iset.add_argument("item_id")
     iset.add_argument("--status", required=True, choices=ITEM_STATUSES)
@@ -1527,6 +2003,14 @@ def main(argv: list[str] | None = None) -> int:
                 s["owns"] = [x.strip() for x in args.owns.split(",") if x.strip()]
             event("session", name=args.name, role=s["role"])
         elif args.cmd == "batch":
+            if args.component:
+                comps = load_comps()
+                unknown = [
+                    c for c in split_list(args.component) if comps is not None and c not in comps
+                ]
+                if unknown:
+                    print(f"REFUSED unknown component {', '.join(unknown)}", file=sys.stderr)
+                    return 1
             b = st["batches"].setdefault(args.branch, {"notes": []})
             head = current_head(args.branch, b)
             tip = st["deploy_branch"].get("tip")
@@ -1556,6 +2040,8 @@ def main(argv: list[str] | None = None) -> int:
                 b["notes"].append({"at": now(), "text": args.note})
             if args.owns is not None:
                 b["owns"] = [x.strip() for x in args.owns.split(",") if x.strip()]
+            if args.component is not None:
+                b["components"] = split_list(args.component)
             event("batch", batch=args.branch, session=args.session, status=b["status"], head=head)
         elif args.cmd == "claim-migration":
             key = str(args.number)
@@ -1597,6 +2083,9 @@ def main(argv: list[str] | None = None) -> int:
             }
             if args.batch:
                 st["migrations"][key]["batch"] = args.batch
+            claim_comps = split_list(args.component) or batch_components(st, args.batch)
+            if claim_comps:
+                st["migrations"][key]["components"] = claim_comps
             if transfer:
                 st["migrations"][key].update(transferred_from=holder, approved_by=args.approved_by)
                 event(
@@ -1662,6 +2151,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Q{qid} answered")
         elif args.cmd == "decide":
             return decide_command(st, args)
+        elif args.cmd == "msg":
+            return msg_command(st, args)
         elif args.cmd == "item":
             return item_command(st, args)
         elif args.cmd == "drop":
