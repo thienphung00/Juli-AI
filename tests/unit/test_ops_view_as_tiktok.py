@@ -125,12 +125,17 @@ def test_the_write_sweep_sees_the_ops_write_routes() -> None:
     assert len(_ops_write_routes()) > 15
 
 
+# Write routes that legitimately answer something other than the Shopee-only gate's 409, each with
+# its reason. Anything not listed must be exactly 409 ``not_a_shopee_shop``.
+_WRITE_EXCEPTIONS: dict[tuple[str, str], int] = {}
+
+
 async def test_no_ops_write_route_accepts_a_tiktok_shop(session, monkeypatch):
     shop = await make_shop(session, await make_user(session), platform="tiktok")
     shop_id = shop.id
     await session.commit()
     app = await _ops_client(session, monkeypatch, "admin")
-    accepted: list[tuple[str, str, int]] = []
+    wrong: list[tuple[str, str, int, object]] = []
     checked = 0
     async with client_for(app) as client:
         for method, template in _ops_write_routes():
@@ -138,8 +143,45 @@ async def test_no_ops_write_route_accepts_a_tiktok_shop(session, monkeypatch):
             path = re.sub(r"\{[^}]+\}", lambda _m: str(uuid.uuid4()), path)
             response = await client.request(method, path, json={})
             checked += 1
-            if response.status_code < 400 or response.status_code >= 500:
-                accepted.append((method, template, response.status_code))
+            expected = _WRITE_EXCEPTIONS.get((method, template), 409)
+            try:
+                detail = response.json().get("detail")
+            except ValueError:
+                detail = None
+            code = detail.get("code") if isinstance(detail, dict) else None
+            if response.status_code != expected or (
+                expected == 409 and code != "not_a_shopee_shop"
+            ):
+                wrong.append((method, template, response.status_code, detail))
     app.dependency_overrides.clear()
     assert checked > 15
-    assert accepted == []
+    assert wrong == []
+
+
+async def test_a_caller_without_a_staff_role_is_refused_on_the_tiktok_analytics_reads(
+    session,
+    monkeypatch,
+    tiktok,
+):
+    from juli_backend.api.routes.ops import get_ops_user
+    from juli_backend.core.security import get_current_user
+
+    monkeypatch.setenv("OPS_CF_ACCESS_BYPASS", "1")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    stranger = await make_user(session, email=f"stranger-{uuid.uuid4().hex[:6]}@example.com")
+    shop_id = tiktok.shop_id
+    app = build_app(session)
+
+    async def current():
+        return stranger
+
+    # Signed in (token gate passed) but with no staff row: the role gate is what refuses.
+    app.dependency_overrides[get_current_user] = current
+    app.dependency_overrides[get_ops_user] = current
+    statuses = {}
+    async with client_for(app) as client:
+        for route in ROUTES:
+            response = await client.get(_ops_path(shop_id, route), params=PARAMS)
+            statuses[route] = response.status_code
+    app.dependency_overrides.clear()
+    assert statuses == dict.fromkeys(ROUTES, 403)
