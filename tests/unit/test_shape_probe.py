@@ -17,7 +17,19 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import (
+    Column,
+    Date,
+    MetaData,
+    Numeric,
+    Table,
+    Text,
+    create_engine,
+    func,
+    select,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.exc import DBAPIError
 
 REPO = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("shape_probe", REPO / "fasttrack/bin/shape_probe.py")
@@ -92,13 +104,9 @@ def _table_name() -> str:
 def table():
     name = _table_name()
     eng = create_engine(PG_URL)
+    tbl = _orders_table(name)
     with eng.begin() as c:
-        c.execute(
-            text(
-                f"CREATE TABLE public.{name} (id uuid PRIMARY KEY, shop_id uuid NOT NULL, "  # noqa: S608 - test fixture, uuid hex name
-                "order_no text, status text, amount numeric, note text, day date NOT NULL)"
-            )
-        )
+        tbl.create(c)
         rows = []
         for d in range(10):
             n = 1 if d == 4 else 6  # day 4 is a partial day; day 7 is missing: a gap
@@ -108,25 +116,39 @@ def table():
                 rows.append((uuid.uuid4(), SHOP, f"ord-{d}-{i}", "completed", 10 + i, None, d))
         rows.append((uuid.uuid4(), SHOP, "ord-0-0", "cancelled", 5, "x", 0))  # duplicate key
         rows.append((uuid.uuid4(), OTHER, "ord-9-0", "completed", 7, "y", 9))
-        for rid, shop, order_no, status, amount, note, d in rows:
-            c.execute(
-                text(
-                    f"INSERT INTO public.{name} VALUES (:i, :s, :o, :st, :a, :n, :d)"  # noqa: S608
-                ),
+        c.execute(
+            tbl.insert(),
+            [
                 {
-                    "i": rid,
-                    "s": shop,
-                    "o": order_no,
-                    "st": status,
-                    "a": amount,
-                    "n": note,
-                    "d": DAY0 + timedelta(days=d),
-                },
-            )
+                    "id": rid,
+                    "shop_id": shop,
+                    "order_no": order_no,
+                    "status": status,
+                    "amount": amount,
+                    "note": note,
+                    "day": DAY0 + timedelta(days=d),
+                }
+                for rid, shop, order_no, status, amount, note, d in rows
+            ],
+        )
     yield name
     with eng.begin() as c:
-        c.execute(text(f"DROP TABLE IF EXISTS public.{name}"))
+        tbl.drop(c, checkfirst=True)
     eng.dispose()
+
+
+def _orders_table(name: str) -> Table:
+    return Table(
+        name,
+        MetaData(schema="public"),
+        Column("id", UUID(as_uuid=True), primary_key=True),
+        Column("shop_id", UUID(as_uuid=True), nullable=False),
+        Column("order_no", Text),
+        Column("status", Text),
+        Column("amount", Numeric),
+        Column("note", Text),
+        Column("day", Date, nullable=False),
+    )
 
 
 async def _probe(name: str, **kw):
@@ -166,11 +188,11 @@ async def test_ids_and_free_text_are_hashed_numbers_kept(table):
 @requires_postgres
 async def test_a_write_inside_the_probe_session_is_rejected(table):
     async with shape.open_ro(PG_URL, limit_seconds=30) as conn:
-        with pytest.raises(Exception) as err:  # noqa: PT011 - the SQLSTATE is asserted below
-            await conn.execute(text(f"DELETE FROM public.{table}"))
+        with pytest.raises(DBAPIError) as err:
+            await conn.execute(_orders_table(table).delete())
         assert shape.sqlstate(err.value) == "25006"
     with create_engine(PG_URL).connect() as c:
-        assert c.execute(text(f"SELECT count(*) FROM public.{table}")).scalar() > 0
+        assert c.execute(select(func.count()).select_from(_orders_table(table))).scalar() > 0
 
 
 @requires_postgres
