@@ -190,7 +190,7 @@ async def test_run_poll_step_gives_the_canonical_sync_to_orders_and_returns_only
         )
 
     assert seen == {"orders": canonical, "products": "absent", "returns": canonical}
-    flags = {s.resource_attr: s.wants_canonical for s in orchestrate._FUJIWA_POLL_STEPS}
+    flags = {s.resource_attr: s.wants_canonical for s in orchestrate._CLIENT_SHOP_A_POLL_STEPS}
     assert flags == {"orders": True, "products": False, "returns": True, "inventory": False}
 
 

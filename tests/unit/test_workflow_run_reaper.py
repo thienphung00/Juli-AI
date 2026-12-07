@@ -815,7 +815,7 @@ def test_reaper_beat_entry_runs_every_five_minutes():
 def test_beat_schedule_has_exactly_the_expected_entries():
     """#1232, ADR-081 decision 1 row 1: `credential-refresh-beat` joined this
     set as the fleet's first credential refresh schedule. #1949 (ONB-DATA)
-    adds `fujiwa-poll-cycle` alongside it, as the fleet's first scheduled
+    adds `client-shop-a-poll-cycle` alongside it, as the fleet's first scheduled
     *data* poll (orders/products/returns/inventory + analytics)."""
     schedule = celery_app.conf.beat_schedule
     assert set(schedule) == {
@@ -825,7 +825,7 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "daily-impact-reader",
         "reap-abandoned-workflow-runs",
         "credential-refresh-beat",
-        # Fast track P1-B replaced `fujiwa-poll-cycle` with the per-shop fan-out.
+        # Fast track P1-B replaced `client-shop-a-poll-cycle` with the per-shop fan-out.
         "shop-poll-fanout",
         # Fast track P14-E: content runs' auto-detect and measurement readings.
         "content-runs-poll",

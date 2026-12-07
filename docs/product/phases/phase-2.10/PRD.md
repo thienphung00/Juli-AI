@@ -31,7 +31,7 @@
 - Grill handoff is authoritative; no re-interview.
 - Deep modules listed below match Architect intent; default tests cover Precompute, Cache, Material webhook dispatcher, Public Demo read API, Masking, Emission budget, Dry-run execution, and Demo Analytics/Decisions clients.
 - Redis URL/credentials will be supplied by ops for required read-through cache.
-- Reference shop remains Fujiwa / `production_read`.
+- Reference shop remains client shop A / `production_read`.
 - Phase 2.9 backfill history is warm enough for GMV/product/LIVE charts (gaps stay truthful).
 
 ## Problem Statement
@@ -100,7 +100,7 @@ Ship **Phase 2.10** as two sequential slices on one spine:
 30. As a QA engineer, I want exit criteria that prove Analytics live, Fake Refresh, material/hourly compute, Decisions + dry-run, and no real Partner writes, so that we can sign off 2.10.
 31. As a product owner, I want Landing deploy and Sign-in OAuth deferred to Phase 3, so that this week ships Demo value without LP blockers.
 32. As a product owner, I want the design to assume ~100 shops later (shop-scoped jobs, cache keys, idempotent upserts), so that 2.10 is not a Demo-only dead end.
-33. As a security reviewer, I want Demo never to use the reference merchant’s credentials for write APIs, so that public exploration cannot mutate Fujiwa.
+33. As a security reviewer, I want Demo never to use the reference merchant’s credentials for write APIs, so that public exploration cannot mutate client shop A.
 34. As a security reviewer, I want buyer PII to remain forbidden, so that masking identity is not confused with relaxing PII rules.
 35. As an analytics consumer, I want Inventory/Ops/CSAT live only when aggregates already compute them, so that 2.10-A does not invent new ETL science.
 36. As an on-call engineer, I want compute failures to leave last-good cached envelopes readable, so that Demo degrades gracefully.

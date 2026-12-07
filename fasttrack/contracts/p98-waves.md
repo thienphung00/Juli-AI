@@ -17,7 +17,7 @@ each slot after its wave, runs the checks, then starts the next wave). One deplo
    (bare pytest tests the wrong checkout). `ruff check` + `ruff format`, and mypy
    (`--config-file backend/pyproject.toml`) on your files. No new `# noqa` / `# type: ignore`.
 4. Tests: TDD (red → green). Fixtures and doubles from `tests/support/`; synthetic data only — never
-   Fujiwa or ORY values. Postgres is not available in this sandbox: write Postgres tests (marked as the
+   Client shop A or ORY values. Postgres is not available in this sandbox: write Postgres tests (marked as the
    repo does) but say they were not run.
 5. Commit on your slot branch (conventional commits, ending with
    `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`). Never push, tag, stash, rebase,

@@ -55,7 +55,7 @@ work; `build_read_resources`/`build_write_resources` below close it.
   (`resolve_read_credential_for_shop`, re-exported at `core.security`'s
   depth-2 facade) and that credential's merchant authorization id (P61-A,
   D71.1 -- it used to resolve the singleton production merchant for every
-  non-sandbox shop, so every shop read Fujiwa's catalogue).
+  non-sandbox shop, so every shop read client shop A's catalogue).
 - `build_write_resources` reuses `services/execution/sandbox_guard.py`'s
   `load_sandbox_write_resources` byte-for-byte -- the same call
   `services/execution/listing_handlers.py`'s `_load_listing_resources`

@@ -48,13 +48,13 @@ from juli_backend.models.models import Shop, User
 from juli_backend.repositories.repos import TikTokCredentialRepo
 from juli_backend.workers.services.polling import orchestrate as orchestrate_module
 from juli_backend.workers.services.polling.orchestrate import (
-    FujiwaPollConfig,
+    ClientShopAPollConfig,
     PollCycleTimeoutError,
     _CycleDeadline,
     _PollStep,
     _run_poll_step,
-    run_fujiwa_material_resource_fetch,
-    run_fujiwa_poll_cycle,
+    run_client_shop_a_material_resource_fetch,
+    run_client_shop_a_poll_cycle,
 )
 
 # Test merchant ids (P61-G, D71.6): nothing is configured; these are just row values.
@@ -352,8 +352,8 @@ class TestTheStageRunsUnderTheRemainingCycleBudget:
 #
 # Everything above exercises `_CycleDeadline` and `_run_poll_step` directly.
 # That left the budget's only two real callers untested: setting
-# `_CycleDeadline(budget_seconds=inf)` inside `run_fujiwa_poll_cycle` and
-# `run_fujiwa_material_resource_fetch` disabled the entire wall-clock budget --
+# `_CycleDeadline(budget_seconds=inf)` inside `run_client_shop_a_poll_cycle` and
+# `run_client_shop_a_material_resource_fetch` disabled the entire wall-clock budget --
 # all of defect 3 -- with every test still green.
 #
 # These tests reach the deadline the only way a caller can, through
@@ -393,8 +393,8 @@ async def budget_shop(session, user_id):
 async def budget_credential(session, budget_shop):
     return await TikTokCredentialRepo(session).create(
         shop_id=budget_shop.id,
-        access_token="fujiwa_access",
-        refresh_token="fujiwa_refresh",
+        access_token="client_shop_a_access",
+        refresh_token="client_shop_a_refresh",
         token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7),
         merchant_authorization_id=PRODUCTION_AUTH_ID,
         capability=TikTokCapability.PRODUCTION_READ.value,
@@ -448,7 +448,7 @@ class TestBothEntrypointsRunUnderTheCycleBudget:
     """Kills mutation 7: a hardcoded budget at either entrypoint fails here."""
 
     @pytest.mark.asyncio
-    async def test_run_fujiwa_poll_cycle_honours_the_configured_budget(
+    async def test_run_client_shop_a_poll_cycle_honours_the_configured_budget(
         self,
         monkeypatch,
         session,
@@ -460,10 +460,10 @@ class TestBothEntrypointsRunUnderTheCycleBudget:
         monkeypatch.setenv("TIKTOK_POLL_CYCLE_BUDGET_SECONDS", _CYCLE_BUDGET_SECONDS)
 
         with pytest.raises(PollCycleTimeoutError) as excinfo:
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 shop_id=budget_credential.shop_id,
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=oauth_service_for_budget,
                 rate_limiter=NeverExhaustedRateLimiter(),
                 handoff_fn=hanging_handoff,
@@ -474,7 +474,7 @@ class TestBothEntrypointsRunUnderTheCycleBudget:
         assert excinfo.value.budget_seconds == float(_CYCLE_BUDGET_SECONDS)
 
     @pytest.mark.asyncio
-    async def test_run_fujiwa_material_resource_fetch_honours_the_configured_budget(
+    async def test_run_client_shop_a_material_resource_fetch_honours_the_configured_budget(
         self,
         monkeypatch,
         session,
@@ -486,10 +486,10 @@ class TestBothEntrypointsRunUnderTheCycleBudget:
         monkeypatch.setenv("TIKTOK_POLL_CYCLE_BUDGET_SECONDS", _CYCLE_BUDGET_SECONDS)
 
         with pytest.raises(PollCycleTimeoutError) as excinfo:
-            await run_fujiwa_material_resource_fetch(
+            await run_client_shop_a_material_resource_fetch(
                 shop_id=budget_credential.shop_id,
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=oauth_service_for_budget,
                 rate_limiter=NeverExhaustedRateLimiter(),
                 handoff_fn=hanging_handoff,
@@ -515,10 +515,10 @@ class TestBothEntrypointsRunUnderTheCycleBudget:
         async def _handoff(channel: str, shop_key: str, value: bytes) -> None:
             handed_off.append(channel)
 
-        await run_fujiwa_poll_cycle(
+        await run_client_shop_a_poll_cycle(
             shop_id=budget_credential.shop_id,
             session=session,
-            config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+            config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
             oauth_service=oauth_service_for_budget,
             rate_limiter=NeverExhaustedRateLimiter(),
             handoff_fn=_handoff,
@@ -568,10 +568,10 @@ class TestPartialStateSurvivesAMidCycleFailure:
             return None
 
         with pytest.raises(RuntimeError):
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 shop_id=budget_credential.shop_id,
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=oauth_service_for_budget,
                 rate_limiter=NeverExhaustedRateLimiter(),
                 handoff_fn=_handoff,
@@ -609,10 +609,10 @@ class TestPartialStateSurvivesAMidCycleFailure:
         # ValueError, not the save's RuntimeError: trading a diagnosable failure
         # for an undiagnosable one is exactly what the guarded save prevents.
         with pytest.raises(ValueError, match="the real failure"):
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 shop_id=budget_credential.shop_id,
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=oauth_service_for_budget,
                 rate_limiter=NeverExhaustedRateLimiter(),
                 handoff_fn=_handoff,
@@ -637,7 +637,7 @@ class TestTheClockCoversTheCredentialResolve:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        "entrypoint", [run_fujiwa_poll_cycle, run_fujiwa_material_resource_fetch]
+        "entrypoint", [run_client_shop_a_poll_cycle, run_client_shop_a_material_resource_fetch]
     )
     async def test_a_slow_resolve_alone_can_exhaust_the_budget(
         self,
@@ -664,7 +664,7 @@ class TestTheClockCoversTheCredentialResolve:
         with pytest.raises(PollCycleTimeoutError) as excinfo:
             await entrypoint(
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=oauth_service_for_budget,
                 rate_limiter=NeverExhaustedRateLimiter(),
                 handoff_fn=_handoff,

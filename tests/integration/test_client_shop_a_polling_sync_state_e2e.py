@@ -1,4 +1,4 @@
-"""End-to-end Fujiwa polling sync-state integration tests — Issue #367.
+"""End-to-end client shop A polling sync-state integration tests — Issue #367.
 
 Exercises a full poll cycle through real orchestration, sync workers, and
 ``TikTokSyncStateRepo`` persistence. Uses deterministic recorded-response replay
@@ -24,9 +24,9 @@ from juli_backend.integrations.tiktok.merchant import TikTokCapability
 from juli_backend.models.models import Shop, TikTokSyncState, User
 from juli_backend.repositories.repos import TikTokCredentialRepo, TikTokSyncStateRepo
 from juli_backend.workers.services.polling.orchestrate import (
-    FujiwaPollConfig,
+    ClientShopAPollConfig,
     PollCycleFailedError,
-    run_fujiwa_poll_cycle,
+    run_client_shop_a_poll_cycle,
 )
 from tests.integration.tiktok_recorded_replay import load_sample, recorded_tiktok_replay
 
@@ -61,11 +61,11 @@ async def user(session, user_id):
 
 
 @pytest_asyncio.fixture
-async def fujiwa_shop(session, user):
+async def client_shop_a_shop(session, user):
     shop = Shop(
         id=uuid.uuid4(),
         user_id=user.id,
-        shop_name="Fujiwa Replay Store",
+        shop_name="ClientShopA Replay Store",
         tiktok_shop_id=PRODUCTION_AUTH_ID,
     )
     session.add(shop)
@@ -74,21 +74,23 @@ async def fujiwa_shop(session, user):
 
 
 @pytest_asyncio.fixture
-async def fujiwa_product(session, fujiwa_shop):
+async def client_shop_a_product(session, client_shop_a_shop):
     """A synced product so sync_inventory's product-id source (#1948) has
-    something to page: run_fujiwa_poll_cycle now reads product ids off the
+    something to page: run_client_shop_a_poll_cycle now reads product ids off the
     products table (via ProductsRepo, through the cycle's own session)
     rather than calling Search Inventory with none."""
     from tests.support.builders import make_product
 
-    return await make_product(session, fujiwa_shop, tiktok_product_id="fujiwa-replay-product-1")
+    return await make_product(
+        session, client_shop_a_shop, tiktok_product_id="client-shop-a-replay-product-1"
+    )
 
 
 @pytest_asyncio.fixture
-async def fujiwa_credential(session, fujiwa_shop):
+async def client_shop_a_credential(session, client_shop_a_shop):
     expires_at = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7)
     return await TikTokCredentialRepo(session).create(
-        shop_id=fujiwa_shop.id,
+        shop_id=client_shop_a_shop.id,
         access_token="replay_access",
         refresh_token="replay_refresh",
         token_expires_at=expires_at,
@@ -142,21 +144,21 @@ def handoff_fn(handoff_calls):
 
 @pytest.fixture
 def poll_config():
-    return FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET)
+    return ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET)
 
 
 @pytest.fixture
 def run_replay_poll(session, oauth_service, mock_rate_limiter, handoff_fn, poll_config):
-    async def _run(*, fujiwa_credential, fail_paths=None):
+    async def _run(*, client_shop_a_credential, fail_paths=None):
         with recorded_tiktok_replay(fail_paths=fail_paths):
-            await run_fujiwa_poll_cycle(
-                shop_id=fujiwa_credential.shop_id,
+            await run_client_shop_a_poll_cycle(
+                shop_id=client_shop_a_credential.shop_id,
                 session=session,
                 config=poll_config,
                 oauth_service=oauth_service,
                 rate_limiter=mock_rate_limiter,
                 handoff_fn=handoff_fn,
-                resolve_credential=AsyncMock(return_value=fujiwa_credential),
+                resolve_credential=AsyncMock(return_value=client_shop_a_credential),
                 factory=ProductionReadClientFactory(),
             )
 
@@ -173,23 +175,23 @@ async def _count_sync_state_rows(session, shop_id: uuid.UUID) -> int:
     ).scalar_one()
 
 
-class TestFujiwaPollingSyncStateE2E:
+class TestClientShopAPollingSyncStateE2E:
     @pytest.mark.asyncio
     async def test_initial_poll_persists_sync_state_from_recorded_responses(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
-        fujiwa_product,
+        client_shop_a_shop,
+        client_shop_a_credential,
+        client_shop_a_product,
         run_replay_poll,
     ):
         """Full poll cycle writes per-endpoint cursors readable after completion."""
         repo = TikTokSyncStateRepo(session)
-        assert await repo.load(fujiwa_shop.id) == {}
+        assert await repo.load(client_shop_a_shop.id) == {}
 
-        await run_replay_poll(fujiwa_credential=fujiwa_credential)
+        await run_replay_poll(client_shop_a_credential=client_shop_a_credential)
 
-        loaded = await repo.load(fujiwa_shop.id)
+        loaded = await repo.load(client_shop_a_shop.id)
         assert loaded["orders_last_update_time"] == EXPECTED_ORDER_CURSOR
         assert loaded["products_last_update_time"] == EXPECTED_PRODUCT_CURSOR
         assert loaded["returns_last_update_time"] == EXPECTED_RETURN_CURSOR
@@ -199,21 +201,21 @@ class TestFujiwaPollingSyncStateE2E:
     async def test_repoll_is_idempotent_and_does_not_corrupt_sync_state(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
-        fujiwa_product,
+        client_shop_a_shop,
+        client_shop_a_credential,
+        client_shop_a_product,
         run_replay_poll,
     ):
         """Second poll with the same replay fixtures keeps stable checkpoint values."""
         repo = TikTokSyncStateRepo(session)
 
-        await run_replay_poll(fujiwa_credential=fujiwa_credential)
-        after_first = await repo.load(fujiwa_shop.id)
-        row_count_after_first = await _count_sync_state_rows(session, fujiwa_shop.id)
+        await run_replay_poll(client_shop_a_credential=client_shop_a_credential)
+        after_first = await repo.load(client_shop_a_shop.id)
+        row_count_after_first = await _count_sync_state_rows(session, client_shop_a_shop.id)
 
-        await run_replay_poll(fujiwa_credential=fujiwa_credential)
-        after_second = await repo.load(fujiwa_shop.id)
-        row_count_after_second = await _count_sync_state_rows(session, fujiwa_shop.id)
+        await run_replay_poll(client_shop_a_credential=client_shop_a_credential)
+        after_second = await repo.load(client_shop_a_shop.id)
+        row_count_after_second = await _count_sync_state_rows(session, client_shop_a_shop.id)
 
         # Cursor endpoints stay stable on identical replay fixtures. Inventory uses a
         # wall-clock watermark (int(time.time())), so it may advance by ≤1s between polls.
@@ -238,8 +240,8 @@ class TestFujiwaPollingSyncStateE2E:
     async def test_partial_endpoint_failure_preserves_existing_sync_state(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
+        client_shop_a_shop,
+        client_shop_a_credential,
         run_replay_poll,
     ):
         """When one endpoint fails, previously persisted cursors for others remain intact.
@@ -255,18 +257,18 @@ class TestFujiwaPollingSyncStateE2E:
         repo = TikTokSyncStateRepo(session)
         seeded_orders_cursor = EXPECTED_ORDER_CURSOR - 1
         await repo.save(
-            fujiwa_shop.id,
+            client_shop_a_shop.id,
             {"orders_last_update_time": seeded_orders_cursor},
         )
 
         with pytest.raises(PollCycleFailedError) as excinfo:
             await run_replay_poll(
-                fujiwa_credential=fujiwa_credential,
+                client_shop_a_credential=client_shop_a_credential,
                 fail_paths=frozenset({ORDER_SEARCH_PATH}),
             )
         assert [failure.resource for failure in excinfo.value.failures] == ["orders"]
 
-        loaded = await repo.load(fujiwa_shop.id)
+        loaded = await repo.load(client_shop_a_shop.id)
         assert loaded["orders_last_update_time"] == seeded_orders_cursor
         assert loaded["products_last_update_time"] == EXPECTED_PRODUCT_CURSOR
         assert loaded["returns_last_update_time"] == EXPECTED_RETURN_CURSOR

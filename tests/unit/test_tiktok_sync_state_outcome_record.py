@@ -155,7 +155,7 @@ class TestNeverSucceededIsQueryable:
         This is the second design. Fanning the single `analytics` outcome out
         over the seven analytics endpoints looked like a fair
         over-approximation, and
-        `tests/integration/test_fujiwa_polling_sync_state_e2e.py::
+        `tests/integration/test_client_shop_a_polling_sync_state_e2e.py::
         test_repoll_is_idempotent_and_does_not_corrupt_sync_state` showed what
         it actually did: a poll carrying no `promotion_activity_ids` never runs
         A-25, and the fan-out stamped `promotion_activity` with

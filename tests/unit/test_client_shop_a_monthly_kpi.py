@@ -1,4 +1,4 @@
-"""Pure KPI analysis in scripts/fujiwa_monthly_kpi_and_diagnosis.py."""
+"""Pure KPI analysis in scripts/client_shop_a_monthly_kpi_and_diagnosis.py."""
 
 from __future__ import annotations
 
@@ -8,8 +8,10 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "fujiwa_monthly_kpi_and_diagnosis.py"
-_spec = importlib.util.spec_from_file_location("fujiwa_monthly_kpi_and_diagnosis", _SCRIPT)
+_SCRIPT = (
+    Path(__file__).resolve().parents[2] / "scripts" / "client_shop_a_monthly_kpi_and_diagnosis.py"
+)
+_spec = importlib.util.spec_from_file_location("client_shop_a_monthly_kpi_and_diagnosis", _SCRIPT)
 assert _spec is not None and _spec.loader is not None
 kpi = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = kpi

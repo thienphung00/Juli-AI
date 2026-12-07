@@ -54,7 +54,7 @@ step itself failed: log `shop_keyword_roles_failed`).
 ## Status: LEGACY (fast track P53, D62, 2026-10-18)
 
 Marker only — no behaviour changed, nothing moved or deleted (owner-approved audit cleanup,
-`juli-audit/backend.md`). `tenant_context_wrapper.py` (`task_with_tenant_context`, ADR-085 d.2) is used by no task; tasks set their shop scope themselves. RLS-adjacent, so kept. `tasks/fujiwa_poll_beat.py` (`fujiwa_poll_cycle`, `shop_id=None`) was deleted by fast track P61-D (D71.4, audit C4) together with the shop-less poll paths only it used.
+`juli-audit/backend.md`). `tenant_context_wrapper.py` (`task_with_tenant_context`, ADR-085 d.2) is used by no task; tasks set their shop scope themselves. RLS-adjacent, so kept. `tasks/client_shop_a_poll_beat.py` (`client_shop_a_poll_cycle`, `shop_id=None`) was deleted by fast track P61-D (D71.4, audit C4) together with the shop-less poll paths only it used.
 
 ## Worker database connections (fast track P62-B, D72.4 -- not changed)
 

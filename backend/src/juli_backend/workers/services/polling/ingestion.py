@@ -122,9 +122,9 @@ from juli_backend.workers.services.polling.analytics_range import (
     utc_today,
 )
 from juli_backend.workers.services.polling.orchestrate import (
-    _FUJIWA_POLL_STEPS,
+    _CLIENT_SHOP_A_POLL_STEPS,
+    ClientShopAPollConfig,
     CreateResourcesFn,
-    FujiwaPollConfig,
     ResolveCredentialFn,
     SleepFn,
     _assert_cycle_succeeded,
@@ -254,7 +254,7 @@ ScoreFn = Callable[[AsyncSession, uuid.UUID], Awaitable[list[Any]]]
 
 
 # Scoring is INJECTED, never imported here: `services/action_cards` already
-# imports this package (`maybe_poll_tiktok_data` -> `run_fujiwa_poll_cycle`),
+# imports this package (`maybe_poll_tiktok_data` -> `run_client_shop_a_poll_cycle`),
 # so importing it back would make the two modules a cycle. The Celery wrappers
 # in `workers/tasks/shop_ingestion.py` pass `score_and_persist_cards`.
 
@@ -311,7 +311,7 @@ class _ShopRun:
 async def _scoped_shop_run(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     shop_id: uuid.UUID,
     resolve_credential: ResolveCredentialFn | None,
     factory: ProductionReadClientFactory | None,
@@ -390,7 +390,7 @@ async def _run_commerce_steps(
 ) -> None:
     """Orders, products, returns, inventory -- unchanged semantics (SPEC §3.3)."""
     list_product_ids = _synced_product_ids_fn(run.session, run.shop_id)
-    for step in _FUJIWA_POLL_STEPS:
+    for step in _CLIENT_SHOP_A_POLL_STEPS:
         outcomes.append(
             await _run_poll_step(
                 step,
@@ -611,7 +611,7 @@ class FastPhaseResult:
 async def run_bootstrap_fast_phase(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     shop_id: uuid.UUID,
     rate_limiter: RateLimiter,
     handoff_fn: HandoffFn,
@@ -766,7 +766,7 @@ class HistoryResult:
 async def run_history_chunks(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     shop_id: uuid.UUID,
     rate_limiter: RateLimiter,
     handoff_fn: HandoffFn,
@@ -976,7 +976,7 @@ class ShopCycleResult:
 
 
 def _authorized_shops_lister(
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     credential: TikTokCredential,
     resources: Any,
     *,
@@ -1002,7 +1002,7 @@ def _authorized_shops_lister(
 async def run_shop_cycle(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     shop_id: uuid.UUID,
     rate_limiter: RateLimiter,
     handoff_fn: HandoffFn,
@@ -1141,7 +1141,7 @@ BLOCKS_REREAD_WINDOW_MIN_SECONDS = 300.0
 async def run_blocks_reread(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     shop_id: uuid.UUID,
     rate_limiter: RateLimiter,
     handoff_fn: HandoffFn,

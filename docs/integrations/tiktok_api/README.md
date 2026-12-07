@@ -72,9 +72,9 @@ rendered in Partner Center and may require login for full endpoint details.
 |-------|------------------|-----|
 | **P1** | Mock JSON only — no network | [`EXECUTION.md`](../../EXECUTION.md) pre-MVP |
 | **P2-A1 (contract gate)** | API Testing Tool cURL + response status per endpoint | [`contract-collection.md`](contract-collection.md) |
-| **P2** | Live polling (Fujiwa read) + sandbox write validation (SANDBOX_VN) | [`EXECUTION.md`](../../EXECUTION.md) P2-A1 |
+| **P2** | Live polling (client shop A read) + sandbox write validation (SANDBOX_VN) | [`EXECUTION.md`](../../EXECUTION.md) P2-A1 |
 
-**Merchant separation:** Production merchant **Fujiwa** (`7658073774813611784`) is read-only.
+**Merchant separation:** Production merchant **client shop A** (`7658073774813611784`) is read-only.
 Sandbox merchant **SANDBOX_VN** (`7658096633384781588`) is write-validation only.
 See [`contract-collection.md`](contract-collection.md).
 

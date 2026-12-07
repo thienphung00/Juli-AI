@@ -20,7 +20,7 @@ Liên kết                    ``affiliate_total_performance``     sub-rows belo
 Toàn shop                   ``total_performance``               ``sku_orders``, ``gmv``
 ==========================  ==================================  ==========================
 
-Measured on the Fujiwa daily files (1,899 product-days): product card + seller
+Measured on the client shop A daily files (1,899 product-days): product card + seller
 video + seller LIVE + affiliate sum **exactly** to the total for impressions,
 clicks, add-to-carts, SKU orders and GMV. Shop Tab is reported beside them and
 overlaps them, so it is never added into a shop total.

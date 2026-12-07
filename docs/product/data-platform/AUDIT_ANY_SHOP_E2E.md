@@ -12,12 +12,12 @@ second shop.
 
 | # | Item | Where | Status | P61 |
 |---|---|---|---|---|
-| A1 | Agent read for every non-sandbox shop uses the Fujiwa credential + `PRODUCTION_AUTH_ID` (also content runs, product info) | `services/agent/composition.py:266-275`; `workers/tasks/agent_workflow.py:490`; `workers/tasks/content_runs.py:55`; `services/content_analysis/product_info.py:80` | **Gap, blocker** (wrong shop's catalogue) | A |
+| A1 | Agent read for every non-sandbox shop uses the client shop A credential + `PRODUCTION_AUTH_ID` (also content runs, product info) | `services/agent/composition.py:266-275`; `workers/tasks/agent_workflow.py:490`; `workers/tasks/content_runs.py:55`; `services/content_analysis/product_info.py:80` | **Gap, blocker** (wrong shop's catalogue) | A |
 | A2 | Agent write bound to the sandbox merchant; production leg of `listing_handlers.py` returns a marker only | `services/agent/composition.py:280-296`; `services/execution/listing_handlers.py:75-90`; `services/execution/production_write_resolver.py:86` | Gated by design (P5 not started) | B |
 | A3 | `PRODUCTION_AUTH_ID` / `SANDBOX_AUTH_ID` default to literal merchant ids | `integrations/tiktok/merchant.py:56-57` | Gap (fail closed instead) | D |
 | A4 | `PRODUCTION_AUTH_ID` passed for a shop-scoped backfill | `services/analytics_backfill/orchestrator.py:626` | Latent gap | A |
 | A5 | `DEMO_REFERENCE_SHOP_ID` daily top-up + hourly mock reconcile beats | `workers/tasks/analytics_backfill_topup.py:35,143`; `workers/tasks/mock_analytics_reconcile.py:61`; `workers/celery_app.py:58,72` | Gap (other shops' KPI envelope not recomputed hourly) | D |
-| A6 | Dead `fujiwa_poll_beat` (`shop_id=None`) and stale docs | `workers/tasks/fujiwa_poll_beat.py`; `workers/tasks/impact_reader.py:8-15`; `workers/MODULE.md:11`; `infra/scripts/restore-analytics-history.sh:20,58-59` | Cleanup | D |
+| A6 | Dead `client_shop_a_poll_beat` (`shop_id=None`) and stale docs | `workers/tasks/client_shop_a_poll_beat.py`; `workers/tasks/impact_reader.py:8-15`; `workers/MODULE.md:11`; `infra/scripts/restore-analytics-history.sh:20,58-59` | Cleanup | D |
 | A7 | `AGENT_WORKFLOWS_ENABLED=false` in the env example; bootstrap silently skips without `TIKTOK_APP_KEY` / `TIKTOK_APP_SECRET` / `TIKTOK_REDIRECT_URI` / `REDIS_URL` | `infra/scripts/env/api.env.example:95`; `workers/tasks/shop_ingestion.py:620` | Verify production; make it loud | D + owner |
 | — | Kept on purpose: public demo display binding `api/routes/demo_analytics.py:33` (ADR-094), `CDP_ENABLED_WORKFLOWS` (D24), reviewer / demo seed ids | — | OK | — |
 

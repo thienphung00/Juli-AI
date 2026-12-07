@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from juli_backend.services.etl.consumer import EtlConsumer
 from juli_backend.services.ingest_dispatch import make_etl_handoff
-from juli_backend.workers.services.polling import FujiwaPollConfig
+from juli_backend.workers.services.polling import ClientShopAPollConfig
 from juli_backend.workers.services.polling.ingestion import (
     enumerate_pollable_shops,
     run_bootstrap_fast_phase,
@@ -50,7 +50,7 @@ pytestmark = [requires_postgres, pytest.mark.migration_heavy]
 
 NOW = datetime(2026, 7, 16, 10, 0, tzinfo=UTC)
 LATEST = date(2026, 7, 15)
-CONFIG = FujiwaPollConfig(app_key="app-key", app_secret="app-secret")
+CONFIG = ClientShopAPollConfig(app_key="app-key", app_secret="app-secret")
 
 
 @asynccontextmanager

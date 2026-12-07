@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 def _poll_env_ready() -> dict[str, str] | None:
-    """Return poll env vars when Fujiwa poll prerequisites are configured."""
+    """Return poll env vars when client shop A poll prerequisites are configured."""
     values = {
         "app_key": os.getenv("TIKTOK_APP_KEY", "").strip(),
         "app_secret": os.getenv("TIKTOK_APP_SECRET", "").strip(),
@@ -93,7 +93,7 @@ async def maybe_poll_tiktok_data(session: AsyncSession, shop_id: uuid.UUID) -> N
 
     # NO try/except. `NoReadCredentialForShop` propagates to the caller.
     #
-    # Resolved here rather than left entirely to `run_fujiwa_poll_cycle` so the
+    # Resolved here rather than left entirely to `run_client_shop_a_poll_cycle` so the
     # refusal lands BEFORE a Redis connection, an OAuth service and an ETL
     # consumer are constructed for a poll that cannot happen. The cycle resolves
     # again through the same shop-keyed resolver, so the two cannot disagree
@@ -114,7 +114,10 @@ async def maybe_poll_tiktok_data(session: AsyncSession, shop_id: uuid.UUID) -> N
     from juli_backend.integrations.tiktok import RateLimiter, TikTokAuth
     from juli_backend.services.etl.consumer import EtlConsumer
     from juli_backend.services.ingest_dispatch import make_etl_handoff
-    from juli_backend.workers.services.polling import FujiwaPollConfig, run_fujiwa_poll_cycle
+    from juli_backend.workers.services.polling import (
+        ClientShopAPollConfig,
+        run_client_shop_a_poll_cycle,
+    )
 
     async def _dlq_handoff(channel: str, shop_key: str, payload: bytes) -> None:
         logger.error(
@@ -148,9 +151,9 @@ async def maybe_poll_tiktok_data(session: AsyncSession, shop_id: uuid.UUID) -> N
     )
     rate_limiter = RateLimiter(redis.from_url(env["redis_url"]))
 
-    await run_fujiwa_poll_cycle(
+    await run_client_shop_a_poll_cycle(
         session=session,
-        config=FujiwaPollConfig(app_key=env["app_key"], app_secret=env["app_secret"]),
+        config=ClientShopAPollConfig(app_key=env["app_key"], app_secret=env["app_secret"]),
         oauth_service=oauth_service,
         rate_limiter=rate_limiter,
         handoff_fn=handoff,

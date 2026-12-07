@@ -1,7 +1,7 @@
 """Gap-gated bounded Partner fetch plans for CDP batch reconcile (#619 / CDP-A2-7).
 
 Broader than A1 ``plan_targeted_fetch`` (webhook-first targeted plans) but still
-capped — no full Fujiwa poll stacks or unbounded ``sync_analytics`` fan-out.
+capped — no full client shop A poll stacks or unbounded ``sync_analytics`` fan-out.
 """
 
 from __future__ import annotations

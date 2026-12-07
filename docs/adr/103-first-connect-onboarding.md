@@ -37,7 +37,7 @@ domains; `KPI_WORKFLOW_KEYS` maps KPI → workflow; `rank_workflow_recommendatio
 surface. Crucially, `run_daily_scoring_for_shop` makes **zero vendor calls** — it reads synced
 Postgres only. The entire cold-start latency budget is the poll.
 
-**What is measured, not assumed (Fujiwa Vietnam Store, read-only, 2026-09-14).** Of the 20 KPIs,
+**What is measured, not assumed (client shop A Vietnam Store, read-only, 2026-09-14).** Of the 20 KPIs,
 only a minority have data, and two of the four planned launch workflows have none at all:
 
 | Source | State |

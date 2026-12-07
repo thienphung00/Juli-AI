@@ -107,7 +107,7 @@ celery_app.conf.update(
             "schedule": crontab(minute="*/5"),
         },
         # ADR-081 decision 1, row 1 / #1232 — the fleet's first credential
-        # refresh schedule (run_fujiwa_poll_cycle has never appeared in
+        # refresh schedule (run_client_shop_a_poll_cycle has never appeared in
         # beat_schedule; before this entry, nothing refreshed TikTok tokens
         # on a schedule at all). Every 30 minutes, scans #1230's
         # list_expiring_within(REFRESH_BUFFER=24h) window and calls
@@ -119,7 +119,7 @@ celery_app.conf.update(
             "schedule": crontab(minute="*/30"),
         },
         # #1949 (ONB-DATA) — the fleet's first scheduled *data* poll.
-        # `run_fujiwa_poll_cycle` (orders/products/returns/inventory +
+        # `run_client_shop_a_poll_cycle` (orders/products/returns/inventory +
         # analytics) has never appeared in beat_schedule either — only
         # `services/action_cards/refresh.py`'s manual hook ever called it, so
         # `orders`/`inventory_items`/`returns` never ingested on a schedule
@@ -145,12 +145,12 @@ celery_app.conf.update(
         # shop in `run_shop_cycle`, not here.
         #
         # Fast track P1-B (SPEC §3.2, D7/D9.4): the single-merchant
-        # `fujiwa-poll-cycle` entry is REPLACED by a fan-out that enqueues one
+        # `client-shop-a-poll-cycle` entry is REPLACED by a fan-out that enqueues one
         # task per connected shop with a usable read credential -- the
         # production merchant and SELLER_CONNECT shops alike -- and
         # `bootstrap_shop` for any shop whose fast phase never completed. Same
         # fire minutes, for the collision reasoning above.
-        # The legacy `juli_backend.fujiwa_poll_cycle` task (shop_id=None) was
+        # The legacy `juli_backend.client_shop_a_poll_cycle` task (shop_id=None) was
         # deleted by fast track P61-D (D71.4).
         "shop-poll-fanout": {
             "task": "juli_backend.shop_poll_fanout",

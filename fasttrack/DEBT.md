@@ -51,7 +51,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
 
 - [ ] A-33/A-31/A-36 returning daily intervals over a multi-day range is
   assumed, not verified against live TikTok — guarded (non-single-day rows are
-  dropped and logged at ERROR) — verify on Fujiwa after first deploy.
+  dropped and logged at ERROR) — verify on client shop A after first deploy.
 - [ ] One `requests.Session` shared by 5 threads in parallel detail calls —
   works via urllib3's pool but not formally guaranteed — per-thread sessions if
   any flakiness shows.
@@ -60,12 +60,12 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
 - [ ] Analytics list calls keep the 20-page incremental cap: catalogs > 1,000
   products are truncated with a warning.
 - [ ] Partial ETL row rejections still advance the daily analytics cursor.
-- [ ] First deploy bootstraps every already-connected shop (Fujiwa included):
+- [ ] First deploy bootstraps every already-connected shop (client shop A included):
   30-day fetch + history walk = a burst of vendor calls. Watch rate limits.
 - [ ] Multi-day backfill windows carry no `conversion_rate` (list row only
   merged for single-day windows) — CVR history only from the daily pass;
   backfill it per day later if the model needs it.
-- [ ] `fujiwa_poll_cycle` task still registered but unscheduled — delete
+- [ ] `client_shop_a_poll_cycle` task still registered but unscheduled — delete
   after the fan-out is proven in production.
 
 ## P7-A shortcuts
@@ -155,7 +155,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
 ## P8-B per-video 30/30 (2026-10-08)
 
 - [ ] Date-range answer is from the spec only — no live call from the agent —
-  owner runs `python scripts/shop_diagnosis_fetch.py --shop fujiwa --end 2026-10-06 --video-windows`
+  owner runs `python scripts/shop_diagnosis_fetch.py --shop client_shop_a --end 2026-10-06 --video-windows`
   and checks `basis=date_range` and plausible per-window impressions.
 - [ ] Whole run falls back to `posted_in_window` when the FIRST details call
   fails (assumed to mean scope/endpoint refused); a single bad first video
@@ -169,7 +169,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
   missing from a window's list counts 0 even if the list hit its page cap —
   spec gap — record `hit_page_cap` like `fetch_orders` does.
 - [ ] `video_post_time` is parsed as naive shop-local time (spec says ISO 8601,
-  no zone; Fujiwa shows "2025-10-28 13:28:37") — unverified — confirm in the
+  no zone; client shop A shows "2025-10-28 13:28:37") — unverified — confirm in the
   live output.
 - [ ] Details calls are keyed per video path in the poll's Redis window, so the
   shared gate never slows them; pacing is `sleep_s` (0.4 s) — same as the
@@ -683,8 +683,8 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
 ## P30 — metric-first trigger and card groups (2026-10-13)
 
 - [ ] D39.1 tests four metrics per product at 1 × combined band, so noise alone opens more
-  cards than the GMV gate (Fujiwa-like fixture: 2 cards instead of 1). Watch the first
-  metric-first nights on Fujiwa; if too many, raise the trigger to the 2 × "clear" rule for
+  cards than the GMV gate (client shop A-like fixture: 2 cards instead of 1). Watch the first
+  metric-first nights on client shop A; if too many, raise the trigger to the 2 × "clear" rule for
   metrics other than the GMV-explaining one, or roll a shop back with `diag_trigger = gmv_first`.
 - [ ] Group verdicts are computed inside `apply_emission_budget` (the surfacing cadence). A shop
   whose budget stops running (no scoring) gets no day-14 verdict until it runs again; move to a
@@ -747,7 +747,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
   read, so it proves the gate, not each handler; a future allowlist entry is caught by
   `test_allowlist_is_pinned_to_real_routes` (only POST allowed is the simulation).
 - [ ] Not exercised live: password sign-in against the real Supabase project, the
-  provisioning command against production, the mask on real Fujiwa data (no deploy — P32
+  provisioning command against production, the mask on real client shop A data (no deploy — P32
   integration step).
 - [ ] (P53, D62: corpus figures, module_md allowlist and boundaries repaid; the
   prior-figure drift check and the GRANT UPDATE test remain — see P53-A below) Pre-existing guard drift not repaired here (fails at the base too): quality corpus
@@ -875,7 +875,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
   renders the connect-shop screen for a real signed-in session` failed once in the full demo run
   (1917 / 1918) on a loaded host and passes 3 / 3 alone — same family as the P33-A/B timeouts.
 - [ ] P32-D (reviewer on the sample shop): no Playwright e2e for the `shop: null` reviewer — the
-  existing `apps/demo/e2e/auth/reviewer-sign-in.spec.ts` covers the Fujiwa-pin mode only. Sample mode
+  existing `apps/demo/e2e/auth/reviewer-sign-in.spec.ts` covers the client shop A-pin mode only. Sample mode
   is covered in vitest through the real `DemoShell` (`reviewer-sample-mode.test.tsx`: banner, no
   connect strip, simulated Duyệt → Thực thi, the only request is `GET /v1/reviewer/me`). The
   in-browser sample simulation (`lib/reviewer/sample-simulation.ts`) is a hand port of
@@ -1070,7 +1070,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
   `silver.orders.status`, but one SKU cancelled inside an order that is not cancelled is missed.
 - [ ] P47: refunds land after the order; at day 14 the after-window's late refunds are not in yet,
   so its net values can still fall a little (both arms alike). A re-check (T3.1) picks them up.
-- [ ] P47: order coverage for Fujiwa was not checked (no live read): if the shop's orders do not
+- [ ] P47: order coverage for client shop A was not checked (no live read): if the shop's orders do not
   reach back to day −42 of a group, its verdict stays on TikTok's GMV and Ops says so.
 - [ ] P47: the EB pooled prior mixes a card group's primary AOV (TikTok GMV, it stays gross for the
   seller) with net AOV of Ops groups / `metrics` of the same lever type
@@ -1159,7 +1159,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
   one (and its references) in a docs pass.
   P55 left it: 75 `D59` references across `fasttrack/*.md` and the apps mix the two, so it is
   not a trivially safe rename.
-- [ ] `tests/unit/test_fujiwa_poll_beat.py`, `test_worker_impact_reader_schedule.py`,
+- [ ] `tests/unit/test_client_shop_a_poll_beat.py`, `test_worker_impact_reader_schedule.py`,
   `test_workflow_run_reaper.py` and `test_shop_diagnosis_daily.py` still read
   `celery_app.tasks` in-process, so they can pass on another module's import. Only the beat
   test moved to a fresh interpreter.
@@ -1563,7 +1563,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
 - [ ] P61-G: `enumerate_pollable_shops` (migration 074/094) still takes an `excluded_merchant`
   argument, now passed empty; the sandbox is excluded by capability, and a mislabelled read row
   holding the sandbox merchant is refused per shop by `resolve_read_credential_for_shop`.
-- [ ] P61-G: the three operator scripts (`scripts/fujiwa_monthly_kpi_and_diagnosis.py`,
+- [ ] P61-G: the three operator scripts (`scripts/client_shop_a_monthly_kpi_and_diagnosis.py`,
   `optimize_product_catalog_scan.py`, `optimize_product_strategy_evidence.py`) now need
   `JULI_SHOP_ID` (the shop to read); they used the deleted configured-merchant resolver.
 

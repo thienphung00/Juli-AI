@@ -341,7 +341,7 @@ def test_allowlist_is_pinned_to_real_routes():
     assert reviewer_gate.SANDBOX_RULE_ENDPOINTS <= reviewer_gate.SANDBOX_ONLY_ENDPOINTS
 
 
-@pytest.mark.parametrize("pinned", [True, False], ids=["fujiwa_pin", "sample_no_pin"])
+@pytest.mark.parametrize("pinned", [True, False], ids=["client_shop_a_pin", "sample_no_pin"])
 async def test_every_route_as_reviewer_writes_nothing(
     session, world, juli_thread, tripwire, pinned, monkeypatch
 ):

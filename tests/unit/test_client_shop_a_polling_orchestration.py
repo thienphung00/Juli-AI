@@ -1,7 +1,7 @@
-"""TDD tests for Fujiwa polling orchestration (#298).
+"""TDD tests for client shop A polling orchestration (#298).
 
 Behaviors:
-- Production-read (Fujiwa) credentials only — never SANDBOX_VN
+- Production-read (client shop A) credentials only — never SANDBOX_VN
 - Sync state persisted per endpoint across poll cycles
 - Rate-limit backoff completes the cycle without raising
 - Token refresh runs before sync
@@ -25,11 +25,11 @@ from juli_backend.integrations.tiktok.merchant import TikTokCapability
 from juli_backend.models.models import Shop, TikTokSyncState, User
 from juli_backend.repositories.repos import TikTokCredentialRepo, TikTokSyncStateRepo
 from juli_backend.workers.services.polling.orchestrate import (
-    FujiwaPollConfig,
+    ClientShopAPollConfig,
     _CycleDeadline,
     _PollStep,
     _run_poll_step,
-    run_fujiwa_poll_cycle,
+    run_client_shop_a_poll_cycle,
 )
 
 # Test merchant ids (P61-G, D71.6): nothing is configured; these are just row values.
@@ -56,11 +56,11 @@ async def user(session, user_id):
 
 
 @pytest_asyncio.fixture
-async def fujiwa_shop(session, user):
+async def client_shop_a_shop(session, user):
     shop = Shop(
         id=uuid.uuid4(),
         user_id=user.id,
-        shop_name="Fujiwa Vietnam Store",
+        shop_name="ClientShopA Vietnam Store",
         tiktok_shop_id=PRODUCTION_AUTH_ID,
     )
     session.add(shop)
@@ -69,23 +69,25 @@ async def fujiwa_shop(session, user):
 
 
 @pytest_asyncio.fixture
-async def fujiwa_product(session, fujiwa_shop):
+async def client_shop_a_product(session, client_shop_a_shop):
     """A synced product row so sync_inventory's product-id source (#1948) has
-    something to page: run_fujiwa_poll_cycle now reads product ids off the
+    something to page: run_client_shop_a_poll_cycle now reads product ids off the
     products table (via ProductsRepo, through the cycle's own session)
     rather than calling Search Inventory with none."""
     from tests.support.builders import make_product
 
-    return await make_product(session, fujiwa_shop, tiktok_product_id="fujiwa-product-1")
+    return await make_product(
+        session, client_shop_a_shop, tiktok_product_id="client-shop-a-product-1"
+    )
 
 
 @pytest_asyncio.fixture
-async def fujiwa_credential(session, fujiwa_shop):
+async def client_shop_a_credential(session, client_shop_a_shop):
     expires_at = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7)
     return await TikTokCredentialRepo(session).create(
-        shop_id=fujiwa_shop.id,
-        access_token="fujiwa_access",
-        refresh_token="fujiwa_refresh",
+        shop_id=client_shop_a_shop.id,
+        access_token="client_shop_a_access",
+        refresh_token="client_shop_a_refresh",
         token_expires_at=expires_at,
         merchant_authorization_id=PRODUCTION_AUTH_ID,
         capability=TikTokCapability.PRODUCTION_READ.value,
@@ -176,26 +178,27 @@ def handoff_fn(handoff_calls):
 
 @pytest.fixture
 def poll_config():
-    return FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET)
+    return ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET)
 
 
 @pytest.fixture
 def run_poll(session, oauth_service, mock_rate_limiter, handoff_fn, poll_config, mock_resources):
     async def _run(
         *,
-        fujiwa_credential,
+        client_shop_a_credential,
         resolve_credential=None,
         factory=None,
         create_resources=None,
     ):
-        return await run_fujiwa_poll_cycle(
+        return await run_client_shop_a_poll_cycle(
             session=session,
             config=poll_config,
             oauth_service=oauth_service,
             rate_limiter=mock_rate_limiter,
             handoff_fn=handoff_fn,
-            shop_id=fujiwa_credential.shop_id,
-            resolve_credential=resolve_credential or AsyncMock(return_value=fujiwa_credential),
+            shop_id=client_shop_a_credential.shop_id,
+            resolve_credential=resolve_credential
+            or AsyncMock(return_value=client_shop_a_credential),
             factory=factory,
             create_resources=create_resources or (lambda _cfg: mock_resources),
         )
@@ -205,36 +208,36 @@ def run_poll(session, oauth_service, mock_rate_limiter, handoff_fn, poll_config,
 
 class TestTikTokSyncStateRepo:
     @pytest.mark.asyncio
-    async def test_load_returns_empty_when_no_rows(self, session, fujiwa_shop):
-        state = await TikTokSyncStateRepo(session).load(fujiwa_shop.id)
+    async def test_load_returns_empty_when_no_rows(self, session, client_shop_a_shop):
+        state = await TikTokSyncStateRepo(session).load(client_shop_a_shop.id)
         assert state == {}
 
     @pytest.mark.asyncio
-    async def test_save_and_load_per_endpoint(self, session, fujiwa_shop):
+    async def test_save_and_load_per_endpoint(self, session, client_shop_a_shop):
         repo = TikTokSyncStateRepo(session)
         await repo.save(
-            fujiwa_shop.id,
+            client_shop_a_shop.id,
             {
                 "orders_last_update_time": 1700000100,
                 "products_last_update_time": 1700000200,
             },
         )
 
-        loaded = await repo.load(fujiwa_shop.id)
+        loaded = await repo.load(client_shop_a_shop.id)
         assert loaded["orders_last_update_time"] == 1700000100
         assert loaded["products_last_update_time"] == 1700000200
 
     @pytest.mark.asyncio
-    async def test_save_upserts_existing_endpoint(self, session, fujiwa_shop):
+    async def test_save_upserts_existing_endpoint(self, session, client_shop_a_shop):
         repo = TikTokSyncStateRepo(session)
-        await repo.save(fujiwa_shop.id, {"orders_last_update_time": 100})
-        await repo.save(fujiwa_shop.id, {"orders_last_update_time": 200})
+        await repo.save(client_shop_a_shop.id, {"orders_last_update_time": 100})
+        await repo.save(client_shop_a_shop.id, {"orders_last_update_time": 200})
 
         rows = (
             (
                 await session.execute(
                     select(TikTokSyncState).where(
-                        TikTokSyncState.shop_id == fujiwa_shop.id,
+                        TikTokSyncState.shop_id == client_shop_a_shop.id,
                         TikTokSyncState.endpoint == "orders",
                     )
                 )
@@ -246,7 +249,7 @@ class TestTikTokSyncStateRepo:
         assert rows[0].last_update_time == 200
 
 
-class TestRunFujiwaPollCycle:
+class TestRunClientShopAPollCycle:
     @pytest.mark.asyncio
     async def test_rejects_sandbox_write_credential(
         self,
@@ -266,7 +269,7 @@ class TestRunFujiwaPollCycle:
         sandbox_credential.shop_id = uuid.uuid4()
 
         with pytest.raises(ValueError, match="read-capable"):
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 shop_id=uuid.uuid4(),
                 session=session,
                 config=poll_config,
@@ -280,13 +283,13 @@ class TestRunFujiwaPollCycle:
     @pytest.mark.asyncio
     async def test_does_not_refresh_via_oauth_service_anymore(
         self,
-        fujiwa_credential,
-        fujiwa_product,
+        client_shop_a_credential,
+        client_shop_a_product,
         oauth_service,
         mock_resources,
         run_poll,
     ):
-        """ADR-081 decision 4 / #1232: `run_fujiwa_poll_cycle` used to call
+        """ADR-081 decision 4 / #1232: `run_client_shop_a_poll_cycle` used to call
         `oauth_service.refresh_merchant_tokens` itself before syncing. That
         call site is deleted -- the credential `resolve_credential` hands
         back is used directly, because in production that resolver
@@ -296,10 +299,10 @@ class TestRunFujiwaPollCycle:
         `services/action_cards/refresh.py::maybe_poll_tiktok_data` keeps
         constructing and passing one unmodified; this test pins that the
         parameter is otherwise inert."""
-        refresh_mock = AsyncMock(return_value=fujiwa_credential)
+        refresh_mock = AsyncMock(return_value=client_shop_a_credential)
         oauth_service.refresh_merchant_tokens = refresh_mock
 
-        await run_poll(fujiwa_credential=fujiwa_credential)
+        await run_poll(client_shop_a_credential=client_shop_a_credential)
 
         refresh_mock.assert_not_awaited()
         mock_resources.orders.search_all.assert_called_once()
@@ -309,14 +312,14 @@ class TestRunFujiwaPollCycle:
     async def test_persists_sync_state_per_endpoint(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
-        fujiwa_product,
+        client_shop_a_shop,
+        client_shop_a_credential,
+        client_shop_a_product,
         run_poll,
     ):
-        await run_poll(fujiwa_credential=fujiwa_credential)
+        await run_poll(client_shop_a_credential=client_shop_a_credential)
 
-        loaded = await TikTokSyncStateRepo(session).load(fujiwa_shop.id)
+        loaded = await TikTokSyncStateRepo(session).load(client_shop_a_shop.id)
         assert loaded["orders_last_update_time"] == 1700000100
         assert loaded["products_last_update_time"] == 1700000200
         assert loaded["returns_last_update_time"] == 1700000300
@@ -326,17 +329,17 @@ class TestRunFujiwaPollCycle:
     async def test_resumes_from_persisted_sync_state(
         self,
         session,
-        fujiwa_shop,
-        fujiwa_credential,
+        client_shop_a_shop,
+        client_shop_a_credential,
         mock_resources,
         run_poll,
     ):
         await TikTokSyncStateRepo(session).save(
-            fujiwa_shop.id,
+            client_shop_a_shop.id,
             {"orders_last_update_time": 1699999999},
         )
 
-        await run_poll(fujiwa_credential=fujiwa_credential)
+        await run_poll(client_shop_a_credential=client_shop_a_credential)
 
         mock_resources.orders.search_all.assert_called_once_with(
             update_time_from=1699999999,
@@ -345,7 +348,7 @@ class TestRunFujiwaPollCycle:
     @pytest.mark.asyncio
     async def test_completes_when_all_endpoints_rate_limited(
         self,
-        fujiwa_credential,
+        client_shop_a_credential,
         mock_rate_limiter,
         mock_resources,
         run_poll,
@@ -354,7 +357,7 @@ class TestRunFujiwaPollCycle:
         mock_rate_limiter.is_exhausted.return_value = True
         mock_rate_limiter.time_until_reset.return_value = 0
 
-        await run_poll(fujiwa_credential=fujiwa_credential)
+        await run_poll(client_shop_a_credential=client_shop_a_credential)
 
         mock_resources.orders.search_all.assert_not_called()
         mock_resources.products.search_all.assert_not_called()
@@ -364,7 +367,7 @@ class TestRunFujiwaPollCycle:
     @pytest.mark.asyncio
     async def test_uses_production_read_factory(
         self,
-        fujiwa_credential,
+        client_shop_a_credential,
         mock_resources,
         run_poll,
     ):
@@ -372,7 +375,7 @@ class TestRunFujiwaPollCycle:
         create_resources = MagicMock(return_value=mock_resources)
 
         await run_poll(
-            fujiwa_credential=fujiwa_credential,
+            client_shop_a_credential=client_shop_a_credential,
             factory=factory,
             create_resources=create_resources,
         )
@@ -380,7 +383,7 @@ class TestRunFujiwaPollCycle:
         create_resources.assert_called_once()
         config_arg = create_resources.call_args[0][0]
         assert config_arg.merchant_auth_id == PRODUCTION_AUTH_ID
-        assert config_arg.access_token == fujiwa_credential.access_token
+        assert config_arg.access_token == client_shop_a_credential.access_token
 
 
 class TestPollStepProductIdRequirement:

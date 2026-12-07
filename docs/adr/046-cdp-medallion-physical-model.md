@@ -141,12 +141,12 @@ not a single fleet-wide flag day.
   - LIVE (A-28 — `live_hours`)
   - Shop performance (A-36 — GMV, AOV)
 
-**Defer unless needed for Fujiwa prove-out:**
+**Defer unless needed for client shop A prove-out:**
 
 - Cold-start backfill pages → bronze (3.5-C / ADR-050)
 - Daily staggered **reconcile** snapshots → bronze
 
-If Fujiwa reference-shop envelopes require historical rows not covered by webhook + targeted
+If client shop A reference-shop envelopes require historical rows not covered by webhook + targeted
 fetch alone, add reconcile/cold-start bronze **only for that gap** — do not block 3.5-A schema
 and orders/KPI cutover on full 3.5-C scope.
 

@@ -1,6 +1,6 @@
 """Multi-bucket analytics historical backfill orchestrator (#470).
 
-Walks the Fujiwa window bucket-by-bucket (revenue → live → product → catalog)
+Walks the client shop A window bucket-by-bucket (revenue → live → product → catalog)
 and date-by-date, skipping completed partitions and pausing cleanly when the
 per-run Partner call budget is exhausted.
 

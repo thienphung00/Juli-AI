@@ -360,7 +360,7 @@ registry.
   - **Decision persistence (MMU-11):** `services/action_cards` is the sole write owner for
     `action_cards` and retained legacy `recommendations`; API routes delegate, scoring +
     legacy persist stay in the owning module.
-  - **In progress:** Fujiwa T1 experiment / backtest pathfinders as scheduled.
+  - **In progress:** client shop A T1 experiment / backtest pathfinders as scheduled.
   - **Planned:** Phase 2.10-A KPI envelopes; 2.10-B rules wire + emission budget;
     Haiku copy (Phase 4); production inference schedule.
 - **Related EXECUTION slices:** Phase 2 scoring; 2.9-B T1; 2.10-A/B; Phase 4 ML/LLM

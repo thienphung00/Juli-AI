@@ -150,7 +150,9 @@ async def test_shop_without_a_read_credential_raises_rather_than_skipping(
     """
     mock_poll_cycle = AsyncMock()
 
-    with patch("juli_backend.workers.services.polling.run_fujiwa_poll_cycle", mock_poll_cycle):
+    with patch(
+        "juli_backend.workers.services.polling.run_client_shop_a_poll_cycle", mock_poll_cycle
+    ):
         with caplog.at_level(logging.INFO):
             with pytest.raises(NoReadCredentialForShop):
                 await maybe_poll_tiktok_data(session, credential_free_shop.id)
@@ -175,7 +177,9 @@ async def test_configured_production_shop_still_polls(
     """AC1, unchanged half: Juli's own merchant keeps polling exactly as before."""
     mock_poll_cycle = AsyncMock()
 
-    with patch("juli_backend.workers.services.polling.run_fujiwa_poll_cycle", mock_poll_cycle):
+    with patch(
+        "juli_backend.workers.services.polling.run_client_shop_a_poll_cycle", mock_poll_cycle
+    ):
         await maybe_poll_tiktok_data(session, production_shop.id)
 
     mock_poll_cycle.assert_called_once()
@@ -191,7 +195,9 @@ async def test_a_connecting_seller_now_polls_too(session, seller_shop, seller_cr
     """
     mock_poll_cycle = AsyncMock()
 
-    with patch("juli_backend.workers.services.polling.run_fujiwa_poll_cycle", mock_poll_cycle):
+    with patch(
+        "juli_backend.workers.services.polling.run_client_shop_a_poll_cycle", mock_poll_cycle
+    ):
         await maybe_poll_tiktok_data(session, seller_shop.id)
 
     mock_poll_cycle.assert_called_once()
@@ -208,7 +214,9 @@ async def test_unconfigured_deployment_still_skips(
 
     mock_poll_cycle = AsyncMock()
 
-    with patch("juli_backend.workers.services.polling.run_fujiwa_poll_cycle", mock_poll_cycle):
+    with patch(
+        "juli_backend.workers.services.polling.run_client_shop_a_poll_cycle", mock_poll_cycle
+    ):
         with caplog.at_level(logging.INFO):
             assert await maybe_poll_tiktok_data(session, credential_free_shop.id) is None
 

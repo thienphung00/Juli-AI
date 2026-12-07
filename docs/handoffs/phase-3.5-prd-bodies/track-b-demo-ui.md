@@ -17,7 +17,7 @@
 
 - Grill handoff (2026-07-30) and browser QA on `demo.app-juli.com` (2026-07-30) are authoritative; no re-interview.
 - IA remains ADR-023 four destinations (Home, Decisions, Analytics, Settings); no greenfield rebuild.
-- Mock mode + Fujiwa **`production_read`** only; Sign-in/OAuth stays disabled ([ADR-048](docs/adr/048-cdp-webhook-first-spine-dual-credential.md)).
+- Mock mode + client shop A **`production_read`** only; Sign-in/OAuth stays disabled ([ADR-048](docs/adr/048-cdp-webhook-first-spine-dual-credential.md)).
 - **`apps/dashboard`** authenticated Main KPI catalog stays ADR-023 until a future ADR; this PRD affects **`apps/demo` only**.
 - Default hero KPI is **GMV (TikTok)**; default Analytics URL may remain GMV-keyed.
 - **Demo Main KPI catalog locked at exactly five KPIs** ([ADR-049](docs/adr/049-demo-analytics-main-kpi-override.md)): GMV, AOV, CTOR, LIVE hours, cancellation rate — **no sixth card**; **Bestselling (A-38/A-39) removed** (marketplace/platform metric ≠ merchant shop KPI).

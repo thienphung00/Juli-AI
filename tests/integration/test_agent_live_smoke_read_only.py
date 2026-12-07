@@ -33,14 +33,14 @@ exact skip reasons observed with `DATABASE_URL=postgresql://macos@localhost
    absent -- this codebase's `require_env` raises `RuntimeError`, not a
    skip, so this test checks the env directly rather than letting that
    propagate as a test error.
-3. A `tiktok_credentials` row for `PRODUCTION_AUTH_ID` (Fujiwa,
+3. A `tiktok_credentials` row for `PRODUCTION_AUTH_ID` (client shop A,
    `integrations/tiktok/capabilities.py`) with capability `PRODUCTION_READ`,
    in **this** `DATABASE_URL` -- resolved via `resolve_production_read_
    credential` (`core/security/credential_resolver.py`), the same function
    `composition.py::build_read_resources` calls. Skips at runtime (a real
    async DB read, so this cannot be a `skipif`) via `pytest.skip()` when
-   `NotFound`. Provisioning this row is the Fujiwa OAuth connect flow --
-   out of this slice's scope; see `test_fujiwa_polling_sync_state_e2e.py`
+   `NotFound`. Provisioning this row is the client shop A OAuth connect flow --
+   out of this slice's scope; see `test_client_shop_a_polling_sync_state_e2e.py`
    for how a `tiktok_credentials(merchant_authorization_id=PRODUCTION_
    AUTH_ID, capability="production_read")` row gets seeded in this
    codebase's other integration tests.
@@ -48,7 +48,7 @@ exact skip reasons observed with `DATABASE_URL=postgresql://macos@localhost
    belongs to (`credential.shop_id`) -- this test picks the first one it
    finds; it never invents a `tiktok_product_id`, since a fabricated one
    would 404 against the real TikTok API the moment `get_product_
-   information` is called. In practice this means Fujiwa's polling sync
+   information` is called. In practice this means client shop A's polling sync
    (`workers/services/polling/orchestrate.py`) has run at least once
    against this `DATABASE_URL`. Skips at runtime when no such row exists.
 
@@ -309,7 +309,8 @@ async def test_live_readonly_run_reaches_final_response():
             except (NotFound, NoReadCredentialForShop):
                 pytest.skip(
                     "No PRODUCTION_READ TikTok credential row provisioned for "
-                    "PRODUCTION_AUTH_ID (Fujiwa) in this DATABASE_URL -- run the Fujiwa "
+                    "PRODUCTION_AUTH_ID (client shop A) in this DATABASE_URL -- run the "
+                    "client shop A "
                     "OAuth connect flow against this database before this smoke can run."
                 )
 
@@ -317,7 +318,7 @@ async def test_live_readonly_run_reaches_final_response():
             if product is None:
                 pytest.skip(
                     f"No products row exists for shop_id={credential.shop_id} (the shop "
-                    "holding the PRODUCTION_READ credential) -- run Fujiwa polling sync "
+                    "holding the PRODUCTION_READ credential) -- run client shop A polling sync "
                     "at least once against this DATABASE_URL so a real product is "
                     "available to read."
                 )

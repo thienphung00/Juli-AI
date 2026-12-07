@@ -98,5 +98,5 @@ app = create_app(app_key=..., app_secret=..., handoff_fn=handoff)
 
 ## Co-existence with polling
 
-Webhooks provide low-latency workflow gates; Fujiwa polling (≤15 min) remains the
+Webhooks provide low-latency workflow gates; client shop A polling (≤15 min) remains the
 authoritative reconciliation backstop per `docs/architecture/data-sources.md`.

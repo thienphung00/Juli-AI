@@ -43,7 +43,7 @@ from juli_backend.repositories import ShopIngestionStateRepo, TikTokCredentialRe
 from juli_backend.services.etl.consumer import EtlConsumer
 from juli_backend.services.ingest.tiktok_canonical import backfill_create_time_from
 from juli_backend.services.ingest_dispatch import make_etl_handoff
-from juli_backend.workers.services.polling import FujiwaPollConfig
+from juli_backend.workers.services.polling import ClientShopAPollConfig
 from juli_backend.workers.services.polling import ingestion as ingestion_module
 from juli_backend.workers.services.polling.ingestion import (
     enumerate_pollable_shops,
@@ -61,7 +61,7 @@ from tests.support.shop_ingestion_fakes import (
 TODAY = date(2026, 7, 16)
 NOW = datetime(2026, 7, 16, 10, 0, tzinfo=UTC)
 LATEST = date(2026, 7, 15)
-CONFIG = FujiwaPollConfig(app_key="app-key", app_secret="app-secret")
+CONFIG = ClientShopAPollConfig(app_key="app-key", app_secret="app-secret")
 
 ANALYTICS_CHANNELS = frozenset(
     {
@@ -905,7 +905,7 @@ class TestFanout:
         from juli_backend.workers.celery_app import celery_app
 
         schedule = celery_app.conf.beat_schedule
-        assert "fujiwa-poll-cycle" not in schedule
+        assert "client-shop-a-poll-cycle" not in schedule
         assert schedule["shop-poll-fanout"]["task"] == "juli_backend.shop_poll_fanout"
 
 
@@ -1411,7 +1411,7 @@ class TestMissingShopCipher:
             # Get Authorized Shops (202309) row shape.
             return {
                 "id": "7494049642642441621",
-                "name": "Fujiwa Vietnam Store",
+                "name": "ClientShopA Vietnam Store",
                 "region": "VN",
                 "seller_type": "LOCAL",
                 "cipher": "ROW_fake-cipher-for-tests",

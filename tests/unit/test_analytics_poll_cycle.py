@@ -1,4 +1,4 @@
-"""The Fujiwa poll cycle's analytics leg and its sync-state cursors (#424).
+"""The client shop A poll cycle's analytics leg and its sync-state cursors (#424).
 
 ``sync_analytics`` asks the vendor for yesterday's window on every analytics
 endpoint, gated per endpoint by the rate limiter, and stamps a
@@ -31,8 +31,8 @@ from juli_backend.integrations.tiktok.constants import (
 )
 from juli_backend.repositories import TikTokCredentialRepo, TikTokSyncStateRepo
 from juli_backend.workers.services.polling.orchestrate import (
-    FujiwaPollConfig,
-    run_fujiwa_poll_cycle,
+    ClientShopAPollConfig,
+    run_client_shop_a_poll_cycle,
 )
 from juli_backend.workers.services.polling.sync import sync_analytics
 from tests.support.builders import make_shop, make_user, utc_now_naive
@@ -186,13 +186,13 @@ class TestPollCyclePersistsAnalyticsCursors:
     """The full cycle runs the analytics leg and writes its cursors through the repo."""
 
     @pytest.fixture
-    async def fujiwa(self, session):
+    async def client_shop_a(self, session):
         user = await make_user(session)
         shop = await make_shop(session, user, tiktok_shop_id=PRODUCTION_AUTH_ID)
         credential = await TikTokCredentialRepo(session).create(
             shop_id=shop.id,
-            access_token="fujiwa_access",
-            refresh_token="fujiwa_refresh",
+            access_token="client_shop_a_access",
+            refresh_token="client_shop_a_refresh",
             token_expires_at=utc_now_naive() + timedelta(days=7),
             merchant_authorization_id=PRODUCTION_AUTH_ID,
             capability=TikTokCapability.PRODUCTION_READ.value,
@@ -218,9 +218,9 @@ class TestPollCyclePersistsAnalyticsCursors:
         )
 
     async def test_runs_the_analytics_leg_and_persists_cursors(
-        self, session, fujiwa, oauth_service
+        self, session, client_shop_a, oauth_service
     ):
-        shop, credential = fujiwa
+        shop, credential = client_shop_a
         limiter = RecordingRateLimiter()
         resources = FakeProductionReadResources(
             analytics=FakeAnalyticsResource(
@@ -232,9 +232,9 @@ class TestPollCyclePersistsAnalyticsCursors:
         async def resolve_credential(_session, _shop_id):
             return credential
 
-        await run_fujiwa_poll_cycle(
+        await run_client_shop_a_poll_cycle(
             session=session,
-            config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+            config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
             oauth_service=oauth_service,
             rate_limiter=limiter,
             handoff_fn=no_handoff,

@@ -5,6 +5,8 @@
 [assign]
 "tests/unit/test_integration_conftest_guard_scope.py" = "pipeline"
 "tests/unit/test_wave_free_merge_docs.py" = "pipeline"
+"tests/unit/test_public_repo_names.py" = "pipeline"
+"tests/fixtures/public_repo_name_hashes.txt" = "pipeline"
 "tests/unit/test_api_route_public_entrypoints.py" = "core"
 "tests/unit/test_p97_compare_before_after.py" = "pipeline"
 "tests/unit/test_verify_release_assets.py" = "pipeline"

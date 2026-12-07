@@ -500,7 +500,7 @@ missing, draft per Design context, then add a keyed entry here in the same chang
 **`reviewer.switch_shop`**
 - EN: Switch to {shop} — "{masked name} · view only" / "TikTok sandbox shop · real writes"
 - VI: Chuyển sang {shop} — "{tên đã ẩn} · chỉ xem" / "Shop sandbox TikTok · ghi thật"
-- Definition: P74-A (D77): the shop menu's entry to the reviewer's other pinned shop. The masked shop (Fujiwa, the default) is read-only with the simulated Duyệt / Thực thi; Juli's sandbox shop writes for real (D73). Shown only with two or more pins. The masked shop's name is "Shop TikTok (ẩn danh)" (never "Demo …").
+- Definition: P74-A (D77): the shop menu's entry to the reviewer's other pinned shop. The masked shop (client shop A, the default) is read-only with the simulated Duyệt / Thực thi; Juli's sandbox shop writes for real (D73). Shown only with two or more pins. The masked shop's name is "Shop TikTok (ẩn danh)" (never "Demo …").
 
 **`reviewer.banner_sample_shop`**
 - EN: Partner account · Sample data

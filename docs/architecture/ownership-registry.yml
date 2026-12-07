@@ -374,7 +374,7 @@ celeryTasks:
       dedicated `credentials` queue; scans tiktok_credentials inside the 24h
       REFRESH_BUFFER window (needs_reauth rows already excluded by the repo
       method) and calls refresh_credential(force=False) per row. The fleet's
-      FIRST scheduled refresh — run_fujiwa_poll_cycle has never appeared in
+      FIRST scheduled refresh — run_client_shop_a_poll_cycle has never appeared in
       beat_schedule, so before this nothing refreshed TikTok tokens on a
       schedule at all. One bad credential never aborts the cycle: that is why
       refresh_credential returns an outcome instead of raising.

@@ -2,7 +2,7 @@
 three-layer refresh design (decision 1, row 1; #1232, AGT-W4A-WIRE).
 
 Before this slice, nothing refreshed TikTok tokens on a schedule at all:
-`workers/services/polling/orchestrate.py::run_fujiwa_poll_cycle` was never
+`workers/services/polling/orchestrate.py::run_client_shop_a_poll_cycle` was never
 in `celery_app.py`'s `beat_schedule`, reachable only through
 `services/action_cards/refresh.py`'s manual hook. This is the fleet's
 *first* refresh schedule, not a tightening of an existing one.

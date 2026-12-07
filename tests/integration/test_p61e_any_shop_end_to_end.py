@@ -88,7 +88,7 @@ from juli_backend.services.onboarding import quick_scan
 from juli_backend.services.product_history import job as product_history_job
 from juli_backend.services.tiktok import oauth
 from juli_backend.workers.impact_reader.pipeline import run_daily_impact_reader
-from juli_backend.workers.services.polling import FujiwaPollConfig
+from juli_backend.workers.services.polling import ClientShopAPollConfig
 from juli_backend.workers.services.polling.shop_lock import InMemoryShopIngestLock
 from juli_backend.workers.tasks import agent_workflow
 from juli_backend.workers.tasks.shop_ingestion import Enqueuers, run_bootstrap_task
@@ -124,7 +124,7 @@ A_CIPHER = "ROW_p61e_cipher_a"
 A_MERCHANT = "p61e-merchant-a"
 AUTH_CODE = "p61e-auth-code-b"
 
-#: Shop B's catalogue: the recorded Fujiwa sample product is B's weak listing.
+#: Shop B's catalogue: the recorded client shop A sample product is B's weak listing.
 PRODUCTS_SAMPLE = load_sample("products-search-response.json")["response"]["data"]["products"]
 #: The recorded sample listing is a free gift ("[Quà Tặng]"), which is never optimised; B's weak
 #: listing is the same recorded shape under another id and a regular title.
@@ -792,7 +792,7 @@ async def _step_2_ingest(journey: Journey) -> None:
             raise AssertionError(f"ETL routed a row to the DLQ: {channel}")
 
         return {
-            "config": FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+            "config": ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
             "rate_limiter": FakeRateLimiter(),
             "handoff_fn": make_etl_handoff(EtlConsumer(session=session, dlq_handoff=dlq)),
         }

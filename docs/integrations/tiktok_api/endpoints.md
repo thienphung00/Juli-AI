@@ -46,7 +46,7 @@ Layer 0 contract rows are verified in
 
 | Layer | Merchant | Endpoints | Status |
 |-------|----------|-----------|--------|
-| **1 — Production read** | Fujiwa (`7658073774813611784`) | Shops, orders, products, returns, cancellations, inventory search (+ optional affiliate, SPS) | **Minimum set fixtured** — see [`samples/README.md`](samples/README.md) |
+| **1 — Production read** | client shop A (`7658073774813611784`) | Shops, orders, products, returns, cancellations, inventory search (+ optional affiliate, SPS) | **Minimum set fixtured** — see [`samples/README.md`](samples/README.md) |
 | **2 — Sandbox write** | SANDBOX_VN (`7658096633384781588`) | Inventory update, product create/edit, promotion lifecycle (B-5–B-8 + Get Activity), fulfillment split/package/ship | **Implemented** — `SandboxWriteClientFactory.create_resources()` (#301) |
 
 Regenerate Layer 1 fixtures after contract updates:
@@ -148,7 +148,7 @@ Rotate refresh token. See [authentication.md](authentication.md).
 
 ## Products
 
-### Official (versioned) — verified Fujiwa contract
+### Official (versioned) — verified client shop A contract
 
 | | |
 |---|---|
@@ -184,7 +184,7 @@ Rotate refresh token. See [authentication.md](authentication.md).
 | `/product/202502/products/{product_id}` | `GET /product/202309/products/{product_id}` | `get_details(product_id)` |
 
 > **P2-A1 (#297):** migrate `PRODUCT_API_VERSION` from `202502` → `202309` to match verified
-> Fujiwa contracts. Response shape is compatible — see fixtures.
+> Client shop A contracts. Response shape is compatible — see fixtures.
 
 **Body:** `status`, optional `update_time_ge` / `update_time_lt` (via Python
 `update_time_from` / `update_time_to` aliases). **Query:** `page_size`, `page_token`.

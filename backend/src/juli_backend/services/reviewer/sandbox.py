@@ -23,7 +23,7 @@ failing closed (D73 Q6):
 P100 S2-B: a third mode, ``sample`` -- the synthetic Shopee shop ("Dữ liệu mẫu") a loader puts
 in the database. A pin is ``sample`` only when ALL hold (:func:`_sample_refusal`): it is listed
 in ``REVIEWER_SAMPLE_SHOP_IDS`` (and is a pin: ``config.reviewer_sample_shop_ids``); it is not
-in ``config.NEVER_SAMPLE_SHOP_IDS`` (Fujiwa); it holds no TikTok credential row of ANY
+in ``config.NEVER_SAMPLE_SHOP_IDS`` (client shop A); it holds no TikTok credential row of ANY
 capability (NULL included) and no ``production_write_shops`` row; it is not the sandbox
 credential's shop; it is a Shopee shop with no TikTok shop id. Shopee has no platform OAuth in
 Juli -- a Shopee shop's only credential is an ingest token (``ingest_tokens``), which can post
@@ -258,7 +258,7 @@ def _platform_pin_mode(
         reason = REASON_PRODUCTION_WRITE
     if reason is not None:
         # Fail closed (D73 Q6 layer 1): a reviewer must never sit on a seller's shop with
-        # writes on. P74-A (D77): a production pin is now EXPECTED -- Fujiwa is the masked
+        # writes on. P74-A (D77): a production pin is now EXPECTED -- client shop A is the masked
         # default pin -- so that is a warning (on each pin-cache miss). Loud (an error) only
         # when the shop is the sandbox credential's own shop: the sandbox turned production.
         sandbox_turned_production = owner is not None and owner.shop_id == shop_id

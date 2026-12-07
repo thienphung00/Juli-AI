@@ -2,7 +2,7 @@
 
 Started 2026-11-11, in parallel with Session 1 (`p100-a/b/c/g`). Source: `p100-session-briefs.md`
 §B.2, §B.18, §B.22–23, §F. Base: `fasttrack/p99-combo` 250217be + 55922fb7 (§J).
-Standing rules unchanged (ask before push/tag/SSH/merge; never write Fujiwa `2b1da87b-…` or
+Standing rules unchanged (ask before push/tag/SSH/merge; never write client shop A `2b1da87b-…` or
 ORY; synthetic data only in the repo; the owner runs every prod command).
 
 ## What exists today (read 2026-11-11)
@@ -31,7 +31,7 @@ ORY; synthetic data only in the repo; the owner runs every prod command).
 - Loader: `--dry-run` (writes JSONL only), in-process `--database-url` (local), never a default
   remote DB. It creates the shop itself (Shopee platform, name "Dữ liệu mẫu", reserved
   synthetic `shopee_shop_id` range) and **refuses any target shop it did not create** (no
-  credentials, id in the reserved range) and the Fujiwa / sandbox ids by name.
+  credentials, id in the reserved range) and the client shop A / sandbox ids by name.
 - Test: Postgres test DB, generate → ingest → materialize → the Shopee analytics read model
   returns all 30 days, product ≤ shop every day, known-cost profit non-NULL, ads ROAS sane.
 
@@ -62,7 +62,7 @@ Code: `scripts/sample_shop/` (`catalog.py` products and id range, `generator.py`
 **Reserved id range.** `shopee_shop_id` 990000000000..990000000999 (12 digits; real Shopee ids
 have at most 10), default `990000000001` (`catalog.SAMPLE_SHOPEE_SHOP_ID*`). The loader writes only
 a shop in this range, platform shopee, with no TikTok credential / ingest token /
-`production_write_shops` row. Fujiwa `2b1da87b-…` and sandbox `1862f13b-…` are refused by id. A
+`production_write_shops` row. Client shop A `2b1da87b-…` and sandbox `1862f13b-…` are refused by id. A
 remote database host needs `--allow-remote-database`. Shop name "Dữ liệu mẫu"; `service` consent.
 
 **Datasets generated (Connector-shaped `IngestBody`, source `extension`, VND, rates as fractions):**
@@ -116,7 +116,7 @@ Front-end gaps for S2-C: `tabOfCard` puts a *verified executed* card in Đo lư�
 unverified-executed cards, so the "applied title" cannot sit there once its change is read back.
 
 ## Owner decisions 2026-11-11 (after the contract)
-- **Reviewer pins = sample shop (default) + TikTok sandbox. Fujiwa is dropped** from
+- **Reviewer pins = sample shop (default) + TikTok sandbox. Client shop A is dropped** from
   `REVIEWER_SHOP_IDS` (prod env change, no code). No client data reaches the ISV reviewer,
   masked or not.
 - **Only the tabs that work**: in sample mode the Shopee rail shows Tổng quan · Phân tích · Sản phẩm
@@ -171,7 +171,7 @@ unverified-executed cards, so the "applied title" cannot sit there once its chan
   `--yes` to delete and re-seed (`scripts/sample_shop/reset.py`, then the normal load).
 - Tables come from the live catalogue (every `shop_id` table + `shop_id`-less FK children), FK-safe
   order, one transaction, only the one shop; refused unless `check_target` passes (reserved range,
-  no credential, never Fujiwa/sandbox). Kept: `shops` row (id stays in `REVIEWER_SHOP_IDS`),
+  no credential, never client shop A/sandbox). Kept: `shops` row (id stays in `REVIEWER_SHOP_IDS`),
   consent, membership + invites, `ops_audit_log`, settings, pseudonym keys, subscription, LLM log.
 - Run before each Shopee review. Tests: `tests/unit/test_sample_shop_reset.py` (plan + ORM schema),
   `tests/integration/test_sample_shop_reset_postgres.py` (wipe → reload restores the cards).

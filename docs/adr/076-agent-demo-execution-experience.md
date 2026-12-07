@@ -116,7 +116,7 @@ resolved a **server-bound reference shop** (`DEMO_REFERENCE_SHOP_ID`) — decisi
 "active shop structurally pinned to the reference shop" above, taken literally as an
 enforcement mechanism baked into the routes themselves, not just a product default for
 the anonymous session. On the deployed host that reference shop was a real merchant's
-production shop (Fujiwa Vietnam Store), so the routes served a live seller's
+production shop (client shop A Vietnam Store), so the routes served a live seller's
 recommendations — titles, descriptions, rationales, expected-impact figures — to any
 caller who could reach the URL, with no credentials at all. ADR-075 decision 3 had
 deliberately left these two read-only routes open: "Read-only legacy demo fixture

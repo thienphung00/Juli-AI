@@ -6,11 +6,12 @@ diagnoses endpoint, then writes ``monthly_kpi.json`` / ``monthly_kpi.md``.
 Every live call is a production-read GET; nothing is written to TikTok.
 Examples::
 
-    python scripts/fujiwa_monthly_kpi_and_diagnosis.py \
-        --as-of 2026-10-06 --product-ids 1729,1730 --out-dir out/fujiwa-kpi
+    python scripts/client_shop_a_monthly_kpi_and_diagnosis.py \
+        --as-of 2026-10-06 --product-ids 1729,1730 --out-dir out/client-shop-a-kpi
 
     # re-analyse files already in --out-dir, no network
-    python scripts/fujiwa_monthly_kpi_and_diagnosis.py --replay --out-dir out/fujiwa-kpi \
+    python scripts/client_shop_a_monthly_kpi_and_diagnosis.py --replay \
+        --out-dir out/client-shop-a-kpi \
         --product-ids 1729,1730
 """
 

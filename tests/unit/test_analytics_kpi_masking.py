@@ -6,7 +6,7 @@ import copy
 import json
 import uuid
 
-REAL_SHOP_DISPLAY_NAME = "Fujiwa Official Store"
+REAL_SHOP_DISPLAY_NAME = "ClientShopA Official Store"
 REAL_MERCHANT_ID = "7658073774813611784"
 REAL_PRODUCT_TITLE_A = "Organic Matcha Powder 100g Premium Grade"
 REAL_PRODUCT_TITLE_B = "Ceramic Tea Set — Limited Edition"
@@ -195,7 +195,7 @@ def test_all_five_demo_main_kpis_survive_masking_with_values() -> None:
         "shop_id": str(uuid.uuid4()),
         "computed_at": "2026-08-07T01:00:00+00:00",
         "currency": "VND",
-        "identity": {"shop_display_name": "Fujiwa Vietnam Store"},
+        "identity": {"shop_display_name": "ClientShopA Vietnam Store"},
         "kpis": {
             "gmv_tiktok": {
                 "availability": "available",

@@ -17,7 +17,7 @@ owner tests, Seller Center cards, traffic-source check).
 
 ## Context
 
-Cards are now produced for real shops (Fujiwa, 2026-10-06/07), with five statuses — Juli tự đề
+Cards are now produced for real shops (client shop A, 2026-10-06/07), with five statuses — Juli tự đề
 xuất, Cần mức giảm giá tối đa, Thử nghiệm theo kế hoạch của bạn, Bạn tự làm trên Seller Center,
 Chưa hỏi TikTok. The owner's question is which recommendations are accepted, which stall at the
 suggestion, and which actually move the metric, so the rules can be improved.
@@ -28,10 +28,10 @@ missing: a frozen record of *what the seller was shown*, the reason a card was d
 expiry, the "I did it" signal for Seller Center cards, and a measurement that can tell a real
 effect from noise.
 
-Sample size is the binding constraint. On Fujiwa's order sample (80 % power, α = 5 %): the
+Sample size is the binding constraint. On client shop A's order sample (80 % power, α = 5 %): the
 smallest AOV change detectable in 14 days is 14 % (450 mL, ~145 orders), 23 % (300 mL), 27 %
 (1250 mL), 32 % (680 mL) and 137 % (Hydrogen, ~6 orders). A 30 % CTOR lift at a 5 % baseline needs
-~3.800 clicks ≈ 190 orders per window; no Fujiwa product reaches that on the product-card
+~3.800 clicks ≈ 190 orders per window; no client shop A product reaches that on the product-card
 channel in 14 days. A single listing cannot be A/B-split on TikTok (one version is shown to
 everyone), so measurement stays pre/post against correlated controls (ADR-077) with A/B-grade
 sample discipline added on top.

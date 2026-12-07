@@ -2,7 +2,7 @@
   "_meta": {
     "captured_at": "2026-07-09",
     "region": "VN",
-    "merchant": "Fujiwa",
+    "merchant": "ClientShopA",
     "endpoint": "GET /product/202309/products/{product_id}",
     "api_version": "202309",
     "contract_section": "§A-3",
@@ -17,7 +17,7 @@
       },
       "brand": {
         "id": "7273019489648756485",
-        "name": "Fujiwa Vietnam"
+        "name": "ClientShopA Vietnam"
       },
       "category_chains": [
         {

@@ -16,7 +16,7 @@ analytics schema; ADR-021 Action Card manual-refresh semantics.
 ## Context
 
 Phase 2.6 shipped `apps/demo` on mock data; Phase 2.9 warmed shared Supabase
-analytics history for the reference shop (Fujiwa). ADR-024 / Phase 3 still bundle
+analytics history for the reference shop (client shop A). ADR-024 / Phase 3 still bundle
 (1) Landing deploy to `app-juli.com`, (2) enabling Demo Sign-in with TikTok OAuth,
 and (3) wiring real backend data. Landing frontend (2.7) is not shipped yet, and
 product wants the Demo’s Analytics visual layer on **real masked KPIs** this week
@@ -31,7 +31,7 @@ written (conflicts with “no login”).
 1. Insert **Phase 2.10 — Demo real-data KPI wire** between 2.9 and Phase 3.
 2. Phase 2.10 keeps Demo **public and unauthenticated**. No TikTok OAuth, no
    visitor accounts. Sign-in UI stays a disabled stub (same as 2.6).
-3. Demo serves **masked reference-shop** metrics (Fujiwa / `production_read`) via
+3. Demo serves **masked reference-shop** metrics (client shop A / `production_read`) via
    backend read APIs. **Phase shape superseded by [ADR-038](038-phase-2.10-dual-layer-pipeline.md):**
    **2.10-A** Analytics wire, then **2.10-B** Decision Layer wire — both on real
    precomputed data; Home teasers / Settings may stay mock until explicitly scoped.
@@ -47,7 +47,7 @@ written (conflicts with “no login”).
 - MODULES Frontend / Data Pipeline / Cross-cutting planned features should track
   2.10 KPI T/L + Demo wire + Redis cache.
 - Public Demo will show real commercial patterns; masking rules must be explicit
-  in the 2.10 PRD (shop name, IDs, SKU labels) so Fujiwa is not trivially
+  in the 2.10 PRD (shop name, IDs, SKU labels) so client shop A is not trivially
   identifiable.
 
 ## Options considered

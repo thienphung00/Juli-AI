@@ -3,7 +3,7 @@
 Tests RED→GREEN verification of:
 - Config flag (CDP_BATCH_STAGGERED_RECONCILE_ENABLED) defaults OFF, enqueues nothing
 - Staggered windows drive exactly one enqueue per shop per UTC day
-- Rollout allowlist restricts enqueue blast radius to Fujiwa reference + stub shops
+- Rollout allowlist restricts enqueue blast radius to client shop A reference + stub shops
 - A1 hourly exception (mock_analytics_hourly_reconcile) retired in P61-D (D72.5)
 - Public trigger sources (fake_refresh, demo_public, etc.) are rejected
 - Job enqueue/completion metrics tied to shop_id and window slot
@@ -25,9 +25,9 @@ from juli_backend.workers.celery_app import celery_app
 
 
 @pytest.fixture
-def fujiwa_shop_id() -> str:
-    """Fujiwa Mock reference shop ID (stable across tests)."""
-    return "fujiwa-shop-1"
+def client_shop_a_shop_id() -> str:
+    """ClientShopA Mock reference shop ID (stable across tests)."""
+    return "client-shop-a-shop-1"
 
 
 @pytest.fixture
@@ -37,9 +37,9 @@ def stub_shop_ids() -> list[str]:
 
 
 @pytest.fixture
-def rollout_allowlist(fujiwa_shop_id: str, stub_shop_ids: list[str]) -> list[str]:
+def rollout_allowlist(client_shop_a_shop_id: str, stub_shop_ids: list[str]) -> list[str]:
     """Config: shops to enqueue in staggered batch reconcile."""
-    return [fujiwa_shop_id] + stub_shop_ids
+    return [client_shop_a_shop_id] + stub_shop_ids
 
 
 @pytest.fixture
@@ -62,7 +62,7 @@ def enqueue_spy():
 
 @freeze_time("2025-01-15 00:00:00", tz_offset=0)  # UTC midnight
 def test_flag_off_enqueues_nothing(
-    fujiwa_shop_id: str,
+    client_shop_a_shop_id: str,
     enqueue_spy: dict,
     monkeypatch,
 ):
@@ -91,7 +91,7 @@ def test_flag_off_enqueues_nothing(
 
 @freeze_time("2025-01-15 00:00:00", tz_offset=0)
 def test_flag_off_unset_enqueues_nothing(
-    fujiwa_shop_id: str,
+    client_shop_a_shop_id: str,
     enqueue_spy: dict,
     monkeypatch,
 ):
@@ -130,7 +130,7 @@ def test_a1_hourly_exception_retired(monkeypatch):
 
 @freeze_time("2025-01-15 00:00:00", tz_offset=0)
 def test_stagger_windows_drive_enqueue(
-    fujiwa_shop_id: str,
+    client_shop_a_shop_id: str,
     stub_shop_ids: list[str],
     rollout_allowlist: list[str],
     enqueue_spy: dict,
@@ -215,7 +215,7 @@ def test_no_global_hourly_full_poll(
 
 @freeze_time("2025-01-15 00:00:00", tz_offset=0)
 def test_no_double_enqueue_in_same_minute(
-    fujiwa_shop_id: str,
+    client_shop_a_shop_id: str,
     rollout_allowlist: list[str],
     enqueue_spy: dict,
     monkeypatch,
@@ -250,13 +250,13 @@ def test_no_double_enqueue_in_same_minute(
 
 
 def test_rollout_allowlist_scopes_enqueue(
-    fujiwa_shop_id: str,
+    client_shop_a_shop_id: str,
     stub_shop_ids: list[str],
     enqueue_spy: dict,
     monkeypatch,
 ):
     """Only configured allowlist shops are enqueued; others are never enqueued."""
-    allowlist = [fujiwa_shop_id] + stub_shop_ids
+    allowlist = [client_shop_a_shop_id] + stub_shop_ids
     monkeypatch.setenv("CDP_BATCH_STAGGERED_RECONCILE_ENABLED", "true")
     monkeypatch.setenv("CDP_BATCH_STAGGERED_RECONCILE_ALLOWLIST", ",".join(allowlist))
 

@@ -1,7 +1,7 @@
-"""RED->GREEN regression test for #1880's second unpatched site: the Fujiwa
+"""RED->GREEN regression test for #1880's second unpatched site: the client shop A
 production-read poll path.
 
-``run_fujiwa_poll_cycle`` / ``run_fujiwa_material_resource_fetch`` resolve
+``run_client_shop_a_poll_cycle`` / ``run_client_shop_a_material_resource_fetch`` resolve
 their credential via ``resolve_production_read_credential`` -> ``_lazy_refresh``
 -> ``core/security/credential_refresh.py::refresh_credential``, whose first
 ``session.commit()`` runs unconditionally (even on the fresh path) and, under
@@ -37,8 +37,8 @@ from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.integrations.tiktok import TikTokCapability
 from juli_backend.models.models import TikTokCredential
 from juli_backend.workers.services.polling.orchestrate import (
-    FujiwaPollConfig,
-    run_fujiwa_poll_cycle,
+    ClientShopAPollConfig,
+    run_client_shop_a_poll_cycle,
 )
 from tests.support.postgres import juli_app_async_sessionmaker
 
@@ -65,7 +65,7 @@ def owner_engine():
         engine.dispose()
 
 
-def _seed_fujiwa_shop_and_credential(engine, *, label: str) -> tuple[uuid.UUID, uuid.UUID]:
+def _seed_client_shop_a_shop_and_credential(engine, *, label: str) -> tuple[uuid.UUID, uuid.UUID]:
     """Seed one shop (with ``tiktok_shop_id``) and one production-read
     credential, far from expiry so the fake resolver -- not
     ``refresh_credential`` itself -- controls when the commit happens.
@@ -114,8 +114,8 @@ def _seed_fujiwa_shop_and_credential(engine, *, label: str) -> tuple[uuid.UUID, 
                 "merchant_id": PRODUCTION_AUTH_ID,
                 "capability": TikTokCapability.PRODUCTION_READ.value,
                 "cipher": "ROW_test_cipher",
-                "access": "fujiwa-access",
-                "refresh": "fujiwa-refresh",
+                "access": "client-shop-a-access",
+                "refresh": "client-shop-a-refresh",
                 "expires": now.replace(year=now.year + 1),
                 "now": now,
             },
@@ -156,8 +156,8 @@ def _seed_product(engine, shop_id: uuid.UUID, *, label: str) -> str:
 
 
 def _mock_resources() -> MagicMock:
-    """Mirrors ``test_fujiwa_polling_orchestration.py``'s ``mock_resources``
-    fixture -- every collaborator every ``_FUJIWA_POLL_STEPS`` entry plus
+    """Mirrors ``test_client_shop_a_polling_orchestration.py``'s ``mock_resources``
+    fixture -- every collaborator every ``_CLIENT_SHOP_A_POLL_STEPS`` entry plus
     ``sync_analytics`` touches."""
     resources = MagicMock()
     resources.orders.search_all.return_value = []
@@ -182,10 +182,12 @@ async def test_poll_cycle_survives_the_resolvers_own_commit_under_shop_scope(own
     RED on the pre-fix code: the fake resolver below commits the session
     exactly like ``refresh_credential`` does; without the reapply, the
     following ``session.get(Shop, credential.shop_id)`` sees no row under
-    ``shops_shop_scope_select`` and `run_fujiwa_poll_cycle` raises
-    ``ValueError('Fujiwa polling requires a shop with tiktok_shop_id...')``.
+    ``shops_shop_scope_select`` and `run_client_shop_a_poll_cycle` raises
+    ``ValueError('ClientShopA polling requires a shop with tiktok_shop_id...')``.
     """
-    shop_id, credential_id = _seed_fujiwa_shop_and_credential(owner_engine, label="poll-scope")
+    shop_id, credential_id = _seed_client_shop_a_shop_and_credential(
+        owner_engine, label="poll-scope"
+    )
     _seed_product(owner_engine, shop_id, label="poll-scope")
 
     async def _resolve_that_commits(session, _shop_id=None) -> TikTokCredential:
@@ -209,9 +211,9 @@ async def test_poll_cycle_survives_the_resolvers_own_commit_under_shop_scope(own
     async with juli_app_async_sessionmaker() as factory, factory() as session:
         async with with_shop_scope(session, shop_id):
             # No ValueError, no NotFound: the regression this issue exists to close.
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=MagicMock(spec=TikTokOAuthService),
                 rate_limiter=mock_rate_limiter,
                 handoff_fn=_handoff,
@@ -237,7 +239,7 @@ async def test_poll_cycle_final_write_survives_a_commit_inside_a_poll_step(owner
 
     The test above proves the cycle survives ONE commit, at a point the call
     site can see -- the resolver's. This proves the harder case, and the one
-    observed failing against Fujiwa: a commit *inside* a poll step, emitted by
+    observed failing against client shop A: a commit *inside* a poll step, emitted by
     `EtlConsumer.ingest` (`services/etl/consumer.py`, two `session.commit()`
     calls) in a loop that lives in another module. `reapply_shop_scope` cannot
     reach it, so on the pre-fix code `app.current_shop_id` is NULL by the time
@@ -257,7 +259,9 @@ async def test_poll_cycle_final_write_survives_a_commit_inside_a_poll_step(owner
     `orders_last_update_time`, without which `save` writes no cursors and the
     cycle never reaches the statement under test.
     """
-    shop_id, credential_id = _seed_fujiwa_shop_and_credential(owner_engine, label="sticky-scope")
+    shop_id, credential_id = _seed_client_shop_a_shop_and_credential(
+        owner_engine, label="sticky-scope"
+    )
     order_update_time = 1_726_000_000
 
     async def _resolve_that_commits(session, _shop_id=None) -> TikTokCredential:
@@ -294,9 +298,9 @@ async def test_poll_cycle_final_write_survives_a_commit_inside_a_poll_step(owner
             committed_channels.append(channel)
 
         async with with_shop_scope(session, shop_id):
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=MagicMock(spec=TikTokOAuthService),
                 rate_limiter=mock_rate_limiter,
                 handoff_fn=_handoff_that_commits,
