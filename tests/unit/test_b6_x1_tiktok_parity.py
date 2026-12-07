@@ -26,6 +26,7 @@ from juli_backend.services.metrics.registry import (
 )
 from juli_backend.services.shopee_analytics import (
     ads_gate,
+    channel_split,
     loaders,
     materialize,
     service,
@@ -319,3 +320,74 @@ async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(
     assert live.profit.products and all(
         pp.profit is None and pp.margin_pct is None for pp in live.profit.products.values()
     )
+    # F6: the contribution side is unknown too, and so is the break-even ROAS read from it
+    assert live.profit.contribution is None and live.profit.profit_on_covered is None
+    assert live.profit.break_even_roas is None
+    assert all(
+        pp.contribution is None and pp.break_even_roas is None
+        for pp in live.profit.products.values()
+    )
+
+
+# ---------------------------------------------------------------- round 5: F1, F4, F5
+
+
+def test_a_platform_without_the_ads_scope_has_no_profit_split():
+    assert channel_split.has_profit("shopee") is True
+    assert channel_split.has_profit("tiktok") is False
+
+
+async def test_the_channel_split_shows_a_dash_for_tiktok_profit(session):
+    shop = await _tiktok_shop(session, settled=6)
+    days = [FIRST + timedelta(days=i) for i in range(6)] + [DAY]
+    await materialize.rebuild_days(session, shop.id, days)
+    body = await channel_split.channel_split(
+        session, shop.id, period="custom", start=FIRST, end=DAY, platform="tiktok"
+    )
+    assert body.get("profit_split") is None
+
+
+def test_a_rate_is_rounded_to_the_shopee_item_rate_step():
+    # 10.2 % and 10.1 % round to the same half point: the stamp does not move
+    a = sfr.learn(_orders(6, fixed="0.102"))
+    b = sfr.learn(_orders(6, fixed="0.101"))
+    assert a.rates[sfr.FEE_FIXED] == b.rates[sfr.FEE_FIXED] == Decimal("0.1000")
+    assert a.stamp == b.stamp
+    moved = sfr.learn(_orders(6, fixed="0.108"))
+    assert moved.rates[sfr.FEE_FIXED] == Decimal("0.1100") and moved.stamp != a.stamp
+
+
+async def test_a_cancelled_line_is_not_in_the_rate_base(session):
+    shop = await _tiktok_shop(session, settled=6)
+    for i in range(6):  # a cancelled second line on each settled order
+        extra = _line(shop.id, i + 1, FIRST + timedelta(days=i), status="cancelled")
+        extra.line_no = 1
+        session.add(extra)
+    await session.flush()
+    learned = await sfr.load(session, shop.id, "tiktok")
+    assert learned.rates[sfr.FEE_FIXED] == Decimal("0.1000")
+
+
+def test_the_diagnosis_channel_ratios_are_read_from_the_registry():
+    from juli_backend.services.shop_diagnosis.channels import Counts
+
+    c = Counts(
+        impressions=1000.0,
+        clicks=50.0,
+        add_to_cart=10.0,
+        sku_orders=5.0,
+        gmv=500_000.0,
+        orders=4.0,
+        items_sold=8.0,
+        refunds=0.0,
+    )
+    assert c.ctr == 0.05 and c.ctor == 0.1 and c.aov == 100_000.0
+    src = (
+        __import__("pathlib")
+        .Path(__file__)
+        .parents[2]
+        .joinpath("backend/src/juli_backend/services/shop_diagnosis/channels.py")
+        .read_text()
+    )
+    for hand in ("_ratio(self.clicks", "_ratio(self.sku_orders, self.clicks", "_ratio(self.gmv"):
+        assert hand not in src

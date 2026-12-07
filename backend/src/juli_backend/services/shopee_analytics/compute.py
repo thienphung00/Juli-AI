@@ -612,8 +612,10 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
             profit,
             profit=None,
             covered_margin_profit=None,
+            contribution=None,
+            profit_on_covered=None,
             products={
-                i: replace(pp, profit=None) if i in unsettled else pp
+                i: replace(pp, profit=None, contribution=None) if i in unsettled else pp
                 for i, pp in profit.products.items()
             },
         )

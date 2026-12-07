@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -26,11 +26,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.metrics.registry import (
     FEE_ITEM_HALF_LIFE_DAYS,
+    FEE_ITEM_RATE_STEP,
     FEE_LEARN_DAYS,
     FEE_LEARN_MIN_ROWS,
-    FEE_SETTLED_RATE_PLACES,
 )
 from juli_backend.services.shopee_profit.income import FEE_FIXED, FEE_PAYMENT, FEE_SERVICE
+from juli_backend.services.shopee_profit.order_profit import OrderStatus
 
 #: the settlement fee columns a rate is learned for, in the order they are shown
 LEARNED_CODES = (FEE_FIXED, FEE_SERVICE, FEE_PAYMENT)
@@ -98,7 +99,12 @@ def learn(orders: Iterable[SettledOrder]) -> SettledFeeRates:
             base_sum += w * b
         if base_sum <= 0:
             continue
-        rate = (fee_sum / base_sum).quantize(FEE_SETTLED_RATE_PLACES)
+        # F5: rounded to Shopee's item-rate step (0.5 points), so a new settlement moves the
+        # stamp (and rebuilds the stored days) only when a rate really moves
+        steps = (fee_sum / base_sum / FEE_ITEM_RATE_STEP).quantize(
+            Decimal(1), rounding=ROUND_HALF_UP
+        )
+        rate = (steps * FEE_ITEM_RATE_STEP).quantize(Decimal("0.0001"))
         if Decimal(0) < rate < 1:
             rates[code] = rate
     return SettledFeeRates(rates)
@@ -111,7 +117,12 @@ async def load(session: AsyncSession, shop_id: uuid.UUID, platform: str) -> Sett
     line, inc = ShopeeOrderLine, ShopeeOrderIncome
     base = (
         select(line.order_ref, func.sum(item_fee_base(line)).label("base"))
-        .where(line.shop_id == shop_id, line.platform == platform)
+        .where(
+            line.shop_id == shop_id,
+            line.platform == platform,
+            # F4: only the lines that carry fees are in the base (no cancelled / returned line)
+            line.status == OrderStatus.DELIVERED.value,
+        )
         .group_by(line.order_ref)
         .subquery()
     )

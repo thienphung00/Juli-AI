@@ -78,7 +78,7 @@ from juli_backend.services.metrics.registry import (
     counts_in_total,
     metric_reason,
 )
-from juli_backend.services.shopee_analytics import cost_rules, funnel, loaders, service
+from juli_backend.services.shopee_analytics import ads_gate, cost_rules, funnel, loaders, service
 from juli_backend.services.shopee_analytics.catalog import UNMATCHED_LABEL, Catalog
 from juli_backend.services.shopee_analytics.compute import PeriodView
 from juli_backend.services.shopee_analytics.data_through import ads_last_day, data_through
@@ -861,8 +861,9 @@ def _add_rows(a: dict[str, Decimal], b: Mapping[str, Decimal]) -> dict[str, Deci
 
 def has_profit(platform: str) -> bool:
     """Does ``platform`` have Lợi nhuận ròng at all (a registry source)? D23: a platform
-    without one gets ``profit_split`` ``None``, never a split of zeros."""
-    return platform in METRICS["profit"].sources
+    without one gets ``profit_split`` ``None``, never a split of zeros. A platform whose ads spend
+    is unknown (TikTok until the Business API scope) has none either: the one ads gate."""
+    return platform in METRICS["profit"].sources and ads_gate.ads_unknown(platform) is None
 
 
 def _reconcile_to_kpi(

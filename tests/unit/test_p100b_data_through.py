@@ -69,4 +69,5 @@ async def test_overview_and_channel_split_carry_the_same_unsettled_orders(sessio
     assert set(block) == {"count", "oldest_completed_on"}
     assert block == over["freshness"]["unsettled_orders"]
     tiktok = await queries.unsettled_freshness(session, seeded.shop.id, "tiktok")
-    assert tiktok is None
+    # B6-4: TikTok reads its order settlements through the API, so the block exists (same shape)
+    assert tiktok is not None and set(tiktok) == {"count", "oldest_completed_on"}

@@ -204,9 +204,6 @@ FEE_ENROLLED_SHARE = Decimal("0.5")
 FEE_ITEM_MIN_ORDERS = 10
 #: an order's weight in the item rate halves every this many days (rates change: newest rows win)
 FEE_ITEM_HALF_LIFE_DAYS = 7
-#: a rate learned from a shop's own settlements (``shopee_profit/settled_fee_rates.py``) is
-#: rounded to this step
-FEE_SETTLED_RATE_PLACES = Decimal("0.0001")
 #: a learned item rate is rounded to this step (Shopee publishes rates in half points)
 FEE_ITEM_RATE_STEP = Decimal("0.005")
 
