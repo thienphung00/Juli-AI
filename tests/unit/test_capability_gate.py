@@ -137,6 +137,24 @@ WIDENED_ANALYTICS = frozenset(
         "metric-view",
         "kol-section",
     )
+) | frozenset(
+    # B5: the Ops view-as twins of the same twelve reads answer a TikTok shop with the seller's
+    # payload (tests/unit/test_ops_view_as_tiktok.py); the two Ops exports stay Shopee-only.
+    "/ops/shops/{shop_id}/shopee/analytics/" + p
+    for p in (
+        "overview",
+        "matrix",
+        "critical",
+        "ranking",
+        "products/{item_id}",
+        "kols",
+        "kols/compare",
+        "products/{item_id}/kols",
+        "channel-split",
+        "channel-split/products",
+        "metric-view",
+        "kol-section",
+    )
 )
 
 
