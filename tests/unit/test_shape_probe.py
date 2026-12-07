@@ -217,3 +217,26 @@ async def test_partial_ratio_flag_changes_what_counts_as_partial(table, tmp_path
     assert await asyncio.to_thread(shape.main, [*args, "--partial-ratio", "0.1"]) == 0
     text_out = out.read_text()
     assert "partial = < 0.1 x median" in text_out and "partial days: none" in text_out
+
+
+@requires_postgres
+async def test_read_only_session_sets_idle_and_keepalive_timeouts():
+    """A killed run must not leave its session open: the server drops it after 120 s idle."""
+    from sqlalchemy import text as sql
+
+    async with shape.open_ro(PG_URL, limit_seconds=30) as conn:
+        idle = (await conn.execute(sql("SHOW idle_in_transaction_session_timeout"))).scalar_one()
+    # tcp_keepalives_* read 0 on a unix-socket test connection (they only apply to TCP): the
+    # keepalive statements are asserted through the shared tuple below
+    assert idle == "2min"
+    assert "SET tcp_keepalives_idle = 30" in shape.dryrun.RO_SESSION_SETTINGS
+    assert shape.dryrun.RO_SESSION_SETTINGS[0] == "SET idle_in_transaction_session_timeout = '120s'"
+
+
+def test_metric_diff_and_dryrun_issue_the_same_session_settings():
+    spec = importlib.util.spec_from_file_location(
+        "metric_diff_t", REPO / "fasttrack/bin/metric_diff.py"
+    )
+    md = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(md)
+    assert md.RO_SESSION_SETTINGS == shape.dryrun.RO_SESSION_SETTINGS

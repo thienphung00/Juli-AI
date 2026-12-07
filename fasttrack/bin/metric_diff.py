@@ -41,6 +41,14 @@ from typing import Any
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 ROOT_ENV = "JULI_METRIC_DIFF_ROOT"
+#: same statements as dryrun_job.RO_SESSION_SETTINGS (kept here: the worker must not import
+#: this checkout's helpers ahead of the exported tree): a killed run frees its prod session
+RO_SESSION_SETTINGS = (
+    "SET idle_in_transaction_session_timeout = '120s'",
+    "SET tcp_keepalives_idle = 30",
+    "SET tcp_keepalives_interval = 10",
+    "SET tcp_keepalives_count = 3",
+)
 PY = os.environ.get("PYTHON", "/Users/macos/Juli-AI-v2/juli/.venv/bin/python")
 
 #: the live_check headline metrics (key, label, unit); the worker reads them from live_check
@@ -86,6 +94,8 @@ async def collect(
     for sid in shops:
         async with factory() as s:
             await s.execute(text("SET TRANSACTION READ ONLY"))
+            for setting in RO_SESSION_SETTINGS:
+                await s.execute(text(setting))
             if limit_seconds:
                 await s.execute(
                     text("SELECT set_config('statement_timeout', :ms, true)"),
