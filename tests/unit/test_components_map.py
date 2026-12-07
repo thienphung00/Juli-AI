@@ -293,3 +293,42 @@ def test_test_assignment_order(tmp_path):
         "core",
         "explicit",
     )
+
+
+def test_components_toml_keywords_and_ui_flags():
+    """W52 T5a/T7: every component has keywords for the decision labeller; `ui = true` marks the
+    components whose batches need a SCREEN row."""
+    comps = comp.load_components(REPO)
+    for name, c in comps.items():
+        assert len(c.keywords) >= 1, name
+        assert all(isinstance(k, str) and k.strip() == k and k for k in c.keywords), name
+    assert sorted(n for n, c in comps.items() if c.ui) == [
+        "cards",
+        "connector",
+        "demo",
+        "ui-shared",
+    ]
+    assert "gmv" in comps["metrics"].keywords and "dvht" in comps["shopee"].keywords
+
+
+def test_components_keywords_and_ui_default_when_absent(tmp_path):
+    _write(
+        tmp_path,
+        "fasttrack/components.toml",
+        """
+        [component.alpha]
+        layer = "feature"
+        description = "a"
+        paths = ["src/a/**"]
+        keywords = ["thẻ", "GMV"]
+        ui = true
+
+        [component.beta]
+        layer = "platform"
+        description = "b"
+        paths = ["src/b/**"]
+        """,
+    )
+    comps = comp.load_components(tmp_path)
+    assert comps["alpha"].keywords == ("thẻ", "GMV") and comps["alpha"].ui is True
+    assert comps["beta"].keywords == () and comps["beta"].ui is False

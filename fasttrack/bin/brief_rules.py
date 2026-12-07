@@ -101,6 +101,7 @@ DATA_TERMS = (
 REGISTRY_GUARD = (
     Path(__file__).resolve().parents[2] / "tests" / "unit" / "test_registry_single_source.py"
 )
+COMPONENTS_FILE = Path(__file__).resolve().parents[1] / "components.toml"
 DECISION_MAX = 5  # decisions printed per brief (A11)
 DECISION_MIN_SHARED = 2  # distinct SPECIFIC words a decision must share with the brief
 STOP = set(
@@ -156,7 +157,7 @@ def load_notes(mem: Path) -> list[dict]:
     return notes
 
 
-def load_decisions() -> list[dict]:
+def load_state() -> dict:
     d = os.environ.get("JULI_FASTTRACK_STATE_DIR")
     if not d:
         try:
@@ -167,11 +168,63 @@ def load_decisions() -> list[dict]:
             ).stdout.strip()
             d = str(Path(common).resolve() / "fasttrack-state")
         except Exception:
-            return []
+            return {}
     p = Path(d) / "STATE.json"
     if not p.exists():
-        return []
-    return json.loads(p.read_text()).get("decisions", [])
+        return {}
+    return json.loads(p.read_text())
+
+
+def load_decisions() -> list[dict]:
+    return load_state().get("decisions", [])
+
+
+def active(d: dict) -> bool:
+    """A decision counts until a later decision supersedes it (state.py decision_active)."""
+    return not d.get("superseded_by") and d.get("active") is not False
+
+
+def batch_decisions(state: dict, batch: str | None, components: list[str]) -> list[dict]:
+    """W52 T5c: EVERY active decision of the batch's components (not a top-N by overlap),
+    plus global (`all`) ones and the ones made in the batch itself."""
+    comps = set(components)
+    out = []
+    for d in state.get("decisions", []):
+        if not active(d):
+            continue
+        dc = set(d.get("components") or [])
+        if (batch and d.get("batch") == batch) or "all" in dc or (comps and dc & comps):
+            out.append(d)
+    return out
+
+
+def ui_components(root: Path = COMPONENTS_FILE.parent) -> set[str]:
+    """Components marked `ui = true` in components.toml (W52 T7)."""
+    import tomllib
+
+    try:
+        data = tomllib.loads((root / "components.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return set()
+    return {n for n, body in (data.get("component") or {}).items() if body.get("ui")}
+
+
+def find_batch(state: dict, text: str, given: str | None) -> str | None:
+    """The brief's batch: `--batch`, else the single known batch name the brief mentions."""
+    if given:
+        return given
+    named = [b for b in (state.get("batches") or {}) if b in text]
+    return named[0] if len(named) == 1 else None
+
+
+def screen_row() -> str:
+    return (
+        "| SCREEN | the batch touches UI components: after the deploy a Chrome walk of every "
+        "changed screen (ask the owner to hand over Chrome), capture saved under "
+        "`fasttrack-notes/` | standing rule (W52 T7) | `state.py done` refuses until the evidence "
+        "cell holds an existing capture path or `waived: owner <date> <reason>`; the SessionStart "
+        "ledger prints SCREEN WALK DUE after the deploy | |"
+    )
 
 
 def rank(brief: set[str], notes: list[dict], top: int) -> list[dict]:
@@ -276,6 +329,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--top-decisions", type=int, default=DECISION_MAX)
     ap.add_argument("--memory-dir", type=Path, default=None)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--batch", help="the brief's batch branch (default: the one the brief names)")
+    ap.add_argument("--component", help="comma-separated components (default: the batch's)")
     ap.add_argument("--registry-guard", type=Path, default=REGISTRY_GUARD)
     a = ap.parse_args(argv)
     text = a.brief.read_text()
@@ -283,7 +338,19 @@ def main(argv: list[str] | None = None) -> int:
     notes = load_notes(mem) if mem.is_dir() else []
     bw = words(text)
     chosen = rank(bw, notes, a.top)
-    decisions = rank_decisions(bw, load_decisions(), a.top_decisions)
+    state = load_state()
+    batch = find_batch(state, text, a.batch)
+    comps = [c.strip() for c in (a.component or "").split(",") if c.strip()] or list(
+        ((state.get("batches") or {}).get(batch or "") or {}).get("components") or []
+    )
+    ranked = rank_decisions(
+        bw, [d for d in state.get("decisions", []) if active(d)], a.top_decisions
+    )
+    decisions = list(ranked)
+    have = {d["id"] for d in decisions}
+    decisions += [d for d in batch_decisions(state, batch, comps) if d["id"] not in have]
+    decisions.sort(key=lambda d: d["id"])
+    screen = bool(set(comps) & ui_components(COMPONENTS_FILE.parent))
     plat, lib = hits(text, PLATFORM_TERMS), hits(text, LIB_TERMS)
     datajob = hits(text, DATAJOB_TERMS)
     data = hits(text, DATA_TERMS)
@@ -301,6 +368,7 @@ def main(argv: list[str] | None = None) -> int:
                     "datajob": datajob,
                     "data": data,
                     "registry": reg,
+                    "screen": screen,
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -316,9 +384,9 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"| R{i} | apply: {n['desc'][:160]} | memory [[{n['name']}]] | verifier checks the diff against the note | |"
         )
-    for i, d in enumerate(decisions, 1):
+    for d in decisions:
         print(
-            f"| D{i} | owner decision #{d['id']}: {d['text'][:160]} | state.py decide ({d['at']}) | verifier checks the diff | |"
+            f"| D{d['id']} | owner decision D{d['id']}: {d['text'][:160]} | state.py decide ({d['at']}) | verifier checks the diff; evidence may be `n/a: <reason>` | |"
         )
     if plat:
         print(
@@ -336,7 +404,9 @@ def main(argv: list[str] | None = None) -> int:
         print(data_row(data))
     if reg:
         print(registry_row(reg))
-    if not (chosen or decisions or plat or lib or datajob or data or reg):
+    if screen:
+        print(screen_row())
+    if not (chosen or decisions or plat or lib or datajob or data or reg or screen):
         print("| — | no standing rule matched: the coordinator confirms none applies | | | |")
     print("\n### §4 memory notes to read")
     for n in chosen:

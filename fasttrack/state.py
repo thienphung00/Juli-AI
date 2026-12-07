@@ -759,7 +759,7 @@ def evidence_problems(
         return ["the report has no `## Acceptance` table rows"]
     for r in rows:
         rid, ev = r["id"], r["evidence"]
-        if rid.upper() == "LIVE" and for_ready:
+        if rid.upper() in ("LIVE", "SCREEN") and for_ready:
             continue  # filled after the deploy; `done` checks it
         if not ev:
             problems.append(f"row {rid}: evidence cell is empty")
@@ -1476,14 +1476,17 @@ def render_ledger(
 ) -> str:
     """The batch ledger, most important first, cut to max_chars from the bottom."""
     if not batch:
-        return _cap(render_batches_summary(st).splitlines(), max_chars, None)
+        return _cap(
+            [*screen_due_lines(st), *render_batches_summary(st).splitlines()], max_chars, None
+        )
     b = st["batches"].get(batch, {})
     items = [i for i in st["items"] if i.get("batch") == batch]
     asks = [a for a in st["asks"] if a.get("batch") == batch]
     lines = [
+        *screen_due_lines(st, batch),
         f"BATCH LEDGER {batch}: status={b.get('status', 'unregistered')} pr={b.get('pr')} "
         f"head={str(b.get('head'))[:8]} pushed={b.get('pushed')} "
-        f"deploy tip={str(st['deploy_branch'].get('tip'))[:8]}"
+        f"deploy tip={str(st['deploy_branch'].get('tip'))[:8]}",
     ]
     if b.get("owns"):
         lines.append(f"owns: {', '.join(b['owns'])}")
@@ -1515,14 +1518,7 @@ def render_ledger(
     if work:
         lines.append("ITEMS TODO / DOING:")
         lines += [_item_line(i) for i in work]
-    decs = [d for d in st["decisions"] if d.get("batch") == batch][-10:]
-    if decs:
-        lines.append("DECISIONS (latest 10):")
-        for d in decs:
-            sup = f" SUPERSEDED by D{d['superseded_by']}" if d.get("superseded_by") else ""
-            ro = f"; rules out: {d['rules_out']}" if d.get("rules_out") else ""
-            its = f" items={','.join(d['items'])}" if d.get("items") else ""
-            lines.append(f"  D{d['id']}{sup}: {d['text'][:200]}{ro}{its}")
+    lines += decision_ledger_lines(st, batch, max_chars)
     answered = [a for a in asks if a.get("status") == "answered"]
     if answered:
         lines.append("ANSWERED QUESTIONS (do not ask again):")
@@ -1585,6 +1581,338 @@ def _cap(lines: list[str], max_chars: int, batch: str | None) -> str:
             return text
         kept.pop()
     return note[:max_chars]
+
+
+# --------------------------------------------------------------------------------------
+# W52 (owner D359/D360): decisions by component, enforced; SCREEN row for UI batches
+# --------------------------------------------------------------------------------------
+
+GLOBAL_COMPONENT = "all"
+DECISION_LEDGER_CHARS = 5000
+UNLABELLED_FILE = Path(
+    "/Users/macos/Juli-AI-v2/fasttrack-notes/2026-12-08/w52/decisions-unlabelled.md"
+)
+_DECISION_CITE = re.compile(r"(?<![A-Za-z0-9])D(\d+)(?![A-Za-z0-9])")
+_SCREEN_WAIVER = re.compile(r"(?i)^waived:\s*owner\s+\d{4}-\d{2}-\d{2}\s+\S")
+_LABEL_PATH_TOKEN = re.compile(
+    r"[\w@.\-]+(?:/[\w@.\-]+)+|\b[\w\-]+\.(?:py|tsx?|md|toml|sql|ya?ml|json|sh|css|js)\b"
+)
+LABEL_MAX_KEYWORD_COMPONENTS = 3
+
+
+def decision_active(d: dict[str, Any]) -> bool:
+    """A decision is active until a later decision supersedes it (or `active` is false)."""
+    return not d.get("superseded_by") and d.get("active") is not False
+
+
+def decision_components(d: dict[str, Any]) -> list[str]:
+    return list(d.get("components") or [])
+
+
+def batch_decisions(st: dict[str, Any], batch: str) -> list[dict[str, Any]]:
+    """Every active decision of the batch: made in it, global (`all`), or sharing a component."""
+    comps = set(batch_components(st, batch))
+    out = []
+    for d in st["decisions"]:
+        if not decision_active(d):
+            continue
+        dc = set(decision_components(d))
+        if d.get("batch") == batch or GLOBAL_COMPONENT in dc or (comps and dc & comps):
+            out.append(d)
+    return out
+
+
+def component_decisions(st: dict[str, Any], component: str) -> list[dict[str, Any]]:
+    return [
+        d
+        for d in st["decisions"]
+        if decision_active(d)
+        and (component in decision_components(d) or GLOBAL_COMPONENT in decision_components(d))
+    ]
+
+
+def decision_ledger_lines(st: dict[str, Any], batch: str, max_chars: int) -> list[str]:
+    """One truncated line per active decision of the batch's components; when the block would
+    exceed its share of the ledger, only the ids plus the command that prints them in full."""
+    decs = batch_decisions(st, batch)
+    unlabelled = sum(1 for d in st["decisions"] if decision_active(d) and "components" not in d)
+    lines: list[str] = []
+    if decs:
+        comps = batch_components(st, batch)
+        body = []
+        for d in decs:
+            ro = f"; rules out: {d['rules_out']}" if d.get("rules_out") else ""
+            its = f" items={','.join(d['items'])}" if d.get("items") else ""
+            body.append(f"  D{d['id']}: {d['text'][:160]}{ro}{its}")
+        budget = min(DECISION_LEDGER_CHARS, max(max_chars // 3, 400))
+        if len("\n".join(body)) <= budget:
+            lines.append(f"DECISIONS ({len(decs)} active for {', '.join(comps) or batch}):")
+            lines += body
+        else:
+            ids = ", ".join(f"D{d['id']}" for d in decs)
+            if len(ids) > budget:
+                ids = ids[:budget].rsplit(",", 1)[0] + ", ..."
+            lines.append(
+                f"DECISIONS ({len(decs)} active for {', '.join(comps) or batch}; too many to "
+                "list, read them with the commands below):"
+            )
+            lines.append(f"  ids: {ids}")
+            for c in comps[:12]:
+                lines.append(f"  python fasttrack/state.py decisions --component {c}")
+    if unlabelled:
+        lines.append(
+            f"({unlabelled} active decisions carry no component label yet: "
+            "state.py decisions-label)"
+        )
+    return lines
+
+
+def decision_citation_problems(
+    st: dict[str, Any], batch: str | None, rows: list[dict[str, str]]
+) -> list[str]:
+    """`ready` refuses a report whose Acceptance table has no row citing each active decision
+    of the batch's components (`D<n>`; its evidence may be `n/a: <reason>`)."""
+    if not batch or not batch_components(st, batch):
+        return []
+    cited = {int(m) for r in rows for m in _DECISION_CITE.findall(" ".join(r["cells"]))}
+    missing = [d["id"] for d in batch_decisions(st, batch) if d["id"] not in cited]
+    if not missing:
+        return []
+    return [
+        f"the Acceptance table has no row citing {len(missing)} owner decision(s) of the batch's "
+        "components (one row per decision or one row naming several, evidence may be "
+        "`n/a: <reason>`): " + ", ".join(f"D{i}" for i in missing)
+    ]
+
+
+def components_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """`decisions [--component X] [--batch B] [--unlabelled] [--all]`: full text, one per line."""
+    if args.unlabelled:
+        decs = [d for d in st["decisions"] if decision_active(d) and "components" not in d]
+    elif args.component:
+        decs = component_decisions(st, args.component)
+    elif args.batch:
+        decs = batch_decisions(st, args.batch)
+    else:
+        decs = [d for d in st["decisions"] if decision_active(d)]
+    if args.all:
+        decs = [d for d in st["decisions"]]
+    for d in decs:
+        sup = f" SUPERSEDED by D{d['superseded_by']}" if d.get("superseded_by") else ""
+        print(
+            f"D{d['id']}{sup} [{', '.join(decision_components(d)) or '-'}] "
+            f"({str(d.get('at'))[:10]}): {d['text']}"
+        )
+    print(f"{len(decs)} decisions", file=sys.stderr)
+    return 0
+
+
+def _tracked_files() -> list[str]:
+    out = git("ls-files", cwd=str(repo_root()), check=False)
+    return [x for x in out.splitlines() if x]
+
+
+def _owners(comps: dict[str, Any], path: str) -> list[str]:
+    owners = []
+    for name, c in comps.items():
+        match = getattr(c, "matches", None)
+        if match is not None:
+            ok = match(path)
+        else:
+            ok = any(path.startswith(p) for p in getattr(c, "paths", ()))
+        if ok:
+            owners.append(name)
+    return owners
+
+
+def _kw_hit(term: str, text: str) -> bool:
+    return bool(re.search(r"(?<!\w)" + re.escape(term.lower()) + r"(?!\w)", text.lower()))
+
+
+def label_decision(
+    d: dict[str, Any],
+    st: dict[str, Any],
+    comps: dict[str, Any],
+    tracked: list[str],
+    by_name: dict[str, list[str]],
+) -> tuple[list[str], list[str], list[str]]:
+    """(components, reasons, candidates) for one decision, token-free. The batch's components
+    and path/file-name matches are confident; keyword hits are confident when they name at most
+    LABEL_MAX_KEYWORD_COMPONENTS components. `candidates` is what an unlabelled decision came
+    close to (for the review file)."""
+    found: dict[str, list[str]] = {}
+    text = d.get("text", "")
+    batch_comps = batch_components(st, d.get("batch"))
+    for c in batch_comps:
+        found.setdefault(c, []).append(f"batch {d['batch']}")
+    seen_tokens: set[str] = set()
+    for tok in _LABEL_PATH_TOKEN.findall(text):
+        tok = tok.rstrip(".,;:)")
+        if tok in seen_tokens:
+            continue
+        seen_tokens.add(tok)
+        paths = [tok] if "/" in tok else by_name.get(tok, [])
+        owners = {o for p in paths for o in _owners(comps, p)}
+        if not owners and "/" in tok:
+            owners = {
+                o for t in tracked if t.startswith(tok.rstrip("/") + "/") for o in _owners(comps, t)
+            }
+        if 0 < len(owners) <= LABEL_MAX_KEYWORD_COMPONENTS:
+            for o in owners:
+                found.setdefault(o, []).append(f"path {tok}")
+    confident = bool(found)
+    kw: dict[str, list[str]] = {}
+    if not batch_comps:
+        for name, c in comps.items():
+            hit = [k for k in getattr(c, "keywords", ()) if _kw_hit(k, text)]
+            if hit:
+                kw[name] = hit
+        if kw and (confident or len(kw) <= LABEL_MAX_KEYWORD_COMPONENTS):
+            for name, hit in kw.items():
+                found.setdefault(name, []).append("keyword " + "/".join(hit[:3]))
+            confident = True
+    if confident:
+        return sorted(found), [f"{n}: {'; '.join(r)}" for n, r in sorted(found.items())], []
+    return [], [], sorted(kw, key=lambda n: -len(kw[n]))
+
+
+def decisions_label_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    comps = load_comps() or {}
+    if not comps:
+        print("REFUSED components.toml not readable", file=sys.stderr)
+        return 1
+    tracked = _tracked_files()
+    by_name: dict[str, list[str]] = {}
+    for t in tracked:
+        by_name.setdefault(t.rsplit("/", 1)[-1], []).append(t)
+    labelled: dict[int, tuple[list[str], list[str]]] = {}
+    unlabelled: list[tuple[dict[str, Any], list[str]]] = []
+    kept = 0
+    for d in st["decisions"]:
+        if "components" in d:
+            kept += 1
+            continue
+        cs, why, cand = label_decision(d, st, comps, tracked, by_name)
+        if cs:
+            labelled[d["id"]] = (cs, why)
+        else:
+            unlabelled.append((d, cand))
+    by_id = {d["id"]: d for d in st["decisions"]}
+    sup = [
+        (d["supersedes"], d["id"])
+        for d in st["decisions"]
+        if d.get("supersedes") in by_id and not by_id[d["supersedes"]].get("superseded_by")
+    ]
+    for did, (cs, why) in sorted(labelled.items()):
+        print(f"D{did} -> {', '.join(cs)}  [{' | '.join(why)[:200]}]")
+    for d, cand in unlabelled:
+        print(f"D{d['id']} -> ?  [no confident label; candidates: {', '.join(cand) or '-'}]")
+    for old, new in sup:
+        print(f"D{old} -> inactive (superseded by D{new})")
+    per: dict[str, int] = {}
+    for cs, _ in labelled.values():
+        for c in cs:
+            per[c] = per.get(c, 0) + 1
+    per_un: dict[str, int] = {}
+    for _, cand in unlabelled:
+        for c in cand[:1] or ["(no candidate)"]:
+            per_un[c] = per_un.get(c, 0) + 1
+    mode = "APPLIED" if args.apply else "DRY RUN (nothing written)"
+    print(
+        f"decisions-label {mode}: {len(labelled)} labelled, {len(unlabelled)} unlabelled, "
+        f"{kept} already labelled, {len(sup)} newly inactive (superseded)"
+    )
+    print(
+        "labelled per component: " + (", ".join(f"{c}={n}" for c, n in sorted(per.items())) or "-")
+    )
+    print(
+        "unlabelled by best candidate: "
+        + (", ".join(f"{c}={n}" for c, n in sorted(per_un.items())) or "-")
+    )
+    review = Path(args.review_file) if args.review_file else UNLABELLED_FILE
+    review.parent.mkdir(parents=True, exist_ok=True)
+    review.write_text(
+        "# Decisions without a confident component label (LOCAL: may name clients, never commit)\n\n"
+        "Label each with `python fasttrack/state.py decide`-style review, or edit STATE.json via the "
+        "coordinator. Format: id | at | candidates | text\n\n"
+        + "\n".join(
+            f"- D{d['id']} | {str(d.get('at'))[:10]} | {', '.join(c) or '-'} | {d['text']}"
+            for d, c in unlabelled
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"review file: {review} ({len(unlabelled)} decisions)")
+    if args.apply:
+        for d in st["decisions"]:
+            if d["id"] in labelled:
+                cs, why = labelled[d["id"]]
+                d["components"] = cs
+                d["label_reason"] = " | ".join(why)[:300]
+        for old, new in sup:
+            by_id[old].update(superseded_by=new, active=False, superseded_at=now())
+        event("decisions-label", labelled=len(labelled), unlabelled=len(unlabelled))
+    return 0
+
+
+def slice_needs_screen(slice_id: str, st: dict[str, Any] | None = None) -> bool:
+    """True when the slice's report carried a SCREEN row and the walk is not done yet (for
+    the live track to ask the owner for Chrome)."""
+    if st is None:
+        with locked_state(write=False) as cur:
+            return slice_needs_screen(slice_id, cur)
+    return any(
+        k.rsplit("/", 1)[-1] == slice_id and v.get("screen") in ("required", "due")
+        for k, v in st["slices"].items()
+    )
+
+
+def screen_problems(rows: list[dict[str, str]]) -> list[str]:
+    """`done`: the SCREEN row's evidence is an existing capture path or an owner waiver."""
+    out = []
+    for r in rows:
+        if r["id"].upper() != "SCREEN":
+            continue
+        ev = r["evidence"].strip()
+        if _SCREEN_WAIVER.match(ev):
+            continue
+        paths = _paths_in(ev)
+        if not paths:
+            out.append(
+                "row SCREEN: evidence must be an existing capture path (screenshot/notes under "
+                "fasttrack-notes) or `waived: owner <date> <reason>`"
+            )
+        out += [f"row SCREEN: {p} does not exist" for p in paths if not p.exists()]
+    return out
+
+
+def mark_screen_due(st: dict[str, Any], tag: str, conclusion: str) -> list[str]:
+    """After a successful deploy tag, slices with an open SCREEN row become `screen-due`."""
+    if conclusion != "success":
+        return []
+    at = next((t.get("at") for t in st["tags"] if t["tag"] == tag), None)
+    due = []
+    for key, v in st["slices"].items():
+        if v.get("screen") == "required" and (not at or str(v.get("at")) <= str(at)):
+            v.update(screen="due", screen_tag=tag)
+            due.append(key)
+    if due:
+        event("screen-due", tag=tag, slices=due)
+    return due
+
+
+def screen_due_lines(st: dict[str, Any], batch: str | None = None) -> list[str]:
+    out = []
+    for key, v in sorted(st["slices"].items()):
+        if v.get("screen") != "due":
+            continue
+        if batch and not key.startswith(f"{batch}/"):
+            continue
+        name = key[len(batch) + 1 :] if batch else key
+        out.append(
+            f"SCREEN WALK DUE: {name} (tag {v.get('screen_tag')}) — ask the owner to hand over Chrome"
+        )
+    return out
 
 
 # --------------------------------------------------------------------------------------
@@ -1774,10 +2102,18 @@ def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         if not any(d["id"] == old_id for d in st["decisions"]):
             print(f"REFUSED no decision {args.supersedes} to supersede", file=sys.stderr)
             return 1
+    dec_comps = split_list(getattr(args, "component", None)) or batch_components(st, args.batch)
+    known = component_names()
+    unknown = [c for c in dec_comps if known is not None and c not in known | {GLOBAL_COMPONENT}]
+    if unknown:
+        print(f"REFUSED unknown component {', '.join(unknown)}", file=sys.stderr)
+        return 1
     nid = max([d["id"] for d in st["decisions"]] or [0]) + 1
     rec: dict[str, Any] = {"id": nid, "text": args.text, "by": args.session, "at": now()}
     if args.batch:
         rec["batch"] = args.batch
+    if dec_comps:
+        rec["components"] = dec_comps
     if args.items:
         rec["items"] = [x.strip() for x in args.items.split(",") if x.strip()]
         for iid in rec["items"]:
@@ -1904,7 +2240,13 @@ def slice_command(args: argparse.Namespace) -> int:
         rec = st["slices"].get(key, {})
         tags = {t["tag"]: t for t in st["tags"]}
         blocking_items = open_items(st, args.slice, batch)
-    problems: list[str] = []
+        # W52 T5c: only a first `ready` is checked; slices already ready stay ready
+        missing_decisions = (
+            decision_citation_problems(st, batch, rows)
+            if args.cmd == "ready" and rec.get("state") not in ("ready", "done")
+            else []
+        )
+    problems: list[str] = list(missing_decisions)
     if blocking_items:
         problems.append(
             "open items for slice "
@@ -1931,6 +2273,11 @@ def slice_command(args: argparse.Namespace) -> int:
                 "an acceptance row has an empty evidence cell: "
                 + ", ".join(r["id"] for r in rows if not r["evidence"])
             )
+        if rec.get("screen") in ("required", "due") and not any(
+            r["id"].upper() == "SCREEN" for r in rows
+        ):
+            problems.append("the slice has a SCREEN row in its ready report; keep it in the report")
+        problems += screen_problems(rows)
         t = tags.get(args.tag)
         if not t:
             problems.append(f"tag {args.tag} is not recorded (state.py tag-record)")
@@ -1951,8 +2298,15 @@ def slice_command(args: argparse.Namespace) -> int:
         )
         if args.cmd == "ready":
             cur.update(sha=merge_sha, pr=args.pr, branch=args.branch)
+            if any(r["id"].upper() == "SCREEN" for r in rows) and cur.get("screen") not in (
+                "due",
+                "done",
+            ):
+                cur["screen"] = "required"
         else:
             cur.update(tag=args.tag)
+            if cur.get("screen") in ("required", "due"):
+                cur["screen"] = "done"
         event(f"slice-{args.cmd}", slice=key, sha=cur.get("sha"), tag=cur.get("tag"))
     if args.cmd == "ready":
         via = (
@@ -2063,6 +2417,11 @@ def main(argv: list[str] | None = None) -> int:
     de.add_argument(
         "--consistent", action="store_true", help="checked against the overlapping rules: fits"
     )
+    de.add_argument(
+        "--component",
+        help="component(s) the decision belongs to, comma-separated, or `all` for a global "
+        "rule (default: the batch's components)",
+    )
     de.add_argument("--overrides", metavar="RULE_ID", help="this decision overrides a rule")
     de.add_argument("--reason", help="why the rule is overridden (with --overrides)")
     it = sub.add_parser("item")
@@ -2096,6 +2455,17 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("item_id")
     dr.add_argument("--approved-by", required=True, help="e.g. 'owner 2026-12-07'")
     dr.add_argument("--batch")
+    dc = sub.add_parser("decisions", help="print decisions in full (by component or batch)")
+    dc.add_argument("--component")
+    dc.add_argument("--batch")
+    dc.add_argument("--unlabelled", action="store_true", help="active decisions with no label")
+    dc.add_argument("--all", action="store_true", help="include superseded decisions")
+    dl = sub.add_parser(
+        "decisions-label",
+        help="token-free labelling of every decision with its components (dry run by default)",
+    )
+    dl.add_argument("--apply", action="store_true", help="write the labels to the state")
+    dl.add_argument("--review-file", help="where unlabelled decisions are listed (LOCAL)")
     lg = sub.add_parser("ledger")
     lg.add_argument("--batch")
     lg.add_argument("--max-chars", type=int, default=LEDGER_MAX_CHARS)
@@ -2144,6 +2514,14 @@ def main(argv: list[str] | None = None) -> int:
         with locked_state(write=False) as st:
             print(render_ledger(st, args.batch, args.max_chars))
         return 0
+
+    if args.cmd == "decisions":
+        with locked_state(write=False) as st:
+            return components_command(st, args)
+
+    if args.cmd == "decisions-label" and not args.apply:
+        with locked_state(write=False) as st:
+            return decisions_label_command(st, args)
 
     if args.cmd in ("show",):
         with locked_state(write=False) as st:
@@ -2320,6 +2698,7 @@ def main(argv: list[str] | None = None) -> int:
                     if args.run_id:
                         t["run_id"] = args.run_id
             event("tag-result", tag=args.tag, conclusion=args.conclusion, run_id=args.run_id)
+            mark_screen_due(st, args.tag, args.conclusion)
         elif args.cmd == "fact":
             if args.key.startswith("autotag:"):
                 print("REFUSED autotag facts are written only by `decide`", file=sys.stderr)
@@ -2346,6 +2725,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Q{qid} answered")
         elif args.cmd == "decide":
             return decide_command(st, args)
+        elif args.cmd == "decisions-label":
+            return decisions_label_command(st, args)
         elif args.cmd == "msg":
             return msg_command(st, args)
         elif args.cmd == "autotag":
