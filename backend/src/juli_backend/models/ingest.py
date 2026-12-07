@@ -264,4 +264,8 @@ class IngestDatasetStatus(Base):
     drift_detail: Mapped[dict[str, Any] | None] = mapped_column(JSONBType, nullable=True)
     drift_source_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     drift_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    #: Batch 6 (migration 146): soft drifts counted for this dataset, both platforms. NULL until
+    #: a reporter counts (unknown, not 0); ``soft_drift_at`` = the last report that saw one.
+    soft_drift_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    soft_drift_at: Mapped[datetime | None] = mapped_column(nullable=True)
     updated_at: Mapped[datetime] = mapped_column()
