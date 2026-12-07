@@ -1,0 +1,368 @@
+# fasttrack/RULES.toml: the owner rules, one [[rule]] each. Read with fasttrack/components.py load_rules().
+# Fields: id; text (one line); terms (lower-case match terms for brief/decide matching); source (file:line or memory note); check (what enforces it today, or "none"); components (who it binds, "all" = every component).
+# Line numbers are of the fasttrack tip (batch-1207-w50-pipeline). Memory notes are owner statements with a date.
+
+
+# ---------- Data and metrics ----------
+[[rule]]
+id = "R1"
+text = "Every metric formula and constant lives only in services/metrics/registry.py; screens, Excel, Chat, agent and measurement read it, never re-divide."
+terms = ["metric", "registry", "formula", "gmv", "aov", "margin", "division"]
+source = "backend/src/juli_backend/services/metrics/MODULE.md:12-16; memory juli-backend-registry-source-of-truth.md; memory juli-metric-registry-ownership.md"
+check = "tests/unit/test_registry_single_source.py (AST guard, 81 allowlisted rows, shrink-only); TS, Excel and fee constants not covered"
+components = ["metrics", "chat", "cards", "dashboard", "shopee", "tiktok"]
+
+[[rule]]
+id = "R2"
+text = "When screen, Excel export and docs disagree on a metric, the backend registry wins and the other surfaces are changed to match."
+terms = ["metric", "excel", "export", "screen", "registry"]
+source = "memory juli-backend-registry-source-of-truth.md (owner 2026-11-20)"
+check = "none (R1 guard covers backend divisions only)"
+components = ["metrics", "dashboard", "chat"]
+
+[[rule]]
+id = "R3"
+text = "Headline GMV is one number (Seller Centre shop totals); profit shows two margins; Ưu đãi is a cost, platform fees are never a seller cost line twice."
+terms = ["gmv", "margin", "profit", "ưu đãi", "platform fee"]
+source = "memory juli-metric-registry-ownership.md (T8); memory juli-backend-registry-source-of-truth.md; memory juli-connector-sync-fix-plan.md (C: one GMV, two margins)"
+check = "none (live check G3 compares screens to DB per deploy)"
+components = ["metrics", "shopee", "tiktok", "dashboard"]
+
+[[rule]]
+id = "R4"
+text = "No withheld VAT/PIT or household-tax calculation in Shopee profit; income files show tax 0."
+terms = ["tax", "vat", "pit", "profit", "income"]
+source = "memory juli-no-tax-calculation.md (owner 2026-11-15)"
+check = "none"
+components = ["metrics", "shopee"]
+
+[[rule]]
+id = "R5"
+text = "Everything is automatic: no owner-run backfills or per-shop config; backfills and recomputes are triggered or beat jobs; scripts only as break-glass wrappers of the same job."
+terms = ["backfill", "recompute", "job", "script", "automatic", "beat"]
+source = "memory juli-everything-automatic.md (owner 2026-11-15)"
+check = "none (G8 shrinks owner scripts to installs; G4 DATAJOB row asks for a dry run)"
+components = ["all"]
+
+[[rule]]
+id = "R6"
+text = "No shop ids, merchant ids or client names in source, tests, commits, PR text or committed docs; fixtures are synthetic."
+terms = ["shop id", "merchant id", "client name", "fixture", "synthetic", "commit"]
+source = "CLAUDE.md (workspace) 'Search & outreach rules' last bullet; memory juli-everything-automatic.md; fasttrack/PIPELINE.md:68 (probe output local, ids hashed)"
+check = "open_pr.py scrubs PR text; gitleaks (secrets only). 175 tracked non-test files still contain a client/sample-shop name (inventory finding): no check"
+components = ["all"]
+
+[[rule]]
+id = "R7"
+text = "Fix all staleness together: audit every dataset and every Connector freshness gap in one change, never one dataset at a time."
+terms = ["stale", "freshness", "connector", "dataset", "sync"]
+source = "memory juli-fix-all-staleness-not-one.md (owner 2026-11-19)"
+check = "fasttrack/bin/brief_rules.py prints a standing-rule row (keyword match); no test"
+components = ["connector", "data", "shopee"]
+
+[[rule]]
+id = "R8"
+text = "Data slices (metrics, loaders, jobs, backfills, migrations): shape probe before code, probe-derived synthetic fixtures, old-vs-new totals on sample + one real shop before ready."
+terms = ["probe", "backfill", "migration", "loader", "job", "fixture", "metric_diff"]
+source = "fasttrack/PIPELINE.md:68; pipeline-grill-2026-12-07.md G4"
+check = "state.py ready (probe older than first commit); fasttrack/bin/shape_probe.py; fasttrack/bin/metric_diff.py; brief_rules.py DATA row"
+components = ["metrics", "data", "shopee", "tiktok", "connector", "jobs"]
+
+[[rule]]
+id = "R9"
+text = "Platform components own adapters only (intake, mapping to canonical tables, writes, capability rows, probes); features read canonical tables + registry + can(); no `platform ==` branching in feature code."
+terms = ["platform", "adapter", "can(", "capability", "shopee", "tiktok"]
+source = "pipeline-grill-2026-12-07.md G10(5)"
+check = "tests/unit/test_platform_layering.py (AST guard over components with layer = feature, 16 allowlisted comparisons in 6 files, shrink-only); platform components and TypeScript not scanned"
+components = ["shopee", "tiktok", "data", "metrics", "cards", "chat", "dashboard"]
+
+[[rule]]
+id = "R10"
+text = "A new feature is a contract slice first (fields, metrics, capabilities, failing conformance cases for every platform), then one feature session plus adapter-gap tracks; an unfinished platform shows 'pending, capability none'."
+terms = ["feature", "conformance", "capability", "pending", "contract slice"]
+source = "pipeline-grill-2026-12-07.md G10(5)"
+check = "tests/unit/test_feature_conformance.py (skeleton: features x platforms from components.toml + capability registry, every cell supported or declared with a reason; no fixture-shop execution yet)"
+components = ["cards", "chat", "dashboard", "shopee", "tiktok"]
+
+[[rule]]
+id = "R11"
+text = "Every card kind is checked end to end (full per-kind Connector/metrics matrix, sandbox or fill-only) before any execution/card fix; no narrow fixes."
+terms = ["card", "kind", "end to end", "connector", "execution", "matrix"]
+source = "memory e2e-every-card-kind-before-fixing.md (owner, repeated)"
+check = "none (brief_rules.py prints a row)"
+components = ["cards", "connector", "shopee", "tiktok"]
+
+[[rule]]
+id = "R12"
+text = "A product is in one ad campaign only: a new campaign replaces the product's old ads; never add both."
+terms = ["campaign", "ads", "one product", "dvht", "builder"]
+source = "memory shopee-one-product-one-ad-campaign.md (owner 2026-12-01)"
+check = "none known (verify in shopee builder tests)"
+components = ["shopee", "cards"]
+
+[[rule]]
+id = "R13"
+text = "Shopee user-facing ads labels are 'Dịch vụ hiển thị Sản phẩm' / 'Dịch vụ hiển thị Shop+' (short DVHT); stored keys unchanged; DVHT is part of the main ads builder."
+terms = ["dvht", "dịch vụ hiển thị", "ads", "label"]
+source = "memory shopee-ads-naming-dvht.md (2026-11-12); fasttrack/GLOSSARY.md"
+check = "tests/unit/test_chi_so_docs_vocabulary.py (retired labels in docs/chi-so only)"
+components = ["shopee", "dashboard", "cards"]
+
+[[rule]]
+id = "R14"
+text = "Traffic hierarchy: Organic / TTLK / Quảng cáo; DVHT Sản phẩm maps to Thẻ sản phẩm, DVHT Shop+ to Shop tab; builder has no hide/relist or Listing combo mới."
+terms = ["organic", "ttlk", "quảng cáo", "traffic", "funnel", "thẻ sản phẩm", "shop tab"]
+source = "memory juli-traffic-funnel-hierarchy.md (2026-11-13)"
+check = "none"
+components = ["shopee", "dashboard", "metrics"]
+
+# ---------- UI ----------
+[[rule]]
+id = "R15"
+text = "No explanatory captions, notices, 'ước tính' or 'số minh hoạ' badges, or AI-sounding text on screens; show a cost line only when it costs."
+terms = ["caption", "notice", "ước tính", "số minh hoạ", "screen", "copy", "badge"]
+source = "memory juli-ui-no-explanations.md (2026-11-13)"
+check = "none"
+components = ["dashboard", "demo", "landing", "ui-shared"]
+
+[[rule]]
+id = "R16"
+text = "'Shop' (all products) is the default view; Shop+ is the same entity as Shop; shop-level means the whole shop, not the Shop tab."
+terms = ["shop", "shop+", "shop-level", "default view", "glossary"]
+source = "fasttrack/GLOSSARY.md:8-12; CLAUDE.md (workspace) 'Domain glossary'"
+check = "none (brief 'restate terms' step)"
+components = ["dashboard", "metrics", "shopee", "tiktok"]
+
+[[rule]]
+id = "R17"
+text = "Seller tabs follow Tổng quan -> Phân tích -> Đề xuất -> Thực hiện -> Đo lường -> Tối ưu; every metric links to the next stage; the Connector fills and syncs status."
+terms = ["tab", "tổng quan", "phân tích", "đề xuất", "thực hiện", "đo lường", "tối ưu"]
+source = "memory juli-seller-flow-north-star.md (2026-11-13)"
+check = "none"
+components = ["dashboard", "cards", "connector"]
+
+[[rule]]
+id = "R18"
+text = "Palette and layout come from packages/theme tokens and docs/product/design; reference MCPs (Mobbin) give layout and flow only, never colour."
+terms = ["palette", "theme", "token", "layout", "mobbin", "design"]
+source = "CLAUDE.md:~125 (Tooling policy table, Mobbin row)"
+check = "none"
+components = ["ui-shared", "dashboard", "landing"]
+
+[[rule]]
+id = "R19"
+text = "The sample/reviewer shop copies the real Shopee seller app; sample-only code is for safety only, never hand-picked features."
+terms = ["sample shop", "reviewer", "sample", "mock shop"]
+source = "memory sample-shop-mirrors-real-shop.md"
+check = "none"
+components = ["demo", "dashboard"]
+
+[[rule]]
+id = "R20"
+text = "Client-facing content is written in Vietnamese unless the owner says otherwise; the legal text in contract, md and site must match."
+terms = ["vietnamese", "client-facing", "legal", "terms", "privacy"]
+source = "CLAUDE.md (workspace) 'Search & outreach rules'; memory juli-legal-docs-sync.md"
+check = "none"
+components = ["landing", "dashboard"]
+
+# ---------- Code standard ----------
+[[rule]]
+id = "R21"
+text = "Copy the named exemplar for a repository, service, route, shared infrastructure or test; do not invent a second shape."
+terms = ["exemplar", "repository", "service", "route", "code standard"]
+source = "CLAUDE.md:58 (Code standard table)"
+check = "tests/unit/test_code_standard_exemplars.py (paths exist only)"
+components = ["core", "data", "metrics", "cards", "chat", "shopee", "tiktok"]
+
+[[rule]]
+id = "R22"
+text = "Never commit secrets; validate at boundaries; parameterised data access; authZ at the service layer; never log tokens/PII."
+terms = ["secret", "token", "pii", "sql", "authz", "validate"]
+source = "CLAUDE.md:28-32"
+check = "gitleaks (fasttrack-pr.yml static job); bandit B608 on f-string SQL; tenant tests"
+components = ["all"]
+
+[[rule]]
+id = "R23"
+text = "Migrations are literal SQL, no pinned alembic head in tests, UTC Postgres; alembic revision ids are 32 chars max."
+terms = ["migration", "alembic", "revision", "postgres", "literal sql"]
+source = "memory fasttrack-deploy-migration-gates.md; memory alembic-revision-id-32-char-limit.md"
+check = "fasttrack-pr.yml check job (migration step); fails at upgrade time for long ids"
+components = ["core", "data"]
+
+[[rule]]
+id = "R24"
+text = "New tests assert (a raises-only test bumps the no_assert counter); the ratchet compares branch against base and fails only on an increase."
+terms = ["test", "assert", "ratchet", "no_assert", "raises-only"]
+source = "memory juli-test-quality-ratchet.md; pipeline-grill-2026-12-07.md G5(3)"
+check = "tests/unit/test_test_quality.py + eval/quality_detectors.py (committed totals today; removed by A11)"
+components = ["pipeline", "all"]
+
+[[rule]]
+id = "R25"
+text = "A backend dependency used locally must be in backend[dev] + constraints.txt; a local pass can hide CI ModuleNotFoundError."
+terms = ["dependency", "constraints.txt", "backend[dev]", "modulenotfound", "pyproject"]
+source = "memory juli-backend-dep-closure-trap.md"
+check = "fasttrack-pr.yml (CI install from constraints)"
+components = ["core", "pipeline"]
+
+# ---------- Pipeline ----------
+[[rule]]
+id = "R26"
+text = "Owner-only steps: grill approval, acceptance table, migrations, auth, security, prod writes, client data, PR merge, deploy tag, SSH/VPS, paid runs."
+terms = ["grill", "acceptance", "migration", "auth", "prod write", "merge", "deploy tag", "ssh", "paid run"]
+source = "fasttrack/PIPELINE.md:21; memory ask-before-paid-runs.md; CLAUDE.md (workspace) 'Deploy protocol'"
+check = "git_gate.py (blocks --tags, direct push to fasttrack/optimize-product, hand-made tags); tag-deploy.sh; branch protection (A12)"
+components = ["pipeline", "infra"]
+
+[[rule]]
+id = "R27"
+text = "Ask before any run that spends API money (LLM, eval batch) with an estimated cost; wait for a yes."
+terms = ["llm", "eval", "cost", "api money", "paid"]
+source = "memory ask-before-paid-runs.md (2026-11-19); CLAUDE.md (workspace) Search & outreach"
+check = "none"
+components = ["all"]
+
+[[rule]]
+id = "R28"
+text = "'Ready' and 'done' are recorded states: state.py ready/done print the line; report only by quoting it."
+terms = ["ready", "done", "state.py", "gate"]
+source = "fasttrack/PIPELINE.md:51"
+check = "state.py ready / done (refuse without VALID gate, evidence, tag result)"
+components = ["pipeline"]
+
+[[rule]]
+id = "R29"
+text = "Platform evidence (capture or probe file) predates the code; reuse the 14-day capture cache before a new capture."
+terms = ["probe", "capture", "platform evidence", "capture_cache", "vendor"]
+source = "fasttrack/PIPELINE.md:52"
+check = "state.py ready (path exists, newer-than-first-commit refusal); capture_cache.py"
+components = ["pipeline", "shopee", "tiktok", "connector"]
+
+[[rule]]
+id = "R30"
+text = "Agents run read-only checks themselves (RO DSN, never printed or written); the owner gets only one linted script for what an agent cannot do."
+terms = ["ro dsn", "read-only", "cmdlint", "owner script", "sandbox"]
+source = "fasttrack/PIPELINE.md:53; memory operator-commands-scope-to-sandbox.md"
+check = "cmdlint.py; session sandbox"
+components = ["pipeline"]
+
+[[rule]]
+id = "R31"
+text = "Owner decisions are recorded with state.py decide; every other session reads them in check; nobody relays them. Do not restate another session's result to the owner."
+terms = ["decide", "decision", "relay", "hold", "claim"]
+source = "fasttrack/PIPELINE.md:54; memory no-duplicate-cross-session-relays.md"
+check = "state.py decide / check; none for relays"
+components = ["pipeline"]
+
+[[rule]]
+id = "R32"
+text = "Claims, holds and paths belong to the batch; never edit STATE.json by hand."
+terms = ["claim", "hold", "state.json", "batch", "git_gate"]
+source = "fasttrack/PIPELINE.md:55"
+check = "state.py check; git_gate.py blocks push while check is BLOCKED"
+components = ["pipeline"]
+
+[[rule]]
+id = "R33"
+text = "One full local suite at a time; whole suites run on GitHub; every pytest lock command carries lockf -k."
+terms = ["suite", "lockf", "pytest", "lock", "full suite"]
+source = "fasttrack/PIPELINE.md:56,59; memory fasttrack-test-lock-needs-lockf-k.md"
+check = "state.py suite-lock (lockf -k not verified)"
+components = ["pipeline"]
+
+[[rule]]
+id = "R34"
+text = "Questions to the owner are asked once through state.py ask with a recommendation; executors never guess: ask, mark the item waiting, continue."
+terms = ["ask", "question", "recommendation", "waiting"]
+source = "fasttrack/PIPELINE.md:64-65; memory ask-questions-in-chat.md (plain chat text, not the picker)"
+check = "state.py ask (duplicate detection)"
+components = ["pipeline"]
+
+[[rule]]
+id = "R35"
+text = "Every item is a ledger row; ready/done refuse while an item is open; drop only with --approved-by owner."
+terms = ["ledger", "item", "ready", "drop"]
+source = "fasttrack/PIPELINE.md:63"
+check = "state.py item / ready / drop"
+components = ["pipeline"]
+
+[[rule]]
+id = "R36"
+text = "Parallel by default: dispatch every ready track in one message (cap 4); sequential only with a recorded reason."
+terms = ["parallel", "tracks", "dispatch", "orchestrate"]
+source = "fasttrack/PIPELINE.md:67"
+check = "none (orchestrate-batch skill text)"
+components = ["pipeline"]
+
+[[rule]]
+id = "R37"
+text = "Before building, restate each domain term and in/out scope in 3-5 bullets; unknown term -> ask; owner correction -> GLOSSARY.md."
+terms = ["restate", "glossary", "term", "scope", "brief"]
+source = "fasttrack/PIPELINE.md:45; CLAUDE.md (workspace) 'Domain glossary'"
+check = "brief_rules.py (restate row); no enforcement of the glossary update"
+components = ["pipeline"]
+
+[[rule]]
+id = "R38"
+text = "Deploy only a tree whose gate is VALID; one tag per deploy, never --tags; after deploy verify the deploy and the live numbers (sample shop + one real shop) and report every mismatch."
+terms = ["deploy", "tag", "gate_status", "deploy_watch", "live numbers", "verify"]
+source = "CLAUDE.md (workspace) 'Deploy protocol'; fasttrack/PIPELINE.md:34-36"
+check = "gate_status.py; tag-deploy.sh; git_gate.py; deploy_watch.py; LIVE acceptance row"
+components = ["pipeline", "infra"]
+
+[[rule]]
+id = "R39"
+text = "A gate that ran 0 tests is a failure, not a pass."
+terms = ["0 tests", "zero tests", "gate", "summary line"]
+source = "CLAUDE.md (workspace) 'Shell'"
+check = "predeploy.sh count check vs serial collection; CI shard totals"
+components = ["pipeline"]
+
+[[rule]]
+id = "R40"
+text = "Sessions auto-compact; no context guard; the ledger injected at SessionStart is the handoff."
+terms = ["compact", "context", "handoff", "ledger hook", "session"]
+source = "fasttrack/PIPELINE.md:59 (G1)"
+check = "pipeline-eval/hooks/ledger_hook.py in root settings.json; context_guard.py file still present but not wired"
+components = ["pipeline"]
+
+[[rule]]
+id = "R41"
+text = "Subagent model tiering: Sonnet default; Opus only for migration, security, integration or FAIL-retry; explore/scout agents Sonnet or Haiku; one task per session."
+terms = ["subagent", "sonnet", "opus", "haiku", "model tiering", "explore"]
+source = "memory subagent-model-tiering.md; memory explore-subagents-model-cap.md; fasttrack/PIPELINE.md:34 (step 4)"
+check = "none"
+components = ["pipeline"]
+
+[[rule]]
+id = "R42"
+text = "Chrome is used only for the task handed over; ask before any other browser use. Never send Zalo/outreach without owner approval of lead list and template."
+terms = ["chrome", "zalo", "outreach", "browser", "lead list"]
+source = "CLAUDE.md (workspace) 'Sandbox workarounds' and 'Search & outreach rules'; memory chrome-needs-explicit-permission.md"
+check = "none"
+components = ["all"]
+
+[[rule]]
+id = "R43"
+text = "Analytics agent / router work raises no legal, sub-processor or consent caveats; engineering guards stay."
+terms = ["agent", "router", "legal", "sub-processor", "consent"]
+source = "memory agent-design-legal-lifted.md (owner 2026-11-19)"
+check = "none"
+components = ["chat"]
+
+[[rule]]
+id = "R44"
+text = "Operator and repair commands handed to the owner name the sandbox shop only; never write to a real client shop unless asked; re-derive shop ids from source before any data fix."
+terms = ["operator", "repair", "sandbox shop", "shop id", "write"]
+source = "memory operator-commands-scope-to-sandbox.md; memory verify-shop-ids-from-source.md"
+check = "cmdlint.py (partial)"
+components = ["pipeline", "data"]
+
+[[rule]]
+id = "R45"
+text = "Public repo: no client names, shop ids, contacts or numbers in commits, PR text or committed files."
+terms = ["client name", "shop id", "public repo", "commit", "pr text"]
+source = "CLAUDE.md (workspace) 'Search & outreach rules'"
+check = "open_pr.py scrub (PR text only); none for files (see R6)"
+components = ["all"]
