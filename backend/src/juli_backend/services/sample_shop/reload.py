@@ -26,7 +26,7 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
 from juli_backend.services.sample_shop import loader
 from juli_backend.services.sample_shop.generator import generate
@@ -38,11 +38,16 @@ logger = logging.getLogger(__name__)
 OWNER_FUNCTION = "public.sample_shop_replace_generated"
 _CALL = text("SELECT out_shop_id, out_deleted FROM public.sample_shop_replace_generated(:delete)")
 _REFUSED = "sample shop reload refused"
+#: the whole run's session-level advisory lock (``"jl-smprn"``, used by nothing else). NOT the
+#: owner function's own ``pg_advisory_xact_lock`` key (``"jl-smpfn"``, migration 144): the run
+#: holds this one while the function takes its own on another connection, same key = deadlock.
+RUN_LOCK_KEY = 0x6A6C2D736D70726E
 
 
 @dataclass
 class ReloadReport:
-    #: "reloaded" | "current" | "refused"
+    #: "reloaded" | "current" | "refused" | "busy" (another run holds the lock) |
+    #: "refused_after_delete" (the old window was deleted, then the load stopped: shop emptied)
     status: str
     shop_id: uuid.UUID | None
     end_date: date
@@ -62,6 +67,46 @@ class ReloadReport:
 def target_end_date(now: datetime) -> date:
     """Yesterday in GMT+7 (``now`` is naive UTC)."""
     return (now + timedelta(hours=7)).date() - timedelta(days=1)
+
+
+async def _try_run_lock(
+    factory: async_sessionmaker[AsyncSession],
+) -> tuple[bool, AsyncConnection | None]:
+    """One reload at a time (a beat duplicate, a retry, an operator's run): a session-level
+    ``pg_try_advisory_lock`` on a DEDICATED connection (the shape of
+    ``core/security/credential_refresh._try_advisory_lock``: the worker's NullPool closes a
+    session's connection on commit, which would drop the lock). SQLite: always acquired."""
+    async with factory() as session:
+        engine = session.bind
+        if session.get_bind().dialect.name != "postgresql":
+            return True, None
+    if not isinstance(engine, AsyncEngine):
+        raise RuntimeError("the sample shop reload needs a session factory bound to an engine")
+    conn = await engine.connect()
+    try:
+        acquired = bool(
+            (
+                await conn.execute(text("SELECT pg_try_advisory_lock(:k)"), {"k": RUN_LOCK_KEY})
+            ).scalar()
+        )
+        await conn.commit()
+    except BaseException:
+        await conn.close()
+        raise
+    if not acquired:
+        await conn.close()
+        return False, None
+    return True, conn
+
+
+async def _release_run_lock(conn: AsyncConnection | None) -> None:
+    if conn is None:
+        return
+    try:
+        await conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": RUN_LOCK_KEY})
+        await conn.commit()
+    finally:
+        await conn.close()
 
 
 async def _uses_owner_function(factory: async_sessionmaker[AsyncSession]) -> bool:
@@ -114,6 +159,7 @@ async def _find_here(factory: async_sessionmaker[AsyncSession]) -> uuid.UUID:
             platform=shop.platform,
             shopee_shop_id=shop.shopee_shop_id,
             has_credentials=await loader._has_credentials(session, shop.id),
+            has_connector_data=await loader._has_connector_data(session, shop.id),
         )
         return shop.id
 
@@ -140,6 +186,17 @@ async def _last_day(factory: async_sessionmaker[AsyncSession], shop_id: uuid.UUI
             )
 
 
+def _counting(replace: loader.Replace, deleted: list[int]) -> loader.Replace:
+    """``replace``, recording its committed row count (read when the load stops after it)."""
+
+    async def counted(factory: async_sessionmaker[AsyncSession], sid: uuid.UUID) -> int:
+        rows = await replace(factory, sid)
+        deleted.append(rows)
+        return rows
+
+    return counted
+
+
 def _replace_through_owner_function(shop_id: uuid.UUID) -> loader.Replace:
     async def replace(factory: async_sessionmaker[AsyncSession], sid: uuid.UUID) -> int:
         if sid != shop_id:  # the loader resolved another shop: never delete for it
@@ -160,6 +217,19 @@ async def reload_sample_shop(
 
     now = now or utc_now_naive()
     end = target_end_date(now)
+    acquired, lock = await _try_run_lock(factory)
+    if not acquired:
+        logger.info("sample_shop_reload busy: another run holds the lock")
+        return ReloadReport("busy", None, end)
+    try:
+        return await _reload(factory, now, end)
+    finally:
+        await _release_run_lock(lock)
+
+
+async def _reload(
+    factory: async_sessionmaker[AsyncSession], now: datetime, end: date
+) -> ReloadReport:
     try:
         shop_id = await _find(factory)
     except (loader.SampleShopRefused, ResetRefused) as exc:
@@ -170,14 +240,41 @@ async def reload_sample_shop(
         logger.info("sample_shop_reload current: shop=%s ends %s", shop_id, last)
         return ReloadReport("current", shop_id, end)
     owner_function = await _uses_owner_function(factory)
-    replace = _replace_through_owner_function(shop_id) if owner_function else None
+    deleted: list[int] = []
+    replace = _counting(
+        _replace_through_owner_function(shop_id)
+        if owner_function
+        else loader._replace_on_this_connection,
+        deleted,
+    )
     try:
         loaded = await loader.load(
             factory, generate(end), shop_id=shop_id, now=now, replace=replace
         )
     except (loader.SampleShopRefused, ResetRefused) as exc:
+        if sum(deleted):
+            # the delete committed before the load stopped: the shop is left without its window
+            logger.error(
+                "sample_shop_reload refused_after_delete: shop=%s end=%s deleted=%d reason=%s",
+                shop_id,
+                end,
+                sum(deleted),
+                exc,
+            )
+            return ReloadReport(
+                "refused_after_delete", shop_id, end, deleted=sum(deleted), reason=str(exc)
+            )
         logger.warning("sample_shop_reload refused: %s", exc)
         return ReloadReport("refused", shop_id, end, reason=str(exc))
+    except Exception:
+        if sum(deleted):
+            logger.error(
+                "sample_shop_reload refused_after_delete: shop=%s end=%s deleted=%d (raised)",
+                shop_id,
+                end,
+                sum(deleted),
+            )
+        raise
     report = ReloadReport(
         "reloaded",
         loaded.shop_id,
@@ -199,4 +296,10 @@ async def reload_sample_shop(
     return report
 
 
-__all__ = ["OWNER_FUNCTION", "ReloadReport", "reload_sample_shop", "target_end_date"]
+__all__ = [
+    "OWNER_FUNCTION",
+    "RUN_LOCK_KEY",
+    "ReloadReport",
+    "reload_sample_shop",
+    "target_end_date",
+]

@@ -47,6 +47,19 @@ def _body(fn: str) -> str:
     return MIGRATION.read_text("utf-8").split(f"def {fn}")[1].split("\ndef ")[0]
 
 
+def _function_body() -> str:
+    """The plpgsql body (between the ``$fn$`` quotes) of the one function."""
+    return _body("upgrade").split("AS $fn$")[1].split("$fn$;")[0]
+
+
+#: a catalogue relation or function (``pg_class``, ``pg_advisory_xact_lock`` ...) NOT written as
+#: ``pg_catalog.<name>``: under a SECURITY DEFINER, a caller's temp table could shadow it
+UNQUALIFIED_PG = re.compile(r"(?<!pg_catalog\.)\bpg_(?!catalog\b)[a-z_]+\b")
+
+#: the run-wide transaction lock key of the function (``"jl-smpfn"``)
+FUNCTION_LOCK_KEY = 0x6A6C2D736D70666E
+
+
 def test_144_fits_alembic_chains_on_143_and_the_tree_keeps_one_head():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
@@ -64,7 +77,12 @@ def test_upgrade_is_one_literal_security_definer_function_for_juli_app_only():
     assert not F_STRING.search(up)  # literal SQL (bandit B608)
     assert up.count("CREATE OR REPLACE FUNCTION") == 1
     assert "public.sample_shop_replace_generated(p_delete boolean)" in up
-    assert "SECURITY DEFINER SET search_path = pg_catalog, public" in up
+    # pg_temp LAST: a caller's temp table never shadows a catalogue or public relation
+    assert "SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp\n" in up
+    body = _function_body()
+    assert not UNQUALIFIED_PG.findall(body), sorted(set(UNQUALIFIED_PG.findall(body)))
+    for catalogue in ("pg_constraint", "pg_class", "pg_namespace", "pg_attribute"):
+        assert f"pg_catalog.{catalogue}" in body, catalogue
     assert "REVOKE ALL ON FUNCTION public.sample_shop_replace_generated(boolean) FROM PUBLIC" in up
     grants = re.findall(r"GRANT EXECUTE ON FUNCTION [^;]+ TO (\w+)", up)
     assert grants == ["juli_app"]
@@ -82,8 +100,18 @@ def test_upgrade_is_one_literal_security_definer_function_for_juli_app_only():
         "public.tiktok_credentials",
         "public.ingest_tokens",
         "public.production_write_shops",
+        # spoofing guard: a shop with Connector-posted data (the loader posts token_id NULL)
+        "FROM public.ingest_raw_payloads AS p",
+        "WHERE p.shop_id = v_shop AND p.token_id IS NOT NULL",
     ):
         assert guard in up, guard
+
+
+def test_the_function_first_takes_its_transaction_lock():
+    body = _function_body()
+    lock = f"PERFORM pg_catalog.pg_advisory_xact_lock({FUNCTION_LOCK_KEY});"
+    assert lock in body
+    assert body.index(lock) < body.index("FROM public.shops")
 
 
 def test_the_reserved_range_in_the_function_is_the_catalogues():
@@ -195,7 +223,7 @@ def test_pg_the_function_exists_and_only_juli_app_may_execute(conn):
     )
     definer, app_can, public_can, config = conn.execute(owner_check, {"role": RUNTIME_ROLE}).one()
     assert definer is True and app_can is True and public_can is False
-    assert "search_path=pg_catalog, public" in config
+    assert config == "search_path=pg_catalog, public, pg_temp"
 
 
 @requires_postgres
@@ -249,3 +277,52 @@ def test_pg_refuses_two_sample_shops(conn):
     _shop(conn, shopee_id="990000000778", kind="sample")
     _refused(conn, "2 sample shops")
     assert _rows(conn, "stock_history", first) == 2
+
+
+@requires_postgres
+def test_pg_refuses_a_sample_shop_holding_connector_data_and_writes_nothing(conn):
+    """``juli_app`` may UPDATE ``shops``: a real shop retagged sample + reserved id still carries
+    the payloads its Connector posted (``token_id`` set; the loader posts NULL)."""
+    sample = _shop(conn, shopee_id=SAMPLE_ID, kind="sample")
+    conn.execute(
+        text(
+            "INSERT INTO public.ingest_raw_payloads (id, shop_id, platform, dataset, source, "
+            "source_version, captured_at, received_at, period_start, period_end, granularity, "
+            "order_type, content_hash, row_count, token_id, payload) VALUES (gen_random_uuid(), "
+            ":s, 'shopee', 'shop_overview', 'connector', 'b5', now(), now(), current_date, "
+            "current_date, 'day', 'none', :hash, 0, gen_random_uuid(), '{}'::jsonb)"
+        ),
+        {"s": sample, "hash": uuid.uuid4().hex * 2},
+    )
+    _refused(conn, "Connector data")
+    assert _rows(conn, "stock_history", sample) == 2
+    left = conn.execute(
+        text("SELECT count(*) FROM public.ingest_raw_payloads WHERE shop_id = :s"), {"s": sample}
+    ).scalar_one()
+    assert left == 1
+
+
+def _sql_pointer_clears(conn: Connection) -> set[tuple[str, str]]:
+    """The function's own pointer-clearing query (read from the migration), run as the owner."""
+    up = _body("upgrade")
+    query = up.split("FOR v_fk IN")[1].split("        LOOP")[0]
+    query = query.replace("ANY (v_tables)", "ANY (CAST(:tables AS text[]))")
+    query = query.replace("ALL (v_tables)", "ALL (CAST(:tables AS text[]))")
+    assert "v_" not in query.replace("v_fk", ""), query
+    rows = conn.execute(text(query), {"tables": sorted(GENERATED_TABLES)}).all()
+    return {(f"{r.child_schema}.{r.child_table}", r.parent) for r in rows}
+
+
+@requires_postgres
+def test_pg_the_function_clears_the_same_pointers_as_plan_reload_detaches(conn):
+    from juli_backend.services.sample_shop import reset
+
+    shop_tables = {f"{s}.{t}" for s, t in conn.execute(reset._SHOP_TABLES).all()}
+    fks = [
+        reset.ForeignKey(f"{cs}.{ct}", f"{ps}.{pt}", tuple(cc), tuple(pc), bool(nullable))
+        for cs, ct, ps, pt, cc, pc, nullable in conn.execute(reset._FOREIGN_KEYS).all()
+    ]
+    python = {(fk.child, fk.parent) for fk in reset.plan_reload_detaches(shop_tables, fks)}
+    sql = _sql_pointer_clears(conn)
+    assert sql == python
+    assert ("public.platform_items", "public.ingest_raw_payloads") in sql

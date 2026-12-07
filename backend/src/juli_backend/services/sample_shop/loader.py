@@ -77,8 +77,13 @@ def check_target(
     platform: str,
     shopee_shop_id: str | None,
     has_credentials: bool,
+    has_connector_data: bool = False,
 ) -> None:
-    """Refuse any existing shop this loader did not create."""
+    """Refuse any existing shop this loader did not create.
+
+    ``has_connector_data``: the shop holds a payload a Connector posted (``token_id`` set; the
+    loader posts NULL). ``juli_app`` may UPDATE ``shops``, so a real shop could be retagged
+    ``kind = 'sample'`` with a reserved id; its own data still gives it away."""
     if shop_id in FORBIDDEN_SHOP_IDS:
         raise SampleShopRefused(f"shop {shop_id} is never written by the sample loader")
     if platform != "shopee":
@@ -90,6 +95,8 @@ def check_target(
         )
     if has_credentials:
         raise SampleShopRefused("target shop holds a credential: not a sample shop")
+    if has_connector_data:
+        raise SampleShopRefused("target shop holds Connector data: not a sample shop")
 
 
 def check_new_shopee_id(shopee_shop_id: str) -> None:
@@ -108,6 +115,18 @@ async def _has_credentials(session: AsyncSession, shop_id: uuid.UUID) -> bool:
         if found:
             return True
     return False
+
+
+async def _has_connector_data(session: AsyncSession, shop_id: uuid.UUID) -> bool:
+    """A payload a Connector posted (``token_id`` set); the loader always posts NULL."""
+    from juli_backend.models.ingest import IngestRawPayload
+
+    found = await session.scalar(
+        select(IngestRawPayload.id)
+        .where(IngestRawPayload.shop_id == shop_id, IngestRawPayload.token_id.is_not(None))
+        .limit(1)
+    )
+    return found is not None
 
 
 @dataclass
@@ -194,6 +213,7 @@ async def _check_existing(session: AsyncSession, existing: Shop, now: datetime) 
         platform=existing.platform,
         shopee_shop_id=existing.shopee_shop_id,
         has_credentials=await _has_credentials(session, existing.id),
+        has_connector_data=await _has_connector_data(session, existing.id),
     )
     missing = [
         scope

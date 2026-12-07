@@ -361,7 +361,11 @@ async def wipe(
 
     ``generated_only``: just the loader's own data (:data:`GENERATED_TABLES`), as a reload does."""
     from juli_backend.database.tenant_context import with_shop_scope
-    from juli_backend.services.sample_shop.loader import _has_credentials, check_target
+    from juli_backend.services.sample_shop.loader import (
+        _has_connector_data,
+        _has_credentials,
+        check_target,
+    )
 
     report = ResetReport(shop_id, committed=False)
     async with factory() as session:
@@ -375,6 +379,7 @@ async def wipe(
             platform=shop.platform,
             shopee_shop_id=shop.shopee_shop_id,
             has_credentials=await _has_credentials(session, shop.id),
+            has_connector_data=await _has_connector_data(session, shop.id),
         )
         detaches: list[ForeignKey] = []
         if generated_only and session.get_bind().dialect.name != "postgresql":

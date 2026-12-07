@@ -275,3 +275,100 @@ def test_the_cli_loader_runs_the_backend_load():
 
     assert cli.load is loader.load and cli.check_target is loader.check_target
     assert cli.SampleShopRefused is loader.SampleShopRefused
+
+
+async def test_a_sample_shop_holding_connector_data_is_refused_and_untouched(engine):
+    """Spoofing guard (``juli_app`` may UPDATE ``shops``): a real shop retagged sample with a
+    reserved id still holds the payloads its Connector posted (``token_id`` set; the loader
+    always posts NULL). The Python find path refuses it, as migration 144's function does."""
+    from sqlalchemy import update
+
+    from juli_backend.models.ingest import IngestRawPayload
+
+    factory, sid = await _loaded(engine)
+    async with factory() as session:
+        one = await session.scalar(
+            select(IngestRawPayload.id).where(IngestRawPayload.shop_id == sid).limit(1)
+        )
+        await session.execute(
+            update(IngestRawPayload).where(IngestRawPayload.id == one).values(token_id=uuid.uuid4())
+        )
+        await session.commit()
+    await _assert_refused_and_untouched(factory, sid, "Connector data")
+
+
+def test_check_target_refuses_connector_data():
+    with pytest.raises(loader.SampleShopRefused) as excinfo:
+        loader.check_target(
+            uuid.uuid4(),
+            platform="shopee",
+            shopee_shop_id=str(loader.SAMPLE_SHOPEE_SHOP_ID),
+            has_credentials=False,
+            has_connector_data=True,
+        )
+    assert "Connector data" in str(excinfo.value)
+
+
+async def test_a_refusal_after_the_delete_is_reported_apart_and_logged_as_an_error(
+    engine, monkeypatch, caplog
+):
+    """The delete commits before the ingest: a refusal after it leaves the shop emptied, so the
+    report says so (``refused_after_delete``) and the log is an ERROR with the counts."""
+    import logging
+
+    factory, sid = await _loaded(engine)
+
+    async def gateway_refuses(*_args, **_kwargs):
+        raise loader.SampleShopRefused("gateway refused shop_overview: invalid []")
+
+    monkeypatch.setattr(loader, "_ingest_all", gateway_refuses)
+    with caplog.at_level(logging.WARNING, logger=reload.__name__):
+        report = await reload.reload_sample_shop(factory, now=LATER)
+
+    assert report.status == "refused_after_delete" and report.deleted > 0
+    assert "gateway refused" in report.reason
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1
+    assert f"deleted={report.deleted}" in errors[0].getMessage()
+
+
+async def test_a_crash_after_the_delete_is_logged_as_an_error_and_raised(
+    engine, monkeypatch, caplog
+):
+    import logging
+
+    factory, _sid = await _loaded(engine)
+
+    async def crashes(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(loader, "_ingest_all", crashes)
+    with caplog.at_level(logging.WARNING, logger=reload.__name__):
+        with pytest.raises(RuntimeError) as excinfo:
+            await reload.reload_sample_shop(factory, now=LATER)
+
+    assert str(excinfo.value) == "boom"
+    errors = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors) == 1 and "refused_after_delete" in errors[0].getMessage()
+    assert "deleted=" in errors[0].getMessage()
+
+
+async def test_a_run_already_in_progress_is_skipped_and_writes_nothing(engine, monkeypatch):
+    """Two workers (a beat duplicate, a retry) never reload at once: the run lock is taken
+    before anything is read; the loser writes nothing."""
+    factory, sid = await _loaded(engine)
+
+    async def held(_factory):
+        return False, None
+
+    monkeypatch.setattr(reload, "_try_run_lock", held)
+    lines = await _count(factory, ShopeeOrderLine, sid)
+    report = await reload.reload_sample_shop(factory, now=LATER)
+    assert (report.status, report.stored, report.deleted) == ("busy", 0, 0)
+    assert await _count(factory, ShopeeOrderLine, sid) == lines
+
+
+def test_the_run_lock_key_differs_from_the_functions_lock_key():
+    """Same key would self-deadlock: the run holds its lock while the function waits on its own."""
+    assert reload.RUN_LOCK_KEY == 0x6A6C2D736D70726E
+    assert reload.RUN_LOCK_KEY != 0x6A6C2D736D70666E
