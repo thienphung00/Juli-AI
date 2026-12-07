@@ -51,7 +51,7 @@ User message
 | Task signal | Agent phase | Load |
 |-------------|-------------|------|
 | New initiative / rescope / canonical doc updates | Planning (Architect) | [`agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md) Planning section; canonical docs; `grill-with-docs` → `to-prd` path |
-| Spec from conversation | Planning | `grill-with-docs` (if scope open) → `to-prd` → `to-issues` |
+| Spec from conversation | Planning | `grill-with-docs` (if scope open) |
 | GitHub issue implementation | Implementation | Meta routing → **`meta_prepare_executor.py --issue N`** (ensure parent/child cache) → domain executor skill (`ui-ux`, `backend`, `data-platform`, `machine-learning`, `integrations`); built-in TDD |
 | Bug / failing test / Sentry | Implementation | `qa` first, then Meta routing + Executor |
 | Post-implementation quality gate | Review + Testing | `intent-review` → `guardrails` → `validate` → `ship` |
@@ -283,7 +283,7 @@ When invoked, produce a context loading plan (template: `docs/handoffs/context-p
 
 ### Agent Phase
 - [ ] ad-hoc (Focus only)
-- [ ] Planning: Architect Agent (focus → grill-with-docs → to-prd → to-issues)
+- [ ] Planning: Architect Agent (focus → grill-with-docs)
 - [x] Implementation: Meta routing → Executor (built-in TDD)
 - [ ] Review + Testing: intent-review → guardrails → validate → ship-ready
 - [ ] Harness Optimization: Meta (post-validation)

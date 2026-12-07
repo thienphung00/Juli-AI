@@ -1,6 +1,6 @@
 # ADR-076: Demo execution experience — dual-entry auth, recorded-replay demo, staged run view
 
-**Status:** Proposed — **decision 1's active-shop model superseded in part** by #1283
+**Status:** Accepted — **decision 1's active-shop model superseded in part** by #1283
 **Date:** 2026-08-12
 **Superseded by (in part):** #1283 — `GET /v1/demo/decisions` and
 `GET /v1/demo/decisions/{id}` are no longer structurally pinned to the reference shop;

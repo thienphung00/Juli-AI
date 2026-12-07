@@ -1,6 +1,6 @@
 # ADR-073: Agent execution loop — WorkflowRunner, stop_reason termination, idempotent and version-checked writes
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-11
 **Deciders:** grill-with-docs (Architect) with user
 

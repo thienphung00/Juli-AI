@@ -1,6 +1,6 @@
 # ADR-071: LLM service — neutral block interface over a stateless OpenAI Responses adapter
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-11
 **Deciders:** grill-with-docs (Architect) with user
 

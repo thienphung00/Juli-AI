@@ -1,6 +1,6 @@
 # ADR-109: The Demo app follows the sales demo video — Analysis splits into Sản phẩm and Nội dung, every metric cell opens a GMV-attributed ranking
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-08
 **Deciders:** grill session, owner + Claude (Opus).
 

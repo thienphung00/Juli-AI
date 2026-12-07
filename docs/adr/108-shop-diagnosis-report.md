@@ -1,6 +1,6 @@
 # ADR-108: Shop diagnosis report — GMV split into TikTok's five channels, each channel's funnel from Lượt hiển thị sản phẩm to GMV, hero-product profiles and a daily event timeline, built by hand first
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-08
 **Deciders:** grill-with-docs (Architect) with the owner, fourteen questions plus one
 consolidation round.

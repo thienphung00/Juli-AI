@@ -1,9 +1,9 @@
 # ADR-101: A test derives from a captured fixture; it never restates one
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-09
 **Deciders:** Owner, W6/W7
-**Related:** #1451, #1677, #1862, #1844, ADR-100
+**Related:** #1451, #1677, #1862, #1844, ADR-100 (retired)
 
 ## Context
 

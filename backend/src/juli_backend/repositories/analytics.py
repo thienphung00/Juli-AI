@@ -7,7 +7,7 @@ is a compatibility adapter that presents that row in the legacy
 reads nor writes the legacy table.
 
 One-writer rule: both envelope repos' ``upsert`` may only be called from
-``services.gold_kpi_envelope_serving`` and ``services.analytics_kpi_precompute``.
+``services.gold_kpi_envelope_serving``.
 """
 
 from __future__ import annotations

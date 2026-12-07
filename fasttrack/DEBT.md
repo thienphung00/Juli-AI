@@ -1481,7 +1481,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
   returns / products / inventory per scoring run (`order_count`, `total_order_value` are
   all-time). Daily per shop, so small; window it with SQL counts if it shows in
   `pg_stat_statements` after the deploy.
-- [ ] `services/analytics_kpi_precompute` (`precompute_shop_analytics_kpis`, `build_gmv_tiktok_kpi`)
+- [x] (retired W50c) `services/analytics_kpi_precompute` (`precompute_shop_analytics_kpis`, `build_gmv_tiktok_kpi`)
   reads a shop's whole interval table but has no production caller; left as is (dead code —
   delete or window when next touched).
 - [ ] Row/egress numbers in LOG are estimates (row widths from the D72 table sizes, call rates

@@ -352,7 +352,7 @@ def test_docs_config_and_artifacts_do_not_require_evidence() -> None:
         "docs/adr/035-public-release-evidence-and-automatic-rollback.md",
         "CLAUDE.md",
         "EXECUTION.md",
-        ".cursor/skills/standalone/to-issues/SKILL.md",
+        ".cursor/skills/standalone/focus/SKILL.md",
         ".claude/agents/meta.md",
         "agent-runtime/config/agent-runtime.config.yml",
         "agent-runtime/artifacts/status/issue-1337.json",

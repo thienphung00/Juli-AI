@@ -1,6 +1,6 @@
 # ADR-080: TikTok credential lifecycle — layered refresh, single source of truth, needs_reauth
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-17
 **Deciders:** grill-with-docs (Architect) with owner, during W3 live-gate preparation
 

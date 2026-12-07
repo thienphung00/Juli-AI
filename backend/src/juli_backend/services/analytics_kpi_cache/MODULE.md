@@ -35,7 +35,6 @@ read and the envelope type.
 ## Dependencies
 
 - ``AnalyticsKpiEnvelopesRepo`` (#525) — Postgres SoT
-- ``analytics_kpi_precompute`` — calls ``refresh_analytics_kpi_envelope_cache`` after upsert
 - ``redis.asyncio`` — optional ``REDIS_URL`` client factory
 
 ## Must not

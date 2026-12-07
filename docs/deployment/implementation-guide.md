@@ -58,7 +58,7 @@ done.md                          # root definition-of-done checklist
 Harness routing: [`agent-runtime/docs/agent-runtime.md`](../../agent-runtime/docs/agent-runtime.md).
 
 ```
-Planning:      focus -> to-prd -> to-issues
+Planning:      focus -> grill-with-docs
 Implementation: focus (Meta) -> Executor (built-in TDD)
 Review:        review -> validate -> ship
 Bug filing:    qa -> focus -> Executor -> review -> validate -> ship
