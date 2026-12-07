@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 import uuid
 from decimal import Decimal
@@ -74,8 +75,23 @@ def test_reasons_file_is_one_metric_per_line(tmp_path):
 
 def test_export_holds_the_commit_tree_and_not_the_working_changes(tmp_path):
     dest = md.export_sha("HEAD", tmp_path / "x")
-    assert (dest / "fasttrack" / "bin" / "live_check.py").is_file()
-    assert (dest / "backend" / "src" / "juli_backend").is_dir()
+    committed = subprocess.run(
+        ["git", "show", "HEAD:fasttrack/bin/live_check.py"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert (dest / "fasttrack" / "bin" / "live_check.py").read_text() == committed
+    tracked = subprocess.run(
+        ["git", "ls-tree", "--name-only", "HEAD", "backend/src/juli_backend/"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    exported = {
+        p.name for p in (dest / "backend" / "src" / "juli_backend").iterdir() if p.suffix == ".py"
+    }
+    assert exported == {n.rsplit("/", 1)[-1] for n in tracked if n.endswith(".py")}
 
 
 def test_bad_shop_id_is_a_usage_error(capsys):

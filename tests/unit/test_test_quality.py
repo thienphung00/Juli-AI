@@ -946,8 +946,9 @@ def test_an_unresolvable_base_raises_rather_than_passing(tmp_path: Path, monkeyp
     monkeypatch.delenv(qd.BASE_ENV, raising=False)
     monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
 
-    with pytest.raises(qd.BaseUnavailable):
+    with pytest.raises(qd.BaseUnavailable) as excinfo:
         qd.resolve_base(tmp_path)
+    assert "no merge base of HEAD" in str(excinfo.value)
 
 
 def test_the_module_commits_no_corpus_totals() -> None:

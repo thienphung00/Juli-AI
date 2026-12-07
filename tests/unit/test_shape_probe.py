@@ -175,8 +175,10 @@ async def test_a_write_inside_the_probe_session_is_rejected(table):
 
 @requires_postgres
 async def test_unknown_table_is_reported_not_guessed():
-    with pytest.raises(shape.NoSuchTable):
-        await _probe("no_such_table_" + uuid.uuid4().hex[:6])
+    name = "no_such_table_" + uuid.uuid4().hex[:6]
+    with pytest.raises(shape.NoSuchTable) as excinfo:
+        await _probe(name)
+    assert name in str(excinfo.value)
 
 
 @requires_postgres
