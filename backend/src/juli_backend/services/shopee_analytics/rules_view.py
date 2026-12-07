@@ -247,7 +247,9 @@ def item_lone_cost(rules: ProfitRules, item: str) -> Decimal | None:
     """T6-J1: the cost of ``item``'s ONE catalogue variation, when the catalogue lists exactly one
     variation and it has an ``item:variation`` rule; else None (several variations, an unlisted
     item, or no rule: a line with no variation then needs a ``product_cost``)."""
-    variations = rules.catalog_variations.get(item, ())
+    # duck-typed rules (a stand-in without a catalogue list) simply have no lone variation
+    catalogue = getattr(rules, "catalog_variations", None) or {}
+    variations = catalogue.get(item, ())
     if len(variations) == 1 and variations[0]:
         return rules.sku_cost.get(f"{item}:{variations[0]}")
     return None
@@ -257,7 +259,7 @@ def only_variation_costs(rules: ProfitRules) -> dict[str, Decimal]:
     """T6-J1: item id -> :func:`item_lone_cost`, for every item that has one (a precomputed view
     for a loop over many lines)."""
     out: dict[str, Decimal] = {}
-    for item in rules.catalog_variations:
+    for item in getattr(rules, "catalog_variations", None) or {}:
         value = item_lone_cost(rules, item)
         if value is not None:
             out[item] = value
