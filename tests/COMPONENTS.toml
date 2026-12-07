@@ -4,6 +4,8 @@
 
 [assign]
 "tests/unit/test_integration_conftest_guard_scope.py" = "pipeline"
+"tests/unit/test_wave_free_merge_docs.py" = "pipeline"
+"tests/unit/test_api_route_public_entrypoints.py" = "core"
 "tests/unit/test_p97_compare_before_after.py" = "pipeline"
 "tests/unit/test_verify_release_assets.py" = "pipeline"
 "tests/unit/test_deploy_stop_drained_api_slot.py" = "infra"
@@ -22,7 +24,6 @@
 "tests/unit/test_no_unapproved_run_creation.py" = "cards"
 "tests/unit/test_oauth_facade_dual_writer.py" = "tiktok"
 "tests/unit/test_webhook_main.py" = "data"
-"tests/fixtures/mmu9/**" = "pipeline"
 "tests/fixtures/agent_adversarial_loop_behaviour/**" = "cards"
 "tests/fixtures/agent_sanitize_hidden_text/**" = "cards"
 "tests/fixtures/agent_sanitize_golden/**" = "cards"
