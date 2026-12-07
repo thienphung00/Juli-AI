@@ -1,0 +1,27 @@
+{
+  "comment": "W52 T6 screen walk (fasttrack-deploy.yml screen-walk job, ON THE VPS). Selectors are checked against apps/demo/src by tests/unit/test_w52_live_check.py.",
+  "sign_in": {
+    "path": "/auth/email#doi-tac",
+    "form": "Đăng nhập bằng mật khẩu",
+    "email_label": "Email",
+    "password_label": "Mật khẩu",
+    "button": "Đăng nhập"
+  },
+  "overview": {
+    "path": "/tong-quan",
+    "ready": "sa-tiles",
+    "headline": [
+      { "metric": "gmv", "testid": "sa-tile-gmv", "value": ".sa-tile__value" },
+      { "metric": "profit", "testid": "sa-tile-profit", "value": ".sa-tile__value" },
+      { "metric": "ads", "testid": "sa-cost-ads", "value": "span >> nth=-1" },
+      { "metric": "margin", "testid": "sa-margin", "value": "span >> nth=-1" }
+    ],
+    "not_on_screen": ["orders", "aov"]
+  },
+  "tabs": [
+    { "name": "phan-tich", "path": "/phan-tich" },
+    { "name": "san-pham", "path": "/san-pham" },
+    { "name": "quang-cao", "path": "/quang-cao" },
+    { "name": "don-hang", "path": "/don-hang" }
+  ]
+}

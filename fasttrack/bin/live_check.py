@@ -21,7 +21,13 @@ Tolerances: money +-1 đồng (profit: +0.5 per day, it sums stored rounded days
 đơn exact. Exit 1 on a NEW mismatch only; one listed in `--baseline` (same shop, metric, cause)
 prints PRE-EXISTING. Statuses: OK, MISMATCH, PRE-EXISTING, WITHHELD (R1), FALLBACK (partial_daily
 totals, order lines stand in), UNVERIFIABLE (the stored layer cannot answer).
-Output holds shop data: keep `--out` under ~/Juli-AI-v2/fasttrack-notes/.
+Output holds shop data: keep `--out` under ~/Juli-AI-v2/fasttrack-notes/ (on the VPS: ~/live-checks/).
+
+W52 T3 (after every deploy, ON THE VPS, infra/scripts/live-check-vps.sh): `--summary-only --tag T`
+prints only `LIVE_CHECK tag=T shops=N metrics=M new=X pre_existing=Y unverifiable=Z` (the public
+Actions log); the table goes to `--out`, the API values to `--api-json`. `--baseline` reads a JSON
+list or text lines `<shop label> | <metric key> | <cause>`; a report with new mismatches ends with
+those lines ready to copy.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ import argparse
 import asyncio
 import importlib.util
 import os
+import re
 import sys
 import uuid
 from dataclasses import dataclass, field
@@ -288,12 +295,41 @@ def apply_baseline(results: list[ShopResult], baseline: list[dict[str, str]]) ->
                 c.status = PRE_EXISTING
 
 
-def read_baseline(path: Path | None) -> list[dict[str, str]]:
+BASELINE_SEP = " | "
+BASELINE_HEADER = "# baseline lines (append one to baseline.txt to accept that mismatch)"
+
+
+def baseline_line(shop: str, metric: str, cause: str) -> str:
+    """One text-baseline line: `<shop label> | <metric key> | <cause>` (the report prints them)."""
+    return BASELINE_SEP.join((shop, metric, cause))
+
+
+def parse_baseline_text(text: str) -> list[dict[str, str]]:
+    """The text baseline (W52 T3c, `~/live-checks/baseline.txt` on the VPS): one accepted mismatch
+    per line, `<shop label> | <metric key> | <cause>`, exactly as the report's baseline lines print
+    them; blank lines and `#` comments are skipped. A JSON list (the --write-baseline format) is
+    read as before."""
     import json
 
+    if text.lstrip().startswith("["):
+        return list(json.loads(text))
+    out: list[dict[str, str]] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(BASELINE_SEP, 2)
+        if len(parts) != 3:
+            raise ValueError(f"baseline line is not '<shop> | <metric> | <cause>': {line[:80]}")
+        shop, metric, cause = (x.strip() for x in parts)
+        out.append({"shop": shop, "metric": metric, "cause": cause})
+    return out
+
+
+def read_baseline(path: Path | None) -> list[dict[str, str]]:
     if path is None or not Path(path).exists():
         return []
-    return list(json.loads(Path(path).read_text()))
+    return parse_baseline_text(Path(path).read_text())
 
 
 def write_baseline(path: Path, results: list[ShopResult]) -> None:
@@ -326,11 +362,56 @@ def render(win: Window, results: list[ShopResult], mode: str) -> str:
     new = sum(len(r.mismatches) for r in results)
     old = sum(c.status == PRE_EXISTING for r in results for c in r.checks)
     total = sum(len(r.checks) for r in results)
+    if new:  # copy-ready lines for ~/live-checks/baseline.txt; the counts line stays last
+        lines.append(BASELINE_HEADER)
+        lines += [baseline_line(r.name, c.metric, c.cause) for r in results for c in r.mismatches]
     lines.append(
         f"LIVE_CHECK window={win.start}..{win.end} shops={len(results)} metrics={total} "
         f"new={new} pre_existing={old} tolerance=money1/pp0.1/orders0 mode={mode}"
     )
     return "\n".join(lines)
+
+
+def counts(results: list[ShopResult]) -> dict[str, int]:
+    """The only numbers the public deploy log may show (W52 T3b)."""
+    checks = [c for r in results for c in r.checks]
+    return {
+        "shops": len(results),
+        "metrics": len(checks),
+        "new": sum(c.status == MISMATCH for c in checks),
+        "pre_existing": sum(c.status == PRE_EXISTING for c in checks),
+        "unverifiable": sum(c.status == UNVERIFIABLE for c in checks),
+    }
+
+
+_TAG_SAFE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+def summary_line(tag: str, results: list[ShopResult]) -> str:
+    """`LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z`: counts only,
+    no window dates, no shop label, no value (it is printed in a PUBLIC Actions log)."""
+    if not _TAG_SAFE.match(tag):
+        raise ValueError("tag must be [A-Za-z0-9._-]")
+    n = counts(results)
+    return (
+        f"LIVE_CHECK tag={tag} shops={n['shops']} metrics={n['metrics']} new={n['new']} "
+        f"pre_existing={n['pre_existing']} unverifiable={n['unverifiable']}"
+    )
+
+
+def api_json(win: Window, results: list[ShopResult]) -> dict[str, Any]:
+    """The API side per shop, for the screen walk (W52 T6) to compare with what the screen shows.
+    Written ON THE VPS only (`--api-json`); never printed."""
+    return {
+        "window": {"start": str(win.start), "end": str(win.end)},
+        "shops": [
+            {
+                "label": r.name,
+                "values": {c.metric: (None if c.api is None else str(c.api)) for c in r.checks},
+            }
+            for r in results
+        ],
+    }
 
 
 # ------------------------------------------------------------------ data access
@@ -410,13 +491,10 @@ async def http_api(base_url: str, shop: str, token: str, win: Window) -> dict[st
     return api_values(ov.json(), sp.json())
 
 
-async def amain(args: argparse.Namespace) -> int:
-    win = window_of(args.window, date.fromisoformat(args.end) if args.end else None)
-    token = os.environ.get("JULI_API_TOKEN", "")
-    http = bool(args.base_url) and bool(token)
-    if args.base_url and not token:
-        print("JULI_API_TOKEN is not set: running in-process instead of HTTP", file=sys.stderr)
-    mode = "http" if http else "in-process"
+async def collect(
+    args: argparse.Namespace, win: Window, http: bool, token: str
+) -> list[ShopResult]:
+    """One ShopResult per --shop: the API figures vs the stored layer, over the read-only DSN."""
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -445,15 +523,36 @@ async def amain(args: argparse.Namespace) -> int:
             )
     finally:
         await eng.dispose()
+    return results
+
+
+async def amain(args: argparse.Namespace) -> int:
+    win = window_of(args.window, date.fromisoformat(args.end) if args.end else None)
+    token = os.environ.get("JULI_API_TOKEN", "")
+    http = bool(args.base_url) and bool(token)
+    if args.base_url and not token:
+        print("JULI_API_TOKEN is not set: running in-process instead of HTTP", file=sys.stderr)
+    mode = "http" if http else "in-process"
+    # W52 T3 options; read with defaults so a hand-built Namespace (older callers) still works
+    dsn_file, out = getattr(args, "dsn_file", None), getattr(args, "out", None)
+    api_out, summary_only = getattr(args, "api_json", None), getattr(args, "summary_only", False)
+    if dsn_file:  # the VPS keeps its read-only DSN in its own file
+        smoke.DSN_FILE = Path(dsn_file).expanduser()
+    results = await collect(args, win, http, token)
     apply_baseline(results, read_baseline(Path(args.baseline) if args.baseline else None))
     if args.write_baseline:  # record today's mismatches as the accepted state
         write_baseline(Path(args.write_baseline), results)
         apply_baseline(results, baseline_of(results))
     report = render(win, results, mode)
-    print(report)
-    if args.out:
-        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.out).write_text(report + "\n")
+    if out:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(report + "\n")
+    if api_out:
+        import json
+
+        Path(api_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(api_out).write_text(json.dumps(api_json(win, results), indent=2) + "\n")
+    print(summary_line(getattr(args, "tag", "manual"), results) if summary_only else report)
     return exit_code(results)
 
 
@@ -472,7 +571,20 @@ def main(argv: list[str] | None = None) -> int:
         default=smoke.DEFAULT_LIMIT_SECONDS,
         help="hard wall-clock limit; exits 3 when reached (default 600)",
     )
+    ap.add_argument(
+        "--summary-only",
+        action="store_true",
+        help="stdout = ONE counts line (LIVE_CHECK tag=... shops= metrics= new= pre_existing= "
+        "unverifiable=); the full table goes to --out (required). For public logs (W52 T3b)",
+    )
+    ap.add_argument("--tag", default="manual", help="deploy tag named in the summary line")
+    ap.add_argument("--dsn-file", help="read-only DSN file (default ~/.juli-prod-ro.dsn)")
+    ap.add_argument("--api-json", help="write the API values per shop here (screen walk input)")
     args = ap.parse_args(argv)
+    if args.summary_only and not args.out:
+        ap.error("--summary-only needs --out (the full table goes there)")
+    if not _TAG_SAFE.match(args.tag):
+        ap.error("--tag must be [A-Za-z0-9._-]")
     return asyncio.run(smoke.with_wall_limit(amain(args), args.limit_seconds))
 
 

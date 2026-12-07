@@ -28,7 +28,8 @@ update_durations = _load(
 )
 
 DEPLOY = yaml.safe_load((REPO / ".github/workflows/fasttrack-deploy.yml").read_text())
-PR = yaml.safe_load((REPO / ".github/workflows/fasttrack-pr.yml").read_text())
+# W52 T2: the full gate (8+8 shards) moved from fasttrack-pr.yml to fasttrack-gate.yml.
+PR = yaml.safe_load((REPO / ".github/workflows/fasttrack-gate.yml").read_text())
 TEST_JOBS = ("frontend", "backend-unit", "static", "check")
 
 

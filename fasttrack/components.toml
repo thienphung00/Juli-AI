@@ -9,6 +9,7 @@ draft_result = "1178 of 1348 test files assigned by import, 119 by filename keyw
 [component.core]
 layer = "contract"
 description = "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs"
+keywords = ["migration", "alembic", "tenancy", "auth", "đăng nhập", "subscription", "consent", "adr", "database", "postgres", "supabase", "secret", "pool"]
 paths = [
   "backend/src/juli_backend/__init__.py",
   "backend/src/juli_backend/orm_base.py",
@@ -74,6 +75,7 @@ rules = ["R6", "R21", "R22", "R23", "R25"]
 [component.metrics]
 layer = "contract"
 description = "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)"
+keywords = ["gmv", "aov", "margin", "biên lợi nhuận", "lợi nhuận", "profit", "registry", "chỉ số", "kpi", "metric", "doanh thu", "tax", "thuế", "ưu đãi", "roas", "tỷ lệ"]
 paths = [
   "backend/src/juli_backend/services/metrics/**",
   "backend/src/juli_backend/services/change_strength.py",
@@ -91,6 +93,7 @@ rules = ["R1", "R2", "R3", "R4", "R8", "R14"]
 layer = "contract"
 # Workers owned by data (exceptions to jobs, one feature each): workers/services, workers/impact_reader and the ingestion, reconcile, retention, history, backfill and precompute tasks.
 description = "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills"
+keywords = ["etl", "ingest", "backfill", "reconcile", "canonical", "bronze", "aggregate", "đồng bộ", "stale", "freshness", "cũ dữ liệu", "dữ liệu cũ", "precompute"]
 paths = [
   "backend/src/juli_backend/services/{etl,ingest_dispatch,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,analytics_kpi_masking,gold_kpi_cache,aggregates,kpi_cache}/**",
   "backend/src/juli_backend/services/gold_kpi_envelope_{contract,serving}.py",
@@ -112,6 +115,8 @@ rules = ["R5", "R7", "R8", "R9", "R23"]
 [component.connector]
 layer = "platform"
 description = "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)"
+keywords = ["connector", "extension", "chrome extension", "fill", "sample shop", "reviewer", "read-back", "tick", "ingest gateway"]
+ui = true
 paths = [
   "apps/connector/**",
   "backend/src/juli_backend/api/routes/{ingest,ingest_connector_ticks,ingest_fill,ingest_market,ingest_order_ref,connector_fill_flag,connector_read_days}.py",
@@ -130,6 +135,7 @@ rules = ["R5", "R7", "R11", "R17"]
 layer = "platform"
 platform = "shopee"
 description = "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)"
+keywords = ["shopee", "dvht", "dịch vụ hiển thị", "shop+", "flash sale", "voucher", "combo", "bmsm", "deal sốc", "seller centre", "sku", "stock alert", "tồn kho", "ads builder", "quảng cáo", "phí sàn"]
 paths = [
   "backend/src/juli_backend/services/{shopee_analytics,shopee_builder,shopee_kpi,shopee_profit,shopee_recommendations,optimize_product,shop_keywords,shop_inputs,shop_proposals,planned_changes,run_changes,lever_flows}/**",
   "backend/src/juli_backend/services/{shopee_kpi_daily,shopee_reco_learning_daily,shopee_reco_refresh}.py",
@@ -165,6 +171,7 @@ rules = ["R3", "R4", "R9", "R12", "R13", "R14"]
 layer = "platform"
 platform = "tiktok"
 description = "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch"
+keywords = ["tiktok", "tts", "tiktok shop", "ttlk", "apiwatch", "affiliate"]
 paths = [
   "backend/src/juli_backend/services/tiktok/**",
   "backend/src/juli_backend/services/tiktok_sync_status/**",
@@ -189,6 +196,8 @@ layer = "feature"
 # ai/** has one owner: cards (the Python ML/ranking helpers feed action cards; chat uses services/analytics_agent, not ai/).
 # content_analysis and content_cards live here: content_analysis imports content_cards.guardrails and emits card content specs.
 description = "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)"
+keywords = ["thẻ", "card", "action card", "execution", "thực hiện", "đề xuất", "diagnosis", "chẩn đoán", "đo lường", "agent run"]
+ui = true
 paths = [
   "backend/src/juli_backend/services/{action_cards,card_events,card_change_verification,content_cards,decision_reasons,execution,demo_execution,demo_decisions,agent_runs,agent}/**",
   "backend/src/juli_backend/services/card_change_verification.py",
@@ -219,6 +228,7 @@ rules = ["R1", "R9", "R10", "R11", "R12"]
 [component.chat]
 layer = "feature"
 description = "Juli tab analytics agent (Chat) and its API"
+keywords = ["chat", "analytics agent", "jev", "llm", "agent router"]
 paths = [
   "backend/src/juli_backend/services/{analytics_agent,juli_agent_api}/**",
   "backend/src/juli_backend/api/routes/juli_agent.py",
@@ -231,6 +241,7 @@ rules = ["R1", "R9", "R27", "R43"]
 [component.market]
 layer = "feature"
 description = "market search: market stats, the market reader models and their routes (Shopee market price, public search)"
+keywords = ["market", "thị trường", "giá thị trường", "market price", "public search"]
 paths = [
   "backend/src/juli_backend/services/market_stats*",
   "backend/src/juli_backend/models/market.py",
@@ -243,6 +254,7 @@ rules = ["R6", "R9"]
 [component.jobs]
 layer = "feature"
 description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)"
+keywords = ["celery", "beat", "schedule", "lịch chạy", "worker", "cron", "scheduled"]
 # Exceptions (a task that is one component's job stays with it): data = workers/services, workers/impact_reader and the
 # ingestion/retention/backfill tasks; shopee = shopee_* tasks, rescore_shop_cards, stock_alert; cards = card, agent,
 # diagnosis and content tasks; connector = connector_freshness_alert; tiktok = credential_refresh_beat;
@@ -259,6 +271,7 @@ rules = ["R5"]
 layer = "feature"
 # shopee_layer4_rebuild is a forecast job: it stays with forecast, not jobs and not shopee.
 description = "forecast service, eval harness, backtests"
+keywords = ["forecast", "dự báo", "backtest", "layer4", "eval harness"]
 paths = [
   "backend/src/juli_backend/services/forecast/**",
   "scripts/f3_backtest_readonly.py",
@@ -271,6 +284,7 @@ rules = ["R8"]
 [component.dashboard]
 layer = "surface"
 description = "apps/dashboard (TypeScript app, split by app directory only; the directory does not exist yet)"
+keywords = ["apps/dashboard"]
 paths = [
   "apps/dashboard/**",
 ]
@@ -280,6 +294,8 @@ rules = ["R1", "R2", "R15", "R16", "R17", "R18"]
 [component.demo]
 layer = "surface"
 description = "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports"
+keywords = ["demo", "dashboard", "tổng quan", "phân tích", "màn hình", "screen", "ops app", "excel", "xuất excel", "ui", "giao diện"]
+ui = true
 paths = [
   "apps/demo/**",
   "backend/src/juli_backend/services/exports/**",
@@ -292,6 +308,7 @@ rules = ["R1", "R2", "R15", "R16", "R17", "R18", "R19"]
 [component.landing]
 layer = "surface"
 description = "apps/landing site, SEO scripts, content plan"
+keywords = ["landing", "seo", "blog", "trang chủ", "app-juli.com"]
 paths = [
   "apps/landing/**",
   "scripts/seo/**",
@@ -304,6 +321,8 @@ rules = ["R15", "R20"]
 [component.ui-shared]
 layer = "surface"
 description = "packages/ui, theme, brand, utils, design docs, Design-md, shadcn skill"
+keywords = ["design system", "theme", "brand", "packages/ui", "shadcn", "component ui", "token"]
+ui = true
 paths = [
   "packages/ui/**",
   "packages/theme/**",
@@ -319,6 +338,7 @@ rules = ["R15", "R18"]
 [component.ios]
 layer = "surface"
 description = "SwiftUI iOS app (LEGACY marker present)"
+keywords = ["ios", "swiftui", "swift"]
 paths = [
   "ios/**",
 ]
@@ -328,6 +348,7 @@ rules = []
 [component.pipeline]
 layer = "tooling"
 description = "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge"
+keywords = ["fasttrack", "fast-track", "pipeline", "ledger", "executor", "verifier", "worktree", "state.py", "deploy gate", "handoff", "grill"]
 paths = [
   "fasttrack/**",
   ".cursor/**",
@@ -348,6 +369,7 @@ rules = ["R24", "R26", "R28", "R29", "R30", "R31", "R32", "R33", "R34", "R35", "
 [component.infra]
 layer = "tooling"
 description = "deploy workflows, nginx, runbooks, screenshots, deployment docs"
+keywords = ["deploy", "triển khai", "nginx", "vps", "runbook", "docker", "github actions", "workflow", "aws", "ssh"]
 paths = [
   "infra/**",
   ".github/workflows/{release,rollback,uptime,release-shape,admin-allow-ssh-ip}.yml",
