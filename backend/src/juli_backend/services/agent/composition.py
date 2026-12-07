@@ -7,10 +7,8 @@ docstring names as "a small composition-root addition inside services/agent
 **Why this module, and why it lives here.** `.importlinter.toml`'s MMU-2
 cross-package depth cap (`max_cross_package_depth = 2`) only restricts
 imports that CROSS a top-level package boundary (e.g. `workers` -> the
-`services` row in `[allowed_edges]`) -- `agent-runtime/scripts/ci/
-check_import_boundaries.py::check_import`'s own first check
-(`importer_package == target_package: return None`) never applies that cap
-to an import between two files inside the SAME top-level package. This
+`services` row in `[allowed_edges]`); it never applies to an import between
+two files inside the SAME top-level package. This
 module lives inside `services.agent` (top-level package `services`)
 specifically so it can import the two depth-3+ collaborators a real
 Optimize Product run needs --

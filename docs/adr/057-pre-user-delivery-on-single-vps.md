@@ -272,7 +272,7 @@ unused everywhere, on **2026-08-07**:
   history (`git log --all --diff-filter=A -- 'docs/adr/044*' 'docs/adr/045*'` returns nothing),
   but **044 is semantically claimed**: `backend/src/juli_backend/services/gold_kpi_envelope_contract.py`,
   `gold_kpi_envelope_serving.py`, `tests/unit/test_gold_kpi_envelopes.py`, and
-  `agent-runtime/config/slice-routing.yml` all cite "ADR-044" for the Demo Main KPI override,
+  `archive/agent-runtime-2026-12:agent-runtime/config/slice-routing.yml` all cite "ADR-044" for the Demo Main KPI override,
   which actually landed as [ADR-049](049-demo-analytics-main-kpi-override.md);
   `agent-runtime.config.yml` records the mismatch explicitly as
   `ADR-049 (PRD calls it 'ADR-044')`. Reusing 044 would collide with live code comments. 045
@@ -296,6 +296,6 @@ only `main`.
 - [#498](https://github.com/thienphung00/Juli-AI/issues/498) — the cloud platform PRD, deferred
   to the post-trigger scale phase and **open**
 - [#832](https://github.com/thienphung00/Juli-AI/issues/832) — the slice that produced this ADR
-- `agent-runtime/scripts/validate/check_public_release_evidence_plan.py`,
+- `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_public_release_evidence_plan.py`,
   `check_release_evidence_plan_continuity.py`, `check_public_release_classification.py`,
   `check_release_metadata_honesty.py` — unchanged; still cite ADR-035

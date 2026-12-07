@@ -130,28 +130,3 @@ def test_mmu6_unbound_task_dispatcher_raises():
     with pytest.raises(RuntimeError, match="task dispatcher"):
         get_task_dispatcher()
     set_task_dispatcher(None)
-
-
-def test_mmu6_cycle_audit_no_action_cards_execution_workers_tasks_edges():
-    """AC: import graph has no action_cards or execution → workers.tasks edges."""
-    import sys
-    from pathlib import Path
-
-    repo_root = Path(__file__).resolve().parents[2]
-    sys.path.insert(0, str(repo_root / "agent-runtime" / "scripts" / "ci"))
-    from common import collect_import_graph, parse_architecture_map
-
-    modules = parse_architecture_map(repo_root / "docs" / "architecture" / "map.md")
-    graph = collect_import_graph(modules)
-
-    action_cards = "backend/src/juli_backend/services/action_cards"
-    execution = "backend/src/juli_backend/services/execution"
-    workers_tasks_prefix = "backend/src/juli_backend/workers/tasks"
-
-    offenders: list[str] = []
-    for owner in (action_cards, execution):
-        for imported in graph.get(owner, set()):
-            if imported.startswith(workers_tasks_prefix):
-                offenders.append(f"{owner} -> {imported}")
-
-    assert not offenders, f"domain modules import workers.tasks: {offenders}"

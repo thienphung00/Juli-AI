@@ -22,7 +22,7 @@ Live work is the **agent-workflow-execution waves** — W8
 **That programme's phase, slice and gate law lives in
 [`docs/product/agent-workflow-execution/PLAN.md`](docs/product/agent-workflow-execution/PLAN.md),
 not here**, and its designs are
-[ADR-068](docs/adr/068-agent-workflow-execution-boundary.md)–[ADR-097](docs/adr/097-bootstrap-anchor-tracks-the-runs-actual-base.md)
+[ADR-068](docs/adr/068-agent-workflow-execution-boundary.md)–ADR-097 (retired; tag `archive/agent-runtime-2026-12`)
 (see the [ADR index](docs/adr/README.md)). The phase tables below have not been reflowed onto the waves —
 a Product-lead pass is owed.
 

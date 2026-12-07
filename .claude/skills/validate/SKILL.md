@@ -1,9 +1,8 @@
 ---
 name: validate
 description: >-
-  Deterministically validates an issue's implementation before ship by running every
-  agent-runtime/scripts/validate/*.py gate and emitting
-  agent-runtime/artifacts/validation/validation-issue-<n>.json. Use when the review
+  Deterministically validates an issue's implementation before ship (legacy loop gates
+  retired by D340; archived at tag archive/agent-runtime-2026-12). Use when the review
   handoff is complete and the next step would be ship, when CI fails on artifact gates, or
   when an agent needs a machine-verifiable PASS before merging.
 ---
@@ -25,4 +24,4 @@ never fork a copy into `.claude/`.
 
 ## Contract
 
-Runs every `agent-runtime/scripts/validate/*.py` gate and emits `agent-runtime/artifacts/validation/validation-issue-<n>.json`. Deterministic — do not summarise gate output, run the gates.
+The legacy gate scripts were retired (D340, tag `archive/agent-runtime-2026-12`). Deterministic — do not summarise gate output, run the gates.

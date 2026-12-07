@@ -96,11 +96,3 @@ def test_webhook_route_avoids_etl_consumer_internals(relative_path: str) -> None
     assert forbidden_hits == [], (
         f"{relative_path} must not import internal wiring modules: {forbidden_hits}"
     )
-
-
-def test_path_disjoint_from_demo_frontend_work() -> None:
-    """AC5: path-disjoint from Demo 2.10 / frontend work."""
-    routing = (ROOT / "agent-runtime/config/slice-routing.yml").read_text(encoding="utf-8")
-    mmu8 = routing.split("MMU-8:")[1].split("\nMMU-")[0]
-    for forbidden in ("apps/demo/", "apps/landing/", "apps/dashboard/", "web/", "ios/"):
-        assert forbidden in mmu8

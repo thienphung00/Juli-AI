@@ -327,8 +327,7 @@ async def write_demo_main_kpis_envelope(
     """Compute and persist the five Demo Main KPIs gold envelope (#630).
 
     Sole gold.kpi_envelopes writer entrypoint for this payload — keeps the
-    upsert inside this module per the medallion one-writer ownership gate
-    (agent-runtime/scripts/ci/medallion_one_writer.py).
+    upsert inside this module per the medallion one-writer ownership rule.
 
     On successful upsert, refreshes the Redis cache (#631) to keep Demo reads fast.
     Cache refresh fails gracefully (logged) and does not block the write.

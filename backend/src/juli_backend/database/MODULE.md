@@ -104,9 +104,8 @@ module: `services/card_events` (live `record_*` writers + `backfill_shop`).
 ### One-writer ownership map (post-cutover — ADR-046 / #608)
 
 After silver (#607) and gold (#606) cutovers, **one module owns writes** per medallion
-table. Readers may be many; writers must not drift. Enforced by
-`agent-runtime/scripts/ci/medallion_one_writer.py` and
-`tests/unit/test_medallion_one_writer_ownership.py`.
+table. Readers may be many; writers must not drift. (The CI checker was retired with the
+legacy loop, D340.)
 
 | Layer / table | Owning module | Writer repos / entrypoints | Readers |
 |---------------|---------------|----------------------------|---------|

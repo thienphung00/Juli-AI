@@ -49,7 +49,7 @@ def _refresh_merchant_tokens_call_sites() -> list[str]:
     merely *mentions* the name -- both orchestrate.py's and
     targeted_fetch_executor.py's module comments do, explaining the deletion
     -- never produces a false positive, mirroring
-    agent-runtime/scripts/ci/check_import_boundaries.py's AST-walk style.
+    the retired import-boundary checker's AST-walk style.
     """
     hits: list[str] = []
     for py_file in _iter_python_files(BACKEND_SRC):

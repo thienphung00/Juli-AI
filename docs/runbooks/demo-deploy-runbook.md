@@ -307,7 +307,7 @@ Rollback re-points `~/releases/demo-current`, restarts `juli-demo` only, and ver
 local `/decisions` health before success. Contract tests:
 `pytest -q tests/unit/test_demo_rollback_evidence.py`.
 
-Release evidence plan: `agent-runtime/artifacts/release-evidence-plan-issue-499.json`.
+Release evidence plan: `archive/agent-runtime-2026-12:agent-runtime/artifacts/release-evidence-plan-issue-499.json`.
 
 ---
 
