@@ -18,6 +18,7 @@ from sqlalchemy import select
 from juli_backend.models.models import BronzeOrderRawPayload, Order, Return
 from juli_backend.models.order_costs import ORDER_LEVEL, OrderFinanceTransaction
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
+from juli_backend.services.ingest import order_ref as refs
 from juli_backend.services.ingest import tiktok_canonical as tc
 from juli_backend.services.ingest.canonical import OrderLine, day_of
 from juli_backend.services.ingest.canonical_writer import DbCanonicalWriter
@@ -27,6 +28,16 @@ D = Decimal
 CREATED = 1_790_000_000  # 2026-09-21 14:13:20 UTC = 21:13 VN
 DAY = date(2026, 9, 21)
 NOW = datetime(2026, 9, 30, 2, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _order_ref_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Batch 6 D358: TikTok canonical rows are keyed by the shop's keyed hash of the order id."""
+    monkeypatch.setenv(refs.ENV_MASTER, "unit-test-order-ref-master-key-0001")
+
+
+def _ref(shop, order_id: str) -> str:
+    return refs.tiktok_ref_fn(shop.id)(order_id)
 
 
 def _order(order_id: str = "900000000000000001", **over: Any) -> dict[str, Any]:
@@ -181,8 +192,8 @@ async def test_the_orders_a_job_fetched_land_as_canonical_lines_in_that_job(sess
 
     lines = await _lines(session)
     assert [(r.platform, r.order_ref, r.line_no, r.status) for r in lines] == [
-        ("tiktok", "900000000000000001", 0, "delivered"),
-        ("tiktok", "900000000000000001", 1, "delivered"),
+        ("tiktok", _ref(shop, "900000000000000001"), 0, "delivered"),
+        ("tiktok", _ref(shop, "900000000000000001"), 1, "delivered"),
     ]
     assert {(r.source, r.source_rank, r.day) for r in lines} == {("api", 4, DAY)}
     assert (applied.orders, applied.lines_written, applied.days) == (1, 2, {DAY})
@@ -271,11 +282,12 @@ async def test_a_return_re_maps_its_held_order_now_and_the_rest_in_the_next_cycl
 
     assert asked == [["900000000000000002"]] and queue.ids[shop.id] == set()
     by_ref = {(r.order_ref, r.line_no): r.status for r in await _lines(session)}
+    one, two = _ref(shop, "900000000000000001"), _ref(shop, "900000000000000002")
     assert by_ref == {
-        ("900000000000000001", 0): "returned",
-        ("900000000000000001", 1): "delivered",
-        ("900000000000000002", 0): "refunded_not_received",
-        ("900000000000000002", 1): "delivered",
+        (one, 0): "returned",
+        (one, 1): "delivered",
+        (two, 0): "refunded_not_received",
+        (two, 1): "delivered",
     }
 
 
@@ -315,7 +327,7 @@ async def test_settlements_map_from_the_finance_rows_read_since_the_job_started(
     (row,) = await _settlements(session)
     assert (row.platform, row.order_ref, row.source, row.source_rank) == (
         "tiktok",
-        "900000000000000001",
+        _ref(shop, "900000000000000001"),
         "api",
         4,
     )
@@ -342,7 +354,7 @@ async def test_an_order_mapped_with_its_finance_rows_writes_its_settlement(sessi
     result = await tc.apply_orders(session, shop.id, [_order()], days_fn=_Days())
 
     assert (result.lines_written, result.settlements_written) == (2, 1)
-    assert [r.order_ref for r in await _settlements(session)] == ["900000000000000001"]
+    assert [r.order_ref for r in await _settlements(session)] == [_ref(shop, "900000000000000001")]
 
 
 # -- S-3 ------------------------------------------------------------------------------------
@@ -422,9 +434,9 @@ async def test_a_late_cancel_marks_only_the_day_of_its_order(session) -> None:
 
     assert days.calls == [frozenset({DAY})]
     assert (result.lines_written, result.days) == (2, {DAY})
-    assert {r.order_ref: r.status for r in await _lines(session)}["900000000000000002"] == (
-        "delivered"
-    )
+    assert {r.order_ref: r.status for r in await _lines(session)}[
+        _ref(shop, "900000000000000002")
+    ] == ("delivered")
 
 
 async def test_the_day_hook_is_called_per_run_of_consecutive_days(session, monkeypatch) -> None:
@@ -502,10 +514,10 @@ async def test_reconcile_remaps_from_bronze_queues_the_rest_and_fills_settlement
     assert (result.remapped, result.queued, result.settlements_written) == (1, 2, 1)
     assert queue.ids[shop.id] == {"900000000000000003", "900000000000000004"}
     assert {r.order_ref for r in await _lines(session)} == {
-        "900000000000000001",
-        "900000000000000002",
+        _ref(shop, "900000000000000001"),
+        _ref(shop, "900000000000000002"),
     }
-    assert [r.order_ref for r in await _settlements(session)] == ["900000000000000001"]
+    assert [r.order_ref for r in await _settlements(session)] == [_ref(shop, "900000000000000001")]
 
 
 async def test_finish_refetches_queued_ids_at_most_fifty_per_call(session) -> None:

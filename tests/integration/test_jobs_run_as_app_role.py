@@ -213,6 +213,23 @@ async def _businesses(ctx: Ctx) -> set[uuid.UUID]:
         return {uuid.UUID(str(row[0])) for row in rows}
 
 
+async def _tiktok_order_ref_rekey(ctx: Ctx) -> set[uuid.UUID]:
+    """Batch 6 B6-6b: the re-key fan-out scopes every pollable TikTok shop (needs the key)."""
+    from juli_backend.services.ingest import order_ref
+    from juli_backend.services.ingest.tiktok_order_ref_rekey import run_rekey_fanout
+
+    before = os.environ.get(order_ref.ENV_MASTER)
+    os.environ[order_ref.ENV_MASTER] = "a3-app-role-test-master-key-0123456789"
+    try:
+        await run_rekey_fanout(ctx.factory)
+    finally:
+        if before is None:
+            os.environ.pop(order_ref.ENV_MASTER, None)
+        else:
+            os.environ[order_ref.ENV_MASTER] = before
+    return ctx.factory.scoped
+
+
 # job name -> (adapter, platforms whose two tenants it must reach)
 ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shop_poll_fanout": (_pollable, ("tiktok",)),
@@ -233,6 +250,11 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shopee_kpi_daily": (_kpi_daily, ("shopee",)),
     "juli_backend.shopee_layer4_rebuild": (_shopee_layer4, ("shopee",)),
     "juli_backend.businesses_backfill": (_businesses, BOTH),
+    "juli_backend.tiktok_order_ref_rekey_backfill": (_tiktok_order_ref_rekey, ("tiktok",)),
+    "worker_ready:juli_backend.workers.tasks.tiktok_order_ref_rekey._rekey_at_worker_start": (
+        _tiktok_order_ref_rekey,
+        ("tiktok",),
+    ),
     "worker_ready:juli_backend.workers.tasks.businesses_backfill._backfill_at_worker_start": (
         _businesses,
         BOTH,

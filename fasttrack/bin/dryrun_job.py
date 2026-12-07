@@ -220,6 +220,20 @@ async def _kpi_contracts(session: Any) -> list[uuid.UUID]:
     return await shopee_kpi_daily.contract_shop_ids(session)
 
 
+async def _tiktok_raw_refs(session: Any) -> list[uuid.UUID]:
+    """The TikTok order-ref re-key (batch 6 B6-6b): one entry per stored raw-keyed order of each
+    pollable shop (read under the shop's scope; no key needed: before the hashing writer ships
+    no hashed row exists, after it ``rows`` counts what is still raw)."""
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.services.ingest.tiktok_order_ref_rekey import plan_shop
+
+    out: list[uuid.UUID] = []
+    for shop_id in await _pollable(session):
+        async with with_shop_scope(session, shop_id):
+            out.extend([shop_id] * len((await plan_shop(session, shop_id)).raw))
+    return out
+
+
 JOBS: dict[str, ReadPath] = {
     "juli_backend.reap_abandoned_workflow_runs": _active_runs,
     "juli_backend.daily_impact_reader": _measurable,
@@ -238,6 +252,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.card_change_verification": _shopee,
     "juli_backend.stock_alert_daily": _shopee,
     "juli_backend.connector_freshness_alert": _connector_shops,
+    "juli_backend.tiktok_order_ref_rekey_backfill": _tiktok_raw_refs,
 }
 
 
@@ -251,6 +266,9 @@ NOT_DRY_RUNNABLE: dict[str, str] = {
     "juli_backend.businesses_backfill": _BUSINESSES,
     "worker_ready:juli_backend.workers.tasks.businesses_backfill._backfill_at_worker_start": (
         _BUSINESSES
+    ),
+    "worker_ready:juli_backend.workers.tasks.tiktok_order_ref_rekey._rekey_at_worker_start": (
+        "queues juli_backend.tiktok_order_ref_rekey_backfill: dry-run that task"
     ),
     "juli_backend.cdp_batch_staggered_reconcile": "flag off by default; env allowlist of shops",
     "juli_backend.content_analysis_sweep": "deletes upload files from storage; no database read",
