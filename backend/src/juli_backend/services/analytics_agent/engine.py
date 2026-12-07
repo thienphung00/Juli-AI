@@ -136,6 +136,16 @@ class _PlatformLLM:
     async def text(self, system: str, user: str) -> tuple[str, Usage]:
         return await self._inner.text(self._say(system), user)
 
+    async def agent(
+        self,
+        system: str,
+        tools: list[dict[str, Any]],
+        messages: list[dict[str, Any]],
+        *,
+        force_tool: str | None = None,
+    ) -> tuple[list[dict[str, Any]], Usage]:
+        return await self._inner.agent(self._say(system), tools, messages, force_tool=force_tool)
+
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)
 
@@ -245,7 +255,13 @@ ADS_DEPENDENT_METRICS = frozenset(
 #: entities whose figures are the ads' own (no TikTok source: one line, nothing is read)
 ADS_ENTITIES = frozenset({"campaign", "ads_total", "ad_line", "product_loss"})
 #: kept-result metrics (`followup.keep`) that are ads-dependent money
-_KEPT_ADS_METRICS = frozenset({"roas", "break_even", "profit", "spend", "profit_per_order", "cpa"})
+#: (the registry's ads-dependent keys, plus the kept vocabulary's own words for the same money)
+_KEPT_ADS_METRICS = ADS_DEPENDENT_METRICS | frozenset(
+    {"break_even", "spend", "profit_per_order", "cpa"}
+)
+#: chains whose figures are ads-dependent money whatever metric the router named (the chain's
+#: metric can be rewritten after the gate: it is checked again on the executed chain)
+ADS_CHAINS = frozenset({"profit_change", "cost_change", "ads_change"})
 
 
 def _requested_ranges(
@@ -282,6 +298,19 @@ async def _tiktok_profit_gated(
         if not await data.ads_known(a, b):
             return True
     return False
+
+
+def _ads_dash(labels: Any, metric: str) -> dict[str, Any]:
+    """The one answer an ads-dependent metric gets on a TikTok shop without ads spend: a dash."""
+    return {
+        "type": "data_answer",
+        "kind": "metric_total",
+        "title_vi": labels.metric(metric),
+        "value": "—",
+        "value_raw": None,
+        "reason_code": REASON_ADS_SCOPE_MISSING,
+        "stop": "data_answer",
+    }
 
 
 def _kept_has_ads_money(platform: str, kept: dict[str, Any]) -> bool:
@@ -1001,17 +1030,7 @@ async def _answer_inner(
         if await _tiktok_profit_gated(req.platform, gate_metric, data, ranges):
             # W3-Q5: profit, margins, ROI, ads and total cost are "—" until the ads spend is
             # known on every day of the period; nothing is read, no product is resolved
-            await out.emit(
-                {
-                    "type": "data_answer",
-                    "kind": "metric_total",
-                    "title_vi": labels.metric(gate_metric),
-                    "value": "—",
-                    "value_raw": None,
-                    "reason_code": REASON_ADS_SCOPE_MISSING,
-                    "stop": "data_answer",
-                }
-            )
+            await out.emit(_ads_dash(labels, gate_metric))
             result.stop_reasons.append("data_answer")
             return
     item_id: str | None = dec.get("item_id")
@@ -1152,6 +1171,15 @@ async def _answer_inner(
         and metric not in routing.CHAIN_ALLOWED_METRICS.get(chain_name, set())
     ):
         metric = CHAIN_METRIC[chain_name]
+    if req.platform == "tiktok" and (chain_name in ADS_CHAINS or metric in ADS_DEPENDENT_METRICS):
+        # the chain (or its rewritten metric) is ads money the first gate did not see
+        chain_metric = metric if metric in ADS_DEPENDENT_METRICS else CHAIN_METRIC[chain_name]
+        if await _tiktok_profit_gated(
+            req.platform, chain_metric, data, _requested_ranges(intent, dec, as_of, latest)
+        ):
+            await out.emit(_ads_dash(labels, chain_metric))
+            result.stop_reasons.append("data_answer")
+            return
     chain = await asyncio.wait_for(
         run_chain(data, chain_name, metric, preset, as_of, item_id=item_id, **kw), chain_timeout_s()
     )

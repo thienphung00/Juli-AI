@@ -232,7 +232,7 @@ async def test_tiktok_chat_is_on_answers_from_data_with_no_card_and_no_data_miss
         data=data_orders(),
     )
     assert sink.of("path") and not sink.of("no_card") and not sink.of("card")
-    assert res.stop_reasons != ["data_missing"] and not res.cards
+    assert res.stop_reasons == ["explained"] and not res.cards
 
 
 async def test_parse_failure_offers_templates() -> None:

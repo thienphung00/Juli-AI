@@ -27,7 +27,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.services.analytics_agent import AskRequest, routing, run, shopee_labels
+from juli_backend.services.analytics_agent import AskRequest, labels_for, routing, run
 from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
 from tests.unit.analytics_agent.fakes import FakeJev, FakeLLM, ListSink
 from tests.unit.analytics_agent.test_routing import ch, nl
@@ -339,7 +339,7 @@ async def _run(
             llm=llm,
             jev=jev,
             sink=sink,
-            labels=shopee_labels(),
+            labels=labels_for(req.platform),
             data=data,
             card_engine=engine,
         )
@@ -549,6 +549,12 @@ async def creator_handles(factory: SessionFactory, shop_id: Any) -> frozenset[st
         return frozenset(str(v) for v in (await s.scalars(q.distinct())).all() if v)
 
 
+def _is_ads_dash(answer: dict[str, Any]) -> bool:
+    """The TikTok gate's dash ("—", reason `ads_scope_missing`): it reads no data, so it has no
+    data day to show (only this reason is exempt from the period / freshness line rule)."""
+    return answer.get("value") == "—" and answer.get("reason_code") == "ads_scope_missing"
+
+
 async def check(
     out: Outcome,
     case: dict[str, Any],
@@ -627,7 +633,12 @@ async def check(
                 str(a.get("window_vi") or "").startswith(want["window"]),
                 f"answer[{j}] window {a.get('window_vi')!r}, want {want['window']}…",
             )
-        if want.get("fresh", True):
+        if "reason_code" in want:
+            r.need(
+                a.get("reason_code") == want["reason_code"],
+                f"answer[{j}] reason {a.get('reason_code')!r} != {want['reason_code']!r}",
+            )
+        if want.get("fresh", True) and not _is_ads_dash(a):
             r.need(
                 bool(re.fullmatch(r"Số liệu đến hết \d\d/\d\d", str(a.get("fresh_vi") or ""))),
                 f"answer[{j}] no freshness line",
@@ -719,7 +730,12 @@ async def check(
             if re.search(r"\d[\d.]*\s*(đ|%)|\b\d{2,}\b", s) and not re.search(r"\d\d/\d\d", s)
         ]
         r.need(not nums, f"a figure in a no-number answer: {nums[:3]}")
-    if answers and out.stop_reasons and set(out.stop_reasons) == {"data_answer"}:
+    if (
+        answers
+        and out.stop_reasons
+        and set(out.stop_reasons) == {"data_answer"}
+        and not all(_is_ads_dash(a) for a in answers)
+    ):
         # owner #110 rule 2: the period and the data day once, in the answer's top line
         metas = out.of("meta")
         r.need(

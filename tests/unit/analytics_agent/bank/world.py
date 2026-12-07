@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -94,8 +95,10 @@ async def seed_into(session: AsyncSession) -> uuid.UUID:
     return seeded.shop_id
 
 
-def build_sqlite(path: Path) -> uuid.UUID:
-    """Create every table in a SQLite file and seed the bank's shop; returns its id."""
+def build_sqlite(path: Path, *, tiktok: bool = False) -> uuid.UUID:
+    """Create every table in a SQLite file and seed the bank's shop; returns its id. `tiktok`
+    is the TikTok variant: the same days, with the ads spend UNKNOWN (NULL, not 0) everywhere,
+    as a TikTok shop without an ads scope has it."""
     from juli_backend.database.database import Base
 
     async def go() -> uuid.UUID:
@@ -104,6 +107,11 @@ def build_sqlite(path: Path) -> uuid.UUID:
             await conn.run_sync(Base.metadata.create_all)
         async with async_sessionmaker(eng, expire_on_commit=False)() as s:
             sid = await seed_into(s)
+            if tiktok:
+                for table in ("shop_metrics_daily", "product_metrics_daily"):
+                    await s.execute(
+                        text(f"update {table} set ads_spend = null, ads_gmv = null")  # noqa: S608
+                    )
             await s.commit()
         await eng.dispose()
         return sid

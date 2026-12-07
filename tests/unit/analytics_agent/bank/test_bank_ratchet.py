@@ -23,7 +23,7 @@ EXPECT_KEYS = {
 }  # fmt: skip
 ANSWER_KEYS = {
     "kind", "title_vi", "title_has", "window", "fresh", "rows_have", "first_row", "value_has",
-    "screen", "from", "to", "missing_as", "before_screen",
+    "screen", "from", "to", "missing_as", "before_screen", "reason_code",
 }  # fmt: skip
 SCREENS = (
     "overview.", "overview_prev.", "overview_profit.", "metric_view.", "metric_view_total.",

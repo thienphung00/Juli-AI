@@ -236,6 +236,83 @@ async def test_why_of_profit_and_cost_ends_in_a_dash_before_any_chain() -> None:
         assert_clean(sink, llm, jev)
 
 
+@pytest.mark.parametrize("chain", ["profit_change", "cost_change", "ads_change"])
+async def test_an_ads_chain_under_a_non_ads_metric_is_gated_after_the_rewrite(
+    chain: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The router names an ads chain with a plain metric: the chain metric is rewritten after the
+    first gate, so the executed chain is gated again (no chain, nothing read)."""
+    it = intent(question_type="why_changed")  # no metric named: the router's pair decides
+    real = engine.routing.decide
+
+    def decide(intent: Any, answers: Any) -> Any:
+        dec = real(intent, answers)
+        dec["metric"] = "gmv"  # a decision whose metric the first gate cannot see as ads money
+        return dec
+
+    monkeypatch.setattr(engine.routing, "decide", decide)
+    jev = FakeJev(lambda s, q: full(chain=ch(chain), metric=ch("gmv")))
+    sink, res, llm, jev, data = await ask(
+        parsed={"restated_vi": "Vì sao", "intents": [it]}, jev=jev
+    )
+    da = sink.of("data_answer")[0]
+    assert da["value"] == "—" and da["reason_code"] == "ads_scope_missing"
+    assert res.stop_reasons == ["data_answer"]
+    assert not sink.of("path") and not data.touched
+    assert_clean(sink, llm, jev)
+
+
+def test_every_kept_money_word_is_either_gated_or_known_not_to_need_ads() -> None:
+    """The kept-result vocabulary (follow-up words + topics) cannot drift from the gate."""
+    from juli_backend.services.analytics_agent import followup
+
+    vocab = {k for _, k in followup.METRIC_WORDS}
+    vocab |= {m for ms in followup.TOPIC_METRICS.values() for m in ms}
+    plain = {"orders", "gmv", "uses", "aov", "none", "cost_voucher"}
+    assert vocab - plain <= engine._KEPT_ADS_METRICS
+    assert {"margin", "cost_ratio", "ads_spend"} <= engine._KEPT_ADS_METRICS
+
+
+@pytest.mark.parametrize("metric", ["margin", "cost_ratio", "ads_spend", "profit"])
+def test_a_kept_ads_money_answer_is_not_reused_on_tiktok(metric: str) -> None:
+    kept = {"metrics": ["orders", metric]}
+    assert engine._kept_has_ads_money("tiktok", kept)
+    assert not engine._kept_has_ads_money("shopee", kept)
+    assert not engine._kept_has_ads_money("tiktok", {"metrics": ["orders", "gmv"]})
+
+
+def test_every_system_prompt_is_free_of_shopee_after_the_tiktok_replacement() -> None:
+    import importlib
+    import pkgutil
+
+    from juli_backend.services import analytics_agent
+
+    wrap = engine._PlatformLLM(None, "TikTok Shop")  # type: ignore[arg-type]
+    seen = 0
+    for mod in pkgutil.walk_packages(analytics_agent.__path__, analytics_agent.__name__ + "."):
+        module = importlib.import_module(mod.name)
+        for name, value in vars(module).items():
+            if isinstance(value, str) and name.isupper() and "SYSTEM" in name and "Shopee" in value:
+                seen += 1
+                assert "Shopee" not in wrap._say(value), f"{mod.name}.{name}"
+    assert seen >= 1
+
+
+async def test_the_agent_turn_also_goes_through_the_platform_wrapper() -> None:
+    class Inner:
+        def __init__(self) -> None:
+            self.systems: list[str] = []
+
+        async def agent(self, system: str, tools: Any, messages: Any, *, force_tool: Any = None):
+            self.systems.append(system)
+            return [], Usage()
+
+    inner = Inner()
+    wrap = engine._PlatformLLM(inner, "TikTok Shop")  # type: ignore[arg-type]
+    await wrap.agent("Bạn là trợ lý Shopee", [], [])
+    assert inner.systems == ["Bạn là trợ lý TikTok Shop"]
+
+
 async def test_a_period_with_one_day_without_ads_stays_a_dash() -> None:
     """The gate reads EVERY day of the requested period (T2 `ads_known`), not any day."""
     first_day_missing = lambda d: d > AS_OF - timedelta(days=7)  # noqa: E731
@@ -256,7 +333,10 @@ async def test_a_period_with_ads_on_every_day_is_answered_from_the_port() -> Non
         jev=lookup_jev("profit"),
         data=tiktok_data(ads_on=lambda d: True),
     )
-    assert sink.of("data_answer")[0].get("value") != "—" or data.touched
+    answer = sink.of("data_answer")[0]
+    # the port's own number (AdsData.overview), not the dash, and the profit read happened
+    assert answer["value_raw"] == 7654321 and answer["value"] == "7,654,321 đ"
+    assert "overview" in data.touched
 
 
 async def test_entity_of_a_product_profit_is_a_dash_without_resolving_the_product() -> None:
@@ -430,7 +510,7 @@ def test_route_templates_are_platform_aware() -> None:
 async def test_a_tiktok_why_answer_has_no_shopee_wording_in_events_or_prompts() -> None:
     it = intent(question_type="why_changed", metric_phrase="orders")
     sink, res, llm, jev, _ = await ask(parsed={"restated_vi": "Vì sao đơn giảm", "intents": [it]})
-    assert sink.of("path") and not sink.of("card") and res.stop_reasons == ["explained"] or True
+    assert sink.of("path") and not sink.of("card") and res.stop_reasons == ["explained"]
     assert {"parse", "stream"} <= {k for k, _, _ in llm.log}
     assert_clean(sink, llm, jev)
 
@@ -454,18 +534,54 @@ def _no_banned_scan(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sanitize, "guard_outbound_agent_output", lambda text: text)
 
 
+_KEPT_ADS = {
+    "v": 1,
+    "question": "Quảng cáo tuần trước",
+    "frame": "ads",
+    "topic": "ads",
+    "scope": "shop",
+    "item_id": None,
+    "entities": ["QC/01"],
+    "period": {"label": "16/11–22/11", "preset": "last_7d_vs_prev_7d"},
+    "metrics": ["break_even", "cpa", "profit", "roas", "spend"],
+    "cards": [],
+    "figures": {
+        "ads": {
+            "profit": 7654321,
+            "roas": 4.37,
+            "campaigns": [{"name": "QC/01", "cpa": 12000, "own_orders": 5, "spend": 60000}],
+        }
+    },
+    "rows": [{"label": "Lợi nhuận", "now": 7654321, "before": 5432100, "change": "+1"}],
+    "blocks": [],
+    "lead": "Lợi nhuận 7.654.321 đ",
+}
+
+
 async def _shopee_digest() -> str:
     parts: list[Any] = []
     shop, srcs = funnel_data()
-    for case in ("template", "why", "lookup"):
-        llm = RecLLM(
-            {
-                "restated_vi": "Vì sao đơn hàng giảm",
-                "intents": [intent(question_type="status" if case == "lookup" else "why_changed")],
-            },
-            text=TEXT,
-        )
-        jev = lookup_jev("gmv") if case == "lookup" else FakeJev(lambda s, q: full())
+    for case in ("template", "why", "lookup", "followup", "advise", "unsupported"):
+        parsed: dict[str, Any] | None = {
+            "restated_vi": "Vì sao đơn hàng giảm",
+            "intents": [intent(question_type="status" if case == "lookup" else "why_changed")],
+        }
+        extra: dict[str, Any] = {}
+        if case == "followup":
+            parsed = {
+                "restated_vi": "Lợi nhuận",
+                "intents": [intent(question_type="status", metric_phrase="cpa", time_phrase=None)],
+            }
+            extra = {"text": "CPA của QC/01 là bao nhiêu?", "previous": [_KEPT_ADS]}
+        elif case == "advise":
+            parsed = {
+                "restated_vi": "Kế hoạch",
+                "intents": [intent(question_type="plan", needs_advice=True, goal="plan_week")],
+            }
+        elif case == "unsupported":
+            parsed = None
+        llm = RecLLM(parsed, text=TEXT)
+        jev = lookup_jev("gmv") if case in ("lookup", "followup") else FakeJev(lambda s, q: full())
         data = AdsData(
             shop, srcs, names={"p1": "Sản phẩm A"}, catalog=[{"item_id": "p1", "name": "A"}]
         )
@@ -476,6 +592,7 @@ async def _shopee_digest() -> str:
             jev=jev,
             data=data,
             platform="shopee",
+            **extra,
         )
         parts.append(
             {
@@ -493,7 +610,7 @@ async def _shopee_digest() -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-SHOPEE_GOLDEN = "28ecc46b10b020a47c8d6bed32d4814da3834b9bf2bfcaa1b889182cc83a9357"
+SHOPEE_GOLDEN = "2848caf77ffbf6e29aba87b1114b5457aaf4a74d32870ccc4db4dc88a2b4530d"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(
