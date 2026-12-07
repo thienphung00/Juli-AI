@@ -195,13 +195,14 @@ async def test_the_connector_still_cannot_report_a_tiktok_api_dataset(session):
 
 
 def test_the_tiktok_api_datasets_sit_beside_the_gateway_datasets_and_never_in_them():
-    assert {
-        ("tiktok", s.resource_attr) for s in orchestrate._CLIENT_SHOP_A_POLL_STEPS
-    } <= mapping.API_DATASETS
+    polled = {("tiktok", s.resource_attr) for s in orchestrate._CLIENT_SHOP_A_POLL_STEPS}
+    assert mapping.API_DATASETS <= polled
     assert not mapping.API_DATASETS & set(mapping.DATASETS)
     assert all(mapping.dataset_spec(p, d) is None for p, d in mapping.API_DATASETS)
+    # listed == watched: a dataset is listed only when its answer has field expectations
     tagged = {e.dataset for e in sx.EXPECTATIONS if e.dataset is not None}
-    assert tagged and {("tiktok", d) for d in tagged} <= mapping.API_DATASETS
+    assert {("tiktok", d) for d in tagged} == mapping.API_DATASETS
+    assert {("tiktok", "returns"), ("tiktok", "inventory")}.isdisjoint(mapping.API_DATASETS)
 
 
 async def test_dataset_status_output_is_unchanged_for_both_platforms(session):
@@ -474,6 +475,32 @@ async def test_a_step_that_read_nothing_never_clears_a_flag(session):
         drift_target=orchestrate.DriftTarget(session=session, shop_id=shop.id),
     )
     assert (await _row(session, shop.id, "tiktok", "orders")).drift_state == "drift"
+
+
+async def test_a_step_that_stops_partway_on_an_api_error_never_clears_a_flag(session):
+    _, shop = await make_tenant(session)
+    await _poll_orders(session, shop, _orders_page(id=None), [])
+    c = _client(_orders_page())
+
+    async def clean_page_then_api_error(*, shop_id, **_: Any) -> SyncOutcome:
+        c.post(ORDER_SEARCH_PATH, body={})  # page 1 is clean, then pagination fails
+        return SyncOutcome(resource="orders", shop_id=shop_id, fetched=1, error="TikTokAPIError")
+
+    outcome = await orchestrate._run_poll_step(
+        orchestrate._PollStep(ORDER_SEARCH_PATH, "orders", clean_page_then_api_error),
+        resources=type("R", (), {"orders": object()})(),
+        rate_limiter=type("L", (), {"is_exhausted": lambda *a, **k: False})(),
+        handoff_fn=None,
+        app_id="app",
+        shop_key="tt",
+        sync_state={},
+        sleep=lambda _s: None,
+        deadline=orchestrate._CycleDeadline(budget_seconds=60),
+        drift_target=orchestrate.DriftTarget(session=session, shop_id=shop.id),
+    )
+    assert outcome.error is not None
+    row = await _row(session, shop.id, "tiktok", "orders")
+    assert (row.drift_state, row.drift_source_version) == ("drift", ORDERS_VERSION)
 
 
 def test_both_real_callers_pass_the_drift_target():

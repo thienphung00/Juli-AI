@@ -532,16 +532,22 @@ def _field_list(fields: tuple[str, ...]) -> list[str]:
 
 
 async def _record_poll_drift(
-    target: DriftTarget, step: _PollStep, watch: DriftWatch, shop_key: str
+    target: DriftTarget,
+    step: _PollStep,
+    watch: DriftWatch,
+    shop_key: str,
+    *,
+    finished: bool,
 ) -> None:
     """The step's drift verdict on the shared status row, through the Shopee ``report_drift``.
 
     A hard drift flags the dataset with the API version (the stop already happened: zero rows).
     A step that read its endpoint cleanly is the ``ok`` report: it clears a flag of the same or
     an older version and counts one soft drift if any answer had one. A step that read nothing
-    (rate-limited, an API error) proves nothing and writes nothing."""
+    (rate-limited) or stopped partway on an API error (``finished`` False) proves nothing and
+    writes nothing: only a finished read may clear a flag."""
     hard = watch.hard
-    if hard is None and watch.responses == 0:
+    if hard is None and (watch.responses == 0 or not finished):
         return
     version = (
         (hard.source_version if hard else watch.source_version)
@@ -649,7 +655,8 @@ async def _run_poll_step(
                 },
             )
             outcome = SyncOutcome(resource=step.resource_attr, shop_id=shop_key, skipped=True)
-    await _record_poll_drift(drift_target, step, watch, shop_key)
+    finished = outcome.error is None and not outcome.skipped
+    await _record_poll_drift(drift_target, step, watch, shop_key, finished=finished)
     return outcome
 
 
