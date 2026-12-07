@@ -71,7 +71,14 @@ _RULES = [
         ("metrics",),
     ),
     _Rule("R4", "No tax calculation in profit.", ("tax",), "memo", ("metrics",)),
-    _Rule("R5", "Everything is automatic: no manual backfill.", ("manual",), "memo", ("all",)),
+    _Rule(
+        "R5",
+        "Everything is automatic: no manual backfill.",
+        ("manual", "recompute"),
+        "memo",
+        ("all",),
+    ),
+    _Rule("R3", "Ưu đãi is a cost.", ("ưu đãi", "can("), "memo", ("metrics",)),
 ]
 
 
@@ -80,9 +87,19 @@ def _component_of(path: str, comps: dict) -> str | None:
     return hits[0] if len(hits) == 1 else None
 
 
+def _assign_test(path, comps, root, tracked, explicit=None):
+    """t3's assign_test stand-in: by filename keyword."""
+    for name in comps:
+        if f"test_{name}_" in path:
+            return name, "keyword"
+    return None, "none"
+
+
 FALLBACK = SimpleNamespace(
     load_components=lambda root: dict(_COMPS),
     component_of=_component_of,
+    assign_test=_assign_test,
+    load_test_assignments=lambda root: {},
     docs_for=lambda comp, comps: list(comps[comp].docs) if comp in comps else [],
     load_rules=lambda root: list(_RULES),
 )
@@ -215,8 +232,8 @@ def test_unanswerable_question_recorded_with_attachments(repo, capsys):
     assert len(files) == 3
     assert [Path(f).name for f in files] == [
         "pipeline.md",
+        "pipeline-grill-2026-01-01.md",  # ties: component docs, grill pages, then DECISIONS
         "DECISIONS.md",
-        "pipeline-grill-2026-01-01.md",
     ]
     assert all(0.5 <= a["score"] < 0.8 for a in ask["attached"])
     assert all(isinstance(a["line"], int) and a["passage"] for a in ask["attached"])
@@ -426,7 +443,7 @@ def test_inside_component_and_unmapped_path(repo):
     with state.locked_state() as st:
         block, adv = state.blockers(st, None, None, BATCH)
     assert block == []
-    assert "loose.txt is in no component (components map check)" in adv
+    assert adv == ["1 changed path(s) in no component (components map check): loose.txt"]
 
 
 def test_batch_without_components_not_checked(repo):
@@ -544,3 +561,132 @@ def test_paragraph_split_lines(repo):
     assert paras[-1][0] == 5
     assert re.search(r"never with --tags\.$", paras[-1][1])
     assert os.path.exists(repo / "docs" / "pipeline.md") is True
+
+
+# ---------------------------------------------------------------------- verifier fixes
+
+
+SHOP_ROW = (
+    "| **Shop+** / **DVHT Shop+** | the same entity as the Shop (tab) surface. Ads on it land "
+    "on the Shop tab. | a separate shop or a separate builder |\n"
+)
+FILLER = " ".join(f"word{i}" for i in range(70))
+
+
+def test_d1_long_blob_never_beats_the_glossary_row(repo, capsys):
+    """Verifier D1 case 1: a long decision passage with the words far apart answered it."""
+    (repo / "fasttrack" / "GLOSSARY.md").write_text("# Glossary\n\n" + SHOP_ROW)
+    (repo / "fasttrack" / "DECISIONS.md").write_text(
+        "# Decisions\n\n10. **Implementation notes.** The shop view "
+        + FILLER
+        + " is separate from "
+        + FILLER
+        + " the builder.\n"
+    )
+    _batch("pipeline")
+    rc = st_main(
+        "ask", "Is Shop+ a separate shop or a separate builder?", "--batch", BATCH, "--rec", "no"
+    )
+    assert rc == 4
+    assert capsys.readouterr().out.startswith("answered by fasttrack/GLOSSARY.md:3: | **Shop+**")
+
+
+def test_d1_scattered_decision_words_are_only_attached(repo, capsys):
+    """Verifier D1 case 2: a 200-word decision that mentions every word somewhere."""
+    _batch("pipeline")
+    blob = (
+        "owner answers: (1) one basis per metric "
+        + FILLER
+        + " (3) ads campaign metrics loader for Shopee "
+        + FILLER
+        + " product names only from the shop page, time window per day."
+    )
+    with state.locked_state() as st:
+        st["decisions"].append({"id": 9, "text": blob, "at": "x"})
+    rc = st_main(
+        "ask",
+        "Can one product be in only 3 ad campaigns at a time on Shopee",
+        "--batch",
+        BATCH,
+        "--rec",
+        "one",
+    )
+    assert rc == 0
+    ask = _state()["asks"][0]
+    assert ask["attached"][0]["file"] == "state.py:D9"
+    assert state.is_strong(ask["attached"][0], 8) is False
+
+
+def test_d1_ties_prefer_glossary_over_decisions(repo):
+    (repo / "fasttrack" / "GLOSSARY.md").write_text("# G\n\nStock alert email goes out daily.\n")
+    (repo / "fasttrack" / "DECISIONS.md").write_text("# D\n\nStock alert email goes out daily.\n")
+    hits = state.search_docs(_state_or_empty(), "Does the stock alert email go out daily?", None)
+    assert [h["file"] for h in hits[:2]] == ["fasttrack/GLOSSARY.md", "fasttrack/DECISIONS.md"]
+
+
+def _state_or_empty() -> dict:
+    return state.read_state()
+
+
+def test_d2_override_must_name_a_matched_rule(repo, capsys):
+    _batch("metrics")
+    args = ["decide", "Add a household tax line to profit", "--batch", BATCH, "--reason", "r"]
+    assert st_main(*args, "--overrides", "R1") == 1
+    assert "not a rule this decision overlaps (matched: R4)" in capsys.readouterr().err
+    assert st_main(*args, "--overrides", "R99") == 1
+    assert _state()["decisions"] == []
+    assert st_main(*args, "--overrides", "R4") == 0
+
+
+def test_d2_override_without_any_overlap_refused(repo, capsys):
+    _batch("metrics")
+    rc = st_main(
+        "decide", "Use blue buttons", "--batch", BATCH, "--overrides", "R4", "--reason", "r"
+    )
+    assert rc == 1
+    assert "(matched: none)" in capsys.readouterr().err
+
+
+def test_d6_rule_terms_match_whole_words_only(repo):
+    rules = FALLBACK.load_rules(None)
+    ids = lambda text: [r.id for r in state.rule_overlaps(text, rules, ["metrics"])]  # noqa: E731
+    assert ids("GMV is computed from the shop total") == []
+    assert ids("a recompute job runs nightly") == ["R5"]
+    assert ids("taxes stay out") == []
+    assert ids("no tax line") == ["R4"]
+    assert ids("Uu dai counts as a cost") == ["R3"]
+    assert ids("Ưu đãi counts as a cost") == ["R3"]
+    assert ids("gate with can(platform)") == ["R3"]
+    assert ids("we can check it") == []
+    assert ids("the metric registry owns it") == ["R1"]
+    assert ids("the registry of each metric") == []
+
+
+def test_d4_test_files_are_scope_checked_and_notes_collapse(repo):
+    _git(repo, "checkout", "-qb", BATCH)
+    for rel in ("tests/unit/test_metrics_rows.py", "a.txt", "b.txt", "c.txt", "d.txt"):
+        p = repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x = 1\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "t")
+    _batch("pipeline")
+    _set_tip(repo)
+    with state.locked_state() as st:
+        block, adv = state.blockers(st, None, None, BATCH)
+    assert block == [
+        "tests/unit/test_metrics_rows.py is component metrics, not in this batch's components"
+        " (pipeline) — add it with `state.py batch <batch> --component ...` or move the change"
+    ]
+    assert adv == [
+        "4 changed path(s) in no component (components map check): a.txt, b.txt, c.txt, ..."
+    ]
+
+
+def test_state_file_stays_json_one_key_per_line(repo):
+    _batch("pipeline")
+    raw = (state.state_dir() / "STATE.json").read_text()
+    lines = raw.splitlines()
+    assert lines[0] == "{" and lines[-1] == "}"
+    assert json.loads(raw)["batches"][BATCH]["status"] == "building"
+    assert len(lines) == len(state.empty_state()) + 2  # one line per top-level key

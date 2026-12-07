@@ -215,9 +215,19 @@ def locked_state(write: bool = True, wait_s: float | None = None):
             st["updated_at"] = now()
             fd, tmp = tempfile.mkstemp(dir=d, prefix=".STATE.", suffix=".json")
             with os.fdopen(fd, "w") as f:
-                json.dump(st, f, indent=2, ensure_ascii=False, sort_keys=True)
-                f.write("\n")
+                f.write(dump_state(st))
             os.replace(tmp, path)
+
+
+def dump_state(st: dict[str, Any]) -> str:
+    """One top-level key per line, each value compact. The C JSON encoder is used only
+    without `indent`; `indent=2` cost ~100 ms per write on a 350 kB state, which the
+    SessionStart hook pays on every start (W50b D3: hook budget 300 ms)."""
+    body = ",\n".join(
+        f"{json.dumps(k)}: {json.dumps(st[k], ensure_ascii=False, sort_keys=True)}"
+        for k in sorted(st)
+    )
+    return "{\n" + body + "\n}\n"
 
 
 def event(kind: str, **data: Any) -> None:
@@ -946,6 +956,8 @@ DOCS_STRONG = 0.8  # share of the question's words a passage covers: "answered b
 DOCS_WEAK = 0.5  # attached to the recorded ask
 DOCS_ATTACH = 3
 DOCS_MIN_WORDS = 3  # a shorter question is never "answered" by a passage
+DOCS_WINDOW = 60  # words: the cover is scored over a sliding window, never a whole blob
+DOCS_MIN_DENSITY = 0.3  # matched words / their span, for "answered by" (verifier D1)
 _PASSAGE_START = re.compile(r"^\s{0,3}(?:[-*+] |\d+[.)] |\||#)")
 _MMDD = re.compile(r"^(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")
 SESSION_NAME_FORM = "<component>-<task>-<MMDD>"
@@ -985,6 +997,18 @@ def load_comps(root: Path | None = None) -> dict[str, Any] | None:
         return None
     try:
         return api.load_components(root or repo_root())
+    except Exception:
+        return None
+
+
+def component_names(root: Path | None = None) -> set[str] | None:
+    """Just the component names of components.toml (no glob compiling: the SessionStart
+    hook's session-name check must stay fast)."""
+    path = (root or repo_root()) / "fasttrack" / "components.toml"
+    try:
+        import tomllib
+
+        return set((tomllib.loads(path.read_text(encoding="utf-8")).get("component") or {}))
     except Exception:
         return None
 
@@ -1071,94 +1095,145 @@ def docs_corpus(st: dict[str, Any], batch: str | None, root: Path) -> list[tuple
     return unique
 
 
-def passage_cover(question_words: list[str], passage: str, cache: dict) -> float:
-    """Share of the question's folded words the passage covers (the duplicate check's word
-    match); a question word with a number or a negation left unmatched caps it below strong."""
-    if not question_words:
-        return 0.0
-    pw = _fold(passage)
-    unmatched = []
-    hit = 0
+def _fold_seq(text: str) -> list[str]:
+    """`_fold` that keeps word order and repeats (positions for the window score)."""
+    t = text.replace("đ", "d").replace("Đ", "D")
+    t = "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+    out = []
+    for w in re.findall(r"[a-z0-9]+", t.lower()):
+        if w in _STOPWORDS:
+            continue
+        for suf in ("ing", "ed", "es", "s", "ly"):
+            if len(w) > len(suf) + 3 and w.endswith(suf):
+                w = w[: -len(suf)]
+                break
+        out.append(w)
+    return out
+
+
+def passage_cover(question_words: list[str], passage: str, cache: dict) -> tuple[float, float]:
+    """(cover, density) of the best window of <= DOCS_WINDOW passage words.
+
+    cover: share of the question's folded words found in the window (the duplicate
+    check's word match); an unmatched number or negation caps it below strong.
+    density: matched words / the span (in words) they occupy in that window, so a long
+    passage that mentions the words far apart is never "answered" (verifier D1)."""
+    n = len(question_words)
+    if not n:
+        return 0.0, 0.0
+    seq = _fold_seq(passage)
+    pos: list[list[int]] = []
     for x in question_words:
-        found = False
-        for y in pw:
+        hits = []
+        for i, y in enumerate(seq):
             key = (x, y)
             m = cache.get(key)
             if m is None:
                 m = cache[key] = _word_match(x, y)
             if m:
-                found = True
-                break
-        if found:
-            hit += 1
-        else:
-            unmatched.append(x)
-    score = hit / len(question_words)
+                hits.append(i)
+        pos.append(hits)
+    starts = sorted({p for hits in pos for p in hits})
+    best = (0, 0.0, [0] * 0)
+    for s0 in starts or [0]:
+        chosen = [next((p for p in hits if s0 <= p < s0 + DOCS_WINDOW), None) for hits in pos]
+        got = [p for p in chosen if p is not None]
+        if not got:
+            continue
+        dens = len(got) / (max(got) - min(got) + 1)
+        if (len(got), dens) > (best[0], best[1]):
+            best = (len(got), dens, [i for i, p in enumerate(chosen) if p is None])
+    cover = best[0] / n
+    unmatched = [question_words[i] for i in best[2]] if best[0] else question_words
     if any(_NUM_RE.search(w) or w in _NEGATIONS for w in unmatched):
-        score = min(score, DOCS_STRONG - 0.01)
-    return score
+        cover = min(cover, DOCS_STRONG - 0.01)
+    return cover, best[1]
+
+
+def _source_rank(label: str, component_docs: set[str]) -> int:
+    """Ties go to the glossary and component docs, then grill pages, then decision blobs."""
+    if label in component_docs or label.endswith("GLOSSARY.md"):
+        return 0
+    if "pipeline-grill-" in label:
+        return 1
+    return 2
 
 
 def search_docs(
     st: dict[str, Any], text: str, batch: str | None, root: Path | None = None
 ) -> list[dict[str, Any]]:
-    """Passages scoring >= DOCS_WEAK, best first: {file, line, passage, score}."""
+    """Passages scoring >= DOCS_WEAK, best first: {file, line, passage, score, density}.
+    A hit is "strong" (see is_strong) only when it is also dense."""
     root = root or repo_root()
     qw = _fold(text)
     cache: dict = {}
     hits: list[dict[str, Any]] = []
-    order = 0
-    for label, path in docs_corpus(st, batch, root):
-        for line, passage in doc_passages(path):
-            s = passage_cover(qw, passage, cache)
-            if s >= DOCS_WEAK:
-                hits.append(
-                    {
-                        "file": label,
-                        "line": line,
-                        "passage": passage[:400],
-                        "score": round(s, 3),
-                        "_o": order,
-                    }
-                )
-            order += 1
-    for d in st["decisions"]:
-        s = passage_cover(qw, d.get("text", ""), cache)
-        if s >= DOCS_WEAK:
+    corpus = docs_corpus(st, batch, root)
+    comp_docs = {
+        label
+        for label, _ in corpus
+        if label not in ("fasttrack/GLOSSARY.md", "fasttrack/DECISIONS.md")
+        and "pipeline-grill-" not in label
+    }
+    sources: list[tuple[str, int | None, str]] = []
+    for label, path in corpus:
+        sources += [(label, line, passage) for line, passage in doc_passages(path)]
+    sources += [(f"state.py:D{d['id']}", None, d.get("text", "")) for d in st["decisions"]]
+    for order, (label, line, passage) in enumerate(sources):
+        cover, dens = passage_cover(qw, passage, cache)
+        if cover >= DOCS_WEAK:
             hits.append(
                 {
-                    "file": f"state.py:D{d['id']}",
-                    "line": None,
-                    "passage": d.get("text", "")[:400],
-                    "score": round(s, 3),
-                    "_o": order,
+                    "file": label,
+                    "line": line,
+                    "passage": passage[:400],
+                    "score": round(cover, 3),
+                    "density": round(dens, 3),
+                    "_k": (_source_rank(label, comp_docs), order),
                 }
             )
-        order += 1
-    hits.sort(key=lambda h: (-h["score"], h["_o"]))
+    hits.sort(key=lambda h: (-h["score"], not is_strong(h, len(qw)), h["_k"]))
     for h in hits:
-        h.pop("_o")
+        h.pop("_k")
     return hits
 
 
-def _where(h: dict[str, Any]) -> str:
-    return h["file"] if h.get("line") is None else f"{h['file']}:{h['line']}"
+def is_strong(hit: dict[str, Any], n_words: int) -> bool:
+    return (
+        n_words >= DOCS_MIN_WORDS
+        and hit["score"] >= DOCS_STRONG
+        and hit.get("density", 1.0) >= DOCS_MIN_DENSITY
+    )
+
+
+def _plain_words(text: str) -> list[str]:
+    t = text.replace("đ", "d").replace("Đ", "D")
+    t = "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+", t.lower())
+
+
+def term_in_text(term: str, text: str) -> bool:
+    """Whole-word match of a rule term (diacritics folded; no stems, no fuzz, verifier D6).
+    A multi-word term must appear as consecutive words; a term with symbols (`can(`,
+    `shop+`) must appear literally."""
+    low = text.lower()
+    if re.search(r"[^\w\s-]", term):
+        return term.lower() in low
+    tw, xw = _plain_words(term), _plain_words(text)
+    k = len(tw)
+    return bool(k) and any(xw[i : i + k] == tw for i in range(len(xw) - k + 1))
 
 
 def rule_overlaps(text: str, rules: list[Any], components: list[str]) -> list[Any]:
-    """Rules whose match terms occur in `text` (every folded word of a term matches a word
-    of the text). With components, only rules that bind one of them (or "all")."""
-    tw = _fold(text)
+    """Rules with a match term in `text` (term_in_text). With components, only rules
+    that bind one of them (or "all")."""
     out = []
     for r in rules:
         binds = list(getattr(r, "components", ()) or ())
         if components and binds and "all" not in binds and not set(binds) & set(components):
             continue
-        for term in getattr(r, "terms", ()) or ():
-            words = _fold(term)
-            if words and all(any(_word_match(w, y) for y in tw) for w in words):
-                out.append(r)
-                break
+        if any(term_in_text(t, text) for t in getattr(r, "terms", ()) or ()):
+            out.append(r)
     return out
 
 
@@ -1166,12 +1241,15 @@ def component_problems(
     st: dict[str, Any], batch: str, ref: str | None, root: Path | None = None
 ) -> tuple[list[str], list[str]]:
     """(blocking, advisory): paths the batch's diff vs the deploy tip touches outside its
-    listed components. A batch without components is not checked (pre-W50b batches)."""
+    listed components. Test files are assigned by t3's `assign_test` (imports, keyword,
+    tests/COMPONENTS.toml). Unassigned paths collapse into one counted NOTE. A batch
+    without components is not checked (pre-W50b batches)."""
     mine = batch_components(st, batch)
     tip = st["deploy_branch"].get("tip")
     if not mine or not tip:
         return [], []
     api = _components_api()
+    root = root or repo_root()
     comps = load_comps(root)
     if api is None or comps is None:
         return [], ["components map not readable: write scope not checked"]
@@ -1179,17 +1257,38 @@ def component_problems(
     if not git("rev-parse", "--verify", "--quiet", ref, check=False):
         return [], [f"{ref} not found locally: write scope not checked"]
     changed = git("diff", "--name-only", f"{tip}...{ref}", check=False).splitlines()
-    block, adv = [], []
+    tracked: frozenset[str] | None = None
+    explicit = None
+    block, loose = [], []
     for path in changed:
         c = api.component_of(path, comps)
+        if c is None and path.startswith("tests/") and hasattr(api, "assign_test"):
+            if tracked is None:
+                tracked = frozenset(git("ls-files", cwd=str(root), check=False).splitlines())
+                try:
+                    explicit = api.load_test_assignments(root)
+                except Exception:
+                    explicit = {}
+            try:
+                c, _how = api.assign_test(path, comps, root, tracked, explicit)
+            except Exception:
+                c = None
         if c is None:
-            adv.append(f"{path} is in no component (components map check)")
+            loose.append(path)
         elif c not in mine:
             block.append(
                 f"{path} is component {c}, not in this batch's components ({', '.join(mine)})"
                 " — add it with `state.py batch <batch> --component ...` or move the change"
             )
+    adv = []
+    if loose:
+        shown = ", ".join(loose[:3]) + (", ..." if len(loose) > 3 else "")
+        adv.append(f"{len(loose)} changed path(s) in no component (components map check): {shown}")
     return block, adv
+
+
+def _where(h: dict[str, Any]) -> str:
+    return h["file"] if h.get("line") is None else f"{h['file']}:{h['line']}"
 
 
 def unread_messages(st: dict[str, Any], recipients: list[str]) -> list[dict[str, Any]]:
@@ -1230,9 +1329,9 @@ def session_name_hint(
     root: Path | None = None,
 ) -> str | None:
     """One line for the SessionStart hook when the session has no proper name; never blocks."""
-    comps = load_comps(root)
+    names = component_names(root) if root else None
     mine = batch_components(st, batch)
-    if session_name_ok(title, set(comps) if comps else None, mine):
+    if session_name_ok(title, names or None, mine):
         return None
     mmdd = today or dt.datetime.now().strftime("%m%d")
     comp = mine[0] if mine else "<component>"
@@ -1515,9 +1614,7 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     hits: list[dict[str, Any]] = []
     if args.batch:
         hits = search_docs(st, args.text, args.batch)
-        strong = hits[0] if hits and hits[0]["score"] >= DOCS_STRONG else None
-        if strong and len(_fold(args.text)) < DOCS_MIN_WORDS:
-            strong = None
+        strong = hits[0] if hits and is_strong(hits[0], len(_fold(args.text))) else None
         if strong and not args.not_answered:
             event(
                 "ask-answered-by-docs",
@@ -1596,6 +1693,14 @@ def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         print('re-run with --consistent, or --overrides <rule id> --reason "..."')
         event("decide-rule-overlap", batch=args.batch, rules=[r.id for r in hit])
         return 5
+    if args.overrides and args.overrides not in {r.id for r in hit}:
+        matched = ", ".join(r.id for r in hit) or "none"
+        print(
+            f"REFUSED --overrides {args.overrides}: not a rule this decision overlaps "
+            f"(matched: {matched})",
+            file=sys.stderr,
+        )
+        return 1
     old_id = None
     if args.supersedes:
         try:
