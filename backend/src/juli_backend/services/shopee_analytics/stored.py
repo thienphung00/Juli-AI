@@ -108,7 +108,9 @@ def outcome_rollup(rows: Any) -> dict[str, OutcomeCover]:
     """The window's four figures from the stored day rows' ``detail``. A day carries a figure
     when its key is PRESENT (``"0"`` = Shopee stated 0); an absent key (no Shopee total, or a row
     built before the marker existed) is not covered, never read as 0."""
-    days = list(rows)
+    # the counted days are the live path's: a day with a Shopee day-total row (sources.gmv =
+    # shop_totals); an order-line-only day has no total to carry the key
+    days = [r for r in rows if (getattr(r, "sources", None) or {}).get("gmv") == "shop_totals"]
     return {
         name: outcome_cover(
             [

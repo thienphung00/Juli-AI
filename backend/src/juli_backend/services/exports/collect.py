@@ -184,18 +184,22 @@ def with_cancelled_row(
     rest: tq.ProductRow,
     now: tuple[float, float],
     prev: tuple[float, float],
+    *,
+    now_complete: bool = True,
+    prev_complete: bool = True,
 ) -> list[tq.ProductRow]:
     """The "Cả shop" row without the cancelled-after-confirmation share, then (before it) that
     share as its own row ("Đơn hủy sau xác nhận", owner #103 10a), only when non-zero: the sheet
-    still sums to the shop. ``now`` / ``prev`` = (GMV, đơn)."""
+    still sums to the shop. ``now`` / ``prev`` = (GMV, đơn). A period whose cancelled total is
+    incomplete (owner Q95) shows its partial row, and the rest of that period is a dash."""
     if not any((*now, *prev)):
         return [rest]
 
-    def take(fig: tq.Figures, got: tuple[float, float]) -> tq.Figures:
+    def take(fig: tq.Figures, got: tuple[float, float], complete: bool) -> tq.Figures:
         return replace(
             fig,
-            gmv=None if fig.gmv is None else fig.gmv - got[0],
-            orders=None if fig.orders is None else fig.orders - got[1],
+            gmv=None if fig.gmv is None or not complete else fig.gmv - got[0],
+            orders=None if fig.orders is None or not complete else fig.orders - got[1],
         )
 
     def own(got: tuple[float, float]) -> tq.Figures:
@@ -203,7 +207,12 @@ def with_cancelled_row(
 
     return [  # "Cả shop" stays the last row
         tq.ProductRow(tq.CANCELLED_ROW_ID, tq.CANCELLED_ROW_NAME, own(now), own(prev)),
-        tq.ProductRow(rest.product_id, rest.name, take(rest.now, now), take(rest.prev, prev)),
+        tq.ProductRow(
+            rest.product_id,
+            rest.name,
+            take(rest.now, now, now_complete),
+            take(rest.prev, prev, prev_complete),
+        ),
     ]
 
 
@@ -516,6 +525,10 @@ async def collect_tong_quan(
                 rest,
                 _cancelled_pair(view.metrics),
                 _cancelled_pair(pview.metrics) if pview is not None else (0.0, 0.0),
+                now_complete=getattr(view.metrics, "cancelled_complete", True),
+                prev_complete=getattr(pview.metrics, "cancelled_complete", True)
+                if pview is not None
+                else True,
             )
         )
 

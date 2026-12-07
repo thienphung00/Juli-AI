@@ -491,7 +491,8 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
         else ()
     )
     unknown_row = (  # only a window that has such an order (no empty row on a clean shop)
-        ((f"− {METRICS['unknown_status_gmv'].label_vi}", -b.unknown_status_gmv,
+        ((f"− {METRICS['unknown_status_gmv'].label_vi}",
+          None if b.derived_unknown else -b.unknown_status_gmv,
           b.unknown_status_orders, source_label("unknown_status_gmv")),)
         if b.unknown_status_orders
         else ()
@@ -500,7 +501,8 @@ def _profit(wb: Workbook, data: TongQuanData, b: ProfitBridge) -> None:
         ("GMV (giá trị đơn đặt)", b.gmv, b.orders, source_label("gmv")),
         (f"− {METRICS['cancelled_gmv'].label_vi}", None if b.lost_unknown else -b.lost_gmv,
          None if b.lost_unknown else b.lost_orders, source_label("cancelled_gmv")),
-        (f"− {METRICS['in_transit_gmv'].label_vi}", -b.pending_gmv, b.pending_orders,
+        (f"− {METRICS['in_transit_gmv'].label_vi}", None if b.derived_unknown else -b.pending_gmv,
+         b.pending_orders,
          source_label("in_transit_gmv")),
         *refunds,
         *unknown_row,

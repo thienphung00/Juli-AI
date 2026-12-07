@@ -99,6 +99,24 @@ def cancelled_coverage(days: tuple[int, int] | None, unknown: bool) -> dict[str,
     return {"days_with": days[0], "days": days[1], "share": days[0] / days[1] if days[1] else 1.0}
 
 
+def cancelled_is_complete(days: tuple[int, int] | None, unknown: bool) -> bool:
+    """True when Shopee's cancelled total covers exactly 100 % of the counted days (``None`` =
+    not tracked = full). What is derived from the figure is known only then."""
+    if unknown:
+        return False
+    return days is None or (days[1] > 0 and days[0] == days[1])
+
+
+def unattributed_of(
+    gmv: Decimal | None, products: Decimal, cancelled: Decimal, complete: bool
+) -> Decimal | None:
+    """The shop GMV in no product and no cancelled row: derived from the cancelled figure, so a
+    dash (``None``, never 0) while that figure is incomplete."""
+    if not complete:
+        return None
+    return gmv - products - cancelled if gmv is not None else ZERO
+
+
 def cancelled_of(view: PeriodView) -> tuple[Decimal, int, bool]:
     """(GMV, đơn, unknown) of the cancelled-after-confirm orders: THE single definition (registry
     ids ``cancelled_gmv`` / ``cancelled_orders``) = Shopee's own day totals of the window. The
@@ -171,7 +189,7 @@ class ShopMetrics:
     splits: dict[str, ProductSplit] = field(default_factory=dict)
     anchor: Anchor | None = None
     #: the part of the shop GMV no order line explains (stored, never spread over the products)
-    unattributed_gmv: Decimal = ZERO
+    unattributed_gmv: Decimal | None = ZERO
     #: "tables" = summed from the materialized daily rows, "raw" = computed from the raw tables
     read_from: str = "raw"
     sources: dict[str, str] = field(default_factory=dict)
@@ -189,6 +207,10 @@ class ShopMetrics:
     cancelled_unknown: bool = False
     #: B5-3: (days with Shopee's cancelled total, counted days); ``None`` = the full total
     cancelled_days: tuple[int, int] | None = None
+
+    @property
+    def cancelled_complete(self) -> bool:
+        return cancelled_is_complete(self.cancelled_days, self.cancelled_unknown)
 
     def coverage(self) -> dict[str, Any]:
         """ "N/30 ngày có dữ liệu": the one coverage every surface of this window shows."""
@@ -266,6 +288,7 @@ class ShopMetrics:
                 self.cancelled_gmv, self.cancelled_orders, self.cancelled_unknown
             ),
             "cancelled_known": not self.cancelled_unknown,
+            "cancelled_complete": self.cancelled_complete,
             "cancelled_coverage": cancelled_coverage(self.cancelled_days, self.cancelled_unknown),
             "read_from": self.read_from,
             "sources": dict(self.sources),
@@ -421,7 +444,10 @@ def shop_metrics(
     rebuild's per-day share of longer Shopee periods (P99, :mod:`.period_spread`)."""
     gmv, orders = view.shop_gmv, view.shop_orders
     cancelled = cancelled_of(view)
-    splits, scale, _ = _splits(view, gmv, orders, spread, cancelled[0])
+    cancelled_days = cancelled_coverage_of(view)
+    complete = cancelled_is_complete(cancelled_days, cancelled[2])
+    # an incomplete cancelled figure never scales the products (as an unknown one never did)
+    splits, scale, _ = _splits(view, gmv, orders, spread, cancelled[0] if complete else ZERO)
     views, clicks = _funnel(view)
     daily = view.data.ads_daily
     p = view.profit
@@ -452,13 +478,13 @@ def shop_metrics(
         gmv_scale=scale,
         splits=splits,
         anchor=anchor,
-        unattributed_gmv=(gmv - sum((x.gmv for x in splits.values()), ZERO) - cancelled[0])
-        if gmv is not None
-        else ZERO,
+        unattributed_gmv=unattributed_of(
+            gmv, sum((x.gmv for x in splits.values()), ZERO), cancelled[0], complete
+        ),
         cancelled_gmv=cancelled[0],
         cancelled_orders=cancelled[1],
         cancelled_unknown=cancelled[2],
-        cancelled_days=cancelled_coverage_of(view),
+        cancelled_days=cancelled_days,
         days_with_data=_raw_days(view) if orders is not None else 0,
         sources={
             "gmv": gmv_tag,
@@ -540,7 +566,14 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
         line_orders=line_orders,
         gmv_scale=(gmv / line_gmv) if gmv is not None and line_gmv > 0 else None,
         splits=splits,
-        unattributed_gmv=stored.residual_gmv - stored.cancelled_gmv,
+        unattributed_gmv=unattributed_of(
+            stored.residual_gmv,
+            ZERO,
+            stored.cancelled_gmv,
+            cancelled_is_complete(
+                _stored_cancelled_days(stored), _stored_cancelled_unknown(stored)
+            ),
+        ),
         cancelled_gmv=stored.cancelled_gmv,
         cancelled_orders=stored.cancelled_orders,
         cancelled_unknown=_stored_cancelled_unknown(stored),

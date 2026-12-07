@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 from juli_backend.services.analytics_agent.registry_reads import order_outcomes
 from juli_backend.services.exports import tong_quan_xlsx as tq
+from juli_backend.services.exports.collect import with_cancelled_row
 from juli_backend.services.exports.profit_bridge import profit_bridge, returned_total
 from juli_backend.services.ingest.mapping import _SHOP_OVERVIEW_KPIS, _split
 from juli_backend.services.ingest.schemas import ShopeeShopOverviewRow
@@ -123,7 +124,12 @@ def test_shop_totals_without_coverage_data_read_as_full():
 
 
 def _stored_day(**detail):
-    return SimpleNamespace(detail=detail)
+    return SimpleNamespace(detail=detail, sources={"gmv": "shop_totals"})
+
+
+def _line_only_day(**detail):
+    """A stored day built from order lines: Shopee posted no day total row for it."""
+    return SimpleNamespace(detail=detail, sources={"gmv": "order_lines"})
 
 
 def test_stored_rollup_follows_the_same_rule_and_agrees_with_the_live_path():
@@ -342,8 +348,95 @@ def test_day_totals_of_zero_and_refund_lines_in_the_window_use_the_lines_never_z
     assert b.gmv - b.lost_gmv - b.pending_gmv - b.refund_gmv == b.paid_success
 
 
-def test_day_totals_of_zero_and_no_refund_line_is_a_dash_not_a_zero():
+def test_day_totals_of_zero_and_no_refund_line_is_a_stated_zero_and_no_total_a_dash():
+    """Owner Q95 replaces the old "stated 0 is unpopulated" rule: a stated 0 is 0."""
     pairs = [_pair("d1", 900_000, 3, 300_000)]
     b = profit_bridge(_bridge_view(pairs, 900_000, (0, 0), returned=D(0)))
-    assert b.refund_gmv is None
-    assert returned_total(_bridge_view(pairs, 900_000, (0, 0), returned=D(0))) is None
+    assert b.refund_gmv == 0
+    assert returned_total(_bridge_view(pairs, 900_000, (0, 0), returned=D(0))) == D(0)
+    assert profit_bridge(_bridge_view(pairs, 900_000, (0, 0))).refund_gmv is None  # no total
+
+
+# ---- owner Q95: the row shows the partial; what is DERIVED from it is a dash ------------------
+
+
+def test_a_stored_day_with_no_shopee_total_row_is_not_a_counted_day():
+    """Live counts the days with a shop_overview row; the stored path must count the same days:
+    an order-line-only day is outside the count, a day stating 0 is inside it, covered."""
+    rows = [_stored_day(cancelled_gmv="0"), _stored_day(cancelled_gmv="70"), _line_only_day()]
+    assert outcome_rollup(rows)["cancelled_gmv"] == (D(70), 2, 2)
+    live = day_outcome_cover([_day(1, cancelled_sales=0), _day(2, cancelled_sales=70)])
+    assert live["cancelled_gmv"] == outcome_rollup(rows)["cancelled_gmv"]
+    assert outcome_rollup([_line_only_day()])["cancelled_gmv"] == (None, 0, 0)  # unknown
+
+
+def test_cancelled_complete_is_exactly_full_coverage():
+    assert dash.cancelled_is_complete(None, False) is True  # not tracked = full
+    assert dash.cancelled_is_complete((5, 5), False) is True
+    assert dash.cancelled_is_complete((3, 5), False) is False  # partial: known, not complete
+    assert dash.cancelled_is_complete((0, 5), True) is False  # unknown
+    assert dash.cancelled_is_complete((0, 0), False) is False
+
+
+def test_returned_total_reads_a_stated_zero_as_zero_and_absent_as_none():
+    def view(got):
+        return SimpleNamespace(data=SimpleNamespace(totals=SimpleNamespace(returned_gmv=got)))
+
+    assert returned_total(view(D(0))) == D(0)
+    assert returned_total(view(D(40_000))) == D(40_000)
+    assert returned_total(view(None)) is None
+
+
+def _pbridge(cancelled_complete=True, returned_days=None, returned=D(40_000), refunds_in=True):
+    pairs = [
+        _pair("d1", 900_000, 3, 300_000),
+        _pair("t1", 100_000, 3, status=OrderStatus.IN_TRANSIT),
+    ]
+    v = _bridge_view(pairs, 1_200_000, (50_000, 1), returned=returned)
+    v.metrics.cancelled_complete = cancelled_complete
+    if returned_days is not None:
+        v.data.totals.outcome_days = {"returned_gmv": returned_days}
+    return profit_bridge(v)
+
+
+def test_full_coverage_bridge_is_unchanged():
+    b = _pbridge()
+    assert (b.lost_gmv, b.lost_orders, b.refund_gmv) == (50_000, 1, 40_000)
+    assert b.derived_unknown is False
+    assert b.paid_success == b.gmv - b.lost_gmv - b.pending_gmv - b.refund_gmv
+
+
+def test_partial_cancelled_keeps_the_row_and_blanks_what_is_derived_from_it():
+    b = _pbridge(cancelled_complete=False)
+    assert (b.lost_gmv, b.lost_orders, b.lost_unknown) == (50_000, 1, False)  # the row: partial
+    assert b.derived_unknown is True
+    assert b.paid_success is None  # delivered revenue: a dash, never a guess
+
+
+def test_partial_returned_keeps_the_refund_and_blanks_the_delivered_revenue():
+    b = _pbridge(returned_days=(3, 5))
+    assert b.refund_gmv == 40_000  # the row: the partial sum
+    assert b.derived_unknown is True and b.paid_success is None
+    full = _pbridge(returned_days=(5, 5))
+    assert full.derived_unknown is False and full.paid_success is not None
+
+
+def test_a_stated_zero_returned_total_is_a_known_zero_refund():
+    b = _pbridge(returned=D(0), returned_days=(5, 5))
+    assert b.refund_gmv == 0
+    assert b.derived_unknown is False
+    assert b.paid_success == b.gmv - b.lost_gmv - b.pending_gmv
+
+
+def test_the_cancelled_share_row_of_the_channel_table_leaves_the_rest_unknown_when_partial():
+    rest = tq.ProductRow("shop", "Shop", tq.Figures(gmv=1000.0, orders=10), tq.Figures())
+    full = with_cancelled_row(rest, (100.0, 2.0), (0.0, 0.0))
+    assert [(r.now.gmv, r.now.orders) for r in full] == [(100.0, 2.0), (900.0, 8.0)]
+    part = with_cancelled_row(rest, (100.0, 2.0), (0.0, 0.0), now_complete=False)
+    assert [(r.now.gmv, r.now.orders) for r in part] == [(100.0, 2.0), (None, None)]
+
+
+def test_unattributed_gmv_is_unknown_while_the_cancelled_figure_is_incomplete():
+    assert dash.unattributed_of(D(1000), D(700), D(100), True) == D(200)
+    assert dash.unattributed_of(D(1000), D(700), D(100), False) is None  # a dash, never 0
+    assert dash.unattributed_of(None, D(0), D(0), True) == D(0)
