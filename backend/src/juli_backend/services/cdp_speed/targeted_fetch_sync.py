@@ -36,7 +36,7 @@ from juli_backend.services.analytics_backfill.live_partition import (
     sum_live_views,
 )
 from juli_backend.services.ingest.tiktok_canonical import TikTokCanonicalSync, order_search_kwargs
-from juli_backend.services.ingestion.handoff import HandoffFn
+from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 
 logger = logging.getLogger(__name__)
 

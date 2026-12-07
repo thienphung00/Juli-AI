@@ -95,7 +95,7 @@ from juli_backend.services.ingest import (
     order_details_fetcher,
     tiktok_canonical_enabled,
 )
-from juli_backend.services.ingestion.handoff import HandoffFn
+from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 from juli_backend.workers.services.polling.sync import (
     PollStepDroppedRowsError,
     ProductIdsFn,

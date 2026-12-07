@@ -165,7 +165,7 @@ def _production_collaborators(env: dict[str, str]) -> Collaborators:
 
     async def build(session: AsyncSession) -> dict[str, Any]:
         from juli_backend.services.etl import EtlConsumer
-        from juli_backend.services.ingestion import make_etl_handoff
+        from juli_backend.services.ingest_dispatch import make_etl_handoff
         from juli_backend.services.tiktok import build_fujiwa_poll_vendor_resources
         from juli_backend.workers.services.polling import FujiwaPollConfig
 

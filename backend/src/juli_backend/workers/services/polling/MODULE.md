@@ -111,7 +111,7 @@ Out-of-scope workers removed (Phase 2 cleanup): `sync_livestreams`,
 - `juli_backend.integrations.tiktok` — resource modules, `RateLimiter`, `ProductionReadClientFactory`, exceptions
 - `juli_backend.core.security` — `resolve_production_read_credential` (fleet-wide entry only), `TikTokOAuthService`, and since #1995 the per-shop read resolver #1365 added beside them
 - `juli_backend.repositories.repos` — `TikTokSyncStateRepo`
-- `juli_backend.services.ingestion` — `HandoffFn` type
+- `juli_backend.services.ingest_dispatch` — `HandoffFn` type
 
 ## Key Behaviors
 
@@ -145,6 +145,6 @@ Out-of-scope workers removed (Phase 2 cleanup): `sync_livestreams`,
 
 ## Wiring
 
-Use `make_etl_handoff(etl_consumer)` from `juli_backend.services.ingestion`
+Use `make_etl_handoff(etl_consumer)` from `juli_backend.services.ingest_dispatch`
 the same way as the webhook receiver. The scheduled poll is `run_shop_cycle`
 (`ingestion.py`), enqueued per shop by `shop-poll-fanout`.

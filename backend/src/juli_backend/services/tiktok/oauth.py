@@ -31,7 +31,7 @@ from juli_backend.integrations.tiktok import (
 )
 from juli_backend.repositories.repos import UsersRepo
 from juli_backend.services.consent.terms import grant_terms_consents_if_accepted
-from juli_backend.services.ingestion import enqueue_shop_bootstrap
+from juli_backend.services.ingest_dispatch import enqueue_shop_bootstrap
 from juli_backend.services.tiktok.credential_binding import make_binding_verifier
 from juli_backend.services.tiktok.schemas import (
     TikTokOAuthCallbackResult,

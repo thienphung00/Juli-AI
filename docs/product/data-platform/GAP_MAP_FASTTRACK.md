@@ -67,7 +67,7 @@ the lead before use.
    `product_history_fanout` is live in production for Fujiwa (DEBT P53-A).
 4. Raw Get Product body as product bronze beside the snapshot.
 5. One `gold.ml_feature_snapshots` row per proposal.
-6. Fix `persisted` counting (#1950) in `services/ingestion/handoff.py`.
+6. Fix `persisted` counting (#1950) in `services/ingest_dispatch/handoff.py`.
 
 ## D. Existing ADRs that cover parts of D1–D16
 

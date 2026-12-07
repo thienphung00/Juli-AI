@@ -83,7 +83,7 @@ from juli_backend.services.agent.llm import (
 from juli_backend.services.agent.llm.fake import FakeLLMService
 from juli_backend.services.agent_runs import list_runs
 from juli_backend.services.etl.consumer import EtlConsumer
-from juli_backend.services.ingestion import make_etl_handoff, set_bootstrap_dispatcher
+from juli_backend.services.ingest_dispatch import make_etl_handoff, set_bootstrap_dispatcher
 from juli_backend.services.onboarding import quick_scan
 from juli_backend.services.product_history import job as product_history_job
 from juli_backend.services.tiktok import oauth
