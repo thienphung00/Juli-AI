@@ -35,6 +35,12 @@ _UNIT_WORDS = (
     "cái", "bịch", "can", "bánh", "khăn",
 )  # fmt: skip
 _UNIT_AFTER_NUMBER = re.compile(r"\d\s*(" + "|".join(_UNIT_WORDS) + r")(?![\wÀ-ỹ])", re.IGNORECASE)
+#: "cuộn 30 túi": the word before "<number> <word>" is the unit sold; the inner one counts
+#: what it holds
+_WORDS = "|".join(_UNIT_WORDS)
+_UNIT_HOLDING = re.compile(
+    r"(?<![\wÀ-ỹ])(" + _WORDS + r")\s+\d+\s*(?:" + _WORDS + r")(?![\wÀ-ỹ])", re.IGNORECASE
+)
 _UNIT_ANYWHERE = re.compile(
     r"(?<![\wÀ-ỹ])(" + "|".join(_UNIT_WORDS) + r")(?![\wÀ-ỹ])", re.IGNORECASE
 )
@@ -43,8 +49,9 @@ _UNIT_ANYWHERE = re.compile(
 def unit_word(*texts: str | None) -> str:
     """The word the product's own names use for one item ("Combo 3 chai" -> "chai"): a word
     right after a number first, any such word second; "sản phẩm" when none is there (G6). Pass
-    the product name first: it wins over the variation names."""
-    for rx in (_UNIT_AFTER_NUMBER, _UNIT_ANYWHERE):
+    the product name first: it wins over the variation names. A unit that holds a counted one
+    ("cuộn 30 túi") is the unit sold: "cuộn", not "túi"."""
+    for rx in (_UNIT_HOLDING, _UNIT_AFTER_NUMBER, _UNIT_ANYWHERE):
         for text in texts:
             match = rx.search(unicodedata.normalize("NFC", text or ""))
             if match:

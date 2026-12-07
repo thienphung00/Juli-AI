@@ -188,7 +188,7 @@ describe("P98 KOL builder", () => {
     render(<KolBuilder api={api} kols={[{ kol_key: "k1", handle: "@mai" }]} products={products} />);
     fireEvent.click(screen.getByRole("button", { name: "@mai" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Găng tay cao su A" })[0]!);
-    fireEvent.change(screen.getByLabelText("Hoa hồng k1 (%)"), { target: { value: "12" } });
+    fireEvent.change(screen.getByLabelText("Hoa hồng Găng tay cao su A (%)"), { target: { value: "12" } });
     fireEvent.click(screen.getByLabelText("Gửi hàng mẫu"));
     fireEvent.change(screen.getByLabelText("Số lượng mẫu"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Phí ship (đ)"), { target: { value: "30000" } });

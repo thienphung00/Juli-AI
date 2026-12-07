@@ -10,11 +10,13 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.services.shopee_analytics import kol
 from juli_backend.services.shopee_analytics.fmt import num, ratio
 from juli_backend.services.shopee_builder import service
+from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_builder.engine.contract import OptionResult
 from juli_backend.services.shopee_builder.engine_families import integrate
 from juli_backend.services.shopee_builder.engine_families.facts import (
@@ -27,6 +29,24 @@ from juli_backend.services.shopee_recommendations import loader
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 
 NO_ROW = "Chưa có đơn của KOL này với sản phẩm này"
+
+
+def spec_of(s: KolSetup) -> dict[str, Any] | None:
+    """The affiliate version "Thêm vào kế hoạch" saves: the commission on the setup's products,
+    with the sample's quantity and shipping fee. None when Shopee's affiliate limits refuse it."""
+    one = len(s.item_ids) == 1
+    try:
+        spec = sp.AffiliateSpec(
+            kind="affiliate",
+            item_id=s.item_ids[0] if one else None,
+            targets=[] if one else list(s.item_ids),
+            commission_pct=s.commission_pct,
+            sample_qty=0 if s.sample is None else s.sample.qty,
+            sample_ship_fee=0 if s.sample is None else s.sample.ship_fee,
+        )
+    except ValidationError:
+        return None
+    return spec.model_dump(mode="json", exclude_none=True)
 
 
 def _kol_json(stat: kol.KolStat) -> dict[str, Any]:
@@ -111,6 +131,7 @@ def assemble(
         out = _setup(env, model, rows, s)
         ev = setup_result(env, model, s, shop_id)
         out["result"] = ev.result_json()
+        out["spec"] = spec_of(s)
         setups.append(out)
         keyed.append((s.kol_key, ev.result))
     return {

@@ -3,9 +3,10 @@
 import { useState } from "react";
 
 import type { PickerProduct } from "../../../lib/shopee-decisions/builder-api";
-import type { BuilderP98Api, KolResponse } from "../../../lib/shopee-decisions/builder-p98-api";
+import type { BuilderP98Api, KolResponse, KolSetupRow } from "../../../lib/shopee-decisions/builder-p98-api";
 import { errorText } from "../ui";
 import { Field, ResultCards, num, vnd } from "../builder-p92/p98-shared";
+import { usePlanSave } from "../builder-p92/plan-save";
 
 export interface KolCandidate {
   readonly kol_key: string;
@@ -13,6 +14,8 @@ export interface KolCandidate {
   /** "kol" (gets samples) or "cashback" / "coupon" (trang hoàn tiền / mã giảm giá). */
   readonly kind?: "kol" | "cashback" | "coupon";
 }
+
+const unmeasured = (s: KolSetupRow): boolean => s.products.length > 0 && s.products.every((p) => Boolean(p.measured_note));
 
 export const CASHBACK_LABEL = "trang hoàn tiền / mã giảm giá";
 
@@ -24,6 +27,9 @@ interface Draft {
   qty: string;
   ship: string;
 }
+/** No order of this KOL with any of the products yet: nothing to estimate from. */
+export const KOL_NOT_MEASURED = "Sẽ đo sau lần gửi mẫu đầu tiên";
+
 const empty: Draft = { items: [], commission: "10", sampleOn: false, sampleItem: "", qty: "1", ship: "0" };
 
 export function KolBuilder({ api, products, kols }: { readonly api: BuilderP98Api; readonly products: readonly PickerProduct[]; readonly kols: readonly KolCandidate[] }) {
@@ -32,9 +38,11 @@ export function KolBuilder({ api, products, kols }: { readonly api: BuilderP98Ap
   const [data, setData] = useState<KolResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const plan = usePlanSave("kol");
 
   const draft = (k: string): Draft => drafts[k] ?? empty;
   const patch = (k: string, p: Partial<Draft>) => setDrafts((d) => ({ ...d, [k]: { ...(d[k] ?? empty), ...p } }));
+  const handleOf = (k: string) => kols.find((c) => c.kol_key === k)?.handle ?? "KOL chưa có tên";
   const isCash = (k: string) => (kols.find((c) => c.kol_key === k)?.kind ?? "kol") !== "kol";
   const nameOf = (id: string) => products.find((p) => p.item_id === id)?.name ?? id;
   const toggleKol = (k: string) => setPicked(picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]);
@@ -85,7 +93,7 @@ export function KolBuilder({ api, products, kols }: { readonly api: BuilderP98Ap
         const cash = isCash(k);
         return (
           <section className="sa-card" data-testid={`kol-setup-${k}`} key={k}>
-            <h3 className="sa-h2">{kols.find((c) => c.kol_key === k)?.handle ?? k}</h3>
+            <h3 className="sa-h2">{handleOf(k)}</h3>
             {cash ? <p className="sa-hint">{CASHBACK_LABEL}: không gửi hàng mẫu.</p> : null}
             <div className="sb-pills">
               {products.slice(0, 40).map((p) => (
@@ -94,7 +102,7 @@ export function KolBuilder({ api, products, kols }: { readonly api: BuilderP98Ap
                 </button>
               ))}
             </div>
-            <Field label={`Hoa hồng ${k} (%)`}>
+            <Field label={`Hoa hồng ${d.items.length === 1 ? nameOf(d.items[0] ?? "") : "các sản phẩm đã chọn"} (%)`}>
               <input inputMode="decimal" onChange={(e) => patch(k, { commission: e.target.value })} value={d.commission} />
             </Field>
             {cash ? null : (
@@ -140,7 +148,7 @@ export function KolBuilder({ api, products, kols }: { readonly api: BuilderP98Ap
           {data.setups.map((s) => (
             <div key={s.kol.kol_key}>
               <h3 className="sa-h3">
-                {s.kol.handle ?? s.kol.kol_key} · hoa hồng {s.commission_pct} %
+                {s.kol.handle ?? handleOf(s.kol.kol_key)} · hoa hồng {s.commission_pct} %
               </h3>
               {s.sample ? (
                 <p>
@@ -149,9 +157,16 @@ export function KolBuilder({ api, products, kols }: { readonly api: BuilderP98Ap
               ) : (
                 <p className="sa-hint">Không gửi hàng mẫu.</p>
               )}
+              {unmeasured(s) ? (
+                <p className="sa-hint" data-testid={`kol-unmeasured-${s.kol.kol_key}`}>
+                  {KOL_NOT_MEASURED}
+                </p>
+              ) : null}
+              {plan.button(s.kol.kol_key, s.spec)}
             </div>
           ))}
-          <ResultCards items={data.setups.map((s) => ({ title: s.kol.handle ?? s.kol.kol_key, result: s.result }))} />
+          <ResultCards items={data.setups.filter((s) => !unmeasured(s)).map((s) => ({ title: s.kol.handle ?? handleOf(s.kol.kol_key), result: s.result }))} />
+          {plan.footer}
         </section>
       ) : null}
     </div>
