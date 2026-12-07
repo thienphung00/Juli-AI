@@ -40,7 +40,7 @@ async def reference_shop(session: AsyncSession) -> Shop:
         id=uuid.uuid4(),
         user_id=user.id,
         shop_name="Reference Merchant Shop",
-        tiktok_shop_id="fujiwa-reference-shop",
+        tiktok_shop_id="client-shop-a-reference-shop",
         is_active=True,
     )
     credential = TikTokCredential(
@@ -58,11 +58,11 @@ async def reference_shop(session: AsyncSession) -> Shop:
     product = Product(
         id=uuid.uuid4(),
         shop_id=shop.id,
-        tiktok_product_id="fujiwa-prod-001",
+        tiktok_product_id="client-shop-a-prod-001",
         title="Expensive Watch Collection",
         category="Luxury",
         price=9999.99,
-        name="Fujiwa Premium Product",
+        name="ClientShopA Premium Product",
         status="active",
         update_time=datetime.now(UTC),
     )
@@ -319,7 +319,7 @@ class TestDemoTenantContent:
         # Verify no cross-over
         assert demo_shop_name != ref_shop_name, "Demo and reference shop names must differ"
         for demo_prod_name in demo_product_names:
-            assert demo_prod_name != "Fujiwa Premium Product", (
+            assert demo_prod_name != "ClientShopA Premium Product", (
                 "Demo product names must not use reference shop content"
             )
 

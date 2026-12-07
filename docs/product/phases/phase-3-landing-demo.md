@@ -32,7 +32,7 @@ Phase 3 exits when:
 3. **`apps/demo`'s Sign-in mode is enabled** (per [ADR-024](../../adr/024-phase-2.6-2.7-frontend-resequencing.md)) —
    real TikTok OAuth connect plus real backend data, for one pre-connected **reference
    shop** (already authenticated via Phase 2's pipeline validation, e.g.
-   Fujiwa/SANDBOX_VN). Mock mode remains available alongside it.
+   Client shop A/SANDBOX_VN). Mock mode remains available alongside it.
 4. **The end-to-end pipeline works live for both surfaces:** for the Demo, poll/ETL →
    feature aggregates → rules-based signals → recommendations → copy → Action Cards
    renders correctly in the ADR-023 IA (Decisions, Analytics) using real data; for the

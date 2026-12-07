@@ -6,7 +6,7 @@ stable.
 ## Ask
 Bring the Shopee P90–P92 features (analytics Tổng quan / Phân tích / Sản phẩm / Xếp hạng, Quyết định cards with
 versions, Tự tạo phương án builder + compare, plans and measurement, exclusions, giá + biên, Demo pages Từ khóa /
-Quảng cáo + khuyến mãi / Đơn hàng / Luồng) to TikTok Shop on Demo for every TikTok seller (e.g. Fujiwa), plus the
+Quảng cáo + khuyến mãi / Đơn hàng / Luồng) to TikTok Shop on Demo for every TikTok seller (e.g. Client shop A), plus the
 TikTok sandbox for the reviewer, and let sellers create Đề xuất themselves on Demo.
 
 ## What exists (code read 2026-11-05)
@@ -34,14 +34,14 @@ TikTok sandbox for the reviewer, and let sellers create Đề xuất themselves 
 ## Phases (agent-days)
 | Phase | Work | Size |
 |---|---|---|
-| P0 | Probe: real scope names, Fujiwa's granted scopes, analytics breakdown and settlement fee fields, GMV Max API path/permission | 2 |
-| P1 | TikTok adapter: platform-generic loader interface, order lines + fee actuals, flows, fee table fallback, 90-day backfill for Fujiwa | 8–10 |
+| P0 | Probe: real scope names, client shop A's granted scopes, analytics breakdown and settlement fee fields, GMV Max API path/permission | 2 |
+| P1 | TikTok adapter: platform-generic loader interface, order lines + fee actuals, flows, fee table fallback, 90-day backfill for client shop A | 8–10 |
 | P2 | Analytics screens on TikTok (lift `_shopee` gates, nav, empty states for ads/keywords) | 4–5 |
 | P3 | Cards / versions / plans / measurement for TikTok (kinds, generators for promotion / price / listing / affiliate, coexistence or retirement of legacy action_cards) | 7–9 |
 | P4 | Seller builder + Đề xuất creation on Demo for TikTok | 3–4 |
 | P5 | Ads / GMV Max (blocked on Business API access) | 5–8 |
 | P6 | Reviewer sandbox on the new screens (pin, seeded data, platform "tiktok" reviewer accounts, masking audit) | 3–4 |
-Total ≈ 25–35 agent-days. Order: P0 → P1 → P2 (Fujiwa sees analytics first) → P3 → P4 → P6; P5 in parallel once
+Total ≈ 25–35 agent-days. Order: P0 → P1 → P2 (client shop A sees analytics first) → P3 → P4 → P6; P5 in parallel once
 access is confirmed.
 
 ## Risks

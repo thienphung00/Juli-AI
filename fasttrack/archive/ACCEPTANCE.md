@@ -446,7 +446,7 @@ Contract: `fasttrack/contracts/p14-rules-and-cost.md`. Branch `fasttrack/p14-dat
 ## P32 — Shopee ISV reviewer access (D42; contract `contracts/p32-reviewer-access.md`)
 
 - [x] **AC-32.1** Contract `contracts/p32-reviewer-access.md` written before code: where the
-  role lives, how the session is pinned to Fujiwa, every write path the reviewer must not reach
+  role lives, how the session is pinned to client shop A, every write path the reviewer must not reach
   (listing / image / price / promotion / content publish / Hoàn tác / rules / settings / shop
   connect / invites / uploads / ops) and how each is barred, the simulated execute response, and
   the provisioning command. — 5e3c1410 (first commit of the branch, before any code); §2 table
@@ -466,25 +466,25 @@ Contract: `fasttrack/contracts/p14-rules-and-cost.md`. Branch `fasttrack/p14-dat
   test_denied_reviewer_gets_403_everywhere[expired|revoked|unknown]`,
   `::test_renew_and_revoke_take_effect`; a denied reviewer is refused inside
   `get_current_user`, i.e. on every Supabase-authenticated route.
-- [x] **AC-32.4** A reviewer session is pinned to Fujiwa (cannot read another shop, cannot pick
+- [x] **AC-32.4** A reviewer session is pinned to client shop A (cannot read another shop, cannot pick
   a shop id) and every name / id / title it receives is masked (D25.6); Trang chủ, Phân tích,
-  Quyết định render real Fujiwa magnitudes. — 89f7b3f5 (`REVIEWER_SHOP_ID`, alias-only
+  Quyết định render real client shop A magnitudes. — 89f7b3f5 (`REVIEWER_SHOP_ID`, alias-only
   `X-Shop-Id`, ops view-as scope, `ReviewerMaskMiddleware`); `test_reviewer_access.py::
   test_reviewer_cannot_pick_a_shop[real|other|garbage]`,
   `::test_decisions_are_masked_with_real_magnitudes` (same numbers as the seller's own
   response), `::test_mask_replaces_titles_in_free_text_brand_words_urls_and_long_ids`;
   `test_reviewer_no_write.py::test_two_tenant_reviewer_never_sees_the_other_shop` (every
   allowlisted read); PG: `tests/integration/test_reviewer_two_tenant.py`. Rendering checked
-  with mocked responses in the e2e spec, not against live Fujiwa data (no deploy).
+  with mocked responses in the e2e spec, not against live client shop A data (no deploy).
 - [x] **AC-32.5** Duyệt → Thực thi works end to end for a reviewer: the response shows the
   change that would be sent, marked simulated; nothing is enqueued, no TikTok write client is
-  built, no card / run / rule row of Fujiwa changes. — 89f7b3f5 (`POST
+  built, no card / run / rule row of client shop A changes. — 89f7b3f5 (`POST
   /v1/reviewer/decisions/{id}/simulate`, `services/reviewer/simulation.py` imports no TikTok
   code), 3740b531 (UI `reviewer-simulation`); `test_reviewer_access.py::
   test_simulated_approve_then_execute`, `test_reviewer_no_write.py::
   test_simulated_approve_and_execute_change_nothing` (whole-DB snapshot + tripwires).
 - [x] **AC-32.6** **No-write proof**: a test drives every write route as a reviewer and fails if
-  any TikTok write, executor enqueue or Fujiwa row change happens; a two-tenant test shows a
+  any TikTok write, executor enqueue or client shop A row change happens; a two-tenant test shows a
   reviewer never sees another shop. — 7376840d `tests/unit/test_reviewer_no_write.py::
   test_every_route_as_reviewer_writes_nothing` (every route of the real app, real token; trips
   on `TikTokClient()` / client factories / httpx + requests network / `Task.apply_async` /

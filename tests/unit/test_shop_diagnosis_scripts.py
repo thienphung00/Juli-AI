@@ -195,7 +195,7 @@ def test_fetch_lists_every_shop_video_newest_first(tmp_path: Path, fetch) -> Non
 def test_fetch_defaults(fetch) -> None:
     # 2026-10-07 18:00 UTC is already 2026-10-08 in UTC+7, so yesterday is 10-07.
     assert fetch.yesterday_local(datetime(2026, 10, 7, 18, tzinfo=UTC)) == date(2026, 10, 7)
-    assert fetch.slug("Fujiwa Vietnam Store!") == "fujiwa-vietnam-store"
+    assert fetch.slug("ClientShopA Vietnam Store!") == "clientshopa-vietnam-store"
     assert str(fetch.SNAPSHOT_ROOT).startswith(str(Path.home()))
 
 

@@ -20,7 +20,7 @@ Append-only. Newest at the bottom. Format: `## YYYY-MM-DD — who` then bullets.
 
 - Branch `fasttrack/p32a-reviewer-access` (5e3c1410..ce38297b + this docs commit): contract,
   migration `090_reviewer_accounts`, reviewer claim + gate bound in `get_current_user`
-  (allowlist by matched endpoint), Fujiwa pin via alias id + view-as read scope, response mask,
+  (allowlist by matched endpoint), client shop A pin via alias id + view-as read scope, response mask,
   `POST /v1/reviewer/decisions/{id}/simulate`, ops audit, provisioning CLI, demo password mode on
   `/auth/email`, banner, simulated Duyệt → Thực thi, e2e.
 - The agent was cut off twice by network errors (ENOTFOUND); the orchestrator finished: reviewer
@@ -199,7 +199,7 @@ Append-only. Newest at the bottom. Format: `## YYYY-MM-DD — who` then bullets.
   only under `next dev`.
 - **Drafts** (Vietnamese, H1 → H2 → H3, sources section, FAQ): metrics 4,882 words, product card
   4,579, tools 3,700 (space-separated tokens). TikTok facts from Academy VN pages cited by title;
-  method from ADR-106/108; worked examples labelled "số giả định"; no customer data (Fujiwa
+  method from ADR-106/108; worked examples labelled "số giả định"; no customer data (client shop A
   numbers deliberately not used). Tool facts from vendors' own sites, checked 2026-10-15 via a
   Sonnet research sub-agent (WebFetch summaries); no third-party prices quoted.
 - **Gates (Node 20.20.2)**: landing lint 0, type-check clean, vitest 10 files 98 passed (blog 23),
@@ -289,7 +289,7 @@ Append-only. Newest at the bottom. Format: `## YYYY-MM-DD — who` then bullets.
 
 - Owner decision 2026-10-15 amends D42.3: the Shopee rejection was about the product page and the
   trial sign-up, not the data, so the partner reviewer sees the sample shop ("Cửa hàng Mẫu Hoa Mai")
-  instead of Fujiwa; `REVIEWER_SHOP_ID` stays unset in production. Branch
+  instead of client shop A; `REVIEWER_SHOP_ID` stays unset in production. Branch
   `fasttrack/p32d-reviewer-sample` from f3c84b55.
 - Backend: the gate no longer answers 503 when the pin is unset. `ReviewerContext.shop_id` /
   `alias_id` may be None: `/v1/reviewer/me` → `shop: null`, `/v1/shops` → `[]`,
@@ -776,7 +776,7 @@ Branch `fasttrack/p34e-legal-signup` from `fasttrack/p34a-ui-foundation` @ c9523
 ## 2026-10-16 — P37 agent (Claude Opus) — demo sample mirrors the real card lifecycle (D47.2, D47.3)
 - Branch `fasttrack/demo-lifecycle` (worktree `~/juli-fasttrack-demo-lifecycle`) from
   `fasttrack/optimize-product` 91e7f450, merged 5b1a85f5 (D47.3 rewrite: reviewer stays on the sample
-  shop; pinned Fujiwa `ReviewerSimulation` NOT changed). Phase number P37 (P35 polish, P36 sim-ops taken).
+  shop; pinned client shop A `ReviewerSimulation` NOT changed). Phase number P37 (P35 polish, P36 sim-ops taken).
 - Code (demo only, no backend change): `lib/quyet-dinh/sample-clients.ts` keeps a desk status per card
   (as `ActionCard.status`) and derives the seller status like `card_view._status`; runs start
   `queued`; close-card paths (Từ chối, declined consent, Không thực hiện, Hoàn tác at start) →
@@ -1368,7 +1368,7 @@ for the D48 additions). Landing only; no blog, /privacy, /terms body, demo or Py
   `cancel_and_refunds`). The poll cycle does sync `silver.orders` (status, `tiktok_created_at`),
   `order_items` (product, quantity, `line_total`; keyed order × SKU) and `silver.returns`
   (`refund_amount`, `status`, `return_type`) — `workers/services/polling/orchestrate.py`
-  `_FUJIWA_POLL_STEPS`, `sync.py` `sync_orders` / `sync_returns`. So net is derivable as shares.
+  `_CLIENT_SHOP_A_POLL_STEPS`, `sync.py` `sync_orders` / `sync_returns`. So net is derivable as shares.
 - **Built** `services/action_cards/group_net.py` + `card_groups.py` wiring (net AOV / items per
   order for `metrics`, Ops-group primary, replay, guard, EB; `gross` beside; card-group primary
   and seller sentence unchanged, `net` beside; `verdict.basis`; plan `revenue_basis`,
@@ -2317,7 +2317,7 @@ Branch `fasttrack/p48b-reach-strip-1` (from `fasttrack/optimize-product` 081dfca
   suite (`pytest tests/unit -m "not live"`, juli venv, PYTHONPATH pinned): 7689 passed, 245
   skipped, 2 xfailed, 27 failed — all 27 `test_agent_events_contract.py` (fresh worktree had no
   `node_modules`); after `pnpm install` that file alone: 37 passed. Integration
-  `test_inventory_poll_etl_upsert.py` + `test_fujiwa_polling_sync_state_e2e.py` on the throwaway
+  `test_inventory_poll_etl_upsert.py` + `test_client_shop_a_polling_sync_state_e2e.py` on the throwaway
   DB: 4 passed. `fasttrack/check.sh --since origin/main` (Homebrew Postgres 16 on :55441, UTC,
   removed after): migrations PASS (094 head), isolation 12 passed, gitleaks PASS, ruff PASS (543
   files), pytest PASS (242 files: 3580 passed, 2 skipped, 1 xfailed). **check.sh: OK**.
@@ -2534,10 +2534,10 @@ Branch `fasttrack/p48b-reach-strip-1` (from `fasttrack/optimize-product` 081dfca
 - Owner ran `card_events_backfill_fanout` on the VPS (00:15 UTC): 2 shops enqueued, 0
   `card_event_write_failed`. `1862f13b…` (sandbox-write shop, where approved runs execute):
   60 rows — proposed 4, shown 4, accepted 25, not_executed 18, executed 7, impact_preliminary 1,
-  impact_final 1. `2b1da87b…` (Fujiwa): 59 rows — proposed 22, shown 11, seller_change 26.
+  impact_final 1. `2b1da87b…` (client shop A): 59 rows — proposed 22, shown 11, seller_change 26.
 - Note: accepted (25) > proposed (4) on the sandbox shop — `accepted` is per approval and most
   approved cards predate a reconstructable `proposed` (ADR-107 amendment backfill table); not an
-  error. No Fujiwa accepted/executed rows because runs execute on the sandbox shop until P5 (P61-B).
+  error. No client shop A accepted/executed rows because runs execute on the sandbox shop until P5 (P61-B).
 
 ## 2026-10-21 — agent (Claude Opus) — P61-B production write per shop, flags off (branch `fasttrack/p61-b-prod-write`, not merged)
 
@@ -2637,7 +2637,7 @@ Branch `fasttrack/p48b-reach-strip-1` (from `fasttrack/optimize-product` 081dfca
 - **Loud env:** `core/config/runtime_env.py` — one `runtime_env_missing` WARNING per missing
   variable / off flag at API and worker boot (names only); `GET /v1/ops/runtime-env` (viewer);
   `shop_ingestion_skipped_unconfigured` WARNING with the missing names on every skip.
-- **Deleted** `fujiwa_poll_beat` + the `shop_id=None` poll paths; stale docs fixed
+- **Deleted** `client_shop_a_poll_beat` + the `shop_id=None` poll paths; stale docs fixed
   (impact_reader, workers MODULE, restore script requires `SHOP_ID`, obs1 scripts).
 - **Reject route** already existed (P10-A; DEBT P7-C and the audit row were stale): made
   idempotent (row lock; repeat = 200, no new rows; another shop still 404).
@@ -3032,18 +3032,18 @@ reconcile --write` re-derived the no-assert corpus figure.
   `pause_automation`) and E13 (webhook/poll dedupe key) logged, not fixed.
 - Update 26/10 06:30 UTC: deploys 0d64ca4a (migration 102, B12 boundary fix #2187) and 2032d13f
   (#2188, backfill on a cipher-less client) live; E10 stopped the drained slot both times. The backfill
-  wrote `7495274531001436791` to Fujiwa (2b1da87b) -- CORRECT: that is Fujiwa's numeric id
+  wrote `7495274531001436791` to client shop A (2b1da87b) -- CORRECT: that is client shop A's numeric id
   (contract-collection.md:148). E11 and the handoff had mislabelled it as the sandbox shop's; the lead
   raised a false cross-write alarm and proposed a swap SQL, withdrawn before it ran (E14). Migration
   102's docstring repeats the mislabel; left as is (applied migration). Follow-up: the backfill skips
   an id another shop already holds, and its log lines carry shop_id/reason in the message (the Celery
   journal drops `extra`). Open: the sandbox shop's own numeric id is not filled yet.
 - Update 26/10 06:50 UTC: f34827bd live. Both shops backfilled (read via DATABASE_DIRECT_URL):
-  Fujiwa 2b1da87b → 7495274531001436791, sandbox 1862f13b → 7494751643546977923 (its display name's
+  Client shop A 2b1da87b → 7495274531001436791, sandbox 1862f13b → 7494751643546977923 (its display name's
   number 7657274686031759124 is not its numeric id). B15 confirmed (commerce_last_run_at 06:06:25 after
   "Đồng bộ ngay"). Still to observe: a sandbox webhook reaching 1862f13b (etl_event_processed).
 
-## 2026-10-29 — agent (Claude Opus) — P74-A: reviewer holds two pins, Fujiwa masked default + sandbox (D77)
+## 2026-10-29 — agent (Claude Opus) — P74-A: reviewer holds two pins, client shop A masked default + sandbox (D77)
 
 - Why: Shopee rejected the ISV resubmission ("product has to be live … identifiable via a trial
   account"); the reviewer was pinned to the sandbox shop only. Owner approved D77.
@@ -3057,13 +3057,13 @@ reconcile --write` re-derived the no-assert corpus figure.
 - Demo: the shop menu offers "Chuyển sang …" between the pins; `/v1/reviewer/me` is called with the
   active shop and falls back to the first pin, never the newest.
 - Tests: `tests/unit/test_reviewer_two_pins.py` (every write / sync / rule / Hoàn tác route 403 on
-  the masked pin, live on the sandbox pin; no Fujiwa identity in any list), demo
+  the masked pin, live on the sandbox pin; no client shop A identity in any list), demo
   `reviewer-two-shops.test.tsx`.
 - Follow-up commit: the reviewer mask has its own neutral labels and HMAC key -- `Sản phẩm NNN`,
   `Video NNN`, `LIVE NNN`, `Nhà sáng tạo NNN`, `Tệp NNN`, ids `an-<kind>-<hash8>` / `id-<hash8>`;
   no "demo" anywhere a reviewer sees. Nothing reverses these aliases (reviewer requests carry
   UUIDs and the uuid5 shop alias, both unchanged).
-- Owner step after deploy: `REVIEWER_SHOP_IDS=<Fujiwa shops.id>,<sandbox shops.id>` in the API env,
+- Owner step after deploy: `REVIEWER_SHOP_IDS=<client shop A shops.id>,<sandbox shops.id>` in the API env,
   restart. Not deployed by this slice.
 
 ## 2026-10-29 — agent (Claude Opus) — P75: structural reviewer mask, one alias per product

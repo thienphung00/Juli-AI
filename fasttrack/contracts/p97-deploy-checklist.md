@@ -3,7 +3,7 @@
 One deploy for all of P97: T1 Connector readers (0.3.11), T2 metrics layer + plan math, T3 fill on approval
 (0.3.12), T4 builder (picker, many targets, groups, combo tiers, listing combo, ads levers), T5 combo fill
 (0.3.13). Builds on production `86c6f673` (`fasttrack-deploy-20261108T0708Z`, Connector 0.3.10, head
-`121_shop_members`). Owner approved the deploy on 2026-11-09. Never write Fujiwa; synthetic data only in the repo.
+`121_shop_members`). Owner approved the deploy on 2026-11-09. Never write client shop A; synthetic data only in the repo.
 
 ## 1. Migrations (expand-only, reversible; `safe-alembic-upgrade.sh` dumps once before upgrading)
 

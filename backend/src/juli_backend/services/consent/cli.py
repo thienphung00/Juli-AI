@@ -20,7 +20,7 @@ acceptance is read under that owner's user scope and each shop is written under 
 own shop scope. One transaction per owner. Idempotent: a re-run grants nothing new.
 Prints counts only -- no user id, e-mail or shop name.
 
-``grant`` / ``revoke`` act on one shop (a contract client such as Fujiwa); ``--scope``
+``grant`` / ``revoke`` act on one shop (a contract client such as client shop A); ``--scope``
 may be repeated. A scope already open is skipped by ``grant``; a scope with no open
 grant is skipped by ``revoke``. A malformed request (blank field, bad hash) writes
 nothing for any scope.

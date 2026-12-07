@@ -561,7 +561,7 @@ class TestSyncInventory:
     ):
         """A catalogue that is not a whole multiple of the page size loses no id.
 
-        Fujiwa has 116 products and ``DEFAULT_INVENTORY_PAGE_SIZE`` is 30, so
+        Client shop A has 116 products and ``DEFAULT_INVENTORY_PAGE_SIZE`` is 30, so
         the real shape is three full pages and a 26-id remainder. The sibling
         paging test runs at ``page_size=1`` over 3 ids, which is three exact
         pages -- it can never reach the partial final page, and it pins no

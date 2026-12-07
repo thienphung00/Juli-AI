@@ -1,7 +1,7 @@
 """``TikTokCredentialRepo`` (``repositories/tiktok_credentials.py``).
 
 Three concerns: tokens are encrypted at rest and merchant lookups can never
-cross the Fujiwa/SANDBOX_VN boundary (#296, #1234); ``get_by_shop*`` always
+cross the client shop A/SANDBOX_VN boundary (#296, #1234); ``get_by_shop*`` always
 picks the newest row; and the refresh health columns added by ADR-081
 decision 7 (#1230) behave exactly as that decision specifies.
 
@@ -127,7 +127,7 @@ class TestGetByMerchant:
             shop,
             merchant_authorization_id=PRODUCTION_AUTH_ID,
             capability=TikTokCapability.PRODUCTION_READ.value,
-            access_token="fujiwa-access",
+            access_token="client-shop-a-access",
         )
 
         found = await TikTokCredentialRepo(session).get_by_merchant(
@@ -135,7 +135,7 @@ class TestGetByMerchant:
         )
 
         assert found.id == created.id
-        assert found.access_token == "fujiwa-access"
+        assert found.access_token == "client-shop-a-access"
 
     @pytest.mark.parametrize(
         ("merchant_id", "stored_capability", "queried_capability"),

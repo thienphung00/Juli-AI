@@ -182,7 +182,7 @@ contaminated with a re-apply / keep choice; 14 days without re-auth → plan exp
 | Hard-code | Replaced by | Owner |
 |---|---|---|
 | `PILOT_SHOP_IDS`, `ORY_SHOP_ID`, `SAMPLE_SHOP_IDS` | Pairing token | S1 (#2301) |
-| `NEVER_SAMPLE_SHOP_IDS` (Fujiwa id, `reviewer/config.py:41`) | `shops.kind` | S2 |
+| `NEVER_SAMPLE_SHOP_IDS` (client shop A id, `reviewer/config.py:41`) | `shops.kind` | S2 |
 | `_shopee()` 409 on 13 routes | `can()` + shop gate | TikTok session (W3) |
 | `destinationsFor` / `APP_DESTINATIONS` | One shell | TikTok session (W3) |
 | `platform === "tiktok"` in 27 frontend files | API platform labels + capability flags | TikTok session (W3) |

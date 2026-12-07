@@ -18,21 +18,19 @@ operating reference and [ADR-124](docs/adr/124-fasttrack-pipeline.md) records th
 - **Whole suites run on GitHub** (`fasttrack-pr.yml`). Locally: targeted tests and `predeploy.sh --fast`;
   one full local suite at a time, under `state.py suite-lock`.
 - **Branches and worktrees:** batch and track branches are cut from the deploy tip, never from `main`;
-  worktrees via `fasttrack/bin/wt.sh add|remove <name>`, called directly by path. The checkout preflight,
-  the Meta hard gate (`meta_prepare_executor.py`), `feature/*`-from-`main`, the two lanes, self-merge and
-  the artifact rules apply only to `main`, which has been idle since 2026-10-22.
+  worktrees via `fasttrack/bin/wt.sh add|remove <name>`, called directly by path. The legacy agent loop
+  (Meta gate, artifacts, `feature/*`-from-`main` lanes) was deleted by D340; it lives at the tag `archive/agent-runtime-2026-12`.
 - **Restate before building:** an executor's first output is the term and scope bullets
   (`fasttrack/contracts/EXECUTOR-BRIEF.md` §2b); terms come from `fasttrack/GLOSSARY.md`.
 - **Public repo:** no client names, shop ids, contacts or numbers in committed files.
 - Safety and the code standard below always apply.
 
-**Harness split.** Rule and skill bodies of the legacy loop live under `.cursor/` (Cursor and Claude Code share
+**Harness split.** Rule and skill bodies live under `.cursor/` (Cursor and Claude Code share
 them); never fork such a body into `.claude/`. The pipeline skills (`deploy`, `orchestrate-batch`,
 `batch-goal`, `fasttrack-handoff`, `cutover`) are full bodies in the workspace `.claude/skills`, staged
 under `pipeline-eval/staged`, and are the canonical copies.
 
 Authority chain on `fasttrack/*`: [`fasttrack/PIPELINE.md`](fasttrack/PIPELINE.md) > [`EXECUTION.md`](EXECUTION.md) (product scope) > skills and rules.
-On `main` (legacy): `EXECUTION.md` > [`agent-runtime/docs/agent-runtime.md`](agent-runtime/docs/agent-runtime.md) > skills and rules.
 
 ---
 
@@ -53,9 +51,8 @@ Two rules are always in force; both are inlined below.
 - Conventional commits: `feat|fix|refactor|docs|test|chore|perf|ci: <description>`. Never `--no-verify`; the `--admin` merge bypass is withdrawn (#1436).
 - One writer per tree; sub-agents never `checkout`/`reset`/`stash` in the primary directory. Worktrees are
   created and removed with `fasttrack/bin/wt.sh` (the sandbox blocks `git worktree add/remove`).
-- Everything else the old text said here (checkout preflight, `feature/*` from `main`, standard and
-  fast-track lanes, self-merge, helper slots, `worktree_gc.py --close`) is the legacy loop for `main`:
-  see [`agent-runtime/LEGACY.md`](agent-runtime/LEGACY.md) and `.cursor/rules/git-baseline.mdc`.
+- The old loop's lanes (checkout preflight, `feature/*` from `main`, self-merge, helper slots) were
+  deleted with it (D340, tag `archive/agent-runtime-2026-12`).
 
 ---
 
@@ -80,11 +77,10 @@ for every code change). Long form with before/after excerpts:
 `tests/unit/test_code_standard_exemplars.py` fails CI when a path these documents name
 stops existing, so the pointers cannot rot silently.
 
-## Agent phase model (legacy loop, `main` only)
+## Agent phase model
 
-The architect → meta → executor → review loop with the Meta hard gate (`meta_prepare_executor.py --issue <N>`)
-belongs to the legacy loop in [`agent-runtime/LEGACY.md`](agent-runtime/LEGACY.md). It does not apply to
-`fasttrack/*`: there the orchestrator splits a batch into tracks, executors (arm A: `.claude/agents/executor-<domain>.md`,
+The old architect → meta → executor → review loop was deleted by D340 (tag `archive/agent-runtime-2026-12`). On
+`fasttrack/*` the orchestrator splits a batch into tracks, executors (arm A: `.claude/agents/executor-<domain>.md`,
 domains `backend`, `ui-ux`, `data-platform`, `machine-learning`, `integrations`; arm B: general-purpose with the brief)
 build them, and a separate verifier checks them. One primary domain per track; executors and reviewers never open
 TikTok corpora catalogs (ADR-051).
@@ -130,14 +126,7 @@ PYTHONPATH=backend/src:. python -m pytest <touched test files> -k <expr>   # tar
 fasttrack/predeploy.sh --fast                                              # local fast gate; full suites run on GitHub
 ruff check backend tests scripts && ruff format --check backend tests scripts
 pnpm -w turbo run build                                                    # JS workspaces
-python agent-runtime/scripts/validate/check_handoff.py --help              # legacy validation gates
 ```
-
-The legacy `meta_prepare_executor.py --issue <N>` Meta gate applies to `main` only.
-
-## Artifacts (legacy)
-
-Retired for `fasttrack/*` by D340: see [`agent-runtime/LEGACY.md`](agent-runtime/LEGACY.md) (ADR-003 artifacts, status records, retention guard).
 
 ## Skills governance
 

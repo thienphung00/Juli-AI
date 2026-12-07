@@ -1,6 +1,6 @@
 # ADR-084: The demo surface — its own tenant, tool-captured scenarios, honest executability
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-25
 **Deciders:** grill-with-docs (Architect) with owner
 
@@ -28,7 +28,7 @@ Four findings drive it:
 
 1. **The reference shop is a real merchant.** ADR-076 decision 1 pins the anonymous
    session's active shop to `DEMO_REFERENCE_SHOP_ID`, "structural, not a flag". On the
-   deployed host that setting resolves to **Fujiwa Vietnam Store**, a live seller's
+   deployed host that setting resolves to **client shop A Vietnam Store**, a live seller's
    production shop — which is how `GET /v1/demo/decisions` came to serve a real merchant's
    titles, descriptions, rationales and expected-impact figures to any unauthenticated
    caller (#1283, found while walking #1226). #1283 authenticated those routes and removed

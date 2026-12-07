@@ -151,7 +151,7 @@ Alternatives considered:
     workflows, and the 3 populated ones are inconsistently typed (two VND amounts, one
     order count). Authoring a projection is barred on independent grounds: ADR-011 and
     `docs/ml/ml_layer.md` make the ML layer **display-grade only**;
-    [ADR-032](032-fujiwa-t1-gmv-experiment-scope.md) states *"We will not… claim experiment
+    [ADR-032](032-client-shop-a-t1-gmv-experiment-scope.md) states *"We will not… claim experiment
     ΔGMV as Juli ROI"*; **Mediated Juli GMV impact** is deferred and uncalibrated; and the
     fixtures' own class-A copy — *"Juli không tự suy diễn con số này"* — is that policy
     already surfacing to sellers. There is no per-workflow revenue model, shipped or
@@ -159,7 +159,7 @@ Alternatives considered:
 17. **The impact block has one state.** It is **pre-approval only** and does not change
     after approval; the card carries it forward unchanged into In Progress. In Mock mode
     executions are **dry-run**, so no effect exists to observe — any subsequent movement in
-    the reference shop's KPI comes from Fujiwa's real trading, and presenting it as the
+    the reference shop's KPI comes from client shop A's real trading, and presenting it as the
     seller's achievement would be a fabricated causal claim. Accepted cost: **the card
     never closes the loop**, so a seller cannot see that Juli helped. This is a real
     product weakness, accepted because a fabricated loop is worse than an absent one. The

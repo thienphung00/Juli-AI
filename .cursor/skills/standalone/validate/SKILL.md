@@ -2,7 +2,7 @@
 name: validate
 description: >-
   Deterministically validates an issue's implementation before ship by running every
-  agent-runtime/scripts/validate/*.py gate and emitting agent-runtime/artifacts/validation/validation-issue-<n>.json.
+  archive/agent-runtime-2026-12:agent-runtime/scripts/validate/*.py gate and emitting archive/agent-runtime-2026-12:agent-runtime/artifacts/validation/validation-issue-<n>.json.
   Use when the review handoff is complete and the next step would be ship, when CI fails
   on artifact gates, or when an agent needs a machine-verifiable PASS before merging.
 ---
@@ -19,7 +19,7 @@ artifact — not the chat output — is the system of record.
 
 ## When to invoke
 
-- After `guardrails` has emitted `agent-runtime/artifacts/reviews/review-issue-<n>.json` and
+- After `guardrails` has emitted `archive/agent-runtime-2026-12:agent-runtime/artifacts/reviews/review-issue-<n>.json` and
   before `ship` runs.
 - After fixing a CI failure surfaced by `pr.yml`.
 - Before opening a PR locally to catch failures early.
@@ -28,15 +28,15 @@ artifact — not the chat output — is the system of record.
 
 - Issue number (`<n>`).
 - Branch under review (current `HEAD`).
-- Existing review artifact at `agent-runtime/artifacts/reviews/review-issue-<n>.json`.
-- Implementation artifact at `agent-runtime/artifacts/implementations/implementation-issue-<n>.json` (required; validate **FAIL** if missing).
+- Existing review artifact at `archive/agent-runtime-2026-12:agent-runtime/artifacts/reviews/review-issue-<n>.json`.
+- Implementation artifact at `archive/agent-runtime-2026-12:agent-runtime/artifacts/implementations/implementation-issue-<n>.json` (required; validate **FAIL** if missing).
 
 ## Outputs
 
-- `agent-runtime/artifacts/validation/validation-issue-<n>.json`
+- `archive/agent-runtime-2026-12:agent-runtime/artifacts/validation/validation-issue-<n>.json`
   - ADR-003 CI fields: [`docs/deployment/implementation-guide.md`](../../../docs/deployment/implementation-guide.md)
-  - Meta fields: [`agent-runtime/docs/agent-runtime-artifacts.md`](../../../agent-runtime/docs/agent-runtime-artifacts.md)
-  - Schema: [`agent-runtime/docs/schemas/validation-artifact.schema.json`](../../../agent-runtime/docs/schemas/validation-artifact.schema.json)
+  - Meta fields: `archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime-artifacts.md`
+  - Schema: `archive/agent-runtime-2026-12:agent-runtime/docs/schemas/validation-artifact.schema.json`
 - Process exit code: `0` if every check passes, `1` otherwise.
 - Concise console summary (one line per check).
 
@@ -50,7 +50,7 @@ review artifact -> validate skill -> validation artifact -> ship skill / CI
 ```
 
 The validate skill itself orchestrates thirteen gate scripts. Each gate
-is a single-purpose Python file under `agent-runtime/scripts/validate/`. Per-check semantics
+is a single-purpose Python file under `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/`. Per-check semantics
 are documented in [checks.md](checks.md).
 
 ## Run
@@ -59,14 +59,14 @@ The canonical entry point is the artifact generator. It runs every gate,
 collects their results, and writes the validation artifact.
 
 ```bash
-python agent-runtime/agent-runtime/scripts/ci/generate_validation_artifact.py --issue <n>
+python archive/agent-runtime-2026-12:agent-runtime/agent-runtime/scripts/ci/generate_validation_artifact.py --issue <n>
 ```
 
 For a single gate while debugging:
 
 ```bash
-python agent-runtime/scripts/validate/check_module_boundaries.py
-python agent-runtime/scripts/validate/check_module_drift.py
+python archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_module_boundaries.py
+python archive/agent-runtime-2026-12:agent-runtime/scripts/validate/check_module_drift.py
 # ... etc.
 ```
 
@@ -74,7 +74,7 @@ python agent-runtime/scripts/validate/check_module_drift.py
 
 1. Read the review artifact. If missing or malformed, fail with check
    `review_artifact_present: FAIL` — do **not** synthesize a review.
-2. Run every gate script in `agent-runtime/scripts/validate/` regardless of earlier
+2. Run every gate script in `archive/agent-runtime-2026-12:agent-runtime/scripts/validate/` regardless of earlier
    failures (so the JSON artifact lists every problem in one pass).
 3. Aggregate results into the validation artifact schema.
 4. Write the artifact, print a one-line summary per check, exit 0/1.
@@ -108,7 +108,7 @@ only when Merge Queue is unavailable — validate does not replace either gate.
 - #<n> -- <title>
 
 ### Validation Artifact
-- File: agent-runtime/artifacts/validation/validation-issue-<n>.json
+- File: archive/agent-runtime-2026-12:agent-runtime/artifacts/validation/validation-issue-<n>.json
 - Status: PASS
 - Checks: 13/13 passed
 
@@ -125,7 +125,7 @@ appropriate skill) with the failed-check summary.
 
 - [`.cursor/rules/git-baseline.mdc`](../../../.cursor/rules/git-baseline.mdc) —
   CI/CD subsection; this skill is the local mirror of the wave→main `artifact-gate` job
-  (`pr.yml`, renamed from `validate-artifacts`/`ai-review` per [ADR-052](../../../../docs/adr/052-wave-free-merge-deferred-artifact-gate.md)).
+  (`pr.yml`, renamed from `validate-artifacts`/`ai-review` per ADR-052 (retired; tag `archive/agent-runtime-2026-12`)).
 - [`.cursor/rules/issue-workflow.mdc`](../../../.cursor/rules/issue-workflow.mdc) —
   the `>3 modules` warning surfaced here defers to the disjoint-modules rule.
 - [`.cursor/rules/core-orchestration.mdc`](../../../.cursor/rules/core-orchestration.mdc) —

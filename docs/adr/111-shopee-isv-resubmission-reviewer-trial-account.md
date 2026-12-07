@@ -1,13 +1,13 @@
-# ADR-111: Shopee ISV resubmission — a per-platform, expiring reviewer trial account that shows the live TikTok Shop integration on masked Fujiwa data with simulated approval and execution, and public pages that state Shopee's status honestly
+# ADR-111: Shopee ISV resubmission — a per-platform, expiring reviewer trial account that shows the live TikTok Shop integration on masked client shop A data with simulated approval and execution, and public pages that state Shopee's status honestly
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-14
 **Deciders:** grill session (Architect) with the owner, seven questions.
 **Builds on:** [ADR-037](037-phase-2.10-demo-real-data-no-auth.md) and
-[ADR-038](038-phase-2.10-dual-layer-pipeline.md) (masked reference-shop data, no Fujiwa writes
+[ADR-038](038-phase-2.10-dual-layer-pipeline.md) (masked reference-shop data, no client shop A writes
 from the public Demo); [ADR-094](094-demo-surface-splits-anonymous-replay-and-signed-in-runs.md)
 (two doors: anonymous replay and signed-in runs).
-**Does not change:** the real-merchant path (Google → Supabase Auth → TikTok OAuth), Fujiwa's
+**Does not change:** the real-merchant path (Google → Supabase Auth → TikTok OAuth), client shop A's
 `production_read` credential, or any executor.
 **Scope:** what a marketplace reviewer (Shopee first; TikTok, Lazada later) sees and can do.
 
@@ -47,9 +47,9 @@ SSL Labs **A+** on all four `app-juli.com` endpoints. No work remains there.
 2. **Sign-in is email + password** (Supabase `signInWithPassword`), enabled in production on
    `demo.app-juli.com`. It matches the username/password fields of Shopee's form and does not
    depend on Google's consent screen (#1971) or on Google accepting a foreign-IP login.
-3. **The trial account reads Fujiwa Vietnam Store, masked** (aliased shop name and ids, real
+3. **The trial account reads client shop A Vietnam Store, masked** (aliased shop name and ids, real
    magnitudes — the existing ADR-038 mask), through the real TikTok read path.
-4. **Approval and execution are simulated for the reviewer role, and never reach Fujiwa.** The
+4. **Approval and execution are simulated for the reviewer role, and never reach client shop A.** The
    approval flow and the "Thực hiện" step run end to end and show the change that would be sent,
    labelled as a trial-mode simulation. The guarantee is server-side: a reviewer session cannot
    reach any executor or write-capable credential, enforced at the API boundary and covered by a

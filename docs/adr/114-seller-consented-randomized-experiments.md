@@ -236,5 +236,5 @@ them (owner call). (5) Retire `apply_groups` / `create_ops_group` draw paths and
 - **Leakage (layer 6):** the ADR-115 builder drops `intervened` days; a control arm's days are
   refused by `assert_not_held_out` while its window is `pending` / `frozen`; the draw and the
   holdout registration commit together (kill between them → neither exists).
-- **Gate:** one consented experiment on Fujiwa end-to-end (consent → draw → approve → applied
+- **Gate:** one consented experiment on client shop A end-to-end (consent → draw → approve → applied
   date from `card_events` → verdict at `ends_on` → `impact_readings.method = randomized`).

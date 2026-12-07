@@ -345,7 +345,8 @@ export function ExecutionPanel({ detail, sheet, onExecuted, onReverted, onRefres
   // K4: Đã làm is offered for every kind with a forward job; the code / id box is optional
   const hasForward = !sample && (forwardJobs.length > 0 || detail.job?.role === "forward");
   const showBox = needsVoucherId || hasForward;
-  const blocked = !!host.readOnly || busy || detail.can_mark_done === false || (needsVoucherId && voucherId.trim() === "" && !captured && !detail.job);
+  // M10 (b1207): no Connector on the sample shop, so its can_mark_done is always false: not a block there
+  const blocked = !!host.readOnly || busy || (!sample && detail.can_mark_done === false) || (needsVoucherId && voucherId.trim() === "" && !captured && !detail.job);
   // ONE page button: "Mở và điền" opens the card's current job (K3), else the page itself
   const openJob = fill.enabled && !executed ? forwardJobs.find((j) => j.status === "queued" || j.status === "opened" || j.status === "filled") : undefined;
   const fillHref = fillOff ? null : ((detail.job?.role === "forward" ? jobHref(detail.job) : null) ?? (openJob ? fillJobHref(openJob) : null));

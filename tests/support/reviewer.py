@@ -1,6 +1,6 @@
 """Partner reviewer fixtures (fast track P32-A, D42).
 
-A reference shop that looks like Fujiwa (brand in the name, TikTok ids, a product
+A reference shop that looks like client shop A (brand in the name, TikTok ids, a product
 title, a seller SKU, an Optimize Product card on the desk), a second seller's
 shop, and real HS256 reviewer / seller tokens -- the gate lives inside
 ``get_current_user``, so these tests must NOT override it.
@@ -26,17 +26,17 @@ from juli_backend.services.reviewer import create_promotion_card as reviewer_pro
 from juli_backend.services.reviewer import pin_cache as reviewer_pin_cache
 
 JWT_SECRET = "reviewer-test-jwt-secret"
-SHOP_NAME = "Fujiwa Vietnam Store"
+SHOP_NAME = "ClientShopA Vietnam Store"
 TIKTOK_SHOP_ID = "7494012345678901234"
-PRODUCT_TITLE = "Nồi chiên không dầu Fujiwa FJ-AF55 5.5L"
+PRODUCT_TITLE = "Nồi chiên không dầu ClientShopA FJ-AF55 5.5L"
 TIKTOK_PRODUCT_ID = "1729384756102938475"
 SELLER_SKU = "FJW-AF55-BLK"
 TIKTOK_SKU_ID = "1729384756102938999"
 #: Strings that must never reach a reviewer.
 SECRETS = (
     SHOP_NAME,
-    "Fujiwa",
-    "fujiwa",
+    "ClientShopA",
+    "clientshopa",
     TIKTOK_SHOP_ID,
     PRODUCT_TITLE,
     TIKTOK_PRODUCT_ID,

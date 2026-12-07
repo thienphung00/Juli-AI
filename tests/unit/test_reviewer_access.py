@@ -287,7 +287,7 @@ def test_mask_replaces_titles_in_free_text_brand_words_urls_and_long_ids():
     payload = {
         "shop_id": str(shop_id),
         "headline": f"Đổi tiêu đề của {rv.PRODUCT_TITLE} ngay",
-        "after": "Nồi chiên FUJIWA chính hãng 6L",
+        "after": "Nồi chiên CLIENTSHOPA chính hãng 6L",
         "videos": [
             {"video_id": "7400000000000000001", "title": "Review nồi chiên mới", "views": 12000}
         ],
@@ -301,7 +301,7 @@ def test_mask_replaces_titles_in_free_text_brand_words_urls_and_long_ids():
     masked = mask_payload(payload, dictionary)
     text = json.dumps(masked, ensure_ascii=False)
     _assert_masked(text)
-    assert "FUJIWA" not in text
+    assert "CLIENTSHOPA" not in text
     assert masked["shop_id"] == str(shop_alias_id(shop_id))
     assert masked["after"] == "Nồi chiên Thương hiệu chính hãng 6L"
     assert re.fullmatch(r"Video \d{3}", masked["videos"][0]["title"])

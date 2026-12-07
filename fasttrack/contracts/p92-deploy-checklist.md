@@ -2,7 +2,7 @@
 
 One deploy for all of P92 (B-1 to B-10) together with the product-page hotfix (`fasttrack/p91-hotfix`).
 Never pushed, tagged or merged into another branch by the integration agent. The owner runs the deploy.
-Never write Fujiwa (shop 2b1da87b...). Synthetic data only in the repo and its tests; client files stay outside it.
+Never write client shop A (shop 2b1da87b...). Synthetic data only in the repo and its tests; client files stay outside it.
 
 Builds on P91 (`p91-deploy-checklist.md`, deployed as `fasttrack-deploy-20261104T1301Z`); production is at
 `120_planned_changes`. Gate counts of this integration are in the LOG entry "P92 ready to deploy".

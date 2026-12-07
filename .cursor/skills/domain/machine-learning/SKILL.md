@@ -8,8 +8,7 @@ description: >-
 
 # Machine Learning Executor
 
-ML pipelines, training, evaluation, artifact promotion. TDD + artifact handoff:
-[`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md).
+ML pipelines, training, evaluation, artifact promotion.
 
 ## When to load
 
@@ -60,16 +59,7 @@ past `EXECUTION.md` gates.
 - `tmp_path` fixtures; fixed seeds (e.g. `seed=141`); metric-threshold + smoke tests
 - Mock at public trainer/loader boundaries only
 
-Vertical RED→GREEN. Process details in agent-runtime doc above.
-
-## Implementation artifact
-
-```bash
-python agent-runtime/scripts/ci/generate_implementation_artifact.py --issue <n> --executor-domain machine-learning
-```
-
-Record golden tests, metrics, promotion in artifact JSON. Schema:
-[`implementation-artifact.schema.json`](../../../agent-runtime/docs/schemas/implementation-artifact.schema.json).
+Vertical RED→GREEN.
 
 ## Validation & must not
 

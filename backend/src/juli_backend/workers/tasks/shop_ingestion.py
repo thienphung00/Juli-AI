@@ -1,6 +1,6 @@
 """Celery tasks for per-shop ingestion (fast track P1-B, SPEC §3.1–3.2).
 
-Four tasks, replacing the single-merchant ``fujiwa-poll-cycle`` beat entry:
+Four tasks, replacing the single-merchant ``client-shop-a-poll-cycle`` beat entry:
 
 ``juli_backend.shop_poll_fanout``       (beat, every 15 min at :07/:22/:37/:52)
     Enumerates every active shop with a usable read credential -- the
@@ -58,7 +58,7 @@ enters ``with_sticky_shop_scope`` for its own shop inside
 
 TIMEOUTS. Each task's outer ``asyncio.wait_for`` is a backstop on the inner
 wall-clock budget (``_CycleDeadline``) plus ``_OUTER_TIMEOUT_GRACE_SECONDS``,
-the shape ``fujiwa_poll_beat`` uses (#2033).
+the shape ``client_shop_a_poll_beat`` uses (#2033).
 """
 
 from __future__ import annotations
@@ -161,13 +161,13 @@ def _refetch_queue(env: dict[str, str]) -> Any:
 
 
 def _production_collaborators(env: dict[str, str]) -> Collaborators:
-    """Fresh ETL handoff + rate limiter + config per run, as `fujiwa_poll_beat` builds them."""
+    """Fresh ETL handoff + rate limiter + config per run, as `client_shop_a_poll_beat` did."""
 
     async def build(session: AsyncSession) -> dict[str, Any]:
         from juli_backend.services.etl import EtlConsumer
-        from juli_backend.services.ingestion import make_etl_handoff
-        from juli_backend.services.tiktok import build_fujiwa_poll_vendor_resources
-        from juli_backend.workers.services.polling import FujiwaPollConfig
+        from juli_backend.services.ingest_dispatch import make_etl_handoff
+        from juli_backend.services.tiktok import build_client_shop_a_poll_vendor_resources
+        from juli_backend.workers.services.polling import ClientShopAPollConfig
 
         async def _dlq_handoff(channel: str, shop_key: str, payload: bytes) -> None:
             logger.error(
@@ -176,7 +176,7 @@ def _production_collaborators(env: dict[str, str]) -> Collaborators:
             )
 
         consumer = EtlConsumer(session=session, dlq_handoff=_dlq_handoff)
-        _oauth_service, rate_limiter = build_fujiwa_poll_vendor_resources(
+        _oauth_service, rate_limiter = build_client_shop_a_poll_vendor_resources(
             session,
             app_key=env["app_key"],
             app_secret=env["app_secret"],
@@ -184,7 +184,7 @@ def _production_collaborators(env: dict[str, str]) -> Collaborators:
             redis_url=env["redis_url"],
         )
         return {
-            "config": FujiwaPollConfig(app_key=env["app_key"], app_secret=env["app_secret"]),
+            "config": ClientShopAPollConfig(app_key=env["app_key"], app_secret=env["app_secret"]),
             "rate_limiter": rate_limiter,
             "handoff_fn": make_etl_handoff(consumer),
         }

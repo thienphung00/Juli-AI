@@ -326,7 +326,7 @@ class TestDefaultResourceSeamsComposeRealMarketplaceResources:
     so a real composed run crashed uncaught on its first tool call
     (`ToolExecutionError`, `runner/tool_executor.py`). `_default_read_resources`/
     `_default_write_resources` close that gap. Credential-seeding mirrors
-    `test_fujiwa_polling_orchestration.py`'s own `fujiwa_credential` fixture
+    `test_client_shop_a_polling_orchestration.py`'s own `client_shop_a_credential` fixture
     -- `TikTokCredentialRepo(session).create(...)` against a real (in-memory)
     async session, the same DB-fake idiom that suite uses to exercise
     `resolve_production_read_credential`, not a mock."""
@@ -345,8 +345,8 @@ class TestDefaultResourceSeamsComposeRealMarketplaceResources:
         await session.flush()
         await TikTokCredentialRepo(session).create(
             shop_id=shop_id,
-            access_token="fujiwa-access",
-            refresh_token="fujiwa-refresh",
+            access_token="client-shop-a-access",
+            refresh_token="client-shop-a-refresh",
             token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7),
             merchant_authorization_id=PRODUCTION_AUTH_ID,
             capability=TikTokCapability.PRODUCTION_READ.value,

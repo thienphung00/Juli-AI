@@ -2,7 +2,7 @@
 
 THE OUTAGE THIS CLOSES.
 
-Since 05:28 UTC 2026-09-16 the `fujiwa-poll-cycle` beat entry failed every fifteen minutes
+Since 05:28 UTC 2026-09-16 the `client-shop-a-poll-cycle` beat entry failed every fifteen minutes
 with
 
     NotFound('No credentials for merchant 7658073774813611784 with capability

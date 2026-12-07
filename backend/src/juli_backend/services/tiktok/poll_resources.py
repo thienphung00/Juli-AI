@@ -1,4 +1,4 @@
-"""Vendor resource construction for the Fujiwa poll cycle, kept on the
+"""Vendor resource construction for the client shop A poll cycle, kept on the
 `services` side of the `workers -> integrations` boundary (#1949 review fix).
 
 `.importlinter.toml` makes `workers -> integrations` a **forbidden edge**, not
@@ -36,7 +36,7 @@ from juli_backend.services.tiktok.credential_binding import make_binding_verifie
 _DEFAULT_TIKTOK_API_BASE_URL = "https://open-api.tiktokglobalshop.com"
 
 
-def build_fujiwa_poll_vendor_resources(
+def build_client_shop_a_poll_vendor_resources(
     session: AsyncSession,
     *,
     app_key: str,

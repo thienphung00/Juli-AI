@@ -137,7 +137,7 @@ async def _is_pinned_sandbox_reviewer(
     if not reviewer_session_active():
         return False
     # P74-A (D77): any configured pin -- each still has to classify as a writable sandbox
-    # below, so a masked pin (Fujiwa) never qualifies.
+    # below, so a masked pin (client shop A) never qualifies.
     if shop_id not in reviewer_service.config.reviewer_shop_ids():
         return False
     account = await reviewer_service.accounts.load_account(session, user_id)

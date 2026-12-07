@@ -22,7 +22,7 @@ fixtures below were regenerated to reflect this — see the PR for #996.
 
 **Recorded fixture** (`docs/integrations/tiktok_api/samples/products-detail-response.json`,
 referenced directly here, not copied): a **genuinely recorded** TikTok Shop Partner API
-response — `GET /product/202309/products/{product_id}` against the Fujiwa VN sandbox shop,
+response — `GET /product/202309/products/{product_id}` against the client shop A VN sandbox shop,
 captured 2026-07-09 per that file's `_meta` block, redacted per
 `docs/integrations/tiktok_api/samples/README.md`'s security section (`shop_cipher_redacted:
 true`, no access/refresh tokens, no buyer PII). It is already relied on elsewhere in this
@@ -323,7 +323,7 @@ def test_recorded_input_is_the_real_committed_recorded_sample():
     envelope = _load_recorded_raw_input()
     meta = envelope["_meta"]
     assert meta["captured_at"] == "2026-07-09"
-    assert meta["merchant"] == "Fujiwa"
+    assert meta["merchant"] == "ClientShopA"
     assert meta["endpoint"] == "GET /product/202309/products/{product_id}"
     assert meta["shop_cipher_redacted"] is True
     assert envelope["response"]["code"] == 0

@@ -1,6 +1,6 @@
 # ADR-074: Agent event streaming — Postgres-authoritative event log, Redis relay, SSE over fetch-streaming
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-12
 **Deciders:** grill-with-docs (Architect) with user
 

@@ -10,7 +10,7 @@ uses mock fixtures only.
 ## Capability separation (P2-A1)
 
 ```
-Fujiwa (production read)          SANDBOX_VN (sandbox write)
+Client shop A (production read)          SANDBOX_VN (sandbox write)
         │                                    │
         ▼                                    ▼
 ProductionReadClientFactory      SandboxWriteClientFactory
@@ -25,7 +25,7 @@ read-only POST search)               (inventory, product, promo, fulfillment)
 
 - Production sync, polling, and ETL receive **only** the read client interface.
 - Sandbox tools receive **only** the write-validation client.
-- CI fails if production factory can instantiate write resources or Fujiwa auth ID
+- CI fails if production factory can instantiate write resources or client shop A auth ID
   appears in sandbox fixtures.
 
 Detail: [`tech-stack.md`](tech-stack.md), [`multi-tenant.md`](multi-tenant.md).
@@ -89,7 +89,7 @@ Detail: [`tech-stack.md`](tech-stack.md), [`multi-tenant.md`](multi-tenant.md).
 
 ## P2 polling scope (EXECUTION.md)
 
-**Production read (Fujiwa only):**
+**Production read (client shop A only):**
 
 | Worker | Resource | Phase | Workflow |
 |--------|----------|-------|----------|

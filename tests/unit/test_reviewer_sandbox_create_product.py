@@ -318,7 +318,7 @@ async def world(session, monkeypatch):
         product_id=SOURCE_ID,
         seller_sku="SBX-01",
     )
-    fujiwa = await rv.seed_reference_shop(session)
+    client_shop_a = await rv.seed_reference_shop(session)
     await TikTokCredentialRepo(session).create(
         sandbox.shop.id,
         "sbx-token",
@@ -330,7 +330,7 @@ async def world(session, monkeypatch):
         scopes="seller.product.write",
     )
     await TikTokCredentialRepo(session).create(
-        fujiwa.shop.id,
+        client_shop_a.shop.id,
         "fuji-token",
         "fuji-refresh",
         utc_now_naive() + timedelta(days=30),
@@ -346,7 +346,7 @@ async def world(session, monkeypatch):
         "sandbox": sandbox.shop.id,
         "owner": sandbox.owner.id,
         "product": sandbox.product.id,
-        "fujiwa": fujiwa.shop.id,
+        "client_shop_a": client_shop_a.shop.id,
     }
     return ids, reviewer_id
 
@@ -577,7 +577,7 @@ async def test_a_create_card_on_a_non_sandbox_shop_is_not_executable(session, wo
     ids, reviewer_id = world
     card = ActionCard(
         id=uuid.uuid4(),
-        shop_id=ids["fujiwa"],
+        shop_id=ids["client_shop_a"],
         workflow_key="create_product",
         subject_type="product",
         subject_id=uuid.uuid4().hex,
@@ -596,7 +596,7 @@ async def test_a_create_card_on_a_non_sandbox_shop_is_not_executable(session, wo
     with pytest.raises(approval_module.ApproverNotShopMember):
         await approval_module.approve_action_card(
             session,
-            shop_id=ids["fujiwa"],
+            shop_id=ids["client_shop_a"],
             action_card_id=card.id,
             approved_by_user_id=reviewer_id,
             allow_create_product=True,
@@ -604,12 +604,12 @@ async def test_a_create_card_on_a_non_sandbox_shop_is_not_executable(session, wo
     await session.rollback()
     # Even the shop's own user cannot run the sandbox-only create workflow there.
     owner_id = (
-        await session.execute(select(Shop.user_id).where(Shop.id == ids["fujiwa"]))
+        await session.execute(select(Shop.user_id).where(Shop.id == ids["client_shop_a"]))
     ).scalar_one()
     with pytest.raises(approval_module.WorkflowNotExecutable):
         await approval_module.approve_action_card(
             session,
-            shop_id=ids["fujiwa"],
+            shop_id=ids["client_shop_a"],
             action_card_id=card_id,
             approved_by_user_id=owner_id,
             allow_create_product=True,
@@ -619,10 +619,10 @@ async def test_a_create_card_on_a_non_sandbox_shop_is_not_executable(session, wo
 
 async def test_a_masked_reviewer_gets_no_create_card(session, world, monkeypatch):
     ids, reviewer_id = world
-    monkeypatch.setenv("REVIEWER_SHOP_ID", str(ids["fujiwa"]))
+    monkeypatch.setenv("REVIEWER_SHOP_ID", str(ids["client_shop_a"]))
     async with client_for(build_app(session)) as client:
         listed = await client.get(
-            "/v1/demo/decisions", headers=_headers(reviewer_id, shop_alias_id(ids["fujiwa"]))
+            "/v1/demo/decisions", headers=_headers(reviewer_id, shop_alias_id(ids["client_shop_a"]))
         )
     assert listed.status_code == 200
-    assert await _create_cards(session, ids["fujiwa"]) == []
+    assert await _create_cards(session, ids["client_shop_a"]) == []
