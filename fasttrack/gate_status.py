@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """fasttrack/gate_status.py <tree-or-commit> [--no-ci] — is the deploy gate complete for this tree?
 
-The gate is complete when EITHER source says so (phase 2, owner 2026-11-17):
+The gate is complete when EITHER source says so (phase 2, owner 2026-11-17; W52 train 2026-12-08):
 
-  ci     a GitHub run of .github/workflows/fasttrack-pr.yml on a PR from this repository
-         concluded success and its `gate` job uploaded the artifact fasttrack-gate-<tree>.
-         That job runs only when heads, frontend, static, unit (8 shards) and check
-         (8 shards, throwaway Postgres) all passed on the PR's merge commit.
+  ci     the artifact fasttrack-gate-<tree>, uploaded by the `gate` job of the FULL gate
+         (.github/workflows/fasttrack-gate.yml), which runs only when heads, frontend, static,
+         unit (8 shards) and check (8 shards, throwaway Postgres) all passed on that tree, from:
+           - a deploy-train run (.github/workflows/fasttrack-train.yml, schedule or
+             workflow_dispatch, on fasttrack/optimize-product). The run's own conclusion is not
+             used: a train that bisected concludes failure while the set it shipped passed, and
+             the deploy reads the gate while the train is still finishing;
+           - a dispatch of fasttrack-gate.yml on fasttrack/optimize-product (urgent single PR),
+             concluded success;
+           - transition: an old full fasttrack-pr.yml pull_request run, concluded success.
+         Runs from forks or from another branch's copy of these workflows never count.
   local  <state dir>/predeploy/<tree>/job-<name>.json written by fasttrack/predeploy.sh:
          every gate job PASS, not --fast, from a clean tree that contained the deploy tip.
 
@@ -15,7 +22,8 @@ Keyed by TREE, so a merge commit whose tree equals the tested PR merge commit is
 Exit 0 = valid for a tag, 1 = not.
 
 Trust: a same-repo branch with push access can forge a gate artifact through a modified
-fasttrack-pr.yml. Accepted, because push access can already change the deploy workflow itself;
+fasttrack-pr.yml (the transition source). Train and dispatched-gate runs count only from the deploy
+branch's own copy of those workflows (head_branch == fasttrack/optimize-product). Accepted, because push access can already change the deploy workflow itself;
 the mitigation is owner-only branch protection / CODEOWNERS on .github/workflows.
 
 --ci-only [--github-output FILE] is the deploy workflow's decision (W50 A9): it asks GitHub only
@@ -38,7 +46,11 @@ from typing import Any, Callable
 
 GATE_JOBS = ("heads", "frontend", "static", "unit", "check")
 PR_WORKFLOW = ".github/workflows/fasttrack-pr.yml"
+TRAIN_WORKFLOW = ".github/workflows/fasttrack-train.yml"
+GATE_WORKFLOW = ".github/workflows/fasttrack-gate.yml"
+DEPLOY_BRANCH = "fasttrack/optimize-product"
 ARTIFACT_PREFIX = "fasttrack-gate-"
+FAST_PREFIX = "fasttrack-fast-"  # W52 T2: the fast PR check's record (state.py ready)
 
 
 def resolve_tree(ref: str) -> str:
@@ -82,9 +94,31 @@ def _github_get() -> Callable[[str], Any]:
     return mod.github_get
 
 
-def ci_gate(tree: str, get: Callable[[str], Any], repo: str) -> tuple[bool, str]:
-    """(valid, detail) from GitHub: a successful PR-workflow run that recorded this tree."""
-    arts = get(f"/repos/{repo}/actions/artifacts?name={ARTIFACT_PREFIX}{tree}&per_page=20")
+def gate_run_kind(run: dict[str, Any]) -> str | None:
+    """Which full-gate source a workflow run is: "train", "dispatch", "pr" (transition) or None."""
+    path, event, branch = run.get("path"), run.get("event"), run.get("head_branch")
+    if (
+        path == TRAIN_WORKFLOW
+        and event in ("schedule", "workflow_dispatch")
+        and branch == DEPLOY_BRANCH
+    ):
+        return "train"
+    if path == GATE_WORKFLOW and event == "workflow_dispatch" and branch == DEPLOY_BRANCH:
+        return "dispatch"
+    if path == PR_WORKFLOW and event == "pull_request":
+        return "pr"
+    return None
+
+
+def _artifact_gate(
+    tree: str,
+    get: Callable[[str], Any],
+    repo: str,
+    prefix: str,
+    kind_of: Callable[[dict[str, Any]], str | None],
+    missing: str,
+) -> tuple[bool, str]:
+    arts = get(f"/repos/{repo}/actions/artifacts?name={prefix}{tree}&per_page=20")
     rejected: list[str] = []
     for art in arts.get("artifacts", []):
         if art.get("expired"):
@@ -97,23 +131,53 @@ def ci_gate(tree: str, get: Callable[[str], Any], repo: str) -> tuple[bool, str]
             rejected.append(f"run {wr['id']} is from a fork")
             continue
         run = get(f"/repos/{repo}/actions/runs/{wr['id']}")
-        if run.get("path") != PR_WORKFLOW or run.get("event") != "pull_request":
-            rejected.append(f"run {wr['id']} is not {PR_WORKFLOW} on a pull_request")
+        kind = kind_of(run)
+        if kind is None:
+            rejected.append(
+                f"run {wr['id']} is not a gate source ({run.get('path')} on {run.get('event')})"
+            )
             continue
-        if run.get("conclusion") != "success":
+        if kind != "train" and run.get("conclusion") != "success":
             # The latest qualifying run for this tree decides (artifacts come newest first):
             # an older pass must not outvote a newer failure.
             return False, f"NOT valid — run {wr['id']} concluded {run.get('conclusion')}"
         prs = ",".join(f"#{pr.get('number')}" for pr in run.get("pull_requests") or [])
-        return True, f"PASS run {run['id']} {prs} {run.get('updated_at')} {run.get('html_url')}"
+        return True, (
+            f"PASS ({kind}) run {run['id']} {prs} {run.get('updated_at')} {run.get('html_url')}"
+        )
     if rejected:
         return False, "NOT valid — " + "; ".join(rejected)
-    return False, "MISSING — no passing fasttrack-pr.yml run for this tree"
+    return False, missing
+
+
+def ci_gate(tree: str, get: Callable[[str], Any], repo: str) -> tuple[bool, str]:
+    """(valid, detail) from GitHub: a full-gate record for this tree from a train run, a dispatch of
+    fasttrack-gate.yml on the deploy branch, or (transition) an old full fasttrack-pr.yml run."""
+    return _artifact_gate(
+        tree, get, repo, ARTIFACT_PREFIX, gate_run_kind,
+        "MISSING — no passing train / full-gate run for this tree",
+    )  # fmt: skip
+
+
+def fast_gate(tree: str, get: Callable[[str], Any], repo: str) -> tuple[bool, str]:
+    """(green, detail): the FAST PR check (fasttrack-pr.yml) passed on this merge-commit tree.
+    Enough for `state.py ready`; never enough for a deploy tag."""
+
+    def kind_of(run: dict[str, Any]) -> str | None:
+        return (
+            "fast"
+            if run.get("path") == PR_WORKFLOW and run.get("event") == "pull_request"
+            else None
+        )
+
+    return _artifact_gate(
+        tree, get, repo, FAST_PREFIX, kind_of, "MISSING — no passing fast PR check for this tree"
+    )
 
 
 def deploy_gate_mode(tree: str, get: Callable[[str], Any], repo: str) -> tuple[str, str]:
-    """("valid" | "none", detail) for the deploy workflow. Fails closed: only a confirmed passing
-    PR run for exactly this tree gives "valid"; a missing artifact or any error gives "none"."""
+    """("valid" | "none", detail) for the deploy workflow. Fails closed: only a confirmed full-gate
+    record for exactly this tree gives "valid"; a missing artifact or any error gives "none"."""
     try:
         ok, detail = ci_gate(tree, get, repo)
     except Exception as exc:  # network, token, permissions, bad JSON: run the full gate

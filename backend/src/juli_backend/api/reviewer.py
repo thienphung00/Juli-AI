@@ -190,6 +190,7 @@ LIVE_PIN_ROUTES: dict[tuple[str, str], tuple[Literal["read", "write"], str]] = {
     ("POST", _R + "demo_shopee_reco_manual:create_manual_card"): ("write", "Tự tạo: Chọn"),
     (_GET, _R + "demo_shopee_reco_plan:get_plan"): ("read", "Kế hoạch"),
     (_GET, _R + "demo_shopee_reco_plan:get_aggregate"): ("read", "Kế hoạch"),
+    (_GET, _R + "demo_shopee_reco_plan:get_plan_stock"): ("read", "Kế hoạch"),
     (_GET, _R + "demo_shopee_reco_plan:list_plans"): ("read", "Kế hoạch"),
     (_GET, _R + "demo_shopee_reco_plan:plan_by_code"): ("read", "Kế hoạch"),
     (_GET, _R + "demo_shopee_reco_plan:get_plan_by_id"): ("read", "Kế hoạch"),

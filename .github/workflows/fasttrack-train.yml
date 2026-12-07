@@ -1,0 +1,272 @@
+name: Fast-track deploy train
+
+# W52 T1 (owner D359/D360, 2026-12-08). Sessions stop at "ready"; this train ships.
+#
+#   plan     refuse while a fasttrack-deploy.yml run is not completed; candidates = open PRs into
+#            fasttrack/optimize-product labeled `train:ready` by an allowed actor (the label is set by
+#            `state.py ready` / `state.py autotag approve` only when every slice is ready AND the owner
+#            approved auto-tag; fasttrack-train-label.yml removes it on any new push). Order: the
+#            `batches` input order, else PR number. Merge them onto the tip (--no-ff) as
+#            fasttrack/train-<UTC stamp>; a PR that conflicts is skipped, commented and unlabeled.
+#   gate0    the FULL gate (fasttrack-gate.yml, workflow_call) on the train commit.
+#   round1-3 only when red: bisect. Each round re-gates good+A and good+B (the halves of the
+#            suspects) in parallel; at most 3 extra rounds (fasttrack/train.py has the rules).
+#   ship     fast-forward the deploy branch to the largest green set (never force), push ONE tag
+#            fasttrack-deploy-<UTC stamp> (tag-deploy.sh's format), so fasttrack-deploy.yml runs
+#            unchanged; comment on culprit PRs and remove their label. Log = PR numbers + job names.
+#
+# Token: secrets.FASTTRACK_TRAIN_TOKEN (fine-grained PAT of the repository admin, or a GitHub App
+# token): contents + pull-requests + issues write, workflows write. The default GITHUB_TOKEN cannot
+# be used: a tag it pushes does not start fasttrack-deploy.yml, and only admins may create
+# fasttrack-deploy-* tags (ruleset Protect_deploy_tags). Missing secret = the plan job fails.
+#
+# Schedule: GitHub runs `schedule` only from the DEFAULT branch (main). A scheduled run there
+# only dispatches this workflow on fasttrack/optimize-product (job `trampoline`); the train itself
+# runs only from the deploy branch. "Ship now" (owner):
+#   gh workflow run fasttrack-train.yml --ref fasttrack/optimize-product -f ship_now=true [-f batches="2401 2405"]
+# Without ship_now=true a dispatch is a dry run: it lists the candidates and stops.
+
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      ship_now:
+        description: "true = merge, gate and tag now; false = dry run (list candidates only)"
+        type: boolean
+        default: false
+      batches:
+        description: "optional: PR numbers or batch branch names, in merge order (space or comma separated)"
+        type: string
+        default: ""
+
+concurrency:
+  group: fasttrack-train
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  trampoline:
+    name: Scheduled run on the default branch -> dispatch the train on the deploy branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'schedule' && github.ref != 'refs/heads/fasttrack/optimize-product'
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch fasttrack-train.yml on fasttrack/optimize-product
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          curl -sS -f -X POST -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/actions/workflows/fasttrack-train.yml/dispatches" \
+            -d '{"ref":"fasttrack/optimize-product","inputs":{"ship_now":"true"}}'
+          echo "dispatched the train on fasttrack/optimize-product"
+
+  plan:
+    name: Plan and build the train
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: github.ref == 'refs/heads/fasttrack/optimize-product'
+    outputs:
+      go: ${{ steps.plan.outputs.go }}
+      sha: ${{ steps.plan.outputs.sha }}
+      state: ${{ steps.plan.outputs.state }}
+    steps:
+      - name: The train token is configured
+        env:
+          TRAIN_TOKEN: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
+        run: |
+          if [ -z "${TRAIN_TOKEN}" ]; then
+            echo "::error::secret FASTTRACK_TRAIN_TOKEN is not set. The train needs it to push the train branch, fast-forward fasttrack/optimize-product and push the deploy tag (GITHUB_TOKEN pushes do not start fasttrack-deploy.yml). See fasttrack/PIPELINE.md, section Deploy train."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: fasttrack/optimize-product
+          fetch-depth: 0
+          token: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
+      - name: Candidates, deploy-running check, train commit
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TRAIN_TOKEN: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
+          SHIP_NOW: ${{ github.event_name == 'schedule' || inputs.ship_now }}
+          BATCHES: ${{ inputs.batches }}
+        run: |
+          set -o pipefail
+          python3 fasttrack/train.py plan --ship-now "${SHIP_NOW}" --batches "${BATCHES}" \
+            --github-output "${GITHUB_OUTPUT}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  gate0:
+    name: gate r0
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    uses: ./.github/workflows/fasttrack-gate.yml
+    with:
+      ref: ${{ needs.plan.outputs.sha }}
+
+  round1:
+    name: Bisect round 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [plan, gate0]
+    if: ${{ !cancelled() && needs.plan.outputs.go == 'true' && needs.gate0.result == 'failure' }}
+    outputs:
+      state: ${{ steps.round.outputs.state }}
+      sha_a: ${{ steps.round.outputs.sha_a }}
+      sha_b: ${{ steps.round.outputs.sha_b }}
+      more: ${{ steps.round.outputs.more }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: fasttrack/optimize-product
+          fetch-depth: 0
+          token: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
+      - name: Split the suspects and build the halves
+        id: round
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.plan.outputs.state }}
+          RESULT_A: "${{ needs.gate0.result }}"
+          RESULT_B: ""
+        run: |
+          set -o pipefail
+          python3 fasttrack/train.py round --k 1 --state "${STATE}" \
+            --result-a "${RESULT_A}" --result-b "${RESULT_B}" \
+            --github-output "${GITHUB_OUTPUT}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  gate1a:
+    name: gate r1a
+    needs: round1
+    if: ${{ !cancelled() && needs.round1.outputs.sha_a != '' }}
+    uses: ./.github/workflows/fasttrack-gate.yml
+    with:
+      ref: ${{ needs.round1.outputs.sha_a }}
+
+  gate1b:
+    name: gate r1b
+    needs: round1
+    if: ${{ !cancelled() && needs.round1.outputs.sha_b != '' }}
+    uses: ./.github/workflows/fasttrack-gate.yml
+    with:
+      ref: ${{ needs.round1.outputs.sha_b }}
+
+  round2:
+    name: Bisect round 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [round1, gate1a, gate1b]
+    if: ${{ !cancelled() && needs.round1.result == 'success' && needs.round1.outputs.more == 'true' }}
+    outputs:
+      state: ${{ steps.round.outputs.state }}
+      sha_a: ${{ steps.round.outputs.sha_a }}
+      sha_b: ${{ steps.round.outputs.sha_b }}
+      more: ${{ steps.round.outputs.more }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: fasttrack/optimize-product
+          fetch-depth: 0
+          token: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
+      - name: Split the suspects and build the halves
+        id: round
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.round1.outputs.state }}
+          RESULT_A: "${{ needs.gate1a.result }}"
+          RESULT_B: "${{ needs.gate1b.result }}"
+        run: |
+          set -o pipefail
+          python3 fasttrack/train.py round --k 2 --state "${STATE}" \
+            --result-a "${RESULT_A}" --result-b "${RESULT_B}" \
+            --github-output "${GITHUB_OUTPUT}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  gate2a:
+    name: gate r2a
+    needs: round2
+    if: ${{ !cancelled() && needs.round2.outputs.sha_a != '' }}
+    uses: ./.github/workflows/fasttrack-gate.yml
+    with:
+      ref: ${{ needs.round2.outputs.sha_a }}
+
+  gate2b:
+    name: gate r2b
+    needs: round2
+    if: ${{ !cancelled() && needs.round2.outputs.sha_b != '' }}
+    uses: ./.github/workflows/fasttrack-gate.yml
+    with:
+      ref: ${{ needs.round2.outputs.sha_b }}
+
+  round3:
+    name: Bisect round 3
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [round2, gate2a, gate2b]
+    if: ${{ !cancelled() && needs.round2.result == 'success' && needs.round2.outputs.more == 'true' }}
+    outputs:
+      state: ${{ steps.round.outputs.state }}
+      sha_a: ${{ steps.round.outputs.sha_a }}
+      sha_b: ${{ steps.round.outputs.sha_b }}
+      more: ${{ steps.round.outputs.more }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: fasttrack/optimize-product
+          fetch-depth: 0
+          token: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
+      - name: Split the suspects and build the halves
+        id: round
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.round2.outputs.state }}
+          RESULT_A: "${{ needs.gate2a.result }}"
+          RESULT_B: "${{ needs.gate2b.result }}"
+        run: |
+          set -o pipefail
+          python3 fasttrack/train.py round --k 3 --state "${STATE}" \
+            --result-a "${RESULT_A}" --result-b "${RESULT_B}" \
+            --github-output "${GITHUB_OUTPUT}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  gate3a:
+    name: gate r3a
+    needs: round3
+    if: ${{ !cancelled() && needs.round3.outputs.sha_a != '' }}
+    uses: ./.github/workflows/fasttrack-gate.yml
+    with:
+      ref: ${{ needs.round3.outputs.sha_a }}
+
+  gate3b:
+    name: gate r3b
+    needs: round3
+    if: ${{ !cancelled() && needs.round3.outputs.sha_b != '' }}
+    uses: ./.github/workflows/fasttrack-gate.yml
+    with:
+      ref: ${{ needs.round3.outputs.sha_b }}
+
+  ship:
+    name: Ship the largest green set (fast-forward + one tag)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [plan, gate0, round1, gate1a, gate1b, round2, gate2a, gate2b, round3, gate3a, gate3b]
+    if: ${{ !cancelled() && needs.plan.outputs.go == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: fasttrack/optimize-product
+          fetch-depth: 0
+          token: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
+      - name: Fast-forward the deploy branch, push one deploy tag, comment on culprits
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TRAIN_TOKEN: ${{ secrets.FASTTRACK_TRAIN_TOKEN }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 fasttrack/train.py ship --needs "${NEEDS}" | tee -a "${GITHUB_STEP_SUMMARY}"; exit "${PIPESTATUS[0]}"

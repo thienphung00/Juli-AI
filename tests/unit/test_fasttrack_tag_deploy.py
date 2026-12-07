@@ -202,7 +202,7 @@ def test_auto_refuses_when_gate_not_valid(box):
     box[3]["GATE_OK"] = "0"
     r = tag(box, "--auto", "--batch", BATCH, sha=sha)
     assert r.returncode == 1
-    assert "the gate is not complete for this tree" in r.stderr
+    assert "the full gate is not complete for this tree" in r.stderr
 
 
 def test_auto_refuses_when_state_check_blocks(box):

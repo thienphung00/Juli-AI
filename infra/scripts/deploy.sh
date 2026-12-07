@@ -118,12 +118,18 @@ lane_changed() {
         note "${lane}: cannot diff ${live}..${target_sha} — treating as changed" >&2
         return 0
     fi
+    # Pure-bash prefix match. Piping the diff into `grep -q` under pipefail returns 141
+    # (SIGPIPE) once the file list outgrows the pipe buffer (~64 KB): grep -q exits on
+    # the first hit, printf dies, the pipeline "fails", and a changed lane was skipped
+    # as unchanged (2026-12-07, a 1557-file diff).
     matched=1
     while IFS= read -r filter; do
-        if printf '%s\n' "${diff}" | grep -q "^${filter}"; then
-            matched=0
-            break
-        fi
+        while IFS= read -r path; do
+            if [[ "${path}" == "${filter}"* ]]; then
+                matched=0
+                break 2
+            fi
+        done <<< "${diff}"
     done < <(lane_path_filters "${lane}")
     return "${matched}"
 }
@@ -428,7 +434,7 @@ verify_celery_worker_queues() {
         missing=""
         while IFS= read -r q; do
             [ -n "${q}" ] || continue
-            printf '%s\n' "${banner}" | grep -qE '\.>[[:space:]]+'"${q}"'([[:space:]]|$)' \
+            grep -qE '\.>[[:space:]]+'"${q}"'([[:space:]]|$)' <<< "${banner}" \
                 || missing="${missing} ${q}"
         done <<< "${expected}"
         [ -z "${missing}" ] && { echo "PASS: ${unit} subscribed to:${expected//$'\n'/ }"; return 0; }

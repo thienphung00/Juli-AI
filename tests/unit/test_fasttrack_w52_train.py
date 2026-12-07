@@ -1,0 +1,684 @@
+"""W52 T1/T2 (owner D359/D360): the deploy train, the fast PR check, the reusable full gate and
+the `train:ready` label. Workflow structure via yaml.safe_load (actionlint is not installed);
+candidate selection, bisect and label logic with fake GitHub payloads. No network, no database."""
+
+from __future__ import annotations
+
+import datetime as dt
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+WF = REPO / ".github" / "workflows"
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+train = _load("w52_train", REPO / "fasttrack" / "train.py")
+gate_status = _load("w52_gate_status", REPO / "fasttrack" / "gate_status.py")
+state = _load("w52_state", REPO / "fasttrack" / "state.py")
+
+
+def _wf(name: str) -> tuple[str, dict]:
+    text = (WF / name).read_text()
+    return text, yaml.safe_load(text)
+
+
+TRAIN_TEXT, TRAIN = _wf("fasttrack-train.yml")
+GATE_TEXT, GATE = _wf("fasttrack-gate.yml")
+PR_TEXT, PR = _wf("fasttrack-pr.yml")
+LABEL_TEXT, LABEL = _wf("fasttrack-train-label.yml")
+FIVE = ["heads", "frontend", "backend-unit", "static", "check"]
+
+
+# ---- T1a/T1e: train triggers, concurrency, token --------------------------------------------
+
+
+def test_train_runs_every_two_hours_and_on_ship_now_with_an_optional_batches_list():
+    on = TRAIN[True]  # YAML 1.1 reads `on` as True
+    assert on["schedule"] == [{"cron": "23 */2 * * *"}]
+    inputs = on["workflow_dispatch"]["inputs"]
+    assert inputs["ship_now"]["type"] == "boolean" and inputs["ship_now"]["default"] is False
+    assert inputs["batches"]["type"] == "string" and inputs["batches"]["default"] == ""
+
+
+def test_one_train_at_a_time_never_cancelled():
+    assert TRAIN["concurrency"] == {"group": "fasttrack-train", "cancel-in-progress": False}
+
+
+def test_the_default_token_is_read_only_and_the_train_secret_is_checked_first():
+    assert TRAIN["permissions"] == {
+        "contents": "read",
+        "actions": "read",
+        "pull-requests": "read",
+        "issues": "read",
+    }
+    first = TRAIN["jobs"]["plan"]["steps"][0]
+    assert first["env"]["TRAIN_TOKEN"] == "${{ secrets.FASTTRACK_TRAIN_TOKEN }}"
+    assert '[ -z "${TRAIN_TOKEN}" ]' in first["run"] and "exit 1" in first["run"]
+    assert "::error::secret FASTTRACK_TRAIN_TOKEN is not set" in first["run"]
+
+
+def test_the_train_runs_only_from_the_deploy_branch_and_the_schedule_trampolines_there():
+    assert TRAIN["jobs"]["plan"]["if"] == "github.ref == 'refs/heads/fasttrack/optimize-product'"
+    tramp = TRAIN["jobs"]["trampoline"]
+    assert "github.event_name == 'schedule'" in tramp["if"]
+    assert tramp["permissions"] == {"actions": "write"}
+    run = tramp["steps"][0]["run"]
+    assert "fasttrack-train.yml/dispatches" in run and '"ref":"fasttrack/optimize-product"' in run
+
+
+def test_every_push_in_the_train_is_plain_and_one_tag_only():
+    src = (REPO / "fasttrack" / "train.py").read_text()
+    assert "--force" not in src and "+refs/heads" not in src
+    # `--tags` appears only in the read-only ls-remote that refuses an existing tag name.
+    assert src.count("--tags") == 1 and '"ls-remote", "--tags"' in src
+    assert "--force" not in TRAIN_TEXT and "--tags" not in TRAIN_TEXT
+    # train branch, deploy-branch fast-forward, one tag: three pushes, none forced
+    assert src.count('git("push"') == 3
+    assert 'f"{sha}:refs/heads/{DEPLOY_BRANCH}"' in src and 'f"refs/tags/{tag}"' in src
+
+
+# ---- T1b/T1d: gate calls reuse fasttrack-gate.yml; bisect rounds ----------------------------
+
+
+def test_the_full_gate_is_called_not_copied():
+    calls = {k: j for k, j in TRAIN["jobs"].items() if "uses" in j}
+    assert sorted(calls) == ["gate0", "gate1a", "gate1b", "gate2a", "gate2b", "gate3a", "gate3b"]
+    assert {j["uses"] for j in calls.values()} == {"./.github/workflows/fasttrack-gate.yml"}
+    assert calls["gate0"]["with"]["ref"] == "${{ needs.plan.outputs.sha }}"
+    for k in (1, 2, 3):
+        for h in "ab":
+            job = calls[f"gate{k}{h}"]
+            assert job["needs"] == f"round{k}"
+            assert job["with"]["ref"] == f"${{{{ needs.round{k}.outputs.sha_{h} }}}}"
+            assert job["name"].startswith("gate ")  # train.failed_jobs(prefix="gate")
+    # No test command is duplicated in the train itself.
+    assert "pytest" not in TRAIN_TEXT and "mypy" not in TRAIN_TEXT
+
+
+def test_bisect_rounds_chain_and_stop_after_three():
+    jobs = TRAIN["jobs"]
+    assert "needs.gate0.result == 'failure'" in jobs["round1"]["if"]
+    for k in (2, 3):
+        assert jobs[f"round{k}"]["needs"] == [f"round{k - 1}", f"gate{k - 1}a", f"gate{k - 1}b"]
+        assert f"needs.round{k - 1}.outputs.more == 'true'" in jobs[f"round{k}"]["if"]
+        assert "!cancelled()" in jobs[f"round{k}"]["if"]
+    assert "round4" not in jobs and train.MAX_EXTRA_ROUNDS == 3
+    ship = jobs["ship"]
+    want = ["plan", "gate0"] + [f"round{k}" for k in (1, 2, 3)]
+    want += [f"gate{k}{h}" for k in (1, 2, 3) for h in "ab"]
+    assert sorted(ship["needs"]) == sorted(want)
+    assert "!cancelled()" in ship["if"]
+    assert ship["steps"][-1]["env"]["NEEDS"] == "${{ toJSON(needs) }}"
+
+
+def test_gate_workflow_checks_out_the_requested_ref_in_every_job():
+    assert GATE[True]["workflow_call"]["inputs"]["ref"]["required"] is True
+    assert GATE[True]["workflow_dispatch"]["inputs"]["pr"]["required"] is True
+    assert (
+        "inputs.ref" in GATE["env"]["GATE_REF"] and "refs/pull/{0}/merge" in GATE["env"]["GATE_REF"]
+    )
+    assert sorted(GATE["jobs"]) == sorted([*FIVE, "gate"])
+    for name, job in GATE["jobs"].items():
+        co = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
+        assert co["with"]["ref"] == "${{ env.GATE_REF }}", name
+    assert (
+        GATE[True]["workflow_call"]["outputs"]["tree"]["value"] == "${{ jobs.gate.outputs.tree }}"
+    )
+
+
+# ---- T2: the fast PR check ------------------------------------------------------------------
+
+
+def test_pr_check_is_fast_and_carries_no_full_gate_job():
+    assert PR[True]["pull_request"]["branches"] == ["fasttrack/**"]
+    assert "secrets." not in PR_TEXT and PR["permissions"] == {"contents": "read"}
+    assert sorted(PR["jobs"]) == ["changes", "fast", "frontend", "python"]
+    for job in PR["jobs"].values():
+        assert "strategy" not in job  # no 8-shard matrices here any more
+    assert "fasttrack-gate-" not in PR_TEXT  # a PR run never makes a deploy-gate record
+    assert "pytest tests/unit" not in PR_TEXT and "vitest" not in PR_TEXT
+
+
+def test_pr_check_runs_check_sh_against_the_pr_base_and_lints_only_what_changed():
+    py = PR["jobs"]["python"]
+    assert py["if"] == "needs.changes.outputs.python == 'true'"
+    steps = {s.get("name"): s for s in py["steps"]}
+    run_check = steps["Run check.sh on the PR's changes"]
+    assert run_check["env"]["SINCE"] == "origin/${{ github.base_ref }}"
+    assert '--since "${SINCE}"' in run_check["run"] and "--shard" not in run_check["run"]
+    assert "migration_heads.py heads" in steps["migration_heads.py heads"]["run"]
+    mypy = steps["Mypy on the changed backend modules"]
+    assert (
+        mypy["if"] == "needs.changes.outputs.backend_py == 'true'" and "HEAD^1 HEAD" in mypy["run"]
+    )
+    fe = PR["jobs"]["frontend"]
+    assert "needs.changes.outputs.demo == 'true'" in fe["if"]
+    fe_steps = {s.get("name"): s for s in fe["steps"]}
+    assert (
+        fe_steps["Demo — eslint, tsc --noEmit"]["run"] == "pnpm lint:demo && pnpm type-check:demo"
+    )
+    assert (
+        fe_steps["Landing — eslint, tsc --noEmit"]["if"]
+        == "needs.changes.outputs.landing == 'true'"
+    )
+
+
+def test_the_fast_verdict_records_only_a_green_run():
+    fast = PR["jobs"]["fast"]
+    assert fast["needs"] == ["changes", "python", "frontend"]
+    assert fast["if"] == "${{ !cancelled() }}"
+    verdict = fast["steps"][1]["run"]
+    assert "success|skipped) ;;" in verdict and "exit 1" in verdict
+    upload = fast["steps"][-1]
+    assert upload["with"]["name"] == gate_status.FAST_PREFIX + "${{ env.TREE }}"
+
+
+def test_the_label_is_removed_on_every_new_push():
+    assert LABEL[True]["pull_request"]["types"] == ["synchronize"]
+    assert LABEL["permissions"] == {"pull-requests": "write"}
+    assert "secrets." not in LABEL_TEXT
+    run = LABEL["jobs"]["reset"]["steps"][0]["run"]
+    assert "-X DELETE" in run and "labels/train%3Aready" in run
+
+
+# ---- T1a: candidates and the label ---------------------------------------------------------
+
+
+def _pr(
+    n: int, *, label: bool = True, fork: bool = False, draft: bool = False, ref: str = ""
+) -> dict:
+    return {
+        "number": n,
+        "state": "open",
+        "draft": draft,
+        "base": {"ref": train.DEPLOY_BRANCH},
+        "head": {
+            "ref": ref or f"fasttrack/batch-{n}",
+            "repo": {"full_name": "x/fork" if fork else "o/r"},
+        },
+        "labels": [{"name": train.LABEL}] if label else [{"name": "other"}],
+    }
+
+
+def test_candidates_are_labeled_same_repo_non_draft_prs_in_pr_number_order():
+    prs = [_pr(9), _pr(3), _pr(5, label=False), _pr(4, fork=True), _pr(6, draft=True), _pr(7)]
+    trusted = {9: True, 3: True, 7: False}
+    cands, notes = train.select_candidates(
+        prs, "o/r", [], lambda n: (trusted[n], "ok" if trusted[n] else "labeled by someone")
+    )
+    assert [p["number"] for p in cands] == [3, 9]
+    assert notes == [
+        "#4: from a fork, never in the train",
+        "#6: draft",
+        "#7: label not trusted (labeled by someone)",
+    ]
+
+
+def test_the_batches_input_picks_and_orders_candidates():
+    prs = [_pr(3), _pr(9, ref="fasttrack/batch-1210-x"), _pr(12)]
+    cands, notes = train.select_candidates(
+        prs, "o/r", train.parse_batches("#12, fasttrack/batch-1210-x 44"), lambda n: (True, "")
+    )
+    assert [p["number"] for p in cands] == [12, 9]
+    assert notes == [f"44: not an open train:ready PR into {train.DEPLOY_BRANCH}"]
+
+
+def _ev(event: str, login: str, label: str = "train:ready") -> dict:
+    return {"event": event, "label": {"name": label}, "actor": {"login": login}}
+
+
+def test_only_the_latest_label_event_by_an_allowed_actor_counts():
+    owner = {"OwnerX"}
+    assert train.label_actor_ok([_ev("labeled", "ownerx")], owner) == (True, "labeled by ownerx")
+    assert train.label_actor_ok([_ev("labeled", "mallory")], owner)[0] is False
+    assert train.label_actor_ok(
+        [_ev("labeled", "ownerx"), _ev("unlabeled", "github-actions[bot]")], owner
+    ) == (
+        False,
+        "label was removed",
+    )
+    assert train.label_actor_ok([_ev("labeled", "ownerx", label="other")], owner) == (
+        False,
+        "no label event",
+    )
+
+
+def test_a_running_deploy_blocks_the_train():
+    runs = [
+        {"id": 1, "status": "completed"},
+        {"id": 2, "status": "in_progress"},
+        {"id": 3, "status": "queued"},
+    ]
+    assert train.deploy_busy(runs) == [2, 3]
+    assert train.deploy_busy([{"id": 1, "status": "completed"}]) == []
+
+
+class FakeApi:
+    def __init__(self, labels: list[str] | None = None, prs: list[dict] | None = None):
+        self.labels = list(labels or [])
+        self.prs = prs or []
+        self.calls: list[tuple[str, str, Any]] = []
+
+    def __call__(self, method: str, path: str, body: Any = None):
+        self.calls.append((method, path, body))
+        if method == "GET" and path.endswith("/labels?per_page=100"):
+            return [{"name": n} for n in self.labels]
+        if method == "POST" and path.endswith("/labels"):
+            self.labels += list(body["labels"])
+            return []
+        if method == "DELETE":
+            self.labels.remove(train.LABEL)
+            return None
+        if method == "GET" and "/pulls?" in path:
+            return self.prs
+        if method == "GET" and "/pulls/" in path:
+            return {"state": "closed", "base": {"ref": train.DEPLOY_BRANCH}}
+        raise AssertionError(path)
+
+
+def test_sync_label_adds_when_ready_and_removes_when_not():
+    api = FakeApi()
+    assert train.sync_label(api, "o/r", 7, []) == "label train:ready added to #7"
+    assert api.labels == [train.LABEL]
+    assert train.sync_label(api, "o/r", 7, []) == "label train:ready already on #7"
+    assert train.sync_label(api, "o/r", 7, ["slice s2 has no recorded ready line"]) == (
+        "label train:ready removed from #7"
+    )
+    assert api.labels == []
+    assert ("DELETE", "/repos/o/r/issues/7/labels/train%3Aready", None) in api.calls
+
+
+def test_the_batch_pr_is_found_by_head_branch_when_the_recorded_one_is_closed():
+    api = FakeApi(prs=[{"number": 41}])
+    assert train.find_batch_pr(api, "o/r", "fasttrack/batch-x", known=12) == 41
+    q = next(p for m, p, _ in api.calls if "/pulls?" in p)
+    assert "head=o%3Afasttrack%2Fbatch-x" in q and "base=fasttrack%2Foptimize-product" in q
+
+
+# ---- T1d: bisect ----------------------------------------------------------------------------
+
+
+def _simulate(cands: list[int], red) -> dict:
+    """Run the train's job graph the way the workflow does; `red(set)` is the gate oracle."""
+
+    def result(t: dict) -> str:
+        return "failure" if red(set(t["prs"])) else "success"
+
+    st0 = train.initial_state(cands, "sha0")
+    needs: dict = {
+        "plan": {"outputs": {"state": json.dumps(st0)}},
+        "gate0": {"result": result(st0["tested"][0])},
+    }
+    prev, ra, rb = st0, needs["gate0"]["result"], ""
+    run_next = ra == "failure"
+    for k in (1, 2, 3):
+        if not run_next:
+            needs[f"round{k}"] = {"result": "skipped", "outputs": {}}
+            needs[f"gate{k}a"] = needs[f"gate{k}b"] = {"result": "skipped"}
+            continue
+        st = train.plan_round(train.apply_results(prev, {"0": ra, "a": ra, "b": rb}), k)
+        for t in st["tested"]:
+            t["sha"] = f"sha{k}{t['id']}"
+        by = {t["id"]: t for t in st["tested"]}
+        ra = result(by["a"]) if "a" in by else "skipped"
+        rb = result(by["b"]) if "b" in by else "skipped"
+        more = bool(st["tested"]) and k < 3
+        needs[f"round{k}"] = {
+            "result": "success",
+            "outputs": {"state": json.dumps(st), "more": str(more).lower()},
+        }
+        needs[f"gate{k}a"], needs[f"gate{k}b"] = {"result": ra}, {"result": rb}
+        prev, run_next = st, more
+    return train.final_state(needs)
+
+
+def test_a_green_train_ships_everything_without_bisecting():
+    fin = _simulate([1, 2, 3, 4], lambda s: False)
+    assert (fin["good"], fin["good_sha"], fin["culprits"], fin["deferred"]) == (
+        [1, 2, 3, 4],
+        "sha0",
+        [],
+        [],
+    )
+
+
+@pytest.mark.parametrize("bad", [1, 2, 3, 4])
+def test_one_culprit_among_four_is_found_and_the_rest_ships(bad):
+    fin = _simulate([1, 2, 3, 4], lambda s: bad in s)
+    assert fin["culprits"] == [bad]
+    assert fin["good"] == [n for n in [1, 2, 3, 4] if n != bad] and fin["deferred"] == []
+
+
+def test_one_culprit_among_eight_needs_all_three_rounds():
+    fin = _simulate(list(range(1, 9)), lambda s: 6 in s)
+    assert fin["culprits"] == [6] and fin["good"] == [1, 2, 3, 4, 5, 7, 8]
+    assert fin["good_sha"].startswith("sha3")
+
+
+def test_a_single_red_candidate_is_its_own_culprit():
+    fin = _simulate([5], lambda s: True)
+    assert (fin["good"], fin["culprits"], fin["deferred"]) == ([], [5], [])
+
+
+def test_two_red_halves_bisect_the_first_and_defer_the_second():
+    # Both halves red: round 2 bisects the first half only; the second half keeps its label
+    # and waits for the next train (no blame without a single-PR red result).
+    fin = _simulate([1, 2, 3, 4], lambda s: bool(s & {1, 4}))
+    assert (fin["good"], fin["culprits"], fin["deferred"]) == ([2], [1], [3, 4])
+
+
+def test_an_interaction_between_two_prs_blames_the_later_one():
+    fin = _simulate([1, 2, 3, 4], lambda s: {1, 3} <= s)
+    assert fin["good"] == [1, 2, 4] and fin["culprits"] == [3]
+
+
+def test_whatever_three_rounds_cannot_separate_waits_for_the_next_train():
+    cands = list(range(1, 17))
+    fin = _simulate(cands, lambda s: 16 in s)
+    assert fin["culprits"] == [] and fin["deferred"] == [15, 16]
+    assert fin["good"] == list(range(1, 15))
+
+
+def test_a_cancelled_gate_stops_the_bisect_and_defers_the_suspects():
+    st = train.initial_state([1, 2], "s")
+    st = train.plan_round(train.apply_results(st, {"0": "failure"}), 1)
+    for t in st["tested"]:
+        t["sha"] = "x"
+    fin = train.finish(train.apply_results(st, {"a": "cancelled", "b": "success"}))
+    assert (fin["good"], fin["deferred"], fin["culprits"]) == ([], [1, 2], [])
+
+
+def test_a_subset_that_no_longer_merges_counts_as_red():
+    st = train.initial_state([1, 2], "s")
+    st = train.plan_round(train.apply_results(st, {"0": "failure"}), 1)
+    st["tested"][1]["sha"] = "built"  # set a (sha None) did not merge cleanly
+    fin = train.finish(train.apply_results(st, {"a": "skipped", "b": "success"}))
+    assert (fin["good"], fin["culprits"]) == ([2], [1])
+
+
+def test_halves_keep_ledger_order():
+    assert train.split_halves([5, 2, 9]) == ([5, 2], [9])
+    st = train.plan_round({**train.initial_state([5, 2, 9, 1], "s"), "tested": []}, 1)
+    assert [t["prs"] for t in st["tested"]] == [[5, 2], [9, 1]]
+
+
+def test_the_tag_name_matches_tag_deploy_sh():
+    script = (REPO / "fasttrack" / "bin" / "tag-deploy.sh").read_text()
+    assert 'TAG="fasttrack-deploy-$(date -u +%Y%m%dT%H%MZ)"' in script
+    assert train.TAG_FORMAT == "fasttrack-deploy-%Y%m%dT%H%MZ"
+    when = dt.datetime(2026, 12, 8, 9, 5, tzinfo=dt.UTC)
+    assert train.tag_name(when) == "fasttrack-deploy-20261208T0905Z"
+    deploy = (WF / "fasttrack-deploy.yml").read_text()
+    assert '"fasttrack-deploy-*"' in deploy
+
+
+def test_culprit_comments_name_jobs_only():
+    jobs = [
+        {"name": "gate r0 / Backend unit suite (no database, shard 3/8)", "conclusion": "failure"},
+        {"name": "gate r0 / Static analysis (mypy + bandit)", "conclusion": "success"},
+        {"name": "plan", "conclusion": "failure"},
+    ]
+    assert train.failed_jobs(jobs, "gate") == [
+        "gate r0 / Backend unit suite (no database, shard 3/8)"
+    ]
+
+
+def test_build_train_merges_in_order_and_skips_a_conflict(tmp_path, monkeypatch):
+    def g(*a: str) -> str:
+        return subprocess.run(
+            ["git", *a], cwd=tmp_path, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    g("init", "-q", "-b", "base")
+    g("config", "user.email", "t@example.com")
+    g("config", "user.name", "t")
+    (tmp_path / "f.txt").write_text("a\n")
+    g("add", "-A")
+    g("commit", "-qm", "base")
+    base = g("rev-parse", "HEAD")
+    for n, (fname, text) in {
+        1: ("one.txt", "1\n"),
+        2: ("f.txt", "two\n"),
+        3: ("f.txt", "three\n"),
+    }.items():
+        g("checkout", "-q", "-b", f"pr{n}", base)
+        (tmp_path / fname).write_text(text)
+        g("add", "-A")
+        g("commit", "-qm", f"pr {n}")
+        g("update-ref", f"refs/pull/{n}/head", "HEAD")
+    g("remote", "add", "origin", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    prs = [{"number": n, "head": {"ref": f"fasttrack/b{n}"}} for n in (1, 2, 3)]
+    sha, merged, skipped = train.build_train(base, prs, "fasttrack/train-x", "o/r", push=False)
+    assert (merged, skipped) == ([1, 2], [3])
+    log = g("log", "--format=%s", f"{base}..{sha}")
+    assert log.splitlines()[0] == "Merge pull request #2 from o/fasttrack/b2 (deploy train)"
+    assert g("status", "--porcelain") == ""
+
+
+# ---- T2: gate_status sources ------------------------------------------------------------------
+
+
+def _art(run_id: int) -> dict:
+    return {
+        "expired": False,
+        "workflow_run": {"id": run_id, "repository_id": 1, "head_repository_id": 1},
+    }
+
+
+CALLS: list[str] = []
+
+
+def _get(artifacts: dict[str, list[dict]], runs: dict[int, dict]):
+    CALLS.clear()
+
+    def get(path: str):
+        CALLS.append(path)
+        if "/actions/artifacts?" in path:
+            name = path.split("name=", 1)[1].split("&", 1)[0]
+            return {"artifacts": artifacts.get(name, [])}
+        return runs[int(path.rsplit("/", 1)[1])]
+
+    return get
+
+
+def _run(run_id: int, path: str, event: str, conclusion: str | None, branch: str) -> dict:
+    return {
+        "id": run_id,
+        "path": path,
+        "event": event,
+        "conclusion": conclusion,
+        "head_branch": branch,
+        "pull_requests": [],
+        "html_url": "https://example.invalid/r",
+        "updated_at": "2026-12-08T00:00:00Z",
+    }
+
+
+TREE = "t" * 40
+FULL = gate_status.ARTIFACT_PREFIX + TREE
+FAST = gate_status.FAST_PREFIX + TREE
+DEPLOY = gate_status.DEPLOY_BRANCH
+
+
+@pytest.mark.parametrize("conclusion", ["success", "failure", None])
+def test_a_train_record_is_valid_whatever_the_train_run_concluded(conclusion):
+    # A train that bisected concludes failure while the set it shipped passed; the deploy reads
+    # the gate while the train is still finishing (conclusion None).
+    get = _get(
+        {FULL: [_art(5)]},
+        {5: _run(5, gate_status.TRAIN_WORKFLOW, "workflow_dispatch", conclusion, DEPLOY)},
+    )
+    ok, detail = gate_status.ci_gate(TREE, get, "o/r")
+    assert ok and "(train) run 5" in detail
+    assert gate_status.deploy_gate_mode(TREE, get, "o/r")[0] == "valid"
+
+
+def test_a_scheduled_train_run_counts_too():
+    get = _get(
+        {FULL: [_art(5)]}, {5: _run(5, gate_status.TRAIN_WORKFLOW, "schedule", "success", DEPLOY)}
+    )
+    assert gate_status.ci_gate(TREE, get, "o/r")[0] is True
+
+
+def test_a_train_or_gate_run_from_another_branch_never_counts():
+    for path, event in (
+        (gate_status.TRAIN_WORKFLOW, "workflow_dispatch"),
+        (gate_status.GATE_WORKFLOW, "workflow_dispatch"),
+    ):
+        get = _get({FULL: [_art(5)]}, {5: _run(5, path, event, "success", "fasttrack/batch-evil")})
+        ok, detail = gate_status.ci_gate(TREE, get, "o/r")
+        assert not ok and "is not a gate source" in detail
+
+
+def test_a_dispatched_full_gate_needs_success():
+    good = _get(
+        {FULL: [_art(5)]},
+        {5: _run(5, gate_status.GATE_WORKFLOW, "workflow_dispatch", "success", DEPLOY)},
+    )
+    bad = _get(
+        {FULL: [_art(5)]},
+        {5: _run(5, gate_status.GATE_WORKFLOW, "workflow_dispatch", "failure", DEPLOY)},
+    )
+    assert gate_status.ci_gate(TREE, good, "o/r")[1].startswith("PASS (dispatch)")
+    assert gate_status.ci_gate(TREE, bad, "o/r") == (False, "NOT valid — run 5 concluded failure")
+
+
+def test_an_old_full_pr_run_still_counts_during_the_transition():
+    get = _get(
+        {FULL: [_art(5)]},
+        {5: _run(5, gate_status.PR_WORKFLOW, "pull_request", "success", "fasttrack/b")},
+    )
+    assert gate_status.ci_gate(TREE, get, "o/r")[1].startswith("PASS (pr)")
+
+
+def test_a_fast_check_is_never_a_deploy_gate():
+    runs = {5: _run(5, gate_status.PR_WORKFLOW, "pull_request", "success", "fasttrack/b")}
+    get = _get({FAST: [_art(5)]}, runs)
+    assert gate_status.ci_gate(TREE, get, "o/r")[0] is False
+    assert gate_status.deploy_gate_mode(TREE, get, "o/r")[0] == "none"
+    assert gate_status.fast_gate(TREE, get, "o/r")[1].startswith("PASS (fast) run 5")
+    assert CALLS[0].endswith(f"name={FULL}&per_page=20")
+    assert sum(c.endswith(f"name={FAST}&per_page=20") for c in CALLS) == 1
+
+
+def test_a_red_or_foreign_fast_check_does_not_count():
+    red = _get(
+        {FAST: [_art(5)]}, {5: _run(5, gate_status.PR_WORKFLOW, "pull_request", "failure", "b")}
+    )
+    other = _get(
+        {FAST: [_art(5)]},
+        {5: _run(5, gate_status.GATE_WORKFLOW, "workflow_dispatch", "success", DEPLOY)},
+    )
+    assert gate_status.fast_gate(TREE, red, "o/r")[0] is False
+    assert gate_status.fast_gate(TREE, other, "o/r")[0] is False
+    assert gate_status.fast_gate(TREE, _get({}, {}), "o/r") == (
+        False,
+        "MISSING — no passing fast PR check for this tree",
+    )
+
+
+# ---- T2: state.py ready accepts the fast check; the label never leaves a foreign clone --------
+
+
+def _pr_get(artifacts: dict[str, list[dict]], runs: dict[int, dict]):
+    inner = _get(artifacts, runs)
+
+    def get(path: str):
+        if path.endswith("/pulls/7"):
+            return {"merge_commit_sha": "m" * 40}
+        if "/git/commits/" in path:
+            return {"tree": {"sha": TREE}}
+        return inner(path)
+
+    return get
+
+
+def test_ready_accepts_a_green_fast_check(tmp_path, monkeypatch):
+    monkeypatch.setenv("JULI_FASTTRACK_STATE_DIR", str(tmp_path / "state"))
+    fast_run = {5: _run(5, gate_status.PR_WORKFLOW, "pull_request", "success", "fasttrack/b")}
+    problem, merge = state.ready_gate_problem(None, _pr_get({FAST: [_art(5)]}, fast_run), 7)
+    assert (problem, merge) == (None, "m" * 40)
+
+
+def test_ready_without_fast_check_or_full_gate_says_both(tmp_path, monkeypatch):
+    monkeypatch.setenv("JULI_FASTTRACK_STATE_DIR", str(tmp_path / "state"))
+    problem, _ = state.ready_gate_problem(None, _pr_get({}, {}), 7)
+    assert problem is not None
+    assert "MISSING — no passing train / full-gate run" in problem
+    assert "fast PR check: MISSING — no passing fast PR check" in problem
+
+
+def test_ready_still_accepts_a_full_gate_record(tmp_path, monkeypatch):
+    monkeypatch.setenv("JULI_FASTTRACK_STATE_DIR", str(tmp_path / "state"))
+    runs = {5: _run(5, gate_status.TRAIN_WORKFLOW, "workflow_dispatch", "success", DEPLOY)}
+    assert state.ready_gate_problem(None, _pr_get({FULL: [_art(5)]}, runs), 7) == (None, "m" * 40)
+
+
+def test_the_label_sync_never_touches_github_from_another_clone(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q", str(tmp_path / "r")], check=True)
+    monkeypatch.chdir(tmp_path / "r")
+    monkeypatch.setenv("JULI_FASTTRACK_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(state, "github_token", lambda: pytest.fail("no GitHub call expected"))
+    assert state.origin_is_repo() is False
+    assert (
+        state.sync_train_label("fasttrack/batch-x")
+        == f"train label: skipped (origin is not {state.REPO})"
+    )
+    monkeypatch.setenv("JULI_TRAIN_LABEL", "0")
+    assert (
+        state.sync_train_label("fasttrack/batch-x") == "train label: skipped (JULI_TRAIN_LABEL=0)"
+    )
+
+
+def test_origin_must_be_exactly_the_repo(tmp_path, monkeypatch):
+    r = tmp_path / "r"
+    subprocess.run(["git", "init", "-q", str(r)], check=True)
+    monkeypatch.chdir(r)
+    for url, want in (
+        (f"https://github.com/{state.REPO}.git", True),
+        (f"git@github.com:{state.REPO}.git", True),
+        (f"https://github.com/evil{state.REPO}.git", False),
+    ):
+        subprocess.run(["git", "remote", "remove", "origin"], capture_output=True)
+        subprocess.run(["git", "remote", "add", "origin", url], check=True)
+        assert state.origin_is_repo() is want, url
+
+
+def test_the_label_follows_the_autotag_conditions(tmp_path, monkeypatch):
+    monkeypatch.setenv("JULI_FASTTRACK_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(state, "origin_is_repo", lambda: True)
+    monkeypatch.setattr(state, "github_token", lambda: "tok")
+    api = FakeApi(prs=[{"number": 41}])
+
+    class FakeTrain:
+        curl_api = staticmethod(lambda tok: api)
+        find_batch_pr = staticmethod(train.find_batch_pr)
+        sync_label = staticmethod(train.sync_label)
+
+    monkeypatch.setattr(state, "_load_train", lambda: FakeTrain)
+    b = "fasttrack/batch-x"
+    with state.locked_state() as st:
+        st["slices"][f"{b}/s1"] = {"state": "ready"}
+    msg = state.sync_train_label(b)  # not approved for auto-tag: no label
+    assert msg.startswith("train label: no label (") and api.labels == []
+    with state.locked_state() as st:
+        st["facts"][f"autotag:{b}"] = {"value": "approved", "decision": 1}
+    assert state.sync_train_label(b) == "train label: label train:ready added to #41"
+    assert api.labels == [train.LABEL]

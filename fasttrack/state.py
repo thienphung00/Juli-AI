@@ -38,9 +38,12 @@ Commands (all print a short human summary; --json for machine output):
                                          the ONLY way to approve auto-tag (a decide never does)
   autotag check B                        OK only if approved and every slice of B has a ready line
                                          (used by tag-deploy.sh --auto)
+  train-label B                          W52: put `train:ready` on B's PR when `autotag check B` is
+                                         OK, else remove it (`ready` and `autotag approve` do this
+                                         too); the deploy train merges only labeled PRs
   ready SLICE --report P (--pr N | --sha MERGE_SHA) [--batch B] [--branch BR] [--session S]
-                                         record the slice "ready" ONLY if gate_status says VALID for
-                                         the PR's merge commit tree (CI or a full local run) and every row of the report's
+                                         record the slice "ready" ONLY if the PR's merge commit tree has
+                                         a green FAST PR check (W52) or a VALID full gate, and every row of the report's
                                          `## Acceptance` table has evidence (LIVE excepted); a PLATFORM
                                          row needs an existing capture older than the slice's first
                                          commit (or "waived: <reason>"). Exit 1 and say why otherwise.
@@ -84,6 +87,18 @@ W50b (grill 2026-12-07 G9/G10; components + rules from fasttrack/components.py, 
                                          migration take --component, default the batch's)
   msg TO TEXT [--batch B] [--session S]  message to a component or session (ledger + hook show
   msg --read (--batch B | --to X)        unread ones); --read marks them read
+
+W52 live results (owner D359/D360; the deploy workflow's live-check / screen-walk jobs):
+  live-result TAG --new N --pre M --metrics K --run-id R [--unverifiable Z]
+              [--screens S --screen-mismatches X --screen-failed F]
+                                         record the tag's live result (deploy_watch.py does it
+                                         from the job logs); new 0 auto-fills `done` for every
+                                         ready slice of every batch the tag contains; new > 0
+                                         adds a critical item LIVE-<time> to the tag's batches
+  live-waive TAG --approved-by "owner <date>" --reason R
+  live-gate [--no-fetch]                 exit 1 while the last deployed tag has a NEW live
+                                         mismatch without a waiver, or no live result 60 min
+                                         after it was tagged (tag-deploy.sh, the train)
 """
 
 from __future__ import annotations
@@ -713,6 +728,82 @@ def gate_problem(sha: str | None, get: Any, pr: int | None = None) -> tuple[str 
     ), sha
 
 
+def ready_gate_problem(
+    sha: str | None, get: Any, pr: int | None = None
+) -> tuple[str | None, str | None]:
+    """W52 T2: `ready` needs the FAST PR check green for the PR's merge-commit tree (the full gate
+    runs once per deploy train). A full-gate record (gate_problem) still counts. Same return shape
+    as gate_problem."""
+    full_problem, merge_sha = gate_problem(sha, get, pr)
+    if not full_problem:
+        return None, merge_sha
+    gs = _load_gate_status()
+    if pr is not None:
+        merge_sha, tree, problem = pr_merge_sha_and_tree(pr, get)
+        if problem:
+            return problem, merge_sha
+    else:
+        assert sha
+        tree = gs.resolve_tree(sha)
+    try:
+        ok, detail = gs.fast_gate(str(tree), get, REPO)
+    except Exception as exc:  # network / token
+        ok, detail = False, f"could not check GitHub: {str(exc)[:160]}"
+    if ok:
+        return None, merge_sha
+    return f"{full_problem}; fast PR check: {detail}", merge_sha
+
+
+# --------------------------------------------------------------------------------------
+# W52 T1a: the `train:ready` label is how the deploy train (CI) learns what STATE.json knows
+# --------------------------------------------------------------------------------------
+
+
+def _load_train() -> Any:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "fasttrack_train", Path(__file__).resolve().parent / "train.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def origin_is_repo() -> bool:
+    """The label lives on REPO: never touch GitHub from a clone of anything else (test repos)."""
+    out = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
+    url = out.stdout.strip().removesuffix(".git") if out.returncode == 0 else ""
+    return url.endswith(REPO) and url[: -len(REPO)].endswith(("/", ":"))
+
+
+def sync_train_label(batch: str) -> str:
+    """Put `train:ready` on the batch PR when every slice is ready AND the owner approved auto-tag
+    (autotag_problems is empty); take it off otherwise. Best effort: prints why it did nothing."""
+    if os.environ.get("JULI_TRAIN_LABEL", "1") == "0":
+        return "train label: skipped (JULI_TRAIN_LABEL=0)"
+    if not origin_is_repo():
+        return f"train label: skipped (origin is not {REPO})"
+    with locked_state(write=False) as st:
+        problems = autotag_problems(st, batch)
+        known = (st["batches"].get(batch) or {}).get("pr")
+    try:
+        tr = _load_train()
+        tok = github_token()
+        if not tok:
+            return "train label: not synced (no GitHub token)"
+        api = tr.curl_api(tok)
+        pr = tr.find_batch_pr(api, REPO, batch, int(known) if known else None)
+        if pr is None:
+            return f"train label: no open PR from {batch} into {DEPLOY_BRANCH} yet"
+        msg = tr.sync_label(api, REPO, pr, problems)
+    except Exception as exc:  # network / token: the recorded state still stands
+        return f"train label: not synced ({str(exc)[:160]}); retry: state.py train-label {batch}"
+    event("train-label", batch=batch, pr=pr, ready=not problems)
+    return "train label: " + msg + ("" if not problems else f" ({len(problems)} condition(s) open)")
+
+
 def is_waived(evidence: str) -> bool:
     return bool(re.match(r"(?i)^waived\b[\s:,;.—–-]*\w", evidence.strip()))
 
@@ -759,7 +850,7 @@ def evidence_problems(
         return ["the report has no `## Acceptance` table rows"]
     for r in rows:
         rid, ev = r["id"], r["evidence"]
-        if rid.upper() == "LIVE" and for_ready:
+        if rid.upper() in ("LIVE", "SCREEN") and for_ready:
             continue  # filled after the deploy; `done` checks it
         if not ev:
             problems.append(f"row {rid}: evidence cell is empty")
@@ -1476,14 +1567,17 @@ def render_ledger(
 ) -> str:
     """The batch ledger, most important first, cut to max_chars from the bottom."""
     if not batch:
-        return _cap(render_batches_summary(st).splitlines(), max_chars, None)
+        return _cap(
+            [*screen_due_lines(st), *render_batches_summary(st).splitlines()], max_chars, None
+        )
     b = st["batches"].get(batch, {})
     items = [i for i in st["items"] if i.get("batch") == batch]
     asks = [a for a in st["asks"] if a.get("batch") == batch]
     lines = [
+        *screen_due_lines(st, batch),
         f"BATCH LEDGER {batch}: status={b.get('status', 'unregistered')} pr={b.get('pr')} "
         f"head={str(b.get('head'))[:8]} pushed={b.get('pushed')} "
-        f"deploy tip={str(st['deploy_branch'].get('tip'))[:8]}"
+        f"deploy tip={str(st['deploy_branch'].get('tip'))[:8]}",
     ]
     if b.get("owns"):
         lines.append(f"owns: {', '.join(b['owns'])}")
@@ -1515,14 +1609,7 @@ def render_ledger(
     if work:
         lines.append("ITEMS TODO / DOING:")
         lines += [_item_line(i) for i in work]
-    decs = [d for d in st["decisions"] if d.get("batch") == batch][-10:]
-    if decs:
-        lines.append("DECISIONS (latest 10):")
-        for d in decs:
-            sup = f" SUPERSEDED by D{d['superseded_by']}" if d.get("superseded_by") else ""
-            ro = f"; rules out: {d['rules_out']}" if d.get("rules_out") else ""
-            its = f" items={','.join(d['items'])}" if d.get("items") else ""
-            lines.append(f"  D{d['id']}{sup}: {d['text'][:200]}{ro}{its}")
+    lines += decision_ledger_lines(st, batch, max_chars)
     answered = [a for a in asks if a.get("status") == "answered"]
     if answered:
         lines.append("ANSWERED QUESTIONS (do not ask again):")
@@ -1585,6 +1672,338 @@ def _cap(lines: list[str], max_chars: int, batch: str | None) -> str:
             return text
         kept.pop()
     return note[:max_chars]
+
+
+# --------------------------------------------------------------------------------------
+# W52 (owner D359/D360): decisions by component, enforced; SCREEN row for UI batches
+# --------------------------------------------------------------------------------------
+
+GLOBAL_COMPONENT = "all"
+DECISION_LEDGER_CHARS = 5000
+UNLABELLED_FILE = Path(
+    "/Users/macos/Juli-AI-v2/fasttrack-notes/2026-12-08/w52/decisions-unlabelled.md"
+)
+_DECISION_CITE = re.compile(r"(?<![A-Za-z0-9])D(\d+)(?![A-Za-z0-9])")
+_SCREEN_WAIVER = re.compile(r"(?i)^waived:\s*owner\s+\d{4}-\d{2}-\d{2}\s+\S")
+_LABEL_PATH_TOKEN = re.compile(
+    r"[\w@.\-]+(?:/[\w@.\-]+)+|\b[\w\-]+\.(?:py|tsx?|md|toml|sql|ya?ml|json|sh|css|js)\b"
+)
+LABEL_MAX_KEYWORD_COMPONENTS = 3
+
+
+def decision_active(d: dict[str, Any]) -> bool:
+    """A decision is active until a later decision supersedes it (or `active` is false)."""
+    return not d.get("superseded_by") and d.get("active") is not False
+
+
+def decision_components(d: dict[str, Any]) -> list[str]:
+    return list(d.get("components") or [])
+
+
+def batch_decisions(st: dict[str, Any], batch: str) -> list[dict[str, Any]]:
+    """Every active decision of the batch: made in it, global (`all`), or sharing a component."""
+    comps = set(batch_components(st, batch))
+    out = []
+    for d in st["decisions"]:
+        if not decision_active(d):
+            continue
+        dc = set(decision_components(d))
+        if d.get("batch") == batch or GLOBAL_COMPONENT in dc or (comps and dc & comps):
+            out.append(d)
+    return out
+
+
+def component_decisions(st: dict[str, Any], component: str) -> list[dict[str, Any]]:
+    return [
+        d
+        for d in st["decisions"]
+        if decision_active(d)
+        and (component in decision_components(d) or GLOBAL_COMPONENT in decision_components(d))
+    ]
+
+
+def decision_ledger_lines(st: dict[str, Any], batch: str, max_chars: int) -> list[str]:
+    """One truncated line per active decision of the batch's components; when the block would
+    exceed its share of the ledger, only the ids plus the command that prints them in full."""
+    decs = batch_decisions(st, batch)
+    unlabelled = sum(1 for d in st["decisions"] if decision_active(d) and "components" not in d)
+    lines: list[str] = []
+    if decs:
+        comps = batch_components(st, batch)
+        body = []
+        for d in decs:
+            ro = f"; rules out: {d['rules_out']}" if d.get("rules_out") else ""
+            its = f" items={','.join(d['items'])}" if d.get("items") else ""
+            body.append(f"  D{d['id']}: {d['text'][:160]}{ro}{its}")
+        budget = min(DECISION_LEDGER_CHARS, max(max_chars // 3, 400))
+        if len("\n".join(body)) <= budget:
+            lines.append(f"DECISIONS ({len(decs)} active for {', '.join(comps) or batch}):")
+            lines += body
+        else:
+            ids = ", ".join(f"D{d['id']}" for d in decs)
+            if len(ids) > budget:
+                ids = ids[:budget].rsplit(",", 1)[0] + ", ..."
+            lines.append(
+                f"DECISIONS ({len(decs)} active for {', '.join(comps) or batch}; too many to "
+                "list, read them with the commands below):"
+            )
+            lines.append(f"  ids: {ids}")
+            for c in comps[:12]:
+                lines.append(f"  python fasttrack/state.py decisions --component {c}")
+    if unlabelled:
+        lines.append(
+            f"({unlabelled} active decisions carry no component label yet: "
+            "state.py decisions-label)"
+        )
+    return lines
+
+
+def decision_citation_problems(
+    st: dict[str, Any], batch: str | None, rows: list[dict[str, str]]
+) -> list[str]:
+    """`ready` refuses a report whose Acceptance table has no row citing each active decision
+    of the batch's components (`D<n>`; its evidence may be `n/a: <reason>`)."""
+    if not batch or not batch_components(st, batch):
+        return []
+    cited = {int(m) for r in rows for m in _DECISION_CITE.findall(" ".join(r["cells"]))}
+    missing = [d["id"] for d in batch_decisions(st, batch) if d["id"] not in cited]
+    if not missing:
+        return []
+    return [
+        f"the Acceptance table has no row citing {len(missing)} owner decision(s) of the batch's "
+        "components (one row per decision or one row naming several, evidence may be "
+        "`n/a: <reason>`): " + ", ".join(f"D{i}" for i in missing)
+    ]
+
+
+def components_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """`decisions [--component X] [--batch B] [--unlabelled] [--all]`: full text, one per line."""
+    if args.unlabelled:
+        decs = [d for d in st["decisions"] if decision_active(d) and "components" not in d]
+    elif args.component:
+        decs = component_decisions(st, args.component)
+    elif args.batch:
+        decs = batch_decisions(st, args.batch)
+    else:
+        decs = [d for d in st["decisions"] if decision_active(d)]
+    if args.all:
+        decs = [d for d in st["decisions"]]
+    for d in decs:
+        sup = f" SUPERSEDED by D{d['superseded_by']}" if d.get("superseded_by") else ""
+        print(
+            f"D{d['id']}{sup} [{', '.join(decision_components(d)) or '-'}] "
+            f"({str(d.get('at'))[:10]}): {d['text']}"
+        )
+    print(f"{len(decs)} decisions", file=sys.stderr)
+    return 0
+
+
+def _tracked_files() -> list[str]:
+    out = git("ls-files", cwd=str(repo_root()), check=False)
+    return [x for x in out.splitlines() if x]
+
+
+def _owners(comps: dict[str, Any], path: str) -> list[str]:
+    owners = []
+    for name, c in comps.items():
+        match = getattr(c, "matches", None)
+        if match is not None:
+            ok = match(path)
+        else:
+            ok = any(path.startswith(p) for p in getattr(c, "paths", ()))
+        if ok:
+            owners.append(name)
+    return owners
+
+
+def _kw_hit(term: str, text: str) -> bool:
+    return bool(re.search(r"(?<!\w)" + re.escape(term.lower()) + r"(?!\w)", text.lower()))
+
+
+def label_decision(
+    d: dict[str, Any],
+    st: dict[str, Any],
+    comps: dict[str, Any],
+    tracked: list[str],
+    by_name: dict[str, list[str]],
+) -> tuple[list[str], list[str], list[str]]:
+    """(components, reasons, candidates) for one decision, token-free. The batch's components
+    and path/file-name matches are confident; keyword hits are confident when they name at most
+    LABEL_MAX_KEYWORD_COMPONENTS components. `candidates` is what an unlabelled decision came
+    close to (for the review file)."""
+    found: dict[str, list[str]] = {}
+    text = d.get("text", "")
+    batch_comps = batch_components(st, d.get("batch"))
+    for c in batch_comps:
+        found.setdefault(c, []).append(f"batch {d['batch']}")
+    seen_tokens: set[str] = set()
+    for tok in _LABEL_PATH_TOKEN.findall(text):
+        tok = tok.rstrip(".,;:)")
+        if tok in seen_tokens:
+            continue
+        seen_tokens.add(tok)
+        paths = [tok] if "/" in tok else by_name.get(tok, [])
+        owners = {o for p in paths for o in _owners(comps, p)}
+        if not owners and "/" in tok:
+            owners = {
+                o for t in tracked if t.startswith(tok.rstrip("/") + "/") for o in _owners(comps, t)
+            }
+        if 0 < len(owners) <= LABEL_MAX_KEYWORD_COMPONENTS:
+            for o in owners:
+                found.setdefault(o, []).append(f"path {tok}")
+    confident = bool(found)
+    kw: dict[str, list[str]] = {}
+    if not batch_comps:
+        for name, c in comps.items():
+            hit = [k for k in getattr(c, "keywords", ()) if _kw_hit(k, text)]
+            if hit:
+                kw[name] = hit
+        if kw and (confident or len(kw) <= LABEL_MAX_KEYWORD_COMPONENTS):
+            for name, hit in kw.items():
+                found.setdefault(name, []).append("keyword " + "/".join(hit[:3]))
+            confident = True
+    if confident:
+        return sorted(found), [f"{n}: {'; '.join(r)}" for n, r in sorted(found.items())], []
+    return [], [], sorted(kw, key=lambda n: -len(kw[n]))
+
+
+def decisions_label_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    comps = load_comps() or {}
+    if not comps:
+        print("REFUSED components.toml not readable", file=sys.stderr)
+        return 1
+    tracked = _tracked_files()
+    by_name: dict[str, list[str]] = {}
+    for t in tracked:
+        by_name.setdefault(t.rsplit("/", 1)[-1], []).append(t)
+    labelled: dict[int, tuple[list[str], list[str]]] = {}
+    unlabelled: list[tuple[dict[str, Any], list[str]]] = []
+    kept = 0
+    for d in st["decisions"]:
+        if "components" in d:
+            kept += 1
+            continue
+        cs, why, cand = label_decision(d, st, comps, tracked, by_name)
+        if cs:
+            labelled[d["id"]] = (cs, why)
+        else:
+            unlabelled.append((d, cand))
+    by_id = {d["id"]: d for d in st["decisions"]}
+    sup = [
+        (d["supersedes"], d["id"])
+        for d in st["decisions"]
+        if d.get("supersedes") in by_id and not by_id[d["supersedes"]].get("superseded_by")
+    ]
+    for did, (cs, why) in sorted(labelled.items()):
+        print(f"D{did} -> {', '.join(cs)}  [{' | '.join(why)[:200]}]")
+    for d, cand in unlabelled:
+        print(f"D{d['id']} -> ?  [no confident label; candidates: {', '.join(cand) or '-'}]")
+    for old, new in sup:
+        print(f"D{old} -> inactive (superseded by D{new})")
+    per: dict[str, int] = {}
+    for cs, _ in labelled.values():
+        for c in cs:
+            per[c] = per.get(c, 0) + 1
+    per_un: dict[str, int] = {}
+    for _, cand in unlabelled:
+        for c in cand[:1] or ["(no candidate)"]:
+            per_un[c] = per_un.get(c, 0) + 1
+    mode = "APPLIED" if args.apply else "DRY RUN (nothing written)"
+    print(
+        f"decisions-label {mode}: {len(labelled)} labelled, {len(unlabelled)} unlabelled, "
+        f"{kept} already labelled, {len(sup)} newly inactive (superseded)"
+    )
+    print(
+        "labelled per component: " + (", ".join(f"{c}={n}" for c, n in sorted(per.items())) or "-")
+    )
+    print(
+        "unlabelled by best candidate: "
+        + (", ".join(f"{c}={n}" for c, n in sorted(per_un.items())) or "-")
+    )
+    review = Path(args.review_file) if args.review_file else UNLABELLED_FILE
+    review.parent.mkdir(parents=True, exist_ok=True)
+    review.write_text(
+        "# Decisions without a confident component label (LOCAL: may name clients, never commit)\n\n"
+        "Label each with `python fasttrack/state.py decide`-style review, or edit STATE.json via the "
+        "coordinator. Format: id | at | candidates | text\n\n"
+        + "\n".join(
+            f"- D{d['id']} | {str(d.get('at'))[:10]} | {', '.join(c) or '-'} | {d['text']}"
+            for d, c in unlabelled
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"review file: {review} ({len(unlabelled)} decisions)")
+    if args.apply:
+        for d in st["decisions"]:
+            if d["id"] in labelled:
+                cs, why = labelled[d["id"]]
+                d["components"] = cs
+                d["label_reason"] = " | ".join(why)[:300]
+        for old, new in sup:
+            by_id[old].update(superseded_by=new, active=False, superseded_at=now())
+        event("decisions-label", labelled=len(labelled), unlabelled=len(unlabelled))
+    return 0
+
+
+def slice_needs_screen(slice_id: str, st: dict[str, Any] | None = None) -> bool:
+    """True when the slice's report carried a SCREEN row and the walk is not done yet (for
+    the live track to ask the owner for Chrome)."""
+    if st is None:
+        with locked_state(write=False) as cur:
+            return slice_needs_screen(slice_id, cur)
+    return any(
+        k.rsplit("/", 1)[-1] == slice_id and v.get("screen") in ("required", "due")
+        for k, v in st["slices"].items()
+    )
+
+
+def screen_problems(rows: list[dict[str, str]]) -> list[str]:
+    """`done`: the SCREEN row's evidence is an existing capture path or an owner waiver."""
+    out = []
+    for r in rows:
+        if r["id"].upper() != "SCREEN":
+            continue
+        ev = r["evidence"].strip()
+        if _SCREEN_WAIVER.match(ev):
+            continue
+        paths = _paths_in(ev)
+        if not paths:
+            out.append(
+                "row SCREEN: evidence must be an existing capture path (screenshot/notes under "
+                "fasttrack-notes) or `waived: owner <date> <reason>`"
+            )
+        out += [f"row SCREEN: {p} does not exist" for p in paths if not p.exists()]
+    return out
+
+
+def mark_screen_due(st: dict[str, Any], tag: str, conclusion: str) -> list[str]:
+    """After a successful deploy tag, slices with an open SCREEN row become `screen-due`."""
+    if conclusion != "success":
+        return []
+    at = next((t.get("at") for t in st["tags"] if t["tag"] == tag), None)
+    due = []
+    for key, v in st["slices"].items():
+        if v.get("screen") == "required" and (not at or str(v.get("at")) <= str(at)):
+            v.update(screen="due", screen_tag=tag)
+            due.append(key)
+    if due:
+        event("screen-due", tag=tag, slices=due)
+    return due
+
+
+def screen_due_lines(st: dict[str, Any], batch: str | None = None) -> list[str]:
+    out = []
+    for key, v in sorted(st["slices"].items()):
+        if v.get("screen") != "due":
+            continue
+        if batch and not key.startswith(f"{batch}/"):
+            continue
+        name = key[len(batch) + 1 :] if batch else key
+        out.append(
+            f"SCREEN WALK DUE: {name} (tag {v.get('screen_tag')}) — ask the owner to hand over Chrome"
+        )
+    return out
 
 
 # --------------------------------------------------------------------------------------
@@ -1774,10 +2193,18 @@ def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         if not any(d["id"] == old_id for d in st["decisions"]):
             print(f"REFUSED no decision {args.supersedes} to supersede", file=sys.stderr)
             return 1
+    dec_comps = split_list(getattr(args, "component", None)) or batch_components(st, args.batch)
+    known = component_names()
+    unknown = [c for c in dec_comps if known is not None and c not in known | {GLOBAL_COMPONENT}]
+    if unknown:
+        print(f"REFUSED unknown component {', '.join(unknown)}", file=sys.stderr)
+        return 1
     nid = max([d["id"] for d in st["decisions"]] or [0]) + 1
     rec: dict[str, Any] = {"id": nid, "text": args.text, "by": args.session, "at": now()}
     if args.batch:
         rec["batch"] = args.batch
+    if dec_comps:
+        rec["components"] = dec_comps
     if args.items:
         rec["items"] = [x.strip() for x in args.items.split(",") if x.strip()]
         for iid in rec["items"]:
@@ -1904,7 +2331,13 @@ def slice_command(args: argparse.Namespace) -> int:
         rec = st["slices"].get(key, {})
         tags = {t["tag"]: t for t in st["tags"]}
         blocking_items = open_items(st, args.slice, batch)
-    problems: list[str] = []
+        # W52 T5c: only a first `ready` is checked; slices already ready stay ready
+        missing_decisions = (
+            decision_citation_problems(st, batch, rows)
+            if args.cmd == "ready" and rec.get("state") not in ("ready", "done")
+            else []
+        )
+    problems: list[str] = list(missing_decisions)
     if blocking_items:
         problems.append(
             "open items for slice "
@@ -1914,7 +2347,7 @@ def slice_command(args: argparse.Namespace) -> int:
         )
     if args.cmd == "ready":
         try:
-            gp, merge_sha = gate_problem(args.sha, lambda path: github_get(path), args.pr)
+            gp, merge_sha = ready_gate_problem(args.sha, lambda path: github_get(path), args.pr)
         except Exception as exc:  # network / token while resolving the PR
             gp, merge_sha = f"could not resolve PR #{args.pr}: {str(exc)[:160]}", None
         if gp:
@@ -1931,6 +2364,11 @@ def slice_command(args: argparse.Namespace) -> int:
                 "an acceptance row has an empty evidence cell: "
                 + ", ".join(r["id"] for r in rows if not r["evidence"])
             )
+        if rec.get("screen") in ("required", "due") and not any(
+            r["id"].upper() == "SCREEN" for r in rows
+        ):
+            problems.append("the slice has a SCREEN row in its ready report; keep it in the report")
+        problems += screen_problems(rows)
         t = tags.get(args.tag)
         if not t:
             problems.append(f"tag {args.tag} is not recorded (state.py tag-record)")
@@ -1951,8 +2389,15 @@ def slice_command(args: argparse.Namespace) -> int:
         )
         if args.cmd == "ready":
             cur.update(sha=merge_sha, pr=args.pr, branch=args.branch)
+            if any(r["id"].upper() == "SCREEN" for r in rows) and cur.get("screen") not in (
+                "due",
+                "done",
+            ):
+                cur["screen"] = "required"
         else:
             cur.update(tag=args.tag)
+            if cur.get("screen") in ("required", "due"):
+                cur["screen"] = "done"
         event(f"slice-{args.cmd}", slice=key, sha=cur.get("sha"), tag=cur.get("tag"))
     if args.cmd == "ready":
         via = (
@@ -1963,11 +2408,364 @@ def slice_command(args: argparse.Namespace) -> int:
         print(
             f"ready: {key} {via} gate VALID, {len(rows)} acceptance rows with evidence (LIVE after deploy)"
         )
+        if batch:
+            print(sync_train_label(batch))
     else:
         print(
             f"done: {key} tag {args.tag} success, LIVE row filled, {len(rows)} acceptance rows with evidence"
         )
     return 0
+
+
+# --------------------------------------------------------------------------------------
+# W52 T3d / T4 (owner D359/D360): the tag's LIVE result. The deploy workflow's `live-check` and
+# `screen-walk` jobs run on the VPS and print one counts line each to the public log; this reads
+# those lines (GitHub jobs + logs API), records them on the tag, auto-fills `done` when there is no
+# new mismatch, adds a critical item when there is, and gates the next tag (`live-gate`).
+# --------------------------------------------------------------------------------------
+
+DEPLOY_JOB_NAME = "Deploy to the VPS"
+LIVE_JOB_PREFIX = "Live check on the VPS"
+SCREEN_JOB_PREFIX = "Screen walk on the VPS"
+LIVE_GATE_MINUTES = 60
+LIVE_GATE_LOOKBACK = 5  # newest tags walked to find the last successful deploy
+LIVE_LINE_RE = re.compile(
+    r"LIVE_CHECK tag=(?P<tag>[A-Za-z0-9._-]+) shops=(?P<shops>\d+) metrics=(?P<metrics>\d+) "
+    r"new=(?P<new>\d+) pre_existing=(?P<pre>\d+) unverifiable=(?P<unverifiable>\d+)"
+)
+SCREEN_LINE_RE = re.compile(
+    r"SCREEN_WALK tag=(?P<tag>[A-Za-z0-9._-]+) screens=(?P<screens>\d+) "
+    r"mismatches=(?P<mismatches>\d+)(?: failed=(?P<failed>\d+))?"
+)
+_RUNNING = (None, "pending", "in_progress", "queued")
+
+
+def github_get_text(path: str) -> str:
+    """GET a plain-text endpoint (a job's log: a 302 to a signed URL, so `-L`)."""
+    tok = github_token()
+    if not tok:
+        raise RuntimeError("no GitHub token (gh auth token is empty)")
+    cmd = [
+        "curl",
+        "-sS",
+        "-f",
+        "-L",
+        "-H",
+        f"Authorization: Bearer {tok}",
+        "-H",
+        "Accept: application/vnd.github+json",
+        f"https://api.github.com{path}",
+    ]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    if out.returncode != 0:
+        raise RuntimeError(f"GET {path}: {out.stderr.strip()[:200]}")
+    return out.stdout
+
+
+def _last_match(rx: re.Pattern[str], text: str) -> dict[str, int | str] | None:
+    hits = list(rx.finditer(text or ""))
+    if not hits:
+        return None
+    m = hits[-1].groupdict()
+    return {k: (v if k == "tag" else int(v)) for k, v in m.items() if v is not None}
+
+
+def parse_live_line(text: str) -> dict[str, int | str] | None:
+    """The last `LIVE_CHECK tag=... shops= metrics= new= pre_existing= unverifiable=` in a log."""
+    return _last_match(LIVE_LINE_RE, text)
+
+
+def parse_screen_line(text: str) -> dict[str, int | str] | None:
+    return _last_match(SCREEN_LINE_RE, text)
+
+
+def run_live_jobs(run_id: int, get_json: Any = None, get_text: Any = None) -> dict[str, Any]:
+    """The deploy job's conclusion and the live-check / screen-walk jobs' conclusions and counts
+    lines for one fasttrack-deploy.yml run. A job that is absent (a run from before W52) is
+    reported as "absent"; a log is read only once its job concluded."""
+    get_json = get_json or github_get
+    get_text = get_text or github_get_text
+    jobs = get_json(f"/repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100").get("jobs", [])
+    out: dict[str, Any] = {
+        "deploy": None,
+        "live_job": "absent",
+        "live": None,
+        "screen_job": "absent",
+        "screen": None,
+    }
+    for j in jobs:
+        name = j.get("name") or ""
+        concl = j.get("conclusion")
+        if name == DEPLOY_JOB_NAME:
+            out["deploy"] = concl or j.get("status")
+            continue
+        for prefix, job_key, line_key, parse in (
+            (LIVE_JOB_PREFIX, "live_job", "live", parse_live_line),
+            (SCREEN_JOB_PREFIX, "screen_job", "screen", parse_screen_line),
+        ):
+            if name.startswith(prefix):
+                out[job_key] = concl or j.get("status") or "pending"
+                if concl and concl != "skipped":
+                    out[line_key] = parse(get_text(f"/repos/{REPO}/actions/jobs/{j['id']}/logs"))
+    return out
+
+
+def deploy_succeeded(t: dict[str, Any]) -> bool:
+    """The deploy itself succeeded (a failed live-check job fails the RUN, not the deploy)."""
+    if t.get("deploy_conclusion"):
+        return t["deploy_conclusion"] == "success"
+    return t.get("conclusion") == "success"
+
+
+def _tag_index(st: dict[str, Any], tag: str) -> int | None:
+    for i, t in enumerate(st["tags"]):
+        if t["tag"] == tag:
+            return i
+    return None
+
+
+def batches_in_tag(st: dict[str, Any], tag: str) -> tuple[list[str], list[str]]:
+    """(batches whose head the tag contains, those of them the previous deployed tag lacked)."""
+    i = _tag_index(st, tag)
+    if i is None:
+        return [], []
+    sha = st["tags"][i].get("sha")
+    prev = next((t.get("sha") for t in reversed(st["tags"][:i]) if deploy_succeeded(t)), None)
+    contained: list[str] = []
+    fresh: list[str] = []
+    if not sha:
+        return contained, fresh
+    for name, b in st["batches"].items():
+        head = b.get("head")
+        if b.get("status") == "abandoned" or not head or head == b.get("base"):
+            continue
+        if not is_ancestor(head, sha):
+            continue
+        contained.append(name)
+        if not prev or not is_ancestor(head, prev):
+            fresh.append(name)
+    return contained, fresh
+
+
+def record_live_result(
+    st: dict[str, Any],
+    tag: str,
+    *,
+    new: int,
+    pre: int,
+    metrics: int,
+    run_id: int | None,
+    unverifiable: int | None = None,
+    screen: dict[str, Any] | None = None,
+) -> list[str]:
+    """Record the tag's live result. new == 0: every `ready` slice of every batch the tag contains
+    becomes `done` with evidence `live-check run R: metrics K new 0` (the LIVE row), except slices
+    with open items or that need a SCREEN row. new > 0: a critical item `LIVE-<tag time>` on each
+    batch the tag brought (no metric->component map exists in components.toml or the registry, so
+    attribution is every such batch). Returns the lines to print."""
+    i = _tag_index(st, tag)
+    if i is None:
+        return [f"REFUSED tag {tag} is not recorded (state.py tag-record)"]
+    t = st["tags"][i]
+    live = {
+        "new": new,
+        "pre": pre,
+        "metrics": metrics,
+        "run_id": run_id,
+        "unverifiable": unverifiable,
+        "at": now(),
+    }
+    if screen:
+        live["screen"] = screen
+    t["live"] = live
+    event("live-result", tag=tag, new=new, pre=pre, metrics=metrics, run_id=run_id, screen=screen)
+    lines = [f"live result {tag}: metrics {metrics} new {new} pre-existing {pre} (run {run_id})"]
+    if screen:
+        lines.append(
+            f"screen walk {tag}: screens {screen.get('screens')} mismatches "
+            f"{screen.get('mismatches')} failed {screen.get('failed', 0)}"
+        )
+    contained, fresh = batches_in_tag(st, tag)
+    if new == 0:
+        evidence = f"live-check run {run_id}: metrics {metrics} new 0"
+        for name in contained:
+            for key, rec in st["slices"].items():
+                if not key.startswith(f"{name}/") or rec.get("state") != "ready":
+                    continue
+                slice_id = key[len(name) + 1 :]
+                if open_items(st, slice_id, name):
+                    lines.append(f"not done {key}: open items")
+                    continue
+                if slice_needs_screen(slice_id, st):
+                    lines.append(f"not done {key}: the SCREEN row is not filled")
+                    continue
+                rec.update(
+                    state="done", tag=tag, at=now(), live_evidence=evidence, auto="live-check"
+                )
+                event("slice-done", slice=key, tag=tag, auto="live-check")
+                lines.append(f"done: {key} tag {tag} ({evidence})")
+        return lines
+    item_id = "LIVE-" + tag.rsplit("-", 1)[-1]
+    for name in fresh or contained:
+        if find_items(st, item_id, name):
+            continue
+        rec_item: dict[str, Any] = {
+            "id": item_id,
+            "batch": name,
+            "track": "live",
+            "text": f"NEW live mismatch after {tag}: {new} new (live-check run {run_id}); "
+            "table in ~/live-checks/<tag>.txt on the VPS; fix, accept into baseline.txt, "
+            "or state.py live-waive",
+            "status": "todo",
+            "severity": "critical",
+            "evidence": "",
+            "at": now(),
+            "updated_at": now(),
+        }
+        comps = batch_components(st, name)
+        if comps:
+            rec_item["components"] = comps
+        st["items"].append(rec_item)
+        event("item-add", id=item_id, batch=name, track="live", severity="critical")
+        lines.append(f"critical item {item_id} added to {name}")
+    return lines
+
+
+def _fill_from_run(st: dict[str, Any], t: dict[str, Any], fetch: Any) -> None:
+    """Best effort: read the tag's run jobs (deploy conclusion, live/screen lines) into state."""
+    if not fetch or not t.get("run_id"):
+        return
+    try:
+        info = fetch(t["run_id"])
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return
+    apply_run_info(st, t["tag"], info, t["run_id"])
+
+
+def apply_run_info(st: dict[str, Any], tag: str, info: dict[str, Any], run_id: int) -> list[str]:
+    """Store run_live_jobs() output on the tag; a counts line becomes the live result."""
+    i = _tag_index(st, tag)
+    if i is None:
+        return [f"REFUSED tag {tag} is not recorded"]
+    t = st["tags"][i]
+    if info.get("deploy"):
+        t["deploy_conclusion"] = info["deploy"]
+    t["live_job"] = info.get("live_job")
+    t["screen_job"] = info.get("screen_job")
+    live = info.get("live")
+    if live and (t.get("live") or {}).get("run_id") != run_id:
+        return record_live_result(
+            st,
+            tag,
+            new=int(live["new"]),
+            pre=int(live["pre"]),
+            metrics=int(live["metrics"]),
+            run_id=run_id,
+            unverifiable=int(live["unverifiable"]),
+            screen=info.get("screen"),
+        )
+    if info.get("screen") and t.get("live"):
+        t["live"]["screen"] = info["screen"]
+    return []
+
+
+def live_gate(
+    st: dict[str, Any], now_ts: dt.datetime | None = None, fetch: Any = None
+) -> tuple[list[str], list[str]]:
+    """(problems, notes) for a NEW deploy tag: the last successfully deployed tag must have a live
+    result with new == 0, or an owner waiver; with no live result 60 min after it was tagged the
+    gate refuses. A run without the live-check job (before W52) does not need one."""
+    now_ts = now_ts or dt.datetime.now(dt.timezone.utc)
+    concluded = [t for t in st["tags"] if t.get("conclusion") not in _RUNNING]
+    for t in list(reversed(concluded))[:LIVE_GATE_LOOKBACK]:
+        if "live_job" not in t or (t.get("live") is None and t.get("live_job") not in ("absent",)):
+            _fill_from_run(st, t, fetch)
+        if deploy_succeeded(t):
+            break
+    else:
+        return [], ["live gate: no successful deploy tag in state"]
+    tag = t["tag"]
+    if t.get("live_waiver"):
+        w = t["live_waiver"]
+        return [], [f"live gate: {tag} waived by {w.get('approved_by')} ({w.get('reason')})"]
+    live = t.get("live")
+    if live is not None:
+        if int(live.get("new") or 0) > 0:
+            return [
+                f"{tag} has {live['new']} NEW live mismatch(es) (live-check run "
+                f"{live.get('run_id')}): fix it, accept it in ~/live-checks/baseline.txt on the "
+                f'VPS and re-run, or state.py live-waive {tag} --approved-by "owner <date>" --reason R'
+            ], []
+        return [], [f"live gate: {tag} live result new 0 (metrics {live.get('metrics')})"]
+    if t.get("live_job") == "absent":
+        return [], [f"live gate: {tag}'s run has no live-check job (before W52): not required"]
+    try:
+        tagged = dt.datetime.strptime(t.get("at") or "", "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=dt.timezone.utc
+        )
+    except ValueError:
+        tagged = None
+    minutes = (now_ts - tagged).total_seconds() / 60 if tagged else None
+    if minutes is None or minutes >= LIVE_GATE_MINUTES:
+        return [
+            f"{tag} has no live result {LIVE_GATE_MINUTES}+ min after it was tagged (live-check "
+            f"job: {t.get('live_job') or 'unknown'}): run fasttrack/bin/deploy_watch.py {tag} "
+            f'--once, or state.py live-waive {tag} --approved-by "owner <date>" --reason R'
+        ], []
+    return [], [f"live gate: {tag} live result pending ({minutes:.0f} min after the tag)"]
+
+
+def live_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    """`live-result`, `live-waive` and `live-gate` (W52)."""
+    if args.cmd == "live-result":
+        screen = None
+        if args.screens is not None:
+            screen = {
+                "screens": args.screens,
+                "mismatches": args.screen_mismatches or 0,
+                "failed": args.screen_failed or 0,
+            }
+        lines = record_live_result(
+            st,
+            args.tag,
+            new=args.new,
+            pre=args.pre,
+            metrics=args.metrics,
+            run_id=args.run_id,
+            unverifiable=args.unverifiable,
+            screen=screen,
+        )
+        refused = [x for x in lines if x.startswith("REFUSED")]
+        for x in lines:
+            print(x, file=sys.stderr if x.startswith("REFUSED") else sys.stdout)
+        return 1 if refused else 0
+    if args.cmd == "live-waive":
+        i = _tag_index(st, args.tag)
+        if i is None:
+            print(f"REFUSED tag {args.tag} is not recorded", file=sys.stderr)
+            return 1
+        if not AUTOTAG_BY_RE.match(args.approved_by.strip()):
+            print('REFUSED --approved-by must be "owner YYYY-MM-DD"', file=sys.stderr)
+            return 1
+        if not args.reason.strip():
+            print("REFUSED --reason is empty", file=sys.stderr)
+            return 1
+        st["tags"][i]["live_waiver"] = {
+            "approved_by": args.approved_by.strip(),
+            "reason": args.reason.strip(),
+            "at": now(),
+        }
+        event("live-waive", tag=args.tag, approved_by=args.approved_by, reason=args.reason)
+        print(f"live waiver recorded for {args.tag} ({args.approved_by})")
+        return 0
+    fetch = None if args.no_fetch else (lambda run_id: run_live_jobs(run_id))
+    problems, notes = live_gate(st, fetch=fetch)
+    for x in notes:
+        print(f"NOTE    {x}")
+    for x in problems:
+        print(f"BLOCKED {x}")
+    print("live-gate: BLOCKED" if problems else "live-gate: OK")
+    return 1 if problems else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1986,6 +2784,8 @@ def main(argv: list[str] | None = None) -> int:
     ata.add_argument("batch")
     ata.add_argument("--approved-by", required=True, help='e.g. "owner 2026-12-07"')
     ata.add_argument("--quote", required=True, help="the owner's words approving auto-tag")
+    tl = sub.add_parser("train-label")
+    tl.add_argument("batch")
     c = sub.add_parser("check")
     c.add_argument("--session")
     c.add_argument("--batch", help="the batch you work on (W50: ownership is by batch)")
@@ -2063,6 +2863,11 @@ def main(argv: list[str] | None = None) -> int:
     de.add_argument(
         "--consistent", action="store_true", help="checked against the overlapping rules: fits"
     )
+    de.add_argument(
+        "--component",
+        help="component(s) the decision belongs to, comma-separated, or `all` for a global "
+        "rule (default: the batch's components)",
+    )
     de.add_argument("--overrides", metavar="RULE_ID", help="this decision overrides a rule")
     de.add_argument("--reason", help="why the rule is overridden (with --overrides)")
     it = sub.add_parser("item")
@@ -2096,6 +2901,17 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("item_id")
     dr.add_argument("--approved-by", required=True, help="e.g. 'owner 2026-12-07'")
     dr.add_argument("--batch")
+    dc = sub.add_parser("decisions", help="print decisions in full (by component or batch)")
+    dc.add_argument("--component")
+    dc.add_argument("--batch")
+    dc.add_argument("--unlabelled", action="store_true", help="active decisions with no label")
+    dc.add_argument("--all", action="store_true", help="include superseded decisions")
+    dl = sub.add_parser(
+        "decisions-label",
+        help="token-free labelling of every decision with its components (dry run by default)",
+    )
+    dl.add_argument("--apply", action="store_true", help="write the labels to the state")
+    dl.add_argument("--review-file", help="where unlabelled decisions are listed (LOCAL)")
     lg = sub.add_parser("ledger")
     lg.add_argument("--batch")
     lg.add_argument("--max-chars", type=int, default=LEDGER_MAX_CHARS)
@@ -2134,6 +2950,22 @@ def main(argv: list[str] | None = None) -> int:
     ar.add_argument("slice")
     for fld in AB_FIELDS:
         ar.add_argument(f"--{fld.replace('_', '-')}")
+    lr = sub.add_parser("live-result", help="W52: record a tag's live-check result")
+    lr.add_argument("tag")
+    lr.add_argument("--new", type=int, required=True)
+    lr.add_argument("--pre", type=int, required=True)
+    lr.add_argument("--metrics", type=int, required=True)
+    lr.add_argument("--run-id", type=int)
+    lr.add_argument("--unverifiable", type=int)
+    lr.add_argument("--screens", type=int)
+    lr.add_argument("--screen-mismatches", type=int)
+    lr.add_argument("--screen-failed", type=int)
+    lw = sub.add_parser("live-waive", help="W52: owner waiver for a tag's live result")
+    lw.add_argument("tag")
+    lw.add_argument("--approved-by", required=True, help='e.g. "owner 2026-12-08"')
+    lw.add_argument("--reason", required=True)
+    lgp = sub.add_parser("live-gate", help="W52: may a new deploy tag be made? (tag-deploy.sh)")
+    lgp.add_argument("--no-fetch", action="store_true", help="state only, no GitHub read")
     args = p.parse_args(argv)
     if args.cmd in ("check", "claim-migration") and not (args.session or args.batch):
         p.error(f"{args.cmd} needs --batch (or the old --session)")
@@ -2144,6 +2976,14 @@ def main(argv: list[str] | None = None) -> int:
         with locked_state(write=False) as st:
             print(render_ledger(st, args.batch, args.max_chars))
         return 0
+
+    if args.cmd == "decisions":
+        with locked_state(write=False) as st:
+            return components_command(st, args)
+
+    if args.cmd == "decisions-label" and not args.apply:
+        with locked_state(write=False) as st:
+            return decisions_label_command(st, args)
 
     if args.cmd in ("show",):
         with locked_state(write=False) as st:
@@ -2177,6 +3017,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in ("ready", "done"):
         return slice_command(args)
 
+    if args.cmd == "autotag" and args.autotag_cmd == "approve":
+        with locked_state() as st:
+            rc = autotag_approve(st, args)
+        if rc == 0:
+            print(sync_train_label(args.batch))
+        return rc
+
+    if args.cmd == "train-label":
+        print(sync_train_label(args.batch))
+        return 0
+
     if args.cmd == "autotag" and args.autotag_cmd == "check":
         with locked_state(write=False) as st:
             probs = autotag_problems(st, args.batch)
@@ -2184,6 +3035,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"REFUSED {x}", file=sys.stderr)
         print("autotag: BLOCKED" if probs else f"autotag: OK {args.batch}")
         return 1 if probs else 0
+
+    if args.cmd in ("live-result", "live-waive", "live-gate"):
+        with locked_state() as st:
+            return live_command(st, args)
 
     with locked_state() as st:
         if args.cmd == "session":
@@ -2320,6 +3175,7 @@ def main(argv: list[str] | None = None) -> int:
                     if args.run_id:
                         t["run_id"] = args.run_id
             event("tag-result", tag=args.tag, conclusion=args.conclusion, run_id=args.run_id)
+            mark_screen_due(st, args.tag, args.conclusion)
         elif args.cmd == "fact":
             if args.key.startswith("autotag:"):
                 print("REFUSED autotag facts are written only by `decide`", file=sys.stderr)
@@ -2346,6 +3202,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Q{qid} answered")
         elif args.cmd == "decide":
             return decide_command(st, args)
+        elif args.cmd == "decisions-label":
+            return decisions_label_command(st, args)
         elif args.cmd == "msg":
             return msg_command(st, args)
         elif args.cmd == "autotag":

@@ -1,5 +1,5 @@
 import { ShopeeApiError } from "../shopee-analytics/client";
-import type { ChangeSet, PlanApi, PlanResponse } from "./plan-types";
+import type { ChangeSet, PlanApi, PlanResponse, PlanStock } from "./plan-types";
 
 /**
  * Client of the draft plan (routes in `plan-types.ts`). It shares the recommendation base and
@@ -13,6 +13,8 @@ export interface PlanClientOptions {
   readonly fetchImpl?: typeof fetch;
   /** Where the Excel reports are served (`DEMO_EXPORTS_BASE` or `opsExportsBase(shopId)`). */
   readonly exportsBase?: string;
+  /** The seller routes serve `plan/stock` ("Tồn kho"); the Ops mirror does not. */
+  readonly stock?: boolean;
 }
 
 /** The plan UI is on; `NEXT_PUBLIC_P91_PLAN=0` switches it off (kept as a kill switch). */
@@ -58,6 +60,7 @@ export function createPlanApi(options: PlanClientOptions): PlanApi {
   const card = (cardId: string) => `/plan/cards/${encodeURIComponent(cardId)}`;
   return {
     get: () => call<PlanResponse>("GET", "/plan"),
+    ...(options.stock ? { stock: () => call<PlanStock>("GET", "/plan/stock") } : {}),
     add: (cardId, version, ack = false) => call<PlanResponse>("POST", "/plan/cards", { card_id: cardId, chosen_version: version, acknowledge_breaches: ack }),
     remove: (cardId) => call<PlanResponse>("POST", `${card(cardId)}/remove`, {}),
     move: (cardId, position) => call<PlanResponse>("POST", `${card(cardId)}/move`, { position }),

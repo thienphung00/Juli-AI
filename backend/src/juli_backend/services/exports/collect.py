@@ -1092,6 +1092,32 @@ async def collect_ke_hoach_shop(
     return cards, goal, days, kols
 
 
+async def stock_rows_of(
+    session: AsyncSession, shop_id: uuid.UUID, *, shop: str, platform: str, now: datetime
+) -> list[kh.StockRow]:
+    """ "Tồn kho": every SKU the stock alert knows, Cần nhập thêm counting the running / filled
+    cards and the draft plan's (``stock_alert.restock``), by product then variation."""
+    from juli_backend.services.stock_alert import restock
+
+    needs, _products = await restock.shop_needs(session, shop_id, now)
+    rows = [
+        kh.StockRow(
+            shop,
+            platform,
+            n.product_name,
+            n.variation_name,
+            n.sku_code,
+            n.stock,
+            n.per_day,
+            n.runs_out_on,
+            n.need,
+        )  # fmt: skip
+        for n in needs
+    ]
+    rows.sort(key=lambda r: (r.product, r.variation or "", r.sku_code or ""))
+    return rows
+
+
 async def collect_ke_hoach(
     session: AsyncSession, shop_id: uuid.UUID, *, shop_name: str, now: datetime,
     start: date | None = None, end: date | None = None, platform: str = "Shopee",
@@ -1107,7 +1133,8 @@ async def collect_ke_hoach(
     cards, goal, days, kols = await collect_ke_hoach_shop(
         session, shop_id, shop_name=shop_name, now=now, start=start, end=end, platform=platform
     )
-    return kh.KeHoachData(start, end, [shop_name], cards, [goal], days, kols)
+    stock = await stock_rows_of(session, shop_id, shop=shop_name, platform=platform, now=now)
+    return kh.KeHoachData(start, end, [shop_name], cards, [goal], days, kols, stock)
 
 
 # ----------------------------------------------------------------------------- Tất cả shop (G23)
@@ -1183,6 +1210,9 @@ async def collect_ke_hoach_shops(
         async with with_tenant_scope(session, shop.id, user_id):
             cards, goal, days, kols = await collect_ke_hoach_shop(
                 session, shop.id, shop_name=shop.name, now=now, start=start, end=end
+            )
+            data.stock += await stock_rows_of(
+                session, shop.id, shop=shop.name, platform="Shopee", now=now
             )
         data.cards += cards
         data.goals.append(goal)

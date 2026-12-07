@@ -10,9 +10,13 @@
 # Refuses unless:
 #   - <sha> is a full 40-char sha and is the current tip of origin/fasttrack/optimize-product
 #     (or an ancestor of it, with a warning);
-#   - the deploy gate is complete for the sha's TREE (fasttrack/gate_status.py): a passing
-#     fasttrack-pr.yml run on GitHub, or a passing local fasttrack/predeploy.sh;
+#   - the deploy gate is complete for the sha's TREE (fasttrack/gate_status.py): the FULL gate
+#     (fasttrack-gate.yml) passed in a deploy-train run or a dispatch on the deploy branch (W52),
+#     an old full fasttrack-pr.yml run (transition), or a passing local fasttrack/predeploy.sh.
+#     The fast PR check alone is NOT enough for a tag. Normally the train tags by itself;
+#     this script is the owner's manual path;
 #   - no earlier deploy tag is still running (fasttrack/state.py);
+#   - the last deployed tag has a clean live result or an owner waiver (state.py live-gate, W52 T4);
 # --auto (implies --push) additionally needs, and names the failed condition otherwise:
 #   - the owner approved auto-tag for batch <B> (fact autotag:<B>, written only by
 #     `state.py autotag approve <B> --approved-by "owner <date>" --quote "<words>"`);
@@ -37,7 +41,7 @@ while [ $# -gt 0 ]; do
     --push) PUSH=1; shift ;;
     --auto) AUTO=1; PUSH=1; shift ;;
     --batch) BATCH="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,29p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) SHA="$1"; shift ;;
   esac
 done
@@ -57,8 +61,8 @@ git cat-file -e "${SHA}^{commit}" 2>/dev/null || fail "${SHA} is not a commit he
 git merge-base --is-ancestor "${SHA}" "${TIP}" || fail "${SHA:0:8} is not on origin/${DEPLOY_BRANCH} (tip ${TIP:0:8}) — merge/push it first"
 [ "${SHA}" = "${TIP}" ] || echo "WARN: ${SHA:0:8} is behind the tip ${TIP:0:8}; deploying an older commit"
 
-echo "== deploy gate (GitHub PR checks, or local predeploy.sh)"
-"${PY}" fasttrack/gate_status.py "${SHA}" || fail "the gate is not complete for this tree — wait for the PR checks (merge the tip into the batch branch if the base moved), or run fasttrack/predeploy.sh"
+echo "== deploy gate (full gate on GitHub: train or dispatched fasttrack-gate.yml; or local predeploy.sh)"
+"${PY}" fasttrack/gate_status.py "${SHA}" || fail "the full gate is not complete for this tree — let the deploy train ship it, or run it for one PR: gh workflow run fasttrack-gate.yml --ref ${DEPLOY_BRANCH} -f pr=<N> (merge the tip into the batch branch first if the base moved), or run fasttrack/predeploy.sh"
 
 echo "== shared state"
 "${PY}" fasttrack/state.py check --session "${SESSION}" >"${TMPDIR:-/tmp}/tag-deploy-check.$$" 2>&1; RC=$?
@@ -68,6 +72,12 @@ cat "${TMPDIR:-/tmp}/tag-deploy-check.$$"; rm -f "${TMPDIR:-/tmp}/tag-deploy-che
 import json,sys; t=json.load(sys.stdin)["tags"]
 sys.exit(1 if t and t[-1].get("conclusion") in (None,"pending","in_progress","queued") else 0)' \
   || fail "an earlier deploy tag has no result yet"
+
+# W52 T4: the last deployed tag's LIVE result (fasttrack-deploy.yml live-check job, recorded by
+# deploy_watch.py): a NEW mismatch without an owner waiver, or no result 60 min after the tag,
+# refuses the next tag. The train uses the same check (state.py live-gate).
+echo "== live gate (the last deployed tag's live check)"
+"${PY}" fasttrack/state.py live-gate || fail "the last deployed tag's live check is not clean (see above): fix it, or the owner waives it: ${PY} fasttrack/state.py live-waive <tag> --approved-by \"owner <date>\" --reason <why>"
 
 if [ "${AUTO}" = 1 ]; then
   "${PY}" fasttrack/state.py check --session "${SESSION}" --batch "${BATCH}" >/dev/null 2>&1 \

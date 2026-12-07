@@ -407,8 +407,48 @@ async def test_combo_rows_carry_a_result_and_the_compare_order(seller):
     assert sorted(body["compare"]) == sorted(row["key"] for row in rows)
     for row in rows:
         r = row["result"]
-        assert r["kind"] == "listing_combo" and r["horizon"] == "first_30_days"
+        # M12 #16: a pack of one product is estimated as the Phân loại hàng card it saves as
+        assert r["kind"] == "variation_set" and row["version"]["kind"] == "variation_set"
         assert_funnel_holds(r)
+
+
+async def test_a_combo_row_shows_the_estimate_of_the_card_it_saves(seller):
+    """M12 #16 (owner 2026-12-07): the Combo tab and Phân loại hàng give one estimate for one
+    offer, and a bigger pack is no longer the same number of orders."""
+    body = (
+        await seller.post(
+            f"{B}/combo/options",
+            json={
+                "products": [{"item_id": "1001", "variation_ids": [""]}],
+                "pack_sizes": [3, 5],
+                "as_of": AS_OF.isoformat(),
+            },
+        )
+    ).json()
+    for row in body["rows"]:
+        ev = (
+            await seller.post(
+                f"{B}/evaluate", json={"versions": [row["version"]], "as_of": AS_OF.isoformat()}
+            )
+        ).json()
+        card = ev["versions"][0]["result"]
+        assert card is not None and row["result"] is not None
+        assert row["result"]["detail"] == card["detail"]
+    likely = [c for row in body["rows"] if (c := row["result"]["detail"]["likely"])]
+    assert len({(c["orders"], c["aov"]) for c in likely}) == len(likely)
+    # owner 2026-12-07: "Thêm vào kế hoạch" on a row saves that row's card
+    saved = await seller.post(
+        f"{B}/group",
+        json={
+            "versions": [body["rows"][0]["version"]],
+            "members": [0],
+            "days": 30,
+            "acknowledge_breaches": True,
+            "as_of": AS_OF.isoformat(),
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    assert len(saved.json()["saved"]) == 1
 
 
 async def test_the_routes_no_longer_answer_422_for_an_ads_edit(seller, session, shop):
