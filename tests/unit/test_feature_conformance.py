@@ -62,7 +62,14 @@ def render(cells: list[Cell]) -> str:
     for fid in dict.fromkeys(c.feature for c in cells):
         row = {c.platform: c for c in cells if c.feature == fid}
         lines.append(fid.ljust(26) + "".join(row[p].status.ljust(14) for p in platforms))
+    lines.append("")
+    lines.append("cells (feature x platform: status — route or reason):")
+    lines += [f"  {c.feature} x {c.platform}: {c.status} — {c.detail}" for c in cells]
     return "\n".join(lines)
+
+
+def _matrix_rows(text: str) -> list[str]:
+    return text.split("\n\n", 1)[0].splitlines()[1:]
 
 
 def test_every_cell_of_the_matrix_is_declared():
@@ -80,7 +87,9 @@ def test_every_cell_of_the_matrix_is_declared():
         '"pending: <reason>" }` (or "unsupported: ...") to [feature.<id>] in '
         "fasttrack/components.toml:\n" + "\n".join(undeclared)
     )
-    assert [line.split()[0] for line in text.splitlines()[1:]] == [f.id for f in features]
+    assert [line.split()[0] for line in _matrix_rows(text)] == [f.id for f in features]
+    for c in cells:
+        assert f"  {c.feature} x {c.platform}: {c.status} — {c.detail}" in text
     assert {c.platform for c in cells} == {"shopee", "tiktok"}
     assert all(comps[f.component].layer == "feature" for f in features)
 
@@ -166,3 +175,16 @@ def test_matrix_reports_supported_declared_and_undeclared_cells():
     assert cells[("pend", "b")] == Cell("pend", "b", "pending", "pending: later")
     assert cells[("miss", "b")] == Cell("miss", "b", "undeclared", "blocked: c2")
     assert "miss" in render(list(cells.values()))
+
+
+def test_render_prints_each_cells_reason():
+    cells = [
+        Cell("feat_a", "shopee", "supported", "api"),
+        Cell("feat_a", "tiktok", "pending", "pending: adapter lands in batch 9"),
+    ]
+    text = render(cells)
+    assert _matrix_rows(text) == ["feat_a".ljust(26) + "supported".ljust(14) + "pending".ljust(14)]
+    assert text.splitlines()[-2:] == [
+        "  feat_a x shopee: supported — api",
+        "  feat_a x tiktok: pending — pending: adapter lands in batch 9",
+    ]

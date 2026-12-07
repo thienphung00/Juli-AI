@@ -37,7 +37,7 @@ if "fasttrack_components" not in sys.modules:
 
 SRC = "backend/src/juli_backend/"
 PLATFORMS = frozenset(cap_registry._ROWS)  # the platforms the capability registry declares
-_CMP_OPS = (ast.Eq, ast.NotEq, ast.In, ast.NotIn)
+_CMP_OPS = (ast.Eq, ast.NotEq, ast.In, ast.NotIn, ast.Is, ast.IsNot)
 
 FIX_HINT = (
     "A feature component branches on a platform name. Read the value from the canonical tables / "
@@ -204,6 +204,14 @@ def test_scanner_catches_each_comparison_form():
     assert _n("x = platform == mod.PLATFORM\n", frozenset({"PLATFORM"})) == 1
     two = 'if platform == "shopee":\n    pass\nelif platform == "tiktok":\n    pass\n'
     assert _n(two) == 2
+
+
+def test_scanner_catches_identity_comparisons():
+    assert _n('x = platform is "shopee"\n') == 1
+    assert _n('x = platform is not "tiktok"\n') == 1
+    assert _n("x = shop.platform is PLATFORM\n", frozenset({"PLATFORM"})) == 1
+    assert _n("x = platform is not mod.PLATFORM\n", frozenset({"PLATFORM"})) == 1
+    assert _n("x = platform is None\n") == 0
 
 
 def test_scanner_ignores_what_is_not_a_platform_branch():
