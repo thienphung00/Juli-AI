@@ -23,6 +23,7 @@ from sqlalchemy import select
 from juli_backend.integrations.tiktok.constants import ORDER_DETAIL_PATH
 from juli_backend.models.shopee_profit import ShopeeOrderLine
 from juli_backend.services.cdp_speed import targeted_fetch_sync
+from juli_backend.services.ingest import order_ref
 from juli_backend.services.ingest import tiktok_canonical as tc
 from juli_backend.services.ingest.canonical import day_of
 from juli_backend.workers.services.polling import orchestrate
@@ -312,6 +313,8 @@ async def test_connecting_a_shop_lands_the_last_90_days_of_orders_in_order_lines
 
     monkeypatch.delenv("SHOP_HISTORY_CONNECT_DAYS", raising=False)
     monkeypatch.delenv(tc.ENABLED_ENV, raising=False)
+    # TikTok refs are keyed hashes (batch 6 B6-6a): with no master key nothing is written
+    monkeypatch.setenv(order_ref.ENV_MASTER, "unit-test-order-ref-master-key-b6x2")
     shop = await _make_shop(session, label="b1")
     now = datetime.now(UTC)
     # one order a day at 12:00 VN, for the last 120 VN days (today included)

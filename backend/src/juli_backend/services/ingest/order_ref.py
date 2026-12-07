@@ -24,6 +24,7 @@ import hashlib
 import hmac
 import os
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -69,8 +70,34 @@ def issue(shop_id: uuid.UUID, now: datetime) -> IssuedKey:
     )
 
 
+#: The domain of each platform's order refs: the same order id never gives the same ref on two
+#: platforms, and the Shopee value is fixed (the browser module and the loader compute it too).
+SHOPEE_ORDER_DOMAIN = "shopee-order|"
+TIKTOK_ORDER_DOMAIN = "tiktok-order|"
+#: Length of a ref (hex characters of the HMAC kept).
+REF_LENGTH = 32
+
+
+def _keyed(domain: str, order_id: str, key: bytes) -> str:
+    message = f"{domain}{order_id.strip().upper()}".encode()
+    return hmac.new(key, message, hashlib.sha256).hexdigest()[:REF_LENGTH]
+
+
 def order_ref(order_id: str, key: bytes) -> str:
     """The keyed hash that stands for an order; identical to the affiliate lane's
     ``scripts.shopee_exports.parse.order_ref`` and to the browser module's."""
-    message = f"shopee-order|{order_id.strip().upper()}".encode()
-    return hmac.new(key, message, hashlib.sha256).hexdigest()[:32]
+    return _keyed(SHOPEE_ORDER_DOMAIN, order_id, key)
+
+
+def tiktok_order_ref(order_id: str, key: bytes) -> str:
+    """The TikTok order's keyed hash (batch 6 T6-C, D358): the Shopee function with its own
+    domain. TikTok orders are pulled by the server, so the backend computes it (the platform id
+    stays in the raw landing, ``silver.orders``; the canonical tables hold only this ref)."""
+    return _keyed(TIKTOK_ORDER_DOMAIN, order_id, key)
+
+
+def tiktok_ref_fn(shop_id: uuid.UUID) -> Callable[[str], str]:
+    """``order id -> ref`` for one TikTok shop, with the shop's derived key. Raises
+    :class:`OrderRefKeyUnavailable` when no master key is configured."""
+    key = shop_key(master_key(), shop_id)
+    return lambda order_id: tiktok_order_ref(order_id, key)

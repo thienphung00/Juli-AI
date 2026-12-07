@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import text
 
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.services.ingest import order_ref as refs
 from juli_backend.services.ingest import tiktok_canonical as tc
 from tests.integration.test_ingest_two_tenant import juli_app_session
 from tests.support.postgres import requires_postgres
@@ -25,6 +28,12 @@ pytestmark = [requires_postgres]
 
 CREATED = 1_790_000_000  # 2026-09-21 14:13:20 UTC = 21:13 VN
 DAY = date(2026, 9, 21)
+
+
+@pytest.fixture(autouse=True)
+def _order_ref_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Batch 6 D358: canonical TikTok rows are keyed by the shop's keyed hash of the order id."""
+    monkeypatch.setenv(refs.ENV_MASTER, "pg-test-order-ref-master-key-00001")
 
 
 def _order(order_id: str, status: str = "COMPLETED", created: int = CREATED) -> dict:
@@ -70,14 +79,20 @@ class _Days:
 
 _LINES = (
     "SELECT order_ref, line_no, status, deal_price, day, source, source_rank, platform "
-    "FROM public.order_lines WHERE order_ref LIKE :prefix ORDER BY order_ref, line_no"
+    "FROM public.order_lines WHERE order_ref = ANY(:refs) ORDER BY order_ref, line_no"
 )
 
 
 async def _rows(shop_id: uuid.UUID, prefix: str):
+    """The shop's lines of the orders ``<prefix>01..09``, with ``order_ref`` read back as the
+    raw order id (the stored ref is the shop's keyed hash, batch 6 D358)."""
+    ref_of = refs.tiktok_ref_fn(shop_id)
+    raw_of = {ref_of(f"{prefix}{n:02d}"): f"{prefix}{n:02d}" for n in range(1, 10)}
     async with juli_app_session() as session:
         async with with_shop_scope(session, shop_id):
-            return (await session.execute(text(_LINES), {"prefix": f"{prefix}%"})).all()
+            rows = (await session.execute(text(_LINES), {"refs": list(raw_of)})).all()
+    out = [SimpleNamespace(**{**r._mapping, "order_ref": raw_of[r.order_ref]}) for r in rows]
+    return sorted(out, key=lambda r: (r.order_ref, r.line_no))
 
 
 async def _poll(shop_id: uuid.UUID, orders: list[dict], days=None) -> tc.CanonicalApplyResult:
