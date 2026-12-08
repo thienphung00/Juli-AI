@@ -155,7 +155,7 @@ def _d(v: Any) -> Decimal | None:
 
 
 def reference_from_rows(
-    platform: dict[str, Any], daily: dict[str, Any], win: Window
+    platform: dict[str, Any], daily: dict[str, Any], win: Window, shop_platform: str = ""
 ) -> dict[str, Any]:
     """Expected values from the stored layer the screens read. Missing stays None, never 0.
 
@@ -176,11 +176,11 @@ def reference_from_rows(
     lines_stand_in = (partial or p_days == 0) and line_days == wd
     stored_orders = _d(daily.get("line_orders"))
     recount = _d(daily.get("recount_orders"))
-    # B7 (TikTok: no Seller Centre totals; the headline is the analytics, the line basis is the
+    # B7 (TikTok only: no Seller Centre totals; the headline is the analytics, the line basis is the
     # paid order lines): a shop with 0 platform days compares the API with a RECOUNT of its
     # order lines under the sales rule, and a stored line_orders that differs from the recount
     # is stale (a day built before the lines last changed).
-    recounted = p_days == 0 and recount is not None
+    recounted = shop_platform == "tiktok" and p_days == 0 and recount is not None
     stale = recounted and stored_orders is not None and stored_orders != recount
     if lines_stand_in:
         gmv, orders = _d(daily.get("line_gmv")), stored_orders
@@ -291,19 +291,23 @@ def api_values(overview: dict[str, Any], split: dict[str, Any]) -> dict[str, Dec
 def _tol(kind: str, metric: str, ref: dict[str, Any]) -> Decimal:
     if metric == "profit":  # a sum of per-day rounded stored values: up to 0.5 đồng per day
         return TOL_MONEY + Decimal("0.5") * ref["window_days"]
-    allowed = ref.get("tolerated_orders")
-    if allowed is not None and metric in ("gmv", "orders", "aov"):  # lines basis (B7)
-        orders = ref.get("orders")
-        if metric == "orders":
-            return Decimal(allowed)
-        if not orders:
-            return TOL_MONEY
-        gmv = ref.get("gmv") or Decimal(0)
-        if metric == "gmv":
-            return TOL_MONEY + Decimal(allowed) * gmv / orders
-        # AOV: one tolerated order shifts the mean by at most the order value over the count
-        return TOL_MONEY + Decimal(allowed) * gmv / orders / orders
     return {"money": TOL_MONEY, "count": Decimal(0), "pp": TOL_PP}[kind]
+
+
+def _lines_band(metric: str, ref: dict[str, Any]) -> tuple[Decimal, Decimal]:
+    """B7 one-sided band of ``api - recount`` for a TikTok lines-basis shop: the API may be ABOVE
+    the paid-lines recount by the orders cancelled before payment plus the day boundary
+    (:func:`tolerated_orders`), and BELOW it by the day boundary only. Money and AOV follow at
+    the window's average order value."""
+    hi, lo = Decimal(ref["tolerated_orders"]), Decimal(BOUNDARY_ORDERS)
+    if metric == "orders":
+        return -lo, hi
+    orders = ref.get("orders")
+    if not orders:
+        return -TOL_MONEY, TOL_MONEY
+    avg = (ref.get("gmv") or Decimal(0)) / orders
+    scale = Decimal(1) if metric == "gmv" else 1 / orders
+    return -(TOL_MONEY + lo * avg * scale), TOL_MONEY + hi * avg * scale
 
 
 def likely_cause(
@@ -380,12 +384,20 @@ def compare(api: dict[str, Decimal | None], ref: dict[str, Any]) -> list[Check]:
             add(MISMATCH, likely_cause(key, kind, a, s, ref))
         elif key == "orders" and ref.get("stale_lines"):
             add(MISMATCH, likely_cause(key, kind, a, s, ref))
-        elif abs(a - s) <= _tol(kind, key, ref):
-            if ref.get("lines_basis") and key in ("gmv", "orders", "aov") and a != s:
+        elif ref.get("lines_basis") and key in ("gmv", "orders", "aov"):
+            low, high = _lines_band(key, ref)
+            if low <= a - s <= high:
                 add(
-                    OK, "within the documented definitions (cancelled before payment, day boundary)"
+                    OK,
+                    ""
+                    if a == s
+                    else "within the documented definitions (cancelled before "
+                    "payment, day boundary)",
                 )
-            elif ref["fallback"] and key in ("gmv", "orders", "aov"):
+            else:
+                add(MISMATCH, likely_cause(key, kind, a, s, ref))
+        elif abs(a - s) <= _tol(kind, key, ref):
+            if ref["fallback"] and key in ("gmv", "orders", "aov"):
                 add(FALLBACK, "FALLBACK (partial_daily, lines stand in)")
             elif key in _MARGINS and ref.get("margin_base"):
                 add(OK, f"÷ {ref['margin_base']}")
@@ -766,7 +778,9 @@ async def collect(
                 else:
                     api = await in_process_api(s, sid, platform, win)
                 await s.rollback()
-            results.append(ShopResult(label, compare(api, reference_from_rows(plat, daily, win))))
+            results.append(
+                ShopResult(label, compare(api, reference_from_rows(plat, daily, win, platform)))
+            )
     finally:
         await eng.dispose()
     return results

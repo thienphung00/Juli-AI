@@ -1031,6 +1031,8 @@ class ReconcileResult:
     outdated_settlements: int = 0
     #: B7: orders re-mapped because an older mapper left their lines without ``paid_at``
     unpaid_remapped: int = 0
+    #: B7: orders with no bronze payload queued for re-fetch (newly queued ids)
+    unpaid_queued: int = 0
     applied: CanonicalApplyResult = field(default_factory=CanonicalApplyResult)
 
 
@@ -1047,43 +1049,91 @@ async def _remap_unpaid_lines(
     writer: DbCanonicalWriter,
     days_fn: DaysTouchedFn,
     result: ReconcileResult,
+    queue: RefetchQueue | None,
 ) -> int:
-    """B7 live gap: re-map from bronze the API lines an older :data:`ORDER_SOURCE_VERSION` wrote
-    with no ``paid_at`` (a COD order has no ``paid_time``; the mapper now confirms it at its
-    create time). Newest days first, at most :data:`OUTDATED_ORDERS_PER_RUN` orders a run; the
-    re-mapped lines carry the new version, so an order that is still unpaid is not picked again.
-    The touched days are rebuilt by ``days_fn``. Returns the orders re-mapped."""
-    stale = await session.execute(
-        select(ShopeeOrderLine.order_ref)
-        .where(
-            ShopeeOrderLine.shop_id == shop_id,
-            ShopeeOrderLine.platform == PLATFORM,
-            ShopeeOrderLine.source == SOURCE_API,
-            ShopeeOrderLine.source_version != ORDER_SOURCE_VERSION,
-            ShopeeOrderLine.paid_at.is_(None),
+    """B7 live gap: fix the API lines an older :data:`ORDER_SOURCE_VERSION` wrote with no
+    ``paid_at`` (a COD order has no ``paid_time``; the mapper now confirms it at its create time).
+
+    Newest days first. An order whose full payload is in bronze is re-mapped now (captured at the
+    bronze ``received_at``, so it never outranks fresher poll data). The poll keeps no bronze, so
+    the rest are queued on ``queue`` for the next poll cycles' re-fetch by id (the same path as a
+    gap order: at most ``refetch_per_cycle()`` ids a cycle, ``ORDER_DETAIL_MAX_IDS`` a call, a
+    failed fetch re-queues its ids); the re-fetched order goes through the new mapper. The queue is
+    a set, so a nightly re-push adds nothing. At most :data:`OUTDATED_ORDERS_PER_RUN` orders are
+    handled (re-mapped or queued) a run. Touched days are rebuilt by ``days_fn``."""
+    page = 1000
+    handled = remapped = offset = 0
+    while handled < OUTDATED_ORDERS_PER_RUN:
+        rows = (
+            await session.execute(
+                select(ShopeeOrderLine.order_ref, func.max(ShopeeOrderLine.day))
+                .where(
+                    ShopeeOrderLine.shop_id == shop_id,
+                    ShopeeOrderLine.platform == PLATFORM,
+                    ShopeeOrderLine.source == SOURCE_API,
+                    ShopeeOrderLine.source_version != ORDER_SOURCE_VERSION,
+                    ShopeeOrderLine.paid_at.is_(None),
+                )
+                .group_by(ShopeeOrderLine.order_ref)
+                .order_by(func.max(ShopeeOrderLine.day).desc(), ShopeeOrderLine.order_ref)
+                .limit(page)
+                .offset(offset)
+            )
+        ).all()
+        if not rows:
+            break
+        offset += page
+        wanted = {str(r[0]) for r in rows}
+        lo = min(r[1] for r in rows) - timedelta(days=1)
+        hi = max(r[1] for r in rows) + timedelta(days=2)
+        candidates = await session.execute(  # the orders created around those days only
+            select(Order.tiktok_order_id).where(
+                Order.shop_id == shop_id,
+                Order.tiktok_created_at >= _naive_utc(lo),
+                Order.tiktok_created_at < _naive_utc(hi),
+            )
         )
-        .group_by(ShopeeOrderLine.order_ref)
-        .order_by(func.max(ShopeeOrderLine.day).desc())
-        .limit(OUTDATED_ORDERS_PER_RUN)
-    )
-    wanted = {str(r) for r in stale.scalars()}
-    if not wanted:
-        return 0
-    ids = [
-        str(i)
-        for i in (
-            await session.execute(select(Order.tiktok_order_id).where(Order.shop_id == shop_id))
-        ).scalars()
-        if ref_of(str(i)) in wanted or str(i) in wanted
-    ]
-    bronze = await latest_bronze_orders(session, shop_id, ids) if ids else {}
-    if bronze:
-        applied = await apply_orders(
-            session, shop_id, list(bronze.values()), writer=writer, days_fn=days_fn
+        ids = sorted(
+            str(i) for i in candidates.scalars() if ref_of(str(i)) in wanted or str(i) in wanted
         )
-        result.applied.add(applied)
-    result.unpaid_remapped = len(bronze)
-    return len(bronze)
+        bronze = await latest_bronze_captures(session, shop_id, ids) if ids else {}
+        bronze = dict(list(bronze.items())[: OUTDATED_ORDERS_PER_RUN - handled])
+        if bronze:
+            applied = await apply_orders(
+                session,
+                shop_id,
+                [payload for _, payload in bronze.values()],
+                writer=writer,
+                days_fn=days_fn,
+                captured={
+                    i: at.replace(tzinfo=UTC) if at.tzinfo is None else at
+                    for i, (at, _) in bronze.items()
+                },
+            )
+            result.applied.add(applied)
+            remapped += len(bronze)
+            handled += len(bronze)
+            # a bronze payload older than the stored capture does not win the rank guard: the
+            # order stays stale, so it is re-fetched like one with no bronze
+            still = await session.execute(
+                select(ShopeeOrderLine.order_ref).where(
+                    ShopeeOrderLine.shop_id == shop_id,
+                    ShopeeOrderLine.platform == PLATFORM,
+                    ShopeeOrderLine.source_version != ORDER_SOURCE_VERSION,
+                    ShopeeOrderLine.paid_at.is_(None),
+                    ShopeeOrderLine.order_ref.in_({ref_of(i) for i in bronze} | set(bronze)),
+                )
+            )
+            left = {str(r) for r in still.scalars()}
+            requeue = [i for i in bronze if ref_of(i) in left or i in left]
+        else:
+            requeue = []
+        rest = ([i for i in ids if i not in bronze] + requeue)[: OUTDATED_ORDERS_PER_RUN - handled]
+        if rest and queue is not None:
+            result.unpaid_queued += queue.push(shop_id, rest)
+            handled += len(rest)
+    result.unpaid_remapped = remapped
+    return remapped
 
 
 async def reconcile_shop(
@@ -1154,7 +1204,13 @@ async def reconcile_shop(
             queue.push(shop_id, rest)
             result.queued = len(rest)
 
-    await _remap_unpaid_lines(session, shop_id, ref_of, used_writer, days_fn, result)
+    try:
+        async with session.begin_nested():
+            await _remap_unpaid_lines(session, shop_id, ref_of, used_writer, days_fn, result, queue)
+    except SQLAlchemyError:
+        logger.warning(
+            "tiktok_canonical_unpaid_remap_failed", extra={"shop_id": str(shop_id)}, exc_info=True
+        )
     finance = await session.execute(
         select(OrderFinanceTransaction.tiktok_order_id)
         .where(
@@ -1200,6 +1256,7 @@ async def reconcile_shop(
             "settlements_written": result.settlements_written,
             "outdated_settlements": result.outdated_settlements,
             "unpaid_remapped": result.unpaid_remapped,
+            "unpaid_queued": result.unpaid_queued,
         },
     )
     return result

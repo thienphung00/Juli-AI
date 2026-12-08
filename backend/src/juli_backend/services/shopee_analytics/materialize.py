@@ -984,9 +984,6 @@ async def after_ingest(
     span = days_between(start, end)
     days = span[-HOOK_MAX_DAYS:]
     try:
-        # B7: the affected days are marked outdated BEFORE the inline rebuild (its own savepoint,
-        # so it survives a failed rebuild); a successful rebuild rewrites ``rows_v`` and so
-        # clears the mark. A failed inline rebuild leaves the days queued for rebuild_outdated.
         async with session.begin_nested():
             if platform == "tiktok" and len(span) > HOOK_MAX_DAYS:
                 # a long run without order refs: the days past the cap are marked outdated too
@@ -997,7 +994,6 @@ async def after_ingest(
                 ordered = sorted(wanted)
                 days = ordered[-HOOK_MAX_DAYS:]
                 await mark_outdated(session, shop_id, ordered[:-HOOK_MAX_DAYS])
-            await mark_outdated(session, shop_id, days)
         async with session.begin_nested():
             await rebuild_days(session, shop_id, days)
     except (SQLAlchemyError, RuntimeError, ArithmeticError, LookupError, TypeError, ValueError):
@@ -1007,6 +1003,17 @@ async def after_ingest(
             extra={"shop_id": str(shop_id), "dataset": dataset, "days": len(days)},
             exc_info=True,
         )
+        # B7: the failed inline rebuild leaves its days queued for rebuild_outdated, not stale
+        # until the night job (its own savepoint; only on failure, so no extra write otherwise)
+        try:
+            async with session.begin_nested():
+                await mark_outdated(session, shop_id, days)
+        except (SQLAlchemyError, RuntimeError):
+            logger.warning(
+                "shopee_metrics_mark_outdated_failed",
+                extra={"shop_id": str(shop_id), "days": len(days)},
+                exc_info=True,
+            )
         return
     await funnel_check.check_days(session, shop_id, days)  # logs only, never raises
 

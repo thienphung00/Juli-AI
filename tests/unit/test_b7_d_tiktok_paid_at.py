@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from juli_backend.models.models import BronzeOrderRawPayload, Order
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
@@ -48,13 +48,15 @@ def test_a_cod_order_in_transit_with_no_paid_time_is_confirmed_at_its_create_tim
     assert {ln.paid_at.timestamp() for ln in lines} == {float(CREATED)}
 
 
-@pytest.mark.parametrize("status", ["AWAITING_SHIPMENT", "AWAITING_COLLECTION", "DELIVERED"])
+@pytest.mark.parametrize(
+    "status", ["AWAITING_SHIPMENT", "AWAITING_COLLECTION", "DELIVERED", "ON_HOLD"]
+)
 def test_every_status_past_payment_with_no_paid_time_is_confirmed(status: str) -> None:
     assert all(ln.paid_at is not None for ln in _mapped(status=status, paid_time=None))
 
 
-@pytest.mark.parametrize("status", ["UNPAID", "AWAITING_PAYMENT", "ON_HOLD", "SOMETHING_NEW"])
-def test_an_unpaid_held_or_unknown_order_with_no_paid_time_stays_unpaid(status: str) -> None:
+@pytest.mark.parametrize("status", ["UNPAID", "AWAITING_PAYMENT", "SOMETHING_NEW"])
+def test_an_unpaid_or_unknown_order_with_no_paid_time_stays_unpaid(status: str) -> None:
     assert {ln.paid_at for ln in _mapped(status=status, paid_time=None)} == {None}
 
 
@@ -122,7 +124,13 @@ async def _seed_cod_order(session, shop, order_id: str) -> str:
 async def test_reconcile_remaps_the_unpaid_lines_an_older_mapper_stored(session) -> None:
     _, shop = await make_tenant(session, platform="tiktok")
     ref = await _seed_cod_order(session, shop, "900000000000000011")
-    await tc.apply_orders(session, shop.id, [_order("900000000000000011")], days_fn=_Days())
+    await tc.apply_orders(
+        session,
+        shop.id,
+        [_order("900000000000000011")],
+        days_fn=_Days(),
+        captured={"900000000000000011": datetime(2026, 9, 21, tzinfo=UTC)},
+    )
     await session.execute(  # the state prod holds: an older version, no paid_at, same ref
         update(ShopeeOrderLine)
         .where(ShopeeOrderLine.order_ref == ref)
@@ -231,3 +239,86 @@ async def test_a_successful_inline_rebuild_clears_the_mark(session) -> None:
         session, shop.id, platform="tiktok", dataset="order_lines", start=D1, end=D1 + timedelta(1)
     )
     assert await materialize.outdated_days(session, shop.id) == []
+
+
+async def test_an_old_unpaid_line_with_no_bronze_is_queued_for_refetch(session) -> None:
+    """The poll keeps no bronze: such an order is re-fetched by id (the gap path's queue)."""
+    _, shop = await make_tenant(session, platform="tiktok")
+    order_id = "900000000000000021"
+    ref = await _seed_cod_order(session, shop, order_id)
+    await session.execute(delete(BronzeOrderRawPayload))
+    await tc.apply_orders(
+        session, shop.id, [_order(order_id, status="IN_TRANSIT")], days_fn=_Days()
+    )
+    await session.execute(
+        update(ShopeeOrderLine)
+        .where(ShopeeOrderLine.order_ref == ref)
+        .values(paid_at=None, source_version="tiktok:order/202309")
+    )
+    queue = tc.InMemoryRefetchQueue()
+
+    first = await tc.reconcile_shop(
+        session, shop.id, start=DAY, end=DAY, queue=queue, days_fn=_Days()
+    )
+    second = await tc.reconcile_shop(
+        session, shop.id, start=DAY, end=DAY, queue=queue, days_fn=_Days()
+    )
+
+    assert queue.ids[shop.id] == {order_id}
+    assert (first.unpaid_remapped, first.unpaid_queued, second.unpaid_queued) == (0, 1, 0)
+    # the queued id is re-fetched through the new mapper and is then confirmed
+    payload = _order(order_id, status="IN_TRANSIT")
+    del payload["paid_time"]
+    sync = tc.TikTokCanonicalSync(session, shop.id, days_fn=_Days())
+    await sync.finish(fetch_details=lambda ids: [payload], queue=queue)
+    rows = [r for r in await _lines(session) if r.order_ref == ref]
+    assert rows and all(r.paid_at is not None for r in rows)
+    third = await tc.reconcile_shop(
+        session, shop.id, start=DAY, end=DAY, queue=queue, days_fn=_Days()
+    )
+    assert third.unpaid_queued == 0 and not queue.ids[shop.id]
+
+
+async def test_a_bronze_remap_is_captured_at_its_received_at(session) -> None:
+    _, shop = await make_tenant(session, platform="tiktok")
+    ref = await _seed_cod_order(session, shop, "900000000000000022")
+    await tc.apply_orders(session, shop.id, [_order("900000000000000022")], days_fn=_Days())
+    await session.execute(
+        update(ShopeeOrderLine)
+        .where(ShopeeOrderLine.order_ref == ref)
+        .values(paid_at=None, source_version="tiktok:order/202309")
+    )
+    seen: dict[str, Any] = {}
+    real = tc.apply_orders
+
+    async def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.update(kwargs.get("captured") or {})
+        return await real(*args, **kwargs)
+
+    tc.apply_orders = spy  # type: ignore[assignment]
+    try:
+        await tc.reconcile_shop(
+            session, shop.id, start=DAY, end=DAY, queue=tc.InMemoryRefetchQueue(), days_fn=_Days()
+        )
+    finally:
+        tc.apply_orders = real  # type: ignore[assignment]
+    assert seen["900000000000000022"].replace(tzinfo=None) == datetime(2026, 9, 22, 1, 0)
+
+
+async def test_a_bronze_payload_older_than_the_stored_read_leaves_the_order_queued(session) -> None:
+    _, shop = await make_tenant(session, platform="tiktok")
+    order_id = "900000000000000023"
+    ref = await _seed_cod_order(session, shop, order_id)
+    await tc.apply_orders(session, shop.id, [_order(order_id)], days_fn=_Days())  # read "now"
+    await session.execute(
+        update(ShopeeOrderLine)
+        .where(ShopeeOrderLine.order_ref == ref)
+        .values(paid_at=None, source_version="tiktok:order/202309")
+    )
+    queue = tc.InMemoryRefetchQueue()
+
+    result = await tc.reconcile_shop(
+        session, shop.id, start=DAY, end=DAY, queue=queue, days_fn=_Days()
+    )
+
+    assert result.unpaid_remapped == 1 and queue.ids[shop.id] == {order_id}

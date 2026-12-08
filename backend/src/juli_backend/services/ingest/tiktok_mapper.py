@@ -413,17 +413,18 @@ def map_return_status(raw: Any) -> tuple[str | None, str | None]:
     return None, f"{WARN_RETURN_STATUS}:{_code(raw)}"
 
 
-#: TikTok order statuses that mean "payment not yet confirmed": UNPAID (awaiting the buyer's
-#: payment) and ON_HOLD (the order is held, e.g. payment / risk check, before fulfilment). An
-#: unknown status is kept unpaid too (never a guess, owner #327).
-_NOT_PAID_STATUSES = frozenset({"UNPAID", "AWAITING_PAYMENT", "ON_HOLD"})
+#: TikTok order statuses that mean "payment not yet confirmed": UNPAID and AWAITING_PAYMENT.
+#: ON_HOLD is a PAID status (inside the buyer's cancel window, ``order_status``), so it is not
+#: here. An unknown status is kept unpaid too (never a guess, owner #327).
+_NOT_PAID_STATUSES = frozenset({"UNPAID", "AWAITING_PAYMENT"})
 
 
 def paid_at_of(order: Mapping[str, Any], ordered_at: datetime) -> datetime | None:
     """The line's ``paid_at``. TikTok states ``paid_time`` for prepaid orders only: a COD order
     has none, yet it is a confirmed order. As on Shopee (a line past "Chờ thanh toán" is
     confirmed at its creation), a missing ``paid_time`` becomes the create time once the order is
-    past awaiting payment; it stays None for UNPAID / AWAITING_PAYMENT / ON_HOLD, for a
+    past awaiting payment (ON_HOLD included: it is paid); it stays None for UNPAID /
+    AWAITING_PAYMENT, for a
     cancellation with no payment time (cancelled before payment) and for an unknown status."""
     stated = _time(order.get("paid_time"))
     if stated is not None:

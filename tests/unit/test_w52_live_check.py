@@ -1022,7 +1022,7 @@ def _tiktok_ref(stored: int, recount: int, cancelled_unpaid: int = 0) -> dict[st
         "line_gmv": stored * 100_000, "line_orders": stored, "recount_orders": recount,
         "cancelled_unpaid_orders": cancelled_unpaid, "line_days": 7, "days": 7,
     }  # fmt: skip
-    return live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win)
+    return live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win, "tiktok")
 
 
 def _tiktok_api(orders: int, gmv: int | None = None) -> dict[str, Decimal | None]:
@@ -1090,3 +1090,22 @@ def test_partial_coverage_message_is_kept_when_the_lines_really_do_not_cover() -
     )
     cause = live.likely_cause("orders", "count", Decimal(9), Decimal(3), ref)
     assert "do not cover the window" in cause
+
+
+def test_the_tolerance_is_one_sided() -> None:
+    # 3 cancelled before payment: the API may be up to 3 + 1 above, only 1 below the recount
+    ref = _tiktok_ref(stored=125, recount=125, cancelled_unpaid=3)
+    for api_orders, status in ((129, live.OK), (130, live.MISMATCH), (124, live.OK),
+                               (123, live.MISMATCH)):  # fmt: skip
+        checks = live.compare(_tiktok_api(api_orders), ref)
+        assert _status(checks, "orders").status == status, api_orders
+        assert _status(checks, "gmv").status == status, api_orders
+
+
+def test_a_shopee_shop_with_zero_platform_days_stays_on_the_exact_rule() -> None:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    daily = {"line_gmv": 12_500_000, "line_orders": 125, "recount_orders": 125,
+             "cancelled_unpaid_orders": 3, "line_days": 7, "days": 7}  # fmt: skip
+    ref = live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win, "shopee")
+    assert not ref["lines_basis"] and ref["tolerated_orders"] is None
+    assert _status(live.compare(_tiktok_api(126), ref), "orders").status == live.MISMATCH
