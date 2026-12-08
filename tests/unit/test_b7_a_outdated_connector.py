@@ -2,7 +2,8 @@
 on the windows of the NEWEST Connector version that posted lately (owner 2026-12-08: a 0.3.38+
 computer can re-read the 60-day band, so its days must keep alerting).
 
-- ``outdated_versions``: the known versions below ``min_version.CURRENT_RELEASE`` among the last
+- ``outdated_versions``: the known versions below ``min_version.MIN_SUPPORTED`` (D378, raised by
+  hand, not the release in ``apps/connector/package.json``) among the last
   reporter (``shopee_connector_state``) and the extension posts of the last 7 days; shown in the
   alert row and the e-mail text. A post older than 7 days or not from the extension is ignored.
 - Two computers on different versions: the 60-day windows, no ``no_replay_path`` silencing, and
@@ -12,9 +13,7 @@ Synthetic values only (SQLite).
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 
 import pytest
 
@@ -26,12 +25,10 @@ from tests.unit.test_ingest_gateway import _shopee_tenant
 
 TODAY = date(2026, 12, 12)
 NOW = datetime(2026, 12, 12, 3, 0, tzinfo=UTC)
-CURRENT = ".".join(str(n) for n in min_version.CURRENT_RELEASE)
-#: one patch below the current release
-OLD = ".".join(
-    str(n) for n in (*min_version.CURRENT_RELEASE[:2], min_version.CURRENT_RELEASE[2] - 1)
-)
-REPO = Path(__file__).resolve().parents[2]
+_MAJOR, _MINOR, _PATCH = min_version.MIN_SUPPORTED
+CURRENT = f"{_MAJOR}.{_MINOR}.{_PATCH}"  # the oldest supported version: never outdated
+OLD = f"{_MAJOR}.{_MINOR}.{_PATCH - 1}"  # one patch below it
+NEXT_RELEASE = f"{_MAJOR}.{_MINOR}.{_PATCH + 1}"  # a newer release (e.g. package.json bumped)
 
 
 @pytest.fixture(autouse=True)
@@ -69,9 +66,17 @@ async def _shop(session, last: str | None, posted: tuple[tuple[str, int, str], .
     return shop
 
 
-def test_current_release_is_the_connector_package_version():
-    package = json.loads((REPO / "apps/connector/package.json").read_text())
-    assert min_version.parse(package["version"]) == min_version.CURRENT_RELEASE
+async def test_a_release_bump_does_not_warn_shops_on_the_supported_version(session):
+    """D378: package.json at the next release (a computer already posting it) while the shop's
+    other computer posts the supported version: NO outdated warning."""
+    shop = await _shop(
+        session, NEXT_RELEASE, posted=((CURRENT, 1, "extension"), (NEXT_RELEASE, 1, "extension"))
+    )
+    after = await freshness.alert_content(session, shop.id, now=NOW)
+    assert after is not None  # the 60-day band is a hole
+    assert after["outdated_versions"] == []
+    _subject, body = freshness.alert_body([(shop.id, after)])
+    assert "Connector cũ (" not in body
 
 
 async def test_an_outdated_last_reporter_is_in_the_alert_row_and_the_mail(session):
@@ -79,10 +84,10 @@ async def test_an_outdated_last_reporter_is_in_the_alert_row_and_the_mail(sessio
     after = await freshness.alert_shop(session, shop.id, now=NOW)
     assert after is not None
     assert after["outdated_versions"] == [OLD]
-    assert after["current_release"] == CURRENT
+    assert after["min_supported"] == CURRENT
     assert after["expiring"] == {}  # judged on its own 30-day windows: no band day
     _subject, body = freshness.alert_body([(shop.id, after)])
-    assert f"Connector cũ ({OLD}; bản mới nhất {CURRENT})" in body
+    assert f"Connector cũ ({OLD}; cần tối thiểu {CURRENT}), cần cập nhật" in body
 
 
 async def test_a_current_shop_is_not_outdated(session):

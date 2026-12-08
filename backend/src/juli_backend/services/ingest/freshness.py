@@ -22,7 +22,7 @@ for every per-day dataset and every day of ``[today - 60, today - 1]``. ``DaySta
 The Ops alert (:func:`run_all`, Celery ``juli_backend.connector_freshness_alert``, 10:30 VN daily,
 after the main pass) flags a shop with a ``missing`` day expiring within :data:`ALERT_DAYS`, or
 a reader with no ok / empty outcome for 2 days, or a Connector older than
-:data:`min_version.CURRENT_RELEASE` ("Connector outdated": the last reporter, or any post of the
+:data:`min_version.MIN_SUPPORTED` (D378, "Connector outdated": the last reporter, or any post of the
 last :data:`VERSION_LOOKBACK_DAYS` days). The windows it judges on are those of the NEWEST version
 that posted in those days (owner 2026-12-08): a 0.3.38+ computer can re-read the 60-day band, so
 those days keep alerting while one posts, and two computers on different versions cannot flip the
@@ -329,7 +329,7 @@ async def alert_content(
     it keeps alerting and no day is ``no_replay_path``; only when every known version is older
     are the 30-day windows and ``no_replay_path`` used. No known version at all: 30-day windows,
     days stay ``missing``. ``outdated_versions``: every known version below
-    :data:`min_version.CURRENT_RELEASE`, so the old computers are named."""
+    :data:`min_version.MIN_SUPPORTED` (D378), so the old computers are named."""
     moment = (now or datetime.now(UTC)).astimezone(UTC)
     today = read_days.vietnam_today(moment)
     last = await shop_connector_version(session, shop_id)
@@ -340,8 +340,8 @@ async def alert_content(
     )
     soon = expiring(record, today)
     silent = await silent_readers(session, shop_id, today=today)
-    current = min_version.CURRENT_RELEASE
-    outdated = [v for v in known if (min_version.parse(v) or current) < current]
+    floor = min_version.MIN_SUPPORTED
+    outdated = [v for v in known if (min_version.parse(v) or floor) < floor]
     if not soon and not silent and not outdated:
         return None
     return {
@@ -350,7 +350,7 @@ async def alert_content(
         "expiring_days": sum(len(v) for v in soon.values()),
         "silent_readers": silent,
         "outdated_versions": outdated,
-        "current_release": ".".join(str(n) for n in current),
+        "min_supported": ".".join(str(n) for n in floor),
     }
 
 
@@ -393,7 +393,7 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
         if after.get("outdated_versions"):
             names = ", ".join(after["outdated_versions"])
             parts.append(
-                f"Connector cũ ({names}; bản mới nhất {after['current_release']}), cần cập nhật"
+                f"Connector cũ ({names}; cần tối thiểu {after['min_supported']}), cần cập nhật"
             )
         lines.append(f"- shop {shop_id}: " + "; ".join(parts))
     body = (
