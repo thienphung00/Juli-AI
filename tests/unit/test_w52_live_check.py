@@ -1013,3 +1013,80 @@ def test_api_moved_step_behaviour(tmp_path: Path, lane_repo: dict[str, Any]) -> 
     assert unknown.stdout.strip() == (
         f"::error::live API sha is unknown or not in this repo's history; tagged {api[:8]}"
     )
+
+
+# ------------------------------------------------- B7: TikTok lines basis (D381 / D382)
+def _tiktok_ref(stored: int, recount: int, cancelled_unpaid: int = 0) -> dict[str, Any]:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    daily = {
+        "line_gmv": stored * 100_000, "line_orders": stored, "recount_orders": recount,
+        "cancelled_unpaid_orders": cancelled_unpaid, "line_days": 7, "days": 7,
+    }  # fmt: skip
+    return live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win)
+
+
+def _tiktok_api(orders: int, gmv: int | None = None) -> dict[str, Decimal | None]:
+    gmv = gmv if gmv is not None else orders * 100_000
+    keys = ("ads", "profit", "margin_gross", "margin_contribution", "margin")
+    return {
+        "gmv": Decimal(gmv), "orders": Decimal(orders), "aov": Decimal(gmv) / orders,
+        **{k: None for k in keys},
+    }  # fmt: skip
+
+
+def _status(checks: list[Any], metric: str) -> Any:
+    return next(c for c in checks if c.metric == metric)
+
+
+def test_tiktok_headline_equal_to_the_recount_is_ok() -> None:
+    ref = _tiktok_ref(stored=157, recount=157)
+    got = _status(live.compare(_tiktok_api(157), ref), "orders")
+    assert (got.status, got.sql) == (live.OK, Decimal(157))
+
+
+def test_stored_line_orders_that_differ_from_the_recount_are_stale() -> None:
+    ref = _tiktok_ref(stored=125, recount=157)
+    got = _status(live.compare(_tiktok_api(157), ref), "orders")  # the API agrees with the recount
+    assert got.status == live.MISMATCH
+    assert got.cause.startswith("stale: stored line_orders 125 != recount 157")
+
+
+def test_a_real_gap_fails_and_never_says_the_lines_do_not_cover_the_window() -> None:
+    ref = _tiktok_ref(stored=125, recount=125)  # lines consistent, the analytics say 157
+    checks = live.compare(_tiktok_api(157), ref)
+    for metric in ("orders", "gmv"):
+        got = _status(checks, metric)
+        assert got.status == live.MISMATCH
+        assert "do not cover" not in got.cause
+        assert got.cause.startswith("basis: TikTok headline = analytics")
+
+
+def test_the_documented_definitions_do_not_fail_but_one_more_order_does() -> None:
+    # 3 orders cancelled before payment + 1 for the day boundary = 4 tolerated
+    ref = _tiktok_ref(stored=125, recount=125, cancelled_unpaid=3)
+    assert live.tolerated_orders(Decimal(3)) == 4
+    assert _status(live.compare(_tiktok_api(129), ref), "orders").status == live.OK
+    assert _status(live.compare(_tiktok_api(129), ref), "gmv").status == live.OK
+    assert _status(live.compare(_tiktok_api(130), ref), "orders").status == live.MISMATCH
+
+
+def test_a_shop_with_platform_totals_keeps_the_exact_rule() -> None:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    ref = live.reference_from_rows(
+        {"gmv": 700_000, "orders": 7, "days": 7},
+        {"line_orders": 7, "recount_orders": 7, "line_days": 7, "days": 7},
+        win,
+    )
+    assert ref["tolerated_orders"] is None and not ref["lines_basis"]
+    assert _status(live.compare(_tiktok_api(8, 800_000), ref), "orders").status == live.MISMATCH
+
+
+def test_partial_coverage_message_is_kept_when_the_lines_really_do_not_cover() -> None:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    ref = live.reference_from_rows(
+        {"gmv": 300_000, "orders": 3, "days": 3},
+        {"line_orders": 1, "line_days": 2, "days": 7},
+        win,
+    )
+    cause = live.likely_cause("orders", "count", Decimal(9), Decimal(3), ref)
+    assert "do not cover the window" in cause

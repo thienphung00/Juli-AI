@@ -63,7 +63,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,6 +95,8 @@ ORDER_DETAIL_MAX_IDS = 50
 DEFAULT_REFETCH_PER_CYCLE = 100
 #: B6-12: API settlements of an older ``STATEMENT_SOURCE_VERSION`` re-mapped per reconcile run.
 OUTDATED_SETTLEMENTS_PER_RUN = 5000
+#: per-run cap of the paid-at re-map (:func:`_remap_unpaid_lines`)
+OUTDATED_ORDERS_PER_RUN = 3000
 #: Ids per ``IN (...)`` read.
 _READ_CHUNK = 500
 #: The dataset name the day hook is called with.
@@ -1027,6 +1029,8 @@ class ReconcileResult:
     settlements_written: int = 0
     #: B6-12: stored API settlements of an older fee-key rule found (re-mapped up to the cap)
     outdated_settlements: int = 0
+    #: B7: orders re-mapped because an older mapper left their lines without ``paid_at``
+    unpaid_remapped: int = 0
     applied: CanonicalApplyResult = field(default_factory=CanonicalApplyResult)
 
 
@@ -1034,6 +1038,52 @@ def _naive_utc(day: date) -> datetime:
     return (
         datetime(day.year, day.month, day.day, tzinfo=DAY_ZONE).astimezone(UTC).replace(tzinfo=None)
     )
+
+
+async def _remap_unpaid_lines(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    ref_of: RefFn,
+    writer: DbCanonicalWriter,
+    days_fn: DaysTouchedFn,
+    result: ReconcileResult,
+) -> int:
+    """B7 live gap: re-map from bronze the API lines an older :data:`ORDER_SOURCE_VERSION` wrote
+    with no ``paid_at`` (a COD order has no ``paid_time``; the mapper now confirms it at its
+    create time). Newest days first, at most :data:`OUTDATED_ORDERS_PER_RUN` orders a run; the
+    re-mapped lines carry the new version, so an order that is still unpaid is not picked again.
+    The touched days are rebuilt by ``days_fn``. Returns the orders re-mapped."""
+    stale = await session.execute(
+        select(ShopeeOrderLine.order_ref)
+        .where(
+            ShopeeOrderLine.shop_id == shop_id,
+            ShopeeOrderLine.platform == PLATFORM,
+            ShopeeOrderLine.source == SOURCE_API,
+            ShopeeOrderLine.source_version != ORDER_SOURCE_VERSION,
+            ShopeeOrderLine.paid_at.is_(None),
+        )
+        .group_by(ShopeeOrderLine.order_ref)
+        .order_by(func.max(ShopeeOrderLine.day).desc())
+        .limit(OUTDATED_ORDERS_PER_RUN)
+    )
+    wanted = {str(r) for r in stale.scalars()}
+    if not wanted:
+        return 0
+    ids = [
+        str(i)
+        for i in (
+            await session.execute(select(Order.tiktok_order_id).where(Order.shop_id == shop_id))
+        ).scalars()
+        if ref_of(str(i)) in wanted or str(i) in wanted
+    ]
+    bronze = await latest_bronze_orders(session, shop_id, ids) if ids else {}
+    if bronze:
+        applied = await apply_orders(
+            session, shop_id, list(bronze.values()), writer=writer, days_fn=days_fn
+        )
+        result.applied.add(applied)
+    result.unpaid_remapped = len(bronze)
+    return len(bronze)
 
 
 async def reconcile_shop(
@@ -1104,6 +1154,7 @@ async def reconcile_shop(
             queue.push(shop_id, rest)
             result.queued = len(rest)
 
+    await _remap_unpaid_lines(session, shop_id, ref_of, used_writer, days_fn, result)
     finance = await session.execute(
         select(OrderFinanceTransaction.tiktok_order_id)
         .where(
@@ -1148,6 +1199,7 @@ async def reconcile_shop(
             "queued": result.queued,
             "settlements_written": result.settlements_written,
             "outdated_settlements": result.outdated_settlements,
+            "unpaid_remapped": result.unpaid_remapped,
         },
     )
     return result
@@ -1159,6 +1211,7 @@ __all__ = [
     "HOOK_DATASET",
     "ORDER_DETAIL_MAX_IDS",
     "ORDER_REFETCH_ERRORS",
+    "OUTDATED_ORDERS_PER_RUN",
     "OUTDATED_SETTLEMENTS_PER_RUN",
     "REFETCH_PER_CYCLE_ENV",
     "CanonicalApplyResult",

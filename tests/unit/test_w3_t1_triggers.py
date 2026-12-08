@@ -135,12 +135,21 @@ async def test_the_tiktok_hook_reaches_the_rebuild(monkeypatch, session):
         calls.append(("rebuild", "", min(days), max(days)))
         return len(list(days))
 
+    async def fake_mark(session, shop_id, days):
+        calls.append(("mark", "", min(days), max(days)))
+        return 0
+
     monkeypatch.setattr(materialize, "rebuild_days", fake_rebuild)
+    monkeypatch.setattr(materialize, "mark_outdated", fake_mark)
     day = date(2026, 11, 20)
     await tiktok_canonical.record_touched_days(
         session, "shop", frozenset({day, day + timedelta(days=1)}), dataset="analytics"
     )
-    assert calls == [("rebuild", "", day, day + timedelta(days=1))]
+    # B7: the days are marked outdated BEFORE the inline rebuild
+    assert calls == [
+        ("mark", "", day, day + timedelta(days=1)),
+        ("rebuild", "", day, day + timedelta(days=1)),
+    ]
 
 
 async def test_the_nightly_rebuild_walks_every_tiktok_shop_and_survives_one_failure(session):

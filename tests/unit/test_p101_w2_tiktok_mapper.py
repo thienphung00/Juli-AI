@@ -206,7 +206,7 @@ def test_multi_line_order_maps_discounts_vouchers_and_identity() -> None:
     )
     # Order-level buyer shipping split by line value (200000 : 100000).
     assert (first.buyer_shipping_fee, second.buyer_shipping_fee) == (D("13333.33"), D("6666.67"))
-    assert (first.source, first.source_version) == ("api", "tiktok:order/202309")
+    assert (first.source, first.source_version) == ("api", "tiktok:order/202309+paid1")
 
 
 def test_timestamps_are_aware_utc() -> None:

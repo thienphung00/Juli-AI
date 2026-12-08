@@ -252,7 +252,10 @@ async def test_a_60_day_tiktok_run_marks_the_15_older_days(session, monkeypatch)
         session, shop.id, platform="tiktok", dataset="analytics", start=start, end=D4
     )
     assert materialize.HOOK_MAX_DAYS == 45
-    assert marked == [start + timedelta(days=i) for i in range(15)]
+    # the 15 days past the cap, then (B7) the 45 inline days, marked before their rebuild
+    assert marked == [start + timedelta(days=i) for i in range(15)] + [
+        start + timedelta(days=i) for i in range(15, 60)
+    ]
     assert built == [start + timedelta(days=i) for i in range(15, 60)]
 
 

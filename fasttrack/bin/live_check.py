@@ -174,8 +174,21 @@ def reference_from_rows(
     line_days = int(daily.get("line_days") or 0)
     partial = 0 < p_days < wd
     lines_stand_in = (partial or p_days == 0) and line_days == wd
+    stored_orders = _d(daily.get("line_orders"))
+    recount = _d(daily.get("recount_orders"))
+    # B7 (TikTok: no Seller Centre totals; the headline is the analytics, the line basis is the
+    # paid order lines): a shop with 0 platform days compares the API with a RECOUNT of its
+    # order lines under the sales rule, and a stored line_orders that differs from the recount
+    # is stale (a day built before the lines last changed).
+    recounted = p_days == 0 and recount is not None
+    stale = recounted and stored_orders is not None and stored_orders != recount
     if lines_stand_in:
-        gmv, orders = _d(daily.get("line_gmv")), _d(daily.get("line_orders"))
+        gmv, orders = _d(daily.get("line_gmv")), stored_orders
+        if recounted:
+            orders = recount
+    tolerated = None
+    if recounted:  # the documented definitions only: see :func:`tolerated_orders`
+        tolerated = tolerated_orders(_d(daily.get("cancelled_unpaid_orders")))
     ref: dict[str, Any] = {
         "gmv": gmv,
         "orders": orders,
@@ -185,6 +198,12 @@ def reference_from_rows(
         "daily_days": int(daily.get("days") or 0),
         "window_days": wd,
         "fallback": lines_stand_in and partial,
+        "lines_basis": recounted,
+        "line_days": line_days,
+        "stale_lines": stale,
+        "stored_line_orders": stored_orders,
+        "recount_orders": recount,
+        "tolerated_orders": tolerated,
         "profit": None,
         "margin_gross": None,
         "margin_contribution": None,
@@ -217,6 +236,20 @@ def reference_from_rows(
         share is None or not (GATE_LOW <= share <= GATE_HIGH)
     )
     return ref
+
+
+#: day-boundary slack of the lines basis: TikTok's analytics day and the order create-time day
+#: can put one order on different sides of midnight (GMT+7).
+BOUNDARY_ORDERS = 1
+
+
+def tolerated_orders(cancelled_unpaid: Decimal | None) -> int:
+    """B7 tolerance rule (explicit, never wider): the API headline (TikTok analytics) may differ
+    from the paid-lines recount by the orders cancelled before payment (they have no paid line by
+    definition, so the lines basis leaves them out) plus :data:`BOUNDARY_ORDERS` for the day
+    boundary. Any larger gap is a real gap and fails. Money follows: the tolerated orders at the
+    window's average order value (:func:`_tol`)."""
+    return int(cancelled_unpaid or 0) + BOUNDARY_ORDERS
 
 
 def _stored_every_day(daily: dict[str, Any], col: str) -> bool:
@@ -258,6 +291,18 @@ def api_values(overview: dict[str, Any], split: dict[str, Any]) -> dict[str, Dec
 def _tol(kind: str, metric: str, ref: dict[str, Any]) -> Decimal:
     if metric == "profit":  # a sum of per-day rounded stored values: up to 0.5 đồng per day
         return TOL_MONEY + Decimal("0.5") * ref["window_days"]
+    allowed = ref.get("tolerated_orders")
+    if allowed is not None and metric in ("gmv", "orders", "aov"):  # lines basis (B7)
+        orders = ref.get("orders")
+        if metric == "orders":
+            return Decimal(allowed)
+        if not orders:
+            return TOL_MONEY
+        gmv = ref.get("gmv") or Decimal(0)
+        if metric == "gmv":
+            return TOL_MONEY + Decimal(allowed) * gmv / orders
+        # AOV: one tolerated order shifts the mean by at most the order value over the count
+        return TOL_MONEY + Decimal(allowed) * gmv / orders / orders
     return {"money": TOL_MONEY, "count": Decimal(0), "pp": TOL_PP}[kind]
 
 
@@ -272,7 +317,23 @@ def likely_cause(
         return ""
     diff = api - sql
     if metric in ("gmv", "orders", "aov"):
-        if ref["platform_days"] < ref["window_days"] and not ref["fallback"]:
+        if ref.get("stale_lines") and metric in ("orders", "gmv", "aov"):
+            return (
+                f"stale: stored line_orders {ref['stored_line_orders']} != recount "
+                f"{ref['recount_orders']} of the order lines (a day built before its lines "
+                "changed: rebuild_outdated)"
+            )
+        if ref.get("lines_basis"):
+            return (
+                "basis: TikTok headline = analytics, stored basis = paid order lines; the gap "
+                f"exceeds the {ref.get('tolerated_orders')} orders the definitions explain "
+                "(cancelled before payment, day boundary)"
+            )
+        if (
+            ref["platform_days"] < ref["window_days"]
+            and not ref["fallback"]
+            and ref.get("line_days", 0) < ref["window_days"]
+        ):
             return (
                 f"coverage: SQL has platform totals for {ref['platform_days']} of "
                 f"{ref['window_days']} days and the order lines do not cover the window"
@@ -317,8 +378,14 @@ def compare(api: dict[str, Decimal | None], ref: dict[str, Any]) -> list[Check]:
             add(OK, "both empty")
         elif a is None or s is None:
             add(MISMATCH, likely_cause(key, kind, a, s, ref))
+        elif key == "orders" and ref.get("stale_lines"):
+            add(MISMATCH, likely_cause(key, kind, a, s, ref))
         elif abs(a - s) <= _tol(kind, key, ref):
-            if ref["fallback"] and key in ("gmv", "orders", "aov"):
+            if ref.get("lines_basis") and key in ("gmv", "orders", "aov") and a != s:
+                add(
+                    OK, "within the documented definitions (cancelled before payment, day boundary)"
+                )
+            elif ref["fallback"] and key in ("gmv", "orders", "aov"):
                 add(FALLBACK, "FALLBACK (partial_daily, lines stand in)")
             elif key in _MARGINS and ref.get("margin_base"):
                 add(OK, f"÷ {ref['margin_base']}")
@@ -522,7 +589,26 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
         .mappings()
         .one()
     )
-    return dict(plat), dict(daily)
+    # B7: the sales rule recounted straight from order_lines (paid line, qty > 0, no refund
+    # status; compute.line_orders), and the orders cancelled before payment (no paid line)
+    recount = (
+        (
+            await session.execute(
+                text(
+                    "select count(distinct order_ref) filter (where paid_at is not null and "
+                    "qty > 0 and (status is null or status not in "
+                    "('returned','refunded_accepted','refunded_not_received'))) recount_orders, "
+                    "count(distinct order_ref) filter (where paid_at is null and "
+                    "status = 'cancelled') cancelled_unpaid_orders "
+                    "from order_lines where shop_id=:s and platform=:p and day between :a and :b"
+                ),
+                {**p, "p": platform},
+            )
+        )
+        .mappings()
+        .one()
+    )
+    return dict(plat), {**dict(daily), **dict(recount)}
 
 
 async def in_process_api(
