@@ -34,6 +34,8 @@ export interface ReadDays {
   takeoverAt?: number;
   /** dataset -> day -> reason: informational, never read. */
   notAvailable?: Record<string, Record<string, string>>;
+  /** 0.3.39 (D379): pages another computer of the shop read today: this one does not open them. */
+  skipReaders?: string[];
 }
 
 /** The longest window a v2 answer may name (contract 2.2: 60 days). */
@@ -58,6 +60,7 @@ export function parseReadDays(raw: unknown, today: string): ReadDays | undefined
     role?: unknown;
     takeover_at?: unknown;
     not_available?: unknown;
+    skip_readers?: unknown;
   };
   if (typeof body.datasets !== "object" || body.datasets === null) return undefined;
   // Missing or < 2 = an old backend: the 0.3.37 reading, 30 days, nothing of the v2 fields.
@@ -101,6 +104,9 @@ export function parseReadDays(raw: unknown, today: string): ReadDays | undefined
   if (out.role === "standby" && typeof body.takeover_at === "string") {
     const at = Date.parse(body.takeover_at);
     if (Number.isFinite(at)) out.takeoverAt = at;
+  }
+  if (Array.isArray(body.skip_readers)) {
+    out.skipReaders = body.skip_readers.filter((r): r is string => typeof r === "string").map((r) => r.slice(0, 48)).slice(0, 64);
   }
   if (typeof body.not_available === "object" && body.not_available !== null) {
     const na: Record<string, Record<string, string>> = {};

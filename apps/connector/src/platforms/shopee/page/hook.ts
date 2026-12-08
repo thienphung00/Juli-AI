@@ -27,6 +27,7 @@ import {
 import {
   blockedPath,
   pollingWaitFor,
+  jobWaitFor,
   isPasswordPrompt,
   type ReaderEnv,
   type ReaderJob,
@@ -480,7 +481,8 @@ async function runReader(job: ReaderJob): Promise<void> {
     session: () => ({ ...session }),
     hasSession,
     template: (endpoint) => readerTemplates.get(endpoint),
-    waitFor: pollingWaitFor(sleep, () => Date.now()),
+    // 0.3.39 (D379): the page's second load waits longer for its own calls
+    waitFor: jobWaitFor(job, pollingWaitFor(sleep, () => Date.now())),
     // The unwrapped fetch: the answer goes to the service worker with the job's result.
     fetch: (request: ReaderRequest) =>
       originalFetch(request.url, {
