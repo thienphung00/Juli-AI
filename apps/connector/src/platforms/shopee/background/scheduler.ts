@@ -789,7 +789,11 @@ export class ReaderScheduler {
       sched.role = role;
     }
     const productsFresh = (sched.productsAt ?? 0) >= stockDueAt(today) && (sched.itemIds?.length ?? 0) > 0;
-    const catchupFirst = v2 && holes ? this.catchupJobs(sched, state, holes, answer as ReadDays, shopId, today, pass) : [];
+    // 0.3.39 (D379): a page another computer reads today is not opened for its hole days either
+    const skipReaders = new Set(v2 ? (answer?.skipReaders ?? []) : []);
+    const catchupFirst = (v2 && holes ? this.catchupJobs(sched, state, holes, answer as ReadDays, shopId, today, pass) : []).filter(
+      (job) => !skipReaders.has(job.id),
+    );
     const adsHistory = this.adsHistoryPlan(sched, shopId as string);
     // contract 8: history only gets what catch-up leaves, when no reader has a hole
     const adsHistoryDays = v2 && catchupFirst.length > 0 ? [] : this.adsHistoryToday(adsHistory, sched, backfillRequestsLeft(state, today));
@@ -826,7 +830,7 @@ export class ReaderScheduler {
     })
       .filter((job) => (failCounts[job.id] ?? 0) < READER_FAIL_ATTEMPTS_PER_DAY)
       // 0.3.39 (D379): one computer per page and day: a page the server says another computer read is not opened
-      .filter((job) => !(v2 && (answer?.skipReaders ?? []).includes(job.id)))
+      .filter((job) => !skipReaders.has(job.id))
       .map((job) => (job.historyDays || job.history ? { ...job, lane: "history" as Lane } : job));
     // A same-day re-run opens pages that still have missing days. A manual
     // "Đồng bộ" also reopens a page whose last outcome did not post (KOL

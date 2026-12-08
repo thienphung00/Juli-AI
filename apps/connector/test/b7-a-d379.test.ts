@@ -143,6 +143,16 @@ describe("skip_readers (0.3.39): pages another computer of the shop reads today 
     expect(run?.jobs.map((j) => j.id)).toEqual(["vouchers"]);
   });
 
+  it("a skipped page is not opened for its hole days either (catch-up)", async () => {
+    const holes = { shop_traffic: ["2026-10-30", "2026-10-29"] };
+    const read = setup({ readers: ["vouchers", "traffic"], answer: v2Answer({ datasets: holes }) });
+    await read.scheduler.tick();
+    expect((await read.read())?.run?.jobs.some((j) => j.id === "traffic" && j.lane === "catchup")).toBe(true);
+    const ctx = setup({ readers: ["vouchers", "traffic"], answer: v2Answer({ datasets: holes, skipReaders: ["traffic"] }) });
+    await ctx.scheduler.tick();
+    expect((await ctx.read())?.run?.jobs.map((j) => j.id)).toEqual(["vouchers"]);
+  });
+
   it("without a contract-2 answer the list is ignored (older behaviour)", async () => {
     const ctx = setup({ readers: ["orders", "vouchers"], answer: { ...v2Answer({ skipReaders: ["orders"] }), contract: undefined } });
     await ctx.scheduler.tick();
