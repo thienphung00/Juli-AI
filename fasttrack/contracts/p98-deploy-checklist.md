@@ -4,7 +4,7 @@ One deploy for all of P98 (ADR-122): the stored source funnel, one funnel read m
 screen, the funnel engine and per-family option results, the minimal card and comparison table, Biên ở
 giá bán / Biên cuối, the combo / KOL / ads builders, the accuracy checks (Ops "Lệch số liệu", prediction
 coverage), Connector 0.3.14 and the drift-flag fix. Builds on production `4a772039`
-(`fasttrack-deploy-20261109T0452Z`, Connector 0.3.13, head `125_reco_plan_groups`). Never write Fujiwa;
+(`fasttrack-deploy-20261109T0452Z`, Connector 0.3.13, head `125_reco_plan_groups`). Never write client shop A;
 synthetic data only in the repo.
 
 ## 1. Migration (expand-only, reversible; `safe-alembic-upgrade.sh` dumps once before upgrading)

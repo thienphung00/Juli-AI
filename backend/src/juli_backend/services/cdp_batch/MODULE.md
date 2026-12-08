@@ -63,7 +63,7 @@ Structured log fields on defer: ``defer_reason``, ``stopped_reason``.
 
 Gap-gated bounded Partner fetch plans for daily batch reconcile. Broader than
 A1 ``plan_targeted_fetch`` (webhook-first material triggers) but still capped —
-no full Fujiwa poll quadruple or unbounded ``sync_analytics`` A-31–A-39 fan-out.
+no full client shop A poll quadruple or unbounded ``sync_analytics`` A-31–A-39 fan-out.
 
 **Boundary vs A1 targeted fetch:** A1 owns webhook-first targeted plans under
 ``cdp_speed/targeted_fetch_planner.py`` (material catalog id → minimal resources).
@@ -178,7 +178,7 @@ matches ``minute_of_day``. Mechanism is flexible; determinism is not.
 
 ## Out of scope (#615)
 
-- Hourly Fujiwa exception (remains **A1 Speed** per ADR-048)
+- Hourly client shop A exception (remains **A1 Speed** per ADR-048)
 - Partner API calls, Postgres fleet queries, Redis mutex
 - ``is_due`` slot runner, Celery Beat schedule wiring
 - Batch orchestrator (CDP-A2-4+)

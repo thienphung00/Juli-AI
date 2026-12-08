@@ -226,7 +226,7 @@ New table (next migration after 094; monthly range partitions on `day` per ADR-1
 
 ### 6. Reconciling the existing performance tables (ADR-046 per-domain cutover, D70.14)
 
-| Existing | During parallel run (Fujiwa first) | At the performance-domain cutover |
+| Existing | During parallel run (client shop A first) | At the performance-domain cutover |
 |---|---|---|
 | `analytics_performance_intervals` | keeps its writer and every reader; the new silver is written beside it; the daily D70.14 reconcile compares silver ↔ intervals ↔ the A-34 script file (sim-pilot 08/10 snapshot) | readers move behind one module `services/ingestion/read/performance.py` (ADR-112 flag `INGEST_SILVER_READ_PERFORMANCE`), the `grain = product / sku / shop` writer is retired, the table stays read-only for history; `grain = live` moves with decision 7, `grain = hour` (A-37) stays until its own domain |
 | history older than bronze | — | one-time mapper `legacy_intervals` turns `traffic_breakdown` / `sales_breakdown` into channel rows with `confidence = 'estimated'` (clicks were derived) and `mapper_version` tagged; A-34 rows still in `bronze.ctor_performance_raw_payloads` (MIG 029) replay at `high` |
@@ -259,7 +259,7 @@ path (`juli-sim-pilot`); it never goes through a shop adapter or into these tabl
 
 ### 9. Phasing (D70.16)
 
-P1: decisions 1–3 and the product bronze of 4 for Fujiwa (confirm `product_history_fanout` is live in
+P1: decisions 1–3 and the product bronze of 4 for client shop A (confirm `product_history_fanout` is live in
 production, DEBT P53-A). P2: `product_changes` as an `ops` job. P3: decisions 5–6 (parallel write,
 reconcile, cutover). P4: decision 7. P8: Shopee mappers into the same silver tables.
 
@@ -317,7 +317,7 @@ D15 layers that apply:
 1. **Mappers on real redacted fixtures (ADR-101)** for A-34 / A-32 / A-36, video, LIVE, inventory
    (68 + Search Inventory), coupons, reviews; replay: the same bronze yields the same silver.
    Channel additivity: `product_card + seller_video + seller_live + affiliate = total` on the
-   Fujiwa fixture (impressions, clicks, add-to-cart, orders, GMV).
+   Client shop A fixture (impressions, clicks, add-to-cart, orders, GMV).
 2. **Real Postgres** (CI Postgres 16; tests must not carry the `migration_heavy` marker, so they run
    at issue tier; locally they skip without `DATABASE_URL`): A → B → A on one day gives three
    versions and the right `valid_to`; two concurrent appends after one predecessor → one wins;

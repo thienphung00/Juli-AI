@@ -31,7 +31,7 @@ Matches ``__all__`` — re-exports only:
 - ``transform_for_topic`` — deprecated alias for ``transform_for_channel``
 
 Producer wiring: ``make_etl_handoff(consumer)`` lives in
-``juli_backend.services.ingestion`` (not re-exported from this package).
+``juli_backend.services.ingest_dispatch`` (not re-exported from this package).
 
 ### Ingest persistence (`persistence.ingest`)
 
@@ -54,7 +54,7 @@ The idempotency ledger and its epoch. Import from
 ## Dependencies
 
 - `juli_backend.database` — repos, `ProcessedEventsRepo`, shop resolution
-- `juli_backend.services.ingestion` — `HandoffFn` type and `make_etl_handoff` helper only
+- `juli_backend.services.ingest_dispatch` — `HandoffFn` type and `make_etl_handoff` helper only
   (no circular import at runtime)
 
 ## Key Behaviors

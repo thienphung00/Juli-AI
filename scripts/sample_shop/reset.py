@@ -10,7 +10,7 @@ reviewers' actions accumulate until the owner runs this (P100 S2-G, owner decisi
 
 Safety (all before anything is deleted):
 - the shop must pass the loader's ``check_target``: Shopee, ``shopee_shop_id`` in the reserved
-  synthetic range, no credential, not Fujiwa or the sandbox shop;
+  synthetic range, no credential, not client shop A or the sandbox shop;
 - the tables come from the live catalogue (every table with a ``shop_id`` column, plus the
   ``shop_id``-less tables whose foreign key points at one of them); every DELETE is filtered to
   this one shop's rows; one transaction, so a failure deletes nothing;

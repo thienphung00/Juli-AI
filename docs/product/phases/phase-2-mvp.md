@@ -148,8 +148,8 @@ Cloud LLM (Claude Haiku) is deferred to Phase 4 per [`EXECUTION.md`](../../EXECU
 
 | Layer | Purpose | Merchant | Gate |
 |-------|---------|----------|------|
-| **0 — Contract discovery** | API Testing Tool cURL + response status per endpoint | Fujiwa (read) / SANDBOX_VN (write) | Required before implementation |
-| **1 — Production read validation** | Verified read sync, ETL, Postgres upserts | Fujiwa only | P2-A1 |
+| **0 — Contract discovery** | API Testing Tool cURL + response status per endpoint | client shop A (read) / SANDBOX_VN (write) | Required before implementation |
+| **1 — Production read validation** | Verified read sync, ETL, Postgres upserts | client shop A only | P2-A1 |
 | **2 — Sandbox write validation** | Signing, payload shape, auth, response parsing | SANDBOX_VN only | P2-A1 (technical validation) |
 | **3 — Local mock integration** | Retries, idempotency, webhook handoff, sync state | Fixtures from Layer 0/1/2 | Post-A1 |
 

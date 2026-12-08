@@ -3,6 +3,7 @@ sets (P91 D-6, D-7, D-8), under ``/v1/demo/shopee/recommendations``.
 
 - ``GET  /plan`` -- the shop's draft plan with its cards and the JOINT aggregate (today -> after,
   chi phí vs trần, floor breaches, per-card contribution and "bỏ thẻ này thì", windows).
+- ``GET  /plan/stock`` -- Tồn kho of the plan's products (Cần nhập thêm, ``stock_alert.restock``).
 - ``GET  /plan/aggregate`` -- the aggregate alone. ``GET /plans`` | ``/plans/{id}`` |
   ``/plans/code/{KH-...}`` -- plans of the shop (confirmed ones return the aggregate they were
   confirmed with).
@@ -77,6 +78,19 @@ async def get_aggregate(
     except ProposalError as exc:
         raise refused(exc) from None
     return {"plan": out["plan"], "aggregate": out["aggregate"], "windows": out["windows"]}
+
+
+@router.get("/plan/stock")
+async def get_plan_stock(
+    shop: Shop = Depends(_gate_r), session: AsyncSession = Depends(get_session)
+) -> dict[str, Any]:
+    """ "Tồn kho" of the draft plan's products: Cần nhập thêm counting the plan's cards."""
+    from juli_backend.services.stock_alert import restock
+
+    try:
+        return await restock.plan_stock(session, shop.id, _now())
+    except ProposalError as exc:
+        raise refused(exc) from None
 
 
 @router.get("/plans")

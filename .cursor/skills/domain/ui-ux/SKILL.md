@@ -8,8 +8,7 @@ description: >-
 
 # UI/UX Executor
 
-Interface work for Juli web apps and iOS. TDD + artifact handoff:
-[`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md).
+Interface work for Juli web apps and iOS.
 
 ## When to load
 
@@ -61,16 +60,7 @@ Keychain/JWT rules in `ios/MODULE.md`.
 - E2E: Playwright only when issue scopes browser E2E
 - iOS: `ios/Tests/` XCTest
 
-Vertical RED→GREEN; one AC per cycle. Process details in agent-runtime doc above.
-
-## Implementation artifact
-
-```bash
-python agent-runtime/scripts/ci/generate_implementation_artifact.py --issue <n> --executor-domain ui-ux
-```
-
-`agent-runtime/artifacts/implementations/implementation-issue-<n>.json` before Review Agent.
-Schema: [`implementation-artifact.schema.json`](../../../agent-runtime/docs/schemas/implementation-artifact.schema.json).
+Vertical RED→GREEN; one AC per cycle.
 
 ## Validation & must not
 

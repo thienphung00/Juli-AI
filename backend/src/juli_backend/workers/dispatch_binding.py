@@ -11,7 +11,7 @@ from juli_backend.models.models import ToolExecution
 from juli_backend.services.action_cards.dispatch import set_refresh_dispatcher
 from juli_backend.services.execution.dispatch import set_task_dispatcher
 from juli_backend.services.execution.outcome_port import set_workflow_outcome_recorder
-from juli_backend.services.ingestion import set_bootstrap_dispatcher
+from juli_backend.services.ingest_dispatch import set_bootstrap_dispatcher
 from juli_backend.services.product_history import HistoryWork, set_history_enqueuer
 from juli_backend.services.shop_diagnosis_daily import (
     REFRESH_DEBOUNCE_SECONDS,

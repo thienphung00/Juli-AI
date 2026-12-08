@@ -6,7 +6,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -1064,3 +1064,28 @@ async def test_no_draft_still_reads_the_shops_current_gmv_and_profit(session, sh
     assert agg["empty"] is True and agg["n_cards"] == 0 and agg["after"] is None
     assert agg["today"]["gmv_30d"] > 0
     assert "profit_30d" in agg["today"]
+
+
+async def test_the_plan_stock_route_reads_the_plan_products_stock(session, shop, seller):
+    """Batch 2 (owner 2026-12-07): "Tồn kho" of the draft plan's products, Cần nhập thêm counting
+    the plan's cards; no draft = no product."""
+    from juli_backend.models.stock_alert import ShopeeStockHistory
+
+    seeded, _ = shop
+    empty = (await seller.get(f"{DEMO}/plan/stock")).json()
+    assert empty == {"lead_days": 7, "cover_days": 14, "products": []}
+    a = await _post_manual(seller, _discount(15))
+    r = await seller.post(f"{DEMO}/plan/cards", json={"card_id": a})
+    pid = r.json()["cards"][0]["product_id"]
+    session.add(
+        ShopeeStockHistory(
+            shop_id=seeded.shop_id, item_id=pid, variation_id="", read_at=datetime.now(UTC),
+            sellable=500, available=500, listing_status="NORMAL",
+        )
+    )  # fmt: skip
+    await session.commit()
+    out = (await seller.get(f"{DEMO}/plan/stock")).json()
+    assert [p["product_id"] for p in out["products"]] == [pid]
+    (sku,) = out["products"][0]["skus"]
+    assert sku["stock"] == 500 and sku["stopped"] is False
+    assert sku["need"] is None or isinstance(sku["need"], int)

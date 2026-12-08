@@ -195,24 +195,13 @@ job_static() {
   "${PYTHON}" -m bandit -r backend/src/juli_backend -ll
 }
 unit_prep() {  # sets UNIT_FILES and UNIT_DESEL; shared by the serial and the xdist run
-  export JULI_REQUIRE_ARCHIVED_COMMITS=1
-  local refspecs
   UNIT_FILES=(); UNIT_DESEL=()
-  refspecs="$("${PYTHON}" -c 'from eval.negative_dataset import archive_fetch_refspecs as f; print(" ".join(f()))')" || return 1
-  # shellcheck disable=SC2086 # refspecs is a space-separated list by design
-  git fetch -q --no-tags origin ${refspecs} || { echo "FAIL: could not fetch archived evidence refs"; return 1; }
   while IFS= read -r f; do UNIT_FILES+=("$f"); done < <(find tests/unit -type f -name 'test_*.py' | sort)
   echo "unit: ${#UNIT_FILES[@]} test files"
   [ "${#UNIT_FILES[@]}" -gt 0 ] || return 1
   # Sandbox worktrees are sparse checkouts without .claude/ (memory: sandbox-worktree-sparse-checkout).
-  # Exactly these 6 tests read .claude/ and can only fail there; CI's full checkout still runs them.
+  # Exactly this test reads .claude/ and can only fail there; CI's full checkout still runs it.
   if [ ! -d "${REPO_ROOT}/.claude" ]; then
-    local t
-    for t in test_hook_blocks_on_a_failing_checkout test_hook_allows_when_the_escape_hatch_is_set \
-             test_hook_allows_a_healthy_checkout test_hook_fails_open_when_the_engine_is_missing \
-             test_hook_ignores_edits_outside_the_repo; do
-      UNIT_DESEL+=(--deselect "tests/unit/test_checkout_preflight.py::${t}")
-    done
     UNIT_DESEL+=(--deselect "tests/unit/test_tts_open_toolkit_wiring.py::test_claude_pointer_routes_tiktok_work_to_the_cli")
     echo "unit: sparse checkout without .claude/ — deselecting $(( ${#UNIT_DESEL[@]} / 2 )) .claude-reading tests (CI runs them)"
   fi

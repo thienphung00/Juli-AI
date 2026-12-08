@@ -31,6 +31,8 @@ class Component:
     layer: str = ""
     platform: str = ""
     description: str = ""
+    keywords: tuple[str, ...] = ()
+    ui: bool = False
     _paths_re: tuple[re.Pattern[str], ...] = field(default=(), repr=False, compare=False)
     _exclude_re: tuple[re.Pattern[str], ...] = field(default=(), repr=False, compare=False)
 
@@ -102,6 +104,8 @@ def load_components(root: str | Path) -> dict[str, Component]:
             layer=str(body.get("layer", "")),
             platform=str(body.get("platform", "")),
             description=str(body.get("description", "")),
+            keywords=tuple(str(k) for k in body.get("keywords", ())),
+            ui=bool(body.get("ui", False)),
             _paths_re=tuple(glob_to_regex(g) for g in paths),
             _exclude_re=tuple(glob_to_regex(g) for g in exclude),
         )
@@ -247,7 +251,7 @@ def _imports(source: str) -> list[str]:
 
 
 _REF = re.compile(
-    r"""["'/ ]((?:agent-runtime|fasttrack|infra|apps|docs|scripts|packages|\.github|\.claude|\.cursor|"""
+    r"""["'/ ]((?:fasttrack|infra|apps|docs|scripts|packages|\.github|\.claude|\.cursor|"""
     r"""backend/src/juli_backend|ios|eval)/[A-Za-z0-9_./-]*[A-Za-z0-9_])"""
 )
 
@@ -270,11 +274,12 @@ def load_test_assignments(root: str | Path) -> dict[str, str]:
 
 def _fixed_core(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
-    return (
-        path.startswith("tests/support/")
-        or path.startswith("tests/fixtures/import_boundaries/")
-        or name in {"conftest.py", "README.md", "__init__.py", "COMPONENTS.toml"}
-    )
+    return path.startswith("tests/support/") or name in {
+        "conftest.py",
+        "README.md",
+        "__init__.py",
+        "COMPONENTS.toml",
+    }
 
 
 def assign_test(

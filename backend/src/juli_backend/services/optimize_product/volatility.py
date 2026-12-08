@@ -1,6 +1,6 @@
 """Volatility-aware diagnosis and KPI for one product (D29). Pure.
 
-Fujiwa's Thẻ sản phẩm moves ±26 % impressions and ±66 % CTOR a day, so a 7–14-day
+Client shop A's Thẻ sản phẩm moves ±26 % impressions and ±66 % CTOR a day, so a 7–14-day
 gap against the shop median is mostly noise. D29 replaces "gap ≥ 20 %" with:
 
 1. **Adaptive window (29.1).** Per metric, the shortest of ``windows`` (14 → 30 →

@@ -96,6 +96,25 @@ describe("S2-D4 · the sample shop has no Juli Connector", () => {
     expect(f.mock.calls.map((c) => String((c as unknown[])[0]))).not.toEqual(expect.arrayContaining([expect.stringMatching(/fill-jobs|connector-fill/)]));
   });
 
+  it("M10: Đã làm stays offered on Thực hiện when the server sends can_mark_done=false (no Connector job)", async () => {
+    const reco = fakeReco({ execution: states([exec({ card_id: "a", can_mark_done: false, open_job: undefined }), exec({ card_id: "d", can_mark_done: false, executed_at: "2026-12-07T08:00:00", state: "da_dien", completed: 3 })]) });
+    asSample(<ThucHienView />, reco);
+    const row = await screen.findByTestId("sd-th-a");
+    fireEvent.click(within(row).getByRole("button", { name: "Đã làm" }));
+    await waitFor(() => expect(reco.calls.some((c) => c.name === "executed" && c.args[0] === "a")).toBe(true));
+    expect(within(screen.getByTestId("sd-th-d")).queryByRole("button", { name: "Đã làm" })).toBeNull();
+  });
+
+  it("M10: the card page's Đã làm is enabled when the server sends can_mark_done=false", async () => {
+    const reco = fakeReco({ detail: { ...detailOf(voucherCard(), { status: "approved" }), can_mark_done: false } });
+    asSample(<CardPage from={null} id="card-voucher" />, reco);
+    const panel = await screen.findByTestId("sd-execution");
+    const done = within(panel).getByRole("button", { name: "Đã làm" });
+    expect(done).toBeEnabled();
+    fireEvent.click(done);
+    await waitFor(() => expect(reco.calls.some((c) => c.name === "executed")).toBe(true));
+  });
+
   it("S2-F2: a voucher card's Đã làm asks for no Seller Centre code on the sample shop", async () => {
     const reco = fakeReco({ detail: detailOf(voucherCard(), { status: "approved" }) });
     asSample(<CardPage from={null} id="card-voucher" />, reco);

@@ -1,6 +1,6 @@
 # ADR-099: The demo computes real readings over synthetic series
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-08
 **Supersedes:** nothing. **Depends on:** ADR-077 (impact measurement), ADR-094 (demo surface splits)
 
@@ -14,10 +14,10 @@ It cannot be measured today, and the reason is structural rather than technical.
 
 | shop | analytics rows | write credential |
 |---|---|---|
-| Fujiwa Vietnam Store | 8,200 | **none** — capability is `production_read` |
+| Client shop A Vietnam Store | 8,200 | **none** — capability is `production_read` |
 | SANDBOX7657274686031759124 | **0** | `sandbox_write`, 3 products, 3 approved cards |
 
-Fujiwa has the history and cannot be written — there is no write credential for it, and the owner's 2026-08-21 standing decision rules it out regardless. The sandbox can be written and has been (two `update_product_price` executions succeeded on 2026-08-20), but has no analytics series to measure against.
+Client shop A has the history and cannot be written — there is no write credential for it, and the owner's 2026-08-21 standing decision rules it out regardless. The sandbox can be written and has been (two `update_product_price` executions succeeded on 2026-08-20), but has no analytics series to measure against.
 
 Gate #1339 recorded this on 2026-09-08: Observation 3 **declined**, Observation 4 therefore unreachable, ADR-077's gate left open with that as its reason. That decision stands and this ADR does not reopen it.
 
@@ -103,9 +103,9 @@ what lets the algorithm ship and be exercised before such a shop exists, with
 
 **The bridge is one function, not a rewrite.** Swapping `synthetic_series_for(product)` for the existing `AnalyticsPerformanceInterval` reader is the whole migration. There is no second implementation to retire, because this ADR forbids building one.
 
-**A cost, stated plainly.** Synthetic series are authored, and authored data drifts from reality — a demo tuned to produce pleasing readings will teach us that our thresholds are well-calibrated when they are merely well-matched to our own fixtures. Two mitigations, neither complete: seed from *shapes observed in Fujiwa's real 8,200 rows* rather than invented curves, and treat any threshold change motivated only by demo output as a red flag requiring real data.
+**A cost, stated plainly.** Synthetic series are authored, and authored data drifts from reality — a demo tuned to produce pleasing readings will teach us that our thresholds are well-calibrated when they are merely well-matched to our own fixtures. Two mitigations, neither complete: seed from *shapes observed in client shop A's real 8,200 rows* rather than invented curves, and treat any threshold change motivated only by demo output as a red flag requiring real data.
 
-**`series_source` is a schema change on a tenant-scoped table**, so it needs a migration, an RLS review, and a backfill decision for the two existing rows. Those two are `measured` — they were computed from real (if insufficient) Fujiwa data.
+**`series_source` is a schema change on a tenant-scoped table**, so it needs a migration, an RLS review, and a backfill decision for the two existing rows. Those two are `measured` — they were computed from real (if insufficient) client shop A data.
 
 **This does not close ADR-077's gate**, and must not be read as doing so. Gate #1339's prohibition is unchanged: a `suppressed` reading may not be recorded as a reading, and a synthetic reading may not be recorded as a measurement. This ADR builds the road; the gate still needs a real shop to drive on it.
 
@@ -116,5 +116,5 @@ what lets the algorithm ship and be exercised before such a shop exists, with
 - `windows.py` — `PRE_WINDOW_DAYS = 14`, `POST_WINDOW_DAYS = {preliminary: 7, final: 14}`, `T` excluded everywhere
 - `control_pool.py` — `TOP_K = 5`, `MIN_CANDIDATES = 3`, `MIN_MEAN_CORRELATION = 0.2`, `MIN_ACTIVE_DAYS = 14`
 - `confidence.py` — `TierOutcome`, `VOLUME_FLOORS` keyed per `MetricFamily`, and the rate-vs-count scar it exists to prevent
-- Deployed database, 2026-09-08: Fujiwa 8,200 analytics rows and no write credential; sandbox 0 rows, `sandbox_write`, 3 products, 3 approved cards
+- Deployed database, 2026-09-08: Client shop A 8,200 analytics rows and no write credential; sandbox 0 rows, `sandbox_write`, 3 products, 3 approved cards
 - #1339, 2026-09-08 — Observation 3 declined, Observation 4 unreachable, ADR-077's gate open with its reason

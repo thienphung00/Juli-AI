@@ -2,7 +2,7 @@
 
 Fast track P36 (D45.4, G4B; source: ``juli-sim-pilot`` funnel research run
 ``20261015-212942`` §3d). A product's metric drifts from week to week with nothing
-changed (Fujiwa CTR: σ ≈ 0.15 per week on the log scale, D41). A D34 group reads
+changed (client shop A CTR: σ ≈ 0.15 per week on the log scale, D41). A D34 group reads
 each product's 14 days after launch against its own 14 days before, so that drift
 does not shrink with more impressions -- it puts a **floor** under the 90 %
 interval's half-width however much traffic the group gets::
@@ -37,7 +37,7 @@ from typing import Any
 
 #: z of a two-sided 90 % interval.
 Z90 = 1.6448536269514722
-#: D41 / D45.4: Fujiwa's week-to-week drift of a product's log CTR with nothing changed.
+#: D41 / D45.4: Client shop A's week-to-week drift of a product's log CTR with nothing changed.
 DRIFT_SIGMA_WEEK = 0.15
 #: The half-width the traffic is sized for (±10 %).
 TARGET_HALF_WIDTH = 0.10

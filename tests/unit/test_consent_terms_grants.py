@@ -310,24 +310,24 @@ async def test_backfill_prints_counts_only(factory):
     assert "@" not in out and "Shop-" not in out
 
 
-FUJIWA_SCOPES = ("service", "llm_processing", "llm_images", "llm_media", "pooled_training")
+CLIENT_SHOP_A_SCOPES = ("service", "llm_processing", "llm_images", "llm_media", "pooled_training")
 
 
 def _grant_args(shop_id, *extra):
     args = ["grant", "--shop-id", str(shop_id)]
-    for scope in FUJIWA_SCOPES:
+    for scope in CLIENT_SHOP_A_SCOPES:
         args += ["--scope", scope]
     args += [
         "--method",
         "contract_paper",
         "--terms-version",
-        "fujiwa-hd-2026",
+        "client-shop-a-hd-2026",
         "--evidence-ref",
-        "contract/fujiwa.pdf",
+        "contract/client_shop_a.pdf",
         "--evidence-sha256",
         "ab" * 32,
         "--granted-by",
-        "Fujiwa director",
+        "ClientShopA director",
         "--granted-at",
         "2026-10-24T09:00:00",
     ]
@@ -347,7 +347,7 @@ async def test_grant_dry_run_then_apply_then_rerun(factory):
     assert code == 0 and out.count(": granted") == 5
     async with factory() as session:
         grants = await _open_scopes(session, shop.id)
-    assert set(grants) == set(FUJIWA_SCOPES)
+    assert set(grants) == set(CLIENT_SHOP_A_SCOPES)
     assert grants["pooled_training"].evidence_sha256 == "ab" * 32
     assert grants["service"].granted_at == datetime(2026, 10, 24, 9, 0)
 

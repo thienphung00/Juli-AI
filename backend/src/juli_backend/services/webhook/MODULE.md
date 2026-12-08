@@ -30,7 +30,7 @@ Matches ``__all__`` — re-exports only:
 - ``handle_tiktok_webhook_delivery(*, session, app_key, app_secret, body, signature, headers) -> WebhookProcessResult``
   — production HTTP wiring for the main API mount: assembles ETL handoff, DB side
   effects, and raw-event recorder on the request-scoped session, then commits
-- ``HandoffFn`` — type alias (re-exported from ``juli_backend.services.ingestion``)
+- ``HandoffFn`` — type alias (re-exported from ``juli_backend.services.ingest_dispatch``)
 - ``EVENT_CATEGORY_ROUTES`` — legacy category → ingest channel map (re-exported from
   ``juli_backend.services.tiktok``)
 - ``WEBHOOK_PATH`` — ``/webhooks/tiktok``
@@ -89,7 +89,7 @@ the `build_webhook_service` assembly:
 
 ```python
 from juli_backend.services.etl.consumer import EtlConsumer
-from juli_backend.services.ingestion import make_etl_handoff
+from juli_backend.services.ingest_dispatch import make_etl_handoff
 
 consumer = EtlConsumer(session=session, dlq_handoff=dlq_fn)
 handoff = make_etl_handoff(consumer)
@@ -98,5 +98,5 @@ app = create_app(app_key=..., app_secret=..., handoff_fn=handoff)
 
 ## Co-existence with polling
 
-Webhooks provide low-latency workflow gates; Fujiwa polling (≤15 min) remains the
+Webhooks provide low-latency workflow gates; client shop A polling (≤15 min) remains the
 authoritative reconciliation backstop per `docs/architecture/data-sources.md`.

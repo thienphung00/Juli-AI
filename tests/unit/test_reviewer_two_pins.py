@@ -1,4 +1,4 @@
-"""P74-A (D77) -- the partner reviewer holds two pins: Fujiwa (masked) first, the sandbox second.
+"""P74-A (D77) -- the reviewer holds two pins: client shop A (masked) first, the sandbox second.
 
 Owner decision 2026-10-29: Shopee's reviewer opens on the real production shop, masked and
 read-only with the simulated Duyệt / Thực thi (D42), and may switch (``X-Shop-Id``) to Juli's
@@ -63,8 +63,8 @@ async def _credential(session, shop, capability: TikTokCapability, merchant: str
 
 @pytest.fixture
 async def world(session, monkeypatch):
-    """Fujiwa (production_read) pinned first, the sandbox shop (sandbox_write) second."""
-    fujiwa = await rv.seed_reference_shop(session)
+    """ClientShopA (production_read) pinned first, the sandbox shop (sandbox_write) second."""
+    client_shop_a = await rv.seed_reference_shop(session)
     sandbox = await rv.seed_reference_shop(
         session,
         name=SANDBOX_SHOP_NAME,
@@ -77,12 +77,12 @@ async def world(session, monkeypatch):
         session, sandbox.shop, TikTokCapability.SANDBOX_WRITE, "sandbox-merchant", "sbx-token"
     )
     await _credential(
-        session, fujiwa.shop, TikTokCapability.PRODUCTION_READ, "prod-merchant", "fuji-token"
+        session, client_shop_a.shop, TikTokCapability.PRODUCTION_READ, "prod-merchant", "fuji-token"
     )
     await session.commit()
-    monkeypatch.setenv("REVIEWER_SHOP_IDS", f"{fujiwa.shop.id},{sandbox.shop.id}")
+    monkeypatch.setenv("REVIEWER_SHOP_IDS", f"{client_shop_a.shop.id},{sandbox.shop.id}")
     reviewer_id = await rv.make_reviewer(session)
-    return fujiwa, sandbox, reviewer_id
+    return client_shop_a, sandbox, reviewer_id
 
 
 def _headers(user_id, shop_id=None) -> dict[str, str]:
@@ -92,8 +92,8 @@ def _headers(user_id, shop_id=None) -> dict[str, str]:
     return headers
 
 
-def _assert_masked(text: str, fujiwa_id: uuid.UUID) -> None:
-    for secret in (*rv.SECRETS, str(fujiwa_id)):
+def _assert_masked(text: str, client_shop_a_id: uuid.UUID) -> None:
+    for secret in (*rv.SECRETS, str(client_shop_a_id)):
         assert secret not in text, f"{secret!r} leaked: {text[:400]}"
 
 
@@ -171,8 +171,8 @@ def test_select_pin_takes_an_alias_or_a_real_id_else_the_default():
 
 
 async def test_me_defaults_to_the_first_pin_masked_and_lists_both(session, world):
-    fujiwa, sandbox, reviewer_id = world
-    alias = shop_alias_id(fujiwa.shop.id)
+    client_shop_a, sandbox, reviewer_id = world
+    alias = shop_alias_id(client_shop_a.shop.id)
     async with client_for(build_app(session)) as client:
         me = await client.get("/v1/reviewer/me", headers=_headers(reviewer_id))
     assert me.status_code == 200, me.text
@@ -188,33 +188,33 @@ async def test_me_defaults_to_the_first_pin_masked_and_lists_both(session, world
     assert body["shop"]["name"] == REVIEWER_SHOP_LABEL
     # P74-A: the masked production shop never reads as a "demo" (Shopee: not live).
     assert "demo" not in body["shop"]["name"].lower()
-    _assert_masked(me.text, fujiwa.shop.id)
+    _assert_masked(me.text, client_shop_a.shop.id)
 
 
-async def test_me_on_the_sandbox_pin_is_live_and_still_masks_fujiwa(session, world):
-    fujiwa, sandbox, reviewer_id = world
+async def test_me_on_the_sandbox_pin_is_live_and_still_masks_client_shop_a(session, world):
+    client_shop_a, sandbox, reviewer_id = world
     async with client_for(build_app(session)) as client:
         me = await client.get("/v1/reviewer/me", headers=_headers(reviewer_id, sandbox.shop.id))
     body = me.json()
     assert body["shop"] == {"id": str(sandbox.shop.id), "name": SANDBOX_SHOP_NAME}
     assert body["mode"] == "sandbox" and body["writes_enabled"] is True
-    # The mask is off on the sandbox pin: the Fujiwa entry is masked by the route itself.
+    # The mask is off on the sandbox pin: the client shop A entry is masked by the route itself.
     assert body["shops"][0] == {
-        "id": str(shop_alias_id(fujiwa.shop.id)),
+        "id": str(shop_alias_id(client_shop_a.shop.id)),
         "name": REVIEWER_SHOP_LABEL,
         "mode": "masked",
         "writes_enabled": False,
     }
-    _assert_masked(me.text, fujiwa.shop.id)
+    _assert_masked(me.text, client_shop_a.shop.id)
 
 
-@pytest.mark.parametrize("selected", ["default", "fujiwa_alias", "sandbox"])
-async def test_shops_list_returns_both_pins_default_first_and_never_fujiwas_identity(
+@pytest.mark.parametrize("selected", ["default", "client_shop_a_alias", "sandbox"])
+async def test_shops_list_returns_both_pins_default_first_and_never_client_shop_as_identity(
     session, world, selected
 ):
-    fujiwa, sandbox, reviewer_id = world
-    alias = shop_alias_id(fujiwa.shop.id)
-    header = {"default": None, "fujiwa_alias": alias, "sandbox": sandbox.shop.id}[selected]
+    client_shop_a, sandbox, reviewer_id = world
+    alias = shop_alias_id(client_shop_a.shop.id)
+    header = {"default": None, "client_shop_a_alias": alias, "sandbox": sandbox.shop.id}[selected]
     async with client_for(build_app(session)) as client:
         response = await client.get("/v1/shops", headers=_headers(reviewer_id, header))
     assert response.status_code == 200, response.text
@@ -224,17 +224,17 @@ async def test_shops_list_returns_both_pins_default_first_and_never_fujiwas_iden
     assert shops[0]["tiktok_shop_id"] is None
     if selected == "sandbox":
         assert shops[1]["shop_name"] == SANDBOX_SHOP_NAME
-    _assert_masked(response.text, fujiwa.shop.id)
+    _assert_masked(response.text, client_shop_a.shop.id)
 
 
 async def test_the_pin_accepts_only_a_masked_alias_and_the_sandbox_id(session, world):
-    fujiwa, sandbox, reviewer_id = world
+    client_shop_a, sandbox, reviewer_id = world
     async with client_for(build_app(session)) as client:
         by_alias = await client.get(
-            "/v1/shops/me", headers=_headers(reviewer_id, shop_alias_id(fujiwa.shop.id))
+            "/v1/shops/me", headers=_headers(reviewer_id, shop_alias_id(client_shop_a.shop.id))
         )
-        by_real_fujiwa = await client.get(
-            "/v1/shops/me", headers=_headers(reviewer_id, fujiwa.shop.id)
+        by_real_client_shop_a = await client.get(
+            "/v1/shops/me", headers=_headers(reviewer_id, client_shop_a.shop.id)
         )
         by_sandbox_id = await client.get(
             "/v1/shops/me", headers=_headers(reviewer_id, sandbox.shop.id)
@@ -244,10 +244,10 @@ async def test_the_pin_accepts_only_a_masked_alias_and_the_sandbox_id(session, w
         )
         by_stranger = await client.get("/v1/shops/me", headers=_headers(reviewer_id, uuid.uuid4()))
     assert by_alias.status_code == 200
-    assert by_alias.json()["id"] == str(shop_alias_id(fujiwa.shop.id))
-    _assert_masked(by_alias.text, fujiwa.shop.id)
-    assert by_real_fujiwa.status_code == 403
-    assert by_real_fujiwa.headers["x-juli-reviewer-denied"] == "shop"
+    assert by_alias.json()["id"] == str(shop_alias_id(client_shop_a.shop.id))
+    _assert_masked(by_alias.text, client_shop_a.shop.id)
+    assert by_real_client_shop_a.status_code == 403
+    assert by_real_client_shop_a.headers["x-juli-reviewer-denied"] == "shop"
     assert by_sandbox_id.status_code == 200
     assert by_sandbox_id.json()["shop_name"] == SANDBOX_SHOP_NAME
     assert by_sandbox_alias.status_code == 200
@@ -256,28 +256,29 @@ async def test_the_pin_accepts_only_a_masked_alias_and_the_sandbox_id(session, w
 
 
 async def test_the_mask_follows_the_selected_pin(session, world):
-    fujiwa, sandbox, reviewer_id = world
-    fujiwa_id = fujiwa.shop.id
+    client_shop_a, sandbox, reviewer_id = world
+    client_shop_a_id = client_shop_a.shop.id
     async with client_for(build_app(session)) as client:
         masked = await client.get(
-            f"/v1/demo/decisions/{fujiwa.card.id}",
-            headers=_headers(reviewer_id, shop_alias_id(fujiwa_id)),
+            f"/v1/demo/decisions/{client_shop_a.card.id}",
+            headers=_headers(reviewer_id, shop_alias_id(client_shop_a_id)),
         )
         live = await client.get(
             f"/v1/demo/decisions/{sandbox.card.id}", headers=_headers(reviewer_id, sandbox.shop.id)
         )
         # Each pin reads only its own shop: the other pin's card is not found.
         crossed = await client.get(
-            f"/v1/demo/decisions/{fujiwa.card.id}", headers=_headers(reviewer_id, sandbox.shop.id)
+            f"/v1/demo/decisions/{client_shop_a.card.id}",
+            headers=_headers(reviewer_id, sandbox.shop.id),
         )
     assert masked.status_code == 200, masked.text
-    _assert_masked(masked.text, fujiwa_id)
+    _assert_masked(masked.text, client_shop_a_id)
     # P74-A (D77): the masked shop's labels never read "demo" (Shopee: not live).
     assert "demo product" not in masked.text.lower()
     assert re.search(r"demo-[a-z]+-[0-9a-f]{8}", masked.text) is None
     assert live.status_code == 200, live.text
     assert "Sandbox áo thun" in live.text  # the sandbox shop is shown as it is
-    assert str(fujiwa_id) not in live.text
+    assert str(client_shop_a_id) not in live.text
     assert crossed.status_code == 404
 
 
@@ -285,9 +286,9 @@ async def test_the_mask_follows_the_selected_pin(session, world):
 
 
 async def test_every_write_and_sync_route_is_refused_on_the_masked_pin(session, world, enqueued):
-    fujiwa, _, reviewer_id = world
-    fujiwa_id, card_id = fujiwa.shop.id, fujiwa.card.id
-    alias = shop_alias_id(fujiwa_id)
+    client_shop_a, _, reviewer_id = world
+    client_shop_a_id, card_id = client_shop_a.shop.id, client_shop_a.card.id
+    alias = shop_alias_id(client_shop_a_id)
     async with client_for(build_app(session)) as client:
         for method, path, body in _write_routes(card_id, uuid.uuid4()):
             response = await client.request(
@@ -295,7 +296,7 @@ async def test_every_write_and_sync_route_is_refused_on_the_masked_pin(session, 
             )
             assert response.status_code == 403, (path, response.text)
             assert response.headers["x-juli-reviewer-denied"] == "sandbox_only", path
-        # No header = the default pin (Fujiwa): the sync and the shop card refuse too.
+        # No header = the default pin (client shop A): the sync and the shop card refuse too.
         for method, path in (("POST", "/v1/reviewer/shop/sync"), ("GET", "/v1/reviewer/shop")):
             response = await client.request(method, path, headers=_headers(reviewer_id))
             assert response.status_code == 403, (path, response.text)
@@ -303,7 +304,9 @@ async def test_every_write_and_sync_route_is_refused_on_the_masked_pin(session, 
     assert enqueued == []
     session.expire_all()
     assert (await session.execute(select(WorkflowRun))).scalars().all() == []
-    rules = (await session.execute(select(ShopRule).where(ShopRule.shop_id == fujiwa_id))).scalars()
+    rules = (
+        await session.execute(select(ShopRule).where(ShopRule.shop_id == client_shop_a_id))
+    ).scalars()
     assert list(rules) == []
     status = (
         await session.execute(select(ActionCard.status).where(ActionCard.id == card_id))
@@ -312,12 +315,12 @@ async def test_every_write_and_sync_route_is_refused_on_the_masked_pin(session, 
 
 
 async def test_the_masked_pin_keeps_the_simulation(session, world):
-    fujiwa, sandbox, reviewer_id = world
+    client_shop_a, sandbox, reviewer_id = world
     async with client_for(build_app(session)) as client:
         simulated = await client.post(
-            f"/v1/reviewer/decisions/{fujiwa.card.id}/simulate",
+            f"/v1/reviewer/decisions/{client_shop_a.card.id}/simulate",
             json={"step": "execute"},
-            headers=_headers(reviewer_id, shop_alias_id(fujiwa.shop.id)),
+            headers=_headers(reviewer_id, shop_alias_id(client_shop_a.shop.id)),
         )
         retired = await client.post(
             f"/v1/reviewer/decisions/{sandbox.card.id}/simulate",
@@ -326,14 +329,14 @@ async def test_the_masked_pin_keeps_the_simulation(session, world):
         )
     assert simulated.status_code == 200, simulated.text
     assert simulated.json()["simulated"] is True
-    _assert_masked(simulated.text, fujiwa.shop.id)
+    _assert_masked(simulated.text, client_shop_a.shop.id)
     assert retired.status_code == 403
     assert retired.headers["x-juli-reviewer-denied"] == "sandbox_live"
 
 
 async def test_the_sandbox_pin_still_syncs_approves_and_sets_rules(session, world, enqueued):
-    fujiwa, sandbox, reviewer_id = world
-    fujiwa_id, sandbox_id, card_id = fujiwa.shop.id, sandbox.shop.id, sandbox.card.id
+    client_shop_a, sandbox, reviewer_id = world
+    client_shop_a_id, sandbox_id, card_id = client_shop_a.shop.id, sandbox.shop.id, sandbox.card.id
     async with client_for(build_app(session)) as client:
         shop = await client.get("/v1/reviewer/shop", headers=_headers(reviewer_id, sandbox_id))
         sync = await client.post(
@@ -358,13 +361,13 @@ async def test_the_sandbox_pin_still_syncs_approves_and_sets_rules(session, worl
     assert [run.shop_id for run in runs] == [sandbox_id]
     rule_shops = {r.shop_id for r in (await session.execute(select(ShopRule))).scalars()}
     assert rule_shops == {sandbox_id}
-    assert fujiwa_id not in rule_shops
+    assert client_shop_a_id not in rule_shops
 
 
 async def test_switching_back_and_forth_never_crosses_the_pins(session, world, enqueued):
     """Warm caches for both pins: each request still gets ITS pin's mode and mask."""
-    fujiwa, sandbox, reviewer_id = world
-    alias = shop_alias_id(fujiwa.shop.id)
+    client_shop_a, sandbox, reviewer_id = world
+    alias = shop_alias_id(client_shop_a.shop.id)
     async with client_for(build_app(session)) as client:
         for _ in range(2):
             live = await client.get(
@@ -373,7 +376,7 @@ async def test_switching_back_and_forth_never_crosses_the_pins(session, world, e
             masked = await client.get("/v1/reviewer/me", headers=_headers(reviewer_id, alias))
             assert live.json()["mode"] == "sandbox"
             assert masked.json()["mode"] == "masked"
-            _assert_masked(masked.text, fujiwa.shop.id)
+            _assert_masked(masked.text, client_shop_a.shop.id)
             refused = await client.post(
                 "/v1/reviewer/shop/sync", headers=_headers(reviewer_id, alias)
             )

@@ -320,10 +320,11 @@ def test_the_xdist_trial_is_over_xdist_gates_locally_and_ci_stays_serial():
 
 
 def test_pr_checks_run_the_deploy_gates_commands_without_secrets():
-    text = (REPO / ".github/workflows/fasttrack-pr.yml").read_text()
+    # W52 T2: the full gate lives in fasttrack-gate.yml (train + manual dispatch), not on every PR.
+    text = (REPO / ".github/workflows/fasttrack-gate.yml").read_text()
     pr = yaml.safe_load(text)
     deploy = yaml.safe_load((REPO / ".github/workflows/fasttrack-deploy.yml").read_text())
-    assert pr[True]["pull_request"]["branches"] == ["fasttrack/**"]  # YAML 1.1 reads `on` as True
+    assert set(pr[True]) == {"workflow_call", "workflow_dispatch"}  # YAML 1.1 reads `on` as True
     assert "secrets." not in text and pr["permissions"] == {"contents": "read"}
 
     def runs(job: dict) -> list[str]:
@@ -347,7 +348,7 @@ def test_pr_checks_run_the_deploy_gates_commands_without_secrets():
 
 
 def test_the_pr_gate_record_exists_only_when_all_five_gate_jobs_pass():
-    pr = yaml.safe_load((REPO / ".github/workflows/fasttrack-pr.yml").read_text())
+    pr = yaml.safe_load((REPO / ".github/workflows/fasttrack-gate.yml").read_text())
     gate = pr["jobs"]["gate"]
     assert sorted(gate["needs"]) == sorted(["heads", "frontend", "backend-unit", "static", "check"])
     assert "if" not in gate  # implicit success(): a failed or skipped gate job means no record

@@ -112,7 +112,7 @@ pressure — the Sign-in entry point exists now but is disabled.
   EN→VI terms in repo-root `dictionary.md`), then
   `Screens/` (`home.md`, `decisions.md`, `analytics.md`, `settings.md`) and `Flows/`,
   then `Components/` + `colors_and_type.css`. Follow the
-  `.cursor/skills/standalone/open-design-system/SKILL.md` loading sequence.
+  `open-design-system` loading sequence (skill retired; tag `archive/agent-runtime-2026-12`).
   **Explicitly excluded from this instruction** (Phase 3/3.5 scope, not Phase 2.6):
   `Flows/home/login.md`, `Flows/home/onboarding.md`, and any Affiliate/Seller
   ModeSwitcher content in `design.md`/`Components/navigation.md` — these describe real

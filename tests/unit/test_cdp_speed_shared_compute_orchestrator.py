@@ -280,9 +280,9 @@ def test_orchestrator_forbids_full_poll_a2_batch_io_and_fleet_defer_wiring():
     for module in (orch, executor, sync_mod):
         source = open(module.__file__, encoding="utf-8").read()
         for token in (
-            "run_fujiwa_poll_cycle",
-            "run_fujiwa_material_resource_fetch",
-            "_FUJIWA_POLL_STEPS",
+            "run_client_shop_a_poll_cycle",
+            "run_client_shop_a_material_resource_fetch",
+            "_CLIENT_SHOP_A_POLL_STEPS",
             "cdp_batch",
             "PostgresIOBudgetGovernor",
             "fleet_defer",

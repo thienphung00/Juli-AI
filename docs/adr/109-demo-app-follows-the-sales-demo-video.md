@@ -1,6 +1,6 @@
 # ADR-109: The Demo app follows the sales demo video — Analysis splits into Sản phẩm and Nội dung, every metric cell opens a GMV-attributed ranking
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-10-08
 **Deciders:** grill session, owner + Claude (Opus).
 
@@ -188,7 +188,7 @@ TikTok's diagnosis per row. Customers who saw the video should find the same pro
 - **Backend work.** Decision 5 needs per-product, per-channel daily metrics for the whole
   catalogue (A-34 channel blocks), not only the five hero profiles of ADR-108 nor the
   all-channel ADR-106 diagnosis; and per-video / per-LIVE-session impressions, CTR and CTOR.
-  Checked on the Fujiwa snapshot (2026-10-06):
+  Checked on the client shop A snapshot (2026-10-06):
   - **Products:** 60 daily A-34 files with channel blocks → per-product, per-channel
     30 vs 30 is computable for the whole catalogue.
   - **LIVE:** each session has product impressions, product clicks, CTR, CTOR (SKU),

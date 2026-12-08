@@ -2,10 +2,10 @@
 
 > **Purpose:** Canonical, sanitized reference of verified TikTok Shop Partner API endpoints
 > for Phase 2 implementation. Organized by **credential/risk tier**, not by workflow order:
-> - **Section A — Fujiwa (production, READ ONLY).** All GET/search/eligibility-check
+> - **Section A — client shop A (production, READ ONLY).** All GET/search/eligibility-check
 >   operations. Safe to run repeatedly; no state mutation.
 > - **Section B — SANDBOX_VN (WRITE / state-mutating).** All create/update/approve/reject/
->   ship/split/combine operations. Never run these against Fujiwa.
+>   ship/split/combine operations. Never run these against client shop A.
 >
 > **Authority:** [`EXECUTION.md`](../../EXECUTION.md) P2-A1 · Plan: Phase 2 TikTok Shop Backend & ETL.
 >
@@ -19,7 +19,7 @@
 
 | Merchant | Role | Use for |
 |----------|------|---------|
-| **Fujiwa** (production) | Read only | Section A — all read/search/eligibility endpoints |
+| **Client shop A** (production) | Read only | Section A — all read/search/eligibility endpoints |
 | **SANDBOX_VN** (sandbox) | Write validation | Section B — all create/update/mutate endpoints |
 
 **Global parameters (fill once, never commit real values)**
@@ -28,9 +28,9 @@
 |-----------|-------|
 | `app_key` | Partner Center App Key |
 | `app_secret` | Never commit — env var only |
-| Fujiwa `shop_cipher` | From Get Authorized Shops (Fujiwa) |
+| Client shop A `shop_cipher` | From Get Authorized Shops (client shop A) |
 | SANDBOX_VN `shop_cipher` | From Get Authorized Shops (SANDBOX_VN) |
-| Fujiwa / SANDBOX_VN `access_token` | Short-lived — supplied out-of-band, never committed |
+| Client shop A / SANDBOX_VN `access_token` | Short-lived — supplied out-of-band, never committed |
 | Open API base URL | `https://open-api.tiktokglobalshop.com` |
 
 > **Tokens:** access/refresh tokens are managed by the backend OAuth flow and stored encrypted
@@ -46,7 +46,7 @@ worth knowing about before building the client:
 
 | Endpoint | Verification status | Role |
 |----------|---------------------|------|
-| **Search Returns** (A-6) | ✅ Verified — live Fujiwa capture | Canonical list endpoint for workflow 8b (Prevent Return); flat `return_orders` list |
+| **Search Returns** (A-6) | ✅ Verified — live client shop A capture | Canonical list endpoint for workflow 8b (Prevent Return); flat `return_orders` list |
 | **Search RMA** (A-17) | ⏸️ **Deferred** — doc-sample only | Physical merchandise/package tracking status (e.g. `AWAITING_BUYER_RETURN`); used mid-chain in 8b before a decision |
 | **Search Aftersales Request** (A-18) | ⏸️ **Deferred** — doc-sample only | Canonical entry point for workflow 8c (Prevent Refund); its `whitelisted_data_fields` param can optionally request `RETURN_MERCHANDISE_AUTHORIZATIONS`, which looks like it can return the same data as Search RMA in one call |
 
@@ -125,9 +125,9 @@ client resources, and issue acceptance criteria — do not invent aliases.
 
 ---
 
-# Section A — Fujiwa (Production, Read Only)
+# Section A — client shop A (Production, Read Only)
 
-Use **Fujiwa** credentials only. No write operations belong in this section.
+Use **client shop A** credentials only. No write operations belong in this section.
 
 ## A-1. Get Authorized Shops
 
@@ -145,7 +145,7 @@ curl -k -X 'GET' -H 'x-tts-access-token: {access_token}' \
 
 **Sanitized response**
 ```json
-{"code":0,"data":{"shops":[{"cipher":"{shop_cipher}","code":"VNLCTNWY6A","id":"7495274531001436791","name":"Fujiwa Vietnam Store","region":"VN","seller_type":"LOCAL"}]},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"shops":[{"cipher":"{shop_cipher}","code":"VNLCTNWY6A","id":"7495274531001436791","name":"ClientShopA Vietnam Store","region":"VN","seller_type":"LOCAL"}]},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---
@@ -189,7 +189,7 @@ curl -k -X 'GET' -H 'x-tts-access-token: {access_token}' \
 
 **Sanitized response** (product_attributes, images, and description truncated — full shape has `brand`, `category_chains`, `product_attributes[]`, `main_images[]`, `skus[]`, `subscribe_info`)
 ```json
-{"code":0,"data":{"audit":{"status":"APPROVED"},"brand":{"id":"7273019489648756485","name":"Fujiwa Vietnam"},"category_chains":[{"id":"601693","is_leaf":true,"local_name":"Xịt miệng","parent_id":"849672"}],"description":"[TRUNCATED — HTML product description]","id":"1734952395144267383","main_images":[{"height":1200,"uri":"tos-alisg-i-aphluv4xwc-sg/{image_uri}","urls":["{signed_image_url}"],"width":1200}],"package_weight":{"unit":"KILOGRAM","value":"0.2"},"product_attributes":[{"id":"100149","name":"Quốc gia xuất xứ","values":[{"id":"1000854","name":"Việt Nam"}]}],"product_status":"ACTIVATE","skus":[{"id":"1734952449674217079","inventory":[{"quantity":43,"warehouse_id":"7272949914115966726"}],"price":{"currency":"VND","sale_price":"72000","tax_exclusive_price":"72000"},"seller_sku":"XTM-C","status_info":{"status":"NORMAL"}}],"status":"ACTIVATE","title":"[Quà Tặng] Chai Xịt Thơm Miệng Fujisalt 14mL","update_time":1782892330},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"audit":{"status":"APPROVED"},"brand":{"id":"7273019489648756485","name":"ClientShopA Vietnam"},"category_chains":[{"id":"601693","is_leaf":true,"local_name":"Xịt miệng","parent_id":"849672"}],"description":"[TRUNCATED — HTML product description]","id":"1734952395144267383","main_images":[{"height":1200,"uri":"tos-alisg-i-aphluv4xwc-sg/{image_uri}","urls":["{signed_image_url}"],"width":1200}],"package_weight":{"unit":"KILOGRAM","value":"0.2"},"product_attributes":[{"id":"100149","name":"Quốc gia xuất xứ","values":[{"id":"1000854","name":"Việt Nam"}]}],"product_status":"ACTIVATE","skus":[{"id":"1734952449674217079","inventory":[{"quantity":43,"warehouse_id":"7272949914115966726"}],"price":{"currency":"VND","sale_price":"72000","tax_exclusive_price":"72000"},"seller_sku":"XTM-C","status_info":{"status":"NORMAL"}}],"status":"ACTIVATE","title":"[Quà Tặng] Chai Xịt Thơm Miệng Fujisalt 14mL","update_time":1782892330},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---
@@ -212,7 +212,7 @@ curl -k -X 'POST' -d '{}' -H 'Content-Type: application/json' -H 'x-tts-access-t
 
 **Sanitized response**
 ```json
-{"code":0,"data":{"next_page_token":"{page_token}","orders":[{"buyer_email":"[REDACTED]","cancel_reason":"Không thể giao hàng đến địa chỉ khách hàng","cancel_time":1696306119,"commerce_platform":"TIKTOK_SHOP","create_time":1695873653,"delivery_type":"HOME_DELIVERY","fulfillment_type":"FULFILLMENT_BY_SELLER","id":"577958834469439754","is_cod":true,"line_items":[{"cancel_reason":"Không thể giao hàng đến địa chỉ khách hàng","currency":"VND","display_status":"CANCELLED","id":"577958834469570826","original_price":"168000","package_id":"1153486604836964618","product_id":"1729700293904403063","product_name":"Nước Uống Ion Kiềm Cao Cấp Đóng Chai Fujiwa Vietnam","sale_price":"168000","seller_sku":"FUJIWA02-450","sku_id":"1729700293904534135","tracking_number":"3220279504"}],"order_type":"NORMAL","packages":[{"id":"1153486604836964618"}],"payment":{"currency":"VND","total_amount":"657000"},"payment_method_name":"Cash on delivery","recipient_address":"[REDACTED]","shipping_provider":"GHTK","status":"CANCELLED","tracking_number":"3220279504","update_time":1696306119,"warehouse_id":"7272949914115966726"}],"total_count":17472},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"next_page_token":"{page_token}","orders":[{"buyer_email":"[REDACTED]","cancel_reason":"Không thể giao hàng đến địa chỉ khách hàng","cancel_time":1696306119,"commerce_platform":"TIKTOK_SHOP","create_time":1695873653,"delivery_type":"HOME_DELIVERY","fulfillment_type":"FULFILLMENT_BY_SELLER","id":"577958834469439754","is_cod":true,"line_items":[{"cancel_reason":"Không thể giao hàng đến địa chỉ khách hàng","currency":"VND","display_status":"CANCELLED","id":"577958834469570826","original_price":"168000","package_id":"1153486604836964618","product_id":"1729700293904403063","product_name":"Nước Uống Ion Kiềm Cao Cấp Đóng Chai ClientShopA Vietnam","sale_price":"168000","seller_sku":"CLIENTSHOPA02-450","sku_id":"1729700293904534135","tracking_number":"3220279504"}],"order_type":"NORMAL","packages":[{"id":"1153486604836964618"}],"payment":{"currency":"VND","total_amount":"657000"},"payment_method_name":"Cash on delivery","recipient_address":"[REDACTED]","shipping_provider":"GHTK","status":"CANCELLED","tracking_number":"3220279504","update_time":1696306119,"warehouse_id":"7272949914115966726"}],"total_count":17472},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---
@@ -233,7 +233,7 @@ curl -k -X 'GET' -H 'x-tts-access-token: {access_token}' \
 
 **Sanitized response**
 ```json
-{"code":0,"data":{"orders":[{"buyer_email":"[REDACTED]","cancel_reason":"Không thể giao hàng đến địa chỉ khách hàng","cancel_time":1696306119,"id":"577958834469439754","is_cod":true,"line_items":[{"currency":"VND","display_status":"CANCELLED","id":"577958834469570826","original_price":"168000","package_id":"1153486604836964618","product_id":"1729700293904403063","product_name":"Nước Uống Ion Kiềm Cao Cấp Đóng Chai Fujiwa Vietnam","sale_price":"168000","seller_sku":"FUJIWA02-450","sku_id":"1729700293904534135","tracking_number":"3220279504"}],"packages":[{"id":"1153486604836964618"}],"payment":{"currency":"VND","total_amount":"657000"},"recipient_address":"[REDACTED]","status":"CANCELLED","update_time":1696306119}]},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"orders":[{"buyer_email":"[REDACTED]","cancel_reason":"Không thể giao hàng đến địa chỉ khách hàng","cancel_time":1696306119,"id":"577958834469439754","is_cod":true,"line_items":[{"currency":"VND","display_status":"CANCELLED","id":"577958834469570826","original_price":"168000","package_id":"1153486604836964618","product_id":"1729700293904403063","product_name":"Nước Uống Ion Kiềm Cao Cấp Đóng Chai ClientShopA Vietnam","sale_price":"168000","seller_sku":"CLIENTSHOPA02-450","sku_id":"1729700293904534135","tracking_number":"3220279504"}],"packages":[{"id":"1153486604836964618"}],"payment":{"currency":"VND","total_amount":"657000"},"recipient_address":"[REDACTED]","status":"CANCELLED","update_time":1696306119}]},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---
@@ -257,7 +257,7 @@ curl -k -X 'POST' -d '{}' -H 'Content-Type: application/json' -H 'x-tts-access-t
 
 **Sanitized response**
 ```json
-{"code":0,"data":{"next_page_token":"{page_token}","return_orders":[{"create_time":1724558837,"handover_method":"DROP_OFF","order_id":"579238058323577347","refund_amount":{"currency":"VND","refund_total":"864000"},"return_id":"4035463945335048707","return_line_items":[{"product_name":"Thùng 24 Lon Nước Uống Giàu Hydrogen Cao Cấp Fujiwa","refund_amount":{"currency":"VND","refund_total":"432000"},"seller_sku":"FUJIWA04-24","sku_id":"1730420785344318071"}],"return_method":"PLATFORM_SHIPPED","return_provider_name":"J&T Express","return_reason":"ecom_order_delivered_refund_and_return_reason_damaged","return_reason_text":"Package or product is damaged","return_status":"RETURN_OR_REFUND_REQUEST_COMPLETE","return_type":"RETURN_AND_REFUND","role":"BUYER","update_time":1724833101}],"total_count":71},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"next_page_token":"{page_token}","return_orders":[{"create_time":1724558837,"handover_method":"DROP_OFF","order_id":"579238058323577347","refund_amount":{"currency":"VND","refund_total":"864000"},"return_id":"4035463945335048707","return_line_items":[{"product_name":"Thùng 24 Lon Nước Uống Giàu Hydrogen Cao Cấp ClientShopA","refund_amount":{"currency":"VND","refund_total":"432000"},"seller_sku":"CLIENTSHOPA04-24","sku_id":"1730420785344318071"}],"return_method":"PLATFORM_SHIPPED","return_provider_name":"J&T Express","return_reason":"ecom_order_delivered_refund_and_return_reason_damaged","return_reason_text":"Package or product is damaged","return_status":"RETURN_OR_REFUND_REQUEST_COMPLETE","return_type":"RETURN_AND_REFUND","role":"BUYER","update_time":1724833101}],"total_count":71},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---
@@ -279,7 +279,7 @@ curl -k -X 'POST' -d '{}' -H 'Content-Type: application/json' -H 'x-tts-access-t
 
 **Sanitized response**
 ```json
-{"code":0,"data":{"cancellations":[{"cancel_id":"4035348475003308298","cancel_line_items":[{"cancel_line_item_id":"4035348475003373834","order_line_item_id":"577958834469570826","product_name":"Nước Uống Ion Kiềm Cao Cấp Đóng Chai Fujiwa Vietnam","seller_sku":"FUJIWA02-450","sku_id":"1729700293904534135"}],"cancel_reason":"seller_cancel_paid_reason_address_not_deliver","cancel_reason_text":"Unable to deliver to customer address","cancel_status":"CANCELLATION_REQUEST_COMPLETE","cancel_type":"CANCEL","create_time":1696306119,"order_id":"577958834469439754","role":"SELLER","should_replenish_stock":true,"update_time":1696306119}],"next_page_token":"{page_token}","total_count":2817},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"cancellations":[{"cancel_id":"4035348475003308298","cancel_line_items":[{"cancel_line_item_id":"4035348475003373834","order_line_item_id":"577958834469570826","product_name":"Nước Uống Ion Kiềm Cao Cấp Đóng Chai ClientShopA Vietnam","seller_sku":"CLIENTSHOPA02-450","sku_id":"1729700293904534135"}],"cancel_reason":"seller_cancel_paid_reason_address_not_deliver","cancel_reason_text":"Unable to deliver to customer address","cancel_status":"CANCELLATION_REQUEST_COMPLETE","cancel_type":"CANCEL","create_time":1696306119,"order_id":"577958834469439754","role":"SELLER","should_replenish_stock":true,"update_time":1696306119}],"next_page_token":"{page_token}","total_count":2817},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---
@@ -291,7 +291,7 @@ curl -k -X 'POST' -d '{}' -H 'Content-Type: application/json' -H 'x-tts-access-t
 | Version | `202309` |
 | Method / path | `POST /product/202309/inventory/search` |
 | Optional body | `sku_ids` |
-| Verified | ✅ Fujiwa sample captured (`samples/inventory-search-response.json`); wired in poll `sync_inventory` (#381) |
+| Verified | ✅ client shop A sample captured (`samples/inventory-search-response.json`); wired in poll `sync_inventory` (#381) |
 
 **cURL**
 ```bash
@@ -301,7 +301,7 @@ curl -k -X 'POST' -d '{"product_ids":["{product_id}"],"sku_ids":["{sku_id}"]}' -
 
 **Sanitized response**
 ```json
-{"code":0,"data":{"inventory":[{"product_id":"1729700293904403063","skus":[{"id":"1729700293904534135","seller_sku":"FUJIWA02-450","total_available_quantity":995,"total_committed_quantity":0,"warehouse_inventory":[{"available_quantity":995,"committed_quantity":0,"warehouse_id":"7272949914115966726"}]}]}]},"message":"Success","request_id":"{request_id}"}
+{"code":0,"data":{"inventory":[{"product_id":"1729700293904403063","skus":[{"id":"1729700293904534135","seller_sku":"CLIENTSHOPA02-450","total_available_quantity":995,"total_committed_quantity":0,"warehouse_inventory":[{"available_quantity":995,"committed_quantity":0,"warehouse_id":"7272949914115966726"}]}]}]},"message":"Success","request_id":"{request_id}"}
 ```
 
 ---
@@ -481,7 +481,7 @@ curl -k -X 'GET' -H 'x-tts-access-token: {access_token}' \
 
 ## A-17. Search RMA (8b Prevent Return) — DEFERRED
 
-*(Deferred — doc-sample only; see overlap note above. Implement after Fujiwa capture.)*
+*(Deferred — doc-sample only; see overlap note above. Implement after client shop A capture.)*
 
 | Field | Value |
 |-------|-------|
@@ -505,7 +505,7 @@ curl -X POST 'https://open-api.tiktokglobalshop.com/return_refund/202604/rma/sea
 
 ## A-18. Search Aftersales Request (8c Prevent Refund) — DEFERRED
 
-*(Deferred — doc-sample only; see overlap note above. Implement after Fujiwa capture.)*
+*(Deferred — doc-sample only; see overlap note above. Implement after client shop A capture.)*
 
 | Field | Value |
 |-------|-------|
@@ -632,7 +632,7 @@ curl -X GET \
 -H 'content-type: application/json'
 ```
 
-**Expected response shape — verify with Fujiwa/SANDBOX_VN capture**
+**Expected response shape — verify with client shop A/SANDBOX_VN capture**
 ```json
 {"code":0,"data":{"brands":[{"id":"{brand_id}","name":"{brand_name}","authorized_status":"AUTHORIZED"}],"next_page_token":"{page_token}","total_count":1},"message":"Success","request_id":"{request_id}"}
 ```
@@ -704,9 +704,9 @@ curl -X GET \
 
 ---
 
-## Analytics endpoints (Section A — Fujiwa)
+## Analytics endpoints (Section A — client shop A)
 
-TikTok Shop **Analytics API** read endpoints verified on Fujiwa production. Date-range queries use
+TikTok Shop **Analytics API** read endpoints verified on client shop A production. Date-range queries use
 `start_date_ge` / `end_date_lt` (YYYY-MM-DD). Live-scoped endpoints require `live_id` from
 **A-28 Get Shop LIVE Performance List** (`live_stream_sessions[].id`).
 
@@ -1050,7 +1050,7 @@ curl -k -X 'GET' -H 'x-tts-access-token: {access_token}' \
 
 # Section B — SANDBOX_VN (Write / State-Mutating)
 
-Use **SANDBOX_VN** credentials only. Never run these against Fujiwa. Business failures from
+Use **SANDBOX_VN** credentials only. Never run these against client shop A. Business failures from
 sparse sandbox data are acceptable; the goal is technical validation (signing, payload, auth,
 response parsing).
 
@@ -1139,7 +1139,7 @@ curl -X POST \
 
 **cURL**
 ```bash
-curl -k -X 'POST' -d '{"description":"Durable Stainless Water Bottle for everyday use","category_id":"605254","category_version":"v2","title":"Premium Stainless Steel Water Bottle 750ml","main_images":[{"uri":"tos-alisg-i-aphluv4xwc-sg/{image_uri}"}],"skus":[{"seller_sku":"water-bottle-100ml","inventory":[{"warehouse_id":"7657265511696664340","quantity":100}],"price":{"amount":"100000","currency":"VND"},"list_price":{"amount":"100000","currency":"VND"}}],"product_attributes":[{"id":"100149","values":[{"id":"1000854"}]},{"id":"101489","values":[{"name":"Fujiwa"}]},{"id":"101490","values":[{"name":"Fujiwa"}]}],"package_weight":{"value":"500","unit":"GRAM"}}' -H 'Content-Type: application/json' -H 'x-tts-access-token: {access_token}' \
+curl -k -X 'POST' -d '{"description":"Durable Stainless Water Bottle for everyday use","category_id":"605254","category_version":"v2","title":"Premium Stainless Steel Water Bottle 750ml","main_images":[{"uri":"tos-alisg-i-aphluv4xwc-sg/{image_uri}"}],"skus":[{"seller_sku":"water-bottle-100ml","inventory":[{"warehouse_id":"7657265511696664340","quantity":100}],"price":{"amount":"100000","currency":"VND"},"list_price":{"amount":"100000","currency":"VND"}}],"product_attributes":[{"id":"100149","values":[{"id":"1000854"}]},{"id":"101489","values":[{"name":"ClientShopA"}]},{"id":"101490","values":[{"name":"ClientShopA"}]}],"package_weight":{"value":"500","unit":"GRAM"}}' -H 'Content-Type: application/json' -H 'x-tts-access-token: {access_token}' \
 'https://open-api.tiktokglobalshop.com/product/202309/products?access_token={access_token}&app_key={app_key}&shop_cipher={shop_cipher}&shop_id={shop_id}&sign={sign}&timestamp=1783316518&version=202309'
 ```
 
@@ -1525,7 +1525,7 @@ API surface. Re-add only if a verified create-coupon contract is found in a futu
 - [Good] Section B write endpoints (B-1 through B-20) have cURL + response status (business errors OK)
 - B-2 (Upload Product Image) and B-2a (Upload Product File) have sanitized Partner Center doc cURLs, but still need direct SANDBOX_VN multipart response captures. Upload Product File is for category-required supporting documents/certificates, not a replacement for `main_images[].uri`.
 - B-15 (Confirm Package Shipment) still needs a first capture — no sample exists yet
-- **KEEP Search Aftersales Request endpoint** A-17 (Search RMA) vs A-18 (Search Aftersales Request) — **deferred** until Fujiwa sandbox capture
+- **KEEP Search Aftersales Request endpoint** A-17 (Search RMA) vs A-18 (Search Aftersales Request) — **deferred** until client shop A sandbox capture
 - **Get Promotion Activity replaces Search** A-25 verified — `GET /promotion/202309/activities/{activity_id}`; B-5–B-8 promotion writes verified
   (_Avoid_ informal "Get Activity" / "Search Activity" for this operation)
 - **Use version 202309** A-2 (Search Products) re-captured at `202502` per execution_layer.md

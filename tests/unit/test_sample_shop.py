@@ -32,10 +32,11 @@ from scripts.sample_shop.catalog import (
     SAMPLE_SHOPEE_SHOP_ID_MIN,
 )
 from scripts.sample_shop.generator import DAYS, generate
+from tests.support import public_repo_names
 
 END = date(2026, 11, 10)
 NOW = datetime(2026, 11, 11, 3, 0)  # naive UTC = 10:00 GMT+7 the day after END
-FUJIWA = uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f")
+CLIENT_SHOP_A = uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f")
 SANDBOX = uuid.UUID("1862f13b-de2c-4fae-a4ad-70298cead913")
 
 
@@ -236,7 +237,8 @@ def test_units_and_shapes_follow_what_the_connector_posts(sample):
 
 def test_no_real_shop_name_or_id_is_in_the_data(sample):
     text = json.dumps([(p.dataset, p.body) for p in sample.posts], ensure_ascii=False).casefold()
-    assert not re.search(r"\bory\b|fujiwa|stahaus|1862f13b|2b1da87b", text)
+    assert not re.search(r"\bory\b|stahaus|1862f13b|2b1da87b", text)
+    assert not public_repo_names.has_hit(text, public_repo_names.load_hashes())
 
 
 # ======================================================================== safety
@@ -247,8 +249,8 @@ def test_the_reserved_range_is_twelve_digits_above_any_real_shopee_id():
     assert SAMPLE_SHOPEE_SHOP_ID_MIN > 9_999_999_999
 
 
-@pytest.mark.parametrize("shop_id", [FUJIWA, SANDBOX])
-def test_fujiwa_and_the_sandbox_shop_are_refused_by_id(shop_id):
+@pytest.mark.parametrize("shop_id", [CLIENT_SHOP_A, SANDBOX])
+def test_client_shop_a_and_the_sandbox_shop_are_refused_by_id(shop_id):
     with pytest.raises(loader.SampleShopRefused, match="never written"):
         loader.check_target(
             shop_id,
@@ -422,7 +424,7 @@ async def test_an_existing_shop_that_is_not_a_sample_shop_is_never_written(engin
     other = await _shop_with_shopee_id(factory, "123456789")
     with pytest.raises(loader.SampleShopRefused, match="outside the reserved"):
         await loader.load(factory, generate(END), shop_id=other, now=NOW)
-    for forbidden in (FUJIWA, SANDBOX):
+    for forbidden in (CLIENT_SHOP_A, SANDBOX):
         with pytest.raises(loader.SampleShopRefused, match="never written"):
             await loader.load(factory, generate(END), shop_id=forbidden, now=NOW)
 

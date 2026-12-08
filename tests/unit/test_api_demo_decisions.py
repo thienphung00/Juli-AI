@@ -341,7 +341,7 @@ async def test_list_for_shop_with_no_cards_returns_empty_not_another_shops_cards
     """The core #1283 exposure defect, asserted explicitly: a caller scoped
     to a shop with zero action cards must see an empty list — never another
     shop's cards, even when that other shop is the only one with data (the
-    exact shape of the Fujiwa-production-shop exposure)."""
+    exact shape of the client shop A-production-shop exposure)."""
     other_card = _card(
         other_shop.id, workflow_key="wf_other_only", priority=1, surfaced_at=COMPUTED_AT
     )

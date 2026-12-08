@@ -1,7 +1,7 @@
 """Issue #626 — Targeted Fetch Planner contract tests (CDP-A1-2).
 
 AC1 → each material catalog id returns a non-empty bounded plan with named resources
-AC2 → material-path plan ≠ full Fujiwa poll step list
+AC2 → material-path plan ≠ full client shop A poll step list
 AC3 → non-material events return empty plan
 AC4 → documented in MODULE.md (manual review)
 AC5 → no A2 Postgres I/O governors wired through planner
@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 
 from juli_backend.services.cdp_speed.targeted_fetch_planner import (
-    FUJIWA_POLL_RESOURCE_NAMES,
+    CLIENT_SHOP_A_POLL_RESOURCE_NAMES,
     FULL_SYNC_ANALYTICS_RESOURCE_NAMES,
     plan_targeted_fetch,
 )
@@ -21,7 +21,7 @@ from juli_backend.services.tiktok.webhook_catalog import (
     catalog_id_for_event,
     is_material_catalog_id,
 )
-from juli_backend.workers.services.polling.orchestrate import _FUJIWA_POLL_STEPS
+from juli_backend.workers.services.polling.orchestrate import _CLIENT_SHOP_A_POLL_STEPS
 
 MATERIAL_EVENT_BY_CATALOG_ID: dict[int, str] = {
     1: "ORDER_STATUS_CHANGE",
@@ -70,27 +70,29 @@ def test_material_plan_by_event_type(catalog_id: int) -> None:
     assert not plan.is_empty
 
 
-def test_fujiwa_poll_resource_names_match_orchestrate_steps() -> None:
-    expected = frozenset(step.resource_attr for step in _FUJIWA_POLL_STEPS)
-    assert FUJIWA_POLL_RESOURCE_NAMES == expected
+def test_client_shop_a_poll_resource_names_match_orchestrate_steps() -> None:
+    expected = frozenset(step.resource_attr for step in _CLIENT_SHOP_A_POLL_STEPS)
+    assert CLIENT_SHOP_A_POLL_RESOURCE_NAMES == expected
 
 
 @pytest.mark.parametrize("catalog_id", sorted(MATERIAL_CATALOG_IDS))
-def test_material_plan_is_not_full_fujiwa_poll_stack(catalog_id: int) -> None:
+def test_material_plan_is_not_full_client_shop_a_poll_stack(catalog_id: int) -> None:
     plan = plan_targeted_fetch(
         catalog_id=catalog_id,
         shop_id="shop_626",
         payload_hints={"activity_id": "act-626"} if catalog_id == 39 else None,
     )
     plan_names = frozenset(
-        step.resource_attr for step in plan.resources if step.name in FUJIWA_POLL_RESOURCE_NAMES
+        step.resource_attr
+        for step in plan.resources
+        if step.name in CLIENT_SHOP_A_POLL_RESOURCE_NAMES
     )
-    assert plan_names != FUJIWA_POLL_RESOURCE_NAMES
-    poll_step_paths = frozenset(step.endpoint_path for step in _FUJIWA_POLL_STEPS)
+    assert plan_names != CLIENT_SHOP_A_POLL_RESOURCE_NAMES
+    poll_step_paths = frozenset(step.endpoint_path for step in _CLIENT_SHOP_A_POLL_STEPS)
     plan_poll_paths = frozenset(
         step.endpoint_path
         for step in plan.resources
-        if step.resource_attr in FUJIWA_POLL_RESOURCE_NAMES
+        if step.resource_attr in CLIENT_SHOP_A_POLL_RESOURCE_NAMES
     )
     assert plan_poll_paths != poll_step_paths
 

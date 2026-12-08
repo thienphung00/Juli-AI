@@ -59,3 +59,41 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   combining several vouchers shows no date range.
 - Stock-outs are mentioned, never a card. COGS, fees, shipping and packaging are mentioned in
   `cost_change`, never a card.
+
+## TikTok data layer (T2, platform-aware, still OFF in the engine)
+
+- `ServiceData(factory, shop_id, platform="shopee")`: the default is Shopee and every Shopee path,
+  query and body is unchanged. Only a port built with `platform="tiktok"` takes the paths below;
+  `engine.ANALYTICS_PLATFORMS` stays `("shopee",)` until T3.
+- Ads gate (W3-Q5): `ads_known(a, b)` is true only when EVERY day of the period has an ads
+  figure (not "any day"). Closed: `overview`, `critical` (the `ads_gate.SPECS` fields), the margin
+  cells of `metric_view`, `cost_lines` / `cost_lines_pair` (all None), `product_profit` (a dict of
+  None with `reason_code` `ads_scope_missing`) and `product_profit_rows` ([]) give no number.
+  `shop_daily` keeps its ads columns only when every row up to `end` has one (the raw rows carry
+  no period, so a partial series would add up to a partial spend).
+- No TikTok source: `voucher_figures`, `ad_lines`, `ads_period` -> None; `campaign_rows`,
+  `budget_days`, `open_cards`, `stock_events` -> []; `entity_totals` -> `UNKNOWN_ENTITY`
+  (`unknown` = `TIKTOK_UNKNOWN_REASON`). Unknown is never 0.
+- Tab cửa hàng (`trang_shop`): `source_daily` rows get `orders` None and `in_total` False;
+  `chains` leaves a row with `in_total` False out of every source sum and rate / mix. Label
+  "Tab cửa hàng" (`labels.tiktok_labels`); TikTok kinds carry no Shopee wording.
+- Names: a TikTok port adds the `products` names (`PlatformItemsRepo.listed_names`, the same read
+  as `Catalog.display_name`) to the listing map.
+
+## TikTok Chat ON (T3)
+
+- Platform questions go to `services/capabilities` (layering rule R9): a platform has Chat when
+  `can(p, "read_shop_totals")` is not `none`; `reads_seller_centre(p)` (orders read from the
+  Seller Centre pages) decides cards, the ads gate, the templates and the data paths.
+  `ServiceData` gets the request's platform.
+- Gate: an ads-dependent metric (`ADS_DEPENDENT_METRICS`) on TikTok is "—" (`ads_scope_missing`)
+  unless `data.ads_known` is true on EVERY day of the current AND comparison period; it runs
+  before any product is resolved, and ads entities (`ADS_ENTITIES`) get one "no data" line.
+- Advise / weekly analysis / explain / create on TikTok: one label line (`NO_TIKTOK_CARD_VI`),
+  no draft; the Jev router is not asked for plan / create / explain intents. A follow-up never
+  reads ads money out of a kept result.
+- Templates: `templates_for(platform)`; TikTok = GMV, conversion, visibility
+  (`API_SHOP_TEMPLATE_KEYS`); the others are refused before any model call. The route lists them
+  through `juli_agent_api.templates_for`.
+- Prompts: a TikTok ask wraps the model port (`_PlatformLLM`): "Shopee" reads "TikTok Shop";
+  a Shopee ask uses the port as is (byte-identical).

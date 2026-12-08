@@ -4,7 +4,7 @@ Production, 2026-11-15. Tick each line. Write down anything that fails, with the
 value seen, before moving on. Edge cases go to `fasttrack/p64-e2e-edge-cases.md`.
 
 **Rules for the check:** read only. Nothing is saved in Seller Centre. On Juli, ORY may be
-changed only through Juli itself (the owner allowed this). Never touch Fujiwa. The sample shop
+changed only through Juli itself (the owner allowed this). Never touch client shop A. The sample shop
 (`bf06da92…`) must never show a Connector or a stock alert.
 
 ---
@@ -89,7 +89,7 @@ Run after `python -m scripts.sample_shop --reset … --yes` (step 5). Sign in as
 - [ ] Tự tạo shows every kind and tool tab. Combo, Deal Sốc, a DVHT campaign and Affiliate all evaluate.
 - [ ] Duyệt / Thực thi are simulated: the status moves, and nothing reaches Shopee.
 - [ ] Tiêu đề: seeded titles, plus "Viết lại bằng AI (còn 1 lần)" once per product. A second try is refused.
-- [ ] Writes stay on the sample shop. ORY and Fujiwa are never reachable from this account.
+- [ ] Writes stay on the sample shop. ORY and client shop A are never reachable from this account.
 
 ### 6. Mobile (390 px)
 - [ ] The four screens read without horizontal scrolling.

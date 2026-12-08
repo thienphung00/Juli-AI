@@ -11,7 +11,7 @@ refusals raised as :class:`SampleShopRefused` before anything is written:
 - the loader writes only a shop IT created: platform shopee, ``shopee_shop_id`` inside the
   reserved synthetic range (``catalog.SAMPLE_SHOPEE_SHOP_ID_MIN..MAX``) and no credential
   (TikTok credential, ingest token, production-write row);
-- Fujiwa and the Juli sandbox shop ids are refused by name.
+- Client shop A and the Juli sandbox shop ids are refused by name.
 
 Re-running is idempotent: the shop is found by its reserved id, every write is an upsert.
 No LLM, no network.
@@ -47,7 +47,8 @@ from scripts.sample_shop.catalog import (
 from scripts.sample_shop.generator import Post, SampleShop, generate
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-#: Fujiwa (a client's real shop) and Juli's TikTok sandbox shop: never written, whatever else holds.
+#: Client shop A (a client's real shop) and Juli's TikTok sandbox shop: never written,
+#: whatever else holds.
 FORBIDDEN_SHOP_IDS = frozenset(
     {
         uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f"),

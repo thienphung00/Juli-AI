@@ -2,7 +2,7 @@
   "_meta": {
     "captured_at": "2026-07-09",
     "region": "VN",
-    "merchant": "Fujiwa",
+    "merchant": "ClientShopA",
     "endpoint": "GET /authorization/202309/shops",
     "api_version": "202309",
     "contract_section": "§A-1",
@@ -17,7 +17,7 @@
           "cipher": "{shop_cipher}",
           "code": "VNLCTNWY6A",
           "id": "7495274531001436791",
-          "name": "Fujiwa Vietnam Store",
+          "name": "ClientShopA Vietnam Store",
           "region": "VN",
           "seller_type": "LOCAL"
         }

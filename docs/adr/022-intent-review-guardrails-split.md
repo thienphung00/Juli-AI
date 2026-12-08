@@ -35,7 +35,7 @@ Sequence: `intent-review` → `guardrails` → `validate` → ship-ready.
 
 ### 2. Artifact contract (required)
 
-`intent-review` emits `agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json`
+`intent-review` emits `archive/agent-runtime-2026-12:agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json`
 with at least:
 
 ```json

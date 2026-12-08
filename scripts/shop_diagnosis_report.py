@@ -7,7 +7,7 @@ No network: reads the folder ``scripts/shop_diagnosis_fetch.py`` wrote and write
 The ranking of the five hero products is asked interactively unless
 ``--ranking`` is given::
 
-    python scripts/shop_diagnosis_report.py ~/.juli-shop-snapshots/fujiwa/2026-10-06
+    python scripts/shop_diagnosis_report.py ~/.juli-shop-snapshots/client_shop_a/2026-10-06
     python scripts/shop_diagnosis_report.py <snapshot> --ranking 30d --end 2026-10-05
 
 The logic is ``juli_backend.services.shop_diagnosis``; this wrapper owns the

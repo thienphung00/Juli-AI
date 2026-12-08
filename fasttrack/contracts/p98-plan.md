@@ -3,7 +3,7 @@
 Decisions: [ADR-122](../../docs/adr/122-one-shopee-funnel-and-option-results.md) (grill P98 C1–C10, owner
 2026-11-09). Terms: `CONTEXT.md` › Shopee option estimates (Option result, Driver metric, Shopee funnel
 base, Source funnel, Cashback affiliate). Builds on production `4a772039` (P97, head `125_reco_plan_groups`).
-Never write Fujiwa; synthetic data only in the repo. Owner order: numbers first, then Combo → KOL → Ads.
+Never write client shop A; synthetic data only in the repo. Owner order: numbers first, then Combo → KOL → Ads.
 
 ## Steps (dependency order)
 

@@ -9,7 +9,10 @@ Sheets (UI grill G20 / G22 / G23):
 - "Mục tiêu": per shop the range's baseline, goal and actual (GMV, Lợi nhuận), then the daily
   table; a business total row only when every shop has a goal for the metric;
 - one sheet per card kind group (:data:`KIND_SHEETS`) with its tailored rows (UI grill G19);
-- "KOL": one row per KOL.
+- "KOL": one row per KOL;
+- "Tồn kho": one row per SKU, Cần nhập thêm counting the plan's cards (``stock_alert.restock``:
+  bán / ngày x (7 + 14) + the cards' extra units over those days − tồn hiện tại, never below 0;
+  an unknown is an empty cell, never 0).
 
 There is no "Kế hoạch nháp" sheet: a draft card is a row of "Lịch sử thẻ" with status "Trong nháp".
 Per metric (Lợi nhuận, GMV, Đơn, AOV) the columns are Hiện tại · Dự kiến · Thực tế · Chênh lệch
@@ -48,6 +51,7 @@ from juli_backend.services.exports._style import (
 SHEET_HISTORY = "Lịch sử thẻ"
 SHEET_GOAL = "Mục tiêu"
 SHEET_KOL = "KOL"
+SHEET_STOCK = "Tồn kho"
 DRAFT = "Trong nháp"
 RUNNING = "Đang chạy"
 MEASURING = "Đang đo"
@@ -182,6 +186,21 @@ class KolRow:
 
 
 @dataclass
+class StockRow:
+    """One SKU of "Tồn kho"; ``None`` = unknown (no stock read, no sale, "Ngừng theo dõi")."""
+
+    shop: str
+    platform: str
+    product: str
+    variation: str | None
+    sku_code: str | None
+    stock: int | None
+    per_day: float | None
+    runs_out_on: date | None
+    need: int | None
+
+
+@dataclass
 class KeHoachData:
     start: date
     end: date
@@ -191,6 +210,7 @@ class KeHoachData:
     goals: list[GoalRow] = field(default_factory=list)
     days: list[GoalDay] = field(default_factory=list)
     kols: list[KolRow] = field(default_factory=list)
+    stock: list[StockRow] = field(default_factory=list)
     #: built under the "Tất cả shop" gate (even when the user has a single shop)
     all_shops: bool = False
 
@@ -454,6 +474,27 @@ def _kols(wb: Workbook, data: KeHoachData) -> None:
     finish(ws, "D4")
 
 
+STOCK_HEADER = [
+    "Shop", "Nền tảng", "Sản phẩm", "Phân loại", "Mã SKU", "Tồn hiện tại", "Bán/ngày",
+    "Hết hàng khoảng", "Cần nhập thêm",
+]  # fmt: skip
+
+
+def _stock(wb: Workbook, data: KeHoachData) -> None:
+    ws = wb.create_sheet(SHEET_STOCK)
+    put(ws, 1, 1, title_of(data, "TỒN KHO")).font = TITLE
+    header(ws, 3, STOCK_HEADER)
+    for r, k in enumerate(data.stock, start=4):
+        for c, text in ((1, k.shop), (2, k.platform), (3, k.product), (4, k.variation),
+                        (5, k.sku_code)):  # fmt: skip
+            put(ws, r, c, text)
+        for c, v, fmt in ((6, k.stock, INT), (7, k.per_day, POINTS), (8, k.runs_out_on, DATE),
+                          (9, k.need, INT)):  # fmt: skip
+            put(ws, r, c, v, fmt)
+    widths(ws, {1: 24, 3: 36, 4: 20, 5: 16}, 14)
+    finish(ws, "F4")
+
+
 def build(data: KeHoachData) -> Workbook:
     wb = new_workbook()
     _history(wb, data)
@@ -465,6 +506,7 @@ def build(data: KeHoachData) -> Workbook:
     for name, (tailored, cards) in by_sheet.items():
         _kind_sheet(wb, data, name, tailored, cards)
     _kols(wb, data)
+    _stock(wb, data)
     for ws in wb.worksheets:
         for row in ws.iter_rows():
             for cell in row:

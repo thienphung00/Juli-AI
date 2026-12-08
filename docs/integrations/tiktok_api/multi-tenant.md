@@ -9,7 +9,7 @@ isolated credentials, rate-limit buckets, and data scope.
 
 | Merchant | Authorization ID | Capability | Credential storage |
 |----------|------------------|------------|-------------------|
-| Fujiwa (production) | `7658073774813611784` | `production_read` | Tagged by merchant auth ID + `shop_cipher` |
+| Client shop A (production) | `7658073774813611784` | `production_read` | Tagged by merchant auth ID + `shop_cipher` |
 | SANDBOX_VN (sandbox) | `7658096633384781588` | `sandbox_write` | Separate credential row; never used for production sync |
 
 Rules:

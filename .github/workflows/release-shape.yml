@@ -33,7 +33,6 @@ on:
       - 'backend/**'
       - 'tests/**'
       - 'scripts/**'
-      - 'agent-runtime/scripts/**'
       - 'pyproject.toml'
       - 'pytest.ini'
       - '.github/workflows/release.yml'
@@ -104,7 +103,4 @@ jobs:
         run: pip install -e "./backend[dev]" -c backend/constraints.txt
       - name: Release-shape suite (mirrors release.yml build)
         run: |
-          pytest tests/ -q \
-            --deselect tests/unit/test_harness_bootstrap_pin.py::test_shipped_config_pin_branch_resolves_against_this_repository \
-            --deselect tests/unit/test_mutants.py::test_clean_record_produces_no_failures \
-            --deselect tests/unit/test_mutants.py::test_planted_defect_is_actually_detectable_in_the_written_file
+          pytest tests/ -q

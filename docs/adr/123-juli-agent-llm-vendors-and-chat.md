@@ -1,6 +1,6 @@
 # ADR-123: The Juli tab's analytics agent — Anthropic and TypeSafe through the gate, read-only analysis, cards only through the existing flow
 
-**Status:** Proposed (batch-1120-juli-tab; owner-approved design: grills of 2026-11-19)
+**Status:** Accepted (batch-1120-juli-tab; owner-approved design: grills of 2026-11-19)
 **Date:** 2026-11-20
 **Amends:** [ADR-116](116-client-data-lanes-consent-and-model-split.md) §5 (the one door to an LLM).
 **Related:** ADR-068/069/070 (agent boundary, tools, sanitisation), ADR-121 (Shopee recommendation engine),

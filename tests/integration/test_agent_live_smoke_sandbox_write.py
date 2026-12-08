@@ -40,7 +40,7 @@ executor's report for the exact skip reasons observed with
    belongs to (`credential.shop_id`), with a `tiktok_product_id` that
    actually exists on the SANDBOX shop and carries at least one SKU.** This
    is the one precondition nothing else in this codebase auto-populates:
-   unlike Fujiwa production (kept warm by polling sync), the sandbox shop
+   unlike client shop A production (kept warm by polling sync), the sandbox shop
    has no automatic product sync -- an operator must seed this row by hand
    (or via a one-off script) with a real sandbox product id before this
    smoke can run. Skips at runtime when no such row exists, or when the
@@ -58,7 +58,7 @@ taking its first SKU.
 `ProductionReadClientFactory.create()` (`integrations/tiktok/factories.py`)
 hard-asserts `config.merchant_auth_id == PRODUCTION_AUTH_ID` -- it is
 structurally impossible to build a `ProductionReadResources` pointed at the
-sandbox merchant. Reading from Fujiwa production while writing to a
+sandbox merchant. Reading from client shop A production while writing to a
 same-named product id in the sandbox shop would also be semantically wrong
 (different catalogs, different SKU ids) -- and the issue's own explicit
 warning is that smoke (b) must never touch the production credential at

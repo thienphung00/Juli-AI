@@ -81,12 +81,13 @@ MUST_NOT_FALL = "must_not_fall"
 #: excluded module in a repo of any size trips it.
 SCALAR_EPSILON = 1e-9
 
-#: The four roots the 394 figure was verified over, plus `eval` itself. Without
+#: The roots the 394 figure was verified over (agent-runtime dropped with the
+#: legacy loop, D340), plus `eval` itself. Without
 #: `eval`, moving a suppression into this package would make the count fall —
 #: gaming path 1 with extra steps. The baseline records the four-root subtotal
 #: separately so the reported figure stays reconcilable.
-SUPPRESSION_ROOTS: tuple[str, ...] = ("backend", "tests", "scripts", "agent-runtime", "eval")
-REPORTED_SUPPRESSION_ROOTS: tuple[str, ...] = ("backend", "tests", "scripts", "agent-runtime")
+SUPPRESSION_ROOTS: tuple[str, ...] = ("backend", "tests", "scripts", "eval")
+REPORTED_SUPPRESSION_ROOTS: tuple[str, ...] = ("backend", "tests", "scripts")
 
 #: Where `mypy backend/` is pointed by CI, and the config that governs it.
 MYPY_CORPUS_ROOT = "backend"
@@ -714,9 +715,10 @@ def baseline_from(measurement: Measurement) -> dict[str, Any]:
             "measuredAllRoots": suppressions.stats["lines"],
             "allRoots": list(SUPPRESSION_ROOTS),
             "note": (
-                "#1462 reports 394 suppression lines over "
-                f"{' '.join(REPORTED_SUPPRESSION_ROOTS)}. `measured` is the "
-                "like-for-like reading over those same roots; `measuredAllRoots` "
+                "#1462 reported 394 suppression lines over backend tests scripts "
+                "agent-runtime; agent-runtime was deleted with the legacy loop (D340), "
+                f"so `measured` reads the remaining roots ({' '.join(REPORTED_SUPPRESSION_ROOTS)}); "
+                "`measuredAllRoots` "
                 "adds eval/, which is ratcheted so that moving a suppression into "
                 "this package cannot make the count fall. The measurement wins — "
                 "this records the divergence rather than reconciling it away."

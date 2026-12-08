@@ -1,6 +1,6 @@
 # ADR-091: Clear Excess Inventory — TikTok's excess formula, a discount-only lever, and a stock goal the run waits on
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-03
 **Deciders:** grill-with-docs (Architect) with user
 

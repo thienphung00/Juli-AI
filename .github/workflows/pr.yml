@@ -129,12 +129,6 @@ jobs:
               - 'backend/**'
               - 'tests/**'
               - 'scripts/**'
-              # #1528: the Ruff step lints agent-runtime/scripts, and tests/unit
-              # imports from it, so Python there belongs to the backend gate
-              # set. Deliberately the scripts subtree only — agent-runtime docs,
-              # config and artifacts, and .cursor/**, stay in the cheap `agent`
-              # domain below.
-              - 'agent-runtime/scripts/**'
               - 'pyproject.toml'
               - 'pytest.ini'
               - 'alembic.ini'
@@ -162,7 +156,6 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
             agent:
-              - 'agent-runtime/**'
               - '.cursor/**'
             # Nginx edge config (#898/ADR-061 §2b). Scoped to the nginx tree and its
             # own CI scripts, not all of infra/**, so unrelated infra changes (deploy
@@ -170,8 +163,6 @@ jobs:
             infra:
               - 'infra/nginx/**'
               - 'infra/scripts/provision-nginx.sh'
-              - 'agent-runtime/scripts/ci/check_nginx_rate_limits.py'
-              - 'agent-runtime/scripts/ci/check_nginx_config_parses.sh'
       # Wave-tier push: diff the landed commit range (before->after) with
       # the same domain filter definitions used at issue tier, instead of
       # forcing every domain true. Skipped when the before SHA can't be
@@ -220,31 +211,6 @@ jobs:
             fi
           } >> "$GITHUB_OUTPUT"
 
-  resolve-issue:
-    runs-on: ubuntu-latest
-    outputs:
-      issue_number: ${{ steps.issue.outputs.number }}
-    steps:
-      - name: Resolve issue number from branch
-        id: issue
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-          MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          branch="$HEAD_REF"
-          if [[ -z "$branch" ]]; then
-            branch="$MERGE_GROUP_HEAD_REF"
-          fi
-          if [[ -z "$branch" ]]; then
-            branch="$REF_NAME"
-          fi
-          if [[ "$branch" =~ issue-([0-9]+) ]]; then
-            echo "number=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-          else
-            echo "number=" >> "$GITHUB_OUTPUT"
-          fi
-
   lint:
     runs-on: ubuntu-latest
     needs: [classify-tier, changes]
@@ -264,18 +230,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e "./backend[dev]" -c backend/constraints.txt
           pip freeze | sort
-      # agent-runtime/scripts is inside the perimeter (#1528, CI-WAVE-1). It
-      # holds every harness gate, generator and schema validator and was linted
-      # by nothing until now. It resolves to the repo-root ruff.toml profile
-      # (E4,E7,E9,F) by Ruff's nearest-config rule, exactly like `tests` and
-      # `scripts` — no per-path narrowing was invented for it. Widening the
-      # repo-root profile to backend/pyproject.toml's (E,F,I,UP) is the
-      # follow-up already named in ruff.toml's own comment; it surfaces 86
-      # further pre-existing findings here (59 E501) and needs its own change.
       - name: Ruff
-        run: ruff check backend/src/juli_backend tests scripts agent-runtime/scripts
-      - name: Credentials-in-URL guard (#904)
-        run: python agent-runtime/scripts/ci/check_credentials_in_url.py backend/src/juli_backend tests scripts
+        run: ruff check backend/src/juli_backend tests scripts
 
   typecheck:
     runs-on: ubuntu-latest
@@ -297,31 +253,6 @@ jobs:
         run: pip freeze | sort
       - name: Mypy
         run: mypy backend/src/juli_backend --ignore-missing-imports --disable-error-code=valid-type
-
-  architecture-gates:
-    runs-on: ubuntu-latest
-    needs: [classify-tier, changes]
-    if: >-
-      (needs.classify-tier.outputs.tier == 'wave'
-      || needs.classify-tier.outputs.tier == 'main')
-      && needs.changes.outputs.backend == 'true'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Install dependencies
-        run: pip install -e "./backend[dev]" -c backend/constraints.txt
-      - name: Log resolved backend dependency versions
-        run: pip freeze | sort
-      - name: Import boundaries (strict)
-        run: >-
-          python agent-runtime/scripts/ci/check_import_boundaries.py --strict
-          --baseline-file docs/architecture/import-boundary-baseline.json
-      - name: Dependency cycle check
-        run: python agent-runtime/scripts/ci/audit_cycles.py --ci
-      - name: Ownership registry drift
-        run: python agent-runtime/scripts/ci/check_ownership_registry.py
 
   bandit:
     runs-on: ubuntu-latest
@@ -349,39 +280,6 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # Issue #898 / ADR-061 §2b exit gate, split in two like the ADR's own CI-invariant
-  # split: a fast static lint that runs with no external dependency, and a slower
-  # config-parse check pinned to the nginx version the review VPS actually runs
-  # (precedent: #882 "nginx configs must parse on the nginx we actually run").
-  nginx-rate-limit-lint:
-    runs-on: ubuntu-latest
-    needs: [classify-tier, changes]
-    if: >-
-      needs.classify-tier.outputs.tier == 'main'
-      && needs.changes.outputs.infra == 'true'
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: limit_req present on webhook + demo locations, absent on /health
-        run: python agent-runtime/scripts/ci/check_nginx_rate_limits.py
-
-  nginx-config-parses:
-    runs-on: ubuntu-latest
-    needs: [classify-tier, changes]
-    if: >-
-      needs.classify-tier.outputs.tier == 'main'
-      && needs.changes.outputs.infra == 'true'
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install nginx (same package/version family as the review VPS, ADR-057)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y nginx-core openssl
-      - name: nginx -t against the assembled candidate config
-        run: sudo bash agent-runtime/scripts/ci/check_nginx_config_parses.sh
 
   test:
     runs-on: ubuntu-latest
@@ -429,7 +327,7 @@ jobs:
       TIKTOK_APP_SECRET: ${{ secrets.TIKTOK_APP_SECRET }}
       PYTHONUNBUFFERED: "1"
       # #1608: this run's real integration base, same convention as
-      # `validate-gates`/`policy-checks` below. Consumed both by the fetch
+      # the retired `validate-gates`/`policy-checks` jobs. Consumed both by the fetch
       # step (which ref to fetch by name) and, in-process, by
       # `harness_bootstrap_pin.resolve_base_ref_token` -- the base-anchored
       # gates this job exercises live (tests/unit/test_mutants.py) must
@@ -606,7 +504,7 @@ jobs:
       # "must PASS for a table created AFTER head" step below a real test of
       # ADR-061 decision 1 instead of a substrate artifact.
       - name: Create PostgREST client roles + seed Supabase bootstrap grants
-        run: python agent-runtime/scripts/ci/ensure_postgrest_client_roles.py
+        run: python infra/scripts/ensure_postgrest_client_roles.py
       - name: Alembic upgrade to pre-#897 revision
         run: alembic upgrade 028_demo_execution_records
       # Demonstrates the exit-gate assertion actually detects the open boundary:
@@ -615,7 +513,7 @@ jobs:
       # job if it doesn't.
       - name: Public-schema boundary check must FAIL before #897
         run: |
-          if python agent-runtime/scripts/ci/check_public_schema_privileges.py; then
+          if python infra/scripts/check_public_schema_privileges.py; then
             echo "::error::privilege check unexpectedly PASSED against the pre-#897 schema state — it is not detecting the open public schema"
             exit 1
           fi
@@ -625,25 +523,14 @@ jobs:
       # #897 exit gate: live pg_catalog query, fails the build if any table outside
       # the explicit gold allowlist is reachable by anon/authenticated.
       - name: Public-schema boundary check must PASS at head
-        run: python agent-runtime/scripts/ci/check_public_schema_privileges.py
+        run: python infra/scripts/check_public_schema_privileges.py
       - name: Alembic downgrade one
         run: alembic downgrade -1
       - name: Alembic re-upgrade head
         run: alembic upgrade head
       - name: Public-schema boundary check must PASS after downgrade/re-upgrade
-        run: python agent-runtime/scripts/ci/check_public_schema_privileges.py
-      # #929 decisive proof: create a table AFTER `alembic upgrade head`, with no
-      # explicit GRANT of any kind. Its reachability depends entirely on which
-      # default privileges were in force at CREATE TABLE time — the Supabase
-      # bootstrap grant seeded above if migration 029's `ALTER DEFAULT PRIVILEGES`
-      # clause did nothing, or the closed default that clause installs if it did.
-      # This is the property the "born closed" pytest test in
-      # tests/integration/test_migrations.py also exercises; this step proves it
-      # in CI's real fresh-cluster, straight-to-head substrate.
-      - name: Create a new public table after upgrade head (#929)
-        run: python agent-runtime/scripts/ci/create_post_head_scratch_table.py
-      - name: Public-schema boundary check must PASS for a table created AFTER head
-        run: python agent-runtime/scripts/ci/check_public_schema_privileges.py
+        run: python infra/scripts/check_public_schema_privileges.py
+
 
   two-tenant-isolation-proof:
     runs-on: ubuntu-latest
@@ -677,7 +564,7 @@ jobs:
       - name: Install dependencies
         run: pip install -e "./backend[dev]" -c backend/constraints.txt
       - name: Create PostgREST client roles + seed Supabase bootstrap grants
-        run: python agent-runtime/scripts/ci/ensure_postgrest_client_roles.py
+        run: python infra/scripts/ensure_postgrest_client_roles.py
       - name: Alembic upgrade head
         run: alembic upgrade head
       - name: Two-tenant RLS isolation proof (issue #1329)
@@ -849,281 +736,6 @@ jobs:
       - name: Demo exit-gate contract tests (#407)
         run: python -m pytest tests/unit/test_phase_2_6_demo_exit_gate.py -q
 
-  # ADR-052: artifact validate/generate is deferred to the wave->main
-  # artifact-gate job below — it is no longer an issue-tier blocker.
-  # Deterministic existence+status check only (no meta_prepare_executor /
-  # check_*.py re-run per issue push); see wave_manifest.py (CI-WAVE-1).
-  artifact-gate:
-    runs-on: ubuntu-latest
-    needs: [classify-tier]
-    if: needs.classify-tier.outputs.tier == 'main'
-    env:
-      HEAD_REF: ${{ github.head_ref }}
-      MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Validate wave manifest issue artifacts (existence + PASS status)
-        run: |
-          branch="$HEAD_REF"
-          if [[ -z "$branch" ]]; then
-            branch="$MERGE_GROUP_HEAD_REF"
-          fi
-          if [[ ! "$branch" =~ ^feature/.+-wave$ ]]; then
-            echo "artifact-gate: head '$branch' is not a wave branch; nothing to validate."
-            exit 0
-          fi
-          mid="${branch#feature/}"
-          mid="${mid%-wave}"
-          wave_id="wave-${mid}"
-          python agent-runtime/scripts/ci/wave_manifest.py \
-            --wave-id "$wave_id" --branch "$branch" --check-artifacts
-
-  # #1064 (design correction, superseding ADR-079's original "CI retention" framing):
-  # pr.yml has no upload-artifact step for the five gitignored artifact body
-  # directories and cannot have one -- they are gitignored and never reach the pushed
-  # branch, so nothing lands on the runner to upload. What CI *can* see is the one
-  # committed file `.gitignore` deliberately keeps tracked:
-  # agent-runtime/artifacts/status/issue-<N>.json. This job fails an issue-tier PR when
-  # that record is absent, or present but not PASS. It narrowly reverses one line of
-  # ADR-052 (see the note added there for #1064): an existence + status read of one
-  # committed JSON file, NOT the heavy meta_prepare_executor / check_*.py re-run
-  # ADR-052 correctly deferred off this tier. Reuses classify-tier's tier == 'issue'
-  # and resolve-issue's issue-([0-9]+) resolution rather than inventing a new branch
-  # convention. #1977: wave->main PRs are still unaffected -- resolve-issue never
-  # matches a wave branch's own head (e.g. feature/w7-wave), so issue_number is empty
-  # there and the tier == 'main' clause below stays false. What DOES now run is an
-  # issue PR whose head resolves to issue-N but whose base is main directly (the W6
-  # topology): tier is 'main' there, and before this change that alone skipped the
-  # job entirely -- indistinguishable from a pass (verified SKIPPED on #1945, #1954,
-  # #1956, #1965, #1975). A branch that reaches the issue tier without resolving an
-  # issue number (docs/hotfix) is still handled *inside* the script as a logged SKIP
-  # -- never a silent pass. The check_*.py script never reads or writes the five
-  # gitignored artifact body directories and never `git add -f`s anything;
-  # agent-runtime/artifacts/status/ is the only artifact dir it touches. Not wired
-  # into required branch-protection checks by this change -- that is a
-  # repository-settings decision for the owner, called out in the PR body.
-  artifact-retention-guard:
-    runs-on: ubuntu-latest
-    needs: [classify-tier, resolve-issue]
-    if: >-
-      needs.classify-tier.outputs.tier == 'issue'
-      || (needs.classify-tier.outputs.tier == 'main'
-          && needs.resolve-issue.outputs.issue_number != '')
-    env:
-      ISSUE_NUMBER: ${{ needs.resolve-issue.outputs.issue_number }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Check committed status record (existence + PASS)
-        run: |
-          python agent-runtime/scripts/ci/check_artifact_retention_guard.py \
-            --issue "$ISSUE_NUMBER"
-
-  merge-status:
-    runs-on: ubuntu-latest
-    needs: [classify-tier, resolve-issue, artifact-retention-guard]
-    if: >-
-      needs.classify-tier.outputs.tier == 'issue'
-      || (needs.classify-tier.outputs.tier == 'main'
-          && needs.resolve-issue.outputs.issue_number != '')
-    env:
-      ISSUE_NUMBER: ${{ needs.resolve-issue.outputs.issue_number }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Check review.status for merge verdict (#1569)
-        run: |
-          python agent-runtime/scripts/ci/check_merge_status.py \
-            --issue "$ISSUE_NUMBER"
-
-  # HE-A/P-EVAL-3 (#1440): the code-reading validate gates, run where the agent
-  # is not. Before this job, `grep -rn "scripts/validate" .github/workflows/`
-  # returned zero -- all 29 gates under agent-runtime/scripts/validate/ ran only
-  # locally, invoked by an agent, against artifacts that same agent had just
-  # written. This job runs the subset whose inputs are code, git or `gh`.
-  #
-  # Deliberately NOT wired: gates reading one of the five gitignored artifact
-  # body directories (reviews/, implementations/, intent-reviews/, validation/,
-  # optimization/). Those files never reach a pushed branch, so in CI such a
-  # gate can only ever report "artifact missing" -- a universally failing check
-  # that measures gitignore, not the change. check_acceptance_mapping appeared
-  # in #1440's list and is dropped here for exactly that reason: its first
-  # statement is load_review_artifact(issue). It follows once #1438's capture
-  # seam gives it durable, CI-visible input.
-  #
-  # Blocking vs advisory follows Architect lock 5 (#1434) -- only a factual gate
-  # that cannot false-positive ships blocking:
-  #   check_differential_tdd     advisory, per #1440; keeps the promotion
-  #                              criterion documented at
-  #                              agent-runtime/scripts/ci/generate_validation_artifact.py:65-75.
-  #                              It too reads the gitignored implementation
-  #                              artifact and so reports FAIL in CI until #1438
-  #                              lands -- the point of this slice is that it runs
-  #                              at all, where today it appears in 1 session of 22.
-  #   check_unpushed_issue_work  advisory; a repo-wide heuristic over local
-  #                              branches and worktrees no PR author controls.
-  validate-gates:
-    runs-on: ubuntu-latest
-    needs: [classify-tier, resolve-issue]
-    if: >-
-      needs.classify-tier.outputs.tier == 'issue'
-      || (needs.classify-tier.outputs.tier == 'main'
-          && needs.resolve-issue.outputs.issue_number != '')
-    env:
-      ISSUE_NUMBER: ${{ needs.resolve-issue.outputs.issue_number }}
-      BASE_REF: ${{ github.base_ref }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      # No dependency install: agent-runtime/scripts/ci/common.py and every gate
-      # wired below are stdlib-only.
-      - name: Materialise this PR's diff for the gates
-        run: |
-          set -euo pipefail
-          if [[ -z "${BASE_REF:-}" ]]; then
-            echo "validate-gates: no base ref to diff against - failing closed."
-            exit 1
-          fi
-          git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-          merge_base="$(git merge-base "origin/${BASE_REF}" HEAD)"
-          echo "Diffing against merge base ${merge_base} (origin/${BASE_REF})"
-          # Move HEAD back to the merge base, leaving this PR's changes in the
-          # index. git_changed_files() (agent-runtime/scripts/ci/common.py) then
-          # reads them through its `git diff --name-only HEAD` fallback.
-          # The alternative -- leaving GITHUB_BASE_REF set so the gate takes its
-          # own branch -- runs `git fetch origin <base> --depth=1`, which
-          # shallow-grafts a fetch-depth:0 checkout. `git diff <base>...HEAD`
-          # then aborts with "no merge base", the gate swallows the error and
-          # returns an empty change list, and every diff-driven gate passes
-          # vacuously. Verified: reproduced whenever the PR branch is behind the
-          # base tip, i.e. the normal case.
-          git reset --soft "${merge_base}"
-          git --no-pager diff --name-only HEAD
-      - name: Run code-reading validate gates
-        run: |
-          set -uo pipefail
-
-          # Take the working-tree fallback in git_changed_files() rather than
-          # its GITHUB_BASE_REF branch -- see the previous step.
-          unset GITHUB_BASE_REF
-
-          BLOCKING_GATES=(check_module_boundaries check_module_drift check_adr check_done_md)
-          ADVISORY_GATES=(check_differential_tdd check_unpushed_issue_work)
-
-          if [[ -z "${ISSUE_NUMBER:-}" ]]; then
-            # Unreachable in practice: policy-checks already fails an issue-tier
-            # PR whose branch carries no issue-N. Reported, never a silent pass.
-            echo "validate-gates: SKIP - branch resolved no issue-N and every gate takes --issue."
-            exit 0
-          fi
-
-          # print_check_result() in agent-runtime/scripts/ci/common.py prints
-          # "<name>: PASS|FAIL". A gate that raises prints no such line, and
-          # Python exits 1 for both a reported FAIL and an uncaught exception --
-          # so the verdict line, not the exit code, is what separates "the gate
-          # answered" from "the gate could not".
-          verdict_re='^[a-z_]+: (PASS|FAIL)'
-          rc=0
-
-          run_gate() {
-            local gate="$1" mode="$2"
-            local script="agent-runtime/scripts/validate/${gate}.py"
-            local args=(--issue "$ISSUE_NUMBER")
-            local output status
-
-            if [[ ! -f "$script" ]]; then
-              echo "${gate}: ERROR - gate script not found at ${script}"
-              return 1
-            fi
-            if [[ "$gate" == "check_unpushed_issue_work" ]]; then
-              # This job has no GH_TOKEN, so the gate would skip its gh-backed
-              # checks anyway; ask for that explicitly so the result cannot vary
-              # with runner auth.
-              args+=(--no-gh)
-            fi
-
-            output="$(python "$script" "${args[@]}" 2>&1)"
-            status=$?
-            printf '%s\n' "$output"
-
-            if ! grep -Eq "$verdict_re" <<< "$output"; then
-              echo "${gate}: ERROR - exited ${status} with no PASS/FAIL verdict (raised, or could not read its input)"
-              return 1
-            fi
-            if [[ "$status" -ne 0 ]]; then
-              if [[ "$mode" == "advisory" ]]; then
-                echo "${gate}: FAIL (advisory - reported, does not block)"
-                return 0
-              fi
-              echo "${gate}: FAIL (blocking)"
-              return 1
-            fi
-            echo "${gate}: PASS (${mode})"
-            return 0
-          }
-
-          for gate in "${BLOCKING_GATES[@]}"; do
-            run_gate "$gate" blocking || rc=1
-          done
-          for gate in "${ADVISORY_GATES[@]}"; do
-            run_gate "$gate" advisory || rc=1
-          done
-
-          if [[ "$rc" -ne 0 ]]; then
-            echo "validate-gates: FAIL"
-            exit 1
-          fi
-          echo "validate-gates: PASS"
-
-  policy-checks:
-    runs-on: ubuntu-latest
-    needs: [classify-tier, resolve-issue]
-    if: >-
-      needs.classify-tier.outputs.tier == 'issue'
-    steps:
-      - name: Require issue branch and issue linkage
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-          ISSUE_NUMBER: ${{ needs.resolve-issue.outputs.issue_number }}
-        run: |
-          [[ "$HEAD_REF" == feature/* ]] || {
-            echo "Issue-tier PRs must use feature/* branches (got $HEAD_REF)"
-            exit 1
-          }
-          [[ -n "$ISSUE_NUMBER" ]] || {
-            echo "Issue-tier PR branch must contain issue-N"
-            exit 1
-          }
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Require issue present in target wave manifest (CI-WAVE-1 validator)
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          ISSUE_NUMBER: ${{ needs.resolve-issue.outputs.issue_number }}
-        run: |
-          mid="${BASE_REF#feature/}"
-          mid="${mid%-wave}"
-          wave_id="wave-${mid}"
-          python agent-runtime/scripts/ci/wave_manifest.py \
-            --wave-id "$wave_id" --branch "$BASE_REF" --issue "$ISSUE_NUMBER"
-
   integration-tests:
     runs-on: ubuntu-latest
     needs: [classify-tier, changes]
@@ -1289,7 +901,7 @@ jobs:
       REDIS_URL: redis://localhost:6379
       TIKTOK_APP_KEY: ${{ secrets.TIKTOK_APP_KEY }}
       TIKTOK_APP_SECRET: ${{ secrets.TIKTOK_APP_SECRET }}
-      # #1608: see `test` -- same convention as `validate-gates`/`policy-checks`.
+      # #1608: see `test` -- same convention as the retired `validate-gates`/`policy-checks`.
       # This job runs at main tier (the `if:` above) via two different
       # triggers: a pull_request into `main`, where `github.base_ref` *is*
       # `main`, and `merge_group` (this workflow's merge queue gate before a
@@ -1469,13 +1081,9 @@ jobs:
     needs:
       - classify-tier
       - changes
-      - resolve-issue
       - lint
       - typecheck
-      - architecture-gates
       - bandit
-      - nginx-rate-limit-lint
-      - nginx-config-parses
       - gitleaks
       - test
       - test-live-sandbox
@@ -1490,11 +1098,6 @@ jobs:
       - landing-frontend
       - demo-deploy-contracts
       - demo-e2e
-      - artifact-gate
-      - artifact-retention-guard
-      - merge-status
-      - validate-gates
-      - policy-checks
       - security-scan
       - deployment-checks
     if: always()
@@ -1504,10 +1107,7 @@ jobs:
           tier="${{ needs.classify-tier.outputs.tier }}"
           lint="${{ needs.lint.result }}"
           typecheck="${{ needs.typecheck.result }}"
-          arch="${{ needs.architecture-gates.result }}"
           bandit="${{ needs.bandit.result }}"
-          nginx_lint="${{ needs.nginx-rate-limit-lint.result }}"
-          nginx_parse="${{ needs.nginx-config-parses.result }}"
           gitleaks="${{ needs.gitleaks.result }}"
           test="${{ needs.test.result }}"
           live_sandbox="${{ needs.test-live-sandbox.result }}"
@@ -1522,11 +1122,6 @@ jobs:
           landing="${{ needs.landing-frontend.result }}"
           demo_deploy="${{ needs.demo-deploy-contracts.result }}"
           demo_e2e="${{ needs.demo-e2e.result }}"
-          artifact_gate="${{ needs.artifact-gate.result }}"
-          artifact_retention_guard="${{ needs.artifact-retention-guard.result }}"
-          merge_status="${{ needs.merge-status.result }}"
-          validate_gates="${{ needs.validate-gates.result }}"
-          policy="${{ needs.policy-checks.result }}"
           security="${{ needs.security-scan.result }}"
           deployment="${{ needs.deployment-checks.result }}"
           main_via_wave="${{ needs.classify-tier.outputs.main_via_wave }}"
@@ -1561,10 +1156,6 @@ jobs:
             require "test" "$test" "true"
             require "demo-frontend" "$demo" "true"
             require "landing-frontend" "$landing" "true"
-            require "policy-checks" "$policy" "false"
-            require "artifact-retention-guard" "$artifact_retention_guard" "false"
-            require "merge-status" "$merge_status" "false"
-            require "validate-gates" "$validate_gates" "false"
           elif [[ "$tier" == "wave" ]]; then
             # lint/typecheck also run at wave tier so a wave assembled by local
             # merges (rather than issue-tier PRs) is still statically checked.
@@ -1574,7 +1165,6 @@ jobs:
             require "integration-tests" "$integration" "true"
             require "dependency-validation" "$deps" "true"
             require "cross-module-contracts" "$contracts" "true"
-            require "architecture-gates" "$arch" "true"
           elif [[ "$tier" == "main" ]]; then
             # merge_group requires success for the same main-tier gates.
             # lint/typecheck/demo-frontend/landing-frontend allow "skipped": when
@@ -1582,10 +1172,7 @@ jobs:
             # issue at issue tier — no CI double-run (#658 audit addendum).
             require "lint" "$lint" "true"
             require "typecheck" "$typecheck" "true"
-            require "architecture-gates" "$arch" "false"
             require "bandit" "$bandit" "false"
-            require "nginx-rate-limit-lint" "$nginx_lint" "false"
-            require "nginx-config-parses" "$nginx_parse" "false"
             require "full-regression" "$regression" "false"
             require "migration-check" "$mig" "false"
             require "two-tenant-isolation-proof" "$isolation_proof" "false"
@@ -1605,7 +1192,6 @@ jobs:
             require "performance-smoke" "$perf" "false"
             require "security-scan" "$security" "false"
             require "deployment-checks" "$deployment" "false"
-            require "artifact-gate" "$artifact_gate" "false"
             if [[ "${{ github.event_name }}" == "merge_group" ]]; then
               require "test-live-sandbox" "$live_sandbox" "false"
             else

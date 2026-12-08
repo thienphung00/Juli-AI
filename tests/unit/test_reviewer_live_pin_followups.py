@@ -339,6 +339,7 @@ LIVE_PIN_LABELS: dict[str, str] = {
     "POST demo_shopee_reco_plan:confirm_plan": "write",
     "POST demo_shopee_reco_plan:create_group": "write",
     "GET demo_shopee_reco_plan:export_plan": "read",
+    "GET demo_shopee_reco_plan:get_plan_stock": "read",
     "GET demo_shopee_reco_plan:get_aggregate": "read",
     "GET demo_shopee_reco_plan:get_plan": "read",
     "GET demo_shopee_reco_plan:get_plan_by_id": "read",

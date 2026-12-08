@@ -1,6 +1,10 @@
 """P98 S7: the combo builder's service -- loads the shop's products, variations, costs and measured
 rates, runs ``combo_options`` (count / generate / price) and returns the rows, the limit warnings
-and, per row, the inputs a later engine call needs. Read-only: nothing is saved."""
+and, per row, the inputs a later engine call needs. Read-only: nothing is saved.
+
+2026-12-07 (owner, M12 #16): a pack of one product is a new variation of it, so its row is
+estimated as the Phân loại hàng card it saves as (``variation_spec``): the tab and the card show
+one estimate. Only a bundle of several products stays on the listing-combo family."""
 
 from __future__ import annotations
 
@@ -14,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.services.shopee_analytics.fmt import num
 from juli_backend.services.shopee_builder import combo_options as co
 from juli_backend.services.shopee_builder import service
+from juli_backend.services.shopee_builder import specs as sp
+from juli_backend.services.shopee_builder.context import BuilderContext
 from juli_backend.services.shopee_builder.engine.contract import OptionResult
 from juli_backend.services.shopee_builder.engine_families import integrate
 from juli_backend.services.shopee_builder.engine_families.facts import NewComboListing
@@ -143,14 +149,41 @@ def listing_of(
     )
 
 
+def variation_spec(row: co.PricedRow) -> sp.VariationSetSpec | None:
+    """A priced pack of ONE product as the Phân loại hàng version it saves as (None: a bundle of
+    several products, or no price yet)."""
+    o = row.option
+    items = {m.item_id for m in o.members}
+    if row.price is None or len(items) != 1:
+        return None
+    return sp.VariationSetSpec(
+        kind="variation_set",
+        item_id=next(iter(items)),
+        new_variations=[
+            sp.NewVariation(
+                name=o.option_name,
+                price=int(row.price),
+                sku=o.sku,
+                pack_count=o.units if o.units <= 100 else None,
+                stock=o.suggested_stock,
+            )
+        ],
+    )
+
+
 def row_result(
     env: RecoEnv,
     row: co.PricedRow,
     rows_by_item: dict[str, list[dict[str, Any]]],
     shop_id: str = "",
+    ctx: BuilderContext | None = None,
 ) -> integrate.Evaluated | None:
-    """The row's ``OptionResult`` through the listing combo family and the engine (None: the
-    row has no price or a member variation without an order-line SKU)."""
+    """The row's ``OptionResult``: a pack of one product through the Phân loại hàng family (with
+    ``ctx``), a bundle through the listing combo family (None: no price, or a member variation
+    without an order-line SKU)."""
+    spec = variation_spec(row)
+    if ctx is not None and spec is not None:
+        return integrate.evaluate(ctx, spec, shop_id)[0]
     listing = listing_of(row, rows_by_item)
     if listing is None:
         return None
@@ -162,6 +195,7 @@ def assemble(
     rows_by_item: dict[str, list[dict[str, Any]]],
     req: ComboRequest,
     shop_id: str = "",
+    ctx: BuilderContext | None = None,
 ) -> dict[str, Any]:
     """Pure part: economics rows (+ rates) -> options -> priced rows. ``rows_by_item`` = the
     variation rows of each picked product (``variations.variation_rows`` shape)."""
@@ -215,7 +249,10 @@ def assemble(
     keyed: list[tuple[str, OptionResult | None]] = []
     for r in priced:
         out = _row_json(r, rates)
-        ev = row_result(env, r, rows_by_item, shop_id)
+        ev = row_result(env, r, rows_by_item, shop_id, ctx)
+        spec = variation_spec(r)
+        # what "Thêm vào kế hoạch" sends for this row (a bundle has no saved kind yet)
+        out["version"] = None if spec is None else spec.model_dump(mode="json", exclude_none=True)
         out["result"] = ev.result_json() if ev is not None else None
         out["result_refusal"] = None if ev is None else ev.refusal_json()
         row_json.append(out)
@@ -247,7 +284,22 @@ async def build(
     items = [p.item_id for p in req.products]
     _check_items(env, items)
     loaded = await service.variation_rows_for(session, shop_id, env, items)
-    return assemble(env, loaded, req, str(shop_id))
+    ctx = await service.build_context(
+        session,
+        shop_id,
+        [
+            sp.VariationSetSpec(
+                kind="variation_set",
+                item_id=i,
+                new_variations=[sp.NewVariation(name="ctx", price=1)],
+            )
+            for i in dict.fromkeys(items)
+        ],
+        as_of=req.as_of,
+        now=now,
+        env=env,
+    )
+    return assemble(env, loaded, req, str(shop_id), ctx)
 
 
 __all__ = ["assemble", "build"]

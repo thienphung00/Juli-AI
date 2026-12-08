@@ -25,7 +25,7 @@ from juli_backend.services.cdp_speed.targeted_fetch_executor import (
     resolve_job_read_credential,
 )
 from juli_backend.services.cdp_speed.targeted_fetch_planner import (
-    FUJIWA_POLL_RESOURCE_NAMES,
+    CLIENT_SHOP_A_POLL_RESOURCE_NAMES,
     FULL_SYNC_ANALYTICS_RESOURCE_NAMES,
     FetchResource,
     TargetedFetchPlan,
@@ -36,7 +36,7 @@ from juli_backend.services.cdp_speed.targeted_fetch_planner import (
 __all__ = [
     "BronzeAppendTracker",
     "FetchResource",
-    "FUJIWA_POLL_RESOURCE_NAMES",
+    "CLIENT_SHOP_A_POLL_RESOURCE_NAMES",
     "FULL_SYNC_ANALYTICS_RESOURCE_NAMES",
     "QUOTA_GUARDED_RESOURCE_NAMES",
     "SharedComputeJob",

@@ -329,7 +329,7 @@ async def test_the_alert_task_body_commits(engine, session):
 
 async def test_costs_page_lists_system_and_shops(session):
     viewer = await _staff(session, "viewer")
-    _, a = await make_tenant(session, shop_name="Fujiwa Vietnam Store")
+    _, a = await make_tenant(session, shop_name="ClientShopA Vietnam Store")
     _, b = await make_tenant(session, shop_name="Gốm Hà Nam")
     await openai_cap.set_openai_monthly_cap(session, a.id, 10, set_by_user_id=None)
     await _spend(session, a, "12")
@@ -344,8 +344,8 @@ async def test_costs_page_lists_system_and_shops(session):
     assert body["warn_pct"] == 0.8 and body["default_shop_cap_usd"] == 5.0
     assert body["seller_paused_text"] == system_cap.SELLER_PAUSED_VI
     rows = {r["shop_name"]: r for r in body["shops"]}
-    assert rows["Fujiwa Vietnam Store"] == {
-        **rows["Fujiwa Vietnam Store"],
+    assert rows["ClientShopA Vietnam Store"] == {
+        **rows["ClientShopA Vietnam Store"],
         "used_usd": 12.0,
         "cap_usd": 10.0,
         "is_custom": True,

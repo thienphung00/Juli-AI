@@ -5,7 +5,7 @@ import type { Breach, N } from "./types";
  * The draft plan "Kế hoạch" (P91 D-6 / D-7 / D-8) exactly as the backend answers it
  * (`services/shopee_recommendations/plans.py`, `plan_aggregate.py`, `change_sets.py`; routes in
  * `api/routes/{demo,ops}_shopee_reco_plan.py`, under the recommendations prefix, seller and Ops alike):
- *   GET  plan · plan/aggregate · plans · plans/{id} · plans/code/{code} · change-sets
+ *   GET  plan · plan/aggregate · plan/stock · plans · plans/{id} · plans/code/{code} · change-sets
  *   POST plan/cards {card_id, chosen_version, acknowledge_breaches}
  *        plan/cards/{id}/remove · /version {version} · /whatif {inputs}
  *        plan/confirm {acknowledge_breaches, planned_date, note} · plan/window {days|null, product_id?}
@@ -582,8 +582,42 @@ export interface GroupMemberRef {
   readonly version: number;
 }
 
+/** One SKU of "Tồn kho" (batch 2, owner 2026-12-07); `null` = unknown ("—", never 0). */
+export interface PlanStockSku {
+  readonly key: string;
+  readonly model_id: string;
+  readonly sku_code: string | null;
+  readonly variation_name: string | null;
+  readonly stock: number | null;
+  readonly per_day: number | null;
+  readonly card_units: number;
+  readonly runs_out_on: string | null;
+  readonly need: number | null;
+  readonly stopped: boolean;
+}
+
+/** One product of the draft plan: Tồn hiện tại · Bán/ngày · Hết hàng khoảng · Cần nhập thêm (sum of its SKUs). */
+export interface PlanStockProduct {
+  readonly product_id: string;
+  readonly name: string;
+  readonly stock: number | null;
+  readonly per_day: number | null;
+  readonly runs_out_on: string | null;
+  readonly need: number | null;
+  readonly skus: readonly PlanStockSku[];
+}
+
+/** `GET plan/stock`: Cần nhập thêm = bán/ngày x (lead + cover) + the plan's cards' units − tồn, never below 0. */
+export interface PlanStock {
+  readonly lead_days: number;
+  readonly cover_days: number;
+  readonly products: readonly PlanStockProduct[];
+}
+
 export interface PlanApi {
   get(): Promise<PlanResponse>;
+  /** "Tồn kho" of the draft plan's products; absent = no block (the Ops mirror has none). */
+  stock?(): Promise<PlanStock>;
   /** "Chạy cùng nhau" for cards of the plan: these versions become one group with one period (days >= 3). */
   createGroup?(members: readonly GroupMemberRef[], opts: { readonly days: number; readonly start?: string | null; readonly acknowledgeBreaches?: boolean }): Promise<PlanResponse>;
   setGroupPeriod?(groupId: string, patch: { readonly days?: number; readonly start?: string | null; readonly clearStart?: boolean }): Promise<PlanResponse>;

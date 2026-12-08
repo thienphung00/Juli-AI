@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import ast
 import re
-import sys
 from pathlib import Path
 
 import pytest
@@ -185,22 +184,6 @@ def test_mmu10_auth_tiktok_callback_route_avoids_competing_writer_imports() -> N
     assert any(m.startswith("juli_backend.services.tiktok.oauth") for m in modules), (
         "auth_tiktok route must import OAuth facade entrypoint module"
     )
-
-
-def test_mmu10_registry_documents_single_auth_security_write_owner() -> None:
-    """AC: ownership registry names Auth & Security as sole shops/credentials writer."""
-    sys.path.insert(0, str(REPO_ROOT / "agent-runtime" / "scripts" / "ci"))
-    from check_ownership_registry import load_ownership_registry
-
-    registry = load_ownership_registry()
-    for table in ("shops", "tiktok_credentials"):
-        entry = registry["databaseTables"][table]
-        assert entry["owner"] == "Auth & Security"
-        assert entry["access"] == "write"
-        notes = entry.get("notes", "").lower()
-        assert "dual-writer" not in notes, (
-            f"{table} registry notes must not document dual-writer debt after MMU-10"
-        )
 
 
 @pytest.mark.parametrize("rel_path", OAUTH_CONNECT_REFRESH_PATH)

@@ -169,6 +169,22 @@ async def test_a_tiktok_shop_is_admitted_so_the_engine_answers(app_for, world, s
     assert fake.requests[0]["platform"] == "tiktok"
 
 
+@pytest.mark.parametrize("template", ["improve_margin", "reduce_cost"])
+async def test_a_tiktok_shop_asking_a_shopee_only_template_is_422_and_never_reaches_the_engine(
+    app_for, world, session, template
+):
+    stored = await session.get(Shop, world["shop"].id)
+    stored.platform = "tiktok"
+    world["shop"].platform = "tiktok"
+    await session.commit()
+    fake = FakeEngine()
+    async with _client(app_for(world["owner"], world["shop"], fake)) as c:
+        r = await _ask(c, template=template)
+        await _wait_runs()
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "juli_unknown_template"
+    assert fake.requests == []
+
+
 async def test_templates_carry_the_shop_state(app_for, world):
     async with _client(app_for(world["owner"], world["shop"], FakeEngine())) as c:
         r = await c.get("/v1/demo/juli/templates")

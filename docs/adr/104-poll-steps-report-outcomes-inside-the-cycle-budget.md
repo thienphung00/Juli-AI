@@ -1,13 +1,13 @@
 # ADR-104: A poll step reports its outcome, and runs inside the cycle's remaining budget
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-16
 **Deciders:** Owner, Architect, integrations Executor, Review (#2009)
 **Related:** #1969, #1948, #1950, #1967, #1978, PR #2009, ADR-021, ADR-031
 
 ## Context
 
-A Fujiwa poll cycle ran for **47 minutes** inside `ep_poll`, emitted nothing
+A client shop A poll cycle ran for **47 minutes** inside `ep_poll`, emitted nothing
 between start and a single `tiktok_pagination_max_pages_reached` warning, and
 had to be killed by hand. Under Celery beat that wedges a worker slot
 indefinitely and silently. Three separate properties of the polling code
@@ -169,7 +169,7 @@ quietly overclaimed later.
   than papered over.
 - **One loop on the poll path is still unbudgeted:** `sync_inventory`'s
   `range(0, len(product_ids), page_size)` batch loop is not a stage boundary and
-  never enters `_paginate`. Harmless at Fujiwa's 116 products; at 30k it is
+  never enters `_paginate`. Harmless at client shop A's 116 products; at 30k it is
   ~1,000 sequential POSTs under a 10-request/60s limiter. Introduced by #1948,
   not addressed here.
 

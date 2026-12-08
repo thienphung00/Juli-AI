@@ -109,7 +109,7 @@ DEBT_CLASS_PREFIX = "test_quality_"
 REPORTED_ZERO_ASSERTION_TESTS = 97
 REPORTED_TEST_FUNCTIONS = 4048
 
-TEST_ROOTS: tuple[str, ...] = ("tests", "backend", "scripts", "agent-runtime", "eval")
+TEST_ROOTS: tuple[str, ...] = ("tests", "backend", "scripts", "eval")
 
 
 def debt_class_for(rule_code: str) -> str:

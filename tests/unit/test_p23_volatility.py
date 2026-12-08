@@ -5,7 +5,7 @@ One test (or a small group) per rule: adaptive window, GMV-first trigger,
 decomposition, reference, per-lever chains + one-metric rule + slots,
 stable-first order, confidence, KPI clamps (point / range), verdicts with their
 boundaries, guard-band defaults, the Ops tunables (read, PUT, Admin-only,
-audit), Quality Score parts, prediction shrinkage; and a Fujiwa-like shop (few
+audit), Quality Score parts, prediction shrinkage; and a client shop A-like shop (few
 products, high volatility).
 """
 
@@ -734,10 +734,10 @@ async def test_a_legacy_product_chain_keeps_its_ladder(session):
     assert [r.id for r in rows] == [legacy.id]  # no second card for the same lever
 
 
-# =========================================================================== Fujiwa-like
+# =========================================================================== client shop A-like
 
 
-def fujiwa_like_daily() -> dict[str, list[ProductDay]]:
+def client_shop_a_like_daily() -> dict[str, list[ProductDay]]:
     """Five listings, Thẻ sản phẩm moving ±26 % impressions and ±66 % CTOR a day
     (D29 context), low volume; one product's CTOR really fell 35 % over 30 days."""
     rng = random.Random(2026)
@@ -772,8 +772,8 @@ def fujiwa_like_daily() -> dict[str, list[ProductDay]]:
     return out
 
 
-def test_fujiwa_like_shop_gets_few_honest_cards():
-    daily = fujiwa_like_daily()
+def test_client_shop_a_like_shop_gets_few_honest_cards():
+    daily = client_shop_a_like_daily()
     # The GMV-first gate (D29.2), as before D39.1.
     plan = _plan(daily, tunables=GMV_FIRST)
     reasons = {s.product_id: s.reason for s in plan.skips}

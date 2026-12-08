@@ -159,12 +159,12 @@ for future retention pruning; automated pruning and S3 archival are deferred.
 Per `data-sources.md` operational rules:
 
 - **Webhooks** — low-latency workflow gates and incremental sync triggers.
-- **Polling (Fujiwa)** — authoritative reconciliation; run at least every 15 minutes.
+- **Polling (client shop A)** — authoritative reconciliation; run at least every 15 minutes.
 - Phase 2 ingestion is **polling + catalog webhooks**; polling remains the backstop.
 
 ```
 Webhook POST → verify HMAC → parse → catalog dispatch → ETL upsert
-Polling (Fujiwa) → authoritative reconciliation every ≤15 min
+Polling (client shop A) → authoritative reconciliation every ≤15 min
 ```
 
 ---

@@ -82,28 +82,7 @@ jobs:
           pip freeze | sort
           ruff check backend/src/juli_backend tests scripts
           mypy backend/src/juli_backend --ignore-missing-imports --disable-error-code=valid-type
-          # BRANCH-RELATIVE TESTS CANNOT RUN HERE (#1741). Three tests compare
-          # the checked-out branch against its integration base:
-          # `test_harness_bootstrap_pin` and the two `test_mutants` cases that
-          # share its anchor. This workflow runs on a PUSH TO MAIN, where the
-          # checked-out branch IS that base, so `merge-base:origin/BASE_REF`
-          # resolves to `origin/main` and `reject_self_referential_ref` refuses
-          # it — correctly. There is no drift to detect against yourself.
-          #
-          # They still run at PR tier, which is where their premise holds and
-          # where harness drift is actually introduced. Nothing is unguarded.
-          #
-          # THIS IS THE SECOND TIME THIS JOB HAS STOPPED PRODUCTION DEPLOYING.
-          # The comment at the top of this job records the first: the W7 merge
-          # (#1402) went red here, `deploy` was skipped, and the wave sat on main
-          # undeployed. Today it was #1739, which took #1700 down with it. The
-          # durable fix is a marker for branch-relative tests rather than a
-          # deselect list that the next such test will not be on — that is
-          # #1741's remaining work, and this unblocks production meanwhile.
-          pytest tests/ -q \
-            --deselect tests/unit/test_harness_bootstrap_pin.py::test_shipped_config_pin_branch_resolves_against_this_repository \
-            --deselect tests/unit/test_mutants.py::test_clean_record_produces_no_failures \
-            --deselect tests/unit/test_mutants.py::test_planted_defect_is_actually_detectable_in_the_written_file
+          pytest tests/ -q
 
   # Deploys to the single review VPS via SSH — no Railway/Vercel/containers.
   # Skipped on tag pushes (tags cut a GitHub Release from what's already live;
@@ -140,10 +119,9 @@ jobs:
 
   # Application release artifacts (#837, slice P0-DEL-ARTIFACT of PRD #820).
   #
-  # NOT the same thing as `generate-release-artifact` below. That job emits release
-  # *metadata* (a JSON provenance document). This one emits the *deployable* — the
-  # built application plus its production dependency tree, in the shape ADR-058
-  # fixed. Both are uploaded; neither replaces the other.
+  # This job emits the *deployable* — the built application plus its production
+  # dependency tree, in the shape ADR-058 fixed. (The legacy loop's release-metadata
+  # job was retired with it, archive tag `archive/agent-runtime-2026-12`.)
   #
   # This job is why the server no longer compiles: `infra/scripts/build-demo.sh` used
   # to run `pnpm install --frozen-lockfile` and `turbo run build` on a 2 vCPU / 4 GB
@@ -259,58 +237,17 @@ jobs:
           # A missing artifact must fail the job rather than upload nothing.
           if-no-files-found: error
 
-  generate-release-artifact:
-    runs-on: ubuntu-latest
-    needs: deploy
-    # Runs when deploy succeeded (push to main) or was skipped (tag push cutting
-    # a release from what's already live) — but not when deploy actually failed.
-    if: always() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Resolve version
-        id: version
-        run: |
-          if [[ "${{ github.ref_type }}" == "tag" ]]; then
-            ver="${GITHUB_REF_NAME#v}"
-          else
-            ver="0.0.0+${GITHUB_SHA::7}"
-          fi
-          echo "value=$ver" >> "$GITHUB_OUTPUT"
-      - name: Generate release artifact
-        run: |
-          python agent-runtime/scripts/ci/generate_release_artifact.py \
-            --version "${{ steps.version.outputs.value }}" \
-            --commit "${{ github.sha }}" \
-            --branch main \
-            --environment production
-      - name: Upload release artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-${{ steps.version.outputs.value }}
-          # generate_release_artifact.py writes to common.RELEASES_DIR, which is
-          # agent-runtime/artifacts/releases. The path was missing that prefix, so
-          # every release silently uploaded nothing.
-          path: agent-runtime/artifacts/releases/release-${{ steps.version.outputs.value }}.json
-          # Default is a warning; a missing provenance artifact should fail the job
-          # rather than disappear into the log.
-          if-no-files-found: error
-
   github-release:
     runs-on: ubuntu-latest
-    needs: [generate-release-artifact]
-    if: github.ref_type == 'tag'
+    needs: [deploy]
+    # deploy is skipped on tag pushes; run unless it actually failed.
+    if: always() && github.ref_type == 'tag' && needs.deploy.result != 'failure'
     steps:
       - uses: actions/checkout@v7
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
-          files: artifacts/releases/release-*.json
 
   # #1887/#1893: a failed release is silent. `deploy` runs only if `build` passed,
   # so a red build means production quietly stays on the previous release --
@@ -329,7 +266,7 @@ jobs:
   notify-failure:
     name: Announce a failed release
     runs-on: ubuntu-latest
-    needs: [build, app-release-artifact, deploy, generate-release-artifact]
+    needs: [build, app-release-artifact, deploy]
     # `always()` so this runs even though the jobs it watches failed. The explicit
     # `== 'failure'` tests matter: `needs.<job>.result` is also `skipped` and
     # `cancelled`, and neither means production missed a release.
@@ -337,8 +274,7 @@ jobs:
       always()
       && (needs.build.result == 'failure'
         || needs.app-release-artifact.result == 'failure'
-        || needs.deploy.result == 'failure'
-        || needs.generate-release-artifact.result == 'failure')
+        || needs.deploy.result == 'failure')
     permissions:
       contents: read
       issues: write
@@ -351,7 +287,6 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
           ARTIFACT_RESULT: ${{ needs.app-release-artifact.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
-          GENERATE_RESULT: ${{ needs.generate-release-artifact.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
         run: |
@@ -366,7 +301,6 @@ jobs:
           | build | ${BUILD_RESULT} |
           | app-release-artifact | ${ARTIFACT_RESULT} |
           | deploy | ${DEPLOY_RESULT} |
-          | generate-release-artifact | ${GENERATE_RESULT} |
 
           Run: ${RUN_URL}
 

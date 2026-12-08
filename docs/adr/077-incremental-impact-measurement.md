@@ -1,6 +1,6 @@
 # ADR-077: Incremental impact measurement — control-adjusted pre/post (simplified DiD) with confidence tiers
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-12
 **Deciders:** grill-with-docs (Architect) with user, grounded in a three-track research
 sweep (marketplace/seller-tool practice; causal-inference methods and OSS; production

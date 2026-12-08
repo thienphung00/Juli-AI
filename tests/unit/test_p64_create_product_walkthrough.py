@@ -53,7 +53,7 @@ from tests.unit.test_reviewer_sandbox_create_product import (
 #: The source the reviewer saw: brand "No brand", the customer's name in the two VN
 #: manufacturer attributes and in a description bullet.
 SOURCE_TITLE = "Bình Nước Thép Không Gỉ Chính Hãng 750ml"
-CUSTOMER = "Fujiwa"
+CUSTOMER = "ClientShopA"
 MANUFACTURER_ATTRS = [
     {"id": "100149", "name": "Xuất xứ", "is_requried": True, "type": "PRODUCT_PROPERTY"},
     {"id": "101489", "name": "Manufacturer/Trader Name", "is_requried": True,

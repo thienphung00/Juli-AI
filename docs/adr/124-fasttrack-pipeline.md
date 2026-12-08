@@ -3,12 +3,12 @@
 **Status:** Accepted (owner, 2026-12-07; W49 and W50 pipeline grills, W50b cleanup decision D340)
 **Date:** 2026-12-07
 **Supersedes:** [ADR-003](003-ai-native-cicd-policy.md) (the artifact-gated agent-runtime loop) for every `fasttrack/*` branch. ADR-003 stays in force for `main`, which has been idle since 2026-10-22.
-**Related:** `fasttrack/PIPELINE.md` (operating reference), `fasttrack/DECISIONS.md` (D4), `agent-runtime/LEGACY.md`, ADR-027 (migration safety), ADR-052 (wave free-merge).
+**Related:** `fasttrack/PIPELINE.md` (operating reference), `fasttrack/DECISIONS.md` (D4), `archive/agent-runtime-2026-12:agent-runtime/LEGACY.md`, ADR-027 (migration safety), ADR-052 (wave free-merge).
 
 ## Context
 
 ADR-003 describes work as PRD → issue → slice → Meta → Executor → Review → validate gates, with
-evidence JSON under `agent-runtime/artifacts/` and a merge to `main` from a `feature/*-wave` branch.
+evidence JSON under `archive/agent-runtime-2026-12:agent-runtime/artifacts/` and a merge to `main` from a `feature/*-wave` branch.
 Since DECISIONS D4 (2026-10) work ships on `fasttrack/*` batch branches cut from
 `fasttrack/optimize-product`, and the owner tags deploys from there. The old loop stayed
 documented as if it were current, so both `CLAUDE.md` files and several Cursor rules still told

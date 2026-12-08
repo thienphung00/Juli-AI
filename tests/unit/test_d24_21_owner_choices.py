@@ -77,7 +77,7 @@ async def test_content_runs_read_exactly_the_validated_keys(session):
     for key, value in (
         ("content_tone", "Vui vẻ, xưng mình"),
         ("banned_terms", ["rẻ nhất", "cam kết 100%"]),
-        ("protected_terms", ["Fujiwa"]),
+        ("protected_terms", ["ClientShopA"]),
     ):
         await shop_rules.set_rule(
             session,
@@ -92,7 +92,7 @@ async def test_content_runs_read_exactly_the_validated_keys(session):
     rules = await load_rules(session, shop.id, discount_cap_pct=10.0)
     assert rules.tone == "Vui vẻ, xưng mình"
     assert rules.banned_terms == ("rẻ nhất", "cam kết 100%")
-    assert rules.protected_terms == ("Fujiwa",)
+    assert rules.protected_terms == ("ClientShopA",)
     assert rules.discount_cap_pct == 10.0
 
 
