@@ -922,8 +922,12 @@ async def _poll(
             deadline=deadline,
             stage="analytics",
         )
-        outcomes.append(
-            await _within_cycle_budget(
+        analytics_step = _PollStep(
+            ANALYTICS_SHOP_SKUS_PERFORMANCE_PATH, "analytics", sync_analytics
+        )
+        analytics_watch = DriftWatch(analytics_step.resource_attr)
+        with watching_drift(analytics_watch):
+            analytics_outcome = await _within_cycle_budget(
                 lambda: sync_analytics(
                     resource=resources.analytics,
                     promotion_resource=resources.promotion,
@@ -936,6 +940,14 @@ async def _poll(
                 deadline=deadline,
                 stage="analytics",
             )
+        outcomes.append(analytics_outcome)
+        # b6-gap-drift-unwatched: the analytics stage is watched like the search steps (soft only).
+        await _record_poll_drift(
+            DriftTarget(session=session, shop_id=credential.shop_id),
+            analytics_step,
+            analytics_watch,
+            shop_key,
+            finished=analytics_outcome.error is None and not analytics_outcome.skipped,
         )
     except PollStepDroppedRowsError as exc:
         # The step that raised never returned its outcome, so it is missing from
