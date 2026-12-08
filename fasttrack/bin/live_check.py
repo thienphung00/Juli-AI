@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fasttrack/bin/live_check.py --shop ID [--shop ID2] --window 7d|28d [--base-url URL] [--out F]
+"""fasttrack/bin/live_check.py --all-shops | --shop ID [--shop ID2] --window 7d|28d [--out F]
 
 After a deploy: do the headline numbers the dashboard shows (GMV, đơn, AOV, ads, profit, the three
 margins) equal a direct READ ONLY SQL read of the stored facts for the same window? Every mismatch
@@ -34,6 +34,13 @@ prints only `LIVE_CHECK tag=T shops=N metrics=M new=X pre_existing=Y unverifiabl
 Actions log); the table goes to `--out`, the API values to `--api-json`. `--baseline` reads a JSON
 list or text lines `<shop label> | <metric key> | <cause>`; a report with new mismatches ends with
 those lines ready to copy.
+
+D364 (owner 2026-12-08): no hard-coded shops, never one shop. `--all-shops` discovers the shops
+itself in a READ ONLY transaction (`shops`: every `is_active` shop of kind sample or real; sandbox
+only with `--include-sandbox`), sample shops first (the screen walk reads index 0), then by id.
+Fewer than 2 discovered shops: refuse (exit 2, says why). A shop with no orders in the window is
+listed `skipped (no data)`, never a mismatch. `--max-shops N` (default 50) caps the list, with a
+note in the table. Discovered shops are labelled `<kind> <id prefix> (<platform>)` (VPS only).
 """
 
 from __future__ import annotations
@@ -75,6 +82,13 @@ METRICS = (
 )
 _PROFIT_LEVEL = {"profit", "margin_gross", "margin_contribution", "margin"}
 _MARGINS = {"margin_gross", "margin_contribution", "margin"}
+
+#: D364 shop discovery: the kinds checked by default (sample first: the screen walk reads index 0)
+DISCOVER_KINDS = ("sample", "real")
+SANDBOX_KIND = "sandbox"
+MIN_SHOPS = 2
+DEFAULT_MAX_SHOPS = 50
+SKIPPED_NO_DATA = "skipped (no data)"
 
 OK, MISMATCH, WITHHELD = "OK", "MISMATCH", "WITHHELD"
 PRE_EXISTING = "PRE-EXISTING"  # a mismatch the baseline already lists: shown, never fails
@@ -128,6 +142,7 @@ class Check:
 class ShopResult:
     name: str
     checks: list[Check] = field(default_factory=list)
+    skipped: str = ""  # a reason (SKIPPED_NO_DATA): the shop was listed, not compared
 
     @property
     def mismatches(self) -> list[Check]:
@@ -389,9 +404,15 @@ def _fmt(v: Decimal | None, kind: str) -> str:
     return f"{v:,.1f} pp" if kind == "pp" else f"{v:,.0f}"
 
 
-def render(win: Window, results: list[ShopResult], mode: str) -> str:
+def render(
+    win: Window, results: list[ShopResult], mode: str, notes: list[str] | None = None
+) -> str:
     lines = [f"window {win.text()} | mode {mode}"]
+    lines += [f"note: {n}" for n in notes or ()]
     for r in results:
+        if r.skipped:
+            lines.append(f"-- {r.name}: {r.skipped}")
+            continue
         lines.append(f"-- {r.name}")
         for c, (_, _, kind) in zip(r.checks, METRICS, strict=True):
             lines.append(
@@ -446,7 +467,11 @@ def api_json(win: Window, results: list[ShopResult]) -> dict[str, Any]:
         "shops": [
             {
                 "label": r.name,
-                "values": {c.metric: (None if c.api is None else str(c.api)) for c in r.checks},
+                "skipped": bool(r.skipped),
+                "values": {
+                    **{m: None for m, _, _ in METRICS},
+                    **{c.metric: (None if c.api is None else str(c.api)) for c in r.checks},
+                },
             }
             for r in results
         ],
@@ -535,10 +560,84 @@ async def http_api(base_url: str, shop: str, token: str, win: Window) -> dict[st
     return api_values(ov.json(), sp.json())
 
 
+@dataclass(frozen=True)
+class Shop:
+    """One shop to check: from discovery (`--all-shops`) or a `--shop` id."""
+
+    id: uuid.UUID
+    label: str
+    platform: str | None = None  # None: read from `shops` in the shop's own transaction
+
+
+class TooFewShops(Exception):
+    """Discovery found fewer than MIN_SHOPS shops: the check refuses to run (D364)."""
+
+
+def discovery_kinds(include_sandbox: bool) -> tuple[str, ...]:
+    return DISCOVER_KINDS + ((SANDBOX_KIND,) if include_sandbox else ())
+
+
+def pick_shops(
+    rows: list[dict[str, Any]], kinds: tuple[str, ...], max_shops: int
+) -> tuple[list[Shop], list[str]]:
+    """The discovered rows (id, kind, platform; already active and of `kinds`) in check order:
+    kind order of `kinds` (sample first), then id. Returns the shops and the table notes.
+    Raises TooFewShops below MIN_SHOPS; caps at `max_shops` with a note."""
+    rank = {k: i for i, k in enumerate(kinds)}
+    found = sorted(
+        (r for r in rows if r["kind"] in rank), key=lambda r: (rank[r["kind"]], str(r["id"]))
+    )
+    if len(found) < MIN_SHOPS:
+        raise TooFewShops(
+            f"refusing to run: discovery found {len(found)} active shop(s) of kind "
+            f"{', '.join(kinds)}; the live check needs at least {MIN_SHOPS} (D364)"
+        )
+    notes = [f"discovered {len(found)} active shop(s) of kind {', '.join(kinds)}"]
+    if len(found) > max_shops:
+        notes.append(
+            f"capped: checked the first {max_shops} of {len(found)} discovered shops "
+            f"(--max-shops {max_shops}); the rest were not checked"
+        )
+        found = found[:max_shops]
+    shops = [
+        Shop(
+            uuid.UUID(str(r["id"])),
+            f"{r['kind']} {str(r['id'])[:8]} ({r['platform']})",
+            str(r["platform"]),
+        )
+        for r in found
+    ]
+    return shops, notes
+
+
+async def discover_shops(session: Any, kinds: tuple[str, ...]) -> list[dict[str, Any]]:
+    """Every active shop of `kinds` from `shops` (the caller asserted READ ONLY first)."""
+    from sqlalchemy import bindparam, text
+
+    stmt = text(
+        "select id, kind, platform from shops where is_active and kind in :kinds"
+    ).bindparams(bindparam("kinds", expanding=True))
+    rows = (await session.execute(stmt, {"kinds": list(kinds)})).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def has_no_orders(plat: dict[str, Any], daily: dict[str, Any]) -> bool:
+    """No order in the window on any stored layer (shop totals, day rows, order lines)."""
+    return not any(
+        (_d(x) or Decimal(0)) > 0
+        for x in (plat.get("orders"), daily.get("orders"), daily.get("line_orders"))
+    )
+
+
 async def collect(
-    args: argparse.Namespace, win: Window, http: bool, token: str
+    args: argparse.Namespace,
+    win: Window,
+    http: bool,
+    token: str,
+    notes: list[str] | None = None,
 ) -> list[ShopResult]:
-    """One ShopResult per --shop: the API figures vs the stored layer, over the read-only DSN."""
+    """One ShopResult per shop (`--shop` ids, or discovered with `--all-shops`): the API figures
+    vs the stored layer, over the read-only DSN. Discovery notes are appended to `notes`."""
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -546,25 +645,42 @@ async def collect(
     factory = async_sessionmaker(eng, expire_on_commit=False)
     results: list[ShopResult] = []
     try:
-        for i, shop in enumerate(args.shop, 1):
-            sid = uuid.UUID(shop)
+        if getattr(args, "all_shops", False):
+            kinds = discovery_kinds(getattr(args, "include_sandbox", False))
+            async with factory() as s:
+                await smoke.assert_read_only(s)
+                rows = await discover_shops(s, kinds)
+                await s.rollback()
+            shops, found_notes = pick_shops(
+                rows, kinds, getattr(args, "max_shops", DEFAULT_MAX_SHOPS)
+            )
+            if notes is not None:
+                notes.extend(found_notes)
+        else:
+            shops = [Shop(uuid.UUID(sh), f"shop {i}") for i, sh in enumerate(args.shop, 1)]
+        for shop in shops:
+            sid = shop.id
             async with factory() as s:
                 await smoke.assert_read_only(s)
                 platform = (
-                    await s.execute(text("select platform from shops where id=:s"), {"s": sid})
-                ).scalar_one()
+                    shop.platform
+                    or (
+                        await s.execute(text("select platform from shops where id=:s"), {"s": sid})
+                    ).scalar_one()
+                )
+                label = shop.label if shop.platform else f"{shop.label} ({platform})"
                 plat, daily = await sql_rows(s, sid, platform, win)
+                if shop.platform and has_no_orders(plat, daily):  # discovered, nothing to compare
+                    await s.rollback()
+                    results.append(ShopResult(label, skipped=SKIPPED_NO_DATA))
+                    continue
                 if http:  # no prod transaction may stay open while we wait on the network
                     await s.rollback()
-                    api = await http_api(args.base_url, shop, token, win)
+                    api = await http_api(args.base_url, str(sid), token, win)
                 else:
                     api = await in_process_api(s, sid, platform, win)
                 await s.rollback()
-            results.append(
-                ShopResult(
-                    f"shop {i} ({platform})", compare(api, reference_from_rows(plat, daily, win))
-                )
-            )
+            results.append(ShopResult(label, compare(api, reference_from_rows(plat, daily, win))))
     finally:
         await eng.dispose()
     return results
@@ -582,12 +698,21 @@ async def amain(args: argparse.Namespace) -> int:
     api_out, summary_only = getattr(args, "api_json", None), getattr(args, "summary_only", False)
     if dsn_file:  # the VPS keeps its read-only DSN in its own file
         smoke.DSN_FILE = Path(dsn_file).expanduser()
-    results = await collect(args, win, http, token)
+    notes: list[str] = []
+    try:
+        results = await collect(args, win, http, token, notes)
+    except TooFewShops as exc:  # D364: never a one-shop check
+        print(str(exc), file=sys.stderr)
+        tag = getattr(args, "tag", "manual")
+        print(f"LIVE_CHECK tag={tag} error=too-few-shops" if summary_only else str(exc))
+        return 2
+    for n in notes:
+        print(n, file=sys.stderr)
     apply_baseline(results, read_baseline(Path(args.baseline) if args.baseline else None))
     if args.write_baseline:  # record today's mismatches as the accepted state
         write_baseline(Path(args.write_baseline), results)
         apply_baseline(results, baseline_of(results))
-    report = render(win, results, mode)
+    report = render(win, results, mode, notes)
     if out:
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_text(report + "\n")
@@ -602,7 +727,20 @@ async def amain(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--shop", action="append", required=True, help="shop id; repeat for a second")
+    who = ap.add_mutually_exclusive_group(required=True)
+    who.add_argument(
+        "--all-shops",
+        action="store_true",
+        help="discover the shops (active, kind sample/real) in a READ ONLY transaction (D364)",
+    )
+    who.add_argument("--shop", action="append", help="shop id; repeat for a second")
+    ap.add_argument("--include-sandbox", action="store_true", help="--all-shops: also kind sandbox")
+    ap.add_argument(
+        "--max-shops",
+        type=int,
+        default=DEFAULT_MAX_SHOPS,
+        help=f"--all-shops: check at most N shops (default {DEFAULT_MAX_SHOPS}; a note says so)",
+    )
     ap.add_argument("--window", choices=("7d", "28d"), default="7d")
     ap.add_argument("--end", help="last day YYYY-MM-DD (default: yesterday, Vietnam)")
     ap.add_argument("--base-url", help="deployed API; omit for in-process")
@@ -629,6 +767,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--summary-only needs --out (the full table goes there)")
     if not _TAG_SAFE.match(args.tag):
         ap.error("--tag must be [A-Za-z0-9._-]")
+    if args.max_shops < MIN_SHOPS:
+        ap.error(f"--max-shops must be at least {MIN_SHOPS} (D364: never a one-shop check)")
+    if args.include_sandbox and not args.all_shops:
+        ap.error("--include-sandbox needs --all-shops")
     return asyncio.run(smoke.with_wall_limit(amain(args), args.limit_seconds))
 
 
