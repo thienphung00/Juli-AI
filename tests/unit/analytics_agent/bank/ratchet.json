@@ -1,7 +1,7 @@
 {
  "bank": {
   "count": 264,
-  "passing": 232,
+  "passing": 235,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -106,9 +106,9 @@
    "products-losing-noaccent": "983ad5592a1eaf44",
    "cancelled-orders-this-week": "803dda0134f17a61",
    "sa09-best-and-worst-this-week": "5dbb296a7197477f",
-   "stock-running-out": "d1549bcd6a53f508",
-   "stock-one-product": "281dbd045ace3453",
-   "stock-noaccent": "f18a3945a364ed7e",
+   "stock-running-out": "5ea68479a541dddd",
+   "stock-one-product": "e228fd1e0c5c9941",
+   "stock-noaccent": "7b6bac78b64b1cc3",
    "sa14-card-pasted": "d65e0034ce244bba",
    "sa15-card-pasted-explain": "6ba0375007c82e52",
    "card-explain-by-code": "5e1219cd2acac701",

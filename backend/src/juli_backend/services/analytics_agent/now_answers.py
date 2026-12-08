@@ -1,0 +1,263 @@
+"""B2 (2026-12-08): Chat answers the stock and the market price with the screens' own numbers.
+
+- Stock ("cần nhập thêm", "bán / ngày", "còn bán được", "hết hàng"): `DataPort.stock_needs` is
+  `stock_alert.restock.shop_needs` grouped as `restock.to_json`, the block Kế hoạch's "Tồn kho"
+  shows. A named product gets its own figures (its variations when it has several); the shop
+  question lists the products that run out within `LEAD_DAYS + COVER_DAYS` or need stock, soonest
+  first. Unknown = "—", never 0. A stock-out is said, never a card.
+- Market price (Shopee, a named product): `DataPort.market_price` is `market_price.seller_view`:
+  median and average per unit, the similar listings' count, the unit, the keyword, the capture
+  date ("cũ" when stale, still shown) and the seller's own price against them. Nothing else.
+
+Every figure is rendered by code (`fmt`); no model is asked and no card is built.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from juli_backend.services.analytics_agent import fmt, step4
+from juli_backend.services.analytics_agent.types import DataPort
+from juli_backend.services.metrics.registry import METRICS
+from juli_backend.services.stock_alert.restock import COVER_DAYS, LEAD_DAYS
+
+NO_STOCK_VI = "Juli chưa có số liệu tồn kho."
+NO_STOCK_PRODUCT_VI = "Juli chưa có số liệu tồn kho của sản phẩm này."
+NO_MARKET_VI = "Chưa có dữ liệu giá thị trường."
+NONE_RUNNING_OUT_VI = "Chưa có sản phẩm nào sắp hết hàng hoặc cần nhập thêm."
+MAX_PRODUCTS = 5
+HORIZON_DAYS = LEAD_DAYS + COVER_DAYS
+STALE_VI = "cũ"
+
+#: the registry's own labels (Bán / ngày, Còn bán được (ngày), Hết hàng khoảng, Cần nhập thêm)
+_PER_DAY = METRICS["units_per_day"].label_vi
+_DAYS_LEFT = METRICS["days_left"].label_vi
+_RUNS_OUT = METRICS["runs_out_on"].label_vi
+_NEED = METRICS["restock_units"].label_vi
+
+
+def _day_vi(iso: str | None) -> str:
+    return fmt.NODATA if not iso else f"{date.fromisoformat(iso):%d/%m}"
+
+
+def _units(v: float | None) -> str:
+    return fmt.count(v)
+
+
+def _detail(x: dict[str, Any]) -> str:
+    """One line of a product's / variation's figures, every one named; unknown = "—"."""
+    days = x.get("days_left")
+    return " · ".join(
+        (
+            f"Tồn {_units(x.get('stock'))}",
+            f"{_PER_DAY} {_units(x.get('per_day'))}",
+            f"{_DAYS_LEFT} {fmt.NODATA if days is None else fmt.integer(days)}",
+            f"{_RUNS_OUT} {_day_vi(x.get('runs_out_on'))}",
+        )
+    )
+
+
+def _row(label: str, x: dict[str, Any], item_id: str | None = None) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "label_vi": label,
+        "value_vi": f"{_NEED} {_units(x.get('need'))}",
+        "detail_vi": _detail(x),
+    }
+    if item_id:
+        row["item_id"] = item_id
+        row["link"] = {"kind": "product", "item_id": item_id}
+    return row
+
+
+def _sku_label(s: dict[str, Any]) -> str:
+    return str(s.get("variation_name") or s.get("sku_code") or s.get("model_id") or "—")
+
+
+def soonest(products: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The products that run out within `LEAD_DAYS + COVER_DAYS` days or need stock, soonest
+    first (a stock-out, then the nearest day, then the bigger need), at most `MAX_PRODUCTS`."""
+
+    def due(p: dict[str, Any]) -> bool:
+        days, need = p.get("days_left"), p.get("need")
+        return (days is not None and days <= HORIZON_DAYS) or (need is not None and need > 0)
+
+    def key(p: dict[str, Any]) -> tuple[int, int]:
+        days = p.get("days_left")
+        return (days if days is not None else 10**9, -(p.get("need") or 0))
+
+    return sorted((p for p in products if due(p)), key=key)[:MAX_PRODUCTS]
+
+
+def _figure(x: dict[str, Any]) -> dict[str, Any]:
+    keys = ("stock", "per_day", "days_left", "runs_out_on", "need")
+    return {k: x.get(k) for k in keys}
+
+
+def stock_figures(products: list[dict[str, Any]]) -> dict[str, Any]:
+    """Step 4's `stock` figures: the products shown, in the reader's own names and values."""
+    return {
+        "frame": "stock",
+        "lead_days": LEAD_DAYS,
+        "cover_days": COVER_DAYS,
+        "products": [
+            {
+                "product_id": p["product_id"],
+                "name": p["name"],
+                **_figure(p),
+                "skus": [{"label": _sku_label(s), **_figure(s)} for s in p["skus"]],
+            }
+            for p in products
+        ],
+    }
+
+
+def _answer(title: str, latest: date, rows: list[dict[str, Any]], lead: str) -> dict[str, Any]:
+    return {
+        "type": "data_answer",
+        "kind": "top_products",  # the UI's list kind (label, value, detail, link)
+        "title_vi": title,
+        "window_vi": "Hôm nay",
+        "fresh_vi": f"Số liệu đến hết {latest:%d/%m}",
+        "rows": rows,
+        "lead_vi": lead,
+    }
+
+
+def _no_data(text: str) -> dict[str, Any]:
+    return {"type": "label", "stop_reason": "data_missing", "text_vi": text, "detail_vi": None}
+
+
+def _lead(p: dict[str, Any]) -> str:
+    need = p.get("need")
+    days = p.get("days_left")
+    return (
+        f"{p['name']}: {_NEED.lower()} {_units(need)}"
+        f", {_PER_DAY.lower()} {_units(p.get('per_day'))}"
+        f", {_DAYS_LEFT.lower()} {fmt.NODATA if days is None else fmt.integer(days)}"
+        f", {_RUNS_OUT.lower()} {_day_vi(p.get('runs_out_on'))}."
+    )
+
+
+async def stock_answer(data: DataPort, item_id: str | None, latest: date) -> list[dict[str, Any]]:
+    """The stock answer: the named product's figures (and its variations when it has several),
+    or the shop's products that run out soonest. One "no data" line when the reader has none."""
+    products = await data.stock_needs()
+    if not products:
+        return [_no_data(NO_STOCK_VI)]
+    if item_id:
+        p = next((x for x in products if str(x["product_id"]) == str(item_id)), None)
+        if p is None:
+            return [_no_data(NO_STOCK_PRODUCT_VI)]
+        rows = [_row(str(p["name"]), p, str(p["product_id"]))]
+        if len(p["skus"]) > 1:
+            rows += [_row(_sku_label(s), s) for s in p["skus"]]
+        ans = _answer(f"Tồn kho · {p['name']}", latest, rows, _lead(p))
+        return [step4.carry(ans, stock_figures([p]))]
+    shown = soonest(products)
+    rows = [_row(str(p["name"]), p, str(p["product_id"])) for p in shown]
+    lead = (
+        f"{len(shown)} sản phẩm sắp hết hàng hoặc cần nhập thêm, sớm nhất là {shown[0]['name']}."
+        if shown
+        else NONE_RUNNING_OUT_VI
+    )
+    ans = _answer("Sản phẩm sắp hết hàng / cần nhập thêm", latest, rows, lead)
+    return [step4.carry(ans, stock_figures(shown))]
+
+
+# ------------------------------------------------------------------ market price
+
+_POSITION_VI = {"below": "thấp hơn", "above": "cao hơn", "same": "ngang"}
+
+
+def _per_unit(unit: dict[str, Any] | None, v: float | None) -> str:
+    """ "45,000 đ / hộp": the price of ONE unit of the product's pack, "—" when unknown."""
+    label = str((unit or {}).get("label") or "")
+    return fmt.value("gmv", v) + (f" / {label}" if v is not None and label else "")
+
+
+def _position(own_pct: float | None) -> str | None:
+    if own_pct is None:
+        return None
+    return "same" if abs(own_pct) < 0.05 else ("above" if own_pct > 0 else "below")
+
+
+def _position_vi(pos: str, pct: float | None) -> str:
+    """ "thấp hơn trung vị 6.7 %": the seller's own price against the market median."""
+    if pos == "same" or pct is None:
+        return f"{_POSITION_VI[pos]} trung vị"
+    return f"{_POSITION_VI[pos]} trung vị {fmt.decimal(abs(pct), 1)} %"
+
+
+def market_figures(v: dict[str, Any]) -> dict[str, Any]:
+    market, own, unit = v.get("market") or {}, v.get("own") or {}, v.get("unit") or {}
+    return {
+        "frame": "market_price",
+        "item_id": v.get("item_id"),
+        "name": v.get("name"),
+        "median": market.get("median"),
+        "average": market.get("average"),
+        "n_similar": market.get("n_similar"),
+        "unit": unit.get("label"),
+        "keyword": v.get("keyword"),
+        "collected_on": v.get("collected_on"),
+        "stale": bool(v.get("stale")),
+        "own_price_per_unit": own.get("price_per_unit"),
+        "own_vs_median_pct": market.get("own_vs_median_pct"),
+        "own_vs_average_pct": market.get("own_vs_average_pct"),
+    }
+
+
+async def market_answer(
+    data: DataPort, item_id: str | None, item_name: str | None, latest: date
+) -> list[dict[str, Any]]:
+    """The market-price answer of one named product; `available: false` = ONE line (the reader's
+    own reason), no number; no reader / no product = the neutral "no data" line."""
+    v = await data.market_price(item_id) if item_id else None
+    if v is None:
+        return [_no_data(NO_MARKET_VI)]
+    if not v.get("available") or not v.get("market"):
+        return [_no_data(str(v.get("reason_text") or NO_MARKET_VI))]
+    market, own, unit = v["market"], v.get("own") or {}, v.get("unit")
+    name = str(v.get("name") or item_name or "Sản phẩm")
+    when = _day_vi(v.get("collected_on")) if v.get("collected_on") else fmt.NODATA
+    stale = f" ({STALE_VI})" if v.get("stale") else ""
+    rows: list[dict[str, str | None]] = [
+        {
+            "label_vi": "Trung vị thị trường",
+            "value_vi": _per_unit(unit, market.get("median")),
+            "detail_vi": f"{fmt.integer(market['n_similar'])} sản phẩm giống",
+        },
+        {"label_vi": "Trung bình thị trường", "value_vi": _per_unit(unit, market.get("average"))},
+    ]
+    if own.get("price_per_unit") is not None:
+        pct = market.get("own_vs_median_pct")
+        pos = _position(pct)
+        rows.append(
+            {
+                "label_vi": "Giá của bạn",
+                "value_vi": _per_unit(unit, own.get("price_per_unit")),
+                "detail_vi": None if pos is None else _position_vi(pos, pct),
+            }
+        )
+    keyword = v.get("keyword") or fmt.NODATA
+    rows[0]["detail_vi"] = f"{rows[0]['detail_vi']} · từ khoá {keyword} · thu thập {when}{stale}"
+    lead = (
+        f"{name}: giá thị trường trung vị {_per_unit(unit, market.get('median'))}, trung bình "
+        f"{_per_unit(unit, market.get('average'))}, thu thập {when}{stale}."
+    )
+    shown = [{k: x for k, x in r.items() if x is not None} for r in rows]
+    ans = _answer(f"Giá thị trường · {name}", latest, shown, lead)
+    return [step4.carry(ans, market_figures(v))]
+
+
+__all__ = [
+    "NO_MARKET_VI",
+    "NO_STOCK_PRODUCT_VI",
+    "NO_STOCK_VI",
+    "market_answer",
+    "market_figures",
+    "soonest",
+    "stock_answer",
+    "stock_figures",
+]

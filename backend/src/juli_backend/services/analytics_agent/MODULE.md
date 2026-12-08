@@ -17,6 +17,7 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 | `applies` | owner #115: before routing, a metric the named scope cannot carry or a card kind asked to move a metric it does not move gets ONE line + buttons for what applies (`metrics.capabilities`), stop `not_applicable` |
 | `chains` | orders / CTR / CTOR / GMV / profit+margin / ads / `cost_change`; step 0 freshness + coverage, formula (LMDI, rate/mix), scope, time, bottom-up fallback; `within_noise` decided at the bottom |
 | `lookup` | data answers rendered by code (metric_total, top_products, daily_trend, channel_breakdown). A decline ranking of an ORDERS question ranks by orders lost; with none it says so (`lead_vi`) and no why chain runs |
+| `now_answers` | B2 (2026-12-08): the two now-figure code routes, decided in `routing.decide` before the Jev `fits` check (`routing.now_route`, `NOW_LOOKUPS`). `lookup="stock"`: `DataPort.stock_needs` = `stock_alert.restock.shop_needs` grouped as `restock.to_json` (+ `days_left` = runs_out_on - today), the Kế hoạch "Tồn kho" numbers: a named product (+ its variations when it has several) or the shop's products running out within `LEAD_DAYS + COVER_DAYS` / needing stock, soonest first, at most 5. `lookup="market_price"` (Shopee, a named product): `DataPort.market_price` = `market_price.market_price` then `seller_view`: median / average per unit, similar listings, unit, keyword, collected date, "cũ" when stale, own price and position; `available: false` = ONE line, the reader's `reason_text`, no number |
 | `entities` | answers about a named voucher, affiliate, campaign, ads line or the whole ads. Whole ads "lãi hay lỗ" (`ads_total`): spend, ads GMV, ROAS, profit after ads, both periods (`DataPort.ads_period`), never the shop profit; a campaign answer adds the Shop+ / Livestream / Khác lines and the shop's ads cost |
 | `advisor`, `levers` | the advise loop (#52/#53): `emit_plan` = lead + actions {lever, card_ref, why}; `levers` is the finding -> lever table as data (enum from `kinds.py` minus the out-set, tool-result tags); code validates schema, refs, card kind == lever and numbers only |
 | `cards` | G1-G5, Jev picks actionable / kind / product / version, engine values via `CardEnginePort` |
@@ -57,6 +58,10 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   lookup, entities, chains, advisor), the same number of days both sides.
 - A lead-in ("…:") goes with the content it introduced (`frames.validator.orphan_leadins`); a row
   combining several vouchers shows no date range.
+- Stock and market price (B2): answered by code from the screens' readers, no second formula, no card,
+  no model for the numbers; unknown = "—", never 0; a stock question about a past period keeps today's
+  stop (stock is a now-figure); no P25 / P75 and no other shop's listing, title or id; TikTok has
+  neither (`stock_needs` -> [], `market_price` -> None: one "no data" line).
 - Stock-outs are mentioned, never a card. COGS, fees, shipping and packaging are mentioned in
   `cost_change`, never a card.
 
@@ -72,7 +77,7 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   `shop_daily` keeps its ads columns only when every row up to `end` has one (the raw rows carry
   no period, so a partial series would add up to a partial spend).
 - No TikTok source: `voucher_figures`, `ad_lines`, `ads_period` -> None; `campaign_rows`,
-  `budget_days`, `open_cards`, `stock_events` -> []; `entity_totals` -> `UNKNOWN_ENTITY`
+  `budget_days`, `open_cards`, `stock_events`, `stock_needs` -> []; `market_price` -> None; `entity_totals` -> `UNKNOWN_ENTITY`
   (`unknown` = `TIKTOK_UNKNOWN_REASON`). Unknown is never 0. `open_cards` is [] by design, not a
   gap: every card mode (advise / weekly / explain / create) stops at `NO_TIKTOK_CARD_VI` before it
   is read (T3, below), so no TikTok answer matches or overlaps a card.

@@ -28,7 +28,7 @@ from typing import Any
 
 from juli_backend.services.analytics_agent import fmt
 from juli_backend.services.analytics_agent.frames import blocks as B
-from juli_backend.services.analytics_agent.frames.contract import Step4
+from juli_backend.services.analytics_agent.frames.contract import CARRIED_FRAMES, Step4
 from juli_backend.services.analytics_agent.windows import fold, window_from_phrase
 
 KEPT_EVENT = "kept"
@@ -96,7 +96,9 @@ def keep(rec: Step4, frame: dict[str, Any] | None, lead: str | None) -> dict[str
         return None
     name = str(frame.get("frame") or "")
     figures = {
-        fr: f for fr in ("ads", "voucher_plan", "voucher_analysis") if (f := rec.figures(fr))
+        fr: f
+        for fr in ("ads", "voucher_plan", "voucher_analysis", *CARRIED_FRAMES)
+        if (f := rec.figures(fr))
     }
     v = B.View(rec)
     entities: list[str] = []

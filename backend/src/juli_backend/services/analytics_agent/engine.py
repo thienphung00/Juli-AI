@@ -26,6 +26,7 @@ from juli_backend.services.analytics_agent import (
     explain,
     followup,
     lookup,
+    now_answers,
     present,
     readable,
     routing,
@@ -375,7 +376,7 @@ async def run(
     clock = now or (lambda: datetime.now(VN))
     if data is None:
         assert read_session_factory is not None, "read_session_factory or data is required"
-        data = ServiceData(read_session_factory, req.shop_id, platform=req.platform)
+        data = ServiceData(read_session_factory, req.shop_id, platform=req.platform, now=clock)
         # F5 (owner #288): old data is judged on the real clock, as the builder judges it
         card_engine = card_engine or ServiceCardEngine(read_session_factory, req.shop_id, now=clock)
     as_of = req.as_of or (clock().date() - timedelta(days=1))
@@ -603,6 +604,7 @@ async def _run(
         if (  # owner #113: no period resolved is asked, never the 7-day default
             dec.get("outcome") == "go"
             and dec.get("mode", "why") in ("why", "lookup")
+            and dec.get("lookup") not in routing.NOW_LOOKUPS  # stock / market price: a now-figure
             and not dec.get("window")
         ):
             dec = {
@@ -881,6 +883,18 @@ async def _answer_inner(
         )
         result.stop_reasons.append("data_missing")
         return
+    if dec.get("lookup") == "market_price" and not reads_seller_centre(req.platform):
+        # B2: the market read is Shopee's (public search page 1): one line, no number
+        await out.emit(
+            {
+                "type": "label",
+                "stop_reason": "data_missing",
+                "text_vi": now_answers.NO_MARKET_VI,
+                "detail_vi": None,
+            }
+        )
+        result.stop_reasons.append("data_missing")
+        return
     if mode == "explain":  # T4: explain one stored card (explain.py)
         await out.emit(present.status("checking_data"))
         text = intent.get("raw_text") or intent.get("msg_text") or req.text
@@ -1058,6 +1072,18 @@ async def _answer_inner(
             )
             result.stop_reasons.append("needs_choice")
             return
+    if dec.get("lookup") in routing.NOW_LOOKUPS:  # B2: stock / market price, by code, no card
+        await out.emit(present.status("checking_data"))
+        if dec["lookup"] == "stock":
+            now_events = await now_answers.stock_answer(data, item_id, latest or as_of)
+        else:
+            now_events = await now_answers.market_answer(data, item_id, None, latest or as_of)
+        for ev in now_events:
+            await out.emit(ev)
+        result.stop_reasons.append(
+            "data_answer" if now_events[0]["type"] == "data_answer" else "data_missing"
+        )
+        return
     if not _platform_has_analytics(req.platform):  # TikTok before P101 W3 (U12)
         await out.emit(
             {
