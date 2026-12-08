@@ -26,6 +26,18 @@ UPGRADE_CODE = "connector_upgrade_required"
 #: accepted (the minimum above is separate) but get no ``order_income_unsettled`` day list
 #: (``read_days``) and no market search (``market``).
 VERSION_0_3_38 = (0, 3, 38)
+#: batch 7: the first Connector that (7-B, D366/D367) reads every Shopee ads type (DVHT Shop+,
+#: DVHT Livestream, the automatic shop-level campaign) and sends the DVHT Shop+ keywords (the
+#: backend accepts ``ads_keyword_period`` only from this version; release order: backend first),
+#: and (7-A, D379) reads only the readers the server assigns it (``skip_readers`` of the read-days
+#: answer: one computer per page and pass), retries a page that did not open, and posts
+#: ``waiting_data`` / ``refused`` days instead of errors.
+VERSION_0_3_39 = (0, 3, 39)
+#: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
+#: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on
+#: purpose NOT tied to the release in ``apps/connector/package.json``: a release bump must not
+#: start warning every shop on the previous release. Not the accepted minimum above either.
+MIN_SUPPORTED = VERSION_0_3_38
 
 _VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 

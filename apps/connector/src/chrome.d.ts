@@ -74,13 +74,21 @@ declare namespace chrome {
     const onAlarm: { addListener(callback: (alarm: Alarm) => void): void };
   }
 
+  /** 0.3.39 (D379): a minimised window for a reader page when Chrome has no window open. */
+  namespace windows {
+    interface Window {
+      id?: number;
+      tabs?: tabs.Tab[];
+    }
+    function create(info: { url: string; focused?: boolean; state?: "minimized" | "normal" }): Promise<Window>;
+  }
   namespace tabs {
     interface Tab {
       id?: number;
       url?: string;
       discarded?: boolean;
     }
-    function update(tabId: number, props: { autoDiscardable?: boolean }): Promise<Tab>;
+    function update(tabId: number, props: { autoDiscardable?: boolean; active?: boolean }): Promise<Tab>;
     function query(info: { url?: string | string[] }): Promise<Tab[]>;
     function sendMessage(tabId: number, message: unknown): Promise<unknown>;
     function create(info: { url: string; active?: boolean }): Promise<Tab>;

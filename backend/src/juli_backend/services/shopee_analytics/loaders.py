@@ -677,7 +677,8 @@ def cancel_rate_of(rows: Iterable[Any]) -> Decimal | None:
     """P100 B.15: the shop's share of placed orders that are never confirmed (cancelled, unpaid).
     Batch-1204 T2 (one cancelled definition): Shopee's own cancelled-order day totals first
     (confirmed rows' ``extra.cancelled_orders`` ÷ placed orders, over the days that have both);
-    only when no day has them, 1 − confirmed ÷ placed (the flagged fallback). ``None`` = no such
+    only when no day has them, 1 − confirmed ÷ placed (the flagged fallback). Some days only: the
+    partial total over those days (never the fallback mixed in). ``None`` = no such
     day, or no placed order."""
     placed: dict[date, Decimal] = {}
     confirmed: dict[date, Decimal] = {}
@@ -700,9 +701,15 @@ def cancel_rate_of(rows: Iterable[Any]) -> Decimal | None:
     if p <= 0:
         return None
     with_total = both & cancelled.keys()
-    if with_total == both:
+    if with_total:
+        # B5-3f8 (batch 7 C3): one definition with the partial total (``day_outcome_cover``): the
+        # days that carry the key give the numerator, and the same days' placed orders the
+        # denominator, whether every day carries it or only some
         c_total = sum((cancelled[d] for d in with_total), ZERO)
-        return min(max(ZERO, c_total / p), Decimal(1))
+        p_with = sum((placed[d] for d in with_total), ZERO)
+        if p_with <= 0:
+            return None
+        return min(max(ZERO, c_total / p_with), Decimal(1))
     c = sum((confirmed[d] for d in both), ZERO)
     return min(max(ZERO, 1 - c / p), Decimal(1))
 

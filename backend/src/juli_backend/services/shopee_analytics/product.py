@@ -15,7 +15,7 @@ from typing import Any
 
 from juli_backend.services.metrics.registry import Platform
 from juli_backend.services.shopee_analytics import funnel
-from juli_backend.services.shopee_analytics.catalog import ItemInfo
+from juli_backend.services.shopee_analytics.catalog import ItemInfo, Variation
 from juli_backend.services.shopee_analytics.compute import SOURCE_REPORT, PeriodView
 from juli_backend.services.shopee_analytics.fee_table import fold
 from juli_backend.services.shopee_analytics.fmt import (
@@ -46,6 +46,7 @@ from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
     OrderLine,
     ProfitBreakdown,
+    SkuCost,
     counts_in_product_sales,
     profit_lines,
 )
@@ -760,10 +761,147 @@ def _cost_skus(
     skus = sku_waterfall(
         now, ctx, product_id, assumed_costs=False, snap=snap, rates_view=rates_view
     )
+    if not skus:  # no sale in the window: the entered cost still shows (B7-cost-tab-no-sales)
+        return catalogue_cost_rows(now, ctx, product_id, snap)
     if rates_view.stored_days_only:
         for sku in skus:
             sku.update(dict.fromkeys(_FINAL_MARGIN_KEYS))
     return skus
+
+
+def catalogue_cost_rows(
+    view: PeriodView, ctx: ShopContext, product_id: str, snap: ItemHeader | None
+) -> list[dict[str, Any]]:
+    """The cost tab of a product with no order line in the window: one row per catalogue
+    variation (the item itself when it lists none) with the entered giá vốn (the shared cost
+    order, incl. the one-variation fallback; never the 1/3 assumption), ONE order at today's
+    price through the fee schedule, and both floors with no measured QC / hoa hồng rate. What
+    only orders give (units, voucher, hoa hồng, DVHT, Biên cuối) stays None."""
+    # shopee_recommendations imports this module (via critical): import at call time
+    from juli_backend.services.shopee_recommendations.unit_cost import unit_cost
+
+    info = ctx.catalog.items.get(product_id)
+    if info is None:
+        return []
+    variations: list[Variation | None] = [*info.variations] or [None]
+    one = len(variations) == 1
+    margin_target = ctx.rules.target("margin_pct")
+    cap = ctx.rules.max_discount_pct.get(product_id, ctx.rules.default_max_discount_pct)
+    schedule = view.fees.schedule(product_id)
+    formula = schedule.formula_on(view.window.end)
+    fee = view.fees.rate(product_id)
+    out: list[dict[str, Any]] = []
+    for v in variations:
+        vid = v.variation_id if v else ""
+        seller = (v.seller_sku if v else None) or (info.seller_sku if one else None)
+        key = seller or (v.name if v and v.name else None) or vid or product_id
+        uc = unit_cost(
+            ctx.rules, product_id, vid, seller_sku=seller, variation_name=v.name if v else None
+        )
+        listed, selling = _selling_price(snap, vid or None, [])
+        cost = SkuCost(key, uc.cogs, uc.packaging or ZERO, vat=uc.vat) if uc.known else None
+        pb: ProfitBreakdown | None = None
+        if cost is not None and selling is not None:
+            line = OrderLine(
+                order_id="catalogue:1",
+                sku=key,
+                product_id=product_id,
+                order_date=view.window.end,
+                qty=1,
+                original_price=max(listed or selling, selling),
+                deal_price=selling,
+            )
+            pb = profit_lines([line], {key: cost}, schedule=schedule)[0][1]
+        margin = (
+            pb.contribution / pb.revenue
+            if pb is not None and pb.contribution is not None and pb.revenue > 0
+            else None
+        )
+        floor = None
+        if formula is not None:
+            floor = compute_floor(
+                FloorInputs(
+                    list_price=listed,
+                    cogs=uc.cogs,
+                    packaging=uc.packaging or ZERO,  # not stated = 0, as the order path
+                    fixed_fee_per_order=formula.fixed_per_order,
+                    platform_fee_rate=formula.pct_rate_on_buyer_paid,
+                    ads_rate=ZERO,
+                    affiliate_rate=ZERO,
+                    target_margin_rate=None if margin_target is None else margin_target / 100,
+                    seller_max_discount_rate=None if cap is None else cap / 100,
+                )
+            )
+
+        def unit(value: Decimal | None, pb: ProfitBreakdown | None = pb) -> int | float | None:
+            return None if pb is None or value is None else num(value)
+
+        out.append(
+            {
+                "sku": key,
+                "variation_id": vid or None,
+                "base_sku": seller,
+                "units": 0,
+                "orders": 0,
+                "selling_price": num(selling),
+                "price_margin_pct": pct(pct_points(margin)),
+                "price_margin_name": PRICE_MARGIN_NAME,
+                "price_margin_reason": None
+                if margin is not None
+                else ("cost_missing" if not uc.known else "price_missing"),
+                **dict.fromkeys(_FINAL_MARGIN_KEYS),
+                "final_margin_name": FINAL_MARGIN_NAME,
+                "list_price": num(listed),
+                "waterfall_per_unit": {
+                    "list": unit(pb.list_value if pb else None),
+                    "promo_discount": unit(pb.promo_discount if pb else None),
+                    "shop_voucher": None,
+                    "combo": None,
+                    "net_revenue": unit(pb.revenue if pb else None),
+                    "platform_fees": unit(pb.fees_total if pb else None),
+                    "cogs": unit(pb.cogs if pb else None),
+                    "packaging": unit(pb.packaging if pb else None),
+                    "commission": None,
+                    "contribution_before_ads": unit(pb.contribution if pb else None),
+                    "ads": None,
+                    "profit": None,
+                    "margin_pct": None,
+                    "organic_vs_ads": None,
+                },
+                "cost": {
+                    "cogs_per_unit": num(uc.cogs),
+                    "cogs_source": "real" if uc.known else None,
+                    "packaging": num(uc.packaging),
+                    "packaging_source": "real" if uc.packaging is not None else "assumed",
+                    "pack_count": uc.pack_count,
+                    "pack_source": uc.pack_source,
+                    "bom": uc.bom,
+                    "label": None if uc.known else NOT_COUNTED,
+                },
+                "fee": {
+                    "fixed_fee_rate_pct": pct(pct_points(fee.rate)),
+                    "rate_source": fee.source,
+                    "category": list(fee.category) if fee.category else None,
+                    "platform_fee_rate_pct": pct(pct_points(formula.pct_rate_on_buyer_paid))
+                    if formula
+                    else None,
+                    "fixed_per_order": num(formula.fixed_per_order) if formula else None,
+                },
+                "floor": None
+                if floor is None
+                else {
+                    "absolute": num(floor.absolute_floor),
+                    "operating": num(floor.operating_floor),
+                    "max_discount_pct": pct(floor.max_discount_pct),
+                    "max_discount_amount": num(floor.max_discount_amount),
+                    "reasons": floor.reasons,
+                    "net_revenue_per_unit": None,
+                    "breach": None,
+                    "margin_target_pct": num(margin_target),
+                },
+            }
+        )
+    return out
 
 
 def _part_of(total: Decimal | None, value: Decimal, of: Decimal) -> Decimal | None:

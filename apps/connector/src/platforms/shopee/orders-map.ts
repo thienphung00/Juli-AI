@@ -458,6 +458,8 @@ export function mapOrderLines(responses: ReaderResponse[], capturedAt: number): 
       if (listUnit !== undefined && listUnit > 0) extra.list_price = listUnit;
       const pageQty = isCombo ? num(item[PAGE_QTY]) : undefined;
       if (pageQty !== undefined) extra.page_qty = pageQty;
+      // G5-1: a line still without any SKU after the last order-page read (backend reads it >= 0.3.39)
+      if (!sku && !variationSku && item[PAGE_SKU_GIVEN_UP] === true) extra.sku_given_up = true;
       if (Object.keys(extra).length > 0) row.extra = extra;
       const returned = num(item.returned_qty);
       if (returned !== undefined && returned >= 0) row.returned_qty = returned;
@@ -989,6 +991,11 @@ function fromSub(line: Record<string, unknown>, sub: Record<string, unknown> | u
 export const PAGE_FIX_MAX_FAILS = 3;
 /** The outcome note of the last read that gave up on naming the lines (the lines are posted SKU-less). */
 export const PAGE_LINES_GIVEN_UP = "page_lines_given_up";
+/**
+ * Batch 7 G5-1 (0.3.39): the in-answer mark on a line the last order-page read gave up naming;
+ * posted as `extra.sku_given_up` so Juli stops handing its day out for a re-read every day.
+ */
+export const PAGE_SKU_GIVEN_UP = "page_sku_given_up";
 
 /**
  * The stored answer with every SKU-less line posted as it is, without any `model_sku` (an honest
@@ -1002,7 +1009,7 @@ export function withUnresolvedSkus(body: unknown): unknown | null {
   if (items.every(hasSku)) return null;
   const marked = items.map((item) => {
     if (hasSku(item)) return item;
-    const out: Record<string, unknown> = { ...item };
+    const out: Record<string, unknown> = { ...item, [PAGE_SKU_GIVEN_UP]: true };
     delete out.sub_items;
     return out;
   });

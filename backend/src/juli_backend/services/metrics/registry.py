@@ -34,7 +34,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-DERIVATION_VERSION = "2026-12-07.2"
+DERIVATION_VERSION = "2026-12-08.1"
 
 #: an expression: a bare id, or ``(operator, *operands)``
 Expr = str | tuple[Any, ...]
@@ -914,6 +914,43 @@ def _build() -> dict[str, MetricDef]:
     )
     b.add("ctr", "CTR", PP, P1, div("clicks", "views"), summable=False, basis=Basis.platform)
     b.add("ctor", "CTOR", PP, P1, div("orders", "clicks"), summable=False, basis=Basis.platform)
+    # Diagnosis ratios (batch 7 C4, owner D368): shop_diagnosis reads these, never divides
+    b.add(
+        "add_to_cart_rate",
+        "Tỷ lệ thêm vào giỏ",
+        PP,
+        P1,
+        div("add_to_cart", "clicks"),
+        summable=False,
+        basis=Basis.platform,
+    )
+    b.add(
+        "orders_per_add_to_cart",
+        "Đơn trên lượt thêm vào giỏ",
+        PP,
+        P1,
+        div("orders", "add_to_cart"),
+        summable=False,
+        basis=Basis.platform,
+    )
+    b.add(
+        "items_per_order",
+        "Số món trên đơn",
+        X,
+        X1,
+        div("units", "orders"),
+        summable=False,
+        basis=Basis.platform,
+    )
+    b.add(
+        "refund_share",
+        "Tỷ lệ hoàn tiền",
+        PP,
+        P1,
+        div("refund_gmv", "gmv"),
+        summable=False,
+        basis=Basis.platform,
+    )
     b.add(
         "ctr_ads",
         "CTR quảng cáo",

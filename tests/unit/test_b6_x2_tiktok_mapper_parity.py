@@ -94,8 +94,16 @@ def test_missing_product_id_gets_the_unmapped_placeholder() -> None:
     line = mapped.lines[0]
     assert line.item_id == UNMAPPED_ITEM
     assert is_placeholder_item(line.item_id)
-    assert line.variation_id == ITEM_LEVEL_VARIATION
+    assert line.variation_id == "6001"  # b6-gap-sku-dropped: the sku_id is kept, not dropped
     assert line.variation_sku == "SYN-A"  # the SKU label stays in the sku columns
+
+
+def test_missing_product_and_sku_id_falls_back_to_the_item_level_variation() -> None:
+    order = _order(product_id=None)
+    del order["line_items"][0]["sku_id"]
+    line = tm.map_order(order, shop_id=SHOP, ref_of=lambda i: "r").lines[0]
+
+    assert (line.item_id, line.variation_id) == (UNMAPPED_ITEM, ITEM_LEVEL_VARIATION)
 
 
 def test_empty_product_id_gets_the_placeholder_too() -> None:

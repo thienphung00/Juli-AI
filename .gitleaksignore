@@ -40,3 +40,6 @@ c2bf2d0efaad846371a587bc49211f1f0fa6f9ed:apps/demo/src/lib/recommendations.ts:ge
 10a1f398a5bc5a74af7a79447b0b936e884a9aab:apps/demo/src/components/__tests__/accept-invite.test.tsx:generic-api-key:31
 # False positive (#112 1c): a made-up provider key in the redaction test (test_a_typesafe_400_keeps_a_short_redacted_error_text)
 be5016fc46c106a056af6b181cf93e7577bf0733:tests/unit/test_llm_gate_vendors.py:generic-api-key:960
+# False positive (batch 7, 7-B): Shopee ads sort order name sorting.key "default_sort_v3", not a secret
+4122ae581460a94e098046dbf229afeacb8e4794:apps/connector/src/platforms/shopee/reader.ts:generic-api-key:715
+4122ae581460a94e098046dbf229afeacb8e4794:apps/connector/test/ads-types.test.ts:generic-api-key:292

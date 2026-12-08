@@ -73,6 +73,14 @@ export const READER_ENDPOINTS = {
   // -- group campaigns' per-product table (manual-mpd page): captured as the page loads it and
   // replayed for the other group campaigns with only `campaign_id` changed (a list read: isReadOnlyPasPath).
   ads_mpd_products: { method: "POST", path: "/api/pas/v1/product/mpd/list_item_product_performance/", capture: true },
+  // -- batch 7 (7-B; Chrome capture 2026-12-08, request bodies + field names). Replayed from the ads
+  // list page with the captured body (all three are reads: isReadOnlyPasPath). DVHT Shop+ keywords:
+  // the settings ({campaign_id}) and the per-keyword report ({campaign_type:"shop", agg_type:"keyword",
+  // filter_params:{campaign_id}, start_time, end_time}); the automatic shop-level campaign per product
+  // ({reference_id, campaign_id, start_time, end_time, pagination, sorting, filter, use_paid_gmv}).
+  ads_shop_keywords: { method: "POST", path: "/api/pas/v1/shop/manual/list_keyword_with_recommended_price/" },
+  ads_report: { method: "POST", path: "/api/pas/v1/report/get/" },
+  ads_gms_products: { method: "POST", path: "/api/pas/v1/product/gms/list_item_product_performance/" },
   voucher_list: { method: "GET", path: "/api/marketing/v3/voucher/list/" },
   // -- Combo Khuyến Mãi (0.3.35, batch-1124-a C4; P-C2 capture 24/11, shapes only). The list page
   // (discountType=bundle) POSTs the shared discount list with discount_type 3 (no tiers); one GET

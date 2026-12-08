@@ -268,4 +268,8 @@ class IngestDatasetStatus(Base):
     #: a reporter counts (unknown, not 0); ``soft_drift_at`` = the last report that saw one.
     soft_drift_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     soft_drift_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    #: Batch 7 (migration 148): finished TikTok API reads counted for this dataset, the
+    #: DENOMINATOR of the soft-drift rate Ops shows (``soft_drift_count`` / ``api_read_count``).
+    #: NULL until counted; Connector (Shopee) reports never touch it.
+    api_read_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime] = mapped_column()

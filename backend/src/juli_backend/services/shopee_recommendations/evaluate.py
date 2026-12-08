@@ -449,6 +449,15 @@ def _unknown_floors(env: RecoEnv, items: Sequence[str]) -> list[str]:
     return out
 
 
+def hide_lost_profit(pp: Any, window: Decimal) -> Decimal | None:
+    """The profit per day hiding a listing gives up: its own contribution over the window. 0 when
+    the product has no stored profit row at all (no sale), ``None`` when its contribution is
+    unknown (never 0)."""
+    if pp is None:
+        return ZERO
+    return None if pp.contribution is None else pp.contribution / window
+
+
 def _refuse(reason: str) -> Evaluation:
     return Evaluation(
         certain={},
@@ -2089,7 +2098,12 @@ def eval_listing(
         # P96 (owner decision): hiding a listing that sells loses its GMV and its profit -- a
         # certain figure from its own orders, not a prediction
         lost_gmv = gmv_item / window
-        lost_profit = (pp.contribution or ZERO) / window if pp is not None else ZERO
+        lost = hide_lost_profit(pp, window)
+        if lost is None:
+            # batch 7 C2: a product whose contribution is unknown (a TikTok shop with no fee
+            # rate yet) has no lost profit to state; 0 would claim hiding it costs nothing
+            return _refuse("profit_unknown")
+        lost_profit = lost
     profit = ProfitModel(
         effect_days=config.DAYS_PER_MONTH,
         base_gmv_per_day=gmv_day,

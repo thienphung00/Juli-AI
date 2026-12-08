@@ -145,6 +145,8 @@ export interface ReaderRun {
   current?: { tabId: number; openedAt: number; sentAt?: number; reopened?: boolean };
   /** No page is opened before this time (ms since epoch): the gap between pages. */
   nextAt?: number;
+  /** 0.3.39 (D379): per job index, the tab opens that failed so far in this run (OPEN_RETRY_DELAYS_MS). */
+  openTries?: Record<number, number>;
   /** Per page id: how it ended. */
   outcomes: Record<string, string>;
   /** 0.3.22: Seller Centre sections ("portal", "datacenter") with a page read in this run. */

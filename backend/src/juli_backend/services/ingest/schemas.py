@@ -644,6 +644,10 @@ class ShopeeAffiliateBillPeriodRow(PeriodRowBase):
         return (self.bill_code,)
 
 
+#: A short ads-service word (campaign type, match type, keyword state), as Seller Centre sends it.
+_AdsWord = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_]{1,32}$")]
+
+
 class ShopeeAdsKeywordPeriodRow(ShopeeAdsCampaignPeriodRow):
     """``shopee.ads_keyword_period``: ``ads_keyword_<range>.csv``, one campaign x product x
     keyword over the window. ``keyword`` is None for a campaign-level or automatic-placement
@@ -653,9 +657,21 @@ class ShopeeAdsKeywordPeriodRow(ShopeeAdsCampaignPeriodRow):
     keyword_type: Annotated[str, StringConstraints(max_length=64)] | None = None
     #: True when the report's keyword column said "automatic ad" instead of a phrase.
     auto_placement: bool | None = None
+    #: batch 7 (Connector 0.3.39, D366): a DVHT Shop+ keyword read from Seller Centre
+    #: (``shop/manual/list_keyword_with_recommended_price`` + ``report/get`` agg_type keyword).
+    #: The campaign type as the ads list names it (``shop_manual``); the keyword's match type,
+    #: bid and Shopee's suggested bid (VND, the ads service's x100 000 divided out) and state.
+    #: A Shop+ keyword has no product: ``item_id`` stays None (shop level).
+    ad_type: _AdsWord | None = None
+    match_type: _AdsWord | None = None
+    bid_price: Money | None = None
+    recommended_price: Money | None = None
+    keyword_state: _AdsWord | None = None
 
     def key(self) -> tuple[Any, ...]:
-        return (self.campaign_name, self.item_id, self.keyword, self.keyword_type, self.ordinal)
+        # A Connector row names its campaign by id (one key across renames); a file row by name.
+        campaign = self.campaign_id or self.campaign_name
+        return (campaign, self.item_id, self.keyword, self.keyword_type, self.ordinal)
 
 
 class ShopeePromotionPeriodRow(PeriodRowBase):

@@ -16,6 +16,7 @@ import {
   UNSETTLED_MAX_PER_RUN,
   type ReaderDataset,
   type ReaderId,
+  OPEN_RETRY_DELAYS_MS,
 } from "../src/platforms/shopee/config";
 import {
   type BlockEvent,
@@ -81,6 +82,10 @@ class FakeTabs implements SchedulerTabs {
     const id = this.nextId++;
     this.opened.push({ id, url });
     return id;
+  }
+  focused: number[] = [];
+  async focus(tabId: number) {
+    this.focused.push(tabId);
   }
   async close(tabId: number) {
     this.closed.push(tabId);
@@ -339,7 +344,7 @@ describe("a daily run", () => {
     // tab ready -> the job is sent to that tab
     const first = ctx.tabs.current;
     expect(await ctx.scheduler.onTabReady(first.id, first.url)).toBe(true);
-    expect(ctx.tabs.sent).toEqual([{ tabId: first.id, message: { type: "reader-job", job: { id: "products", budget: 20 - 10 } } }]);
+    expect(ctx.tabs.sent).toEqual([{ tabId: first.id, message: { type: "reader-job", job: { id: "products", budget: 20 } } }]); // 0.3.39 (D379): the page load sits outside the cap
     // a second "ready" from a reload does not send it again
     await ctx.scheduler.onTabReady(first.id, first.url);
     expect(ctx.tabs.sent).toHaveLength(1);
@@ -551,6 +556,14 @@ describe("a daily run", () => {
     const ctx = setup();
     await ctx.scheduler.tick();
     await finishPage(ctx, "needs_template");
+    // 0.3.39 (D379): the page is loaded once more, shown (focused) and with longer waits, before it gives up
+    const second = ctx.tabs.current;
+    expect(ctx.tabs.opened).toHaveLength(2);
+    expect(ctx.tabs.focused).toEqual([second.id]);
+    expect((await ctx.read())?.run?.outcomes).toEqual({});
+    await finishPage(ctx, "needs_template");
+    expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "products", slow: true } });
+    expect(ctx.tabs.focused).toHaveLength(1);
     expect(ctx.posted).toEqual([]);
     expect((await ctx.read())?.run?.outcomes).toEqual({ products: "needs_template" });
     ctx.clock.now += GAP;
@@ -587,6 +600,12 @@ describe("timeouts and closed tabs", () => {
     const ctx = setup();
     ctx.tabs.failOpen = true;
     await ctx.scheduler.tick();
+    // 0.3.39 (D379): the page is tried again after 2, 10 and 30 minutes before it ends open_failed
+    expect((await ctx.read())?.run?.outcomes.products).toBeUndefined();
+    for (const wait of OPEN_RETRY_DELAYS_MS) {
+      ctx.clock.now += wait;
+      await ctx.scheduler.tick();
+    }
     expect((await ctx.read())?.run?.outcomes.products).toBe("open_failed");
     const other = setup();
     await other.scheduler.tick();
@@ -892,7 +911,7 @@ describe("P97: shared daily request budget", () => {
     await ctx.scheduler.tick();
     const tab = ctx.tabs.current;
     await ctx.scheduler.onTabReady(tab.id, tab.url);
-    expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "shop_totals", budget: 15 - 10 } });
+    expect(ctx.tabs.sent.at(-1)?.message).toMatchObject({ job: { id: "shop_totals", budget: 15 } }); // 0.3.39: page load outside the cap
     const replay = (n: number) => Array.from({ length: n }, () => ({ endpoint: "shop_key_metrics", url: "u", status: 200, capturedAt: T0, source: "replay", body: { code: 0, data: {} } }));
     await ctx.scheduler.onResult(tab.id, { job: "shop_totals", status: "done", responses: [...replay(2), { ...replay(1)[0], source: "page" }] });
     expect(((await loadState(ctx.storage as never)).budget)).toEqual({ day: "2026-11-03", used: 12 });
@@ -1825,6 +1844,11 @@ describe("0.3.32: one outcome per reader in a run (C2)", () => {
     const tab = ctx.tabs.current;
     await ctx.scheduler.onTabReady(tab.id, tab.url);
     await ctx.scheduler.onResult(tab.id, { job: "ads", status: "needs_template", detail: "ads_homepage", responses: [] });
+    // 0.3.39 (D379): the page's second (shown) load answers the same
+    const again = ctx.tabs.current;
+    expect(again.id).not.toBe(tab.id);
+    await ctx.scheduler.onTabReady(again.id, again.url);
+    await ctx.scheduler.onResult(again.id, { job: "ads", status: "needs_template", detail: "ads_homepage", responses: [] });
     const ads = (await ctx.read())?.lastRun?.outcomes.ads ?? "";
     expect(ads.startsWith("needs_template:ads_homepage|done:")).toBe(true);
     expect(ads).toContain("ads_campaign_daily:2026-11-02=posted");

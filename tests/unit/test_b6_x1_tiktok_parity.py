@@ -274,7 +274,8 @@ async def test_the_stored_and_the_live_tiktok_profit_of_a_day_are_equal(session)
 # ---------------------------------------------------------------- B6-10: Shopee rows unchanged
 
 #: sha256 of the Shopee fixture's stored day rows (below), taken on the deploy tip 007facfa
-SHOPEE_ROWS_DIGEST = "fafe8964dc2a7e696ba8eb4271e63e4c73d04b9e1d13637654ec15610702348e"
+#: re-pinned on batch-1208-b7 (7-C C1): the shop day now writes the nine ladder columns
+SHOPEE_ROWS_DIGEST = "dfddbf28f3f0fcc6c5ec2a6f4e06ef57d09542c983fe58b06738a05b99f7a8b7"
 
 
 def _digest(rows) -> str:
@@ -307,10 +308,10 @@ async def test_shopee_stored_rows_are_byte_identical_to_the_deploy_tip(session):
 
 
 def test_the_old_rows_version_is_outdated_so_the_re_pin_is_proven():
-    assert materialize.ROWS_VERSION == 16  # b6-t6-x6 (B6-12): the one more bump of batch 6
-    old = {materialize.ROWS_VERSION_KEY: 15}
+    assert materialize.ROWS_VERSION == 17  # batch 7 C1: the ladder columns are written
+    old = {materialize.ROWS_VERSION_KEY: 16}
     assert materialize._is_outdated(old, "none")
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 16}, "none")
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 17}, "none")
 
 
 async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(session):

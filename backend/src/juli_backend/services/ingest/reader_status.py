@@ -18,6 +18,9 @@ Status = Literal["ok", "empty", "blocked", "error"]
 _EMPTY = frozenset({"no_orders", "no_new_orders", "no_items", "no_campaigns", "no_group_campaigns"})
 #: A reader the run did not start: the day's budget ran out first.
 _WAITING = "waiting_budget"
+#: D379 (Connector 0.3.39): Shopee's page has no data for the day yet while the shop's affiliate
+#: dashboard shows some (was ``error:<reader>:empty_with_data``): read again later, not a failure.
+_WAITING_DATA = "waiting_data"
 #: Per-dataset results inside a ``done:`` note (the Connector's post outcome).
 _ACCEPTED = frozenset({"posted", "queued"})
 _NOTHING = frozenset({"empty", "ignored"})
@@ -38,6 +41,8 @@ def status_of(outcome: str) -> ReaderStatus:
         return {"status": "empty", "reason": head}
     if head == _WAITING:
         return {"status": "blocked", "reason": "budget"}
+    if head == _WAITING_DATA or head.startswith(_WAITING_DATA + ":"):
+        return {"status": "blocked", "reason": head}
     if head.startswith("blocked:"):
         return {"status": "blocked", "reason": head.removeprefix("blocked:") or None}
     if head in ("fresh", "skipped"):

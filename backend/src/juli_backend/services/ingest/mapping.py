@@ -600,6 +600,8 @@ def _ads_keyword(row: ShopeeAdsKeywordPeriodRow) -> NormalizedRow:
     64 characters; D16 forbids strings in ``extra``); ``segment`` hashes the full key. A row
     with no keyword keeps the campaign name alone."""
     kpis, extra = _split(row, _ADS_CAMPAIGN_KPIS)
+    if row.campaign_id is not None:
+        extra["campaign_id"] = row.campaign_id
     if row.keyword:
         source = f"{row.campaign_name[:30]} › {row.keyword[:30]}"
     else:
@@ -609,10 +611,19 @@ def _ads_keyword(row: ShopeeAdsKeywordPeriodRow) -> NormalizedRow:
         stream=STREAM_ADS,
         item_id=row.item_id or SHOP_LEVEL_ITEM,
         platform_source=source,
-        segment=_short_hash("k", row.campaign_name, row.keyword, row.keyword_type, row.ordinal),
+        segment=_keyword_segment(row),
         kpis=kpis,
         extra=extra,
     )
+
+
+def _keyword_segment(row: ShopeeAdsKeywordPeriodRow) -> str:
+    """A file row's segment hashes the campaign NAME (unchanged since the reco loader wave); a
+    Connector row (batch 7, Shop+ keywords) hashes the campaign ID, so a renamed campaign keeps
+    its keyword rows."""
+    if row.campaign_id is not None:
+        return _short_hash("k", f"id:{row.campaign_id}", row.keyword, row.keyword_type, row.ordinal)
+    return _short_hash("k", row.campaign_name, row.keyword, row.keyword_type, row.ordinal)
 
 
 def campaign_segment(campaign_id: str) -> str:
@@ -1122,8 +1133,8 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
 
 #: Datasets a platform API sync fetches itself and watches for drift (batch 6, T6-G): the TikTok
 #: poll steps whose answer has field expectations (``integrations/tiktok/schema_expectations``,
-#: ``Expectation.dataset``). Returns and inventory are polled too but have no expectations yet,
-#: so they are not listed until they do. They share the drift row
+#: ``Expectation.dataset``). Batch 7 (b6-gap-drift-unwatched) added returns, inventory and the
+#: analytics stage (soft-only: no required field, so it never stops). They share the drift row
 #: (``ingest_dataset_status``) with the Connector datasets above but are never in ``DATASETS``:
 #: no Connector posts them, so the gateway and the payload allowlist must not accept them, and
 #: ``dataset_status`` (the seller's Connector page, the popup) does not list them.
@@ -1131,6 +1142,9 @@ API_DATASETS: frozenset[tuple[str, str]] = frozenset(
     {
         ("tiktok", "orders"),
         ("tiktok", "products"),
+        ("tiktok", "returns"),
+        ("tiktok", "inventory"),
+        ("tiktok", "analytics"),
     }
 )
 

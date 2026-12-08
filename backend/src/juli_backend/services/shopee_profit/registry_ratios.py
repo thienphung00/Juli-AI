@@ -44,6 +44,26 @@ def ctor(orders: Any, clicks: Any) -> Decimal | None:
     return _read("ctor", {"orders": orders, "clicks": clicks})
 
 
+def add_to_cart_rate(add_to_cart: Any, clicks: Any) -> Decimal | None:
+    """Registry ``add_to_cart_rate`` = add_to_cart / clicks."""
+    return _read("add_to_cart_rate", {"add_to_cart": add_to_cart, "clicks": clicks})
+
+
+def orders_per_add_to_cart(orders: Any, add_to_cart: Any) -> Decimal | None:
+    """Registry ``orders_per_add_to_cart`` = orders / add_to_cart."""
+    return _read("orders_per_add_to_cart", {"orders": orders, "add_to_cart": add_to_cart})
+
+
+def items_per_order(units: Any, orders: Any) -> Decimal | None:
+    """Registry ``items_per_order`` = units / orders."""
+    return _read("items_per_order", {"units": units, "orders": orders})
+
+
+def refund_share(refund_gmv: Any, gmv: Any) -> Decimal | None:
+    """Registry ``refund_share`` = refund_gmv / gmv."""
+    return _read("refund_share", {"gmv": gmv}, {"refund_gmv": refund_gmv})
+
+
 def margin(profit: Any, net_revenue_known: Any) -> Decimal | None:
     """Registry ``margin`` = profit / net_revenue_known (a fraction)."""
     return _read("margin", {"net_revenue_known": net_revenue_known}, {"profit": profit})

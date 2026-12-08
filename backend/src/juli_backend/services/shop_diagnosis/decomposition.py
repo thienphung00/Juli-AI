@@ -129,7 +129,7 @@ def _sum(days: list[Counts]) -> Counts:
 
 
 def _daily_aov(days: list[Counts]) -> list[float]:
-    return [d.gmv / d.sku_orders for d in days if d.sku_orders]
+    return [v for d in days if (v := d.aov) is not None and d.sku_orders]
 
 
 def compare(

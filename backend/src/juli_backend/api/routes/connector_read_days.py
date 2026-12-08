@@ -89,6 +89,7 @@ async def get_read_days(
                 token_id=principal.token_id,
                 comps=computers,
                 now=now,
+                connector_version=connector_version,
             )
         answer = read_day_claims.restrict(answer, decision)
     unavailable = computers.unavailable.get(str(principal.token_id), frozenset())

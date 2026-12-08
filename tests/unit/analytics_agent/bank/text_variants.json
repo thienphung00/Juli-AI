@@ -669,6 +669,34 @@
    "english_mix": "ctor ctor",
    "shorthand": "ctor"
   },
+  "add_to_cart_rate": {
+   "accent": "tỷ lệ thêm vào giỏ",
+   "no_accent": "ty le them vao gio",
+   "typo": "tỷ lệ thêmm vào giỏ",
+   "english_mix": "tỷ lệ add to cart rate",
+   "shorthand": "tỷ lệ thêm vào giỏ"
+  },
+  "orders_per_add_to_cart": {
+   "accent": "đơn trên lượt thêm vào giỏ",
+   "no_accent": "don tren luot them vao gio",
+   "typo": "đơn trênn lượtt thêmm vào giỏ",
+   "english_mix": "đơn trên lượt orders per add to cart",
+   "shorthand": "đơn trên lượt thêm vào giỏ"
+  },
+  "items_per_order": {
+   "accent": "số món trên đơn",
+   "no_accent": "so mon tren don",
+   "typo": "số món trênn đơn",
+   "english_mix": "số món items per order",
+   "shorthand": "số món trên đơn"
+  },
+  "refund_share": {
+   "accent": "tỷ lệ hoàn tiền",
+   "no_accent": "ty le hoan tien",
+   "typo": "tỷ lệ hoànn tiềnn",
+   "english_mix": "tỷ lệ refund share",
+   "shorthand": "tỷ lệ hoàn tiền"
+  },
   "ctr_ads": {
    "accent": "ctr quảng cáo",
    "no_accent": "ctr quang cao",

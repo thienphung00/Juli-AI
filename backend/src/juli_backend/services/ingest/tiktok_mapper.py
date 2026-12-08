@@ -54,8 +54,9 @@ Rules:
   a guessed ``in_transit`` / ``pending``, with warning ``status_unrecognised:<raw>``, never a
   crash.
 - A line item without a ``product_id`` is stored under the ONE placeholder item
-  ``sku:unmapped`` with the item-level variation (as the Shopee writer does, ``item_ids``); its
-  SKU stays in ``variation_sku``.
+  ``sku:unmapped``; its ``sku_id`` is kept as the variation (batch 7, b6-gap-sku-dropped; the
+  item-level variation only when the line has no ``sku_id`` either); its seller SKU stays in
+  ``variation_sku``.
 - Money is ``Decimal`` from the payload strings; an order or statement whose currency is not
   VND is skipped (no lines, no settlement) with warning ``currency_not_vnd``.
 - Timestamps: unix seconds -> aware UTC ``datetime``; the writer stores ``day`` = the VN date.
@@ -109,7 +110,7 @@ logger = logging.getLogger(__name__)
 
 PLATFORM = "tiktok"
 CURRENCY = "VND"
-ORDER_SOURCE_VERSION = "tiktok:order/202309"
+ORDER_SOURCE_VERSION = "tiktok:order/202309+paid1"
 #: ``+fees2`` (batch 6 B6-12): the settlement of the one fee-key table (:data:`FEE_KEYS`); a
 #: stored settlement of another version is re-mapped by the nightly reconcile.
 STATEMENT_SOURCE_VERSION = "tiktok:finance/202501+fees2"
@@ -311,7 +312,21 @@ TAX_COLUMNS: dict[str, str] = {
     "local_vat_amount": "vat_withheld",
     "pit_amount": "pit_withheld",
 }
+#: ``fee_tax_breakdown.tax`` keys that are VAT on a fee TikTok charges (batch 7 C5, owner D369):
+#: counted in their fee's column like the ``fee.*`` fee-VAT keys. ``vat_amount`` / ``pit_amount``
+#: (TAX_COLUMNS) stay stored and are never counted. The first nonzero value of any of these is
+#: flagged (:data:`WARN_FEE_VAT_TAX`) for a check against TikTok's settlement screen.
+FEE_VAT_TAX_KEYS: dict[str, str] = {
+    "new_customer_growth_package_fee_tax": OTHER_COLUMN,
+    "smart_promotion_fee_tax_amount": OTHER_COLUMN,
+    "store_gmv_growth_package_fee_sales_tax": OTHER_COLUMN,
+    "target_product_gmv_growth_package_tax": OTHER_COLUMN,
+    "sales_tax_referral_fee_amount": "fee_fixed",
+    "auto_post_shoppable_video_sales_tax": OTHER_COLUMN,
+}
+WARN_FEE_VAT_TAX = "fee_vat_tax_first_nonzero"
 _LOGGED_UNKNOWN: set[str] = set()
+_FLAGGED_FEE_VAT: set[str] = set()
 
 
 def fee_key(key: str) -> FeeKey:
@@ -412,6 +427,31 @@ def map_return_status(raw: Any) -> tuple[str | None, str | None]:
     return None, f"{WARN_RETURN_STATUS}:{_code(raw)}"
 
 
+#: TikTok order statuses that mean "payment not yet confirmed": UNPAID and AWAITING_PAYMENT.
+#: ON_HOLD is a PAID status (inside the buyer's cancel window, ``order_status``), so it is not
+#: here. An unknown status is kept unpaid too (never a guess, owner #327).
+_NOT_PAID_STATUSES = frozenset({"UNPAID", "AWAITING_PAYMENT"})
+
+
+def paid_at_of(order: Mapping[str, Any], ordered_at: datetime) -> datetime | None:
+    """The line's ``paid_at``. TikTok states ``paid_time`` for prepaid orders only: a COD order
+    has none, yet it is a confirmed order. As on Shopee (a line past "Chờ thanh toán" is
+    confirmed at its creation), a missing ``paid_time`` becomes the create time once the order is
+    past awaiting payment (ON_HOLD included: it is paid); it stays None for UNPAID /
+    AWAITING_PAYMENT, for a
+    cancellation with no payment time (cancelled before payment) and for an unknown status."""
+    stated = _time(order.get("paid_time"))
+    if stated is not None:
+        return stated
+    raw = order.get("status")
+    if _cancelled(raw):
+        return None
+    key = _key(raw)
+    if key in _NOT_PAID_STATUSES or key not in _STATUS_MAP:
+        return None
+    return ordered_at
+
+
 def map_status(
     raw: Any, *, paid: bool = False, return_status: Any = None
 ) -> tuple[str | None, str | None]:
@@ -484,7 +524,7 @@ def map_order_lines(
         return [], [WARN_NO_LINES]
     items = [it for _, it in sorted(enumerate(raw_items), key=_id_order)]
     payment = _map(order.get("payment"))
-    paid_at = _time(order.get("paid_time"))
+    paid_at = paid_at_of(order, ordered_at)
     order_status, warning = map_status(order.get("status"), paid=paid_at is not None)
     if warning:
         warnings.append(warning)
@@ -556,9 +596,7 @@ def map_order_lines(
                 paid_at=paid_at,
                 completed_at=delivered_at if status in _DONE else None,
                 item_id=product_id or UNMAPPED_ITEM,
-                variation_id=(_text(item.get("sku_id")) or "")
-                if product_id
-                else ITEM_LEVEL_VARIATION,
+                variation_id=_text(item.get("sku_id")) or ITEM_LEVEL_VARIATION,
                 variation_name=_text(item.get("sku_name"), 128),
                 variation_sku=_text(item.get("seller_sku"), 128),
                 qty=1,
@@ -630,6 +668,7 @@ def map_statement(
     columns: dict[str, Decimal] = {}
     other: dict[str, Decimal] = {}
     unknown: set[str] = set()
+    flagged: set[str] = set()
     statement_ids: set[str] = set()
     for tx in txs:
         if sid := _text(tx.get("statement_id")):
@@ -655,6 +694,13 @@ def map_statement(
             column, amount = TAX_COLUMNS.get(key), _money(value)
             if column is not None and amount is not None:
                 _add(columns, column, -amount)
+            elif key in FEE_VAT_TAX_KEYS and amount is not None:
+                if FEE_VAT_TAX_KEYS[key] == OTHER_COLUMN:
+                    _add(other, f"tax.{key}", -amount)
+                else:
+                    _add(columns, FEE_VAT_TAX_KEYS[key], -amount)
+                if amount != 0:
+                    flagged.add(key)
         shipping = _map(tx.get("shipping_cost_breakdown"))
         actual = _money(shipping.get("actual_shipping_fee_amount"))
         _add(columns, "ship_actual_cost", -actual if actual is not None else None)
@@ -696,6 +742,10 @@ def map_statement(
         **columns,
     )
     warnings = tuple(f"{WARN_FEE_KEY_UNKNOWN}:{_code(k)}" for k in sorted(unknown))
+    for k in sorted(flagged - _FLAGGED_FEE_VAT):
+        _FLAGGED_FEE_VAT.add(k)  # once per process: the first nonzero value of each key
+        logger.warning("tiktok_fee_vat_tax_first_nonzero", extra={"fee_key": _code(k)})
+        warnings += (f"{WARN_FEE_VAT_TAX}:{_code(k)}",)
     return MappedSettlement(settlement, dict(sorted(other.items())), warnings)
 
 

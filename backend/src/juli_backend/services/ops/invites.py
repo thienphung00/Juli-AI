@@ -18,6 +18,10 @@
   (2026-10-10) nobody acts FOR a seller: Vận hành access means the team keeps
   managing the shop's Ops settings (overrides, stage) -- never seller writes.
 
+- D385: joining also makes the person an active ``member`` of the shop's BUSINESS
+  (``businesses.add_shop_invitee``), so they see every shop of it, on every platform, including
+  shops added later. Migration 149's job upgrades the people who joined before.
+
 Every step is audited.
 """
 
@@ -308,6 +312,8 @@ async def accept_invite(
         staff_id=row.created_by,
         now=moment,
     )
+    # D385: an invite grants the client's whole business (every shop, every platform), not one shop.
+    await businesses.add_shop_invitee(session, row.shop_id, user, now=moment)
     async with ops_role(session):
         row.accepted_at = moment
         row.accepted_user_id = user.id

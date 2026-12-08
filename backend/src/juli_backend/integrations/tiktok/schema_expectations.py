@@ -498,8 +498,94 @@ EXPECTATIONS: tuple[Expectation, ...] = (
         ),
     ),
     Expectation(
+        "POST /return_refund/202602/returns/search",
+        "search returns",
+        expected=frozenset(
+            {
+                "return_orders[].return_id",
+                "return_orders[].order_id",
+                "return_orders[].return_status",
+                "return_orders[].update_time",
+                "return_orders[].create_time",
+                "return_orders[].return_line_items",
+                "return_orders[].return_line_items[].order_line_item_id",
+                "return_orders[].return_line_items[].sku_id",
+            }
+        ),
+        dataset="returns",
+        # the return key, its order and its status (normalize_return / the canonical re-map)
+        required=frozenset(
+            {
+                "return_orders[].return_id",
+                "return_orders[].order_id",
+                "return_orders[].return_status",
+            }
+        ),
+        documented=frozenset(
+            {
+                "return_orders[].arbitration_status",
+                "return_orders[].buyer_rejected_partial_refund",
+                "return_orders[].can_buyer_keep_item",
+                "return_orders[].combined_return_id",
+                "return_orders[].discount_amount",
+                "return_orders[].handover_method",
+                "return_orders[].is_combined_return",
+                "return_orders[].is_quick_refund",
+                "return_orders[].next_return_id",
+                "return_orders[].partial_refund",
+                "return_orders[].pre_return_id",
+                "return_orders[].refund_amount",
+                "return_orders[].return_line_items[].product_image",
+                "return_orders[].return_line_items[].product_name",
+                "return_orders[].return_line_items[].refund_amount",
+                "return_orders[].return_line_items[].return_line_item_id",
+                "return_orders[].return_line_items[].return_sub_line_items",
+                "return_orders[].return_line_items[].seller_sku",
+                "return_orders[].return_line_items[].sku_name",
+                "return_orders[].return_method",
+                "return_orders[].return_provider_id",
+                "return_orders[].return_provider_name",
+                "return_orders[].return_reason",
+                "return_orders[].return_reason_text",
+                "return_orders[].return_shipping_document_type",
+                "return_orders[].return_tracking_number",
+                "return_orders[].return_type",
+                "return_orders[].return_warehouse_address",
+                "return_orders[].role",
+                "return_orders[].seller_next_action_response",
+                "return_orders[].seller_proposed_return_type",
+                "return_orders[].shipment_type",
+                "return_orders[].shipping_fee_amount",
+            }
+        ),
+    ),
+    Expectation(
+        "POST /product/202309/inventory/search",
+        "search inventory",
+        expected=frozenset(
+            {
+                "inventory[].product_id",
+                "inventory[].skus",
+                "inventory[].skus[].id",
+                "inventory[].skus[].total_available_quantity",
+            }
+        ),
+        dataset="inventory",
+        # the product and SKU keys (expand_inventory_search)
+        required=frozenset({"inventory[].product_id", "inventory[].skus[].id"}),
+        documented=frozenset(
+            {
+                "inventory[].skus[].seller_sku",
+                "inventory[].skus[].total_available_inventory_distribution",
+                "inventory[].skus[].total_committed_quantity",
+                "inventory[].skus[].warehouse_inventory",
+            }
+        ),
+    ),
+    Expectation(
         "GET /analytics/202509/shop/performance",
         "shop performance",
+        dataset="analytics",
         expected=frozenset(
             {
                 "performance",
@@ -529,6 +615,7 @@ EXPECTATIONS: tuple[Expectation, ...] = (
     Expectation(
         "GET /analytics/202605/shop_products/performance",
         "product performance list",
+        dataset="analytics",
         expected=frozenset(
             {
                 "products[].id",
@@ -575,6 +662,7 @@ EXPECTATIONS: tuple[Expectation, ...] = (
     Expectation(
         "GET /analytics/202509/shop_products/{product_id}/performance",
         "product performance detail",
+        dataset="analytics",
         expected=frozenset(
             {
                 "performance",
@@ -612,6 +700,7 @@ EXPECTATIONS: tuple[Expectation, ...] = (
         # by 2026-12-28); read by the shop-diagnosis 30/30 video windows (P8-B).
         "GET /analytics/202609/shop_videos/batch_performance",
         "shop videos performance details",
+        dataset="analytics",
         expected=frozenset(
             {
                 "videos",
@@ -649,6 +738,7 @@ EXPECTATIONS: tuple[Expectation, ...] = (
     Expectation(
         "GET /analytics/202509/shop_skus/performance",
         "sku performance list",
+        dataset="analytics",
         expected=frozenset(
             {
                 "skus[].id",

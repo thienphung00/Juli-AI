@@ -10,6 +10,7 @@
 
 import { ADS_TARGET_DIVISOR, MAX_PLAUSIBLE_AD_VND, MAX_PLAUSIBLE_PRICE_VND, MONEY_DIVISOR } from "./config";
 import { mapAdsProducts } from "./ads-products-map";
+import { mapShopKeywords } from "./ads-keywords-map";
 import { mapAffiliateJob } from "./affiliate-map";
 import { flagTrafficDays, mapItemLists } from "./replay-map";
 import { mapOrderIncome, mapOrderLines } from "./orders-map";
@@ -19,6 +20,7 @@ import { mapShopTotals } from "./totals-map";
 import { type Drift, mapCapturedAll, type Mapped, type Row } from "./map";
 import {
   classify,
+  isSoftRefusal,
   findList,
   isAdsEntry,
   isComboEntry,
@@ -578,7 +580,9 @@ export interface AdsDayAnswer {
 }
 
 export function adsDayAnswer(responses: ReaderResponse[], day: string): AdsDayAnswer {
-  const homes = dataResponses(responses.filter((r) => r.day === day), "ads_homepage");
+  // batch 7 (7-B): only the page's own (product) list decides whether the day was read; the other
+  // ads types' lists (adsSurface) add rows but a type the shop does not use answers nothing.
+  const homes = dataResponses(responses.filter((r) => r.day === day && r.adsSurface === undefined), "ads_homepage");
   const ids = new Set<string>();
   let skipped = 0;
   let answeredZero = false;
@@ -602,6 +606,20 @@ function emptyListAnswer(body: unknown): boolean {
   if (!isRecord(payload)) return false;
   if (Object.values(payload).some((v) => Array.isArray(v) && v.length === 0)) return true;
   return totalOf(body, payload) === 0;
+}
+
+const ADS_EXTRA_ENDPOINTS = new Set(["ads_gms_products", "ads_shop_keywords", "ads_report"]);
+
+/**
+ * batch 7 (7-B): `soft_refused:ads:<read>:http_<status>` for the first extra ads read (another ads
+ * type's list, the automatic campaign's products, Shop+ keywords) Shopee refused, else undefined.
+ */
+export function adsExtrasNotice(responses: ReaderResponse[]): string | undefined {
+  const refused = responses.find(
+    (r) => (r.adsSurface !== undefined || ADS_EXTRA_ENDPOINTS.has(r.endpoint)) && isSoftRefusal(r.status, r.body),
+  );
+  if (!refused) return undefined;
+  return `soft_refused:ads:${refused.adsSurface ?? refused.endpoint}:http_${refused.status}`;
 }
 
 export function mapAdsDaily(responses: ReaderResponse[]): Mapped[] {
@@ -1095,7 +1113,18 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
       return mapItemLists(job, responses);
     case "ads": {
       const settings = mapAdsSettings(responses, capturedAt);
-      return [...mapAdsDaily(responses), ...(settings ? [settings] : [])];
+      // batch 7 (7-B): the automatic shop-level campaign per product (B1) and DVHT Shop+ keywords (B3)
+      const gms = responses.some((r) => r.endpoint === "ads_gms_products")
+        ? mapAdsProducts(responses, capturedAt, undefined, "ads_gms_products")
+        : [];
+      const keywords = mapShopKeywords(responses);
+      const daily = mapAdsDaily(responses);
+      // batch 7 (7-B): an extra ads read Shopee refused (403 / rate) stopped the other extra reads:
+      // logged as a soft notice on the day posts (or the settings post), never drift, never a block
+      const notice = adsExtrasNotice(responses);
+      const carrier = daily.length > 0 ? daily : settings ? [settings] : [];
+      for (const post of carrier) if (notice && !post.notice) post.notice = notice;
+      return [...daily, ...(settings ? [settings] : []), ...gms, ...(keywords ? [keywords] : [])];
     }
     case "ads_detail":
       return [mapAdsDetail(responses, capturedAt)];

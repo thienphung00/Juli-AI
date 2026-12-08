@@ -56,6 +56,7 @@ from juli_backend.services.ingest.combo_parent import EARLY, keep_named_combos
 from juli_backend.services.ingest.income import resplit_order_vouchers
 from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM, UNRESOLVED_PREFIX
 from juli_backend.services.ingest.kol_key import kol_key
+from juli_backend.services.ingest.min_version import at_least
 from juli_backend.services.ingest.precedence import count_gap_fills, log_gap_fills
 from juli_backend.services.ingest.rank_guard import (
     excluded_payload_captured_at,
@@ -174,10 +175,13 @@ def _fill_unresolved_item(stmt: Any, table: Any, out: dict[str, Any]) -> dict[st
     incoming_unresolved = stmt.excluded.item_id.startswith(UNRESOLVED_PREFIX)
     fill = and_(stored_unresolved, ~incoming_unresolved)
     # T8 round 3: the generic "unmapped" id never replaces what the line already has (a stored
-    # ``sku:<label>`` or a real id): cost lookup, learned fee rate and grouping must not move
+    # ``sku:<label>`` or a real id): cost lookup, learned fee rate and grouping must not move.
+    # Batch 7 G5-1: a later ``sku:unknown`` read (a list row, no detail) never moves a given-up
+    # line (``sku:unresolved_item``) back into the daily re-read hand-out.
     keep = or_(
         and_(~stored_unresolved, incoming_unresolved),
         and_(stmt.excluded.item_id == UNMAPPED_ITEM, table.c.item_id != UNMAPPED_ITEM),
+        and_(stmt.excluded.item_id == UNKNOWN_ITEM, table.c.item_id == UNRESOLVED_ITEM),
     )
     out["item_id"] = case(
         (fill, stmt.excluded.item_id), (keep, table.c.item_id), else_=out["item_id"]
@@ -260,8 +264,26 @@ def _same_name(left: str | None, right: str | None) -> bool:
     return bool(left and right and left.strip().casefold() == right.strip().casefold())
 
 
+#: The order line the list page gave with no item and no SKU: the read-days re-read hole.
+UNKNOWN_ITEM = f"{UNRESOLVED_PREFIX}unknown"
+#: A line the Connector could not name after its last order-page read: out of the re-read hand-out.
+UNRESOLVED_ITEM = f"{UNRESOLVED_PREFIX}unresolved_item"
+#: Batch 7 G5-1: from this Connector version a given-up SKU-less line carries
+#: ``extra.sku_given_up`` (posted with no SKU since batch 5 T7-1, never a made-up one).
+GIVEN_UP_VERSION = (0, 3, 39)
+GIVEN_UP_EXTRA = "sku_given_up"
+
+
+def honours_given_up(source_version: str | None) -> bool:
+    """True when the posting Connector's ``sku_given_up`` signal is read (>= 0.3.39)."""
+    return at_least(source_version, GIVEN_UP_VERSION)
+
+
 def _line_item(
-    row: ShopeeOrderLineRow, known: dict[str, list[tuple[str, str, str | None]]]
+    row: ShopeeOrderLineRow,
+    known: dict[str, list[tuple[str, str, str | None]]],
+    *,
+    given_up_ok: bool = False,
 ) -> tuple[str, str]:
     for sku in (row.variation_sku, row.sku):
         candidates = known.get(sku or "")
@@ -273,9 +295,12 @@ def _line_item(
         return item_id, variation_id
     label = row.variation_sku or row.sku
     if not label:
-        return f"{UNRESOLVED_PREFIX}unknown", ITEM_LEVEL_VARIATION
+        if given_up_ok and row.extra.get(GIVEN_UP_EXTRA) is True:
+            # G5-1: the Connector gave up naming the line: no daily re-read of its day
+            return UNRESOLVED_ITEM, ITEM_LEVEL_VARIATION
+        return UNKNOWN_ITEM, ITEM_LEVEL_VARIATION
     if label == "unresolved_item":  # the Connector's own marker (read_days keeps it as a hole)
-        return f"{UNRESOLVED_PREFIX}unresolved_item", ITEM_LEVEL_VARIATION
+        return UNRESOLVED_ITEM, ITEM_LEVEL_VARIATION
     # T8-9: ONE explicit unmapped id; the SKU label stays in the sku columns, never in item_id
     return UNMAPPED_ITEM, ITEM_LEVEL_VARIATION
 
@@ -294,9 +319,10 @@ async def write_order_lines(
         return
     skus = {sku for row in rows for sku in (row.sku, row.variation_sku) if sku}
     known = await _resolve_skus(session, shop_id, platform, skus)
+    given_up_ok = honours_given_up(provenance.get("source_version"))
     values = []
     for row in rows:
-        item_id, variation_id = _line_item(row, known)
+        item_id, variation_id = _line_item(row, known, given_up_ok=given_up_ok)
         values.append(
             {
                 "id": uuid.uuid4(),
@@ -336,7 +362,7 @@ async def write_order_lines(
                 "updated_at": provenance["updated_at"],
             }
         )
-    unresolved = sum(1 for v in values if v["item_id"] == f"{UNRESOLVED_PREFIX}unresolved_item")
+    unresolved = sum(1 for v in values if v["item_id"] == UNRESOLVED_ITEM)
     if unresolved:
         # Connector 0.3.32: the order page could not name these lines after 3 reads
         logger.info(
