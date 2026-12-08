@@ -227,6 +227,7 @@ class CampaignRef:
     name: str
     campaign_id: str | None = None
     #: ``product`` | ``shop_plus`` | ``auto`` | ``other``
+    #: "product" | "shop_plus" | "auto" | "unknown" (no type string: refused, D376)
     type_class: str = "product"
 
     def matches(self, text: str) -> bool:
@@ -667,12 +668,11 @@ def _check_spec_row(r: PlannedRow, ctx: Context, reject: Any) -> None:
         found = [c for c in ctx.campaigns if c.matches(r.campaign_text)]
         if not found:
             reject(r, "unknown_campaign", "Chiến dịch", r.campaign_text)
-        elif found[0].type_class in ("shop_plus", "auto"):
-            reason = (
-                kr.SHOP_PLUS_REASON
-                if found[0].type_class == "shop_plus"
-                else (kr.AUTO_CAMPAIGN_REASON)
-            )
+        elif found[0].type_class != "product":
+            reason = {
+                "shop_plus": kr.SHOP_PLUS_REASON,
+                "auto": kr.AUTO_CAMPAIGN_REASON,
+            }.get(found[0].type_class, kr.UNKNOWN_TYPE_REASON)
             reject(r, "not_writable", "Chiến dịch", reason)
         else:
             r.spec["campaign_key"] = found[0].key

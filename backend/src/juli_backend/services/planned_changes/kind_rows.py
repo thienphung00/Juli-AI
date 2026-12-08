@@ -78,6 +78,7 @@ AUTO_CAMPAIGN_REASON = (
     "Chiến dịch tự động (GMV Max) không có thẻ thay đổi để tạo: Juli không ghi từ khoá, giá thầu "
     "hay ngân sách cho nó."
 )
+UNKNOWN_TYPE_REASON = "Chưa xác định được loại chiến dịch — chỉ nhập được DVHT Sản phẩm."
 KEYWORD_REASON = "Juli không còn tạo thẻ từ khoá/giá thầu."
 COMBO_REASON = "Trình tạo thẻ không còn tạo thẻ này (Listing combo mới)."
 KOL_REASON = (
@@ -330,6 +331,9 @@ def _tiers(text: str, bad: list[Any]) -> list[dict[str, Any]]:
             bad.append(("bad_input", INPUT_HEADERS["tiers"], part.strip()))
             return []
         out.append({"qty": int(m[1]), "value": value})
+    if len(out) > sp.MAX_COMBO_TIERS:
+        bad.append(("bad_input", INPUT_HEADERS["tiers"], f"tối đa {sp.MAX_COMBO_TIERS} bậc"))
+        return []
     return out
 
 
@@ -358,6 +362,9 @@ def _addons(text: str, bad: list[Any]) -> list[dict[str, Any]]:
                 return []
             row["price"] = price
         out.append(row)
+    if len(out) > sp.MAX_ADDONS:
+        bad.append(("bad_input", INPUT_HEADERS["addons"], f"tối đa {sp.MAX_ADDONS} sản phẩm"))
+        return []
     return out
 
 
@@ -675,6 +682,9 @@ def parse_inputs(
     d = DEFS[kind]
     problems: list[tuple[str, str, str]] = _need(cells, d)
     items = _ids(cells.get("items", ""))
+    if len(items) > sp.MAX_COMBO_PRODUCTS:  # the builder's own most (D372 verifier)
+        problems.append(("bad_input", INPUT_HEADERS["items"], f"tối đa {sp.MAX_COMBO_PRODUCTS}"))
+        items = items[: sp.MAX_COMBO_PRODUCTS]
     if d.items == "many":
         items = list(dict.fromkeys([*([item_id] if item_id else []), *items]))
         if not items:

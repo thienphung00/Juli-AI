@@ -357,14 +357,20 @@ def _naive(value: datetime) -> datetime:
     return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
 
 
+def stored_campaign_type(info: Any, key: str) -> str:
+    """The campaign's type string. THE HOOK for 7-B's stored campaign type (D376): after the
+    merge, read it here; until then only the Connector snapshot carries one."""
+    return str((info or {}).get("campaign_type") or "").casefold()
+
+
 def _type_class(info: Any, key: str, name: str) -> str:
-    raw = str((info or {}).get("campaign_type") or "").casefold()
-    text = f"{key} {name}".casefold()
+    """``product`` only when a type string says so; the name may refuse (Shop+) but never accept."""
+    raw = stored_campaign_type(info, key)
     if "gms" in raw or "gmv" in raw or "auto" in raw or "gms" in key.casefold():
         return "auto"
-    if raw.startswith("shop") or "shop+" in text:
+    if raw.startswith("shop") or "shop+" in f"{key} {name}".casefold():
         return "shop_plus"
-    return "product"
+    return "product" if raw else "unknown"
 
 
 async def _campaigns(

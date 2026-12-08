@@ -15,6 +15,7 @@ from juli_backend.services import planned_changes as pc
 from juli_backend.services.planned_changes import kind_rows as kr
 from juli_backend.services.planned_changes import rows as pr
 from juli_backend.services.shop_inputs import xlsx_io
+from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_recommendations import manual
 from tests.support.shopee_reco import seed_reco_shop
 
@@ -210,13 +211,30 @@ async def shop(session):
     return seeded
 
 
+@pytest.fixture
+def typed_campaigns(monkeypatch):
+    """The synthetic shop has no Connector campaign snapshot: give every campaign a type string
+    through the one hook (D376), as 7-B's stored type will."""
+    from juli_backend.services.planned_changes import importer
+
+    monkeypatch.setattr(importer, "stored_campaign_type", lambda info, key: "product_search")
+
+
+async def test_an_untyped_campaign_is_refused_in_the_preview(session, shop):
+    data = _xlsx(_row(ref="U1", **VALID["ads_budget"]))
+    preview = await pc.preview_import(session, shop.shop_id, data, now=NOW)
+    (plan,) = preview.plans
+    assert [p.kind for p in plan.problems] == ["not_writable"] and plan.action == "rejected"
+    assert "chỉ nhập được DVHT Sản phẩm" in plan.problems[0].detail
+
+
 @pytest.mark.parametrize("name", sorted(VALID))
-async def test_one_valid_row_per_family_previews_and_applies(session, shop, name):
+async def test_one_valid_row_per_family_previews_and_applies(session, shop, typed_campaigns, name):
     data = _xlsx(_row(ref="R1", reason="Kế hoạch", window="7", **VALID[name]))
     preview = await pc.preview_import(session, shop.shop_id, data, now=NOW)
     (plan,) = preview.plans
     assert [p.kind for p in plan.problems] == [] and plan.action == "create", plan.problems
-    assert plan.card["origin"] if "origin" in plan.card else True
+    assert plan.card["scope"] and plan.card["change_kind"] in manual.MANUAL_KINDS
     result = await pc.apply_import(
         session,
         shop.shop_id,
@@ -232,10 +250,12 @@ async def test_one_valid_row_per_family_previews_and_applies(session, shop, name
     assert proposal.code.startswith("JC-")
     payload = await pc.importer.store.card_payload(session, shop.shop_id, ref.card_id)
     assert payload["origin"] == "import" and payload["external_ref"] == "R1"
-    assert payload["versions"] and payload["versions"][0].get("spec") or name == "variation_set"
+    assert payload["versions"] and payload["versions"][0]["change_kind"] in manual.MANUAL_KINDS
 
 
-async def test_the_builder_refusal_is_a_row_problem_with_its_own_text(session, shop):
+async def test_the_builder_refusal_is_a_row_problem_with_its_own_text(
+    session, shop, typed_campaigns
+):
     data = _xlsx(
         _row(ref="B1", **{**VALID["ads_budget"], "budget": "5.000"}),
         _row(ref="V1", kind="Mã Giảm Giá", discount_type="%", value="5", scope="video"),
@@ -250,3 +270,33 @@ async def test_the_builder_refusal_is_a_row_problem_with_its_own_text(session, s
             and by_ref[ref].action == "rejected"
         )
     assert "100.000" in by_ref["B1"].problems[0].detail
+
+
+def test_cells_over_the_builders_own_limits_are_bad_input():
+    many = ", ".join(str(1000 + i) for i in range(sp.MAX_COMBO_PRODUCTS + 1))
+    c = _checked(_row(ref="A1", **{**VALID["product_discount"], "items": many}))
+    assert "bad_input" in _kinds(c)
+    tiers = "; ".join(f"{i}:{i}" for i in range(2, sp.MAX_COMBO_TIERS + 3))
+    c = _checked(_row(ref="A1", **{**VALID["bundle_deal"], "tiers": tiers}))
+    assert _kinds(c) == ["bad_input"]
+    addons = "; ".join(f"{1001 + i} = 5.000" for i in range(sp.MAX_ADDONS + 1))
+    c = _checked(_row(ref="A1", **{**VALID["add_on"], "addons": addons}))
+    assert "bad_input" in _kinds(c)
+
+
+def test_a_campaign_without_a_type_string_is_refused_and_the_name_never_accepts():
+    """D376: no type string -> refused with a reason; a Shop+ name still refuses."""
+    from juli_backend.services.planned_changes import importer
+
+    assert importer._type_class(None, "k9", "Chiến dịch tháng 12") == "unknown"
+    assert importer._type_class({"campaign_type": ""}, "k9", "Tên trung tính") == "unknown"
+    assert importer._type_class({"campaign_type": "product_search"}, "k9", "x") == "product"
+    assert importer._type_class({"campaign_type": "shop"}, "k9", "x") == "shop_plus"
+    assert importer._type_class(None, "k9", "DVHT Shop+ 1") == "shop_plus"
+    ctx = _ctx(campaigns=[pr.CampaignRef("k9", "Tên trung tính", "9", "unknown")])
+    c = _checked(_row(ref="A1", **{**VALID["ads_budget"], "campaign": "Tên trung tính"}), ctx=ctx)
+    assert _kinds(c) == ["not_writable"]
+    assert "chỉ nhập được DVHT Sản phẩm" in c.rejected[2][0].detail
+    ok = _ctx(campaigns=[pr.CampaignRef("k9", "Tên trung tính", "9", "product")])
+    c = _checked(_row(ref="A1", **{**VALID["ads_budget"], "campaign": "Tên trung tính"}), ctx=ok)
+    assert not c.rejected
