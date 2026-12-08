@@ -78,17 +78,15 @@ from juli_backend.integrations.tiktok import (
     PRODUCT_SEARCH_PATH,
     RETURN_SEARCH_PATH,
     ClientFactoryConfig,
+    DriftWatch,
     ProductionReadClientFactory,
     ProductionReadResources,
     RateLimiter,
+    TikTokDatasetDriftError,
+    api_version,
     is_own_shop_read_capability,
     is_own_shop_sandbox_read,
     pagination_scope,
-)
-from juli_backend.integrations.tiktok.schema_expectations import (
-    DriftWatch,
-    TikTokDatasetDriftError,
-    api_version,
     watching_drift,
 )
 from juli_backend.models.models import Shop, TikTokCredential
