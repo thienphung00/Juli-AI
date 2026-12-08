@@ -38,13 +38,12 @@ from juli_backend.models.ingest import (
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.ingest import min_version
-from juli_backend.services.ingest.writers import UNRESOLVED_PREFIX
+from juli_backend.services.ingest.writers import UNKNOWN_ITEM, UNRESOLVED_ITEM
 
-#: The order line the list page gave with no item and no SKU (``writers._line_item``).
-UNKNOWN_ITEM = f"{UNRESOLVED_PREFIX}unknown"
-#: Connector 0.3.32: a line its order page could not name after 3 reads; no longer handed out for
-#: a re-read, but still a hole in the C2 status ("Đang đọc đến").
-UNRESOLVED_ITEM = f"{UNRESOLVED_PREFIX}unresolved_item"
+# ``UNKNOWN_ITEM``: the order line the list page gave with no item and no SKU
+# (``writers._line_item``), a re-read hole. ``UNRESOLVED_ITEM``: Connector 0.3.32 (and, batch 7
+# G5-1, a 0.3.39 line posted with ``extra.sku_given_up``): a line its order page could not name
+# after its last read; no longer handed out for a re-read, but still a hole in the C2 status.
 
 WINDOW_DAYS = 30
 #: batch-1203 K3 (contract section 3.2 + amendment 0b): the datasets Shopee was shown to answer for
