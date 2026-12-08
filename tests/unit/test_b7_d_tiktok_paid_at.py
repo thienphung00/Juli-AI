@@ -476,3 +476,45 @@ async def test_a_cycle_that_hits_the_cap_does_not_block_other_queued_ids(session
     queue.push(shop.id, [late])
     popped = queue.pop(shop.id, 1)
     assert popped == [late]  # the deferred ids wait behind it
+
+
+async def test_a_single_failing_id_is_fetched_once_and_logged_with_its_hashed_ref(
+    session, caplog
+) -> None:
+    from juli_backend.integrations.tiktok.exceptions import TikTokAPIError
+
+    _, shop = await make_tenant(session, platform="tiktok")
+    bad = "900000000000000701"
+    queue = tc.InMemoryRefetchQueue()
+    queue.push(shop.id, [bad])
+    calls: list[list[str]] = []
+
+    def fetch(batch: list[str]) -> list[dict]:
+        calls.append(list(batch))
+        raise TikTokAPIError(code=1, message="bad request")
+
+    sync = tc.TikTokCanonicalSync(session, shop.id, days_fn=_Days())
+    with caplog.at_level(logging.WARNING):
+        await sync.finish(fetch_details=fetch, queue=queue)
+
+    assert calls == [[bad]]
+    dropped = [r for r in caplog.records if r.getMessage() == "tiktok_canonical_refetch_dropped"]
+    assert len(dropped) == 1
+    assert dropped[0].order_ref == refs.tiktok_ref_fn(shop.id)(bad)
+    assert bad not in str(dropped[0].__dict__)
+
+
+async def test_ids_that_cannot_be_queued_are_logged_not_lost_silently(session, caplog) -> None:
+    from juli_backend.integrations.tiktok.exceptions import RateLimitError
+
+    _, shop = await make_tenant(session, platform="tiktok")
+    sync = tc.TikTokCanonicalSync(session, shop.id, days_fn=_Days())
+
+    def fetch(batch: list[str]) -> list[dict]:
+        raise RateLimitError(code=36009002, message="slow down")
+
+    with caplog.at_level(logging.WARNING):
+        await sync._refetch(["900000000000000801", "900000000000000802"], fetch, None, (Exception,))
+
+    warned = [r for r in caplog.records if r.getMessage() == "tiktok_canonical_refetch_not_queued"]
+    assert [r.orders for r in warned] == [2]

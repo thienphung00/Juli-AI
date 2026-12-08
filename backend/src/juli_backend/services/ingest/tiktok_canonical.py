@@ -63,7 +63,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
-from sqlalchemy import func, select, true
+from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1032,14 +1032,32 @@ class TikTokCanonicalSync:
                 )
                 after = [i for b in batches[position + 1 :] for i in b]
                 if _transient(exc):  # the whole call failed for a reason that is not the ids
-                    if queue is not None:
-                        queue.push(self.shop_id, batch + after)
+                    self._requeue(queue, batch + after)
                     return
                 # a request error: one bad id may poison the batch: bisect it
                 if not await self._bisect(batch, fetch_details, queue, fetch_errors, after):
                     return
                 continue
             await self._on_orders(orders)
+
+    def _requeue(self, queue: RefetchQueue | None, ids: list[str]) -> None:
+        if queue is None:
+            logger.warning(
+                "tiktok_canonical_refetch_not_queued",
+                extra={"shop_id": str(self.shop_id), "orders": len(ids)},
+            )
+            return
+        queue.push(self.shop_id, ids)
+
+    def _drop(self, order_id: str, exc: BaseException | None) -> None:
+        logger.warning(
+            "tiktok_canonical_refetch_dropped",
+            extra={
+                "shop_id": str(self.shop_id),
+                "order_ref": _drop_ref(self.shop_id, order_id),
+                "error": _error_label(exc) if exc is not None else "request_error",
+            },
+        )
 
     async def _bisect(
         self,
@@ -1055,8 +1073,10 @@ class TikTokCanonicalSync:
         id that fails alone is dropped with a warning (the nightly reconcile queues it again). A
         transient failure stops the bisection and re-queues everything untried plus ``after``.
         Returns False when the caller must stop (transient failure)."""
+        if len(failed) == 1:  # it failed alone: nothing to split
+            self._drop(failed[0], None)
+            return True
         todo = [failed[: len(failed) // 2], failed[len(failed) // 2 :]]
-        todo = [part for part in todo if part]
         calls = 0
         while todo:
             part = todo.pop(0)
@@ -1068,14 +1088,10 @@ class TikTokCanonicalSync:
                 orders = list(fetch_details(part))
             except fetch_errors as exc:
                 if _transient(exc):
-                    if queue is not None:
-                        queue.push(self.shop_id, [i for p in [part, *todo] for i in p] + after)
+                    self._requeue(queue, [i for p in [part, *todo] for i in p] + after)
                     return False
                 if len(part) == 1:
-                    logger.warning(
-                        "tiktok_canonical_refetch_dropped",
-                        extra={"shop_id": str(self.shop_id), "error": _error_label(exc)},
-                    )
+                    self._drop(part[0], exc)
                     continue
                 mid = len(part) // 2
                 todo[:0] = [part[:mid], part[mid:]]
@@ -1084,11 +1100,23 @@ class TikTokCanonicalSync:
         return True
 
 
+def _drop_ref(shop_id: uuid.UUID, order_id: str) -> str:
+    """The hashed ref of an order id for a log line (never the raw id)."""
+    try:
+        return tiktok_ref_fn(shop_id)(order_id)
+    except OrderRefKeyUnavailable:
+        return "unkeyed"
+
+
 def _push_tail(queue: RefetchQueue | None, shop_id: uuid.UUID, ids: list[str]) -> None:
     """Queue ``ids`` behind the others: ``push_tail`` when the queue has one (the in-memory queue
     pops sorted, so a plain push would put them back at the head). Redis ``SPOP`` is random, so
     its plain push already has no head."""
     if queue is None:
+        logger.warning(
+            "tiktok_canonical_refetch_not_queued",
+            extra={"shop_id": str(shop_id), "orders": len(ids)},
+        )
         return
     push = getattr(queue, "push_tail", None)
     (push or queue.push)(shop_id, ids)
@@ -1159,7 +1187,7 @@ async def _remap_unpaid_lines(
     handled (re-mapped or queued) a run. Touched days are rebuilt by ``days_fn``."""
     page = REMAP_PAGE
     handled = remapped = 0
-    done: set[str] = set()  # refs handled this run: re-mapped orders leave the stale set
+    last: tuple[Any, str] | None = None  # keyset (day, order_ref): the stale set shrinks
     while handled < OUTDATED_ORDERS_PER_RUN:
         rows = (
             await session.execute(
@@ -1170,9 +1198,19 @@ async def _remap_unpaid_lines(
                     ShopeeOrderLine.source == SOURCE_API,
                     ShopeeOrderLine.source_version != ORDER_SOURCE_VERSION,
                     ShopeeOrderLine.paid_at.is_(None),
-                    ShopeeOrderLine.order_ref.not_in(done) if done else true(),
                 )
                 .group_by(ShopeeOrderLine.order_ref)
+                .having(
+                    true()
+                    if last is None
+                    else or_(
+                        func.max(ShopeeOrderLine.day) < last[0],
+                        and_(
+                            func.max(ShopeeOrderLine.day) == last[0],
+                            ShopeeOrderLine.order_ref > last[1],
+                        ),
+                    )
+                )
                 .order_by(func.max(ShopeeOrderLine.day).desc(), ShopeeOrderLine.order_ref)
                 .limit(page)
             )
@@ -1180,7 +1218,7 @@ async def _remap_unpaid_lines(
         if not rows:
             break
         wanted = {str(r[0]) for r in rows}
-        done |= wanted
+        last = (rows[-1][1], str(rows[-1][0]))
         lo = min(r[1] for r in rows) - timedelta(days=1)
         hi = max(r[1] for r in rows) + timedelta(days=2)
         candidates = await session.execute(  # the orders created around those days only
