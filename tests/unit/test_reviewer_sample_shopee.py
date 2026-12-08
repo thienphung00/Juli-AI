@@ -80,6 +80,7 @@ READ_TEMPLATES: dict[tuple[str, str], str] = {
     ("POST", f"{REC}/compare"): "demo_shopee_reco_manual:compare_variants",
     ("GET", f"{REC}/plan"): "demo_shopee_reco_plan:get_plan",
     ("GET", f"{REC}/plan/aggregate"): "demo_shopee_reco_plan:get_aggregate",
+    ("GET", f"{REC}/plan/stock"): "demo_shopee_reco_plan:get_plan_stock",
     ("GET", f"{REC}/plans"): "demo_shopee_reco_plan:list_plans",
     ("GET", f"{REC}/plans/code/{{code}}"): "demo_shopee_reco_plan:plan_by_code",
     ("GET", f"{REC}/plans/{{plan_id}}"): "demo_shopee_reco_plan:get_plan_by_id",

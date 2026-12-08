@@ -6,7 +6,7 @@ configured merchant, so a connecting seller's credential resolved correctly and
 was then refused. This file pins the consumer, and the two traps #1365's review
 named:
 
-- **the hard rejects** — `_assert_fujiwa_credential` and
+- **the hard rejects** — `_assert_client_shop_a_credential` and
   `ProductionReadClientFactory.create` refused any non-configured merchant;
 - **the swallow** — `refresh.py`'s bare `except Exception` would catch
   `NoReadCredentialForShop` and return `None`, restoring the silent skip one
@@ -44,9 +44,9 @@ from juli_backend.models.models import Shop, TikTokCredential, User
 from juli_backend.services.action_cards import refresh as refresh_module
 from juli_backend.services.action_cards.refresh import maybe_poll_tiktok_data
 from juli_backend.workers.services.polling.orchestrate import (
-    FujiwaPollConfig,
+    ClientShopAPollConfig,
     _assert_pollable_read_credential,
-    run_fujiwa_poll_cycle,
+    run_client_shop_a_poll_cycle,
 )
 
 # Test merchant ids (P61-G, D71.6): nothing is configured; these are just row values.
@@ -164,7 +164,7 @@ class TestTwoShopsPollUnderTheirOwnToken:
         client config must carry that shop's own access token, shop cipher and
         merchant authorization id -- and never the other shop's.
 
-        RED before #1995 twice over: `_assert_fujiwa_credential` refused the
+        RED before #1995 twice over: `_assert_client_shop_a_credential` refused the
         seller's credential outright, and `_factory_config` hardcoded
         `merchant_auth_id=PRODUCTION_AUTH_ID` so even an admitted seller would
         have signed as Juli's merchant.
@@ -185,9 +185,9 @@ class TestTwoShopsPollUnderTheirOwnToken:
                 captured.append(config)
                 return resources
 
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=MagicMock(),
                 rate_limiter=rate_limiter,
                 handoff_fn=_handoff,
@@ -240,9 +240,9 @@ class TestTwoShopsPollUnderTheirOwnToken:
             return None
 
         with pytest.raises(ValueError, match="owned by the shop being polled"):
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=MagicMock(),
                 rate_limiter=rate_limiter,
                 handoff_fn=_handoff,
@@ -382,7 +382,9 @@ class TestSandboxWriteIsUnreachableFromThePollPath:
         )
 
         mock_poll_cycle = AsyncMock()
-        with patch("juli_backend.workers.services.polling.run_fujiwa_poll_cycle", mock_poll_cycle):
+        with patch(
+            "juli_backend.workers.services.polling.run_client_shop_a_poll_cycle", mock_poll_cycle
+        ):
             with pytest.raises(NoReadCredentialForShop):
                 await maybe_poll_tiktok_data(session, mislabelled.shop.id)
 
@@ -422,7 +424,9 @@ class TestSandboxWriteIsUnreachableFromThePollPath:
         await session.flush()
 
         mock_poll_cycle = AsyncMock()
-        with patch("juli_backend.workers.services.polling.run_fujiwa_poll_cycle", mock_poll_cycle):
+        with patch(
+            "juli_backend.workers.services.polling.run_client_shop_a_poll_cycle", mock_poll_cycle
+        ):
             with pytest.raises(NoReadCredentialForShop):
                 await maybe_poll_tiktok_data(session, bare_shop.id)
 
@@ -492,10 +496,10 @@ class TestTheSandboxExclusionComesFromTheCredential:
 
 
 class TestTheShopLessEntryIsGone:
-    """`fujiwa_poll_beat` (shop_id=None) is deleted; every poll names its shop."""
+    """`client_shop_a_poll_beat` (shop_id=None) is deleted; every poll names its shop."""
 
     @pytest.mark.parametrize(
-        "entrypoint", ["run_fujiwa_poll_cycle", "run_fujiwa_material_resource_fetch"]
+        "entrypoint", ["run_client_shop_a_poll_cycle", "run_client_shop_a_material_resource_fetch"]
     )
     def test_shop_id_is_required(self, entrypoint):
         import inspect
@@ -512,15 +516,17 @@ class TestTheShopLessEntryIsGone:
     ):
         shop_less: dict = {
             "session": session,
-            "config": FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+            "config": ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
             "oauth_service": MagicMock(),
             "rate_limiter": MagicMock(),
             "handoff_fn": MagicMock(),
         }
         with pytest.raises(TypeError, match="shop_id"):
-            await run_fujiwa_poll_cycle(**shop_less)
+            await run_client_shop_a_poll_cycle(**shop_less)
 
     def test_the_legacy_task_module_is_deleted(self):
         import importlib.util
 
-        assert importlib.util.find_spec("juli_backend.workers.tasks.fujiwa_poll_beat") is None
+        assert (
+            importlib.util.find_spec("juli_backend.workers.tasks.client_shop_a_poll_beat") is None
+        )

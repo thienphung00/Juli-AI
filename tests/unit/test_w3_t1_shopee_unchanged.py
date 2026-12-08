@@ -57,7 +57,17 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1204: ROWS_VERSION 12 -> 13. With the version forced back to 12 the digest is
 #: b3f81919…300a10f, the same as the batch-1204 integration base (T1-T3 only): T5, T6 and T8
 #: moved no fixture row; only every shop row's ``detail.rows_v`` moved with this bump.
-BASE_DIGEST = "38426d79bd4717806f0b8bae65b53ca1a6a2cabea8bbe5d2834a9e2ce9dcb7a1"
+#: Re-pinned on batch-1205-b (B5-3): ROWS_VERSION 13 -> 14. Rebuilt with the version forced back to
+#: 13 the digest is the previous pin (38426d79…dcb7a1): only every shop row's ``detail.rows_v``
+#: moved; no other fixture row changed with the B5-3 partial-total rule.
+#: Re-pinned on batch-1206-a (t6-x1, B6-10): ROWS_VERSION 14 -> 15. Rebuilt with the version forced
+#: back to 14 the digest is the previous pin (1ae5500a…ee057e): only every shop row's
+#: ``detail.rows_v`` moved; the TikTok learned-rate work touches no Shopee row.
+#: Re-pinned on batch-1206-a (t6-x6, B6-12): ROWS_VERSION 15 -> 16. Rebuilt with the version forced
+#: back to 15 the digest is the previous pin (1fa8dfd5…5cfb6038c): only every shop row's
+#: ``detail.rows_v`` moved; a Shopee settlement never states ``fee_other``, so its fees are equal.
+PREVIOUS_DIGEST = "1fa8dfd5775a27837d426cc67b02728b7c77bd08428f44d240cd8725cfb6038c"
+BASE_DIGEST = "a034136d1ddbc607f8ee06f7f51ccc70e1c1cb41d1ee7ec5630ee9d32ded165c"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -158,3 +168,12 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
     report = await materialize.backfill_shop(session, seeded.shop_id)
     assert report.days_written > 0
     assert await rows_digest(session, seeded.shop_id) == BASE_DIGEST
+
+
+async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
+    session, monkeypatch
+):
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 15)
+    seeded = await seed_shopee_shop(session, materialized=False)
+    await materialize.backfill_shop(session, seeded.shop_id)
+    assert await rows_digest(session, seeded.shop_id) == PREVIOUS_DIGEST

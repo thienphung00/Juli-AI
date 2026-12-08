@@ -65,7 +65,7 @@ def _latest_revision() -> str:
 
 LATEST_REVISION = _latest_revision()
 
-sys.path.insert(0, str(REPO_ROOT / "agent-runtime" / "scripts" / "ci"))
+sys.path.insert(0, str(REPO_ROOT / "infra" / "scripts"))
 from check_public_schema_privileges import (  # noqa: E402
     GOLD_ALLOWLIST,
     find_privilege_violations,
@@ -1669,6 +1669,26 @@ def test_juli_app_has_schema_usage_grants(postgres_at_head: Engine):
 #: the grant turns this test red, which is the point.
 JULI_APP_UPDATE_GRANTED_BEFORE_THE_AUDIT = frozenset({"orders", "processed_events", "returns"})
 
+#: Granted UPDATE by a migration with NO UPDATE call site in the code (W50c audit of the
+#: fasttrack/DEBT.md P14 integration entry, owner Q96 option A). Each awaits an owner revoke
+#: migration; this set is the expected failure, not a justification. Strict both ways: an entry
+#: that gains a GRANT_REQUIRED call site, or loses its grant, fails the test until removed here.
+#: * 087_history_and_baselines: `run_baselines` (insert-once; `quality_score` is never filled)
+#: * 123_shopee_metrics_tables: `shopee_plan_base_snapshots` (a new version is a new row)
+#: * 140_data_layer_facts_opps: `campaign_metrics_daily`, `product_channel_metrics_daily`,
+#:   `shop_channel_metrics_daily`, `shop_facts_status`, `shopee_opportunities` (no writer yet)
+KNOWN_UNJUSTIFIED = frozenset(
+    {
+        "campaign_metrics_daily",
+        "product_channel_metrics_daily",
+        "run_baselines",
+        "shop_channel_metrics_daily",
+        "shop_facts_status",
+        "shopee_opportunities",
+        "shopee_plan_base_snapshots",
+    }
+)
+
 
 #: A COLUMN-level grant is invisible to `role_table_grants` (#1973). Migration
 #: 065 grants `UPDATE (email, display_name, updated_at) ON public.users` rather
@@ -1768,6 +1788,14 @@ def test_no_public_table_holds_update_beyond_its_call_site(postgres_at_head: Eng
     live_update = {row[0] for row in rows}
     justified = set(tables_requiring("UPDATE", schema="public"))
 
+    assert not KNOWN_UNJUSTIFIED & justified, (
+        f"now justified, remove from KNOWN_UNJUSTIFIED: {sorted(KNOWN_UNJUSTIFIED & justified)}"
+    )
+    assert KNOWN_UNJUSTIFIED <= live_update, (
+        "no longer granted UPDATE, remove from KNOWN_UNJUSTIFIED: "
+        f"{sorted(KNOWN_UNJUSTIFIED - live_update)}"
+    )
+    live_update -= KNOWN_UNJUSTIFIED
     assert live_update == justified | JULI_APP_UPDATE_GRANTED_BEFORE_THE_AUDIT, (
         "the public UPDATE surface no longer matches the call-site registry.\n"
         f"  granted but unjustified: "

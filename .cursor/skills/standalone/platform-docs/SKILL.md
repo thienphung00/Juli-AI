@@ -5,7 +5,7 @@ description: >-
   covering Feature Guide and Policy Center sections, under docs/<vendor>_platform/.
   Use when onboarding marketplace feature knowledge (tools, programs, workflows),
   seller/creator policy rules (account health, limits, eligibility, compliance),
-  or preparing decision context for Architect planning, api-docs, focus, to-prd, and review.
+  or preparing decision context for Architect planning, api-docs, focus, and review.
 catalog:
   pluginIndex: skill-catalog
   loadWhen:

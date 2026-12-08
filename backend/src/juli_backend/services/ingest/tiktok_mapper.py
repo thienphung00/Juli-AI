@@ -20,8 +20,10 @@ Inputs (field names as the repo already reads them: ``services/order_costs/parse
 
 Rules:
 
-- ``platform = "tiktok"``; ``order_ref = ref_of(order id)`` (identity by default: the TikTok
-  order id; pass a keyed hash to match the Shopee lanes, see the W2 report).
+- ``platform = "tiktok"``; ``order_ref = ref_of(order id)``. The canonical caller
+  (:mod:`.tiktok_canonical`) always passes the shop's keyed hash (``order_ref.tiktok_ref_fn``,
+  domain ``tiktok-order|``, batch 6 D358), so no platform order id reaches a canonical table; the
+  identity default is for pure unit use only.
 - One canonical line per TikTok line item, ``qty = 1`` (TikTok repeats a line item per unit).
   ``line_no`` = the item's place after sorting the line items by their numeric ``id`` (0-based),
   so a refetch that returns them in another order gives every item the same ``line_no``.
@@ -47,22 +49,32 @@ Rules:
   from ``display_status``, for a partial cancel); RETURNED -> ``returned``. A return / refund
   comes from the reverse-order ``return_status`` (:data:`RETURN_STATUS_MAP`, the official values),
   given PER LINE ITEM (``return_statuses``: line item id or SKU id -> status): only the returned
-  line changes, the others keep the order's status. An unknown status is
-  ``in_transit`` when the order has a payment time, else ``pending``, with warning
-  ``status_unrecognised:<raw>``, never a crash.
+  line changes, the others keep the order's status. An unknown status is ``None`` (stored NULL
+  = unknown: counted in đơn and GMV, shown "-", out of profit; owner #327, batch 6 B6-5), never
+  a guessed ``in_transit`` / ``pending``, with warning ``status_unrecognised:<raw>``, never a
+  crash.
+- A line item without a ``product_id`` is stored under the ONE placeholder item
+  ``sku:unmapped`` with the item-level variation (as the Shopee writer does, ``item_ids``); its
+  SKU stays in ``variation_sku``.
 - Money is ``Decimal`` from the payload strings; an order or statement whose currency is not
   VND is skipped (no lines, no settlement) with warning ``currency_not_vnd``.
 - Timestamps: unix seconds -> aware UTC ``datetime``; the writer stores ``day`` = the VN date.
 - Settlement: a statement with no SKU transaction or only zero amounts is UNSETTLED -> ``None``
   (missing is not zero). TikTok reports deductions negative; canonical costs are positive, so a
-  fee / tax / actual shipping is stored as ``-value`` (sign convention: probe D.4). Fees with a
-  canonical column go there (commission -> ``fee_fixed``, the Shopee "Phí cố định"; transaction
-  fees -> ``fee_payment``; voucher-xtra, cashback and VN infrastructure fees -> ``fee_service``,
-  which on Shopee INCLUDES those two; ``affiliate_commission_amount`` -> ``affiliate_commission``).
-  Every other fee key (SFP, affiliate ads / partner commission, LIVE specials ...) is summed into
-  ``fee_other``; its per-key split is returned as ``fee_other_breakdown`` and stays in the raw
-  payload. The Shopee-only columns (piship, nttd, voucher_xtra, infra, coin, trade-in, lost
-  compensation, transaction fee rate, seller voucher borne) stay ``None``.
+  fee / tax / actual shipping is stored as ``-value`` (sign convention: probe D.4). Every fee key
+  is counted ONCE through the one table :data:`FEE_KEYS` (batch 6 B6-12, owner Q104): commission
+  -> ``fee_fixed`` (the Shopee "Phí cố định"); transaction fees -> ``fee_payment``; voucher-xtra,
+  cashback and VN infrastructure fees -> ``fee_service`` (on Shopee it INCLUDES those two); every
+  other platform fee -> ``fee_other`` (component ``fees``, its per-key split returned as
+  ``fee_other_breakdown``); seller-paid return / failed-delivery shipping ->
+  ``return_ship_refund`` / ``return_ship_failed`` (``shipping_net``); creator / affiliate
+  commissions -> ``affiliate_commission``; GMV Max ad spend taken from revenue -> ``fee_nttd``
+  (ad spend, as Shopee's E80 top-up, never a fee). Never counted: the pre-PIT copy of the
+  affiliate commission and the deposit / release cash-timing pair. An unknown key is a platform
+  fee (``fee_other``), logged once and warned ``fee_key_unknown:<key>``. ``fee_other`` is
+  always stated on a settled order (0 when no key lands there). The Shopee-only columns (piship,
+  voucher_xtra, infra, coin, trade-in, lost compensation, transaction fee rate, seller voucher
+  borne) stay ``None``.
 - ``vat_withheld`` / ``pit_withheld`` are stored as the statement reports them and are never a
   cost: Juli does not calculate tax (owner 2026-11-15).
 - No buyer field is read; PII never reaches a canonical row.
@@ -70,6 +82,7 @@ Rules:
 
 from __future__ import annotations
 
+import logging
 import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
@@ -80,20 +93,26 @@ from typing import Any
 
 from juli_backend.models.ingest import SOURCE_API, SOURCE_RANK
 from juli_backend.models.order_status import is_cancelled_status
+from juli_backend.models.shopee_profit import ITEM_LEVEL_VARIATION
 from juli_backend.services.ingest.canonical import (
     ZERO,
     OrderLine,
     OrderSettlement,
     day_of,
 )
+from juli_backend.services.ingest.item_ids import UNMAPPED_ITEM
 from juli_backend.services.order_costs.parse import parse_amount
 from juli_backend.services.shopee_profit.income import split_amount
 from juli_backend.services.shopee_profit.order_profit import OrderStatus
 
+logger = logging.getLogger(__name__)
+
 PLATFORM = "tiktok"
 CURRENCY = "VND"
 ORDER_SOURCE_VERSION = "tiktok:order/202309"
-STATEMENT_SOURCE_VERSION = "tiktok:finance/202501"
+#: ``+fees2`` (batch 6 B6-12): the settlement of the one fee-key table (:data:`FEE_KEYS`); a
+#: stored settlement of another version is re-mapped by the nightly reconcile.
+STATEMENT_SOURCE_VERSION = "tiktok:finance/202501+fees2"
 
 WARN_CURRENCY = "currency_not_vnd"
 WARN_STATUS = "status_unrecognised"
@@ -138,36 +157,174 @@ RETURN_STATUS_MAP: dict[str, str | None] = {
 #: The documented misspelling of CANCELLED in the order API.
 _CANCELLED_TYPO = "CALCELLED"
 
-#: ``fee_tax_breakdown.fee`` keys -> canonical column. Anything not here and not ignored is
-#: ``fee_other``.
+# -- the settled fee keys (batch 6 B6-12, owner Q104 / D361) --------------------------------
+#: Ladder components (``services/metrics/registry.py``) a counted fee key lands in.
+COMPONENT_FEES = "fees"
+COMPONENT_SHIPPING_NET = "shipping_net"
+COMPONENT_AFFILIATE = "affiliate_commission"
+COMPONENT_ADS = "ads_spend"
+#: The canonical settlement column of every fee key that is not a fixed / payment / service fee.
+OTHER_COLUMN = "fee_other"
+WARN_FEE_KEY_UNKNOWN = "fee_key_unknown"
+
+
+@dataclass(frozen=True)
+class FeeKey:
+    """How one ``fee_tax_breakdown.fee`` key is counted: its settlement ``column`` and ladder
+    ``component`` (both ``None`` = never counted), and why."""
+
+    column: str | None
+    component: str | None
+    reason: str
+
+
+def _fees(column: str, reason: str) -> FeeKey:
+    return FeeKey(column, COMPONENT_FEES, reason)
+
+
+_SERVICE = "platform service / programme fee (W0 B.3 service row; Shopee: Phí dịch vụ)"
+_PROGRAMME = "platform programme / campaign fee charged per order: a platform fee"
+_FEE_VAT = "VAT TikTok adds to a fee it charges: part of that fee's cost (not tax.*)"
+_AFFILIATE = "creator / affiliate commission (W0 B.3 affiliate row; Shopee: Hoa hồng TTLK)"
+
+#: EVERY known TikTok settlement fee key (finance 202501 ``fee_tax_breakdown.fee``), counted ONCE
+#: in one ladder component, or never counted with the reason. TikTok reports a deduction
+#: negative; the mapper stores ``-value`` (a cost positive, a credit negative). An unknown key
+#: is counted in ``fees`` (``fee_other``) and logged once (:func:`fee_key`). The read-only probe
+#: of 2357 settled orders: revenue + shipping + the counted keys + ``tax.*`` == TikTok's
+#: ``settlement_amount`` on every order (b6-t6-x6 report).
+FEE_KEYS: dict[str, FeeKey] = {
+    # commission -> Shopee "Phí cố định"
+    "platform_commission_amount": _fees("fee_fixed", "platform commission (Phí cố định)"),
+    "dynamic_commission_amount": _fees("fee_fixed", "platform commission (ID market)"),
+    "tsp_commission_amount": _fees("fee_fixed", "platform commission (TSP)"),
+    "referral_fee_amount": _fees("fee_fixed", "platform referral fee (US market)"),
+    # payment -> Shopee "Phí thanh toán"
+    "transaction_fee_amount": _fees("fee_payment", "payment transaction fee"),
+    "credit_card_handling_fee_amount": _fees("fee_payment", "payment handling fee"),
+    "seller_paylater_handling_fee_amount": _fees("fee_payment", "pay-later handling fee"),
+    # service -> Shopee "Phí dịch vụ" (which includes Voucher Xtra and the infrastructure fee)
+    "voucher_xtra_service_fee_amount": _fees("fee_service", _SERVICE),
+    "bonus_cashback_service_fee_amount": _fees("fee_service", _SERVICE),
+    "vn_fix_infrastructure_fee": _fees("fee_service", "VN fixed infrastructure fee"),
+    # every other platform fee -> fees, stored in fee_other
+    "shipping_fee_guarantee_service_fee": _fees(
+        OTHER_COLUMN, "shipping-programme SERVICE fee, not a shipping charge (Shopee: PiShip fee)"
+    ),
+    "flash_sales_service_fee_amount": _fees(OTHER_COLUMN, _SERVICE),
+    "cofunded_promotion_service_fee_amount": _fees(OTHER_COLUMN, _SERVICE),
+    "live_specials_fee_amount": _fees(OTHER_COLUMN, _SERVICE),
+    "sfp_service_fee_amount": _fees(OTHER_COLUMN, _SERVICE),
+    "mall_service_fee_amount": _fees(OTHER_COLUMN, _SERVICE),
+    "pre_order_service_fee_amount": _fees(OTHER_COLUMN, _SERVICE),
+    "campaign_resource_fee": _fees(OTHER_COLUMN, _SERVICE),
+    "installation_service_fee": _fees(OTHER_COLUMN, _SERVICE),
+    "platform_special_service_fee_amount": _fees(OTHER_COLUMN, _SERVICE),
+    "seller_funded_user_spoint_service_fee": _fees(OTHER_COLUMN, _SERVICE),
+    "epr_pob_service_fee_amount": _fees(OTHER_COLUMN, _SERVICE),
+    "dt_handling_fee_amount": _fees(OTHER_COLUMN, "platform handling fee"),
+    "fee_per_item_sold_amount": _fees(OTHER_COLUMN, "platform per-item fee"),
+    "refund_administration_fee_amount": _fees(OTHER_COLUMN, "refund administration fee"),
+    "platform_semi_managed_commission_fee": _fees(OTHER_COLUMN, "semi-managed commission"),
+    "auto_post_shoppable_video_commission_fee": _fees(
+        OTHER_COLUMN, "platform commission on auto-posted shoppable videos"
+    ),
+    "brand_amplification_program_commission": _fees(OTHER_COLUMN, _PROGRAMME),
+    "brand_campaign_fee": _fees(OTHER_COLUMN, _PROGRAMME),
+    "campaign_period_fee_cfp_amount": _fees(OTHER_COLUMN, _PROGRAMME),
+    "campaign_period_fee_sp_amount": _fees(OTHER_COLUMN, _PROGRAMME),
+    "category_led_campaign_fee_amount": _fees(OTHER_COLUMN, _PROGRAMME),
+    "new_customer_growth_package_fee": _fees(OTHER_COLUMN, _PROGRAMME),
+    "store_gmv_growth_package_fee": _fees(OTHER_COLUMN, _PROGRAMME),
+    "target_product_gmv_growth_package_fee": _fees(OTHER_COLUMN, _PROGRAMME),
+    "seller_growth_fee_amount": _fees(OTHER_COLUMN, _PROGRAMME),
+    "smart_promotion_fee_amount": _fees(OTHER_COLUMN, _PROGRAMME),
+    "gmv_max_coupon_fee": _fees(OTHER_COLUMN, "coupon cost of a GMV Max campaign (not ad spend)"),
+    "ai_business_autopilot_marketing_cost": _fees(OTHER_COLUMN, _PROGRAMME),
+    "smart_shipping_fee_amount": _fees(
+        OTHER_COLUMN, "shipping-programme service fee (actual shipping is shipping_cost_amount)"
+    ),
+    "insurance_fee": _fees(OTHER_COLUMN, "platform insurance fee"),
+    "insurance_claim_adjustment": _fees(
+        OTHER_COLUMN, "insurance claim: TikTok's sign is kept, so a credit LOWERS the fees"
+    ),
+    "brand_amplification_program_fee_tax": _fees(OTHER_COLUMN, _FEE_VAT),
+    "brand_campaign_fee_tax": _fees(OTHER_COLUMN, _FEE_VAT),
+    "campaign_period_fee_cfp_tax_amount": _fees(OTHER_COLUMN, _FEE_VAT),
+    "campaign_period_fee_sp_tax_amount": _fees(OTHER_COLUMN, _FEE_VAT),
+    "category_led_campaign_fee_tax_amount": _fees(OTHER_COLUMN, _FEE_VAT),
+    "platform_semi_managed_commission_fee_tax": _fees(OTHER_COLUMN, _FEE_VAT),
+    "shipping_insurance_fee_tax_amount": _fees(OTHER_COLUMN, _FEE_VAT),
+    # seller-paid return / failed-delivery shipping -> shipping_net (Shopee: return shipping)
+    "buyer_fault_return_shipping_fee": FeeKey(
+        "return_ship_refund", COMPONENT_SHIPPING_NET, "return shipping the seller pays"
+    ),
+    "failed_delivery_shipping_fee": FeeKey(
+        "return_ship_failed", COMPONENT_SHIPPING_NET, "failed-delivery shipping the seller pays"
+    ),
+    # creator / affiliate commissions -> affiliate_commission
+    "affiliate_commission_amount": FeeKey("affiliate_commission", COMPONENT_AFFILIATE, _AFFILIATE),
+    "affiliate_ads_commission_amount": FeeKey(
+        "affiliate_commission", COMPONENT_AFFILIATE, "commission on an ad-boosted creator order"
+    ),
+    "affiliate_partner_commission_amount": FeeKey(
+        "affiliate_commission", COMPONENT_AFFILIATE, _AFFILIATE
+    ),
+    "external_affiliate_marketing_fee_amount": FeeKey(
+        "affiliate_commission", COMPONENT_AFFILIATE, _AFFILIATE
+    ),
+    "tap_shop_ads_commission": FeeKey("affiliate_commission", COMPONENT_AFFILIATE, _AFFILIATE),
+    "cofunded_creator_bonus_amount": FeeKey(
+        "affiliate_commission", COMPONENT_AFFILIATE, "creator bonus the seller co-funds"
+    ),
+    "cps_shop_ads_commission_tax_amount": FeeKey(
+        "affiliate_commission", COMPONENT_AFFILIATE, "VAT on the shop-ads (CPS) commission"
+    ),
+    # ad spend paid out of the order's revenue -> ads_spend (Shopee: fee_nttd, E80), never fees
+    "gmv_max_ad_fee_amount": FeeKey(
+        "fee_nttd",
+        COMPONENT_ADS,
+        "GMV Max ad spend taken from revenue: ad spend (the ads source counts it), never a fee",
+    ),
+    # never counted
+    "affiliate_commission_amount_before_pit": FeeKey(
+        None, None, "the pre-PIT copy of affiliate_commission_amount (equal on 901/901 orders)"
+    ),
+    "affiliate_commission_deposit": FeeKey(
+        None, None, "cash-timing hold; its release cancels it (9/9 orders sum to 0)"
+    ),
+    "affiliate_commission_release": FeeKey(
+        None, None, "cash-timing release of the deposit (9/9 orders sum to 0)"
+    ),
+}
+#: ``fee_tax_breakdown.fee`` keys -> canonical column (the counted keys of :data:`FEE_KEYS`).
 FEE_COLUMNS: dict[str, str] = {
-    "platform_commission_amount": "fee_fixed",
-    "dynamic_commission_amount": "fee_fixed",
-    "tsp_commission_amount": "fee_fixed",
-    "referral_fee_amount": "fee_fixed",
-    "transaction_fee_amount": "fee_payment",
-    "credit_card_handling_fee_amount": "fee_payment",
-    "seller_paylater_handling_fee_amount": "fee_payment",
-    "voucher_xtra_service_fee_amount": "fee_service",
-    "bonus_cashback_service_fee_amount": "fee_service",
-    "vn_fix_infrastructure_fee": "fee_service",
-    "affiliate_commission_amount": "affiliate_commission",
+    key: spec.column for key, spec in FEE_KEYS.items() if spec.column is not None
 }
 #: Fee keys that are not a cost of the order: cash-timing pairs, and a second representation of
 #: a fee already counted. Kept in the raw payload, never summed.
-IGNORED_FEES: frozenset[str] = frozenset(
-    {
-        "affiliate_commission_deposit",
-        "affiliate_commission_release",
-        "affiliate_commission_amount_before_pit",
-    }
-)
-#: ``fee_tax_breakdown.tax`` keys -> canonical column (reported withheld tax: stored, never a cost).
+IGNORED_FEES: frozenset[str] = frozenset(k for k, s in FEE_KEYS.items() if s.column is None)
+#: ``fee_tax_breakdown.tax`` keys -> canonical column (reported withheld tax: stored, never a
+#: cost; owner R4, 2026-11-15). Every other ``tax.*`` key is not read at all.
 TAX_COLUMNS: dict[str, str] = {
     "vat_amount": "vat_withheld",
     "local_vat_amount": "vat_withheld",
     "pit_amount": "pit_withheld",
 }
+_LOGGED_UNKNOWN: set[str] = set()
+
+
+def fee_key(key: str) -> FeeKey:
+    """The :data:`FEE_KEYS` row of ``key``; an unknown key is a platform fee (``fee_other``),
+    logged once per process with its key (a vendor field name, no payload value)."""
+    spec = FEE_KEYS.get(key)
+    if spec is not None:
+        return spec
+    if key not in _LOGGED_UNKNOWN:
+        _LOGGED_UNKNOWN.add(key)
+        logger.warning("tiktok_fee_key_unknown", extra={"fee_key": _code(key)})
+    return FeeKey(OTHER_COLUMN, COMPONENT_FEES, "unknown key: a platform fee by default")
+
 
 _DONE = frozenset({OrderStatus.DELIVERED.value, OrderStatus.RETURNED.value})
 _ENUM_CHARS = re.compile(r"[^A-Za-z0-9_]")
@@ -257,12 +414,13 @@ def map_return_status(raw: Any) -> tuple[str | None, str | None]:
 
 def map_status(
     raw: Any, *, paid: bool = False, return_status: Any = None
-) -> tuple[str, str | None]:
+) -> tuple[str | None, str | None]:
     """``(order_lines status, warning or None)`` for a TikTok order / line status.
 
     A return / refund state (``return_status``, of this line) wins over a delivered or in-transit
     order, never over a cancellation or an unpaid / on-hold order. An unknown order status is
-    ``in_transit`` when ``paid``, else ``pending``."""
+    ``None`` (unknown, stored NULL), paid or not: never a guess (owner #327). ``paid`` is kept
+    for the callers' signature."""
     if _cancelled(raw):
         return OrderStatus.CANCELLED.value, None
     key = _key(raw)
@@ -272,8 +430,7 @@ def map_status(
     mapped = _STATUS_MAP.get(key)
     if mapped is not None:
         return mapped, None
-    fallback = OrderStatus.IN_TRANSIT.value if paid else "pending"
-    return fallback, f"{WARN_STATUS}:{_code(raw) or 'unknown'}"
+    return None, f"{WARN_STATUS}:{_code(raw) or 'unknown'}"
 
 
 # -- order -> lines -------------------------------------------------------------------------
@@ -364,6 +521,7 @@ def map_order_lines(
             if refund is not None and order_status not in {"pending", "on_hold", "cancelled"}:
                 status = refund
         original, seller_off, platform_off = originals[line_no], seller[line_no], platform[line_no]
+        product_id = _text(item.get("product_id"))
         shop_voucher = platform_voucher = ZERO
         detail = details.get(_text(item.get("id")))
         if detail is not None:
@@ -397,8 +555,10 @@ def map_order_lines(
                 status=status,
                 paid_at=paid_at,
                 completed_at=delivered_at if status in _DONE else None,
-                item_id=_text(item.get("product_id")) or "",
-                variation_id=_text(item.get("sku_id")) or "",
+                item_id=product_id or UNMAPPED_ITEM,
+                variation_id=(_text(item.get("sku_id")) or "")
+                if product_id
+                else ITEM_LEVEL_VARIATION,
                 variation_name=_text(item.get("sku_name"), 128),
                 variation_sku=_text(item.get("seller_sku"), 128),
                 qty=1,
@@ -469,6 +629,7 @@ def map_statement(
 
     columns: dict[str, Decimal] = {}
     other: dict[str, Decimal] = {}
+    unknown: set[str] = set()
     statement_ids: set[str] = set()
     for tx in txs:
         if sid := _text(tx.get("statement_id")):
@@ -481,13 +642,15 @@ def map_statement(
         breakdown = _map(tx.get("fee_tax_breakdown"))
         for key, value in _map(breakdown.get("fee")).items():
             amount = _money(value)
-            if amount is None or key in IGNORED_FEES:
+            if amount is None:
                 continue
-            column = FEE_COLUMNS.get(key)
-            if column is None:
+            spec = fee_key(key)
+            if key not in FEE_KEYS:
+                unknown.add(key)
+            if spec.column == OTHER_COLUMN:
                 _add(other, key, -amount)
-            else:
-                _add(columns, column, -amount)
+            elif spec.column is not None:
+                _add(columns, spec.column, -amount)
         for key, value in _map(breakdown.get("tax")).items():
             column, amount = TAX_COLUMNS.get(key), _money(value)
             if column is not None and amount is not None:
@@ -523,14 +686,17 @@ def map_statement(
         paid_on=day_of(max(times)) if times else None,
         payout=payout,
         net_shipping_cost=-net_shipping if net_shipping is not None else None,
-        fee_other=sum(other.values(), ZERO) if other else None,
+        # always stated on a settled order: a NULL would keep a stale stored value (the writer
+        # never clears with NULL) after a key moved out of fee_other
+        fee_other=sum(other.values(), ZERO),
         source=SOURCE_API,
         source_rank=SOURCE_RANK[SOURCE_API],
         source_version=STATEMENT_SOURCE_VERSION,
         raw_payload_id=raw_payload_id,
         **columns,
     )
-    return MappedSettlement(settlement, dict(sorted(other.items())), ())
+    warnings = tuple(f"{WARN_FEE_KEY_UNKNOWN}:{_code(k)}" for k in sorted(unknown))
+    return MappedSettlement(settlement, dict(sorted(other.items())), warnings)
 
 
 # -- one order ------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 # ADR-093: Replenish Inventory — an inventory-risk forecaster with a human-relayed supplier and a stock-health measure
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-05
 **Deciders:** grill-with-docs (Architect) with user
 

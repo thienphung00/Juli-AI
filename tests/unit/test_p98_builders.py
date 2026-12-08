@@ -361,6 +361,27 @@ async def test_kol_setup_facts_and_errors(session):
         assert measured["1001"]["orders"] > 0 and measured["1003"] is None
         assert s["sample"]["cost"] == 2 * s["sample"]["unit_cost"] + 20_000
         assert s["inputs"]["commission_pct"] == 12
+        # owner 2026-12-07: "Thêm vào kế hoạch" saves the setup as one affiliate card
+        assert s["spec"] == {
+            "kind": "affiliate",
+            "targets": ["1001", "1003"],
+            "commission_pct": 12,
+            "target_campaign": False,
+            "sample_qty": 2,
+            "sample_ship_fee": 20_000,
+        }
+        saved = await client.post(
+            f"{B}/group",
+            json={
+                "versions": [s["spec"]],
+                "members": [0],
+                "days": 30,
+                "acknowledge_breaches": True,
+                "as_of": AS_OF.isoformat(),
+            },
+        )
+        assert saved.status_code == 201, saved.text
+        assert len(saved.json()["saved"]) == 1
         gone = await client.post(
             f"{B}/kol/setup",
             json={"kols": [{"kol_key": "nobody", "item_ids": ["1001"], "commission_pct": 5}]},

@@ -102,7 +102,7 @@ _TIKTOK: Mapping[str, Capability] = MappingProxyType(
         "live_schedule": Capability(Route.none, "TikTok Shop chưa có API đặt lịch LIVE cho shop."),
         "shop_tab": Capability(Route.connector, "TikTok Shop không có API chỉnh tab Shop."),
         "unsettled_orders": Capability(
-            Route.none, "no settlement read for TikTok Shop in Juli yet"
+            Route.api, "TikTok Shop Open API reads the order settlements (finance)"
         ),
     }
 )
@@ -119,3 +119,19 @@ def can(platform: str, capability: str) -> Capability:
     if capability not in CAPABILITIES:
         raise KeyError(f"unknown capability {capability!r}")
     return _ROWS.get(platform, {}).get(capability, NOT_DECLARED)
+
+
+def reads_seller_centre(platform: str) -> bool:
+    """Juli reads this platform's orders from the Seller Centre pages (the Connector). What
+    stands on those pages comes with it: stock history, voucher / affiliate lines, ads spend
+    every day, and the recommendation engine's draft cards. A platform read through its open
+    API has none of these until its own adapter adds them (ads: a separate grant)."""
+    return can(platform, "read_orders").route is Route.connector
+
+
+_NAMES: Mapping[str, str] = MappingProxyType({"shopee": "Shopee", "tiktok": "TikTok Shop"})
+
+
+def platform_name(platform: str) -> str:
+    """The name a seller reads for the platform (prompts, answers)."""
+    return _NAMES.get(platform, platform)

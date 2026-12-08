@@ -30,7 +30,7 @@ wait for the cold-start engine.
 
 | Exit | Delivers | Explicitly deferred |
 |------|----------|---------------------|
-| **C1 — Warm Sign-in** | Real TikTok Shop OAuth → `seller_connect` rows; token refresh; **authenticated read APIs** resolving `shop_id` from session; Login mode on Demo for **one pre-connected reference shop** (warm path — Fujiwa-equivalent history already in Postgres) | Cold-start backfill engine; self-serve connect for arbitrary new shops |
+| **C1 — Warm Sign-in** | Real TikTok Shop OAuth → `seller_connect` rows; token refresh; **authenticated read APIs** resolving `shop_id` from session; Login mode on Demo for **one pre-connected reference shop** (warm path — client shop A-equivalent history already in Postgres) | Cold-start backfill engine; self-serve connect for arbitrary new shops |
 | **C2 — Cold-start fleet** | **Cold-start backfill engine** (30–90d progressive per KPI domain, older async, resumable checkpoints per shop+domain+window); self-serve new shops; shared Partner rate limiter per credential+endpoint | — |
 
 Additional locks:
@@ -39,7 +39,7 @@ Additional locks:
   readiness** envelopes) while C1 ships real OAuth on the warm reference shop.
 - **CDP slice 3.5-D** (real execution workers) waits on **C1 credentials at minimum**;
   C2 is not required before first approve-gated Partner writes on the reference shop.
-- **Phase 2.9 `analytics_backfill`** remains Fujiwa historical warm — not the cold-start
+- **Phase 2.9 `analytics_backfill`** remains client shop A historical warm — not the cold-start
   engine (see CONTEXT **Cold-start backfill**).
 
 ## Consequences

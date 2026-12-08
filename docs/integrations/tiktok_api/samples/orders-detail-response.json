@@ -2,7 +2,7 @@
   "_meta": {
     "captured_at": "2026-07-09",
     "region": "VN",
-    "merchant": "Fujiwa",
+    "merchant": "ClientShopA",
     "endpoint": "GET /order/202507/orders",
     "api_version": "202507",
     "contract_section": "§A-5",
@@ -27,9 +27,9 @@
               "original_price": "168000",
               "package_id": "1153486604836964618",
               "product_id": "1729700293904403063",
-              "product_name": "Nước Uống Ion Kiềm Cao Cấp Đóng Chai Fujiwa Vietnam",
+              "product_name": "Nước Uống Ion Kiềm Cao Cấp Đóng Chai ClientShopA Vietnam",
               "sale_price": "168000",
-              "seller_sku": "FUJIWA02-450",
+              "seller_sku": "CLIENTSHOPA02-450",
               "sku_id": "1729700293904534135",
               "tracking_number": "3220279504"
             }

@@ -59,7 +59,10 @@ async def test_the_seller_routes_download_both_workbooks(session):
     assert pid in _attachment(prod) and _sheets(prod) == TQ_PRODUCT_SHEETS
     plan_name = _attachment(plan)
     assert plan_name.startswith("Juli_KeHoach_") and f"{CUR_END:%d%m%Y}.xlsx" in plan_name
-    assert _sheets(plan)[:2] == [kh.SHEET_HISTORY, kh.SHEET_GOAL] and _sheets(plan)[-1] == "KOL"
+    assert _sheets(plan)[:2] == [kh.SHEET_HISTORY, kh.SHEET_GOAL] and _sheets(plan)[-2:] == [
+        "KOL",
+        kh.SHEET_STOCK,
+    ]
     assert bad.status_code == 422
 
 

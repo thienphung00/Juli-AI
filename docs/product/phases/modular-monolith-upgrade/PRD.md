@@ -119,7 +119,7 @@ Engineer, QA Engineer, Product Manager, Meta/Executor/Review Agent).
 - Good tests assert external behavior: forbidden import edges fail; non-owner write
   helpers are not part of public facades; dispatcher ports accept fakes; ownership
   registry validates completeness for all `__tablename__`s and `@task` names.
-- Prior art: `agent-runtime/scripts/ci/audit_cycles.py`, `audit_module_drift.py`,
+- Prior art: `archive/agent-runtime-2026-12:agent-runtime/scripts/ci/audit_cycles.py`, `audit_module_drift.py`,
   unit tests under `tests/unit/` for dispatchers and TikTok rate limiter;
   existing two-tier CI in `.github/workflows/pr.yml` (fast PR + full merge_group).
 - Modules under test: Ownership Registry, Boundary Contract, Module Facades,

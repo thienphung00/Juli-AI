@@ -91,7 +91,7 @@ def _refuse_unbound_sandbox_read(config: ClientFactoryConfig) -> None:
 
 @dataclass(frozen=True)
 class ProductionReadResources:
-    """Layer 1 read resources wired to a Fujiwa production-read client."""
+    """Layer 1 read resources wired to a client shop A production-read client."""
 
     authorization: AuthorizationResource
     orders: OrdersResource

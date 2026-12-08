@@ -195,7 +195,10 @@ export function Row({
   const setCode = (v: string) => setTyped(v);
   // K3: the card's current job (the revert job while an undo is queued)
   const href = fillOff ? null : (jobHref(c.job) ?? (c.open_job ? fillJobHref(c.open_job) : null));
-  const markable = c.can_mark_done ?? ((c.state === "da_dien" || (sample && c.state === "cho_dien")) && !c.executed_at);
+  // M10 (b1207): the sample shop has no Connector, so the server's can_mark_done (a forward fill job
+  // exists) is always false there; the reviewer marks any approved, not-yet-done card themselves
+  const sampleMarkable = (c.state === "cho_dien" || c.state === "da_dien") && !c.executed_at;
+  const markable = sample ? sampleMarkable : (c.can_mark_done ?? (c.state === "da_dien" && !c.executed_at));
   const markDone = async () => {
     setBusy(true);
     setError(null);

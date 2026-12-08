@@ -28,6 +28,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import PLATFORM_SHOPEE, PlatformDailyMetric
+from juli_backend.models.models import Shop
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.repositories import (
     AdCampaignPurposesReadRepo,
@@ -64,7 +65,11 @@ from juli_backend.services.shopee_analytics.rules_view import (
     read_rules,
     with_sku_aliases,
 )
-from juli_backend.services.shopee_analytics.stored import last_complete_day
+from juli_backend.services.shopee_analytics.stored import (
+    OutcomeCover,
+    last_complete_day,
+    outcome_cover,
+)
 from juli_backend.services.shopee_analytics.windows import (
     Anchor,
     PeriodChoice,
@@ -72,7 +77,7 @@ from juli_backend.services.shopee_analytics.windows import (
     choose_anchor,
     choose_periods,
 )
-from juli_backend.services.shopee_profit import as_of_store
+from juli_backend.services.shopee_profit import as_of_store, settled_fee_rates
 from juli_backend.services.shopee_profit.ads_days import (
     SOURCE_CONNECTOR,
     SOURCE_DAILY_REPORT,
@@ -175,10 +180,15 @@ class ShopContext:
     #: per-item phí cố định rates learned from settled orders, and the items too young to learn
     item_rates: Mapping[str, Decimal] = field(default_factory=dict)
     not_learned_items: Mapping[str, int] = field(default_factory=dict)
+    #: a settlement-only shop (TikTok): the stamp of the rates learned on its own settled orders
+    #: (``"none"`` = nothing learned, so an unsettled order's fee is unknown); None for Shopee
+    settled_stamp: str | None = None
 
     @property
     def fee_stamp(self) -> str:
         """What a stored day records as the fee estimate it used (see ``fee_table.fee_stamp``)."""
+        if self.settled_stamp is not None:
+            return self.settled_stamp
         return fee_table.fee_stamp(self.service_rate, self.piship, self.item_rates)
 
     def db_schedules(self, item_ids: list[str]) -> dict[str, FeeSchedule]:
@@ -348,11 +358,26 @@ async def load_context(session: AsyncSession, shop_id: uuid.UUID) -> ShopContext
         p.campaign_key: p.purpose for p in await AdCampaignPurposesReadRepo(session).latest(shop_id)
     }
     learning = await fee_learning(session, shop_id)
+    settled_stamp = None
+    shop = await session.get(Shop, shop_id)
+    platform = shop.platform if shop is not None else PLATFORM_SHOPEE
+    if platform in settled_fee_rates.SETTLEMENT_ONLY_PLATFORMS:
+        # B6-2: a TikTok order's fees are its settlement's; an order with no settlement yet is
+        # estimated from the rates learned on this shop's own settled orders, the same rows the
+        # stored rebuild uses (one path: stored and live read this context)
+        learned = await settled_fee_rates.load(session, shop_id, platform)
+        settled_stamp = learned.stamp
+        formula_rows = (
+            [fee_table.FormulaRow((), settled_fee_rates.EPOCH, learned.components())]
+            if not learned.empty
+            else []
+        )
     return ShopContext(
         catalog,
         rules,
         formula_rows,
         purposes,
+        settled_stamp=settled_stamp,
         service_rate=learning.service_rate,
         piship=learning.piship,
         item_rates=learning.item_rates,
@@ -549,12 +574,13 @@ class ShopTotals:
     window_days: int
     period: tuple[date, date] | None = None
     #: batch-1204 T2: Shopee's own cancelled / returned day totals (shop_overview ``extra``),
-    #: summed over the window; ``None`` = no day carries the key (never 0). The cancelled pair
-    #: is set only when EVERY counted day carries it, else the flagged line fallback is used.
+    #: summed over the days that carry the key; ``None`` = no day carries it (never 0). B5-3:
+    #: ``outcome_days`` holds (days with the key, counted days) per figure; empty = full.
     cancelled_gmv: Decimal | None = None
     cancelled_orders: int | None = None
     returned_gmv: Decimal | None = None
     returned_orders: int | None = None
+    outcome_days: dict[str, tuple[int, int]] = field(default_factory=dict)
 
     @property
     def complete(self) -> bool:
@@ -568,27 +594,29 @@ def _extra_number(row: Any, key: str) -> Decimal | None:
     return Decimal(str(value))
 
 
-def day_outcome_totals(rows: Iterable[Any]) -> dict[str, Decimal | None]:
+_OUTCOME_KEYS = (
+    ("cancelled_gmv", "cancelled_sales"),
+    ("cancelled_orders", "cancelled_orders"),
+    ("returned_gmv", "returned_sales"),
+    ("returned_orders", "returned_orders"),
+)
+
+
+def day_outcome_cover(rows: Iterable[Any]) -> dict[str, OutcomeCover]:
     """Shopee's cancelled / returned day totals of the window's ``shop_overview`` confirmed day
-    rows (T2-3: JSONB ``extra`` keys ``cancelled_sales`` / ``cancelled_orders`` /
-    ``returned_sales`` / ``returned_orders``). A pair is the sum over the days that carry it and is
-    ``None`` when no day does, or, for the cancelled pair, when a counted day lacks it (the
-    flagged fallback then covers the whole window, never a mix)."""
+    rows (JSONB ``extra`` keys ``cancelled_sales`` / ``cancelled_orders`` / ``returned_sales`` /
+    ``returned_orders``), ONE rule per figure over the counted days (B5-3, owner #345): every day
+    carries the key = the full total; some = the partial sum with (covered, counted); none =
+    ``total`` None (unknown, never 0). A stated 0 is covered; an absent key is not."""
     counted = [r for r in rows if r.segment == "all" and order_day(r) is not None]
-    out: dict[str, Decimal | None] = {}
-    for name, key in (
-        ("cancelled_gmv", "cancelled_sales"),
-        ("cancelled_orders", "cancelled_orders"),
-        ("returned_gmv", "returned_sales"),
-        ("returned_orders", "returned_orders"),
-    ):
-        values = [_extra_number(r, key) for r in counted]
-        got = [v for v in values if v is not None]
-        whole = bool(got) and len(got) == len(counted)
-        out[name] = (
-            sum(got, ZERO) if (whole if name.startswith("cancelled") else bool(got)) else None
-        )
-    return out
+    return {
+        name: outcome_cover([_extra_number(r, key) for r in counted]) for name, key in _OUTCOME_KEYS
+    }
+
+
+def day_outcome_totals(rows: Iterable[Any]) -> dict[str, Decimal | None]:
+    """The figures of :func:`day_outcome_cover` without the coverage (the partial sum, or None)."""
+    return {name: c.total for name, c in day_outcome_cover(rows).items()}
 
 
 async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Window) -> ShopTotals:
@@ -608,14 +636,15 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
             by_day[r.day] = got
     gmv = sum((v[0] for v in by_day.values()), ZERO)
     orders = sum((v[1] for v in by_day.values()), ZERO)
-    out = day_outcome_totals(rows)
-    cancelled_orders = out["cancelled_orders"]
-    returned_orders = out["returned_orders"]
+    cover = day_outcome_cover(rows)
+    cancelled_orders = cover["cancelled_orders"].total
+    returned_orders = cover["returned_orders"].total
     outcomes: dict[str, Any] = {
-        "cancelled_gmv": out["cancelled_gmv"],
+        "cancelled_gmv": cover["cancelled_gmv"].total,
         "cancelled_orders": None if cancelled_orders is None else _int(cancelled_orders),
-        "returned_gmv": out["returned_gmv"],
+        "returned_gmv": cover["returned_gmv"].total,
         "returned_orders": None if returned_orders is None else _int(returned_orders),
+        "outcome_days": {name: (c.covered, c.counted) for name, c in cover.items()},
     }
     if len(by_day) == window.days:
         return ShopTotals(gmv, _int(orders), "daily", len(by_day), window.days, **outcomes)
@@ -637,6 +666,7 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
             window.days,
             window.days,
             (window.start, window.end),
+            **outcomes,
         )
     if by_day:
         return ShopTotals(gmv, _int(orders), "partial_daily", len(by_day), window.days, **outcomes)

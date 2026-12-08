@@ -59,7 +59,7 @@ Alternatives considered:
 
 2. **Speed layer (OLTP-shaped):** Deployed material webhook handoff → ETL → enqueue → **targeted
    Partner fetch** → Shared Compute Orchestrator (bronze append → silver upsert → gold envelope
-   write). Primary freshness driver for Mock Fujiwa prove-out. **Hourly Mock reference-shop reconcile**
+   write). Primary freshness driver for Mock client shop A prove-out. **Hourly Mock reference-shop reconcile**
    remains the narrow speed-adjacent exception (single tenant, ADR-048).
 
 3. **Batch layer (OLAP-shaped):** **Daily staggered per-shop reconcile**, cold-start checkpoint
@@ -77,7 +77,7 @@ Alternatives considered:
 | PRD | Name | Scope | Exit gate | Depends on |
 |-----|------|-------|-----------|------------|
 | **3.5-A0** | Foundation — Medallion + serving | `bronze`/`silver`/`gold`/`ops` schemas; flexible `gold.kpi_envelopes`; per-domain one-writer cutover (ADR-046); gold client exposure; ML gold stub OK | Schemas + first domain cutover + serving gold contract live; **no** full speed webhook path required | — |
-| **3.5-A1** | Speed layer | Deployed material handoff → targeted fetch → Shared Compute → gold; **five Demo KPIs** (ADR-049); hourly Fujiwa only | Webhook-driven `computed_at` advances on Demo Analytics for B′ five KPIs | **A0** |
+| **3.5-A1** | Speed layer | Deployed material handoff → targeted fetch → Shared Compute → gold; **five Demo KPIs** (ADR-049); hourly client shop A only | Webhook-driven `computed_at` advances on Demo Analytics for B′ five KPIs | **A0** |
 | **3.5-A2** | Batch layer | Daily staggered reconcile; cold-start checkpoints when needed; dual budgets (Partner API + Postgres I/O); batch writes same gold | Fleet backstop scheduler + budget guards proven; reconcile heals gaps without speed-path duplication | **A0**; may **parallel A1** after A0 |
 | **3.5-B** | Decisions | Rules scoring on shared compute trigger ([#599](https://github.com/thienphung00/Juli-AI/issues/599)) | Decision feed freshness on continuous spine | **A1** (not full A2) |
 | **Demo UI** | Track B ([#600](https://github.com/thienphung00/Juli-AI/issues/600)) | CDP-honest Analytics + Decision automation UX | Browser-verified Demo | Parallel; fixtures until A1 contract |
@@ -108,7 +108,7 @@ A0 (Foundation) ──→ A1 (Speed) ──→ B (Decisions #599)
 | Deployed material handoff + targeted fetch | **A1** |
 | A-7 cancellations, A-38/A-39 ops guard, fan-out guard | **A1** (speed-path ingest hygiene) |
 | Five Demo Main KPI precompute | **A1** |
-| Hourly Fujiwa reconciler | **A1** (narrow Mock exception) |
+| Hourly client shop A reconciler | **A1** (narrow Mock exception) |
 | Daily staggered reconcile scheduler | **A2** |
 | Cold-start bronze/checkpoints (fleet) | **A2** (when gap requires; full engine 3.5-C) |
 | Partner API + Postgres I/O budgets | **A2** |

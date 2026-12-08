@@ -20,14 +20,14 @@
 > [#469](https://github.com/thienphung00/Juli-AI/issues/469) catalog ·
 > [#470](https://github.com/thienphung00/Juli-AI/issues/470) orchestrator ·
 > [#471](https://github.com/thienphung00/Juli-AI/issues/471) coverage ·
-> [#472](https://github.com/thienphung00/Juli-AI/issues/472) HITL Fujiwa run.
+> [#472](https://github.com/thienphung00/Juli-AI/issues/472) HITL client shop A run.
 
 ## Problem Statement
 
 Juli needs historical shop performance in Supabase so Demo/Dashboard Analytics and a
 later pricing model can share one schema. Today’s analytics poll covers short windows;
 we do not yet have a reliable ~4-month history (from 2026-03-16) for Revenue, Product
-funnel, and LIVE on the Fujiwa reference shop. A naïve “pull everything in one day”
+funnel, and LIVE on the client shop A reference shop. A naïve “pull everything in one day”
 approach fights Partner API reliability (~78% success near 400 calls; ~46% near 1000).
 
 ## Solution
@@ -42,7 +42,7 @@ fit in this phase (owner specifies pricing dataset steps later).
 
 ## User Stories
 
-1. As a data engineer, I want a shop-parameterized backfill job for Fujiwa first, so that
+1. As a data engineer, I want a shop-parameterized backfill job for client shop A first, so that
    Phase 3 can reuse the same path for other connected shops without a schema fork.
 2. As a data engineer, I want the backfill window to start at 2026-03-16 and end at TikTok’s
    `latest_available_date`, so that history matches what Partner Analytics can actually serve.
@@ -84,7 +84,7 @@ fit in this phase (owner specifies pricing dataset steps later).
 18. As an operator, I want `100005` / rate-limit and transient failures to retry with
     backoff without advancing the failed partition, so that flaky Partner responses do
     not corrupt progress.
-19. As a security-conscious engineer, I want Fujiwa production reads only (no Section B
+19. As a security-conscious engineer, I want client shop A production reads only (no Section B
     writes), so that backfill cannot mutate shop state.
 20. As an ML/pricing stakeholder, I want historical rows in Supabase first, with pricing
     export/model instructions deferred, so that model work can start once data exists
@@ -122,7 +122,7 @@ fit in this phase (owner specifies pricing dataset steps later).
 Prefer multi-day ranges only where the API returns daily `intervals[]` (A-36, A-29).
 Use **1-day** windows for A-34 and A-37.
 
-### Scale assumptions (Fujiwa)
+### Scale assumptions (client shop A)
 
 - ~129 calendar days in window; ~117 products; A-34 ~3 pages/day at page_size 50.
 - ~550–600 successful calls total ≈ ~2 budgeted runs at ~400 attempts — **not** one
@@ -132,14 +132,14 @@ Use **1-day** windows for A-34 and A-37.
 
 - Shared schema only ([ADR-029](../../../adr/029-phase-2.9-analytics-historical-backfill.md)).
 - Parallel to 2.6/2.7; non-blocking.
-- Fujiwa exit; `shop_id`-parameterized for Phase 3.
+- Client shop A exit; `shop_id`-parameterized for Phase 3.
 - No Demo/Dashboard UI; no new seller-facing read API required for exit.
 - Pricing-model dataset/export/fit **deferred**.
 
 ### Assumptions
 
-- Partner will continue to serve analytics history back to 2026-03-16 for Fujiwa.
-- Existing OAuth/credential path for Fujiwa remains valid for Section A reads.
+- Partner will continue to serve analytics history back to 2026-03-16 for client shop A.
+- Existing OAuth/credential path for client shop A remains valid for Section A reads.
 - Local RateLimiter (~10 req/min/endpoint) and Partner `100005` both apply; soft cap
   is the primary governor for run size.
 
@@ -150,7 +150,7 @@ Use **1-day** windows for A-34 and A-37.
   fixtures.
 - Test modules: backfill runner, partition progress, ETL expanders for A-36/A-34/A-28/
   A-29/A-37/A-2, coverage reporter.
-- Prior art: analytics poll ETL upsert tests and Fujiwa polling orchestration tests —
+- Prior art: analytics poll ETL upsert tests and client shop A polling orchestration tests —
   extend patterns rather than inventing a second harness.
 - Do not require live Partner calls in CI; use contract fixtures / recorded responses.
 
@@ -161,7 +161,7 @@ Use **1-day** windows for A-34 and A-37.
 - Ads / Marketing API metrics.
 - Product Impressions / Product Views (needs A-33 or better — deferred).
 - A-26 minute LIVE, A-27 per-live products, A-31/A-32 SKU detail fan-out.
-- Multi-shop exit (parameterize only; Fujiwa is the exit shop).
+- Multi-shop exit (parameterize only; client shop A is the exit shop).
 - Net Revenue computation (returns/fees); store GMV only.
 - Blocking Phase 2.6 / 2.7 exit gates.
 
@@ -180,7 +180,7 @@ Use **1-day** windows for A-34 and A-37.
 
 - [ ] Additive schema columns (if needed) applied via schema-only migration
 - [ ] Resumable backfill job with partition progress + ~400-call soft cap
-- [ ] Fujiwa window 2026-03-16 → `latest_available_date` loaded for endpoint set A
+- [ ] client shop A window 2026-03-16 → `latest_available_date` loaded for endpoint set A
 - [ ] ≥95% days with Revenue (A-36) + LIVE overview (A-29); ≥90% days with A-34
 - [ ] Coverage report published; gaps listed and resumable
 - [ ] GMV labeled correctly; Ads and Product Impressions/Views documented as out

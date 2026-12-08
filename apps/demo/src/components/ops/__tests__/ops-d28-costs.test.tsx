@@ -55,9 +55,9 @@ describe("Chi phí tab", () => {
 
   it("per-shop rows: custom caps in pink with · riêng, states", async () => {
     await openCosts();
-    const [fujiwa, thao] = screen.getAllByTestId("cost-row");
-    expect(fujiwa).toHaveTextContent("Fujiwa Vietnam Store$18.86$10.00 / tháng · riêngDừng (riêng)");
-    expect(within(fujiwa).getByText("$10.00 / tháng · riêng")).toHaveStyle({ color: "#b0386a" });
+    const [clientShopA, thao] = screen.getAllByTestId("cost-row");
+    expect(clientShopA).toHaveTextContent("ClientShopA Vietnam Store$18.86$10.00 / tháng · riêngDừng (riêng)");
+    expect(within(clientShopA).getByText("$10.00 / tháng · riêng")).toHaveStyle({ color: "#b0386a" });
     expect(thao).toHaveTextContent("$5.00 / tháng");
     expect(thao).not.toHaveTextContent("riêng");
     expect(thao).toHaveTextContent("Bình thường");

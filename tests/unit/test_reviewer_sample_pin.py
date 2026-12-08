@@ -5,7 +5,7 @@ gateway. Listed in ``REVIEWER_SAMPLE_SHOP_IDS`` (and pinned through ``REVIEWER_S
 shown UNMASKED (its names are synthetic) but stays read-only: Duyệt / Thực thi are the same
 simulation as on a masked pin, and every sandbox-only route refuses. The pin is ``sample`` only
 when every check holds; any failing check is the P32 ``masked`` mode, with a warning naming the
-reason. Fujiwa's id is refused as sample whatever the env says.
+reason. Client shop A's id is refused as sample whatever the env says.
 
 Same shape as ``test_reviewer_sandbox_live.py`` / ``test_reviewer_two_pins.py``: real signed
 tokens through the real ``get_current_user``, SQLite.
@@ -55,7 +55,7 @@ from tests.support import reviewer as rv
 from tests.support.api import build_app, client_for
 from tests.support.builders import utc_now_naive
 
-FUJIWA = uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f")
+CLIENT_SHOP_A = uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f")
 SAMPLE_SHOP_NAME = "Dữ liệu mẫu"
 SAMPLE_TITLE = "Hộp đựng gia vị Nhà Mây 6 ngăn"
 CLEAN = PinShopFacts(platform="shopee", tiktok_linked=False, credential_rows=0, kind="sample")
@@ -223,10 +223,10 @@ def test_the_sandbox_shop_listed_as_sample_loses_its_writes(monkeypatch):
     assert pin.writes_disabled_reason == REASON_SAMPLE_TIKTOK_CREDENTIAL
 
 
-def test_fujiwa_is_refused_as_sample_whatever_the_env_says(monkeypatch, caplog):
-    _pin(monkeypatch, FUJIWA, sample=(FUJIWA,))
+def test_client_shop_a_is_refused_as_sample_whatever_the_env_says(monkeypatch, caplog):
+    _pin(monkeypatch, CLIENT_SHOP_A, sample=(CLIENT_SHOP_A,))
     with caplog.at_level(logging.WARNING, logger="juli_backend.services.reviewer.sandbox"):
-        pin = _decide(FUJIWA)
+        pin = _decide(CLIENT_SHOP_A)
     assert (pin.mode, pin.mask, pin.writes_enabled) == (MODE_MASKED, True, False)
     assert pin.writes_disabled_reason == REASON_SAMPLE_REFUSED_SHOP
     assert any(r.__dict__.get("reason") == REASON_SAMPLE_REFUSED_SHOP for r in caplog.records)
@@ -265,7 +265,7 @@ async def _sample_shop(session) -> rv.ReferenceShop:
 
 @pytest.fixture
 async def world(session, monkeypatch):
-    """Fujiwa-like masked pin first, the synthetic sample shop second, the sandbox third."""
+    """ClientShopA-like masked pin first, the synthetic sample shop second, the sandbox third."""
     seller = await rv.seed_reference_shop(session)
     sample = await _sample_shop(session)
     sandbox = await rv.seed_reference_shop(

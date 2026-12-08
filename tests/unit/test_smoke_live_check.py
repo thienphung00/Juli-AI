@@ -544,3 +544,232 @@ def test_a_raised_error_prints_type_and_sqlstate_only() -> None:
     detail = smoke._raised(_DbError("row value 123 at host db.example"))
     assert detail == "raised _DbError (sqlstate 25006)"
     assert "db.example" not in smoke._raised(ValueError("db.example"))
+
+
+# ------------------------------------------------------------------ G1: one RO connection, guards
+class _FakeCursor:
+    def __init__(self, log: list[str]) -> None:
+        self.log = log
+
+    def execute(self, statement: str) -> None:
+        self.log.append(statement)
+
+    def close(self) -> None:
+        self.log.append("close")
+
+
+class _FakeDbapi:
+    @staticmethod
+    def await_(value: Any) -> Any:
+        return value
+
+    def __init__(self) -> None:
+        self.log: list[str] = []
+
+    def cursor(self) -> _FakeCursor:
+        return _FakeCursor(self.log)
+
+    def commit(self) -> None:
+        self.log.append("commit")
+
+
+@pytest.fixture
+def ro_eng(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    dsn = tmp_path / "ro.dsn"
+    dsn.write_text("postgresql://u:p@localhost:6543/db?sslmode=require")
+    monkeypatch.setattr(smoke, "DSN_FILE", dsn)
+    return smoke.ro_engine()
+
+
+def test_ro_engine_is_one_connection_with_an_acquire_timeout(ro_eng: Any) -> None:
+    pool = ro_eng.sync_engine.pool
+    assert pool.size() == 1
+    assert pool._max_overflow == 0
+    assert pool._timeout == 30
+
+
+def test_ro_session_settings_are_issued_on_every_new_connection(ro_eng: Any) -> None:
+    fake = _FakeDbapi()
+    assert len(ro_eng.sync_engine.pool.dispatch.connect) >= 1  # dialect adds its own
+    smoke.apply_ro_settings(fake, smoke.ro_session_settings())
+    settings = list(smoke.ro_session_settings())
+    assert any("idle_in_transaction_session_timeout" in s and "120s" in s for s in settings)
+    assert fake.log == [*settings, "close", "commit"]
+
+
+def test_a_second_checkout_while_the_first_is_held_times_out_not_a_second_session() -> None:
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
+    from sqlalchemy.pool import QueuePool
+
+    opened: list[int] = []
+
+    def creator() -> object:
+        opened.append(1)
+        return object()
+
+    pool = QueuePool(creator, pool_size=1, max_overflow=0, timeout=0.2)
+    first = pool.connect()
+    with pytest.raises(PoolTimeout):
+        pool.connect()
+    assert len(opened) == 1
+    first.close()
+
+
+def test_the_wall_limit_fires_with_a_clear_message_and_exit_3(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def hang() -> int:
+        await asyncio.sleep(30)
+        return 0
+
+    code = run(smoke.with_wall_limit(hang(), 0.05))
+    assert code == 3
+    assert "wall-clock limit of 0.05s" in capsys.readouterr().err
+
+
+def test_a_run_inside_the_limit_returns_its_own_exit_code() -> None:
+    async def done() -> int:
+        return 1
+
+    assert run(smoke.with_wall_limit(done(), 5)) == 1
+
+
+def test_limit_seconds_defaults_to_600_on_both_tools() -> None:
+    assert smoke.DEFAULT_LIMIT_SECONDS == 600
+    assert live.smoke.DEFAULT_LIMIT_SECONDS == 600
+
+
+def test_live_check_holds_no_transaction_while_waiting_on_http(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import uuid as _uuid
+
+    events: list[str] = []
+
+    class Sess:
+        async def __aenter__(self) -> Sess:
+            return self
+
+        async def __aexit__(self, *a: Any) -> None:
+            return None
+
+        async def execute(self, *a: Any, **k: Any) -> Any:
+            class R:
+                def scalar_one(self) -> str:
+                    return "shopee"
+
+            return R()
+
+        async def rollback(self) -> None:
+            events.append("rollback")
+
+    async def fake_ro(_s: Any) -> None:
+        return None
+
+    async def fake_sql(*a: Any, **k: Any) -> tuple[dict, dict]:
+        return {}, {}
+
+    async def fake_http(*a: Any, **k: Any) -> dict:
+        events.append("http")
+        return {}
+
+    async def _dispose() -> None:
+        events.append("dispose")
+
+    class FakeEngine:
+        dispose = staticmethod(_dispose)
+
+    monkeypatch.setattr(live.smoke, "ro_engine", lambda: FakeEngine())
+    monkeypatch.setattr(live.smoke, "assert_read_only", fake_ro)
+    monkeypatch.setattr("sqlalchemy.ext.asyncio.async_sessionmaker", lambda *a, **k: Sess)
+    monkeypatch.setattr(live, "sql_rows", fake_sql)
+    monkeypatch.setattr(live, "http_api", fake_http)
+    monkeypatch.setattr(live, "reference_from_rows", lambda *a, **k: {})
+    monkeypatch.setattr(live, "compare", lambda *a, **k: [])
+    monkeypatch.setattr(live, "render", lambda *a, **k: "report")
+    monkeypatch.setenv("JULI_API_TOKEN", "t")
+    args = live.argparse.Namespace(
+        shop=[str(_uuid.uuid4())], window="7d", end="2026-12-01", base_url="http://x",
+        baseline=None, write_baseline=None, out=None,
+    )  # fmt: skip
+    run(live.amain(args))
+    assert events.index("rollback") < events.index("http")
+
+
+# ------------------------------------------------------------------ B6-F: the three margins
+#: a window whose day rows also store the registry's ladder components on every day
+LADDER_DAILY = {
+    **DAILY,
+    "cogs": 300_000, "packaging": 20_000, "fees": 90_000, "shipping_net": 40_000,
+    "cogs_days": 7, "packaging_days": 7, "fees_days": 7, "shipping_net_days": 7,
+}  # fmt: skip
+
+
+def test_registry_margins_all_divide_by_net_revenue_known_stored_as_buyer_paid_known() -> None:
+    from juli_backend.services.metrics import COMPONENTS, METRICS
+    from juli_backend.services.metrics.registry import Platform
+
+    for mid in ("margin_gross", "margin_contribution", "margin"):
+        assert METRICS[mid].formula[0] == "div"
+        assert METRICS[mid].formula[-1] == "net_revenue_known"  # one base for all three
+    assert (
+        COMPONENTS["net_revenue_known"].sources[Platform.shopee].field
+        == "buyer_paid_known"  # the column live_check falls back to
+    )
+    assert set(live.LADDER_COMPONENTS["margin_gross"]) == {"cogs", "packaging"}
+    assert set(live.LADDER_COMPONENTS["margin_contribution"]) == {
+        "cogs", "packaging", "fees", "shipping_net",
+    }  # fmt: skip
+
+
+def test_three_margins_from_stored_ladder_components() -> None:
+    ref = live.reference_from_rows(PLAT, LADDER_DAILY, WIN)
+    base = Decimal(900_000)
+    assert ref["margin_base"] == "buyer_paid_known"
+    assert ref["margin_gross"] == (base - 320_000) / base * 100
+    assert ref["margin_contribution"] == (base - 450_000) / base * 100
+    assert ref["margin"] == Decimal(400_000) / base * 100
+    assert ref["ladder_missing"] == {}
+    api = {k: ref[k] for k, _, _ in live.METRICS}
+    c = by(live.compare(api, ref))
+    for mid in ("margin_gross", "margin_contribution", "margin"):
+        assert c[mid].status == live.OK and c[mid].cause == "÷ buyer_paid_known"
+    api["margin_contribution"] = ref["margin_contribution"] + Decimal("0.5")
+    assert by(live.compare(api, ref))["margin_contribution"].status == live.MISMATCH
+
+
+def test_stored_net_revenue_known_column_wins_as_the_base() -> None:
+    daily = {**LADDER_DAILY, "net_revenue_known": 1_000_000, "net_revenue_known_days": 7}
+    ref = live.reference_from_rows(PLAT, daily, WIN)
+    assert ref["margin_base"] == "net_revenue_known"
+    assert ref["margin"] == Decimal(40)
+    assert ref["margin_gross"] == Decimal(68)
+
+
+def test_a_component_missing_on_one_day_keeps_its_margin_unverifiable() -> None:
+    daily = {**LADDER_DAILY, "cogs_days": 6}  # one day without a stored cogs
+    ref = live.reference_from_rows(PLAT, daily, WIN)
+    assert ref["margin_gross"] is None and ref["margin_contribution"] is None
+    assert ref["ladder_missing"]["margin_gross"] == ["cogs"]
+    c = cmp(good_api(), daily=daily)
+    assert c["margin_gross"].status == live.UNVERIFIABLE
+    assert c["margin_gross"].cause == "no stored writer for cogs"
+    assert c["margin"].status == live.OK  # profit / base needs no ladder component
+
+
+def test_gross_verified_while_contribution_names_its_missing_components() -> None:
+    daily = {**LADDER_DAILY, "fees_days": 0, "shipping_net_days": 0}
+    ref = live.reference_from_rows(PLAT, daily, WIN)
+    assert ref["margin_gross"] is not None and ref["margin_contribution"] is None
+    c = by(live.compare({k: ref[k] for k, _, _ in live.METRICS}, ref))
+    assert c["margin_gross"].status == live.OK
+    assert c["margin_contribution"].status == live.UNVERIFIABLE
+    assert c["margin_contribution"].cause == "no stored writer for fees, shipping_net"
+
+
+def test_today_unwritten_ladder_names_every_missing_component() -> None:
+    c = cmp(good_api())  # DAILY: no ladder column stored (prod 2026-12-07: 100 % NULL)
+    assert c["margin_gross"].cause == "no stored writer for cogs, packaging"
+    assert c["margin_contribution"].cause == (
+        "no stored writer for cogs, packaging, fees, shipping_net"
+    )

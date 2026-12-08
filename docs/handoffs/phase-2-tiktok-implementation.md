@@ -70,7 +70,7 @@ Previously (gate now passed):
 
 | Decision | Value |
 |----------|-------|
-| Production merchant | Fujiwa `7658073774813611784` — **read only** |
+| Production merchant | client shop A `7658073774813611784` — **read only** |
 | Sandbox merchant | SANDBOX_VN `7658096633384781588` — **write validation only** |
 | Phase 2 signals | Rules-based only — no T8 router, no trained ML inference |
 | Health scope | SPS via Partner API if verified; else `proxy` or `unavailable` |
@@ -86,26 +86,26 @@ One fixture per verified endpoint; sanitized cURL metadata + response status + s
 
 ### Step 2 — Capability factories
 Wrap existing `TikTokClient`:
-- `ProductionReadClientFactory` (Fujiwa)
+- `ProductionReadClientFactory` (client shop A)
 - `SandboxWriteClientFactory` (SANDBOX_VN)
 
 ### Step 3 — Runtime guards
 - `ReadOnlyTransportGuard`: `GET` + allowlisted read-only `POST` search only
 - `SandboxOnlyWriteGuard`: write paths sandbox-only
-- CI tests: production cannot sign write paths; Fujiwa absent from sandbox fixtures
+- CI tests: production cannot sign write paths; client shop A absent from sandbox fixtures
 
 ### Step 4 — Credential isolation
 Split storage by merchant authorization ID + capability. Remove “latest credential” from production sync.
 
 ### Step 5 — OAuth / refresh
-Separate Fujiwa and SANDBOX_VN flows; no shared token lookup.
+Separate client shop A and SANDBOX_VN flows; no shared token lookup.
 
 ### Step 6 — Layer 1 read resources
 Implement only after contract verified per endpoint:
 token refresh → authorized shops → orders → products → returns/cancellations → product details → optional affiliate → SPS if contract exists.
 
 ### Step 7 — Polling orchestration
-Fujiwa only: pagination, rate limits, token refresh, retry/backoff, per-endpoint sync state.
+Client shop A only: pagination, rate limits, token refresh, retry/backoff, per-endpoint sync state.
 
 ### Step 8 — ETL normalization
 Normalize to canonical entities; idempotent Postgres upserts.
@@ -143,7 +143,7 @@ Run `review` → `validate` before ship-ready.
 - [x] Contract fixtures filed for minimum Layer 1 read endpoints (#294)
 - [x] `endpoints.md` updated with verified contract deltas (#294)
 - [x] Production-read factory cannot call write endpoints (test + runtime guard) (#295)
-- [x] Fujiwa and SANDBOX_VN credentials isolated by auth ID + capability (#296)
-- [ ] Polling runs on Fujiwa for orders, products, returns (minimum)
+- [x] client shop A and SANDBOX_VN credentials isolated by auth ID + capability (#296)
+- [ ] Polling runs on client shop A for orders, products, returns (minimum)
 - [ ] ETL upserts canonical entities to Postgres
 - [ ] T8 router classifier **not** introduced in Phase 2 code paths

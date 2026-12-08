@@ -242,6 +242,12 @@ def test_writer_input_names_the_product_scope() -> None:
 # ---- TikTok profit gate (W3-Q5 = a)
 
 
+class _Ads(FakeData):  # T3: the gate is the port's `ads_known` over EVERY day of the period
+    async def ads_known(self, a: date, b: date) -> bool:
+        have = {r["day"] for r in self.shop if r["ads_spend"] is not None}
+        return all(a + timedelta(days=i) in have for i in range((b - a).days + 1))
+
+
 async def test_tiktok_profit_is_dash_until_ads_spend_is_known(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -260,12 +266,18 @@ async def test_tiktok_profit_is_dash_until_ads_spend_is_known(
         jev=_lookup_jev("profit"),
         sink=sink,
         labels=L,
-        data=FakeData(rows),
+        data=_Ads(rows),
         card_engine=FakeCardEngine(),
     )
     da = sink.of("data_answer")[0]
     assert da["value"] == "—" and da["reason_code"] == "ads_scope_missing"
+
+    rng = [(YDAY - timedelta(days=6), YDAY)]
     known = shop_rows(YDAY - timedelta(days=30), YDAY, gmv=100.0, orders=1.0, ads_spend=5.0)
-    assert not await engine._tiktok_profit_gated("tiktok", "profit", FakeData(known), YDAY)
-    assert not await engine._tiktok_profit_gated("shopee", "profit", FakeData(rows), YDAY)
-    assert not await engine._tiktok_profit_gated("tiktok", "gmv", FakeData(rows), YDAY)
+    assert not await engine._tiktok_profit_gated("tiktok", "profit", _Ads(known), rng)
+    one_gap = [r for r in known if r["day"] != YDAY - timedelta(days=3)]
+    assert await engine._tiktok_profit_gated(
+        "tiktok", "profit", _Ads(one_gap), rng
+    )  # not "any day"
+    assert not await engine._tiktok_profit_gated("shopee", "profit", _Ads(rows), rng)
+    assert not await engine._tiktok_profit_gated("tiktok", "gmv", _Ads(rows), rng)

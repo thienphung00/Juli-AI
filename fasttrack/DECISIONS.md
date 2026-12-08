@@ -10,7 +10,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
 - **D3** — Freeze point: #2079 merged; #2077 parked (cherry-pick if needed); → [archive](archive/DECISIONS-pre-2026-10-12.md)
 - **D4** — Direct work: no PRDs, issues, slices, Executor/Review artifacts, → [archive](archive/DECISIONS-pre-2026-10-12.md)
 - **D5** — Target: P(order | product, day) (orders per product per day), ranked → [archive](archive/DECISIONS-pre-2026-10-12.md)
-- **D6** — On Fujiwa, the model's score and recommendation are visible before → [archive](archive/DECISIONS-pre-2026-10-12.md)
+- **D6** — On client shop A, the model's score and recommendation are visible before → [archive](archive/DECISIONS-pre-2026-10-12.md)
 - **D7** — A shop connecting triggers data collection automatically. Every → [archive](archive/DECISIONS-pre-2026-10-12.md)
 - **D8** — Pre-deploy check (`fasttrack/check.sh`, run by the manual deploy): → [archive](archive/DECISIONS-pre-2026-10-12.md)
 - **D9** — Poll speed-ups: → [archive](archive/DECISIONS-pre-2026-10-12.md)
@@ -66,7 +66,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      change.
 
 - **D29** — How Juli diagnoses and sets KPIs for volatile metrics (owner, 2026-10-12).
-  Context: Fujiwa's Thẻ sản phẩm moves ±26 % impressions and ±66 % CTOR per day, so a
+  Context: Client shop A's Thẻ sản phẩm moves ±26 % impressions and ±66 % CTOR per day, so a
   7–14-day gap against the shop median is mostly noise; the ranker ignored volatility.
   1. **Adaptive window (16.1A):** per product, the shortest of 14 → 30 → 60 days with
      ≥ 30 clicks (CTR) / ≥ 30 orders (CTOR, AOV); otherwise "ít dữ liệu", no diagnosis.
@@ -308,12 +308,12 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      and a difference counts only beyond it.
   6. **Trust (G13A):** at first the score only picks variants and stratifies; it ranks cards
      only after ≥ 10 groups show a rank correlation ≥ 0.3 with real D34 results.
-  7. **Pilot (G10, G14):** Fujiwa (TikTok Shop) and Ory (Shopee), 10 products each, 50
+  7. **Pilot (G10, G14):** client shop A (TikTok Shop) and Ory (Shopee), 10 products each, 50
      personas, grid 4 variants (original, Juli's proposal, 2 alternatives) + page 2 variants,
      GPT-5.4 nano. A cost estimate is printed and confirmed before the run, with a hard stop.
      Inputs and results stay outside the repo (shop data and reviews are never committed). The
      report compares the simulation with Juli's proposals (win rate with interval, headroom
-     rank vs Juli's card choice, reasons), and gains a "real result" column at Fujiwa's day 14.
+     rank vs Juli's card choice, reasons), and gains a "real result" column at client shop A's day 14.
 
 - **D36** — A model-free buyer simulator: a calibrated choice model run as Monte Carlo (grill
   H1–H7, product owner, 2026-10-13). The LLM simulation (D35) is costly per call; this one runs
@@ -409,7 +409,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      cap per run.
 
 - **D39** — Metric-first trigger, group proposals with simulated group tests, and D34 in the
-  card system (grill N1, O1, O2, product owner, 2026-10-13). Context: Fujiwa's best sellers got
+  card system (grill N1, O1, O2, product owner, 2026-10-13). Context: Client shop A's best sellers got
   no card because D29 opens a card only when GMV drops beyond its band; a product whose CTOR fell
   20 % while impressions rose 25 % kept GMV flat and was never proposed.
   1. **Metric first (N1A):** a card is proposed when ANY funnel metric (Lượt hiển thị, CTR, CTOR,
@@ -438,7 +438,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
        still needs GMV not fallen and no metric drop. Per-shop tunable `diag_trigger`
        (`metric_first` default, `gmv_first` = the D29.2 path unchanged), Ops → Chẩn đoán & KPI →
        "Điều kiện mở thẻ". Growth branch: `growth_candidates()` returns nothing (TODO D39.1). With 4
-       metrics tested at 1 × band, noise opens more cards than the GMV gate did (Fujiwa-like
+       metrics tested at 1 × band, noise opens more cards than the GMV gate did (client shop A-like
        fixture: 2 instead of 1).
      - *O2A (D34 in the card system):* `action_cards/card_groups.py`, migration `089_card_groups`
        (`card_groups`, `card_group_members`, RLS, juli_app SELECT/INSERT/UPDATE). Key =
@@ -461,12 +461,12 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
        of its key are waiting together; otherwise it surfaces as before, ungrouped).
 
 - **D40** — Learning levers from little data (grill R1–R8, product owner, 2026-10-13). Context:
-  v0.1 found no stable lever on a one-shot cross-section; Fujiwa's ~60 days of daily first-party
+  v0.1 found no stable lever on a one-shot cross-section; client shop A's ~60 days of daily first-party
   data (impressions, clicks, orders, GMV by channel) were not used for lever effects.
   1. **Denoise first (R1A):** empirical-Bayes beta-binomial shrinkage of per-product CTR / CTOR
      toward the category, in proportion to each product's events, before any modelling.
   2. **Within-product variation (R2A):** a panel model with product and day fixed effects on
-     Fujiwa's daily data, so a lever is learned from a product's own changes (price, promotion,
+     Client shop A's daily data, so a lever is learned from a product's own changes (price, promotion,
      cover / title edits) rather than from differences between products; the same frame takes
      TikTok snapshot differences when they arrive.
   3. **Borrow strength (R3A):** hierarchical Bayes — shared effect + category and platform
@@ -487,11 +487,11 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      interval excludes 0 and the simulation agrees in direction.
 
 - **D41** — Acting on the D40 v0.2 / v0.3 results (grill T1–T9, product owner, 2026-10-13).
-  Context: v0.2 / v0.3 (`juli-sim-pilot`, private) learned no lever; Fujiwa's CTR drifts ≈ ±15 %
+  Context: v0.2 / v0.3 (`juli-sim-pilot`, private) learned no lever; client shop A's CTR drifts ≈ ±15 %
   a week with nothing changed (σ week 0.15); per-product CTOR is mostly noise (91 % shrink);
   the D39.3 verdict on a 4 + 2 group raises a false alarm 18 % of the time. Findings with their
   re-measure triggers live in the pilot's `research/findings_ledger.md`; gift-with-purchase
-  (negative within Fujiwa, 2 windows) is parked by the owner.
+  (negative within client shop A, 2 windows) is parked by the owner.
   1. **Targets unchanged until D34 #1 (T1C):** the KPI target keeps the D29 band clamp; the owner
      lowers `kpi_max_band_mult` 3 → 2 in Ops.
   2. **Shrink before the trigger (T2A, P31):** per-product CTR / CTOR are shrunk toward the
@@ -501,7 +501,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      over the random assignment when control < 5; adjust each product's change by what its
      previous 14 days predicted (CUPED-style). "Sơ bộ" only when the group's own simulated
      false-alarm rate ≤ 10 %, otherwise "Đang đo"; checked with the v0.3 power simulator first.
-  4. **D34 #1 = price-banner cover (T4A):** every eligible Fujiwa product with a real promotion
+  4. **D34 #1 = price-banner cover (T4A):** every eligible client shop A product with a real promotion
      (≈ 26, ≈ 17 treated + 9 control by the group's draw), 28 days, rule 3; purpose = calibrate
      the simulator (pre-registered), secondary = the lever. Covers rendered with Remotion; the
      owner uploads them; treated covers stay fixed for the 28 days.
@@ -514,7 +514,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   7. **No model numbers for Ory / Shopee cards (T7A):** within-niche pairwise accuracy 50 %;
      cards use rule diagnostics and group tests only; the model is used at niche / shop level;
      reopen when within-niche pairwise accuracy > 58 %.
-  8. **Next data (T8A):** FastMoss snapshot 2 ≈ 2026-10-20 (same 46 keywords); join Fujiwa's
+  8. **Next data (T8A):** FastMoss snapshot 2 ≈ 2026-10-20 (same 46 keywords); join client shop A's
      channel impressions with its video / live posting days (C3); niche cover images for C6,
      each download approved by the owner.
   9. **Visual distinctiveness on TikTok (T9A):** simple local image features first (colour
@@ -574,9 +574,9 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   2. **Email + password** sign-in for reviewer accounts (the form asks username / password; a
      reviewer cannot receive our OTP). Accounts are created by the team — no password sign-up.
      Google and email-OTP sign-in for sellers are unchanged.
-  3. The reviewer reads **Fujiwa, masked** (D25.6 / ADR-038 aliases: shop name, ids, titles;
+  3. The reviewer reads **client shop A, masked** (D25.6 / ADR-038 aliases: shop name, ids, titles;
      real magnitudes) through the real read path — Trang chủ, Phân tích, Quyết định.
-  4. **Approval and execution are simulated and never reach Fujiwa.** The reviewer walks
+  4. **Approval and execution are simulated and never reach client shop A.** The reviewer walks
      Duyệt → Thực thi and sees the change that would be sent, labelled as a trial
      simulation. The guarantee is server-side (a reviewer session cannot reach any executor,
      TikTok write or write-capable credential), proven by a test that fails on any write
@@ -597,13 +597,13 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   **D42 amendment (owner, 2026-10-15)** — amends decision 3. The Shopee ISV rejection was about
   the product page and the trial sign-up, not the data, so the partner reviewer uses the
   **sample shop** ("Cửa hàng Mẫu Hoa Mai", the demo's P11/P13 no-network sample) instead of
-  Fujiwa. `REVIEWER_SHOP_ID` is **optional** and is **not** set in production: unset, a valid
+  Client shop A. `REVIEWER_SHOP_ID` is **optional** and is **not** set in production: unset, a valid
   reviewer session gets `GET /v1/reviewer/me` → `{reviewer: true, platform, expires_at, shop:
   null}` (no more 503), `/v1/shops` → `[]`, every shop-scoped route 403; the demo then shows
   Trang chủ / Phân tích / Quyết định over the sample fixtures under the reviewer banner ("dữ liệu
   mẫu"), no connect / invite / upload entry, and Duyệt → Thực thi as the same labelled
   simulation ("Mô phỏng · không gửi tới TikTok"), computed in the browser, nothing sent. Set,
-  the Fujiwa pin + mask of decision 3 applies unchanged. Decision 4's server-side guarantee
+  the client shop A pin + mask of decision 3 applies unchanged. Decision 4's server-side guarantee
   (allowlist, write barrier, no-write proof) is the same in both modes. (P32-D)
 
   **D42 amendment 2 (owner 2026-10-15): all features simulated in sample mode.** Shopee's ISV
@@ -618,7 +618,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   (Quyết định and Cài đặt, same store); "Phân tích video" (the file is never read or sent — a
   canned analysis is shown). Labels: "Mô phỏng · không gửi tới TikTok", settings "Mô phỏng ·
   không lưu". Still hidden for a reviewer: connect / disconnect shop, invites, ops. The pinned
-  (Fujiwa) mode is unchanged (read-only, API simulation). No backend change: in sample mode the
+  (client shop A) mode is unchanged (read-only, API simulation). No backend change: in sample mode the
   demo calls no shop route at all, so the allowlist and write barrier are untouched; the only
   request of a reviewer session is `GET /v1/reviewer/me` (proved by `reviewer-all-features.test.tsx`).
   (P32-E)
@@ -834,14 +834,14 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      `/terms` unchanged (D46.4): /terms §2 "Juli AI là trợ lý giúp người bán TikTok Shop tăng trưởng
      …" now disagrees and goes through contract + md + site together. Outside the landing,
      `dictionary.md` `landing.footer.tagline` still reads "Trợ lý AI cho người bán TikTok Shop".
-  7. **Generalise beyond Fujiwa (owner, 2026-10-16):** every simulator parameter carries a
+  7. **Generalise beyond client shop A (owner, 2026-10-16):** every simulator parameter carries a
      scope (platform / category / niche / shop / product); one shop's fitted values only set
      that shop's deviations, and a new shop starts from category / platform values. Each
      proposal type declares eligibility from product attributes (consumable vs durable, unit /
      pack structure, price vs niche, variants, order volume, platform); one lever type ≤ 40 %
      of a shop's suggested tests; a lever becomes a default only if its effect holds in ≥ 3
      categories of the cross-section; D34 results pool by lever type across shops with a
-     between-shop variance (one shop = one draw). Checked by a leave-Fujiwa-out run.
+     between-shop variance (one shop = one draw). Checked by a leave-client shop A-out run.
   8. **Pack group membership (owner, 2026-10-16, option A):** the Ion Kiềm listings are split
      between the two groups so both have high-order products. Proposed (orders / 30 days):
      price-banner group keeps Ion Kiềm 450 mL (495) and 680 mL (153); the pack group pool is
@@ -851,7 +851,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      → 2 treated / 1 control. The owner confirms against the banner group already in Ops and
      creates the 2× SKUs on TikTok; the result is read for learning (90 % interval ≈ ±54 %),
      not as a firm verdict.
-  9. **Priors follow the cross-section (owner, 2026-10-16, option A):** the leave-Fujiwa-out
+  9. **Priors follow the cross-section (owner, 2026-10-16, option A):** the leave-client shop A-out
      run (`funnel/results/generalise/20261016-112135`) found priors that the pooled
      cross-section (~2,400 listings) contradicts. Free ship: prior +0.20 → about 0; title
      volume: about 0 → about +0.16/SD; the quantity step for a new shop becomes more
@@ -872,9 +872,9 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      stay running as in the real `_status`. Home and Phân tích sample views follow the same
      store.
   3. **Reviewer (Q2 yes; D42 amendments 1–2 unchanged):** production keeps the reviewer on the
-     **sample shop** (REVIEWER_SHOP_ID unset, so Fujiwa's products are never shown). The reviewer
+     **sample shop** (REVIEWER_SHOP_ID unset, so client shop A's products are never shown). The reviewer
      shares the sample store, so item 2's lifecycle applies to the reviewer too; the pinned
-     Fujiwa mode is not changed. Sign-in stays D42.2: team-created **email + password**
+     Client shop A mode is not changed. Sign-in stays D42.2: team-created **email + password**
      reviewer accounts, no OTP code needed.
   4. **Shopee connection status in Ops (Q3):** not needed now.
   5. **Cancelled / timed-out runs reactivate the card (owner, 2026-10-16, option A):** like a
@@ -910,7 +910,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   sample reviewer); Quyết định re-reads it on every card change (`QdClients.subscribeDecisions`,
   sample only — the real clients are unchanged) and Phân tích reads its on-desk cards. Trang chủ has
   no card surface (signed in or sample), so nothing there changes. Item 3: no code beyond the
-  shared store; the pinned Fujiwa `ReviewerSimulation` is untouched; the reviewer's only request is
+  shared store; the pinned client shop A `ReviewerSimulation` is untouched; the reviewer's only request is
   still `GET /v1/reviewer/me` (`reviewer-all-features.test.tsx`). Two readings differ from the real
   backend and are in DEBT (P37): the backend reactivates the card only for `failed`
   (`cancelled` / `timed_out` stay approved → "Đang thực hiện"; fixed by item 5, P38), and content runs record no write so
@@ -1079,9 +1079,9 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      products separately. Before the test the owner wants v0.3 and the funnel **re-run** on current
      data with the audit's fixes (in-fold selection, shop-group splits, figures, Gate B rationale),
      frozen at Gate C before snapshot 2 is opened.
-  3. **Fujiwa test after 2026-10-08 (Q3 A):** products treated in a D34 group are excluded from
+  3. **client shop A test after 2026-10-08 (Q3 A):** products treated in a D34 group are excluded from
      their start date; only controls and untouched products are scored.
-  4. **Funnel Step 14 metrics (Q4 A):** on new Fujiwa days — CTR Spearman and MAE vs the category
+  4. **Funnel Step 14 metrics (Q4 A):** on new client shop A days — CTR Spearman and MAE vs the category
      median, quantity log-likelihood (1 / 2 / 3+); on D34 wave 1 — share of real effects inside the
      frozen 90 % interval, sign agreement, mean z.
   5. **D34 results are test first, training after (Q5 A):** each wave scores the frozen simulator
@@ -1223,7 +1223,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   2026-10-18; method: identify a specific weakness from evidence → change one factor → test against
   pre-set criteria → record and decide).
   1. **Order (P1 A):** W6 cleaning-rule bias → W1 Shopee within-niche ranking (Spearman ≈ 0) → W3
-     Fujiwa panel CTR / CTOR losing to its baseline + over-wide intervals → W5 interval calibration of
+     Client shop A panel CTR / CTOR losing to its baseline + over-wide intervals → W5 interval calibration of
      the other funnel steps → W2 FastMoss within-niche ≈ baseline. W4 (per-product CTOR has no
      signal) is a data limit and is skipped. Weaknesses are listed in each `ml_pipeline/WEAKNESSES.md`.
   2. **Acceptance (P2 A):** accept only if the primary metric improves by > 2 shop-clustered SE, no
@@ -1291,7 +1291,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   expected-sign lever rule, pre-registered persistence baseline); funnel PRIORS_VERSION 2026-10-17c,
   inner-fold calibrated CTR interval, selection `infold`, CTOR pooling recorded only, quantity
   report-only, D34 replaced by independent tests (D57). Step 14 runs once per frozen set through
-  `ml_guard.final_test`: FastMoss snapshot 2 (~2026-10-20), Ory new-shop set, Fujiwa after
+  `ml_guard.final_test`: FastMoss snapshot 2 (~2026-10-20), Ory new-shop set, client shop A after
   2026-10-08, pooled independent tests when enough exist. Metric.vn and FastMoss snapshot 2 feed
   the next optimisation round only after Step 14.
 
@@ -1597,9 +1597,9 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
 - **D71** — Any connected shop runs end to end, nothing hardcoded, LLM text streams (owner,
   2026-10-20, after the read-only audit `docs/product/data-platform/AUDIT_ANY_SHOP_E2E.md`).
   1. **Agent reads are per shop (hotfix).** `services/agent/composition.py::build_read_resources`
-     used the Fujiwa production credential + `PRODUCTION_AUTH_ID` for every non-sandbox shop (also
+     used the client shop A production credential + `PRODUCTION_AUTH_ID` for every non-sandbox shop (also
      `workers/tasks/content_runs.py`, `services/content_analysis/product_info.py`,
-     `services/analytics_backfill/orchestrator.py`): a second shop's run read Fujiwa's catalogue.
+     `services/analytics_backfill/orchestrator.py`): a second shop's run read client shop A's catalogue.
      Use `resolve_read_credential_for_shop(shop_id)` and the credential's own merchant id; a
      two-shop test proves B never reads A. Shipped first, on its own.
   2. **Production writes per shop (P5) are built, flags stay off.** Per-shop write factory and
@@ -1612,7 +1612,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      typing caret in apps/demo. Card drafts and structured analysis stay non-streamed.
   4. **No hardcoding on production paths.** `DEMO_REFERENCE_SHOP_ID` beats replaced by per-shop
      jobs (the public demo display binding stays, ADR-094); literal merchant-id defaults removed
-     (fail closed); a startup check makes missing flags / env loud; `fujiwa_poll_beat` deleted;
+     (fail closed); a startup check makes missing flags / env loud; `client_shop_a_poll_beat` deleted;
      card reject route added.
   5. **One end-to-end two-shop test** from OAuth callback to `card_events` for a non-reference
      shop, on real Postgres with recorded fixtures.
@@ -1640,7 +1640,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   **D72.5 (owner, 2026-10-21).** `/v1/demo/analytics` is retired: apps/demo no longer renders
   its envelope (pages read `/v1/demo/analysis`; the only call was the "Làm mới Demo" refresh,
   result unused) and its only regular caller was the Uptime Check (disabled 2026-10-21). The
-  route, its client code, and the Fujiwa-only beats `mock-analytics-hourly-reconcile` and
+  route, its client code, and the client shop A-only beats `mock-analytics-hourly-reconcile` and
   `analytics-backfill-topup` are removed if nothing else consumes their output (P61-D); the
   Uptime Check probes `/health` only. Supersedes the "keep demo_analytics.py" line of ADR-112 §6.5.
   **D71.6 (owner, 2026-10-21).** Merchant ids are NOT hardcoded and NOT configured in env.
@@ -1735,7 +1735,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      stay read-only.
      **Amendment (P70, owner, 2026-10-28): reviewer may Hoàn tác on the sandbox pin.**
      `POST /v1/demo/runs/{run_id}/revert` joins `SANDBOX_RUN_ENDPOINTS` (403 `sandbox_only` +
-     audit on any other pin; never production, never Fujiwa), only for a run the reviewer started
+     audit on any other pin; never production, never client shop A), only for a run the reviewer started
      (P66; another run is 404), audited `reviewer_sandbox_revert`. The revert is a new run that is
      the reviewer's and stops at the same confirmation before any TikTok write, then writes
      through the same sandbox leg as Duyệt. "Giữ thay đổi" and Seller Center "applied" stay off.
@@ -1746,7 +1746,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   non-public client data (API, sub-account exports, Connector, client files); public scrapes,
   including a client's own listing, are public lane. `data_use_consents` with scopes `service`
   (from the contract / ToS), `llm_processing` (from the approved sub-processor list),
-  `pooled_training` (separate opt-in, default off; Fujiwa on). Public model + per-client layer;
+  `pooled_training` (separate opt-in, default off; client shop A on). Public model + per-client layer;
   withdrawal falls back to the public model and deletes the layer, no retraining. Payload allowlist
   and per-shop HMAC `buyer_id` on every raw write incl. the ingest gateway. OpenAI: two fixed
   projects (`juli-internal`, `juli-client-data`), keys from Secrets Manager, one gate in the
@@ -1754,15 +1754,15 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   No non-public client data in Juli Ops / Connector / Supabase / Hetzner before the client approves
   a sub-processor list covering them. Blocks phase 2 (ISV approval); merged only after P68 deploys.
 
-- **D77** — The partner reviewer gets two pins: Fujiwa masked (default) + the sandbox shop (owner,
+- **D77** — The partner reviewer gets two pins: Client shop A masked (default) + the sandbox shop (owner,
   2026-10-29, P74-A). Shopee rejected the ISV application again: "Your business product has to be
   live, with existing e-commerce integrations that are identifiable via a provided trial account";
-  the sandbox shop alone (D73, "SANDBOX…" name) reads as unfinished. `REVIEWER_SHOP_IDS=<Fujiwa
+  the sandbox shop alone (D73, "SANDBOX…" name) reads as unfinished. `REVIEWER_SHOP_IDS=<client shop A
   shops.id>,<sandbox shops.id>` (first = default; wins over `REVIEWER_SHOP_ID`). The reviewer opens
-  on Fujiwa **masked, read-only, simulated Duyệt / Thực thi** (D42 as written) and switches in the
+  on client shop A **masked, read-only, simulated Duyệt / Thực thi** (D42 as written) and switches in the
   shop menu (`X-Shop-Id`) to the sandbox shop for live writes (D73 / D73.4 / P70). Each pin is
   classified on its own; mask, simulation and every sandbox-only refusal follow the selected pin.
-  Hard invariant: nothing the reviewer does writes to Fujiwa -- runs, rules, Hoàn tác and "Đồng bộ
+  Hard invariant: nothing the reviewer does writes to client shop A -- runs, rules, Hoàn tác and "Đồng bộ
   ngay" are 403 `sandbox_only` there (`tests/unit/test_reviewer_two_pins.py`). The masked shop's
   name is `Shop TikTok (ẩn danh)`, products `Sản phẩm NNN`, videos / LIVE `Video NNN` / `LIVE NNN`,
   ids `an-<kind>-…` / `id-…` -- never "demo" (Shopee reads "demo" as not live); the seller / ops

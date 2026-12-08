@@ -295,7 +295,7 @@
       </li>
       <li>
         <strong>#601 forbid full poll on material path</strong> — Reusing
-        <code>_FUJIWA_POLL_STEPS</code> / full poll / unbounded <code>sync_analytics</code> is
+        <code>_CLIENT_SHOP_A_POLL_STEPS</code> / full poll / unbounded <code>sync_analytics</code> is
         <em>out of AC</em>. Locked webhook catalog + five <code>metric_id</code> keys.
       </li>
       <li>
@@ -332,8 +332,8 @@
       raw-table fate; one-writer ownership; optional index/batch-append ACs for bronze volume.</p>
 
     <h3>#601 A1 — <span class="badge partial">HARDEN</span></h3>
-    <p><strong>Aligned:</strong> material handoff → targeted fetch → Shared Compute → five KPIs; hourly Fujiwa only; B blocked after exit.</p>
-    <p><strong>Missing design so Executor won’t take lazy path:</strong> explicit ban on full Fujiwa poll;
+    <p><strong>Aligned:</strong> material handoff → targeted fetch → Shared Compute → five KPIs; hourly client shop A only; B blocked after exit.</p>
+    <p><strong>Missing design so Executor won’t take lazy path:</strong> explicit ban on full client shop A poll;
       webhook type list; metric_id keys; reconciler task contract; shared orchestrator interface vs A0 boundary.</p>
 
     <h3>#602 A2 — <span class="badge partial">HARDEN</span></h3>

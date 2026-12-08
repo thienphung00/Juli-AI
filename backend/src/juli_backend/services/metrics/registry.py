@@ -27,14 +27,14 @@ Every operand that is ``None`` makes the result ``None`` (missing is not zero, r
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-DERIVATION_VERSION = "2026-12-06.1"
+DERIVATION_VERSION = "2026-12-07.2"
 
 #: an expression: a bare id, or ``(operator, *operands)``
 Expr = str | tuple[Any, ...]
@@ -1110,7 +1110,48 @@ def _build() -> dict[str, MetricDef]:
     return b.defs
 
 
-METRICS: Mapping[str, MetricDef] = MappingProxyType(_build())
+#: B6-3: where TikTok supplies a metric (the Shopee sources above are Shopee's). A metric absent
+#: here is not supplied by TikTok: ``source_for`` is ``None`` and the value is "—", never 0
+#: (ads: ``SOURCE_REASONS``). TikTok's headline is its analytics row; a day without one falls back
+#: to the order lines, flagged ``complete=False`` with the ``order_lines`` source tag, exactly like
+#: a Shopee day without a shop total.
+_TT_ANALYTICS = "analytics_performance_intervals"
+TIKTOK_SOURCES: Mapping[str, SourceSpec] = MappingProxyType(
+    {
+        "gmv": SourceSpec(
+            _TT_ANALYTICS, OrderBasis.none, "gmv", "shop-grain row; else order lines"
+        ),
+        "orders": SourceSpec(_TT_ANALYTICS, OrderBasis.none, "orders", "shop-grain row"),
+        "units": SourceSpec(_TT_ANALYTICS, OrderBasis.none, "units", "shop-grain row"),
+        "views": SourceSpec(_TT_ANALYTICS, OrderBasis.none, "views", "A-34 totals"),
+        "clicks": SourceSpec(_TT_ANALYTICS, OrderBasis.none, "product_clicks", "A-34 totals"),
+        "net_revenue": SourceSpec("order_lines", _SC, "buyer_paid", "deal×qty − seller voucher"),
+        "payout": SourceSpec("order_income", _SC, "payout", "orders with a settlement"),
+        "cost_coverage": SourceSpec("order_lines", _SC, "cogs_coverage"),
+        "cost_cogs": SourceSpec("order_lines", OrderBasis.known_cost, "cogs"),
+        "cost_packaging": SourceSpec("shop_rules", OrderBasis.known_cost, "packaging"),
+        "cost_fees": SourceSpec(
+            "order_income", _SC, "fees", "settlement fee wins, else the shop's learned rates"
+        ),
+        "cost_shipping": SourceSpec("order_income", _SC, "shipping_net"),
+        "profit": SourceSpec(
+            "order_lines", OrderBasis.known_cost, "known_cost_profit", "needs the ads scope"
+        ),
+    }
+)
+
+
+def _with_tiktok(defs: Mapping[str, MetricDef]) -> dict[str, MetricDef]:
+    out = dict(defs)
+    for metric_id, spec in TIKTOK_SOURCES.items():
+        found = out[metric_id]
+        out[metric_id] = replace(
+            found, sources=MappingProxyType({**found.sources, Platform.tiktok: spec})
+        )
+    return out
+
+
+METRICS: Mapping[str, MetricDef] = MappingProxyType(_with_tiktok(_build()))
 
 
 #: How a source reads on a screen / in the export ("Nguồn số liệu"): one place, by dataset.
@@ -1129,3 +1170,8 @@ def source_label(metric_id: str, platform: Platform = Platform.shopee) -> str:
     (never a hand-written "file đơn hàng"): ``"<dataset label>"``."""
     spec = METRICS[metric_id].sources[platform]
     return SOURCE_LABELS_VI.get(spec.dataset, spec.dataset)
+
+
+def source_for(metric_id: str, platform: Platform) -> SourceSpec | None:
+    """Where ``platform`` supplies ``metric_id``; ``None`` = the platform does not supply it."""
+    return METRICS[metric_id].sources.get(platform)

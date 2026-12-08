@@ -23,10 +23,6 @@ pytestmark = pytest.mark.demo_contract
 STATIC_ASSET_SPEC = (
     REPO_ROOT / "apps" / "demo" / "e2e" / "exit-gate" / "static-asset-render.spec.ts"
 )
-RELEASE_EVIDENCE_PLAN = (
-    REPO_ROOT / "agent-runtime" / "artifacts" / "release-evidence-plan-issue-499.json"
-)
-
 ROLLBACK_COMMAND = "./infra/scripts/rollback-demo-release.sh"
 
 
@@ -82,15 +78,6 @@ def test_static_asset_render_playwright_spec_exists() -> None:
     text = _read(STATIC_ASSET_SPEC)
     assert "expectBrandedComputedStyles" in text
     assert "Home → Decisions" in text or 'navigatePrimaryDestination(page, "Quyết định")' in text
-
-
-def test_release_evidence_plan_documents_rollback_and_static_checks() -> None:
-    assert RELEASE_EVIDENCE_PLAN.is_file()
-    text = _read(RELEASE_EVIDENCE_PLAN)
-    assert ROLLBACK_COMMAND in text
-    assert "computed_styles_non_browser_default" in text
-    assert "primary_nav_to_decisions_works" in text
-    assert "static-asset-render.spec.ts" in text
 
 
 def test_smoke_and_verify_scripts_exist_for_asset_integrity() -> None:

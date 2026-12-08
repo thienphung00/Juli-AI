@@ -98,6 +98,9 @@ class ProfitBridge:
     profit: float | None  # the dashboard's profit (known_cost_profit)
     margin_pct: float | None
     withheld: bool = False  # R1: share outside 70-100 %: gộp, đóng góp and ròng are "—"
+    #: Shopee's cancelled / returned totals are unknown or partial: the figures derived from them
+    #: (delivered revenue, in transit and unknown-status shares) are dashes (owner Q95)
+    derived_unknown: bool = False
     #: Shopee stated no cancelled day total: the cancelled line is a dash, never 0 or a guess
     lost_unknown: bool = False
     #: GMV of the unknown-status orders (registry ``unknown_status_gmv``): in the GMV, in no
@@ -116,11 +119,17 @@ def _pct(part: Decimal, whole: Decimal) -> float | None:
 
 
 def returned_total(view: Any) -> Decimal | None:
-    """Shopee's returned day totals of the window when they state something (> 0); ``None`` when
-    absent OR 0: the totals read 0 on every day of a real shop whose returns page lists hundreds
-    of requests, so a stated 0 is unpopulated, not a known refund of 0."""
+    """Shopee's returned day total of the window (the partial sum when only some days carry it);
+    a stated 0 is 0, ``None`` (a dash) when no day carries it (owner Q95)."""
     got = getattr(getattr(getattr(view, "data", None), "totals", None), "returned_gmv", None)
-    return None if got is None or Decimal(got) <= 0 else Decimal(got)
+    return None if got is None else Decimal(got)
+
+
+def returned_complete(view: Any) -> bool:
+    """Shopee's returned total covers exactly 100 % of the counted days (none = full)."""
+    days = getattr(getattr(getattr(view, "data", None), "totals", None), "outcome_days", None) or {}
+    got = days.get("returned_gmv")
+    return got is None or (got[1] > 0 and got[0] == got[1])
 
 
 def _revenue_lines(
@@ -197,18 +206,30 @@ def _refund_figure(
     if not refunds and returned is None:
         return None
     if refunds_in_gmv and view.metrics.gmv is not None:
+        # the held share is allocated from the GMV less the cancelled figure: a dash while that
+        # figure is unknown or covers under 100 % of the days (owner Q95)
+        if getattr(view.metrics, "cancelled_unknown", False) or not getattr(
+            view.metrics, "cancelled_complete", True
+        ):
+            return None
         return float(held)
     return float(sum((ln.order_value for ln, _ in refunds), ZERO))
 
 
 def _delivered_unknown(view: Any, refunds: list[Any], refunds_in_gmv: bool) -> bool:
-    """Doanh thu đơn thành công is blank when the headline GMV holds the refunds and cancelled
-    orders (Shopee's totals) and either total is unknown (registry ``delivered_revenue``)."""
+    """Everything derived from Shopee's cancelled / returned totals (Doanh thu đơn thành công,
+    the in-transit and unknown-status shares of the same remainder) is a dash when the headline
+    GMV holds the refunds and cancelled orders and either total is unknown or covers under 100 %
+    of the days (owner Q95); the cancelled / refund rows themselves show what Shopee states."""
     if not refunds_in_gmv:
         return False
     if getattr(view.metrics, "cancelled_unknown", False):
         return True
-    return not refunds and returned_total(view) is None
+    if not getattr(view.metrics, "cancelled_complete", True):
+        return True
+    if refunds:
+        return False
+    return returned_total(view) is None or not returned_complete(view)
 
 
 def profit_bridge(view: Any) -> ProfitBridge:
@@ -240,6 +261,7 @@ def profit_bridge(view: Any) -> ProfitBridge:
         if coverage is None
         else _pct(coverage.base - coverage.packaging_assumed, coverage.base)
     )
+    derived_unknown = _delivered_unknown(view, refunds, refunds_in_gmv)
     return ProfitBridge(
         gmv=_f(view.metrics.gmv),
         orders=view.metrics.orders,
@@ -252,9 +274,8 @@ def profit_bridge(view: Any) -> ProfitBridge:
         refund_gmv=_refund_figure(view, refunds, held_refunds, refunds_in_gmv),
         refund_orders=len({ln.order_id for ln, _ in refunds}),
         refunds_in_gmv=refunds_in_gmv,
-        paid_success=(
-            None if _delivered_unknown(view, refunds, refunds_in_gmv) else float(success_gmv)
-        ),
+        paid_success=None if derived_unknown else float(success_gmv),
+        derived_unknown=derived_unknown,
         success_orders=len({ln.order_id for ln, _ in success}),
         unknown_status_gmv=float(unknown_gmv),
         unknown_status_orders=len({ln.order_id for ln, _ in unknown_status}),

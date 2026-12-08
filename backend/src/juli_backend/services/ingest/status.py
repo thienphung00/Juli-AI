@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 
@@ -19,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import DRIFT_DRIFT, DRIFT_OK, IngestDatasetStatus
-from juli_backend.services.ingest.mapping import DATASETS
+from juli_backend.services.ingest.mapping import API_DATASETS, DATASETS
 from juli_backend.services.ingest.schemas import ConnectorEvent, DriftReport
 from juli_backend.services.ops import audit
 
@@ -115,10 +116,26 @@ async def dataset_status(
     return out
 
 
+#: Who reports a dataset's drift: the Connector (``POST /v1/ingest/status``, the gateway datasets
+#: in ``DATASETS``) or a platform API sync (TikTok, ``API_DATASETS``, batch 6). Same row, same
+#: version rules; each source can only name its own datasets.
+DRIFT_SOURCE_CONNECTOR = "connector"
+DRIFT_SOURCE_API = "api"
+_SOURCE_DATASETS: dict[str, Collection[tuple[str, str]]] = {
+    DRIFT_SOURCE_CONNECTOR: DATASETS.keys(),
+    DRIFT_SOURCE_API: API_DATASETS,
+}
+
+
 async def report_drift(
-    session: AsyncSession, *, shop_id: uuid.UUID, report: DriftReport, now: datetime
+    session: AsyncSession,
+    *,
+    shop_id: uuid.UUID,
+    report: DriftReport,
+    now: datetime,
+    source: str = DRIFT_SOURCE_CONNECTOR,
 ) -> None:
-    if (report.platform, report.dataset) not in DATASETS:
+    if (report.platform, report.dataset) not in _SOURCE_DATASETS[source]:
         raise LookupError(report.dataset)
     row = (
         await session.execute(
@@ -135,6 +152,7 @@ async def report_drift(
             shop_id=shop_id,
             platform=report.platform,
             dataset=report.dataset,
+            drift_state=DRIFT_OK,
             updated_at=now,
         )
         session.add(row)
@@ -144,6 +162,9 @@ async def report_drift(
         row.last_source_version, report.source_version
     ):
         return
+    clean_api_read = (
+        source == DRIFT_SOURCE_API and report.state == DRIFT_OK and row.drift_state != DRIFT_DRIFT
+    )
     if report.state == DRIFT_DRIFT:
         row.drift_state = DRIFT_DRIFT
         row.drift_detail = {
@@ -153,13 +174,20 @@ async def report_drift(
         }
         row.drift_source_version = report.source_version
         row.drift_at = now
-    else:
+    elif not clean_api_read:
+        # An API sync reads every cycle: a clean read only clears a flag, it is not news.
         row.drift_state = DRIFT_OK
         row.drift_detail = None
         row.drift_source_version = None
         row.drift_at = now
+    if report.soft_drift is not None:
+        row.soft_drift_count = (row.soft_drift_count or 0) + report.soft_drift
+        if report.soft_drift:
+            row.soft_drift_at = now
     row.updated_at = now
     await session.flush()
+    if clean_api_read and not report.soft_drift:
+        return
     logger.info(
         "ingest_drift_reported",
         extra={
@@ -171,6 +199,8 @@ async def report_drift(
             "endpoint": report.endpoint,
             "unexpected": report.unexpected[:20],
             "missing": report.missing[:20],
+            "soft_drift": report.soft_drift,
+            "source": source,
         },
     )
 

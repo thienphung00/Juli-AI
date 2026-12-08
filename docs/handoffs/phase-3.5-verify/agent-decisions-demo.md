@@ -20,7 +20,7 @@ The #599 PRD correctly frames Decisions as a **scalability/cadence** problem (sh
 | **Observability** — scoring duration, emission drops (reason codes), dry-run starts | **missing** | PRD: user stories 23, Further Notes L119. Code: basic refresh/poll logs only; no emission drop reason codes. |
 | **Graceful degradation** — last-good envelopes on scoring failure | **missing** | PRD: user story 24, testing negative paths. No cache/fallback path for Decisions. |
 | **Rules-only; ML deferred Phase 4** | **covered** | PRD assumptions + user stories 25, 27. Code: rules pipeline only (`scoring/pipeline.py`); no ML inference in scoring path. |
-| **Exit gate: continuous Fujiwa spine proven** | **missing** | PRD blocking notes. Live DB (`external-refs.md`, `db-key-tables.txt`): no medallion schemas; 1936 `webhook_raw_events`, 0 `processed_events`, 0 `action_cards`; flat `public.analytics_performance_intervals`. |
+| **Exit gate: continuous client shop A spine proven** | **missing** | PRD blocking notes. Live DB (`external-refs.md`, `db-key-tables.txt`): no medallion schemas; 1936 `webhook_raw_events`, 0 `processed_events`, 0 `action_cards`; flat `public.analytics_performance_intervals`. |
 | **Hourly Mock + daily staggered reconcile refresh Decision candidates** | **partial (PRD only)** | PRD user story 30 includes daily staggered reconcile. Exit blocked on **A1 only** (Comment 1); A2 batch reconcile healing is architectural follow-on, not exit—**ambiguous in PRD body**, not in split comment. |
 
 ### dependency_graph: PASS (+ notes)
@@ -48,7 +48,7 @@ A0 (#598) → A1 (#601) → B (#599)
 5. **No public Demo API** — Track B (#600) and #599 backend contract disconnected; no swap path spec beyond “stable envelope shapes.”
 6. **Dry-run not isolated from production execution** — `tool_executions` + `enqueue_approved_tool` → `run_tool_async` is the only backend execution path; no demo guard.
 7. **Reconcile scope ambiguity** — User story 30 mentions daily staggered reconcile (A2) without stating it is post-exit enhancement; agents may block #599 on A2.
-8. **As-built poll coupling in refresh** — `run_action_card_refresh` optionally runs full Fujiwa poll (`maybe_poll_tiktok_data`) — opposite of A1 “targeted fetch, not full poll” scalability shape.
+8. **As-built poll coupling in refresh** — `run_action_card_refresh` optionally runs full client shop A poll (`maybe_poll_tiktok_data`) — opposite of A1 “targeted fetch, not full poll” scalability shape.
 
 ### agent_misroute_risks
 

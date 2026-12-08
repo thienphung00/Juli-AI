@@ -4,7 +4,7 @@
 
 **objectives:**
 - Aligns with ADR-047 **Batch layer** definition: daily staggered per-shop reconcile, partition-resumable backfill, dual budgets, same `gold.kpi_envelopes` via Shared Compute Orchestrator, orthogonal to Speed, parallel with A1 after A0, does **not** block #599/#600.
-- Correctly scopes fleet throughput vs Mock hourly exception (A1 owns hourly Fujiwa; A2 owns daily stagger for ~100 shops).
+- Correctly scopes fleet throughput vs Mock hourly exception (A1 owns hourly client shop A; A2 owns daily stagger for ~100 shops).
 - Correctly defers read-replica isolation and columnar warehouse to 3.5-C / out of scope.
 - **Gaps:** Postgres I/O budget is policy-only (not executor-specified); no deep modules table; no Context7 Postgres scalability patterns (GIN, batch inserts, pooling); as-built code is 2.9 backfill on flat `public.*`, not medallion batch reconcile.
 
@@ -46,12 +46,12 @@
 | Topic | Status | Detail |
 |-------|--------|--------|
 | **Warehouse (ClickHouse)** | **Aligned** | All issues + ADR-047: Postgres medallion sufficient; no columnar warehouse for 3.5 exit. |
-| **OAuth / seller_connect** | **Aligned** | Mock `production_read` Fujiwa only; Sign-in disabled; deferred to 3.5-C / Phase 3. |
+| **OAuth / seller_connect** | **Aligned** | Mock `production_read` client shop A only; Sign-in disabled; deferred to 3.5-C / Phase 3. |
 | **Bestselling KPI** | **Aligned** | ADR-049 five KPIs everywhere; A-38/A-39 = A1 ops quota guard, not Demo card (#601, #600, #602 OOS). |
 | **Read-replica** | **Aligned** | A2 documents 3.5-C follow-up; not an A2 exit gate (#602, ADR-047). |
 | **A2 blocks #599 Decisions?** | **No contradiction (intent)** | #602, ADR-047, #599 comment: B blocked on **A1 only**. |
 | **Stale “Phase 3.5-A” monolith** | **Contradiction (docs drift)** | **#599** body still says “Phase 3.5-A must exit first” / “blocked on Phase 3.5-A” in 6+ places; comment fixes to A1 but body not updated. **#600** still labels #598 as “Phase 3.5-A: Continuous CDP Analytics spine” (now A0 Foundation). Agents may treat A0+A2 as Decisions gate. |
-| **Hourly vs daily reconcile** | **Aligned** | A1: hourly Fujiwa Mock only (#601, ADR-048). A2: daily stagger fleet (#602). #602 US #27 reinforces no duplication. |
+| **Hourly vs daily reconcile** | **Aligned** | A1: hourly client shop A Mock only (#601, ADR-048). A2: daily stagger fleet (#602). #602 US #27 reinforces no duplication. |
 | **`ops.*` partition migration owner** | **Soft contradiction** | **#598** A0 US #2 + cutover step (2): ops moves first. **#602** US #28: partitions in `ops.*`. Neither assigns exit gate — risk A2 starts before A0 completes ops migration. |
 | **Decisions + staggered reconcile** | **Intentional asymmetry** | #599 US #30: daily stagger *should* refresh Decision candidates when A2 exists; exit gate remains A1-only. Not a blocker contradiction. |
 | **Finance/video P1 fetches** | **Minor scope bleed** | #602 US #24 sequences finance/video as batch-friendly P1; #601 lists same as A1 P1 after P0. Acceptable if batch extends speed-deferred work, but Executor needs explicit “A1 defers → A2 batch plan” handoff to avoid duplicate fetch. |

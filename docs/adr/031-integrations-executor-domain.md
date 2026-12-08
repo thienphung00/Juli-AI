@@ -38,7 +38,7 @@ Alternatives: (1) deepen only the existing four domains and keep TikTok recipes 
    `REFERENCE.md` (repo depth + Context7 hybrid: curated extracts for the 80% path,
    live Context7 pointers for niche/churn). Keep `domain/testing-patterns/`.
 5. **Shared TDD/artifact process** lives in
-   [`agent-runtime/docs/agent-runtime.md`](../../agent-runtime/docs/agent-runtime.md);
+   `archive/agent-runtime-2026-12:agent-runtime/docs/agent-runtime.md`;
    domain `SKILL.md` files keep a thin stub + domain-specific test surfaces only.
 6. **Delivery:** two PRs — (1) harness + `integrations` skill; (2) deepen the
    existing four domains.

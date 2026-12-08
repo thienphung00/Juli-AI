@@ -349,20 +349,78 @@ async def build_top_product_card(
 
 
 # ------------------------------------------------------------------ read-only database (shared)
+POOL_TIMEOUT_SECONDS = 30
+DEFAULT_LIMIT_SECONDS = 600
+EXIT_LIMIT = 3
+
+
+def ro_session_settings() -> tuple[str, ...]:
+    """`dryrun_job.RO_SESSION_SETTINGS`: the one list of server-side session guards."""
+    import importlib.util
+
+    here = Path(__file__).resolve().parent
+    spec = importlib.util.spec_from_file_location("dryrun_job", here / "dryrun_job.py")
+    assert spec and spec.loader
+    mod = sys.modules.get("dryrun_job")
+    if mod is None:
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["dryrun_job"] = mod
+        spec.loader.exec_module(mod)
+    return tuple(mod.RO_SESSION_SETTINGS)
+
+
 def ro_engine() -> Any:
-    """Async engine over the read-only DSN; every transaction defaults to READ ONLY."""
+    """Async engine over the read-only DSN; every transaction defaults to READ ONLY.
+
+    ONE connection per run (pool_size 1, max_overflow 0): a second checkout while the first is held
+    waits `POOL_TIMEOUT_SECONDS` and then raises, it never opens a second prod session. Every new
+    connection runs `RO_SESSION_SETTINGS` (idle-in-transaction timeout, keepalives) first."""
+    from sqlalchemy import event
     from sqlalchemy.ext.asyncio import create_async_engine
 
     dsn = DSN_FILE.read_text().strip()
     dsn = dsn.replace("postgresql://", "postgresql+asyncpg://", 1).split("?")[0]
-    return create_async_engine(
+    settings = ro_session_settings()
+    eng = create_async_engine(
         dsn,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=POOL_TIMEOUT_SECONDS,
         connect_args={
             "ssl": "require",
             "statement_cache_size": 0,
             "server_settings": {"default_transaction_read_only": "on"},
         },
     )
+
+    event.listen(eng.sync_engine, "connect", lambda conn, _rec: apply_ro_settings(conn, settings))
+    return eng
+
+
+def apply_ro_settings(dbapi_connection: Any, settings: Iterable[str]) -> None:
+    """Run the session guards on a fresh driver connection and commit them (a SET inside an open
+    transaction is lost when that transaction rolls back)."""
+    cur = dbapi_connection.cursor()
+    for statement in settings:
+        cur.execute(statement)
+    cur.close()
+    dbapi_connection.commit()
+
+
+async def with_wall_limit(coro: Any, limit_seconds: float) -> int:
+    """Run `coro` (returns an exit code); past the limit print why and return `EXIT_LIMIT`."""
+    try:
+        return await asyncio.wait_for(coro, timeout=limit_seconds)
+    except asyncio.TimeoutError:
+        print(
+            f"STOPPED: wall-clock limit of {limit_seconds:g}s reached (--limit-seconds); "
+            "the connection is closed, the result is incomplete",
+            file=sys.stderr,
+        )
+        return EXIT_LIMIT
+    except TimeoutError:
+        print("STOPPED: timed out waiting for the single read-only connection", file=sys.stderr)
+        return EXIT_LIMIT
 
 
 async def assert_read_only(session: Any) -> None:
@@ -566,7 +624,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--as-of", help="YYYY-MM-DD, in-process only (default: yesterday, Vietnam)")
     ap.add_argument("--templates", action="store_true", help="PAID: run each Chat template once")
     ap.add_argument("--out", help="write the table here (under ~/Juli-AI-v2/fasttrack-notes/)")
-    return asyncio.run(amain(ap.parse_args(argv)))
+    ap.add_argument(
+        "--limit-seconds",
+        type=float,
+        default=DEFAULT_LIMIT_SECONDS,
+        help="hard wall-clock limit; exits 3 when reached (default 600)",
+    )
+    args = ap.parse_args(argv)
+    return asyncio.run(with_wall_limit(amain(args), args.limit_seconds))
 
 
 if __name__ == "__main__":

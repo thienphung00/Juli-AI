@@ -80,7 +80,7 @@ and move everything into it:
 
 ## Phase 2 — cutover (downtime ≈ dump + restore time + 15 min)
 
-Pick a low-traffic window (Vietnam night). Tell Fujiwa beforehand. Not during an app review.
+Pick a low-traffic window (Vietnam night). Tell client shop A beforehand. Not during an app review.
 
 1. Freeze writes: stop Celery beat + workers and the webhook receiver path (or the whole API
    with a maintenance response). TikTok retries webhooks, and polling catches up afterwards.
@@ -99,7 +99,7 @@ Pick a low-traffic window (Vietnam night). Tell Fujiwa beforehand. Not during an
 - `http_request.duration_ms` for `/v1/reviewer/me` and `/v1/demo/decisions` (journal) in the
   low hundreds of ms or less.
 - Reviewer signs in with the **existing** password; every tab loads; "Đồng bộ ngay" works.
-- Fujiwa: poll succeeds, a webhook lands (`etl_event_processed` for `2b1da87b`), no `etl_dlq`.
+- Client shop A: poll succeeds, a webhook lands (`etl_event_processed` for `2b1da87b`), no `etl_dlq`.
 - Seller sign-in on demo + landing works (users sign in once more, sessions were reset).
 - Backup timer runs against the new project; `DUMP_SIZE` line appears.
 

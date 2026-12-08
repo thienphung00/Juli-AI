@@ -37,7 +37,7 @@ def _location_blocks(conf_text: str) -> dict[str, str]:
 
     A regex cannot bound an nginx block — they nest and comments contain
     braces — so this walks from each header to its matching close, the same way
-    `agent-runtime/scripts/ci/check_nginx_rate_limits.py` does.
+    the retired nginx rate-limit checker did.
     """
     blocks: dict[str, str] = {}
     for match in re.finditer(r"location\s+(?P<mod>=|~\*|~|\^~)?\s*(?P<path>\S+)\s*\{", conf_text):

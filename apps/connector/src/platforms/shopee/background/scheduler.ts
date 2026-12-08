@@ -2024,7 +2024,7 @@ export class ReaderScheduler {
         .filter((o) => sent.has(o.id) && o.fix !== undefined && fixedIds.has(o.id) && (o.fixFailedDays ?? 0) + 1 >= PAGE_FIX_MAX_FAILS)
         .map((o) => o.id);
       const incomeQueue = (sched.incomeQueue ?? []).flatMap((o) => {
-        // 0.3.32: a page read that could not name the line counts once a day (the last one posts it "unresolved_item")
+        // 0.3.32: a page read that could not name the line counts once a day (the last one posts the lines without a SKU)
         if (sent.has(o.id) && o.fix !== undefined && !fixedIds.has(o.id) && o.fixFailedDay !== run.day) {
           o = { ...o, fixFailedDays: (o.fixFailedDays ?? 0) + 1, fixFailedDay: run.day };
         }

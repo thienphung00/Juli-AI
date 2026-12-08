@@ -21,10 +21,48 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.services.analytics_agent.types import TIKTOK_UNKNOWN_REASON
+from juli_backend.services.capabilities import reads_seller_centre
+from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
+from juli_backend.services.shopee_analytics import ads_gate
 from juli_backend.services.shopee_analytics.catalog import DELETED_PRODUCT_NAME
 from juli_backend.services.shopee_recommendations import store
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
+
+
+#: the explicit unknown a TikTok shop's voucher / affiliate / KOL readers give (never 0)
+UNKNOWN_ENTITY: dict[str, Any] = {
+    "orders": None,
+    "gmv": None,
+    "cost": None,
+    "unknown": TIKTOK_UNKNOWN_REASON,
+}
+_TAB = "trang_shop"  # Tab cửa hàng on TikTok: shown, never added into the shop total
+
+
+def _null_profit(body: dict[str, Any], kind: str) -> dict[str, Any]:
+    """W3-Q5: the profit-needs-ads fields of a service body set to None (the screens' own table,
+    `ads_gate.SPECS`), whatever the registry says today: the data decides here."""
+    for path, names in ads_gate.SPECS[kind]:
+        ads_gate._walk(body, [x for x in path.split(".") if x], names)
+    body["unavailable"] = {
+        **body.get("unavailable", {}),
+        "ads": REASON_ADS_SCOPE_MISSING,
+        "profit": REASON_ADS_SCOPE_MISSING,
+        "margin": REASON_ADS_SCOPE_MISSING,
+    }
+    return body
+
+
+def _null_margin_cells(body: dict[str, Any]) -> dict[str, Any]:
+    for block in [body.get("total"), *body.get("channels", []), *body.get("products", [])]:
+        if isinstance(block, dict):
+            for key in ("now", "prev", "change", "impact"):
+                if key in block:
+                    block[key] = None
+    body["unavailable"] = {**body.get("unavailable", {}), "margin": REASON_ADS_SCOPE_MISSING}
+    return body
 
 
 def _fold(text_: str) -> str:
@@ -411,10 +449,44 @@ def _campaign_may_run(change_after: Any, executed: date | None, today: date) -> 
 
 
 class ServiceData:
-    def __init__(self, factory: SessionFactory, shop_id: uuid.UUID) -> None:
-        self._f, self.shop = factory, shop_id
+    def __init__(
+        self, factory: SessionFactory, shop_id: uuid.UUID, platform: str = "shopee"
+    ) -> None:
+        self._f, self.shop, self.platform = factory, shop_id, platform
         #: the listings, read once per ask (`catalog_search` runs per word pair of a message)
         self._items_cache: dict[str, tuple[str, str | None]] | None = None
+
+    @property
+    def _tiktok(self) -> bool:
+        """Read through the open API (TikTok Shop), not Seller Centre pages: no stock history,
+        voucher / affiliate lines, ads rows or engine cards here (``reads_seller_centre``)."""
+        return not reads_seller_centre(self.platform)
+
+    async def ads_known(self, a: date, b: date) -> bool:
+        """Is the shop's ads spend known on EVERY day of [a, b]? (NULL is not 0; a missing day
+        or a day without a figure closes it.) Shopee has ads: always True."""
+        if not self._tiktok:
+            return True
+        rows = await self._q(
+            """select day, ads_spend from shop_metrics_daily
+                where shop_id = :s and order_type = 'confirmed' and day between :a and :b""",
+            a=a,
+            b=b,
+        )
+        known = {r["day"] for r in rows if r["ads_spend"] is not None}
+        return len(known) == (b - a).days + 1
+
+    async def _ads_closed(self, a: date, b: date) -> bool:
+        return self._tiktok and not await self.ads_known(a, b)
+
+    async def _ads_known_all(self, end: date) -> bool:
+        """Every day held up to `end` has an ads figure (the raw rows carry no period)."""
+        rows = await self._q(
+            """select day, ads_spend from shop_metrics_daily
+                where shop_id = :s and order_type = 'confirmed' and day <= :e""",
+            e=end,
+        )
+        return bool(rows) and all(r["ads_spend"] is not None for r in rows)
 
     async def _q(self, sql: str, **p: Any) -> list[dict[str, Any]]:
         async with self._f() as s:
@@ -427,6 +499,8 @@ class ServiceData:
     async def _svc(self, fn_name: str, **kw: Any) -> Any:
         from juli_backend.services.shopee_analytics import channel_split, metric_view, queries
 
+        if self._tiktok:
+            kw = {**kw, "platform": self.platform}
         fn = {
             "overview": queries.overview,
             "critical": queries.critical,
@@ -441,14 +515,22 @@ class ServiceData:
 
     async def shop_daily(self, end: date, item: str | None = None) -> list[dict[str, Any]]:
         if item:
-            return await self._item_daily(end, item)
-        return await self._q(
-            """select day, gmv, orders, units, views, product_clicks as clicks, ads_spend, ads_gmv,
-            complete
-                 from shop_metrics_daily
-                where shop_id = :s and order_type = 'confirmed' and day <= :e order by day""",
-            e=end,
-        )
+            rows = await self._item_daily(end, item)
+            known = not self._tiktok or await self._ads_known_all(end)
+        else:
+            rows = await self._q(
+                """select day, gmv, orders, units, views, product_clicks as clicks, ads_spend,
+                ads_gmv, complete
+                     from shop_metrics_daily
+                    where shop_id = :s and order_type = 'confirmed' and day <= :e order by day""",
+                e=end,
+            )
+            known = not self._tiktok or (
+                bool(rows) and all(r["ads_spend"] is not None for r in rows)
+            )
+        if not known:  # a partial ads series would add up to a partial spend: none at all
+            rows = [{**r, "ads_spend": None, "ads_gmv": None} for r in rows]
+        return rows
 
     async def _item_daily(self, end: date, item: str) -> list[dict[str, Any]]:
         """One product's rows shaped like shop rows. A complete shop day with no product row = 0
@@ -501,6 +583,14 @@ class ServiceData:
         return out
 
     async def source_daily(self, a: date, b: date, item: str | None = None) -> list[dict[str, Any]]:
+        rows = await self._source_rows(a, b, item)
+        if self._tiktok:  # Tab cửa hàng: its orders are not reported, and it is in no sum
+            rows = [
+                {**r, "orders": None, "in_total": False} if r["source"] == _TAB else r for r in rows
+            ]
+        return rows
+
+    async def _source_rows(self, a: date, b: date, item: str | None) -> list[dict[str, Any]]:
         if item:
             return await self._q(
                 """select day, source, views, clicks, orders, gmv from source_metrics_daily
@@ -551,12 +641,15 @@ class ServiceData:
                 rows = await PlatformItemsRepo(s).all_items(self.shop)
                 # copy the fields inside the session: the rollback below expires the ORM objects
                 plain = [(r.item_id, r.variation_id, r.name, r.seller_sku) for r in rows]
+                listed = await PlatformItemsRepo(s).listed_names(self.shop) if self._tiktok else {}
             finally:
                 await s.rollback()
         for item_id, variation_id, name, sku in sorted(
             plain, key=lambda r: r[1] != ITEM_LEVEL_VARIATION
         ):
             out.setdefault(item_id, (name or item_id, sku))
+        for item_id, name in listed.items():  # a TikTok shop: the `products` table's names
+            out.setdefault(item_id, (name, None))
         self._items_cache = out
         return out
 
@@ -584,6 +677,8 @@ class ServiceData:
         return out[:8]
 
     async def stock_events(self, a: date, b: date) -> list[dict[str, Any]]:
+        if self._tiktok:  # no TikTok stock history: nothing is said, never "0 out of stock"
+            return []
         return await self._q(
             """select item_id, read_at::date as day, min(available) as min_available,
                       string_agg(distinct listing_status, ',') as statuses
@@ -599,6 +694,8 @@ class ServiceData:
         executed new ads campaign stays while it can still be running (:func:`_campaign_may_run`,
         one product, one ad campaign). `kind` is the stored (coarse) proposal kind ("ads",
         "other", ...); `change_kind` is the card's own kind id (ads_budget, ...)."""
+        if self._tiktok:  # TikTok cards are not in this path (T3)
+            return []
         rows = await self._q(
             """select kind, change_after->>'change_kind' as change_kind, item_id, status,
                       planned_start, subject_label, change_after::text as change_after,
@@ -630,6 +727,8 @@ class ServiceData:
         Livestream, Khác) over [a, b]: key -> {spend, gmv, orders}. None when the shop has no ads
         figure at all. A Livestream / Khác row is listed only above 0 spend, so its absence beside
         known DVHT rows is 0."""
+        if self._tiktok:  # no TikTok ads read: unknown, never 0
+            return None
         cs = await self._svc("channel_split", period="custom", start=a, end=b, product_id=None)
         out = {
             str(r["key"]): {"spend": r.get("spend"), "gmv": r.get("gmv"), "orders": r.get("orders")}
@@ -643,17 +742,22 @@ class ServiceData:
         return out
 
     async def overview(self, a: date, b: date) -> dict[str, Any]:
-        return dict(await self._svc("overview", period="custom", start=a, end=b))
+        body = dict(await self._svc("overview", period="custom", start=a, end=b))
+        return _null_profit(body, "overview") if await self._ads_closed(a, b) else body
 
     async def metric_view(self, metric: str, a: date, b: date, item: str | None) -> dict[str, Any]:
-        return dict(
+        body = dict(
             await self._svc(
                 "metric_view", metric=metric, period="custom", start=a, end=b, product_id=item
             )
         )
+        if metric == "margin" and await self._ads_closed(a, b):
+            return _null_margin_cells(body)
+        return body
 
     async def critical(self, a: date, b: date) -> dict[str, Any]:
-        return dict(await self._svc("critical", period="custom", start=a, end=b))
+        body = dict(await self._svc("critical", period="custom", start=a, end=b))
+        return _null_profit(body, "critical") if await self._ads_closed(a, b) else body
 
     @staticmethod
     def _lines(kpis: dict[str, Any] | None, net_revenue: Any) -> dict[str, Any]:
@@ -673,6 +777,8 @@ class ServiceData:
     async def cost_lines(self, a: date, b: date, item: str | None = None) -> dict[str, Any]:
         """Ads / affiliate / offers from the channel split's KPIs; net revenue from overview
         shop_profit. No new formula: every figure is the analytics service's own."""
+        if await self._ads_closed(a, b):  # total cost needs the ads spend: unknown, never 0
+            return self._lines(None, None)
         cs = await self._svc("channel_split", period="custom", start=a, end=b, product_id=item)
         return self._lines(cs.get("kpis"), await self._net_revenue(a, b, item))
 
@@ -682,6 +788,8 @@ class ServiceData:
         """Two windows of one scope in one read. The channel split also answers the window before
         it (`kpis_prev`, same length, the days before), so adjacent equal windows need ONE call
         instead of two (the cost chain read every top product twice)."""
+        if await self._ads_closed(a1, b1) or await self._ads_closed(a0, b0):
+            return await self.cost_lines(a1, b1, item), await self.cost_lines(a0, b0, item)
         n = (b1 - a1).days + 1
         adjacent = b0 == a1 - timedelta(days=1) and (b0 - a0).days + 1 == n
         cs = await self._svc("channel_split", period="custom", start=a1, end=b1, product_id=item)
@@ -716,6 +824,8 @@ class ServiceData:
         canonical `order_lines`: voucher = lines with a seller voucher share (cost = that share,
         registry `offer_voucher`); affiliate = lines flagged affiliate (cost = the commission of
         `affiliate_lines`). Optionally one product."""
+        if self._tiktok:  # no voucher / affiliate lines: one explicit unknown
+            return dict(UNKNOWN_ENTITY)
         cond = {
             "voucher": "shop_voucher_share > 0",
             "no_voucher": "shop_voucher_share = 0",
@@ -752,7 +862,9 @@ class ServiceData:
 
     async def voucher_figures(self, a: date, b: date) -> dict[str, Any] | None:
         """The window's voucher figures from the screens' own view (`voucher_figures_of`); None
-        when the shop has no Shopee window at all."""
+        when the shop has no Shopee window at all (and for TikTok: no source)."""
+        if self._tiktok:
+            return None
         async with self._f() as s:
             try:
                 env = await self._reco_env(s, a, b)
@@ -792,6 +904,16 @@ class ServiceData:
         return RecoEnv(ctx=ctx, view=view, as_of=b)
 
     async def product_profit(self, item: str, a: date, b: date) -> dict[str, Any] | None:
+        if await self._ads_closed(a, b):
+            return {
+                "profit": None,
+                "margin_pct": None,
+                "coverage_pct": None,
+                "gmv": None,
+                "contribution_before_ads": None,
+                "break_even_roas": None,
+                "reason_code": REASON_ADS_SCOPE_MISSING,
+            }
         from juli_backend.services.shopee_profit.shop_profit import (
             product_margin_pct_shown,
             product_profit_shown,
@@ -816,6 +938,8 @@ class ServiceData:
     async def product_profit_rows(self, a: date, b: date) -> list[dict[str, Any]]:
         """Every product's profit after ads, contribution before ads and ROAS hoà vốn: the
         shared `ProductProfit` rows the cards and Phân tích read (`RecoEnv.product`)."""
+        if await self._ads_closed(a, b):
+            return []
         from juli_backend.services.shopee_profit.shop_profit import (
             product_margin_pct_shown,
             product_profit_shown,
@@ -845,6 +969,8 @@ class ServiceData:
         """The whole ads over [a, b] (`ads_period_figures`): the ads days and ads lines of the
         screens' view and the registry components of that window (the ads' profit is the
         registry's `channel_profit_ads`). None when the shop has no Shopee window."""
+        if self._tiktok:  # no TikTok ads read
+            return None
         from juli_backend.services.shopee_analytics import channel_split
         from juli_backend.services.shopee_analytics.shared import shop_profit_of
 
@@ -868,6 +994,8 @@ class ServiceData:
         """Per ad campaign from the ads report (the analytics view): spend, direct GMV, profit
         before ads read by `shopee_recommendations.evaluate.campaign_profile`; ROAS and ROAS hoà
         vốn come from the metric registry. One row per campaign (`merge_campaigns`)."""
+        if self._tiktok:
+            return []
         from decimal import Decimal
 
         from juli_backend.services.shopee_analytics.fmt import ratio
@@ -954,6 +1082,8 @@ class ServiceData:
         """Per day: the shop's ad spend, its ad orders and its summed daily budget (None when a
         campaign has no budget limit that day). The ads report rows `ads_campaign_daily`, read
         through the existing `PlatformDailyMetricsRepo`."""
+        if self._tiktok:
+            return []
         from decimal import Decimal
 
         from juli_backend.repositories import PlatformDailyMetricsRepo

@@ -44,10 +44,10 @@ from juli_backend.repositories.repos import TikTokCredentialRepo, TikTokSyncStat
 from juli_backend.workers.services.polling import orchestrate as orchestrate_module
 from juli_backend.workers.services.polling import sync as sync_module
 from juli_backend.workers.services.polling.orchestrate import (
-    FujiwaPollConfig,
+    ClientShopAPollConfig,
     PollCycleFailedError,
     _assert_cycle_succeeded,
-    run_fujiwa_poll_cycle,
+    run_client_shop_a_poll_cycle,
 )
 from juli_backend.workers.services.polling.sync import SyncOutcome, sync_analytics
 from tests.support.tiktok_fakes import FakeAnalyticsResource, RecordingRateLimiter
@@ -431,8 +431,8 @@ async def cycle_shop(session, user_id):
 async def cycle_credential(session, cycle_shop):
     return await TikTokCredentialRepo(session).create(
         shop_id=cycle_shop.id,
-        access_token="fujiwa_access",
-        refresh_token="fujiwa_refresh",
+        access_token="client_shop_a_access",
+        refresh_token="client_shop_a_refresh",
         token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7),
         merchant_authorization_id=PRODUCTION_AUTH_ID,
         capability=TikTokCapability.PRODUCTION_READ.value,
@@ -473,7 +473,7 @@ def cycle_resources():
 
 
 # ---------------------------------------------------------------------------
-# The same thing end to end, through `run_fujiwa_poll_cycle`.
+# The same thing end to end, through `run_client_shop_a_poll_cycle`.
 #
 # The assertions above exercise `_assert_cycle_succeeded` directly, which proves
 # the rule but not that anything calls it. These run a whole cycle whose orders
@@ -526,7 +526,7 @@ class TestAFailedVendorCallFailsTheCycle:
 
         This is the case #2009's PR body recorded as "residual gap, deliberate
         ... turning a fetch error into a cycle failure is #1950's structural
-        work". Before this change `run_fujiwa_poll_cycle` returned normally
+        work". Before this change `run_client_shop_a_poll_cycle` returned normally
         here and the Celery task exited zero.
         """
         cycle_resources.orders.search_all.side_effect = TikTokSystemError(
@@ -535,10 +535,10 @@ class TestAFailedVendorCallFailsTheCycle:
         repo = RecordingSyncStateRepo()
 
         with pytest.raises(PollCycleFailedError) as excinfo:
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 shop_id=cycle_credential.shop_id,
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=cycle_oauth_service,
                 rate_limiter=NeverExhaustedRateLimiter(),
                 handoff_fn=no_handoff,
@@ -568,10 +568,10 @@ class TestAFailedVendorCallFailsTheCycle:
         repo = RecordingSyncStateRepo()
 
         with pytest.raises(PollCycleFailedError):
-            await run_fujiwa_poll_cycle(
+            await run_client_shop_a_poll_cycle(
                 shop_id=cycle_credential.shop_id,
                 session=session,
-                config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+                config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
                 oauth_service=cycle_oauth_service,
                 rate_limiter=NeverExhaustedRateLimiter(),
                 handoff_fn=no_handoff,
@@ -599,10 +599,10 @@ class TestAFailedVendorCallFailsTheCycle:
         """The verdict must not be a blanket refusal -- a working poll still polls."""
         repo = RecordingSyncStateRepo()
 
-        await run_fujiwa_poll_cycle(
+        await run_client_shop_a_poll_cycle(
             shop_id=cycle_credential.shop_id,
             session=session,
-            config=FujiwaPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
+            config=ClientShopAPollConfig(app_key=APP_KEY, app_secret=APP_SECRET),
             oauth_service=cycle_oauth_service,
             rate_limiter=NeverExhaustedRateLimiter(),
             handoff_fn=no_handoff,

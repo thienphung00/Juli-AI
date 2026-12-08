@@ -103,12 +103,12 @@ class TestOwnCredentialResolves:
 
     async def test_production_read_credential_resolves_unchanged(self, session, shop):
         await issue_credential(
-            session, shop, TikTokCapability.PRODUCTION_READ, access_token="fujiwa-token"
+            session, shop, TikTokCapability.PRODUCTION_READ, access_token="client-shop-a-token"
         )
 
         through_the_per_shop_resolver = await resolve_read_credential_for_shop(session, shop.id)
 
-        assert through_the_per_shop_resolver.access_token == "fujiwa-token"
+        assert through_the_per_shop_resolver.access_token == "client-shop-a-token"
         assert through_the_per_shop_resolver.capability == TikTokCapability.PRODUCTION_READ.value
         assert through_the_per_shop_resolver.shop_id == shop.id
 
@@ -183,7 +183,7 @@ class TestNoUsableCredentialFailsLoudly:
             session,
             merchant_shop,
             TikTokCapability.PRODUCTION_READ,
-            access_token="fujiwa-token",
+            access_token="client-shop-a-token",
         )
 
         with pytest.raises(NoReadCredentialForShop):

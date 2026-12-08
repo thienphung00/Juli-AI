@@ -38,6 +38,7 @@ from juli_backend.services.juli_agent_api.engine import (
     Engine,
     PortsFactory,
     read_only_session_factory,
+    templates_for,
 )
 from juli_backend.services.juli_agent_api.events import PersistingSink
 from juli_backend.services.juli_agent_api.ports import JevUnavailable, LLMUnavailable
@@ -148,10 +149,11 @@ def _data_until_vi(result: Any) -> str | None:
     return f"{day:%d/%m}" if isinstance(day, date) else None
 
 
-def _template_choice(engine: Engine) -> dict[str, Any]:
-    """The ``needs_choice`` that offers the templates (item ``template``: a click asks it)."""
+def _template_choice(engine: Engine, platform: str = "shopee") -> dict[str, Any]:
+    """The ``needs_choice`` that offers the templates (item ``template``: a click asks it);
+    only the ones this shop's platform is offered (a TikTok shop: the three it can answer)."""
     try:
-        templates = engine.templates()
+        templates = templates_for(engine.templates(), platform)
     except Exception:  # the engine itself is down: no buttons, the line still shows
         templates = []
     return {
@@ -262,7 +264,7 @@ async def execute(
             message_id=message_id,
             sink=sink,
             status=STATUS_DONE,
-            before=("needs_choice", _template_choice(engine)),
+            before=("needs_choice", _template_choice(engine, str(request["platform"]))),
             terminal=("done", {"stop_reasons": ["router_unavailable"], "ms": elapsed()}),
             stop_reasons=["router_unavailable"],
             ms=elapsed(),

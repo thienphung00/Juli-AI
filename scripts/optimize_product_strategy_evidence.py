@@ -24,7 +24,7 @@ TikTok app keys)::
 
     set -a && source /Users/macos/Juli-AI-v2/juli/.env && set +a
     PYTHONPATH=backend/src python scripts/optimize_product_strategy_evidence.py \\
-        --as-of 2026-10-05 --lookback-days 90 --out-dir out/fujiwa-strategy
+        --as-of 2026-10-05 --lookback-days 90 --out-dir out/client-shop-a-strategy
 
 Outputs ``orders_raw.json`` (snapshot), ``weekly_a34.json`` (snapshot),
 ``evidence.json`` and ``report.md``.

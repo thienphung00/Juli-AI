@@ -35,6 +35,7 @@ from juli_backend.models.ops import STAGE_PILOT, OpsShopSettings
 from juli_backend.models.shop_proposals import STATUS_EXECUTED, ShopProposal
 from juli_backend.services.ops import ops_role
 from juli_backend.services.ops.overview import list_shops
+from juli_backend.services.shopee_analytics.stored import MATERIALIZED_PLATFORMS
 from juli_backend.services.shopee_recommendations import isolation, measure
 
 logger = logging.getLogger(__name__)
@@ -108,15 +109,19 @@ async def pilot_shop_ids(session: Any) -> list[uuid.UUID]:
     return sorted(shopee & (staged | executed | _extra_ids()), key=str)
 
 
-async def shopee_shop_ids(session: Any) -> list[uuid.UUID]:
-    """Every Shopee shop (the stored-day rebuild reaches all of them, not only the pilots)."""
-    return sorted({s.shop_id for s in await list_shops(session) if s.platform == SHOPEE}, key=str)
+async def materialized_shop_ids(session: Any) -> list[uuid.UUID]:
+    """Every shop whose days are stored by ``materialize`` (Shopee and TikTok): the stored-day
+    rebuild reaches all of them, not only the pilots (B6-7: the stored-day rules are shared)."""
+    return sorted(
+        {s.shop_id for s in await list_shops(session) if s.platform in MATERIALIZED_PLATFORMS},
+        key=str,
+    )
 
 
 async def _rebuild_outdated_days(factory: SessionFactory, shop_ids: list[uuid.UUID]) -> int:
-    """Decision #39 / F7.10: a rule change rebuilds every Shopee shop's stored days, a day budget
-    per run (``materialize.OUTDATED_DAYS_PER_RUN``, newest first). The pilot shops' learning run
-    does the same first; a day it rebuilt is current here and costs nothing."""
+    """Decision #39 / F7.10: a rule change rebuilds every shop's stored days (Shopee and TikTok),
+    a day budget per run (``materialize.OUTDATED_DAYS_PER_RUN``, newest first). The pilot shops'
+    learning run does the same first; a day it rebuilt is current here and costs nothing."""
     days = 0
     for shop_id in shop_ids:
         try:
@@ -182,7 +187,7 @@ async def run_daily_learning(
                 extra={"shop_id": str(shop_id)},
             )
     async with factory() as session:
-        every_shop = await shopee_shop_ids(session)
+        every_shop = await materialized_shop_ids(session)
     rebuilt = await _rebuild_outdated_days(factory, every_shop)
     summary = DailyLearningSummary(len(shop_ids), failed, observations, rows, rebuilt, items_failed)
     logger.info(

@@ -275,7 +275,7 @@ export const TERMS: TermsPage = {
   grace_days: 7,
   shops: [
     termRow({}),
-    termRow({ shop_id: "22222222-2222-4333-8444-555555555555", shop_name: "Fujiwa Vietnam Store", stage: "pilot", stage_label: "Pilot đặc biệt", expires_on: "2027-02-01", days_left: 112 }),
+    termRow({ shop_id: "22222222-2222-4333-8444-555555555555", shop_name: "ClientShopA Vietnam Store", stage: "pilot", stage_label: "Pilot đặc biệt", expires_on: "2027-02-01", days_left: 112 }),
     termRow({ shop_id: "33333333-2222-4333-8444-555555555555", shop_name: "Gốm Hà Nam", stage: "self", stage_label: "Tự vận hành", state: "soon", expires_on: "2026-10-17", days_left: 5 }),
     termRow({ shop_id: MB_SHOP_ID, shop_name: "Mẹ Bông Kids", state: "grace", expires_on: "2026-10-09", days_left: -3, grace_days_left: 4 }),
     termRow({ shop_id: "55555555-2222-4333-8444-555555555555", shop_name: "An Diệp Home", stage: "self", stage_label: "Tự vận hành", state: "read_only", expires_on: "2026-09-30", days_left: -12 }),
@@ -320,7 +320,7 @@ export const COSTS: CostsPage = {
   default_shop_cap_usd: 5,
   seller_paused_text: "Juli tạm dừng soạn nội dung mới. Thẻ đề xuất và các bước bạn tự làm vẫn dùng bình thường.",
   shops: [
-    { shop_id: "22222222-2222-4333-8444-555555555555", shop_name: "Fujiwa Vietnam Store", stage: "pilot", stage_label: "Pilot đặc biệt", used_usd: 18.86, cap_usd: 10, is_custom: true, state: "shop_cap" },
+    { shop_id: "22222222-2222-4333-8444-555555555555", shop_name: "ClientShopA Vietnam Store", stage: "pilot", stage_label: "Pilot đặc biệt", used_usd: 18.86, cap_usd: 10, is_custom: true, state: "shop_cap" },
     { shop_id: SHOP_ID, shop_name: "Mỹ phẩm Thảo Nhi", stage: "trial", stage_label: "Thử nghiệm", used_usd: 3.1, cap_usd: 5, is_custom: false, state: "ok" },
   ],
 };

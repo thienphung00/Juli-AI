@@ -9,7 +9,7 @@
 > **Parent issue:** [#820](https://github.com/thienphung00/Juli-AI/issues/820) — filed via `to-prd`.
 > Child slices #832–#844 filed via `to-issues`; slice IDs are registered under
 > `epicRegistry.820.childSlices` in
-> [`agent-runtime/config/agent-runtime.config.yml`](../../../../agent-runtime/config/agent-runtime.config.yml).
+> `archive/agent-runtime-2026-12:agent-runtime/config/agent-runtime.config.yml`.
 >
 > **Supersedes for the pre-user phase only:** the cloud-platform delivery approach in
 > [#498](https://github.com/thienphung00/Juli-AI/issues/498). That PRD is retitled to the later

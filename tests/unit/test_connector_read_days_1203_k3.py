@@ -560,3 +560,18 @@ async def test_k3a_6_full_production_datasets_old_shop_never_alerts_on_the_long_
     only_product = await expiring_of("0.3.37", holes={"product_period"})
     assert only_product["product_period"] == [hole.isoformat()]
     assert "product_period" not in await expiring_of("0.3.38", holes={"product_period"})
+
+
+def test_freshness_alert_beat_runs_daily_after_the_main_pass():
+    """T7-3 (owner 2026-12-07: back to daily; freshness.py docstring and contract section 10
+    say "daily after the main pass"). 03:30 UTC = 10:30 GMT+7, every day of the week."""
+    from juli_backend.workers.celery_app import celery_app
+
+    entry = celery_app.conf.beat_schedule["connector-freshness-alert"]
+    assert entry["task"] == "juli_backend.connector_freshness_alert"
+    schedule = entry["schedule"]
+    assert schedule.hour == {3}
+    assert schedule.minute == {30}
+    assert schedule.day_of_week == set(range(7))
+    assert schedule.day_of_month == set(range(1, 32))
+    assert schedule.month_of_year == set(range(1, 13))

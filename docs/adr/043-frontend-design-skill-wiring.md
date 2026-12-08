@@ -65,7 +65,7 @@ Alternatives considered:
    - Restore or add Open Design skill entry under `.cursor/skills/standalone/` (or
      equivalent catalog registration) and register Open Design + Mobbin in
      `skill-catalog` + Focus routing for design-reference tasks.
-   - Update `agent-runtime/config/slice-routing.yml` so design slices load upstream
+   - Update `archive/agent-runtime-2026-12:agent-runtime/config/slice-routing.yml` so design slices load upstream
      references before `ui-ux` executor assignment where applicable.
 
 ## Rationale

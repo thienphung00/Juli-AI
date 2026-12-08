@@ -658,13 +658,13 @@ async def test_a_reviewer_on_another_pin_is_403_and_gets_no_card(
             "/v1/demo/decisions", headers=_headers(reviewer_id, ids["sandbox"])
         )
     card_id = _promo_card(listed.json()["data"])["id"]
-    monkeypatch.setenv("REVIEWER_SHOP_ID", str(ids["fujiwa"]))
-    masked = _headers(reviewer_id, shop_alias_id(ids["fujiwa"]))
+    monkeypatch.setenv("REVIEWER_SHOP_ID", str(ids["client_shop_a"]))
+    masked = _headers(reviewer_id, shop_alias_id(ids["client_shop_a"]))
     async with client_for(build_app(session)) as client:
         masked_list = await client.get("/v1/demo/decisions", headers=masked)
         approve = await client.post(f"/v1/demo/decisions/{card_id}/approve", headers=masked)
     assert masked_list.status_code == 200 and _promo_card(masked_list.json()["data"]) is None
-    assert await _promo_rows(session, ids["fujiwa"]) == []
+    assert await _promo_rows(session, ids["client_shop_a"]) == []
     assert approve.status_code == 403, approve.text
     assert approve.headers["x-juli-reviewer-denied"] == "sandbox_only"
     assert enqueued == []

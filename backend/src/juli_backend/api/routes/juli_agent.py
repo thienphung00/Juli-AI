@@ -127,9 +127,9 @@ def _refused(exc: ChatError) -> HTTPException:
     return HTTPException(status_code=exc.status, detail=detail, headers=headers)
 
 
-def _templates(engine: Engine) -> list[juli_agent_api.TemplateInfo]:
+def _templates(engine: Engine, platform: str) -> list[juli_agent_api.TemplateInfo]:
     try:
-        return engine.templates()
+        return juli_agent_api.templates_for(engine.templates(), platform)
     except juli_agent_api.EngineUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -216,14 +216,16 @@ async def list_templates(
     session: AsyncSession = Depends(get_session),
     engine: Engine = Depends(get_engine),
 ) -> TemplatesOut:
-    """The 5 templates and the shop's state for the page (``read_only``: Gửi / ask disabled)."""
+    """The shop's templates (5 on Shopee, 3 on TikTok) and its state (``read_only``: Gửi off)."""
     from juli_backend.services.privacy import deletion_pending
     from juli_backend.services.subscriptions import is_read_only
 
     read_only = deletion_pending(user) or await is_read_only(session, shop.id)
     await session.commit()
     return TemplatesOut(
-        templates=[TemplateOut(key=t.key, label_vi=t.label_vi) for t in _templates(engine)],
+        templates=[
+            TemplateOut(key=t.key, label_vi=t.label_vi) for t in _templates(engine, shop.platform)
+        ],
         shop_state=ShopStateOut(read_only=read_only),
     )
 
@@ -246,7 +248,7 @@ async def ask(
             detail={"code": "juli_busy_system", "message": "Juli đang bận, thử lại sau"},
             headers={"Retry-After": "10"},
         )
-    templates = _templates(engine) if body.template is not None else []
+    templates = _templates(engine, shop.platform) if body.template is not None else []
     try:
         started = await juli_agent_api.start_ask(
             session,

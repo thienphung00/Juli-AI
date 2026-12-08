@@ -5,7 +5,7 @@ assertion (patch + assert_not_called) can be defeated by a conditional that only
 reaches the forbidden call under some untested branch; an import that is never
 written cannot ever be reached at runtime, under any branch, no matter how the
 module is exercised. Consistent with the MMU-2 import-linter contract
-(`.importlinter.toml`, `agent-runtime/scripts/ci/check_import_boundaries.py`),
+(`.importlinter.toml`),
 which is also a direct-edge AST scan rather than a runtime trace.
 
 The check below is deliberately more precise than the repo-wide MMU-2 matrix: the

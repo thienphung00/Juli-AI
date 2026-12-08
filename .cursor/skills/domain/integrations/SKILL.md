@@ -8,8 +8,7 @@ description: >-
 
 # Integrations Executor
 
-Platform-agnostic external commerce I/O. Built-in TDD and artifact handoff:
-[`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md).
+Platform-agnostic external commerce I/O, built test-first.
 
 ## When to load
 
@@ -67,19 +66,6 @@ Deeper patterns: [`REFERENCE.md`](REFERENCE.md).
 Signed webhook fixtures; fake/in-memory rate limiter; partition resume (budget pause,
 skip-complete); shop isolation (credentials, cursors, limiter keys). Vertical RED→GREEN
 slices; prefer public client boundaries over mocking vendor internals.
-
-## Implementation artifact (required handoff)
-
-Record TDD cycles in `redGreenRefactorEvidence` per
-[`agent-runtime/docs/agent-runtime.md`](../../../agent-runtime/docs/agent-runtime.md).
-
-```bash
-python agent-runtime/scripts/ci/generate_implementation_artifact.py --issue <n> --executor-domain integrations
-```
-
-Write `agent-runtime/artifacts/implementations/implementation-issue-<n>.json` before
-Review Agent. Schema:
-[`implementation-artifact.schema.json`](../../../agent-runtime/docs/schemas/implementation-artifact.schema.json).
 
 ## Review focus
 

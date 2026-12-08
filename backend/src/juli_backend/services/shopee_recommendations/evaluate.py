@@ -805,6 +805,8 @@ def products_break_even_roas(env: RecoEnv, items: Sequence[str]) -> Decimal | No
         pp = env.product(item)
         if pp is None:
             continue
+        if pp.organic_contribution is None:
+            return None  # unknown is NULL (#327)
         net_known += pp.buyer_paid_covered
         contribution += pp.organic_contribution
     return rr.break_even_roas(net_known, contribution)
@@ -826,6 +828,8 @@ def campaign_profile(env: RecoEnv, campaign_key: str) -> dict[str, Any] | None:
         pp = env.product(item)
         if pp is None:
             continue
+        if pp.organic_contribution is None:
+            return None  # unknown is NULL (#327)
         net_known += pp.buyer_paid_covered
         contribution += pp.organic_contribution
         if fig is None or fig.direct_gmv is None:

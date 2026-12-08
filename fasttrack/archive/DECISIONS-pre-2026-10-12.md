@@ -30,7 +30,7 @@ Moved verbatim from `fasttrack/DECISIONS.md` on 2026-10-18 (fast track P53, DECI
 
 ## G4 — the workflow
 
-- **D6** — On Fujiwa, the model's score and recommendation are visible before
+- **D6** — On client shop A, the model's score and recommendation are visible before
   approval. Approval stays manual.
 - **D7** — A shop connecting triggers data collection automatically. Every
   connected shop is polled on a schedule. Manual refresh is no longer how data
@@ -90,7 +90,7 @@ Moved verbatim from `fasttrack/DECISIONS.md` on 2026-10-18 (fast track P53, DECI
     updated by day-14 readings.
 - **D17** — Quality bar: on a held-out last 14 days the model must beat the
   "previous 14 days" baseline on per-product orders error, and its top-20 list
-  must hold up. Then live on Fujiwa, cards labelled "model v1, uncalibrated"
+  must hold up. Then live on client shop A, cards labelled "model v1, uncalibrated"
   until 10 measured changes exist.
 - **D18** — No cost entered → rank by revenue gain. Cards carry a one-field
   cost input; CSV upload for the catalog. Price recommendations only for
@@ -291,7 +291,7 @@ Moved verbatim from `fasttrack/DECISIONS.md` on 2026-10-18 (fast track P53, DECI
       APIs and run its own pipeline (ASR, cut detection, vision); if not,
       the seller uploads the video file to Juli. Scripts follow the seller's
       voice (tone and banned words in Quy tắc + the shop's own best-selling
-      videos/LIVEs as examples), never Juli's founder voice; no Fujiwa data.
+      videos/LIVEs as examples), never Juli's founder voice; no client shop A data.
       *2B result (2026-10-10):* no compliant API gives the seller's video or
       LIVE replay file. Accounts API prohibits downloading media; Spark Ads /
       GMV Max `preview_url` exists but needs ads authorization and conflicts

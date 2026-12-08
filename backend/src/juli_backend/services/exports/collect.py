@@ -184,26 +184,42 @@ def with_cancelled_row(
     rest: tq.ProductRow,
     now: tuple[float, float],
     prev: tuple[float, float],
+    *,
+    now_complete: bool = True,
+    prev_complete: bool = True,
+    now_unknown: bool = False,
+    prev_unknown: bool = False,
 ) -> list[tq.ProductRow]:
     """The "Cả shop" row without the cancelled-after-confirmation share, then (before it) that
     share as its own row ("Đơn hủy sau xác nhận", owner #103 10a), only when non-zero: the sheet
-    still sums to the shop. ``now`` / ``prev`` = (GMV, đơn)."""
-    if not any((*now, *prev)):
-        return [rest]
+    still sums to the shop. ``now`` / ``prev`` = (GMV, đơn). A period whose cancelled total is
+    incomplete (owner Q95) shows its partial row, and the rest of that period is a dash; an
+    unknown period's own row is a dash too, never 0."""
 
-    def take(fig: tq.Figures, got: tuple[float, float]) -> tq.Figures:
+    def take(fig: tq.Figures, got: tuple[float, float], complete: bool) -> tq.Figures:
         return replace(
             fig,
-            gmv=None if fig.gmv is None else fig.gmv - got[0],
-            orders=None if fig.orders is None else fig.orders - got[1],
+            gmv=None if fig.gmv is None or not complete else fig.gmv - got[0],
+            orders=None if fig.orders is None or not complete else fig.orders - got[1],
         )
 
-    def own(got: tuple[float, float]) -> tq.Figures:
-        return tq.Figures(gmv=got[0], orders=got[1])
+    def own(got: tuple[float, float], unknown: bool) -> tq.Figures:
+        return tq.Figures() if unknown else tq.Figures(gmv=got[0], orders=got[1])
 
+    shop = tq.ProductRow(
+        rest.product_id, rest.name, take(rest.now, now, now_complete),
+        take(rest.prev, prev, prev_complete),
+    )  # fmt: skip
+    if not any((*now, *prev)):
+        return [shop]  # nothing to show as a row; a period that is not complete is still a dash
     return [  # "Cả shop" stays the last row
-        tq.ProductRow(tq.CANCELLED_ROW_ID, tq.CANCELLED_ROW_NAME, own(now), own(prev)),
-        tq.ProductRow(rest.product_id, rest.name, take(rest.now, now), take(rest.prev, prev)),
+        tq.ProductRow(
+            tq.CANCELLED_ROW_ID,
+            tq.CANCELLED_ROW_NAME,
+            own(now, now_unknown),
+            own(prev, prev_unknown),
+        ),
+        shop,
     ]
 
 
@@ -516,6 +532,14 @@ async def collect_tong_quan(
                 rest,
                 _cancelled_pair(view.metrics),
                 _cancelled_pair(pview.metrics) if pview is not None else (0.0, 0.0),
+                now_complete=getattr(view.metrics, "cancelled_complete", True),
+                now_unknown=getattr(view.metrics, "cancelled_unknown", False),
+                prev_unknown=getattr(pview.metrics, "cancelled_unknown", False)
+                if pview is not None
+                else False,
+                prev_complete=getattr(pview.metrics, "cancelled_complete", True)
+                if pview is not None
+                else True,
             )
         )
 
@@ -1068,6 +1092,32 @@ async def collect_ke_hoach_shop(
     return cards, goal, days, kols
 
 
+async def stock_rows_of(
+    session: AsyncSession, shop_id: uuid.UUID, *, shop: str, platform: str, now: datetime
+) -> list[kh.StockRow]:
+    """ "Tồn kho": every SKU the stock alert knows, Cần nhập thêm counting the running / filled
+    cards and the draft plan's (``stock_alert.restock``), by product then variation."""
+    from juli_backend.services.stock_alert import restock
+
+    needs, _products = await restock.shop_needs(session, shop_id, now)
+    rows = [
+        kh.StockRow(
+            shop,
+            platform,
+            n.product_name,
+            n.variation_name,
+            n.sku_code,
+            n.stock,
+            n.per_day,
+            n.runs_out_on,
+            n.need,
+        )  # fmt: skip
+        for n in needs
+    ]
+    rows.sort(key=lambda r: (r.product, r.variation or "", r.sku_code or ""))
+    return rows
+
+
 async def collect_ke_hoach(
     session: AsyncSession, shop_id: uuid.UUID, *, shop_name: str, now: datetime,
     start: date | None = None, end: date | None = None, platform: str = "Shopee",
@@ -1083,7 +1133,8 @@ async def collect_ke_hoach(
     cards, goal, days, kols = await collect_ke_hoach_shop(
         session, shop_id, shop_name=shop_name, now=now, start=start, end=end, platform=platform
     )
-    return kh.KeHoachData(start, end, [shop_name], cards, [goal], days, kols)
+    stock = await stock_rows_of(session, shop_id, shop=shop_name, platform=platform, now=now)
+    return kh.KeHoachData(start, end, [shop_name], cards, [goal], days, kols, stock)
 
 
 # ----------------------------------------------------------------------------- Tất cả shop (G23)
@@ -1159,6 +1210,9 @@ async def collect_ke_hoach_shops(
         async with with_tenant_scope(session, shop.id, user_id):
             cards, goal, days, kols = await collect_ke_hoach_shop(
                 session, shop.id, shop_name=shop.name, now=now, start=start, end=end
+            )
+            data.stock += await stock_rows_of(
+                session, shop.id, shop=shop.name, platform="Shopee", now=now
             )
         data.cards += cards
         data.goals.append(goal)

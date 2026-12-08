@@ -46,6 +46,11 @@ export interface Mapped {
   complete?: boolean;
   /** 0.3.38 (contract 7): Shopee cannot answer this day (e.g. `empty_past_30`); nothing is posted, the tick reports it. */
   unavailable?: string;
+  /**
+   * batch-1205 (T7-2): a soft drift of this post, `soft_drift:<dataset>:<field>,<field>` (names only).
+   * Logged by the Connector; the rows are still posted and nothing is sent to the server.
+   */
+  notice?: string;
 }
 
 export const L1_SOURCES = [

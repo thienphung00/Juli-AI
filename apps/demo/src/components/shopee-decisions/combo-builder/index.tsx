@@ -6,6 +6,7 @@ import type { BuilderApi, PickerProduct, VariationRow } from "../../../lib/shope
 import type { BuilderP98Api, ComboBundle, ComboPriceRule, ComboRequest, ComboResponse, ComboRow } from "../../../lib/shopee-decisions/builder-p98-api";
 import { errorText } from "../ui";
 import { Field, ResultCards, num, pct, vnd } from "../builder-p92/p98-shared";
+import { usePlanSave } from "../builder-p92/plan-save";
 
 const PACKS = [3, 5, 10] as const;
 
@@ -44,6 +45,7 @@ export function ComboBuilder({ api, variationsApi, products }: { readonly api: B
   const [built, setBuilt] = useState(false);
   const [copied, setCopied] = useState(false);
   const seq = useRef(0);
+  const plan = usePlanSave("combo");
 
   const toggleProduct = (id: string) => {
     if (picked.includes(id)) {
@@ -264,6 +266,7 @@ export function ComboBuilder({ api, variationsApi, products }: { readonly api: B
                   <th>Biên cuối</th>
                   <th>Lợi nhuận/đơn</th>
                   <th>Tồn kho gợi ý</th>
+                  <th>Kế hoạch</th>
                 </tr>
               </thead>
               <tbody>
@@ -290,12 +293,14 @@ export function ComboBuilder({ api, variationsApi, products }: { readonly api: B
                         </div>
                       ) : null}
                     </td>
+                    <td>{plan.button(r.key, r.version)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <ResultCards items={data.rows.map((r) => ({ title: r.option_name, result: r.result }))} />
+          {plan.footer}
         </section>
       ) : null}
     </div>

@@ -9,7 +9,7 @@ the lead before use.
 
 | # | Claim | Verdict | Evidence |
 |---|---|---|---|
-| 1a | Poll only for the configured shop (`shop_id=None`) | **Stale — fixed** | `BE/workers/tasks/shop_ingestion.py` (P1-B): `shop-poll-fanout` every 15 min → `bootstrap_shop` / `poll_shop` / `shop_history_backfill` / `shop_history_extend` per shop, Redis per-shop mutex; `BE/workers/services/polling/orchestrate.py` (#1995) takes `shop_id`. State: `shop_ingestion_state` (MIG/074). `shop_id=None` survives only in legacy `fujiwa_poll_beat.py`. |
+| 1a | Poll only for the configured shop (`shop_id=None`) | **Stale — fixed** | `BE/workers/tasks/shop_ingestion.py` (P1-B): `shop-poll-fanout` every 15 min → `bootstrap_shop` / `poll_shop` / `shop_history_backfill` / `shop_history_extend` per shop, Redis per-shop mutex; `BE/workers/services/polling/orchestrate.py` (#1995) takes `shop_id`. State: `shop_ingestion_state` (MIG/074). `shop_id=None` survives only in legacy `client_shop_a_poll_beat.py`. |
 | 1b | `DEMO_REFERENCE_SHOP_ID` hardcode | **Still true** | `BE/workers/tasks/analytics_backfill_topup.py`, `BE/workers/tasks/mock_analytics_reconcile.py`, beat entries in `BE/workers/celery_app.py`, `BE/api/routes/demo_analytics.py:33`; `impact_reader.py` docstring still says other shops are "suppressed". |
 | 2 | `products` current-only, no product bronze | **Partly stale** | `product_snapshots` (MIG/087, P23, D30.1a): append-only versions keyed (shop, product, day, `state_hash`); no `valid_from`/`valid_to`, `platform`, `bronze_id`. No raw bronze for products / promotions / video. |
 | 3 | Intervals lack clicks / add-to-cart / channel | **Partly stale** | MIG/075 added `clicks`, `traffic_breakdown`, `sales_breakdown` (JSON). No add-to-cart; channel is JSON, not key. Also `shop_daily_streams` / `shop_daily_products` (MIG/085), `platform_daily_metrics` (MIG/088). |
@@ -46,7 +46,7 @@ the lead before use.
 
 | Phase | State |
 |---|---|
-| P0 | Webhooks answered (`P0_TIKTOK_WEBHOOKS.md` + D30.4). Endpoint depth and `fujiwa_db_coverage.sql` open. |
+| P0 | Webhooks answered (`P0_TIKTOK_WEBHOOKS.md` + D30.4). Endpoint depth and `client_shop_a_db_coverage.sql` open. |
 | P1 | Partial — see corrected list below. |
 | P2 | Missing (only `shops.platform`). |
 | P3 | Partial (per-shop poll, silver orders). |
@@ -64,10 +64,10 @@ the lead before use.
 2. Content hashes on `run_write_values`; `external_changes` source `juli` / `seller_revert` /
    `seller_change`; emit `seller_change` into `card_events`.
 3. D4: `valid_from` / `valid_to` + current view over `product_snapshots`; confirm
-   `product_history_fanout` is live in production for Fujiwa (DEBT P53-A).
+   `product_history_fanout` is live in production for client shop A (DEBT P53-A).
 4. Raw Get Product body as product bronze beside the snapshot.
 5. One `gold.ml_feature_snapshots` row per proposal.
-6. Fix `persisted` counting (#1950) in `services/ingestion/handoff.py`.
+6. Fix `persisted` counting (#1950) in `services/ingest_dispatch/handoff.py`.
 
 ## D. Existing ADRs that cover parts of D1–D16
 

@@ -389,15 +389,17 @@ def test_the_documented_calcelled_typo_is_cancelled() -> None:
     assert by_sku["SYN-B"] == "cancelled" and by_sku["SYN-A"] == "confirmed"
 
 
-def test_unknown_status_is_in_transit_if_paid_else_pending_and_flagged() -> None:
+def test_unknown_status_is_unknown_paid_or_not_and_flagged() -> None:
+    """Batch 6 B6-5 (owner #327): an unknown status is NULL (unknown), never a guessed
+    in_transit / pending (was: in_transit when paid, else pending)."""
     paid = map_order(_order(status="AWAITING-MOON landing!"), shop_id=SHOP)
     unpaid_order = _order(status="AWAITING-MOON landing!")
     del unpaid_order["paid_time"]
     unpaid = map_order(unpaid_order, shop_id=SHOP)
 
     assert paid.warnings == ("status_unrecognised:awaiting_moon_landing",)
-    assert {ln.status for ln in paid.lines} == {"in_transit"}
-    assert {ln.status for ln in unpaid.lines} == {"pending"}
+    assert {ln.status for ln in paid.lines} == {None}
+    assert {ln.status for ln in unpaid.lines} == {None}
     assert unpaid.warnings == paid.warnings
     assert all(ln.completed_at is None for ln in paid.lines)
 
@@ -457,12 +459,10 @@ def test_statement_maps_fees_shipping_and_tax_with_positive_costs() -> None:
     assert (s.ordered_on, s.paid_on) == (date(2026, 9, 21), date(2026, 9, 26))
     assert (s.payout, s.product_price, s.refund_amount) == (D("210500"), D("300000"), D("0"))
     assert (s.fee_fixed, s.fee_payment, s.fee_service) == (D("33000"), D("6000"), D("4000"))
-    assert s.affiliate_commission == D("8000")
-    assert s.fee_other == D("4000")
-    assert mapped.fee_other_breakdown == {
-        "affiliate_ads_commission_amount": D("1500"),
-        "sfp_service_fee_amount": D("2500"),
-    }
+    # B6-12: the affiliate-ads commission is affiliate commission, not an other fee
+    assert s.affiliate_commission == D("9500")
+    assert s.fee_other == D("2500")
+    assert mapped.fee_other_breakdown == {"sfp_service_fee_amount": D("2500")}
     assert (s.ship_actual_cost, s.ship_buyer_paid, s.ship_platform_subsidy) == (
         D("32000"),
         D("15000"),
@@ -567,13 +567,14 @@ async def test_mapped_order_writes_idempotently_and_computes_profit() -> None:
     first = line_profit(out[0], SkuCost(sku="SYN-A", cogs=D("50000"), packaging=D("2000")))
     assert first.fee_source == "income"
     # Line SYN-A (buyer paid 180000 of 270000) carries 2/3 of every settled amount:
-    # fees 2/3 x (33000 + 6000 + 4000 + 4000) = 31333.34 (cent rounding) and commission 5333.33,
-    # net shipping 8000; the reported withheld tax (VAT 1800 + PIT 900) is NOT a cost (M5).
-    assert first.fees_total == D("31333.34")
-    assert first.commission == D("5333.33")
+    # fees 2/3 x (33000 + 6000 + 4000 + 2500 other) = 30333.34 (cent rounding) and commission
+    # 2/3 x (8000 + 1500 affiliate ads) = 6333.33, net shipping 8000; the reported withheld tax
+    # (VAT 1800 + PIT 900) is NOT a cost (M5).
+    assert first.fees_total == D("30333.34")
+    assert first.commission == D("6333.33")
     assert out[0].income is not None and out[0].income.tax_withheld == D("0")
-    assert first.contribution == D("180000") - D("31333.34") - D("50000") - D("2000") - D(
-        "5333.33"
+    assert first.contribution == D("180000") - D("30333.34") - D("50000") - D("2000") - D(
+        "6333.33"
     ) - D("8000")
 
 

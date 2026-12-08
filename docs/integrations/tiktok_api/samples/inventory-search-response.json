@@ -2,7 +2,7 @@
   "_meta": {
     "captured_at": "2026-07-09",
     "region": "VN",
-    "merchant": "Fujiwa",
+    "merchant": "ClientShopA",
     "endpoint": "POST /product/202309/inventory/search",
     "api_version": "202309",
     "contract_section": "§A-8",
@@ -18,7 +18,7 @@
           "skus": [
             {
               "id": "1729700293904534135",
-              "seller_sku": "FUJIWA02-450",
+              "seller_sku": "CLIENTSHOPA02-450",
               "total_available_quantity": 995,
               "total_committed_quantity": 0,
               "warehouse_inventory": [

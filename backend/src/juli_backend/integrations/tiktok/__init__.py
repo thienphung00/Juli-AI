@@ -126,6 +126,12 @@ from juli_backend.integrations.tiktok.reviewer_scope import (
     reviewer_session,
     reviewer_session_active,
 )
+from juli_backend.integrations.tiktok.schema_expectations import (
+    DriftWatch,
+    TikTokDatasetDriftError,
+    api_version,
+    watching_drift,
+)
 from juli_backend.integrations.tiktok.schemas import TikTokSchemaError
 from juli_backend.integrations.tiktok.signing import sign_request
 
@@ -242,4 +248,9 @@ __all__ = [
     "error_from_response",
     # Selective — OAuth verify_connection caller slice
     "TikTokSchemaError",
+    # Dataset drift watch (polling orchestrator, batch 6 B6-11b)
+    "DriftWatch",
+    "TikTokDatasetDriftError",
+    "api_version",
+    "watching_drift",
 ]

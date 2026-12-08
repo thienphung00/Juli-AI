@@ -592,6 +592,17 @@ describe("product list: ongoing campaigns per model (batch-1204 T1-5)", () => {
     expect(mapped.softDrift).toBeNull();
   });
 
+  it("mapReaderJob carries the soft drift as a notice (names only) on the snapshot post, hard drift stays null", () => {
+    const posts = mapReaderJob({ id: "products" }, [response("product_list", productsCampaignsBad, { page: 1 })], NOW);
+    const snapshot = posts.find((p) => p.dataset === "item_snapshot")!;
+    expect(snapshot.drift).toBeNull();
+    expect(snapshot.rows.length).toBeGreaterThan(0);
+    expect(snapshot.notice).toBe("soft_drift:item_snapshot:promotion_detail.ongoing_campaigns");
+    expect(posts.find((p) => p.dataset === "item_catalog")!.notice).toBeUndefined();
+    const clean = mapReaderJob({ id: "products" }, [response("product_list", productsCampaigns, { page: 1 })], NOW);
+    expect(clean.every((p) => p.notice === undefined)).toBe(true);
+  });
+
   it("a bad campaign row names its own model: the other models of the item keep theirs", () => {
     const mixed = JSON.parse(JSON.stringify(productsCampaigns));
     mixed.data.products[0].promotion_detail.ongoing_campaigns.push({ model_id: 6002, campaign_type: 4, promotion_price: "x" });

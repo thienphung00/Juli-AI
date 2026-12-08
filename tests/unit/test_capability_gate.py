@@ -33,7 +33,8 @@ BODY = {"code": "not_a_shopee_shop", "message": "this shop is not on Shopee"}
 # +4 batch-1204 T6: the cost editor routes of demo_shopee_builder (`builder_cost_rows`,
 # `builder_cost_preview` GET/POST on `_gate_r`, `builder_cost_save` PUT, `builder_cost_clear`
 # DELETE on `_gate_w`): Shopee-only, each refuses a TikTok shop through the same gate
-SELLER_GATED = 94
+# +1 batch b1207-restock: seller GET /demo/shopee/recommendations/plan/stock (`_gate_r`)
+SELLER_GATED = 95
 OPS_GATED = 94
 
 
@@ -123,6 +124,24 @@ GATED_MODULES = (
 #: they are covered by ``test_w3_t2_routes.py``, so the TikTok-refusal sweep skips them.
 WIDENED_ANALYTICS = frozenset(
     "/demo/shopee/" + p
+    for p in (
+        "overview",
+        "matrix",
+        "critical",
+        "ranking",
+        "products/{item_id}",
+        "kols",
+        "kols/compare",
+        "products/{item_id}/kols",
+        "channel-split",
+        "channel-split/products",
+        "metric-view",
+        "kol-section",
+    )
+) | frozenset(
+    # B5: the Ops view-as twins of the same twelve reads answer a TikTok shop with the seller's
+    # payload (tests/unit/test_ops_view_as_tiktok.py); the two Ops exports stay Shopee-only.
+    "/ops/shops/{shop_id}/shopee/analytics/" + p
     for p in (
         "overview",
         "matrix",

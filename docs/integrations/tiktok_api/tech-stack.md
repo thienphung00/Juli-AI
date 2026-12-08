@@ -26,7 +26,7 @@ Recommended boundaries for TikTok integration in Juli-AI.
 | `TIKTOK_APP_SECRET` | P2 | App Secret (signing + webhook verify) |
 | `TIKTOK_REDIRECT_URI` | P2 | OAuth callback URL |
 | `TIKTOK_BASE_URL` | Optional | Default `https://open-api.tiktokglobalshop.com` |
-| `TIKTOK_PRODUCTION_AUTH_ID` | P2 | Fujiwa merchant authorization ID (`7658073774813611784`) |
+| `TIKTOK_PRODUCTION_AUTH_ID` | P2 | client shop A merchant authorization ID (`7658073774813611784`) |
 | `TIKTOK_SANDBOX_AUTH_ID` | P2 | SANDBOX_VN authorization ID (`7658096633384781588`) |
 | `REDIS_URL` | P2 | Rate limiter buckets |
 
@@ -89,4 +89,4 @@ Phase 2 adds contract tests against recorded fixtures from API Testing Tool
 
 - Production-read factory cannot instantiate write resources.
 - Write endpoints absent from production allowlist.
-- Fujiwa auth ID absent from sandbox fixtures.
+- Client shop A auth ID absent from sandbox fixtures.

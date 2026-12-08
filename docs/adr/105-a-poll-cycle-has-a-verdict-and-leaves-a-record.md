@@ -191,7 +191,7 @@ that predates the column, and any default would be a claim nobody measured.
 
 ## Consequences
 
-- `run_fujiwa_poll_cycle` and `run_fujiwa_material_resource_fetch` now raise
+- `run_client_shop_a_poll_cycle` and `run_client_shop_a_material_resource_fetch` now raise
   where they previously returned over a failed vendor fetch. Breaking, by
   design, and recorded as such in the polling `MODULE.md`.
 - "Has this endpoint ever succeeded?" becomes a SQL query instead of an
@@ -203,7 +203,7 @@ that predates the column, and any default would be a claim nobody measured.
   `tiktok_sync_state` inherits it. Widening that contract belongs in
   `services/ingestion/handoff.py`.
 - `sync_creators` and `sync_products_with_local_upsert` still return `None` and
-  still advance their watermarks ungated. Neither is in `_FUJIWA_POLL_STEPS`, so
+  still advance their watermarks ungated. Neither is in `_CLIENT_SHOP_A_POLL_STEPS`, so
   neither is reached by the cycle this ADR governs; both carry the shape and are
   left for a follow-up rather than silently widened into this slice.
 - Migration `067` chains onto `065_users_email`, the head of `versions/`. Because

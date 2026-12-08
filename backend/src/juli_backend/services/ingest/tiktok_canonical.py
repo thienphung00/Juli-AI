@@ -32,10 +32,26 @@ consecutive days (W3: it rebuilds the TikTok layer-4 rows of those days) and log
 A failed canonical write never fails the raw path that called it: it runs in a savepoint, is
 logged (``tiktok_canonical_apply_failed``, class + vendor code only) and the reconcile repairs it.
 ``TIKTOK_CANONICAL_SYNC=0`` turns the whole wiring off (kill switch, contract §4).
+
+Order refs (batch 6 T6-C, D358): every canonical row is keyed by the shop's keyed hash of the
+TikTok order id (``order_ref.tiktok_ref_fn``, domain ``tiktok-order|``), never the raw id.
+Without ``JULI_ORDER_REF_MASTER_KEY`` nothing is written (``tiktok_canonical_key_unavailable``,
+counted as failed). Before a write, the raw-keyed rows the shop still holds for those orders are
+re-keyed first (``tiktok_order_ref_rekey.rekey_orders``, under the shop's re-key lock), so a sync
+that runs before the bulk re-key never stores a hashed twin of a raw-keyed order.
+
+Provenance (B6-6c): each mapped order / statement records one capture row in
+``ingest_raw_payloads`` (datasets :data:`ORDER_CAPTURE_DATASET` /
+:data:`STATEMENT_CAPTURE_DATASET`, source ``api``; payload = the hashed ref only, no raw id) and
+its rows carry that ``raw_payload_id``. The row is per content (a re-read of the same payload is
+the same row, so a re-run changes nothing), its ``captured_at`` the fetch time (the bronze
+``received_at`` on a re-map), so an older re-map never overwrites a newer read (rank guard).
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import os
 import uuid
@@ -52,13 +68,22 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.integrations.tiktok import ORDER_DETAIL_PATH, RateLimiter, TikTokAPIError
+from juli_backend.models.ingest import ORDER_TYPE_NONE, SOURCE_API, IngestRawPayload
 from juli_backend.models.models import BronzeOrderRawPayload, Order, Return
 from juli_backend.models.order_costs import ORDER_LEVEL, OrderFinanceTransaction
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.ingest.canonical import DAY_ZONE, OrderLine, OrderSettlement, day_of
 from juli_backend.services.ingest.canonical_writer import DbCanonicalWriter, WriteResult
+from juli_backend.services.ingest.order_ref import OrderRefKeyUnavailable, tiktok_ref_fn
 from juli_backend.services.ingest.tiktok_canonical_throttle import noted_call
-from juli_backend.services.ingest.tiktok_mapper import PLATFORM, map_order, map_statement
+from juli_backend.services.ingest.tiktok_mapper import (
+    ORDER_SOURCE_VERSION,
+    PLATFORM,
+    STATEMENT_SOURCE_VERSION,
+    map_order,
+    map_statement,
+)
+from juli_backend.services.ingest.tiktok_order_ref_rekey import rekey_orders
 
 logger = logging.getLogger(__name__)
 
@@ -68,12 +93,18 @@ REFETCH_PER_CYCLE_ENV = "TIKTOK_CANONICAL_REFETCH_PER_CYCLE"
 #: "A list of TikTok Shop order ID values. Max count: 50" (tts-openapi-guide, order.json).
 ORDER_DETAIL_MAX_IDS = 50
 DEFAULT_REFETCH_PER_CYCLE = 100
+#: B6-12: API settlements of an older ``STATEMENT_SOURCE_VERSION`` re-mapped per reconcile run.
+OUTDATED_SETTLEMENTS_PER_RUN = 5000
 #: Ids per ``IN (...)`` read.
 _READ_CHUNK = 500
 #: The dataset name the day hook is called with.
 HOOK_DATASET = "order_lines"
 #: W3: the dataset name for days whose daily product analytics just landed.
 ANALYTICS_DATASET = "analytics"
+#: B6-6c: the ``ingest_raw_payloads`` datasets of the API captures the canonical rows point at
+#: (not Connector datasets: no ``DAILY_DATASETS`` / ``order_lines`` reader picks them up).
+ORDER_CAPTURE_DATASET = "tiktok_api_order"
+STATEMENT_CAPTURE_DATASET = "tiktok_api_statement"
 
 
 def enabled() -> bool:
@@ -262,7 +293,7 @@ def order_id_of(order: Mapping[str, Any]) -> str | None:
     return _text(order.get("id") or order.get("order_id"))
 
 
-def _chunks(values: Sequence[str], size: int) -> list[list[str]]:
+def _chunks[T](values: Sequence[T], size: int) -> list[list[T]]:
     return [list(values[i : i + size]) for i in range(0, len(values), size)]
 
 
@@ -422,6 +453,15 @@ async def latest_bronze_orders(
 ) -> dict[str, dict[str, Any]]:
     """The latest full order payload (one carrying ``line_items``) per order in bronze. A
     webhook's own payload names only the order and its status, so it is never used."""
+    return {
+        k: v for k, (_, v) in (await latest_bronze_captures(session, shop_id, order_ids)).items()
+    }
+
+
+async def latest_bronze_captures(
+    session: AsyncSession, shop_id: uuid.UUID, order_ids: Sequence[str]
+) -> dict[str, tuple[datetime, dict[str, Any]]]:
+    """As :func:`latest_bronze_orders`, with each payload's ``received_at`` (its capture)."""
     found: dict[str, tuple[datetime, dict[str, Any]]] = {}
     for part in _chunks(sorted(set(order_ids)), _READ_CHUNK):
         rows = await session.execute(
@@ -440,7 +480,103 @@ async def latest_bronze_orders(
             key = str(order_id)
             if key not in found or received_at >= found[key][0]:
                 found[key] = (received_at, payload)
-    return {k: v for k, (_, v) in found.items()}
+    return found
+
+
+# -- provenance (B6-6c) -------------------------------------------------------------------
+
+
+def _naive(at: datetime) -> datetime:
+    return at.astimezone(UTC).replace(tzinfo=None) if at.tzinfo else at
+
+
+def _insert(session: AsyncSession) -> Any:
+    if session.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+        return pg_insert
+    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+    return sqlite_insert
+
+
+def capture_hash(dataset: str, ref: str, content: Any) -> str:
+    """Per content: the same payload of the same order is the same capture row."""
+    body = json.dumps(content, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(f"{dataset}|{ref}|{body}".encode()).hexdigest()
+
+
+async def record_captures(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    dataset: str,
+    source_version: str,
+    captures: Mapping[str, tuple[datetime, Any]],
+) -> dict[str, uuid.UUID]:
+    """hashed ref -> its capture row id (inserted once per content; a concurrent identical
+    capture resolves to the first row). The stored payload is the hashed ref only."""
+    if not captures:
+        return {}
+    now = _naive(datetime.now(UTC))
+    hashes = {ref: capture_hash(dataset, ref, content) for ref, (_, content) in captures.items()}
+    values = []
+    for ref, (captured_at, _) in captures.items():
+        at = _naive(captured_at)
+        day = day_of(at.replace(tzinfo=UTC))
+        values.append(
+            {
+                "id": uuid.uuid4(),
+                "shop_id": shop_id,
+                "platform": PLATFORM,
+                "dataset": dataset,
+                "source": SOURCE_API,
+                "source_version": source_version,
+                "captured_at": at,
+                "received_at": now,
+                "period_start": day,
+                "period_end": day,
+                "granularity": "day",
+                "order_type": ORDER_TYPE_NONE,
+                "content_hash": hashes[ref],
+                "row_count": 1,
+                "token_id": None,
+                "payload": {"order_ref": ref},
+            }
+        )
+    insert = _insert(session)
+    for rows_part in _chunks(values, _READ_CHUNK):
+        await session.execute(
+            insert(IngestRawPayload)
+            .values(rows_part)
+            .on_conflict_do_nothing(index_elements=["shop_id", "content_hash"])
+        )
+    by_hash: dict[str, uuid.UUID] = {}
+    for part in _chunks(sorted(set(hashes.values())), _READ_CHUNK):
+        rows = await session.execute(
+            select(IngestRawPayload.content_hash, IngestRawPayload.id).where(
+                IngestRawPayload.shop_id == shop_id, IngestRawPayload.content_hash.in_(part)
+            )
+        )
+        by_hash.update({h: i for h, i in rows})
+    return {ref: by_hash[h] for ref, h in hashes.items() if h in by_hash}
+
+
+RefFn = Callable[[str], str]
+
+
+def _ref_fn(shop_id: uuid.UUID, result: CanonicalApplyResult) -> RefFn | None:
+    """The shop's keyed ref function, or None (logged, counted as failed: nothing is written)
+    when the master key is missing."""
+    try:
+        return tiktok_ref_fn(shop_id)
+    except OrderRefKeyUnavailable:
+        result.failed += max(1, result.orders)
+        logger.error(
+            "tiktok_canonical_key_unavailable",
+            extra={"shop_id": str(shop_id), "orders": result.orders},
+        )
+        return None
 
 
 # -- apply ----------------------------------------------------------------------------------
@@ -486,18 +622,41 @@ async def _map_and_write_orders(
     return_statuses: ReturnStatuses,
     writer: DbCanonicalWriter,
     result: CanonicalApplyResult,
+    ref_of: RefFn,
+    captured: Mapping[str, datetime],
 ) -> None:
     ids = sorted(payloads)
+    # sync-before-rekey: this shop's raw-keyed rows of these orders are re-keyed first
+    await rekey_orders(session, shop_id, ids, ref_of)
     statuses = _merge_statuses(await stored_return_statuses(session, shop_id, ids), return_statuses)
     statements = await stored_statements(session, shop_id, ids)
+    now = datetime.now(UTC)
+    refs = {order_id: ref_of(order_id) for order_id in ids}
+    order_raw = await record_captures(
+        session,
+        shop_id,
+        dataset=ORDER_CAPTURE_DATASET,
+        source_version=ORDER_SOURCE_VERSION,
+        captures={refs[i]: (captured.get(i, now), payloads[i]) for i in ids},
+    )
+    statement_raw = await record_captures(
+        session,
+        shop_id,
+        dataset=STATEMENT_CAPTURE_DATASET,
+        source_version=STATEMENT_SOURCE_VERSION,
+        captures={refs[i]: (now, statements[i]) for i in ids if i in statements},
+    )
     lines: list[OrderLine] = []
     settlements: list[OrderSettlement] = []
     for order_id in ids:
         mapped = map_order(
             payloads[order_id],
             shop_id=shop_id,
+            raw_payload_id=order_raw.get(refs[order_id]),
             statement=statements.get(order_id),
+            statement_raw_payload_id=statement_raw.get(refs[order_id]),
             return_statuses=statuses.get(order_id),
+            ref_of=ref_of,
         )
         result.warnings.update(w.split(":", 1)[0] for w in mapped.warnings)
         lines.extend(mapped.lines)
@@ -518,18 +677,24 @@ async def apply_orders(
     return_statuses: ReturnStatuses | None = None,
     writer: DbCanonicalWriter | None = None,
     days_fn: DaysTouchedFn = record_touched_days,
+    captured: Mapping[str, datetime] | None = None,
 ) -> CanonicalApplyResult:
     """Map TikTok order payloads (search or detail, 202309 shape) to canonical lines (+ the
     settlement, when the order's finance rows are stored) and write them.
 
     Return statuses: the landed ``silver.returns`` of these orders, overridden per line by
-    ``return_statuses`` (the job's own return payloads). The caller holds the shop scope."""
+    ``return_statuses`` (the job's own return payloads). ``captured``: order id -> when its
+    payload was read (default now; a bronze re-map passes the bronze ``received_at``). The
+    caller holds the shop scope."""
     payloads: dict[str, Mapping[str, Any]] = {}
     for order in orders:
         if isinstance(order, Mapping) and (order_id := order_id_of(order)):
             payloads[order_id] = order
     result = CanonicalApplyResult(orders=len(payloads))
     if not payloads:
+        return result
+    ref_of = _ref_fn(shop_id, result)
+    if ref_of is None:
         return result
     async with _guarded(session, shop_id, result):
         await _map_and_write_orders(
@@ -539,6 +704,8 @@ async def apply_orders(
             return_statuses or {},
             writer or DbCanonicalWriter(session),
             result,
+            ref_of,
+            captured or {},
         )
     await days_fn(session, shop_id, frozenset(result.days))
     return result
@@ -577,15 +744,29 @@ async def apply_settlements(
     result = CanonicalApplyResult()
     if order_ids is None and fetched_since is None:
         return result
+    ref_of = _ref_fn(shop_id, result)
+    if ref_of is None:
+        return result
     async with _guarded(session, shop_id, result):
         ids: list[str] = list(order_ids or [])
         if order_ids is None and fetched_since is not None:
             ids = await _finance_order_ids(session, shop_id, fetched_since)
         result.orders = len(set(ids))
         statements = await stored_statements(session, shop_id, ids) if ids else {}
+        await rekey_orders(session, shop_id, sorted(statements), ref_of)
+        raw = await record_captures(
+            session,
+            shop_id,
+            dataset=STATEMENT_CAPTURE_DATASET,
+            source_version=STATEMENT_SOURCE_VERSION,
+            captures={ref_of(i): (datetime.now(UTC), statements[i]) for i in statements},
+        )
         settlements: list[OrderSettlement] = []
         for order_id in sorted(statements):
-            mapped = map_statement(statements[order_id], shop_id=shop_id, order_ref=order_id)
+            ref = ref_of(order_id)
+            mapped = map_statement(
+                statements[order_id], shop_id=shop_id, order_ref=ref, raw_payload_id=raw.get(ref)
+            )
             result.warnings.update(w.split(":", 1)[0] for w in mapped.warnings)
             if mapped.settlement is not None:
                 settlements.append(mapped.settlement)
@@ -677,7 +858,12 @@ class TikTokCanonicalSync:
         async with self._scope():
             return await self._on_orders(orders)
 
-    async def _on_orders(self, orders: Sequence[Mapping[str, Any]]) -> CanonicalApplyResult:
+    async def _on_orders(
+        self,
+        orders: Sequence[Mapping[str, Any]],
+        *,
+        captured: Mapping[str, datetime] | None = None,
+    ) -> CanonicalApplyResult:
         batch = [o for o in orders if isinstance(o, Mapping) and order_id_of(o)]
         for order in batch:
             self._seen[order_id_of(order) or ""] = order
@@ -689,6 +875,7 @@ class TikTokCanonicalSync:
             return_statuses=self._returns,
             writer=self._writer,
             days_fn=self._days_fn,
+            captured=captured,
         )
         self.result.add(applied)
         return applied
@@ -792,9 +979,15 @@ class TikTokCanonicalSync:
 
     async def _remap_from_bronze(self, ids: list[str]) -> list[str]:
         """Re-map the orders whose full payload is in bronze; return the ids that are not."""
-        bronze = await latest_bronze_orders(self.session, self.shop_id, ids)
+        bronze = await latest_bronze_captures(self.session, self.shop_id, ids)
         if bronze:
-            await self._on_orders(list(bronze.values()))
+            await self._on_orders(
+                [payload for _, payload in bronze.values()],
+                captured={
+                    i: at.replace(tzinfo=UTC) if at.tzinfo is None else at
+                    for i, (at, _) in bronze.items()
+                },
+            )
         return [i for i in ids if i not in bronze]
 
     async def _refetch(
@@ -832,6 +1025,8 @@ class ReconcileResult:
     remapped: int = 0
     queued: int = 0
     settlements_written: int = 0
+    #: B6-12: stored API settlements of an older fee-key rule found (re-mapped up to the cap)
+    outdated_settlements: int = 0
     applied: CanonicalApplyResult = field(default_factory=CanonicalApplyResult)
 
 
@@ -853,9 +1048,13 @@ async def reconcile_shop(
 ) -> ReconcileResult:
     """Raw vs canonical, per VN day of ``start..end``: a raw order (VND, with a create time) with
     no canonical line is re-mapped from its bronze payload, else queued for re-fetch by id; a
-    stored finance transaction with no ``order_settlements`` row is re-mapped. The caller holds
-    the shop scope."""
+    stored finance transaction with no ``order_settlements`` row is re-mapped, and so is an API
+    settlement mapped by an older ``STATEMENT_SOURCE_VERSION`` (B6-12, at most
+    :data:`OUTDATED_SETTLEMENTS_PER_RUN` a run). The caller holds the shop scope."""
     result = ReconcileResult(shop_id=shop_id)
+    ref_of = _ref_fn(shop_id, result.applied)
+    if ref_of is None:
+        return result
     lo, hi = _naive_utc(start), _naive_utc(end + timedelta(days=1))
     raw_rows = await session.execute(
         select(Order.tiktok_order_id, Order.tiktok_created_at, Order.currency).where(
@@ -888,7 +1087,9 @@ async def reconcile_shop(
         if raw_per_day[day] != canonical_per_day[day]:
             result.gap_days[day] = (raw_per_day[day], canonical_per_day[day])
 
-    gaps = sorted(set(raw) - set(canonical))
+    # a raw order is present when its keyed ref is stored (or, before the re-key reaches it,
+    # its raw id: the write below re-keys it then)
+    gaps = sorted(i for i in raw if ref_of(i) not in canonical and i not in canonical)
     used_writer = writer or DbCanonicalWriter(session)
     if gaps:
         bronze = await latest_bronze_orders(session, shop_id, gaps)
@@ -912,11 +1113,24 @@ async def reconcile_shop(
         .distinct()
     )
     settled = await session.execute(
-        select(ShopeeOrderIncome.order_ref).where(
-            ShopeeOrderIncome.shop_id == shop_id, ShopeeOrderIncome.platform == PLATFORM
-        )
+        select(
+            ShopeeOrderIncome.order_ref, ShopeeOrderIncome.source, ShopeeOrderIncome.source_version
+        ).where(ShopeeOrderIncome.shop_id == shop_id, ShopeeOrderIncome.platform == PLATFORM)
     )
-    unsettled = sorted({str(r) for r in finance.scalars()} - {str(r) for r in settled.scalars()})
+    settled_rows = settled.all()
+    settled_refs = {str(r[0]) for r in settled_rows}
+    # B6-12: an API settlement mapped by an older fee-key rule is re-mapped from its stored
+    # finance rows (bounded per run; the next reconcile continues)
+    outdated = {
+        str(r[0]) for r in settled_rows if r[1] == SOURCE_API and r[2] != STATEMENT_SOURCE_VERSION
+    }
+    finance_ids = {str(r) for r in finance.scalars()}
+    stale = sorted(i for i in finance_ids if ref_of(i) in outdated or i in outdated)
+    unsettled = sorted(
+        {i for i in finance_ids if ref_of(i) not in settled_refs and i not in settled_refs}
+        | set(stale[:OUTDATED_SETTLEMENTS_PER_RUN])
+    )
+    result.outdated_settlements = len(stale)
     if unsettled:
         applied = await apply_settlements(
             session, shop_id, order_ids=unsettled, writer=used_writer, days_fn=days_fn
@@ -933,6 +1147,7 @@ async def reconcile_shop(
             "remapped": result.remapped,
             "queued": result.queued,
             "settlements_written": result.settlements_written,
+            "outdated_settlements": result.outdated_settlements,
         },
     )
     return result
@@ -944,10 +1159,13 @@ __all__ = [
     "HOOK_DATASET",
     "ORDER_DETAIL_MAX_IDS",
     "ORDER_REFETCH_ERRORS",
+    "OUTDATED_SETTLEMENTS_PER_RUN",
     "REFETCH_PER_CYCLE_ENV",
     "CanonicalApplyResult",
     "DaysTouchedFn",
     "FetchDetailsFn",
+    "ORDER_CAPTURE_DATASET",
+    "STATEMENT_CAPTURE_DATASET",
     "InMemoryRefetchQueue",
     "OrderRefetchRateLimitedError",
     "ReconcileResult",
@@ -959,7 +1177,10 @@ __all__ = [
     "backfill_create_time_from",
     "connect_window_start",
     "enabled",
+    "capture_hash",
+    "latest_bronze_captures",
     "latest_bronze_orders",
+    "record_captures",
     "order_details_fetcher",
     "order_id_of",
     "order_search_kwargs",

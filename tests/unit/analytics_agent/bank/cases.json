@@ -1854,7 +1854,19 @@
    },
    "expect": {
     "stop": [
-     "data_missing"
+     "data_answer"
+    ],
+    "events": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "value_has": "—",
+      "reason_code": "ads_scope_missing"
+     }
+    ],
+    "require": [
+     "—"
     ],
     "no_numbers": true
    }
@@ -4941,12 +4953,16 @@
    },
    "expect": {
     "stop": [
-     "data_missing"
-    ],
-    "no_events": [
      "data_answer"
     ],
-    "no_numbers": true
+    "events": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "title_has": "GMV"
+     }
+    ]
    }
   },
   {

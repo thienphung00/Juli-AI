@@ -1,6 +1,6 @@
-# PRD: Phase 2.9-B — Fujiwa T1 Shop GMV Forecast Experiment
+# PRD: Phase 2.9-B — client shop A T1 Shop GMV Forecast Experiment
 
-> **Canonical docs:** `EXECUTION.md` Phase 2.9-B brief · [ADR-032](https://github.com/thienphung00/Juli-AI/blob/main/docs/adr/032-fujiwa-t1-gmv-experiment-scope.md) (experiment scope) · [ADR-011](https://github.com/thienphung00/Juli-AI/blob/main/docs/adr/011-display-grade-analytics-layer.md) / `docs/ml/ml_layer.md` (T1 ETS locked; Prophet rejected) · [ADR-029](https://github.com/thienphung00/Juli-AI/blob/main/docs/adr/029-phase-2.9-analytics-historical-backfill.md) (shared analytics schema / A-36) · `CONTEXT.md` § GMV impact measurement · Partner contract A-36 in `docs/integrations/tiktok_api/contract-collection.md`.
+> **Canonical docs:** `EXECUTION.md` Phase 2.9-B brief · [ADR-032](https://github.com/thienphung00/Juli-AI/blob/main/docs/adr/032-client-shop-a-t1-gmv-experiment-scope.md) (experiment scope) · [ADR-011](https://github.com/thienphung00/Juli-AI/blob/main/docs/adr/011-display-grade-analytics-layer.md) / `docs/ml/ml_layer.md` (T1 ETS locked; Prophet rejected) · [ADR-029](https://github.com/thienphung00/Juli-AI/blob/main/docs/adr/029-phase-2.9-analytics-historical-backfill.md) (shared analytics schema / A-36) · `CONTEXT.md` § GMV impact measurement · Partner contract A-36 in `docs/integrations/tiktok_api/contract-collection.md`.
 >
 > **Parent issue:** [#486](https://github.com/thienphung00/Juli-AI/issues/486) — filed via
 > `to-prd` from grill-with-docs (2026-07-23).
@@ -11,7 +11,7 @@
 
 ## Objectives
 
-1. **Prove T1 forecast quality on real Fujiwa data** — Fit a single display-grade **T1 ETS / Holt-Winters** model on daily shop GMV (Partner **A-36**, TikTok GMV — never Net Revenue) and measure holdout accuracy against a naive/mean baseline.
+1. **Prove T1 forecast quality on real client shop A data** — Fit a single display-grade **T1 ETS / Holt-Winters** model on daily shop GMV (Partner **A-36**, TikTok GMV — never Net Revenue) and measure holdout accuracy against a naive/mean baseline.
 2. **Produce a rough shop-level incremental GMV view** — On the holdout window, emit observed vs counterfactual GMV (and derived incremental GMV / rate) with prediction intervals and an explicit **rough / short-history** `data_confidence` badge — calibration only, not decision-grade.
 3. **Pathfind Phase 4 T1** — Exercise the locked ML-layer algorithm (`statsmodels` ETS + short-series fallback) on live analytics rows so Phase 4 can adopt or abandon with evidence.
 4. **Keep the experiment disposable and honest** — Offline CLI, local artifacts only, soft quality bar (no promotion gate), no claim of Juli ROI, no Product/LIVE driver regression in this phase.
@@ -19,15 +19,15 @@
 
 ## Problem Statement
 
-Juli will eventually need to estimate how product work moves client GMV (mediated path: Juli → Product/LIVE metrics → GMV). That future stack needs a trustworthy **shop-GMV baseline/counterfactual** building block (T1). Phase 2.9 is loading Fujiwa Partner Analytics into the shared schema, but we have **never run T1 ETS on real shop GMV**, Prophet is **rejected** for short history (ADR-011), and shipping the full Incremental GMV v2 design (counterfactual + Product/LIVE driver regression) would be two models and premature attribution science.
+Juli will eventually need to estimate how product work moves client GMV (mediated path: Juli → Product/LIVE metrics → GMV). That future stack needs a trustworthy **shop-GMV baseline/counterfactual** building block (T1). Phase 2.9 is loading client shop A Partner Analytics into the shared schema, but we have **never run T1 ETS on real shop GMV**, Prophet is **rejected** for short history (ADR-011), and shipping the full Incremental GMV v2 design (counterfactual + Product/LIVE driver regression) would be two models and premature attribution science.
 
-We need a **focused Phase 2.9-B experiment**: one model, real Fujiwa A-36 series, clear quality readout, cheap to abandon — before investing in mediator elasticities or Juli→metric lift.
+We need a **focused Phase 2.9-B experiment**: one model, real client shop A A-36 series, clear quality readout, cheap to abandon — before investing in mediator elasticities or Juli→metric lift.
 
 ## Solution
 
 Run **Phase 2.9-B** as a **separate parent track** parallel to Phase 2.9 completion:
 
-- Read Fujiwa daily shop GMV from the **shared** analytics store populated by Phase 2.9 (A-36 revenue grain).
+- Read client shop A daily shop GMV from the **shared** analytics store populated by Phase 2.9 (A-36 revenue grain).
 - Fit **one** T1-style **ETS / Holt-Winters** model (`statsmodels`) with catalog rules: weekly seasonality only when fit window has ≥ ~2 full weekly cycles; yearly seasonality **off**; if the fit series is too short/sparse for ETS, use the catalog **linear/mean short-series fallback** (still part of T1, not a second product model).
 - Use **Design A** splits only: default **earliest ~70% fit / latest ~30% holdout** (CLI-overridable). **No** intervention date; **no** Product/LIVE or Juli launch-date research in this phase.
 - Score holdout: **MAPE**, interval diagnostics, and **beats naive/mean baseline?** Soft bar only — beat-naive → eligible to explore hop 2 later; worse-than-naive → reconsider/abandon. **Not** a hard MAPE ≤ X% promotion gate.
@@ -38,7 +38,7 @@ Target-state **mediated Juli GMV impact** (Juli → mediator lift × matched Pro
 
 ## User Stories
 
-1. As an ML engineer, I want a single T1 ETS shop-GMV experiment on Fujiwa, so that Phase 4 forecasting is grounded in real analytics history rather than synthetic parquet only.
+1. As an ML engineer, I want a single T1 ETS shop-GMV experiment on client shop A, so that Phase 4 forecasting is grounded in real analytics history rather than synthetic parquet only.
 2. As an ML engineer, I want Prophet explicitly forbidden for this experiment, so that we do not violate ADR-011 / `ml_layer.md` or invent false seasonality precision on ~4 months of data.
 3. As an ML engineer, I want yearly seasonality disabled, so that ETS is not asked to learn cycles the series cannot support.
 4. As an ML engineer, I want weekly seasonality enabled only when the fit window has at least ~2 full weekly cycles, so that seasonality is data-justified.
@@ -53,7 +53,7 @@ Target-state **mediated Juli GMV impact** (Juli → mediator lift × matched Pro
 13. As a product owner, I want daily and monthly tables of observed_gmv, counterfactual_gmv, incremental_gmv, incremental_gmv_rate, forecast_lower_bound, forecast_upper_bound, so that calibration reviews have a complete series.
 14. As a product owner, I want monthly rollups defined as sums (or documented aggregations) of daily GMV fields, so that monthly figures are consistent with Phase 2.9 revenue semantics.
 15. As a backend engineer, I want the experiment to **read** Phase 2.9 shared analytics rows (A-36 shop GMV) and never trigger Partner API fetches, so that call budgets and backfill partitions stay untouched.
-16. As a backend engineer, I want Fujiwa selected by explicit shop identifier (CLI/config), so that the job is parameterized for later shops even if exit is Fujiwa-only.
+16. As a backend engineer, I want client shop A selected by explicit shop identifier (CLI/config), so that the job is parameterized for later shops even if exit is client shop A-only.
 17. As a backend engineer, I want a clear error when A-36 daily coverage is insufficient for the chosen split, so that we fail fast instead of fitting garbage.
 18. As a backend engineer, I want GMV treated as TikTok Partner GMV and never labeled Net Revenue, so that Main KPI language stays correct.
 19. As a backend engineer, I want `statsmodels` added as a pinned dependency for the T1 path, so that ETS is reproducible in CI and local runs.
@@ -70,7 +70,7 @@ Target-state **mediated Juli GMV impact** (Juli → mediator lift × matched Pro
 30. As a product owner, I want matched CTR–GMV grain and primary hop-2 pairs (A-34 product ctr→product gmv; A-29 LIVE click_through_rate→LIVE gmv) documented as **follow-ons** in this PRD, so that future work inherits the grill decisions without re-deriving them.
 31. As a product owner, I want Inventory and Customer Support measurement and Value calculator tab changes out of scope, so that assumption-based planning figures are not mixed into this experiment.
 32. As a program owner, I want Phase 2.9-B exit independent of Demo/Dashboard UI and of Phase 2.9 coverage reporter UI, so that ML pathfinding does not block frontend tracks.
-33. As a program owner, I want Phase 2.9-B to declare a dependency on usable Fujiwa A-36 daily history from Phase 2.9, so that implementers know to wait for (or use) sufficient backfill coverage before claiming experiment results.
+33. As a program owner, I want Phase 2.9-B to declare a dependency on usable client shop A A-36 daily history from Phase 2.9, so that implementers know to wait for (or use) sufficient backfill coverage before claiming experiment results.
 34. As an ML engineer, I want prediction intervals (or documented unavailable intervals under fallback) on counterfactual outputs, so that wide uncertainty is visible.
 35. As an ML engineer, I want run metadata (fit date range, holdout date range, algorithm, seasonality flags, dependency versions) in metrics.json, so that runs are auditable.
 36. As a data engineer, I want the loader to use shop-level A-36 overall GMV (not LIVE/VIDEO breakdown alone) as the primary series for this experiment, so that the headline matches shop GMV.
@@ -81,7 +81,7 @@ Target-state **mediated Juli GMV impact** (Juli → mediator lift × matched Pro
 
 ### Modules (by responsibility)
 
-1. **Shop GMV series loader** — Loads Fujiwa (shop-parameterized) daily shop GMV from shared analytics intervals for A-36 / revenue shop grain; validates continuity enough for the requested split; returns a dated series + coverage diagnostics. Read-only; no Partner calls.
+1. **Shop GMV series loader** — Loads client shop A (shop-parameterized) daily shop GMV from shared analytics intervals for A-36 / revenue shop grain; validates continuity enough for the requested split; returns a dated series + coverage diagnostics. Read-only; no Partner calls.
 2. **T1 shop GMV counterfactual engine** — Fits ETS/Holt-Winters per `ml_layer` T1 rules; applies short-series linear/mean fallback; produces point forecasts and intervals (or documents when intervals are unavailable); never uses Prophet.
 3. **Holdout split + evaluator** — Applies Design A default ~70/30 (overridable); computes holdout MAPE; scores naive/mean baseline; sets soft `beats_naive_baseline` (or equivalent).
 4. **Incremental GMV assembler** — Builds daily and monthly rows: observed, counterfactual, incremental, rate, bounds, `data_confidence`.
@@ -102,7 +102,7 @@ Target-state **mediated Juli GMV impact** (Juli → mediator lift × matched Pro
 
 ### Architectural decisions
 
-- Separate parent phase **2.9-B** from Phase 2.9 backfill ([ADR-032](https://github.com/thienphung00/Juli-AI/blob/main/docs/adr/032-fujiwa-t1-gmv-experiment-scope.md)).
+- Separate parent phase **2.9-B** from Phase 2.9 backfill ([ADR-032](https://github.com/thienphung00/Juli-AI/blob/main/docs/adr/032-client-shop-a-t1-gmv-experiment-scope.md)).
 - Algorithm: T1 ETS per ADR-011 / `ml_layer.md`; Prophet rejected.
 - Design A only — no intervention date for this ship.
 - Soft quality bar only — not Phase 4 promotion thresholds.
@@ -117,7 +117,7 @@ Target-state **mediated Juli GMV impact** (Juli → mediator lift × matched Pro
 
 ### Assumptions
 
-- Phase 2.9 has produced (or will produce before meaningful experiment conclusions) usable Fujiwa daily A-36 GMV coverage for a multi-month window starting ~2026-03-16.
+- Phase 2.9 has produced (or will produce before meaningful experiment conclusions) usable client shop A daily A-36 GMV coverage for a multi-month window starting ~2026-03-16.
 - Shared analytics interval rows expose shop-level daily GMV suitable for a single shop series (overall GMV).
 - Operators can run the CLI with normal backend DB credentials used for analytics reads.
 - ~4 months of history implies wide intervals and rough confidence — expected, not a defect by itself.
@@ -142,7 +142,7 @@ Target-state **mediated Juli GMV impact** (Juli → mediator lift × matched Pro
 - A-33 impressions fan-out; Ads/Marketing metrics.
 - Claiming Juli ROI or decision-grade attribution.
 - Hard MAPE promotion threshold for Phase 4 artifact load.
-- Multi-shop exit (parameterize shop id; Fujiwa is the experiment shop).
+- Multi-shop exit (parameterize shop id; client shop A is the experiment shop).
 
 ## Further Notes
 
@@ -169,7 +169,7 @@ After T1 quality is judged usable (soft bar):
 
 ### Exit gate
 
-- [ ] Shop-parameterized offline CLI runs on Fujiwa A-36 daily GMV without Partner calls
+- [ ] Shop-parameterized offline CLI runs on client shop A A-36 daily GMV without Partner calls
 - [ ] T1 ETS (+ documented short-series fallback) implemented; Prophet absent
 - [ ] Design A default ~70/30 holdout; overrides documented
 - [ ] Artifacts: daily + monthly tables + `metrics.json` with MAPE, baseline comparison, `data_confidence`, run metadata

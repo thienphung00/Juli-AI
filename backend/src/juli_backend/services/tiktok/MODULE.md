@@ -25,7 +25,7 @@ Matches ``__all__`` — re-exports only:
 - **OAuth infrastructure** — ``TikTokOAuthInfrastructureService``
 - **Webhook assembly** — ``TikTokWebhookDispatcher``, ``TikTokWebhookService``,
   ``TikTokWebhookSignatureVerifier``
-- **Poll-cycle vendor resources (#1949)** — ``build_fujiwa_poll_vendor_resources``:
+- **Poll-cycle vendor resources (#1949)** — ``build_client_shop_a_poll_vendor_resources``:
   the seam the beat task calls at this package root instead of reaching across
   a forbidden import-boundary edge itself (see poll_resources.py's docstring)
 - **Credential binding (#1995)** — ``make_binding_verifier``: builds the binding
@@ -109,7 +109,7 @@ it as the follow-up that makes real runs on a seller's own shop possible; before
 ## Dependencies
 
 - ``juli_backend.integrations.tiktok`` — Partner API client types (via OAuth/verify paths)
-- ``juli_backend.services.ingestion`` — ``HandoffFn`` contract for ETL handoff
+- ``juli_backend.services.ingest_dispatch`` — ``HandoffFn`` contract for ETL handoff
 - ``juli_backend.database`` — credential and shop persistence (OAuth callback wiring)
 - No direct ETL transform imports — ingest channels are resolved and handed off upstream
 

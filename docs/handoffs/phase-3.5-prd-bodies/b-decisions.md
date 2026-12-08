@@ -1,9 +1,9 @@
 ## Assumptions
 
 - Grill handoff ([ADR-048](docs/adr/048-cdp-webhook-first-spine-dual-credential.md), demo-ui-fix grill two-track section, CONTEXT Continuous CDP spine / Decision emission budget) is authoritative; no re-interview.
-- **Blocked on A1 Speed ([#601](https://github.com/thienphung00/Juli-AI/issues/601))** — not on A0 alone, and **not** on A2 Batch ([#602](https://github.com/thienphung00/Juli-AI/issues/602)). Continuous Analytics path (material webhook → ETL → targeted fetch → KPI envelope → Demo Analytics) must advance `computed_at` for B′ five KPIs on Fujiwa Mock before this PRD starts.
+- **Blocked on A1 Speed ([#601](https://github.com/thienphung00/Juli-AI/issues/601))** — not on A0 alone, and **not** on A2 Batch ([#602](https://github.com/thienphung00/Juli-AI/issues/602)). Continuous Analytics path (material webhook → ETL → targeted fetch → KPI envelope → Demo Analytics) must advance `computed_at` for B′ five KPIs on client shop A Mock before this PRD starts.
 - Indirect prerequisite: A0 ([#598](https://github.com/thienphung00/Juli-AI/issues/598)) medallion + serving gold shape (required by A1).
-- **Fujiwa Mock Demo reference shop only** for 3.5-B prove-out; multi-tenant OAuth not in scope.
+- **Client shop A Mock Demo reference shop only** for 3.5-B prove-out; multi-tenant OAuth not in scope.
 - **Track B Demo UI ([#600](https://github.com/thienphung00/Juli-AI/issues/600))** may ship UX contracts in parallel; **Decision feed freshness** depends on this Backend wire.
 - Rules-based scoring only in 3.5-B; **rules → ML promotion** is Phase 4+ — do not block on trained models.
 - Deep modules below match Architect intent; default tests cover Rules scoring wire, Decision emission budget, Action Card persistence on compute, Demo dry-run execution, and Public Demo Decision read API.
@@ -79,7 +79,7 @@ Emission-gated list: max active count, order, `computed_at`, per-card `surfaced_
 4. As a **prospective seller**, I want Decisions **not to churn** every few minutes when webhooks fire, so that I have time to act and Juli’s suggestions feel deliberate (emission budget).
 5. As a **prospective seller**, I want to **approve** a Decision on the Demo without changing the real TikTok shop, so that the public Demo stays safe (dry-run).
 6. As a **prospective seller**, I want post-approve execution to show **Juli handles the work** (progress narrative), so that the product story matches an execution platform — UI detail in Track B, freshness here.
-7. As a **product / GTM lead**, I want the **Decision loop** provable on Fujiwa continuous spine, so that sales demos show Data → Decision → Approval → (dry-run) Execution.
+7. As a **product / GTM lead**, I want the **Decision loop** provable on client shop A continuous spine, so that sales demos show Data → Decision → Approval → (dry-run) Execution.
 8. As a **platform operator**, I want KPI envelope compute and rules scoring triggered by the **same shop jobs** as A1 Speed, so that we do not maintain duplicate ingest/compute paths.
 9. As a **platform operator**, I want **KPI freshness** able to move faster than **Decision surfacing**, so that Analytics stays current without Decision spam (dual cadence — ADR-038).
 10. As a **platform operator**, I want emission defaults (max **5** active Decisions, **7-day** per-workflow cooldown after terminal action, soft weekly novelty **3**) as tunable starting config, so that psychology has an agreed baseline.
@@ -87,7 +87,7 @@ Emission-gated list: max active count, order, `computed_at`, per-card `surfaced_
 12. As a **backend engineer**, I want the rules scoring pipeline invoked from continuous compute without forking KPI math, so that charts and cards cannot drift.
 13. As a **backend engineer**, I want threshold config for signals tunable without code deploy where practical, so that Decision volume can be balanced during prove-out.
 14. As a **backend engineer**, I want Action Card upserts idempotent on `workflow_key` per shop, so that webhook bursts do not duplicate cards.
-15. As a **backend engineer**, I want dry-run execution paths isolated from Partner write clients, so that public Demo never uses Fujiwa credentials for mutations.
+15. As a **backend engineer**, I want dry-run execution paths isolated from Partner write clients, so that public Demo never uses client shop A credentials for mutations.
 16. As a **Demo UI implementer (Track B)**, I want Decision list/detail read API with stable envelope shapes and freshness metadata, so that UX polish can ship against live feed when this wire lands.
 17. As a **Demo UI implementer**, I want emission-gated active set reflected in list ordering/count, so that UI does not show suppressed candidates as active.
 18. As a **QA engineer**, I want tests proving compute enqueue → scoring → persisted candidates → emission filter → public GET, so that continuous Decisions are CI-verifiable with fixtures.
@@ -112,7 +112,7 @@ Emission-gated list: max active count, order, `computed_at`, per-card `surfaced_
 - **Emission budget:** Separate **surfacing** from **recomputation**; persistence model + indexes required (see above); defaults per ADR-038 §6 — config tunable.
 - **SoT:** Postgres for candidates + emission state; Redis read-through for public gated GET only.
 - **Execution:** Demo dry-run module only — isolated from Partner write workers; real execution deferred to Phase 3 Sign-in / 3.5-D.
-- **Credential model:** Mock **production_read** Fujiwa only; Sign-in disabled ([ADR-048](docs/adr/048-cdp-webhook-first-spine-dual-credential.md)).
+- **Credential model:** Mock **production_read** client shop A only; Sign-in disabled ([ADR-048](docs/adr/048-cdp-webhook-first-spine-dual-credential.md)).
 - **ML path:** Phase 2 rules + copy only; ML promotion gates remain Phase 4.
 - **UI boundary:** Track B owns suggestion glow, no confidence UI, editable inputs, Juli-handles-all confirm, progress cards, `/decisions` load fixes — this PRD delivers **feed freshness + backend contracts** only.
 - **Interactions:** Material webhook / A1 hourly reconcile (/ A2 stagger when present) → shared compute → KPI envelopes + scoring → candidate upsert → emission filter → **optional Redis read-through** → public Demo Decisions GET; Approve on Demo → dry-run module only.
@@ -144,8 +144,8 @@ Emission-gated list: max active count, order, `computed_at`, per-card `surfaced_
 
 ## Further Notes
 
-- **Blocking dependency:** Do not start 3.5-B implementation until **A1 Speed (#601)** deployed material handoff + KPI envelope continuous path is verified on Fujiwa Mock Demo (webhook-driven `computed_at` advances on Analytics for five B′ keys).
+- **Blocking dependency:** Do not start 3.5-B implementation until **A1 Speed (#601)** deployed material handoff + KPI envelope continuous path is verified on client shop A Mock Demo (webhook-driven `computed_at` advances on Analytics for five B′ keys).
 - **Rollout:** Enable scoring branch on compute jobs behind config flag if needed; verify Decision feed freshness correlates with Analytics envelope updates; coordinate Track B UI ship when feed stable.
 - **Observability:** Log scoring invoke reason, emission drops (reason codes), active-set size, dry-run execution IDs; never log tokens/PII.
 - **Risks:** Shared Mock snapshot — all visitors see same Decision set; emission budget may feel “slow” to internal testers — document as product intent; Track B UI may ship before feed — set seller expectations in Demo copy.
-- **Follow-ups:** Phase 4 ML technique promotion behind same scoring wire; Phase 3 Sign-in real execution; Tune emission thresholds from Fujiwa prove-out data; A2 stagger refreshing candidates post-exit.
+- **Follow-ups:** Phase 4 ML technique promotion behind same scoring wire; Phase 3 Sign-in real execution; Tune emission thresholds from client shop A prove-out data; A2 stagger refreshing candidates post-exit.

@@ -188,7 +188,14 @@ def _kh_data(shops=("Shop A",)) -> kh.KeHoachData:
 
 def test_workbook_has_the_history_goal_kind_and_kol_sheets_and_no_draft_sheet():
     names = kh.build(_kh_data()).sheetnames
-    assert names == [kh.SHEET_HISTORY, kh.SHEET_GOAL, "Voucher", "Quảng cáo", kh.SHEET_KOL]
+    assert names == [
+        kh.SHEET_HISTORY,
+        kh.SHEET_GOAL,
+        "Voucher",
+        "Quảng cáo",
+        kh.SHEET_KOL,
+        kh.SHEET_STOCK,
+    ]
     assert "Kế hoạch nháp" not in names
 
 

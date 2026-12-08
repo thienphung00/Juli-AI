@@ -3,16 +3,16 @@
 Wires read-capable credentials, token refresh, per-endpoint sync state,
 and rate-limit backoff into the existing sync workers.
 
-#1995: no longer Fujiwa-only. Both entrypoints take an optional `shop_id`; when
+#1995: no longer client shop A-only. Both entrypoints take an optional `shop_id`; when
 given, the credential is resolved by `resolve_read_credential_for_shop` (#1365)
 and must be a read capability owned by that shop. `_assert_pollable_read_credential`
-replaced `_assert_fujiwa_credential`, and `_factory_config` signs with the
+replaced `_assert_client_shop_a_credential`, and `_factory_config` signs with the
 credential's own `merchant_authorization_id` rather than a configured
 merchant constant -- the two guards that, between them, meant a
 connecting seller's correctly-resolved credential was refused one layer down and
 only Juli's configured merchant could be polled at all. Fast track P61-D (D71.4):
 `shop_id` is now REQUIRED -- the `shop_id=None` "poll whichever shop owns the
-configured merchant" path existed only for the deleted `fujiwa_poll_beat` task.
+configured merchant" path existed only for the deleted `client_shop_a_poll_beat` task.
 
 ADR-081 decision 4 / #1232: the two `oauth_service.refresh_merchant_tokens`
 calls this module used to make (one per entrypoint) are deleted. `resolve()`
@@ -37,7 +37,7 @@ met `app_current_shop_id() IS NULL` and Postgres refused it:
     asyncpg.exceptions.InsufficientPrivilegeError:
       new row violates row-level security policy for table "tiktok_sync_state"
 
-Observed against Fujiwa: `order_items` at 250 rows, `orders` at 0, and the
+Observed against client shop A: `order_items` at 250 rows, `orders` at 0, and the
 watermark untouched -- rows landed while the bookkeeping that records them did
 not, so the next cycle would refetch from the same place forever. The poll had
 never completed a cycle.
@@ -78,14 +78,19 @@ from juli_backend.integrations.tiktok import (
     PRODUCT_SEARCH_PATH,
     RETURN_SEARCH_PATH,
     ClientFactoryConfig,
+    DriftWatch,
     ProductionReadClientFactory,
     ProductionReadResources,
     RateLimiter,
+    TikTokDatasetDriftError,
+    api_version,
     is_own_shop_read_capability,
     is_own_shop_sandbox_read,
     pagination_scope,
+    watching_drift,
 )
 from juli_backend.models.models import Shop, TikTokCredential
+from juli_backend.repositories import utc_now_naive
 from juli_backend.repositories.repos import ProductsRepo, TikTokSyncStateRepo
 from juli_backend.services.ingest import (
     ORDER_REFETCH_ERRORS,
@@ -95,7 +100,9 @@ from juli_backend.services.ingest import (
     order_details_fetcher,
     tiktok_canonical_enabled,
 )
-from juli_backend.services.ingestion.handoff import HandoffFn
+from juli_backend.services.ingest.schemas import DriftReport
+from juli_backend.services.ingest.status import DRIFT_SOURCE_API, report_drift
+from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 from juli_backend.workers.services.polling.sync import (
     PollStepDroppedRowsError,
     ProductIdsFn,
@@ -260,7 +267,7 @@ async def _await_stage(
 # the claim `resolve_read_credential_for_shop` disproves.
 #
 # `None` means "the fleet-wide entry named no shop": `workers/tasks/
-# fujiwa_poll_beat.py` polls whichever shop owns the configured merchant's
+# client_shop_a_poll_beat.py` polls whichever shop owns the configured merchant's
 # credential and cannot name it before resolving it.
 ResolveCredentialFn = Callable[[AsyncSession, uuid.UUID], Awaitable[TikTokCredential]]
 CreateResourcesFn = Callable[[ClientFactoryConfig], ProductionReadResources]
@@ -274,8 +281,8 @@ SyncWorkerFn = Callable[..., Awaitable[SyncOutcome]]
 
 
 @dataclass(frozen=True)
-class FujiwaPollConfig:
-    """TikTok app credentials for Fujiwa production-read polling."""
+class ClientShopAPollConfig:
+    """TikTok app credentials for client shop A production-read polling."""
 
     app_key: str
     app_secret: str
@@ -291,7 +298,7 @@ class _PollStep:
     wants_canonical: bool = False
 
 
-_FUJIWA_POLL_STEPS: tuple[_PollStep, ...] = (
+_CLIENT_SHOP_A_POLL_STEPS: tuple[_PollStep, ...] = (
     _PollStep(ORDER_SEARCH_PATH, "orders", sync_orders, wants_canonical=True),
     _PollStep(PRODUCT_SEARCH_PATH, "products", sync_products),
     _PollStep(RETURN_SEARCH_PATH, "returns", sync_returns, wants_canonical=True),
@@ -306,7 +313,7 @@ def _assert_pollable_read_credential(
 ) -> None:
     """Refuse any credential that may not serve this poll (#1995).
 
-    This used to be `_assert_fujiwa_credential`, and it asked one question:
+    This used to be `_assert_client_shop_a_credential`, and it asked one question:
     "is this the single configured production merchant?" That made the whole
     poll path structurally single-tenant -- #1365's resolver would hand back a
     connecting seller's own `SELLER_CONNECT` credential and this guard threw it
@@ -328,7 +335,7 @@ def _assert_pollable_read_credential(
        the caller's `shop_id` is threaded down here rather than inferred from
        `credential.shop_id` (inferring it would make the guard tautological).
 
-    There is no shop-less entry any more (P61-D deleted `fujiwa_poll_beat`, the
+    There is no shop-less entry any more (P61-D deleted `client_shop_a_poll_beat`, the
     only caller that named no shop), so the ownership half always applies.
 
     The sandbox merchant is refused by capability here and, for a mislabelled row, by the
@@ -356,7 +363,7 @@ def _assert_pollable_read_credential(
 
 
 def _factory_config(
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     credential: TikTokCredential,
     *,
     shop_id: uuid.UUID,
@@ -509,6 +516,68 @@ def _synced_product_ids_fn(session: AsyncSession, shop_id: uuid.UUID) -> Product
     return list_product_ids
 
 
+@dataclass(frozen=True)
+class DriftTarget:
+    """Where a poll step records its dataset's drift (batch 6, T6-G): the shop-scoped session of
+    the run and the Juli shop id -- the ``ingest_dataset_status`` row Shopee uses."""
+
+    session: AsyncSession
+    shop_id: uuid.UUID
+
+
+def _field_list(fields: tuple[str, ...]) -> list[str]:
+    return [f[:120] for f in fields[:100]]  # DriftReport's bounds
+
+
+async def _record_poll_drift(
+    target: DriftTarget,
+    step: _PollStep,
+    watch: DriftWatch,
+    shop_key: str,
+    *,
+    finished: bool,
+) -> None:
+    """The step's drift verdict on the shared status row, through the Shopee ``report_drift``.
+
+    A hard drift flags the dataset with the API version (the stop already happened: zero rows).
+    A step that read its endpoint cleanly is the ``ok`` report: it clears a flag of the same or
+    an older version and counts one soft drift if any answer had one. A step that read nothing
+    (rate-limited) or stopped partway on an API error (``finished`` False) proves nothing and
+    writes nothing: only a finished read may clear a flag."""
+    hard = watch.hard
+    if hard is None and (watch.responses == 0 or not finished):
+        return
+    version = (
+        (hard.source_version if hard else watch.source_version)
+        or api_version(step.endpoint_path)
+        or "unknown"
+    )
+    soft = watch.soft[0] if watch.soft else None
+    shown = hard or soft
+    report = DriftReport(
+        platform="tiktok",
+        dataset=step.resource_attr,
+        state="drift" if hard else "ok",
+        source_version=version,
+        endpoint=shown.endpoint if shown else None,
+        unexpected=_field_list(shown.unexpected) if shown else [],
+        missing=_field_list(shown.missing) if shown else [],
+        soft_drift=0 if hard else (1 if watch.soft else 0),
+    )
+    try:
+        await report_drift(
+            target.session,
+            shop_id=target.shop_id,
+            report=report,
+            now=utc_now_naive(),
+            source=DRIFT_SOURCE_API,
+        )
+    except LookupError:
+        logger.error(
+            "tiktok_drift_unknown_dataset", extra={"dataset": step.resource_attr, "shop": shop_key}
+        )
+
+
 async def _run_poll_step(
     step: _PollStep,
     *,
@@ -522,6 +591,7 @@ async def _run_poll_step(
     deadline: _CycleDeadline,
     list_product_ids: ProductIdsFn | None = None,
     canonical: TikTokCanonicalSync | None = None,
+    drift_target: DriftTarget | None = None,
 ) -> SyncOutcome:
     await _within_cycle_budget(
         lambda: _backoff_if_rate_limited(
@@ -545,19 +615,47 @@ async def _run_poll_step(
         extra_kwargs["list_product_ids"] = list_product_ids
     if step.wants_canonical and canonical is not None:
         extra_kwargs["canonical"] = canonical
-    return await _within_cycle_budget(
-        lambda: step.sync_fn(
-            resource=getattr(resources, step.resource_attr),
-            rate_limiter=rate_limiter,
-            handoff_fn=handoff_fn,
-            app_id=app_id,
-            shop_id=shop_key,
-            sync_state=sync_state,
-            **extra_kwargs,
-        ),
-        deadline=deadline,
-        stage=step.resource_attr,
-    )
+
+    async def run() -> SyncOutcome:
+        outcome: SyncOutcome = await _within_cycle_budget(
+            lambda: step.sync_fn(
+                resource=getattr(resources, step.resource_attr),
+                rate_limiter=rate_limiter,
+                handoff_fn=handoff_fn,
+                app_id=app_id,
+                shop_id=shop_key,
+                sync_state=sync_state,
+                **extra_kwargs,
+            ),
+            deadline=deadline,
+            stage=step.resource_attr,
+        )
+        return outcome
+
+    if drift_target is None:
+        return await run()
+    # Batch 6 (T6-G): TikTok never passes the gateway's 409, so the stop is here. A hard drift on
+    # the dataset's own answer raises before any row is handed off (the Shopee "posts zero rows");
+    # the watermark stays, so the rows are read again once the answer is clean.
+    watch = DriftWatch(step.resource_attr)
+    with watching_drift(watch):
+        try:
+            outcome = await run()
+        except TikTokDatasetDriftError as exc:
+            logger.error(
+                "tiktok_dataset_drift_stopped",
+                extra={
+                    "resource": step.resource_attr,
+                    "shop_id": shop_key,
+                    "endpoint": exc.check.endpoint,
+                    "source_version": exc.check.source_version,
+                    "missing": list(exc.check.hard_missing[:20]),
+                },
+            )
+            outcome = SyncOutcome(resource=step.resource_attr, shop_id=shop_key, skipped=True)
+    finished = outcome.error is None and not outcome.skipped
+    await _record_poll_drift(drift_target, step, watch, shop_key, finished=finished)
+    return outcome
 
 
 def canonical_sync_for(session: AsyncSession, shop_id: uuid.UUID) -> TikTokCanonicalSync | None:
@@ -735,7 +833,7 @@ def _assert_cycle_succeeded(outcomes: list[SyncOutcome], *, shop_id: uuid.UUID) 
 async def _poll(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     credential: TikTokCredential,
     rate_limiter: RateLimiter,
     handoff_fn: HandoffFn,
@@ -752,7 +850,7 @@ async def _poll(
     knowable after the resolve. Both entrypoints share this body — the analytics
     wire set (#424: A-25 + A-31–A-39) is reached identically by scheduled
     polling and by manual refresh (ADR-021), which arrives here via
-    `maybe_poll_tiktok_data` → `run_fujiwa_poll_cycle`.
+    `maybe_poll_tiktok_data` → `run_client_shop_a_poll_cycle`.
 
     `deadline` is a PARAMETER, not built here (#1969 + #1967 merge). The clock
     has to start before `resolve`, which does DB work and may refresh a token
@@ -780,7 +878,7 @@ async def _poll(
     shop = await session.get(Shop, credential.shop_id)
     if shop is None or not shop.tiktok_shop_id:
         raise ValueError(
-            f"Fujiwa polling requires a shop with tiktok_shop_id; shop_id={credential.shop_id}"
+            f"ClientShopA polling requires a shop with tiktok_shop_id; shop_id={credential.shop_id}"
         )
     shop_key = shop.tiktok_shop_id
     list_product_ids = _synced_product_ids_fn(session, credential.shop_id)
@@ -788,7 +886,7 @@ async def _poll(
     outcomes: list[SyncOutcome] = []
     canonical = canonical_sync_for(session, credential.shop_id)
     try:
-        for step in _FUJIWA_POLL_STEPS:
+        for step in _CLIENT_SHOP_A_POLL_STEPS:
             outcomes.append(
                 await _run_poll_step(
                     step,
@@ -802,6 +900,7 @@ async def _poll(
                     deadline=deadline,
                     list_product_ids=list_product_ids,
                     canonical=canonical,
+                    drift_target=DriftTarget(session=session, shop_id=credential.shop_id),
                 )
             )
         await finish_canonical(
@@ -892,7 +991,7 @@ async def _default_resolve_credential(
     raises `NoReadCredentialForShop` when it owns nothing read-capable. There is
     no fallback to the configured merchant -- that fallback is the defect #1365
     exists to remove. (P61-D removed the shop-less branch that resolved the
-    configured production merchant for the deleted `fujiwa_poll_beat`.)
+    configured production merchant for the deleted `client_shop_a_poll_beat`.)
     """
     return await resolve_read_credential_for_shop(session, shop_id)
 
@@ -900,7 +999,7 @@ async def _default_resolve_credential(
 async def _resolve_and_poll(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     shop_id: uuid.UUID,
     rate_limiter: RateLimiter,
     handoff_fn: HandoffFn,
@@ -948,10 +1047,10 @@ async def _resolve_and_poll(
         )
 
 
-async def run_fujiwa_material_resource_fetch(
+async def run_client_shop_a_material_resource_fetch(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     oauth_service: TikTokOAuthService,
     rate_limiter: RateLimiter,
     handoff_fn: HandoffFn,
@@ -980,10 +1079,10 @@ async def run_fujiwa_material_resource_fetch(
     )
 
 
-async def run_fujiwa_poll_cycle(
+async def run_client_shop_a_poll_cycle(
     *,
     session: AsyncSession,
-    config: FujiwaPollConfig,
+    config: ClientShopAPollConfig,
     oauth_service: TikTokOAuthService,
     rate_limiter: RateLimiter,
     handoff_fn: HandoffFn,

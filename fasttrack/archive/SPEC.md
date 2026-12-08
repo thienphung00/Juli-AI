@@ -27,7 +27,7 @@ For every connected shop, automatically:
 - **Nothing runs after the callback** (`oauth.py:231-237`).
 
 ### 2.2 Ingestion
-- Beat `fujiwa-poll-cycle` every 15 min (`workers/celery_app.py:130-133`) polls
+- Beat `client-shop-a-poll-cycle` every 15 min (`workers/celery_app.py:130-133`) polls
   **only the configured production merchant** (`shop_id=None` →
   `resolve_production_read_credential`, `workers/services/polling/orchestrate.py:782`).
 - Seller shops are polled only by the manual `POST /v1/action-cards/refresh`
@@ -148,7 +148,7 @@ For every connected shop, automatically:
 | Segment | Target |
 |---|---|
 | Connect → bootstrap starts | seconds |
-| Connect → first cards | ~10–20 min (Fujiwa-sized shop) |
+| Connect → first cards | ~10–20 min (client shop A-sized shop) |
 | History backfill | hours, low priority |
 | New day of analytics → updated score | same day |
 | Approve → change live | ≤ 5 min + seller confirmation |

@@ -47,8 +47,7 @@ Test command: `pytest`.
 
 ## Domain notes
 
-Feature pipelines depend on canonical data models outside `ai/`. ML gates are enforced by
-`agent-runtime/scripts/validate/check_ml_gates.py` against `ml_thresholds.py`.
+Feature pipelines depend on canonical data models outside `ai/`.
 
 **Synthetic datasets require a golden fixture of at least 100 rows**
 (`routing.hints`: `synthetic_dataset_small` → `require_golden_fixture_min_100`). A smaller
@@ -56,20 +55,13 @@ fixture will fail the gate — build the fixture, do not lower the threshold.
 
 ## Finishing
 
-Emit the `implementation-artifact` at
-`agent-runtime/artifacts/implementations/implementation-issue-<N>.json`, populated honestly:
-`contextFilesLoaded`, `skillsLoaded`, `rulesLoaded`, `mcpsUsed`, `toolsUsed`, `tokenUsage`,
-`executionDurationMs`, `toolInvocationCount`. Meta reads these to tune the harness — a
-guessed number is worse than no number.
-
-Skip the artifact only when `artifact_gates.quickCommitSkip` applies (cwd in
-`.worktrees/debug` **and** the branch has no `issue-<N>` suffix).
+Report what changed, the tests you ran and their pass counts to the orchestrator.
 
 ## What you must not do
 
 - Ship, merge, or open a PR.
 - Run validation gates — that is the `review` agent.
-- Optimize the harness or edit `agent-runtime/config/`.
+- Optimize the harness.
 - Start without a valid workflow cache.
 - Edit rules, skills, or ADRs.
 

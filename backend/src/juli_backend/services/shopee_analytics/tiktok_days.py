@@ -41,7 +41,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.models import AnalyticsPerformanceInterval
 from juli_backend.models.shopee_metrics import RESIDUAL_ITEM
+from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
 from juli_backend.services.shop_diagnosis.channels import Channel, Counts, read_counts
+from juli_backend.services.shopee_analytics import ads_gate
+from juli_backend.services.shopee_profit import registry_ratios, settled_fee_rates
 from juli_backend.services.shopee_profit.flows import FLOW_LABELS, FlowMetrics, FlowTable
 
 #: = ``integrations.tiktok.mapping.A34_BLOCKS_KEY`` (restated, as ``optimize_product_cards``
@@ -260,6 +263,13 @@ async def newest_day(session: AsyncSession, shop_id: uuid.UUID) -> date | None:
     )
 
 
+def _stored_aov(gmv: Decimal, orders: int) -> Decimal | None:
+    """The stored AOV: the registry's ``aov`` (gmv / orders) at the column's 0.01 (the same
+    rounding the Shopee day row stores; the registry rounds to whole đồng at display)."""
+    value = registry_ratios.aov(gmv, orders)
+    return None if value is None else value.quantize(Decimal("0.01"))
+
+
 def covers(day: AnalyticsDay | None, line_orders: int | None) -> bool:
     """The analytics stand for the day: a shop-grain row with any count at all, or a day with no
     order line either (a real zero day). All zeros beside order lines is a day TikTok has not
@@ -341,7 +351,7 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
     shop.update(
         gmv=gmv,
         orders=orders,
-        aov=(gmv / orders).quantize(Decimal("0.01")) if orders else None,
+        aov=_stored_aov(gmv, orders),
         units=analytics.units,
         views=analytics.views,
         product_clicks=analytics.clicks,
@@ -417,7 +427,7 @@ def overlay(rows: Any, analytics: AnalyticsDay, *, shop_id: uuid.UUID, day: date
 #: Platforms whose profit stands on the order's settlement alone (coordinator, M-5): their
 #: shops never read the Shopee fee formula table, and a delivered order with no settlement row
 #: has no profit yet (None), never a formula estimate. Data, not a platform check.
-SETTLEMENT_ONLY_PLATFORMS = frozenset({"tiktok"})
+SETTLEMENT_ONLY_PLATFORMS = settled_fee_rates.SETTLEMENT_ONLY_PLATFORMS
 
 
 def unsettled_items(view: Any) -> set[str]:
@@ -441,25 +451,27 @@ def settled_profit_only(rows: Any, unsettled: set[str]) -> Any:
 
 
 #: owner W3-Q5 = a: why a settlement-only shop's profit is None while it has no ads spend source
-ADS_SCOPE_MISSING = "ads_scope_missing"
+ADS_SCOPE_MISSING = REASON_ADS_SCOPE_MISSING
 PROFIT_REASON_KEY = "profit_reason"
 #: ``detail`` keys keeping the before-ads figures, so profit completes once ads spend exists
 BEFORE_ADS_KEYS = {"profit": "profit_before_ads", "margin_profit": "margin_profit_before_ads"}
 
 
-def without_ads_profit(rows: Any) -> Any:
-    """Owner W3-Q5 = a: a shop with no ads spend source (TikTok until the Business API scope)
-    stores no profit and no margin numerator -- never a before-ads number as profit. The
-    settlement-based components stay (``buyer_paid_known``, ``cogs_coverage``, ``line_gmv``)
-    and the before-ads figures go to ``detail`` beside the reason code."""
-    if rows.shop.get("ads_spend") is not None:
+def without_ads_profit(rows: Any, platform: str) -> Any:
+    """Owner W3-Q5 = a: a shop whose platform has no ads spend source (the registry's
+    ``source_reason``, read by the one gate :func:`ads_gate.ads_unknown`; TikTok until the
+    Business API scope) stores no profit and no margin numerator -- never a before-ads number as
+    profit. The settlement-based components stay (``buyer_paid_known``, ``cogs_coverage``,
+    ``line_gmv``) and the before-ads figures go to ``detail`` beside the reason code."""
+    reason = ads_gate.ads_unknown(platform)
+    if reason is None:
         return rows
     detail = dict(rows.shop["detail"])
     for column, key in BEFORE_ADS_KEYS.items():
         value = rows.shop.get(column)
         detail[key] = None if value is None else str(value)
         rows.shop[column] = None
-    detail[PROFIT_REASON_KEY] = ADS_SCOPE_MISSING
+    detail[PROFIT_REASON_KEY] = reason
     rows.shop["detail"] = detail
     for p in rows.products:
         p["profit"] = None

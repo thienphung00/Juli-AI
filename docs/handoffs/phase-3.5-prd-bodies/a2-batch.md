@@ -5,7 +5,7 @@
 - **A1 Speed** may run **in parallel** with A2 after A0; A2 does **not** block 3.5-B ([#599](https://github.com/thienphung00/Juli-AI/issues/599)) or Demo UI ([#600](https://github.com/thienphung00/Juli-AI/issues/600)).
 - **Read-replica isolation** for cold-start fleet scale is **Phase 3 / 3.5-C** (ADR-050 C2) — not an A2 exit requirement.
 - Grill handoff ([ADR-048](docs/adr/048-cdp-webhook-first-spine-dual-credential.md), [ADR-029](docs/adr/029-phase-2.9-analytics-historical-backfill.md), [ADR-046](docs/adr/046-cdp-medallion-physical-model.md)) authoritative; no re-interview.
-- **Fujiwa Mock reference shop** for scheduler prove-out; multi-tenant OAuth out of scope.
+- **Client shop A Mock reference shop** for scheduler prove-out; multi-tenant OAuth out of scope.
 - Default tests: Daily staggered reconcile scheduler, **dual** budget guards (Partner + Postgres I/O), partition resume, batch orchestrator writing same gold, speed/batch mutex.
 
 ## Problem Statement
@@ -30,7 +30,7 @@ Key themes:
 5. **Partition-resumable jobs:** Reuse 2.9 partition patterns (ADR-029); partitions live under `ops.*`.
 6. **Orthogonal to Speed:** Batch heals gaps Speed misses; does not replace webhook-first policy. **Do not push these governors into A1.**
 
-**Mock mode:** Fujiwa may participate in staggered schedule for prove-out; Sign-in disabled.
+**Mock mode:** client shop A may participate in staggered schedule for prove-out; Sign-in disabled.
 
 ### Deep modules (Executor must land these)
 
@@ -91,7 +91,7 @@ TikTok’s rate limit and the database’s I/O/lock contention are **two indepen
 24. As a **backend engineer**, I want finance unsettled/statements and video list analytics sequenced as batch-friendly P1 fetches where speed path deferred them.
 25. As a **visitor on Mock Demo**, I want Fake Refresh to still not trigger batch or speed recompute, so that public traffic cannot force fleet jobs.
 26. As a **product owner**, I want no columnar warehouse required for A2 exit, so that Postgres medallion remains the batch compute store.
-27. As a **platform operator**, I want hourly Fujiwa exception to remain in **A1 Speed**, so that A2 does not duplicate single-tenant hourly poll.
+27. As a **platform operator**, I want hourly client shop A exception to remain in **A1 Speed**, so that A2 does not duplicate single-tenant hourly poll.
 28. As a **data platform owner**, I want `analytics_backfill_partitions` in `ops.*` (A0 migrates; A2 consumes), so that partition state is not long-term `public`.
 29. As a **backend engineer**, I want batch fetch plans broader than targeted speed plans but still bounded, so that reconcile closes gaps without full poll stacks.
 30. As a **QA engineer**, I want negative tests when Partner **or** Postgres I/O budget exhausted — job deferred, last-good gold served — so that degradation is dual-budget aware.
@@ -106,7 +106,7 @@ TikTok’s rate limit and the database’s I/O/lock contention are **two indepen
 - **Concurrency:** Shop-scoped **ShopComputeMutex** shared with speed jobs; batch defers if speed compute active (`speed_mutex_active`).
 - **Cold-start:** Checkpoint bronze + ops cursors in A2 when gap requires; full self-serve cold-start engine = 3.5-C C2.
 - **Isolation:** Read replica for batch read pressure = Phase 3 / 3.5-C — document, do not require for A2 exit.
-- **Credential model:** Mock production_read Fujiwa; OAuth out of scope.
+- **Credential model:** Mock production_read client shop A; OAuth out of scope.
 - **Bulk writes:** Prefer batched INSERT/COPY for bronze append under I/O budget (Supabase/Postgres best practice).
 
 ## Testing Decisions
@@ -114,13 +114,13 @@ TikTok’s rate limit and the database’s I/O/lock contention are **two indepen
 - Scheduler assignment logic (stagger, no collision); budget cap enforcement (**Partner + I/O**); partition resume from ops checkpoint; mutex defer.
 - Integration: batch job → orchestrator → gold envelope same shape as speed fixture path.
 - Prior art: analytics backfill partition tests + Partner `CallBudgetGovernor`; extend with PostgresIoBudgetGovernor tests.
-- CI: no live Partner in PR-safe lane; optional merge_group smoke for Fujiwa batch subset.
+- CI: no live Partner in PR-safe lane; optional merge_group smoke for client shop A batch subset.
 - Negative: either budget exhaustion defers job; mutex defers batch when speed active; last-good gold served.
 
 ## Out of Scope
 
 - **A0 Foundation** (prerequisite — #598)
-- **A1 Speed** — material webhook handoff, targeted fetch, five KPI speed precompute, hourly Fujiwa; **do not relocate A2 governors into A1**
+- **A1 Speed** — material webhook handoff, targeted fetch, five KPI speed precompute, hourly client shop A; **do not relocate A2 governors into A1**
 - **3.5-B Decisions ([#599](https://github.com/thienphung00/Juli-AI/issues/599))** — blocked on A1, not A2
 - **Track B Demo UI ([#600](https://github.com/thienphung00/Juli-AI/issues/600))**
 - OAuth, Sign-in, seller_connect, self-serve cold-start fleet (3.5-C C2)
@@ -133,6 +133,6 @@ TikTok’s rate limit and the database’s I/O/lock contention are **two indepen
 ## Further Notes
 
 - **Parallelism:** A2 may implement while A1 ships speed path — disjoint modules (scheduler vs webhook dispatcher) after A0 merges.
-- **Rollout:** Enable staggered scheduler behind config flag; start with Fujiwa + N stub shops; verify **both** budget metrics before fleet expansion.
+- **Rollout:** Enable staggered scheduler behind config flag; start with client shop A + N stub shops; verify **both** budget metrics before fleet expansion.
 - **Observability:** Batch job id, shop_id, Partner vs I/O budget drops, partition cursor, gold write latency; never log tokens/PII.
 - **Risks:** Implementing only Partner budget leaves silent DB meltdown under fleet — dual-budget AC is the exit gate; Track B #600 does not depend on A2.

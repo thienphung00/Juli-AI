@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fasttrack/bin/live_check.py --shop ID [--shop ID2] --window 7d|28d [--base-url URL] [--out F]
+"""fasttrack/bin/live_check.py --all-shops | --shop ID [--shop ID2] --window 7d|28d [--out F]
 
 After a deploy: do the headline numbers the dashboard shows (GMV, đơn, AOV, ads, profit, the three
 margins) equal a direct READ ONLY SQL read of the stored facts for the same window? Every mismatch
@@ -8,8 +8,14 @@ is listed with its likely cause.
 Reference (the stored layer the screens read; only columns with a writer, see SQL_DAILY):
 - GMV and đơn = the Seller Centre shop totals (`platform_daily_metrics`, shop_overview, confirmed);
   with partial_daily totals and order lines covering the window, the stored line sums.
-- Profit = the sum of the stored raw day profits; margin = profit / buyer_paid_known.
-- Biên gộp / Biên đóng góp need ladder components no code writes yet: UNVERIFIABLE.
+- Profit = the sum of the stored raw day profits. The three margins divide by the registry base
+  `net_revenue_known` (registry.py margin_gross / margin_contribution / margin): the stored column
+  of that name when every day has it, else `buyer_paid_known`, the column materialize writes for
+  that component (metrics/components.py: net_revenue_known <- order_lines buyer_paid_known; the
+  same known-order rule as shopee_profit.ladder.components_of).
+- Biên lợi nhuận = profit / base. Biên gộp = (base - cogs - packaging) / base; Biên đóng góp =
+  (base - cogs - packaging - fees - shipping_net) / base, each only when every day stores those
+  components; otherwise UNVERIFIABLE naming the components no writer stores.
 - R1 gate (`share_passes`): sum(detail.known_cost_gmv) / headline GMV, rounded 0.1, 70..100.
 
 API side: in-process (default; the same service functions the routes call, at this checkout's
@@ -21,7 +27,20 @@ Tolerances: money +-1 đồng (profit: +0.5 per day, it sums stored rounded days
 đơn exact. Exit 1 on a NEW mismatch only; one listed in `--baseline` (same shop, metric, cause)
 prints PRE-EXISTING. Statuses: OK, MISMATCH, PRE-EXISTING, WITHHELD (R1), FALLBACK (partial_daily
 totals, order lines stand in), UNVERIFIABLE (the stored layer cannot answer).
-Output holds shop data: keep `--out` under ~/Juli-AI-v2/fasttrack-notes/.
+Output holds shop data: keep `--out` under ~/Juli-AI-v2/fasttrack-notes/ (on the VPS: ~/live-checks/).
+
+W52 T3 (after every deploy, ON THE VPS, infra/scripts/live-check-vps.sh): `--summary-only --tag T`
+prints only `LIVE_CHECK tag=T shops=N metrics=M new=X pre_existing=Y unverifiable=Z` (the public
+Actions log); the table goes to `--out`, the API values to `--api-json`. `--baseline` reads a JSON
+list or text lines `<shop label> | <metric key> | <cause>`; a report with new mismatches ends with
+those lines ready to copy.
+
+D364 (owner 2026-12-08): no hard-coded shops, never one shop. `--all-shops` discovers the shops
+itself in a READ ONLY transaction (`shops`: every `is_active` shop of kind sample or real; sandbox
+only with `--include-sandbox`), sample shops first (the screen walk reads index 0), then by id.
+Fewer than 2 discovered shops: refuse (exit 2, says why). A shop with no orders in the window is
+listed `skipped (no data)`, never a mismatch. `--max-shops N` (default 50) caps the list, with a
+note in the table. Discovered shops are labelled `<kind> <id prefix> (<platform>)` (VPS only).
 """
 
 from __future__ import annotations
@@ -30,6 +49,7 @@ import argparse
 import asyncio
 import importlib.util
 import os
+import re
 import sys
 import uuid
 from dataclasses import dataclass, field
@@ -61,18 +81,30 @@ METRICS = (
     ("margin", "Biên lợi nhuận", "pp"),
 )
 _PROFIT_LEVEL = {"profit", "margin_gross", "margin_contribution", "margin"}
+_MARGINS = {"margin_gross", "margin_contribution", "margin"}
+
+#: D364 shop discovery: the kinds checked by default (sample first: the screen walk reads index 0)
+DISCOVER_KINDS = ("sample", "real")
+SANDBOX_KIND = "sandbox"
+MIN_SHOPS = 2
+DEFAULT_MAX_SHOPS = 50
+SKIPPED_NO_DATA = "skipped (no data)"
 
 OK, MISMATCH, WITHHELD = "OK", "MISMATCH", "WITHHELD"
 PRE_EXISTING = "PRE-EXISTING"  # a mismatch the baseline already lists: shown, never fails
 FALLBACK = "FALLBACK"  # partial_daily totals, order lines stand in (loaders / compute.py)
 UNVERIFIABLE = "UNVERIFIABLE"  # the stored layer cannot answer: not a mismatch
-#: stored day-row columns this check reads. Every one has a writer (materialize.py). The registry's
-#: ladder components (net_revenue_known, cogs, fees, shipping_net, packaging, ads_spend_known,
-#: affiliate_commission_known, other_marketing, cogs_known_gmv) have none yet: never read.
+#: stored day-row columns this check reads. The first group has a writer (materialize.py); the
+#: ladder group exists on shop_metrics_daily (migration 140) and is used only when every day of the
+#: window stores it (no writer yet: NULL, so the margins it feeds are UNVERIFIABLE).
 SQL_DAILY = (
     "gmv", "orders", "ads_spend", "profit", "buyer_paid_known", "line_gmv", "line_orders",
 )  # fmt: skip
-_LADDER_ONLY = {"margin_gross", "margin_contribution"}
+#: the registry's ladder components per margin (registry.py gross_profit / contribution)
+LADDER_COMPONENTS: dict[str, tuple[str, ...]] = {
+    "margin_gross": ("cogs", "packaging"),
+    "margin_contribution": ("cogs", "packaging", "fees", "shipping_net"),
+}
 
 
 @dataclass(frozen=True)
@@ -110,6 +142,7 @@ class Check:
 class ShopResult:
     name: str
     checks: list[Check] = field(default_factory=list)
+    skipped: str = ""  # a reason (SKIPPED_NO_DATA): the shop was listed, not compared
 
     @property
     def mismatches(self) -> list[Check]:
@@ -129,9 +162,10 @@ def reference_from_rows(
     - GMV / đơn: the platform shop totals (T8). With partial_daily totals (fewer total days than
       the window) and the order lines covering every day, the dashboard stands the line sums in
       (`loaders` + `compute.py`): the reference is then the stored line sums.
-    - Profit: the sum of the stored raw day profits (`shop_profit_raw`, what `materialize` writes);
-      margin = profit / `buyer_paid_known` (the known-cost orders' revenue). The gross and
-      contribution margins need ladder components nothing writes: not verifiable.
+    - Profit: the sum of the stored raw day profits (`shop_profit_raw`, what `materialize` writes).
+    - Margins on the registry base `net_revenue_known` (:func:`margin_base`); gross and
+      contribution from the stored ladder components when every profit day has them, else the
+      missing component names in ``ladder_missing`` (UNVERIFIABLE, never a guessed number).
     - R1 gate (`share_passes`): sum(detail.known_cost_gmv) / headline GMV rounded to 0.1, 70..100.
     """
     wd = win.days
@@ -155,13 +189,23 @@ def reference_from_rows(
         "margin_gross": None,
         "margin_contribution": None,
         "margin": None,
+        "margin_base": None,
+        "ladder_missing": {},
     }
     if int(daily.get("profit_days") or 0) > 0:
         profit = _d(daily.get("profit"))
         ref["profit"] = profit
-        base = _d(daily.get("buyer_paid_known"))
+        base_col, base = margin_base(daily)
+        ref["margin_base"] = base_col
         if profit is not None and base and base > 0:
             ref["margin"] = profit / base * 100
+        for mid, comps in LADDER_COMPONENTS.items():
+            missing = [c for c in comps if not _stored_every_day(daily, c)]
+            if missing:
+                ref["ladder_missing"][mid] = missing
+            elif base and base > 0:
+                cost = sum((_d(daily.get(c)) or Decimal(0) for c in comps), Decimal(0))
+                ref[mid] = (base - cost) / base * 100
     # the gate
     ref["gate_unverifiable"] = int(daily.get("key_days") or 0) < int(daily.get("days") or 0)
     known = _d(daily.get("known_cost_gmv"))
@@ -173,6 +217,20 @@ def reference_from_rows(
         share is None or not (GATE_LOW <= share <= GATE_HIGH)
     )
     return ref
+
+
+def _stored_every_day(daily: dict[str, Any], col: str) -> bool:
+    """The column is stored (non-NULL) on every day row of the window."""
+    days = int(daily.get("days") or 0)
+    return days > 0 and int(daily.get(f"{col}_days") or 0) == days
+
+
+def margin_base(daily: dict[str, Any]) -> tuple[str, Decimal | None]:
+    """The registry's margin denominator ``net_revenue_known``: its own column when every day
+    stores it, else ``buyer_paid_known`` (the column materialize writes for that component)."""
+    if _stored_every_day(daily, "net_revenue_known"):
+        return "net_revenue_known", _d(daily.get("net_revenue_known"))
+    return "buyer_paid_known", _d(daily.get("buyer_paid_known"))
 
 
 # ------------------------------------------------------------------ API side
@@ -251,8 +309,9 @@ def compare(api: dict[str, Decimal | None], ref: dict[str, Any]) -> list[Check]:
                 else:
                     add(MISMATCH, "R1 gate: the API shows a value the gate withholds")
                 continue
-            if key in _LADDER_ONLY:
-                add(UNVERIFIABLE, "no stored writer for the ladder components (cogs, fees, ...)")
+            missing = ref.get("ladder_missing", {}).get(key)
+            if missing:
+                add(UNVERIFIABLE, "no stored writer for " + ", ".join(missing))
                 continue
         if a is None and s is None:
             add(OK, "both empty")
@@ -261,6 +320,8 @@ def compare(api: dict[str, Decimal | None], ref: dict[str, Any]) -> list[Check]:
         elif abs(a - s) <= _tol(kind, key, ref):
             if ref["fallback"] and key in ("gmv", "orders", "aov"):
                 add(FALLBACK, "FALLBACK (partial_daily, lines stand in)")
+            elif key in _MARGINS and ref.get("margin_base"):
+                add(OK, f"÷ {ref['margin_base']}")
             else:
                 add(OK)
         else:
@@ -288,12 +349,41 @@ def apply_baseline(results: list[ShopResult], baseline: list[dict[str, str]]) ->
                 c.status = PRE_EXISTING
 
 
-def read_baseline(path: Path | None) -> list[dict[str, str]]:
+BASELINE_SEP = " | "
+BASELINE_HEADER = "# baseline lines (append one to baseline.txt to accept that mismatch)"
+
+
+def baseline_line(shop: str, metric: str, cause: str) -> str:
+    """One text-baseline line: `<shop label> | <metric key> | <cause>` (the report prints them)."""
+    return BASELINE_SEP.join((shop, metric, cause))
+
+
+def parse_baseline_text(text: str) -> list[dict[str, str]]:
+    """The text baseline (W52 T3c, `~/live-checks/baseline.txt` on the VPS): one accepted mismatch
+    per line, `<shop label> | <metric key> | <cause>`, exactly as the report's baseline lines print
+    them; blank lines and `#` comments are skipped. A JSON list (the --write-baseline format) is
+    read as before."""
     import json
 
+    if text.lstrip().startswith("["):
+        return list(json.loads(text))
+    out: list[dict[str, str]] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(BASELINE_SEP, 2)
+        if len(parts) != 3:
+            raise ValueError(f"baseline line is not '<shop> | <metric> | <cause>': {line[:80]}")
+        shop, metric, cause = (x.strip() for x in parts)
+        out.append({"shop": shop, "metric": metric, "cause": cause})
+    return out
+
+
+def read_baseline(path: Path | None) -> list[dict[str, str]]:
     if path is None or not Path(path).exists():
         return []
-    return list(json.loads(Path(path).read_text()))
+    return parse_baseline_text(Path(path).read_text())
 
 
 def write_baseline(path: Path, results: list[ShopResult]) -> None:
@@ -314,9 +404,15 @@ def _fmt(v: Decimal | None, kind: str) -> str:
     return f"{v:,.1f} pp" if kind == "pp" else f"{v:,.0f}"
 
 
-def render(win: Window, results: list[ShopResult], mode: str) -> str:
+def render(
+    win: Window, results: list[ShopResult], mode: str, notes: list[str] | None = None
+) -> str:
     lines = [f"window {win.text()} | mode {mode}"]
+    lines += [f"note: {n}" for n in notes or ()]
     for r in results:
+        if r.skipped:
+            lines.append(f"-- {r.name}: {r.skipped}")
+            continue
         lines.append(f"-- {r.name}")
         for c, (_, _, kind) in zip(r.checks, METRICS, strict=True):
             lines.append(
@@ -326,11 +422,60 @@ def render(win: Window, results: list[ShopResult], mode: str) -> str:
     new = sum(len(r.mismatches) for r in results)
     old = sum(c.status == PRE_EXISTING for r in results for c in r.checks)
     total = sum(len(r.checks) for r in results)
+    if new:  # copy-ready lines for ~/live-checks/baseline.txt; the counts line stays last
+        lines.append(BASELINE_HEADER)
+        lines += [baseline_line(r.name, c.metric, c.cause) for r in results for c in r.mismatches]
     lines.append(
         f"LIVE_CHECK window={win.start}..{win.end} shops={len(results)} metrics={total} "
         f"new={new} pre_existing={old} tolerance=money1/pp0.1/orders0 mode={mode}"
     )
     return "\n".join(lines)
+
+
+def counts(results: list[ShopResult]) -> dict[str, int]:
+    """The only numbers the public deploy log may show (W52 T3b)."""
+    checks = [c for r in results for c in r.checks]
+    return {
+        "shops": len(results),
+        "metrics": len(checks),
+        "new": sum(c.status == MISMATCH for c in checks),
+        "pre_existing": sum(c.status == PRE_EXISTING for c in checks),
+        "unverifiable": sum(c.status == UNVERIFIABLE for c in checks),
+    }
+
+
+_TAG_SAFE = re.compile(r"^[A-Za-z0-9._-]{1,80}$")
+
+
+def summary_line(tag: str, results: list[ShopResult]) -> str:
+    """`LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z`: counts only,
+    no window dates, no shop label, no value (it is printed in a PUBLIC Actions log)."""
+    if not _TAG_SAFE.match(tag):
+        raise ValueError("tag must be [A-Za-z0-9._-]")
+    n = counts(results)
+    return (
+        f"LIVE_CHECK tag={tag} shops={n['shops']} metrics={n['metrics']} new={n['new']} "
+        f"pre_existing={n['pre_existing']} unverifiable={n['unverifiable']}"
+    )
+
+
+def api_json(win: Window, results: list[ShopResult]) -> dict[str, Any]:
+    """The API side per shop, for the screen walk (W52 T6) to compare with what the screen shows.
+    Written ON THE VPS only (`--api-json`); never printed."""
+    return {
+        "window": {"start": str(win.start), "end": str(win.end)},
+        "shops": [
+            {
+                "label": r.name,
+                "skipped": bool(r.skipped),
+                "values": {
+                    **{m: None for m, _, _ in METRICS},
+                    **{c.metric: (None if c.api is None else str(c.api)) for c in r.checks},
+                },
+            }
+            for r in results
+        ],
+    }
 
 
 # ------------------------------------------------------------------ data access
@@ -362,6 +507,11 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
                     "sum(line_gmv) line_gmv, sum(line_orders) line_orders, "
                     "sum((detail->>'known_cost_gmv')::numeric) known_cost_gmv, "
                     "count(*) filter (where detail->>'known_cost_gmv' is not null) key_days, "
+                    "sum(net_revenue_known) net_revenue_known, sum(cogs) cogs, "
+                    "sum(packaging) packaging, sum(fees) fees, sum(shipping_net) shipping_net, "
+                    "count(net_revenue_known) net_revenue_known_days, count(cogs) cogs_days, "
+                    "count(packaging) packaging_days, count(fees) fees_days, "
+                    "count(shipping_net) shipping_net_days, "
                     "count(line_gmv) line_days, count(profit) profit_days, count(*) days "
                     "from shop_metrics_daily where shop_id=:s and order_type='confirmed' "
                     "and day between :a and :b"
@@ -410,13 +560,84 @@ async def http_api(base_url: str, shop: str, token: str, win: Window) -> dict[st
     return api_values(ov.json(), sp.json())
 
 
-async def amain(args: argparse.Namespace) -> int:
-    win = window_of(args.window, date.fromisoformat(args.end) if args.end else None)
-    token = os.environ.get("JULI_API_TOKEN", "")
-    http = bool(args.base_url) and bool(token)
-    if args.base_url and not token:
-        print("JULI_API_TOKEN is not set: running in-process instead of HTTP", file=sys.stderr)
-    mode = "http" if http else "in-process"
+@dataclass(frozen=True)
+class Shop:
+    """One shop to check: from discovery (`--all-shops`) or a `--shop` id."""
+
+    id: uuid.UUID
+    label: str
+    platform: str | None = None  # None: read from `shops` in the shop's own transaction
+
+
+class TooFewShops(Exception):
+    """Discovery found fewer than MIN_SHOPS shops: the check refuses to run (D364)."""
+
+
+def discovery_kinds(include_sandbox: bool) -> tuple[str, ...]:
+    return DISCOVER_KINDS + ((SANDBOX_KIND,) if include_sandbox else ())
+
+
+def pick_shops(
+    rows: list[dict[str, Any]], kinds: tuple[str, ...], max_shops: int
+) -> tuple[list[Shop], list[str]]:
+    """The discovered rows (id, kind, platform; already active and of `kinds`) in check order:
+    kind order of `kinds` (sample first), then id. Returns the shops and the table notes.
+    Raises TooFewShops below MIN_SHOPS; caps at `max_shops` with a note."""
+    rank = {k: i for i, k in enumerate(kinds)}
+    found = sorted(
+        (r for r in rows if r["kind"] in rank), key=lambda r: (rank[r["kind"]], str(r["id"]))
+    )
+    if len(found) < MIN_SHOPS:
+        raise TooFewShops(
+            f"refusing to run: discovery found {len(found)} active shop(s) of kind "
+            f"{', '.join(kinds)}; the live check needs at least {MIN_SHOPS} (D364)"
+        )
+    notes = [f"discovered {len(found)} active shop(s) of kind {', '.join(kinds)}"]
+    if len(found) > max_shops:
+        notes.append(
+            f"capped: checked the first {max_shops} of {len(found)} discovered shops "
+            f"(--max-shops {max_shops}); the rest were not checked"
+        )
+        found = found[:max_shops]
+    shops = [
+        Shop(
+            uuid.UUID(str(r["id"])),
+            f"{r['kind']} {str(r['id'])[:8]} ({r['platform']})",
+            str(r["platform"]),
+        )
+        for r in found
+    ]
+    return shops, notes
+
+
+async def discover_shops(session: Any, kinds: tuple[str, ...]) -> list[dict[str, Any]]:
+    """Every active shop of `kinds` from `shops` (the caller asserted READ ONLY first)."""
+    from sqlalchemy import bindparam, text
+
+    stmt = text(
+        "select id, kind, platform from shops where is_active and kind in :kinds"
+    ).bindparams(bindparam("kinds", expanding=True))
+    rows = (await session.execute(stmt, {"kinds": list(kinds)})).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def has_no_orders(plat: dict[str, Any], daily: dict[str, Any]) -> bool:
+    """No order in the window on any stored layer (shop totals, day rows, order lines)."""
+    return not any(
+        (_d(x) or Decimal(0)) > 0
+        for x in (plat.get("orders"), daily.get("orders"), daily.get("line_orders"))
+    )
+
+
+async def collect(
+    args: argparse.Namespace,
+    win: Window,
+    http: bool,
+    token: str,
+    notes: list[str] | None = None,
+) -> list[ShopResult]:
+    """One ShopResult per shop (`--shop` ids, or discovered with `--all-shops`): the API figures
+    vs the stored layer, over the read-only DSN. Discovery notes are appended to `notes`."""
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -424,49 +645,133 @@ async def amain(args: argparse.Namespace) -> int:
     factory = async_sessionmaker(eng, expire_on_commit=False)
     results: list[ShopResult] = []
     try:
-        for i, shop in enumerate(args.shop, 1):
-            sid = uuid.UUID(shop)
+        if getattr(args, "all_shops", False):
+            kinds = discovery_kinds(getattr(args, "include_sandbox", False))
+            async with factory() as s:
+                await smoke.assert_read_only(s)
+                rows = await discover_shops(s, kinds)
+                await s.rollback()
+            shops, found_notes = pick_shops(
+                rows, kinds, getattr(args, "max_shops", DEFAULT_MAX_SHOPS)
+            )
+            if notes is not None:
+                notes.extend(found_notes)
+        else:
+            shops = [Shop(uuid.UUID(sh), f"shop {i}") for i, sh in enumerate(args.shop, 1)]
+        for shop in shops:
+            sid = shop.id
             async with factory() as s:
                 await smoke.assert_read_only(s)
                 platform = (
-                    await s.execute(text("select platform from shops where id=:s"), {"s": sid})
-                ).scalar_one()
+                    shop.platform
+                    or (
+                        await s.execute(text("select platform from shops where id=:s"), {"s": sid})
+                    ).scalar_one()
+                )
+                label = shop.label if shop.platform else f"{shop.label} ({platform})"
                 plat, daily = await sql_rows(s, sid, platform, win)
-                api = (
-                    await http_api(args.base_url, shop, token, win)
-                    if http
-                    else await in_process_api(s, sid, platform, win)
-                )
+                if shop.platform and has_no_orders(plat, daily):  # discovered, nothing to compare
+                    await s.rollback()
+                    results.append(ShopResult(label, skipped=SKIPPED_NO_DATA))
+                    continue
+                if http:  # no prod transaction may stay open while we wait on the network
+                    await s.rollback()
+                    api = await http_api(args.base_url, str(sid), token, win)
+                else:
+                    api = await in_process_api(s, sid, platform, win)
                 await s.rollback()
-            results.append(
-                ShopResult(
-                    f"shop {i} ({platform})", compare(api, reference_from_rows(plat, daily, win))
-                )
-            )
+            results.append(ShopResult(label, compare(api, reference_from_rows(plat, daily, win))))
     finally:
         await eng.dispose()
+    return results
+
+
+async def amain(args: argparse.Namespace) -> int:
+    win = window_of(args.window, date.fromisoformat(args.end) if args.end else None)
+    token = os.environ.get("JULI_API_TOKEN", "")
+    http = bool(args.base_url) and bool(token)
+    if args.base_url and not token:
+        print("JULI_API_TOKEN is not set: running in-process instead of HTTP", file=sys.stderr)
+    mode = "http" if http else "in-process"
+    # W52 T3 options; read with defaults so a hand-built Namespace (older callers) still works
+    dsn_file, out = getattr(args, "dsn_file", None), getattr(args, "out", None)
+    api_out, summary_only = getattr(args, "api_json", None), getattr(args, "summary_only", False)
+    if dsn_file:  # the VPS keeps its read-only DSN in its own file
+        smoke.DSN_FILE = Path(dsn_file).expanduser()
+    notes: list[str] = []
+    try:
+        results = await collect(args, win, http, token, notes)
+    except TooFewShops as exc:  # D364: never a one-shop check
+        print(str(exc), file=sys.stderr)
+        tag = getattr(args, "tag", "manual")
+        print(f"LIVE_CHECK tag={tag} error=too-few-shops" if summary_only else str(exc))
+        return 2
+    for n in notes:
+        print(n, file=sys.stderr)
     apply_baseline(results, read_baseline(Path(args.baseline) if args.baseline else None))
     if args.write_baseline:  # record today's mismatches as the accepted state
         write_baseline(Path(args.write_baseline), results)
         apply_baseline(results, baseline_of(results))
-    report = render(win, results, mode)
-    print(report)
-    if args.out:
-        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.out).write_text(report + "\n")
+    report = render(win, results, mode, notes)
+    if out:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(report + "\n")
+    if api_out:
+        import json
+
+        Path(api_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(api_out).write_text(json.dumps(api_json(win, results), indent=2) + "\n")
+    print(summary_line(getattr(args, "tag", "manual"), results) if summary_only else report)
     return exit_code(results)
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--shop", action="append", required=True, help="shop id; repeat for a second")
+    who = ap.add_mutually_exclusive_group(required=True)
+    who.add_argument(
+        "--all-shops",
+        action="store_true",
+        help="discover the shops (active, kind sample/real) in a READ ONLY transaction (D364)",
+    )
+    who.add_argument("--shop", action="append", help="shop id; repeat for a second")
+    ap.add_argument("--include-sandbox", action="store_true", help="--all-shops: also kind sandbox")
+    ap.add_argument(
+        "--max-shops",
+        type=int,
+        default=DEFAULT_MAX_SHOPS,
+        help=f"--all-shops: check at most N shops (default {DEFAULT_MAX_SHOPS}; a note says so)",
+    )
     ap.add_argument("--window", choices=("7d", "28d"), default="7d")
     ap.add_argument("--end", help="last day YYYY-MM-DD (default: yesterday, Vietnam)")
     ap.add_argument("--base-url", help="deployed API; omit for in-process")
     ap.add_argument("--baseline", help="JSON of accepted mismatches: those print PRE-EXISTING")
     ap.add_argument("--write-baseline", help="record this run's mismatches as the baseline")
     ap.add_argument("--out", help="write the report here (under ~/Juli-AI-v2/fasttrack-notes/)")
-    return asyncio.run(amain(ap.parse_args(argv)))
+    ap.add_argument(
+        "--limit-seconds",
+        type=float,
+        default=smoke.DEFAULT_LIMIT_SECONDS,
+        help="hard wall-clock limit; exits 3 when reached (default 600)",
+    )
+    ap.add_argument(
+        "--summary-only",
+        action="store_true",
+        help="stdout = ONE counts line (LIVE_CHECK tag=... shops= metrics= new= pre_existing= "
+        "unverifiable=); the full table goes to --out (required). For public logs (W52 T3b)",
+    )
+    ap.add_argument("--tag", default="manual", help="deploy tag named in the summary line")
+    ap.add_argument("--dsn-file", help="read-only DSN file (default ~/.juli-prod-ro.dsn)")
+    ap.add_argument("--api-json", help="write the API values per shop here (screen walk input)")
+    args = ap.parse_args(argv)
+    if args.summary_only and not args.out:
+        ap.error("--summary-only needs --out (the full table goes there)")
+    if not _TAG_SAFE.match(args.tag):
+        ap.error("--tag must be [A-Za-z0-9._-]")
+    if args.max_shops < MIN_SHOPS:
+        ap.error(f"--max-shops must be at least {MIN_SHOPS} (D364: never a one-shop check)")
+    if args.include_sandbox and not args.all_shops:
+        ap.error("--include-sandbox needs --all-shops")
+    return asyncio.run(smoke.with_wall_limit(amain(args), args.limit_seconds))
 
 
 if __name__ == "__main__":

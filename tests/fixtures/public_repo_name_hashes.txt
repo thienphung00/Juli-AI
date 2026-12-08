@@ -1,0 +1,2 @@
+# sha256 of lowercase names that must not appear in this public repo (D340). One hash per line.
+5058b1fa19f752f3b3d0a0f21c80bdc5259d474459bf503a8accb1c875e6e231

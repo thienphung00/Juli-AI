@@ -49,7 +49,7 @@ Each file includes:
   "_meta": {
     "captured_at": "2026-07-09",
     "region": "VN",
-    "merchant": "Fujiwa",
+    "merchant": "ClientShopA",
     "endpoint": "POST /order/202309/orders/search",
     "api_version": "202309",
     "contract_section": "§A-4",

@@ -1,6 +1,6 @@
 # ADR-068: Agent workflow execution — boundary, authority, and lifecycle
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-08-11
 **Deciders:** grill-with-docs (Architect) with user
 

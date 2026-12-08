@@ -1,6 +1,6 @@
 # ADR-090: Optimize Product realignment — discount-only reprice, diagnosis first, one lever per run
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-09-03
 **Deciders:** grill-with-docs (Architect) with user
 

@@ -61,6 +61,7 @@ from juli_backend.workers.tasks import (
     shopee_layer4_rebuild,
     shopee_reco_refresh,
     stock_alert,
+    tiktok_order_ref_rekey,
     tool_execution,
 )
 
@@ -92,5 +93,6 @@ __all__ = [
     "shopee_layer4_rebuild",
     "shopee_reco_refresh",
     "stock_alert",
+    "tiktok_order_ref_rekey",
     "tool_execution",
 ]

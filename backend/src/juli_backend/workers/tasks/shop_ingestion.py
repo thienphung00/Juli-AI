@@ -1,6 +1,6 @@
 """Celery tasks for per-shop ingestion (fast track P1-B, SPEC §3.1–3.2).
 
-Four tasks, replacing the single-merchant ``fujiwa-poll-cycle`` beat entry:
+Four tasks, replacing the single-merchant ``client-shop-a-poll-cycle`` beat entry:
 
 ``juli_backend.shop_poll_fanout``       (beat, every 15 min at :07/:22/:37/:52)
     Enumerates every active shop with a usable read credential -- the
@@ -58,7 +58,7 @@ enters ``with_sticky_shop_scope`` for its own shop inside
 
 TIMEOUTS. Each task's outer ``asyncio.wait_for`` is a backstop on the inner
 wall-clock budget (``_CycleDeadline``) plus ``_OUTER_TIMEOUT_GRACE_SECONDS``,
-the shape ``fujiwa_poll_beat`` uses (#2033).
+the shape ``client_shop_a_poll_beat`` uses (#2033).
 """
 
 from __future__ import annotations
@@ -161,13 +161,13 @@ def _refetch_queue(env: dict[str, str]) -> Any:
 
 
 def _production_collaborators(env: dict[str, str]) -> Collaborators:
-    """Fresh ETL handoff + rate limiter + config per run, as `fujiwa_poll_beat` builds them."""
+    """Fresh ETL handoff + rate limiter + config per run, as `client_shop_a_poll_beat` did."""
 
     async def build(session: AsyncSession) -> dict[str, Any]:
         from juli_backend.services.etl import EtlConsumer
-        from juli_backend.services.ingestion import make_etl_handoff
-        from juli_backend.services.tiktok import build_fujiwa_poll_vendor_resources
-        from juli_backend.workers.services.polling import FujiwaPollConfig
+        from juli_backend.services.ingest_dispatch import make_etl_handoff
+        from juli_backend.services.tiktok import build_client_shop_a_poll_vendor_resources
+        from juli_backend.workers.services.polling import ClientShopAPollConfig
 
         async def _dlq_handoff(channel: str, shop_key: str, payload: bytes) -> None:
             logger.error(
@@ -176,7 +176,7 @@ def _production_collaborators(env: dict[str, str]) -> Collaborators:
             )
 
         consumer = EtlConsumer(session=session, dlq_handoff=_dlq_handoff)
-        _oauth_service, rate_limiter = build_fujiwa_poll_vendor_resources(
+        _oauth_service, rate_limiter = build_client_shop_a_poll_vendor_resources(
             session,
             app_key=env["app_key"],
             app_secret=env["app_secret"],
@@ -184,7 +184,7 @@ def _production_collaborators(env: dict[str, str]) -> Collaborators:
             redis_url=env["redis_url"],
         )
         return {
-            "config": FujiwaPollConfig(app_key=env["app_key"], app_secret=env["app_secret"]),
+            "config": ClientShopAPollConfig(app_key=env["app_key"], app_secret=env["app_secret"]),
             "rate_limiter": rate_limiter,
             "handoff_fn": make_etl_handoff(consumer),
         }
@@ -708,7 +708,9 @@ async def run_layer4_rebuild_fanout(
        (no TikTok / Redis env) or while the lock is held, resumed the next night; a finished
        walk makes no call;
     2. the layer-4 rows (shop / product / source per day) of the shop's last 90 data days
-       (``materialize.rebuild_recent``) -- TikTok revises its analytics days.
+       (``materialize.rebuild_recent``) -- TikTok revises its analytics days;
+    3. the stored days an older rule built or a long run marked outdated
+       (``materialize.rebuild_outdated``, B6-7).
 
     A failing shop is logged and the walk goes on. Returns the days rebuilt over all shops."""
     from juli_backend.database.tenant_context import with_sticky_shop_scope
@@ -764,6 +766,20 @@ async def run_layer4_rebuild_fanout(
                 await session.rollback()
                 logger.error(
                     "tiktok_layer4_rebuild_failed",
+                    extra={"shop_id": str(shop.shop_id), "error_type": type(exc).__name__},
+                    exc_info=True,
+                )
+            # B6-7: the days an older rule built, or a long run marked outdated, past the
+            # 90-day window. Its own try after the recent rebuild is committed: a failure here
+            # never undoes that rebuild nor stops the next shop (retried next night).
+            try:
+                async with with_sticky_shop_scope(session, shop.shop_id):
+                    days += await materialize.rebuild_outdated(session, shop.shop_id)
+                    await session.commit()
+            except Exception as exc:
+                await session.rollback()
+                logger.error(
+                    "tiktok_outdated_rebuild_failed",
                     extra={"shop_id": str(shop.shop_id), "error_type": type(exc).__name__},
                     exc_info=True,
                 )

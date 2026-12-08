@@ -120,7 +120,7 @@ def test_baseline_captures_394_suppression_identities() -> None:
     assert measured.stats["lines"] == recorded["stats"]["lines"]
 
     # The reported figure, and the divergence from it, are both recorded facts.
-    # `measured` is the like-for-like reading over the four roots #1462 counted.
+    # `measured` is the reading over the roots #1462 counted, minus agent-runtime.
     assert REPORTED_SUPPRESSION_LINES == 394
     divergence = baseline["classes"][SUPPRESSIONS]["reportedLineDivergence"]
     like_for_like = measured.stats["lines_in_reported_roots"]
@@ -129,8 +129,11 @@ def test_baseline_captures_394_suppression_identities() -> None:
     assert divergence["delta"] == like_for_like - REPORTED_SUPPRESSION_LINES
     assert divergence["measuredAllRoots"] == measured.stats["lines"]
 
+    # agent-runtime's suppressions left with the legacy loop (D340), so the
+    # remaining roots now read below the 394 that #1462 counted over four roots.
+    assert divergence["reportedRoots"] == ["backend", "tests", "scripts"]
+    assert 0 < like_for_like < REPORTED_SUPPRESSION_LINES
     # A real repository, not an empty scan.
-    assert like_for_like >= REPORTED_SUPPRESSION_LINES
     assert measured.stats["files_scanned"] > 500
 
 

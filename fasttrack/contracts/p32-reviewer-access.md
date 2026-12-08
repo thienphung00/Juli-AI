@@ -7,7 +7,7 @@ magnitudes), ADR-038 §9 (demo execution is a dry run), D13 (what a real execute
 
 > **D42 amendment (owner, 2026-10-15, P32-D).** `REVIEWER_SHOP_ID` is optional and is not set
 > in production: the reviewer lands on the demo's **sample shop** ("Cửa hàng Mẫu Hoa Mai",
-> P11/P13, bundled, no network) and the Fujiwa pin below applies only when the env is set.
+> P11/P13, bundled, no network) and the client shop A pin below applies only when the env is set.
 > See §1 (no-pin row), §3 and §8.
 >
 > **D42 amendment 2 (owner, 2026-10-15, P32-E).** In sample mode every seller write is usable as a
@@ -25,20 +25,20 @@ magnitudes), ADR-038 §9 (demo execution is a dry run), D13 (what a real execute
 
 > **D77 amendment (owner, 2026-10-29, P74-A).** Shopee rejected again ("the product has to be live,
 > with existing e-commerce integrations identifiable via the trial account"). The reviewer now holds
-> **two pins**: `REVIEWER_SHOP_IDS=<Fujiwa shops.id>,<sandbox shops.id>` (first = default; wins over
-> `REVIEWER_SHOP_ID`, which stays as the one-pin form). It opens on **Fujiwa, masked, read-only, with
+> **two pins**: `REVIEWER_SHOP_IDS=<client shop A shops.id>,<sandbox shops.id>` (first = default; wins over
+> `REVIEWER_SHOP_ID`, which stays as the one-pin form). It opens on **client shop A, masked, read-only, with
 > the simulated Duyệt / Thực thi** (this contract as written) and switches with `X-Shop-Id` to the
 > **sandbox shop** (the D73 amendment). Each pin is classified on its own (`sandbox.classify_pin`);
 > the mask, the simulation and every sandbox-only refusal follow the selected pin. Nothing the
-> reviewer does writes to Fujiwa: every run / rule / Hoàn tác route and "Đồng bộ ngay" answer 403
+> reviewer does writes to client shop A: every run / rule / Hoàn tác route and "Đồng bộ ngay" answer 403
 > `sandbox_only` there. The reviewer mask never says "demo" (Shopee reads it as not live): the
 > masked shop is `Shop TikTok (ẩn danh)`, products `Sản phẩm NNN`, ids `an-<kind>-…`. See §3.
 
 A partner platform's reviewer signs in on demo.app-juli.com with a **team-created e-mail +
-password**, lands on the reference shop **Fujiwa, masked** (only when pinned, see the amendment), reads Trang chủ / Phân tích /
+password**, lands on the reference shop **client shop A, masked** (only when pinned, see the amendment), reads Trang chủ / Phân tích /
 Quyết định through the real read path, and walks **Duyệt → Thực thi** as a simulation that
 shows the change Juli would send. Nothing a reviewer does can reach an executor, a Celery
-queue, a TikTok write client or a write to any Fujiwa row. The guarantee is an allowlist at the
+queue, a TikTok write client or a write to any client shop A row. The guarantee is an allowlist at the
 API boundary, not the UI.
 
 ## 1. Where the role lives
@@ -66,7 +66,7 @@ A token that carries the reviewer mark is a reviewer session. Fail closed everyw
 | row `expires_at` ≤ now | 403, `expired` |
 | gate not bound in the process (wiring bug) | 403, `unavailable` |
 | `REVIEWER_SHOP_ID` set but the shop row missing | 503, `unconfigured` (on the shop-reading routes) |
-| active, `REVIEWER_SHOP_ID` set (Fujiwa pin) | §2 allowlist, §3 pin + mask |
+| active, `REVIEWER_SHOP_ID` set (client shop A pin) | §2 allowlist, §3 pin + mask |
 | active, `REVIEWER_SHOP_ID` **unset** (P32-D, sample mode) | §2 allowlist unchanged; `/v1/reviewer/me` → 200 `shop: null`, `/v1/shops` → `[]`, every other allowlisted (shop-scoped) route → 403 `shop`, `simulate` included |
 
 Before P32-D an unset `REVIEWER_SHOP_ID` answered 503 `unconfigured` on every route; it no longer
@@ -79,7 +79,7 @@ minted. P69: the same TTL caches the reviewer's `users` row (keyed by the verifi
 only after the gate admits the request) and the pinned shop's row + sandbox classification
 (`services/reviewer/pin_cache`); the shop's tenant scope (`SET LOCAL`) is still applied on every
 request, and the sign-in claim, audits and writes are never cached. A token **without** the mark is never a reviewer (a password user created any
-other way is an ordinary seller with no shop and gets the P13 sample — never Fujiwa).
+other way is an ordinary seller with no shop and gets the P13 sample — never client shop A).
 
 Staff console: `/v1/ops/*` refuses a reviewer token outright (`get_ops_user`, 403) before the
 Access / staff checks.
@@ -147,10 +147,10 @@ any change to any table except the audit log and the reviewer's own account row 
 ## 3. Pin + mask (D25.6 / ADR-038 §8)
 
 **Pin.** Optional (P32-D). Unset: no pin, no shop, nothing to mask (the audit rows carry
-`shop_id = NULL`). Set: the reference shop is `REVIEWER_SHOP_ID` (env, the Fujiwa `shops.id`; no shop id in
+`shop_id = NULL`). Set: the reference shop is `REVIEWER_SHOP_ID` (env, the client shop A `shops.id`; no shop id in
 code). A reviewer never sees the real id: the shop is presented as the **alias id**
 `uuid5(REVIEWER_ALIAS_NAMESPACE, "reviewer-shop:<id>")`. `get_active_shop` for a reviewer
-accepts **only** that alias in `X-Shop-Id` (any other value — the real Fujiwa id, another shop's
+accepts **only** that alias in `X-Shop-Id` (any other value — the real client shop A id, another shop's
 id, garbage — is 403) and enters the shop's read scope through the ops view-as machinery
 (`services/ops/view_as.enter_shop_read_scope`: `juli_ops` reads the shop and sets the seller's
 tenant GUCs in one statement, exactly "Xem như shop"). `GET /v1/shops` returns that one aliased
@@ -202,7 +202,7 @@ becomes 502):
   keyed on that product and never resolved through a title or seller SKU; the catalog drops a
   title or seller SKU code that several listings share from `product_refs` (it names no single
   product), and free text holding such a title reads a raw-text alias that is no listing's;
-- brand words of the shop name (`Fujiwa`; stop words like Store / Vietnam / Official dropped)
+- brand words of the shop name (`client shop A`; stop words like Store / Vietnam / Official dropped)
   plus `REVIEWER_MASK_TERMS` (comma-separated) → `Thương hiệu`, case-insensitive;
 - **P86 — brand scrub of free text (second layer).** In every string (narration, card / AI
   reasons, content drafts, `assistant.text`, markup included) a brand word → `Thương hiệu`,
@@ -226,7 +226,7 @@ needs them to open a card.
 
 `POST /v1/reviewer/decisions/{action_card_id}/simulate`, body `{"step": "approve" | "execute"}`.
 Reads the surfaced card through the same code as `GET /v1/demo/decisions/{id}` (404 for a card
-that is not on Fujiwa's desk); writes **only** an audit row. Response (then masked, §3):
+that is not on client shop A's desk); writes **only** an audit row. Response (then masked, §3):
 
 ```json
 {
@@ -326,7 +326,7 @@ kind). No password in the repository, in a log line or in the database.
   client constructors and Celery dispatch patched to fail the test; the simulate route
   exercised for approve and execute.
 - `tests/unit/test_reviewer_access.py` — expiry / revoke / unknown / ops refusal, alias pin
-  (real id, another shop's id → 403), masking (no Fujiwa name / title / id in any allowlisted
+  (real id, another shop's id → 403), masking (no client shop A name / title / id in any allowlisted
   response; numbers equal to the seller's own response), audit rows.
 - `tests/integration/test_reviewer_two_tenant.py` (Postgres, RLS) — two shops; the reviewer
   pinned to shop A reads only A (B's id in `X-Shop-Id` → 403, no B value in any response); the
@@ -339,9 +339,9 @@ kind). No password in the repository, in a log line or in the database.
    needs it for OTP — a self-signed-up password user is an ordinary seller (no mark), never a
    reviewer.
 2. API env: **nothing** for the sample-shop reviewer (D42 amendment, 2026-10-15 — production
-   leaves `REVIEWER_SHOP_ID` unset). Only to pin the reviewer to Fujiwa instead:
-   `REVIEWER_SHOP_ID=<Fujiwa shops.id>`, optional `REVIEWER_MASK_TERMS`.
-   **P74-A (D77):** `REVIEWER_SHOP_IDS=<Fujiwa shops.id>,<sandbox shops.id>` (Fujiwa first = the
+   leaves `REVIEWER_SHOP_ID` unset). Only to pin the reviewer to client shop A instead:
+   `REVIEWER_SHOP_ID=<client shop A shops.id>`, optional `REVIEWER_MASK_TERMS`.
+   **P74-A (D77):** `REVIEWER_SHOP_IDS=<client shop A shops.id>,<sandbox shops.id>` (client shop A first = the
    default; the sandbox second), then restart the API. `REVIEWER_SHOP_ID` may stay; the list wins.
 3. On the VPS after deploy: `python -m juli_backend.services.reviewer.cli create --email
    shopee-review@app-juli.com --platform shopee --by <you>@app-juli.com`; hand the printed
@@ -356,7 +356,7 @@ the S2-A loader creates (contract `p100-s2-demo.md`).
   `REVIEWER_SHOP_IDS`. It only narrows: an id that is not also in `REVIEWER_SHOP_IDS` /
   `REVIEWER_SHOP_ID` is ignored, so the list never adds a shop the reviewer can enter.
 - **Rule** (`services/reviewer/sandbox.pin_mode`). A pin is `sample` only when ALL hold: listed;
-  not Fujiwa `2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f` (hard-refused in
+  not client shop A `2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f` (hard-refused in
   `config.NEVER_SAMPLE_SHOP_IDS`, whatever the env says); no `tiktok_credentials` row of any
   capability or status (a NULL capability counts); no `production_write_shops` row; not the
   newest `sandbox_write` owner's shop; `shops.platform = 'shopee'` with no `tiktok_shop_id` /
@@ -374,7 +374,7 @@ the S2-A loader creates (contract `p100-s2-demo.md`).
   "Shop Shopee Dữ liệu mẫu · chỉ xem" — never "demo". Tests:
   `tests/unit/test_reviewer_sample_pin.py`, `apps/demo/.../reviewer-sample-shop.test.tsx`.
 - **Owner decision (2026-11-11).** The Shopee ISV reviewer is pinned to the sample shop
-  (default, first) plus the TikTok sandbox; Fujiwa leaves `REVIEWER_SHOP_IDS` (an env change on
+  (default, first) plus the TikTok sandbox; client shop A leaves `REVIEWER_SHOP_IDS` (an env change on
   prod, not code). Prod env after the S2-A load:
   `REVIEWER_SHOP_IDS=<sample shops.id>,<sandbox shops.id>` and
   `REVIEWER_SAMPLE_SHOP_IDS=<sample shops.id>`. The masked path stays supported and tested for

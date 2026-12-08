@@ -279,11 +279,11 @@ class TestForbiddenPollHelpersNotCalled:
 
         with (
             patch(
-                "juli_backend.workers.services.polling.run_fujiwa_poll_cycle",
+                "juli_backend.workers.services.polling.run_client_shop_a_poll_cycle",
                 create=True,
             ) as poll_cycle,
             patch(
-                "juli_backend.workers.services.polling._FUJIWA_POLL_STEPS",
+                "juli_backend.workers.services.polling._CLIENT_SHOP_A_POLL_STEPS",
                 create=True,
             ) as poll_steps,
             patch(

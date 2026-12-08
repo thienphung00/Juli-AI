@@ -30,7 +30,7 @@ Does **not** generate features. Does **not** substitute for Validate.
 
 Before any Guardrails domain check:
 
-1. Load `agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json`.
+1. Load `archive/agent-runtime-2026-12:agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json`.
    If missing in a full Review Agent run → **FAIL** (do not invent Spec judgment).
 2. Read `spec_fidelity` **as given** — never re-check intent-to-code fidelity.
 3. If `spec_fidelity == "fail"`:
@@ -65,7 +65,7 @@ The JSON file is the system of record — not chat output.
 6. Write artifact:
 
 ```bash
-python agent-runtime/scripts/ci/generate_review_artifact.py --issue <n> --input-json /tmp/review-fields.json
+python archive/agent-runtime-2026-12:agent-runtime/scripts/ci/generate_review_artifact.py --issue <n> --input-json /tmp/review-fields.json
 ```
 
 Set `reviewedBy` to `guardrails skill`.
@@ -90,17 +90,17 @@ Unchanged — see prior Guardrails fields: `mlGates`, `overriddenMerge`, `produc
 
 ### Inputs
 
-- **Required:** `agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json`
+- **Required:** `archive/agent-runtime-2026-12:agent-runtime/artifacts/intent-reviews/intent-review-issue-<n>.json`
 - Implementation artifact when present
 - GitHub issue **acceptance criteria** (for coverage mapping only when Spec pass)
 - Changed files on branch
 
 ### Outputs
 
-- `agent-runtime/artifacts/reviews/review-issue-<n>.json`
+- `archive/agent-runtime-2026-12:agent-runtime/artifacts/reviews/review-issue-<n>.json`
 - Human-readable Guardrails findings
 
-Schema: [`agent-runtime/docs/schemas/review-artifact.schema.json`](../../../agent-runtime/docs/schemas/review-artifact.schema.json)
+Schema: `archive/agent-runtime-2026-12:agent-runtime/docs/schemas/review-artifact.schema.json`
 
 ## Role
 
