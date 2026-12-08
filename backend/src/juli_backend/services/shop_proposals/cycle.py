@@ -28,7 +28,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION, PlatformItem
 from juli_backend.models.shop_proposals import (
     APPROVAL_CHANNELS,
     CHANNEL_IN_APP,
@@ -52,6 +51,7 @@ from juli_backend.models.shop_proposals import (
     ShopProposalExecution,
     ShopProposalResult,
 )
+from juli_backend.repositories.shopee_analytics import PlatformItemsRepo
 
 ERROR_NOT_FOUND = "proposal_not_found"
 ERROR_BAD_STATE = "proposal_bad_state"
@@ -108,16 +108,10 @@ def _check_draft(draft: ProposalDraft) -> None:
 async def _require_item(
     session: AsyncSession, shop_id: uuid.UUID, platform: str, item_id: str
 ) -> None:
-    """An item proposal names an item the shop's own exports listed."""
-    found = await session.scalar(
-        select(PlatformItem.id).where(
-            PlatformItem.shop_id == shop_id,
-            PlatformItem.platform == platform,
-            PlatformItem.item_id == item_id,
-            PlatformItem.variation_id == ITEM_LEVEL_VARIATION,
-        )
-    )
-    if found is None:
+    """An item proposal names an item the shop's own listing has: the export's ``platform_items``,
+    or a TikTok shop's ``products`` (read through ``PlatformItemsRepo``)."""
+    found = await PlatformItemsRepo(session).has_item(shop_id, item_id)
+    if not found:
         raise ProposalError(ERROR_UNKNOWN_ITEM, 422, "item_id is not in the shop's items")
 
 
