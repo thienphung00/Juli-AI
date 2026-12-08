@@ -26,6 +26,10 @@ UPGRADE_CODE = "connector_upgrade_required"
 #: accepted (the minimum above is separate) but get no ``order_income_unsettled`` day list
 #: (``read_days``) and no market search (``market``).
 VERSION_0_3_38 = (0, 3, 38)
+#: D379: the first Connector that reads only the readers the server assigns it (``skip_readers``
+#: of the read-days answer: one computer per page and pass), retries a page that did not open,
+#: and posts ``waiting_data`` / ``refused`` days instead of errors.
+VERSION_0_3_39 = (0, 3, 39)
 #: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
 #: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on
 #: purpose NOT tied to the release in ``apps/connector/package.json``: a release bump must not

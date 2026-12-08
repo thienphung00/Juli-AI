@@ -44,7 +44,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Protocol
 
@@ -454,6 +454,9 @@ class RoleDecision:
     only_datasets: frozenset[str] | None = None
     #: this caller must be written as the primary
     set_primary: bool = False
+    #: D379 (Connector >= 0.3.39): the readers the primary already read today; this caller skips
+    #: them (``skip_readers``), so a page is read by one computer per day. ``None``: no list.
+    skip_readers: frozenset[str] | None = None
 
 
 class PrimaryStore(Protocol):
@@ -577,6 +580,90 @@ def decide_role(
     return RoleDecision(ROLE_STANDBY, takeover_at=tomorrow)
 
 
+#: Outcomes that end a reader for the day (the Connector's ``finalOutcome``): it read its page, or
+#: the page had nothing to read, or this account may not open it.
+_READ_HEADS = ("done",)
+_READ_FINAL = frozenset(
+    {
+        "no_orders",
+        "no_new_orders",
+        "no_items",
+        "no_campaigns",
+        "no_group_campaigns",
+        "blocked:no_permission",
+    }
+)
+
+
+def read_readers(reports: list[tuple[datetime, dict[str, Any]]], day: str) -> frozenset[str]:
+    """D379: the readers whose NEWEST outcome in ``reports`` (one computer's, oldest first) of the
+    run day ``day`` (VN) says the page was read. A reader that failed, waited for budget or data,
+    was blocked or never ran is not in it."""
+    newest: dict[str, str] = {}
+    for _at, after in reports:
+        if after.get("day") != day or not isinstance(after.get("outcomes"), dict):
+            continue
+        for reader, outcome in after["outcomes"].items():
+            newest[str(reader)] = str(outcome)
+    return frozenset(
+        r for r, o in newest.items() if o.startswith(_READ_HEADS) or o.split("|")[0] in _READ_FINAL
+    )
+
+
+def _assigned_readers(
+    decision: RoleDecision,
+    *,
+    caller: str,
+    primary: str | None,
+    reports: dict[str, list[tuple[datetime, dict[str, Any]]]],
+    now: datetime,
+    connector_version: str | None,
+) -> RoleDecision:
+    """D379 (owner 2026-12-08): one computer per page and day, for a caller at Connector >= 0.3.39
+    (older ones keep the 0.3.38 rule).
+
+    - The primary skips the readers ANOTHER computer read today (a standby that acted for it).
+    - A computer that is not the primary skips the readers the primary read today. After the
+      takeover time it also acts for the primary's FAILED readers (named in the primary's run
+      reports of today, not read: did not open, error, waiting for budget or data, blocked), even
+      when the primary's run finished: for those readers' hole days only."""
+    from juli_backend.services.ingest import min_version
+    from juli_backend.services.shopee_recommendations.connector_state import READER_DATASETS
+
+    if not min_version.at_least(connector_version, min_version.VERSION_0_3_39):
+        return decision
+    naive = now.astimezone(UTC).replace(tzinfo=None)
+    day = _vn_day(naive).isoformat()
+    if decision.role == ROLE_PRIMARY:
+        others = frozenset().union(
+            *(read_readers(r, day) for token, r in reports.items() if token != caller)
+        )
+        return replace(decision, skip_readers=others)
+    primary_reports = reports.get(primary or "", [])
+    done = read_readers(primary_reports, day)
+    if decision.role == ROLE_ACTING:
+        return replace(decision, skip_readers=done)
+    if decision.role != ROLE_STANDBY or now < _takeover(_vn_day(naive)):
+        return decision
+    tried: set[str] = set()
+    for _at, after in primary_reports:
+        if after.get("day") == day and isinstance(after.get("outcomes"), dict):
+            tried.update(str(r) for r in after["outcomes"] if str(r) in READER_DATASETS)
+    failed = tried - done
+    if not failed:
+        return decision
+    datasets = {d for r in failed for d in READER_DATASETS[r]}
+    if "order_income" in datasets:
+        datasets.add(UNSETTLED)
+    # it reads the failed pages only: every other page is the primary's (read, or still to come)
+    return RoleDecision(
+        ROLE_ACTING,
+        takeover_at=decision.takeover_at,
+        only_datasets=frozenset(datasets),
+        skip_readers=frozenset(READER_DATASETS) - failed,
+    )
+
+
 async def assign_role(
     session: AsyncSession,
     *,
@@ -584,6 +671,7 @@ async def assign_role(
     token_id: uuid.UUID,
     comps: Computers,
     now: datetime,
+    connector_version: str | None = None,
 ) -> RoleDecision:
     """Read the shop's primary, decide this caller's role and (when it becomes primary) write it.
     No Redis (or an error): everyone is primary."""
@@ -614,6 +702,14 @@ async def assign_role(
         primary_blocked=blocked,
         now=now,
     )
+    decision = _assigned_readers(
+        decision,
+        caller=caller,
+        primary=primary,
+        reports=comps.reports,
+        now=now,
+        connector_version=connector_version,
+    )
     if decision.set_primary:
         ttl = int(PRIMARY_TTL.total_seconds())
         entry = _value(caller, now.timestamp())
@@ -621,7 +717,12 @@ async def assign_role(
             if not await store.set(key, entry, ttl, only_if_absent=True):
                 # another computer asked first: re-read and decide again against it
                 return await assign_role(
-                    session, shop_id=shop_id, token_id=token_id, comps=comps, now=now
+                    session,
+                    shop_id=shop_id,
+                    token_id=token_id,
+                    comps=comps,
+                    now=now,
+                    connector_version=connector_version,
                 )
         else:
             await store.set(key, entry, ttl, only_if_absent=False)
@@ -639,6 +740,8 @@ def restrict(answer: dict[str, Any], decision: RoleDecision) -> dict[str, Any]:
         if decision.role == ROLE_STANDBY and decision.takeover_at
         else None
     )
+    if decision.skip_readers is not None:
+        out["skip_readers"] = sorted(decision.skip_readers)
     if decision.role == ROLE_STANDBY:
         out["datasets"] = {}
         out.pop("unsettled_orders", None)
