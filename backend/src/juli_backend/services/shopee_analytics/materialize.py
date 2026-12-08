@@ -73,6 +73,7 @@ from juli_backend.services.shopee_analytics.period_spread import ShopDay, Spread
 from juli_backend.services.shopee_analytics.shared import shop_profit_raw
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE, OUTCOME_FIGURES
 from juli_backend.services.shopee_analytics.windows import Window
+from juli_backend.services.shopee_profit import settled_fee_rates
 from juli_backend.services.shopee_profit.flows import FLOW_ORDER, RESIDUAL_KEY, FlowTable
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
@@ -97,9 +98,11 @@ logger = logging.getLogger(__name__)
 #: resolver per campaign x product x day): a day's ad cost follows the resolver; 13 (batch 4):
 #: absent ad spend is NULL not 0, unknown order status is NULL, unknown-status GMV leaves delivered
 #: revenue, a lone-variation cost reaches an unresolved line; 14 (batch 1205-b): a day stores a
-#: stated 0 for cancelled / returned (key present = covered) and the returned keys. Bump it to
+#: stated 0 for cancelled / returned (key present = covered) and the returned keys; 15 (batch 6):
+#: a TikTok day with an unsettled delivered order gets a fee estimate from the shop's learned
+#: settlement rates (``detail.fee_rate``), its profit gate reads the registry. Bump it to
 #: rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 14
+ROWS_VERSION = 15
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -670,8 +673,10 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
     ctx0 = await loaders.load_context(session, shop_id)
     shop = await session.get(Shop, shop_id)
     settlement_only = shop is not None and shop.platform in tiktok_days.SETTLEMENT_ONLY_PLATFORMS
-    if settlement_only:  # P101 W3 (M-5): a TikTok order's fees are its settlement's, never Shopee's
-        ctx0 = replace(ctx0, formula_rows=[])
+    # P101 W3 (M-5), B6-2: a TikTok order's fees are its settlement's; an order with no settlement
+    # yet is estimated from the rates learned on this shop's own settled orders (load_context, the
+    # one context the live path reads too); no rate learned = unknown (below)
+    no_rate = settlement_only and ctx0.settled_stamp == "none"
     series: dict[period_spread.Period, dict[date, ShopDay]] = {}  # one read per period
     # P101 W3: a shop's daily analytics (none for a Shopee shop: nothing below changes for it)
     analytics = await tiktok_days.load_days(session, shop_id, wanted)
@@ -693,14 +698,15 @@ async def rebuild_days(session: AsyncSession, shop_id: uuid.UUID, days: Iterable
             period_spread.for_view(view, day, shop_days),
         )
         rows = _with_analytics(rows, analytics, analytics_known, shop_id, day)
-        if not settlement_only and tiktok_days.unsettled_items(view):
+        if tiktok_days.unsettled_items(view):
             rows.shop["detail"] = {
                 **(rows.shop.get("detail") or {}),
                 FEE_RATE_KEY: ctx0.fee_stamp,
             }
-        if settlement_only:
-            rows = tiktok_days.settled_profit_only(rows, tiktok_days.unsettled_items(view))
-            rows = tiktok_days.without_ads_profit(rows)  # owner W3-Q5 = a
+        if settlement_only and shop is not None:
+            if no_rate:  # no learned rate: an unsettled order's fee is unknown, not guessed
+                rows = tiktok_days.settled_profit_only(rows, tiktok_days.unsettled_items(view))
+            rows = tiktok_days.without_ads_profit(rows, shop.platform)  # owner W3-Q5 = a
         have = set(
             (
                 await session.execute(
@@ -808,6 +814,15 @@ def _is_outdated(detail: Mapping[str, Any] | None, rate: str) -> bool:
     return FEE_RATE_KEY in found and found[FEE_RATE_KEY] != rate
 
 
+async def current_fee_stamp(session: AsyncSession, shop_id: uuid.UUID) -> str:
+    """The stamp a day built now would carry: the platform's own learning (a settlement-only
+    platform learns from its own settlements, :mod:`settled_fee_rates`; Shopee as before)."""
+    shop = await session.get(Shop, shop_id)
+    if shop is not None and shop.platform in tiktok_days.SETTLEMENT_ONLY_PLATFORMS:
+        return (await settled_fee_rates.load(session, shop_id, shop.platform)).stamp
+    return await loaders.fee_stamp(session, shop_id)
+
+
 async def outdated_days(session: AsyncSession, shop_id: uuid.UUID) -> list[date]:
     """The stored days built by an older rule (``detail.rows_v`` below :data:`ROWS_VERSION`, or
     marked outdated by a capped hook), or (tag 4) whose fee estimate used another phí dịch vụ
@@ -821,7 +836,7 @@ async def outdated_days(session: AsyncSession, shop_id: uuid.UUID) -> list[date]
     found = rows.all()
     if not found:
         return []
-    rate = await loaders.fee_stamp(session, shop_id)
+    rate = await current_fee_stamp(session, shop_id)
     return sorted(d for d, detail in found if _is_outdated(detail, rate))
 
 
@@ -881,7 +896,7 @@ async def rate_stale_days(session: AsyncSession, shop_id: uuid.UUID) -> list[dat
     stamped = [(d, detail) for d, detail in rows.all() if FEE_RATE_KEY in (detail or {})]
     if not stamped:
         return []
-    rate = await loaders.fee_stamp(session, shop_id)
+    rate = await current_fee_stamp(session, shop_id)
     return sorted(d for d, detail in stamped if detail[FEE_RATE_KEY] != rate)
 
 

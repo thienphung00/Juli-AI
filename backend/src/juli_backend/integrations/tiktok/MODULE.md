@@ -135,6 +135,8 @@ Matches ``__all__`` — re-exports only:
   ``PermissionDeniedError``, ``ResourceNotFoundError``, ``RateLimitError``,
   ``TikTokSystemError``, ``TransportGuardError``, ``error_from_response``
 - **Selective (OAuth verify slice)** — ``TikTokSchemaError``
+- **Dataset drift watch (polling, B6-11b)** — ``DriftWatch``, ``TikTokDatasetDriftError``,
+  ``api_version``, ``watching_drift``
 
 Error texts never carry data (D16): a ``TikTokSchemaError`` names the failing field
 and the error type, never the rejected input (``schema_error_text``, chained

@@ -8,8 +8,14 @@ is listed with its likely cause.
 Reference (the stored layer the screens read; only columns with a writer, see SQL_DAILY):
 - GMV and đơn = the Seller Centre shop totals (`platform_daily_metrics`, shop_overview, confirmed);
   with partial_daily totals and order lines covering the window, the stored line sums.
-- Profit = the sum of the stored raw day profits; margin = profit / buyer_paid_known.
-- Biên gộp / Biên đóng góp need ladder components no code writes yet: UNVERIFIABLE.
+- Profit = the sum of the stored raw day profits. The three margins divide by the registry base
+  `net_revenue_known` (registry.py margin_gross / margin_contribution / margin): the stored column
+  of that name when every day has it, else `buyer_paid_known`, the column materialize writes for
+  that component (metrics/components.py: net_revenue_known <- order_lines buyer_paid_known; the
+  same known-order rule as shopee_profit.ladder.components_of).
+- Biên lợi nhuận = profit / base. Biên gộp = (base - cogs - packaging) / base; Biên đóng góp =
+  (base - cogs - packaging - fees - shipping_net) / base, each only when every day stores those
+  components; otherwise UNVERIFIABLE naming the components no writer stores.
 - R1 gate (`share_passes`): sum(detail.known_cost_gmv) / headline GMV, rounded 0.1, 70..100.
 
 API side: in-process (default; the same service functions the routes call, at this checkout's
@@ -68,18 +74,23 @@ METRICS = (
     ("margin", "Biên lợi nhuận", "pp"),
 )
 _PROFIT_LEVEL = {"profit", "margin_gross", "margin_contribution", "margin"}
+_MARGINS = {"margin_gross", "margin_contribution", "margin"}
 
 OK, MISMATCH, WITHHELD = "OK", "MISMATCH", "WITHHELD"
 PRE_EXISTING = "PRE-EXISTING"  # a mismatch the baseline already lists: shown, never fails
 FALLBACK = "FALLBACK"  # partial_daily totals, order lines stand in (loaders / compute.py)
 UNVERIFIABLE = "UNVERIFIABLE"  # the stored layer cannot answer: not a mismatch
-#: stored day-row columns this check reads. Every one has a writer (materialize.py). The registry's
-#: ladder components (net_revenue_known, cogs, fees, shipping_net, packaging, ads_spend_known,
-#: affiliate_commission_known, other_marketing, cogs_known_gmv) have none yet: never read.
+#: stored day-row columns this check reads. The first group has a writer (materialize.py); the
+#: ladder group exists on shop_metrics_daily (migration 140) and is used only when every day of the
+#: window stores it (no writer yet: NULL, so the margins it feeds are UNVERIFIABLE).
 SQL_DAILY = (
     "gmv", "orders", "ads_spend", "profit", "buyer_paid_known", "line_gmv", "line_orders",
 )  # fmt: skip
-_LADDER_ONLY = {"margin_gross", "margin_contribution"}
+#: the registry's ladder components per margin (registry.py gross_profit / contribution)
+LADDER_COMPONENTS: dict[str, tuple[str, ...]] = {
+    "margin_gross": ("cogs", "packaging"),
+    "margin_contribution": ("cogs", "packaging", "fees", "shipping_net"),
+}
 
 
 @dataclass(frozen=True)
@@ -136,9 +147,10 @@ def reference_from_rows(
     - GMV / đơn: the platform shop totals (T8). With partial_daily totals (fewer total days than
       the window) and the order lines covering every day, the dashboard stands the line sums in
       (`loaders` + `compute.py`): the reference is then the stored line sums.
-    - Profit: the sum of the stored raw day profits (`shop_profit_raw`, what `materialize` writes);
-      margin = profit / `buyer_paid_known` (the known-cost orders' revenue). The gross and
-      contribution margins need ladder components nothing writes: not verifiable.
+    - Profit: the sum of the stored raw day profits (`shop_profit_raw`, what `materialize` writes).
+    - Margins on the registry base `net_revenue_known` (:func:`margin_base`); gross and
+      contribution from the stored ladder components when every profit day has them, else the
+      missing component names in ``ladder_missing`` (UNVERIFIABLE, never a guessed number).
     - R1 gate (`share_passes`): sum(detail.known_cost_gmv) / headline GMV rounded to 0.1, 70..100.
     """
     wd = win.days
@@ -162,13 +174,23 @@ def reference_from_rows(
         "margin_gross": None,
         "margin_contribution": None,
         "margin": None,
+        "margin_base": None,
+        "ladder_missing": {},
     }
     if int(daily.get("profit_days") or 0) > 0:
         profit = _d(daily.get("profit"))
         ref["profit"] = profit
-        base = _d(daily.get("buyer_paid_known"))
+        base_col, base = margin_base(daily)
+        ref["margin_base"] = base_col
         if profit is not None and base and base > 0:
             ref["margin"] = profit / base * 100
+        for mid, comps in LADDER_COMPONENTS.items():
+            missing = [c for c in comps if not _stored_every_day(daily, c)]
+            if missing:
+                ref["ladder_missing"][mid] = missing
+            elif base and base > 0:
+                cost = sum((_d(daily.get(c)) or Decimal(0) for c in comps), Decimal(0))
+                ref[mid] = (base - cost) / base * 100
     # the gate
     ref["gate_unverifiable"] = int(daily.get("key_days") or 0) < int(daily.get("days") or 0)
     known = _d(daily.get("known_cost_gmv"))
@@ -180,6 +202,20 @@ def reference_from_rows(
         share is None or not (GATE_LOW <= share <= GATE_HIGH)
     )
     return ref
+
+
+def _stored_every_day(daily: dict[str, Any], col: str) -> bool:
+    """The column is stored (non-NULL) on every day row of the window."""
+    days = int(daily.get("days") or 0)
+    return days > 0 and int(daily.get(f"{col}_days") or 0) == days
+
+
+def margin_base(daily: dict[str, Any]) -> tuple[str, Decimal | None]:
+    """The registry's margin denominator ``net_revenue_known``: its own column when every day
+    stores it, else ``buyer_paid_known`` (the column materialize writes for that component)."""
+    if _stored_every_day(daily, "net_revenue_known"):
+        return "net_revenue_known", _d(daily.get("net_revenue_known"))
+    return "buyer_paid_known", _d(daily.get("buyer_paid_known"))
 
 
 # ------------------------------------------------------------------ API side
@@ -258,8 +294,9 @@ def compare(api: dict[str, Decimal | None], ref: dict[str, Any]) -> list[Check]:
                 else:
                     add(MISMATCH, "R1 gate: the API shows a value the gate withholds")
                 continue
-            if key in _LADDER_ONLY:
-                add(UNVERIFIABLE, "no stored writer for the ladder components (cogs, fees, ...)")
+            missing = ref.get("ladder_missing", {}).get(key)
+            if missing:
+                add(UNVERIFIABLE, "no stored writer for " + ", ".join(missing))
                 continue
         if a is None and s is None:
             add(OK, "both empty")
@@ -268,6 +305,8 @@ def compare(api: dict[str, Decimal | None], ref: dict[str, Any]) -> list[Check]:
         elif abs(a - s) <= _tol(kind, key, ref):
             if ref["fallback"] and key in ("gmv", "orders", "aov"):
                 add(FALLBACK, "FALLBACK (partial_daily, lines stand in)")
+            elif key in _MARGINS and ref.get("margin_base"):
+                add(OK, f"÷ {ref['margin_base']}")
             else:
                 add(OK)
         else:
@@ -443,6 +482,11 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
                     "sum(line_gmv) line_gmv, sum(line_orders) line_orders, "
                     "sum((detail->>'known_cost_gmv')::numeric) known_cost_gmv, "
                     "count(*) filter (where detail->>'known_cost_gmv' is not null) key_days, "
+                    "sum(net_revenue_known) net_revenue_known, sum(cogs) cogs, "
+                    "sum(packaging) packaging, sum(fees) fees, sum(shipping_net) shipping_net, "
+                    "count(net_revenue_known) net_revenue_known_days, count(cogs) cogs_days, "
+                    "count(packaging) packaging_days, count(fees) fees_days, "
+                    "count(shipping_net) shipping_net_days, "
                     "count(line_gmv) line_days, count(profit) profit_days, count(*) days "
                     "from shop_metrics_daily where shop_id=:s and order_type='confirmed' "
                     "and day between :a and :b"

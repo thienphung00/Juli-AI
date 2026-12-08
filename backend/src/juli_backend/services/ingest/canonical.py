@@ -136,7 +136,8 @@ class OrderLine:
     order_ref: str
     line_no: int
     ordered_at: datetime
-    status: str
+    #: ``ORDER_LINE_STATUSES`` value; ``None`` = unknown (stored NULL, migration 143, owner #327).
+    status: str | None
     paid_at: datetime | None = None
     completed_at: datetime | None = None
     item_id: str

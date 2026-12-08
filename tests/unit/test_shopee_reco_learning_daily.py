@@ -67,7 +67,7 @@ def stubs(monkeypatch: pytest.MonkeyPatch):
         return 7
 
     monkeypatch.setattr(daily, "pilot_shop_ids", ids)
-    monkeypatch.setattr(daily, "shopee_shop_ids", every)
+    monkeypatch.setattr(daily, "materialized_shop_ids", every)
     monkeypatch.setattr(daily.measure, "rebuild_outdated_isolated", rebuild_outdated)
     monkeypatch.setattr(daily.measure, "run_learning", run_learning)
     monkeypatch.setattr(daily, "with_shop_scope", lambda _s, shop_id: _Scope(shop_id, state.log))

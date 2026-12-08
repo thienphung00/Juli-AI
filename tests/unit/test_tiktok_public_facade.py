@@ -142,6 +142,11 @@ EXPECTED_PUBLIC_EXPORTS = frozenset(
         "error_from_response",
         # Selective — OAuth verify_connection caller slice
         "TikTokSchemaError",
+        # Dataset drift watch (polling orchestrator, batch 6 B6-11b)
+        "DriftWatch",
+        "TikTokDatasetDriftError",
+        "api_version",
+        "watching_drift",
     }
 )
 

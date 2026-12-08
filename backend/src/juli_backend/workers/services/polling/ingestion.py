@@ -125,6 +125,7 @@ from juli_backend.workers.services.polling.orchestrate import (
     _CLIENT_SHOP_A_POLL_STEPS,
     ClientShopAPollConfig,
     CreateResourcesFn,
+    DriftTarget,
     ResolveCredentialFn,
     SleepFn,
     _assert_cycle_succeeded,
@@ -404,6 +405,7 @@ async def _run_commerce_steps(
                 deadline=deadline,
                 list_product_ids=list_product_ids,
                 canonical=run.canonical,
+                drift_target=DriftTarget(session=run.session, shop_id=run.shop_id),
             )
         )
 

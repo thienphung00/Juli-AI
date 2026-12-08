@@ -78,14 +78,19 @@ from juli_backend.integrations.tiktok import (
     PRODUCT_SEARCH_PATH,
     RETURN_SEARCH_PATH,
     ClientFactoryConfig,
+    DriftWatch,
     ProductionReadClientFactory,
     ProductionReadResources,
     RateLimiter,
+    TikTokDatasetDriftError,
+    api_version,
     is_own_shop_read_capability,
     is_own_shop_sandbox_read,
     pagination_scope,
+    watching_drift,
 )
 from juli_backend.models.models import Shop, TikTokCredential
+from juli_backend.repositories import utc_now_naive
 from juli_backend.repositories.repos import ProductsRepo, TikTokSyncStateRepo
 from juli_backend.services.ingest import (
     ORDER_REFETCH_ERRORS,
@@ -95,6 +100,8 @@ from juli_backend.services.ingest import (
     order_details_fetcher,
     tiktok_canonical_enabled,
 )
+from juli_backend.services.ingest.schemas import DriftReport
+from juli_backend.services.ingest.status import DRIFT_SOURCE_API, report_drift
 from juli_backend.services.ingest_dispatch.handoff import HandoffFn
 from juli_backend.workers.services.polling.sync import (
     PollStepDroppedRowsError,
@@ -509,6 +516,68 @@ def _synced_product_ids_fn(session: AsyncSession, shop_id: uuid.UUID) -> Product
     return list_product_ids
 
 
+@dataclass(frozen=True)
+class DriftTarget:
+    """Where a poll step records its dataset's drift (batch 6, T6-G): the shop-scoped session of
+    the run and the Juli shop id -- the ``ingest_dataset_status`` row Shopee uses."""
+
+    session: AsyncSession
+    shop_id: uuid.UUID
+
+
+def _field_list(fields: tuple[str, ...]) -> list[str]:
+    return [f[:120] for f in fields[:100]]  # DriftReport's bounds
+
+
+async def _record_poll_drift(
+    target: DriftTarget,
+    step: _PollStep,
+    watch: DriftWatch,
+    shop_key: str,
+    *,
+    finished: bool,
+) -> None:
+    """The step's drift verdict on the shared status row, through the Shopee ``report_drift``.
+
+    A hard drift flags the dataset with the API version (the stop already happened: zero rows).
+    A step that read its endpoint cleanly is the ``ok`` report: it clears a flag of the same or
+    an older version and counts one soft drift if any answer had one. A step that read nothing
+    (rate-limited) or stopped partway on an API error (``finished`` False) proves nothing and
+    writes nothing: only a finished read may clear a flag."""
+    hard = watch.hard
+    if hard is None and (watch.responses == 0 or not finished):
+        return
+    version = (
+        (hard.source_version if hard else watch.source_version)
+        or api_version(step.endpoint_path)
+        or "unknown"
+    )
+    soft = watch.soft[0] if watch.soft else None
+    shown = hard or soft
+    report = DriftReport(
+        platform="tiktok",
+        dataset=step.resource_attr,
+        state="drift" if hard else "ok",
+        source_version=version,
+        endpoint=shown.endpoint if shown else None,
+        unexpected=_field_list(shown.unexpected) if shown else [],
+        missing=_field_list(shown.missing) if shown else [],
+        soft_drift=0 if hard else (1 if watch.soft else 0),
+    )
+    try:
+        await report_drift(
+            target.session,
+            shop_id=target.shop_id,
+            report=report,
+            now=utc_now_naive(),
+            source=DRIFT_SOURCE_API,
+        )
+    except LookupError:
+        logger.error(
+            "tiktok_drift_unknown_dataset", extra={"dataset": step.resource_attr, "shop": shop_key}
+        )
+
+
 async def _run_poll_step(
     step: _PollStep,
     *,
@@ -522,6 +591,7 @@ async def _run_poll_step(
     deadline: _CycleDeadline,
     list_product_ids: ProductIdsFn | None = None,
     canonical: TikTokCanonicalSync | None = None,
+    drift_target: DriftTarget | None = None,
 ) -> SyncOutcome:
     await _within_cycle_budget(
         lambda: _backoff_if_rate_limited(
@@ -545,19 +615,47 @@ async def _run_poll_step(
         extra_kwargs["list_product_ids"] = list_product_ids
     if step.wants_canonical and canonical is not None:
         extra_kwargs["canonical"] = canonical
-    return await _within_cycle_budget(
-        lambda: step.sync_fn(
-            resource=getattr(resources, step.resource_attr),
-            rate_limiter=rate_limiter,
-            handoff_fn=handoff_fn,
-            app_id=app_id,
-            shop_id=shop_key,
-            sync_state=sync_state,
-            **extra_kwargs,
-        ),
-        deadline=deadline,
-        stage=step.resource_attr,
-    )
+
+    async def run() -> SyncOutcome:
+        outcome: SyncOutcome = await _within_cycle_budget(
+            lambda: step.sync_fn(
+                resource=getattr(resources, step.resource_attr),
+                rate_limiter=rate_limiter,
+                handoff_fn=handoff_fn,
+                app_id=app_id,
+                shop_id=shop_key,
+                sync_state=sync_state,
+                **extra_kwargs,
+            ),
+            deadline=deadline,
+            stage=step.resource_attr,
+        )
+        return outcome
+
+    if drift_target is None:
+        return await run()
+    # Batch 6 (T6-G): TikTok never passes the gateway's 409, so the stop is here. A hard drift on
+    # the dataset's own answer raises before any row is handed off (the Shopee "posts zero rows");
+    # the watermark stays, so the rows are read again once the answer is clean.
+    watch = DriftWatch(step.resource_attr)
+    with watching_drift(watch):
+        try:
+            outcome = await run()
+        except TikTokDatasetDriftError as exc:
+            logger.error(
+                "tiktok_dataset_drift_stopped",
+                extra={
+                    "resource": step.resource_attr,
+                    "shop_id": shop_key,
+                    "endpoint": exc.check.endpoint,
+                    "source_version": exc.check.source_version,
+                    "missing": list(exc.check.hard_missing[:20]),
+                },
+            )
+            outcome = SyncOutcome(resource=step.resource_attr, shop_id=shop_key, skipped=True)
+    finished = outcome.error is None and not outcome.skipped
+    await _record_poll_drift(drift_target, step, watch, shop_key, finished=finished)
+    return outcome
 
 
 def canonical_sync_for(session: AsyncSession, shop_id: uuid.UUID) -> TikTokCanonicalSync | None:
@@ -802,6 +900,7 @@ async def _poll(
                     deadline=deadline,
                     list_product_ids=list_product_ids,
                     canonical=canonical,
+                    drift_target=DriftTarget(session=session, shop_id=credential.shop_id),
                 )
             )
         await finish_canonical(

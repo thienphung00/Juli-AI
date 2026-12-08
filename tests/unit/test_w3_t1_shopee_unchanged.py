@@ -60,7 +60,11 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1205-b (B5-3): ROWS_VERSION 13 -> 14. Rebuilt with the version forced back to
 #: 13 the digest is the previous pin (38426d79…dcb7a1): only every shop row's ``detail.rows_v``
 #: moved; no other fixture row changed with the B5-3 partial-total rule.
-BASE_DIGEST = "1ae5500a1ccc01edc59338610bccdfa1418f92b45543770f50f7381bb5ee057e"
+#: Re-pinned on batch-1206-a (t6-x1, B6-10): ROWS_VERSION 14 -> 15. Rebuilt with the version forced
+#: back to 14 the digest is the previous pin (1ae5500a…ee057e): only every shop row's
+#: ``detail.rows_v`` moved; the TikTok learned-rate work touches no Shopee row.
+PREVIOUS_DIGEST = "1ae5500a1ccc01edc59338610bccdfa1418f92b45543770f50f7381bb5ee057e"
+BASE_DIGEST = "1fa8dfd5775a27837d426cc67b02728b7c77bd08428f44d240cd8725cfb6038c"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -161,3 +165,12 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
     report = await materialize.backfill_shop(session, seeded.shop_id)
     assert report.days_written > 0
     assert await rows_digest(session, seeded.shop_id) == BASE_DIGEST
+
+
+async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
+    session, monkeypatch
+):
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 14)
+    seeded = await seed_shopee_shop(session, materialized=False)
+    await materialize.backfill_shop(session, seeded.shop_id)
+    assert await rows_digest(session, seeded.shop_id) == PREVIOUS_DIGEST
