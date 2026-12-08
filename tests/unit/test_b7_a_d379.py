@@ -16,14 +16,16 @@ Synthetic values only (SQLite).
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
 from juli_backend.models.ops import OpsAuditLog
-from juli_backend.services.ingest import freshness, read_day_claims, read_days
+from juli_backend.services.ingest import freshness, min_version, read_day_claims, read_days
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from juli_backend.services.ingest.reader_status import status_of
 from juli_backend.services.shopee_recommendations.reader_problems import problems_of, reason_of
@@ -91,6 +93,25 @@ async def test_a_file_import_is_not_cut_by_its_capture_time(session):
         session, shop.id, "shopee", TODAY, now=NOW, extension_only=False
     )
     assert YDAY in covered.get("order_lines", set())
+
+
+async def test_a_two_day_post_read_on_its_last_day_stays_multi_day_for_r6(session):
+    """Verifier (b): a D-1..D post read on day D is cut to D-1 but is still a 2-day post: it reads
+    no single day of a per-day dataset (R6), so D-1 is not covered by it."""
+    _user, shop = await _shopee_tenant(session)
+    dataset = "item_performance"
+    session.add(_read_at(shop.id, dataset, YDAY - timedelta(days=1), YDAY, _vn(YDAY, 18), 5))
+    await session.flush()
+    covered = (await _covered(session, shop.id)).get(dataset, set())
+    assert YDAY - timedelta(days=1) not in covered and YDAY not in covered
+
+
+async def test_a_one_day_post_read_after_its_day_still_covers_it(session):
+    _user, shop = await _shopee_tenant(session)
+    dataset = "item_performance"
+    session.add(_read_at(shop.id, dataset, YDAY, YDAY, _vn(TODAY, 1), 5))
+    await session.flush()
+    assert YDAY in (await _covered(session, shop.id)).get(dataset, set())
 
 
 # -- affiliate: an early empty answer on a day the dashboard shows data is a hole -----------------
@@ -346,3 +367,40 @@ def test_an_older_connector_keeps_the_0338_rule(version):
     assert _assign(STANDBY, decision, version) == decision
     out = read_day_claims.restrict({"datasets": {}}, decision)
     assert "skip_readers" not in out
+
+
+def test_a_skipping_computer_gets_no_hole_days_of_the_skipped_pages():
+    """Verifier (a): the hole datasets only a skipped reader reads are dropped from the answer, and
+    the unsettled refs go with order_income."""
+    from juli_backend.services.shopee_recommendations.connector_state import READER_DATASETS
+
+    decision = read_day_claims.RoleDecision(
+        read_day_claims.ROLE_PRIMARY, skip_readers=frozenset({"order_income", "traffic"})
+    )
+    traffic = READER_DATASETS["traffic"][0]
+    answer = {
+        "datasets": {traffic: {"missing": ["d"]}, "ads_campaign_daily": {"missing": ["d"]}},
+        "unsettled_orders": {"2026-12-10": ["aa"]},
+    }
+    out = read_day_claims.restrict(answer, decision)
+    assert list(out["datasets"]) == ["ads_campaign_daily"]
+    assert "unsettled_orders" not in out
+    assert out["skip_readers"] == ["order_income", "traffic"]
+
+
+def test_no_skip_list_keeps_every_hole():
+    answer = {"datasets": {"ads_campaign_daily": {"missing": ["d"]}}, "unsettled_orders": {}}
+    out = read_day_claims.restrict(
+        answer, read_day_claims.RoleDecision(read_day_claims.ROLE_PRIMARY)
+    )
+    assert out["datasets"] == answer["datasets"] and "unsettled_orders" in out
+
+
+def test_the_connector_package_is_at_least_the_skip_readers_gate():
+    """The server answers skip_readers from 0.3.39: a Connector release below it would never send
+    the version that switches it on. Fails until the batch merge bumps package.json + manifest
+    (B7-merge-wiring), so a missed bump fails CI."""
+    root = Path(__file__).resolve().parents[2] / "apps/connector"
+    for name in ("package.json", "public/manifest.json"):
+        version = json.loads((root / name).read_text())["version"]
+        assert min_version.at_least(version, min_version.VERSION_0_3_39), (name, version)

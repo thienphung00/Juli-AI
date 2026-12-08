@@ -309,12 +309,15 @@ async def covered_days(
     paid: set[date] = set()
     #: D379: affiliate period days whose only posts so far are 0-row answers read early (see below)
     early_empty: dict[str, set[date]] = {}
-    for dataset, start, end, source, complete, captured_at, row_count in posts:
+    for dataset, start, posted_end, source, complete, captured_at, row_count in posts:
         if not _read(complete):
             continue  # C14a: a partial read marks no day
+        end = posted_end
         if source == SOURCE_EXTENSION and captured_at is not None:
             # D379: a Connector read of a day before that day ended (GMT+7) does not read the day
-            # (an order list read at 18:00 misses the evening's orders): the day stays a hole
+            # (an order list read at 18:00 misses the evening's orders): the day stays a hole.
+            # Not version-gated on purpose (coordinator, 2026-12-08): the early reads were made by
+            # older Connectors, and re-planning those days is the wanted behaviour.
             end = min(end, read_vn_day(captured_at) - timedelta(days=1))
             if end < start:
                 continue
@@ -331,8 +334,14 @@ async def covered_days(
             if not extension_only and source != SOURCE_EXTENSION:
                 paid |= _span(start, end, first, last)
             continue
-        if extension_only and start != end and dataset in PER_DAY_DATASETS | _BY_POSTS_AND_ROWS:
-            continue  # R6: a multi-day post reads no single day (shop totals: by its rows below)
+        if (
+            extension_only
+            and start != posted_end
+            and dataset in PER_DAY_DATASETS | _BY_POSTS_AND_ROWS
+        ):
+            # R6: a multi-day post reads no single day (shop totals: by its rows below). The span
+            # as posted counts: a D-1..D post cut to D-1 above is still a multi-day post.
+            continue
         covered.setdefault(dataset, set()).update(_span(start, end, first, last))
     if early_empty:
         # D379: an affiliate KOL / product / commission day answered empty soon after the day while

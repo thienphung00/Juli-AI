@@ -750,7 +750,32 @@ def restrict(answer: dict[str, Any], decision: RoleDecision) -> dict[str, Any]:
         out["datasets"] = {k: v for k, v in (answer.get("datasets") or {}).items() if k in only}
         if UNSETTLED not in only:
             out.pop("unsettled_orders", None)
+    if decision.skip_readers and decision.role != ROLE_STANDBY:
+        # D379: a page another computer reads today is not opened for its hole days either
+        skipped = skipped_datasets(decision.skip_readers)
+        out["datasets"] = {k: v for k, v in (out.get("datasets") or {}).items() if k not in skipped}
+        if "order_income" in decision.skip_readers:
+            out.pop("unsettled_orders", None)
     return out
+
+
+def skipped_datasets(skip_readers: frozenset[str]) -> frozenset[str]:
+    """The datasets only skipped readers read (a dataset another, unskipped reader also reads is
+    kept)."""
+    from juli_backend.services.shopee_recommendations.connector_state import READER_DATASETS
+
+    kept = {
+        dataset
+        for reader, datasets in READER_DATASETS.items()
+        if reader not in skip_readers
+        for dataset in datasets
+    }
+    return frozenset(
+        dataset
+        for reader in skip_readers
+        for dataset in READER_DATASETS.get(reader, ())
+        if dataset not in kept
+    )
 
 
 #: Contract 2.3: below this many requests left (fill reserve 60 + one page) a computer reads
