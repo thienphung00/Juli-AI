@@ -162,6 +162,8 @@ async def report_drift(
         row.last_source_version, report.source_version
     ):
         return
+    if source == DRIFT_SOURCE_API:
+        row.api_read_count = (row.api_read_count or 0) + 1
     clean_api_read = (
         source == DRIFT_SOURCE_API and report.state == DRIFT_OK and row.drift_state != DRIFT_DRIFT
     )
@@ -203,6 +205,42 @@ async def report_drift(
             "source": source,
         },
     )
+
+
+#: The denominator of the soft-drift rate Ops shows: finished TikTok API reads per dataset.
+SOFT_DRIFT_DENOMINATOR = "api_read_count"
+
+
+async def soft_drift_rates(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, Any]:
+    """Per dataset: soft drifts / finished API reads (b6-gap-softdrift-climb). The raw count climbs
+    by one per poll while a platform keeps an unexpected field, so Ops reads the rate. ``rate`` is
+    None when either count is unknown (NULL) or no read was counted: never a made-up 0."""
+    rows = (
+        await session.execute(
+            select(IngestDatasetStatus)
+            .where(
+                IngestDatasetStatus.shop_id == shop_id,
+                IngestDatasetStatus.soft_drift_count.is_not(None),
+            )
+            .order_by(IngestDatasetStatus.platform, IngestDatasetStatus.dataset)
+        )
+    ).scalars()
+    datasets = []
+    for row in rows:
+        reads = row.api_read_count
+        rate = (
+            round((row.soft_drift_count or 0) / reads, 4) if reads else None
+        )  # NULL / 0 reads: unknown
+        datasets.append(
+            {
+                "platform": row.platform,
+                "dataset": row.dataset,
+                "soft_drift_count": row.soft_drift_count,
+                SOFT_DRIFT_DENOMINATOR: reads,
+                "soft_drift_rate": rate,
+            }
+        )
+    return {"denominator": SOFT_DRIFT_DENOMINATOR, "datasets": datasets}
 
 
 #: The audit action of a Connector stop (``system_`` prefix: kind ``system``, 90-day retention).
