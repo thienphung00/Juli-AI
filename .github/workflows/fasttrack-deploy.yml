@@ -771,9 +771,10 @@ jobs:
 
   # W52 T3 (owner D359/D360): after the deploy, are the live numbers right? live_check.py runs ON
   # THE VPS (the deploy's SSH action and secrets), in-process over the VPS's read-only DSN file,
-  # for the shops listed in the VPS-only ~/juli-live-check.env (sample shop first, then one real
-  # shop; no shop id is in the repo), window 7d. This log is PUBLIC: infra/scripts/live-check-vps.sh
-  # prints ONE line, `LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z`;
+  # for every shop it discovers itself (D364: `--all-shops`, active shops of kind sample/real, at
+  # least 2; no shop is named anywhere, not in the repo, not in the VPS config), window 7d. This
+  # log is PUBLIC: infra/scripts/live-check-vps.sh prints ONE line,
+  # `LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z`;
   # the table stays in ~/live-checks/<tag>.txt on the VPS. A NEW mismatch (not in
   # ~/live-checks/baseline.txt) fails this job: the deploy already happened, the failure marks the
   # tag's live result, which fasttrack/bin/deploy_watch.py records (state.py live-result) and which

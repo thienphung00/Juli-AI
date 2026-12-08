@@ -93,7 +93,7 @@ def test_counts_line_carries_only_counts_and_the_tag() -> None:
 def test_summary_only_stdout_has_no_digits_but_the_counts_and_no_shop_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    async def fake_collect(args: Any, win: Any, http: bool, token: str) -> list[Any]:
+    async def fake_collect(args: Any, win: Any, http: bool, token: str, *rest: Any) -> list[Any]:
         return _results()
 
     monkeypatch.setattr(live, "collect", fake_collect)
@@ -170,6 +170,212 @@ def test_text_baseline_lines_and_json_both_read(tmp_path: Path) -> None:
     assert live.read_baseline(tmp_path / "missing.txt") == []
 
 
+# ---------------------------------------------------------------------------- D364 discovery
+#: fabricated shops (not real): id, kind, platform, is_active, name; orders > 0 means data
+FAKE_SHOPS = [
+    ("0f0e0d0c-0b0a-4000-8000-0000000000c1", "real", "shopee", True, "Fake Real Shop C", 5),
+    ("0f0e0d0c-0b0a-4000-8000-0000000000c2", "real", "tiktok", True, "Fake Real Shop D", 0),
+    ("0f0e0d0c-0b0a-4000-8000-0000000000c3", "sample", "shopee", True, "Fake Sample Shop", 9),
+    ("0f0e0d0c-0b0a-4000-8000-0000000000c4", "sandbox", "shopee", True, "Fake Sandbox", 3),
+    ("0f0e0d0c-0b0a-4000-8000-0000000000c5", "real", "shopee", False, "Fake Inactive", 7),
+]
+_PLAT = {"gmv": 123456789, "orders": 4321, "days": 7}
+_DAILY = {
+    "ads_spend": 9876543, "profit": 2345678, "buyer_paid_known": 100000000,
+    "known_cost_gmv": 120000000, "key_days": 7, "days": 7, "profit_days": 7, "line_days": 7,
+    "orders": 4321, "line_orders": 4321,
+}  # fmt: skip
+_API = {
+    "gmv": Decimal(123456789), "orders": Decimal(4321),
+    "aov": Decimal(123456789) / Decimal(4321), "ads": Decimal(9876543),
+    "profit": Decimal(2345678), "margin_gross": None, "margin_contribution": None,
+    "margin": Decimal(2345678) / Decimal(100000000) * 100,
+}  # fmt: skip
+
+
+@pytest.fixture()
+def fake_db(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """A fake read-only DB: `shops` answers the discovery SQL like Postgres would (is_active and
+    kind in :kinds); sql_rows / in_process_api are doubles keyed by shop id. No real database."""
+    seen: dict[str, Any] = {"events": [], "kinds": None, "api_shops": []}
+    shops = list(FAKE_SHOPS)
+    seen["shops"] = shops
+
+    class Rows:
+        def __init__(self, rows: list[dict[str, Any]]) -> None:
+            self.rows = rows
+
+        def mappings(self) -> Rows:
+            return self
+
+        def all(self) -> list[dict[str, Any]]:
+            return self.rows
+
+    class Sess:
+        async def __aenter__(self) -> Sess:
+            return self
+
+        async def __aexit__(self, *a: Any) -> None:
+            return None
+
+        async def execute(self, stmt: Any, params: dict[str, Any] | None = None) -> Rows:
+            sql = str(stmt)
+            assert "from shops where is_active" in sql, sql  # only discovery reaches the DB
+            assert seen["events"][-1] == "read-only", "discovery before assert_read_only"
+            seen["events"].append("discover")
+            seen["kinds"] = list((params or {})["kinds"])
+            return Rows(
+                [
+                    {"id": sid, "kind": kind, "platform": plat}
+                    for sid, kind, plat, active, _name, _n in shops
+                    if active and kind in seen["kinds"]
+                ]
+            )
+
+        async def rollback(self) -> None:
+            seen["events"].append("rollback")
+
+    async def fake_ro(_s: Any) -> None:
+        seen["events"].append("read-only")
+
+    async def fake_sql(_s: Any, sid: Any, platform: str, win: Any) -> tuple[dict, dict]:
+        n = next(o for i, *_r, o in shops if i == str(sid))
+        if not n:
+            return {"gmv": None, "orders": None, "days": 0}, {"days": 0, "orders": None}
+        return dict(_PLAT), dict(_DAILY)
+
+    async def fake_api(_s: Any, sid: Any, platform: str, win: Any) -> dict[str, Any]:
+        seen["api_shops"].append(str(sid))
+        return dict(_API)
+
+    async def _dispose() -> None:
+        seen["events"].append("dispose")
+
+    class FakeEngine:
+        dispose = staticmethod(_dispose)
+
+    monkeypatch.setattr(live.smoke, "ro_engine", lambda: FakeEngine())
+    monkeypatch.setattr(live.smoke, "assert_read_only", fake_ro)
+    monkeypatch.setattr("sqlalchemy.ext.asyncio.async_sessionmaker", lambda *a, **k: Sess)
+    monkeypatch.setattr(live, "sql_rows", fake_sql)
+    monkeypatch.setattr(live, "in_process_api", fake_api)
+    monkeypatch.delenv("JULI_API_TOKEN", raising=False)
+    return seen
+
+
+def _all_shops(tmp_path: Path, *extra: str) -> int:
+    return live.main(
+        [
+            "--all-shops", *extra, "--end", "2026-12-07", "--summary-only", "--tag", TAG,
+            "--out", str(tmp_path / f"{TAG}.txt"), "--api-json", str(tmp_path / "api.json"),
+        ]
+    )  # fmt: skip
+
+
+def test_all_shops_discovers_checks_every_active_shop_and_prints_only_counts(
+    tmp_path: Path, fake_db: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = _all_shops(tmp_path)
+    cap = capsys.readouterr()
+    assert rc == 0
+    # discovery ran in a READ ONLY transaction asked for sample + real only
+    assert fake_db["events"][:3] == ["read-only", "discover", "rollback"]
+    assert fake_db["kinds"] == ["sample", "real"]
+    # 3 shops (sample, real, real-without-orders skipped); sandbox and inactive are not checked
+    assert cap.out == (
+        f"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4\n"
+    )
+    assert sorted(fake_db["api_shops"]) == [FAKE_SHOPS[0][0], FAKE_SHOPS[2][0]]
+    # S3: the public line carries counts only: no id (or prefix), no name, no kind, no number
+    rest = cap.out.replace(f"tag={TAG}", "")
+    assert re.findall(r"\d+", rest) == ["3", "16", "0", "0", "4"]
+    for sid, kind, _p, _a, name, _n in FAKE_SHOPS:
+        assert sid[:8] not in cap.out and name not in cap.out and kind not in cap.out
+    # the table (VPS only) lists the skipped shop and the discovery note; sample shop first
+    table = (tmp_path / f"{TAG}.txt").read_text()
+    assert "note: discovered 3 active shop(s) of kind sample, real" in table
+    assert f"-- real {FAKE_SHOPS[1][0][:8]} (tiktok): skipped (no data)" in table
+    assert "MISMATCH" not in table and "sandbox" not in table
+    data = json.loads((tmp_path / "api.json").read_text())
+    assert [s["label"] for s in data["shops"]] == [
+        f"sample {FAKE_SHOPS[2][0][:8]} (shopee)",
+        f"real {FAKE_SHOPS[0][0][:8]} (shopee)",
+        f"real {FAKE_SHOPS[1][0][:8]} (tiktok)",
+    ]
+    assert [s["skipped"] for s in data["shops"]] == [False, False, True]
+    assert data["shops"][2]["values"]["gmv"] is None
+    assert data["shops"][0]["values"]["gmv"] == "123456789"
+
+
+def test_all_shops_include_sandbox_adds_the_sandbox_shop(
+    tmp_path: Path, fake_db: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    rc = _all_shops(tmp_path, "--include-sandbox")
+    assert rc == 0
+    assert fake_db["kinds"] == ["sample", "real", "sandbox"]
+    assert capsys.readouterr().out.startswith(f"LIVE_CHECK tag={TAG} shops=4 metrics=24 ")
+    labels = [s["label"] for s in json.loads((tmp_path / "api.json").read_text())["shops"]]
+    assert labels[0].startswith("sample ") and labels[-1].startswith("sandbox ")
+
+
+def test_all_shops_refuses_below_two_shops_and_says_why(
+    tmp_path: Path, fake_db: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_db["shops"][:] = [FAKE_SHOPS[2], FAKE_SHOPS[3], FAKE_SHOPS[4]]  # 1 active sample/real
+    rc = _all_shops(tmp_path)
+    cap = capsys.readouterr()
+    assert rc == 2
+    assert cap.out == f"LIVE_CHECK tag={TAG} error=too-few-shops\n"
+    assert "discovery found 1 active shop(s) of kind sample, real" in cap.err
+    assert "at least 2" in cap.err
+    assert fake_db["api_shops"] == [] and not (tmp_path / f"{TAG}.txt").exists()
+
+
+def test_max_shops_caps_with_a_clear_note() -> None:
+    rows = [
+        {"id": f"0f0e0d0c-0b0a-4000-8000-00000000{i:04d}", "kind": k, "platform": "shopee"}
+        for i, k in enumerate(["real", "real", "sample", "real", "real"])
+    ]
+    shops, notes = live.pick_shops(rows, live.DISCOVER_KINDS, 3)
+    assert [s.label.split()[0] for s in shops] == ["sample", "real", "real"]
+    assert [str(s.id)[-4:] for s in shops] == ["0002", "0000", "0001"]
+    assert notes == [
+        "discovered 5 active shop(s) of kind sample, real",
+        "capped: checked the first 3 of 5 discovered shops (--max-shops 3); the rest were not "
+        "checked",
+    ]
+    _, uncapped = live.pick_shops(rows, live.DISCOVER_KINDS, live.DEFAULT_MAX_SHOPS)
+    assert live.DEFAULT_MAX_SHOPS == 50 and len(uncapped) == 1
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    assert "note: capped: checked the first 3 of 5" in live.render(win, [], "x", notes)
+    with pytest.raises(live.TooFewShops, match="found 1 active"):
+        live.pick_shops(rows[:1], live.DISCOVER_KINDS, 50)
+
+
+def test_has_no_orders_reads_every_stored_layer() -> None:
+    assert live.has_no_orders({"orders": None}, {"orders": 0, "line_orders": None})
+    assert not live.has_no_orders({"orders": None}, {"orders": 0, "line_orders": 2})
+    assert not live.has_no_orders({"orders": 1}, {})
+
+
+@pytest.mark.parametrize(
+    ("argv", "msg"),
+    [
+        (["--all-shops", "--max-shops", "1"], "--max-shops must be at least 2"),
+        (["--shop", SHOP_ID, "--include-sandbox"], "--include-sandbox needs --all-shops"),
+        (["--all-shops", "--shop", SHOP_ID], "not allowed with argument"),
+        ([], "one of the arguments --all-shops --shop is required"),
+    ],
+)
+def test_all_shops_argument_rules(
+    argv: list[str], msg: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        live.main(argv)
+    assert exc.value.code == 2
+    assert msg in capsys.readouterr().err
+
+
 # ---------------------------------------------------------------------------- VPS script
 def _git(cwd: Path, *args: str) -> str:
     return subprocess.run(
@@ -219,7 +425,7 @@ def test_vps_script_without_config_prints_one_line_and_fails(vps: dict[str, Any]
 def test_vps_script_passes_only_the_counts_line_and_live_checks_exit(vps: dict[str, Any]) -> None:
     home = vps["home"]
     (home / ".juli-prod-ro.dsn").write_text("postgresql://ro@example.invalid/db\n")
-    (home / "juli-live-check.env").write_text(f"LIVE_CHECK_SHOPS={SHOP_ID}, {SHOP_ID}\n")
+    (home / "juli-live-check.env").write_text("LIVE_SCREEN_EMAIL=a\nLIVE_SCREEN_PASSWORD=b\n")
     vps["py"].write_text(
         "#!/usr/bin/env bash\n"
         'echo "$@" > "$HOME/args.txt"\n'
@@ -236,7 +442,8 @@ def test_vps_script_passes_only_the_counts_line_and_live_checks_exit(vps: dict[s
     )
     assert r.stderr == ""
     args = (home / "args.txt").read_text().split()
-    assert args[:5] == ["fasttrack/bin/live_check.py", "--shop", SHOP_ID, "--shop", SHOP_ID]
+    assert args[:2] == ["fasttrack/bin/live_check.py", "--all-shops"]  # D364: never named shops
+    assert "--shop" not in args
     for flag in ("--summary-only", "--baseline", "--out", "--api-json", "--dsn-file"):
         assert flag in args
     assert args[args.index("--window") + 1] == "7d"
@@ -246,14 +453,57 @@ def test_vps_script_passes_only_the_counts_line_and_live_checks_exit(vps: dict[s
 
 
 def test_vps_script_without_readonly_dsn_refuses(vps: dict[str, Any]) -> None:
-    (vps["home"] / "juli-live-check.env").write_text(f"LIVE_CHECK_SHOPS={SHOP_ID}\n")
+    (vps["home"] / "juli-live-check.env").write_text("LIVE_SCREEN_EMAIL=a\n")
     r = _vps(vps)
     assert (r.returncode, r.stdout) == (2, f"LIVE_CHECK tag={TAG} error=no-readonly-dsn\n")
 
 
+def _fake_live_py(v: dict[str, Any], body: str) -> None:
+    v["py"].write_text('#!/usr/bin/env bash\necho "$@" > "$HOME/args.txt"\n' + body)
+    v["py"].chmod(0o755)
+
+
+def test_vps_script_ignores_a_leftover_shop_list_with_one_word(vps: dict[str, Any]) -> None:
+    """D364: LIVE_CHECK_SHOPS is no longer read; a leftover key adds ` ignored=LIVE_CHECK_SHOPS`
+    to the one line, the ids never reach live_check.py, and state.py still parses the line."""
+    home = vps["home"]
+    (home / ".juli-prod-ro.dsn").write_text("postgresql://ro@example.invalid/db\n")
+    (home / "juli-live-check.env").write_text(f"LIVE_CHECK_SHOPS={SHOP_ID}\n")
+    _fake_live_py(
+        vps, f"echo 'LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4'\n"
+    )
+    r = _vps(vps)
+    assert r.returncode == 0
+    assert r.stdout == (
+        f"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4 "
+        "ignored=LIVE_CHECK_SHOPS\n"
+    )
+    args = (home / "args.txt").read_text()
+    assert SHOP_ID not in args and "--all-shops" in args.split()
+    assert state.parse_live_line(r.stdout) == {
+        "tag": TAG, "shops": 3, "metrics": 16, "new": 0, "pre": 0, "unverifiable": 4,
+    }  # fmt: skip
+
+
+def test_vps_script_passes_live_checks_own_error_word(vps: dict[str, Any]) -> None:
+    home = vps["home"]
+    (home / ".juli-prod-ro.dsn").write_text("postgresql://ro@example.invalid/db\n")
+    (home / "juli-live-check.env").write_text("LIVE_SCREEN_EMAIL=a\n")
+    _fake_live_py(
+        vps,
+        f"echo 'LIVE_CHECK tag={TAG} error=too-few-shops'\n"
+        "echo 'refusing to run: discovery found 1' >&2\nexit 2\n",
+    )
+    r = _vps(vps)
+    assert (r.returncode, r.stdout, r.stderr) == (
+        2, f"LIVE_CHECK tag={TAG} error=too-few-shops\n", ""
+    )  # fmt: skip
+    assert "found 1" in (home / "live-checks" / f"{TAG}.err").read_text()
+
+
 def test_vps_screen_mode_without_login_or_playwright(vps: dict[str, Any]) -> None:
     home = vps["home"]
-    (home / "juli-live-check.env").write_text(f"LIVE_CHECK_SHOPS={SHOP_ID}\n")
+    (home / "juli-live-check.env").write_text("LIVE_CHECK_DSN_FILE=/nonexistent\n")
     r = _vps(vps, "screen")
     assert (r.returncode, r.stdout) == (2, f"SCREEN_WALK tag={TAG} error=no-login\n")
     (home / "juli-live-check.env").write_text("LIVE_SCREEN_EMAIL=a\nLIVE_SCREEN_PASSWORD=b\n")
