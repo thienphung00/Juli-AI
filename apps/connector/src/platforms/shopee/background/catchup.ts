@@ -226,6 +226,20 @@ export function windowOf(dataset: string, windows: Record<string, number> | unde
   return windows?.[dataset] ?? DATASET_WINDOW_DAYS[dataset] ?? DEFAULT_WINDOW_DAYS;
 }
 
+/** Batch 7 A2: a hole expiring within this many days is urgent (the backend's freshness alert uses 7 too). */
+export const CATCHUP_URGENT_DAYS = 7;
+
+/**
+ * Batch 7 A2: whether the v2 catch-up lane plans a dataset's holes: its hole reader is one of the
+ * readers catch-up may plan (active, not held or stopped) and the dataset itself is not held or
+ * stopped. A backfill dataset it does not plan reopens its days in the per-day backfill instead, so
+ * no hole is left with nobody reading it.
+ */
+export function catchupPlans(dataset: string, readers: readonly ReaderId[], skip: ReadonlySet<string>): boolean {
+  const reader = HOLE_READER_V2[dataset];
+  return reader !== undefined && readers.includes(reader) && !skip.has(dataset);
+}
+
 export interface CatchupJob {
   reader: ReaderId;
   days: string[];
@@ -250,6 +264,12 @@ export function planCatchupTurns(args: {
   /** item_traffic is priced by the viewed items it will read. */
   itemCount?: number;
   notAvailable?: Record<string, Record<string, string>>;
+  /**
+   * Batch 7 A2: days expiring on or before this day (YYYY-MM-DD) are planned first, over every
+   * reader, before any other day: a reader with many days about to be lost is not held back to
+   * one job a turn by readers whose oldest day still has weeks left.
+   */
+  urgentBy?: string;
 }): CatchupJob[] {
   // reader -> day -> earliest expiry over the datasets that hole holds
   const perReader = new Map<ReaderId, Map<string, string>>();
@@ -266,38 +286,44 @@ export function planCatchupTurns(args: {
       perReader.set(reader, days);
     }
   }
-  const queues = new Map<ReaderId, string[]>();
-  for (const [reader, days] of perReader) queues.set(reader, [...days.entries()].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0])).map(([d]) => d));
+  const sorted = new Map<ReaderId, [string, string][]>();
+  for (const [reader, days] of perReader) sorted.set(reader, [...days.entries()].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0])));
+  const urgentBy = args.urgentBy;
+  const phases = urgentBy === undefined ? [() => true] : [(expiry: string) => expiry <= urgentBy, (expiry: string) => expiry > urgentBy];
   const costOf = (reader: ReaderId): number =>
     reader === "item_traffic" ? Math.max(1, args.itemCount ?? 1) : Math.max(1, args.measured?.[reader] ?? CATCHUP_DAY_COST_V2[reader] ?? (CATCHUP_DAY_COST[reader] ?? 3));
   const jobs: CatchupJob[] = [];
   let room = args.room;
-  for (;;) {
-    const order = [...queues.entries()].filter(([, q]) => q.length > 0).sort((a, b) => (perReader.get(a[0])?.get(a[1][0] as string) ?? "").localeCompare(perReader.get(b[0])?.get(b[1][0] as string) ?? ""));
-    if (order.length === 0) break;
-    let planned = false;
-    for (const [reader, queue] of order) {
-      const cost = costOf(reader);
-      const cap = AFFILIATE_PAGE_READERS.has(reader) ? AFFILIATE_DAYS_PER_TURN : Number.MAX_SAFE_INTEGER;
-      const fit = Math.max(1, Math.min(cap, Math.floor(CATCHUP_TURN_CAP / cost)));
-      // the first day is always taken (min 1); the job also pays its page load
-      const take = Math.min(fit, queue.length);
-      const charge = READER_PAGE_LOAD_COST_CATCHUP_TAB + take * cost;
-      if (charge > room) {
-        const afford = Math.floor((room - READER_PAGE_LOAD_COST_CATCHUP_TAB) / cost);
-        if (afford < 1) continue;
-        const days = queue.splice(0, afford);
-        room -= READER_PAGE_LOAD_COST_CATCHUP_TAB + days.length * cost;
+  for (const inPhase of phases) {
+    const queues = new Map<ReaderId, string[]>();
+    for (const [reader, days] of sorted) queues.set(reader, days.filter(([, e]) => inPhase(e)).map(([d]) => d));
+    for (;;) {
+      const order = [...queues.entries()].filter(([, q]) => q.length > 0).sort((a, b) => (perReader.get(a[0])?.get(a[1][0] as string) ?? "").localeCompare(perReader.get(b[0])?.get(b[1][0] as string) ?? ""));
+      if (order.length === 0) break;
+      let planned = false;
+      for (const [reader, queue] of order) {
+        const cost = costOf(reader);
+        const cap = AFFILIATE_PAGE_READERS.has(reader) ? AFFILIATE_DAYS_PER_TURN : Number.MAX_SAFE_INTEGER;
+        const fit = Math.max(1, Math.min(cap, Math.floor(CATCHUP_TURN_CAP / cost)));
+        // the first day is always taken (min 1); the job also pays its page load
+        const take = Math.min(fit, queue.length);
+        const charge = READER_PAGE_LOAD_COST_CATCHUP_TAB + take * cost;
+        if (charge > room) {
+          const afford = Math.floor((room - READER_PAGE_LOAD_COST_CATCHUP_TAB) / cost);
+          if (afford < 1) continue;
+          const days = queue.splice(0, afford);
+          room -= READER_PAGE_LOAD_COST_CATCHUP_TAB + days.length * cost;
+          jobs.push({ reader, days });
+          planned = true;
+          continue;
+        }
+        const days = queue.splice(0, take);
+        room -= charge;
         jobs.push({ reader, days });
         planned = true;
-        continue;
       }
-      const days = queue.splice(0, take);
-      room -= charge;
-      jobs.push({ reader, days });
-      planned = true;
+      if (!planned) break;
     }
-    if (!planned) break;
   }
   return jobs;
 }

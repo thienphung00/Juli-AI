@@ -83,7 +83,7 @@ import { completedOrders, incomeReadIds, PAGE_FIX_MAX_FAILS, skuLessOrders, unse
 import { viewedItemIds } from "../product-period-map";
 import { activeItemIds, adsDayAnswer, completedTrafficDays, ongoingAdsCampaigns } from "../reader-map";
 import type { CaptureOutcome } from "./connector";
-import { catchupSummary, daysLeft, HOLE_READER_V2, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, type ReadDays, withHoleDays } from "./catchup";
+import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, type ReadDays, withHoleDays } from "./catchup";
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
 import { blockedPath, classify, type ReaderJob, type ReaderResponse } from "../reader";
@@ -864,10 +864,7 @@ export class ReaderScheduler {
   private catchupJobs(sched: ReaderSchedule, state: State, holes: NonNullable<ReaderSchedule["holes"]>, answer: ReadDays, shopId: string | undefined, today: string, pass: string): PlannedJob[] {
     if (pass === "reread") return [];
     const yday = dayMinus(today, 1);
-    const stopped = stoppedFor(state, this.deps.version);
-    const readers = (this.deps.readers ?? READER_IDS).filter(
-      (id) => readerActive(id, shopId) && READER_DATASETS[id].some((d) => !HELD_DATASETS.has(d as ReaderDataset) && !stopped.has(d)),
-    );
+    const { readers } = this.catchupReaders(state, shopId);
     const readToday = sched.readToday?.day === today ? sched.readToday.datasets : {};
     const hold = pass !== "second" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
     const itemViewed = (sched.viewedItems?.ids.length ?? 0) > 0 ? (sched.viewedItems?.ids.length as number) : (sched.itemIds?.length ?? 0);
@@ -880,8 +877,17 @@ export class ReaderScheduler {
       ...(sched.dayCost ? { measured: sched.dayCost } : {}),
       itemCount: Math.min(TRAFFIC_MAX_ITEMS, itemViewed),
       ...(answer.notAvailable ? { notAvailable: answer.notAvailable } : {}),
+      urgentBy: dayMinus(today, -CATCHUP_URGENT_DAYS),
     });
     return jobs.map((job) => ({ id: job.reader, days: job.days, lane: "catchup" as Lane }));
+  }
+
+  /** The readers the v2 catch-up lane may plan (active for the shop, a dataset not held or stopped), and the held or stopped datasets. */
+  private catchupReaders(state: State, shopId: string | undefined): { readers: ReaderId[]; skip: Set<string> } {
+    const stopped = stoppedFor(state, this.deps.version);
+    const skip = new Set<string>([...HELD_DATASETS, ...stopped]);
+    const readers = (this.deps.readers ?? READER_IDS).filter((id) => readerActive(id, shopId) && READER_DATASETS[id].some((d) => !skip.has(d)));
+    return { readers, skip };
   }
 
   /**
@@ -936,10 +942,11 @@ export class ReaderScheduler {
     }
     const holes = { day: today, datasets: parsed.datasets, ...(parsed.unsettled ? { unsettled: parsed.unsettled } : {}) };
     const v2 = parsed.contract !== undefined;
-    const planned = this.deps.readers ?? READER_IDS;
-    // v2: a dataset whose reader is planned is read by that reader; the rest still reopens a day of the per-day backfill
+    // v2: a dataset the catch-up lane plans is read by its reader; the rest still reopens a day of the per-day
+    // backfill (batch 7 A2: the same reader set catch-up uses, so an inactive / stopped reader's holes are not orphaned)
+    const { readers, skip } = this.catchupReaders(state, state.token?.shop_id);
     const reopen = Object.fromEntries(
-      Object.entries(parsed.datasets).filter(([dataset]) => isBackfillHole(dataset) && !(v2 && planned.includes(HOLE_READER_V2[dataset] as ReaderId))),
+      Object.entries(parsed.datasets).filter(([dataset]) => isBackfillHole(dataset) && !(v2 && catchupPlans(dataset, readers, skip))),
     );
     if (Object.keys(reopen).length > 0) await this.deps.sink.queueBackfillHoles?.(reopen).catch(() => undefined);
     return { holes, answer: parsed };

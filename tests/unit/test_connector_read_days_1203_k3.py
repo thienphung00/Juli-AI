@@ -554,7 +554,11 @@ async def test_k3a_6_full_production_datasets_old_shop_never_alerts_on_the_long_
     assert set(long_sets) <= set(await expiring_of("0.3.38"))
 
     old = await expiring_of("0.3.37", holes=set(long_sets))
-    assert all(hole.isoformat() in old[d] for d in long_sets)  # an old shop still alerts
+    # an old shop still alerts, except on the datasets it never reads old days of (batch 7 A2:
+    # contract section 7 ``no_replay_path``, a day older than the newest read one)
+    replayable = [d for d in long_sets if d not in read_days.NO_REREAD_PATH]
+    assert all(hole.isoformat() in old[d] for d in replayable)
+    assert not set(read_days.NO_REREAD_PATH) & set(old)
     assert all(date.fromisoformat(d) >= TODAY - timedelta(days=30) for v in old.values() for d in v)
 
     only_product = await expiring_of("0.3.37", holes={"product_period"})

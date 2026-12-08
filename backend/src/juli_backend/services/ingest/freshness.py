@@ -12,7 +12,9 @@ for every per-day dataset and every day of ``[today - 60, today - 1]``. ``DaySta
   complete 1-day post with no row marked read (a real zero);
 - ``not_available``: the Connector's own ``unavailable`` list of its run reports (``empty_past_30``,
   ``refused:<code>``), kept in the tick audit row (90-day retention, no migration); a later complete
-  post for the day wins over the mark;
+  post for the day wins over the mark. Batch 7 A2: also the server-decided ``no_replay_path``
+  (contract section 7) -- below 0.3.38, a day of a :data:`read_days.NO_REREAD_PATH` dataset older
+  than the newest day read for it (nothing reads it again, so it never alerts as expiring);
 - ``expired``: not read and older than the dataset's window (``reason`` ``retention``);
 - ``missing``: not read, inside its window; ``expires_on`` = day + window + 1.
 
@@ -55,6 +57,9 @@ ALERT_DAYS = 7
 SILENT_READER_DAYS = 2
 #: Reasons the Connector may name for a day it cannot read (K0 contract section 7).
 _REASONS = ("empty_past_30", "retention")
+#: K0 contract section 7, server-decided: below 0.3.38 the dataset has no old-day read
+#: (``read_days.NO_REREAD_PATH``) and the day is older than the newest day Juli holds for it.
+NO_REPLAY_PATH = "no_replay_path"
 _REFUSED = "refused:"
 
 READ = "read"
@@ -171,6 +176,11 @@ async def freshness(
         if dataset in SNAPSHOT_DATASETS and long:
             continue  # snapshot-like: no per-day record (scope 2.3)
         window = read_days.window_of(dataset, long=long)
+        held = covered.get(dataset, set())
+        # batch 7 A2: an old Connector never re-reads these days, so they are not "missing"
+        no_replay_before = (
+            max(held) if not long and dataset in read_days.NO_REREAD_PATH and held else None
+        )
         days: dict[date, DayStatus] = {}
         for n in range(LONG_WINDOW_DAYS, 0, -1):
             day = today - timedelta(days=n)
@@ -183,6 +193,8 @@ async def freshness(
                 status, reason = NOT_AVAILABLE, unavailable[dataset][day]
             elif n > window:
                 status, reason = EXPIRED, "retention"
+            elif no_replay_before is not None and day < no_replay_before:
+                status, reason = NOT_AVAILABLE, NO_REPLAY_PATH
             else:
                 status = MISSING
             days[day] = {"status": status, "reason": reason, "expires_on": expires}
