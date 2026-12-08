@@ -7,6 +7,9 @@ Juli's TikTok sandbox shop ``kind = 'sandbox'`` (a ``sandbox_write`` credential,
 business, ``CHECK (business_id IS NOT NULL)`` is added and validated: the additive gate refuses
 ``SET NOT NULL`` in a migration, and this keeps the step automatic.
 
+Each run also calls migration 149's ``businesses_upgrade_invite_members`` (D385: a shop invite
+grants the whole business; people who joined before that become business members, idempotent).
+
 The SQL is migration 130's reviewed SECURITY DEFINER functions (``businesses_backfill_batch``,
 ``businesses_require_shop_business``), called as ``juli_ops``. Each batch is its own transaction
 under a transaction-scoped advisory lock, so a second worker skips instead of waiting; a batch
@@ -48,6 +51,11 @@ _FUNCTION_PRESENT = text(
 _LOCK = text("SELECT pg_try_advisory_xact_lock(:key)")
 _BATCH = text("SELECT * FROM public.businesses_backfill_batch(:limit)")
 _REQUIRE = text("SELECT public.businesses_require_shop_business()")
+# Migration 149 (D385): people who joined through a shop invite become members of its business.
+_UPGRADE_PRESENT = text(
+    "SELECT to_regprocedure('public.businesses_upgrade_invite_members()') IS NOT NULL"
+)
+_UPGRADE = text("SELECT public.businesses_upgrade_invite_members()")
 
 
 @dataclass
@@ -56,6 +64,8 @@ class BackfillResult:
     owners: int = 0
     members: int = 0
     sandbox: int = 0
+    #: Invite-only shop members made business members (migration 149, D385).
+    invitees: int = 0
     batches: int = 0
     #: ``CHECK (business_id IS NOT NULL)`` is in force.
     required: bool = False
@@ -68,6 +78,7 @@ class BackfillResult:
             "owners": self.owners,
             "members": self.members,
             "sandbox": self.sandbox,
+            "invitees": self.invitees,
             "batches": self.batches,
             "required": self.required,
             "skipped": self.skipped,
@@ -94,6 +105,18 @@ async def _locked_call(session: AsyncSession, statement: Any, params: dict[str, 
         return None
     await session.commit()
     return row
+
+
+async def _upgrade_invitees(session: AsyncSession, result: BackfillResult) -> None:
+    """D385: every active shop member becomes a member of the shop's business (idempotent)."""
+    async with ops_role(session, transaction_ends_after=True):
+        present = bool((await session.execute(_UPGRADE_PRESENT)).scalar())
+    await session.rollback()
+    if not present:
+        return
+    row = await _locked_call(session, _UPGRADE, {})
+    if row is not None:
+        result.invitees = int(row[0])
 
 
 async def run_backfill(
@@ -128,6 +151,8 @@ async def run_backfill(
                     result.skipped = "locked"
                 else:
                     result.required = bool(row[0])
+            if result.skipped is None:
+                await _upgrade_invitees(session, result)
     logger.info("businesses_backfill", extra=result.as_log())
     return result
 
