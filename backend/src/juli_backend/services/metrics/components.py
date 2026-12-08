@@ -270,6 +270,15 @@ _ALL = (
     ),
     _c("views", N, "product views (per source)", "traffic_overview", _N, "views"),
     _c("clicks", N, "product clicks (per source)", "traffic_overview", _N, "product_clicks"),
+    _c(
+        "add_to_cart",
+        N,
+        "add-to-cart count (per source)",
+        "traffic_overview",
+        _N,
+        "add_cart_count",
+        in_doc=False,
+    ),
     _c("samples_cost", V, "KOL sample cost", "kol_samples", _N, "sample_cost"),
     _c(
         "stock_units",

@@ -312,7 +312,21 @@ TAX_COLUMNS: dict[str, str] = {
     "local_vat_amount": "vat_withheld",
     "pit_amount": "pit_withheld",
 }
+#: ``fee_tax_breakdown.tax`` keys that are VAT on a fee TikTok charges (batch 7 C5, owner D369):
+#: counted in their fee's column like the ``fee.*`` fee-VAT keys. ``vat_amount`` / ``pit_amount``
+#: (TAX_COLUMNS) stay stored and are never counted. The first nonzero value of any of these is
+#: flagged (:data:`WARN_FEE_VAT_TAX`) for a check against TikTok's settlement screen.
+FEE_VAT_TAX_KEYS: dict[str, str] = {
+    "new_customer_growth_package_fee_tax": OTHER_COLUMN,
+    "smart_promotion_fee_tax_amount": OTHER_COLUMN,
+    "store_gmv_growth_package_fee_sales_tax": OTHER_COLUMN,
+    "target_product_gmv_growth_package_tax": OTHER_COLUMN,
+    "sales_tax_referral_fee_amount": "fee_fixed",
+    "auto_post_shoppable_video_sales_tax": OTHER_COLUMN,
+}
+WARN_FEE_VAT_TAX = "fee_vat_tax_first_nonzero"
 _LOGGED_UNKNOWN: set[str] = set()
+_FLAGGED_FEE_VAT: set[str] = set()
 
 
 def fee_key(key: str) -> FeeKey:
@@ -654,6 +668,7 @@ def map_statement(
     columns: dict[str, Decimal] = {}
     other: dict[str, Decimal] = {}
     unknown: set[str] = set()
+    flagged: set[str] = set()
     statement_ids: set[str] = set()
     for tx in txs:
         if sid := _text(tx.get("statement_id")):
@@ -679,6 +694,13 @@ def map_statement(
             column, amount = TAX_COLUMNS.get(key), _money(value)
             if column is not None and amount is not None:
                 _add(columns, column, -amount)
+            elif key in FEE_VAT_TAX_KEYS and amount is not None:
+                if FEE_VAT_TAX_KEYS[key] == OTHER_COLUMN:
+                    _add(other, f"tax.{key}", -amount)
+                else:
+                    _add(columns, FEE_VAT_TAX_KEYS[key], -amount)
+                if amount != 0:
+                    flagged.add(key)
         shipping = _map(tx.get("shipping_cost_breakdown"))
         actual = _money(shipping.get("actual_shipping_fee_amount"))
         _add(columns, "ship_actual_cost", -actual if actual is not None else None)
@@ -720,6 +742,10 @@ def map_statement(
         **columns,
     )
     warnings = tuple(f"{WARN_FEE_KEY_UNKNOWN}:{_code(k)}" for k in sorted(unknown))
+    for k in sorted(flagged - _FLAGGED_FEE_VAT):
+        _FLAGGED_FEE_VAT.add(k)  # once per process: the first nonzero value of each key
+        logger.warning("tiktok_fee_vat_tax_first_nonzero", extra={"fee_key": _code(k)})
+        warnings += (f"{WARN_FEE_VAT_TAX}:{_code(k)}",)
     return MappedSettlement(settlement, dict(sorted(other.items())), warnings)
 
 

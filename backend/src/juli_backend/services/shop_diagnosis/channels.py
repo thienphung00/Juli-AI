@@ -225,7 +225,11 @@ class Counts:
 
     @property
     def add_to_cart_rate(self) -> float | None:
-        return None if self.add_to_cart is None else _ratio(self.add_to_cart, self.clicks)
+        return (
+            None
+            if self.add_to_cart is None
+            else _float(registry_ratios.add_to_cart_rate(self.add_to_cart, self.clicks))
+        )
 
     @property
     def ctor(self) -> float | None:
@@ -247,15 +251,15 @@ class Counts:
     def orders_per_add_to_cart(self) -> float | None:
         if self.add_to_cart is None or self.sku_orders is None:
             return None
-        return _ratio(self.sku_orders, self.add_to_cart)
+        return _float(registry_ratios.orders_per_add_to_cart(self.sku_orders, self.add_to_cart))
 
     @property
     def items_per_order(self) -> float | None:
-        return _ratio(self.items_sold, self.orders)
+        return _float(registry_ratios.items_per_order(self.items_sold, self.orders))
 
     @property
     def refund_share(self) -> float | None:
-        return _ratio(self.refunds, self.gmv)
+        return _float(registry_ratios.refund_share(self.refunds, self.gmv))
 
 
 def _add_optional(a: float | None, b: float | None) -> float | None:
@@ -266,10 +270,6 @@ def _add_optional(a: float | None, b: float | None) -> float | None:
 
 def _float(value: Decimal | None) -> float | None:
     return None if value is None else float(value)
-
-
-def _ratio(numerator: float, denominator: float) -> float | None:
-    return numerator / denominator if denominator > 0 else None
 
 
 def empty(channel: Channel) -> Counts:

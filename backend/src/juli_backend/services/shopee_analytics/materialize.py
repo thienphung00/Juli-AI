@@ -75,6 +75,7 @@ from juli_backend.services.shopee_analytics.stored import ORDER_TYPE, OUTCOME_FI
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit import settled_fee_rates
 from juli_backend.services.shopee_profit.flows import FLOW_ORDER, RESIDUAL_KEY, FlowTable
+from juli_backend.services.shopee_profit.ladder import components_of
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_profit.shop_profit import known_cost_net_gmv, unknown_order_count
@@ -102,9 +103,11 @@ logger = logging.getLogger(__name__)
 #: a TikTok day with an unsettled delivered order gets a fee estimate from the shop's learned
 #: settlement rates (``detail.fee_rate``), its profit gate reads the registry; 16 (batch 6
 #: B6-12): a TikTok settlement's every fee item counts once (``fee_other`` is a fee, affiliate
-#: keys are commission) and the learned rates cover ``fee_other``. Bump it to rebuild every
+#: keys are commission) and the learned rates cover ``fee_other``; 17 (batch 7 C1): a day stores
+#: the ladder components (net_revenue_known, cogs, packaging, fees, shipping_net, offers,
+#: affiliate commission) that were never written. Bump it to rebuild every
 #: shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 16
+ROWS_VERSION = 17
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -402,6 +405,9 @@ def day_rows(
         else (covered / p.buyer_paid).quantize(Decimal("0.0001")),
         "line_gmv": _money(m.line_gmv),
         "line_orders": m.line_orders,
+        # batch 7 C1: the day's ladder components (registry ids, the known orders' sums), written
+        # as the Tổng quan margins read them; a day with no known order stores 0, never NULL
+        **{k: _money(v) for k, v in components_of(view.pairs).items()},
         "sources": sources,
         "detail": {
             "aov_sc_net_gmv": None if not m.line_orders else str(net_gmv),
