@@ -60,11 +60,11 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
 - Stock-outs are mentioned, never a card. COGS, fees, shipping and packaging are mentioned in
   `cost_change`, never a card.
 
-## TikTok data layer (T2, platform-aware, still OFF in the engine)
+## TikTok data layer (T2, platform-aware; the engine uses it since T3, below)
 
 - `ServiceData(factory, shop_id, platform="shopee")`: the default is Shopee and every Shopee path,
   query and body is unchanged. Only a port built with `platform="tiktok"` takes the paths below;
-  `engine.ANALYTICS_PLATFORMS` stays `("shopee",)` until T3.
+  the engine admits a platform through `_platform_has_analytics` (`services/capabilities`).
 - Ads gate (W3-Q5): `ads_known(a, b)` is true only when EVERY day of the period has an ads
   figure (not "any day"). Closed: `overview`, `critical` (the `ads_gate.SPECS` fields), the margin
   cells of `metric_view`, `cost_lines` / `cost_lines_pair` (all None), `product_profit` (a dict of
@@ -73,7 +73,9 @@ from Juli's recommendation engine, an explanation, and a stream of events. Publi
   no period, so a partial series would add up to a partial spend).
 - No TikTok source: `voucher_figures`, `ad_lines`, `ads_period` -> None; `campaign_rows`,
   `budget_days`, `open_cards`, `stock_events` -> []; `entity_totals` -> `UNKNOWN_ENTITY`
-  (`unknown` = `TIKTOK_UNKNOWN_REASON`). Unknown is never 0.
+  (`unknown` = `TIKTOK_UNKNOWN_REASON`). Unknown is never 0. `open_cards` is [] by design, not a
+  gap: every card mode (advise / weekly / explain / create) stops at `NO_TIKTOK_CARD_VI` before it
+  is read (T3, below), so no TikTok answer matches or overlaps a card.
 - Tab cửa hàng (`trang_shop`): `source_daily` rows get `orders` None and `in_total` False;
   `chains` leaves a row with `in_total` False out of every source sum and rate / mix. Label
   "Tab cửa hàng" (`labels.tiktok_labels`); TikTok kinds carry no Shopee wording.
