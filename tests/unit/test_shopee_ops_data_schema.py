@@ -86,7 +86,7 @@ def test_migration_108_fits_alembic_and_the_deferred_tail_moved_onto_it():
     # ADR-118 put `109_shop_proposals` on 108; the deferred tail moved onto 109.
     later = (MIGRATIONS / "versions/109_shop_proposals.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
-    assert 'down_revision: str | None = "146_b1206_ingest_soft_drift"' in BACKFILL.read_text(
+    assert 'down_revision: str | None = "149_b7_invite_business_wide"' in BACKFILL.read_text(
         "utf-8"
     )
 

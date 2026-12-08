@@ -802,7 +802,7 @@ def test_revision_fits_alembic_and_the_deferred_tail_moved_onto_it():
     later = (MIGRATIONS / "versions/106_write_platform_columns.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
     # Migration 107 then took the deferred tail, and ADR-117's 108 after it.
-    assert 'down_revision: str | None = "146_b1206_ingest_soft_drift"' in BACKFILL.read_text(
+    assert 'down_revision: str | None = "149_b7_invite_business_wide"' in BACKFILL.read_text(
         "utf-8"
     )
 
