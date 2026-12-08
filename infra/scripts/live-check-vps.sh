@@ -8,7 +8,10 @@
 # deploy's SSH action. Their log is PUBLIC: this script prints exactly ONE line per mode,
 #   LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z
 #   SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F
-# or `LIVE_CHECK tag=<tag> error=<word>` / `SCREEN_WALK tag=<tag> error=<word>` and nothing else.
+# or `LIVE_CHECK tag=<tag> error=<word>` / `SCREEN_WALK tag=<tag> error=<word>` and nothing else
+# (a leftover LIVE_CHECK_SHOPS key in the config appends the one word ` ignored=LIVE_CHECK_SHOPS`).
+# D364 (owner 2026-12-08): the live check never names shops: live_check.py --all-shops discovers
+# every active sample/real shop over the read-only DSN (at least 2, else error=too-few-shops).
 # Everything with shop data stays on the VPS under ~/live-checks/:
 #   <tag>.txt          the full live-check table (+ baseline lines for new mismatches)
 #   <tag>.err          live_check's stderr
@@ -18,7 +21,6 @@
 #
 # Configuration: ~/juli-live-check.env (VPS only, never in the repo; chmod 600), KEY=VALUE lines
 # (read, not executed), keys:
-#   LIVE_CHECK_SHOPS       comma-separated shop ids, the SAMPLE shop first, then one real shop
 #   LIVE_CHECK_DSN_FILE    read-only DSN file (default ~/.juli-prod-ro.dsn; role juli_readonly)
 #   LIVE_CHECK_BASE_URL    optional: the API base for HTTP mode (with JULI_API_TOKEN); default
 #                          in-process (this release's code over the read-only DSN)
@@ -26,6 +28,9 @@
 #   LIVE_SCREEN_BASE_URL   the public seller site (default https://demo.app-juli.com)
 #   LIVE_SCREEN_EMAIL      the sample-shop login (partner account), screen walk only
 #   LIVE_SCREEN_PASSWORD
+#   LIVE_SCREEN_SHOP_INDEX optional: which discovered shop the login is (default 0 = the first
+#                          sample shop; set it only when there is more than one sample shop)
+# LIVE_CHECK_SHOPS is no longer read (D364); if still present it is ignored and noted.
 #   LIVE_SCREEN_HOME       optional, the Playwright folder (default ~/live-screen)
 # Exit: 0 clean; 1 a NEW live mismatch / a screen mismatch (the deploy already happened: the
 # failure marks the tag's live result); 2 not configured or the check could not run.
@@ -34,7 +39,8 @@ set -uo pipefail
 MODE="${1:-}"; TAG="${2:-}"; SHA="${3:-}"
 NAME="LIVE_CHECK"; [ "${MODE}" = "screen" ] && NAME="SCREEN_WALK"
 [[ "${TAG}" =~ ^[A-Za-z0-9._-]{1,80}$ ]] || { echo "${NAME} tag=invalid error=bad-tag"; exit 2; }
-say() { echo "${NAME} tag=${TAG} $*"; }
+NOTE=""
+say() { echo "${NAME} tag=${TAG} $*${NOTE}"; }
 [[ "${SHA}" =~ ^[0-9a-f]{40}$ ]] || { say "error=bad-sha"; exit 2; }
 case "${MODE}" in live|screen) ;; *) say "error=bad-mode"; exit 2 ;; esac
 
@@ -51,6 +57,10 @@ while IFS= read -r line || [ -n "${line}" ]; do
   val="${val%\"}"; val="${val#\"}"; val="${val%\'}"; val="${val#\'}"
   export "${key}=${val}"
 done <"${CONF}"
+if [ -n "${LIVE_CHECK_SHOPS+x}" ]; then
+  [ "${MODE}" = "live" ] && NOTE=" ignored=LIVE_CHECK_SHOPS"
+  unset LIVE_CHECK_SHOPS
+fi
 mkdir -p "${OUT_DIR}/${TAG}" || { say "error=no-output-dir"; exit 2; }
 chmod 700 "${OUT_DIR}" 2>/dev/null || true
 
@@ -68,16 +78,10 @@ LIVE="$(readlink -f "${RELEASES_ROOT}/current" 2>/dev/null || true)"
 PY="${LIVE}/.venv/bin/python"
 
 if [ "${MODE}" = "live" ]; then
-  [ -n "${LIVE_CHECK_SHOPS:-}" ] || { say "error=no-shops"; exit 2; }
   DSN="${LIVE_CHECK_DSN_FILE:-${HOME}/.juli-prod-ro.dsn}"
   [ -r "${DSN}" ] || { say "error=no-readonly-dsn"; exit 2; }
   [ -x "${PY}" ] || { say "error=no-release-venv"; exit 2; }
-  ARGS=()
-  IFS=',' read -r -a SHOPS <<<"${LIVE_CHECK_SHOPS}"
-  for s in "${SHOPS[@]}"; do
-    s="${s//[[:space:]]/}"; [ -n "${s}" ] && ARGS+=(--shop "${s}")
-  done
-  [ "${#ARGS[@]}" -gt 0 ] || { say "error=no-shops"; exit 2; }
+  ARGS=(--all-shops)
   [ -n "${LIVE_CHECK_BASE_URL:-}" ] && ARGS+=(--base-url "${LIVE_CHECK_BASE_URL}")
   OUT="$(cd "${SRC}" && "${PY}" fasttrack/bin/live_check.py "${ARGS[@]}" --window 7d \
     --summary-only --tag "${TAG}" --dsn-file "${DSN}" \
@@ -86,9 +90,11 @@ if [ "${MODE}" = "live" ]; then
   RC=$?
   LINE="$(printf '%s\n' "${OUT}" | grep -E "^LIVE_CHECK tag=${TAG} shops=[0-9]+ metrics=[0-9]+ new=[0-9]+ pre_existing=[0-9]+ unverifiable=[0-9]+$" | tail -n 1)"
   if [ -z "${LINE}" ]; then
+    ERR="$(printf '%s\n' "${OUT}" | grep -E "^LIVE_CHECK tag=${TAG} error=[a-z-]+$" | tail -n 1)"
+    [ -n "${ERR}" ] && { echo "${ERR}${NOTE}"; exit 2; }
     say "error=exit${RC}"; exit 2
   fi
-  echo "${LINE}"
+  echo "${LINE}${NOTE}"
   [ "${RC}" = 0 ] && exit 0
   [ "${RC}" = 1 ] && exit 1
   exit 2
