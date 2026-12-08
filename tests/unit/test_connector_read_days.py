@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -50,6 +50,11 @@ def test_vietnam_today_rolls_over_at_17_utc():
 
 
 def _post(shop_id, dataset, start, end, source="extension"):
+    # D379: a post read before its last day ended (GMT+7) does not cover that day:
+    # read the morning after
+    captured = max(
+        datetime(2026, 11, 19, 1, 0), datetime.combine(end + timedelta(days=1), time(1, 0))
+    )
     return IngestRawPayload(
         id=uuid.uuid4(),
         shop_id=shop_id,
@@ -57,7 +62,7 @@ def _post(shop_id, dataset, start, end, source="extension"):
         dataset=dataset,
         source=source,
         source_version="0.3.29",
-        captured_at=datetime(2026, 11, 19, 1, 0),
+        captured_at=captured,
         received_at=datetime(2026, 11, 19, 1, 0),
         period_start=start,
         period_end=end,

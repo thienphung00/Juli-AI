@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -83,8 +83,10 @@ async def _payload(session, shop_id, captured: datetime, version: str) -> uuid.U
         dataset="order_lines",
         source="extension",
         source_version=version,
-        captured_at=captured,
-        received_at=captured,
+        # read after the period ended (D379: a post read before a day ended does not cover it);
+        # the order of the reads is kept
+        captured_at=captured + timedelta(days=9),
+        received_at=captured + timedelta(days=9),
         period_start=date(2026, 10, 20),
         period_end=date(2026, 11, 18),
         granularity="day",
