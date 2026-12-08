@@ -1,0 +1,290 @@
+name: Fast-track full gate
+
+# W52 T2 (owner D359/D360, 2026-12-08): the FULL deploy gate, the five jobs of
+# fasttrack/predeploy.sh: heads, frontend, static, unit (8 shards) and check (8 shards, each
+# with its own throwaway Postgres service). Until W52 these ran on every PR in
+# fasttrack-pr.yml; now fasttrack-pr.yml is the fast check and this file runs the full gate:
+#   - workflow_call from fasttrack-train.yml on each train commit (ref = the commit sha);
+#   - workflow_dispatch for an urgent single PR (input pr: the PR's merge commit is tested):
+#       gh workflow run fasttrack-gate.yml --ref fasttrack/optimize-product -f pr=<N>
+# The jobs are the deploy workflow's (same commands, same shards); keep them in step
+# (test_pr_checks_run_the_deploy_gates_commands_without_secrets pins it).
+#
+# When every job passes, `gate` uploads the artifact fasttrack-gate-<tree>;
+# fasttrack/gate_status.py accepts it from a train run or a dispatch of this file on the
+# deploy branch (and, during the transition, from an old full fasttrack-pr.yml run).
+# No secrets, read-only token, and nothing here deploys.
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "commit sha to gate (a train commit)"
+        required: true
+        type: string
+    outputs:
+      tree:
+        description: "the gated tree (set only when all five jobs passed)"
+        value: ${{ jobs.gate.outputs.tree }}
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number: its merge commit (refs/pull/N/merge) is gated"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  GATE_REF: ${{ inputs.ref || format('refs/pull/{0}/merge', inputs.pr) }}
+
+jobs:
+  heads:
+    name: Exactly one alembic head
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # predeploy.sh's heads job (infra/scripts/migration_heads.py is stdlib only).
+      - name: migration_heads.py heads
+        run: |
+          set -euo pipefail
+          heads="$(python infra/scripts/migration_heads.py heads \
+            --migrations-dir backend/src/juli_backend/database/migrations/versions)"
+          echo "heads: ${heads}"
+          [ "$(printf '%s\n' "${heads}" | grep -c .)" -eq 1 ] || { echo "FAIL: expected exactly 1 alembic head"; exit 1; }
+
+  frontend:
+    name: Frontend checks (demo + landing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install the workspace (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      # `pnpm check:demo` minus `pnpm build:demo` (the build job builds the shipped
+      # artifact from the same SHA with the real Supabase env).
+      - name: Demo — eslint, tsc --noEmit, vitest
+        run: pnpm lint:demo && pnpm type-check:demo && pnpm test:demo
+      - name: packages/ui and packages/utils tests
+        run: pnpm --filter @juli/ui test && pnpm --filter @juli/utils test
+      # batch-1123-a (owner 23/11): the Connector package was never gated; 21 of its
+      # tests had been failing unseen.
+      - name: Connector — tsc --noEmit, vitest
+        run: pnpm --filter @juli/connector type-check && pnpm --filter @juli/connector test
+      # Not packages/theme: pr.yml's demo-frontend runs it, but 2 of its 79 tests are
+      # stale against the fast-track demo (apps/demo/src/lib/run-surface/tokens.ts
+      # is gone; auth-screen.css uses #121214). DEBT P55.
+      # `pnpm check:landing` minus `pnpm build:landing` (built in the build job).
+      - name: Landing — eslint, tsc --noEmit, vitest
+        run: pnpm lint:landing && pnpm type-check:landing && pnpm test:landing
+
+  backend-unit:
+    name: Backend unit suite (no database, shard ${{ matrix.shard }}/8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # P96 / W50 A10: eight shards of tests/unit, packed by recorded duration (fasttrack/ci/test-durations.json); each test file runs in exactly one shard.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+          # Some unit tests read git history (base-anchored gates, the negative
+          # dataset's commit rows); full history keeps them on the same footing as
+          # a local clone, which is where this suite was verified green.
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Contract tests shell out to node + typescript in packages/contracts (same
+      # install as the check job and pr.yml's test job).
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install contracts dependency graph
+        run: pnpm install --frozen-lockfile --filter "./packages/contracts..."
+      - name: Install backend
+        run: |
+          pip install -e "./backend[dev]" -c backend/constraints.txt
+          pip freeze | sort
+      # No DATABASE_URL on purpose: Postgres-backed tests skip (requires_postgres),
+      # and the per-test timeout is pytest.ini's 30 s except where a test carries
+      # its own `pytest.mark.timeout`.
+      - name: pytest tests/unit -m "not live" (this shard's files)
+        run: |
+          set -euo pipefail
+          find tests/unit -type f -name 'test_*.py' | sort > /tmp/unit_files.txt
+          python fasttrack/ci_shard.py "${{ matrix.shard }}" 8 < /tmp/unit_files.txt > /tmp/shard_files.txt
+          echo "shard ${{ matrix.shard }}/8: $(wc -l < /tmp/shard_files.txt) of $(wc -l < /tmp/unit_files.txt) test files"
+          # shellcheck disable=SC2046
+          python -X faulthandler -m pytest $(cat /tmp/shard_files.txt) -m "not live" -q --tb=short -p no:cacheprovider \
+            --junitxml="/tmp/junit-unit-${{ matrix.shard }}.xml"
+      # W50 A10: per-file timings for fasttrack/bin/update_test_durations.py (not a gate input).
+      - name: Upload junit (shard timings)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-unit-${{ matrix.shard }}
+          path: /tmp/junit-unit-${{ matrix.shard }}.xml
+          retention-days: 14
+          if-no-files-found: ignore
+
+  static:
+    name: Static analysis (mypy + bandit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install backend
+        run: |
+          pip install -e "./backend[dev]" -c backend/constraints.txt
+          pip freeze | sort
+      # Same target and flags as pr.yml's typecheck job; they are also
+      # backend/pyproject.toml's [tool.mypy], read via --config-file.
+      - name: Mypy (backend/src/juli_backend)
+        run: mypy --config-file backend/pyproject.toml backend/src/juli_backend
+      # pr.yml's bandit job: fail on medium+ severity. The constraints-pinned
+      # bandit from backend[dev] instead of an unpinned `pip install bandit`.
+      - name: Bandit (fail on medium+ severity)
+        run: bandit -r backend/src/juli_backend -ll
+
+  check:
+    name: fasttrack/check.sh (shard ${{ matrix.shard }}/8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # P96 (owner, 2026-11-06), 8 since W50 A10: parallel shards, each with its own database; every selected
+    # test file runs in exactly one shard (fasttrack/ci_shard.py), isolation / gitleaks / ruff in
+    # shard 1. `needs: check` downstream waits for all eight; any failed shard fails `check`.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: check_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # Created for this job and destroyed with it — check.sh wipes it.
+      CHECK_DATABASE_URL: postgresql://postgres:test@localhost:5432/check_db
+      GITLEAKS_VERSION: 8.21.2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+          # check.sh diffs against merge-base(--since, HEAD) and gitleaks scans that
+          # commit range, so full history is needed.
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Contract tests in the pytest step shell out to node + typescript in
+      # packages/contracts (same reason release.yml's build job installs this).
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install contracts dependency graph
+        run: pnpm install --frozen-lockfile --filter "./packages/contracts..."
+      - name: Install backend
+        run: |
+          pip install -e "./backend[dev]" -c backend/constraints.txt
+          pip freeze | sort
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          curl -sSfL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+          gitleaks version
+      - name: Run check.sh
+        env:
+          SINCE: origin/main
+          # CHECK_DATABASE_URL above is this job's own postgres service, destroyed
+          # with the job. check.sh exports the same marker beside DATABASE_URL in
+          # use_db(); declaring it here too keeps the workflow-level parity that
+          # test_destructive_migration_isolation pins for every pytest workflow
+          # (P53, D62). It means nothing while DATABASE_URL is empty.
+          JULI_TEST_DATABASE_DISPOSABLE: "1"
+        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${{ matrix.shard }}/8"
+
+  gate:
+    name: Deploy gate (all five jobs passed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [heads, frontend, backend-unit, static, check]
+    # Implicit success(): runs only when every gate job passed, so the artifact below
+    # exists only for a fully green tree. fasttrack/gate_status.py looks it up by name.
+    outputs:
+      tree: ${{ steps.record.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATE_REF }}
+      - name: Record the tested tree
+        id: record
+        env:
+          EVENT: ${{ github.event_name }}
+          CALLER_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          sha="$(git rev-parse HEAD)"
+          echo "TREE=${tree}" >> "${GITHUB_ENV}"
+          echo "tree=${tree}" >> "${GITHUB_OUTPUT}"
+          mkdir -p /tmp/gate
+          printf '{"tree":"%s","sha":"%s","gate_ref":"%s","event":"%s","caller_ref":"%s","run_id":%s,"jobs":["heads","frontend","static","unit","check"],"finished_at":"%s"}\n' \
+            "${tree}" "${sha}" "${GATE_REF}" "${EVENT}" "${CALLER_REF}" "${GITHUB_RUN_ID}" \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /tmp/gate/gate.json
+          cat /tmp/gate/gate.json
+          echo "Deploy gate PASSED for tree ${tree} (commit ${sha})" >> "${GITHUB_STEP_SUMMARY}"
+      - name: Upload the gate record
+        uses: actions/upload-artifact@v7
+        with:
+          name: fasttrack-gate-${{ env.TREE }}
+          path: /tmp/gate/gate.json
+          retention-days: 30
