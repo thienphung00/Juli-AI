@@ -63,8 +63,11 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1206-a (t6-x1, B6-10): ROWS_VERSION 14 -> 15. Rebuilt with the version forced
 #: back to 14 the digest is the previous pin (1ae5500a…ee057e): only every shop row's
 #: ``detail.rows_v`` moved; the TikTok learned-rate work touches no Shopee row.
-PREVIOUS_DIGEST = "1ae5500a1ccc01edc59338610bccdfa1418f92b45543770f50f7381bb5ee057e"
-BASE_DIGEST = "1fa8dfd5775a27837d426cc67b02728b7c77bd08428f44d240cd8725cfb6038c"
+#: Re-pinned on batch-1206-a (t6-x6, B6-12): ROWS_VERSION 15 -> 16. Rebuilt with the version forced
+#: back to 15 the digest is the previous pin (1fa8dfd5…5cfb6038c): only every shop row's
+#: ``detail.rows_v`` moved; a Shopee settlement never states ``fee_other``, so its fees are equal.
+PREVIOUS_DIGEST = "1fa8dfd5775a27837d426cc67b02728b7c77bd08428f44d240cd8725cfb6038c"
+BASE_DIGEST = "a034136d1ddbc607f8ee06f7f51ccc70e1c1cb41d1ee7ec5630ee9d32ded165c"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -170,7 +173,7 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
 async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
     session, monkeypatch
 ):
-    monkeypatch.setattr(materialize, "ROWS_VERSION", 14)
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 15)
     seeded = await seed_shopee_shop(session, materialized=False)
     await materialize.backfill_shop(session, seeded.shop_id)
     assert await rows_digest(session, seeded.shop_id) == PREVIOUS_DIGEST

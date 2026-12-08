@@ -101,7 +101,8 @@ from decimal import Decimal
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
-from juli_backend.services.shopee_profit.income import IncomeOrder, split_amount, split_income
+from juli_backend.services.shopee_profit.income import FEE_OTHER as FEE_OTHER  # re-export
+from juli_backend.services.shopee_profit.income import IncomeOrder, split_income
 from juli_backend.services.shopee_profit.order_profit import OrderLine as ProfitLine
 from juli_backend.services.shopee_profit.order_profit import (
     OrderStatus,
@@ -112,8 +113,6 @@ from juli_backend.services.shopee_profit.order_profit import (
 ZERO = Decimal(0)
 #: The day boundary of every metric (P101 T6): midnight Asia/Ho_Chi_Minh.
 DAY_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
-#: Fee code of ``fee_other`` in a line's income fees (beside ``income.FEE_CODES``).
-FEE_OTHER = "phi_khac"
 
 LINE_KEY: tuple[str, ...] = ("shop_id", "platform", "order_ref", "line_no")
 SETTLEMENT_KEY: tuple[str, ...] = ("shop_id", "platform", "order_ref")
@@ -391,6 +390,7 @@ def _income_order(settlement: OrderSettlement) -> IncomeOrder:
         seller_coin_borne=settlement.seller_coin_borne,
         trade_in_bonus_seller=settlement.trade_in_bonus_seller,
         payout=settlement.payout,
+        fee_other=settlement.fee_other,
     )
 
 
@@ -402,8 +402,8 @@ def profit_order_lines(
     - ``actual_fees`` = the sum of the line's stated ``fee_*`` fields, ``None`` when none is;
     - a settlement is split over the lines by ``buyer_paid`` (``income.split_income``, whole
       cents, shares add up) and wins over ``actual_fees`` in ``line_profit``; its ``fee_other``
-      is split the same way and charged as fee ``FEE_OTHER``; VAT / PIT are never passed (no tax
-      calculation, owner 2026-11-15);
+      is charged as fee ``income.FEE_OTHER`` (inside ``split_income``); VAT / PIT are never
+      passed (no tax calculation, owner 2026-11-15);
     - ``order_date`` is the VN calendar day of ``ordered_at``; the cost key is the variation SKU,
       else the SKU, else the variation / item id (the analytics loader's pack and BOM keys stay
       there);
@@ -443,12 +443,4 @@ def profit_order_lines(
         return out
     weights = [ln.buyer_paid for ln in out]
     shares = split_income(_income_order(settlement), weights)
-    other = (
-        split_amount(settlement.fee_other, weights) if settlement.fee_other is not None else None
-    )
-    result: list[ProfitLine] = []
-    for i, (line, share) in enumerate(zip(out, shares, strict=True)):
-        if other is not None:
-            share = replace(share, fees=(*share.fees, (FEE_OTHER, other[i])))
-        result.append(replace(line, income=share))
-    return result
+    return [replace(line, income=share) for line, share in zip(out, shares, strict=True)]

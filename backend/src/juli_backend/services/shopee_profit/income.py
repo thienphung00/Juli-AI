@@ -32,6 +32,11 @@ FEE_NTTD = "phi_nttd"
 #: platform fee: it is NOT in ``FEE_CODES``; ``ads_days.add_income_topup`` puts it into the
 #: ads spend.
 FEE_CODES = (FEE_FIXED, FEE_SERVICE, FEE_PAYMENT, FEE_PISHIP)
+#: ``fee_other`` (batch 6 B6-12): every settled platform fee with no column of its own (TikTok's
+#: other fee keys, ``ingest.tiktok_mapper.FEE_KEYS``). A fee like the others: in ``fees_total``
+#: and in a line's fees when stated. Shopee never states it (NULL), so a Shopee order's fees
+#: are unchanged.
+FEE_OTHER = "phi_khac"
 #: The order amounts that are costs on top of the fees, in the order they are shown.
 COST_NET_SHIPPING = "van_chuyen_rong"
 COST_RETURN_SHIPPING = "van_chuyen_tra_hang"
@@ -67,9 +72,10 @@ class IncomeOrder:
     #: voucher's cost, never the buyer-side ``shop_voucher_share`` (a Voucher Xtra order shows the
     #: buyer a shop voucher the seller pays only the Phí Dịch Vụ for)
     seller_voucher_borne: Decimal | None = None
-    #: C9 (E151): the goods total Shopee settled and the fee no code names; both are only terms of
-    #: :func:`decide_seller_voucher`'s arithmetic, never a fee charged here.
+    #: C9 (E151): the goods total Shopee settled: only a term of :func:`decide_seller_voucher`'s
+    #: arithmetic.
     product_price: Decimal | None = None
+    #: the settled fees with no column of their own (:data:`FEE_OTHER`): charged as a fee
     fee_other: Decimal | None = None
     #: what the payout was lowered by for withheld VAT + PIT: the same arithmetic only, no cost
     withheld_from_payout: Decimal = ZERO
@@ -81,11 +87,17 @@ class IncomeOrder:
             FEE_PAYMENT: self.fee_payment,
             FEE_PISHIP: self.fee_piship,
             FEE_NTTD: self.fee_nttd,
+            FEE_OTHER: self.fee_other,
         }[code] or ZERO
 
     @property
+    def fee_codes(self) -> tuple[str, ...]:
+        """The fee codes charged: :data:`FEE_CODES`, plus :data:`FEE_OTHER` when stated."""
+        return FEE_CODES if self.fee_other is None else (*FEE_CODES, FEE_OTHER)
+
+    @property
     def fees_total(self) -> Decimal:
-        return sum((self.fee(code) for code in FEE_CODES), ZERO)
+        return sum((self.fee(code) for code in self.fee_codes), ZERO)
 
     @property
     def return_shipping(self) -> Decimal:
@@ -232,7 +244,8 @@ def split_income(
     def cut(amount: Decimal | None) -> list[Decimal]:
         return split_amount(amount or ZERO, weights) if count else []
 
-    fees = {code: cut(income.fee(code)) for code in FEE_CODES}
+    codes = income.fee_codes
+    fees = {code: cut(income.fee(code)) for code in codes}
     commission = cut(income.affiliate_commission)
     shipping = cut(income.net_shipping_cost)
     returns = cut(income.return_shipping)
@@ -246,7 +259,7 @@ def split_income(
     payout = split_amount(income.payout, weights) if income.payout is not None and count else None
     return [
         LineIncome(
-            fees=tuple((code, fees[code][i]) for code in FEE_CODES),
+            fees=tuple((code, fees[code][i]) for code in codes),
             commission=commission[i],
             net_shipping=shipping[i],
             return_shipping=returns[i],
