@@ -423,3 +423,56 @@ async def test_a_transient_failure_during_single_retries_requeues_the_untried(se
     await sync.finish(fetch_details=fetch, queue=queue)
 
     assert queue.ids[shop.id] == {ids[1], ids[2]}  # ids[0] dropped alone; the rest retried later
+
+
+async def test_a_poison_id_at_position_37_is_found_by_bisection_within_two_cycles(session) -> None:
+    from juli_backend.integrations.tiktok.exceptions import TikTokAPIError
+
+    _, shop = await make_tenant(session, platform="tiktok")
+    ids = [f"9000000000000005{n:02d}" for n in range(50)]
+    bad = ids[37]
+    queue = tc.InMemoryRefetchQueue()
+    queue.push(shop.id, ids)
+    cycle_calls: list[int] = []
+
+    def fetch(batch: list[str]) -> list[dict]:
+        cycle_calls[-1] += 1
+        if bad in batch:
+            raise TikTokAPIError(code=1, message="bad request")
+        return [_order(i) for i in batch]
+
+    for _ in range(2):
+        cycle_calls.append(0)
+        sync = tc.TikTokCanonicalSync(session, shop.id, days_fn=_Days())
+        await sync.finish(fetch_details=fetch, queue=queue)
+
+    assert cycle_calls[0] <= 1 + tc.BISECT_CALLS_PER_CYCLE  # the cap holds
+    assert not queue.ids[shop.id] and not queue.tail[shop.id]  # found and dropped
+    assert len({r.order_ref for r in await _lines(session)}) == 49
+
+
+async def test_a_cycle_that_hits_the_cap_does_not_block_other_queued_ids(session) -> None:
+    from juli_backend.integrations.tiktok.exceptions import TikTokAPIError
+
+    _, shop = await make_tenant(session, platform="tiktok")
+    ids = [f"9000000000000006{n:02d}" for n in range(50)]
+    bad = ids[1]  # sorts first: it would head the queue every cycle
+    queue = tc.InMemoryRefetchQueue()
+    queue.push(shop.id, ids)
+    fetched: list[str] = []
+
+    def fetch(batch: list[str]) -> list[dict]:
+        if bad in batch:
+            raise TikTokAPIError(code=1, message="bad request")
+        fetched.extend(batch)
+        return [_order(i) for i in batch]
+
+    sync = tc.TikTokCanonicalSync(session, shop.id, days_fn=_Days())
+    await sync.finish(fetch_details=fetch, queue=queue, refetch_limit=50)
+    leftover = set(queue.tail[shop.id])
+    assert bad in leftover  # still untried: deferred to the tail, not dropped, not at the head
+    assert not queue.ids[shop.id]
+    late = "900000000000000699"  # a new id queued after the capped cycle
+    queue.push(shop.id, [late])
+    popped = queue.pop(shop.id, 1)
+    assert popped == [late]  # the deferred ids wait behind it

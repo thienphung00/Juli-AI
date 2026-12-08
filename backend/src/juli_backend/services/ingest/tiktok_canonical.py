@@ -105,6 +105,8 @@ OUTDATED_SETTLEMENTS_PER_RUN = 5000
 OUTDATED_ORDERS_PER_RUN = 3000
 #: stale refs read per page by the paid-at re-map
 REMAP_PAGE = 1000
+#: extra Get Order Detail calls a re-fetch cycle spends bisecting a failed batch
+BISECT_CALLS_PER_CYCLE = 6
 #: Ids per ``IN (...)`` read.
 _READ_CHUNK = 500
 #: The dataset name the day hook is called with.
@@ -241,6 +243,7 @@ class InMemoryRefetchQueue:
 
     def __init__(self) -> None:
         self.ids: dict[uuid.UUID, set[str]] = {}
+        self.tail: dict[uuid.UUID, set[str]] = {}
 
     def push(self, shop_id: uuid.UUID, order_ids: Iterable[str]) -> int:
         bucket = self.ids.setdefault(shop_id, set())
@@ -248,11 +251,22 @@ class InMemoryRefetchQueue:
         bucket.update(str(i) for i in order_ids if i)
         return len(bucket) - before
 
+    def push_tail(self, shop_id: uuid.UUID, order_ids: Iterable[str]) -> int:
+        """Ids popped only after every other queued id (a bisected batch's untried parts)."""
+        tail = self.tail.setdefault(shop_id, set())
+        before = len(tail)
+        tail.update(str(i) for i in order_ids if i)
+        return len(tail) - before
+
     def pop(self, shop_id: uuid.UUID, limit: int) -> list[str]:
         bucket = self.ids.get(shop_id, set())
+        tail = self.tail.setdefault(shop_id, set())
         out = sorted(bucket)[: max(0, limit)]
         bucket.difference_update(out)
-        return out
+        more = sorted(tail - set(out))[: max(0, limit - len(out))]
+        tail.difference_update(more)
+        tail.difference_update(out)
+        return out + more
 
 
 class RedisRefetchQueue:
@@ -1021,38 +1035,63 @@ class TikTokCanonicalSync:
                     if queue is not None:
                         queue.push(self.shop_id, batch + after)
                     return
-                # a request error: one bad id may poison the batch, so retry the ids one by one
-                if not await self._refetch_singly(batch, fetch_details, queue, fetch_errors, after):
+                # a request error: one bad id may poison the batch: bisect it
+                if not await self._bisect(batch, fetch_details, queue, fetch_errors, after):
                     return
                 continue
             await self._on_orders(orders)
 
-    async def _refetch_singly(
+    async def _bisect(
         self,
-        batch: list[str],
+        failed: list[str],
         fetch_details: FetchDetailsFn,
         queue: RefetchQueue | None,
         fetch_errors: tuple[type[BaseException], ...],
         after: list[str],
     ) -> bool:
-        """Re-fetch a failed batch id by id. An id that still fails alone is dropped from the
-        queue with a warning (the nightly reconcile queues it again: one try a day). A transient
-        failure part way re-queues the ids not yet tried plus ``after`` and returns False."""
-        for n, order_id in enumerate(batch):
+        """Find the poison id of a failed batch by halving it: about ``2 * log2(n)`` calls for one
+        bad id, at most :data:`BISECT_CALLS_PER_CYCLE` extra calls a cycle (the shared limiter is
+        10 calls a minute). Untried parts go to the TAIL of the queue (:func:`_push_tail`); an
+        id that fails alone is dropped with a warning (the nightly reconcile queues it again). A
+        transient failure stops the bisection and re-queues everything untried plus ``after``.
+        Returns False when the caller must stop (transient failure)."""
+        todo = [failed[: len(failed) // 2], failed[len(failed) // 2 :]]
+        todo = [part for part in todo if part]
+        calls = 0
+        while todo:
+            part = todo.pop(0)
+            if calls >= BISECT_CALLS_PER_CYCLE:
+                _push_tail(queue, self.shop_id, part)
+                continue
+            calls += 1
             try:
-                orders = list(fetch_details([order_id]))
+                orders = list(fetch_details(part))
             except fetch_errors as exc:
                 if _transient(exc):
                     if queue is not None:
-                        queue.push(self.shop_id, batch[n:] + after)
+                        queue.push(self.shop_id, [i for p in [part, *todo] for i in p] + after)
                     return False
-                logger.warning(
-                    "tiktok_canonical_refetch_dropped",
-                    extra={"shop_id": str(self.shop_id), "error": _error_label(exc)},
-                )
+                if len(part) == 1:
+                    logger.warning(
+                        "tiktok_canonical_refetch_dropped",
+                        extra={"shop_id": str(self.shop_id), "error": _error_label(exc)},
+                    )
+                    continue
+                mid = len(part) // 2
+                todo[:0] = [part[:mid], part[mid:]]
                 continue
             await self._on_orders(orders)
         return True
+
+
+def _push_tail(queue: RefetchQueue | None, shop_id: uuid.UUID, ids: list[str]) -> None:
+    """Queue ``ids`` behind the others: ``push_tail`` when the queue has one (the in-memory queue
+    pops sorted, so a plain push would put them back at the head). Redis ``SPOP`` is random, so
+    its plain push already has no head."""
+    if queue is None:
+        return
+    push = getattr(queue, "push_tail", None)
+    (push or queue.push)(shop_id, ids)
 
 
 def _transient(exc: BaseException) -> bool:
@@ -1326,6 +1365,7 @@ __all__ = [
     "HOOK_DATASET",
     "ORDER_DETAIL_MAX_IDS",
     "ORDER_REFETCH_ERRORS",
+    "BISECT_CALLS_PER_CYCLE",
     "OUTDATED_ORDERS_PER_RUN",
     "OUTDATED_SETTLEMENTS_PER_RUN",
     "REFETCH_PER_CYCLE_ENV",
