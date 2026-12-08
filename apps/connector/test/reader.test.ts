@@ -241,8 +241,9 @@ describe("ads", () => {
     expect(bodies[2]).toMatchObject({ ...bounds, agg_interval: 1, campaign_type: "all", filter_params: {} });
     expect(h.sent[0]!.headers["x-sample"]).toBe("h");
     expect(outcome.responses.every((r) => r.day === "2026-11-02")).toBe(true);
-    // the other ads types follow each day's own list, before its graph
-    expect(h.sent.map((r) => r.endpoint).indexOf("ads_time_graph")).toBe(h.sent.length - 1);
+    // batch 7 (7-B verifier): the other ads types are read only after the day's own list and its graph
+    expect(h.sent.map((r) => r.endpoint).indexOf("ads_time_graph")).toBe(2);
+    expect(h.sent.length).toBeGreaterThan(3);
     expect(outcome.responses[0]!.usePaidGmv).toBe(false);
   });
 

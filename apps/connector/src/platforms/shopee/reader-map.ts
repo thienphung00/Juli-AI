@@ -20,6 +20,7 @@ import { mapShopTotals } from "./totals-map";
 import { type Drift, mapCapturedAll, type Mapped, type Row } from "./map";
 import {
   classify,
+  isSoftRefusal,
   findList,
   isAdsEntry,
   isComboEntry,
@@ -607,6 +608,20 @@ function emptyListAnswer(body: unknown): boolean {
   return totalOf(body, payload) === 0;
 }
 
+const ADS_EXTRA_ENDPOINTS = new Set(["ads_gms_products", "ads_shop_keywords", "ads_report"]);
+
+/**
+ * batch 7 (7-B): `soft_refused:ads:<read>:http_<status>` for the first extra ads read (another ads
+ * type's list, the automatic campaign's products, Shop+ keywords) Shopee refused, else undefined.
+ */
+export function adsExtrasNotice(responses: ReaderResponse[]): string | undefined {
+  const refused = responses.find(
+    (r) => (r.adsSurface !== undefined || ADS_EXTRA_ENDPOINTS.has(r.endpoint)) && isSoftRefusal(r.status, r.body),
+  );
+  if (!refused) return undefined;
+  return `soft_refused:ads:${refused.adsSurface ?? refused.endpoint}:http_${refused.status}`;
+}
+
 export function mapAdsDaily(responses: ReaderResponse[]): Mapped[] {
   const days = [...new Set(responses.map((r) => r.day).filter((d): d is string => typeof d === "string"))].sort();
   const posts: Mapped[] = [];
@@ -1103,7 +1118,13 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
         ? mapAdsProducts(responses, capturedAt, undefined, "ads_gms_products")
         : [];
       const keywords = mapShopKeywords(responses);
-      return [...mapAdsDaily(responses), ...(settings ? [settings] : []), ...gms, ...(keywords ? [keywords] : [])];
+      const daily = mapAdsDaily(responses);
+      // batch 7 (7-B): an extra ads read Shopee refused (403 / rate) stopped the other extra reads:
+      // logged as a soft notice on the day posts (or the settings post), never drift, never a block
+      const notice = adsExtrasNotice(responses);
+      const carrier = daily.length > 0 ? daily : settings ? [settings] : [];
+      for (const post of carrier) if (notice && !post.notice) post.notice = notice;
+      return [...daily, ...(settings ? [settings] : []), ...gms, ...(keywords ? [keywords] : [])];
     }
     case "ads_detail":
       return [mapAdsDetail(responses, capturedAt)];

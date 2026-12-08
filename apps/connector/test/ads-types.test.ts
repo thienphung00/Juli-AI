@@ -157,19 +157,73 @@ describe("B4 / D366: every ads type's list is read for the same day", () => {
     expect(adsDayAnswer(withOwn, DAY)).toMatchObject({ withId: 1, complete: true });
   });
 
-  it("the other types never spend the budget the next regular day's own list needs", async () => {
+  it("the other types are read only after every regular day's own list, and never spend its budget", async () => {
     const h = harness({ ads_homepage: home }, byType);
     h.env.budget = { left: 4 };
     const outcome = await runReaderJob({ id: "ads", days: [DAY, "2026-11-01"] }, h.env);
     expect(outcome.status).toBe("done");
     const lists = h.sent.filter((r) => r.endpoint === "ads_homepage");
-    // day 1: own list + 1 other type (2 kept for day 2's list + graph); day 2: own list + 1 other type
+    // both days' own lists first; the 2 requests left go to the first day's other types
     expect(lists.map((r) => [body(r).start_time, surfaceOf(r)])).toEqual([
       [dayBounds(DAY).start_time, "new_cpc_homepage"],
-      [dayBounds(DAY).start_time, "shop_homepage"],
       [dayBounds("2026-11-01").start_time, "new_cpc_homepage"],
-      [dayBounds("2026-11-01").start_time, "shop_homepage"],
+      [dayBounds(DAY).start_time, "shop_homepage"],
+      [dayBounds(DAY).start_time, "live_stream_homepage"],
     ]);
+  });
+});
+
+describe("verifier 7-B: a refusal of another ads type never blocks the job", () => {
+  it("a 403 on the Shop+ list keeps the own list's rows posted, stops the other extra reads, job done + soft notice", async () => {
+    const h = harness({ ads_homepage: home }, (request) =>
+      surfaceOf(request) === "shop_homepage" ? { status: 403, body: { error: 1, msg: "forbidden" } } : byType(request),
+    );
+    const outcome = await runReaderJob({ id: "ads", days: [DAY] }, h.env);
+    expect(outcome.status).toBe("done");
+    // nothing else beside the own list is read after the refusal (no Livestream, automatic campaign or keywords)
+    expect(h.sent.map((r) => (r.endpoint === "ads_homepage" ? surfaceOf(r) : r.endpoint))).toEqual(["new_cpc_homepage", "shop_homepage"]);
+    const posts = mapReaderJob({ id: "ads", days: [DAY] }, outcome.responses, 0);
+    const daily = posts.find((p) => p.dataset === "ads_campaign_daily");
+    expect(daily).toMatchObject({ date: DAY, drift: null, notice: "soft_refused:ads:shop_homepage:http_403" });
+    expect(daily!.rows.map((r) => r.campaign_id)).toEqual(["4001", "4002"]);
+    expect(posts.every((p) => p.drift === null)).toBe(true);
+  });
+
+  it("a 403 without a body (or a 429) on another type is the same soft stop", async () => {
+    for (const refusal of [{ status: 403, body: null }, { status: 429, body: {} }]) {
+      const h = harness({ ads_homepage: home }, (request) => (surfaceOf(request) === "live_stream_homepage" ? refusal : byType(request)));
+      const outcome = await runReaderJob({ id: "ads", days: [DAY] }, h.env);
+      expect(outcome.status).toBe("done");
+      expect(h.sent.some((r) => r.endpoint === "ads_shop_keywords" || r.endpoint === "ads_gms_products")).toBe(false);
+    }
+  });
+
+  it("a refused keyword read stops the keyword reads only: the job is done", async () => {
+    const h = harness({ ads_homepage: home }, (request) => (request.endpoint === "ads_shop_keywords" ? { status: 403, body: null } : byType(request)));
+    const outcome = await runReaderJob({ id: "ads", days: [DAY] }, h.env);
+    expect(outcome.status).toBe("done");
+    expect(h.sent.filter((r) => r.endpoint === "ads_shop_keywords")).toHaveLength(1);
+    expect(h.sent.some((r) => r.endpoint === "ads_report")).toBe(false);
+  });
+
+  it("Shopee's verification page (anti-fraud code) on another type still stops the job as a CAPTCHA", async () => {
+    const h = harness({ ads_homepage: home }, (request) =>
+      surfaceOf(request) === "shop_homepage" ? { status: 403, body: { error: 90309999 } } : byType(request),
+    );
+    const outcome = await runReaderJob({ id: "ads", days: [DAY] }, h.env);
+    expect(outcome.status).toBe("blocked_captcha");
+  });
+
+  it("a CAPTCHA on the page's own list still blocks the job, and no other type is read", async () => {
+    const h = harness({ ads_homepage: home }, (request) => (surfaceOf(request) === "new_cpc_homepage" ? { status: 403, body: null } : byType(request)));
+    const outcome = await runReaderJob({ id: "ads", days: [DAY] }, h.env);
+    expect(outcome.status).toBe("blocked_captcha");
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it("a rate answer on the page's own list still blocks the job", async () => {
+    const h = harness({ ads_homepage: home }, (request) => (surfaceOf(request) === "new_cpc_homepage" ? { status: 429, body: {} } : byType(request)));
+    expect((await runReaderJob({ id: "ads", days: [DAY] }, h.env)).status).toBe("blocked_rate");
   });
 });
 
