@@ -21,6 +21,11 @@ Every term here was misread by an agent at least once and then corrected by the 
 | **Thẻ sản phẩm** | the product-card surface. Tổng quan shows it separately from the Shop tab. |
 | **One product, one ad campaign** (owner 2026-12-01) | on Shopee one product can be in only one ad campaign at a time. A new campaign for an advertised product therefore moves its ad money: only the new spend minus the product's current ad spend is extra. |
 | **Two ad bases** | the traffic overview's "trong đó Quảng cáo" and the ads report are different numbers. Name each one where it's shown; **never add them together**. |
+| **DVHT Livestream** (owner 2026-12-08, D366) | Shopee livestream ads (Seller Centre campaign type `live_stream_homepage`, objectives max view / max GMV). A third DVHT type beside DVHT Sản phẩm and DVHT Shop+; its spend is ads spend. |
+| **Automatic shop-level campaign** (owner 2026-12-08, D367) | Shopee's automatic shop-wide ads campaign (`product_gms`), which reports per product. Its spend is ads spend, split per product. Not DVHT Shop+. |
+| **Shop+ keyword** | one (campaign, keyword) row of a DVHT Shop+ manual campaign: bid, recommended price, state, and per-keyword impressions, clicks, cost, GMV, orders (dataset `ads_keyword_period`). |
+| **All ads types add up, and every metric stays split** (owner 2026-12-08, D366) | ads spend = the sum of every ads type (DVHT Sản phẩm, DVHT Shop+, DVHT Livestream, automatic shop-level). Every ads metric is also kept per ads type and per campaign/product, so a strategy can target each one. Never store only the sum. |
+| **Ads and Affiliate do not stack** (owner 2026-12-08, D365) | on Shopee one order counts for ONE channel, Quảng cáo or TTLK, never both; the shop never pays an ad cost and a commission on the same order. Never count one order's revenue or cost in both channels (metrics, profit, attribution). |
 
 ## Numbers
 | Term | Means |
