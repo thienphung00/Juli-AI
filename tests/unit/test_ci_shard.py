@@ -30,10 +30,17 @@ def test_every_file_lands_in_exactly_one_shard(monkeypatch):
     assert all(parts), "no shard may be empty for the real suite"
 
 
-def test_shards_are_balanced_by_size(monkeypatch):
+def test_shards_are_balanced_by_what_they_are_packed_by(monkeypatch):
+    """Recorded seconds when the durations file exists (the sharder packs by them), else size."""
     monkeypatch.chdir(REPO)
-    parts = ci_shard.shards(_unit_files(), 4)
-    loads = [sum((REPO / f).stat().st_size for f in part) for part in parts]
+    files = _unit_files()
+    parts = ci_shard.shards(files, 4)
+    durations = ci_shard.load_durations(None)
+    if durations:
+        fallback = ci_shard.median_duration(durations)
+        loads = [sum(durations.get(f, fallback) for f in part) for part in parts]
+    else:
+        loads = [sum((REPO / f).stat().st_size for f in part) for part in parts]
     assert max(loads) <= 1.2 * min(loads)
 
 
