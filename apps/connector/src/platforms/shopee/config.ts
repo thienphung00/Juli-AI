@@ -81,6 +81,8 @@ export type ReaderDataset =
   | "shop_overview"
   | "product_period"
   | "ads_campaign_period"
+  /** batch 7 (7-B, Connector 0.3.39): DVHT Shop+ keywords (settings + per-keyword report). */
+  | "ads_keyword_period"
   | "order_lines"
   | "order_income"
   /** batch-1204 T2: per-order status from the returns list (held until the gateway accepts it). */
@@ -485,6 +487,26 @@ export const ADS_HISTORY_DAYS_PER_RUN = 10;
 export const ADS_HISTORY_DAY_COST = 3;
 export const ADS_MAX_ROWS_PER_DAY = 300;
 export const ADS_PAGE_LIMIT_DEFAULT = 20;
+/**
+ * batch 7 (7-B, D366/D367; Chrome capture 2026-12-08, request bodies + field names): the ads list
+ * (`homepage/query`) is read per ads type. The page's own query is the product one; each of these
+ * `filter_list[].campaign_type` values is read too, for the same day, so every ads type adds up in
+ * ads spend and stays split per type and campaign: DVHT Shop+ (`shop_homepage`, entries
+ * `shop_manual`), DVHT Livestream (`live_stream_homepage`, entries `live_stream`), and the
+ * automatic shop-level campaign (`product_gms`). A type Shopee refuses is skipped, never a job error.
+ */
+export const ADS_EXTRA_SURFACES = ["shop_homepage", "live_stream_homepage", "product_gms"] as const;
+export type AdsSurface = (typeof ADS_EXTRA_SURFACES)[number];
+/** The list filter as the page sends it (capture 2026-12-08), when the page's own query has none. */
+export const ADS_SURFACE_FILTER_DEFAULT = { state: "all", search_term: "", is_valid_rebate_only: false } as const;
+/** DVHT Shop+ keywords (B3): the report window (finished GMT+7 days) and a cap on campaigns per run. */
+export const ADS_SHOP_KEYWORD_DAYS = 30;
+export const ADS_SHOP_KEYWORD_MAX_CAMPAIGNS = 5;
+/** Requests a Shop+ campaign's keywords cost (settings + keyword report). */
+export const ADS_SHOP_KEYWORD_COST = 2;
+/** Automatic shop-level campaign per product (B1): page size as the page sends it, and a page cap. */
+export const ADS_GMS_PRODUCT_LIMIT = 10;
+export const ADS_GMS_PRODUCT_MAX_PAGES = 10;
 /** Ads edit pages (Connector 0.3.7): at most this many ongoing / scheduled campaigns a day. */
 export const ADS_DETAIL_MAX_CAMPAIGNS = 20;
 /**

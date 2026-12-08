@@ -13,6 +13,14 @@ import {
   AFFILIATE_WINDOW_DAYS,
   ADS_PAGE_LIMIT_DEFAULT,
   ADS_HISTORY_DAY_COST,
+  ADS_EXTRA_SURFACES,
+  ADS_GMS_PRODUCT_LIMIT,
+  ADS_GMS_PRODUCT_MAX_PAGES,
+  ADS_SHOP_KEYWORD_COST,
+  ADS_SHOP_KEYWORD_DAYS,
+  ADS_SHOP_KEYWORD_MAX_CAMPAIGNS,
+  ADS_SURFACE_FILTER_DEFAULT,
+  type AdsSurface,
   ORDER_DETAIL_MAX_PER_RUN,
   ORDER_LIST_MAX_PAGES_PER_RUN,
   ORDER_LIST_MIN_PAGES,
@@ -131,6 +139,8 @@ export interface ReaderResponse {
   usePaidGmv?: boolean;
   /** Affiliate: the GMT+7 days the answer covers (from the page's own request, or the window asked). */
   period?: { start: string; end: string };
+  /** batch 7 (7-B): the ads type this ads list answer was read for; absent = the page's own (product) query. */
+  adsSurface?: AdsSurface;
 }
 
 export type ReaderStatus =
@@ -321,6 +331,16 @@ export function classify(status: number, body: unknown): Verdict {
   return LOGIN_WORDS.test(text) ? "login" : "error";
 }
 
+/**
+ * batch 7 (7-B): a 403 / 429 / rate answer that is NOT Shopee's verification page (the anti-fraud
+ * code): for an extra ads read it stops the other extra reads, never the job.
+ */
+export function isSoftRefusal(status: number, body: unknown): boolean {
+  const verdict = classify(status, body);
+  if (verdict === "rate") return true;
+  return verdict === "captcha" && !(isRecord(body) && Number(body.error) === ANTI_FRAUD_CODE);
+}
+
 /** Shopee wording that means "this account may not open this" (a sub-account without the right). */
 const PERMISSION_WORDS = /permission|không có quyền|khong co quyen|quyền truy cập|quyen truy cap|forbidden/i;
 
@@ -436,6 +456,7 @@ async function send(
   extra: Partial<ReaderResponse> = {},
   tolerateError = false,
   permissionAware = false,
+  softRefusal = false,
 ): Promise<ReaderResponse> {
   if (env.passwordModalVisible?.()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
   // 0.3.29: a mydata call from a page outside /datacenter/ is answered "not login": never sent
@@ -479,6 +500,10 @@ async function send(
     throw new Stop(fail("blocked_no_permission", collected, `http_${status}${code ? `_code_${code}` : ""}`));
   }
   const verdict = classify(status, body);
+  // batch 7 (7-B): a refusal of a read beside the page's own (another ads type, its keywords or
+  // products) is returned to the caller, which stops only those extra reads. Shopee's verification
+  // page (the anti-fraud code) still stops the whole job.
+  if (softRefusal && isSoftRefusal(status, body)) return result;
   if (verdict === "captcha") throw new Stop(fail("blocked_captcha", collected, `http_${status}`));
   if (verdict === "login") throw new Stop(fail("blocked_login", collected, `http_${status}`));
   if (verdict === "rate") throw new Stop(fail("blocked_rate", collected, `http_${status}`));
@@ -576,43 +601,225 @@ async function readAds(env: ReaderEnv, days: string[], collected: ReaderResponse
   const limitNumber = Number(homeBody.limit);
   const limit = Number.isInteger(limitNumber) && limitNumber > 0 ? limitNumber : ADS_PAGE_LIMIT_DEFAULT;
   const usePaidGmv = homeBody.use_paid_gmv === true;
-  /** One day's list pages (and graph). False when its first page was not data (history only). */
-  const readDay = async (day: string | undefined, bounds: { start_time: number; end_time: number }, history: boolean): Promise<boolean> => {
+  /**
+   * batch 7: the other ads types are read only after every regular day's own list (the extra reads
+   * never spend the budget the product list needs), and a refusal of one of them stops the rest of
+   * the extra reads of this run (`extras.stopped`), never the job.
+   */
+  const extras: AdsExtras = { stopped: undefined };
+  const room = (cost: number) => !extras.stopped && (!env.budget || env.budget.left - cost >= 0);
+  /** One list's pages for a day (the page's own query, or one ads type). False when its first page was not data. */
+  const readList = async (
+    day: string | undefined,
+    bounds: { start_time: number; end_time: number },
+    history: boolean,
+    surface?: AdsSurface,
+  ): Promise<boolean> => {
     let rows = 0;
     for (let offset = 0; offset < ADS_MAX_ROWS_PER_DAY; offset += limit) {
-      const request = buildReaderRequest(
-        env.origin,
-        "ads_homepage",
-        home,
-        { body: { ...bounds, offset, limit, use_paid_gmv: usePaidGmv } },
-        env.session(),
-        ADS_HOMEPAGE_FALLBACK,
-      );
-      const response = await send(env, request, collected, { ...(day ? { day } : {}), page: offset / limit + 1, usePaidGmv }, history);
-      if (history && classify(response.status, response.body) !== "ok") return false;
+      if (surface && !room(1)) break;
+      const body: Record<string, unknown> = { ...bounds, offset, limit, use_paid_gmv: usePaidGmv };
+      if (surface) body.filter_list = adsSurfaceFilter(homeBody, surface);
+      const request = buildReaderRequest(env.origin, "ads_homepage", home, { body }, env.session(), ADS_HOMEPAGE_FALLBACK);
+      const extra = { ...(day ? { day } : {}), page: offset / limit + 1, usePaidGmv, ...(surface ? { adsSurface: surface } : {}) };
+      // batch 7: an ads type Shopee refuses (not enabled for the shop) is skipped, never a job error.
+      const response = await send(env, request, collected, extra, history || surface !== undefined, false, surface !== undefined);
+      if (surface && isSoftRefusal(response.status, response.body)) {
+        extras.stopped = `${surface}:http_${response.status}`;
+        return false;
+      }
+      if ((history || surface) && classify(response.status, response.body) !== "ok") return false;
       const found = findList(payloadOf(response.body), isAdsEntry);
       rows += found?.list.length ?? 0;
+      if (surface === "product_gms" && day && found) await readGmsProducts(env, day, bounds, found.list, usePaidGmv, collected, room, extras);
       if (!found || found.list.length < limit) break;
       const total = totalOf(response.body, found.parent);
       if (total !== undefined && rows >= total) break;
     }
+    return true;
+  };
+  /** One day's list pages (and graph). False when its first page was not data (history only). */
+  const readDay = async (day: string | undefined, bounds: { start_time: number; end_time: number }, history: boolean): Promise<boolean> => {
+    if (!(await readList(day, bounds, history))) return false;
     if (graph && day) {
       const request = buildReaderRequest(env.origin, "ads_time_graph", graph, { body: bounds }, env.session());
       await send(env, request, collected, { day }, history);
     }
     return true;
   };
-  if (days.length === 0 && historyDays.length === 0) {
-    // Connector 0.3.11: no day left to read, but the list's settings are refreshed once a day.
-    // Read with yesterday's bounds and NO day tag, so no daily post is made from it.
-    await readDay(undefined, dayBounds(gmt7Date(Math.floor(env.now() / 1000) - 86_400)), false);
-    return;
+  const regular: { day: string | undefined; bounds: { start_time: number; end_time: number } }[] =
+    days.length === 0 && historyDays.length === 0
+      ? // Connector 0.3.11: no day left to read, but the list's settings are refreshed once a day.
+        // Read with yesterday's bounds and NO day tag, so no daily post is made from it.
+        [{ day: undefined, bounds: dayBounds(gmt7Date(Math.floor(env.now() / 1000) - 86_400)) }]
+      : days.map((day) => ({ day, bounds: dayBounds(day) }));
+  for (const { day, bounds } of regular) await readDay(day, bounds, false);
+  // batch 7 (7-B): every other ads type of the regular days (never on history days: their budget is the product list's)
+  for (const { day, bounds } of regular) {
+    for (const surface of ADS_EXTRA_SURFACES) {
+      if (extras.stopped) break;
+      await readList(day, bounds, false, surface);
+    }
   }
-  for (const day of days) await readDay(day, dayBounds(day), false);
+  await readShopKeywords(env, collected, extras);
   for (const day of historyDays) {
     if (env.budget && env.budget.left < ADS_HISTORY_DAY_COST) return;
     if (!(await readDay(day, dayBounds(day), true))) return;
   }
+}
+
+/** batch 7 (7-B): set once an extra ads read is refused; the other extra reads of the run are skipped. */
+interface AdsExtras {
+  stopped: string | undefined;
+}
+
+/**
+ * The ads list filter for one ads type (batch 7): the page's own first filter with only
+ * `campaign_type` changed, else the filter the page sends (capture 2026-12-08).
+ */
+export function adsSurfaceFilter(homeBody: Record<string, unknown>, surface: AdsSurface): Record<string, unknown>[] {
+  const own = Array.isArray(homeBody.filter_list) ? homeBody.filter_list.find(isRecord) : undefined;
+  return [{ ...ADS_SURFACE_FILTER_DEFAULT, ...(own ?? {}), campaign_type: surface }];
+}
+
+/** The ads page's own request headers (from its list query), with no query and no body of its own. */
+function adsHeaders(env: ReaderEnv): Template | undefined {
+  const home = env.template("ads_homepage");
+  return home ? { query: {}, headers: home.headers } : undefined;
+}
+
+/** A request id like the page's own `reference_id` (a random UUID). */
+function referenceId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const hex = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
+  return `${hex()}${hex()}-${hex()}-4${hex().slice(1)}-a${hex().slice(1)}-${hex()}${hex()}${hex()}`;
+}
+
+/** The next-page token of a product table answer, when it names one. */
+function nextToken(body: unknown): string | undefined {
+  const payload = payloadOf(body);
+  if (!isRecord(payload)) return undefined;
+  const holder = isRecord(payload.pagination) ? payload.pagination : payload;
+  for (const key of ["last_token", "next_token"]) {
+    const value = holder[key];
+    if (typeof value === "string" && value !== "") return value;
+  }
+  return undefined;
+}
+
+/**
+ * B1 (D367): the automatic shop-level campaign's per-product table for one day, for each such
+ * campaign of the day's list that spent or sold. Body as the page sends it (capture 2026-12-08);
+ * the answer's shape is the group campaigns' table (response bodies pending a live campaign).
+ */
+async function readGmsProducts(
+  env: ReaderEnv,
+  day: string,
+  bounds: { start_time: number; end_time: number },
+  entries: Record<string, unknown>[],
+  usePaidGmv: boolean,
+  collected: ReaderResponse[],
+  room: (cost: number) => boolean,
+  extras: AdsExtras,
+): Promise<void> {
+  for (const entry of entries) {
+    const campaign = isRecord(entry.campaign) ? entry.campaign : {};
+    const report = isRecord(entry.report) ? entry.report : {};
+    const id = campaign.campaign_id;
+    const idText = typeof id === "number" || typeof id === "string" ? String(id) : "";
+    if (entry.type !== "product_gms" || !/^\d{1,32}$/.test(idText)) continue;
+    if (!(Number(report.cost) > 0 || Number(report.broad_order) > 0)) continue;
+    const name = typeof entry.title === "string" && entry.title.trim() !== "" ? entry.title.trim() : undefined;
+    let token = "";
+    for (let page = 1; page <= ADS_GMS_PRODUCT_MAX_PAGES; page += 1) {
+      if (!room(1)) return;
+      const body = {
+        reference_id: referenceId(),
+        campaign_id: Number(idText),
+        ...bounds,
+        pagination: { last_token: token, limit: ADS_GMS_PRODUCT_LIMIT },
+        sorting: { key: "default_sort_v3", direction: "desc" },
+        filter: { item_with_impression_only: true },
+        use_paid_gmv: usePaidGmv,
+      };
+      const request = buildReaderRequest(env.origin, "ads_gms_products", adsHeaders(env), { body }, env.session());
+      const extra = { day, page, campaignId: idText, ...(name ? { campaignName: name } : {}), period: { start: day, end: day }, usePaidGmv };
+      const response = await send(env, request, collected, extra, true, false, true);
+      if (isSoftRefusal(response.status, response.body)) {
+        extras.stopped = `ads_gms_products:http_${response.status}`;
+        return;
+      }
+      if (classify(response.status, response.body) !== "ok") break;
+      const found = findList(payloadOf(response.body), (o) => isRecord(o.report));
+      const next = nextToken(response.body);
+      if (!found || found.list.length < ADS_GMS_PRODUCT_LIMIT || next === undefined || next === token) break;
+      token = next;
+    }
+  }
+}
+
+/**
+ * B3 (D366): each DVHT Shop+ campaign's keywords -- the settings and the per-keyword report over
+ * the last ADS_SHOP_KEYWORD_DAYS finished GMT+7 days. The campaigns come from this run's Shop+
+ * list answers (running or paused, at most ADS_SHOP_KEYWORD_MAX_CAMPAIGNS). Bodies as recorded
+ * (capture_cache shopee-ads-shopplus-detail 2026-12-08; detail calls name the type "shop"). The
+ * per-type time graph is not read: its finest step is 15 minutes (2 880 rows a month); the daily
+ * list per type already gives each campaign's day. A refused call
+ * is skipped; a campaign is never started without room left in the job's budget.
+ */
+async function readShopKeywords(env: ReaderEnv, collected: ReaderResponse[], extras: AdsExtras): Promise<void> {
+  const campaigns = shopPlusCampaigns(collected).slice(0, ADS_SHOP_KEYWORD_MAX_CAMPAIGNS);
+  if (campaigns.length === 0) return;
+  const days = lastFinishedDays(env.now(), ADS_SHOP_KEYWORD_DAYS); // newest first
+  const last = days[0];
+  const first = days[days.length - 1];
+  if (!first || !last) return;
+  const period = { start: first, end: last };
+  const bounds = { start_time: gmt7DateStart(first), end_time: gmt7DateStart(last) + 86_399 };
+  for (const { id, name } of campaigns) {
+    if (extras.stopped) return;
+    if (env.budget && env.budget.left < ADS_SHOP_KEYWORD_COST) return;
+    const extra = { campaignId: id, ...(name ? { campaignName: name } : {}), period };
+    const settings = buildReaderRequest(env.origin, "ads_shop_keywords", adsHeaders(env), { body: { campaign_id: Number(id) } }, env.session());
+    const answer = await send(env, settings, collected, extra, true, false, true);
+    if (isSoftRefusal(answer.status, answer.body)) {
+      extras.stopped = `ads_shop_keywords:http_${answer.status}`;
+      return;
+    }
+    const reportBody = {
+      ...bounds,
+      campaign_type: "shop",
+      agg_type: "keyword",
+      filter_params: { campaign_id: Number(id) },
+      need_ratio: false,
+    };
+    const report = buildReaderRequest(env.origin, "ads_report", adsHeaders(env), { body: reportBody }, env.session());
+    const reported = await send(env, report, collected, extra, true, false, true);
+    if (isSoftRefusal(reported.status, reported.body)) {
+      extras.stopped = `ads_report:http_${reported.status}`;
+      return;
+    }
+  }
+}
+
+/** The running / paused DVHT Shop+ campaigns of this run's Shop+ list answers (first seen first). */
+export function shopPlusCampaigns(responses: ReaderResponse[]): { id: string; name?: string }[] {
+  const out = new Map<string, string | undefined>();
+  for (const response of responses) {
+    if (response.endpoint !== "ads_homepage" || response.adsSurface !== "shop_homepage") continue;
+    if (classify(response.status, response.body) !== "ok") continue;
+    for (const entry of findList(payloadOf(response.body), isAdsEntry)?.list ?? []) {
+      const campaign = isRecord(entry.campaign) ? entry.campaign : {};
+      const id = campaign.campaign_id;
+      const idText = typeof id === "number" || typeof id === "string" ? String(id) : "";
+      if (entry.type !== "shop_manual" || !/^\d{1,32}$/.test(idText) || out.has(idText)) continue;
+      if (entry.state !== "ongoing" && entry.state !== "paused") continue;
+      const name = typeof entry.title === "string" && entry.title.trim() !== "" ? entry.title.trim() : undefined;
+      out.set(idText, name);
+    }
+  }
+  return [...out].map(([id, name]) => ({ id, ...(name ? { name } : {}) }));
 }
 
 /** The four read calls of a campaign edit page (Connector 0.3.11). */

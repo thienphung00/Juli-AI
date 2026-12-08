@@ -26,6 +26,11 @@ UPGRADE_CODE = "connector_upgrade_required"
 #: accepted (the minimum above is separate) but get no ``order_income_unsettled`` day list
 #: (``read_days``) and no market search (``market``).
 VERSION_0_3_38 = (0, 3, 38)
+#: batch 7 (7-B, D366/D367): the first Connector that reads every Shopee ads type (DVHT Shop+,
+#: DVHT Livestream, the automatic shop-level campaign) and sends the DVHT Shop+ keywords. The
+#: backend accepts a Connector's ``ads_keyword_period`` post only from this version; an older
+#: Connector keeps posting everything else as before (the release order: backend first).
+VERSION_0_3_39 = (0, 3, 39)
 
 _VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 

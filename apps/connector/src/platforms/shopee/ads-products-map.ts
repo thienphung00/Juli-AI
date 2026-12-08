@@ -90,8 +90,19 @@ function emptyTable(data: unknown): boolean {
  * table is a real zero day: a 0-row post (`answeredEmpty`). Without the job, or with a campaign not answered for the
  * window, an empty table posts nothing (as before) but is no drift either.
  */
-export function mapAdsProducts(responses: ReaderResponse[], capturedAt: number, job?: Pick<ReaderJob, "campaignIds" | "budgetCut" | "v2">): Mapped[] {
-  const answers = responses.filter((r) => r.endpoint === "ads_mpd_products" && classify(r.status, r.body) === "ok");
+export function mapAdsProducts(
+  responses: ReaderResponse[],
+  capturedAt: number,
+  job?: Pick<ReaderJob, "campaignIds" | "budgetCut" | "v2">,
+  endpoint: "ads_mpd_products" | "ads_gms_products" = "ads_mpd_products",
+): Mapped[] {
+  // batch 7 (7-B, B1/D367): the automatic shop-level campaign's per-product table
+  // (product/gms/list_item_product_performance, one day per answer) maps the same way. Its answer body is
+  // not recorded yet (shape: request bodies + field names 2026-12-08, response bodies pending), so an
+  // answer it cannot read is a soft notice, never a drift that would stop ads_campaign_period.
+  const soft = endpoint === "ads_gms_products";
+  const label = soft ? "product/gms/list_item_product_performance" : "product/mpd/list_item_product_performance";
+  const answers = responses.filter((r) => r.endpoint === endpoint && classify(r.status, r.body) === "ok");
   const posts: Mapped[] = [];
   // One post per window (campaigns read together share the page's window).
   const windows = new Map<string, { period: { start: string; end: string }; rows: Row[]; empty: Set<string> }>();
@@ -144,15 +155,18 @@ export function mapAdsProducts(responses: ReaderResponse[], capturedAt: number, 
       slot.rows.push(row);
     }
   }
-  const drift = driftOf(issues.unexpected, issues.missing);
+  const found = driftOf(issues.unexpected, issues.missing);
+  const drift = soft ? null : found;
+  const notice = soft && found ? `soft_drift:ads_campaign_period:${[...found.unexpected, ...found.missing].join(",")}` : undefined;
   if (drift && windows.size === 0) {
     const today = new Date().toISOString().slice(0, 10);
-    return [{ dataset: "ads_campaign_period", endpoint: "product/mpd/list_item_product_performance", date: today, orderType: "placed", granularity: "period", rows: [], drift }];
+    return [{ dataset: "ads_campaign_period", endpoint: label, date: today, orderType: "placed", granularity: "period", rows: [], drift }];
   }
   for (const { period, rows, empty } of windows.values()) {
     const post: Mapped = {
       dataset: "ads_campaign_period",
-      endpoint: "product/mpd/list_item_product_performance",
+      endpoint: label,
+      ...(notice ? { notice } : {}),
       date: period.end,
       periodStart: period.start,
       // The ads section counts placed orders (D85.3).
