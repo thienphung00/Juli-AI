@@ -54,8 +54,9 @@ Rules:
   a guessed ``in_transit`` / ``pending``, with warning ``status_unrecognised:<raw>``, never a
   crash.
 - A line item without a ``product_id`` is stored under the ONE placeholder item
-  ``sku:unmapped`` with the item-level variation (as the Shopee writer does, ``item_ids``); its
-  SKU stays in ``variation_sku``.
+  ``sku:unmapped``; its ``sku_id`` is kept as the variation (batch 7, b6-gap-sku-dropped; the
+  item-level variation only when the line has no ``sku_id`` either); its seller SKU stays in
+  ``variation_sku``.
 - Money is ``Decimal`` from the payload strings; an order or statement whose currency is not
   VND is skipped (no lines, no settlement) with warning ``currency_not_vnd``.
 - Timestamps: unix seconds -> aware UTC ``datetime``; the writer stores ``day`` = the VN date.
@@ -109,7 +110,7 @@ logger = logging.getLogger(__name__)
 
 PLATFORM = "tiktok"
 CURRENCY = "VND"
-ORDER_SOURCE_VERSION = "tiktok:order/202309"
+ORDER_SOURCE_VERSION = "tiktok:order/202309+paid1"
 #: ``+fees2`` (batch 6 B6-12): the settlement of the one fee-key table (:data:`FEE_KEYS`); a
 #: stored settlement of another version is re-mapped by the nightly reconcile.
 STATEMENT_SOURCE_VERSION = "tiktok:finance/202501+fees2"
@@ -412,6 +413,31 @@ def map_return_status(raw: Any) -> tuple[str | None, str | None]:
     return None, f"{WARN_RETURN_STATUS}:{_code(raw)}"
 
 
+#: TikTok order statuses that mean "payment not yet confirmed": UNPAID and AWAITING_PAYMENT.
+#: ON_HOLD is a PAID status (inside the buyer's cancel window, ``order_status``), so it is not
+#: here. An unknown status is kept unpaid too (never a guess, owner #327).
+_NOT_PAID_STATUSES = frozenset({"UNPAID", "AWAITING_PAYMENT"})
+
+
+def paid_at_of(order: Mapping[str, Any], ordered_at: datetime) -> datetime | None:
+    """The line's ``paid_at``. TikTok states ``paid_time`` for prepaid orders only: a COD order
+    has none, yet it is a confirmed order. As on Shopee (a line past "Chờ thanh toán" is
+    confirmed at its creation), a missing ``paid_time`` becomes the create time once the order is
+    past awaiting payment (ON_HOLD included: it is paid); it stays None for UNPAID /
+    AWAITING_PAYMENT, for a
+    cancellation with no payment time (cancelled before payment) and for an unknown status."""
+    stated = _time(order.get("paid_time"))
+    if stated is not None:
+        return stated
+    raw = order.get("status")
+    if _cancelled(raw):
+        return None
+    key = _key(raw)
+    if key in _NOT_PAID_STATUSES or key not in _STATUS_MAP:
+        return None
+    return ordered_at
+
+
 def map_status(
     raw: Any, *, paid: bool = False, return_status: Any = None
 ) -> tuple[str | None, str | None]:
@@ -484,7 +510,7 @@ def map_order_lines(
         return [], [WARN_NO_LINES]
     items = [it for _, it in sorted(enumerate(raw_items), key=_id_order)]
     payment = _map(order.get("payment"))
-    paid_at = _time(order.get("paid_time"))
+    paid_at = paid_at_of(order, ordered_at)
     order_status, warning = map_status(order.get("status"), paid=paid_at is not None)
     if warning:
         warnings.append(warning)
@@ -556,9 +582,7 @@ def map_order_lines(
                 paid_at=paid_at,
                 completed_at=delivered_at if status in _DONE else None,
                 item_id=product_id or UNMAPPED_ITEM,
-                variation_id=(_text(item.get("sku_id")) or "")
-                if product_id
-                else ITEM_LEVEL_VARIATION,
+                variation_id=_text(item.get("sku_id")) or ITEM_LEVEL_VARIATION,
                 variation_name=_text(item.get("sku_name"), 128),
                 variation_sku=_text(item.get("seller_sku"), 128),
                 qty=1,

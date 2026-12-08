@@ -1122,8 +1122,8 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
 
 #: Datasets a platform API sync fetches itself and watches for drift (batch 6, T6-G): the TikTok
 #: poll steps whose answer has field expectations (``integrations/tiktok/schema_expectations``,
-#: ``Expectation.dataset``). Returns and inventory are polled too but have no expectations yet,
-#: so they are not listed until they do. They share the drift row
+#: ``Expectation.dataset``). Batch 7 (b6-gap-drift-unwatched) added returns, inventory and the
+#: analytics stage (soft-only: no required field, so it never stops). They share the drift row
 #: (``ingest_dataset_status``) with the Connector datasets above but are never in ``DATASETS``:
 #: no Connector posts them, so the gateway and the payload allowlist must not accept them, and
 #: ``dataset_status`` (the seller's Connector page, the popup) does not list them.
@@ -1131,6 +1131,9 @@ API_DATASETS: frozenset[tuple[str, str]] = frozenset(
     {
         ("tiktok", "orders"),
         ("tiktok", "products"),
+        ("tiktok", "returns"),
+        ("tiktok", "inventory"),
+        ("tiktok", "analytics"),
     }
 )
 

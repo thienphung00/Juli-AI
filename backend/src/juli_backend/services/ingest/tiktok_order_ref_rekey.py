@@ -325,24 +325,50 @@ async def rekey_shop(
 SessionFactory = Callable[[], Any]
 
 
+@dataclass(frozen=True)
+class RekeyShop:
+    shop_id: uuid.UUID
+
+
+async def enumerate_rekey_shops(session: AsyncSession) -> list[Any]:
+    """Every active TikTok shop, pollable or not (b6-gap-rekey-unpollable): an expired or
+    disconnected shop keeps raw-keyed rows too. Postgres reads ids through the SECURITY DEFINER
+    ``enumerate_tiktok_shop_ids()`` (migration 148); SQLite (unit tests) has no RLS. The pollable
+    set is added, so the sandbox shop (a ``sandbox_write`` credential) stays covered."""
+    from juli_backend.database import Shop
+    from juli_backend.workers.services.polling.ingestion import enumerate_pollable_shops
+
+    if session.get_bind().dialect.name == "postgresql":
+        rows = await session.execute(
+            text("SELECT out_shop_id FROM public.enumerate_tiktok_shop_ids()")
+        )
+        ids = {row[0] for row in rows.all()}
+    else:
+        listed = await session.execute(
+            select(Shop.id).where(Shop.platform == PLATFORM, Shop.is_active.is_not(False))
+        )
+        ids = {row[0] for row in listed.all()}
+    ids |= {shop.shop_id for shop in await enumerate_pollable_shops(session)}
+    return [RekeyShop(shop_id) for shop_id in sorted(ids, key=str)]
+
+
 async def run_rekey_fanout(
     session_factory: SessionFactory,
     *,
     enumerate_fn: Callable[[AsyncSession], Awaitable[list[Any]]] | None = None,
     rekey_fn: Callable[..., Awaitable[RekeyResult]] | None = None,
 ) -> int:
-    """Every pollable TikTok shop, each in its own session and sticky scope; a failing shop is
-    logged and the walk goes on. Returns the number of shops done. Without a master key the
-    run stops before reading anything (logged once)."""
+    """Every active TikTok shop (pollable or not), each in its own session and sticky scope; a
+    failing shop is logged and the walk goes on. Returns the number of shops done. Without a
+    master key the run stops before reading anything (logged once)."""
     from juli_backend.database.tenant_context import with_sticky_shop_scope
-    from juli_backend.workers.services.polling.ingestion import enumerate_pollable_shops
 
     try:
         tiktok_ref_fn(uuid.UUID(int=0))
     except OrderRefKeyUnavailable:
         logger.error("tiktok_order_ref_rekey_skipped", extra={"reason": "key_unavailable"})
         return 0
-    enumerate_shops = enumerate_fn or enumerate_pollable_shops
+    enumerate_shops = enumerate_fn or enumerate_rekey_shops
     rekey = rekey_fn or rekey_shop
     async with session_factory() as session:
         shops = await enumerate_shops(session)
@@ -366,6 +392,8 @@ async def run_rekey_fanout(
 
 
 __all__ = [
+    "RekeyShop",
+    "enumerate_rekey_shops",
     "LOCK_PREFIX",
     "TABLES",
     "Plan",

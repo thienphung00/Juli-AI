@@ -994,6 +994,7 @@ async def after_ingest(
                 ordered = sorted(wanted)
                 days = ordered[-HOOK_MAX_DAYS:]
                 await mark_outdated(session, shop_id, ordered[:-HOOK_MAX_DAYS])
+        async with session.begin_nested():
             await rebuild_days(session, shop_id, days)
     except (SQLAlchemyError, RuntimeError, ArithmeticError, LookupError, TypeError, ValueError):
         # the ingest must not fail because a derived table did
@@ -1002,6 +1003,17 @@ async def after_ingest(
             extra={"shop_id": str(shop_id), "dataset": dataset, "days": len(days)},
             exc_info=True,
         )
+        # B7: the failed inline rebuild leaves its days queued for rebuild_outdated, not stale
+        # until the night job (its own savepoint; only on failure, so no extra write otherwise)
+        try:
+            async with session.begin_nested():
+                await mark_outdated(session, shop_id, days)
+        except (SQLAlchemyError, RuntimeError):
+            logger.warning(
+                "shopee_metrics_mark_outdated_failed",
+                extra={"shop_id": str(shop_id), "days": len(days)},
+                exc_info=True,
+            )
         return
     await funnel_check.check_days(session, shop_id, days)  # logs only, never raises
 

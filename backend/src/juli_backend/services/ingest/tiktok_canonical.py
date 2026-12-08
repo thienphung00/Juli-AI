@@ -63,11 +63,17 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.integrations.tiktok import ORDER_DETAIL_PATH, RateLimiter, TikTokAPIError
+from juli_backend.integrations.tiktok.exceptions import (
+    AuthenticationError,
+    PermissionDeniedError,
+    RateLimitError,
+    TikTokSystemError,
+)
 from juli_backend.models.ingest import ORDER_TYPE_NONE, SOURCE_API, IngestRawPayload
 from juli_backend.models.models import BronzeOrderRawPayload, Order, Return
 from juli_backend.models.order_costs import ORDER_LEVEL, OrderFinanceTransaction
@@ -95,6 +101,12 @@ ORDER_DETAIL_MAX_IDS = 50
 DEFAULT_REFETCH_PER_CYCLE = 100
 #: B6-12: API settlements of an older ``STATEMENT_SOURCE_VERSION`` re-mapped per reconcile run.
 OUTDATED_SETTLEMENTS_PER_RUN = 5000
+#: per-run cap of the paid-at re-map (:func:`_remap_unpaid_lines`)
+OUTDATED_ORDERS_PER_RUN = 3000
+#: stale refs read per page by the paid-at re-map
+REMAP_PAGE = 1000
+#: extra Get Order Detail calls a re-fetch cycle spends bisecting a failed batch
+BISECT_CALLS_PER_CYCLE = 6
 #: Ids per ``IN (...)`` read.
 _READ_CHUNK = 500
 #: The dataset name the day hook is called with.
@@ -231,6 +243,7 @@ class InMemoryRefetchQueue:
 
     def __init__(self) -> None:
         self.ids: dict[uuid.UUID, set[str]] = {}
+        self.tail: dict[uuid.UUID, set[str]] = {}
 
     def push(self, shop_id: uuid.UUID, order_ids: Iterable[str]) -> int:
         bucket = self.ids.setdefault(shop_id, set())
@@ -238,11 +251,22 @@ class InMemoryRefetchQueue:
         bucket.update(str(i) for i in order_ids if i)
         return len(bucket) - before
 
+    def push_tail(self, shop_id: uuid.UUID, order_ids: Iterable[str]) -> int:
+        """Ids popped only after every other queued id (a bisected batch's untried parts)."""
+        tail = self.tail.setdefault(shop_id, set())
+        before = len(tail)
+        tail.update(str(i) for i in order_ids if i)
+        return len(tail) - before
+
     def pop(self, shop_id: uuid.UUID, limit: int) -> list[str]:
         bucket = self.ids.get(shop_id, set())
+        tail = self.tail.setdefault(shop_id, set())
         out = sorted(bucket)[: max(0, limit)]
         bucket.difference_update(out)
-        return out
+        more = sorted(tail - set(out))[: max(0, limit - len(out))]
+        tail.difference_update(more)
+        tail.difference_update(out)
+        return out + more
 
 
 class RedisRefetchQueue:
@@ -1006,10 +1030,112 @@ class TikTokCanonicalSync:
                     "tiktok_canonical_refetch_failed",
                     extra={"shop_id": str(self.shop_id), "error": _error_label(exc)},
                 )
-                if queue is not None:
-                    queue.push(self.shop_id, [i for b in batches[position:] for i in b])
-                return
+                after = [i for b in batches[position + 1 :] for i in b]
+                if _transient(exc):  # the whole call failed for a reason that is not the ids
+                    self._requeue(queue, batch + after)
+                    return
+                # a request error: one bad id may poison the batch: bisect it
+                if not await self._bisect(batch, fetch_details, queue, fetch_errors, after):
+                    return
+                continue
             await self._on_orders(orders)
+
+    def _requeue(self, queue: RefetchQueue | None, ids: list[str]) -> None:
+        if queue is None:
+            logger.warning(
+                "tiktok_canonical_refetch_not_queued",
+                extra={"shop_id": str(self.shop_id), "orders": len(ids)},
+            )
+            return
+        queue.push(self.shop_id, ids)
+
+    def _drop(self, order_id: str, exc: BaseException | None) -> None:
+        logger.warning(
+            "tiktok_canonical_refetch_dropped",
+            extra={
+                "shop_id": str(self.shop_id),
+                "order_ref": _drop_ref(self.shop_id, order_id),
+                "error": _error_label(exc) if exc is not None else "request_error",
+            },
+        )
+
+    async def _bisect(
+        self,
+        failed: list[str],
+        fetch_details: FetchDetailsFn,
+        queue: RefetchQueue | None,
+        fetch_errors: tuple[type[BaseException], ...],
+        after: list[str],
+    ) -> bool:
+        """Find the poison id of a failed batch by halving it: about ``2 * log2(n)`` calls for one
+        bad id, at most :data:`BISECT_CALLS_PER_CYCLE` extra calls a cycle (the shared limiter is
+        10 calls a minute). Untried parts go to the TAIL of the queue (:func:`_push_tail`); an
+        id that fails alone is dropped with a warning (the nightly reconcile queues it again). A
+        transient failure stops the bisection and re-queues everything untried plus ``after``.
+        Returns False when the caller must stop (transient failure)."""
+        if len(failed) == 1:  # it failed alone: nothing to split
+            self._drop(failed[0], None)
+            return True
+        todo = [failed[: len(failed) // 2], failed[len(failed) // 2 :]]
+        calls = 0
+        while todo:
+            part = todo.pop(0)
+            if calls >= BISECT_CALLS_PER_CYCLE:
+                _push_tail(queue, self.shop_id, part)
+                continue
+            calls += 1
+            try:
+                orders = list(fetch_details(part))
+            except fetch_errors as exc:
+                if _transient(exc):
+                    self._requeue(queue, [i for p in [part, *todo] for i in p] + after)
+                    return False
+                if len(part) == 1:
+                    self._drop(part[0], exc)
+                    continue
+                mid = len(part) // 2
+                todo[:0] = [part[:mid], part[mid:]]
+                continue
+            await self._on_orders(orders)
+        return True
+
+
+def _drop_ref(shop_id: uuid.UUID, order_id: str) -> str:
+    """The hashed ref of an order id for a log line (never the raw id)."""
+    try:
+        return tiktok_ref_fn(shop_id)(order_id)
+    except OrderRefKeyUnavailable:
+        return "unkeyed"
+
+
+def _push_tail(queue: RefetchQueue | None, shop_id: uuid.UUID, ids: list[str]) -> None:
+    """Queue ``ids`` behind the others: ``push_tail`` when the queue has one (the in-memory queue
+    pops sorted, so a plain push would put them back at the head). Redis ``SPOP`` is random, so
+    its plain push already has no head."""
+    if queue is None:
+        logger.warning(
+            "tiktok_canonical_refetch_not_queued",
+            extra={"shop_id": str(shop_id), "orders": len(ids)},
+        )
+        return
+    push = getattr(queue, "push_tail", None)
+    (push or queue.push)(shop_id, ids)
+
+
+def _transient(exc: BaseException) -> bool:
+    """A re-fetch failure that says nothing about the ids: rate limit (ours or TikTok's), network,
+    TikTok's own 5xx, or the shop's authorisation. Any other API error is about the request."""
+    return isinstance(
+        exc,
+        (
+            OrderRefetchRateLimitedError,
+            RateLimitError,
+            TikTokSystemError,
+            AuthenticationError,
+            PermissionDeniedError,
+            OSError,
+        ),
+    ) or not isinstance(exc, TikTokAPIError)
 
 
 # -- nightly reconcile ----------------------------------------------------------------------
@@ -1027,6 +1153,10 @@ class ReconcileResult:
     settlements_written: int = 0
     #: B6-12: stored API settlements of an older fee-key rule found (re-mapped up to the cap)
     outdated_settlements: int = 0
+    #: B7: orders re-mapped because an older mapper left their lines without ``paid_at``
+    unpaid_remapped: int = 0
+    #: B7: orders with no bronze payload queued for re-fetch (newly queued ids)
+    unpaid_queued: int = 0
     applied: CanonicalApplyResult = field(default_factory=CanonicalApplyResult)
 
 
@@ -1034,6 +1164,111 @@ def _naive_utc(day: date) -> datetime:
     return (
         datetime(day.year, day.month, day.day, tzinfo=DAY_ZONE).astimezone(UTC).replace(tzinfo=None)
     )
+
+
+async def _remap_unpaid_lines(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    ref_of: RefFn,
+    writer: DbCanonicalWriter,
+    days_fn: DaysTouchedFn,
+    result: ReconcileResult,
+    queue: RefetchQueue | None,
+) -> int:
+    """B7 live gap: fix the API lines an older :data:`ORDER_SOURCE_VERSION` wrote with no
+    ``paid_at`` (a COD order has no ``paid_time``; the mapper now confirms it at its create time).
+
+    Newest days first. An order whose full payload is in bronze is re-mapped now (captured at the
+    bronze ``received_at``, so it never outranks fresher poll data). The poll keeps no bronze, so
+    the rest are queued on ``queue`` for the next poll cycles' re-fetch by id (the same path as a
+    gap order: at most ``refetch_per_cycle()`` ids a cycle, ``ORDER_DETAIL_MAX_IDS`` a call, a
+    failed fetch re-queues its ids); the re-fetched order goes through the new mapper. The queue is
+    a set, so a nightly re-push adds nothing. At most :data:`OUTDATED_ORDERS_PER_RUN` orders are
+    handled (re-mapped or queued) a run. Touched days are rebuilt by ``days_fn``."""
+    page = REMAP_PAGE
+    handled = remapped = 0
+    last: tuple[Any, str] | None = None  # keyset (day, order_ref): the stale set shrinks
+    while handled < OUTDATED_ORDERS_PER_RUN:
+        rows = (
+            await session.execute(
+                select(ShopeeOrderLine.order_ref, func.max(ShopeeOrderLine.day))
+                .where(
+                    ShopeeOrderLine.shop_id == shop_id,
+                    ShopeeOrderLine.platform == PLATFORM,
+                    ShopeeOrderLine.source == SOURCE_API,
+                    ShopeeOrderLine.source_version != ORDER_SOURCE_VERSION,
+                    ShopeeOrderLine.paid_at.is_(None),
+                )
+                .group_by(ShopeeOrderLine.order_ref)
+                .having(
+                    true()
+                    if last is None
+                    else or_(
+                        func.max(ShopeeOrderLine.day) < last[0],
+                        and_(
+                            func.max(ShopeeOrderLine.day) == last[0],
+                            ShopeeOrderLine.order_ref > last[1],
+                        ),
+                    )
+                )
+                .order_by(func.max(ShopeeOrderLine.day).desc(), ShopeeOrderLine.order_ref)
+                .limit(page)
+            )
+        ).all()
+        if not rows:
+            break
+        wanted = {str(r[0]) for r in rows}
+        last = (rows[-1][1], str(rows[-1][0]))
+        lo = min(r[1] for r in rows) - timedelta(days=1)
+        hi = max(r[1] for r in rows) + timedelta(days=2)
+        candidates = await session.execute(  # the orders created around those days only
+            select(Order.tiktok_order_id).where(
+                Order.shop_id == shop_id,
+                Order.tiktok_created_at >= _naive_utc(lo),
+                Order.tiktok_created_at < _naive_utc(hi),
+            )
+        )
+        ids = sorted(
+            str(i) for i in candidates.scalars() if ref_of(str(i)) in wanted or str(i) in wanted
+        )
+        bronze = await latest_bronze_captures(session, shop_id, ids) if ids else {}
+        bronze = dict(list(bronze.items())[: OUTDATED_ORDERS_PER_RUN - handled])
+        if bronze:
+            applied = await apply_orders(
+                session,
+                shop_id,
+                [payload for _, payload in bronze.values()],
+                writer=writer,
+                days_fn=days_fn,
+                captured={
+                    i: at.replace(tzinfo=UTC) if at.tzinfo is None else at
+                    for i, (at, _) in bronze.items()
+                },
+            )
+            result.applied.add(applied)
+            remapped += len(bronze)
+            handled += len(bronze)
+            # a bronze payload older than the stored capture does not win the rank guard: the
+            # order stays stale, so it is re-fetched like one with no bronze
+            still = await session.execute(
+                select(ShopeeOrderLine.order_ref).where(
+                    ShopeeOrderLine.shop_id == shop_id,
+                    ShopeeOrderLine.platform == PLATFORM,
+                    ShopeeOrderLine.source_version != ORDER_SOURCE_VERSION,
+                    ShopeeOrderLine.paid_at.is_(None),
+                    ShopeeOrderLine.order_ref.in_({ref_of(i) for i in bronze} | set(bronze)),
+                )
+            )
+            left = {str(r) for r in still.scalars()}
+            requeue = [i for i in bronze if ref_of(i) in left or i in left]
+        else:
+            requeue = []
+        rest = ([i for i in ids if i not in bronze] + requeue)[: OUTDATED_ORDERS_PER_RUN - handled]
+        if rest and queue is not None:
+            result.unpaid_queued += queue.push(shop_id, rest)
+            handled += len(rest)
+    result.unpaid_remapped = remapped
+    return remapped
 
 
 async def reconcile_shop(
@@ -1104,6 +1339,13 @@ async def reconcile_shop(
             queue.push(shop_id, rest)
             result.queued = len(rest)
 
+    try:
+        async with session.begin_nested():
+            await _remap_unpaid_lines(session, shop_id, ref_of, used_writer, days_fn, result, queue)
+    except SQLAlchemyError:
+        logger.warning(
+            "tiktok_canonical_unpaid_remap_failed", extra={"shop_id": str(shop_id)}, exc_info=True
+        )
     finance = await session.execute(
         select(OrderFinanceTransaction.tiktok_order_id)
         .where(
@@ -1148,6 +1390,8 @@ async def reconcile_shop(
             "queued": result.queued,
             "settlements_written": result.settlements_written,
             "outdated_settlements": result.outdated_settlements,
+            "unpaid_remapped": result.unpaid_remapped,
+            "unpaid_queued": result.unpaid_queued,
         },
     )
     return result
@@ -1159,6 +1403,8 @@ __all__ = [
     "HOOK_DATASET",
     "ORDER_DETAIL_MAX_IDS",
     "ORDER_REFETCH_ERRORS",
+    "BISECT_CALLS_PER_CYCLE",
+    "OUTDATED_ORDERS_PER_RUN",
     "OUTDATED_SETTLEMENTS_PER_RUN",
     "REFETCH_PER_CYCLE_ENV",
     "CanonicalApplyResult",

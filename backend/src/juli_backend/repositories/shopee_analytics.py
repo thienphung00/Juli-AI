@@ -26,6 +26,7 @@ from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.market import MarketKeywordMetric, MarketListingSnapshot
 from juli_backend.models.models import InventoryItem, Product
 from juli_backend.models.platform_data import (
+    ITEM_LEVEL_VARIATION,
     PlatformItem,
     PlatformPeriodMetric,
     PlatformPromotion,
@@ -279,6 +280,13 @@ class _TikTokProducts(ShopScopedRepo[Product]):
     async def rows(self, shop_id: uuid.UUID, *criteria: Any) -> list[Product]:
         return await self._all(self._scoped(shop_id, _tiktok_only(shop_id), *criteria))
 
+    async def has(self, shop_id: uuid.UUID, item_id: str) -> bool:
+        return await self._exists(
+            self._scoped(
+                shop_id, _tiktok_only(shop_id), Product.tiktok_product_id == item_id
+            ).with_only_columns(Product.id)
+        )
+
 
 class _TikTokSkus(ShopScopedRepo[InventoryItem]):
     _model = InventoryItem
@@ -296,6 +304,21 @@ class PlatformItemsRepo(ShopScopedRepo[PlatformItem]):
     async def all_items(self, shop_id: uuid.UUID) -> list[PlatformItem]:
         return await self._all(
             self._scoped(shop_id, PlatformItem.platform == own_platform(shop_id, PlatformItem))
+        )
+
+    async def has_item(self, shop_id: uuid.UUID, item_id: str) -> bool:
+        """Whether the shop's own listing names this item: a ``platform_items`` item-level row,
+        or for a TikTok shop (whose jobs write no ``platform_items``) a ``products`` row
+        (b6-gap-tiktok-items-422)."""
+        if await self._session.scalar(select(_tiktok_only(shop_id))):
+            return await _TikTokProducts(self._session).has(shop_id, item_id)
+        return await self._exists(
+            self._scoped(
+                shop_id,
+                PlatformItem.platform == own_platform(shop_id, PlatformItem),
+                PlatformItem.item_id == item_id,
+                PlatformItem.variation_id == ITEM_LEVEL_VARIATION,
+            ).with_only_columns(PlatformItem.id)
         )
 
     async def listed_names(self, shop_id: uuid.UUID) -> dict[str, str]:

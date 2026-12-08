@@ -29,6 +29,7 @@ from sqlalchemy import select
 
 from juli_backend.database.tenant_scoped_tables import TABLE_CLASSIFICATION_MAP
 from juli_backend.models import shop_proposals as models
+from juli_backend.models.models import Product
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.platform_data import PlatformItem
 from juli_backend.services import shop_proposals as cycle
@@ -313,6 +314,40 @@ async def test_an_item_proposal_must_name_a_listed_item(session):
         now=NOW,
     )
     assert shop_wide.item_id is None
+
+
+async def test_a_tiktok_item_proposal_reads_the_shops_products_not_platform_items(session):
+    """b6-gap-tiktok-items-422: a TikTok shop's jobs write no platform_items, so a listed
+    product (``products``) is the item; an unlisted id is still refused; another shop's
+    product never counts."""
+    _, shop = await make_tenant(session)
+    shop.platform = "tiktok"
+    _, other = await make_tenant(session)
+    other.platform = "tiktok"
+    for owner, product_id in ((shop, "7001"), (other, "7002")):
+        session.add(
+            Product(
+                id=uuid.uuid4(),
+                shop_id=owner.id,
+                tiktok_product_id=product_id,
+                name="Synthetic product",
+                status="ACTIVATE",
+                update_time=NOW,
+            )
+        )
+    await session.flush()
+
+    made = await cycle.create(
+        session, shop.id, "tiktok", _draft(item_id="7001"), staff_id=None, now=NOW
+    )
+    assert made.item_id == "7001"
+    for missing in ("7002", "9999"):
+        with pytest.raises(cycle.ProposalError) as unknown:
+            await cycle.create(
+                session, shop.id, "tiktok", _draft(item_id=missing), staff_id=None, now=NOW
+            )
+        assert unknown.value.code == cycle.ERROR_UNKNOWN_ITEM
+        assert unknown.value.status == 422
 
 
 # =========================================================================== Ops routes

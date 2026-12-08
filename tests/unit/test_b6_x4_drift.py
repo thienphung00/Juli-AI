@@ -197,14 +197,19 @@ async def test_the_connector_still_cannot_report_a_tiktok_api_dataset(session):
 
 
 def test_the_tiktok_api_datasets_sit_beside_the_gateway_datasets_and_never_in_them():
-    polled = {("tiktok", s.resource_attr) for s in orchestrate._CLIENT_SHOP_A_POLL_STEPS}
+    # the analytics stage is watched too (batch 7, b6-gap-drift-unwatched), soft only
+    polled = {("tiktok", s.resource_attr) for s in orchestrate._CLIENT_SHOP_A_POLL_STEPS} | {
+        ("tiktok", "analytics")
+    }
     assert mapping.API_DATASETS <= polled
     assert not mapping.API_DATASETS & set(mapping.DATASETS)
     assert all(mapping.dataset_spec(p, d) is None for p, d in mapping.API_DATASETS)
     # listed == watched: a dataset is listed only when its answer has field expectations
     tagged = {e.dataset for e in sx.EXPECTATIONS if e.dataset is not None}
     assert {("tiktok", d) for d in tagged} == mapping.API_DATASETS
-    assert {("tiktok", "returns"), ("tiktok", "inventory")}.isdisjoint(mapping.API_DATASETS)
+    assert {("tiktok", "returns"), ("tiktok", "inventory"), ("tiktok", "analytics")} <= (
+        mapping.API_DATASETS
+    )
 
 
 async def test_dataset_status_output_is_unchanged_for_both_platforms(session):
@@ -260,7 +265,12 @@ def test_required_fields_are_expected_fields_and_only_dataset_endpoints_have_the
     for e in sx.EXPECTATIONS:
         assert e.required <= e.expected, e.endpoint
         assert not e.required or e.dataset is not None, e.endpoint
-    assert {e.dataset for e in sx.EXPECTATIONS if e.required} == {"orders", "products"}
+    assert {e.dataset for e in sx.EXPECTATIONS if e.required} == {
+        "orders",
+        "products",
+        "returns",
+        "inventory",
+    }  # analytics is watched, never stopped
 
 
 def test_a_missing_required_field_is_hard_and_carries_the_api_version():
