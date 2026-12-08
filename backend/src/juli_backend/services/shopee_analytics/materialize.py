@@ -100,9 +100,11 @@ logger = logging.getLogger(__name__)
 #: revenue, a lone-variation cost reaches an unresolved line; 14 (batch 1205-b): a day stores a
 #: stated 0 for cancelled / returned (key present = covered) and the returned keys; 15 (batch 6):
 #: a TikTok day with an unsettled delivered order gets a fee estimate from the shop's learned
-#: settlement rates (``detail.fee_rate``), its profit gate reads the registry. Bump it to
-#: rebuild every shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 15
+#: settlement rates (``detail.fee_rate``), its profit gate reads the registry; 16 (batch 6
+#: B6-12): a TikTok settlement's every fee item counts once (``fee_other`` is a fee, affiliate
+#: keys are commission) and the learned rates cover ``fee_other``. Bump it to rebuild every
+#: shop's stored days automatically (:func:`rebuild_outdated`).
+ROWS_VERSION = 16
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
