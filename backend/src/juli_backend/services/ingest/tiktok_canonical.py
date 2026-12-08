@@ -63,11 +63,17 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.integrations.tiktok import ORDER_DETAIL_PATH, RateLimiter, TikTokAPIError
+from juli_backend.integrations.tiktok.exceptions import (
+    AuthenticationError,
+    PermissionDeniedError,
+    RateLimitError,
+    TikTokSystemError,
+)
 from juli_backend.models.ingest import ORDER_TYPE_NONE, SOURCE_API, IngestRawPayload
 from juli_backend.models.models import BronzeOrderRawPayload, Order, Return
 from juli_backend.models.order_costs import ORDER_LEVEL, OrderFinanceTransaction
@@ -97,6 +103,8 @@ DEFAULT_REFETCH_PER_CYCLE = 100
 OUTDATED_SETTLEMENTS_PER_RUN = 5000
 #: per-run cap of the paid-at re-map (:func:`_remap_unpaid_lines`)
 OUTDATED_ORDERS_PER_RUN = 3000
+#: stale refs read per page by the paid-at re-map
+REMAP_PAGE = 1000
 #: Ids per ``IN (...)`` read.
 _READ_CHUNK = 500
 #: The dataset name the day hook is called with.
@@ -1008,10 +1016,59 @@ class TikTokCanonicalSync:
                     "tiktok_canonical_refetch_failed",
                     extra={"shop_id": str(self.shop_id), "error": _error_label(exc)},
                 )
-                if queue is not None:
-                    queue.push(self.shop_id, [i for b in batches[position:] for i in b])
-                return
+                after = [i for b in batches[position + 1 :] for i in b]
+                if _transient(exc):  # the whole call failed for a reason that is not the ids
+                    if queue is not None:
+                        queue.push(self.shop_id, batch + after)
+                    return
+                # a request error: one bad id may poison the batch, so retry the ids one by one
+                if not await self._refetch_singly(batch, fetch_details, queue, fetch_errors, after):
+                    return
+                continue
             await self._on_orders(orders)
+
+    async def _refetch_singly(
+        self,
+        batch: list[str],
+        fetch_details: FetchDetailsFn,
+        queue: RefetchQueue | None,
+        fetch_errors: tuple[type[BaseException], ...],
+        after: list[str],
+    ) -> bool:
+        """Re-fetch a failed batch id by id. An id that still fails alone is dropped from the
+        queue with a warning (the nightly reconcile queues it again: one try a day). A transient
+        failure part way re-queues the ids not yet tried plus ``after`` and returns False."""
+        for n, order_id in enumerate(batch):
+            try:
+                orders = list(fetch_details([order_id]))
+            except fetch_errors as exc:
+                if _transient(exc):
+                    if queue is not None:
+                        queue.push(self.shop_id, batch[n:] + after)
+                    return False
+                logger.warning(
+                    "tiktok_canonical_refetch_dropped",
+                    extra={"shop_id": str(self.shop_id), "error": _error_label(exc)},
+                )
+                continue
+            await self._on_orders(orders)
+        return True
+
+
+def _transient(exc: BaseException) -> bool:
+    """A re-fetch failure that says nothing about the ids: rate limit (ours or TikTok's), network,
+    TikTok's own 5xx, or the shop's authorisation. Any other API error is about the request."""
+    return isinstance(
+        exc,
+        (
+            OrderRefetchRateLimitedError,
+            RateLimitError,
+            TikTokSystemError,
+            AuthenticationError,
+            PermissionDeniedError,
+            OSError,
+        ),
+    ) or not isinstance(exc, TikTokAPIError)
 
 
 # -- nightly reconcile ----------------------------------------------------------------------
@@ -1061,8 +1118,9 @@ async def _remap_unpaid_lines(
     failed fetch re-queues its ids); the re-fetched order goes through the new mapper. The queue is
     a set, so a nightly re-push adds nothing. At most :data:`OUTDATED_ORDERS_PER_RUN` orders are
     handled (re-mapped or queued) a run. Touched days are rebuilt by ``days_fn``."""
-    page = 1000
-    handled = remapped = offset = 0
+    page = REMAP_PAGE
+    handled = remapped = 0
+    done: set[str] = set()  # refs handled this run: re-mapped orders leave the stale set
     while handled < OUTDATED_ORDERS_PER_RUN:
         rows = (
             await session.execute(
@@ -1073,17 +1131,17 @@ async def _remap_unpaid_lines(
                     ShopeeOrderLine.source == SOURCE_API,
                     ShopeeOrderLine.source_version != ORDER_SOURCE_VERSION,
                     ShopeeOrderLine.paid_at.is_(None),
+                    ShopeeOrderLine.order_ref.not_in(done) if done else true(),
                 )
                 .group_by(ShopeeOrderLine.order_ref)
                 .order_by(func.max(ShopeeOrderLine.day).desc(), ShopeeOrderLine.order_ref)
                 .limit(page)
-                .offset(offset)
             )
         ).all()
         if not rows:
             break
-        offset += page
         wanted = {str(r[0]) for r in rows}
+        done |= wanted
         lo = min(r[1] for r in rows) - timedelta(days=1)
         hi = max(r[1] for r in rows) + timedelta(days=2)
         candidates = await session.execute(  # the orders created around those days only

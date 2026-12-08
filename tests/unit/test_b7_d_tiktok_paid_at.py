@@ -322,3 +322,104 @@ async def test_a_bronze_payload_older_than_the_stored_read_leaves_the_order_queu
     )
 
     assert result.unpaid_remapped == 1 and queue.ids[shop.id] == {order_id}
+
+
+async def test_no_stale_order_is_skipped_across_pages(session, monkeypatch) -> None:
+    """More stale orders than one page, some with bronze, some without: every one is handled."""
+    monkeypatch.setattr(tc, "REMAP_PAGE", 2)
+    _, shop = await make_tenant(session, platform="tiktok")
+    ids = [f"9000000000000001{n:02d}" for n in range(7)]
+    refs_by_id = {}
+    for n, order_id in enumerate(ids):
+        refs_by_id[order_id] = await _seed_cod_order(session, shop, order_id)
+        if n % 2:  # no bronze: a poll-only order
+            await session.execute(
+                delete(BronzeOrderRawPayload).where(
+                    BronzeOrderRawPayload.tiktok_order_id == order_id
+                )
+            )
+        await tc.apply_orders(
+            session,
+            shop.id,
+            [_order(order_id)],
+            days_fn=_Days(),
+            captured={order_id: datetime(2026, 9, 21, tzinfo=UTC)},
+        )
+    await session.execute(
+        update(ShopeeOrderLine).values(paid_at=None, source_version="tiktok:order/202309")
+    )
+    queue = tc.InMemoryRefetchQueue()
+
+    result = await tc.reconcile_shop(
+        session, shop.id, start=DAY, end=DAY, queue=queue, days_fn=_Days()
+    )
+
+    assert result.unpaid_remapped == 4 and result.unpaid_queued == 3
+    assert queue.ids[shop.id] == {ids[1], ids[3], ids[5]}
+    stale = [r for r in await _lines(session) if r.paid_at is None]
+    assert {r.order_ref for r in stale} == {refs_by_id[i] for i in (ids[1], ids[3], ids[5])}
+
+
+async def test_a_poison_id_is_dropped_and_the_rest_of_its_batch_is_fetched(session) -> None:
+    from juli_backend.integrations.tiktok.exceptions import TikTokAPIError
+
+    _, shop = await make_tenant(session, platform="tiktok")
+    good, bad = "900000000000000201", "900000000000000202"
+    queue = tc.InMemoryRefetchQueue()
+    queue.push(shop.id, [good, bad, "900000000000000203"])
+    calls: list[list[str]] = []
+
+    def fetch(batch: list[str]) -> list[dict]:
+        calls.append(list(batch))
+        if bad in batch:
+            raise TikTokAPIError(code=12052, message="invalid order id")
+        return [_order(i) for i in batch]
+
+    sync = tc.TikTokCanonicalSync(session, shop.id, days_fn=_Days())
+    await sync.finish(fetch_details=fetch, queue=queue)
+
+    assert calls[0] == [good, bad, "900000000000000203"]
+    assert [good] in calls and [bad] in calls
+    assert not queue.ids[shop.id]  # the poison id is dropped, not re-queued
+    assert len({r.order_ref for r in await _lines(session)}) == 2
+
+
+async def test_a_transient_failure_requeues_every_id(session) -> None:
+    from juli_backend.integrations.tiktok.exceptions import RateLimitError
+
+    _, shop = await make_tenant(session, platform="tiktok")
+    ids = [f"9000000000000003{n:02d}" for n in range(60)]
+    queue = tc.InMemoryRefetchQueue()
+    queue.push(shop.id, ids)
+    calls: list[int] = []
+
+    def fetch(batch: list[str]) -> list[dict]:
+        calls.append(len(batch))
+        if len(calls) == 2:
+            raise RateLimitError(code=36009002, message="slow down")
+        return [_order(i) for i in batch]
+
+    sync = tc.TikTokCanonicalSync(session, shop.id, days_fn=_Days())
+    await sync.finish(fetch_details=fetch, queue=queue)
+
+    assert calls == [50, 10]  # no single-id retries on a transient error
+    assert queue.ids[shop.id] == set(ids[50:])
+
+
+async def test_a_transient_failure_during_single_retries_requeues_the_untried(session) -> None:
+    from juli_backend.integrations.tiktok.exceptions import TikTokAPIError
+
+    _, shop = await make_tenant(session, platform="tiktok")
+    ids = ["900000000000000401", "900000000000000402", "900000000000000403"]
+    queue = tc.InMemoryRefetchQueue()
+    queue.push(shop.id, ids)
+
+    def fetch(batch: list[str]) -> list[dict]:
+        if len(batch) > 1 or batch == [ids[0]]:
+            raise TikTokAPIError(code=1, message="bad request")
+        raise OSError("network down")
+
+    sync = tc.TikTokCanonicalSync(session, shop.id, days_fn=_Days())
+    await sync.finish(fetch_details=fetch, queue=queue)
+
+    assert queue.ids[shop.id] == {ids[1], ids[2]}  # ids[0] dropped alone; the rest retried later
