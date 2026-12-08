@@ -54,8 +54,9 @@ Rules:
   a guessed ``in_transit`` / ``pending``, with warning ``status_unrecognised:<raw>``, never a
   crash.
 - A line item without a ``product_id`` is stored under the ONE placeholder item
-  ``sku:unmapped`` with the item-level variation (as the Shopee writer does, ``item_ids``); its
-  SKU stays in ``variation_sku``.
+  ``sku:unmapped``; its ``sku_id`` is kept as the variation (batch 7, b6-gap-sku-dropped; the
+  item-level variation only when the line has no ``sku_id`` either); its seller SKU stays in
+  ``variation_sku``.
 - Money is ``Decimal`` from the payload strings; an order or statement whose currency is not
   VND is skipped (no lines, no settlement) with warning ``currency_not_vnd``.
 - Timestamps: unix seconds -> aware UTC ``datetime``; the writer stores ``day`` = the VN date.
@@ -556,9 +557,7 @@ def map_order_lines(
                 paid_at=paid_at,
                 completed_at=delivered_at if status in _DONE else None,
                 item_id=product_id or UNMAPPED_ITEM,
-                variation_id=(_text(item.get("sku_id")) or "")
-                if product_id
-                else ITEM_LEVEL_VARIATION,
+                variation_id=_text(item.get("sku_id")) or ITEM_LEVEL_VARIATION,
                 variation_name=_text(item.get("sku_name"), 128),
                 variation_sku=_text(item.get("seller_sku"), 128),
                 qty=1,
