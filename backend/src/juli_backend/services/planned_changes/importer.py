@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from typing import Any
 
+from pydantic import TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,10 +45,16 @@ from juli_backend.models.shop_proposals import (
     ShopProposalExecution,
 )
 from juli_backend.services.card_events import keys
+from juli_backend.services.planned_changes import kind_rows as kr
 from juli_backend.services.planned_changes import rows as pr
 from juli_backend.services.shop_inputs import xlsx_io
 from juli_backend.services.shop_proposals import cycle as proposals
 from juli_backend.services.shop_proposals.cycle import ProposalError
+from juli_backend.services.shopee_builder import service as builder
+from juli_backend.services.shopee_builder import specs as sp
+from juli_backend.services.shopee_builder.ads_campaigns import ads_campaign_settings, real_campaigns
+from juli_backend.services.shopee_builder.context import BuilderContext, SpecRefused
+from juli_backend.services.shopee_builder.translate import to_variant
 from juli_backend.services.shopee_recommendations import config, manual, result_store, store
 from juli_backend.services.shopee_recommendations import listing as lst
 from juli_backend.services.shopee_recommendations import service as reco_service
@@ -147,25 +154,146 @@ class ApplyResult:
 # ------------------------------------------------------------------------------ template
 
 
+def _example(**cells: Any) -> list[xlsx_io.Cell]:
+    keys = [k for k, _, _ in pr.COLUMNS] + [k for k, _, _ in kr.INPUT_COLUMNS]
+    return [cells.get(k, "") for k in keys]
+
+
+def _examples() -> list[list[xlsx_io.Cell]]:
+    """Invented example rows: one per family of cards (the template's only data)."""
+    return [
+        _example(
+            ref="TD1",
+            item_id="1001",
+            kind="Sửa tên sản phẩm",
+            before="Tên cũ của sản phẩm mẫu",
+            after="Tên mới của sản phẩm mẫu",
+            reason="Đưa từ khoá chính lên đầu",
+            cost=0,
+            date="05/11/2026",
+            window=14,
+            decision="đồng ý",
+            status="chưa",
+        ),
+        _example(
+            ref="AN1",
+            item_id="1002",
+            kind="Ẩn sản phẩm",
+            reason="Gộp vào sản phẩm TD1 rồi ẩn bản cũ",
+            cost=0,
+            date="12/11/2026",
+            window=7,
+            depends_on="TD1",
+            status="chưa",
+        ),
+        _example(
+            ref="QC1",
+            kind="Đổi ngân sách ngày",
+            campaign="Tên chiến dịch của shop",
+            budget=300000,
+            reason="Tăng ngân sách tuần sale",
+            window=7,
+            status="chưa",
+        ),
+        _example(
+            ref="QC2",
+            item_id="1001",
+            items="1002, 1003",
+            kind="Chiến dịch quảng cáo mới",
+            budget=200000,
+            roas=3.5,
+            start="10/11/2026",
+            reason="Chạy sản phẩm mới",
+            status="chưa",
+        ),
+        _example(
+            ref="GG1",
+            items="1001, 1002",
+            kind="Chương Trình Của Shop",
+            value=10,
+            name="Giảm 10%",
+            start="10/11/2026",
+            end="12/11/2026",
+            reason="Giảm giá cuối tuần",
+            status="chưa",
+        ),
+        _example(
+            ref="VC1",
+            kind="Mã Giảm Giá · đơn tối thiểu",
+            discount_type="%",
+            value=5,
+            min_spend=200000,
+            max_value=30000,
+            start="10/11/2026",
+            end="20/11/2026",
+            reason="Voucher toàn shop",
+            status="chưa",
+        ),
+        _example(
+            ref="FS1",
+            item_id="1001",
+            kind="Flash Sale Của Shop",
+            price=79000,
+            units=50,
+            reason="Flash sale",
+            status="chưa",
+        ),
+        _example(
+            ref="CB1",
+            items="1001, 1002",
+            kind="Combo Khuyến Mãi",
+            discount_type="%",
+            tiers="2:5; 3:10",
+            name="Combo mùa lễ",
+            start="10/11/2026",
+            end="20/11/2026",
+            reason="Bán kèm",
+            status="chưa",
+        ),
+        _example(
+            ref="MK1",
+            item_id="1001",
+            kind="Mua Kèm Deal Sốc",
+            addons="1002 = 50.000",
+            name="Mua kèm",
+            reason="Bán kèm",
+            status="chưa",
+        ),
+        _example(
+            ref="HH1",
+            items="1001, 1002",
+            kind="Đổi hoa hồng chiến dịch mở rộng",
+            commission=8,
+            reason="Tăng hoa hồng",
+            status="chưa",
+        ),
+    ]
+
+
+def _guide_rows() -> list[list[xlsx_io.Cell]]:
+    out: list[list[xlsx_io.Cell]] = []
+    for key, label in pr.ALL_KIND_LABELS.items():
+        required, optional = (
+            kr.columns_of(key)
+            if key in kr.DEFS
+            else (["Mã (ref)", "Loại thay đổi", "Mã sản phẩm", "Sau"], [])
+        )
+        out.append([label, ", ".join(required), ", ".join(optional)])
+    for key, label in pr.REFUSED_KIND_LABELS.items():
+        out.append([label, "Không tạo từ tệp", kr.DEFS[key].reason])
+    return out
+
+
 def build_template() -> bytes:
-    """The empty sheet with the column headers and two invented example rows."""
-    head = [label for _, label, _ in pr.COLUMNS]
-    sample: list[list[xlsx_io.Cell]] = [
-        [
-            "TD1", "1001", "Sửa tên sản phẩm", "Tên cũ của sản phẩm mẫu",
-            "Tên mới của sản phẩm mẫu", "Đưa từ khoá chính lên đầu", 0, "05/11/2026", 14, "",
-            "đồng ý", "chưa",
-        ],
-        [
-            "AN1", "1002", "Ẩn sản phẩm", "", "", "Gộp vào sản phẩm TD1 rồi ẩn bản cũ",
-            0, "12/11/2026", 7, "TD1", "", "chưa",
-        ],
-    ]  # fmt: skip
-    notes = [
+    """The sheet with every column (the original twelve, then the per-kind input columns) and
+    one invented example row per family of cards; a second sheet says which columns each kind
+    reads."""
+    head = [label for _, label, _ in pr.COLUMNS] + [h for _, h, _ in kr.INPUT_COLUMNS]
+    notes: list[list[xlsx_io.Cell]] = [
         ["Cột", "Cách điền"],
         ["Mã (ref)", "Mã riêng của bạn cho từng dòng, ví dụ TD1, XM3. Không trùng nhau."],
-        ["Mã sản phẩm", "Mã sản phẩm Shopee (item id)."],
-        ["Loại thay đổi", " / ".join(pr.KIND_LABELS.values())],
+        ["Mã sản phẩm", "Mã sản phẩm Shopee (item id); không cần cho loại theo chiến dịch."],
+        ["Loại thay đổi", " / ".join(pr.ALL_KIND_LABELS.values())],
         ["Trước / Sau", "Tên sản phẩm; dòng đầu mô tả; tên hoặc link ảnh bìa; "
          "bảng phân loại (mỗi dòng: tên | giá | SKU | tồn; thêm dòng 'ẩn: mã1, mã2'); "
          "tồn kho khi đưa sản phẩm trở lại."],
@@ -176,18 +304,34 @@ def build_template() -> bytes:
         ["Trạng thái", "chưa / đang / hoàn thành. 'hoàn thành' cần Ngày thực hiện và đã đồng ý; "
          "thay đổi được ghi vào đúng ngày đó."],
         ["Tên sản phẩm", f"Tối đa {config.MAX_TITLE_CHARS} ký tự."],
+        ["Chiến dịch", "Tên hoặc mã chiến dịch quảng cáo của shop."],
+        ["Danh sách sản phẩm", "Nhiều mã sản phẩm, cách nhau bằng dấu phẩy."],
+        ["Bậc giảm", "Mua N: giá trị, ví dụ 2:5; 3:10."],
+        ["Sản phẩm mua kèm", "Mã = giá hoặc %, ví dụ 1002 = 50.000; 1003 = 20%."],
+        ["Quà / Điều kiện", "Quà: mã hoặc tên | giá vốn; điều kiện: mua 1001, đơn 300.000."],
+        ["Kiểu giảm", "% hoặc đ (combo thêm: giá đặc biệt)."],
     ]  # fmt: skip
+    guide_head: list[xlsx_io.Cell] = [
+        (c, xlsx_io.STYLE_HEADER) for c in ("Loại thay đổi", "Cột bắt buộc", "Cột tuỳ chọn")
+    ]
     return xlsx_io.write_workbook(
         [
             xlsx_io.SheetSpec(
                 pr.SHEET,
-                [[(h, xlsx_io.STYLE_HEADER) for h in head], *sample],
-                widths=[10, 16, 24, 36, 36, 32, 14, 16, 16, 16, 20, 14],
+                [[(h, xlsx_io.STYLE_HEADER) for h in head], *_examples()],
+                widths=[10, 16, 24, 36, 36, 32, 14, 16, 16, 16, 20, 14]
+                + [18] * len(kr.INPUT_COLUMNS),
             ),
             xlsx_io.SheetSpec(
                 "Hướng dẫn",
-                [[(c, xlsx_io.STYLE_HEADER) for c in notes[0]], *notes[1:]],
-                widths=[24, 100],
+                [
+                    [(c, xlsx_io.STYLE_HEADER) for c in notes[0]],
+                    *notes[1:],
+                    [],
+                    guide_head,
+                    *_guide_rows(),
+                ],
+                widths=[34, 70, 70],
             ),
         ]
     )
@@ -213,6 +357,38 @@ def _naive(value: datetime) -> datetime:
     return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
 
 
+def _type_class(info: Any, key: str, name: str) -> str:
+    raw = str((info or {}).get("campaign_type") or "").casefold()
+    text = f"{key} {name}".casefold()
+    if "gms" in raw or "gmv" in raw or "auto" in raw or "gms" in key.casefold():
+        return "auto"
+    if raw.startswith("shop") or "shop+" in text:
+        return "shop_plus"
+    return "product"
+
+
+async def _campaigns(
+    session: AsyncSession, shop_id: uuid.UUID, env: RecoEnv
+) -> list[pr.CampaignRef]:
+    """The shop's ad campaigns a campaign row may name (D372)."""
+    real = real_campaigns(env, await ads_campaign_settings(session, shop_id))
+    out: dict[str, pr.CampaignRef] = {}
+
+    def add(key: str, name: str, setting: Any) -> None:
+        if key in out:
+            return
+        info = real.match(name, key, setting)
+        out[key] = pr.CampaignRef(
+            key, name, real.id_of(name, key, setting), _type_class(info, key, name)
+        )
+
+    for alloc in env.view.ads.campaigns:
+        add(alloc.key, alloc.name, env.setting_for(alloc.key))
+    for key, setting in env.campaigns.items():
+        add(key, setting.name, setting)
+    return list(out.values())
+
+
 async def _context(
     session: AsyncSession, shop_id: uuid.UUID, env: RecoEnv, today: date
 ) -> pr.Context:
@@ -236,6 +412,7 @@ async def _context(
     for item, at in executed:
         days.setdefault(str(item), []).append(at.date())
     return pr.Context(
+        campaigns=await _campaigns(session, shop_id, env),
         today=today,
         known_items=items,
         current_titles=titles,
@@ -296,6 +473,35 @@ def _download_of(row: pr.PlannedRow) -> dict[str, Any] | None:
     return {"label": "Tải ảnh bìa mới", "ref": ref, "url": url}
 
 
+_SPEC: TypeAdapter[Any] = TypeAdapter(sp.VersionSpec)
+BREACH_TEXT = "Phương án vượt giá sàn hoặc mức chi tối đa: tạo trong trình tạo thẻ để xác nhận."
+
+
+def build_spec_card(
+    ctx: BuilderContext,
+    row: pr.PlannedRow,
+    *,
+    now: datetime,
+    depends: list[dict[str, Any]] | None = None,
+    import_number: int | None = None,
+) -> tuple[dict[str, Any] | None, str | None, dict[str, Any] | None]:
+    """D372: the card a builder user would create for the row's spec:
+    ``translate.to_variant`` -> ``manual.build_variant``. ``(card, None, variant)`` or
+    ``(None, the builder's own refusal text, None)``."""
+    assert row.spec is not None
+    spec = _SPEC.validate_python(row.spec)
+    try:
+        variant = {**to_variant(spec, ctx).variant, "spec": sp.as_json(spec)}
+    except SpecRefused as exc:
+        return None, manual.refusal(exc.code)["message"], None
+    card, why = manual.build_variant(ctx.env, variant, now=now)
+    if card is None:
+        return None, (why or manual.refusal("invalid_inputs"))["message"], None
+    if manual.breaches_of(card):
+        return None, BREACH_TEXT, None
+    return _decorate(card, row, depends, import_number), None, variant
+
+
 def build_row_card(
     env: RecoEnv,
     row: pr.PlannedRow,
@@ -303,8 +509,15 @@ def build_row_card(
     now: datetime,
     depends: list[dict[str, Any]] | None = None,
     import_number: int | None = None,
+    builder_ctx: BuilderContext | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
     """``(card, None)`` or ``(None, refusal text)``."""
+    if row.spec is not None:
+        assert builder_ctx is not None
+        card, why, _ = build_spec_card(
+            builder_ctx, row, now=now, depends=depends, import_number=import_number
+        )
+        return card, why
     cand = candidate_of(
         env, row, [d["ref"] for d in depends or [{"ref": r} for r in row.depends_on]]
     )
@@ -314,6 +527,15 @@ def build_row_card(
     card = build_card(env, cand, now=now)
     if card is None:
         return None, manual.refusal("no_order_lines")["message"]
+    return _decorate(card, row, depends, import_number), None
+
+
+def _decorate(
+    card: dict[str, Any],
+    row: pr.PlannedRow,
+    depends: list[dict[str, Any]] | None,
+    import_number: int | None,
+) -> dict[str, Any]:
     card["execution_sheet"]["dependencies"] = [
         {
             "ref": d["ref"],
@@ -344,9 +566,9 @@ def build_row_card(
         "status": row.status,
         "status_label": pr.STATUS_LABELS[row.status],
         "import_number": import_number,
-        "estimated": spec(row.kind or "title").target_metric != "none",
+        "estimated": spec(card.get("change_kind") or row.kind or "title").target_metric != "none",
     }
-    return card, None
+    return card
 
 
 def _brief(card: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -375,7 +597,7 @@ def _brief(card: dict[str, Any] | None) -> dict[str, Any] | None:
 
 async def _prepare(
     session: AsyncSession, shop_id: uuid.UUID, data: bytes, *, now: datetime
-) -> tuple[Preview, RecoEnv | None]:
+) -> tuple[Preview, RecoEnv | None, BuilderContext | None]:
     if len(data) > MAX_FILE_BYTES:
         raise ImportFileError("file too large")
     file_hash = hashlib.sha256(data).hexdigest()
@@ -383,7 +605,7 @@ async def _prepare(
     today = now.date()
     parsed, missing = pr.parse_sheet(cells, today)
     if missing:
-        return Preview(file_hash, [], [], missing), None
+        return Preview(file_hash, [], [], missing), None, None
     env = await load_env(session, shop_id, now=now)
     if env is None:
         raise ProposalError(ERROR_NO_DATA, 409, "Shop chưa có số liệu Shopee.")
@@ -391,29 +613,49 @@ async def _prepare(
     checked = pr.check_rows(parsed, ctx)
     plans: list[RowPlan] = []
     refs = {ref: card_id for ref, card_id in await _ref_cards(session, shop_id)}
+    fresh: list[RowPlan] = []
     for row in checked.rows:
         problems = list(checked.rejected.get(row.row, []))
         warns = [w for w in checked.warnings if w.row == row.row]
         action = "rejected"
-        card = None
         prior = ctx.existing.get(row.ref)
         if not problems:
             if prior is not None:
                 move = pr.state_move(prior[1], row.state())
                 action = "unchanged" if move == "same" else "advance"
             else:
-                card, why = build_row_card(env, row, now=now)
-                if card is None:
-                    problems.append(pr.Problem(row.row, row.ref, "cannot_build", "Sau", why or ""))
-                else:
-                    action = "create"
-        plans.append(RowPlan(row, action, problems, warns, card, refs.get(row.ref)))
+                action = "create"
+        plan = RowPlan(row, action, problems, warns, None, refs.get(row.ref))
+        plans.append(plan)
+        if action == "create":
+            fresh.append(plan)
+    # one builder context per file (D372): the specs of every new row share its loaded data
+    spec_plans = [p for p in fresh if p.row.spec is not None]
+    bctx: BuilderContext | None = None
+    if spec_plans:
+        bctx = await builder.build_context(
+            session,
+            shop_id,
+            [_SPEC.validate_python(p.row.spec) for p in spec_plans],
+            as_of=None,
+            now=now,
+            env=env,
+        )
+    for plan in fresh:
+        row = plan.row
+        card, why = build_row_card(env, row, now=now, builder_ctx=bctx)
+        if card is None:
+            code = "builder_refused" if row.spec is not None else "cannot_build"
+            plan.problems.append(pr.Problem(row.row, row.ref, code, "Sau", why or ""))
+            plan.action = "rejected"
+        else:
+            plan.card = card
     jobs = [result_store.Job(p.card) for p in plans if p.card is not None]
     for job, blocks in zip(
         jobs, await result_store.compute_many(session, shop_id, env, jobs, now=now), strict=True
     ):
         result_store.write_into(job.card, blocks)
-    return Preview(file_hash, plans, checked.order), env
+    return Preview(file_hash, plans, checked.order), env, bctx
 
 
 async def _ref_cards(session: AsyncSession, shop_id: uuid.UUID) -> list[tuple[str, uuid.UUID]]:
@@ -428,7 +670,7 @@ async def _ref_cards(session: AsyncSession, shop_id: uuid.UUID) -> list[tuple[st
 async def preview_import(
     session: AsyncSession, shop_id: uuid.UUID, data: bytes, *, now: datetime
 ) -> Preview:
-    preview, _ = await _prepare(session, shop_id, data, now=_naive(now))
+    preview, _, _ = await _prepare(session, shop_id, data, now=_naive(now))
     return preview
 
 
@@ -480,7 +722,14 @@ async def _decide(
         note=f"import {row.ref}",
         snapshot_extra={"code": p.code, "external_ref": row.ref, "chosen_version": 1},
     )
-    subject = ("item", row.item_id)
+    scope = card.get("scope") or {}
+    items = scope.get("product_ids") or []
+    if items:
+        subject = ("item", str(items[0])[:64])
+    elif scope.get("level") in ("shop", "campaign"):
+        subject = (scope["level"], str(scope.get("campaign_key") or "")[:64])
+    else:
+        subject = ("item", row.item_id)
     common = {
         "family": card["family"],
         "change_kind": card["change_kind"],
@@ -635,7 +884,7 @@ async def apply_import(
     """Write the valid rows; never commits (the route does). Rejected rows write nothing."""
     now = _naive(now)
     reason = clean_reason(reason)
-    preview, env = await _prepare(session, shop_id, data, now=now)
+    preview, env, bctx = await _prepare(session, shop_id, data, now=now)
     if expected_hash is not None and expected_hash != preview.file_hash:
         raise FileMismatch("the file is not the one that was checked")
     if preview.missing_columns or env is None:
@@ -672,7 +921,14 @@ async def apply_import(
         row = plan.row
         if plan.action == "create":
             depends = [{"ref": d, "code": code_of.get(d)} for d in row.depends_on]
-            card, why = build_row_card(env, row, now=now, depends=depends, import_number=number)
+            variant: dict[str, Any] | None = None
+            if row.spec is not None:
+                assert bctx is not None
+                card, why, variant = build_spec_card(
+                    bctx, row, now=now, depends=depends, import_number=number
+                )
+            else:
+                card, why = build_row_card(env, row, now=now, depends=depends, import_number=number)
             if card is None:
                 raise ProposalError(ERROR_FILE, 422, f"{ref}: {why}")
             try:
@@ -680,7 +936,8 @@ async def apply_import(
                     session,
                     shop_id,
                     [
-                        {
+                        variant
+                        or {
                             "label": row.ref,
                             "change_kind": row.kind,
                             "items": [row.item_id],
@@ -692,9 +949,10 @@ async def apply_import(
                     False,
                     actor.manual(),
                     now=now,
-                    env=env,
+                    env=bctx.env if variant is not None and bctx is not None else env,
                     cards=[card],
                     origin=ORIGIN_IMPORT,
+                    builder_ctx=bctx if variant is not None else None,
                 )
             except manual.DuplicateCard as dup:  # an open card holds it: "Đã có", the rest goes on
                 out.append(
