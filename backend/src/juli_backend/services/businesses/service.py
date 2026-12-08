@@ -598,6 +598,35 @@ async def remove_person_from_shop_business(
     return True
 
 
+async def add_shop_invitee(
+    session: AsyncSession, shop_id: uuid.UUID, user: User, *, now: datetime | None = None
+) -> bool:
+    """A shop invite was accepted (D385): the person joins the shop's whole business as a member.
+
+    Access then follows the business: every shop of it, on every platform, shops added later too.
+    True when a row was added. A no-op (False) for a shop with no business yet, and for a person
+    already ACTIVE in it (an owner keeps their role). A person REMOVED from the business earlier
+    is added again here, because this runs only when they accept a NEW invite from the team.
+    Caller commits.
+    """
+    business_id = await _shop_business_id(session, shop_id)
+    if business_id is None or await member_of(session, business_id, user.id) is not None:
+        return False
+    async with ops_role(session):
+        session.add(
+            BusinessMember(
+                id=uuid.uuid4(),
+                business_id=business_id,
+                user_id=user.id,
+                role=ROLE_MEMBER,
+                email=_email(user),
+                added_at=now or utc_now_naive(),
+                added_via=VIA_INVITE,
+            )
+        )
+    return True
+
+
 async def transfer_shop_business_owner(
     session: AsyncSession,
     shop_id: uuid.UUID,

@@ -70,13 +70,22 @@ const scheduler: ReaderScheduler = new ReaderScheduler({
   tabs: {
     async open(url) {
       // A background tab: it never takes focus from the seller.
-      const tab = await chrome.tabs.create({ url, active: false }).catch(() => undefined);
+      let tab = await chrome.tabs.create({ url, active: false }).catch(() => undefined);
+      // 0.3.39 (D379): Chrome running with no window open has nowhere to put a tab: a minimised window, unfocused
+      if (tab?.id === undefined) {
+        const win = await chrome.windows.create({ url, focused: false, state: "minimized" }).catch(() => undefined);
+        tab = win?.tabs?.[0];
+      }
       // Chrome must not discard the reader's tab while the page is still answering (0.3.15).
       if (tab?.id !== undefined) await chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => undefined);
       return tab?.id;
     },
     close: (tabId) => chrome.tabs.remove(tabId),
     send: (tabId, message) => chrome.tabs.sendMessage(tabId, message),
+    // 0.3.39 (D379): a page that did not answer in a background tab is shown once
+    async focus(tabId) {
+      await chrome.tabs.update(tabId, { active: true });
+    },
     async inspect(tabId) {
       try {
         const tab = await chrome.tabs.get(tabId);

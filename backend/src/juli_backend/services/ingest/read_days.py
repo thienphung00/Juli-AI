@@ -38,13 +38,12 @@ from juli_backend.models.ingest import (
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.ingest import min_version
-from juli_backend.services.ingest.writers import UNRESOLVED_PREFIX
+from juli_backend.services.ingest.writers import UNKNOWN_ITEM, UNRESOLVED_ITEM
 
-#: The order line the list page gave with no item and no SKU (``writers._line_item``).
-UNKNOWN_ITEM = f"{UNRESOLVED_PREFIX}unknown"
-#: Connector 0.3.32: a line its order page could not name after 3 reads; no longer handed out for
-#: a re-read, but still a hole in the C2 status ("Đang đọc đến").
-UNRESOLVED_ITEM = f"{UNRESOLVED_PREFIX}unresolved_item"
+# ``UNKNOWN_ITEM``: the order line the list page gave with no item and no SKU
+# (``writers._line_item``), a re-read hole. ``UNRESOLVED_ITEM``: Connector 0.3.32 (and, batch 7
+# G5-1, a 0.3.39 line posted with ``extra.sku_given_up``): a line its order page could not name
+# after its last read; no longer handed out for a re-read, but still a hole in the C2 status.
 
 WINDOW_DAYS = 30
 #: batch-1203 K3 (contract section 3.2 + amendment 0b): the datasets Shopee was shown to answer for
@@ -194,6 +193,44 @@ def _span(start: date, end: date, first: date, last: date) -> set[date]:
     return {lo + timedelta(days=n) for n in range((hi - lo).days + 1)} if lo <= hi else set()
 
 
+def read_vn_day(captured_at: datetime) -> date:
+    """The GMT+7 day of a capture time (naive UTC, or aware)."""
+    moment = (
+        captured_at
+        if captured_at.tzinfo is None
+        else captured_at.astimezone(UTC).replace(tzinfo=None)
+    )
+    return (moment + PLATFORM_UTC_OFFSET).date()
+
+
+#: D379: affiliate period datasets an early 0-row answer may be wrong for (Shopee's KOL / product /
+#: commission pages fill in after the shop's dashboard; the Connector's ``empty_with_data``).
+AFFILIATE_EMPTY_CHECKED = frozenset(
+    {"affiliate_commission_period", "affiliate_partner_period", "affiliate_product_period"}
+)
+#: an empty answer read this many days or more after its day is accepted as a real empty day
+AFFILIATE_EMPTY_SETTLED = timedelta(days=3)
+
+
+async def affiliate_data_days(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, first: date, last: date
+) -> set[date]:
+    """The days the shop's affiliate dashboard (``affiliate_shop_period``) shows orders or sales."""
+    rows = await session.execute(
+        select(PlatformDailyMetric.day)
+        .where(
+            PlatformDailyMetric.shop_id == shop_id,
+            PlatformDailyMetric.platform == platform,
+            PlatformDailyMetric.dataset == "affiliate_shop_period",
+            PlatformDailyMetric.day >= first,
+            PlatformDailyMetric.day <= last,
+            or_(PlatformDailyMetric.orders > 0, PlatformDailyMetric.gmv > 0),
+        )
+        .distinct()
+    )
+    return {day for (day,) in rows}
+
+
 def _read(complete: object) -> bool:
     """C14a: a post with ``complete=false`` marks no day read (SQLite returns the JSON false as
     0); a post without the field (every complete post, file imports) does."""
@@ -258,6 +295,8 @@ async def covered_days(
             IngestRawPayload.period_end,
             IngestRawPayload.source,
             IngestRawPayload.payload["complete"],
+            IngestRawPayload.captured_at,
+            IngestRawPayload.row_count,
         ).where(
             IngestRawPayload.shop_id == shop_id,
             IngestRawPayload.platform == platform,
@@ -268,18 +307,49 @@ async def covered_days(
         )
     )
     paid: set[date] = set()
-    for dataset, start, end, source, complete in posts:
+    #: D379: affiliate period days whose only posts so far are 0-row answers read early (see below)
+    early_empty: dict[str, set[date]] = {}
+    for dataset, start, posted_end, source, complete, captured_at, row_count in posts:
         if not _read(complete):
             continue  # C14a: a partial read marks no day
+        end = posted_end
+        if source == SOURCE_EXTENSION and captured_at is not None:
+            # D379: a Connector read of a day before that day ended (GMT+7) does not read the day
+            # (an order list read at 18:00 misses the evening's orders): the day stays a hole.
+            # Not version-gated on purpose (coordinator, 2026-12-08): the early reads were made by
+            # older Connectors, and re-planning those days is the wanted behaviour.
+            end = min(end, read_vn_day(captured_at) - timedelta(days=1))
+            if end < start:
+                continue
+            if (
+                dataset in AFFILIATE_EMPTY_CHECKED
+                and not row_count
+                and read_vn_day(captured_at) - end < AFFILIATE_EMPTY_SETTLED
+            ):
+                early_empty.setdefault(dataset, set()).update(_span(start, end, first, last))
+                continue
         if dataset == _BY_SETTLEMENTS:
             # a payment file import covers its own period (a Connector payment post is dated the
             # day it was read, C11, so it covers nothing); held side only
             if not extension_only and source != SOURCE_EXTENSION:
                 paid |= _span(start, end, first, last)
             continue
-        if extension_only and start != end and dataset in PER_DAY_DATASETS | _BY_POSTS_AND_ROWS:
-            continue  # R6: a multi-day post reads no single day (shop totals: by its rows below)
+        if (
+            extension_only
+            and start != posted_end
+            and dataset in PER_DAY_DATASETS | _BY_POSTS_AND_ROWS
+        ):
+            # R6: a multi-day post reads no single day (shop totals: by its rows below). The span
+            # as posted counts: a D-1..D post cut to D-1 above is still a multi-day post.
+            continue
         covered.setdefault(dataset, set()).update(_span(start, end, first, last))
+    if early_empty:
+        # D379: an affiliate KOL / product / commission day answered empty soon after the day while
+        # the shop's affiliate dashboard shows orders or sales that day is not read: it stays a
+        # hole (the Connector reads it again); with no dashboard data the empty day is real
+        with_data = await affiliate_data_days(session, shop_id, platform, first, last)
+        for dataset, days in early_empty.items():
+            covered.setdefault(dataset, set()).update(days - with_data)
     unpaid = await _unpaid_days(session, shop_id, platform, now or datetime.now(UTC), first, last)
     covered[_BY_SETTLEMENTS] = (set(covered.get("order_lines", set())) | paid) - unpaid
     for dataset in _BY_ROWS:

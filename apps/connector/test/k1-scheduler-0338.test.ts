@@ -495,7 +495,8 @@ describe("verifier warnings", () => {
     await drive(ctx);
     const lanes = (await ctx.read())?.lanes;
     expect(lanes?.byReader.traffic).toBeGreaterThan(lanes?.freshByReader?.traffic ?? 0);
-    expect(lanes?.freshByReader?.traffic).toBeGreaterThan(0);
+    // 0.3.39 (D379): the page load sits outside the fresh cap, so the fresh part is the page's own calls only
+    expect(lanes?.byLane.fresh).toBeGreaterThan(lanes?.freshByReader?.traffic ?? 0);
   });
 
   it("(b) an expired run arms the retry kick only while the day's count is under EXPIRED_RETRY_KICKS_PER_DAY", async () => {

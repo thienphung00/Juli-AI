@@ -50,6 +50,8 @@ def test_only_non_ok_readers_are_listed_with_since_when_it_began():
     assert out["orders"] == {
         "reader": "orders",
         "outcome": "partial:first_page",
+        "reason": "first_page",  # D379: the error reason beside "Lỗi"
+        "day": None,  # the tick row names no day
         "since": T0.isoformat() + "Z",
     }
 

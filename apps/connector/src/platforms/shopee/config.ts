@@ -446,6 +446,18 @@ export const READER_REREAD_DELAY_MINUTES = 2;
 export const READER_REREAD_MAX_PER_DAY = 3;
 /** 0.3.31: a page that ends without posting waits until tomorrow after this many failed runs a day. */
 export const READER_FAIL_ATTEMPTS_PER_DAY = 2;
+/**
+ * 0.3.39 (D379): a page whose tab did not open (Chrome had no window, or was closing) is opened again in
+ * the same run after these waits (ms); only after the last one does it end "open_failed". A tab that
+ * did not open is not a failed read of the page (it does not count toward READER_FAIL_ATTEMPTS_PER_DAY).
+ */
+/**
+ * 0.3.39 (D379): an affiliate period page that answers "empty" while the programme showed data is
+ * "waiting_data" (read again, not failed) for days of the last this-many finished days; an older day's
+ * empty is accepted. The backend holds the same lag (read_days.AFFILIATE_EMPTY_SETTLED, 3 days after the day).
+ */
+export const AFFILIATE_EMPTY_SETTLED_DAYS = 2;
+export const OPEN_RETRY_DELAYS_MS: readonly number[] = [2 * 60_000, 10 * 60_000, 30 * 60_000];
 
 /**
  * 0.3.29 (F4.2, contract C2): the backend's hole list names, per dataset, the days of the last

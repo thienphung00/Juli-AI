@@ -47,6 +47,8 @@ import {
   READER_KICK_RETRY_MINUTES,
   READER_REREAD_DELAY_MINUTES,
   READER_FAIL_ATTEMPTS_PER_DAY,
+  OPEN_RETRY_DELAYS_MS,
+  AFFILIATE_EMPTY_SETTLED_DAYS,
   READER_REREAD_MAX_PER_DAY,
   STOCK_MAX_ATTEMPTS_PER_DAY,
   STOCK_READ_HOUR_GMT7,
@@ -83,10 +85,10 @@ import { completedOrders, incomeReadIds, PAGE_FIX_MAX_FAILS, skuLessOrders, unse
 import { viewedItemIds } from "../product-period-map";
 import { activeItemIds, adsDayAnswer, completedTrafficDays, ongoingAdsCampaigns } from "../reader-map";
 import type { CaptureOutcome } from "./connector";
-import { catchupSummary, daysLeft, HOLE_READER_V2, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, type ReadDays, withHoleDays } from "./catchup";
+import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, HOLE_READER_V2, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, type ReadDays, withHoleDays } from "./catchup";
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
-import { blockedPath, classify, type ReaderJob, type ReaderResponse } from "../reader";
+import { answerCode, blockedPath, classify, type ReaderJob, type ReaderResponse } from "../reader";
 import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../../core/time";
 import {
   type IncomeQueued,
@@ -167,6 +169,21 @@ export function finalOutcome(outcome: string | undefined): boolean {
   return head.startsWith("done") || head === "blocked:no_permission" || OUTCOME_EMPTY.has(head);
 }
 
+/**
+ * 0.3.39 (D379): an affiliate period read whose days (yesterday when the job names none) are all within the
+ * last AFFILIATE_EMPTY_SETTLED_DAYS finished days: an "empty" answer there may only mean Shopee has not filled it yet.
+ */
+export function affiliateDaysRecent(days: readonly string[] | undefined, nowMs: number): boolean {
+  const recent = lastFinishedDays(nowMs, AFFILIATE_EMPTY_SETTLED_DAYS);
+  return (days && days.length > 0 ? days : recent.slice(0, 1)).every((day) => recent.includes(day));
+}
+
+/**
+ * 0.3.39 (D379): readers whose page loads still count against their fresh cap: order_income opens one page per
+ * order, so its cap is a cap on pages (100 requests = 10 order pages); every other cap is for the page's own calls.
+ */
+const PAGE_LOAD_IN_CAP: ReadonlySet<string> = new Set(["order_income"]);
+
 /** The lane cap, in requests, a reader's fresh job may use over the day (contract 8). */
 export function freshCap(id: ReaderId): number | undefined {
   if ((AFFILIATE_READER_IDS as readonly string[]).includes(id)) return FRESH_LANE_AFFILIATE_CAP;
@@ -243,6 +260,8 @@ export interface SchedulerTabs {
   open(url: string): Promise<number | undefined>;
   close(tabId: number): Promise<void>;
   send(tabId: number, message: unknown): Promise<unknown>;
+  /** 0.3.39 (D379): show the tab (the page's second load after "needs_template"); absent = never shown. */
+  focus?(tabId: number): Promise<void>;
   /** Whether the tab still exists and its URL (undefined when the host is not visible to us). */
   inspect(tabId: number): Promise<{ open: boolean; url?: string; discarded?: boolean }>;
 }
@@ -473,6 +492,25 @@ export function unavailableDays(posted: Record<string, string>): { dataset: stri
   return out;
 }
 
+/**
+ * 0.3.39 (D379, FU-refused-code): the hole days of a job Shopee refused outright: every answer of the day came back
+ * (HTTP 2xx) with the same Shopee error code, none was usable, and it is no login / rate / permission stop. Each of the
+ * job's hole datasets gets `refused:<code>` for that day (the backend's not_available: the day is not asked again).
+ */
+export function refusedDays(job: Pick<PlannedJob, "id" | "days">, responses: readonly ReaderResponse[]): { dataset: string; day: string; reason: string }[] {
+  const datasets = Object.entries(HOLE_READER_V2).filter(([, reader]) => reader === job.id).map(([dataset]) => dataset);
+  const out: { dataset: string; day: string; reason: string }[] = [];
+  for (const day of job.days ?? []) {
+    const answers = responses.filter((r) => r.day === day);
+    if (answers.length === 0 || answers.some((r) => r.status < 200 || r.status >= 300 || classify(r.status, r.body) !== "error")) continue;
+    const codes = new Set(answers.map((r) => answerCode(r.body)));
+    const code = [...codes][0] ?? "";
+    if (codes.size !== 1 || code === "" || code === "10000") continue;
+    for (const dataset of datasets) out.push({ dataset, day, reason: `refused:${code}` });
+  }
+  return out;
+}
+
 /** Reader notes that already name the step a 0-row orders run stopped at (0.3.26). */
 const ZERO_ROW_NOTES: ReadonlySet<string> = new Set(["no_ids_from_page", "no_order_key"]);
 
@@ -525,6 +563,9 @@ function refusalReasons(posted: Record<string, string>): string {
 /** Outcomes that count as one failed reader run today (0.3.31); reread and skip reasons do not. */
 const READER_FAIL_SKIP = new Set([
   "waiting_budget",
+  // 0.3.39 (D379): the tab did not open (Chrome, not the page), and the page has no data yet
+  "open_failed",
+  "waiting_data",
   "no_orders",
   "no_items",
   "no_campaigns",
@@ -534,6 +575,8 @@ const READER_FAIL_SKIP = new Set([
 export function readerFailureOutcome(outcome: string): boolean {
   if (outcome.startsWith("done")) return false;
   if (READER_FAIL_SKIP.has(outcome)) return false;
+  // 0.3.39 (D379): "waiting_data:<reader>" waits for Shopee, it is not a failed read
+  if (outcome.startsWith("waiting_data:")) return false;
   if (outcome.startsWith("blocked:")) return false;
   return true;
 }
@@ -746,7 +789,11 @@ export class ReaderScheduler {
       sched.role = role;
     }
     const productsFresh = (sched.productsAt ?? 0) >= stockDueAt(today) && (sched.itemIds?.length ?? 0) > 0;
-    const catchupFirst = v2 && holes ? this.catchupJobs(sched, state, holes, answer as ReadDays, shopId, today, pass) : [];
+    // 0.3.39 (D379): a page another computer reads today is not opened for its hole days either
+    const skipReaders = new Set(v2 ? (answer?.skipReaders ?? []) : []);
+    const catchupFirst = (v2 && holes ? this.catchupJobs(sched, state, holes, answer as ReadDays, shopId, today, pass) : []).filter(
+      (job) => !skipReaders.has(job.id),
+    );
     const adsHistory = this.adsHistoryPlan(sched, shopId as string);
     // contract 8: history only gets what catch-up leaves, when no reader has a hole
     const adsHistoryDays = v2 && catchupFirst.length > 0 ? [] : this.adsHistoryToday(adsHistory, sched, backfillRequestsLeft(state, today));
@@ -782,6 +829,8 @@ export class ReaderScheduler {
       ...(this.deps.readers ? { readers: this.deps.readers } : {}),
     })
       .filter((job) => (failCounts[job.id] ?? 0) < READER_FAIL_ATTEMPTS_PER_DAY)
+      // 0.3.39 (D379): one computer per page and day: a page the server says another computer read is not opened
+      .filter((job) => !skipReaders.has(job.id))
       .map((job) => (job.historyDays || job.history ? { ...job, lane: "history" as Lane } : job));
     // A same-day re-run opens pages that still have missing days. A manual
     // "Đồng bộ" also reopens a page whose last outcome did not post (KOL
@@ -864,10 +913,7 @@ export class ReaderScheduler {
   private catchupJobs(sched: ReaderSchedule, state: State, holes: NonNullable<ReaderSchedule["holes"]>, answer: ReadDays, shopId: string | undefined, today: string, pass: string): PlannedJob[] {
     if (pass === "reread") return [];
     const yday = dayMinus(today, 1);
-    const stopped = stoppedFor(state, this.deps.version);
-    const readers = (this.deps.readers ?? READER_IDS).filter(
-      (id) => readerActive(id, shopId) && READER_DATASETS[id].some((d) => !HELD_DATASETS.has(d as ReaderDataset) && !stopped.has(d)),
-    );
+    const { readers } = this.catchupReaders(state, shopId);
     const readToday = sched.readToday?.day === today ? sched.readToday.datasets : {};
     const hold = pass !== "second" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
     const itemViewed = (sched.viewedItems?.ids.length ?? 0) > 0 ? (sched.viewedItems?.ids.length as number) : (sched.itemIds?.length ?? 0);
@@ -880,8 +926,17 @@ export class ReaderScheduler {
       ...(sched.dayCost ? { measured: sched.dayCost } : {}),
       itemCount: Math.min(TRAFFIC_MAX_ITEMS, itemViewed),
       ...(answer.notAvailable ? { notAvailable: answer.notAvailable } : {}),
+      urgentBy: dayMinus(today, -CATCHUP_URGENT_DAYS),
     });
     return jobs.map((job) => ({ id: job.reader, days: job.days, lane: "catchup" as Lane }));
+  }
+
+  /** The readers the v2 catch-up lane may plan (active for the shop, a dataset not held or stopped), and the held or stopped datasets. */
+  private catchupReaders(state: State, shopId: string | undefined): { readers: ReaderId[]; skip: Set<string> } {
+    const stopped = stoppedFor(state, this.deps.version);
+    const skip = new Set<string>([...HELD_DATASETS, ...stopped]);
+    const readers = (this.deps.readers ?? READER_IDS).filter((id) => readerActive(id, shopId) && READER_DATASETS[id].some((d) => !skip.has(d)));
+    return { readers, skip };
   }
 
   /**
@@ -919,6 +974,7 @@ export class ReaderScheduler {
                   role: answer.role ?? "primary",
                   ...(answer.takeoverAt ? { takeover_at: new Date(answer.takeoverAt).toISOString() } : {}),
                   ...(answer.notAvailable ? { not_available: answer.notAvailable } : {}),
+                  ...(answer.skipReaders ? { skip_readers: answer.skipReaders } : {}),
                 }
               : {}),
           },
@@ -936,10 +992,11 @@ export class ReaderScheduler {
     }
     const holes = { day: today, datasets: parsed.datasets, ...(parsed.unsettled ? { unsettled: parsed.unsettled } : {}) };
     const v2 = parsed.contract !== undefined;
-    const planned = this.deps.readers ?? READER_IDS;
-    // v2: a dataset whose reader is planned is read by that reader; the rest still reopens a day of the per-day backfill
+    // v2: a dataset the catch-up lane plans is read by its reader; the rest still reopens a day of the per-day
+    // backfill (batch 7 A2: the same reader set catch-up uses, so an inactive / stopped reader's holes are not orphaned)
+    const { readers, skip } = this.catchupReaders(state, state.token?.shop_id);
     const reopen = Object.fromEntries(
-      Object.entries(parsed.datasets).filter(([dataset]) => isBackfillHole(dataset) && !(v2 && planned.includes(HOLE_READER_V2[dataset] as ReaderId))),
+      Object.entries(parsed.datasets).filter(([dataset]) => isBackfillHole(dataset) && !(v2 && catchupPlans(dataset, readers, skip))),
     );
     if (Object.keys(reopen).length > 0) await this.deps.sink.queueBackfillHoles?.(reopen).catch(() => undefined);
     return { holes, answer: parsed };
@@ -1200,7 +1257,9 @@ export class ReaderScheduler {
     if (left <= READER_PAGE_LOAD_COST) return this.budgetSpent(sched, run);
     // 0.3.38 (contract 8): a job never passes its lane's cap. A fresh job whose cap is spent waits (the second pass
     // tries again); a catch-up or history job whose lane is empty is dropped without a word.
-    if (this.jobRoom(state, sched, run, job) < READER_PAGE_LOAD_COST) {
+    // 0.3.39 (D379): the page load is charged outside the cap, so a job needs room for one request of its own
+    // (order_income: room for its page load, which its cap counts)
+    if (this.jobRoom(state, sched, run, job) < (PAGE_LOAD_IN_CAP.has(job.id) ? READER_PAGE_LOAD_COST : 1)) {
       const quiet = job.lane === "catchup" || job.lane === "history";
       const skipped: ReaderRun = { ...run, outcomes: quiet ? run.outcomes : withOutcome(run.outcomes, job.id, "waiting_budget", job.retry === true), index: run.index + 1 };
       return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);
@@ -1213,8 +1272,18 @@ export class ReaderScheduler {
       return "fill_busy";
     }
     const tabId = await this.deps.tabs.open(`${this.deps.origin}${readerPageUrl(job)}`);
-    if (tabId === undefined) return this.finishJob(sched, run, "open_failed", false);
-    const next = { ...(await this.charge(run, READER_PAGE_LOAD_COST)), current: { tabId, openedAt: this.deps.now() } };
+    if (tabId === undefined) {
+      // 0.3.39 (D379): the tab did not open (no Chrome window at night, or Chrome closing): the same page
+      // is tried again in this run after a growing wait; only the last try ends it "open_failed"
+      const tries = run.openTries?.[run.index] ?? 0;
+      const wait = OPEN_RETRY_DELAYS_MS[tries];
+      if (wait === undefined) return this.finishJob(sched, run, "open_failed", false);
+      const waiting: ReaderRun = { ...run, nextAt: this.deps.now() + wait, openTries: { ...run.openTries, [run.index]: tries + 1 } };
+      await this.save({ ...sched, run: waiting });
+      this.deps.later?.(wait + 1_000, () => void this.tick());
+      return "open_retry";
+    }
+    const next = { ...(await this.charge(run, READER_PAGE_LOAD_COST, true)), current: { tabId, openedAt: this.deps.now() } };
     await this.save({ ...sched, run: next });
     return "opened";
   }
@@ -1237,7 +1306,7 @@ export class ReaderScheduler {
     const { historyDays: _history, ...retry } = job;
     const tabId = await this.deps.tabs.open(`${this.deps.origin}${readerPageUrl(retry)}`);
     if (tabId === undefined) return this.finishJob(sched, closed, "timeout", false);
-    const reopened = await this.charge(closed, READER_PAGE_LOAD_COST);
+    const reopened = await this.charge(closed, READER_PAGE_LOAD_COST, true);
     const jobs = run.jobs.map((j, i) => (i === run.index ? retry : j));
     await this.save({ ...sched, run: { ...reopened, jobs, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
     return "reopened";
@@ -1249,7 +1318,11 @@ export class ReaderScheduler {
   }
 
   /** Count `n` requests against today's budget AND the current job's lane / reader (the run keeps the tally). */
-  private async charge(run: ReaderRun, n: number): Promise<ReaderRun> {
+  /**
+   * Requests against the day's budget, its lane and the reader. 0.3.39 (D379, owner 2026-12-08): a page load
+   * (`pageLoad`) sits outside the reader's fresh cap: the cap is for the page's own data calls only.
+   */
+  private async charge(run: ReaderRun, n: number, pageLoad = false): Promise<ReaderRun> {
     if (n <= 0) return run;
     await addRequests(this.deps.storage, run.day, n);
     const job = run.jobs[run.index];
@@ -1259,7 +1332,7 @@ export class ReaderScheduler {
       laneSpent: { ...run.laneSpent, [lane]: (run.laneSpent?.[lane] ?? 0) + n },
       ...(job ? { reqs: { ...run.reqs, [job.id]: (run.reqs?.[job.id] ?? 0) + n } } : {}),
       // the fresh cap counts only fresh-lane spend (catch-up of the same reader has its own lane)
-      ...(job && lane === "fresh" ? { freshReqs: { ...run.freshReqs, [job.id]: (run.freshReqs?.[job.id] ?? 0) + n } } : {}),
+      ...(job && lane === "fresh" && (!pageLoad || PAGE_LOAD_IN_CAP.has(job.id)) ? { freshReqs: { ...run.freshReqs, [job.id]: (run.freshReqs?.[job.id] ?? 0) + n } } : {}),
     };
   }
 
@@ -1294,7 +1367,7 @@ export class ReaderScheduler {
       if (this.requestsLeftFor(state, run) > READER_PAGE_LOAD_COST) {
         const tabId = await this.deps.tabs.open(`${this.deps.origin}${readerPageUrl(job)}`);
         if (tabId !== undefined) {
-          const charged = await this.charge(run, READER_PAGE_LOAD_COST);
+          const charged = await this.charge(run, READER_PAGE_LOAD_COST, true);
           await this.save({ ...sched, run: { ...charged, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
           return "reopened";
         }
@@ -1364,7 +1437,8 @@ export class ReaderScheduler {
     // 0.3.38 (contract 9): a pass that ended on the budget, on the 3 h limit, or with every tab failing to open is not "done":
     // it starts again at the next wake the same day (the day's budget check keeps that from looping)
     const jobOutcomes = Object.entries(run.outcomes).filter(([id]) => id !== "catchup").map(([, o]) => o);
-    const notDone = result === "budget_spent" || result === "expired" || (jobOutcomes.length > 0 && jobOutcomes.every((o) => o.startsWith("open_failed")));
+    const noTab = jobOutcomes.length > 0 && jobOutcomes.every((o) => o.startsWith("open_failed"));
+    const notDone = result === "budget_spent" || result === "expired" || noTab;
     const second = run.trigger === "second_pass" && sched.second ? { ...sched.second, done: true } : sched.second;
     await this.save({
       ...sched,
@@ -1385,7 +1459,8 @@ export class ReaderScheduler {
     if (run.v2 && !blocked && !notDone) await this.armSecondPass(run);
     else await this.armContentRead(run);
     // at most EXPIRED_RETRY_KICKS_PER_DAY retry kicks after a 3 h expiry per day: a run that keeps expiring cannot loop
-    if (notDone && result === "expired") {
+    // 0.3.39 (D379): a run whose every tab failed to open (no Chrome window) also gets a retry kick, from the same count
+    if (notDone && (result === "expired" || noTab)) {
       const { sched: now } = await this.load();
       const used = now.expiredKicks?.day === run.day ? now.expiredKicks.n : 0;
       if (used < EXPIRED_RETRY_KICKS_PER_DAY) {
@@ -1644,6 +1719,8 @@ export class ReaderScheduler {
           ...(job.history ? { history: job.history } : {}),
           ...(job.sinceDay ? { sinceDay: job.sinceDay } : {}),
           ...(job.historyDays ? { historyDays: job.historyDays } : {}),
+          // 0.3.39 (D379): the page's second load in this run waits longer for its own calls
+          ...(run.current?.reopened ? { slow: true } : {}),
           // What is left of today's shared budget for this job's own requests.
           budget,
         },
@@ -1661,16 +1738,19 @@ export class ReaderScheduler {
    * promotions) missed it: close the tab and load the page once more in the same run (navigation only,
    * counted against the budget). Undefined when it was loaded twice already or the budget has no room.
    */
-  private async reloadJob(sched: ReaderSchedule, run: ReaderRun): Promise<string | undefined> {
+  private async reloadJob(sched: ReaderSchedule, run: ReaderRun, anyPage = false): Promise<string | undefined> {
     const job = run.jobs[run.index];
     const current = run.current;
-    if (!job || !current || current.reopened || !READER_RELOAD_ONCE.includes(job.id)) return undefined;
+    if (!job || !current || current.reopened || !(anyPage || READER_RELOAD_ONCE.includes(job.id))) return undefined;
     await this.deps.tabs.close(current.tabId).catch(() => undefined);
     const { state } = await this.load();
     if (this.requestsLeftFor(state, run) <= READER_PAGE_LOAD_COST) return undefined;
     const tabId = await this.deps.tabs.open(`${this.deps.origin}${readerPageUrl(job)}`);
     if (tabId === undefined) return undefined;
-    const charged = await this.charge(run, READER_PAGE_LOAD_COST);
+    // 0.3.39 (D379): the second load is shown once (a background tab Chrome throttles may never make the
+    // page's own calls) before the page gives up; the seller's tab gets focus back when it closes
+    if (anyPage) await this.deps.tabs.focus?.(tabId).catch(() => undefined);
+    const charged = await this.charge(run, READER_PAGE_LOAD_COST, true);
     await this.save({ ...sched, run: { ...charged, current: { tabId, openedAt: this.deps.now(), reopened: true } } });
     return "reopened";
   }
@@ -1725,6 +1805,12 @@ export class ReaderScheduler {
       const cut = run.v2 === true && status === "budget_spent" && Array.isArray(message.responses) && message.responses.length > 0;
       if (status === "budget_spent" && !cut) {
         run = await this.countRequests(run, message.responses);
+        // 0.3.39 (D379, owner 2026-12-08): a stop on the job's own lane cap ends that job only (waiting_budget); the
+        // run goes on while the day's budget has room for another page (lane caps are contract 8: a v2 run only)
+        if (run.v2 === true && this.requestsLeftFor((await this.load()).state, run) > READER_PAGE_LOAD_COST) {
+          await this.finishJob(sched, run, "waiting_budget");
+          return true;
+        }
         if (run.current) await this.deps.tabs.close(run.current.tabId).catch(() => undefined);
         await this.budgetSpent(sched, { ...run, current: undefined, outcomes: { ...run.outcomes } });
         return true;
@@ -1734,7 +1820,8 @@ export class ReaderScheduler {
       if (status === "needs_template" || status === "needs_data_page") {
         // 0.3.29 (F4.6, F4.9): the page's own request was not seen: load the page once more in this run
         run = await this.countRequests(run, message.responses);
-        if (await this.reloadJob(sched, run)) return true;
+        // 0.3.39 (D379): every page gets this second (shown, slower) load, not only the captured-only ones
+        if (await this.reloadJob(sched, run, status === "needs_template")) return true;
       }
       if (status !== "done" && !cut) {
         await this.finishJob(sched, run, note ? `${status}:${note}` : status);
@@ -1821,13 +1908,19 @@ export class ReaderScheduler {
       const catchupRead = this.catchupRead(run, job, readerJob, posted, responses);
       const tries = job.id === "order_income" && !cut ? this.unpaidTriesOf(sched, job, posted, responses) : [];
       // 0.3.38 (contract 7): the days the readers found Shopee cannot answer ("<dataset>:<day>" = "unavailable:<reason>")
-      const unavailable = run.v2 ? unavailableDays(posted) : [];
+      // 0.3.39 (D379): and the hole days Shopee refused with an error code
+      const unavailable = run.v2 ? [...unavailableDays(posted), ...refusedDays(job, responses)] : [];
       let outcome = jobOutcome(job.id, posted, summary, note, responses);
       // a cut read keeps what it posted but is not final: waiting_budget leads (the second pass reads it again)
       if (cut) outcome = mergeOutcome("waiting_budget", outcome);
       // 0.3.29 (F4.6): an affiliate period answered "empty" while the programme showed data in this run is a failed read
+      let waitingData = false;
       if (AFFILIATE_PERIOD_READERS.has(job.id) && run.affiliateData && /=empty\b/.test(outcome) && !/=posted\b/.test(outcome)) {
-        outcome = `error:${job.id}:empty_with_data`;
+        // 0.3.39 (D379): against a v2 backend, a day of the last AFFILIATE_EMPTY_SETTLED_DAYS is not a failure
+        // but "waiting_data": Shopee has not filled the period yet. Not final (the second pass and tomorrow read it
+        // again), never counted as a failed read, and the day is not marked read today. An older day's empty is accepted.
+        waitingData = run.v2 === true && affiliateDaysRecent(job.days, this.deps.now());
+        outcome = waitingData ? `waiting_data:${job.id}` : `error:${job.id}:empty_with_data`;
       }
       const affiliateData =
         run.affiliateData === true ||
@@ -1839,13 +1932,13 @@ export class ReaderScheduler {
         walls,
         jobs: [...run.jobs, ...retries],
         retried: [...retried],
-        ...(catchupRead ? { catchupRead } : {}),
+        ...(catchupRead && !waitingData ? { catchupRead } : {}),
         ...(affiliateData ? { affiliateData } : {}),
         ...(tries.length > 0 ? { unpaidTries: [...(run.unpaidTries ?? []), ...tries].slice(-100) } : {}),
         ...(unavailable.length > 0 ? { unavailable: [...(run.unavailable ?? []), ...unavailable].slice(-200) } : {}),
       };
       // contract 3.1 / 8: the days accepted complete today, and what a catch-up day last cost (per reader)
-      const readToday = this.readTodayAfter(sched, run.day, catchupRead, run.catchupRead);
+      const readToday = waitingData ? undefined : this.readTodayAfter(sched, run.day, catchupRead, run.catchupRead);
       const dayCost = job.lane === "catchup" && (job.days?.length ?? 0) > 0 && replays > 0 ? { ...sched.dayCost, [job.id]: Math.max(1, Math.ceil(replays / (job.days?.length ?? 1))) } : sched.dayCost;
       const stockCost = run.kind === "stock" && job.id === "products" ? { ...(dayCost ?? {}), products: Math.max(1, (read.laneSpent?.stock ?? 0)) } : dayCost;
       await this.finishJob(

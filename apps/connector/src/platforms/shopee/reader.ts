@@ -105,6 +105,16 @@ export interface ReaderJob {
   v2?: boolean;
   /** 0.3.38 (contract 4, R5): the reader stopped on its budget; what it read is posted, the cut day incomplete. */
   budgetCut?: boolean;
+  /** 0.3.39 (D379): the page's second load in this run (it did not answer the first): every wait is READER_SLOW_WAIT_FACTOR times longer. */
+  slow?: boolean;
+}
+
+/** 0.3.39 (D379): a slow load waits this many times longer for the page's own calls before "needs_template". */
+export const READER_SLOW_WAIT_FACTOR = 2;
+
+/** The page's wait, longer on a slow (second) load of the page. */
+export function jobWaitFor(job: Pick<ReaderJob, "slow">, waitFor: ReaderEnv["waitFor"]): ReaderEnv["waitFor"] {
+  return job.slow ? (condition, ms) => waitFor(condition, ms * READER_SLOW_WAIT_FACTOR) : waitFor;
 }
 
 /** A GMT+7 purchase window of the conversion report, both ends included. */
