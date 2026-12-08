@@ -13,14 +13,20 @@ for every per-day dataset and every day of ``[today - 60, today - 1]``. ``DaySta
 - ``not_available``: the Connector's own ``unavailable`` list of its run reports (``empty_past_30``,
   ``refused:<code>``), kept in the tick audit row (90-day retention, no migration); a later complete
   post for the day wins over the mark. Batch 7 A2: also the server-decided ``no_replay_path``
-  (contract section 7) -- below 0.3.38, a day of a :data:`read_days.NO_REREAD_PATH` dataset older
-  than the newest day read for it (nothing reads it again, so it never alerts as expiring);
+  (contract section 7) -- for a KNOWN version below 0.3.38, a day of a
+  :data:`read_days.NO_REREAD_PATH` dataset older than the newest day read for it (nothing reads it
+  again, so it never alerts as expiring); an unknown version keeps ``missing``;
 - ``expired``: not read and older than the dataset's window (``reason`` ``retention``);
 - ``missing``: not read, inside its window; ``expires_on`` = day + window + 1.
 
 The Ops alert (:func:`run_all`, Celery ``juli_backend.connector_freshness_alert``, 10:30 VN daily,
 after the main pass) flags a shop with a ``missing`` day expiring within :data:`ALERT_DAYS`, or
-a reader with no ok / empty outcome for 2 days. One audit row
+a reader with no ok / empty outcome for 2 days, or a Connector older than
+:data:`min_version.CURRENT_RELEASE` ("Connector outdated": the last reporter, or any post of the
+last :data:`VERSION_LOOKBACK_DAYS` days). The windows it judges on are those of the NEWEST version
+that posted in those days (owner 2026-12-08): a 0.3.38+ computer can re-read the 60-day band, so
+those days keep alerting while one posts, and two computers on different versions cannot flip the
+windows from run to run. One audit row
 (``system_connector_freshness_alert``) per shop per
 VN day; the e-mail to the Admins is the same path as the OpenAI limit alert. Ops only: no seller
 screen text.
@@ -40,7 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.models.ingest import SOURCE_EXTENSION, IngestRawPayload
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.shopee_connector import ShopeeConnectorState
-from juli_backend.services.ingest import read_days
+from juli_backend.services.ingest import min_version, read_days
 from juli_backend.services.ingest.read_days import (
     DAILY_DATASETS,
     LONG_WINDOW_DAYS,
@@ -55,6 +61,8 @@ ALERT_ACTION = "system_connector_freshness_alert"
 ALERT_DAYS = 7
 #: A reader with no ok / empty outcome in the run reports of this many days raises it.
 SILENT_READER_DAYS = 2
+#: The posts of this many days decide the alert's windows (lowest version) and "Connector outdated".
+VERSION_LOOKBACK_DAYS = 7
 #: Reasons the Connector may name for a day it cannot read (K0 contract section 7).
 _REASONS = ("empty_past_30", "retention")
 #: K0 contract section 7, server-decided: below 0.3.38 the dataset has no old-day read
@@ -165,6 +173,8 @@ async def freshness(
     """The per-dataset, per-day record (module doc). ``version`` is the asking Connector's: a
     Connector below 0.3.38 reads 30 days of every dataset, so its windows are all 30."""
     long = read_days.wants_v2(version) if version is not None else True
+    # contract section 7: only a version KNOWN to be old has no replay path; unknown stays missing
+    known_old = not long and min_version.parse(version) is not None
     first, last = today - timedelta(days=LONG_WINDOW_DAYS), today - timedelta(days=1)
     covered = await read_days.covered_days(
         session, shop_id, platform, today, now=now, window=LONG_WINDOW_DAYS
@@ -179,7 +189,7 @@ async def freshness(
         held = covered.get(dataset, set())
         # batch 7 A2: an old Connector never re-reads these days, so they are not "missing"
         no_replay_before = (
-            max(held) if not long and dataset in read_days.NO_REREAD_PATH and held else None
+            max(held) if known_old and dataset in read_days.NO_REREAD_PATH and held else None
         )
         days: dict[date, DayStatus] = {}
         for n in range(LONG_WINDOW_DAYS, 0, -1):
@@ -287,35 +297,78 @@ async def shop_connector_version(session: AsyncSession, shop_id: uuid.UUID) -> s
     return state.connector_version if state is not None else None
 
 
-async def alert_shop(
+async def posted_versions(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> list[str]:
+    """The distinct parseable Connector versions of the shop's extension posts received in the
+    last :data:`VERSION_LOOKBACK_DAYS` days, oldest version first."""
+    since = now.astimezone(UTC).replace(tzinfo=None) - timedelta(days=VERSION_LOOKBACK_DAYS)
+    rows = await session.scalars(
+        select(IngestRawPayload.source_version)
+        .where(
+            IngestRawPayload.shop_id == shop_id,
+            IngestRawPayload.source == SOURCE_EXTENSION,
+            IngestRawPayload.received_at >= since,
+        )
+        .distinct()
+    )
+    return _by_version(rows)
+
+
+def _by_version(versions: Any) -> list[str]:
+    parsed = {str(v): min_version.parse(str(v)) for v in versions if v}
+    return sorted((v for v, p in parsed.items() if p is not None), key=lambda v: parsed[v] or ())
+
+
+async def alert_content(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
 ) -> dict[str, Any] | None:
-    """Write the shop's ONE alert row of the VN day when a missing day expires within
-    :data:`ALERT_DAYS` or a reader has been silent. The record is the shop's own: a Connector below
-    0.3.38 (:func:`read_days.wants_v2`) or of unknown version cannot read the 60-day band, so it is
-    judged on the 30-day windows only; returns the row's ``after`` (or ``None``: no
-    alert, or already raised today). Read-only except that audit row (no commit)."""
-    from juli_backend.services.ops import audit
+    """The alert row's ``after`` for the shop now, or ``None`` when nothing is to report. Read-only.
 
+    The record is judged on the windows of the NEWEST version among the last reporter and the
+    posts of the last :data:`VERSION_LOOKBACK_DAYS` days (owner 2026-12-08): while any computer
+    of the shop runs 0.3.38+ (:func:`read_days.wants_v2`), the 60-day band can still be read, so
+    it keeps alerting and no day is ``no_replay_path``; only when every known version is older
+    are the 30-day windows and ``no_replay_path`` used. No known version at all: 30-day windows,
+    days stay ``missing``. ``outdated_versions``: every known version below
+    :data:`min_version.CURRENT_RELEASE`, so the old computers are named."""
     moment = (now or datetime.now(UTC)).astimezone(UTC)
     today = read_days.vietnam_today(moment)
-    version = await shop_connector_version(session, shop_id)
-    # unknown or old Connector: v1 (30-day) windows only; "" is "no version", never the v2 default
+    last = await shop_connector_version(session, shop_id)
+    known = _by_version({last, *await posted_versions(session, shop_id, now=moment)})
+    # "" is "no version": v1 windows, never the v2 default (and no no_replay_path)
     record = await freshness(
-        session, shop_id, "shopee", today=today, now=moment, version=version or ""
+        session, shop_id, "shopee", today=today, now=moment, version=known[-1] if known else ""
     )
     soon = expiring(record, today)
     silent = await silent_readers(session, shop_id, today=today)
-    if not soon and not silent:
+    current = min_version.CURRENT_RELEASE
+    outdated = [v for v in known if (min_version.parse(v) or current) < current]
+    if not soon and not silent and not outdated:
         return None
-    if await _alerted_today(session, shop_id, today):
-        return None
-    after: dict[str, Any] = {
+    return {
         "day": today.isoformat(),
         "expiring": {d: [x.isoformat() for x in days[:10]] for d, days in soon.items()},
         "expiring_days": sum(len(v) for v in soon.values()),
         "silent_readers": silent,
+        "outdated_versions": outdated,
+        "current_release": ".".join(str(n) for n in current),
     }
+
+
+async def alert_shop(
+    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
+) -> dict[str, Any] | None:
+    """Write the shop's ONE alert row of the VN day when :func:`alert_content` has something to
+    report (a missing day expiring within :data:`ALERT_DAYS`, a silent reader, an outdated
+    Connector); returns the row's ``after`` (or ``None``: no alert, or already raised today).
+    Read-only except that audit row (no commit)."""
+    from juli_backend.services.ops import audit
+
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    after = await alert_content(session, shop_id, now=moment)
+    if after is None:
+        return None
+    if await _alerted_today(session, shop_id, read_days.vietnam_today(moment)):
+        return None
     await audit.record(
         session,
         audit.SYSTEM_ACTOR,
@@ -337,13 +390,18 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
         if after["silent_readers"]:
             names = ", ".join(after["silent_readers"])
             parts.append(f"trình đọc không chạy được 2 ngày ({names})")
+        if after.get("outdated_versions"):
+            names = ", ".join(after["outdated_versions"])
+            parts.append(
+                f"Connector cũ ({names}; bản mới nhất {after['current_release']}), cần cập nhật"
+            )
         lines.append(f"- shop {shop_id}: " + "; ".join(parts))
     body = (
-        "Chào bạn,\n\nJuli Connector còn số liệu chưa đọc được, sắp hết hạn:\n"
+        "Chào bạn,\n\nJuli Connector cần xem (số liệu sắp hết hạn đọc hoặc bản Connector cũ):\n"
         + "\n".join(lines)
         + "\n\nXem: Juli Ops → Connector.\n\n— Juli"
     )
-    return f"Juli Ops: Connector có số liệu sắp hết hạn đọc ({len(alerts)} shop)", body
+    return f"Juli Ops: Connector cần xem ({len(alerts)} shop)", body
 
 
 async def _mail(session: AsyncSession, alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> int:
@@ -407,10 +465,13 @@ async def run_all(
 __all__ = [
     "ALERT_ACTION",
     "DayStatus",
+    "alert_body",
+    "alert_content",
     "alert_shop",
     "expiring",
     "freshness",
     "last_read",
+    "posted_versions",
     "run_all",
     "shop_connector_version",
     "silent_readers",

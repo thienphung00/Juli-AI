@@ -20,7 +20,13 @@ from pydantic import ValidationError
 from juli_backend.api.routes.ingest_connector_ticks import ConnectorTick
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.shopee_connector import ShopeeConnectorState
-from juli_backend.services.ingest import freshness, read_day_claims, read_days, unpaid_retry
+from juli_backend.services.ingest import (
+    freshness,
+    min_version,
+    read_day_claims,
+    read_days,
+    unpaid_retry,
+)
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from juli_backend.services.ops.access import ops_role
 from tests.unit.test_connector_read_days import _post
@@ -455,11 +461,17 @@ def _band(after, dataset="item_traffic_sources"):
 
 
 @pytest.mark.parametrize("version", ["0.3.37", "0.3.31", None, "garbage"])
-async def test_k3a_1_old_or_unknown_connector_with_holes_only_in_the_long_band_does_not_alert(
+async def test_k3a_1_old_or_unknown_connector_never_alerts_on_the_long_band(
     session, seedable, version
 ):
     shop = await _shop_with(session, version)
-    assert await freshness.alert_shop(session, shop.id, now=NOW) is None
+    after = await freshness.alert_shop(session, shop.id, now=NOW)
+    if min_version.parse(version) is None:
+        assert after is None
+    else:  # batch 7: only the "Connector outdated" signal, no expiring day
+        assert after is not None
+        assert after["expiring"] == {} and after["silent_readers"] == []
+        assert after["outdated_versions"] == [version]
 
 
 async def test_k3a_2_a_0_3_38_connector_alerts_on_the_long_band_days(session, seedable):
@@ -491,11 +503,13 @@ async def test_k3a_3_holes_inside_the_30_day_window_alert_for_both_versions(
 
 async def test_k3a_4_an_upgrade_makes_the_long_band_count_from_then_on(session, seedable):
     shop = await _shop_with(session, "0.3.37")
-    assert await freshness.alert_shop(session, shop.id, now=NOW) is None
+    before = await freshness.alert_content(session, shop.id, now=NOW)
+    assert before is not None and before["expiring"] == {}
     state = await session.get(ShopeeConnectorState, shop.id)
     state.connector_version = "0.3.38"
     await session.flush()
-    assert await freshness.alert_shop(session, shop.id, now=NOW) is not None
+    after = await freshness.alert_content(session, shop.id, now=NOW)
+    assert after is not None and after["expiring"] and after["outdated_versions"] == []
 
 
 async def test_k3a_5_the_gate_uses_the_predicate_the_read_days_route_uses(

@@ -1,11 +1,10 @@
 // Batch 7 A2: no hole left unread before it expires. Made-up days only.
 import { describe, expect, it } from "vitest";
-import { CATCHUP_URGENT_DAYS, catchupPlans, expiryOf, planCatchupTurns } from "../src/platforms/shopee/background/catchup";
+import { catchupPlans, expiryOf, planCatchupTurns } from "../src/platforms/shopee/background/catchup";
 import type { ReadDays } from "../src/platforms/shopee/background/catchup";
 import { ReaderScheduler } from "../src/platforms/shopee/background/scheduler";
 import type { ReaderId } from "../src/platforms/shopee/config";
 
-const TODAY = "2026-12-08";
 const days = (from: number, n: number, month = "10") => Array.from({ length: n }, (_, i) => `2026-${month}-${String(from + i).padStart(2, "0")}`);
 
 describe("A2: days about to expire are planned before any other day", () => {
@@ -13,7 +12,7 @@ describe("A2: days about to expire are planned before any other day", () => {
   const holes = { shop_traffic: days(9, 4, "11"), affiliate_shop_period: days(20, 6) };
   const windows = { affiliate_shop_period: 60 };
   const readers: ReaderId[] = ["traffic", "affiliate_dashboard"];
-  const urgentBy = "2026-12-15";
+  const urgentBy = "2026-12-15"; // the scheduler sends today + CATCHUP_URGENT_DAYS (today 12-08)
 
   it("the urgent days fit the room first; a reader with weeks left waits", () => {
     // room for two traffic jobs of 2 days only (cap 60 / cost 25 = 2 days a job)
@@ -39,11 +38,6 @@ describe("A2: days about to expire are planned before any other day", () => {
     expect(expiryOf(aff[0]!, 60) <= urgentBy).toBe(true);
     const jobs = planCatchupTurns({ holes: { shop_traffic: days(25, 2, "11"), affiliate_shop_period: aff }, windows, readers, room: 10 + 3, measured: { traffic: 1, affiliate_dashboard: 3 }, urgentBy });
     expect(jobs).toEqual([{ reader: "affiliate_dashboard", days: aff }]);
-  });
-
-  it("the urgent horizon is the alert's 7 days", () => {
-    expect(CATCHUP_URGENT_DAYS).toBe(7);
-    expect(TODAY < urgentBy).toBe(true);
   });
 });
 

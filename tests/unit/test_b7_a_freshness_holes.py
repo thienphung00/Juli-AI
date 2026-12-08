@@ -1,9 +1,9 @@
 """Batch 7 A2: a day that nothing will read again is not a "missing" day about to expire.
 
-K0 contract section 7 ``no_replay_path`` (server-decided): below 0.3.38 -- or a shop whose
-Connector version is unknown -- the five affiliate period datasets are read for the newest report
-day only, so their days older than the newest day Juli read are ``not_available`` and never raise
-the Ops freshness alert. Days newer than it, other datasets and a 0.3.38 Connector are unchanged.
+K0 contract section 7 ``no_replay_path`` (server-decided): for a KNOWN version below 0.3.38 the
+five affiliate period datasets are read for the newest report day only, so their days older than
+the newest day Juli read are ``not_available`` and never raise the Ops freshness alert. Days newer
+than it, other datasets, a 0.3.38 Connector and an unknown version keep ``missing``.
 Synthetic values only (SQLite).
 """
 
@@ -42,8 +42,8 @@ async def _record(session, version, *, newest: int, also: tuple[int, ...] = ()):
     return await freshness.freshness(session, shop.id, "shopee", today=TODAY, version=version)
 
 
-@pytest.mark.parametrize("version", ["0.3.37", ""])
-async def test_old_or_unknown_connector_affiliate_days_before_the_newest_read_are_no_replay_path(
+@pytest.mark.parametrize("version", ["0.3.37", "0.3.31"])
+async def test_known_old_connector_affiliate_days_before_the_newest_read_are_no_replay_path(
     session, version
 ):
     record = await _record(session, version, newest=5)
@@ -73,3 +73,15 @@ async def test_no_read_day_at_all_leaves_the_days_missing(session):
     _user, shop = await _shopee_tenant(session)
     record = await freshness.freshness(session, shop.id, "shopee", today=TODAY, version="0.3.37")
     assert record[AFF][TODAY - timedelta(days=28)]["status"] == "missing"
+
+
+@pytest.mark.parametrize("version", ["", "garbage"])
+async def test_an_unknown_version_keeps_the_affiliate_days_missing(session, version):
+    record = await _record(session, version, newest=5)
+    old = TODAY - timedelta(days=28)
+    assert record[AFF][old] == {
+        "status": "missing",
+        "reason": None,
+        "expires_on": old + timedelta(days=31),
+    }
+    assert old in freshness.expiring(record, TODAY)[AFF]

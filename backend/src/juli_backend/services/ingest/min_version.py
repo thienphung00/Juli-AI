@@ -26,6 +26,10 @@ UPGRADE_CODE = "connector_upgrade_required"
 #: accepted (the minimum above is separate) but get no ``order_income_unsettled`` day list
 #: (``read_days``) and no market search (``market``).
 VERSION_0_3_38 = (0, 3, 38)
+#: The newest Connector release (``apps/connector/package.json``; a test keeps them equal, so bump
+#: it with every release). A shop still posting from an older one is "Connector outdated" in the
+#: Ops freshness alert (``freshness.alert_shop``). Not the accepted minimum above.
+CURRENT_RELEASE = VERSION_0_3_38
 
 _VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)")
 
