@@ -613,8 +613,9 @@ async def _shopee_digest() -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-# Re-pinned after batch 4: re-derived on deploy tip 24b62854c sources (pre-T2/T3), same digest.
-SHOPEE_GOLDEN = "a5a5ca3000d9825162631c8d81252386c0853020d3e816766a67fc426fb39737"
+# Re-pinned after batch 7: the parser prompt lists the four D368 diagnosis ratios; nothing else
+# moved.
+SHOPEE_GOLDEN = "0307229bd16fe7bf175b82dacd0bf336fc7fefb2b5cc7985e4fae34f9f33c625"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(

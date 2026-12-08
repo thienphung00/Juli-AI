@@ -403,4 +403,5 @@ def test_the_connector_package_is_at_least_the_skip_readers_gate():
     root = Path(__file__).resolve().parents[2] / "apps/connector"
     for name in ("package.json", "public/manifest.json"):
         version = json.loads((root / name).read_text())["version"]
-        assert min_version.at_least(version, min_version.VERSION_0_3_39), (name, version)
+        parts = tuple(int(x) for x in version.split(".")[:3])
+        assert parts >= min_version.VERSION_0_3_39, (name, version)

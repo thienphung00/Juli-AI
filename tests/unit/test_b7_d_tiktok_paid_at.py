@@ -52,7 +52,10 @@ def test_a_cod_order_in_transit_with_no_paid_time_is_confirmed_at_its_create_tim
     "status", ["AWAITING_SHIPMENT", "AWAITING_COLLECTION", "DELIVERED", "ON_HOLD"]
 )
 def test_every_status_past_payment_with_no_paid_time_is_confirmed(status: str) -> None:
-    assert all(ln.paid_at is not None for ln in _mapped(status=status, paid_time=None))
+    # no paid_time past awaiting-payment: paid_at is the create time (D382)
+    assert {ln.paid_at.timestamp() for ln in _mapped(status=status, paid_time=None)} == {
+        float(CREATED)
+    }
 
 
 @pytest.mark.parametrize("status", ["UNPAID", "AWAITING_PAYMENT", "SOMETHING_NEW"])
@@ -295,13 +298,13 @@ async def test_a_bronze_remap_is_captured_at_its_received_at(session) -> None:
         seen.update(kwargs.get("captured") or {})
         return await real(*args, **kwargs)
 
-    tc.apply_orders = spy  # type: ignore[assignment]
+    setattr(tc, "apply_orders", spy)
     try:
         await tc.reconcile_shop(
             session, shop.id, start=DAY, end=DAY, queue=tc.InMemoryRefetchQueue(), days_fn=_Days()
         )
     finally:
-        tc.apply_orders = real  # type: ignore[assignment]
+        setattr(tc, "apply_orders", real)
     assert seen["900000000000000022"].replace(tzinfo=None) == datetime(2026, 9, 22, 1, 0)
 
 

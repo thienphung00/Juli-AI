@@ -86,6 +86,9 @@ class FakeEnv:
         self.ctx = SimpleNamespace(catalog=SimpleNamespace(items={i: object() for i in items}))
         self._items = list(items)
         self.listings: dict = {}
+        # no ad campaigns on this shop: the import's campaign list reads both of these
+        self.campaigns: dict = {}
+        self.view = SimpleNamespace(ads=SimpleNamespace(campaigns=()))
 
     def name(self, item):
         return f"Sản phẩm {item}"
@@ -94,7 +97,7 @@ class FakeEnv:
         return self._items
 
 
-def _fake_card(env, row, *, now, depends=None, import_number=None):
+def _fake_card(env, row, *, now, depends=None, import_number=None, builder_ctx=None):
     card = stub_card(row.item_id, row.kind, "listing")
     card["inputs"] = dict(row.inputs)
     card["planned"] = {

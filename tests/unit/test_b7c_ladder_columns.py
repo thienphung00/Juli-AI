@@ -40,9 +40,8 @@ async def test_the_stored_shop_days_write_every_ladder_column(session):
         .scalars()
         .all()
     )
-    assert rows
-    for col in LADDER:
-        assert all(getattr(r, col) is not None for r in rows), col
+    assert len(rows) > 0
+    assert [c for c in LADDER if any(getattr(r, c) is None for r in rows)] == []
 
 
 async def test_the_stored_ladder_columns_add_up_to_the_window_components(session):
