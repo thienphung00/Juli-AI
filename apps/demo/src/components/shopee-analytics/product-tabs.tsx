@@ -383,8 +383,8 @@ export function CostTab({
             </div>
           </div>
           <p className="sa-hint">
-            Trung bình mỗi đơn trong kỳ ({fmt(sel.units)} sản phẩm). Phí sàn {pp(sel.fee.platform_fee_rate_pct, 1)} trên số tiền khách trả
-            · phí cố định/đơn {vnd(sel.fee.fixed_per_order)}. Đơn xuất không ghi đơn nào đến từ quảng cáo, nên chưa tách tự nhiên / từ QC.
+            {sel.units === 0 ? "Một đơn ở giá bán hôm nay." : `Trung bình mỗi đơn trong kỳ (${fmt(sel.units)} sản phẩm).`} Phí sàn {pp(sel.fee.platform_fee_rate_pct, 1)} trên số tiền khách trả
+            · phí cố định/đơn {vnd(sel.fee.fixed_per_order)}.{sel.units === 0 ? "" : " Đơn xuất không ghi đơn nào đến từ quảng cáo, nên chưa tách tự nhiên / từ QC."}
           </p>
         </div>
         <div className="sa-floors">
