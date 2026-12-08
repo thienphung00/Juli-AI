@@ -270,6 +270,59 @@ async def silent_readers(session: AsyncSession, shop_id: uuid.UUID, *, today: da
     return sorted(seen - healthy)
 
 
+#: D379: orders / order_income not read (ok or empty) by any computer of the shop for longer than
+#: this (from the first run report of the VN day) raise the alert.
+ORDERS_UNREAD_AFTER = timedelta(hours=6)
+ORDER_READERS = ("orders", "order_income")
+
+
+async def unread_orders(
+    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime
+) -> dict[str, int]:
+    """D379: per order reader (:data:`ORDER_READERS`) that no computer of the shop read in today's
+    (VN) runs although the first run report of today is older than :data:`ORDERS_UNREAD_AFTER`:
+    the whole hours since that first report. Read = an ``ok`` / ``empty`` status
+    (``reader_status``). Empty when the shop sent no run report today (a silent Connector is
+    another alert)."""
+    from juli_backend.services.ingest.reader_status import status_of
+    from juli_backend.services.ops.access import ops_role
+
+    moment = now.astimezone(UTC).replace(tzinfo=None)
+    today = (moment + read_days.PLATFORM_UTC_OFFSET).date()
+    day_start = datetime.combine(today, datetime.min.time()) - read_days.PLATFORM_UTC_OFFSET
+    async with ops_role(session):
+        rows = (
+            await session.execute(
+                select(OpsAuditLog.at, OpsAuditLog.after).where(
+                    OpsAuditLog.shop_id == shop_id,
+                    OpsAuditLog.action == TICK_ACTION,
+                    OpsAuditLog.at >= day_start,
+                )
+            )
+        ).all()
+    runs = [
+        (at, after)
+        for at, after in rows
+        if isinstance(after, dict) and after.get("kind") == "run" and at <= moment
+    ]
+    if not runs:
+        return {}
+    waited = moment - min(at for at, _after in runs)
+    if waited <= ORDERS_UNREAD_AFTER:
+        return {}
+    out: dict[str, int] = {}
+    for reader in ORDER_READERS:
+        read = any(
+            isinstance(after.get("outcomes"), dict)
+            and isinstance(after["outcomes"].get(reader), str)
+            and status_of(after["outcomes"][reader])["status"] in ("ok", "empty")
+            for _at, after in runs
+        )
+        if not read:
+            out[reader] = int(waited.total_seconds() // 3600)
+    return out
+
+
 # -- Ops alert ------------------------------------------------------------------------
 
 
@@ -342,7 +395,8 @@ async def alert_content(
     silent = await silent_readers(session, shop_id, today=today)
     floor = min_version.MIN_SUPPORTED
     outdated = [v for v in known if (min_version.parse(v) or floor) < floor]
-    if not soon and not silent and not outdated:
+    orders = await unread_orders(session, shop_id, now=moment)
+    if not soon and not silent and not outdated and not orders:
         return None
     return {
         "day": today.isoformat(),
@@ -351,6 +405,7 @@ async def alert_content(
         "silent_readers": silent,
         "outdated_versions": outdated,
         "min_supported": ".".join(str(n) for n in floor),
+        "orders_unread_hours": orders,
     }
 
 
@@ -395,11 +450,15 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
             parts.append(
                 f"Connector cũ ({names}; cần tối thiểu {after['min_supported']}), cần cập nhật"
             )
+        if after.get("orders_unread_hours"):
+            names = ", ".join(
+                f"{r} {h} giờ" for r, h in sorted(after["orders_unread_hours"].items())
+            )
+            parts.append(f"đơn hàng chưa đọc quá 6 giờ ({names})")
         lines.append(f"- shop {shop_id}: " + "; ".join(parts))
     body = (
-        "Chào bạn,\n\nJuli Connector cần xem (số liệu sắp hết hạn đọc hoặc bản Connector cũ):\n"
-        + "\n".join(lines)
-        + "\n\nXem: Juli Ops → Connector.\n\n— Juli"
+        "Chào bạn,\n\nJuli Connector cần xem (số liệu sắp hết hạn đọc, đơn hàng chưa đọc hoặc bản"
+        " Connector cũ):\n" + "\n".join(lines) + "\n\nXem: Juli Ops → Connector.\n\n— Juli"
     )
     return f"Juli Ops: Connector cần xem ({len(alerts)} shop)", body
 
@@ -476,4 +535,5 @@ __all__ = [
     "shop_connector_version",
     "silent_readers",
     "unavailable_days",
+    "unread_orders",
 ]
