@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from juli_backend.services.planned_changes import kind_rows as kr
 from juli_backend.services.shopee_analytics.fee_table import fold
 from juli_backend.services.shopee_recommendations import config
 from juli_backend.services.shopee_recommendations import listing as lst
@@ -94,7 +95,17 @@ KIND_ALIASES: dict[str, tuple[str, ...]] = {
         "dua san pham tro lai",
     ),
 }
+KIND_ALIASES.update(kr.KIND_ALIASES)
+for _kind in PLANNED_LISTING_KINDS:  # the builder's own label names a listing kind too
+    KIND_ALIASES[_kind] = tuple(dict.fromkeys((*KIND_ALIASES[_kind], fold(KINDS[_kind].label))))
+#: the six listing kinds (the original sheet)
 KIND_LABELS: dict[str, str] = {k: KINDS[k].label for k in PLANNED_LISTING_KINDS}
+#: D372: every kind the sheet names (written, or recognised and refused)
+ALL_KIND_LABELS: dict[str, str] = {
+    **KIND_LABELS,
+    **{d.key: d.label for d in kr.KIND_DEFS if d.writable},
+}
+REFUSED_KIND_LABELS: dict[str, str] = {d.key: d.label for d in kr.KIND_DEFS if not d.writable}
 
 DECISIONS = {
     "approve": ("dong y", "ok", "approve", "approved", "chap nhan"),
@@ -136,6 +147,11 @@ REJECTION_LABELS: dict[str, str] = {
     "future_date": "Ngày hoàn thành ở tương lai",
     "ref_exists_changed": "Mã đã nhập, nội dung đổi",
     "cannot_build": "Không dựng được thẻ",
+    "missing_input": "Thiếu cột bắt buộc của loại này",
+    "bad_input": "Giá trị cột sai",
+    "unknown_campaign": "Chiến dịch lạ",
+    "not_writable": "Loại này không tạo từ tệp",
+    "builder_refused": "Trình tạo thẻ từ chối",
 }
 WARNING_LABELS: dict[str, str] = {
     "close_changes": "Hai thay đổi cách nhau dưới 3 ngày",
@@ -163,6 +179,10 @@ class PlannedRow:
     decision: str | None  # approve | reject | change | None
     status: str  # pending | in_progress | done
     inputs: dict[str, Any] = field(default_factory=dict)  # parsed after / before values
+    #: D372: the builder spec of a kind outside the six listing kinds (``kind_rows``)
+    spec: dict[str, Any] | None = None
+    campaign_text: str = ""
+    shop_plus_text: bool = False
     problems: list[tuple[str, str, str]] = field(default_factory=list)  # (kind, column, detail)
 
     def content_hash(self) -> str:
@@ -201,6 +221,24 @@ class Problem:
         return REJECTION_LABELS.get(self.kind) or WARNING_LABELS.get(self.kind, self.kind)
 
 
+@dataclass(frozen=True)
+class CampaignRef:
+    key: str
+    name: str
+    campaign_id: str | None = None
+    #: ``product`` | ``shop_plus`` | ``auto`` | ``other``
+    #: "product" | "shop_plus" | "auto" | "unknown" (no type string: refused, D376)
+    type_class: str = "product"
+
+    def matches(self, text: str) -> bool:
+        want = fold(_clean(text))
+        return bool(want) and want in {
+            fold(self.key),
+            fold(self.name),
+            fold(self.campaign_id or "") if self.campaign_id else "",
+        }
+
+
 @dataclass
 class Context:
     """What the checks need to know about the shop."""
@@ -213,6 +251,8 @@ class Context:
     existing: Mapping[str, tuple[str, Mapping[str, Any]]] = field(default_factory=dict)
     #: item_id -> days a change of it was executed (from the shop's own executions)
     executed_days: Mapping[str, Sequence[date]] = field(default_factory=dict)
+    #: D372: the shop's ad campaigns (key, name, id, type class) for the campaign kinds
+    campaigns: Sequence[CampaignRef] = ()
 
 
 # ------------------------------------------------------------------------------- cells
@@ -360,14 +400,31 @@ def header_map(header: Sequence[str | None]) -> dict[str, int]:
     return found
 
 
+def input_map(header: Sequence[str | None], taken: Mapping[str, int]) -> dict[str, int]:
+    """D372: input column key -> index (the per-kind columns), by folded header text."""
+    folded = [fold(_clean(h)) if h else "" for h in header]
+    used = set(taken.values())
+    found: dict[str, int] = {}
+    for key, _label, accepted in kr.INPUT_COLUMNS:
+        for i, h in enumerate(folded):
+            if h and h in accepted and i not in used and i not in found.values():
+                found[key] = i
+                break
+    return found
+
+
 def parse_sheet(
     rows: Sequence[Sequence[str | None]], today: date
 ) -> tuple[list[PlannedRow], list[str]]:
     """``(rows, missing required column keys)``. Row numbers are the sheet's (header = 1)."""
     if not rows:
         return [], list(REQUIRED_COLUMNS)
-    cols = header_map(rows[0])
-    missing = [k for k in REQUIRED_COLUMNS if k not in cols]
+    base = header_map(rows[0])
+    extra = input_map(rows[0], base)
+    cols = {**base, **extra}
+    # a file with per-kind columns may leave out "Mã sản phẩm" (campaign and shop-wide kinds)
+    required = ("ref", "kind") if extra else REQUIRED_COLUMNS
+    missing = [k for k in required if k not in cols]
     if missing:
         return [], missing
     out: list[PlannedRow] = []
@@ -433,8 +490,35 @@ def _parse_row(number: int, cell: Any, today: date) -> PlannedRow:
         status=status if isinstance(status, str) else "pending",
         problems=problems,
     )
-    _parse_after(row)
+    if kind in kr.DEFS:
+        _parse_kind_inputs(row, kind, cell, today)
+    else:
+        _parse_after(row)
     return row
+
+
+def _parse_kind_inputs(row: PlannedRow, kind: str, cell: Any, today: date) -> None:
+    d = kr.DEFS[kind]
+    row.campaign_text = _clean(cell("campaign"))
+    row.shop_plus_text = "shop+" in fold(row.campaign_text) or "shop plus" in fold(
+        row.campaign_text
+    )
+    if not d.writable:
+        row.problems.append(("not_writable", "Loại thay đổi", _refusal_reason(row, d)))
+        return
+    cells = {k: _multiline(cell(k)) for k, _h, _a in kr.INPUT_COLUMNS}
+    parsed = kr.parse_inputs(
+        kind, cells, item_id=row.item_id, after_text=row.after_text, today=today
+    )
+    row.problems.extend(parsed.problems)
+    row.spec = parsed.spec
+    row.inputs = dict(parsed.spec or {})
+
+
+def _refusal_reason(row: PlannedRow, d: kr.KindDef) -> str:
+    if d.key == "ads_keywords" and row.shop_plus_text:
+        return kr.SHOP_PLUS_REASON
+    return d.reason
 
 
 def _parse_after(row: PlannedRow) -> None:
@@ -509,10 +593,14 @@ def check_rows(rows: list[PlannedRow], ctx: Context) -> Checked:
             reject(r, "duplicate_ref", "Mã (ref)", f"dòng {seen[r.ref]}")
         else:
             seen[r.ref] = r.row
-        if r.item_id not in ctx.known_items:
+        if r.spec is not None:
+            _check_spec_row(r, ctx, reject)
+        elif r.kind not in kr.DEFS and r.item_id not in ctx.known_items:
+            reject(r, "unknown_item", "Mã sản phẩm", r.item_id)
+        elif r.kind in kr.DEFS and r.item_id and r.item_id not in ctx.known_items:
             reject(r, "unknown_item", "Mã sản phẩm", r.item_id)
         if r.kind is None:
-            reject(r, "unknown_kind", "Loại thay đổi", r.kind_text)
+            reject(r, "unknown_kind", "Loại thay đổi", _unknown_kind_detail(r.kind_text))
         elif r.kind == "title" and r.inputs.get("title") and ctx.banned_terms:
             if not lst.is_clean(r.inputs["title"], ctx.banned_terms):
                 reject(r, "bad_value", "Sau", "từ không được dùng")
@@ -560,6 +648,53 @@ def check_rows(rows: list[PlannedRow], ctx: Context) -> Checked:
     order = _topological(rows, rejected, reject)
     _close_changes(rows, ctx, rejected, warn)
     return Checked(rows, {k: v for k, v in rejected.items() if v}, warnings, order)
+
+
+def accepted_kind_names() -> list[str]:
+    return [*ALL_KIND_LABELS.values()]
+
+
+def _unknown_kind_detail(text: str) -> str:
+    return f"{text} — " + kr.unknown_kind_message(accepted_kind_names())
+
+
+def _check_spec_row(r: PlannedRow, ctx: Context, reject: Any) -> None:
+    """D372: the products and the campaign a builder spec names must exist in the shop."""
+    assert r.spec is not None
+    for item in _spec_items(r.spec):
+        if item not in ctx.known_items:
+            reject(r, "unknown_item", "Mã sản phẩm", item)
+    if "campaign_key" in r.spec:
+        found = [c for c in ctx.campaigns if c.matches(r.campaign_text)]
+        if not found:
+            reject(r, "unknown_campaign", "Chiến dịch", r.campaign_text)
+        elif found[0].type_class != "product":
+            reason = {
+                "shop_plus": kr.SHOP_PLUS_REASON,
+                "auto": kr.AUTO_CAMPAIGN_REASON,
+            }.get(found[0].type_class, kr.UNKNOWN_TYPE_REASON)
+            reject(r, "not_writable", "Chiến dịch", reason)
+        else:
+            r.spec["campaign_key"] = found[0].key
+            r.inputs = dict(r.spec)
+
+
+def _spec_items(spec: Mapping[str, Any]) -> list[str]:
+    out: list[str] = []
+    for key in ("item_id", "main_item_id"):
+        if spec.get(key):
+            out.append(str(spec[key]))
+    for key in ("item_ids", "targets", "hide_item_ids"):
+        out += [str(x) for x in spec.get(key) or []]
+    for add in spec.get("addons") or []:
+        out.append(str(add["item_id"]))
+    gift = spec.get("gift") or {}
+    if gift.get("item_id"):
+        out.append(str(gift["item_id"]))
+    trig = spec.get("trigger") or {}
+    if trig.get("item_id"):
+        out.append(str(trig["item_id"]))
+    return list(dict.fromkeys(out))
 
 
 def state_move(prior: Mapping[str, Any], new: Mapping[str, Any]) -> str:

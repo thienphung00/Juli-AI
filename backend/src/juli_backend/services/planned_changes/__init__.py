@@ -29,6 +29,7 @@ from juli_backend.services.planned_changes.importer import (
     preview_import,
 )
 from juli_backend.services.planned_changes.rows import (
+    ALL_KIND_LABELS,
     COLUMNS,
     KIND_LABELS,
     REJECTION_LABELS,
@@ -37,6 +38,7 @@ from juli_backend.services.planned_changes.rows import (
 )
 
 __all__ = [
+    "ALL_KIND_LABELS",
     "COLUMNS",
     "KIND_LABELS",
     "ORIGIN_IMPORT",
