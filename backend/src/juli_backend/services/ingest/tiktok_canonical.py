@@ -93,6 +93,8 @@ REFETCH_PER_CYCLE_ENV = "TIKTOK_CANONICAL_REFETCH_PER_CYCLE"
 #: "A list of TikTok Shop order ID values. Max count: 50" (tts-openapi-guide, order.json).
 ORDER_DETAIL_MAX_IDS = 50
 DEFAULT_REFETCH_PER_CYCLE = 100
+#: B6-12: API settlements of an older ``STATEMENT_SOURCE_VERSION`` re-mapped per reconcile run.
+OUTDATED_SETTLEMENTS_PER_RUN = 5000
 #: Ids per ``IN (...)`` read.
 _READ_CHUNK = 500
 #: The dataset name the day hook is called with.
@@ -1023,6 +1025,8 @@ class ReconcileResult:
     remapped: int = 0
     queued: int = 0
     settlements_written: int = 0
+    #: B6-12: stored API settlements of an older fee-key rule found (re-mapped up to the cap)
+    outdated_settlements: int = 0
     applied: CanonicalApplyResult = field(default_factory=CanonicalApplyResult)
 
 
@@ -1044,8 +1048,9 @@ async def reconcile_shop(
 ) -> ReconcileResult:
     """Raw vs canonical, per VN day of ``start..end``: a raw order (VND, with a create time) with
     no canonical line is re-mapped from its bronze payload, else queued for re-fetch by id; a
-    stored finance transaction with no ``order_settlements`` row is re-mapped. The caller holds
-    the shop scope."""
+    stored finance transaction with no ``order_settlements`` row is re-mapped, and so is an API
+    settlement mapped by an older ``STATEMENT_SOURCE_VERSION`` (B6-12, at most
+    :data:`OUTDATED_SETTLEMENTS_PER_RUN` a run). The caller holds the shop scope."""
     result = ReconcileResult(shop_id=shop_id)
     ref_of = _ref_fn(shop_id, result.applied)
     if ref_of is None:
@@ -1108,16 +1113,24 @@ async def reconcile_shop(
         .distinct()
     )
     settled = await session.execute(
-        select(ShopeeOrderIncome.order_ref).where(
-            ShopeeOrderIncome.shop_id == shop_id, ShopeeOrderIncome.platform == PLATFORM
-        )
+        select(
+            ShopeeOrderIncome.order_ref, ShopeeOrderIncome.source, ShopeeOrderIncome.source_version
+        ).where(ShopeeOrderIncome.shop_id == shop_id, ShopeeOrderIncome.platform == PLATFORM)
     )
-    settled_refs = {str(r) for r in settled.scalars()}
+    settled_rows = settled.all()
+    settled_refs = {str(r[0]) for r in settled_rows}
+    # B6-12: an API settlement mapped by an older fee-key rule is re-mapped from its stored
+    # finance rows (bounded per run; the next reconcile continues)
+    outdated = {
+        str(r[0]) for r in settled_rows if r[1] == SOURCE_API and r[2] != STATEMENT_SOURCE_VERSION
+    }
+    finance_ids = {str(r) for r in finance.scalars()}
+    stale = sorted(i for i in finance_ids if ref_of(i) in outdated or i in outdated)
     unsettled = sorted(
-        i
-        for i in {str(r) for r in finance.scalars()}
-        if ref_of(i) not in settled_refs and i not in settled_refs
+        {i for i in finance_ids if ref_of(i) not in settled_refs and i not in settled_refs}
+        | set(stale[:OUTDATED_SETTLEMENTS_PER_RUN])
     )
+    result.outdated_settlements = len(stale)
     if unsettled:
         applied = await apply_settlements(
             session, shop_id, order_ids=unsettled, writer=used_writer, days_fn=days_fn
@@ -1134,6 +1147,7 @@ async def reconcile_shop(
             "remapped": result.remapped,
             "queued": result.queued,
             "settlements_written": result.settlements_written,
+            "outdated_settlements": result.outdated_settlements,
         },
     )
     return result
@@ -1145,6 +1159,7 @@ __all__ = [
     "HOOK_DATASET",
     "ORDER_DETAIL_MAX_IDS",
     "ORDER_REFETCH_ERRORS",
+    "OUTDATED_SETTLEMENTS_PER_RUN",
     "REFETCH_PER_CYCLE_ENV",
     "CanonicalApplyResult",
     "DaysTouchedFn",

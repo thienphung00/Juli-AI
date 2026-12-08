@@ -30,11 +30,19 @@ from juli_backend.services.metrics.registry import (
     FEE_LEARN_DAYS,
     FEE_LEARN_MIN_ROWS,
 )
-from juli_backend.services.shopee_profit.income import FEE_FIXED, FEE_PAYMENT, FEE_SERVICE
+from juli_backend.services.shopee_profit.income import (
+    FEE_FIXED,
+    FEE_OTHER,
+    FEE_PAYMENT,
+    FEE_SERVICE,
+)
 from juli_backend.services.shopee_profit.order_profit import OrderStatus
 
-#: the settlement fee columns a rate is learned for, in the order they are shown
-LEARNED_CODES = (FEE_FIXED, FEE_SERVICE, FEE_PAYMENT)
+#: the settlement fee columns a rate is learned for, in the order they are shown: every column the
+#: settled profit charges as ``fees`` (B6-12: ``fee_other`` too, so estimate and settled agree).
+#: Affiliate commission is per order (an affiliate order only), never a shop-wide rate; ad spend
+#: taken from revenue (``fee_nttd``) is ads, not a fee.
+LEARNED_CODES = (FEE_FIXED, FEE_SERVICE, FEE_PAYMENT, FEE_OTHER)
 #: newest settlements read per shop
 LEARN_ROWS = 3000
 #: a learned schedule applies to every order (the version starts before any order)
@@ -127,7 +135,14 @@ async def load(session: AsyncSession, shop_id: uuid.UUID, platform: str) -> Sett
         .subquery()
     )
     stmt = (
-        select(inc.ordered_on, inc.fee_fixed, inc.fee_service, inc.fee_payment, base.c.base)
+        select(
+            inc.ordered_on,
+            inc.fee_fixed,
+            inc.fee_service,
+            inc.fee_payment,
+            inc.fee_other,
+            base.c.base,
+        )
         .join(base, base.c.order_ref == inc.order_ref)
         .where(inc.shop_id == shop_id, inc.platform == platform)
         .order_by(inc.ordered_on.desc().nulls_last())
@@ -135,5 +150,6 @@ async def load(session: AsyncSession, shop_id: uuid.UUID, platform: str) -> Sett
     )
     rows = (await session.execute(stmt)).all()
     return learn(
-        (r[0], {FEE_FIXED: r[1], FEE_SERVICE: r[2], FEE_PAYMENT: r[3]}, r[4]) for r in rows
+        (r[0], {FEE_FIXED: r[1], FEE_SERVICE: r[2], FEE_PAYMENT: r[3], FEE_OTHER: r[4]}, r[5])
+        for r in rows
     )

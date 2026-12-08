@@ -156,9 +156,9 @@ def test_the_stored_day_of_in_transit_or_unknown_orders_is_minus_its_ads():
 
 
 def test_the_rows_version_is_bumped_so_stored_profit_rebuilds():
-    assert materialize.ROWS_VERSION == 15  # batch 6 re-pin: the version it was built with is stale
-    assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 14}, "none")
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 15}, "none")
+    assert materialize.ROWS_VERSION == 16  # batch 6 re-pin (t6-x6 B6-12): 15 is stale
+    assert materialize._is_outdated({materialize.ROWS_VERSION_KEY: 15}, "none")
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 16}, "none")
 
 
 # ----------------------------------------------------------------------------- the workbook
