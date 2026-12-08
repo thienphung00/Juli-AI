@@ -363,8 +363,8 @@ async def test_the_estimate_and_the_settled_profit_agree_with_fee_other(session)
     await session.flush()
     await materialize.rebuild_days(session, shop.id, [DAY])
     settled = _before_ads(await _day(session, shop.id, DAY))
-    assert estimated is not None
-    assert estimated == settled
+    assert estimated == D("50667.00")
+    assert settled == D("50667.00")
 
 
 # ---------------------------------------------------------------- re-map of stored settlements
