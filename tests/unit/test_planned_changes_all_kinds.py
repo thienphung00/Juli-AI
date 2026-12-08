@@ -286,13 +286,12 @@ def test_cells_over_the_builders_own_limits_are_bad_input():
 
 def test_a_campaign_without_a_type_string_is_refused_and_the_name_never_accepts():
     """D376: no type string -> refused with a reason; a Shop+ name still refuses."""
-    from juli_backend.services.planned_changes import importer
 
-    assert importer._type_class(None, "k9", "Chiến dịch tháng 12") == "unknown"
-    assert importer._type_class({"campaign_type": ""}, "k9", "Tên trung tính") == "unknown"
-    assert importer._type_class({"campaign_type": "product_search"}, "k9", "x") == "product"
-    assert importer._type_class({"campaign_type": "shop"}, "k9", "x") == "shop_plus"
-    assert importer._type_class(None, "k9", "DVHT Shop+ 1") == "shop_plus"
+    assert pc.importer._type_class(None, "k9", "Chiến dịch tháng 12") == "unknown"
+    assert pc.importer._type_class({"campaign_type": ""}, "k9", "Tên trung tính") == "unknown"
+    assert pc.importer._type_class({"campaign_type": "product_search"}, "k9", "x") == "product"
+    assert pc.importer._type_class({"campaign_type": "shop"}, "k9", "x") == "shop_plus"
+    assert pc.importer._type_class(None, "k9", "DVHT Shop+ 1") == "shop_plus"
     ctx = _ctx(campaigns=[pr.CampaignRef("k9", "Tên trung tính", "9", "unknown")])
     c = _checked(_row(ref="A1", **{**VALID["ads_budget"], "campaign": "Tên trung tính"}), ctx=ctx)
     assert _kinds(c) == ["not_writable"]
@@ -300,3 +299,26 @@ def test_a_campaign_without_a_type_string_is_refused_and_the_name_never_accepts(
     ok = _ctx(campaigns=[pr.CampaignRef("k9", "Tên trung tính", "9", "product")])
     c = _checked(_row(ref="A1", **{**VALID["ads_budget"], "campaign": "Tên trung tính"}), ctx=ok)
     assert not c.rejected
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        ("product_manual", "product"),
+        ("product_mpd", "product"),
+        ("product_gms", "auto"),
+        ("shop_manual", "shop_plus"),
+        ("live_stream", "unknown"),
+    ],
+)
+def test_the_connector_stored_ad_type_classes_an_untyped_campaign(
+    stored: str, expected: str
+) -> None:
+    """B7 merge wiring (D376 c): a campaign with no snapshot type takes the ad type the Connector
+    stored on its daily ads rows; Livestream and the automatic campaign never pass as DVHT SP."""
+    assert pc.importer._type_class({"stored_ad_type": stored}, "camp-a", "Chiến dịch A") == expected
+
+
+def test_the_snapshot_type_wins_over_the_stored_ad_type() -> None:
+    info = {"campaign_type": "shop_homepage", "stored_ad_type": "product_manual"}
+    assert pc.importer._type_class(info, "camp-a", "Chiến dịch A") == "shop_plus"

@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -44,6 +44,7 @@ from juli_backend.models.shop_proposals import (
     ShopProposal,
     ShopProposalExecution,
 )
+from juli_backend.repositories.shopee_analytics import PlatformDailyMetricsRepo
 from juli_backend.services.card_events import keys
 from juli_backend.services.planned_changes import kind_rows as kr
 from juli_backend.services.planned_changes import rows as pr
@@ -62,7 +63,7 @@ from juli_backend.services.shopee_recommendations.cards import build_card
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.evaluate import evaluate
 from juli_backend.services.shopee_recommendations.kinds import spec
-from juli_backend.services.shopee_recommendations.loader import load_env
+from juli_backend.services.shopee_recommendations.loader import ADS_DAILY, load_env
 from juli_backend.services.shopee_recommendations.model import Candidate
 
 ORIGIN_IMPORT = "import"
@@ -311,7 +312,7 @@ def build_template() -> bytes:
         ["Quà / Điều kiện", "Quà: mã hoặc tên | giá vốn; điều kiện: mua 1001, đơn 300.000."],
         ["Kiểu giảm", "% hoặc đ (combo thêm: giá đặc biệt)."],
     ]  # fmt: skip
-    guide_head: list[xlsx_io.Cell] = [
+    guide_head: list[xlsx_io.Cell | tuple[xlsx_io.Cell, int]] = [
         (c, xlsx_io.STYLE_HEADER) for c in ("Loại thay đổi", "Cột bắt buộc", "Cột tuỳ chọn")
     ]
     return xlsx_io.write_workbook(
@@ -358,9 +359,11 @@ def _naive(value: datetime) -> datetime:
 
 
 def stored_campaign_type(info: Any, key: str) -> str:
-    """The campaign's type string. THE HOOK for 7-B's stored campaign type (D376): after the
-    merge, read it here; until then only the Connector snapshot carries one."""
-    return str((info or {}).get("campaign_type") or "").casefold()
+    """The campaign's type string (D376): the Connector settings snapshot's ``campaign_type``,
+    else the ``ad_type`` the Connector stores on the campaign's daily ads rows (batch 7-B),
+    which :func:`_campaigns` puts on ``info`` as ``stored_ad_type``."""
+    info = info or {}
+    return str(info.get("campaign_type") or info.get("stored_ad_type") or "").casefold()
 
 
 def _type_class(info: Any, key: str, name: str) -> str:
@@ -370,7 +373,31 @@ def _type_class(info: Any, key: str, name: str) -> str:
         return "auto"
     if raw.startswith("shop") or "shop+" in f"{key} {name}".casefold():
         return "shop_plus"
+    if raw.startswith("live"):  # DVHT Livestream (D366): its own type, never DVHT Sản phẩm
+        return "unknown"
     return "product" if raw else "unknown"
+
+
+#: days of daily ads rows read for each campaign's stored ad type
+AD_TYPE_LOOKBACK_DAYS = 60
+
+
+async def _stored_ad_types(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, str]:
+    """Campaign segment -> the newest ``ad_type`` the Connector stored on its daily ads rows."""
+    end = datetime.now(UTC).date()
+    rows = await PlatformDailyMetricsRepo(session).window(
+        shop_id,
+        datasets=[ADS_DAILY],
+        start=end - timedelta(days=AD_TYPE_LOOKBACK_DAYS),
+        end=end,
+        any_item=True,
+    )
+    out: dict[str, str] = {}
+    for r in sorted(rows, key=lambda r: (r.day, r.captured_at)):
+        ad_type = (r.extra or {}).get("ad_type")
+        if r.segment != "all" and ad_type:
+            out[r.segment] = str(ad_type)
+    return out
 
 
 async def _campaigns(
@@ -378,12 +405,15 @@ async def _campaigns(
 ) -> list[pr.CampaignRef]:
     """The shop's ad campaigns a campaign row may name (D372)."""
     real = real_campaigns(env, await ads_campaign_settings(session, shop_id))
+    stored = await _stored_ad_types(session, shop_id)
     out: dict[str, pr.CampaignRef] = {}
 
     def add(key: str, name: str, setting: Any) -> None:
         if key in out:
             return
         info = real.match(name, key, setting)
+        if key in stored:
+            info = {**(info or {}), "stored_ad_type": stored[key]}
         out[key] = pr.CampaignRef(
             key, name, real.id_of(name, key, setting), _type_class(info, key, name)
         )

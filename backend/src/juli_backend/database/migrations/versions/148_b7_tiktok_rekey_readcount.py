@@ -1,7 +1,7 @@
 """TikTok shop id listing for the order-ref re-key + api_read_count (batch 7, track D)
 
 Revision ID: 148_b7_tiktok_rekey_readcount
-Revises: 147_b7_ads_types
+Revises: 146_b1206_ingest_soft_drift
 Create Date: 2026-12-08
 
 Two additive changes (owner D373):
@@ -15,8 +15,7 @@ Two additive changes (owner D373):
   dataset. It is the DENOMINATOR of the soft-drift rate Ops shows (``soft_drift_count`` /
   ``api_read_count``). NULL = not counted yet (unknown, never a made-up 0).
 
-RE-POINT NOTE: ``down_revision`` is the placeholder id of track 7-B's migration 147 (ads types),
-which did not exist yet when this was cut; the coordinator re-points it if 147's id differs.
+Chain: follows 146 directly; 147 (7-B ads types) was released unused.
 
 EXPAND-ONLY AND REVERSIBLE: one nullable column and one function; no data rewritten, no new table
 grant (juli_app already has SELECT / INSERT / UPDATE on the table, 088). ``downgrade`` drops both.
@@ -29,7 +28,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "148_b7_tiktok_rekey_readcount"
-down_revision: str | None = "147_b7_ads_types"
+down_revision: str | None = "146_b1206_ingest_soft_drift"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
