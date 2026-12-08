@@ -661,7 +661,7 @@ def _pool(
             orders=orders,
             aff_orders=aff_orders,
             basis=basis,
-            units_per_order=Decimal(units) / orders,
+            units_per_order=rr.items_per_order(units, orders) or ZERO,
             aov=rr.aov(gmv, orders) or ZERO,
             base_per_order=base / orders,
             precommission_per_order=pre / known_orders,

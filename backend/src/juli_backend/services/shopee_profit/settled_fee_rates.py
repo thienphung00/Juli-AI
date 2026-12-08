@@ -109,10 +109,14 @@ def learn(orders: Iterable[SettledOrder]) -> SettledFeeRates:
             continue
         # F5: rounded to Shopee's item-rate step (0.5 points), so a new settlement moves the
         # stamp (and rebuilds the stored days) only when a rate really moves
-        steps = (fee_sum / base_sum / FEE_ITEM_RATE_STEP).quantize(
-            Decimal(1), rounding=ROUND_HALF_UP
-        )
+        raw = fee_sum / base_sum
+        steps = (raw / FEE_ITEM_RATE_STEP).quantize(Decimal(1), rounding=ROUND_HALF_UP)
         rate = (steps * FEE_ITEM_RATE_STEP).quantize(Decimal("0.0001"))
+        if rate == 0:
+            # batch 7 C2: a rate below half a step (up to 0.25 point) rounded to 0 and the fee was
+            # charged 0. Shopee falls back to its seed there; TikTok has no seed, its own learned
+            # rate is the stand-in, kept at the stored precision
+            rate = raw.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         if Decimal(0) < rate < 1:
             rates[code] = rate
     return SettledFeeRates(rates)

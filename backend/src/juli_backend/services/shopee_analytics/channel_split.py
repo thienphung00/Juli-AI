@@ -439,7 +439,7 @@ def split_rows(
         )
     )
     if product_level:
-        _partition_product_rows(rows, base.total("gmv"))
+        _partition_product_rows(rows, base.total("gmv"), base.total("orders"))
     return with_share(rows, base.total("gmv"))
 
 
@@ -558,7 +558,35 @@ def _split_rows_tiktok(base: FunnelBase, platform: str) -> list[dict[str, Any]]:
     return rows
 
 
-def _partition_product_rows(rows: list[dict[str, Any]], total: Decimal | None) -> None:
+def _partition_product_orders(
+    ads: dict[str, Any],
+    aff: dict[str, Any],
+    org: dict[str, Any],
+    total: Decimal | None,
+) -> None:
+    """Batch 7 D1 guard: the đơn of Organic / Quảng cáo / TTLK never add up past the total and
+    Organic is never negative, the same affiliate-first cap as the GMV (an order with a TTLK marker
+    is TTLK's only). Skipped (left as read) while any figure is unknown."""
+    cells = [r["orders"] for r in (ads, aff, org)]
+    if total is None or ads["orders"] is None or org["orders"] is None:
+        return
+    a_part, f_part, o_part = partition_channels(
+        total,
+        Decimal(str(ads["orders"])),
+        None if aff["orders"] is None else Decimal(str(aff["orders"])),
+    )
+    if a_part is None or o_part is None or cells[0] is None:
+        return
+    ads["overlay_orders"] = ads["orders"]
+    ads["orders"] = num(a_part)
+    if aff["orders"] is not None:
+        aff["orders"] = num(f_part)
+    org["orders"] = num(o_part)
+
+
+def _partition_product_rows(
+    rows: list[dict[str, Any]], total: Decimal | None, total_orders: Decimal | None = None
+) -> None:
     """C4: a product's Organic / Quảng cáo / Tiếp thị liên kết GMV add up to its GMV. The
     sources are read from different bases (the ads report is placed orders), so their sum can pass
     the GMV (prod: 105 %); Quảng cáo is capped, Tiếp thị liên kết takes what is left of the
@@ -584,6 +612,7 @@ def _partition_product_rows(rows: list[dict[str, Any]], total: Decimal | None) -
     if aff["gmv"] is not None:
         aff["gmv"] = num(f_part)
     org["gmv"] = num(o_part)
+    _partition_product_orders(ads, aff, org, total_orders)
     kids = [by[k] for k in ("organic_shop", "organic_video", "organic_live") if k in by]
     card = by.get("organic_card")
     if card is not None:

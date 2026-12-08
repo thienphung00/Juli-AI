@@ -66,8 +66,11 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1206-a (t6-x6, B6-12): ROWS_VERSION 15 -> 16. Rebuilt with the version forced
 #: back to 15 the digest is the previous pin (1fa8dfd5…5cfb6038c): only every shop row's
 #: ``detail.rows_v`` moved; a Shopee settlement never states ``fee_other``, so its fees are equal.
-PREVIOUS_DIGEST = "1fa8dfd5775a27837d426cc67b02728b7c77bd08428f44d240cd8725cfb6038c"
-BASE_DIGEST = "a034136d1ddbc607f8ee06f7f51ccc70e1c1cb41d1ee7ec5630ee9d32ded165c"
+#: Re-pinned on batch-1208-b7 (7-C C1): ROWS_VERSION 16 -> 17. Rebuilt with the version forced back
+#: to 16, and the nine ladder columns the shop day now writes left out, the digest is the previous
+#: pin (a034136d...): only ``detail.rows_v`` and those nine columns moved.
+PREVIOUS_DIGEST = "a034136d1ddbc607f8ee06f7f51ccc70e1c1cb41d1ee7ec5630ee9d32ded165c"
+BASE_DIGEST = "bf3a14f42a669c08f701e6bc2e66d6d7ce352ca0bef1308a6b0d960890ec28e6"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -80,21 +83,12 @@ _UNWRITTEN_140 = {
             "ads_orders",
             "ads_spend_known",
             "ads_views",
-            "affiliate_commission",
             "affiliate_commission_known",
             "affiliate_gmv",
-            "cogs",
             "cogs_known_gmv",
             "derivation_version",
-            "fees",
             "net_revenue",
-            "net_revenue_known",
-            "offer_combo",
-            "offer_promo",
-            "offer_voucher",
             "other_marketing",
-            "packaging",
-            "shipping_net",
         }
     ),
     "ShopeeProductMetricsDaily": frozenset(
@@ -126,10 +120,29 @@ _UNWRITTEN_140 = {
 }
 
 
-def _plain(row) -> dict:
+#: batch 7 C1: the shop day now writes these nine (the ladder components); the "previous pin"
+#: proof leaves them out, as the build before C1 never wrote them
+_WRITTEN_BY_C1 = frozenset(
+    {
+        "affiliate_commission",
+        "cogs",
+        "fees",
+        "net_revenue_known",
+        "offer_combo",
+        "offer_promo",
+        "offer_voucher",
+        "packaging",
+        "shipping_net",
+    }
+)
+
+
+def _plain(row, ignore: frozenset[str] = frozenset()) -> dict:
     out = {}
     for col in type(row).__table__.columns:
         if col.name in _SKIP:
+            continue
+        if type(row).__name__ == "ShopeeShopMetricsDaily" and col.name in ignore:
             continue
         if col.name in _UNWRITTEN_140[type(row).__name__]:
             assert getattr(row, col.name) is None, col.name
@@ -138,7 +151,7 @@ def _plain(row) -> dict:
     return out
 
 
-async def rows_digest(session, shop_id) -> str:
+async def rows_digest(session, shop_id, ignore: frozenset[str] = frozenset()) -> str:
     parts = []
     for model, order in (
         (ShopeeShopMetricsDaily, (ShopeeShopMetricsDaily.day,)),
@@ -158,7 +171,7 @@ async def rows_digest(session, shop_id) -> str:
         rows = (
             await session.execute(select(model).where(model.shop_id == shop_id).order_by(*order))
         ).scalars()
-        parts.append([_plain(r) for r in rows])
+        parts.append([_plain(r, ignore) for r in rows])
     blob = json.dumps(parts, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode()).hexdigest()
 
@@ -173,7 +186,7 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
 async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
     session, monkeypatch
 ):
-    monkeypatch.setattr(materialize, "ROWS_VERSION", 15)
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 16)
     seeded = await seed_shopee_shop(session, materialized=False)
     await materialize.backfill_shop(session, seeded.shop_id)
-    assert await rows_digest(session, seeded.shop_id) == PREVIOUS_DIGEST
+    assert await rows_digest(session, seeded.shop_id, _WRITTEN_BY_C1) == PREVIOUS_DIGEST
