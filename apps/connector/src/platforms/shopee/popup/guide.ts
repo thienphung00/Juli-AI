@@ -157,6 +157,7 @@ export const DATASET_LABELS: Record<Dataset, string> = {
   ads_campaign_settings: "Cài đặt chiến dịch quảng cáo",
   ads_campaign_detail: "Chi tiết chiến dịch quảng cáo",
   ads_campaign_period: "Quảng cáo theo sản phẩm",
+  ads_keyword_period: "Từ khóa Dịch vụ hiển thị Shop+",
   voucher_settings: "Voucher của shop",
   combo_settings: "Combo Khuyến Mãi của shop",
   shop_health_daily: "Sức khỏe tài khoản",

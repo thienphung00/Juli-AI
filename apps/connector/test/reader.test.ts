@@ -220,6 +220,9 @@ describe("ads", () => {
     headers: { "x-sample": "h" },
   };
   const graph: Template = { query: {}, body: { agg_interval: 1, campaign_type: "all", start_time: 5, end_time: 6, need_roi_target_setting: true, filter_params: {} } };
+  /** batch 7 (7-B): the page's own calls, without the other ads types' list reads (tested in ads-types.test.ts). */
+  const own = (sent: ReaderRequest[]) =>
+    sent.filter((r) => r.endpoint !== "ads_homepage" || JSON.parse(r.body as string).filter_list?.[0]?.campaign_type === undefined);
 
   it("one day per call: day bounds in the body, offset paging by the page's limit, then the time graph", async () => {
     const h = harness({ ads_homepage: home, ads_time_graph: graph }, (request) => {
@@ -230,20 +233,23 @@ describe("ads", () => {
     const outcome = await runReaderJob({ id: "ads", days: ["2026-11-02"] }, h.env);
     expect(outcome.status).toBe("done");
     const bounds = dayBounds("2026-11-02");
-    const bodies = h.sent.map((r) => JSON.parse(r.body as string));
-    expect(h.sent.map((r) => r.endpoint)).toEqual(["ads_homepage", "ads_homepage", "ads_time_graph"]);
+    const sent = own(h.sent);
+    const bodies = sent.map((r) => JSON.parse(r.body as string));
+    expect(sent.map((r) => r.endpoint)).toEqual(["ads_homepage", "ads_homepage", "ads_time_graph"]);
     expect(bodies[0]).toMatchObject({ ...bounds, offset: 0, limit: 1, use_paid_gmv: false, filter_list: [{ sample: 1 }] });
     expect(bodies[1]).toMatchObject({ ...bounds, offset: 1 });
     expect(bodies[2]).toMatchObject({ ...bounds, agg_interval: 1, campaign_type: "all", filter_params: {} });
     expect(h.sent[0]!.headers["x-sample"]).toBe("h");
     expect(outcome.responses.every((r) => r.day === "2026-11-02")).toBe(true);
+    // the other ads types follow each day's own list, before its graph
+    expect(h.sent.map((r) => r.endpoint).indexOf("ads_time_graph")).toBe(h.sent.length - 1);
     expect(outcome.responses[0]!.usePaidGmv).toBe(false);
   });
 
   it("several days = several request sets, never one multi-day call", async () => {
     const h = harness({ ads_homepage: { ...home, body: { ...(home.body as object), limit: 20 } } }, () => ({ body: adsHome }));
     await runReaderJob({ id: "ads", days: ["2026-11-02", "2026-11-01"] }, h.env);
-    const starts = h.sent.map((r) => JSON.parse(r.body as string).start_time);
+    const starts = own(h.sent).map((r) => JSON.parse(r.body as string).start_time);
     expect(starts).toEqual([dayBounds("2026-11-02").start_time, dayBounds("2026-11-01").start_time]);
     for (const request of h.sent) {
       const body = JSON.parse(request.body as string);
@@ -256,7 +262,7 @@ describe("ads", () => {
     await runReaderJob({ id: "ads", days: ["2026-11-02"] }, h.env);
     const body = JSON.parse(h.sent[0]!.body as string);
     expect(Object.keys(body).sort()).toEqual(["end_time", "filter_list", "limit", "offset", "start_time", "use_paid_gmv"]);
-    expect(h.sent.map((r) => r.endpoint)).toEqual(["ads_homepage"]); // no graph template -> no graph guess
+    expect(own(h.sent).map((r) => r.endpoint)).toEqual(["ads_homepage"]); // no graph template -> no graph guess
   });
 
   it("0.3.19 history: older days after the regular ones, the same calls, a refused day ends it", async () => {
@@ -272,7 +278,7 @@ describe("ads", () => {
       h.env,
     );
     expect(outcome.status).toBe("done");
-    const starts = h.sent.filter((r) => r.endpoint === "ads_homepage").map((r) => JSON.parse(r.body as string).start_time);
+    const starts = own(h.sent).filter((r) => r.endpoint === "ads_homepage").map((r) => JSON.parse(r.body as string).start_time);
     // 08/09 is never asked: Shopee refused 08/10
     expect(starts).toEqual([dayBounds("2026-11-02").start_time, dayBounds("2026-08-11").start_time, refusedStart]);
     expect(h.sent.every((r) => r.url.includes("/api/pas/"))).toBe(true);
@@ -289,8 +295,13 @@ describe("ads", () => {
     h.env.budget = { left: 7 };
     const outcome = await runReaderJob({ id: "ads", days: ["2026-11-02"], historyDays: ["2026-10-01", "2026-09-30", "2026-09-29"] }, h.env);
     expect(outcome.status).toBe("done");
-    // 2 regular + 2 for 01/10 = 4; 3 left -> 30/09 (2 more); 1 left -> stop
-    expect(h.sent).toHaveLength(6);
+    // batch 7: regular day = list + 3 other ads types + graph = 5; 2 left -> no history day (cost 3)
+    expect(h.sent).toHaveLength(5);
+    h.env.budget = { left: 11 };
+    h.sent.length = 0;
+    await runReaderJob({ id: "ads", days: ["2026-11-02"], historyDays: ["2026-10-01", "2026-09-30", "2026-09-29"] }, h.env);
+    // 5 regular; 6 left -> 01/10 (2, no other ads types on history days); 4 left -> 30/09 (2); 2 left -> stop
+    expect(h.sent).toHaveLength(9);
   });
 
   it("a paid-orders page template is replayed as paid and flagged on the response", async () => {

@@ -10,6 +10,7 @@
 
 import { ADS_TARGET_DIVISOR, MAX_PLAUSIBLE_AD_VND, MAX_PLAUSIBLE_PRICE_VND, MONEY_DIVISOR } from "./config";
 import { mapAdsProducts } from "./ads-products-map";
+import { mapShopKeywords } from "./ads-keywords-map";
 import { mapAffiliateJob } from "./affiliate-map";
 import { flagTrafficDays, mapItemLists } from "./replay-map";
 import { mapOrderIncome, mapOrderLines } from "./orders-map";
@@ -578,7 +579,9 @@ export interface AdsDayAnswer {
 }
 
 export function adsDayAnswer(responses: ReaderResponse[], day: string): AdsDayAnswer {
-  const homes = dataResponses(responses.filter((r) => r.day === day), "ads_homepage");
+  // batch 7 (7-B): only the page's own (product) list decides whether the day was read; the other
+  // ads types' lists (adsSurface) add rows but a type the shop does not use answers nothing.
+  const homes = dataResponses(responses.filter((r) => r.day === day && r.adsSurface === undefined), "ads_homepage");
   const ids = new Set<string>();
   let skipped = 0;
   let answeredZero = false;
@@ -1095,7 +1098,12 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
       return mapItemLists(job, responses);
     case "ads": {
       const settings = mapAdsSettings(responses, capturedAt);
-      return [...mapAdsDaily(responses), ...(settings ? [settings] : [])];
+      // batch 7 (7-B): the automatic shop-level campaign per product (B1) and DVHT Shop+ keywords (B3)
+      const gms = responses.some((r) => r.endpoint === "ads_gms_products")
+        ? mapAdsProducts(responses, capturedAt, undefined, "ads_gms_products")
+        : [];
+      const keywords = mapShopKeywords(responses);
+      return [...mapAdsDaily(responses), ...(settings ? [settings] : []), ...gms, ...(keywords ? [keywords] : [])];
     }
     case "ads_detail":
       return [mapAdsDetail(responses, capturedAt)];

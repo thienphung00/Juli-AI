@@ -88,6 +88,9 @@ AD_TYPE_LABELS = {
     # one-product campaign with manual bidding.
     "product_mpd": "Sản phẩm · Chiến dịch nhóm",
     "product_manual": "Sản phẩm · Đặt giá thầu thủ công",
+    # batch 7 (7-B, D366): the Connector's campaign types of DVHT Shop+ and DVHT Livestream.
+    "shop_manual": "Dịch vụ hiển thị Shop+",
+    "live_stream": "Dịch vụ hiển thị Livestream",
     "other": "Khác",
 }
 PROMO_LABELS = {

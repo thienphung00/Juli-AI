@@ -600,6 +600,8 @@ def _ads_keyword(row: ShopeeAdsKeywordPeriodRow) -> NormalizedRow:
     64 characters; D16 forbids strings in ``extra``); ``segment`` hashes the full key. A row
     with no keyword keeps the campaign name alone."""
     kpis, extra = _split(row, _ADS_CAMPAIGN_KPIS)
+    if row.campaign_id is not None:
+        extra["campaign_id"] = row.campaign_id
     if row.keyword:
         source = f"{row.campaign_name[:30]} › {row.keyword[:30]}"
     else:
@@ -609,10 +611,19 @@ def _ads_keyword(row: ShopeeAdsKeywordPeriodRow) -> NormalizedRow:
         stream=STREAM_ADS,
         item_id=row.item_id or SHOP_LEVEL_ITEM,
         platform_source=source,
-        segment=_short_hash("k", row.campaign_name, row.keyword, row.keyword_type, row.ordinal),
+        segment=_keyword_segment(row),
         kpis=kpis,
         extra=extra,
     )
+
+
+def _keyword_segment(row: ShopeeAdsKeywordPeriodRow) -> str:
+    """A file row's segment hashes the campaign NAME (unchanged since the reco loader wave); a
+    Connector row (batch 7, Shop+ keywords) hashes the campaign ID, so a renamed campaign keeps
+    its keyword rows."""
+    if row.campaign_id is not None:
+        return _short_hash("k", f"id:{row.campaign_id}", row.keyword, row.keyword_type, row.ordinal)
+    return _short_hash("k", row.campaign_name, row.keyword, row.keyword_type, row.ordinal)
 
 
 def campaign_segment(campaign_id: str) -> str:

@@ -13,6 +13,14 @@ import {
   AFFILIATE_WINDOW_DAYS,
   ADS_PAGE_LIMIT_DEFAULT,
   ADS_HISTORY_DAY_COST,
+  ADS_EXTRA_SURFACES,
+  ADS_GMS_PRODUCT_LIMIT,
+  ADS_GMS_PRODUCT_MAX_PAGES,
+  ADS_SHOP_KEYWORD_COST,
+  ADS_SHOP_KEYWORD_DAYS,
+  ADS_SHOP_KEYWORD_MAX_CAMPAIGNS,
+  ADS_SURFACE_FILTER_DEFAULT,
+  type AdsSurface,
   ORDER_DETAIL_MAX_PER_RUN,
   ORDER_LIST_MAX_PAGES_PER_RUN,
   ORDER_LIST_MIN_PAGES,
@@ -131,6 +139,8 @@ export interface ReaderResponse {
   usePaidGmv?: boolean;
   /** Affiliate: the GMT+7 days the answer covers (from the page's own request, or the window asked). */
   period?: { start: string; end: string };
+  /** batch 7 (7-B): the ads type this ads list answer was read for; absent = the page's own (product) query. */
+  adsSurface?: AdsSurface;
 }
 
 export type ReaderStatus =
@@ -576,26 +586,43 @@ async function readAds(env: ReaderEnv, days: string[], collected: ReaderResponse
   const limitNumber = Number(homeBody.limit);
   const limit = Number.isInteger(limitNumber) && limitNumber > 0 ? limitNumber : ADS_PAGE_LIMIT_DEFAULT;
   const usePaidGmv = homeBody.use_paid_gmv === true;
-  /** One day's list pages (and graph). False when its first page was not data (history only). */
-  const readDay = async (day: string | undefined, bounds: { start_time: number; end_time: number }, history: boolean): Promise<boolean> => {
+  /**
+   * batch 7: requests kept back for the regular days still to read (their list page + graph), so
+   * the other ads types never spend the budget the product list needs (that would end the job).
+   */
+  let reserve = 0;
+  const room = (cost: number) => !env.budget || env.budget.left - cost >= reserve;
+  /** One list's pages for a day (the page's own query, or one ads type). False when its first page was not data. */
+  const readList = async (
+    day: string | undefined,
+    bounds: { start_time: number; end_time: number },
+    history: boolean,
+    surface?: AdsSurface,
+  ): Promise<boolean> => {
     let rows = 0;
     for (let offset = 0; offset < ADS_MAX_ROWS_PER_DAY; offset += limit) {
-      const request = buildReaderRequest(
-        env.origin,
-        "ads_homepage",
-        home,
-        { body: { ...bounds, offset, limit, use_paid_gmv: usePaidGmv } },
-        env.session(),
-        ADS_HOMEPAGE_FALLBACK,
-      );
-      const response = await send(env, request, collected, { ...(day ? { day } : {}), page: offset / limit + 1, usePaidGmv }, history);
-      if (history && classify(response.status, response.body) !== "ok") return false;
+      if (surface && !room(1)) break;
+      const body: Record<string, unknown> = { ...bounds, offset, limit, use_paid_gmv: usePaidGmv };
+      if (surface) body.filter_list = adsSurfaceFilter(homeBody, surface);
+      const request = buildReaderRequest(env.origin, "ads_homepage", home, { body }, env.session(), ADS_HOMEPAGE_FALLBACK);
+      const extra = { ...(day ? { day } : {}), page: offset / limit + 1, usePaidGmv, ...(surface ? { adsSurface: surface } : {}) };
+      // batch 7: an ads type Shopee refuses (not enabled for the shop) is skipped, never a job error.
+      const response = await send(env, request, collected, extra, history || surface !== undefined);
+      if ((history || surface) && classify(response.status, response.body) !== "ok") return false;
       const found = findList(payloadOf(response.body), isAdsEntry);
       rows += found?.list.length ?? 0;
+      if (surface === "product_gms" && day && found) await readGmsProducts(env, day, bounds, found.list, usePaidGmv, collected, room);
       if (!found || found.list.length < limit) break;
       const total = totalOf(response.body, found.parent);
       if (total !== undefined && rows >= total) break;
     }
+    return true;
+  };
+  /** One day's list pages (and graph). False when its first page was not data (history only). */
+  const readDay = async (day: string | undefined, bounds: { start_time: number; end_time: number }, history: boolean): Promise<boolean> => {
+    if (!(await readList(day, bounds, history))) return false;
+    // batch 7 (7-B): every other ads type of the same day (not on history days: their budget is the product list's)
+    if (!history) for (const surface of ADS_EXTRA_SURFACES) await readList(day, bounds, false, surface);
     if (graph && day) {
       const request = buildReaderRequest(env.origin, "ads_time_graph", graph, { body: bounds }, env.session());
       await send(env, request, collected, { day }, history);
@@ -606,13 +633,153 @@ async function readAds(env: ReaderEnv, days: string[], collected: ReaderResponse
     // Connector 0.3.11: no day left to read, but the list's settings are refreshed once a day.
     // Read with yesterday's bounds and NO day tag, so no daily post is made from it.
     await readDay(undefined, dayBounds(gmt7Date(Math.floor(env.now() / 1000) - 86_400)), false);
-    return;
+  } else {
+    for (const [index, day] of days.entries()) {
+      reserve = (days.length - index - 1) * 2;
+      await readDay(day, dayBounds(day), false);
+    }
   }
-  for (const day of days) await readDay(day, dayBounds(day), false);
+  reserve = 0;
+  await readShopKeywords(env, collected);
   for (const day of historyDays) {
     if (env.budget && env.budget.left < ADS_HISTORY_DAY_COST) return;
     if (!(await readDay(day, dayBounds(day), true))) return;
   }
+}
+
+/**
+ * The ads list filter for one ads type (batch 7): the page's own first filter with only
+ * `campaign_type` changed, else the filter the page sends (capture 2026-12-08).
+ */
+export function adsSurfaceFilter(homeBody: Record<string, unknown>, surface: AdsSurface): Record<string, unknown>[] {
+  const own = Array.isArray(homeBody.filter_list) ? homeBody.filter_list.find(isRecord) : undefined;
+  return [{ ...ADS_SURFACE_FILTER_DEFAULT, ...(own ?? {}), campaign_type: surface }];
+}
+
+/** The ads page's own request headers (from its list query), with no query and no body of its own. */
+function adsHeaders(env: ReaderEnv): Template | undefined {
+  const home = env.template("ads_homepage");
+  return home ? { query: {}, headers: home.headers } : undefined;
+}
+
+/** A request id like the page's own `reference_id` (a random UUID). */
+function referenceId(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  const hex = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
+  return `${hex()}${hex()}-${hex()}-4${hex().slice(1)}-a${hex().slice(1)}-${hex()}${hex()}${hex()}`;
+}
+
+/** The next-page token of a product table answer, when it names one. */
+function nextToken(body: unknown): string | undefined {
+  const payload = payloadOf(body);
+  if (!isRecord(payload)) return undefined;
+  const holder = isRecord(payload.pagination) ? payload.pagination : payload;
+  for (const key of ["last_token", "next_token"]) {
+    const value = holder[key];
+    if (typeof value === "string" && value !== "") return value;
+  }
+  return undefined;
+}
+
+/**
+ * B1 (D367): the automatic shop-level campaign's per-product table for one day, for each such
+ * campaign of the day's list that spent or sold. Body as the page sends it (capture 2026-12-08);
+ * the answer's shape is the group campaigns' table (response bodies pending a live campaign).
+ */
+async function readGmsProducts(
+  env: ReaderEnv,
+  day: string,
+  bounds: { start_time: number; end_time: number },
+  entries: Record<string, unknown>[],
+  usePaidGmv: boolean,
+  collected: ReaderResponse[],
+  room: (cost: number) => boolean,
+): Promise<void> {
+  for (const entry of entries) {
+    const campaign = isRecord(entry.campaign) ? entry.campaign : {};
+    const report = isRecord(entry.report) ? entry.report : {};
+    const id = campaign.campaign_id;
+    const idText = typeof id === "number" || typeof id === "string" ? String(id) : "";
+    if (entry.type !== "product_gms" || !/^\d{1,32}$/.test(idText)) continue;
+    if (!(Number(report.cost) > 0 || Number(report.broad_order) > 0)) continue;
+    const name = typeof entry.title === "string" && entry.title.trim() !== "" ? entry.title.trim() : undefined;
+    let token = "";
+    for (let page = 1; page <= ADS_GMS_PRODUCT_MAX_PAGES; page += 1) {
+      if (!room(1)) return;
+      const body = {
+        reference_id: referenceId(),
+        campaign_id: Number(idText),
+        ...bounds,
+        pagination: { last_token: token, limit: ADS_GMS_PRODUCT_LIMIT },
+        sorting: { key: "default_sort_v3", direction: "desc" },
+        filter: { item_with_impression_only: true },
+        use_paid_gmv: usePaidGmv,
+      };
+      const request = buildReaderRequest(env.origin, "ads_gms_products", adsHeaders(env), { body }, env.session());
+      const extra = { day, page, campaignId: idText, ...(name ? { campaignName: name } : {}), period: { start: day, end: day }, usePaidGmv };
+      const response = await send(env, request, collected, extra, true);
+      if (classify(response.status, response.body) !== "ok") break;
+      const found = findList(payloadOf(response.body), (o) => isRecord(o.report));
+      const next = nextToken(response.body);
+      if (!found || found.list.length < ADS_GMS_PRODUCT_LIMIT || next === undefined || next === token) break;
+      token = next;
+    }
+  }
+}
+
+/**
+ * B3 (D366): each DVHT Shop+ campaign's keywords -- the settings and the per-keyword report over
+ * the last ADS_SHOP_KEYWORD_DAYS finished GMT+7 days. The campaigns come from this run's Shop+
+ * list answers (running or paused, at most ADS_SHOP_KEYWORD_MAX_CAMPAIGNS). Bodies as recorded
+ * (capture_cache shopee-ads-shopplus-detail 2026-12-08; detail calls name the type "shop"). The
+ * per-type time graph is not read: its finest step is 15 minutes (2 880 rows a month); the daily
+ * list per type already gives each campaign's day. A refused call
+ * is skipped; a campaign is never started without room left in the job's budget.
+ */
+async function readShopKeywords(env: ReaderEnv, collected: ReaderResponse[]): Promise<void> {
+  const campaigns = shopPlusCampaigns(collected).slice(0, ADS_SHOP_KEYWORD_MAX_CAMPAIGNS);
+  if (campaigns.length === 0) return;
+  const days = lastFinishedDays(env.now(), ADS_SHOP_KEYWORD_DAYS); // newest first
+  const last = days[0];
+  const first = days[days.length - 1];
+  if (!first || !last) return;
+  const period = { start: first, end: last };
+  const bounds = { start_time: gmt7DateStart(first), end_time: gmt7DateStart(last) + 86_399 };
+  for (const { id, name } of campaigns) {
+    if (env.budget && env.budget.left < ADS_SHOP_KEYWORD_COST) return;
+    const extra = { campaignId: id, ...(name ? { campaignName: name } : {}), period };
+    const settings = buildReaderRequest(env.origin, "ads_shop_keywords", adsHeaders(env), { body: { campaign_id: Number(id) } }, env.session());
+    await send(env, settings, collected, extra, true);
+    const reportBody = {
+      ...bounds,
+      campaign_type: "shop",
+      agg_type: "keyword",
+      filter_params: { campaign_id: Number(id) },
+      need_ratio: false,
+    };
+    const report = buildReaderRequest(env.origin, "ads_report", adsHeaders(env), { body: reportBody }, env.session());
+    await send(env, report, collected, extra, true);
+  }
+}
+
+/** The running / paused DVHT Shop+ campaigns of this run's Shop+ list answers (first seen first). */
+export function shopPlusCampaigns(responses: ReaderResponse[]): { id: string; name?: string }[] {
+  const out = new Map<string, string | undefined>();
+  for (const response of responses) {
+    if (response.endpoint !== "ads_homepage" || response.adsSurface !== "shop_homepage") continue;
+    if (classify(response.status, response.body) !== "ok") continue;
+    for (const entry of findList(payloadOf(response.body), isAdsEntry)?.list ?? []) {
+      const campaign = isRecord(entry.campaign) ? entry.campaign : {};
+      const id = campaign.campaign_id;
+      const idText = typeof id === "number" || typeof id === "string" ? String(id) : "";
+      if (entry.type !== "shop_manual" || !/^\d{1,32}$/.test(idText) || out.has(idText)) continue;
+      if (entry.state !== "ongoing" && entry.state !== "paused") continue;
+      const name = typeof entry.title === "string" && entry.title.trim() !== "" ? entry.title.trim() : undefined;
+      out.set(idText, name);
+    }
+  }
+  return [...out].map(([id, name]) => ({ id, ...(name ? { name } : {}) }));
 }
 
 /** The four read calls of a campaign edit page (Connector 0.3.11). */

@@ -63,6 +63,7 @@ from juli_backend.models.platform_data import (
 from juli_backend.services.capabilities.registry import Route, can
 from juli_backend.services.consent import ConsentRequired, require_consent
 from juli_backend.services.ingest import market as market_search
+from juli_backend.services.ingest import min_version
 from juli_backend.services.ingest.income import write_order_income
 from juli_backend.services.ingest.mapping import (
     KPI_COLUMNS,
@@ -201,6 +202,22 @@ _PROMOTION_KEY_COLUMNS = (
 
 #: Datasets that are the Ads section's own reports: placed (or paid) orders, never confirmed.
 ADS_ONLY_DATASETS = frozenset({"ads_campaign_daily", "ads_campaign_period", "ads_keyword_period"})
+
+
+#: batch 7 (7-B, D366): datasets a Connector may post only from ``min_version.VERSION_0_3_39``
+#: (the DVHT Shop+ keywords). Rows the export loaders post (no ``extension`` source) are not
+#: gated, and an older Connector's other posts are accepted as before.
+CONNECTOR_0_3_39_DATASETS = frozenset({"ads_keyword_period"})
+ADS_TYPES_VERSION_CODE = "ads_types_version"
+
+
+def refuses_for_version(dataset: str, body: IngestBody) -> bool:
+    """True when ``dataset`` came from a Connector older than 0.3.39 (or one naming no version)."""
+    return (
+        dataset in CONNECTOR_0_3_39_DATASETS
+        and body.source == SOURCE_EXTENSION
+        and not min_version.at_least(body.source_version, min_version.VERSION_0_3_39)
+    )
 
 
 #: batch-1201-c C9: the Connector (0.3.37) posts the promotion programme list as a snapshot --
@@ -1003,6 +1020,9 @@ async def ingest(
     if spec is None:
         raise IngestRejected("unknown_dataset", status=404)
     rows = validate_rows(spec, body, now)
+    if refuses_for_version(dataset, body):
+        # A plain 403, like the market gate: the Connector drops this post and goes on.
+        raise IngestRejected(ADS_TYPES_VERSION_CODE, status=403)
     order_type = effective_order_type(spec, body.order_type)
     if spec.writes == WRITE_MARKET_SEARCH:
         if not market_search.enabled(shop_id):
