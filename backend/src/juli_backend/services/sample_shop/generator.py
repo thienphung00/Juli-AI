@@ -19,9 +19,11 @@ import random
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from typing import Any
 
 from juli_backend.services.ingest import order_ref as order_ref_mod
+from juli_backend.services.metrics.compute import raw_value
 from juli_backend.services.sample_shop.catalog import (
     AFFILIATE_RATE,
     CAMPAIGNS,
@@ -182,6 +184,12 @@ class _Order:
     stream: str
     child: int  # index into CARD_CHILDREN (card only)
     lines: list[_Line]
+
+
+def _ctr(clicks: int, views: int) -> float | None:
+    """Registry `ctr` (clicks / views) of a traffic row, 4 places as Seller Centre shows it."""
+    v = raw_value("ctr", {"clicks": Decimal(clicks), "views": Decimal(views)})
+    return round(float(v), 4) if isinstance(v, Decimal) else None
 
 
 def _poisson(rng: random.Random, lam: float) -> int:
@@ -876,7 +884,7 @@ def _day_rows(
                 "source": STREAM_L1[stream],
                 STREAM_VIEWS_FIELD[stream]: t["views"],
                 "product_clicks": t["clicks"],
-                "ctr": round(t["clicks"] / t["views"], 4),
+                "ctr": _ctr(t["clicks"], t["views"]),
                 "orders": t["orders"],
                 "units": t["units"],
                 "buyers": t["orders"],
