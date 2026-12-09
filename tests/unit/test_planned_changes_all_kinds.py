@@ -322,3 +322,83 @@ def test_the_connector_stored_ad_type_classes_an_untyped_campaign(
 def test_the_snapshot_type_wins_over_the_stored_ad_type() -> None:
     info = {"campaign_type": "shop_homepage", "stored_ad_type": "product_manual"}
     assert pc.importer._type_class(info, "camp-a", "Chiến dịch A") == "shop_plus"
+
+
+def test_the_overview_names_the_columns_each_kind_needs_and_may_fill():
+    from juli_backend.api.routes import planned_changes_common as common
+
+    data = common.overview()["data"]
+    by_key = {k["key"]: k for k in data["all_kinds"]}
+    assert set(by_key) == set(pr.ALL_KIND_LABELS)
+    assert by_key["ads_budget"]["required"] == ["ref", "kind", "campaign", "budget"]
+    assert by_key["ads_budget"]["optional"] == ["start", "end"]
+    assert by_key["ads_budget"]["label"] == pr.ALL_KIND_LABELS["ads_budget"]
+    new = by_key["ads_new_campaign"]
+    assert new["required"] == ["ref", "kind", "items", "budget", "start"]
+    assert new["optional"] == ["item_id", "roas", "end", "name", "scope"]
+    listing = next(k for k in pr.KIND_LABELS)
+    assert by_key[listing]["required"] == ["ref", "kind", "item_id", "after"]
+    assert by_key[listing]["optional"] == []
+    base = ["ref", "kind", "item_id"]
+    for k in ("title", "description_first_line", "cover_image", "variation_restructure"):
+        assert (by_key[k]["required"], by_key[k]["optional"]) == ([*base, "after"], [])
+    assert (by_key["listing_hide"]["required"], by_key["listing_hide"]["optional"]) == (base, [])
+    assert (by_key["listing_relist"]["required"], by_key["listing_relist"]["optional"]) == (
+        base,
+        ["after"],
+    )
+    known = {k for k, _, _ in pr.COLUMNS} | {k for k, _, _ in kr.INPUT_COLUMNS}
+    for info in by_key.values():  # every key is a real sheet column, and none is listed twice
+        keys = info["required"] + info["optional"]
+        assert set(keys) <= known and len(keys) == len(set(keys))
+    assert data["input_columns"]  # the global list stays
+
+
+def test_column_keys_agree_with_the_guide_headers():
+    heads = {k: h for k, h, _ in pr.COLUMNS} | kr.INPUT_HEADERS
+    joined = "Mã sản phẩm hoặc Danh sách sản phẩm"
+    for key, d in kr.DEFS.items():
+        required, optional = kr.column_keys_of(key)
+        guide_req, guide_opt = kr.columns_of(key)
+        if d.items == "many":  # the guide joins the two product columns into one cell
+            assert "items" in required and "item_id" in optional
+            assert [heads[k] for k in required if k != "items"] == [
+                h for h in guide_req if h != joined
+            ]
+            assert joined in guide_req
+        else:
+            assert [heads[k] for k in required] == guide_req
+        assert [heads[k] for k in optional if k != "item_id" or d.items != "many"] == guide_opt
+
+
+@pytest.mark.parametrize("kind", list(pr.KIND_LABELS))
+def test_a_listing_kinds_after_column_matches_what_the_importer_does_with_it(kind):
+    required, optional = kr.column_keys_of(kind)
+    assert ("after" in required) + ("after" in optional) <= 1
+    row = pr.PlannedRow(
+        row=2,
+        ref="X",
+        item_id="1",
+        kind=kind,
+        kind_text=kind,
+        before_text="",
+        after_text="",
+        reason="",
+        cost=None,
+        on=None,
+        window_days=None,
+        depends_on=(),
+        decision=None,
+        status="pending",
+    )
+    pr._parse_after(row)
+    refused_when_empty = any(p[0] in ("empty_after", "bad_variations") for p in row.problems)
+    assert refused_when_empty == ("after" in required)
+    if "after" in optional:  # relist reads a stock when one is given
+        row.after_text = "12"
+        pr._parse_after(row)
+        assert row.inputs == {"stock": 12}
+    if "after" not in required and "after" not in optional:  # hide: a value is ignored
+        row.after_text = "anything"
+        pr._parse_after(row)
+        assert row.inputs == {}

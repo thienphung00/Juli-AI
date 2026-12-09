@@ -9,6 +9,7 @@ Tổng quan keeps Shopee's all-credited GMV. Synthetic campaigns, invented figur
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 from types import SimpleNamespace
@@ -276,3 +277,49 @@ def test_hint_warning_reads_the_settings_snapshot_target():
 
 def test_engine_version_for_f6():
     assert config.ENGINE_VERSION == "2026-12-07.2"  # tag 6: card ROAS hoa von = registry
+
+
+# -- the latest row's own (null) target means system-set -----------------------------------------
+
+
+async def _settings(monkeypatch, rows):
+    from juli_backend.services.shopee_recommendations import loader as reco_loader
+
+    class _Repo:
+        def __init__(self, _session):
+            pass
+
+        async def window(self, *_a, **_k):
+            return rows
+
+    monkeypatch.setattr(reco_loader, "PlatformDailyMetricsRepo", _Repo)
+    window = SimpleNamespace(start=date(2026, 11, 1), end=date(2026, 11, 3))
+    ctx = SimpleNamespace(purposes={})
+    return await reco_loader.load_campaign_settings(
+        cast(Any, None), uuid.uuid4(), cast(Any, ctx), cast(Any, window)
+    )
+
+
+def _row(day: int, extra: dict[str, Any]):
+    return SimpleNamespace(
+        segment="c1",
+        day=date(2026, 11, day),
+        captured_at=datetime(2026, 11, day, 20, 0),
+        order_type=None,
+        platform_source="A",
+        extra=extra,
+    )
+
+
+async def test_a_campaign_custom_then_system_set_has_a_null_target(monkeypatch):
+    rows = [_row(1, {"roi_two_target": "4.5"}), _row(2, {"roi_two_target": None})]
+    out = await _settings(monkeypatch, rows)
+    assert out["c1"].roas_target is None
+
+
+async def test_a_row_without_the_target_key_keeps_the_newest_known_target(monkeypatch):
+    rows = [_row(1, {"roi_two_target": "4.5"}), _row(2, {"cost": "10"})]
+    out = await _settings(monkeypatch, rows)
+    assert out["c1"].roas_target == D("4.5")
+    out = await _settings(monkeypatch, [_row(1, {"roi_two_target": "4.5"})])
+    assert out["c1"].roas_target == D("4.5")

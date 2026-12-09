@@ -70,6 +70,7 @@ async def load_campaign_settings(
     per_day: dict[str, dict[Any, tuple[Decimal, Decimal | None]]] = {}
     history: dict[str, dict[Any, TargetDay]] = {}
     newest_target: dict[str, Decimal] = {}
+    target_key: dict[str, bool] = {}  # the latest row says its target (null = system-set)
     week_start = window.end - timedelta(days=6)
     for r in sorted(rows, key=lambda r: (r.day, r.captured_at)):
         if r.segment != "all":
@@ -80,6 +81,10 @@ async def load_campaign_settings(
                 _d(extra.get("daily_budget")),
             )
             target = _d(extra.get("roi_two_target"))
+            if "roi_two_target" in extra:
+                target_key[r.segment] = True
+            else:
+                target_key.pop(r.segment, None)
             if target is not None:
                 newest_target[r.segment] = target
             # F6 / fault 3: a placed-orders row read on the day or the day after holds that
@@ -105,7 +110,9 @@ async def load_campaign_settings(
             name=name,
             daily_budget=_d(extra.get("daily_budget")),
             # fault 4: the newest day that says the target (a row without it is not "none")
-            roas_target=_d(extra.get("roi_two_target")) or newest_target.get(seg),
+            roas_target=_d(extra.get("roi_two_target"))
+            if target_key.get(seg)
+            else newest_target.get(seg),
             purpose=ctx.purposes.get(seg) or ctx.purposes.get(name),
             campaign_id=None if extra.get("campaign_id") is None else str(extra["campaign_id"]),
             roas_changes_7d=changes.get(seg, 0),

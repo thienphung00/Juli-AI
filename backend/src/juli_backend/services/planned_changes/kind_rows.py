@@ -736,5 +736,45 @@ def columns_of(kind: str) -> tuple[list[str], list[str]]:
     return required, optional
 
 
+#: How each listing kind reads the "Sau" column (``rows._parse_after``): a value the row cannot do
+#: without ("required": an empty one is ``empty_after`` / ``bad_variations``), one it may carry
+#: ("optional": the relist stock), or none ("none": hiding takes no value). A test runs every
+#: kind through the importer, so this table cannot drift from it.
+AFTER_COLUMN: dict[str, str] = {
+    "title": "required",
+    "description_first_line": "required",
+    "cover_image": "required",
+    "variation_restructure": "required",
+    "listing_relist": "optional",
+    "listing_hide": "none",
+}
+
+
+def column_keys_of(kind: str) -> tuple[list[str], list[str]]:
+    """``(required, optional)`` column KEYS a kind reads: the machine form of :func:`columns_of`
+    (same rules, one source). The six listing kinds (no ``DEFS`` entry) read the original columns.
+    A ``many`` kind needs "items" (the list) or "item_id" (one product): ``items`` is required and
+    ``item_id`` is the optional alternative."""
+    d = DEFS.get(kind)
+    if d is None:
+        use = AFTER_COLUMN[kind]
+        required = ["ref", "kind", "item_id", *(["after"] if use == "required" else [])]
+        return required, ["after"] if use == "optional" else []
+    required = ["ref", "kind"]
+    optional: list[str] = []
+    if d.items == "one":
+        required.append("item_id")
+    elif d.items == "many":
+        required.append("items")
+        optional.append("item_id")
+    required += list(d.required)
+    optional += [k for k in d.optional if k not in optional and k not in required]
+    if kind == "variation_set":
+        required.append("after")
+    if kind == "price_display":
+        optional.append("after")
+    return required, optional
+
+
 def unknown_kind_message(accepted: list[str]) -> str:
     return "Chọn một trong: " + " / ".join(accepted)

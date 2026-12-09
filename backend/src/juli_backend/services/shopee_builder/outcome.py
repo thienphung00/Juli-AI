@@ -743,6 +743,7 @@ def _warnings(
             {
                 "type": "cost_unknown",
                 "items": missing_cost,
+                **reason_fields("profit_cost_missing"),
                 "message": "Chưa có giá vốn trong Thông số shop: lợi nhuận và biên là “chưa tính”.",
             }
         )

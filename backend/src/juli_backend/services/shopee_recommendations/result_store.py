@@ -261,11 +261,11 @@ def option_of(core: Mapping[str, Any]) -> OptionResult:
 # ------------------------------------------------------------------------------ the block
 
 
-def _delta(r: OptionResult, name: str) -> dict[str, float | None] | None:
+def _delta(r: OptionResult, name: str) -> dict[str, Any] | None:
     """``{p10, p50, p90}`` of one metric over the result's own days (column - before)."""
     if not r.estimable or r.likely is None:
         return None
-    out: dict[str, float | None] = {}
+    out: dict[str, Any] = {}
     for q, col in COLUMNS:
         s: Scenario | None = getattr(r, col)
         a = None if s is None else getattr(s, name)
@@ -275,6 +275,10 @@ def _delta(r: OptionResult, name: str) -> dict[str, float | None] | None:
         from juli_backend.services.shopee_builder.engine.wire import round_count
 
         out = {q: round_count(v) for q, v in out.items()}
+    if name == "profit" and out.get("p50") is None:
+        from juli_backend.services.shopee_builder.reasons import reason_fields
+
+        out.update(reason_fields("profit_cost_missing"))  # unpriced: say why, beside the nulls
     return out
 
 

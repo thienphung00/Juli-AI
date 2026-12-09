@@ -1039,6 +1039,9 @@ async def test_a_listing_without_cost_can_be_built_and_shows_chua_tinh(session, 
     assert v["margin_after_pct"] is None and v["delta"]["certain_profit"] is None
     assert v["delta"]["gmv"]["p50"] is not None  # GMV and orders are still shown
     assert any(w["type"] == "cost_unknown" and w["items"] == ["1001"] for w in v["warnings"])
+    (warn,) = [w for w in v["warnings"] if w["type"] == "cost_unknown"]
+    assert warn["reason_code"] == "profit_cost_missing"
+    assert warn["reason_text"] == "Chưa tính được lợi nhuận: sản phẩm chưa có giá vốn."
     table = builder.table_of([v])
     assert next(r for r in table["rows"] if r["key"] == "delta_profit")["values"][0]["p50"] is None
 
