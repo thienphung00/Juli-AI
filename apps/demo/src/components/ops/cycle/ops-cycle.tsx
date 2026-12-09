@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { opsApi, type OpsApi } from "../../../lib/ops/api";
-import { DateField } from "../../date-field";
+import { DateField, DateTimeField } from "../../date-field";
 import { fmtDate, fmtInt, fmtPct, fmtWhen } from "../../../lib/ops/format";
 import type {
   ApprovalChannel,
@@ -493,7 +493,7 @@ function ApprovalForm({
       </label>
       <label style={LABEL}>
         Khách quyết định lúc
-        <input onChange={(e) => setWhen(e.target.value)} style={INPUT} type="datetime-local" value={when} />
+        <DateTimeField onChange={setWhen} style={INPUT} value={when} />
       </label>
       <label style={LABEL}>
         Ghi chú
@@ -534,7 +534,7 @@ function ExecutionForm({
       </label>
       <label style={LABEL}>
         Thực hiện lúc
-        <input onChange={(e) => setWhen(e.target.value)} style={INPUT} type="datetime-local" value={when} />
+        <DateTimeField onChange={setWhen} style={INPUT} value={when} />
       </label>
       <label style={LABEL}>
         Bằng chứng (không bắt buộc)

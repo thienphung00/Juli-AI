@@ -210,4 +210,28 @@ describe("Chu kỳ", () => {
     await screen.findByTestId("proposal-m");
     expect(screen.queryByRole("button", { name: "Tính lại" })).toBeNull();
   });
+
+  it("takes the decision and execution times as dd/mm/yyyy HH:mm in an en-US browser and sends the matching instants", async () => {
+    vi.spyOn(window.navigator, "language", "get").mockReturnValue("en-US");
+    const proposals = vi.fn().mockResolvedValue({ proposals: [row("p1", "sent")] });
+    const recordApproval = vi.fn().mockResolvedValue({ proposal_id: "p1", status: "approved" });
+    render(<OpsCycle api={{ proposals, recordApproval }} me={OPERATOR} shopId="s1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ghi quyết định của khách" }));
+    fireEvent.change(screen.getByLabelText("Nơi lưu bằng chứng"), { target: { value: "thu-01" } });
+    const when = screen.getByLabelText("Khách quyết định lúc");
+    expect(when).toHaveAttribute("type", "text");
+    fireEvent.change(when, { target: { value: "02/11/2026 09:30" } });
+    expect(when).toHaveValue("02/11/2026 09:30");
+    fireEvent.click(screen.getByRole("button", { name: "Lưu quyết định" }));
+    await waitFor(() => expect(recordApproval).toHaveBeenCalled());
+    expect(recordApproval.mock.calls[0][2].decided_at).toBe(new Date("2026-11-02T09:30").toISOString());
+  });
+
+  it("an impossible time keeps the save button off", async () => {
+    const proposals = vi.fn().mockResolvedValue({ proposals: [row("p1", "approved")] });
+    render(<OpsCycle api={{ proposals, recordExecution: vi.fn() }} me={OPERATOR} shopId="s1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ghi việc đã thực hiện" }));
+    fireEvent.change(screen.getByLabelText("Thực hiện lúc"), { target: { value: "31/02/2026 10:00" } });
+    expect(screen.getByRole("button", { name: "Lưu việc đã làm" })).toBeDisabled();
+  });
 });

@@ -53,7 +53,7 @@ describe.each([["voucher"], ["combo"], ["deal_soc"]] as const)("%s dates under a
 });
 
 describe("the date field of the shared TextIn", () => {
-  it("type=date renders DateField (dd/mm/yyyy placeholder); other types are unchanged", () => {
+  it("type=date renders DateField (dd/mm/yyyy placeholder); type=datetime-local renders DateTimeField", () => {
     render(
       <>
         <TextIn label="Ngày" onChange={() => undefined} type="date" value="2026-12-09" />
@@ -62,7 +62,8 @@ describe("the date field of the shared TextIn", () => {
     );
     expect(screen.getByLabelText("Ngày")).toHaveValue("09/12/2026");
     expect(screen.getByLabelText("Ngày")).toHaveAttribute("placeholder", "dd/mm/yyyy");
-    expect(screen.getByLabelText("Giờ")).toHaveAttribute("type", "datetime-local");
+    expect(screen.getByLabelText("Giờ")).toHaveValue("09/12/2026 10:00");
+    expect(screen.getByLabelText("Giờ")).toHaveAttribute("type", "text");
   });
 });
 
@@ -76,10 +77,17 @@ describe("voucher span", () => {
     expect(built.version).toMatchObject({ start: "2026-12-09", end: "2026-12-12" });
   });
 
+  it("the 90-day limit is counted in days, both ends included: 90 days passes, 91 states 91 ngày", () => {
+    expect(voucher("2026-12-09", "2027-03-08").problem).toBeNull();
+    const text = voucher("2026-12-09", "2027-03-09").problem ?? "";
+    expect(text).toBe("Từ 09/12/2026 đến 09/03/2027 là 91 ngày, chạy tối đa 90 ngày.");
+  });
+
   it("a span over 90 days names both dates and the number of days", () => {
     const text = voucher("2026-12-09", "2027-04-01").problem ?? "";
     expect(text).toContain("09/12/2026");
     expect(text).toContain("01/04/2027");
+    expect(text).toBe("Từ 09/12/2026 đến 01/04/2027 là 114 ngày, chạy tối đa 90 ngày.");
     expect(text).toMatch(/114 ngày/);
     expect(text).toMatch(/90 ngày/);
   });

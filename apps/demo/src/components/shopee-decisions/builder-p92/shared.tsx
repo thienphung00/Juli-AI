@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import type { BuilderApi, BuilderOutcome, PickerProduct, VariationRow } from "../../../lib/shopee-decisions/builder-api";
 import type { MarketScope } from "../../../lib/shopee-analytics/market-price";
-import { DateField } from "../../date-field";
+import { DateField, DateTimeField } from "../../date-field";
 import { hourProblem } from "../../../lib/shopee-decisions/builder-p92";
 import { useVariationList } from "./variations";
 
@@ -47,6 +47,8 @@ export function TextIn({ label, value, onChange, placeholder, hint, type = "text
     <Field hint={hint} label={label} wide={wide}>
       {type === "date" ? (
         <DateField ariaLabel={label} className="p2-text" onChange={onChange} value={value} />
+      ) : type === "datetime-local" ? (
+        <DateTimeField ariaLabel={label} className="p2-text" onChange={onChange} value={value} />
       ) : (
         <input aria-label={label} className="p2-text" onChange={(e) => onChange(e.target.value)} placeholder={placeholder} type={type} value={value} />
       )}
