@@ -49,6 +49,8 @@ def _view(pf: ProductFlows, lines: OrderLinesLoad, pairs: list | None = None) ->
     return SimpleNamespace(
         pairs=[(ln, None) for ln in pairs],
         line_orders=len({ln.order_id for ln in pairs}),
+        # no paid-then-cancelled line here, so the sale lines are all the lines
+        sale_line_orders=len({ln.order_id for ln in pairs}),
         data=SimpleNamespace(product_flows=pf, lines=lines),
     )
 

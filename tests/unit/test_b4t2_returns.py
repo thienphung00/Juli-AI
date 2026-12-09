@@ -230,7 +230,8 @@ def _split_view(cancelled_amount):
         (_line("o1", "A", 100_000), None),
         (_line("o2", "B", cancelled_amount, OrderStatus.CANCELLED), None),
     ]
-    return SimpleNamespace(pairs=pairs, line_orders=2)
+    # o2 is cancelled: it is out of the sale lines (owner #99)
+    return SimpleNamespace(pairs=pairs, line_orders=2, sale_line_orders=1)
 
 
 def test_a_day_whose_total_excludes_the_cancelled_order_keeps_the_products_whole():
@@ -471,7 +472,9 @@ def _two_day_lines():
 
     def view(*orders):
         return SimpleNamespace(
-            pairs=[(_line(o, "A", 100), None) for o in orders], line_orders=len(orders)
+            pairs=[(_line(o, "A", 100), None) for o in orders],
+            line_orders=len(orders),
+            sale_line_orders=len(orders),
         )
 
     return view

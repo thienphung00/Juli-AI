@@ -61,30 +61,57 @@ def _line_gmv(seeded: Seeded, start: date, end: date, *, paid_only: bool = True)
 # =========================================================================== order basis
 
 
-async def test_confirmed_orders_are_the_paid_ones_and_a_cancelled_paid_order_keeps_its_gmv(
+async def test_line_figures_are_the_paid_sale_lines_and_a_cancelled_paid_order_leaves_them(
     session, seeded
 ):
     body = await _overview(session, seeded)
-    # 14 orders in the window, one never paid (n=10): 13 confirmed, one of them later cancelled
-    assert body["gmv"]["line_orders"] == 13
-    assert Decimal(str(body["gmv"]["line_gmv"])) == _line_gmv(seeded, CUR_START, CUR_END)
-    # profit: the cancelled paid order is outside the profit base, not outside GMV
+    # 14 orders in the window, one never paid (n=10): 13 paid, one of them later cancelled; the
+    # line figures are the sale lines (batch 8 A3), like the stored rows: 12
+    assert body["gmv"]["line_orders"] == 12
+    cancelled = sum(
+        (
+            ln.deal_price * ln.qty
+            for ln in seeded.lines
+            if CUR_START <= ln.ordered_at.date() <= CUR_END
+            and ln.paid_at
+            and getattr(ln.status, "value", ln.status) == "cancelled"
+        ),
+        Decimal(0),
+    )
+    assert (
+        Decimal(str(body["gmv"]["line_gmv"])) == _line_gmv(seeded, CUR_START, CUR_END) - cancelled
+    )
+    # profit: the cancelled paid order is outside the profit base
     assert body["profit"]["orders"] == 13  # orders counted; the cancelled one has no fee
     assert body["profit"]["fees"]["not_charged"] == 1
 
 
+async def test_live_line_figures_equal_the_materialized_day_rows_with_a_cancelled_order(
+    session, seeded
+):
+    # the shop holds a paid-then-cancelled order: the day rows (written by the real rebuild) and
+    # the live view count the same sale lines, so AOV and every scale share one basis
+    body = await _overview(session, seeded)
+    stored = await stored_mod.load_stored(session, seeded.shop_id, Window(CUR_START, CUR_END))
+    assert stored is not None
+    assert stored.line_orders == body["gmv"]["line_orders"] == 12
+    assert stored.line_gmv == Decimal(str(body["gmv"]["line_gmv"]))
+
+
 async def test_aov_follows_both_definitions_and_says_which(session, seeded):
     body = await _overview(session, seeded)
-    gmv = _line_gmv(seeded, CUR_START, CUR_END)
-    voucher = sum(
-        (
-            ln.shop_voucher_share
-            for ln in seeded.lines
-            if CUR_START <= ln.ordered_at.date() <= CUR_END and ln.paid_at
-        ),
-        Decimal(0),
-    )
-    assert body["gmv"]["aov_seller_centre"] == pytest.approx(float((gmv - voucher) / 13), abs=0.01)
+    # batch 8 A3 (owner #99): Seller Centre AOV leaves the paid-then-cancelled order out (12 of 13)
+    sale = [
+        ln
+        for ln in seeded.lines
+        if CUR_START <= ln.ordered_at.date() <= CUR_END
+        and ln.paid_at
+        and getattr(ln.status, "value", ln.status) != "cancelled"
+    ]
+    assert len(sale) == 12
+    gmv = sum((ln.deal_price * ln.qty for ln in sale), Decimal(0))
+    voucher = sum((ln.shop_voucher_share for ln in sale), Decimal(0))
+    assert body["gmv"]["aov_seller_centre"] == pytest.approx(float((gmv - voucher) / 12), abs=0.01)
     assert body["gmv"]["shopee_orders"] == 35 and body["gmv"]["shopee_gmv"] == 7 * int(
         DAILY_SHOP_GMV
     )
@@ -608,7 +635,7 @@ async def test_another_shops_rows_never_enter(session, seeded):
     other = await seed_shopee_shop(session)
     mine = await _overview(session, seeded)
     again = await queries.overview(session, other.shop_id, period="7d", as_of=CUR_END)
-    assert mine["gmv"]["line_orders"] == again["gmv"]["line_orders"] == 13  # not 26
+    assert mine["gmv"]["line_orders"] == again["gmv"]["line_orders"] == 12  # not 24
     assert mine["flows"]["total_gmv"] == again["flows"]["total_gmv"]
 
 

@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -38,6 +38,19 @@ SOURCE_CONNECTOR = "connector"
 SOURCE_DAILY_REPORT = "daily_report"
 SOURCE_PERIOD_SPREAD = "period_spread"
 SOURCE_INCOME_TOPUP = "income_topup"
+
+#: batch 8 A2: the type a day's spend sits under when no ad type states it (every đồng has one
+#: type: the per-type split adds up to the day's spend). None of these is a product / Shop+ /
+#: livestream type (``ad_type_class`` reads them as unknown, the "Khác" row).
+TYPE_UNALLOCATED = "unallocated"  # the day figure is above its typed campaigns (shop-stats spend)
+TYPE_PERIOD_REPORT = "period_report"  # a period report spread over days has no type split
+TYPE_INCOME_TOPUP = "income_topup"  # the income export's ads top-up, no ads report that day
+#: every per-type key that is not an ad type of Shopee: it reads as "Khác" on every screen
+UNTYPED_KEYS = frozenset({"all", TYPE_UNALLOCATED, TYPE_PERIOD_REPORT, TYPE_INCOME_TOPUP})
+_RESIDUAL_TYPE = {
+    SOURCE_PERIOD_SPREAD: TYPE_PERIOD_REPORT,
+    SOURCE_INCOME_TOPUP: TYPE_INCOME_TOPUP,
+}
 
 
 @dataclass(frozen=True)
@@ -62,6 +75,31 @@ class DayAds:
     orders: Decimal
     source: str
     by_type: Mapping[str, TypeFigure] = field(default_factory=dict)
+    #: batch 8 G2: the typed rows state more than the day's figure; the day total stays the truth
+    #: (nothing is scaled) and the stored day records ``detail.typed_over_total``
+    typed_over_total: bool = False
+
+
+def complete_types(day: DayAds) -> DayAds:
+    """``day`` with its per-type spend adding up to its spend (batch 8 A2): what no typed row
+    states goes under one explicit residual type (:data:`_RESIDUAL_TYPE` by source, else
+    :data:`TYPE_UNALLOCATED`), never dropped and never counted twice. A day with an unknown spend
+    (or an unknown typed spend) is left as it is: nothing to add up. Pure."""
+    if day.spend is None or any(t.spend is None for t in day.by_type.values()):
+        return day
+    residual = day.spend - sum((t.spend or ZERO for t in day.by_type.values()), ZERO)
+    if residual < ZERO:
+        return replace(day, typed_over_total=True)
+    if residual == ZERO:
+        return day
+    kind = _RESIDUAL_TYPE.get(day.source, TYPE_UNALLOCATED)
+    by_type = dict(day.by_type)
+    by_type[kind] = (
+        TypeFigure((by_type[kind].spend or ZERO) + residual)
+        if kind in by_type
+        else TypeFigure(residual)
+    )
+    return replace(day, by_type=by_type)
 
 
 def resolve_ad_days(
@@ -92,7 +130,7 @@ def resolve_ad_days(
             if spread is not None:
                 out[day] = spread
         day += timedelta(days=1)
-    return out
+    return {d: complete_types(f) for d, f in out.items()}
 
 
 def _period_day(
@@ -130,7 +168,7 @@ def add_income_topup(
     out = dict(days)
     for day, amount in topup_by_day.items():
         if amount > ZERO and day not in out:
-            out[day] = DayAds(amount, ZERO, ZERO, SOURCE_INCOME_TOPUP, {})
+            out[day] = complete_types(DayAds(amount, ZERO, ZERO, SOURCE_INCOME_TOPUP, {}))
     return out
 
 

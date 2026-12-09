@@ -63,6 +63,7 @@ from juli_backend.services.shopee_profit.money import ZERO, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
     OrderLine,
     ProfitBreakdown,
+    counts_in_product_sales,
     counts_in_sales,
 )
 from juli_backend.services.shopee_profit.shop_profit import (
@@ -509,6 +510,17 @@ class PeriodView:
     @property
     def line_orders(self) -> int:
         return len({ln.order_id for ln, _ in self.pairs if counts_in_sales(ln)})
+
+    @property
+    def sale_line_gmv(self) -> Decimal:
+        """Batch 8 A3: the sale lines' GMV the way Seller Centre counts it: a paid-then-cancelled
+        order is out (``counts_in_product_sales``). ``line_gmv`` keeps it (the matrix, the scale
+        and the cancelled row are built on it)."""
+        return sum((ln.order_value for ln, _ in self.pairs if counts_in_product_sales(ln)), ZERO)
+
+    @property
+    def sale_line_orders(self) -> int:
+        return len({ln.order_id for ln, _ in self.pairs if counts_in_product_sales(ln)})
 
     @property
     def comparable_as_previous(self) -> bool:
