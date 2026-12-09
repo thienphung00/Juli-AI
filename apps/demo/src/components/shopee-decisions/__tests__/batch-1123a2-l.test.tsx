@@ -70,9 +70,9 @@ describe("L-A6 · Shopee names", () => {
   it("the builder strategy list and the server names use Shopee's words", () => {
     const names = KINDS_92.map((k) => k.name);
     expect(names).toContain("Mã Giảm Giá");
+    expect(names).not.toContain("Voucher");
     expect(names).toContain("Mua Kèm Deal Sốc");
     expect(names).toContain("Flash Sale Của Shop");
-    expect(names).not.toContain("Voucher");
     expect(names).not.toContain("Deal Sốc");
     expect(names).not.toContain("Giá bán + Flash sale");
     expect(SERVER_KIND_NAMES["voucher"]).toBe("Mã Giảm Giá");

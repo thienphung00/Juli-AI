@@ -858,8 +858,8 @@ const VOUCHER_TYPES: Readonly<Record<string, string>> = {
 };
 
 const ADS_LEVERS: Readonly<Record<string, string>> = {
-  budget: "Ngân sách mỗi ngày",
-  roas: "ROAS mục tiêu",
+  budget: "Ngân sách hàng ngày",
+  roas: "Mục tiêu ROAS",
   add_product: "Thêm sản phẩm",
   remove_product: "Bỏ sản phẩm",
   keywords: "Từ khoá và giá thầu",

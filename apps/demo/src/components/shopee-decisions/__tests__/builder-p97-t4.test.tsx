@@ -102,7 +102,7 @@ describe("P97 D85.13 · một thẻ, nhiều đối tượng", () => {
     const b = fakeBuilder();
     open(b);
     await toKind("voucher");
-    fireEvent.click(await screen.findByRole("radio", { name: "Mã Giảm Giá sản phẩm" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Voucher sản phẩm" }));
     fireEvent.click(screen.getByLabelText(/Áp cho nhiều sản phẩm/));
     fireEvent.click(within(screen.getByTestId("p2-targets")).getByRole("checkbox", { name: /Chọn Găng tay cao su A/ }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ kind: "voucher", scope: "product", item_ids: [P_ZIP, P_GLOVE] }));
@@ -137,7 +137,7 @@ describe("P97 D85.17 · quảng cáo theo form của Shopee", () => {
     expect(presets.getAllByRole("button").map((x) => x.textContent)).toEqual(["2.50", "3.50", "4.50"]);
     fireEvent.click(presets.getByRole("button", { name: "3.50" }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ lever: "roas", roas_mode: "custom", roas_target: 3.5 }));
-    fireEvent.click(screen.getByRole("button", { name: "Hệ thống tối ưu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tối Đa Doanh Thu ROAS Tối Ưu bởi Hệ Thống" }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ lever: "roas", roas_mode: "system" }));
     expect(evals(b).at(-1)!["roas_target"]).toBeUndefined();
   });

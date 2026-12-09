@@ -71,9 +71,9 @@ describe("flash-sale slot start under en-US", () => {
       return <PriceFlashPanel ctx={panelCtx} form={forms.price_flash} set={set as never} />;
     }
     render(<Harness />);
-    fireEvent.change(screen.getByLabelText("Khung giờ bắt đầu"), { target: { value: "09/12/2026 14:30" } });
+    fireEvent.change(screen.getByLabelText("Lựa chọn khung giờ"), { target: { value: "09/12/2026 14:30" } });
     expect((last as unknown as Forms).price_flash.slotStart).toBe("2026-12-09T14:30");
-    expect(screen.getByLabelText("Khung giờ bắt đầu")).toHaveValue("09/12/2026 14:30");
+    expect(screen.getByLabelText("Lựa chọn khung giờ")).toHaveValue("09/12/2026 14:30");
     const f = initialForms();
     const built = buildVersion("price_flash", { ...f, price_flash: { ...f.price_flash, slotStart: "2026-12-09T14:30" } }, { product, variations });
     if (built.version) expect(built.version).toMatchObject({ slot_start: "2026-12-09T14:30" });
@@ -103,5 +103,20 @@ describe("listing panel (Dịch vụ hiển thị) dates under en-US", () => {
     expect([ads.start, ads.end]).toEqual(["2026-12-09", "2026-12-12"]);
     expect(screen.getByLabelText("Bắt đầu")).toHaveValue("09/12/2026");
     expect(screen.getByLabelText("Kết thúc")).toHaveValue("12/12/2026");
+  });
+});
+
+describe("Seller Centre names (B8)", () => {
+  it("the voucher form and the listing panel use the Seller Centre words", async () => {
+    const { VoucherPanel } = await import("../builder-p92/panels-offers");
+    const f = initialForms();
+    const { unmount } = render(<VoucherPanel ctx={panelCtx} form={{ ...f.voucher, dtype: "pct" }} set={() => undefined} />);
+    for (const t of ["Voucher toàn Shop", "Voucher sản phẩm", "Theo số tiền", "Theo phần trăm"]) expect(screen.getByText(t)).toBeInTheDocument();
+    for (const l of ["Mức giảm tối đa", "Giá trị đơn hàng tối thiểu", "Tổng lượt sử dụng tối đa", "Lượt sử dụng tối đa/Người mua"]) expect(screen.getByLabelText(l)).toBeInTheDocument();
+    unmount();
+    render(<AdsPanel ctx={panelCtx} form={{ ...f.ads, lever: "roas" }} set={() => undefined} />);
+    await waitFor(() => expect(adsApi.adsCampaigns).toHaveBeenCalled());
+    expect(screen.getByText("Tối Đa Doanh Thu ROAS Tối Ưu bởi Hệ Thống")).toBeInTheDocument();
+    expect(screen.getByText("Tối đa Doanh thu Tùy chỉnh ROAS")).toBeInTheDocument();
   });
 });

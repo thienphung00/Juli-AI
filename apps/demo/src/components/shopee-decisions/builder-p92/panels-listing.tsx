@@ -109,13 +109,13 @@ export function AdsPanel({ form, set, ctx }: P<"ads">) {
       ) : null}
       {lever === "budget" ? (
         <>
-          <Seg label="Ngân sách" onChange={(v) => set({ unlimited: v === "unlimited" })} options={[["daily", "Ngân sách hàng ngày"], ["unlimited", "Không giới hạn"]]} value={form.unlimited ? "unlimited" : "daily"} />
+          <Seg label="Ngân sách" onChange={(v) => set({ unlimited: v === "unlimited" })} options={[["daily", "Đặt ngân sách hàng ngày (cho mỗi sản phẩm)"], ["unlimited", "Không giới hạn"]]} value={form.unlimited ? "unlimited" : "daily"} />
           {form.unlimited ? null : <NumIn label="Ngân sách mới mỗi ngày" onChange={(dailyBudget) => set({ dailyBudget })} suffix="đ/ngày" value={form.dailyBudget} />}
         </>
       ) : null}
       {lever === "roas" ? (
         <>
-          <Seg label="Mục tiêu ROAS" onChange={(roasMode) => set({ roasMode })} options={[["system", "Hệ thống tối ưu"], ["custom", "Tùy chỉnh"]]} value={form.roasMode} />
+          <Seg label="Mục tiêu ROAS" onChange={(roasMode) => set({ roasMode })} options={[["system", "Tối Đa Doanh Thu ROAS Tối Ưu bởi Hệ Thống"], ["custom", "Tối đa Doanh thu Tùy chỉnh ROAS"]]} value={form.roasMode} />
           {form.roasMode === "custom" ? (
             <>
               <div className="p2-field">

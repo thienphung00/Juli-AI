@@ -143,10 +143,10 @@ export function AdsBuilder({ api, products, initialItems = [] }: { readonly api:
             <Field label={`Ngân sách mỗi ngày ${i + 1} (đ)`}>
               <input inputMode="numeric" onChange={(e) => patch(i, { budget: e.target.value })} placeholder={String(ADS_MIN_BUDGET)} value={s.budget} />
             </Field>
-            <Field label={`ROAS ${i + 1}`}>
+            <Field label={`Mục tiêu ROAS ${i + 1}`}>
               <select onChange={(e) => patch(i, { roasMode: e.target.value as Setup["roasMode"] })} value={s.roasMode}>
-                <option value="system">Shopee tối ưu</option>
-                <option value="custom">Tự đặt</option>
+                <option value="system">Tối Đa Doanh Thu ROAS Tối Ưu bởi Hệ Thống</option>
+                <option value="custom">Tối đa Doanh thu Tùy chỉnh ROAS</option>
               </select>
             </Field>
             {s.roasMode === "custom" ? (

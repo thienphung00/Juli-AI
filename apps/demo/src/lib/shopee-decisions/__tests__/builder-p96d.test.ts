@@ -30,7 +30,7 @@ describe("P96d · each version names its type and inputs", () => {
 
   it("other kinds: ads lever and campaign, affiliate commission, flash slots, gift, combo, listing", () => {
     expect(versionFacts({ kind: "ads", lever: "budget", campaign_key: "c1", daily_budget: 186090 }, { ...names, campaigns: { c1: "GMV tối đa — Túi Bio" } })).toMatchObject({
-      type: "Quảng cáo · Ngân sách mỗi ngày",
+      type: "Quảng cáo · Ngân sách hàng ngày",
       facts: [
         { key: "campaign", label: "Chiến dịch", value: "GMV tối đa — Túi Bio" },
         { key: "budget", label: "Ngân sách mới mỗi ngày", value: "186,090 đ" },
