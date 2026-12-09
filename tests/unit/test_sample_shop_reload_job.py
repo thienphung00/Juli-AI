@@ -18,17 +18,19 @@ from celery.schedules import crontab
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from juli_backend.database import Base
 from juli_backend.models.models import Shop
 from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.models.shopee_profit import ShopeeOrderLine
 from juli_backend.services.sample_shop import loader, reload
-from juli_backend.services.sample_shop.generator import DAYS, generate
+from juli_backend.services.sample_shop.generator import DAYS, INCOME_LAG_DAYS, generate
 
 END = date(2026, 11, 10)
 NOW = datetime(2026, 11, 11, 3, 0)  # naive UTC = 10:00 GMT+7 the day after END
 LATER = NOW + timedelta(days=3)  # yesterday (GMT+7) = END + 3
-FORBIDDEN = uuid.UUID("2b1da87b-d0a8-46a6-b3c6-2132be0b5f4f")
+#: a forbidden id from the loader itself (no new copy of a real shop's id in the repo)
+FORBIDDEN = sorted(loader.FORBIDDEN_SHOP_IDS)[0]
 
 
 async def _loaded(engine):
@@ -81,6 +83,87 @@ async def test_a_reload_to_a_later_end_date_leaves_exactly_the_new_30_days(engin
     assert await _days(factory, sid) == window
     lines = await _line_days(factory, sid)
     assert lines and lines <= window, sorted(lines - window)
+
+
+#: (table, day column, dataset or None): every dataset the sample shop shows, and where it lands.
+#: The channel split is ``source_metrics_daily.source`` + ``traffic_overview``; campaigns are the
+#: ads datasets (``product/shop_channel_metrics_daily`` and ``campaign_metrics_daily`` have no
+#: writer anywhere yet, for any shop).
+SHOWN_DATASETS = (
+    ("shop_metrics_daily", "day", None),  # shop metrics
+    ("product_metrics_daily", "day", None),  # product
+    ("source_metrics_daily", "day", None),  # source / channel
+    ("order_lines", "day", None),
+    ("affiliate_lines", "day", None),  # affiliate
+    ("platform_promotions", "period_end", None),  # promotion
+    ("platform_daily_metrics", "day", "promotion_daily"),
+    ("platform_daily_metrics", "day", "ads_campaign_daily"),  # campaign
+    ("platform_period_metrics", "period_end", "ads_campaign_period"),
+    ("platform_period_metrics", "period_end", "affiliate_partner_period"),
+    ("platform_period_metrics", "period_end", "affiliate_product_period"),
+    ("platform_daily_metrics", "day", "shop_overview"),  # traffic
+    ("platform_daily_metrics", "day", "shop_traffic"),
+    ("platform_daily_metrics", "day", "traffic_overview"),
+    ("platform_daily_metrics", "day", "item_traffic_sources"),
+)
+
+
+async def _newest(factory, shop_id, table: str, column: str, dataset: str | None = None):
+    t = Base.metadata.tables[table]
+    query = select(func.max(t.c[column])).where(t.c.shop_id == shop_id)
+    if dataset is not None:
+        query = query.where(t.c.dataset == dataset)
+    async with factory() as session:
+        return await session.scalar(query)
+
+
+async def test_after_a_reload_every_shown_dataset_ends_yesterday_and_income_four_days_before(
+    engine,
+):
+    factory, sid = await _loaded(engine)
+
+    report = await reload.reload_sample_shop(factory, now=LATER)
+
+    yesterday = END + timedelta(days=3)  # LATER in GMT+7, minus one day
+    assert (report.status, report.end_date) == ("reloaded", yesterday)
+    newest = {
+        (table, dataset or column): await _newest(factory, sid, table, column, dataset)
+        for table, column, dataset in SHOWN_DATASETS
+    }
+    assert newest == dict.fromkeys(newest, yesterday)
+    # settlement (order_income) lags like a real Shopee shop's: the newest settled order day is
+    # yesterday - 4 (generator.INCOME_LAG_DAYS), not yesterday
+    assert INCOME_LAG_DAYS == 4
+    income = await _newest(factory, sid, "order_settlements", "ordered_on")
+    assert income == yesterday - timedelta(days=INCOME_LAG_DAYS)
+
+
+async def test_a_reload_that_crashes_before_its_last_step_runs_again_the_same_night(
+    engine, monkeypatch
+):
+    factory, sid = await _loaded(engine)
+    real_run = loader.decisions.run
+
+    async def crash(*_args, **_kwargs):
+        raise RuntimeError("worker died after materialize")
+
+    monkeypatch.setattr(loader.decisions, "run", crash)
+    with pytest.raises(RuntimeError, match="worker died"):
+        await reload.reload_sample_shop(factory, now=LATER)
+    yesterday = END + timedelta(days=3)
+    # the stored days already reach yesterday (materialize ran), but the load did not finish
+    assert max(await _days(factory, sid)) == yesterday
+    async with factory() as session:
+        assert await loader.loaded_through(session, sid) is None
+
+    monkeypatch.setattr(loader.decisions, "run", real_run)
+    again = await reload.reload_sample_shop(factory, now=LATER + timedelta(hours=1))
+
+    assert (again.status, again.end_date) == ("reloaded", yesterday)
+    async with factory() as session:
+        assert await loader.loaded_through(session, sid) == yesterday
+    third = await reload.reload_sample_shop(factory, now=LATER + timedelta(hours=2))
+    assert third.status == "current"
 
 
 async def test_a_second_run_the_same_day_does_nothing(engine):

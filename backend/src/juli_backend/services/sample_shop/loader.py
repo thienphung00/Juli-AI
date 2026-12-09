@@ -25,7 +25,7 @@ import uuid
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 from unittest import mock
 
@@ -42,7 +42,10 @@ from juli_backend.services.sample_shop.catalog import (
 from juli_backend.services.sample_shop.generator import Post, SampleShop
 
 if TYPE_CHECKING:
+    from sqlalchemy import Select
+
     from juli_backend.database import Shop
+    from juli_backend.models.ingest import IngestDatasetStatus
 
 #: Client shop A (a client's real shop) and Juli's TikTok sandbox shop: never written,
 #: whatever else holds.
@@ -58,6 +61,11 @@ COST_REASON = "Dữ liệu mẫu: giá vốn tổng hợp"
 SAMPLE_CONSENT_SCOPES: tuple[str, ...] = ("service", "llm_processing")
 #: ``shops.kind`` of the sample shop (migration 130's CHECK: real / sandbox / sample).
 SAMPLE_SHOP_KIND = "sample"
+#: The marker a load writes as its LAST step (``ingest_dataset_status``, platform ``shopee``,
+#: this dataset name; ``last_period_end`` = the window's end). The table is generated data, so
+#: the next load's delete removes it first: a load that stops midway leaves no marker and the
+#: nightly reload runs again. No Connector dataset has this name, so Ops never lists it.
+LOADED_MARKER = "sample_shop_loaded"
 
 
 class SampleShopRefused(Exception):
@@ -304,7 +312,44 @@ async def load(
     made = await decisions.run(factory, sample, sid, now=now, ingest_late=ingest_late)
     if late and made.skipped:  # a re-run: the late posts are duplicates, post them all the same
         await ingest_late()
+    await _mark_loaded(factory, sid, sample.end_date, now)  # last: only a finished load marks
     return LoadReport(sid, created, outcome, report.days_written, made, deleted)
+
+
+async def _mark_loaded(
+    factory: async_sessionmaker[AsyncSession], sid: uuid.UUID, end: date, now: datetime
+) -> None:
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.models.ingest import IngestDatasetStatus
+
+    async with factory() as session:
+        async with with_shop_scope(session, sid):
+            row = await session.scalar(_marker_query(sid))
+            if row is None:
+                row = IngestDatasetStatus(shop_id=sid, platform="shopee", dataset=LOADED_MARKER)
+                session.add(row)
+            row.last_period_end = end
+            row.last_ingest_at = now
+            row.last_source = SAMPLE_SHOP_KIND
+            row.updated_at = now
+        await session.commit()
+
+
+def _marker_query(sid: uuid.UUID) -> Select[tuple[IngestDatasetStatus]]:
+    from juli_backend.models.ingest import IngestDatasetStatus
+
+    return select(IngestDatasetStatus).where(
+        IngestDatasetStatus.shop_id == sid,
+        IngestDatasetStatus.platform == "shopee",
+        IngestDatasetStatus.dataset == LOADED_MARKER,
+    )
+
+
+async def loaded_through(session: AsyncSession, shop_id: uuid.UUID) -> date | None:
+    """The end date of the shop's last load that FINISHED (its marker), None when the last load
+    stopped midway or none ran (the caller sets the shop scope)."""
+    row = await session.scalar(_marker_query(shop_id))
+    return row.last_period_end if row is not None else None
 
 
 async def _no_hook(*_args: object, **_kwargs: object) -> None:
@@ -348,6 +393,7 @@ async def _ingest_all(
 __all__ = [
     "COST_REASON",
     "FORBIDDEN_SHOP_IDS",
+    "LOADED_MARKER",
     "SAMPLE_CONSENT_SCOPES",
     "SAMPLE_SHOPEE_SHOP_ID",
     "SAMPLE_SHOPEE_SHOP_ID_MAX",
@@ -361,4 +407,5 @@ __all__ = [
     "ensure_shop",
     "in_reserved_range",
     "load",
+    "loaded_through",
 ]

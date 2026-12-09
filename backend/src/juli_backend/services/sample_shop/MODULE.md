@@ -30,11 +30,13 @@ The synthetic Shopee sample shop ("Dữ liệu mẫu", P100 Session 2) shared by
 - `decisions` (moved, b5) — the loader's session handling around `seed`.
 - `reload` (b5) — `reload_sample_shop(factory, now=)`, the beat task
   `juli_backend.sample_shop_reload` (17:30 UTC = 00:30 GMT+7): the window moves to end yesterday
-  (GMT+7), a no-op when already current; on Postgres it deletes through migration 150's
+  (GMT+7), a no-op when already current ("current" = the `loader.LOADED_MARKER` row in
+  `ingest_dataset_status` that `loader.load` writes as its LAST step, so a run that stops midway
+  runs again; `loader.loaded_through`); on Postgres it deletes through migration 150's
   `public.sample_shop_replace_generated(p_delete, p_expected)` (SECURITY DEFINER, EXECUTE for
   `juli_app` only, takes no shop id to write, finds and checks THE sample shop itself; a delete
   must name the shop its find returned). Cards stay. `preview(session, now=)` (batch 8) is the
-  read-only form for `fasttrack/bin/dryrun_job.py sample_shop_reload`: shop, newest day, stale or
+  read-only form for `fasttrack/bin/dryrun_job.py sample_shop_reload`: shop, last finished load, stale or
   not, and `reset.count_generated` (the rows the delete would remove).
 
 ## Rules

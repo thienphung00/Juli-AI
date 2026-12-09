@@ -8,7 +8,8 @@
    function ``public.sample_shop_replace_generated`` (migration 150) finds and checks it (it takes
    no shop id); elsewhere (the unit tests' SQLite) the same rules run here. Any refusal: logged,
    ``status = "refused"``, nothing written.
-2. Already current (its stored days end yesterday): ``status = "current"``, nothing written.
+2. Already current (its last FINISHED load ends yesterday: the marker ``loader.load`` writes as
+   its last step, so a run that crashed midway runs again): ``status = "current"``, nothing written.
 3. Otherwise :func:`loader.load` with the new end date, ``replace`` = the owner function on
    Postgres (the old window's generated rows go, for this shop only; ``juli_app`` holds no DELETE
    on them), then the same ingest / materialize / decisions path the CLI runs as ``juli_app``.
@@ -24,7 +25,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -200,14 +201,10 @@ async def _last_day(factory: async_sessionmaker[AsyncSession], shop_id: uuid.UUI
 
 
 async def _last_day_in(session: AsyncSession, shop_id: uuid.UUID) -> date | None:
-    """The newest stored day of the shop (the caller sets the shop scope)."""
-    from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
-
-    return await session.scalar(
-        select(func.max(ShopeeShopMetricsDaily.day)).where(
-            ShopeeShopMetricsDaily.shop_id == shop_id
-        )
-    )
+    """The end date of the shop's last FINISHED load: the marker ``loader.load`` writes as its
+    last step (the caller sets the shop scope). Not the newest stored day: a run that crashed
+    after materialize already has yesterday's rows but no marker, so the next run reloads."""
+    return await loader.loaded_through(session, shop_id)
 
 
 @dataclass(frozen=True)
