@@ -88,6 +88,8 @@ export interface ReaderJob {
   itemIds?: string[];
   /** batch 8 (0.3.40): traffic: the Flash Sale slots whose product ranking was already read settled. */
   flashRead?: string[];
+  /** batch 8 (G8): traffic: false = no Flash Sale pass in this job (the scheduler gives one pass per run). */
+  flash?: boolean;
   /** ads_detail: the ongoing campaigns to read; the first is the page the scheduler opened. */
   campaignIds?: string[];
   /** ads_detail: per campaign, "manual" or "mpd" (which edit page it has). */
@@ -994,7 +996,7 @@ async function readItemTraffic(env: ReaderEnv, days: string[], itemIds: string[]
  * used. A Seller Centre error code on one call is kept (the mapper skips it) and the job goes on;
  * a CAPTCHA, login wall or rate limit stops it like every reader.
  */
-async function readTraffic(env: ReaderEnv, days: string[], collected: ReaderResponse[], flashRead: readonly string[] = []): Promise<void> {
+async function readTraffic(env: ReaderEnv, days: string[], collected: ReaderResponse[], flashRead: readonly string[] = [], flash = true): Promise<void> {
   const modal = () => env.passwordModalVisible?.() === true;
   const ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
   if (modal()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
@@ -1012,7 +1014,7 @@ async function readTraffic(env: ReaderEnv, days: string[], collected: ReaderResp
       await send(env, request, collected, { day }, true);
     }
   }
-  if (days.length > 0) await readFlashSales(env, template, collected, flashRead);
+  if (days.length > 0 && flash) await readFlashSales(env, template, collected, flashRead);
 }
 
 /** Requests this job may still send without spending its last one (no budget = unlimited). */
@@ -2381,7 +2383,7 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
         partial = await readOrders(env, collected, job.sinceDay);
         break;
       case "traffic":
-        await readTraffic(env, job.days ?? [], collected, job.flashRead ?? []);
+        await readTraffic(env, job.days ?? [], collected, job.flashRead ?? [], job.flash !== false);
         break;
       case "item_lists":
         await readItemLists(env, job.days ?? [], collected);

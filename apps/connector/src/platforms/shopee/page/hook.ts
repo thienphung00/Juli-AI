@@ -555,6 +555,7 @@ function isReaderJob(value: unknown): value is ReaderJob {
     sinceDay?: unknown;
     historyDays?: unknown;
     flashRead?: unknown;
+    flash?: unknown;
   } | null;
   const digitList = (list: unknown) =>
     list === undefined || (Array.isArray(list) && list.every((id) => typeof id === "string" && /^\d{1,32}$/.test(id)));
@@ -568,6 +569,7 @@ function isReaderJob(value: unknown): value is ReaderJob {
     (job.campaignNames === undefined || (Array.isArray(job.campaignNames) && job.campaignNames.every((n) => typeof n === "string"))) &&
     digitList(job.orderIds) &&
     digitList(job.flashRead) &&
+    (job.flash === undefined || typeof job.flash === "boolean") &&
     (job.orderSns === undefined || (Array.isArray(job.orderSns) && job.orderSns.every((sn) => typeof sn === "string" && /^[A-Za-z0-9]{0,40}$/.test(sn)))) &&
     (job.historyDays === undefined ||
       (Array.isArray(job.historyDays) && job.historyDays.every((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)))) &&

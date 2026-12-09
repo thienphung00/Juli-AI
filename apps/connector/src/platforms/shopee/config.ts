@@ -454,6 +454,11 @@ export const READER_KICK_RETRY_MINUTES = 5;
  * day whose pass simply ran late never counts as a stall.
  */
 export const READER_STALL_MS = 26 * 3_600_000;
+/**
+ * batch 8 (G6): heartbeats closer than this form one unbroken chain (the poll is every 3 min; Chrome
+ * may delay alarms). A longer gap means the computer was off or asleep: the stall clock starts again.
+ */
+export const READER_BEAT_GAP_MS = 30 * 60_000;
 /** After pairing / a service-worker start that finds today's run not done: start after this long. */
 export const READER_KICK_DELAY_MINUTES = 1;
 /** 0.3.25: pages blocked by a login / password wall are read again this long after a data call proves the session. */

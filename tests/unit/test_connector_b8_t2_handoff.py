@@ -147,3 +147,59 @@ async def test_h4_assign_role_reads_the_callers_row_and_writes_the_handoff(sessi
         assert woke.role == "standby"
     finally:
         read_day_claims.set_primary_store(None)
+
+
+# -- G7: the scheduler's stall report reaches Ops' reader problems -------------------------------
+
+
+def _stall_tick(outcome: str, trigger: str, at: str) -> dict[str, object]:
+    return {
+        "platform": "shopee",
+        "kind": "run",
+        "trigger": trigger,
+        "result": "blocked:stalled" if outcome.startswith("blocked") else "finished",
+        "day": "2026-12-09",
+        "occurred_at": at,
+        "outcomes": {"scheduler": outcome},
+        "source_version": "0.3.40",
+    }
+
+
+async def test_g7_a_stall_tick_is_an_ops_reader_problem_until_the_run_recovers(
+    session, monkeypatch
+):
+    from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
+    from juli_backend.services.shopee_recommendations import reader_problems
+    from tests.support.api import client_for
+    from tests.unit.test_ingest_gateway import _paired_client
+
+    monkeypatch.setenv("CONNECTOR_MIN_VERSION", "0.0.0")
+    set_ingest_rate_gate(InMemoryRateGate())
+    stalled = "blocked:stalled|since=2026-12-08T01:00:00.000Z"
+    try:
+        user, shop = await _shopee_tenant(session)
+        app, code = await _paired_client(session, shop, user)
+        async with client_for(app) as ext:
+            paired = await ext.post("/v1/ingest/pair", json={"code": code, "platform": "shopee"})
+            auth = {"Authorization": f"Bearer {paired.json()['token']}"}
+            sent = await ext.post(
+                "/v1/ingest/connector-ticks",
+                json=_stall_tick(stalled, "stall", "2026-12-09T03:00:00Z"),
+                headers=auth,
+            )
+            assert sent.status_code == 202, sent.text
+            now = datetime.now(UTC).replace(tzinfo=None)
+            problems = await reader_problems.reader_problems(session, shop.id, now=now)
+            assert [(p["reader"], p["outcome"], p["reason"]) for p in problems] == [
+                ("scheduler", stalled, "stalled")
+            ]
+            back = await ext.post(
+                "/v1/ingest/connector-ticks",
+                json=_stall_tick("done:recovered", "daily", "2026-12-09T04:00:00Z"),
+                headers=auth,
+            )
+            assert back.status_code == 202, back.text
+        now = datetime.now(UTC).replace(tzinfo=None)
+        assert await reader_problems.reader_problems(session, shop.id, now=now) == []
+    finally:
+        set_ingest_rate_gate(None)

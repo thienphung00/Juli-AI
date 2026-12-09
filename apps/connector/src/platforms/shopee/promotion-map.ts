@@ -282,6 +282,8 @@ export const SC_NOT_AVAILABLE = -1_000_000;
 export const FLASH_SALE_SLOT_PAGES_MAX = 15;
 /** Product rankings read at most per job (oldest unread first after the live / just-ended ones). */
 export const FLASH_SALE_RANKINGS_PER_JOB = 10;
+/** batch 8 (G8): the most one Flash Sale pass spends (overview pages + rankings); one pass per run. */
+export const FLASH_PASS_COST = FLASH_SALE_SLOT_PAGES_MAX + FLASH_SALE_RANKINGS_PER_JOB;
 /** Slot ids whose ranking was read settled, kept per install. */
 export const FLASH_SALE_READ_KEPT = 300;
 

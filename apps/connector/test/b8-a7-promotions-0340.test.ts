@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { gmt7DateStart } from "../src/core/time";
 import { mapCapturedAll } from "../src/platforms/shopee/map";
 import {
+  FLASH_PASS_COST,
   FLASH_SALE_RANKING_PATH,
   FLASH_SALE_RANKINGS_PER_JOB,
   FLASH_SALE_SLOT_PARAMS,
@@ -201,6 +202,15 @@ describe("the traffic reader's Flash Sale pass (overview paged, then rankings)",
     await runReaderJob({ id: "traffic", days: ["2026-11-17"], flashRead: [...settled, "8020", "8021", "8022", "8023", "8024"] }, all.env);
     expect(paths(all.sent, FLASH_SALE_SLOTS_PATH)).toHaveLength(3);
     expect(paths(all.sent, FLASH_SALE_RANKING_PATH)).toHaveLength(0);
+  });
+
+  it("G8: a job told flash=false sends no Flash Sale request (the run's pass was another job's)", async () => {
+    const h = harness(handler(25));
+    await runReaderJob({ id: "traffic", days: ["2026-11-17"], flash: false }, h.env);
+    expect(paths(h.sent, FLASH_SALE_SLOTS_PATH)).toHaveLength(0);
+    expect(paths(h.sent, FLASH_SALE_RANKING_PATH)).toHaveLength(0);
+    expect(paths(h.sent, VOUCHER_PERFORMANCE_PATH)).toHaveLength(2);
+    expect(FLASH_PASS_COST).toBe(25);
   });
 
   it("stops the Flash Sale pass when the job's budget is spent, and the job still ends done", async () => {

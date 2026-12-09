@@ -109,6 +109,8 @@ export interface PlannedJob {
   itemIds?: string[];
   /** batch 8 (0.3.40): traffic: the Flash Sale slots already read settled (filled in at its turn). */
   flashRead?: string[];
+  /** batch 8 (G8): traffic: false = this job skips the Flash Sale pass (another traffic job of the run did it). */
+  flash?: boolean;
   /** ads_detail: the ongoing campaigns to read (filled in when its turn comes) and their kind. */
   campaignIds?: string[];
   campaignKinds?: string[];
@@ -144,6 +146,8 @@ export interface ReaderRun {
   startedAt: number;
   jobs: PlannedJob[];
   index: number;
+  /** batch 8 (G8): a traffic job of this run already got the Flash Sale pass (one pass per run). */
+  flashPass?: boolean;
   current?: { tabId: number; openedAt: number; sentAt?: number; reopened?: boolean };
   /** No page is opened before this time (ms since epoch): the gap between pages. */
   nextAt?: number;
@@ -265,6 +269,8 @@ export interface ReaderSchedule {
   flashRead?: string[];
   /** batch 8 (0.3.40): the last stall the scheduler healed: the newest read it saw (ms), the GMT+7 day it acted, and whether a run has read since. */
   stall?: { since: number; day: string; at: string; recovered?: boolean };
+  /** batch 8 (G6): the current unbroken heartbeat chain (ms): its first and its latest beat. */
+  beats?: { first: number; last: number };
   /** A CAPTCHA / login wall stopped the readers: nothing is opened before `until` (ms since epoch). */
   blocked?: { at: string; reason: ReaderBlockReason; page: ReaderId; until: number };
   /** Legacy (≤ 0.3.5): days marked read whether or not their upload landed. No longer read. */

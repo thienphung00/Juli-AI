@@ -45,6 +45,7 @@ import {
   ORDERS_JOB_TIMEOUT_MS,
   READER_KICK_DELAY_MINUTES,
   READER_KICK_RETRY_MINUTES,
+  READER_BEAT_GAP_MS,
   READER_STALL_MS,
   READER_REREAD_DELAY_MINUTES,
   READER_FAIL_ATTEMPTS_PER_DAY,
@@ -90,7 +91,7 @@ import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, HOLE_READE
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
 import { answerCode, blockedPath, classify, type ReaderJob, type ReaderResponse } from "../reader";
-import { FLASH_SALE_READ_KEPT, settledRankings } from "../promotion-map";
+import { FLASH_PASS_COST, FLASH_SALE_READ_KEPT, settledRankings } from "../promotion-map";
 import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../../core/time";
 import {
   type IncomeQueued,
@@ -925,7 +926,8 @@ export class ReaderScheduler {
       holes: holes.datasets,
       ...(answer.windows ? { windows: answer.windows } : {}),
       readers,
-      room: Math.max(0, readerRequestsLeft(state, today) - hold),
+      // G8: the run's one Flash Sale pass is paid before the catch-up days
+      room: Math.max(0, readerRequestsLeft(state, today) - hold - (readers.includes("traffic") ? FLASH_PASS_COST : 0)),
       skip: (dataset, day) => day === yday || (readToday[dataset] ?? []).includes(day),
       ...(sched.dayCost ? { measured: sched.dayCost } : {}),
       itemCount: Math.min(TRAFFIC_MAX_ITEMS, itemViewed),
@@ -1138,11 +1140,19 @@ export class ReaderScheduler {
    * At rest, no page read for READER_STALL_MS on a paired, active, non-standby computer is a stall: today's
    * pass is re-armed, a kick queued and Juli told once (`scheduler: blocked:stalled`, Ops' reader problems).
    * The next run that reads a page reports `scheduler: done:recovered`. Returns what it did.
+   * G6: every call is a heartbeat; the stall is measured from the later of the newest read and the start
+   * of the current unbroken heartbeat chain, so a computer that was off for a weekend is not a stall on
+   * its first beat after waking (only 26 h of live heartbeats without a read are).
    */
   heal(): Promise<string> {
     return this.exclusive(async () => {
-      const { state, sched } = await this.load();
+      const loaded = await this.load();
+      const { state } = loaded;
       const now = this.deps.now();
+      const beat = loaded.sched.beats;
+      const chainFirst = beat && now - beat.last <= READER_BEAT_GAP_MS && beat.first <= now ? beat.first : now;
+      const sched: ReaderSchedule = { ...loaded.sched, beats: { first: chainFirst, last: now } };
+      await this.save(sched);
       if (sched.run) {
         if (now - sched.run.startedAt >= RUN_MAX_AGE_MS) return `expired:${await this.finishRun(sched, sched.run, undefined, "expired")}`;
         if (this.deps.alarms.get && !(await this.deps.alarms.get(READER_WATCHDOG_ALARM).catch(() => true))) {
@@ -1164,7 +1174,7 @@ export class ReaderScheduler {
       const reads = Object.values(sched.readAt ?? {}).filter((at): at is number => typeof at === "number");
       if (reads.length === 0) return "idle";
       const since = Math.max(...reads);
-      if (now - since <= READER_STALL_MS) return "ok";
+      if (now - Math.max(since, chainFirst) <= READER_STALL_MS) return "ok";
       if (sched.stall?.since === since && sched.stall.day === today) return "stall_known";
       const at = this.iso();
       await this.save({
@@ -1280,10 +1290,12 @@ export class ReaderScheduler {
       job = { ...job, itemIds };
       run = { ...run, jobs: run.jobs.map((j, i) => (i === run.index ? (job as PlannedJob) : j)) };
     }
-    if (job.id === "traffic" && (sched.flashRead?.length ?? 0) > 0) {
-      // batch 8 (0.3.40, A7): the Flash Sale slots already read settled are not read again
-      job = { ...job, flashRead: sched.flashRead };
-      run = { ...run, jobs: run.jobs.map((j, i) => (i === run.index ? (job as PlannedJob) : j)) };
+    if (job.id === "traffic") {
+      // batch 8 (0.3.40, A7): the Flash Sale slots already read settled are not read again;
+      // G8: the first traffic job of the run gets the Flash Sale pass, the others (catch-up) do not
+      const flash = !run.flashPass;
+      job = { ...job, ...((sched.flashRead?.length ?? 0) > 0 ? { flashRead: sched.flashRead } : {}), flash };
+      run = { ...run, flashPass: true, jobs: run.jobs.map((j, i) => (i === run.index ? (job as PlannedJob) : j)) };
     }
     if (job.id === "ads_detail") {
       // The ongoing campaigns the last list read named; the first one's edit page is opened.
@@ -1792,6 +1804,7 @@ export class ReaderScheduler {
           ...(job.sinceDay ? { sinceDay: job.sinceDay } : {}),
           ...(job.historyDays ? { historyDays: job.historyDays } : {}),
           ...(job.flashRead ? { flashRead: job.flashRead } : {}),
+          ...(job.flash === false ? { flash: false } : {}),
           // 0.3.39 (D379): the page's second load in this run waits longer for its own calls
           ...(run.current?.reopened ? { slow: true } : {}),
           // What is left of today's shared budget for this job's own requests.
@@ -1901,7 +1914,8 @@ export class ReaderScheduler {
         return true;
       }
       const responses = Array.isArray(message.responses) ? (message.responses as ReaderResponse[]) : [];
-      const replays = responses.filter((r) => r.source === "replay").length;
+      // G8: the Flash Sale pass is a once-a-run cost, not a day's (the planner reserves it apart)
+      const replays = responses.filter((r) => r.source === "replay" && r.endpoint !== "flash_sale_slots" && r.endpoint !== "flash_sale_ranking").length;
       run = await this.countRequests(run, responses);
       const readerJob: ReaderJob & { budgetCut?: boolean } = {
         id: job.id,

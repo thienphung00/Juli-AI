@@ -489,10 +489,28 @@ def _voucher_daily(row: ShopeeVoucherDailyRow) -> NormalizedRow:
     )
 
 
+#: batch 8 (G2): the level of a ``flash_sale_product_daily`` row, in ``extra["level"]`` and as the
+#: segment prefix (``fp`` product total, ``fm`` one model): a product row already holds its models,
+#: so a sum must pick one level, never both.
+FLASH_LEVEL_PRODUCT = "product"
+FLASH_LEVEL_MODEL = "model"
+FLASH_SEGMENT_PREFIX = {FLASH_LEVEL_PRODUCT: "fp", FLASH_LEVEL_MODEL: "fm"}
+
+
+def flash_level(segment: str) -> str | None:
+    """The level a ``flash_sale_product_daily`` segment names (``None`` for any other segment)."""
+    for level, prefix in FLASH_SEGMENT_PREFIX.items():
+        if segment.startswith(prefix) and len(segment) == len(prefix) + 12:
+            return level
+    return None
+
+
 def _flash_sale_product(row: ShopeeFlashSaleProductDailyRow) -> NormalizedRow:
-    """One product (or model) in one slot: ``segment`` is a short hash of the slot and model
-    ids (both are also kept in ``extra``)."""
+    """One product (or model) in one slot: ``segment`` is the level prefix plus a short hash of
+    the slot and model ids (both are also kept in ``extra``, with the level)."""
     kpis, extra = _split(row, _FLASH_SLOT_KPIS)
+    level = FLASH_LEVEL_PRODUCT if row.model_id is None else FLASH_LEVEL_MODEL
+    extra["level"] = level
     extra["flash_sale_id"] = row.flash_sale_id
     if row.model_id is not None:
         extra["model_id"] = row.model_id
@@ -502,7 +520,7 @@ def _flash_sale_product(row: ShopeeFlashSaleProductDailyRow) -> NormalizedRow:
         day=row.date,
         stream=STREAM_PROMO,
         item_id=row.item_id,
-        segment=_short_hash("f", row.flash_sale_id, row.model_id or ""),
+        segment=_short_hash(FLASH_SEGMENT_PREFIX[level], row.flash_sale_id, row.model_id or ""),
         kpis=kpis,
         extra=extra,
     )

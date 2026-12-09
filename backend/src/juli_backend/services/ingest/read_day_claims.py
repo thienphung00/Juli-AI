@@ -443,8 +443,8 @@ PRIMARY_SILENT = timedelta(hours=48)
 #: Centre open and beat more recently. The Connector beats every ~3 min while its browser runs, so
 #: 3 h of silence means the computer sleeps or the browser is closed; a primary that went to sleep
 #: in the evening (last beat ~01:00 VN) is ~5 h silent at the 06:35 VN main pass, so 3 h hands the
-#: day to the live computer before the main pass instead of after 09:30 VN (an engineering value of
-#: contract 2.4, not an owner decision). PRIMARY_SILENT stays the unconditional fallback.
+#: day to the live computer before the main pass instead of after 09:30 VN (owner decision D401,
+#: amends contract K0 2.4). PRIMARY_SILENT stays the unconditional fallback.
 PRIMARY_HANDOFF = timedelta(hours=3)
 ROLE_PRIMARY = "primary"
 ROLE_STANDBY = "standby"

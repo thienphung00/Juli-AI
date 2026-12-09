@@ -25,7 +25,7 @@ import pytest
 from sqlalchemy import select
 
 from juli_backend.models.ingest import IngestRawPayload, PlatformDailyMetric
-from juli_backend.services.ingest import gateway, min_version, read_days
+from juli_backend.services.ingest import gateway, mapping, min_version, read_days
 from juli_backend.services.ingest.gateway import IngestRejected
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from juli_backend.services.ingest.schemas import IngestBody
@@ -198,6 +198,55 @@ async def test_s2_the_settled_ads_read_replaces_the_all_zero_spend(session):
     ).all()
     assert len(rows) == 3
     assert all(Decimal(str(r.extra["cost"])) == Decimal(12_000) for r in rows)
+    assert {r.captured_at for r in rows} == {datetime(2026, 11, 19, 23, 40)}
+
+
+async def test_g1_an_identical_settled_re_read_closes_the_hole_without_a_second_write(session):
+    shop = await _shop(session)
+    early = await _ingest(
+        session,
+        shop,
+        "ads_campaign_daily",
+        _campaign(0, "2026-11-19T04:55:00+00:00"),
+        datetime(2026, 11, 19, 5, 0),
+    )
+    await session.commit()
+    holes = await _holes(session, shop.id, datetime(2026, 11, 19, 6, 0))
+    assert DAY.isoformat() in holes["ads_campaign_daily"]
+    late = await _ingest(
+        session,
+        shop,
+        "ads_campaign_daily",
+        _campaign(0, "2026-11-19T23:40:00+00:00"),
+        datetime(2026, 11, 19, 23, 45),
+    )
+    await session.commit()
+    assert late.duplicate and late.raw_payload_id == early.raw_payload_id
+    raws = (
+        await session.scalars(
+            select(IngestRawPayload).where(
+                IngestRawPayload.shop_id == shop.id,
+                IngestRawPayload.dataset == "ads_campaign_daily",
+            )
+        )
+    ).all()
+    assert len(raws) == 1 and raws[0].captured_at == datetime(2026, 11, 19, 23, 40)
+    rows = await _metrics(session, shop, "ads_campaign_daily")
+    assert len(rows) == 3
+    assert {r.captured_at for r in rows} == {datetime(2026, 11, 19, 23, 40)}
+    assert {r.updated_at for r in rows} == {datetime(2026, 11, 19, 5, 0)}  # values not rewritten
+    holes = await _holes(session, shop.id, datetime(2026, 11, 20, 0, 0))
+    assert DAY.isoformat() not in holes["ads_campaign_daily"]
+
+
+async def test_g1_an_older_duplicate_never_moves_the_stamp_back(session):
+    shop = await _shop(session)
+    body = _campaign(0, "2026-11-19T23:40:00+00:00")
+    await _ingest(session, shop, "ads_campaign_daily", body, datetime(2026, 11, 19, 23, 45))
+    older = _campaign(0, "2026-11-19T04:55:00+00:00")
+    await _ingest(session, shop, "ads_campaign_daily", older, datetime(2026, 11, 20, 0, 5))
+    await session.commit()
+    rows = await _metrics(session, shop, "ads_campaign_daily")
     assert {r.captured_at for r in rows} == {datetime(2026, 11, 19, 23, 40)}
 
 
@@ -409,6 +458,13 @@ async def test_p5_flash_sale_products_store_one_row_per_product_and_model(sessio
     assert product.gmv == Decimal(495_000) and product.impressions == Decimal(400)
     assert product.clicks == Decimal(30) and product.extra["reminder_clicks"] == 3
     assert model.gmv == Decimal(297_000) and model.extra["flash_sale_id"] == "880001"
+    # G2: the level is explicit in the key (segment prefix) and in the fields
+    assert product.extra["level"] == "product" and model.extra["level"] == "model"
+    assert product.segment.startswith("fp") and model.segment.startswith("fm")
+    assert mapping.flash_level(product.segment) == mapping.FLASH_LEVEL_PRODUCT
+    assert mapping.flash_level(model.segment) == mapping.FLASH_LEVEL_MODEL
+    products = [r for r in rows if mapping.flash_level(r.segment) == mapping.FLASH_LEVEL_PRODUCT]
+    assert sum(r.gmv for r in products) == Decimal(495_000)  # one level: no double count
 
 
 @pytest.mark.parametrize(

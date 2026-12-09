@@ -132,6 +132,7 @@ async function drive(ctx: ReturnType<typeof setup>): Promise<void> {
 
 
 const HOUR = 3_600_000;
+const MINUTE = 60_000;
 
 describe("heal: the run loop restarts itself (A5)", () => {
   it("the stall threshold is 26 h", () => {
@@ -160,7 +161,8 @@ describe("heal: the run loop restarts itself (A5)", () => {
   it("no page read for more than 26 h: today's pass is re-armed, a kick queued, Ops told once", async () => {
     const ctx = setup({ readers: ["vouchers", "health"], answer: v2Answer() });
     const since = T0 - 27 * HOUR;
-    ctx.storage.data.readers = { adsDone: [], trafficDone: [], lastRunDay: "2026-11-03", readAt: { vouchers: since, health: since - HOUR } };
+    // heartbeats kept arriving the whole time (G6): the computer was on
+    ctx.storage.data.readers = { adsDone: [], trafficDone: [], lastRunDay: "2026-11-03", readAt: { vouchers: since, health: since - HOUR }, beats: { first: since, last: T0 - 3 * MINUTE } };
     expect(await ctx.scheduler.heal()).toBe("stalled");
     const state = await ctx.read();
     expect(state?.lastRunDay).toBeUndefined();
@@ -172,6 +174,41 @@ describe("heal: the run loop restarts itself (A5)", () => {
     // a second heal the same day (the next heartbeat poll) does not report again
     expect(await ctx.scheduler.heal()).toBe("stall_known");
     expect(ctx.ticks).toHaveLength(1);
+  });
+
+  it("G6: the first beat after the computer was off for more than 26 h is not a stall; 26 h of live beats without a read is", async () => {
+    const ctx = setup({ readers: ["vouchers"], answer: v2Answer() });
+    // last read 40 h ago, last heartbeat 30 h ago: the computer was off (a weekend)
+    ctx.storage.data.readers = { adsDone: [], trafficDone: [], readAt: { vouchers: T0 - 40 * HOUR }, beats: { first: T0 - 50 * HOUR, last: T0 - 30 * HOUR } };
+    expect(await ctx.scheduler.heal()).toBe("ok");
+    expect((await ctx.read())?.beats).toEqual({ first: T0, last: T0 });
+    expect(ctx.ticks).toHaveLength(0);
+    // it stays on, beating every 3 min, and still reads nothing: a stall once 26 h of beats have passed
+    for (let i = 0; i < 26 * 20; i += 1) {
+      ctx.clock.now += 3 * MINUTE;
+      const result = await ctx.scheduler.heal();
+      expect(result).toBe("ok");
+    }
+    ctx.clock.now += 3 * MINUTE;
+    expect(await ctx.scheduler.heal()).toBe("stalled");
+    expect(ctx.ticks.filter((t) => t.result === "blocked:stalled")).toHaveLength(1);
+  });
+
+  it("G8: one Flash Sale pass per run: the fresh traffic job gets it, a catch-up traffic job does not", async () => {
+    const ctx = setup({
+      readers: ["vouchers", "traffic"],
+      answer: v2Answer({ datasets: { shop_traffic: ["2026-11-02", "2026-10-30", "2026-10-29"] } }),
+    });
+    await ctx.scheduler.tick();
+    await drive(ctx);
+    const traffic = ctx.tabs.sent
+      .map((s) => (s.message as { type?: string; job?: { id?: string; days?: string[]; flash?: boolean } }))
+      .filter((m) => m.type === "reader-job" && m.job?.id === "traffic")
+      .map((m) => [m.job?.days, m.job?.flash]);
+    expect(traffic).toEqual([
+      [["2026-11-02"], undefined],
+      [["2026-10-29", "2026-10-30"], false],
+    ]);
   });
 
   it("a fresh read, a standby and a never-read install are not stalls", async () => {
@@ -189,7 +226,7 @@ describe("heal: the run loop restarts itself (A5)", () => {
   it("the first run that reads a page after a stall reports scheduler done:recovered, once", async () => {
     const ctx = setup({ readers: ["vouchers", "health"], answer: v2Answer() });
     const since = T0 - 30 * HOUR;
-    ctx.storage.data.readers = { adsDone: [], trafficDone: [], readAt: { vouchers: since } };
+    ctx.storage.data.readers = { adsDone: [], trafficDone: [], readAt: { vouchers: since }, beats: { first: since, last: T0 - 3 * MINUTE } };
     expect(await ctx.scheduler.heal()).toBe("stalled");
     await ctx.scheduler.tick();
     await drive(ctx);
