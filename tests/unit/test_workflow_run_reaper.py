@@ -863,6 +863,8 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "shopee-layer4-rebuild",
         # batch-1203 K3: the 10:30 GMT+7 Ops alert for Connector days about to expire.
         "connector-freshness-alert",
+        # b5: the 00:30 GMT+7 reload of the reviewer sample shop's window.
+        "sample-shop-reload",
     }
 
 

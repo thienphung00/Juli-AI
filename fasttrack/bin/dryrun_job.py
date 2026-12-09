@@ -220,6 +220,19 @@ async def _kpi_contracts(session: Any) -> list[uuid.UUID]:
     return await shopee_kpi_daily.contract_shop_ids(session)
 
 
+async def _sample_shop(session: Any) -> list[uuid.UUID]:
+    """The sample shop reload (batch 8 tb6): one entry per generated row tonight's run would
+    replace (0 when the window already ends yesterday GMT+7, or when the run's own find rules
+    refuse: then the run writes nothing either)."""
+    from juli_backend.services.sample_shop import loader, reload
+
+    try:
+        found = await reload.preview(session)
+    except loader.SampleShopRefused:
+        return []
+    return [found.shop_id] * (found.generated_rows if found.stale else 0)
+
+
 async def _tiktok_raw_refs(session: Any) -> list[uuid.UUID]:
     """The TikTok order-ref re-key (batch 6 B6-6b): one entry per stored raw-keyed order of each
     pollable shop (read under the shop's scope; no key needed: before the hashing writer ships
@@ -253,6 +266,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.stock_alert_daily": _shopee,
     "juli_backend.connector_freshness_alert": _connector_shops,
     "juli_backend.tiktok_order_ref_rekey_backfill": _tiktok_raw_refs,
+    "juli_backend.sample_shop_reload": _sample_shop,
 }
 
 
