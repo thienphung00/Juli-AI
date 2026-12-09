@@ -253,3 +253,51 @@ describe("B7f: identical concurrent requests share one in-flight promise", () =>
 });
 
 afterEach(() => clearAllCaches());
+
+describe("cache bounds and safety", () => {
+  it("keeps at most MAX_CACHED_KEYS keys, evicting the least recently used", async () => {
+    const { MAX_CACHED_KEYS, writeCached: put, readCached: get } = await import("../store");
+    for (let i = 0; i < MAX_CACHED_KEYS; i++) put(`s|cs|${i}`, i);
+    get("s|cs|0"); // touched: now the newest
+    put("s|cs|new", "x");
+    expect(cachedKeys()).toHaveLength(MAX_CACHED_KEYS);
+    expect(get("s|cs|0")).toBeDefined();
+    expect(get("s|cs|1")).toBeUndefined(); // the oldest untouched key went
+    expect(get("s|cs|new")).toBeDefined();
+  });
+
+  it("a POST is never shared: two concurrent POSTs are two fetches", async () => {
+    const gate = deferred<void>();
+    const fetchImpl = vi.fn(async () => {
+      await gate.promise;
+      return new Response(JSON.stringify({ id: "c1", status: "approved", approval_id: "a" }), { status: 200 });
+    });
+    const api = createRecoApi({ base: "/v1/demo/shopee/recommendations", token: "t", shopId: "s", fetchImpl: fetchImpl as unknown as typeof fetch });
+    const a = api.approve("c1", {});
+    const b = api.approve("c1", {});
+    gate.resolve();
+    await Promise.all([a, b]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("a rejected shared GET is not cached: the next call refetches", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 500 }))
+      .mockResolvedValue(new Response(JSON.stringify({ products: [] }), { status: 200 }));
+    const api = createShopeeApi({ base: "/v1/demo/shopee", token: "t", shopId: "s", fetchImpl: fetchImpl as unknown as typeof fetch });
+    await expect(api.matrix({ period: "30d" })).rejects.toBeDefined();
+    await expect(api.matrix({ period: "30d" })).resolves.toEqual({ products: [] });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("an answer that started before a shop switch is not written or shown after it", async () => {
+    storeActiveShop({ id: "shop-a", name: "A" });
+    const gate = deferred<{ n: number }>();
+    const { result } = renderHook(() => useResource(() => gate.promise, "shop-a|cs|{}|"));
+    act(() => storeActiveShop({ id: "shop-b", name: "B" }));
+    await act(async () => gate.resolve({ n: 1 }));
+    expect(cachedKeys()).toEqual([]);
+    expect(result.current).toEqual({ status: "loading" });
+  });
+});

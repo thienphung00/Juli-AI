@@ -38,7 +38,15 @@ interface Entry {
   readonly at: number;
 }
 
+/** The resource cache keeps the most recently used keys only. */
+export const MAX_CACHED_KEYS = 200;
 const entries = new Map<string, Entry>();
+
+/** Bumps on every clear: an answer that started under an older generation is never written or delivered. */
+let generation = 0;
+export function cacheGeneration(): number {
+  return generation;
+}
 const listeners = new Set<(event: CacheEvent) => void>();
 
 function emit(event: CacheEvent): void {
@@ -55,11 +63,16 @@ export function subscribeCache(listener: (event: CacheEvent) => void): () => voi
 /** The last answer for this key, or undefined (a cached `undefined` is never stored). */
 export function readCached<T>(key: string): { readonly data: T } | undefined {
   const entry = entries.get(key);
-  return entry ? { data: entry.data as T } : undefined;
+  if (!entry) return undefined;
+  entries.delete(key); // most recently used goes last
+  entries.set(key, entry);
+  return { data: entry.data as T };
 }
 
 export function writeCached(key: string, data: unknown): void {
+  entries.delete(key);
   entries.set(key, { data, at: Date.now() });
+  while (entries.size > MAX_CACHED_KEYS) entries.delete(entries.keys().next().value as string);
   emit({ type: "set", key });
 }
 
@@ -81,6 +94,7 @@ export function clearShopCache(shopKey: string): void {
 
 /** Shop switch or logout: nothing of the old shop may show again. */
 export function clearAllCaches(): void {
+  generation += 1;
   entries.clear();
   warm.clear();
   inflight.clear();
@@ -109,7 +123,7 @@ export function applyCardWrite(result: unknown): void {
   const id = typeof w.id === "string" ? w.id : null;
   const carries = w.status !== undefined || w.versions !== undefined;
   if (id && carries) {
-    for (const [key, entry] of entries) {
+    for (const [key, entry] of [...entries]) {
       if (kindOfKey(key) !== "cards") continue;
       const list = entry.data as { cards?: unknown } | null;
       if (!list || !Array.isArray(list.cards)) continue;

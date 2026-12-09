@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { kindOfKey, readCached, shareInflight, subscribeCache, writeCached, type ResourceKind } from "../cache/store";
+import { cacheGeneration, kindOfKey, readCached, shareInflight, subscribeCache, writeCached, type ResourceKind } from "../cache/store";
 import { refusalOf, type ApiRefusal } from "./client";
 
 export type Resource<T> =
@@ -28,15 +28,17 @@ export function useResource<T>(load: () => Promise<T>, key: string, kind: Resour
   });
   useEffect(() => {
     let live = true;
-    const run = () =>
-      shareInflight(`r|${key}`, () => loadRef.current())
+    const run = () => {
+      const born = cacheGeneration();
+      return shareInflight(`r|${key}`, () => loadRef.current())
         .then((data) => {
-          if (!live) return;
+          // a shop switch or logout happened while this was on the wire: nothing of it may show
+          if (!live || born !== cacheGeneration()) return;
           writeCached(key, data);
           setState({ key, value: { status: "ready", data } });
         })
         .catch((error: unknown) => {
-          if (!live) return;
+          if (!live || born !== cacheGeneration()) return;
           setState({
             key,
             value: {
@@ -47,6 +49,7 @@ export function useResource<T>(load: () => Promise<T>, key: string, kind: Resour
             },
           });
         });
+    };
     void run();
     const off = subscribeCache((event) => {
       if (!live) return;
