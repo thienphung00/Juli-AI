@@ -33,6 +33,10 @@ VERSION_0_3_38 = (0, 3, 38)
 #: answer: one computer per page and pass), retries a page that did not open, and posts
 #: ``waiting_data`` / ``refused`` days instead of errors.
 VERSION_0_3_39 = (0, 3, 39)
+#: batch 8: the first Connector that heals its own run loop (A5) and sends the per-programme
+#: promotion rows and the Flash Sale slots (A7: the backend accepts ``promotion_programme_daily`` /
+#: ``flash_sale_slot_daily`` only from this version; release order: backend first).
+VERSION_0_3_40 = (0, 3, 40)
 #: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
 #: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on
 #: purpose NOT tied to the release in ``apps/connector/package.json``: a release bump must not

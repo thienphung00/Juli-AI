@@ -208,16 +208,28 @@ ADS_ONLY_DATASETS = frozenset({"ads_campaign_daily", "ads_campaign_period", "ads
 #: (the DVHT Shop+ keywords). Rows the export loaders post (no ``extension`` source) are not
 #: gated, and an older Connector's other posts are accepted as before.
 CONNECTOR_0_3_39_DATASETS = frozenset({"ads_keyword_period"})
+#: batch 8 (A7): the per-programme promotion rows and the Flash Sale slots, from 0.3.40 only.
+CONNECTOR_0_3_40_DATASETS = frozenset(
+    {
+        "promotion_programme_daily",
+        "flash_sale_slot_daily",
+        "flash_sale_product_daily",
+        "voucher_daily",
+    }
+)
 ADS_TYPES_VERSION_CODE = "ads_types_version"
 
 
 def refuses_for_version(dataset: str, body: IngestBody) -> bool:
-    """True when ``dataset`` came from a Connector older than 0.3.39 (or one naming no version)."""
-    return (
-        dataset in CONNECTOR_0_3_39_DATASETS
-        and body.source == SOURCE_EXTENSION
-        and not min_version.at_least(body.source_version, min_version.VERSION_0_3_39)
-    )
+    """True when ``dataset`` came from a Connector older than the release that first sends it
+    (0.3.39 / 0.3.40), or from one naming no version."""
+    if body.source != SOURCE_EXTENSION:
+        return False
+    if dataset in CONNECTOR_0_3_39_DATASETS:
+        return not min_version.at_least(body.source_version, min_version.VERSION_0_3_39)
+    if dataset in CONNECTOR_0_3_40_DATASETS:
+        return not min_version.at_least(body.source_version, min_version.VERSION_0_3_40)
+    return False
 
 
 #: batch-1201-c C9: the Connector (0.3.37) posts the promotion programme list as a snapshot --

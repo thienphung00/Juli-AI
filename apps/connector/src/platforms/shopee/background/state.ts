@@ -107,6 +107,8 @@ export interface PlannedJob {
   id: ReaderId;
   days?: string[];
   itemIds?: string[];
+  /** batch 8 (0.3.40): traffic: the Flash Sale slots already read settled (filled in at its turn). */
+  flashRead?: string[];
   /** ads_detail: the ongoing campaigns to read (filled in when its turn comes) and their kind. */
   campaignIds?: string[];
   campaignKinds?: string[];
@@ -259,6 +261,10 @@ export interface ReaderSchedule {
   readback?: { pages: ReaderId[]; at: string; /** 0.3.32: not before this time (ms): Phân tích Nội dung after 13:30. */ notBefore?: number };
   /** 0.3.27: when each page last finished "done" (ms), for the read-back's captured. */
   readAt?: Partial<Record<ReaderId, number>>;
+  /** batch 8 (0.3.40, A7): Flash Sale slot ids whose product ranking was read settled (newest last). */
+  flashRead?: string[];
+  /** batch 8 (0.3.40): the last stall the scheduler healed: the newest read it saw (ms), the GMT+7 day it acted, and whether a run has read since. */
+  stall?: { since: number; day: string; at: string; recovered?: boolean };
   /** A CAPTCHA / login wall stopped the readers: nothing is opened before `until` (ms since epoch). */
   blocked?: { at: string; reason: ReaderBlockReason; page: ReaderId; until: number };
   /** Legacy (≤ 0.3.5): days marked read whether or not their upload landed. No longer read. */

@@ -188,6 +188,30 @@ def missing_by_dataset(
     return out
 
 
+#: batch 8 (A4): Seller Centre's closed-day totals that keep filling in after the day closes (the
+#: shop's day totals; the ads report's spend). A Connector read of such a day counts only when it
+#: was captured at least :data:`SETTLED_AFTER_CLOSE` after the day closed (GMT+7); an earlier read
+#: is kept (the newest capture wins in the gateway) but leaves the day a hole, so the next run
+#: reads it again. One rule for both datasets.
+SETTLING_DATASETS = frozenset({"shop_overview", "ads_campaign_daily"})
+#: N = 24 h, the gateway's existing settle delay (:data:`SETTLE_AFTER`, one day). Evidence: a day's
+#: totals read at 11:55 VN the next day (~12 h after close) still showed 0 orders, and a day's ad
+#: campaigns read the next day showed 0 spend; a capture from D+2 00:00 VN on (the D+2 06:35 main
+#: pass reads it ~30.5 h after close) is past the day's late postings.
+SETTLED_AFTER_CLOSE = timedelta(days=1)
+
+
+def settled_through(captured_at: datetime) -> date:
+    """The last day a capture at ``captured_at`` reads settled: its day closed at least
+    :data:`SETTLED_AFTER_CLOSE` before the capture (GMT+7 days)."""
+    moment = (
+        captured_at
+        if captured_at.tzinfo is None
+        else captured_at.astimezone(UTC).replace(tzinfo=None)
+    )
+    return (moment + PLATFORM_UTC_OFFSET - SETTLED_AFTER_CLOSE).date() - timedelta(days=1)
+
+
 def _span(start: date, end: date, first: date, last: date) -> set[date]:
     lo, hi = max(start, first), min(end, last)
     return {lo + timedelta(days=n) for n in range((hi - lo).days + 1)} if lo <= hi else set()
@@ -246,12 +270,19 @@ async def _row_days(
     rows_by_source: tuple[Any, ...],
     first: date,
     last: date,
+    *,
+    settling: bool = False,
 ) -> set[date]:
     """The window days with a stored ``dataset`` row of ``segment`` written by a post that was not
     partial (fix2 V5: the row's ``raw_payload_id`` names its winning post; a row with none, or
-    from a complete post, counts)."""
+    from a complete post, counts). ``settling`` (batch 8, A4): a row captured before its day
+    settled (:func:`settled_through`) does not count."""
     rows = await session.execute(
-        select(PlatformDailyMetric.day, IngestRawPayload.payload["complete"])
+        select(
+            PlatformDailyMetric.day,
+            IngestRawPayload.payload["complete"],
+            PlatformDailyMetric.captured_at,
+        )
         .outerjoin(IngestRawPayload, IngestRawPayload.id == PlatformDailyMetric.raw_payload_id)
         .where(
             PlatformDailyMetric.shop_id == shop_id,
@@ -263,7 +294,12 @@ async def _row_days(
             PlatformDailyMetric.day <= last,
         )
     )
-    return {day for day, complete in rows if _read(complete)}
+    return {
+        day
+        for day, complete, captured_at in rows
+        if _read(complete)
+        and not (settling and captured_at is not None and settled_through(captured_at) < day)
+    }
 
 
 async def covered_days(
@@ -276,6 +312,7 @@ async def covered_days(
     unresolved_is_hole: bool = False,
     now: datetime | None = None,
     window: int = WINDOW_DAYS,
+    settle: bool = False,
 ) -> dict[str, set[date]]:
     """Per daily dataset the window days read (``window`` days back: 60 for a Connector >= 0.3.38;
     the caller cuts a dataset outside :data:`LONG_WINDOW_DATASETS` to 30).
@@ -283,7 +320,9 @@ async def covered_days(
     source brought counts (a file import included) and a multi-day post covers its whole period.
     ``order_income``: the window days whose order list was read (``order_lines``, same rule; on
     the held side a payment file import's period too) with no order due for its payment and still
-    unsettled (``now`` sets "due")."""
+    unsettled (``now`` sets "due").
+    ``settle`` (batch 8, A4; the hole list only): a :data:`SETTLING_DATASETS` day read before it
+    settled is not read. The freshness record and Ops progress keep counting it (it is held)."""
     first, last = today - timedelta(days=window), today - timedelta(days=1)
     covered: dict[str, set[date]] = {}
     by_source = (IngestRawPayload.source == SOURCE_EXTENSION,) if extension_only else ()
@@ -319,6 +358,9 @@ async def covered_days(
             # Not version-gated on purpose (coordinator, 2026-12-08): the early reads were made by
             # older Connectors, and re-planning those days is the wanted behaviour.
             end = min(end, read_vn_day(captured_at) - timedelta(days=1))
+            if settle and extension_only and dataset in SETTLING_DATASETS:
+                # batch 8 (A4): a closed day read before it settled is read again
+                end = min(end, settled_through(captured_at))
             if end < start:
                 continue
             if (
@@ -386,6 +428,7 @@ async def covered_days(
                     rows_by_source,
                     first,
                     last,
+                    settling=settle and dataset in SETTLING_DATASETS,
                 )
             )
         # C1: a day the Connector read only from the order list, with lines that name no item
@@ -660,6 +703,7 @@ async def read_days(
         today,
         now=now,
         window=LONG_WINDOW_DAYS if v2 else WINDOW_DAYS,
+        settle=True,
     )
     skip: dict[str, set[date]] = {}
     not_available: dict[str, dict[str, str]] = {}

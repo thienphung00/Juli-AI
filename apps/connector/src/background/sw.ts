@@ -98,6 +98,7 @@ const scheduler: ReaderScheduler = new ReaderScheduler({
   alarms: {
     create: (name, info) => chrome.alarms.create(name, info),
     clear: (name) => chrome.alarms.clear(name),
+    get: (name) => chrome.alarms.get(name),
   },
   sink: {
     postReader: (job, responses) => connector.postReader(job, responses),
@@ -386,6 +387,9 @@ async function ensureAlarmsIfPaired(): Promise<void> {
 async function boot(reason: string): Promise<void> {
   await ensureAlarmsIfPaired().catch(() => undefined);
   await registerOptionalContentScripts();
+  // batch 8 (0.3.40, A5): a run that lost its watchdog (alarms are cleared on a browser restart or an
+  // update), an expired run, or a stall past READER_STALL_MS is healed before anything else
+  await scheduler.heal().catch(() => undefined);
   if (await chrome.alarms.get(READER_KICK_ALARM)) return;
   if (await scheduler.due()) await scheduler.requestKick(reason);
 }
@@ -419,6 +423,11 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === FILL_JOBS_ALARM) {
     void fillJobs.poll();
     void pollOtherPairings();
+    // batch 8 (0.3.40, A5): the heartbeat poll also keeps the run loop alive (the daily alarm, the watchdog, a stall)
+    void (async () => {
+      await ensureAlarmsIfPaired().catch(() => undefined);
+      await scheduler.heal().catch(() => undefined);
+    })();
     return;
   }
   if (alarm.name === MARKET_RUN_ALARM || alarm.name === MARKET_WATCHDOG_ALARM) {

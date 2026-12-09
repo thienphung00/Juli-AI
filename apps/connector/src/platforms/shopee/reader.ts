@@ -47,7 +47,16 @@ import {
 } from "./config";
 import { isDatacenterPath, isMydataPath } from "./config";
 import { isReadOnlyOrderDetailPath, isReadOnlyOrderPath, isReadOnlyPasPath, READER_ENDPOINTS, READER_PAGES, type ReaderEndpoint } from "./endpoints";
-import { isNoCampaign } from "./promotion-map";
+import {
+  FLASH_SALE_RANKINGS_PER_JOB,
+  FLASH_SALE_SLOT_PAGES_MAX,
+  FLASH_SALE_SLOT_PARAMS,
+  type FlashSlot,
+  flashSlotsOf,
+  isNoCampaign,
+  slotsToRank,
+  voucherPerformanceParams,
+} from "./promotion-map";
 import { trimReturnList } from "./return-map";
 import { cardOrdersWithoutSku, incomeNotFinal, type PageItem, pageIncomeFinal, plainLabel, trimOrderCards, trimOrderDetail, trimOrderIndex, PAGE_LINES_GIVEN_UP, withPageSkus, withUnresolvedSkus } from "./orders-map";
 import type { Pacer } from "./runner";
@@ -77,6 +86,8 @@ export interface ReaderJob {
   days?: string[];
   /** item_traffic: the item ids to read for each day. */
   itemIds?: string[];
+  /** batch 8 (0.3.40): traffic: the Flash Sale slots whose product ranking was already read settled. */
+  flashRead?: string[];
   /** ads_detail: the ongoing campaigns to read; the first is the page the scheduler opened. */
   campaignIds?: string[];
   /** ads_detail: per campaign, "manual" or "mpd" (which edit page it has). */
@@ -140,6 +151,8 @@ export interface ReaderResponse {
   campaignName?: string;
   /** ads_detail: the campaign the answer is about. */
   campaignId?: string;
+  /** batch 8 (0.3.40): flash_sale_ranking: the slot the answer is about. */
+  flashSlot?: FlashSlot;
   /** order_income: the order the answer is about (raw id: hashed in the service worker, never posted). */
   orderId?: string;
   /** order_income: that order's number (the id that is hashed), when the queue knew it. */
@@ -981,7 +994,7 @@ async function readItemTraffic(env: ReaderEnv, days: string[], itemIds: string[]
  * used. A Seller Centre error code on one call is kept (the mapper skips it) and the job goes on;
  * a CAPTCHA, login wall or rate limit stops it like every reader.
  */
-async function readTraffic(env: ReaderEnv, days: string[], collected: ReaderResponse[]): Promise<void> {
+async function readTraffic(env: ReaderEnv, days: string[], collected: ReaderResponse[], flashRead: readonly string[] = []): Promise<void> {
   const modal = () => env.passwordModalVisible?.() === true;
   const ready = await env.waitFor(() => modal() || env.hasSession(), READER_TEMPLATE_WAIT_MS);
   if (modal()) throw new Stop(fail("blocked_password_recheck", collected, "password_modal"));
@@ -993,6 +1006,45 @@ async function readTraffic(env: ReaderEnv, days: string[], collected: ReaderResp
       const request = buildReaderRequest(env.origin, planned.dataset, template, { query: planned.params }, env.session());
       await send(env, request, collected, { day }, true);
     }
+    // batch 8 (0.3.40, A7): the day's per-voucher list, on both order bases (period=day, end = start + 86400)
+    for (const orderType of ["placed", "confirmed"] as const) {
+      const request = buildReaderRequest(env.origin, "voucher_performance", template, { query: voucherPerformanceParams(gmt7DateStart(day), orderType) }, env.session());
+      await send(env, request, collected, { day }, true);
+    }
+  }
+  if (days.length > 0) await readFlashSales(env, template, collected, flashRead);
+}
+
+/** Requests this job may still send without spending its last one (no budget = unlimited). */
+const hasRoom = (env: ReaderEnv): boolean => !env.budget || env.budget.left > 0;
+
+/**
+ * batch 8 (0.3.40, A7): the Flash Sale slots (overview, paged, newest end day first) then the
+ * product ranking of each slot not yet read settled (A4: a live or just-ended slot is read again
+ * until a read lands 24 h after its end day closed). Paging stops once the job holds a full
+ * ranking quota of unsettled slots, at a short page, the list's total or FLASH_SALE_SLOT_PAGES_MAX,
+ * or when the job's budget is spent (the day reads above go first; this pass uses what is left).
+ * An older page is still reached when the newer ones are all settled, so no slot is skipped.
+ */
+async function readFlashSales(env: ReaderEnv, template: Template, collected: ReaderResponse[], flashRead: readonly string[]): Promise<void> {
+  const settled = new Set(flashRead);
+  const slots: FlashSlot[] = [];
+  const size = Number(FLASH_SALE_SLOT_PARAMS.page_size);
+  for (let page = 1; page <= FLASH_SALE_SLOT_PAGES_MAX && hasRoom(env); page += 1) {
+    const request = buildReaderRequest(env.origin, "flash_sale_slots", template, { query: { ...FLASH_SALE_SLOT_PARAMS, page_offset: String(page) } }, env.session());
+    const response = await send(env, request, collected, { page }, true);
+    const found = flashSlotsOf(response.body);
+    slots.push(...found);
+    const result = (response.body as { result?: { total?: unknown; items?: unknown[] } } | null)?.result;
+    const total = typeof result?.total === "number" ? result.total : undefined;
+    const items = Array.isArray(result?.items) ? result.items.length : 0;
+    if (items < size || (total !== undefined && page * size >= total)) break;
+    if (slotsToRank(slots, settled).length >= FLASH_SALE_RANKINGS_PER_JOB) break;
+  }
+  for (const slot of slotsToRank(slots, settled)) {
+    if (!hasRoom(env)) return;
+    const request = buildReaderRequest(env.origin, "flash_sale_ranking", template, { query: { promotion_id: slot.id, order_type: "placed" } }, env.session());
+    await send(env, request, collected, { day: slot.start, flashSlot: slot }, true);
   }
 }
 
@@ -2329,7 +2381,7 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
         partial = await readOrders(env, collected, job.sinceDay);
         break;
       case "traffic":
-        await readTraffic(env, job.days ?? [], collected);
+        await readTraffic(env, job.days ?? [], collected, job.flashRead ?? []);
         break;
       case "item_lists":
         await readItemLists(env, job.days ?? [], collected);

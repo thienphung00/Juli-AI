@@ -45,6 +45,7 @@ import {
   ORDERS_JOB_TIMEOUT_MS,
   READER_KICK_DELAY_MINUTES,
   READER_KICK_RETRY_MINUTES,
+  READER_STALL_MS,
   READER_REREAD_DELAY_MINUTES,
   READER_FAIL_ATTEMPTS_PER_DAY,
   OPEN_RETRY_DELAYS_MS,
@@ -89,6 +90,7 @@ import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, HOLE_READE
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
 import { answerCode, blockedPath, classify, type ReaderJob, type ReaderResponse } from "../reader";
+import { FLASH_SALE_READ_KEPT, settledRankings } from "../promotion-map";
 import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../../core/time";
 import {
   type IncomeQueued,
@@ -269,6 +271,8 @@ export interface SchedulerTabs {
 export interface SchedulerAlarms {
   create(name: string, info: { when?: number; delayInMinutes?: number; periodInMinutes?: number }): Promise<void>;
   clear(name: string): Promise<unknown>;
+  /** batch 8 (0.3.40): whether the alarm exists (chrome.alarms.get); absent = never checked. */
+  get?(name: string): Promise<unknown>;
 }
 
 /** What Ops sees of a stop: which reader, which page, what happened and when (never a body). */
@@ -1126,6 +1130,64 @@ export class ReaderScheduler {
     return pages.every((id) => (sched.readAt?.[id] ?? 0) >= sinceMs);
   }
 
+  /**
+   * batch 8 (0.3.40, A5): the run loop's self-heal, on every service-worker start and every heartbeat poll.
+   * Chrome clears alarms when the browser restarts or the extension updates (chrome.alarms docs), so a run
+   * saved in storage can lose its one-minute watchdog and sit until the next day; `due()` never kicks while
+   * it sits. Here: a run past its 3 h limit is finished as expired; a run without its watchdog gets it back.
+   * At rest, no page read for READER_STALL_MS on a paired, active, non-standby computer is a stall: today's
+   * pass is re-armed, a kick queued and Juli told once (`scheduler: blocked:stalled`, Ops' reader problems).
+   * The next run that reads a page reports `scheduler: done:recovered`. Returns what it did.
+   */
+  heal(): Promise<string> {
+    return this.exclusive(async () => {
+      const { state, sched } = await this.load();
+      const now = this.deps.now();
+      if (sched.run) {
+        if (now - sched.run.startedAt >= RUN_MAX_AGE_MS) return `expired:${await this.finishRun(sched, sched.run, undefined, "expired")}`;
+        if (this.deps.alarms.get && !(await this.deps.alarms.get(READER_WATCHDOG_ALARM).catch(() => true))) {
+          await this.deps.alarms.create(READER_WATCHDOG_ALARM, {
+            delayInMinutes: READER_WATCHDOG_ALARM_MINUTES,
+            periodInMinutes: READER_WATCHDOG_ALARM_MINUTES,
+          });
+          return "watchdog_restored";
+        }
+        return "running";
+      }
+      const shopId = state.token?.shop_id;
+      if (!state.token || !schedulerActive(shopId) || state.consentBlocked) return "idle";
+      if (sched.blocked && sched.blocked.until > now) return "idle";
+      const today = gmt7Date(Math.floor(now / 1000));
+      const yesterday = gmt7Date(Math.floor(now / 1000) - 86_400);
+      // a standby reads nothing by design (contract 2.4); its role is asked again every day
+      if (sched.role?.role === "standby" && (sched.role.day === today || sched.role.day === yesterday)) return "idle";
+      const reads = Object.values(sched.readAt ?? {}).filter((at): at is number => typeof at === "number");
+      if (reads.length === 0) return "idle";
+      const since = Math.max(...reads);
+      if (now - since <= READER_STALL_MS) return "ok";
+      if (sched.stall?.since === since && sched.stall.day === today) return "stall_known";
+      const at = this.iso();
+      await this.save({
+        ...sched,
+        lastRunDay: sched.lastRunDay === today ? undefined : sched.lastRunDay,
+        mainAt: undefined,
+        stall: { since, day: today, at },
+      });
+      await this.deps.sink
+        .reportTick?.({
+          kind: "run",
+          trigger: "stall",
+          result: "blocked:stalled",
+          day: today,
+          at,
+          outcomes: { scheduler: `blocked:stalled|since=${new Date(since).toISOString()}` },
+        })
+        .catch(() => undefined);
+      await this.setKick("stall", READER_KICK_DELAY_MINUTES);
+      return "stalled";
+    });
+  }
+
   /** Start soon (after pairing, or a worker start that found work due). */
   requestKick(reason: string, minutes: number = READER_KICK_DELAY_MINUTES): Promise<void> {
     return this.exclusive(() => this.setKick(reason, minutes));
@@ -1216,6 +1278,11 @@ export class ReaderScheduler {
         return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);
       }
       job = { ...job, itemIds };
+      run = { ...run, jobs: run.jobs.map((j, i) => (i === run.index ? (job as PlannedJob) : j)) };
+    }
+    if (job.id === "traffic" && (sched.flashRead?.length ?? 0) > 0) {
+      // batch 8 (0.3.40, A7): the Flash Sale slots already read settled are not read again
+      job = { ...job, flashRead: sched.flashRead };
       run = { ...run, jobs: run.jobs.map((j, i) => (i === run.index ? (job as PlannedJob) : j)) };
     }
     if (job.id === "ads_detail") {
@@ -1529,6 +1596,11 @@ export class ReaderScheduler {
     const outcomes: Record<string, string> = { ...run.outcomes };
     for (const [id, n] of Object.entries(run.reqs ?? {})) if (n > 0) outcomes[`req_${id}`] = String(n);
     for (const dataset of stoppedFor(state, this.deps.version)) outcomes[`stopped_${dataset}`] = "drift";
+    // batch 8 (0.3.40): the first run that reads a page after a stall clears Ops' "scheduler" problem
+    if (sched.stall && !sched.stall.recovered && Object.values(run.outcomes).some((o) => o.startsWith("done"))) {
+      outcomes.scheduler = "done:recovered";
+      await this.save({ ...sched, stall: { ...sched.stall, recovered: true } });
+    }
     let v2: TickV2 | undefined;
     if (run.v2) {
       const lanes = sched.lanes?.day === run.day ? sched.lanes.byLane : {};
@@ -1719,6 +1791,7 @@ export class ReaderScheduler {
           ...(job.history ? { history: job.history } : {}),
           ...(job.sinceDay ? { sinceDay: job.sinceDay } : {}),
           ...(job.historyDays ? { historyDays: job.historyDays } : {}),
+          ...(job.flashRead ? { flashRead: job.flashRead } : {}),
           // 0.3.39 (D379): the page's second load in this run waits longer for its own calls
           ...(run.current?.reopened ? { slow: true } : {}),
           // What is left of today's shared budget for this job's own requests.
@@ -1872,6 +1945,9 @@ export class ReaderScheduler {
       const itemIds = job.id === "products" ? ids(responses, sched.itemIds) : sched.itemIds;
       const viewedNow = job.id === "product_period" ? viewedItemIds(responses) : [];
       const viewedItems = viewedNow.length > 0 ? { day: run.day, ids: viewedNow } : sched.viewedItems;
+      // batch 8 (0.3.40, A7): a slot whose ranking landed settled (A4) is never read again
+      const flashNow = job.id === "traffic" ? settledRankings(responses) : [];
+      const flashRead = flashNow.length > 0 ? [...new Set([...(sched.flashRead ?? []), ...flashNow])].slice(-FLASH_SALE_READ_KEPT) : sched.flashRead;
       const trafficDone =
         job.id === "item_traffic"
           ? [...(sched.trafficDone ?? []), ...completedTrafficDays(readerJob, responses)].slice(-TRAFFIC_DONE_KEPT)
@@ -1942,7 +2018,7 @@ export class ReaderScheduler {
       const dayCost = job.lane === "catchup" && (job.days?.length ?? 0) > 0 && replays > 0 ? { ...sched.dayCost, [job.id]: Math.max(1, Math.ceil(replays / (job.days?.length ?? 1))) } : sched.dayCost;
       const stockCost = run.kind === "stock" && job.id === "products" ? { ...(dayCost ?? {}), products: Math.max(1, (read.laneSpent?.stock ?? 0)) } : dayCost;
       await this.finishJob(
-        { ...sched, adsPosted, adsHistory, itemIds, trafficDone, adsSettingsDay, adsCampaigns, productsAt, trafficOverviewDone, viewedItems, ...extra, ...(readToday ? { readToday } : {}), ...(stockCost ? { dayCost: stockCost } : {}) },
+        { ...sched, adsPosted, adsHistory, itemIds, trafficDone, adsSettingsDay, adsCampaigns, productsAt, trafficOverviewDone, viewedItems, ...(flashRead ? { flashRead } : {}), ...extra, ...(readToday ? { readToday } : {}), ...(stockCost ? { dayCost: stockCost } : {}) },
         read,
         outcome,
       );
