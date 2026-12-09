@@ -211,7 +211,7 @@ async def test_the_reviewers_cards_survive_a_reload(engine):
     assert after == before
 
 
-async def _assert_refused_and_untouched(factory, sid, match: str) -> None:
+async def _assert_refused_and_untouched(factory, sid, match: str):
     lines = await _count(factory, ShopeeOrderLine, sid)
     days = await _days(factory, sid)
     report = await reload.reload_sample_shop(factory, now=LATER)
@@ -219,6 +219,7 @@ async def _assert_refused_and_untouched(factory, sid, match: str) -> None:
     assert match in report.reason
     assert await _count(factory, ShopeeOrderLine, sid) == lines
     assert await _days(factory, sid) == days
+    return report
 
 
 async def test_a_shop_that_is_not_tagged_sample_is_refused_and_untouched(engine):
@@ -228,7 +229,8 @@ async def test_a_shop_that_is_not_tagged_sample_is_refused_and_untouched(engine)
         assert shop is not None
         shop.kind = "real"
         await session.commit()
-    await _assert_refused_and_untouched(factory, sid, "no sample shop")
+    report = await _assert_refused_and_untouched(factory, sid, "no sample shop")
+    assert report.stored == 0
 
 
 async def test_a_sample_shop_with_a_credential_is_refused_and_untouched(engine):
@@ -246,7 +248,8 @@ async def test_a_sample_shop_with_a_credential_is_refused_and_untouched(engine):
             )
         )
         await session.commit()
-    await _assert_refused_and_untouched(factory, sid, "credential")
+    report = await _assert_refused_and_untouched(factory, sid, "credential")
+    assert report.stored == 0
 
 
 async def test_a_sample_shop_outside_the_reserved_range_is_refused_and_untouched(engine):
@@ -256,7 +259,8 @@ async def test_a_sample_shop_outside_the_reserved_range_is_refused_and_untouched
         assert shop is not None
         shop.shopee_shop_id = "123456789"
         await session.commit()
-    await _assert_refused_and_untouched(factory, sid, "no sample shop")
+    report = await _assert_refused_and_untouched(factory, sid, "no sample shop")
+    assert report.stored == 0
 
 
 async def test_a_forbidden_shop_is_refused_even_when_tagged_sample(engine):
@@ -303,7 +307,8 @@ async def test_two_sample_shops_in_the_range_are_refused(engine):
             )
         )
         await session.commit()
-    await _assert_refused_and_untouched(factory, sid, "2 sample shops")
+    report = await _assert_refused_and_untouched(factory, sid, "2 sample shops")
+    assert report.stored == 0
 
 
 async def test_a_postgres_refusal_from_the_owner_function_writes_nothing(engine, monkeypatch):
@@ -318,7 +323,8 @@ async def test_a_postgres_refusal_from_the_owner_function_writes_nothing(engine,
 
     monkeypatch.setattr(reload, "_uses_owner_function", postgres)
     monkeypatch.setattr(reload, "_call_owner_function", refuse)
-    await _assert_refused_and_untouched(factory, sid, "credential")
+    report = await _assert_refused_and_untouched(factory, sid, "credential")
+    assert report.stored == 0
 
 
 def test_the_beat_entry_runs_daily_at_1730_utc_and_the_task_is_registered():
@@ -387,7 +393,8 @@ async def test_a_sample_shop_holding_connector_data_is_refused_and_untouched(eng
             update(IngestRawPayload).where(IngestRawPayload.id == one).values(token_id=uuid.uuid4())
         )
         await session.commit()
-    await _assert_refused_and_untouched(factory, sid, "Connector data")
+    report = await _assert_refused_and_untouched(factory, sid, "Connector data")
+    assert report.stored == 0
 
 
 def test_check_target_refuses_connector_data():
