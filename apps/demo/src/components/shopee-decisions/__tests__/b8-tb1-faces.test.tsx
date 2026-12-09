@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { adsCard, detailOf, versionedVoucher, fakeReco, promotionCard, resultBlockOf, optionResultOf, summaryOf, versionOf, voucherCard } from "../../../lib/shopee-decisions/__tests__/fixtures";
-import { currentRoasOf, groupText, purposeOf, stepHasValue } from "../../../lib/shopee-decisions/model";
+import { currentRoasOf, groupText, kindLabel, purposeOf, stepHasValue } from "../../../lib/shopee-decisions/model";
 import type { Card, CardList, CardResultBlock, CardSummary } from "../../../lib/shopee-decisions/types";
 import { cardOfVersion, versionTable } from "../../../lib/shopee-decisions/versions";
 import { CardPage } from "../card-page";
@@ -171,5 +171,28 @@ describe("B2e · the rendered Thực hiện and Đo lường rows carry the same
     const m = { card_id: "d1", code: null, title: "Mua Kèm Deal Sốc", family: "promotion", family_label: "Combo Khuyến Mãi", change_kind: "add_on", product_id: "P1", started: "2026-10-20", ends: "2026-11-19", days: 30, days_measured: 9, done: false, verdict: "dang_do", impact_pct: null, lift: { p10: 0.05, p50: 0.1, p90: 0.15 }, actual: null, metrics: [], partial: false, label: null } as never;
     renderReco(<DoLuongView />, fakeReco({ measurements: { platform: "shopee", cards: [m] } as never }));
     expect((await screen.findByTestId("sd-dl-d1")).textContent).toContain(label);
+  });
+});
+
+describe("Seller Centre names (owner 2026-12-09) · kindLabel never returns an empty string", () => {
+  it.each([
+    ["min_spend_voucher", "Mã Giảm Giá · đơn tối thiểu"],
+    ["review_voucher", "Mã Giảm Giá · không đơn tối thiểu"],
+    ["product_discount", "Chương Trình Của Shop"],
+    ["ads_roas_target", "Dịch vụ hiển thị · Mục tiêu ROAS"],
+    ["price_display", "Ghi đơn giá trên ảnh bìa"],
+    ["voucher_cap", "Mức giảm tối đa"],
+    ["ads_purpose", "Đặt mục đích chiến dịch"],
+    ["ads_keywords", "Từ khoá và giá thầu quảng cáo"],
+    ["ads_new_campaign", "Chiến dịch quảng cáo mới"],
+    ["ads_add_product", "Thêm sản phẩm vào chiến dịch nhóm"],
+    ["program_registration", "Đăng ký chương trình Shopee"],
+    ["variation_restructure", "Gom lại phân loại"],
+    ["listing_relist", "Đưa sản phẩm trở lại (nhập hàng)"],
+    ["keyword", "Đổi từ khoá Chính"],
+    ["listing_combo", "Listing combo mới"],
+    ["mega_sale", "Mega sale"],
+  ])("%s reads %s", (kind, label) => {
+    expect(kindLabel({ change_kind: kind })).toBe(label);
   });
 });
