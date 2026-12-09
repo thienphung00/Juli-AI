@@ -275,6 +275,11 @@ EXEMPT: dict[str, str] = {
     "juli_backend.card_events_backfill": (
         "per-shop task, given its shop id by card_events_backfill_fanout (covered above)"
     ),
+    "juli_backend.sample_shop_reload": (
+        "writes only the one kind='sample' shop, found by migration 150's owner function (no "
+        "fleet enumeration, no tenant to reach); covered by test_sample_shop_reload_job.py and "
+        "test_sample_shop_reload_migration.py"
+    ),
     "juli_backend.shop_history_backfill": (
         "per-shop task, given its shop id by bootstrap / shop_poll_fanout (covered above)"
     ),
