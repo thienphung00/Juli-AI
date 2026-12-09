@@ -150,3 +150,5 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **coverage** (day totals) | days with the key / counted days, where a counted day is a day with a Shopee total row. | a data-freshness % |
 | **version gate** (freshness) | a shop whose Connector is below 0.3.38, or of unknown version, is judged on the 30-day windows only (`read_days.wants_v2`); 0.3.38 and newer are also judged on the 60-day band. | a feature flag |
 
+| **closed-day re-read** (A4) | a day's Seller Centre shop totals (`shop_overview`) and ads campaign rows (`ads_campaign_daily`) count as read only when captured at least 24 h after the day closed (GMT+7). An earlier capture stays a hole and is re-read once; a re-read with the same body still records the later read. | the 48 h primary rule |
+| **standby handoff** (D401) | an install with Seller Centre open and a fresher heartbeat takes the main-reader role after 3 h of primary silence; 48 h stays as the fallback for installs without Seller Centre. | a manual role switch |
