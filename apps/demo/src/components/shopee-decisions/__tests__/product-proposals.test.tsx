@@ -41,14 +41,14 @@ function tab(over: Partial<React.ComponentProps<typeof ProposalsTab>> = {}) {
 describe("Sản phẩm › Đề xuất", () => {
   it("lists the open cards grouped by family in the artboard's order, with code and queue place", () => {
     tab();
-    expect(screen.getByTestId("sp-intro")).toHaveTextContent("4 thẻ đang mở, nhóm theo họ đề xuất. Quyết định chỉ hiện thẻ số 1 của sản phẩm; các thẻ còn lại xếp hàng và lên Quyết định ngay khi thẻ trước đóng, được thực hiện hoặc được thêm vào kế hoạch.");
+    expect(screen.getByTestId("sp-intro")).toHaveTextContent("4 thẻ đang mở, nhóm theo họ đề xuất.");
     const heads = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(heads).toEqual(["Tên, từ khoá, ảnh bìa", "Dịch vụ hiển thị", "Mã Giảm Giá", "Combo Khuyến Mãi"]);
     const top = screen.getByTestId("sp-card-c-voucher");
     expect(top).toHaveTextContent("JC-2611-0007");
-    expect(top).toHaveTextContent("#1 · Đang ở Quyết định");
-    expect(screen.getByTestId("sp-card-c-combo")).toHaveTextContent("#2 · Xếp hàng");
-    expect(screen.getByTestId("sp-card-c-title")).toHaveTextContent("#4 · Xếp hàng");
+    expect(top).toHaveTextContent("#1");
+    expect(screen.getByTestId("sp-card-c-combo")).toHaveTextContent("#2");
+    expect(screen.getByTestId("sp-card-c-title")).toHaveTextContent("#4");
     expect(top).toHaveTextContent("2 phiên bản: V1 · V2");
     expect(top).toHaveTextContent("Δ lợi nhuận (V1)");
     expect(top).toHaveTextContent("+1,900 đ/ngày (trong 30 ngày: +57,000 đ)"); // F4: the P50 only

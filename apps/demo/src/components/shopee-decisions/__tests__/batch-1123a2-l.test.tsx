@@ -79,7 +79,7 @@ describe("L-A6 · Shopee names", () => {
   });
 
   it("no raw kind id renders in the import result: every import kind has a Vietnamese name", () => {
-    expect(kindLabel({ change_kind: "ads_roas_target" })).toBe("Dịch vụ hiển thị · ROAS mục tiêu");
+    expect(kindLabel({ change_kind: "ads_roas_target" })).toBe("Dịch vụ hiển thị · Mục tiêu ROAS");
     expect(kindLabel({ change_kind: "ads_remove_product" })).toBe("Dịch vụ hiển thị · Xoá sản phẩm khỏi chiến dịch");
     expect(kindLabel({ change_kind: "affiliate_commission" })).toBe("Tiếp thị liên kết · Hoa hồng");
     expect(kindLabel({ change_kind: "affiliate_target_campaign" })).toBe("Tiếp thị liên kết · Chiến dịch mục tiêu");

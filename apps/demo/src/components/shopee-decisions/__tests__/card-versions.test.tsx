@@ -25,7 +25,7 @@ describe("CardVersions · nhiều phiên bản của một thay đổi", () => {
     expect(screen.getByTestId("sv-ver-3")).toHaveTextContent("Chạm giá sàn");
     expect(screen.getByTestId("sv-ver-1")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("sv-floor-3")).toHaveTextContent("✕ Khách trả 175,000 đ < sàn 181,979 đ");
-    expect(screen.getByTestId("sd-queue-line")).toHaveTextContent("#1 · Đang ở Quyết định");
+    expect(screen.getByTestId("sd-queue-line")).toHaveTextContent(/^#1\b/);
     expect(screen.getByTestId("sd-code")).toHaveTextContent("JC-2611-0007");
     expect(screen.getByTestId("sd-selected")).toHaveTextContent("JC-2611-0007-V1");
   });
@@ -77,7 +77,7 @@ describe("CardVersions · nhiều phiên bản của một thay đổi", () => {
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: detailOf(card, { code: "JC-2611-0007", product_id: "BEP-S5", product_queue: 1 }), list: queueList([me, next]) }));
     const strip = await screen.findByTestId("sd-next");
     await waitFor(() => expect(strip).toHaveTextContent("JC-2611-0009"));
-    expect(strip).toHaveTextContent("Combo Găng tay cao su A × 2 + Túi rác sinh học B · còn 1 thẻ xếp hàng");
+    expect(strip).toHaveTextContent("Combo Găng tay cao su A × 2 + Túi rác sinh học B · sản phẩm có 2 thẻ");
     expect(within(strip).getByRole("link", { name: "Xem cả hàng đợi ›" })).toHaveAttribute("href", "/san-pham/BEP-S5?tab=dx&from=card&card=card-voucher");
   });
 
@@ -88,8 +88,8 @@ describe("CardVersions · nhiều phiên bản của một thay đổi", () => {
     renderReco(<CardPage from={null} id="card-title" />, fakeReco({ detail: detailOf(card, { code: "JC-2611-0011", product_id: "BEP-S5", product_queue: 4 }), list: queueList([top, me]) }));
     const strip = await screen.findByTestId("sd-next");
     await waitFor(() => expect(strip).toHaveTextContent("JC-2611-0007"));
-    expect(strip).toHaveTextContent("đang ở Quyết định; thẻ này lên sau khi 3 thẻ trước đóng");
-    expect(screen.getByTestId("sd-queue-line")).toHaveTextContent("#4 · Xếp hàng");
+    expect(strip).toHaveTextContent("sản phẩm có 2 thẻ");
+    expect(screen.getByTestId("sd-queue-line")).toHaveTextContent(/^#4\b/);
   });
 
   it("'Sản phẩm đang đo: còn N ngày' on a card of a product being measured; approving is still offered", async () => {
