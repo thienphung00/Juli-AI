@@ -17,6 +17,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from decimal import Decimal
@@ -1109,3 +1110,188 @@ def test_a_shopee_shop_with_zero_platform_days_stays_on_the_exact_rule() -> None
     ref = live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win, "shopee")
     assert not ref["lines_basis"] and ref["tolerated_orders"] is None
     assert _status(live.compare(_tiktok_api(126), ref), "orders").status == live.MISMATCH
+
+
+# ---------------------------------------------------------------------------- B8 A14
+def _aov_api(gmv: str, orders: int, aov: str) -> dict[str, Decimal | None]:
+    return {"gmv": Decimal(gmv), "orders": Decimal(orders), "aov": Decimal(aov)}
+
+
+def test_aov_passes_when_gmv_and_orders_pass_even_off_by_rounding() -> None:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    ref = live.reference_from_rows(
+        {"gmv": 1_000_001, "orders": 7, "days": 7}, {"line_days": 7, "days": 7}, win
+    )
+    # gmv 1 đ under, orders equal: the API's AOV is 142857 (reference 142857.28...), 0.28 apart
+    checks = live.compare(_aov_api("1000000", 7, "142857"), ref)
+    assert {c.metric: c.status for c in checks if c.metric in ("gmv", "orders", "aov")} == {
+        "gmv": live.OK, "orders": live.OK, "aov": live.OK,
+    }  # fmt: skip
+
+
+def test_aov_follows_a_failing_gmv() -> None:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    ref = live.reference_from_rows(
+        {"gmv": 1_000_000, "orders": 10, "days": 7}, {"line_days": 7, "days": 7}, win
+    )
+    got = {c.metric: c for c in live.compare(_aov_api("1100000", 10, "110000"), ref)}
+    assert got["gmv"].status == live.MISMATCH and got["aov"].status == live.MISMATCH
+
+
+def test_aov_band_uses_the_lines_band_for_a_tiktok_shop() -> None:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    daily = {"line_gmv": 12_500_000, "line_orders": 125, "recount_orders": 125,
+             "cancelled_unpaid_orders": 3, "line_days": 7, "days": 7}  # fmt: skip
+    ref = live.reference_from_rows({"gmv": None, "orders": None, "days": 0}, daily, win, "tiktok")
+    api = _aov_api("12900000", 129, str(Decimal(12_900_000) / 129))
+    got = {c.metric: c.status for c in live.compare(api, ref)}
+    assert got["orders"] == live.OK and got["gmv"] == live.OK and got["aov"] == live.OK
+
+
+def test_one_missing_sc_day_compares_per_day_not_the_whole_window_as_lines() -> None:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    plat = {"gmv": 600_000, "orders": 6, "days": 6}  # Seller Centre totals for 6 of 7 days
+    daily = {
+        "line_gmv": 1_050_000, "line_orders": 11, "line_days": 7, "days": 7,  # lines differ from SC
+        "missing_line_gmv": 100_000, "missing_line_orders": 1, "missing_line_days": 1,
+    }  # fmt: skip
+    ref = live.reference_from_rows(plat, daily, win, "shopee")
+    assert (ref["gmv"], ref["orders"], ref["fallback"]) == (Decimal(700_000), Decimal(7), True)
+    got = {c.metric: c.status for c in live.compare(_aov_api("700000", 7, "100000"), ref)}
+    assert got["gmv"] == live.FALLBACK and got["orders"] == live.FALLBACK
+    assert got["aov"] == live.FALLBACK
+    # the whole-window line sums (the old swap) are NOT what the API must show
+    bad = {c.metric: c.status for c in live.compare(_aov_api("1050000", 11, "95454.5"), ref)}
+    assert bad["gmv"] == live.MISMATCH
+
+
+def test_missing_day_without_lines_keeps_the_coverage_rule() -> None:
+    win = live.Window(dt.date(2026, 12, 1), dt.date(2026, 12, 7))
+    plat = {"gmv": 600_000, "orders": 6, "days": 5}
+    daily = {"line_days": 5, "days": 7, "missing_line_gmv": 0, "missing_line_orders": 0,
+             "missing_line_days": 0}  # fmt: skip
+    ref = live.reference_from_rows(plat, daily, win, "shopee")
+    assert not ref["per_day_fallback"] and not ref["fallback"]
+
+
+# ---------------------------------------------------------------------------- B8 A13 (screen walk)
+SECRET_PW = "pw-Zq93-secret-value"
+SECRET_EMAIL = "walker.sample@example.invalid"
+
+
+def _screen_home(v: dict[str, Any], *, browser: bool, playwright_body: str) -> Path:
+    """A fake ~/live-screen: a `@playwright/test` module that knows (or not) its Chromium, and a
+    fake `playwright` binary that runs `playwright_body` (bash) in the run folder."""
+    home = v["home"]
+    # the release folder deploy.sh makes for the sha: the real spec files are what gets copied
+    short = _git(home / "Juli-AI-v2", "rev-parse", "--short", v["sha"])
+    rel = home / "releases" / short
+    (rel / "fasttrack" / "bin").mkdir(parents=True)
+    (rel / "fasttrack" / "bin" / "live_check.py").write_text("")
+    shutil.copytree(REPO / "apps/demo/e2e/live", rel / "apps/demo/e2e/live")
+    (home / "juli-live-check.env").write_text(
+        f"LIVE_SCREEN_EMAIL={SECRET_EMAIL}\nLIVE_SCREEN_PASSWORD={SECRET_PW}\n"
+    )
+    (home / "live-checks" / TAG).mkdir(parents=True, exist_ok=True)
+    (home / "live-checks" / TAG / "api.json").write_text("{}")
+    pw = home / "live-screen"
+    mod = pw / "node_modules" / "@playwright" / "test"
+    mod.mkdir(parents=True)
+    exe = pw / "chromium-bin"
+    if browser:
+        exe.write_text("")
+    (mod / "index.js").write_text(
+        f"exports.chromium = {{ executablePath: () => {json.dumps(str(exe))} }};\n"
+    )
+    binp = pw / "node_modules" / ".bin"
+    binp.mkdir(parents=True)
+    (binp / "playwright").write_text(f"#!/bin/bash\n{playwright_body}\n")
+    (binp / "playwright").chmod(0o755)
+    return pw
+
+
+def _node_env(v: dict[str, Any]) -> None:
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    v["env"]["PATH"] = f"{Path(node).parent}:{v['env']['PATH']}"
+
+
+def test_screen_walk_writes_the_module_type_next_to_the_copied_spec(vps: dict[str, Any]) -> None:
+    _node_env(vps)
+    summary = f"SCREEN_WALK tag={TAG} screens=5 mismatches=0 failed=0"
+    pw = _screen_home(
+        vps,
+        browser=True,
+        # the fake playwright checks what Node would need, then writes the summary
+        playwright_body=(
+            'test "$(cat package.json)" = \'{"type":"module"}\' || { echo no-esm >&2; exit 3; }\n'
+            "test -f screen-walk.spec.ts || exit 4\n"
+            f'echo "{summary}" >"$LIVE_SCREEN_OUT_DIR/screen-summary.txt"'
+        ),
+    )
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (0, summary + "\n"), r.stderr
+    assert json.loads((pw / "run" / "package.json").read_text()) == {"type": "module"}
+
+
+def test_screen_walk_without_the_browser_says_no_browser(vps: dict[str, Any]) -> None:
+    _node_env(vps)
+    _screen_home(vps, browser=False, playwright_body="exit 1")
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (2, f"SCREEN_WALK tag={TAG} error=no-browser\n")
+
+
+def test_screen_walk_failure_prints_the_last_error_line_never_the_login(
+    vps: dict[str, Any],
+) -> None:
+    _node_env(vps)
+    _screen_home(
+        vps,
+        browser=True,
+        playwright_body=(
+            'echo "starting"\n'
+            'echo "Error: expected ${LIVE_SCREEN_PASSWORD} for ${LIVE_SCREEN_EMAIL}" >&2\n'
+            'echo "ReferenceError: exports is not defined in ES module scope"\n'
+            'echo "  at file (run/x.ts:1)"\nexit 1'
+        ),
+    )
+    r = _vps(vps, "screen")
+    assert r.returncode == 2
+    assert r.stdout.count("\n") == 1
+    assert r.stdout.startswith(f"SCREEN_WALK tag={TAG} error=exit1 last-error=")
+    assert "exports is not defined in ES module scope" in r.stdout
+    out_all = r.stdout + r.stderr
+    assert SECRET_PW not in out_all and SECRET_EMAIL not in out_all
+    # the redaction also holds when the secret is in the LAST error line
+    _screen_home_fail = vps["home"] / "live-screen" / "node_modules" / ".bin" / "playwright"
+    _screen_home_fail.write_text(
+        '#!/bin/bash\necho "Error: bad ${LIVE_SCREEN_PASSWORD} here" >&2\nexit 1\n'
+    )
+    r = _vps(vps, "screen")
+    assert "***" in r.stdout and SECRET_PW not in r.stdout + r.stderr
+
+
+def test_screen_walk_failure_without_any_error_line_keeps_the_bare_exit(
+    vps: dict[str, Any],
+) -> None:
+    _node_env(vps)
+    _screen_home(vps, browser=True, playwright_body="echo quiet\nexit 1")
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (2, f"SCREEN_WALK tag={TAG} error=exit1\n")
+
+
+def test_the_spec_waits_for_hydration_checks_both_fields_and_retries_once() -> None:
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text()
+    body = spec[spec.index("async function waitForHydration") : spec.index('test("screen walk')]
+    assert "__reactProps$" in body and "waitForFunction" in body
+    assert body.count("toHaveValue") == 2
+    assert body.index("toHaveValue") < body.index(".click()")
+    assert body.count("fillAndSubmit(page)") == 2  # the first try and the one retry
+    assert 'getByRole("alert")' in body and "waitForURL(LEFT_AUTH)" in body
+
+
+def test_the_playwright_pin_is_exact_in_the_script_doc() -> None:
+    head = (REPO / "infra/scripts/live-check-vps.sh").read_text()[:6000]
+    assert "--save-exact @playwright/test@1.61.1" in head
+    assert "error=no-browser" in head

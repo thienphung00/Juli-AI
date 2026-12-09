@@ -30,6 +30,12 @@
 #   LIVE_SCREEN_PASSWORD
 #   LIVE_SCREEN_SHOP_INDEX optional: which discovered shop the login is (default 0 = the first
 #                          sample shop; set it only when there is more than one sample shop)
+# One-time Playwright install on the VPS (B8: an EXACT pin; a caret range drifted past the installed
+# Chromium, and the browser binary is tied to the exact package version):
+#   mkdir -p ~/live-screen && cd ~/live-screen && npm init -y >/dev/null
+#   npm install --save-exact @playwright/test@1.61.1 && npx playwright install chromium
+# A later `npm install` must keep 1.61.1 (no ^ or ~); bump both lines together, then re-run the
+# install of Chromium. No browser at that version: `SCREEN_WALK tag=<tag> error=no-browser`.
 # LIVE_CHECK_SHOPS is no longer read (D364); if still present it is ignored and noted.
 #   LIVE_SCREEN_HOME       optional, the Playwright folder (default ~/live-screen)
 # Exit: 0 clean; 1 a NEW live mismatch / a screen mismatch (the deploy already happened: the
@@ -112,6 +118,15 @@ PW="${PW_HOME}/node_modules/.bin/playwright"
 rm -rf "${PW_HOME}/run" && mkdir -p "${PW_HOME}/run" \
   && cp "${SRC}/apps/demo/e2e/live/"*.ts "${SRC}/apps/demo/e2e/live/screens.json" "${PW_HOME}/run/" \
   || { say "error=no-spec"; exit 2; }
+# The spec is an ES module (import.meta.url); ~/live-screen/package.json has no "type": without this
+# file Node reads the copy as CommonJS ("exports is not defined in ES module scope").
+printf '{"type":"module"}\n' >"${PW_HOME}/run/package.json" || { say "error=no-spec"; exit 2; }
+# Dry check: is the Chromium of THIS Playwright version installed? (resolved from ~/live-screen)
+if ! (cd "${PW_HOME}" && node -e '
+  const p = require("@playwright/test").chromium.executablePath();
+  process.exit(p && require("fs").existsSync(p) ? 0 : 1);' >/dev/null 2>&1); then
+  say "error=no-browser"; exit 2
+fi
 export LIVE_SCREEN_TAG="${TAG}"
 export LIVE_SCREEN_API_JSON="${OUT_DIR}/${TAG}/api.json"
 export LIVE_SCREEN_OUT_DIR="${OUT_DIR}/${TAG}"
@@ -121,7 +136,18 @@ export LIVE_SCREEN_BASE_URL="${LIVE_SCREEN_BASE_URL:-https://demo.app-juli.com}"
 RC=$?
 SUMMARY="${OUT_DIR}/${TAG}/screen-summary.txt"
 LINE="$(grep -E "^SCREEN_WALK tag=${TAG} screens=[0-9]+ mismatches=[0-9]+ failed=[0-9]+$" "${SUMMARY}" 2>/dev/null | tail -n 1)"
-[ -n "${LINE}" ] || { say "error=exit${RC}"; exit 2; }
+if [ -z "${LINE}" ]; then
+  # No summary: say why on the same line. The last error-looking line of screen.err, with the login
+  # values cut out, control characters dropped and at most 160 characters (the log is public).
+  DETAIL="$(grep -E '[Ee]rror|[Ff]ailed|exports is not|Timeout' "${OUT_DIR}/${TAG}/screen.err" 2>/dev/null \
+    | tail -n 1 | LC_ALL=C tr -d '\000-\037\177')"
+  for secret in "${LIVE_SCREEN_PASSWORD}" "${LIVE_SCREEN_EMAIL}"; do
+    [ -n "${secret}" ] && DETAIL="${DETAIL//"${secret}"/***}"
+  done
+  DETAIL="$(printf '%s' "${DETAIL}" | sed -E 's/^[[:space:]]+//' | cut -c1-160)"
+  if [ -n "${DETAIL}" ]; then say "error=exit${RC} last-error=\"${DETAIL//\"/\'}\""; else say "error=exit${RC}"; fi
+  exit 2
+fi
 echo "${LINE}"
 [ "${RC}" = 0 ] && exit 0
 exit 1

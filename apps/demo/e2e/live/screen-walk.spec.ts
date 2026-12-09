@@ -51,15 +51,56 @@ export function parseShown(text: string): { value: number | null; tolerance: num
   return { value: sign * num, tolerance: 1 };
 }
 
+/**
+ * B8 (hydration): the partner form is server-rendered, so the inputs exist before React attaches.
+ * Text typed into them then is not in the component state, and `signInWithPassword` answers
+ * "wrong" on the empty state without a network call ("Sai email hoặc mật khẩu"). React puts its
+ * `__reactProps$…` key on every hydrated DOM node, so the form is ready once its element has it.
+ */
+async function waitForHydration(page: Page, formName: string): Promise<void> {
+  await page.waitForFunction((name) => {
+    const form = Array.from(document.querySelectorAll("form")).find((f) => f.getAttribute("aria-label") === name);
+    return !!form && Object.keys(form).some((k) => k.startsWith("__reactProps$"));
+  }, formName);
+}
+
+async function fillAndSubmit(page: Page): Promise<void> {
+  const s = SCREENS.sign_in;
+  const form = page.getByRole("form", { name: s.form });
+  const email = form.getByLabel(s.email_label);
+  const password = form.getByLabel(s.password_label);
+  await email.fill(env("LIVE_SCREEN_EMAIL"));
+  await password.fill(env("LIVE_SCREEN_PASSWORD"));
+  // both fields must hold the value (never printed) before the click
+  await expect(email).toHaveValue(env("LIVE_SCREEN_EMAIL"));
+  await expect(password).toHaveValue(env("LIVE_SCREEN_PASSWORD"));
+  await form.getByRole("button", { name: s.button }).click();
+}
+
+const LEFT_AUTH = (url: URL): boolean => !url.pathname.startsWith("/auth");
+
+/** After the click: "left" the auth pages, "alert" (the error alert showed), or "none" after `ms`. */
+async function signInOutcome(page: Page, ms: number): Promise<"left" | "alert" | "none"> {
+  const alert = page.getByRole("form", { name: SCREENS.sign_in.form }).getByRole("alert");
+  for (let waited = 0; waited < ms; waited += 250) {
+    if (LEFT_AUTH(new URL(page.url()))) return "left";
+    if (await alert.isVisible()) return "alert";
+    await page.waitForTimeout(250);
+  }
+  return "none";
+}
+
 async function signIn(page: Page): Promise<void> {
   const s = SCREENS.sign_in;
   await page.goto(s.path);
-  const form = page.getByRole("form", { name: s.form });
-  await expect(form).toBeVisible();
-  await form.getByLabel(s.email_label).fill(env("LIVE_SCREEN_EMAIL"));
-  await form.getByLabel(s.password_label).fill(env("LIVE_SCREEN_PASSWORD"));
-  await form.getByRole("button", { name: s.button }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith("/auth"));
+  await expect(page.getByRole("form", { name: s.form })).toBeVisible();
+  await waitForHydration(page, s.form);
+  await fillAndSubmit(page);
+  if ((await signInOutcome(page, 15_000)) === "alert") {
+    await waitForHydration(page, s.form);
+    await fillAndSubmit(page); // refill and retry ONCE
+  }
+  await page.waitForURL(LEFT_AUTH);
 }
 
 test("screen walk: sample shop headline vs live_check API values", async ({ page }) => {
