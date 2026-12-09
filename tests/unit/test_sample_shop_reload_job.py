@@ -138,6 +138,13 @@ async def test_after_a_reload_every_shown_dataset_ends_yesterday_and_income_four
     assert income == yesterday - timedelta(days=INCOME_LAG_DAYS)
 
 
+_STATUS = Base.metadata.tables["ingest_dataset_status"]
+#: (dataset, its stamp): the newest of these is what the channel split shows as "updated at"
+_STAMPS = select(
+    _STATUS.c.dataset, func.coalesce(_STATUS.c.last_captured_at, _STATUS.c.last_ingest_at)
+)
+
+
 async def test_a_reload_that_crashes_before_its_last_step_runs_again_the_same_night(
     engine, monkeypatch
 ):
@@ -162,6 +169,9 @@ async def test_a_reload_that_crashes_before_its_last_step_runs_again_the_same_ni
     assert (again.status, again.end_date) == ("reloaded", yesterday)
     async with factory() as session:
         assert await loader.loaded_through(session, sid) == yesterday
+        stamps = (await session.execute(_STAMPS.where(_STATUS.c.shop_id == sid))).all()
+    marker = {stamp for dataset, stamp in stamps if dataset == loader.LOADED_MARKER}
+    assert marker == {max(stamp for dataset, stamp in stamps if dataset != loader.LOADED_MARKER)}
     third = await reload.reload_sample_shop(factory, now=LATER + timedelta(hours=2))
     assert third.status == "current"
 

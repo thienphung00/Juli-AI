@@ -324,14 +324,32 @@ async def _mark_loaded(
 
     async with factory() as session:
         async with with_shop_scope(session, sid):
+            # the loaded datasets' own newest stamp (end day 23:30 GMT+7), not now(): readers
+            # that take the newest stamp over the shop's rows (the channel split's "updated
+            # at") must not move because of the marker
+            stamp = await session.scalar(
+                select(
+                    func.max(
+                        func.coalesce(
+                            IngestDatasetStatus.last_captured_at,
+                            IngestDatasetStatus.last_ingest_at,
+                        )
+                    )
+                ).where(
+                    IngestDatasetStatus.shop_id == sid,
+                    IngestDatasetStatus.dataset != LOADED_MARKER,
+                )
+            )
+            stamp = stamp or now
             row = await session.scalar(_marker_query(sid))
             if row is None:
                 row = IngestDatasetStatus(shop_id=sid, platform="shopee", dataset=LOADED_MARKER)
                 session.add(row)
             row.last_period_end = end
-            row.last_ingest_at = now
+            row.last_captured_at = stamp
+            row.last_ingest_at = stamp
             row.last_source = SAMPLE_SHOP_KIND
-            row.updated_at = now
+            row.updated_at = stamp
         await session.commit()
 
 
