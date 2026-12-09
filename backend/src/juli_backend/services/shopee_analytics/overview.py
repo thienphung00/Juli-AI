@@ -45,6 +45,7 @@ from juli_backend.services.shopee_analytics.shared import (
     shop_profit_of,
 )
 from juli_backend.services.shopee_analytics.windows import Anchor
+from juli_backend.services.shopee_profit.ads_days import UNTYPED_KEYS
 from juli_backend.services.shopee_profit.flows import (
     FLOW_LABELS,
     Flow,
@@ -377,8 +378,19 @@ def _ads_block(view: PeriodView, platform: str = "shopee") -> dict[str, Any]:
             "daily_total": num(ads.daily_total),
             "report_total_raw": num(ads.report_total_raw),
         },
-        "by_type": {k: {m: num(v) for m, v in cell.items()} for k, cell in daily.by_type.items()},
+        "by_type": _by_type_block(daily.by_type),
     }
+
+
+def _by_type_block(by_type: Any) -> dict[str, Any]:
+    """The per-type cells; the keys no Shopee ad type states ("all", residual types) read as the
+    one "unknown" row ("Khác"), never a raw key (batch 8 G5)."""
+    out: dict[str, dict[str, Decimal]] = {}
+    for key, cell in by_type.items():
+        slot = out.setdefault("unknown" if key in UNTYPED_KEYS else key, {})
+        for m, v in cell.items():
+            slot[m] = slot.get(m, ZERO) + v if v is not None else slot.get(m, ZERO)
+    return {k: {m: num(v) for m, v in cell.items()} for k, cell in out.items()}
 
 
 def _vouchers_block(view: PeriodView, ctx: ShopContext) -> dict[str, Any]:
@@ -517,8 +529,8 @@ def build_overview(
             "aov_seller_centre_label": AOV_SC_LABEL,
             "aov_note": "AOV ở mọi màn hình = GMV shop ÷ đơn shop. AOV theo Seller Centre = "
             "(GMV − voucher shop) ÷ đơn đã xác nhận (§14), chỉ để đối chiếu với Seller Centre.",
-            "line_gmv": num(now.line_gmv),
-            "line_orders": now.line_orders,
+            "line_gmv": num(now.sale_line_gmv),
+            "line_orders": now.sale_line_orders,
         },
         "flows": _flows_block(now, before, platform),
         "levers": _levers_block(now),

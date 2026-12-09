@@ -821,6 +821,8 @@ class AdsDaily:
     #: T5: covered days whose source states no cost: unknown spend, left out of ``spend`` and
     #: ``spend_by_day`` (never 0)
     spend_unknown_days: tuple[date, ...] = ()
+    #: batch 8 G2: days whose typed rows state more than the day's figure (the day total stays)
+    typed_over_total_days: tuple[date, ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -1113,6 +1115,7 @@ def ads_daily_of(days: Mapping[date, DayAds], window: Window) -> AdsDaily:
         {d: f.source for d, f in days.items()},
         missing,
         tuple(sorted(d for d, f in days.items() if f.spend is None)),
+        tuple(sorted(d for d, f in days.items() if f.typed_over_total)),
     )
 
 
