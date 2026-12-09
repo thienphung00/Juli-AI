@@ -213,11 +213,19 @@ export function sharedGet<T>(id: RequestId, run: () => Promise<T>): Promise<T> {
     if (seen !== undefined && Date.now() - seen <= WARM_TTL_MS) return Promise.reject(new Error("already read"));
   }
   recent.set(key, Date.now());
-  const promise = shareInflight(key, run);
-  if (asWarm) {
-    warm.set(key, { promise, at: Date.now(), shop: id.shop, kind: id.kind ?? "other" });
-    promise.catch(() => warm.delete(key));
-  }
+  const born = generation;
+  const network = shareInflight(key, run);
+  if (!asWarm) return network;
+  // an answer that was on the wire during a clear is never handed to a screen afterwards
+  const promise = network.then((value) => {
+    if (born !== generation) throw new Error("stale: cache cleared while in flight");
+    return value;
+  });
+  const entry = { promise, at: Date.now(), shop: id.shop, kind: id.kind ?? "other" };
+  warm.set(key, entry);
+  promise.catch(() => {
+    if (warm.get(key) === entry) warm.delete(key);
+  });
   return promise;
 }
 

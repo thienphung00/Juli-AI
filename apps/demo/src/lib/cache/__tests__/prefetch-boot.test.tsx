@@ -7,7 +7,7 @@ import { storeAuthSession } from "../../supabase-auth";
 import { storeActiveShop } from "../../shop-session";
 import { resetBootForTests, settleBootShop, startBootCalls } from "../boot";
 import { scheduleIdlePrefetch, sellerApis, tabCalls, warmTabs } from "../prefetch";
-import { clearAllCaches, warmCount, writeCached } from "../store";
+import { clearAllCaches, sharedGet, warmCall, warmCount, writeCached } from "../store";
 
 const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
@@ -168,5 +168,35 @@ describe("B7e: boot waterfall", () => {
     await waitFor(() => expect(warmCount()).toBe(2));
     settleBootShop("shop-last");
     expect(warmCount()).toBe(2);
+  });
+});
+
+describe("a warm GET on the wire during a clear", () => {
+  it("is not kept or handed to a screen afterwards; the next read fetches fresh", async () => {
+    let release!: (v: string) => void;
+    const slow = new Promise<string>((r) => (release = r));
+    const id = { shop: "shop-a", request: "/x?p=1", kind: "figures" as const };
+    const warmed = warmCall(() => sharedGet(id, () => slow));
+    warmed.catch(() => undefined);
+    expect(warmCount()).toBe(1);
+    clearAllCaches(); // shop switch
+    expect(warmCount()).toBe(0);
+    release("from A");
+    await expect(warmed).rejects.toThrow(/stale/);
+    expect(warmCount()).toBe(0);
+    const fetchFresh = vi.fn(async () => "fresh");
+    await expect(sharedGet(id, fetchFresh)).resolves.toBe("fresh");
+    expect(fetchFresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("a screen that took the warm answer before the clear refetches when it turns stale", async () => {
+    let release!: (v: string) => void;
+    const slow = new Promise<string>((r) => (release = r));
+    const id = { shop: "shop-a", request: "/y", kind: "figures" as const };
+    warmCall(() => sharedGet(id, () => slow)).catch(() => undefined);
+    const screen = sharedGet(id, async () => "fresh"); // takes the warm promise
+    clearAllCaches();
+    release("from A");
+    await expect(screen).resolves.toBe("fresh");
   });
 });
