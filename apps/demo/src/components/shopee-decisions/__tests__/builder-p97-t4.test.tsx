@@ -102,7 +102,7 @@ describe("P97 D85.13 · một thẻ, nhiều đối tượng", () => {
     const b = fakeBuilder();
     open(b);
     await toKind("voucher");
-    fireEvent.click(await screen.findByRole("radio", { name: "Mã Giảm Giá sản phẩm" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Voucher sản phẩm" }));
     fireEvent.click(screen.getByLabelText(/Áp cho nhiều sản phẩm/));
     fireEvent.click(within(screen.getByTestId("p2-targets")).getByRole("checkbox", { name: /Chọn Găng tay cao su A/ }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ kind: "voucher", scope: "product", item_ids: [P_ZIP, P_GLOVE] }));
@@ -132,12 +132,12 @@ describe("P97 D85.17 · quảng cáo theo form của Shopee", () => {
     fireEvent.click(screen.getByRole("button", { name: "Không giới hạn" }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ lever: "budget", unlimited: true }));
     expect(evals(b).at(-1)!["daily_budget"]).toBeUndefined();
-    fireEvent.click(screen.getByRole("tab", { name: "ROAS mục tiêu" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Mục tiêu ROAS" }));
     const presets = within(await screen.findByTestId("p2-roas-presets"));
     expect(presets.getAllByRole("button").map((x) => x.textContent)).toEqual(["2.50", "3.50", "4.50"]);
     fireEvent.click(presets.getByRole("button", { name: "3.50" }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ lever: "roas", roas_mode: "custom", roas_target: 3.5 }));
-    fireEvent.click(screen.getByRole("button", { name: "Hệ thống tối ưu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tối Đa Doanh Thu ROAS Tối Ưu bởi Hệ Thống" }));
     await waitFor(() => expect(evals(b).at(-1)).toMatchObject({ lever: "roas", roas_mode: "system" }));
     expect(evals(b).at(-1)!["roas_target"]).toBeUndefined();
   });
@@ -152,8 +152,8 @@ describe("P97 D85.17 · quảng cáo theo form của Shopee", () => {
     expect(screen.queryByRole("button", { name: /Từ khoá và giá thầu/ })).toBeNull();
     await screen.findByRole("option", { name: /GMV Max/ });
     fireEvent.change(screen.getByRole("combobox", { name: "Chiến dịch" }), { target: { value: "c1" } });
-    fireEvent.click(screen.getByRole("tab", { name: "ROAS mục tiêu" }));
-    fireEvent.change(await screen.findByRole("textbox", { name: "ROAS mục tiêu mới" }), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Mục tiêu ROAS" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Mục tiêu ROAS mới" }), { target: { value: "5" } });
     expect(await screen.findByText(/Vui lòng đặt ≤ 3.5/)).toBeInTheDocument();
   });
 });

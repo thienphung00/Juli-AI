@@ -61,7 +61,7 @@ export function AdsPanel({ form, set, ctx }: P<"ads">) {
   const ads = ctx.outcome?.result?.ads ?? null;
   const today = [
     camp ? `${vnd(camp.daily_budget)}/ngày` : null,
-    camp && camp.roas_target !== null ? `ROAS mục tiêu ${formatRoas(camp.roas_target)}` : null,
+    camp && camp.roas_target !== null ? `Mục tiêu ROAS ${formatRoas(camp.roas_target)}` : null,
     ads && ads.spend.now !== null ? `chi ${vnd(ads.spend.now)} / ${fmt(ads.days, 0)} ngày` : null,
     ads && ads.orders.now !== null ? `${fmt(ads.orders.now, 0)} đơn` : null,
   ].filter((x): x is string => x !== null);
@@ -109,13 +109,13 @@ export function AdsPanel({ form, set, ctx }: P<"ads">) {
       ) : null}
       {lever === "budget" ? (
         <>
-          <Seg label="Ngân sách" onChange={(v) => set({ unlimited: v === "unlimited" })} options={[["daily", "Ngân sách hàng ngày"], ["unlimited", "Không giới hạn"]]} value={form.unlimited ? "unlimited" : "daily"} />
+          <Seg label="Ngân sách" onChange={(v) => set({ unlimited: v === "unlimited" })} options={[["daily", "Đặt ngân sách hàng ngày (cho mỗi sản phẩm)"], ["unlimited", "Không giới hạn"]]} value={form.unlimited ? "unlimited" : "daily"} />
           {form.unlimited ? null : <NumIn label="Ngân sách mới mỗi ngày" onChange={(dailyBudget) => set({ dailyBudget })} suffix="đ/ngày" value={form.dailyBudget} />}
         </>
       ) : null}
       {lever === "roas" ? (
         <>
-          <Seg label="Mục tiêu ROAS" onChange={(roasMode) => set({ roasMode })} options={[["system", "Hệ thống tối ưu"], ["custom", "Tùy chỉnh"]]} value={form.roasMode} />
+          <Seg label="Mục tiêu ROAS" onChange={(roasMode) => set({ roasMode })} options={[["system", "Tối Đa Doanh Thu ROAS Tối Ưu bởi Hệ Thống"], ["custom", "Tối đa Doanh thu Tùy chỉnh ROAS"]]} value={form.roasMode} />
           {form.roasMode === "custom" ? (
             <>
               <div className="p2-field">
@@ -128,7 +128,7 @@ export function AdsPanel({ form, set, ctx }: P<"ads">) {
                   ))}
                 </div>
               </div>
-              <NumIn label="ROAS mục tiêu mới" onChange={(roasTarget) => set({ roasTarget })} value={form.roasTarget} />
+              <NumIn label="Mục tiêu ROAS mới" onChange={(roasTarget) => set({ roasTarget })} value={form.roasTarget} />
             </>
           ) : null}
         </>
@@ -174,7 +174,7 @@ export function AdsPanel({ form, set, ctx }: P<"ads">) {
 const NEW_CAMPAIGN = "__new__";
 const ADS_LEVERS: readonly (readonly [Forms["ads"]["lever"], string])[] = [
   ["budget", "Ngân sách"],
-  ["roas", "ROAS mục tiêu"],
+  ["roas", "Mục tiêu ROAS"],
   ["add_product", "Thêm sản phẩm"],
   ["remove_product", "Bớt sản phẩm"],
 ];

@@ -38,7 +38,7 @@ export function adsProblems(s: Setup, minimum: number): string[] {
   if (s.campaign === "single" && s.items.length > 1) out.push("Chiến dịch đơn chỉ có một sản phẩm.");
   const b = budgetOf(s);
   if (b === null || b < minimum) out.push(`Ngân sách mỗi ngày: tối thiểu ${vnd(minimum)}.`);
-  if (s.roasMode === "custom" && !(num(s.roas) && (num(s.roas) ?? 0) > 0)) out.push("Nhập ROAS mục tiêu.");
+  if (s.roasMode === "custom" && !(num(s.roas) && (num(s.roas) ?? 0) > 0)) out.push("Nhập Mục tiêu ROAS.");
   if (!s.start) out.push("Chọn ngày bắt đầu.");
   if (s.end && s.start && s.end < s.start) out.push("Ngày kết thúc phải sau ngày bắt đầu.");
   return out;
@@ -143,14 +143,14 @@ export function AdsBuilder({ api, products, initialItems = [] }: { readonly api:
             <Field label={`Ngân sách mỗi ngày ${i + 1} (đ)`}>
               <input inputMode="numeric" onChange={(e) => patch(i, { budget: e.target.value })} placeholder={String(ADS_MIN_BUDGET)} value={s.budget} />
             </Field>
-            <Field label={`ROAS ${i + 1}`}>
+            <Field label={`Mục tiêu ROAS ${i + 1}`}>
               <select onChange={(e) => patch(i, { roasMode: e.target.value as Setup["roasMode"] })} value={s.roasMode}>
-                <option value="system">Shopee tối ưu</option>
-                <option value="custom">Tự đặt</option>
+                <option value="system">Tối Đa Doanh Thu ROAS Tối Ưu bởi Hệ Thống</option>
+                <option value="custom">Tối đa Doanh thu Tùy chỉnh ROAS</option>
               </select>
             </Field>
             {s.roasMode === "custom" ? (
-              <Field label={`ROAS mục tiêu ${i + 1}`}>
+              <Field label={`Mục tiêu ROAS ${i + 1}`}>
                 <input inputMode="decimal" onChange={(e) => patch(i, { roas: e.target.value })} value={s.roas} />
               </Field>
             ) : null}
