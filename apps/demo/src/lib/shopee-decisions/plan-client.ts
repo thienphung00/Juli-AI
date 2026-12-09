@@ -1,3 +1,4 @@
+import { dropWarmKind, sharedGet } from "../cache/store";
 import { ShopeeApiError } from "../shopee-analytics/client";
 import type { ChangeSet, PlanApi, PlanResponse, PlanStock } from "./plan-types";
 
@@ -29,7 +30,13 @@ export function kolEnabled(): boolean {
 
 export function createPlanApi(options: PlanClientOptions): PlanApi {
   const { base, token, shopId, fetchImpl } = options;
-  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    // batch-8: identical concurrent reads share one request; a plan edit retires what was read ahead.
+    if (method === "GET") return sharedGet<T>({ shop: shopId ?? base, request: `${base}${path}`, kind: "cards" }, () => callNow<T>(method, path, body));
+    dropWarmKind("cards");
+    return callNow<T>(method, path, body);
+  }
+  async function callNow<T>(method: string, path: string, body?: unknown): Promise<T> {
     const response = await (fetchImpl ?? fetch)(`${base}${path}`, {
       method,
       headers: {
