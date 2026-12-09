@@ -648,7 +648,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   stock: "Tồn",
   bid: "Giá thầu",
   daily_budget: "Ngân sách mỗi ngày",
-  roas_target: "ROAS mục tiêu",
+  roas_target: "Mục tiêu ROAS",
   title: "Tiêu đề",
   first_line: "Dòng đầu mô tả",
   commission_pct: "Hoa hồng",

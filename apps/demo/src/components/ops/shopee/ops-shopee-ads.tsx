@@ -201,7 +201,7 @@ function AdsSection({ ads }: { readonly ads: ShopeeAds }) {
                 <th style={TH}>GMV</th>
                 <th style={TH}>ROAS</th>
                 <th style={TH}>Ngân sách/ngày</th>
-                <th style={TH}>ROAS mục tiêu</th>
+                <th style={TH}>Mục tiêu ROAS</th>
               </tr>
             </thead>
             <tbody>

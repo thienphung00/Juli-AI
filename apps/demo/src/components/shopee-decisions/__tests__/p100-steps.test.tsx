@@ -108,7 +108,7 @@ describe("P100 step ③ Phương án", () => {
     expect(screen.getByTestId("p3-row-roas")).toHaveTextContent("ROAS5.0");
     // the ads panel: campaign select, four lever tabs, today's values
     expect(await screen.findByRole("option", { name: "GMV tối đa" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Ngân sách", "ROAS mục tiêu", "Thêm sản phẩm", "Bớt sản phẩm"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Ngân sách", "Mục tiêu ROAS", "Thêm sản phẩm", "Bớt sản phẩm"]);
     expect(screen.getByTestId("p3-ads-today")).toHaveTextContent("Hiện tại:");
   });
 

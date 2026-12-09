@@ -197,7 +197,7 @@ const BY_STATUS: Readonly<Record<number, string>> = {
 /** UI grill G3: a refused field is named. The labels of the request fields a 422 can point at. */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
   daily_budget: "Ngân sách mỗi ngày",
-  target: "ROAS mục tiêu",
+  target: "Mục tiêu ROAS",
   roas: "ROAS",
   start_date: "Ngày bắt đầu",
   end_date: "Ngày kết thúc",
