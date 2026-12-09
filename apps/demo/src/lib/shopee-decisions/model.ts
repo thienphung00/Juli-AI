@@ -83,6 +83,15 @@ export function kindLabel(card: Pick<CardSummary, "change_kind">): string {
   return KIND_LABEL[card.change_kind] ?? "";
 }
 
+/**
+ * One kind label end to end (B8-card-kind-label): "Combo Khuyến Mãi · Mua Kèm Deal Sốc" in Đề xuất, Thực hiện and Đo lường.
+ * The Thực hiện / Đo lường rows used to print the family alone, so an approved Deal Sốc read "Combo Khuyến Mãi".
+ */
+export function groupText(card: { readonly family_label: string; readonly change_kind: string }): string {
+  const kind = kindLabel(card);
+  return [card.family_label, kind].filter((x, i, all) => x && all.indexOf(x) === i).join(" · ");
+}
+
 /** `?metric=` of Phân tích, when it names a metric. */
 export function metricOfParam(raw: string | null | undefined): MetricKey | null {
   return raw && (METRIC_KEYS as readonly string[]).includes(raw) ? (raw as MetricKey) : null;
@@ -580,3 +589,30 @@ export const FILLABLE_CHANGE_KINDS: readonly string[] = [
   "cover_image",
   "variation_restructure",
 ];
+
+// ── Card face values (B8: card-objective-empty, card-current-values) ────────
+
+/** Shopee's campaign objectives as the payload names them (`inputs.purpose`); an unknown code is not shown. */
+const PURPOSE_TEXT: Readonly<Record<string, string>> = { chuyen_doi: "Chuyển đổi" };
+
+/** The objective a DVHT "Đặt mục đích chiến dịch" card sets: from the payload, `null` when it carries none. */
+export function purposeOf(card: Pick<Card, "change_kind" | "inputs">): string | null {
+  if (card.change_kind !== "ads_purpose") return null;
+  const raw = card.inputs["purpose"];
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  return PURPOSE_TEXT[raw] ?? (/^[a-z0-9_]+$/.test(raw) ? null : raw);
+}
+
+const emptyStepValue = (v: unknown): boolean => v === null || v === undefined || v === "";
+
+/** A sheet step with neither a before nor an after says nothing ("— → —"): it is not drawn. */
+export const stepHasValue = (s: { readonly before: unknown; readonly after: unknown }): boolean => !emptyStepValue(s.before) || !emptyStepValue(s.after);
+
+/** The campaign's current ROAS of a ROAS card, from the payload (`certain.roas_direct`, else the result's Shopee figure); `null` without one. */
+export function currentRoasOf(card: Pick<Card, "change_kind" | "certain" | "result">): number | null {
+  if (card.change_kind !== "ads_roas_target") return null;
+  const direct = card.certain["roas_direct"];
+  if (typeof direct === "number" && Number.isFinite(direct)) return direct;
+  const now = card.result?.option?.ads?.roas_shopee?.now;
+  return typeof now === "number" && Number.isFinite(now) ? now : null;
+}

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { groupText } from "../../lib/shopee-decisions/model";
 import { DASH, fmt } from "../../lib/shopee-analytics/format";
 import { useResource } from "../../lib/shopee-analytics/use-resource";
 import { METRIC_NAME, type MetricKey } from "../../lib/metrics";
@@ -45,7 +46,7 @@ function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name
     <li className="sd-dl-row" data-testid={`sd-dl-${c.card_id}`}>
       <div className="sd-dl-row__head">
         <div className="sd-dl-row__main">
-          <span className="sd-th-row__group">{c.family_label}</span>
+          <span className="sd-th-row__group">{groupText(c)}</span>
           <NavLink className="sd-th-row__title" href={host.href({ the: c.card_id })}>
             {c.title}
           </NavLink>

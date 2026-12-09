@@ -5,11 +5,11 @@ import { useState } from "react";
 import { DASH, vnd } from "../../lib/shopee-analytics/format";
 import { METRIC_NAME } from "../../lib/metrics";
 import { staleText } from "../../lib/shopee-decisions/option-result";
-import { kindLabel, metricsOfCard } from "../../lib/shopee-decisions/model";
+import { groupText, metricsOfCard } from "../../lib/shopee-decisions/model";
 import { MetricChip } from "../metrics/metric-chip";
 import { useReco } from "../../lib/shopee-decisions/context";
 import type { CardSummary, Quantiles } from "../../lib/shopee-decisions/types";
-import { isOpen } from "../../lib/shopee-decisions/versions";
+import { isOpen, costReason } from "../../lib/shopee-decisions/versions";
 import { Notice, TextChip } from "../shopee-analytics/ui";
 import { ShopeeApiError } from "../../lib/shopee-analytics/client";
 import type { Breach } from "../../lib/shopee-decisions/types";
@@ -20,37 +20,14 @@ import { MetricLines } from "./forecast-lines";
 import { NavLink, errorText } from "./ui";
 
 /**
- * Quyết định · Đề xuất (`QuyetDinhHangDoi.dc.html`): one card per product, the one with
- * `product_queue = 1`; the rest of the product's cards wait behind it ("Tiếp theo cho sản phẩm này").
- * When the card closes - bỏ qua, hết hạn, đã thực hiện, thêm vào kế hoạch - the next one is on top at
- * once. A product still being measured says so on its card; approving stays possible (D-7).
+ * Quyết định · Đề xuất (`QuyetDinhHangDoi.dc.html`): every open card, none hidden (owner 2026-12-09: "show all of a
+ * product's cards"; G7: never hide a card). A product's cards stay in the API's order, each with its place in the
+ * queue on the card page. A product still being measured says so on its card; approving stays possible (D-7).
  */
 
-export interface TopEntry {
-  readonly top: CardSummary;
-  readonly next: CardSummary | null;
-  /** Open cards of the product behind the top one. */
-  readonly behind: number;
-}
-
-/** The top card of each product and what comes next; cards that are about no product stand alone. */
-export function topEntries(cards: readonly CardSummary[]): TopEntry[] {
-  const open = cards.filter((c) => isOpen(c) && (c.status !== "approved"));
-  const byProduct = new Map<string, CardSummary[]>();
-  const loose: CardSummary[] = [];
-  for (const c of open) {
-    if (!c.product_id) loose.push(c);
-    else byProduct.set(c.product_id, [...(byProduct.get(c.product_id) ?? []), c]);
-  }
-  const out: TopEntry[] = [];
-  for (const group of byProduct.values()) {
-    const sorted = [...group].sort((a, b) => (a.product_queue ?? 1e6) - (b.product_queue ?? 1e6));
-    const top = sorted[0]!;
-    out.push({ top, next: sorted[1] ?? null, behind: sorted.length - 1 });
-  }
-  for (const c of loose) out.push({ top: c, next: null, behind: 0 });
-  const order = new Map(cards.map((c, i) => [c.id, i]));
-  return out.sort((a, b) => (order.get(a.top.id) ?? 0) - (order.get(b.top.id) ?? 0));
+/** The cards the list shows: every open one except an approved card (it is in Thực hiện), in the API's order. */
+export function listedCards(cards: readonly CardSummary[]): CardSummary[] {
+  return cards.filter((c) => isOpen(c) && c.status !== "approved");
 }
 
 type Notice_ = { readonly text: string; readonly tone: "plain" | "ok" | "info"; readonly planLink?: boolean };
@@ -113,7 +90,7 @@ export function CardRow({ card, name, inPlan, canAct, busy, onPlan, onApprove }:
         <div className="dx-card__main">
           <div className="dx-card__group">
             <span>
-              {[card.family_label, kindLabel(card)].filter(Boolean).join(" · ")}
+              {groupText(card)}
             </span>
             {card.origin === "manual" ? <TextChip tone="flat">Tự tạo</TextChip> : null}
             {inPlan ? <TextChip tone="pink">Trong kế hoạch nháp</TextChip> : null}
@@ -133,7 +110,12 @@ export function CardRow({ card, name, inPlan, canAct, busy, onPlan, onApprove }:
             </div>
           ) : (
             <div data-testid="dx-dprofit">
-              <MetricLines forecast={forecast} keys={profitKnown ? undefined : ["profit"]} days={card.predicted_summary.effect_days} testId="dx-fc" />
+              <MetricLines forecast={forecast} keys={profitKnown ? undefined : ["profit", "gmv"]} days={card.predicted_summary.effect_days} testId="dx-fc" />
+              {!profitKnown && costReason(forecast?.reason_code) && !host.readOnly ? (
+                <NavLink className="sa-link" href={host.links.costImport(null, "quyet-dinh")}>
+                  Nhập giá vốn ›
+                </NavLink>
+              ) : null}
             </div>
           )}
         </div>

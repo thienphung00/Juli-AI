@@ -5,6 +5,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { useReadOnlyPinReviewer } from "../../lib/reviewer/mode";
 import type { ShopeeLinks } from "../../lib/shopee-analytics/links";
+import { groupText } from "../../lib/shopee-decisions/model";
 import { DASH, fmt } from "../../lib/shopee-analytics/format";
 import type { RecoApi } from "../../lib/shopee-decisions/client";
 import type { CardSummary, CardVersion } from "../../lib/shopee-decisions/types";
@@ -15,8 +16,7 @@ import { TextChip } from "../shopee-analytics/ui";
 /**
  * Sản phẩm › Đề xuất (`SanPhamDeXuat.dc.html`, mobile `SanPhamDeXuatMobile.dc.html`): every open card of
  * one product, grouped by family or in queue order, each with its code, its place in the queue
- * (`#1 · Đang ở Quyết định`, `#2 · Xếp hàng` …) and its versions one tap away. Quyết định shows only
- * the first of them; the rest wait here.
+ * (`#1`, `#2` …) and its versions one tap away. Quyết định lists every one of them.
  */
 
 type View = "family" | "queue";
@@ -60,7 +60,7 @@ export function ProposalsTab({
         <div>
           <h2 className="sa-h2">Đề xuất cho sản phẩm này</h2>
           <p className="sa-hint" data-testid="sp-intro">
-            {open.length} thẻ đang mở, nhóm theo họ đề xuất. Quyết định chỉ hiện thẻ số 1 của sản phẩm; các thẻ còn lại xếp hàng và lên Quyết định ngay khi thẻ trước đóng, được thực hiện hoặc được thêm vào kế hoạch.
+            {open.length} thẻ đang mở, nhóm theo họ đề xuất.
           </p>
         </div>
         {readOnlyPin ? null : (
@@ -153,7 +153,7 @@ function CardBlock({ card, expanded, onToggle, links, reco }: { readonly card: C
       <div className="sp-card__row">
         <span className="sp-card__id">
           <span className="sd-code">{card.code ?? card.id}</span>
-          <span className="sa-chip sa-chip--outline">{card.family_label}</span>
+          <span className="sa-chip sa-chip--outline">{groupText(card)}</span>
         </span>
         <TextChip tone={top ? "pink" : "flat"}>{card.status === "approved" ? "Đang thực hiện" : queueLabel(card.product_queue)}</TextChip>
         <span className="sp-card__title">
