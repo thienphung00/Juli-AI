@@ -849,7 +849,9 @@ def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
             if ct is not None:
                 return ct
             break
-    for ref in (DEPLOY_BRANCH, f"origin/{DEPLOY_BRANCH}"):
+    # origin first: a local deploy branch checked out in an old worktree can be weeks behind,
+    # and an old merge-base dates the slice's first commit far too early.
+    for ref in (f"origin/{DEPLOY_BRANCH}", DEPLOY_BRANCH):
         base = git("merge-base", branch, ref, check=False)
         if base:
             return _first_commit_after(base, branch)
