@@ -1,12 +1,14 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { adsCard, detailOf, fakeReco, promotionCard, resultBlockOf, optionResultOf, summaryOf, versionOf, voucherCard } from "../../../lib/shopee-decisions/__tests__/fixtures";
+import { adsCard, detailOf, versionedVoucher, fakeReco, promotionCard, resultBlockOf, optionResultOf, summaryOf, versionOf, voucherCard } from "../../../lib/shopee-decisions/__tests__/fixtures";
 import { currentRoasOf, groupText, purposeOf, stepHasValue } from "../../../lib/shopee-decisions/model";
 import type { Card, CardList, CardResultBlock, CardSummary } from "../../../lib/shopee-decisions/types";
 import { cardOfVersion, versionTable } from "../../../lib/shopee-decisions/versions";
 import { CardPage } from "../card-page";
 import { DecisionsView } from "../decisions-view";
+import { DoLuongView } from "../do-luong";
+import { ThucHienView } from "../thuc-hien";
 import { VersionsTable } from "../versions";
 import { params, renderReco } from "./harness";
 
@@ -105,6 +107,12 @@ describe("B2c · DVHT purpose card", () => {
   it("reads the objective from the payload; none -> nothing false", () => {
     expect(purposeOf(purpose({ purpose: "chuyen_doi" }))).toBe("Chuyển đổi");
     expect(purposeOf(purpose({}))).toBeNull();
+  });
+  it.each([["hien_thi", "Lượt hiển thị"], ["luot_vao_shop", "Lượt vào shop"], ["chuyen_doi", "Chuyển đổi"], ["ra_mat", "Ra mắt"]])("the backend purpose code %s reads %s", (code, label) => {
+    expect(purposeOf(purpose({ purpose: code }))).toBe(label);
+  });
+  it("an unknown purpose code stays blank, never the raw code", () => {
+    expect(purposeOf(purpose({ purpose: "made_up_code" }))).toBeNull();
     expect(stepHasValue({ before: null, after: null })).toBe(false);
   });
   it("the card page shows the objective, and no '— → —'", async () => {
@@ -134,5 +142,34 @@ describe("B2d · current ROAS and the cover image", () => {
     const box = await screen.findByTestId("sd-changes");
     expect(box.querySelector("img")?.getAttribute("src")).toBe("/sample-shop/hn-hdt.svg");
     expect(box.textContent).not.toContain("/sample-shop/");
+  });
+});
+
+describe("B2d · the what-if opens at the version you picked", () => {
+  it("coming from V2, choosing V1 shows V1's own value, not the card's", async () => {
+    const card = versionedVoucher();
+    const v1 = card.versions![0]!.inputs["min_spend"] as number;
+    const v3 = card.versions![1]!.inputs["min_spend"] as number;
+    expect(v1).not.toBe(v3);
+    renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: detailOf(card, { code: "JC-2611-0007" }) }));
+    fireEvent.click(await screen.findByTestId("sv-ver-2"));
+    expect((screen.getByLabelText("Đơn tối thiểu") as HTMLInputElement).value).toBe(String(v3));
+    fireEvent.click(screen.getByTestId("sv-ver-1"));
+    expect(screen.getByText("Phép thử “nếu đổi” cho V1")).toBeInTheDocument();
+    expect((screen.getByLabelText("Đơn tối thiểu") as HTMLInputElement).value).toBe(String(v1));
+  });
+});
+
+describe("B2e · the rendered Thực hiện and Đo lường rows carry the same group · kind label", () => {
+  const label = "Combo Khuyến Mãi · Mua Kèm Deal Sốc";
+  it("Thực hiện", async () => {
+    const exec = { card_id: "d1", code: "JC-2611-0001", title: "Mua Kèm Deal Sốc", family: "promotion", family_label: "Combo Khuyến Mãi", change_kind: "add_on", product_id: "P1", state: "cho_dien", completed: 1, bad: null, fields: { filled: 0, total: 1 }, jobs: { total: 1, filled: 0, saved: 0, failed: 0 }, noun: "deal", not_seen: false, mismatch: null, executed_at: null, verified_at: null, measure_start: null, measure_days: null, open_job: null } as never;
+    renderReco(<ThucHienView />, fakeReco({ execution: { platform: "shopee", connector: { version: "0.3.18", last_check_at: "2026-11-13T09:05:00", connected: true, seller_centre_open: true }, cards: [exec], counts: {} } as never }));
+    expect((await screen.findByTestId("sd-th-d1")).textContent).toContain(label);
+  });
+  it("Đo lường", async () => {
+    const m = { card_id: "d1", code: null, title: "Mua Kèm Deal Sốc", family: "promotion", family_label: "Combo Khuyến Mãi", change_kind: "add_on", product_id: "P1", started: "2026-10-20", ends: "2026-11-19", days: 30, days_measured: 9, done: false, verdict: "dang_do", impact_pct: null, lift: { p10: 0.05, p50: 0.1, p90: 0.15 }, actual: null, metrics: [], partial: false, label: null } as never;
+    renderReco(<DoLuongView />, fakeReco({ measurements: { platform: "shopee", cards: [m] } as never }));
+    expect((await screen.findByTestId("sd-dl-d1")).textContent).toContain(label);
   });
 });

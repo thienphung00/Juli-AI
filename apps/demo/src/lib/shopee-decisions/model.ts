@@ -593,7 +593,8 @@ export const FILLABLE_CHANGE_KINDS: readonly string[] = [
 // ── Card face values (B8: card-objective-empty, card-current-values) ────────
 
 /** Shopee's campaign objectives as the payload names them (`inputs.purpose`); an unknown code is not shown. */
-const PURPOSE_TEXT: Readonly<Record<string, string>> = { chuyen_doi: "Chuyển đổi" };
+/** The four ad purposes the backend stores (`AD_PURPOSES` in models/shopee_profit.py, ADR-120). */
+const PURPOSE_TEXT: Readonly<Record<string, string>> = { hien_thi: "Lượt hiển thị", luot_vao_shop: "Lượt vào shop", chuyen_doi: "Chuyển đổi", ra_mat: "Ra mắt" };
 
 /** The objective a DVHT "Đặt mục đích chiến dịch" card sets: from the payload, `null` when it carries none. */
 export function purposeOf(card: Pick<Card, "change_kind" | "inputs">): string | null {
