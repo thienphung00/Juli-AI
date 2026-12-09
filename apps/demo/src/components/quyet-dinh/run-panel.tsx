@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 
+import { DateField } from "../date-field";
+
 import type { CardView } from "../../lib/quyet-dinh/card-model";
 import { runSubjectName } from "../../lib/quyet-dinh/product-name";
 import { consentRows, editableFields, photoUrls, proposedText } from "../../lib/quyet-dinh/consent-model";
@@ -520,13 +522,11 @@ function ConsentBlock({
               </label>
               <label className="qv-edit__label">
                 Ngày kết thúc
-                <input
-                  aria-invalid={error?.field === "end_date" || undefined}
+                <DateField
                   className="qv-edit__input"
-                  onChange={(event) => setDraft((d) => ({ ...d, endDate: event.target.value }))}
-                  type="date"
+                  inputProps={{ "aria-invalid": error?.field === "end_date" || undefined, ...write() }}
+                  onChange={(endDate) => setDraft((d) => ({ ...d, endDate }))}
                   value={draft.endDate}
-                  {...write()}
                 />
               </label>
             </>
