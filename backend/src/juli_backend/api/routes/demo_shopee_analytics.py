@@ -24,6 +24,7 @@ without numbers answers 409 ``no_shopee_data`` / ``no_tiktok_data``. The logic i
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Annotated, Any
 
@@ -51,7 +52,9 @@ from juli_backend.api.routes.shopee_analytics_common import (
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
 from juli_backend.services import shopee_recommendations as reco
+from juli_backend.services.kpi_cache import data_version, read_cache
 from juli_backend.services.shopee_analytics import channel_split, metric_view, queries
+from juli_backend.services.shopee_recommendations import precompute
 
 router = APIRouter(prefix="/demo/shopee", tags=["demo-shopee"])
 
@@ -60,6 +63,16 @@ _gate_r = require_capability("read_shop_totals", requires_data_on=ANALYTICS_DATA
 _gate_x = require_capability("read_shop_totals")
 
 PLATFORM = "shopee"
+
+data_version.install_write_watch()
+
+
+async def _cached(
+    shop: Shop, route: str, params: dict[str, Any], compute: Callable[[], Awaitable[dict[str, Any]]]
+) -> dict[str, Any]:
+    """The route's body from the shop's read cache while its ``data_version`` has not moved
+    (B8 A8): the first call computes, every later one is a Redis read. A refusal is not cached."""
+    return await read_cache.cached_read(shop.id, route, params, compute)
 
 
 @router.get("/overview")
@@ -101,17 +114,16 @@ async def shopee_matrix(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     shop_id = shop.id
-    try:
-        body = await queries.matrix(
-            session,
-            shop_id,
-            platform=shop.platform,
-            sort=sort,
-            limit=limit,
-            **window_args(period, month, start, end, as_of),
-        )
-        body = await reco.attach_card_refs(session, shop_id, "matrix", body, audience="seller")
+    args = window_args(period, month, start, end, as_of)
+
+    async def compute() -> dict[str, Any]:
+        body = await precompute.matrix_body(session, shop_id, shop.platform, args, sort, limit)
         return stamped(body, shop.platform, "matrix")
+
+    try:
+        return await _cached(
+            shop, precompute.MATRIX, precompute.matrix_params(args, sort, limit), compute
+        )
     except REFUSALS as exc:
         raise refusal(exc, shop.platform) from None
 
@@ -304,20 +316,40 @@ async def shopee_channel_split(
     """P100 Tổng quan: Organic / Quảng cáo / Tiếp thị liên kết of the shop or one product."""
     shop_id = shop.id
     product_id = await reviewer_item_id(request, session, shop_id, product_id)
+    args = window_args(period, month, start, end, as_of)
     try:
-        return stamped(
-            await channel_split.channel_split(
-                session,
-                shop_id,
-                product_id=product_id,
-                platform=shop.platform,
-                **window_args(period, month, start, end, as_of),
-            ),
-            shop.platform,
-            "channel_split",
+        return await _cached(
+            shop,
+            "demo.channel_split",
+            {**args, "product_id": product_id},
+            lambda: _channel_split_body(session, shop, product_id, args),
         )
     except REFUSALS as exc:
         raise refusal(exc, shop.platform) from None
+
+
+async def _channel_split_body(
+    session: AsyncSession, shop: Shop, product_id: str | None, args: dict[str, Any]
+) -> dict[str, Any]:
+    return stamped(
+        await channel_split.channel_split(
+            session, shop.id, product_id=product_id, platform=shop.platform, **args
+        ),
+        shop.platform,
+        "channel_split",
+    )
+
+
+async def _channel_products_body(
+    session: AsyncSession, shop: Shop, args: dict[str, Any]
+) -> dict[str, Any]:
+    return stamped(
+        await channel_split.channel_split_products(
+            session, shop.id, platform=shop.platform, **args
+        ),
+        shop.platform,
+        "channel_split_products",
+    )
 
 
 @router.get("/channel-split/products")
@@ -330,20 +362,71 @@ async def shopee_channel_split_products(
     shop: Shop = Depends(_gate_r),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    shop_id = shop.id
+    args = window_args(period, month, start, end, as_of)
     try:
-        return stamped(
-            await channel_split.channel_split_products(
-                session,
-                shop_id,
-                platform=shop.platform,
-                **window_args(period, month, start, end, as_of),
-            ),
-            shop.platform,
-            "channel_split_products",
+        return await _cached(
+            shop,
+            "demo.channel_split_products",
+            args,
+            lambda: _channel_products_body(session, shop, args),
         )
     except REFUSALS as exc:
         raise refusal(exc, shop.platform) from None
+
+
+@router.get("/channel-split/combined")
+async def shopee_channel_split_combined(
+    period: PlanPeriodQ = DEFAULT_PERIOD,
+    month: MonthQ = None,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+    as_of: DateQ = None,
+    shop: Shop = Depends(_gate_r),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    """B8 A10: Tổng quan's two reads in one round trip: ``{"channel_split": <GET /channel-split>,
+    "products": <GET /channel-split/products>}`` for the same window (shop level, no product_id).
+    Each part is the old endpoint's body, from the same cache entry."""
+    args = window_args(period, month, start, end, as_of)
+    out: dict[str, Any] = {}
+    try:
+        out["channel_split"] = await _cached(
+            shop,
+            "demo.channel_split",
+            {**args, "product_id": None},
+            lambda: _channel_split_body(session, shop, None, args),
+        )
+    except REFUSALS as exc:
+        out["channel_split"] = _refusal_part(exc, shop.platform)
+    split = out["channel_split"]
+    # the products list has no "plan" span: it reads the split's own resolved window
+    prod_args = args
+    if args["period"] == "plan":
+        if "from" not in split or "to" not in split:
+            out["products"] = {"status_code": 409, "detail": split.get("detail")}
+            return out
+        prod_args = {
+            **args,
+            "period": "custom",
+            "start": date.fromisoformat(split["from"]),
+            "end": date.fromisoformat(split["to"]),
+        }
+    try:
+        out["products"] = await _cached(
+            shop,
+            "demo.channel_split_products",
+            prod_args,
+            lambda: _channel_products_body(session, shop, prod_args),
+        )
+    except REFUSALS as exc:
+        out["products"] = _refusal_part(exc, shop.platform)
+    return out
+
+
+def _refusal_part(exc: Exception, platform: str) -> dict[str, Any]:
+    """One part's refusal, in the old endpoint's error shape (status + ``detail``)."""
+    err = refusal(exc, platform)
+    return {"status_code": err.status_code, "detail": err.detail}
 
 
 MetricQ = Annotated[str, Query(pattern="^(views|ctr|ctor|aov|orders|gmv|margin)$")]
@@ -366,7 +449,9 @@ async def shopee_metric_view(
     """P100 Phân tích: one metric by luồng and by sản phẩm, now vs the previous period."""
     shop_id = shop.id
     product_id = await reviewer_item_id(request, session, shop_id, product_id)
-    try:
+    args = window_args(period, month, start, end, as_of)
+
+    async def compute() -> dict[str, Any]:
         return stamped(
             await metric_view.metric_view(
                 session,
@@ -376,10 +461,18 @@ async def shopee_metric_view(
                 channel=channel,
                 product_id=product_id,
                 platform=shop.platform,
-                **window_args(period, month, start, end, as_of),
+                **args,
             ),
             shop.platform,
             "metric_view",
+        )
+
+    try:
+        return await _cached(
+            shop,
+            "demo.metric_view",
+            {**args, "metric": metric, "channel": channel, "product_id": product_id},
+            compute,
         )
     except REFUSALS as exc:
         raise refusal(exc, shop.platform) from None
@@ -397,14 +490,17 @@ async def shopee_kol_section(
 ) -> dict[str, Any]:
     """P100 Phân tích: Tiếp thị liên kết theo KOL, with the previous period."""
     shop_id = shop.id
-    try:
+    args = window_args(period, month, start, end, as_of)
+
+    async def compute() -> dict[str, Any]:
         return stamped(
-            await metric_view.kol_section(
-                session, shop_id, audience="seller", **window_args(period, month, start, end, as_of)
-            ),
+            await metric_view.kol_section(session, shop_id, audience="seller", **args),
             shop.platform,
             "kol_section",
         )
+
+    try:
+        return await _cached(shop, "demo.kol_section", args, compute)
     except REFUSALS as exc:
         raise refusal(exc, shop.platform) from None
 

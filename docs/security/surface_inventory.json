@@ -753,6 +753,14 @@
       "tenant_scoped": true
     },
     {
+      "path": "/v1/demo/shopee/channel-split/combined",
+      "methods": [
+        "GET"
+      ],
+      "requires_auth": true,
+      "tenant_scoped": true
+    },
+    {
       "path": "/v1/demo/shopee/channel-split/products",
       "methods": [
         "GET"

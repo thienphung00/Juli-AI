@@ -35,3 +35,22 @@ for one that adds behaviour (last-good fallback) on top.
 - Raise on a Redis outage — every Redis call is caught and logged.
 - Cache the client per process — worker tasks enter through `asyncio.run()`
   and a cross-loop client fails every call after the first run (#871).
+
+## B8 additions: per-shop read cache (`data_version`, `read_cache`)
+
+`read_cache.cached_read(shop, route, params, compute)` stores a whole response body under
+`shopee:rc:<shop>:<route>:<params digest>:<data_version>` (TTL 60 s safety net; 300 s on-the-fly and at most 1 h
+for precomputed Đề xuất results; the keys of card-dependent reads also hold the hour, because card
+expiry is time-based). `data_version` is a per-shop Redis `INCR` counter bumped
+AFTER the writing transaction commits (`bump_after_commit`) by: the ingest hook
+(`materialize.after_ingest`, which gateway + TikTok canonical ingest both call), the rebuild jobs
+(`nightly`, `rebuild_recent` / `rebuild_outdated` in `shop_ingestion`, `measure`), rule edits
+(`shop_inputs.versions.rules_changed`), the reco refresh, and any ORM write to a table in
+`data_version.WATCHED_PREFIXES` (cards, plans, rules, stored daily rows). A missing counter is re-seeded with a fresh random integer (`SET NX`), so entries stored under an
+earlier counter never match. One request spends at most 0.3 s on Redis in total (`RedisBudget`),
+then computes (fail open). Bumps fire only after the OUTERMOST transaction commits (a released or
+rolled-back SAVEPOINT neither bumps nor drops the bump). The ingest gateway bumps once per accepted
+post (every dataset, duplicates and status stamps too). A session holding its own
+uncommitted watched write never reads the cache (read-your-writes). No Redis or a Redis error =
+compute (fail open). `shopee_recommendations/precompute.py` stores the default Đề xuất reads after
+each bump (5 s coalesced) and in the daily refresh.

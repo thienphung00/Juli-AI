@@ -128,6 +128,7 @@ from juli_backend.services.ingest.writers import (
     write_order_returns,
     write_shop_health,
 )
+from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.privacy.payload_allowlist import allowlist_payload, ingest_endpoint
 from juli_backend.services.stock_alert import history as stock_history
 
@@ -1150,6 +1151,7 @@ async def ingest(
             # tag 4: the days of the orders written, not only the payload period
             order_refs=_order_refs(rows),
         )
+    bump_after_commit(session, shop_id)  # B8: every accepted post, duplicates and status stamps
     if status is not None:
         clear_superseded_drift(status, body.source_version, now)
     await _record_status(
