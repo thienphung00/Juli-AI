@@ -210,7 +210,7 @@ const AFFILIATE_PAGE_READERS: ReadonlySet<ReaderId> = new Set<ReaderId>([
 
 /** Requests one catch-up day costs per reader (contract 8: the last measured cost, else this default; ads raised to 7). */
 export const CATCHUP_DAY_COST_V2: Partial<Record<ReaderId, number>> = {
-  traffic: 8,
+  traffic: 10,
   ads: 7,
   shop_totals: 1,
   ads_products: 6,

@@ -1144,6 +1144,71 @@ def _build() -> dict[str, MetricDef]:
         levels=(Level.kol,),
         note="90 % interval of roi_kol from order-level profits: compute.kol_status",
     )
+
+    # Promotions per programme and Flash Sale per slot (batch 8 A7, Connector 0.3.40): Seller
+    # Centre's own figures, one row per programme (``promotion_programme_daily``, keyed by Shopee's
+    # raw promotion type id, no label for an unconfirmed type) / per slot
+    # (``flash_sale_slot_daily``, placed orders, the slot's start day)
+    promo_src = _src("promotion_programme_daily", _SC, None, "performance list, per programme")
+    slot_src = _src("flash_sale_slot_daily", OrderBasis.placed, None, "Flash Sale overview list")
+    for prefix, label, src in (
+        ("promo_programme", "chương trình", promo_src),
+        ("flash_sale_slot", "khung Flash Sale", slot_src),
+    ):
+        for key, word, summable in (
+            ("gmv", "GMV", True),
+            ("orders", "Đơn hàng", True),
+            ("units", "Sản phẩm bán", True),
+            ("buyers", "Người mua", False),
+        ):
+            mid = f"{prefix}_{key}"
+            unit, rounding = (V, D) if key == "gmv" else (C, Rounding.whole)
+            b.add(
+                mid,
+                f"{word} {label}",
+                unit,
+                rounding,
+                mid,
+                summable=summable,
+                levels=(Level.shop,),
+                basis=Basis.platform,
+                shopee=src,
+            )
+        b.add(
+            f"{prefix}_gmv_per_buyer",
+            f"GMV / người mua {label}",
+            V,
+            D,
+            div(f"{prefix}_gmv", f"{prefix}_buyers"),
+            summable=False,
+            levels=(Level.shop,),
+            basis=Basis.platform,
+        )
+    for key, word, fld in (
+        ("impressions", "Lượt xem", "product_impression"),
+        ("clicks", "Lượt click", "product_clicks"),
+    ):
+        b.add(
+            f"flash_sale_slot_{key}",
+            f"{word} khung Flash Sale",
+            C,
+            Rounding.whole,
+            f"flash_sale_slot_{key}",
+            summable=True,
+            levels=(Level.shop,),
+            basis=Basis.platform,
+            shopee=_src("flash_sale_slot_daily", OrderBasis.placed, fld),
+        )
+    b.add(
+        "flash_sale_slot_ctr",
+        "CTR khung Flash Sale",
+        PP,
+        P1,
+        div("flash_sale_slot_clicks", "flash_sale_slot_impressions"),
+        summable=False,
+        levels=(Level.shop,),
+        basis=Basis.platform,
+    )
     return b.defs
 
 

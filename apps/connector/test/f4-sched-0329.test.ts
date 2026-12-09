@@ -164,7 +164,7 @@ describe("F4.2: the hole list", () => {
   it("withHoleDays: after yesterday's days, oldest first, capped per job and by the budget room", () => {
     const h = { traffic_overview: ["2026-11-10", "2026-11-05", "2026-11-18"], shop_traffic: ["2026-11-05", "2026-11-06"] };
     expect(withHoleDays("traffic", ["2026-11-18"], h, 1000, 0)).toEqual(["2026-11-18", "2026-11-05", "2026-11-06", "2026-11-10"]);
-    expect(withHoleDays("traffic", ["2026-11-18"], h, 16, 0)).toEqual(["2026-11-18", "2026-11-05", "2026-11-06"]); // 8 requests a day (F6: product overview, promotions, flash sale)
+    expect(withHoleDays("traffic", ["2026-11-18"], h, 20, 0)).toEqual(["2026-11-18", "2026-11-05", "2026-11-06"]); // 10 requests a day (F6: product overview, promotions, flash sale; 0.3.40: vouchers x 2)
     expect(withHoleDays("traffic", ["2026-11-18"], h, 0, 0)).toEqual(["2026-11-18"]);
     const many = { item_traffic_sources: Array.from({ length: 10 }, (_, i) => `2026-11-${String(i + 1).padStart(2, "0")}`) };
     expect(withHoleDays("item_traffic", ["2026-11-18"], many, 800, 100)).toEqual(["2026-11-18", "2026-11-01", "2026-11-02"]);

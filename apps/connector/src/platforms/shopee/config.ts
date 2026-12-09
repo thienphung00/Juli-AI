@@ -90,6 +90,14 @@ export type ReaderDataset =
   /** 0.3.29 (F4.7): Kênh Marketing › Khuyến mãi của Shop (Chương trình của Shop). */
   /** F4.7: the programme snapshot, derived from the promotion_daily answers (terms only). */
   | "promotions"
+  /** batch 8 (0.3.40, A7): the performance list per programme and day (raw promotion_type id). */
+  | "promotion_programme_daily"
+  /** batch 8 (0.3.40, A7): Flash Sale per slot (the overview list, placed orders). */
+  | "flash_sale_slot_daily"
+  /** batch 8 (0.3.40, A7): Flash Sale per product and model of a slot (product ranking, placed orders). */
+  | "flash_sale_product_daily"
+  /** batch 8 (0.3.40, A7): Voucher per voucher and day (performance list; the DVHT smart voucher kept apart by Juli). */
+  | "voucher_daily"
   | "affiliate_order_lines"
   | "affiliate_partner_period"
   | "affiliate_shop_period"
@@ -438,6 +446,19 @@ export const MAIN_PASS_JITTER_MINUTES = 25;
 export const LANE_NAMES = ["fresh", "catchup", "history", "stock", "second"] as const;
 /** A tick that found the backfill busy tries again after this long (a one-off alarm). */
 export const READER_KICK_RETRY_MINUTES = 5;
+/**
+ * batch 8 (0.3.40, A5): no page read and posted for this long while the computer is paired, active and
+ * not a standby means the run loop is stuck (a run left without its watchdog, a lost alarm): the scheduler
+ * drops the stuck run, re-arms today's pass and tells Juli (`scheduler: blocked:stalled`, shown in Ops).
+ * 26 h = one daily cycle (24 h) plus the main pass window (06:35 GMT+7 + up to 25 min) and margin, so a
+ * day whose pass simply ran late never counts as a stall.
+ */
+export const READER_STALL_MS = 26 * 3_600_000;
+/**
+ * batch 8 (G6): heartbeats closer than this form one unbroken chain (the poll is every 3 min; Chrome
+ * may delay alarms). A longer gap means the computer was off or asleep: the stall clock starts again.
+ */
+export const READER_BEAT_GAP_MS = 30 * 60_000;
 /** After pairing / a service-worker start that finds today's run not done: start after this long. */
 export const READER_KICK_DELAY_MINUTES = 1;
 /** 0.3.25: pages blocked by a login / password wall are read again this long after a data call proves the session. */
@@ -467,7 +488,7 @@ export const OPEN_RETRY_DELAYS_MS: readonly number[] = [2 * 60_000, 10 * 60_000,
  */
 export const CATCHUP_WINDOW_DAYS = 30;
 export const CATCHUP_DAYS_PER_JOB: Partial<Record<string, number>> = { traffic: 5, ads: 5, item_traffic: 2, shop_totals: 30, ads_products: 10 };
-export const CATCHUP_DAY_COST: Partial<Record<string, number>> = { traffic: 8, ads: 3, item_traffic: 40, shop_totals: 1, ads_products: 6 };
+export const CATCHUP_DAY_COST: Partial<Record<string, number>> = { traffic: 10, ads: 3, item_traffic: 40, shop_totals: 1, ads_products: 6 };
 /** Mydata datasets (daily sync / backfill) a hole is closed through the per-day backfill plan. */
 export const CATCHUP_BACKFILL_DATASETS: readonly string[] = ["item_performance", "item_by_source", "product_overview", "promotion_daily", "flash_sale"];
 

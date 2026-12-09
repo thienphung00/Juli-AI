@@ -439,6 +439,13 @@ async def claim_holes(
 TAKEOVER_TIME = time(9, 30)  # VN, a daily rule
 PRIMARY_TTL = timedelta(days=7)
 PRIMARY_SILENT = timedelta(hours=48)
+#: batch 8 (A5): a primary whose heartbeat is older than this hands off to a caller that has Seller
+#: Centre open and beat more recently. The Connector beats every ~3 min while its browser runs, so
+#: 3 h of silence means the computer sleeps or the browser is closed; a primary that went to sleep
+#: in the evening (last beat ~01:00 VN) is ~5 h silent at the 06:35 VN main pass, so 3 h hands the
+#: day to the live computer before the main pass instead of after 09:30 VN (owner decision D401,
+#: amends contract K0 2.4). PRIMARY_SILENT stays the unconditional fallback.
+PRIMARY_HANDOFF = timedelta(hours=3)
 ROLE_PRIMARY = "primary"
 ROLE_STANDBY = "standby"
 ROLE_ACTING = "acting_primary"
@@ -541,10 +548,14 @@ def decide_role(
     primary_reports: list[tuple[datetime, dict[str, Any]]],
     primary_blocked: frozenset[str],
     now: datetime,
+    caller_heartbeat: datetime | None = None,
+    caller_seller_centre_open: bool | None = None,
 ) -> RoleDecision:
     """The role of ``caller`` (a token at >= 0.3.38) by the contract's 2.4 table. ``now`` is aware
-    UTC; ``primary_heartbeat`` naive UTC; ``primary_blocked`` the datasets the primary's pages are
-    blocked for today (``EVERYTHING`` when its budget is spent)."""
+    UTC; ``primary_heartbeat`` / ``caller_heartbeat`` naive UTC; ``primary_blocked`` the datasets
+    the primary's pages are blocked for today (``EVERYTHING`` when its budget is spent). Batch 8:
+    a caller with Seller Centre open and a fresher heartbeat takes over a primary silent for
+    :data:`PRIMARY_HANDOFF`."""
     from juli_backend.services.ingest import min_version
 
     naive = now.astimezone(UTC).replace(tzinfo=None)
@@ -556,6 +567,16 @@ def decide_role(
         or naive - primary_heartbeat > PRIMARY_SILENT
     )
     if gone:
+        return RoleDecision(ROLE_PRIMARY, set_primary=True)
+    handoff = (
+        primary != caller
+        and caller_seller_centre_open is True
+        and caller_heartbeat is not None
+        and primary_heartbeat is not None
+        and naive - primary_heartbeat > PRIMARY_HANDOFF
+        and caller_heartbeat > primary_heartbeat
+    )
+    if handoff:
         return RoleDecision(ROLE_PRIMARY, set_primary=True)
     if primary == caller:
         return RoleDecision(ROLE_PRIMARY)
@@ -692,6 +713,7 @@ async def assign_role(
             row = None
         if row is not None:
             heartbeat, version = row.heartbeat_at, row.connector_version
+    caller_row = await session.get(ShopeeConnectorTokenState, token_id) if primary else None
     blocked = comps.unavailable.get(primary or "", frozenset())
     decision = decide_role(
         caller=caller,
@@ -701,6 +723,8 @@ async def assign_role(
         primary_reports=comps.reports.get(primary or "", []),
         primary_blocked=blocked,
         now=now,
+        caller_heartbeat=caller_row.heartbeat_at if caller_row is not None else None,
+        caller_seller_centre_open=caller_row.seller_centre_open if caller_row is not None else None,
     )
     decision = _assigned_readers(
         decision,
