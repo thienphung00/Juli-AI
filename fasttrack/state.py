@@ -830,16 +830,30 @@ def newest_mtime(p: Path) -> float:
     return p.stat().st_mtime
 
 
-def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
-    base = None
-    for ref in (batch_ref, f"origin/{batch_ref}"):
-        base = git("merge-base", branch, ref, check=False)
-        if base:
-            break
+def _first_commit_after(base: str | None, branch: str) -> int | None:
     if not base:
         return None
     first = git("log", "--reverse", "--format=%ct", f"{base}..{branch}", check=False).splitlines()
     return int(first[0]) if first else None
+
+
+def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
+    """Time of the slice's first commit. Normally the commits since the merge-base with the batch
+    branch. A track already MERGED into the batch has none there (its tip is in the batch), so the
+    batch base is used instead: the merge-base with the deploy tip (B8 A15), which still lists the
+    slice's own commits."""
+    for ref in (batch_ref, f"origin/{batch_ref}"):
+        base = git("merge-base", branch, ref, check=False)
+        if base:
+            ct = _first_commit_after(base, branch)
+            if ct is not None:
+                return ct
+            break
+    for ref in (DEPLOY_BRANCH, f"origin/{DEPLOY_BRANCH}"):
+        base = git("merge-base", branch, ref, check=False)
+        if base:
+            return _first_commit_after(base, branch)
+    return None
 
 
 def evidence_problems(
@@ -2314,9 +2328,25 @@ def item_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     return 0
 
 
+def normalise_slice(slice_id: str, batch: str | None) -> str:
+    """B8 A15: a slice named with its batch prefix (`fasttrack/batch-8/8-A`) is stored once as
+    `<batch>/8-A`, never `<batch>/<batch>/8-A`. With --batch the prefix must match it; without,
+    a `fasttrack/batch-*/` prefix names the batch (see :func:`slice_prefix_batch`)."""
+    if batch and slice_id.startswith(f"{batch}/"):
+        return slice_id[len(batch) + 1 :]
+    return slice_id
+
+
+def slice_prefix_batch(slice_id: str) -> str | None:
+    m = re.match(r"^(fasttrack/batch-[^/]+)/.+$", slice_id)
+    return m.group(1) if m else None
+
+
 def slice_command(args: argparse.Namespace) -> int:
     """`ready` / `done`: every check runs first (outside the state lock: the gate may call
     GitHub); the record is written only when none failed. Prints one line to quote."""
+    args.batch = args.batch or slice_prefix_batch(args.slice)
+    args.slice = normalise_slice(args.slice, args.batch)
     if not args.report.is_file():
         print(f"REFUSED {args.cmd} {args.slice}: report {args.report} not found", file=sys.stderr)
         return 1
