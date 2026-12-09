@@ -367,13 +367,15 @@ function windowHours(c: { start: string; end: string; startHour?: string; endHou
   }
   return { problem: null, fields };
 }
+const vnDay = (iso: string): string => iso.split("-").reverse().join("/");
 function dateProblem(start: string, end: string, maxDays: number | null): string | null {
   if (!start || !end) return null;
   const a = Date.parse(`${start}T00:00:00Z`);
   const b = Date.parse(`${end}T00:00:00Z`);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  if (b < a) return "Ngày kết thúc phải từ ngày bắt đầu trở đi.";
-  if (maxDays !== null && Math.round((b - a) / 86_400_000) + 1 > maxDays) return `Chạy tối đa ${maxDays} ngày.`;
+  if (b < a) return `Ngày kết thúc ${vnDay(end)} phải từ ngày bắt đầu ${vnDay(start)} trở đi.`;
+  const days = Math.round((b - a) / 86_400_000) + 1;
+  if (maxDays !== null && days > maxDays) return `Từ ${vnDay(start)} đến ${vnDay(end)} là ${days} ngày, chạy tối đa ${maxDays} ngày.`;
   return null;
 }
 const clip = (s: string, n = 60): string => (s.length > n ? s.slice(0, n) : s);
