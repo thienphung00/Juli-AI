@@ -317,3 +317,33 @@ async def test_the_version_cost_is_the_extra_ad_money_for_any_length(
     else:
         assert version["result"]["cost"]["total"] == float(100_000 * days - current)
         assert amount == pytest.approx(float(100_000 * days - current))
+
+
+def test_an_unpriced_profit_delta_carries_the_cost_missing_reason():
+    from types import SimpleNamespace
+
+    from juli_backend.services.shopee_recommendations import result_store
+
+    def scen(profit):
+        return SimpleNamespace(profit=profit, gmv=100.0, orders=2.0)
+
+    unpriced = SimpleNamespace(
+        estimable=True,
+        before=SimpleNamespace(profit=None, gmv=50.0, orders=1.0),
+        low=scen(None),
+        likely=scen(None),
+        high=scen(None),
+    )
+    out = result_store._delta(unpriced, "profit")  # type: ignore[arg-type]
+    assert out is not None
+    assert out["p50"] is None and out["reason_code"] == "profit_cost_missing"
+    assert out["reason_text"] == "Chưa tính được lợi nhuận: sản phẩm chưa có giá vốn."
+    priced = SimpleNamespace(
+        estimable=True,
+        before=SimpleNamespace(profit=10.0, gmv=50.0, orders=1.0),
+        low=scen(12.0),
+        likely=scen(15.0),
+        high=scen(20.0),
+    )
+    assert result_store._delta(priced, "profit") == {"p10": 2.0, "p50": 5.0, "p90": 10.0}  # type: ignore[arg-type]
+    assert result_store._delta(priced, "gmv") == {"p10": 50.0, "p50": 50.0, "p90": 50.0}  # type: ignore[arg-type]

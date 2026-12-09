@@ -200,6 +200,9 @@ export interface Band {
   readonly low: N;
   readonly p50: N;
   readonly high: N;
+  /** Only on the profit band when p50 is null for an unpriced cost: `profit_cost_missing` and its sentence. */
+  readonly reason_code?: string | null;
+  readonly reason_text?: string | null;
 }
 
 export interface DriverMetric {
@@ -213,6 +216,9 @@ export interface DriverMetric {
 export interface BuilderWarning {
   readonly type: string;
   readonly message?: string;
+  /** `cost_unknown` / `profit_unknown`: the code (e.g. `profit_cost_missing`) and its sentence. */
+  readonly reason_code?: string | null;
+  readonly reason_text?: string | null;
   readonly sku?: string;
   readonly kind?: string;
   readonly floor?: N;

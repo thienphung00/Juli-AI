@@ -45,6 +45,14 @@ FIELD_LABELS: dict[str, str] = {
     "discount_pct": "Mức giảm",
     "limit_per_order": "Giới hạn mỗi đơn",
     "commission_pct": "Hoa hồng",
+    "purpose": "Mục đích chiến dịch",
+}
+#: The stored campaign purpose (``AD_PURPOSES``) -> the words a person reads.
+PURPOSE_LABELS: dict[str, str] = {
+    "hien_thi": "Hiển thị",
+    "luot_vao_shop": "Lượt vào Shop",
+    "chuyen_doi": "Chuyển đổi",
+    "ra_mat": "Ra mắt",
 }
 _RAW_KEY = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -546,8 +554,13 @@ def _ads_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, 
     for k, v in after.items():
         if isinstance(v, (list, dict)) or k not in FIELD_LABELS:
             continue
+        if k == "purpose" and not v:
+            continue  # no purpose = no step (never a None -> None one)
         unit = "VND" if k in ("daily_budget", "spend_per_day") else None
-        steps.append(_step(len(steps) + 1, FIELD_LABELS[k], before.get(k), v, unit, key=k))
+        prior = before.get(k)
+        if k == "purpose":
+            v, prior = PURPOSE_LABELS.get(str(v), v), PURPOSE_LABELS.get(str(prior), prior)
+        steps.append(_step(len(steps) + 1, FIELD_LABELS[k], prior, v, unit, key=k))
     return steps
 
 
@@ -621,7 +634,7 @@ def build_sheet(
         steps = _voucher_steps(before, after, inputs, items)
     elif s.family == "ads":
         steps = _ads_steps(before, after)
-        if not steps:
+        if not steps and kind != "ads_purpose":  # no purpose: no step, not a None -> None one
             steps = [_step(1, s.label, None, None, key="ads")]
     elif s.family == "listing":
         steps = _listing_steps(kind, before, after)

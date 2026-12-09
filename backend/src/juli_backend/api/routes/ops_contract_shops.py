@@ -17,7 +17,8 @@
 - ``GET /v1/ops/shops/{id}/vat-rates`` (Xem+) -- the shop's ``vat_rate_default`` and every
   ``vat_rate`` row (the "Thuế VAT" section writes through the rules routes, F6.3).
 - ``GET /v1/ops/shops/{id}/connector-problems`` (Xem+) -- the readers whose newest outcome is
-  not done / fresh / skipped, with since when (F4.13).
+  not done / fresh / skipped, with since when (F4.13), and ``orders_unread_hours`` ({reader: hours},
+  the alert e-mail's own ``freshness.unread_orders``).
 
 The service is ``services/ops/contract_shops.py``.
 """
@@ -35,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.api.routes.ops import MaskedRoute, OpsContext, _shop, operator, viewer
 from juli_backend.database import get_session
 from juli_backend.services import ingest as ingest_service
+from juli_backend.services.ingest import freshness
 from juli_backend.services.ops import audit, contract_shops
 from juli_backend.services.shopee_recommendations import reader_problems
 
@@ -288,9 +290,12 @@ async def ops_connector_problems(
 ) -> dict[str, Any]:
     """F4.13: the Connector readers whose newest outcome is not done / fresh / skipped."""
     await _shop(session, shop_id)
-    data = await reader_problems.reader_problems(session, shop_id, now=_now())
+    now = _now()
+    data = await reader_problems.reader_problems(session, shop_id, now=now)
+    # the figure the alert e-mail names: the same function, one source
+    unread = await freshness.unread_orders(session, shop_id, now=now.replace(tzinfo=UTC))
     await session.commit()
-    return {"data": data}
+    return {"data": data, "orders_unread_hours": unread}
 
 
 @router.get("/shops/{shop_id}/soft-drift")

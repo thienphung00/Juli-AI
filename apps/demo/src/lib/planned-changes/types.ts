@@ -2,10 +2,21 @@
 
 export type RowAction = "create" | "advance" | "unchanged" | "rejected";
 
+/** A kind with the column keys (`input_columns` / `columns`) a row of it needs and may fill. */
+export interface PlannedKindColumns {
+  readonly key: string;
+  readonly label: string;
+  readonly required?: readonly string[];
+  readonly optional?: readonly string[];
+}
+
 export interface PlannedOverview {
   readonly sheet: string;
   readonly columns: readonly { readonly key: string; readonly label: string }[];
   readonly kinds: readonly { readonly key: string; readonly label: string }[];
+  /** Every kind the sheet accepts, with its column keys (absent on an older API). */
+  readonly all_kinds?: readonly PlannedKindColumns[];
+  readonly input_columns?: readonly { readonly key: string; readonly label: string }[];
   readonly reasons: readonly string[];
   readonly min_window_days: number;
   readonly max_title_chars: number;

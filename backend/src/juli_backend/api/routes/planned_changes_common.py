@@ -52,13 +52,20 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def _kind_info(key: str, label: str) -> dict[str, Any]:
+    """A kind with the column keys (``columns`` / ``input_columns``) it needs and may fill, from the
+    importer's own per-kind spec (``kind_rows``)."""
+    required, optional = imp.kr.column_keys_of(key)
+    return {"key": key, "label": label, "required": required, "optional": optional}
+
+
 def overview() -> dict[str, Any]:
     return {
         "data": {
             "sheet": pc.SHEET,
             "columns": [{"key": k, "label": label} for k, label, _ in pc.COLUMNS],
             "kinds": [{"key": k, "label": label} for k, label in pc.KIND_LABELS.items()],
-            "all_kinds": [{"key": k, "label": label} for k, label in pc.ALL_KIND_LABELS.items()],
+            "all_kinds": [_kind_info(k, label) for k, label in pc.ALL_KIND_LABELS.items()],
             "input_columns": [{"key": k, "label": label} for k, label, _ in imp.kr.INPUT_COLUMNS],
             "reasons": list(pc.SUGGESTED_REASONS),
             "min_window_days": imp.pr.MIN_WINDOW_DAYS,
