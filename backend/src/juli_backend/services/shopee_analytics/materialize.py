@@ -53,6 +53,7 @@ from juli_backend.models.shopee_profit import (
     ShopeeOrderLine,
 )
 from juli_backend.repositories import PlatformDailyMetricsRepo
+from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.shopee_analytics import (
     funnel_check,
     loaders,
@@ -980,6 +981,7 @@ async def after_ingest(
     day), AND the stored days whose fee estimate used an older phí dịch vụ rate (the
     settlements just written may have moved it). The newest :data:`HOOK_MAX_DAYS` are rebuilt
     inline; the older ones are marked outdated for the daily :func:`rebuild_outdated`."""
+    bump_after_commit(session, shop_id)  # B8 A8: every dataset, before the early return
     if (
         platform not in MATERIALIZED_PLATFORMS
         or dataset in IGNORED_DATASETS

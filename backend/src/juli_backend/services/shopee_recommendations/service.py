@@ -795,6 +795,52 @@ async def list_cards(
     queue: str = "top",
     now: datetime | None = None,
 ) -> dict[str, Any]:
+    """:func:`_list_cards` through the shop's read cache (B8 A9): served from the stored result
+    while the shop's ``data_version`` has not moved, computed (and stored) otherwise."""
+    from juli_backend.services.shopee_recommendations import precompute
+
+    return await precompute.read(
+        session,
+        shop_id,
+        precompute.CARDS,
+        precompute.cards_params(
+            audience=audience,
+            family=family,
+            section=section,
+            status=status,
+            xep_theo=xep_theo,
+            product_id=product_id,
+            queue=queue,
+            now=now,
+        ),
+        lambda: _list_cards(
+            session,
+            shop_id,
+            audience=audience,
+            family=family,
+            section=section,
+            status=status,
+            xep_theo=xep_theo,
+            product_id=product_id,
+            queue=queue,
+            now=now,
+        ),
+    )
+
+
+async def _list_cards(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    audience: str,
+    family: str | None = None,
+    section: str | None = None,
+    status: str | None = None,
+    xep_theo: str = "diem",
+    product_id: str | None = None,
+    queue: str = "top",
+    now: datetime | None = None,
+) -> dict[str, Any]:
     """The cards. Default (``queue="top"``): one open card per product -- the one with
     ``product_queue`` 1 (the Quyết định view); cards that are closed or not about one product
     stay. ``queue="all"`` or a ``product_id`` returns every card (of that product): the Sản phẩm

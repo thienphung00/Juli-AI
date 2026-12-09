@@ -28,8 +28,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.observability import describe_error as describe
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.ops.overview import list_shops
-from juli_backend.services.shopee_recommendations import result_store, stale
+from juli_backend.services.shopee_recommendations import precompute, result_store, stale
 from juli_backend.services.shopee_recommendations.loader import load_env
 
 logger = logging.getLogger(__name__)
@@ -128,7 +129,16 @@ async def refresh_one(factory: SessionFactory, shop_id: uuid.UUID, reason: str) 
     async with factory() as session:
         async with with_shop_scope(session, shop_id):
             counts = await refresh_shop(session, shop_id)
+            data_version.bump_after_commit(session, shop_id)
             await _step("commit", session.commit())
+    # B8 A9: the worker's loop ends with this call, so it warms inline (bounded by the process
+    # semaphore); the bump's own delayed warm then finds the counter already warmed and skips
+    if _on(precompute.ENV_WARM):
+        try:
+            counts["precomputed"] = await precompute.warm_one(factory, shop_id)
+        except Exception as exc:  # type only; the endpoint computes what is not stored
+            logger.warning("shopee_precompute_failed", extra={"error_type": type(exc).__name__})
+    await data_version.flush_pending()  # warm off: the bump still lands before the loop ends
     logger.info(
         "shopee_reco_refresh_shop",
         extra={"shop_id": str(shop_id), "reason": reason, **counts},

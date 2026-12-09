@@ -56,6 +56,7 @@ from juli_backend.models.shopee_fill import (
     STATUS_SAVED,
     ShopeeFillJob,
 )
+from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_recommendations import codes, config, store, versions
 from juli_backend.services.shopee_recommendations.connector_state import FILL_LEASE
@@ -1435,6 +1436,7 @@ async def release_token_leases(
     )
     count = int(getattr(moved, "rowcount", 0) or 0)
     if count:
+        data_version.bump_after_commit(session, shop_id)
         logger.info(
             "fill_leases_released",
             extra={"shop_id": str(shop_id), "jobs": count, "moved": to_token is not None},
@@ -1525,7 +1527,10 @@ async def _claim(
         .returning(ShopeeFillJob.id)
         .execution_options(synchronize_session=False)
     )
-    return [row[0] for row in claimed.all()]
+    ids = [row[0] for row in claimed.all()]
+    if ids:
+        data_version.bump_after_commit(session, shop_id)
+    return ids
 
 
 async def jobs_for_shop(

@@ -218,6 +218,7 @@ async def load(
     stored daily rows."""
     from juli_backend.database.tenant_context import with_shop_scope
     from juli_backend.repositories import utc_now_naive
+    from juli_backend.services.kpi_cache import data_version
     from juli_backend.services.shop_inputs import Actor, RuleChange, write_versions
     from juli_backend.services.shop_rules.rules import SKU_COST
     from juli_backend.services.shopee_analytics import materialize
@@ -255,6 +256,7 @@ async def load(
         async with with_shop_scope(session, sid):
             report = await materialize.backfill_shop(session, sid)
         await session.commit()
+    await data_version.bump([sid])  # B8: retire the sample shop's cached reads
 
     async def ingest_late() -> None:
         with mock.patch.object(materialize, "after_ingest", _no_hook):
@@ -263,6 +265,7 @@ async def load(
     made = await decisions.run(factory, sample, sid, now=now, ingest_late=ingest_late)
     if late and made.skipped:  # a re-run: the late posts are duplicates, post them all the same
         await ingest_late()
+    await data_version.flush_pending()  # land the bumps of every commit above
     return LoadReport(sid, created, outcome, report.days_written, made)
 
 
