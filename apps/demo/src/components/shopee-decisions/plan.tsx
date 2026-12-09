@@ -1,5 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 
+import { DateField } from "../date-field";
+
 import { saveBlob, keHoachFileName } from "../../lib/shopee-analytics/download";
 import { DASH, dayMonth, vnd } from "../../lib/shopee-analytics/format";
 import { useResource } from "../../lib/shopee-analytics/use-resource";
@@ -223,8 +225,8 @@ function MonthBars({ plan, api }: { readonly plan: PlanResponse; readonly api: P
         </span>
         {api.exportKeHoach ? (
           <>
-            <input aria-label="Từ ngày" data-testid="kh-export-from" max={range.to} onChange={(e) => setPick({ ...pick, from: e.target.value || null })} type="date" value={range.from} />
-            <input aria-label="Đến ngày" data-testid="kh-export-to" min={range.from} onChange={(e) => setPick({ ...pick, to: e.target.value || null })} type="date" value={range.to} />
+            <DateField ariaLabel="Từ ngày" testId="kh-export-from" onChange={(from) => setPick({ ...pick, from: from || null })} value={range.from} />
+            <DateField ariaLabel="Đến ngày" testId="kh-export-to" onChange={(to) => setPick({ ...pick, to: to || null })} value={range.to} />
             <button
               className="sa-btn sa-btn--s"
               data-testid="kh-export"
@@ -562,7 +564,7 @@ function GroupBox({ g, plan, api, busy, onAct }: { readonly g: PlanGroup; readon
           </label>
           <label>
             <span className="sd-field__label">Bắt đầu</span>
-            <input aria-label={`Bắt đầu ${g.name}`} className="p2-text" onChange={(e) => setStart(e.target.value)} type="date" value={start} />
+            <DateField ariaLabel={`Bắt đầu ${g.name}`} className="p2-text" onChange={setStart} value={start} />
           </label>
           <button className="sa-btn sa-btn--s" disabled={busy || problem !== null} onClick={() => void onAct(() => api.setGroupPeriod!(g.id, { days: n, ...(start ? { start } : { clearStart: true }) }))} type="button">
             Lưu thời gian

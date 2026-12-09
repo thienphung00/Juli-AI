@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { opsApi, type OpsApi } from "../../../lib/ops/api";
+import { DateField } from "../../date-field";
 import { fmtDate, fmtInt, fmtPct, fmtWhen } from "../../../lib/ops/format";
 import type {
   ApprovalChannel,
@@ -290,7 +291,7 @@ function NewProposal({
         </label>
         <label style={LABEL}>
           Dự kiến bắt đầu
-          <input onChange={(e) => setStart(e.target.value)} style={INPUT} type="date" value={start} />
+          <DateField ariaLabel="Dự kiến bắt đầu" onChange={setStart} style={INPUT} value={start} />
         </label>
       </div>
       <label style={LABEL}>

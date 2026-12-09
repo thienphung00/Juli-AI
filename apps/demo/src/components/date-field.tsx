@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState, type ComponentPropsWithoutRef, type CSSProperties } from "react";
 
 /**
  * A day field that always reads and writes dd/mm/yyyy. `<input type="date">` shows the day in the
@@ -38,24 +38,31 @@ export function DateField({
   style,
   ariaLabel,
   className,
+  testId,
+  inputProps,
 }: {
   readonly value: string;
   readonly onChange: (iso: string) => void;
   readonly style?: CSSProperties;
   readonly ariaLabel?: string;
   readonly className?: string;
+  readonly testId?: string;
+  /** Extra attributes of the input (disabled, title, aria-invalid, data-*); never value / onChange / type. */
+  readonly inputProps?: Omit<ComponentPropsWithoutRef<"input">, "value" | "onChange" | "type">;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <input
+      {...inputProps}
       aria-label={ariaLabel}
+      data-testid={testId}
       className={className}
       inputMode="numeric"
       onBlur={() => setDraft(null)}
       onChange={(e) => {
         const raw = e.target.value;
-        const iso = parseDay(raw);
-        if (iso) {
+        const iso = raw.trim() === "" ? "" : parseDay(raw);
+        if (iso !== null) {
           setDraft(null);
           onChange(iso);
         } else {

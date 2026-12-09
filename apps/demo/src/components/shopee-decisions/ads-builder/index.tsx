@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { DateField } from "../../date-field";
+
 import { ShopeeApiError } from "../../../lib/shopee-analytics/client";
 import type { BuilderApi, PickerProduct } from "../../../lib/shopee-decisions/builder-api";
 import { useRecoMaybe } from "../../../lib/shopee-decisions/context";
@@ -153,10 +155,10 @@ export function AdsBuilder({ api, products, initialItems = [] }: { readonly api:
               </Field>
             ) : null}
             <Field label={`Ngày bắt đầu ${i + 1}`}>
-              <input onChange={(e) => patch(i, { start: e.target.value })} type="date" value={s.start} />
+              <DateField ariaLabel={`Ngày bắt đầu ${i + 1}`} onChange={(start) => patch(i, { start })} value={s.start} />
             </Field>
             <Field label={`Ngày kết thúc ${i + 1} (không bắt buộc)`}>
-              <input onChange={(e) => patch(i, { end: e.target.value })} type="date" value={s.end} />
+              <DateField ariaLabel={`Ngày kết thúc ${i + 1} (không bắt buộc)`} onChange={(end) => patch(i, { end })} value={s.end} />
             </Field>
             {tried
               ? (problems[i] ?? []).map((p) => (

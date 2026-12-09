@@ -12,6 +12,7 @@ import { bandText, baseText, beforeAfterText, bestBadge, breachesOfOutcome, brea
 import type { Breach } from "../../../lib/shopee-decisions/types";
 import { ackText, breachWarnLines } from "../../../lib/shopee-decisions/versions";
 import { TextChip } from "../../shopee-analytics/ui";
+import { DateField } from "../../date-field";
 import { NavLink, errorText } from "../ui";
 import { BreachDialog } from "../versions";
 import { forecastOfResult } from "../../../lib/shopee-decisions/forecast-display";
@@ -467,7 +468,7 @@ export function CompareView({
             </label>
             <label className="p2-field">
               <span className="sd-field__label">Bắt đầu</span>
-              <input aria-label="Ngày bắt đầu của nhóm" className="p2-text" onChange={(e) => setStartText(e.target.value)} type="date" value={startText} />
+              <DateField ariaLabel="Ngày bắt đầu của nhóm" className="p2-text" onChange={setStartText} value={startText} />
             </label>
           </div>
           <div className="sd-actions">
