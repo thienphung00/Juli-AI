@@ -1,3 +1,4 @@
+import { sharedGet } from "../cache/store";
 import type { MarketScope } from "./market-price";
 import type { ChannelProducts, ChannelSplit, Critical, KolSection, Matrix, MetricView, Overview, ProductPage, Ranking } from "./types";
 
@@ -139,9 +140,14 @@ export interface ShopeeClientOptions {
 export function createShopeeApi(options: ShopeeClientOptions): ShopeeApi {
   const { base, token, shopId, fetchImpl } = options;
   const exportsBase = options.exportsBase ?? `${base}/exports`;
-  async function get<T>(path: string, params: URLSearchParams): Promise<T> {
-    const doFetch = fetchImpl ?? fetch;
+  function get<T>(path: string, params: URLSearchParams): Promise<T> {
     const qs = params.toString();
+    // batch-8: identical concurrent reads share one request, and a read made ahead of time (boot,
+    // idle prefetch) is taken by the screen that asks for it (`../cache/store`).
+    return sharedGet<T>({ shop: shopId ?? base, request: `${base}${path}?${qs}`, kind: "figures" }, () => fetchJson<T>(path, qs));
+  }
+  async function fetchJson<T>(path: string, qs: string): Promise<T> {
+    const doFetch = fetchImpl ?? fetch;
     const response = await doFetch(`${base}${path}${qs ? `?${qs}` : ""}`, {
       method: "GET",
       headers: {

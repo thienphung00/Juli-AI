@@ -1,3 +1,4 @@
+import { applyCardWrite, sharedGet } from "../cache/store";
 import { ShopeeApiError } from "../shopee-analytics/client";
 import type { Card, CardByCode, CardDetail, CardList, CompareResult, DecideResult, ExecutedResult, ExecutionStates, GenerateReport, LearningOverview, ManualInput, ManualResult, MeasurementStates, RevertFillResult, RevertedResult, VariantInput } from "./types";
 import { boardApi, type BoardApi } from "./board";
@@ -127,7 +128,17 @@ export interface RecoClientOptions {
 export function createRecoApi(options: RecoClientOptions): RecoApi {
   const { base, token, shopId, fetchImpl, asSeller } = options;
   async function call<T>(method: "GET" | "POST", path: string, body?: unknown, params?: URLSearchParams): Promise<T> {
+    if (method === "GET") {
+      const qs = params?.toString();
+      return sharedGet<T>({ shop: shopId ?? base, request: `${base}${path}?${qs ?? ""}`, kind: "cards" }, () => callAt<T>(base, method, path, body, params));
+    }
     return callAt<T>(base, method, path, body, params);
+  }
+  /** batch-8: a card write answered; the cached card lists take it at once (or refetch). */
+  async function write<T>(done: Promise<T>): Promise<T> {
+    const result = await done;
+    applyCardWrite(result);
+    return result;
   }
   async function callAt<T>(root: string, method: "GET" | "POST", path: string, body?: unknown, params?: URLSearchParams): Promise<T> {
     const doFetch = fetchImpl ?? fetch;
@@ -152,6 +163,7 @@ export function createRecoApi(options: RecoClientOptions): RecoApi {
     if (!response.ok) throw errorOf(response.status, payload);
     return payload as T;
   }
+  const callW = <T,>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> => write(call<T>(method, path, body));
   const id = (cardId: string) => `/${encodeURIComponent(cardId)}`;
   return {
     list: (q = {}) => {
@@ -168,7 +180,7 @@ export function createRecoApi(options: RecoClientOptions): RecoApi {
     detail: (cardId) => call<CardDetail>("GET", id(cardId), undefined, asSeller ? new URLSearchParams({ audience: "seller" }) : undefined),
     whatif: async (cardId, inputs, version) => (await call<{ card: Card }>("POST", `${id(cardId)}/whatif`, { inputs, ...(version ? { version } : {}) })).card,
     approve: (cardId, body) =>
-      call<DecideResult>("POST", `${id(cardId)}/approve`, {
+      callW<DecideResult>("POST", `${id(cardId)}/approve`, {
         inputs: body.inputs ?? null,
         note: body.note ?? null,
         chosen_version: body.chosenVersion ?? body.chosenVersions?.[0] ?? 1,
@@ -177,32 +189,32 @@ export function createRecoApi(options: RecoClientOptions): RecoApi {
       }),
     compare: (variants, asOf) => call<CompareResult>("POST", "/compare", { variants, ...(asOf ? { as_of: asOf } : {}) }),
     createManual: (body) =>
-      call<ManualResult>("POST", "/manual", {
+      callW<ManualResult>("POST", "/manual", {
         variants: body.variants,
         chosen: body.chosen,
         primary: body.primary,
         acknowledge_breaches: body.acknowledgeBreaches,
       }),
     byCode: (code) => call<CardByCode>("GET", `/code/${encodeURIComponent(code)}`),
-    requestChange: (cardId, note) => call<DecideResult>("POST", `${id(cardId)}/request-change`, { note }),
-    dismiss: (cardId, body) => call<DecideResult>("POST", `${id(cardId)}/dismiss`, { reason_code: body.reasonCode ?? null, note: body.note ?? null }),
+    requestChange: (cardId, note) => callW<DecideResult>("POST", `${id(cardId)}/request-change`, { note }),
+    dismiss: (cardId, body) => callW<DecideResult>("POST", `${id(cardId)}/dismiss`, { reason_code: body.reasonCode ?? null, note: body.note ?? null }),
     executed: (cardId, body = {}) =>
-      call<ExecutedResult>("POST", `${id(cardId)}/executed`, {
+      callW<ExecutedResult>("POST", `${id(cardId)}/executed`, {
         executed_at: body.executedAt ?? null,
         ...(body.id ? { id: body.id } : {}),
         ...(body.code ? { code: body.code } : {}),
         evidence_ref: body.evidenceRef ?? null,
       }),
-    reverted: (cardId, body = {}) => call<RevertedResult>("POST", `${id(cardId)}/reverted`, { note: body.note ?? null, ...(body.manual ? { manual: true } : {}) }),
-    revertFill: (cardId) => call<RevertFillResult>("POST", `${id(cardId)}/revert-fill`, {}),
+    reverted: (cardId, body = {}) => callW<RevertedResult>("POST", `${id(cardId)}/reverted`, { note: body.note ?? null, ...(body.manual ? { manual: true } : {}) }),
+    revertFill: (cardId) => callW<RevertFillResult>("POST", `${id(cardId)}/revert-fill`, {}),
     generate: (body) =>
-      call<GenerateReport>("POST", "/generate", {
+      callW<GenerateReport>("POST", "/generate", {
         top_n: body.topN ?? 10,
         ...(body.mega ? { mega: { start: body.mega.start, end: body.mega.end, budget_cap_per_day: body.mega.budgetCapPerDay ?? null } } : {}),
       }),
-    publish: (cardIds) => call<{ sent: string[] }>("POST", "/publish", { card_ids: cardIds ?? null }),
-    withdraw: (cardId, body) => call<{ id: string; status: string }>("POST", `${id(cardId)}/withdraw`, body ? { reason_code: body.reasonCode, note: body.note ?? null } : {}),
-    withdrawMany: (cardIds, body) => call<WithdrawManyResult>("POST", "/withdraw", { card_ids: cardIds, reason_code: body.reasonCode, note: body.note ?? null }),
+    publish: (cardIds) => callW<{ sent: string[] }>("POST", "/publish", { card_ids: cardIds ?? null }),
+    withdraw: (cardId, body) => callW<{ id: string; status: string }>("POST", `${id(cardId)}/withdraw`, body ? { reason_code: body.reasonCode, note: body.note ?? null } : {}),
+    withdrawMany: (cardIds, body) => callW<WithdrawManyResult>("POST", "/withdraw", { card_ids: cardIds, reason_code: body.reasonCode, note: body.note ?? null }),
     rerunStale: () => call<Record<string, number>>("POST", "/rerun-stale", {}),
     learning: () => call<LearningOverview>("GET", "/learning"),
     learningRun: () => call<Record<string, unknown>>("POST", "/learning/run", {}),
