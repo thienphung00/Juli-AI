@@ -70,16 +70,16 @@ describe("L-A6 · Shopee names", () => {
   it("the builder strategy list and the server names use Shopee's words", () => {
     const names = KINDS_92.map((k) => k.name);
     expect(names).toContain("Mã Giảm Giá");
+    expect(names).not.toContain("Voucher");
     expect(names).toContain("Mua Kèm Deal Sốc");
     expect(names).toContain("Flash Sale Của Shop");
-    expect(names).not.toContain("Voucher");
     expect(names).not.toContain("Deal Sốc");
     expect(names).not.toContain("Giá bán + Flash sale");
     expect(SERVER_KIND_NAMES["voucher"]).toBe("Mã Giảm Giá");
   });
 
   it("no raw kind id renders in the import result: every import kind has a Vietnamese name", () => {
-    expect(kindLabel({ change_kind: "ads_roas_target" })).toBe("Dịch vụ hiển thị · ROAS mục tiêu");
+    expect(kindLabel({ change_kind: "ads_roas_target" })).toBe("Dịch vụ hiển thị · Mục tiêu ROAS");
     expect(kindLabel({ change_kind: "ads_remove_product" })).toBe("Dịch vụ hiển thị · Xoá sản phẩm khỏi chiến dịch");
     expect(kindLabel({ change_kind: "affiliate_commission" })).toBe("Tiếp thị liên kết · Hoa hồng");
     expect(kindLabel({ change_kind: "affiliate_target_campaign" })).toBe("Tiếp thị liên kết · Chiến dịch mục tiêu");

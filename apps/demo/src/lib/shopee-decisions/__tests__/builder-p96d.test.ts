@@ -30,13 +30,13 @@ describe("P96d · each version names its type and inputs", () => {
 
   it("other kinds: ads lever and campaign, affiliate commission, flash slots, gift, combo, listing", () => {
     expect(versionFacts({ kind: "ads", lever: "budget", campaign_key: "c1", daily_budget: 186090 }, { ...names, campaigns: { c1: "GMV tối đa — Túi Bio" } })).toMatchObject({
-      type: "Quảng cáo · Ngân sách mỗi ngày",
+      type: "Quảng cáo · Ngân sách hàng ngày",
       facts: [
         { key: "campaign", label: "Chiến dịch", value: "GMV tối đa — Túi Bio" },
         { key: "budget", label: "Ngân sách mới mỗi ngày", value: "186,090 đ" },
       ],
     });
-    expect(versionFacts({ kind: "ads", lever: "roas", campaign_key: "c1", roas_target: 5.3 }, names).facts).toContainEqual({ key: "roas", label: "ROAS mục tiêu mới", value: "5.30" });
+    expect(versionFacts({ kind: "ads", lever: "roas", campaign_key: "c1", roas_target: 5.3 }, names).facts).toContainEqual({ key: "roas", label: "Mục tiêu ROAS mới", value: "5.30" });
     expect(versionFacts({ kind: "affiliate", item_id: "p1", commission_pct: 15, sample_qty: 5, target_campaign: true }, names).facts).toEqual(
       expect.arrayContaining([
         { key: "commission", label: "Hoa hồng mới", value: "15 %" },

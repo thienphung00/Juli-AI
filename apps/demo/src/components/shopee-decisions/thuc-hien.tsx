@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { DASH, fmt } from "../../lib/shopee-analytics/format";
 import { useResource, type Resource } from "../../lib/shopee-analytics/use-resource";
 import { useReco } from "../../lib/shopee-decisions/context";
-import { FILLABLE_CHANGE_KINDS } from "../../lib/shopee-decisions/model";
+import { FILLABLE_CHANGE_KINDS, groupText } from "../../lib/shopee-decisions/model";
 import { newestDataThrough } from "../../lib/shopee-decisions/forecast-display";
 import { ActualLines, DataThrough, MetricLines } from "./forecast-lines";
 import type { ExecutionCard, ExecutionState, ExecutionStates, ReaderBlock } from "../../lib/shopee-decisions/types";
@@ -215,7 +215,7 @@ export function Row({
   return (
     <li className={`sd-th-row${c.state === "lech" ? " sd-th-row--bad" : ""}`} data-testid={`sd-th-${c.card_id}`}>
       <div className="sd-th-row__main">
-        <span className="sd-th-row__group">{c.family_label}</span>
+        <span className="sd-th-row__group">{groupText(c)}</span>
         <NavLink className="sd-th-row__title" href={host.href({ the: c.card_id })}>
           {c.title}
         </NavLink>

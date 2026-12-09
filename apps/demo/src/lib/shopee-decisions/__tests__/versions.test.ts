@@ -37,8 +37,8 @@ describe("money to the nearest nghìn", () => {
 
 describe("queue and measuring", () => {
   it("labels the place in the product's queue", () => {
-    expect(queueLabel(1)).toBe("#1 · Đang ở Quyết định");
-    expect(queueLabel(4)).toBe("#4 · Xếp hàng");
+    expect(queueLabel(1)).toBe("#1");
+    expect(queueLabel(4)).toBe("#4");
     expect(queueLabel(null)).toBe("—");
   });
 

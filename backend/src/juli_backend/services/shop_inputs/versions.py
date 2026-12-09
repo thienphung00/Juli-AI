@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.run_changes import SET_BY_VALUES, ShopRule, ShopRuleVersion
+from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.shop_rules.rules import (
     SKU_INPUT_RULE_KEYS,
     RuleValidationError,
@@ -110,6 +111,7 @@ async def rules_changed(session: AsyncSession, shop_id: uuid.UUID, rule_keys: Se
     from juli_backend.services.shopee_analytics import materialize  # analytics imports us
 
     done = await materialize.after_rules_change(session, shop_id, rule_keys)
+    data_version.bump_after_commit(session, shop_id)
     return done.days
 
 

@@ -11,6 +11,7 @@
 import { ADS_TARGET_DIVISOR, MAX_PLAUSIBLE_AD_VND, MAX_PLAUSIBLE_PRICE_VND, MONEY_DIVISOR } from "./config";
 import { mapAdsProducts } from "./ads-products-map";
 import { mapShopKeywords } from "./ads-keywords-map";
+import { mapFlashSaleProducts, mapFlashSaleSlots, mapVoucherPerformance } from "./promotion-map";
 import { mapAffiliateJob } from "./affiliate-map";
 import { flagTrafficDays, mapItemLists } from "./replay-map";
 import { mapOrderIncome, mapOrderLines } from "./orders-map";
@@ -1164,6 +1165,23 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
 export function mapTrafficJob(responses: ReaderResponse[]): Mapped[] {
   const out: Mapped[] = [];
   for (const response of responses) {
+    if (response.endpoint === "flash_sale_slots") {
+      // batch 8 (0.3.40, A7): one post per slot start day
+      if (classify(response.status, response.body) === "ok") out.push(...mapFlashSaleSlots(response.body));
+      continue;
+    }
+    if (response.endpoint === "flash_sale_ranking") {
+      // batch 8 (0.3.40, A7): the slot's products and models
+      if (response.flashSlot && classify(response.status, response.body) === "ok") out.push(...mapFlashSaleProducts(response.body, response.flashSlot));
+      continue;
+    }
+    if (response.endpoint === "voucher_performance") {
+      // batch 8 (0.3.40, A7): the day's vouchers on one order basis
+      if (response.day && classify(response.status, response.body) === "ok") {
+        out.push(...mapVoucherPerformance(response.body, response.day, new URL(response.url, "https://x.invalid").searchParams));
+      }
+      continue;
+    }
     if (response.endpoint !== "traffic_overview" && response.endpoint !== "shop_traffic" && response.endpoint !== "product_overview" && response.endpoint !== "promotion_daily" && response.endpoint !== "flash_sale") continue;
     if (classify(response.status, response.body) !== "ok") continue;
     out.push(...mapCapturedAll({ url: response.url, body: response.body, capturedAt: response.capturedAt }));

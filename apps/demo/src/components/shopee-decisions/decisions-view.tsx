@@ -20,7 +20,7 @@ import { PlanView } from "./plan";
 import { ThucHienView } from "./thuc-hien";
 import { newestDataThrough } from "../../lib/shopee-decisions/forecast-display";
 import { DataThrough } from "./forecast-lines";
-import { FlashNotice, NO_FLASH, TopCards, topEntries, type Flash } from "./top-cards";
+import { FlashNotice, NO_FLASH, TopCards, listedCards, type Flash } from "./top-cards";
 import { NavLink, RecoState } from "./ui";
 
 /**
@@ -151,7 +151,7 @@ function ShopShell({ params }: { readonly params: URLSearchParams }) {
   const inPlan = new Set((plan?.cards ?? []).map((c) => c.card_id));
   const planCount = plan?.cards ? plan.cards.length : null;
   const cardsAll = list.status === "ready" ? list.data.cards : [];
-  const tops = topEntries(cardsAll).map((e) => e.top);
+  const tops = listedCards(cardsAll);
   const execCount = execLive ?? (execRes.status === "ready" && Array.isArray(execRes.data.cards) ? execRes.data.cards.length : null);
   // while the list loads there is no count (never a false "0 thẻ")
   const listReady = list.status === "ready";

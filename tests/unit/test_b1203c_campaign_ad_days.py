@@ -48,7 +48,7 @@ def test_a_total_larger_than_the_campaign_types_is_not_absorbed_by_the_campaigns
     assert sum(out.values()) == day.spend  # still the dashboard's day total
 
 
-def test_a_day_without_a_per_type_split_or_with_a_negative_total_keeps_the_connector_figure():
+def test_a_day_without_a_usable_split_keeps_the_connector_figure_and_an_all_row_adds_a_remainder():
     camps = {("a", D1): (P, D(60)), ("a", D2): (P, D(50)), ("a", D3): (P, D(7))}
     days = {
         D1: DayAds(D(500), D(0), D(0), SOURCE_DAILY_REPORT, {"all": TypeFigure(spend=D(500))}),
@@ -56,7 +56,13 @@ def test_a_day_without_a_per_type_split_or_with_a_negative_total_keeps_the_conne
         D3: DayAds(D(-5), D(0), D(0), SOURCE_DAILY_REPORT, {"ads_shop": TypeFigure(spend=D(-5))}),
     }
     out = cad.reconcile(camps, _totals(days))
-    assert out == {("a", D1): D(60), ("a", D2): D(50), ("a", D3): D(7)}
+    # batch 8: the report's "all" row is the day total: its part the campaigns lack is the remainder
+    assert out == {
+        ("a", D1): D(60),
+        (cad.UNATTRIBUTED, D1): D(440),
+        ("a", D2): D(50),
+        ("a", D3): D(7),
+    }
 
 
 async def test_load_campaign_days_totals_match_the_dashboard(monkeypatch):

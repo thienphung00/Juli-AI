@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { startBootCalls, settleBootShop } from "../cache/boot";
+import { useShopCache } from "../cache/lifecycle";
 import { fetchShopAnalysis } from "../shop-analysis/api-client";
 import type { ShopAnalysisEnvelope } from "../shop-analysis/types";
 import { probeShopPlatform } from "../shopee-analytics/platform";
@@ -93,6 +95,9 @@ export function ShopReportProvider({
 
   useEffect(() => {
     let cancelled = false;
+    // batch-8 (tb4): the data calls of the tab being opened start NOW, with the last-used shop id,
+    // beside the session and shop checks below (not after them).
+    startBootCalls();
     // Deferred like every other browser-storage read in this app, so the
     // server render and the first client render agree.
     const timer = window.setTimeout(async () => {
@@ -121,6 +126,7 @@ export function ShopReportProvider({
           storeActiveShop(active);
         }
       }
+      settleBootShop(active?.id ?? null);
       if (!active) {
         setState({ status: "no-shop", token, envelope: null });
         loadSample()
@@ -162,6 +168,8 @@ export function ShopReportProvider({
     };
   }, [loadAnalysis, loadShops, reloadKey]);
 
+  // batch-8 (tb4): the versions poll and the idle prefetch of the other tabs, for the acting shop.
+  useShopCache("token" in state ? state.token : null, "shop" in state ? state.shop.id : null);
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
   const value = useMemo(() => ({ state, reload }), [state, reload]);
 

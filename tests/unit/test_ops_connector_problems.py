@@ -83,3 +83,35 @@ async def test_the_ops_route_lists_the_shops_problems(session, monkeypatch):
     assert [(p["reader"], p["outcome"]) for p in res.json()["data"]] == [
         ("traffic", "blocked:login")
     ]
+
+
+async def test_the_ops_route_returns_the_unread_order_hours_the_alert_email_uses(
+    session, monkeypatch
+):
+    from juli_backend.services.ingest import freshness
+
+    seller = await make_user(session, email="seller-unread@example.com")
+    shop = await make_shop(session, seller, platform="shopee", tiktok_shop_id=None)
+    expected = {"orders": 7, "order_income": 7}
+
+    async def fake(_session, shop_id, *, now):
+        assert shop_id == shop.id and now.tzinfo is not None
+        return expected
+
+    monkeypatch.setattr(freshness, "unread_orders", fake)
+    app = await _ops_client(session, monkeypatch, "viewer")
+    async with client_for(app) as client:
+        res = await client.get(f"/v1/ops/shops/{shop.id}/connector-problems")
+    app.dependency_overrides.clear()
+    assert res.status_code == 200, res.text
+    assert res.json() == {"data": [], "orders_unread_hours": expected}
+
+
+async def test_a_shop_without_run_reports_has_no_unread_order_hours(session, monkeypatch):
+    seller = await make_user(session, email="seller-unread2@example.com")
+    shop = await make_shop(session, seller, platform="shopee", tiktok_shop_id=None)
+    app = await _ops_client(session, monkeypatch, "viewer")
+    async with client_for(app) as client:
+        res = await client.get(f"/v1/ops/shops/{shop.id}/connector-problems")
+    app.dependency_overrides.clear()
+    assert res.json() == {"data": [], "orders_unread_hours": {}}

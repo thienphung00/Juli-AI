@@ -75,6 +75,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.services.kpi_cache import data_version
 from juli_backend.workers.celery_app import celery_app
 from juli_backend.workers.tasks.database import get_async_database_url
 from juli_backend.workers.tasks.shop_diagnosis import enqueue_shop_diagnosis
@@ -761,6 +762,7 @@ async def run_layer4_rebuild_fanout(
             try:
                 async with with_sticky_shop_scope(session, shop.shop_id):
                     days += await rebuild(session, shop.shop_id, today=today)
+                    data_version.bump_after_commit(session, shop.shop_id)
                     await session.commit()
             except Exception as exc:
                 await session.rollback()
@@ -775,6 +777,7 @@ async def run_layer4_rebuild_fanout(
             try:
                 async with with_sticky_shop_scope(session, shop.shop_id):
                     days += await materialize.rebuild_outdated(session, shop.shop_id)
+                    data_version.bump_after_commit(session, shop.shop_id)
                     await session.commit()
             except Exception as exc:
                 await session.rollback()
@@ -783,6 +786,7 @@ async def run_layer4_rebuild_fanout(
                     extra={"shop_id": str(shop.shop_id), "error_type": type(exc).__name__},
                     exc_info=True,
                 )
+    await data_version.flush_pending()  # the worker's loop ends with this call: land the bumps
     logger.info("tiktok_layer4_rebuild_fanout", extra={"shops": len(shops), "days": days})
     return days
 

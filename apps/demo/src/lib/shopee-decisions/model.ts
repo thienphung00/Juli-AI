@@ -51,7 +51,7 @@ const KIND_LABEL: Readonly<Record<string, string>> = {
   description_first_line: "Mô tả sản phẩm",
   variation_set: "Phân loại hàng",
   cover_image: "Ảnh bìa",
-  price_display: "Hiển thị giá",
+  price_display: "Ghi đơn giá trên ảnh bìa",
   listing_hide: "Ẩn / hiện",
   listing_status: "Trạng thái",
   min_spend_voucher: "Mã Giảm Giá · đơn tối thiểu",
@@ -71,16 +71,35 @@ const KIND_LABEL: Readonly<Record<string, string>> = {
   ads_pause: "Tạm dừng",
   affiliate_sample: "Gửi mẫu",
   affiliate_invite: "Mời KOL",
-  ads_roas_target: "Dịch vụ hiển thị · ROAS mục tiêu",
+  ads_roas_target: "Dịch vụ hiển thị · Mục tiêu ROAS",
   ads_remove_product: "Dịch vụ hiển thị · Xoá sản phẩm khỏi chiến dịch",
   affiliate_commission: "Tiếp thị liên kết · Hoa hồng",
   affiliate_target_campaign: "Tiếp thị liên kết · Chiến dịch mục tiêu",
   mega_sale: "Mega sale",
+  ads_purpose: "Đặt mục đích chiến dịch",
+  ads_keywords: "Từ khoá và giá thầu quảng cáo",
+  ads_new_campaign: "Chiến dịch quảng cáo mới",
+  ads_add_product: "Thêm sản phẩm vào chiến dịch nhóm",
+  voucher_cap: "Mức giảm tối đa",
+  program_registration: "Đăng ký chương trình Shopee",
+  variation_restructure: "Gom lại phân loại",
+  listing_relist: "Đưa sản phẩm trở lại (nhập hàng)",
+  keyword: "Đổi từ khoá Chính",
+  listing_combo: "Listing combo mới",
 };
 
 /** The kind of a card in one or two words ("Tiêu đề", "Ảnh bìa"); empty when unknown. */
 export function kindLabel(card: Pick<CardSummary, "change_kind">): string {
   return KIND_LABEL[card.change_kind] ?? "";
+}
+
+/**
+ * One kind label end to end (B8-card-kind-label): "Combo Khuyến Mãi · Mua Kèm Deal Sốc" in Đề xuất, Thực hiện and Đo lường.
+ * The Thực hiện / Đo lường rows used to print the family alone, so an approved Deal Sốc read "Combo Khuyến Mãi".
+ */
+export function groupText(card: { readonly family_label: string; readonly change_kind: string }): string {
+  const kind = kindLabel(card);
+  return [card.family_label, kind].filter((x, i, all) => x && all.indexOf(x) === i).join(" · ");
 }
 
 /** `?metric=` of Phân tích, when it names a metric. */
@@ -580,3 +599,31 @@ export const FILLABLE_CHANGE_KINDS: readonly string[] = [
   "cover_image",
   "variation_restructure",
 ];
+
+// ── Card face values (B8: card-objective-empty, card-current-values) ────────
+
+/** Shopee's campaign objectives as the payload names them (`inputs.purpose`); an unknown code is not shown. */
+/** The four ad purposes the backend stores (`AD_PURPOSES` in models/shopee_profit.py, ADR-120). */
+const PURPOSE_TEXT: Readonly<Record<string, string>> = { hien_thi: "Lượt hiển thị", luot_vao_shop: "Lượt vào shop", chuyen_doi: "Chuyển đổi", ra_mat: "Ra mắt" };
+
+/** The objective a DVHT "Đặt mục đích chiến dịch" card sets: from the payload, `null` when it carries none. */
+export function purposeOf(card: Pick<Card, "change_kind" | "inputs">): string | null {
+  if (card.change_kind !== "ads_purpose") return null;
+  const raw = card.inputs["purpose"];
+  if (typeof raw !== "string" || raw.trim() === "") return null;
+  return PURPOSE_TEXT[raw] ?? (/^[a-z0-9_]+$/.test(raw) ? null : raw);
+}
+
+const emptyStepValue = (v: unknown): boolean => v === null || v === undefined || v === "";
+
+/** A sheet step with neither a before nor an after says nothing ("— → —"): it is not drawn. */
+export const stepHasValue = (s: { readonly before: unknown; readonly after: unknown }): boolean => !emptyStepValue(s.before) || !emptyStepValue(s.after);
+
+/** The campaign's current ROAS of a ROAS card, from the payload (`certain.roas_direct`, else the result's Shopee figure); `null` without one. */
+export function currentRoasOf(card: Pick<Card, "change_kind" | "certain" | "result">): number | null {
+  if (card.change_kind !== "ads_roas_target") return null;
+  const direct = card.certain["roas_direct"];
+  if (typeof direct === "number" && Number.isFinite(direct)) return direct;
+  const now = card.result?.option?.ads?.roas_shopee?.now;
+  return typeof now === "number" && Number.isFinite(now) ? now : null;
+}

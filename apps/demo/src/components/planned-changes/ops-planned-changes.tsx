@@ -32,7 +32,7 @@ export function OpsPlannedChanges({
     <div data-testid="ops-planned-changes" style={card}>
       <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Đề xuất kế hoạch</h2>
       <span style={{ fontSize: 12, color: C.muted2 }}>
-        Danh sách thay đổi tên, mô tả, ảnh bìa, phân loại, ẩn, nhập hàng lại từ tệp. Mỗi dòng hợp lệ thành một thẻ có mã JC; dòng đã hoàn thành được ghi vào đúng ngày; mỗi lần áp dụng là một phiên bản và được ghi nhật ký.
+        Danh sách thay đổi từ tệp, mọi loại thẻ. Mỗi dòng hợp lệ thành một thẻ có mã JC; dòng đã hoàn thành được ghi vào đúng ngày; mỗi lần áp dụng là một phiên bản và được ghi nhật ký.
       </span>
       <PlannedChangesPanel api={client} canEdit={canEdit} />
     </div>

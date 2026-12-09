@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.models import Product
 from juli_backend.models.run_changes import ShopRule
+from juli_backend.services.kpi_cache import data_version
 
 TITLE = "title"
 COVER = "cover"
@@ -209,6 +210,7 @@ async def release(
             ShopRule.scope_ref == _scope(user_id, ref, str(attempt)),
         )
     )
+    data_version.bump_after_commit(session, shop_id)  # B8: a Core delete the ORM watch cannot see
 
 
 __all__ = [

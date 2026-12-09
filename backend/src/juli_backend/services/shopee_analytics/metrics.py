@@ -360,7 +360,11 @@ def _splits(
     kept_gmv = {i: line_gmv[i] - canc_gmv[i] for i in line_gmv}
     total_line_gmv = sum(line_gmv.values(), ZERO)
     total_kept_gmv = sum(kept_gmv.values(), ZERO)
-    total_line_orders = view.line_orders
+    # batch 8 G3: the đơn basis follows the GMV basis. Shopee's total holds the cancelled amount it
+    # states (``cancelled_in_total``): its đơn then hold the cancelled orders too, so the lines are
+    # counted with them. A cancelled order outside the total is outside the đơn as well:
+    # only the kept orders are the basis.
+    total_line_orders = view.line_orders if cancelled_in_total > 0 else view.sale_line_orders
     if total_line_gmv > 0:
         product_gmv = None if gmv is None else max(gmv - cancelled_in_total, ZERO)
         if product_gmv is None:
@@ -438,10 +442,10 @@ def _funnel(view: PeriodView) -> tuple[int | None, int | None]:
 
 
 def _aov_seller_centre(view: PeriodView) -> Decimal | None:
-    orders = view.line_orders
+    sales = [ln for ln, _ in view.pairs if counts_in_product_sales(ln)]  # batch 8 A3
+    orders = len({ln.order_id for ln in sales})
     if not orders:
         return None
-    sales = [ln for ln, _ in view.pairs if counts_in_sales(ln)]
     gmv = sum((ln.order_value for ln in sales), ZERO)
     voucher = sum((ln.shop_voucher_share for ln in sales), ZERO)
     return (gmv - voucher) / Decimal(orders)
@@ -487,8 +491,8 @@ def shop_metrics(
         profit_is_partial=p.margin_is_partial or p.profit is None,
         margin_pct=p.margin_pct,
         aov_seller_centre=_aov_seller_centre(view),
-        line_gmv=view.line_gmv,
-        line_orders=view.line_orders,
+        line_gmv=view.sale_line_gmv,
+        line_orders=view.sale_line_orders,
         gmv_scale=scale,
         splits=splits,
         anchor=anchor,
@@ -540,6 +544,18 @@ def _stored_cancelled_unknown(stored: StoredWindow) -> bool:
     return days is not None and days[0] == 0
 
 
+def stored_gmv_scale(
+    gmv: Decimal | None, cancelled_gmv: Decimal | None, line_gmv: Decimal
+) -> Decimal | None:
+    """The stored path's ``gmv_scale``, the same figure :func:`_splits` makes live: Shopee's shop
+    GMV less the cancelled amount its total states, over the KEPT (non-cancelled) sale lines
+    (``line_gmv`` is the kept basis since batch 8). No kept line: scale 1 when the live path has
+    lines at all, None here (no line GMV stored)."""
+    if gmv is None or line_gmv <= 0:
+        return None
+    return max(gmv - (cancelled_gmv or ZERO), ZERO) / line_gmv
+
+
 def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
     """The same read model summed from the materialized daily rows (D85.2)."""
     gmv = stored.gmv
@@ -582,7 +598,7 @@ def from_stored(view: PeriodView, stored: StoredWindow) -> ShopMetrics:
         else None,
         line_gmv=line_gmv,
         line_orders=line_orders,
-        gmv_scale=(gmv / line_gmv) if gmv is not None and line_gmv > 0 else None,
+        gmv_scale=stored_gmv_scale(gmv, stored.cancelled_gmv, line_gmv),
         splits=splits,
         unattributed_gmv=unattributed_of(
             stored.residual_gmv,

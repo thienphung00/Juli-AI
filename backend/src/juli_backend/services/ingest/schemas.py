@@ -392,6 +392,183 @@ class ShopeePromotionDailyRow(RowBase):
         return (self.date, self.promo_type)
 
 
+class ShopeePromotionProgrammeDailyRow(RowBase):
+    """``shopee.promotion_programme_daily`` (batch 8, Connector 0.3.40): one day x one programme of
+    Phân tích bán hàng › Khuyến mãi (the performance-list answer's own rows and field names).
+    ``promotion_type`` is Shopee's raw id: 2 (shop programme) and 3 (combo) are confirmed, 4 is not
+    (an add-on deal is assumed, unconfirmed), so no label is derived from it here."""
+
+    promotion_id: ItemId
+    promotion_type: Annotated[int, Field(ge=0, le=999)]
+    promotion_name: Annotated[str, StringConstraints(max_length=255)] | None = None
+    #: unix seconds, as Seller Centre answers
+    start_time: Annotated[int, Field(ge=0, le=10**10)] | None = None
+    end_time: Annotated[int, Field(ge=0, le=10**10)] | None = None
+    sales: Money | None = None
+    orders: Count | None = None
+    units: Count | None = None
+    buyers: Count | None = None
+    sales_per_buyer: Money | None = None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.date, self.promotion_id)
+
+
+class ShopeeFlashSaleSlotDailyRow(RowBase):
+    """``shopee.flash_sale_slot_daily`` (batch 8, Connector 0.3.40): one Flash Sale slot
+    (``flash_sale_id``) of the overview list, on the slot's start day; its totals so far."""
+
+    flash_sale_id: ItemId
+    end_day: date | None = None
+    sales: Money | None = None
+    orders: Count | None = None
+    units: Count | None = None
+    buyers: Count | None = None
+    sales_per_buyer: Money | None = None
+    product_impression: Count | None = None
+    product_clicks: Count | None = None
+    reminder_clicks: Count | None = None
+    #: the capture does not show its scale (a fraction or a percent): kept as sent
+    conversion_rate: Ratio | None = None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.date, self.flash_sale_id)
+
+
+#: Seller Centre's "not available" value in the voucher list's contribution columns (capture
+#: 2026-12-09): stored as NULL, never as a number.
+SC_NOT_AVAILABLE = -1_000_000
+#: A Seller Centre enum (status, creator / voucher / reward type, funding type): kept as sent.
+ScCode = Annotated[str, StringConstraints(max_length=32)]
+
+
+def _code_or_none(value: Any) -> Any:
+    """A number or a string enum as a short string (``2`` -> ``"2"``)."""
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, int | float | Decimal):
+        return str(int(value)) if value == int(value) else str(value)
+    return value
+
+
+def _not_available_is_none(value: Any) -> Any:
+    """Seller Centre's -1000000 sentinel is "not available": NULL."""
+    try:
+        if (
+            value is not None
+            and not isinstance(value, bool)
+            and Decimal(str(value)) == SC_NOT_AVAILABLE
+        ):
+            return None
+    except (ArithmeticError, ValueError):
+        return value
+    return value
+
+
+#: the voucher list's creator_type / voucher_type of the DVHT smart voucher ("Voucher Thông Minh
+#: của Dịch Vụ Hiển Thị"): ads-funded, so its cost is kept apart from the shop's own vouchers
+DVHT_SMART_VOUCHER = ("2", "13")
+
+
+class ShopeeVoucherDailyRow(RowBase):
+    """``shopee.voucher_daily`` (batch 8, Connector 0.3.40, A7): one voucher x one day of Phân tích
+    bán hàng › Voucher (``/api/mydata/marketing/voucher/performance/``, ``period=day``), the
+    answer's own field names. The DVHT smart voucher (:data:`DVHT_SMART_VOUCHER`) is ads-funded:
+    :attr:`ads_funded` keeps it apart (its cost is never added on top of the ads spend)."""
+
+    promotion_id: ItemId
+    voucher_name: Annotated[str, StringConstraints(max_length=255)] | None = None
+    voucher_code: Annotated[str, StringConstraints(max_length=64)] | None = None
+    creator_type: ScCode | None = None
+    voucher_type: ScCode | None = None
+    reward_type: ScCode | None = None
+    funding_type: ScCode | None = None
+    status: ScCode | None = None
+    create_time: Annotated[int, Field(ge=0, le=10**10)] | None = None
+    start_time: Annotated[int, Field(ge=0, le=10**10)] | None = None
+    end_time: Annotated[int, Field(ge=0, le=10**10)] | None = None
+    buyers: Count | None = None
+    sales: Money | None = None
+    sales_per_buyer: Money | None = None
+    claims: Count | None = None
+    orders: Count | None = None
+    usage_rate: Ratio | None = None
+    cost: Money | None = None
+    units: Count | None = None
+    shopee_contribution: Money | None = None
+    seller_contribution: Money | None = None
+    rovi: Money | None = None
+    new_followers: Count | None = None
+    viewers: Count | None = None
+    follower_contribution: Money | None = None
+    claim_rate: Ratio | None = None
+
+    @field_validator(
+        "creator_type", "voucher_type", "reward_type", "funding_type", "status", mode="before"
+    )
+    @classmethod
+    def _codes(cls, value: Any) -> Any:
+        return _code_or_none(value)
+
+    @field_validator(
+        "shopee_contribution",
+        "seller_contribution",
+        "follower_contribution",
+        "rovi",
+        "cost",
+        "sales",
+        "sales_per_buyer",
+        "usage_rate",
+        "claim_rate",
+        mode="before",
+    )
+    @classmethod
+    def _sentinel(cls, value: Any) -> Any:
+        return _not_available_is_none(value)
+
+    @property
+    def ads_funded(self) -> bool:
+        return (self.creator_type, self.voucher_type) == DVHT_SMART_VOUCHER
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.date, self.promotion_id)
+
+
+class ShopeeFlashSaleProductDailyRow(RowBase):
+    """``shopee.flash_sale_product_daily`` (batch 8, Connector 0.3.40, A7): one product (no
+    ``model_id``) or one of its models in one Flash Sale slot, on the slot's start day
+    (``/api/mydata/v3/marketing/flash-sale-details/product-ranking/``, joined on
+    ``flash_sale_id = promotion_id``)."""
+
+    flash_sale_id: ItemId
+    item_id: ItemId
+    model_id: ItemId | None = None
+    end_day: date | None = None
+    sequence: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    item_name: Annotated[str, StringConstraints(max_length=255)] | None = None
+    model_name: Annotated[str, StringConstraints(max_length=255)] | None = None
+    sku: Annotated[str, StringConstraints(max_length=100)] | None = None
+    parent_sku: Annotated[str, StringConstraints(max_length=100)] | None = None
+    status: ScCode | None = None
+    deleted: bool | None = None
+    campaign_stock: Count | None = None
+    discount_price: Money | None = None
+    orders: Count | None = None
+    units: Count | None = None
+    sales: Money | None = None
+    reminder_clicks: Count | None = None
+    product_impression: Count | None = None
+    product_clicks: Count | None = None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _code(cls, value: Any) -> Any:
+        return _code_or_none(value)
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.date, self.flash_sale_id, self.item_id, self.model_id or "")
+
+
 # -- period rows (``period.granularity == "period"``, ADR-117 §2) ----------------------
 
 

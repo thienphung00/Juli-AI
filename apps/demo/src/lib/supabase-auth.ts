@@ -13,6 +13,7 @@
  * survives new tabs and a browser restart; sign-out clears both stores.
  */
 
+import { clearAllCaches } from "./cache/store";
 import { readPersistent, removePersistent, writePersistent } from "./persistent-storage";
 
 export interface AuthSession {
@@ -156,6 +157,8 @@ export function clearAuthSession(): void {
     return;
   }
 
+  // batch-8: logout leaves nothing of the shop in the browser cache.
+  clearAllCaches();
   removePersistent(AUTH_SESSION_STORAGE_KEY);
 }
 

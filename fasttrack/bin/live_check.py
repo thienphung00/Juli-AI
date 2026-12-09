@@ -182,7 +182,18 @@ def reference_from_rows(
     # is stale (a day built before the lines last changed).
     recounted = shop_platform == "tiktok" and p_days == 0 and recount is not None
     stale = recounted and stored_orders is not None and stored_orders != recount
-    if lines_stand_in:
+    per_day = (
+        partial
+        and daily.get("missing_line_days") is not None
+        and int(daily["missing_line_days"]) == wd - p_days
+    )
+    if per_day:
+        # B8 (A14): ONE or more days lack Seller Centre totals. The Seller Centre days compare with
+        # the Seller Centre totals and only the missing days with the order lines (the dashboard
+        # sums per day: loaders / compute.py), never the whole window swapped to line sums.
+        gmv = (gmv or Decimal(0)) + (_d(daily.get("missing_line_gmv")) or Decimal(0))
+        orders = (orders or Decimal(0)) + (_d(daily.get("missing_line_orders")) or Decimal(0))
+    elif lines_stand_in:
         gmv, orders = _d(daily.get("line_gmv")), stored_orders
         if recounted:
             orders = recount
@@ -197,7 +208,8 @@ def reference_from_rows(
         "platform_days": p_days,
         "daily_days": int(daily.get("days") or 0),
         "window_days": wd,
-        "fallback": lines_stand_in and partial,
+        "fallback": (lines_stand_in or per_day) and partial,
+        "per_day_fallback": per_day,
         "lines_basis": recounted,
         "line_days": line_days,
         "stale_lines": stale,
@@ -310,6 +322,34 @@ def _lines_band(metric: str, ref: dict[str, Any]) -> tuple[Decimal, Decimal]:
     return -(TOL_MONEY + lo * avg * scale), TOL_MONEY + hi * avg * scale
 
 
+def _metric_band(metric: str, ref: dict[str, Any]) -> tuple[Decimal, Decimal]:
+    """The accepted ``api - reference`` band of gmv / orders: the one-sided lines band for a TikTok
+    lines-basis shop, else the plain tolerance."""
+    if ref.get("lines_basis"):
+        return _lines_band(metric, ref)
+    tol = _tol("count" if metric == "orders" else "money", metric, ref)
+    return -tol, tol
+
+
+def aov_passes(api: dict[str, Decimal | None], ref: dict[str, Any]) -> bool | None:
+    """B8 (A14): AOV = GMV / đơn, so when GMV and đơn both pass it passes too. Its band is derived
+    from both: the extreme ratios of (reference GMV + GMV band) / (reference đơn + đơn band), with
+    the money tolerance for display rounding. None when GMV or đơn does not pass (or is missing):
+    the plain AOV rule then applies, and the AOV follows the failing parent."""
+    g, o, big_g, big_o = api.get("gmv"), api.get("orders"), ref.get("gmv"), ref.get("orders")
+    if None in (g, o, big_g, big_o, api.get("aov")) or not big_o:
+        return None
+    gl, gh = _metric_band("gmv", ref)
+    ol, oh = _metric_band("orders", ref)
+    if not (gl <= g - big_g <= gh and ol <= o - big_o <= oh):
+        return None
+    corners = [(big_g + dg) / (big_o + do) for dg in (gl, gh) for do in (ol, oh) if big_o + do > 0]
+    if not corners:
+        return None
+    a = api["aov"]
+    return min(corners) - TOL_MONEY <= a <= max(corners) + TOL_MONEY
+
+
 def likely_cause(
     metric: str, kind: str, api: Decimal | None, sql: Decimal | None, ref: dict[str, Any]
 ) -> str:
@@ -384,6 +424,11 @@ def compare(api: dict[str, Decimal | None], ref: dict[str, Any]) -> list[Check]:
             add(MISMATCH, likely_cause(key, kind, a, s, ref))
         elif key == "orders" and ref.get("stale_lines"):
             add(MISMATCH, likely_cause(key, kind, a, s, ref))
+        elif key == "aov" and aov_passes(api, ref):
+            if ref["fallback"]:
+                add(FALLBACK, "FALLBACK (partial_daily, lines stand in)")
+            else:
+                add(OK, "" if a == s else "follows gmv and đơn (both pass)")
         elif ref.get("lines_basis") and key in ("gmv", "orders", "aov"):
             low, high = _lines_band(key, ref)
             if low <= a - s <= high:
@@ -601,6 +646,24 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
         .mappings()
         .one()
     )
+    # B8 (A14): the stored line sums of the days WITHOUT Seller Centre totals (per-day fallback)
+    missing = (
+        (
+            await session.execute(
+                text(
+                    "select sum(line_gmv) missing_line_gmv, sum(line_orders) missing_line_orders, "
+                    "count(line_gmv) missing_line_days from shop_metrics_daily "
+                    "where shop_id=:s and order_type='confirmed' and day between :a and :b "
+                    "and day not in (select day from platform_daily_metrics where shop_id=:s "
+                    "and platform=:p and dataset='shop_overview' and stream='total' and "
+                    "segment='all' and order_type='confirmed' and day between :a and :b)"
+                ),
+                {**p, "p": platform},
+            )
+        )
+        .mappings()
+        .one()
+    )
     # B7: the sales rule recounted straight from order_lines (paid line, qty > 0, no refund
     # status; compute.line_orders), and the orders cancelled before payment (no paid line)
     recount = (
@@ -620,7 +683,7 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
         .mappings()
         .one()
     )
-    return dict(plat), {**dict(daily), **dict(recount)}
+    return dict(plat), {**dict(daily), **dict(recount), **dict(missing)}
 
 
 async def in_process_api(

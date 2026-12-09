@@ -80,16 +80,17 @@ export const isRefused = (v: Pick<CardVersion, "status"> | Pick<VersionBrief, "s
 
 /** The card as it reads when version `v` is the one in view (its evaluation over the card). */
 export function cardOfVersion(card: Card, v: CardVersion): Card {
-  if (isRefused(v) || !v.five_numbers) return card;
+  // B8 (G7): a version without five_numbers (a listing, an ads purpose) is still a version: its own inputs, sheet and result
+  if (isRefused(v)) return card;
   return {
     ...card,
     version: v.version,
     reason: v.reason ?? card.reason,
     change: v.change ?? card.change,
-    inputs: v.inputs,
+    inputs: v.inputs ?? card.inputs,
     whatif: v.whatif ?? card.whatif,
     certain: v.certain ?? card.certain,
-    five_numbers: v.five_numbers,
+    five_numbers: v.five_numbers ?? card.five_numbers,
     floor: v.floor ?? card.floor,
     spend: v.spend === undefined ? card.spend : v.spend,
     predicted: v.predicted ?? card.predicted,
@@ -185,7 +186,7 @@ export function ackOf(detail: Pick<CardDetail, "acknowledged_breaches" | "card" 
 
 export function queueLabel(queue: number | null | undefined): string {
   if (!num(queue)) return DASH;
-  return queue === 1 ? "#1 · Đang ở Quyết định" : `#${queue} · Xếp hàng`;
+  return `#${queue}`;
 }
 
 export const CLOSED_STATUSES: readonly string[] = ["rejected", "expired", "executed", "superseded", "withdrawn"];
@@ -265,6 +266,8 @@ export interface TableCell {
   readonly d: string;
   readonly tone: Tone | "plain" | "muted";
   readonly bad: boolean;
+  /** G7: the input this "—" waits for; the cell offers the link ("Nhập giá vốn"). */
+  readonly action?: "cost";
 }
 
 export interface TableRow {
@@ -283,10 +286,24 @@ function rowFrom(key: string, label: string, sub: string, today: string | null, 
 /** "—": a version without an estimable result (#151: no "ước tính" wording). */
 export const NOT_ESTIMABLE = "—";
 
+/** Reason codes (backend `reasons.REASON_TEXT`) that wait for the shop's giá vốn. */
+const COST_REASONS: readonly string[] = ["profit_cost_missing", "profit_no_cost_data"];
+
+/** True when a reason code waits for the shop's giá vốn. */
+export const costReason = (code: string | null | undefined): boolean => code !== null && code !== undefined && COST_REASONS.includes(code);
+
+/** True when the version's own reason says the missing input is the giá vốn. */
+export function costMissing(v: Pick<CardVersion, "result" | "floor">): boolean {
+  const r = v.result;
+  const code = r?.option?.reason_code ?? r?.forecast?.reason_code ?? r?.reason ?? null;
+  return costReason(code) || (v.floor?.unknown_skus?.length ?? 0) > 0;
+}
+
 /** The versions as columns next to "Hôm nay". U1 (2026-11-17): the rows follow the card's kind (`card-rows.ts`): a listing change has its field and no money rows, an offer has Δ GMV · Δ lợi nhuận · Δ đơn · biên (and Chi phí / hoà vốn only when it costs), ads and affiliate their own; a row that cannot be computed is one line saying why. */
 export function versionTable(card: Card, versions: readonly CardVersion[]): TableRow[] {
   const per = versions.map((v) => {
-    if (isRefused(v) || !v.five_numbers) return null;
+    // only a refused version has no figures at all; one without five_numbers still shows what the API returned (G7)
+    if (isRefused(v)) return null;
     return { v, c: cardOfVersion(card, v) };
   });
   const strat = strategyOf(card.change_kind, card.family);
@@ -301,6 +318,9 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
     const v = num(days) && days > 0 ? `${sm(n / days)}/ngày` : sm(n);
     return { v: noise ? `${v} ${NOISE_TAG}` : v, d, tone: noise ? "muted" : n > 0 ? "up" : n < 0 ? "down" : "flat", bad: false };
   };
+  // G7: a "—" whose reason is a missing giá vốn carries the link to enter it; a figure that exists is left alone
+  const withAction = (cell: TableCell, p: NonNullable<(typeof per)[number]>): TableCell =>
+    cell.v === DASH || cell.v === NOT_ESTIMABLE ? (costMissing(p.v) ? { ...cell, action: "cost" } : cell) : cell;
   const gmvRow = rowFrom(
     "gmv",
     "Δ GMV",
@@ -308,9 +328,9 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
     null,
     cellOf((p) => {
       const r = p.v.result;
-      if (!r || !r.estimable) return muted(NOT_ESTIMABLE);
+      if (!r || !r.estimable) return withAction(muted(NOT_ESTIMABLE), p);
       const o = optOf(p);
-      return money(r.own?.delta?.gmv?.p50 ?? null, r.own?.days, Boolean(o?.estimable && o.within_noise?.includes("gmv")));
+      return withAction(money(r.own?.delta?.gmv?.p50 ?? null, r.own?.days, Boolean(o?.estimable && o.within_noise?.includes("gmv"))), p);
     }),
   );
   const profitRow = rowFrom(
@@ -320,9 +340,9 @@ export function versionTable(card: Card, versions: readonly CardVersion[]): Tabl
     null,
     cellOf((p) => {
       const r = p.v.result;
-      if (!r || !r.estimable) return muted(NOT_ESTIMABLE);
+      if (!r || !r.estimable) return withAction(muted(NOT_ESTIMABLE), p);
       const o = optOf(p);
-      return money(r.own?.delta?.profit?.p50 ?? null, r.own?.days, Boolean(o?.estimable && o.within_noise?.includes("profit")));
+      return withAction(money(r.own?.delta?.profit?.p50 ?? null, r.own?.days, Boolean(o?.estimable && o.within_noise?.includes("profit"))), p);
     }),
   );
   const costRow = rowFrom(

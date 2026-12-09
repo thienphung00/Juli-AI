@@ -75,7 +75,7 @@ export const KINDS_92: readonly { readonly key: Kind92; readonly name: string; r
   { key: "cover_image", name: "Ảnh bìa", drivers: "CTR" },
   { key: "description_first_line", name: "Mô tả sản phẩm", drivers: "CTOR" },
   { key: "affiliate", name: "Affiliate / KOL", drivers: "đơn affiliate" },
-  { key: "price_display", name: "Hiển thị giá + listing", drivers: "CTR · CTOR · lượt xem" },
+  { key: "price_display", name: "Ghi đơn giá trên ảnh bìa + listing", drivers: "CTR · CTOR · lượt xem" },
 ];
 
 export const kindName92 = (k: string): string => KINDS_92.find((x) => x.key === k)?.name ?? k;
@@ -96,7 +96,7 @@ export const SERVER_KIND_NAMES: Readonly<Record<string, string>> = {
   cover_image: "Ảnh bìa",
   description_first_line: "Mô tả sản phẩm",
   affiliate: "Affiliate / KOL",
-  price_display: "Hiển thị giá",
+  price_display: "Ghi đơn giá trên ảnh bìa",
   listing_hide: "Ẩn listing",
   listing_relist: "Đưa lại listing",
 };
@@ -367,13 +367,15 @@ function windowHours(c: { start: string; end: string; startHour?: string; endHou
   }
   return { problem: null, fields };
 }
+const vnDay = (iso: string): string => iso.split("-").reverse().join("/");
 function dateProblem(start: string, end: string, maxDays: number | null): string | null {
   if (!start || !end) return null;
   const a = Date.parse(`${start}T00:00:00Z`);
   const b = Date.parse(`${end}T00:00:00Z`);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  if (b < a) return "Ngày kết thúc phải từ ngày bắt đầu trở đi.";
-  if (maxDays !== null && Math.round((b - a) / 86_400_000) + 1 > maxDays) return `Chạy tối đa ${maxDays} ngày.`;
+  if (b < a) return `Ngày kết thúc ${vnDay(end)} phải từ ngày bắt đầu ${vnDay(start)} trở đi.`;
+  const days = Math.round((b - a) / 86_400_000) + 1;
+  if (maxDays !== null && days > maxDays) return `Từ ${vnDay(start)} đến ${vnDay(end)} là ${days} ngày, chạy tối đa ${maxDays} ngày.`;
   return null;
 }
 const clip = (s: string, n = 60): string => (s.length > n ? s.slice(0, n) : s);
@@ -614,8 +616,8 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
       if (a.lever === "roas") {
         if (a.roasMode === "system") return { problem: null, version: { kind: "ads", label: "ROAS do hệ thống tối ưu", lever: "roas", ...campaign, roas_mode: "system", ...when } };
         const n = num(a.roasTarget);
-        if (n === null || n <= 0) return no("Nhập ROAS mục tiêu.");
-        return { problem: null, version: { kind: "ads", label: clip(`ROAS mục tiêu ${oldNum(n, 1)}`), lever: "roas", ...campaign, roas_mode: "custom", roas_target: n, ...when } };
+        if (n === null || n <= 0) return no("Nhập Mục tiêu ROAS.");
+        return { problem: null, version: { kind: "ads", label: clip(`Mục tiêu ROAS ${oldNum(n, 1)}`), lever: "roas", ...campaign, roas_mode: "custom", roas_target: n, ...when } };
       }
       const item = a.itemId || id;
       return { problem: null, version: { kind: "ads", label: a.lever === "add_product" ? "Thêm sản phẩm vào chiến dịch" : "Gỡ sản phẩm khỏi chiến dịch", lever: a.lever, campaign_key: a.campaignKey, item_id: item, ...when } };
@@ -856,8 +858,8 @@ const VOUCHER_TYPES: Readonly<Record<string, string>> = {
 };
 
 const ADS_LEVERS: Readonly<Record<string, string>> = {
-  budget: "Ngân sách mỗi ngày",
-  roas: "ROAS mục tiêu",
+  budget: "Ngân sách hàng ngày",
+  roas: "Mục tiêu ROAS",
   add_product: "Thêm sản phẩm",
   remove_product: "Bỏ sản phẩm",
   keywords: "Từ khoá và giá thầu",
@@ -1023,8 +1025,8 @@ export function versionFacts(v: BuilderVersion, names: VersionNames = {}): { rea
       if (budget !== null) add("budget", "Ngân sách mới mỗi ngày", vnd(budget));
       if (v["unlimited"] === true) add("budget", "Ngân sách mới mỗi ngày", "Không giới hạn");
       const roas = n_(v["roas_target"]);
-      if (roas !== null) add("roas", "ROAS mục tiêu mới", formatRoas(roas));
-      if (v["roas_mode"] === "system") add("roas", "ROAS mục tiêu mới", "Do hệ thống tối ưu");
+      if (roas !== null) add("roas", "Mục tiêu ROAS mới", formatRoas(roas));
+      if (v["roas_mode"] === "system") add("roas", "Mục tiêu ROAS mới", "Do hệ thống tối ưu");
       dates();
       if (v["item_id"] !== undefined) add("item", "Sản phẩm", product(v["item_id"]));
       for (const k of Array.isArray(v["keywords"]) ? (v["keywords"] as Record<string, unknown>[]) : []) add(`k:${s_(k["keyword"])}`, s_(k["keyword"]), vnd(n_(k["bid"])));
@@ -1059,7 +1061,7 @@ export function versionFacts(v: BuilderVersion, names: VersionNames = {}): { rea
     }
     case "price_display":
       add("text", "Dòng hiển thị", s_(v["text"]) || "giá mỗi đơn vị");
-      return { type: "Hiển thị giá", facts };
+      return { type: "Ghi đơn giá trên ảnh bìa", facts };
     case "listing_relist": {
       const stock = n_(v["stock"]);
       if (stock !== null) add("stock", "Tồn", fmt(stock));

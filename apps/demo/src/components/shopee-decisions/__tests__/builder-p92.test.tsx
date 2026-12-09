@@ -34,7 +34,7 @@ function chooseKind(key: string) {
 async function addVoucher(builder: FakeBuilder, value: string, min: string) {
   chooseKind("voucher");
   fireEvent.change(await screen.findByRole("textbox", { name: "Giá trị" }), { target: { value } });
-  fireEvent.change(screen.getByRole("textbox", { name: "Đơn tối thiểu" }), { target: { value: min } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Giá trị đơn hàng tối thiểu" }), { target: { value: min } });
   await waitFor(() => expect(lastVersions(builder, "evaluate")[0]).toMatchObject({ kind: "voucher", value: Number(value), min_spend: Number(min) }));
   await waitFor(() => expect(screen.getByTestId("p2-add")).toBeEnabled());
   fireEvent.click(screen.getByTestId("p2-add"));
@@ -167,7 +167,7 @@ describe("P92 · voucher 5k/100k và 10k/100k", () => {
     await screen.findByText("Gợi ý từ AOV của sản phẩm (124,143 đ)");
     fireEvent.click(screen.getByRole("button", { name: "10k / 150k" }));
     expect(screen.getByRole("textbox", { name: "Giá trị" })).toHaveValue("10000");
-    expect(screen.getByRole("textbox", { name: "Đơn tối thiểu" })).toHaveValue("150000");
+    expect(screen.getByRole("textbox", { name: "Giá trị đơn hàng tối thiểu" })).toHaveValue("150000");
   });
 
   it("the result block names the driver metrics with CTOR, the basis and the break-even", async () => {

@@ -113,7 +113,20 @@ export type MetricId =
   | "kol_share"
   | "kol_commission"
   | "kol_net"
-  | "kol_status";
+  | "kol_status"
+  | "promo_programme_gmv"
+  | "promo_programme_orders"
+  | "promo_programme_units"
+  | "promo_programme_buyers"
+  | "promo_programme_gmv_per_buyer"
+  | "flash_sale_slot_gmv"
+  | "flash_sale_slot_orders"
+  | "flash_sale_slot_units"
+  | "flash_sale_slot_buyers"
+  | "flash_sale_slot_gmv_per_buyer"
+  | "flash_sale_slot_impressions"
+  | "flash_sale_slot_clicks"
+  | "flash_sale_slot_ctr";
 
 export interface MetricDefinition {
   readonly id: MetricId;
@@ -214,6 +227,19 @@ export const METRIC_DEFS: Readonly<Record<MetricId, MetricDefinition>> = {
   kol_commission: { id: "kol_commission", label_vi: "Hoa hồng KOL", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   kol_net: { id: "kol_net", label_vi: "Lợi nhuận ròng KOL", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   kol_status: { id: "kol_status", label_vi: "Hiệu quả KOL", unit: "status", rounding: "none", summable: false, perDayAllowed: false },
+  promo_programme_gmv: { id: "promo_programme_gmv", label_vi: "GMV chương trình", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  promo_programme_orders: { id: "promo_programme_orders", label_vi: "Đơn hàng chương trình", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  promo_programme_units: { id: "promo_programme_units", label_vi: "Sản phẩm bán chương trình", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  promo_programme_buyers: { id: "promo_programme_buyers", label_vi: "Người mua chương trình", unit: "count", rounding: "whole", summable: false, perDayAllowed: false },
+  promo_programme_gmv_per_buyer: { id: "promo_programme_gmv_per_buyer", label_vi: "GMV / người mua chương trình", unit: "vnd", rounding: "dong", summable: false, perDayAllowed: false },
+  flash_sale_slot_gmv: { id: "flash_sale_slot_gmv", label_vi: "GMV khung Flash Sale", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  flash_sale_slot_orders: { id: "flash_sale_slot_orders", label_vi: "Đơn hàng khung Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  flash_sale_slot_units: { id: "flash_sale_slot_units", label_vi: "Sản phẩm bán khung Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  flash_sale_slot_buyers: { id: "flash_sale_slot_buyers", label_vi: "Người mua khung Flash Sale", unit: "count", rounding: "whole", summable: false, perDayAllowed: false },
+  flash_sale_slot_gmv_per_buyer: { id: "flash_sale_slot_gmv_per_buyer", label_vi: "GMV / người mua khung Flash Sale", unit: "vnd", rounding: "dong", summable: false, perDayAllowed: false },
+  flash_sale_slot_impressions: { id: "flash_sale_slot_impressions", label_vi: "Lượt xem khung Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  flash_sale_slot_clicks: { id: "flash_sale_slot_clicks", label_vi: "Lượt click khung Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  flash_sale_slot_ctr: { id: "flash_sale_slot_ctr", label_vi: "CTR khung Flash Sale", unit: "pct_points", rounding: "pct_0_1", summable: false, perDayAllowed: false },
 };
 
 export const CAPABILITY_IDS = ["read_orders", "read_shop_totals", "read_ads", "write_price", "write_listing", "write_stock", "promo_discount", "promo_flash_sale", "promo_bmsm", "voucher", "bundle", "affiliate_commission", "ads_campaign", "live_schedule", "shop_tab", "unsettled_orders"] as const;

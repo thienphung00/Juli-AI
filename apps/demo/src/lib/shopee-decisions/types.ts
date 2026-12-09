@@ -47,6 +47,9 @@ export interface Quantiles {
   readonly p10: N;
   readonly p50: N;
   readonly p90: N;
+  /** Only on the profit band when p50 is null for an unpriced cost: `profit_cost_missing` and its sentence. */
+  readonly reason_code?: string | null;
+  readonly reason_text?: string | null;
 }
 
 /** Where a listed card stands in the Connector's read-back of "Đã làm". */

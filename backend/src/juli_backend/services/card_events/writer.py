@@ -63,6 +63,7 @@ from juli_backend.services.card_events.outcomes import (
     is_executed,
     not_executed_group,
 )
+from juli_backend.services.kpi_cache import data_version
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -157,7 +158,10 @@ async def insert_event(session: AsyncSession, spec: EventSpec) -> bool:
     insert = postgresql.insert if _dialect(session) == "postgresql" else sqlite.insert
     stmt = insert(CardEvent).values(**values_of(spec)).on_conflict_do_nothing()
     result = await session.execute(stmt)
-    return bool(getattr(result, "rowcount", 0) == 1)
+    written = bool(getattr(result, "rowcount", 0) == 1)
+    if written:
+        data_version.bump_after_commit(session, spec.shop_id)  # B8: the card list shows events
+    return written
 
 
 @asynccontextmanager

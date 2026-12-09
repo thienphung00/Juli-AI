@@ -73,6 +73,7 @@ _REFUSAL_TEXT = {
     "no_tier": "Chưa có bậc giảm nào.",
     "title_too_long": "Tên sản phẩm vượt quá số ký tự cho phép.",
     "invalid_inputs": "Các giá trị nhập vào không tính được.",
+    "profit_unknown": "Chưa biết lợi nhuận hiện tại của sản phẩm nên chưa tính được.",
     "gift_cost_unknown": "Chưa biết giá vốn của quà tặng nên chưa tính được.",
     "no_listing": "Chưa có thông tin niêm yết của sản phẩm này.",
     "description_empty": "Dòng đầu mô tả đang trống.",

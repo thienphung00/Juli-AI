@@ -36,8 +36,8 @@ function Calc({ rows, testId }: { readonly rows: readonly (readonly [string, str
 // ── Voucher ──────────────────────────────────────────────────────────────
 
 const SCOPES = [
-  ["shop", "Mã Giảm Giá shop (cả shop)"],
-  ["product", "Mã Giảm Giá sản phẩm"],
+  ["shop", "Voucher toàn Shop"],
+  ["product", "Voucher sản phẩm"],
   ["follower", "Người theo dõi / khách mới"],
   ["livestream", "Livestream / video"],
 ] as const;
@@ -59,13 +59,13 @@ export function VoucherPanel({ form, set, ctx }: P<"voucher">) {
       {form.scope === "product" && form.items.length > 0 ? (
         <ProductTargets ctx={ctx} onChange={(items) => set({ items })} selected={form.items} title="Sản phẩm của voucher" />
       ) : null}
-      <Seg label="Cách giảm" onChange={(dtype) => set({ dtype })} options={[["amount", "Số tiền (đ)"], ["pct", "Phần trăm (%)"]]} value={form.dtype} />
+      <Seg label="Cách giảm" onChange={(dtype) => set({ dtype })} options={[["amount", "Theo số tiền"], ["pct", "Theo phần trăm"]]} value={form.dtype} />
       <div className="p2-grid">
         <NumIn label="Giá trị" onChange={(value) => set({ value })} placeholder={form.dtype === "amount" ? FORM_DEFAULTS.voucherValue : undefined} suffix={form.dtype === "pct" ? "%" : "đ"} value={form.value} />
-        <NumIn label="Đơn tối thiểu" onChange={(min) => set({ min })} placeholder={FORM_DEFAULTS.voucherMin} suffix="đ" value={form.min} />
-        {form.dtype === "pct" ? <NumIn label="Giảm tối đa (khi giảm %)" onChange={(max) => set({ max })} suffix="đ" value={form.max} /> : null}
-        <NumIn label="Số lượt dùng tối đa" onChange={(usage) => set({ usage })} value={form.usage} />
-        <NumIn label="Giới hạn mỗi người" onChange={(perBuyer) => set({ perBuyer })} value={form.perBuyer} />
+        <NumIn label="Giá trị đơn hàng tối thiểu" onChange={(min) => set({ min })} placeholder={FORM_DEFAULTS.voucherMin} suffix="đ" value={form.min} />
+        {form.dtype === "pct" ? <NumIn label="Mức giảm tối đa" onChange={(max) => set({ max })} suffix="đ" value={form.max} /> : null}
+        <NumIn label="Tổng lượt sử dụng tối đa" onChange={(usage) => set({ usage })} value={form.usage} />
+        <NumIn label="Lượt sử dụng tối đa/Người mua" onChange={(perBuyer) => set({ perBuyer })} value={form.perBuyer} />
         <TextIn label="Bắt đầu" onChange={(start) => set({ start })} type="date" value={form.start} />
         <TextIn label="Kết thúc" onChange={(end) => set({ end })} type="date" value={form.end} />
       </div>
@@ -500,7 +500,7 @@ export function PriceFlashPanel({ form, set, ctx }: P<"price_flash">) {
         <div className="p2-grid">
           <NumIn label="Số lượng (suất)" onChange={(units) => set({ units })} placeholder={FORM_DEFAULTS.flashUnits} value={form.units} />
           <NumIn label="Số giờ của khung" onChange={(slotHours) => set({ slotHours })} placeholder={FORM_DEFAULTS.flashHours} value={form.slotHours} />
-          <TextIn label="Khung giờ bắt đầu" onChange={(slotStart) => set({ slotStart })} type="datetime-local" value={form.slotStart} />
+          <TextIn label="Lựa chọn khung giờ" onChange={(slotStart) => set({ slotStart })} type="datetime-local" value={form.slotStart} />
           <NumIn label="Giới hạn đặt hàng" onChange={(purchaseLimit) => set({ purchaseLimit })} placeholder="Không hạn mức" value={form.purchaseLimit ?? ""} />
         </div>
       ) : null}

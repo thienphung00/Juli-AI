@@ -23,6 +23,8 @@ from typing import Any
 
 from juli_backend.core.observability import describe_error as describe
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.services.kpi_cache import data_version
+from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.shopee_analytics import materialize
 
 logger = logging.getLogger(__name__)
@@ -83,6 +85,7 @@ async def rebuild_shop(session: Any, shop_id: uuid.UUID, *, today: date, days: i
     if not wanted:
         return 0
     written: int = await _step("rebuild", materialize.rebuild_days(session, shop_id, wanted))
+    bump_after_commit(session, shop_id)
     return written
 
 
@@ -123,6 +126,7 @@ async def run_shopee_rebuild(
                 failure_text(exc, "rebuild"),
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
+    await data_version.flush_pending()  # the worker's loop ends with this call: land the bumps
     report = NightlyReport(len(shops), failed, total, skipped)
     logger.info(
         "shopee_layer4_rebuild",

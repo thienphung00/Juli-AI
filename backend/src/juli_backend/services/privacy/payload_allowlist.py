@@ -122,11 +122,19 @@ FORBIDDEN_KEY_FRAGMENTS: tuple[str, ...] = (
     "postal",
     "user_id",
 )
-#: Allowed despite a fragment match: product / platform data, not the buyer. The
-#: variation, promotion program and ad campaign names are the seller's own listing text
-#: (ADR-117 §3).
+#: Allowed despite a fragment match: product / platform data, not the buyer. The variation
+#: (Shopee 'model'), promotion program, promotion, voucher and ad campaign names are the
+#: seller's own listing text (ADR-117 §3).
 FORBIDDEN_FRAGMENT_EXCEPTIONS: frozenset[str] = frozenset(
-    {"item_name", "variation_name", "program_name", "campaign_name"}
+    {
+        "item_name",
+        "variation_name",
+        "program_name",
+        "promotion_name",
+        "campaign_name",
+        "model_name",
+        "voucher_name",
+    }
 )
 
 _AMOUNT: Spec = {

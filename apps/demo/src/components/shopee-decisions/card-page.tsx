@@ -6,7 +6,9 @@ import { ShopeeApiError } from "../../lib/shopee-analytics/client";
 import { DASH, fmt, vnd } from "../../lib/shopee-analytics/format";
 import { useResource } from "../../lib/shopee-analytics/use-resource";
 import { useReco } from "../../lib/shopee-decisions/context";
-import { WITHDRAWABLE, changedInputs, describeInputs, maxInputsFor, rankingLinkOf, stepText } from "../../lib/shopee-decisions/model";
+import { WITHDRAWABLE, changedInputs, currentRoasOf, describeInputs, maxInputsFor, purposeOf, rankingLinkOf, stepHasValue, stepText } from "../../lib/shopee-decisions/model";
+import { shopeeImageSrc } from "../../lib/shopee-analytics/image-src";
+import { formatRoas } from "../../lib/number-format";
 import type { ForecastBlock } from "../../lib/shopee-decisions/forecast-display";
 import { ActualLines, DataThrough } from "./forecast-lines";
 import type { Breach, Card, CardDetail, CardResultBlock as ResultBlock, CardSummary, CardTarget, CardVersion, ExecutionSheet } from "../../lib/shopee-decisions/types";
@@ -118,6 +120,13 @@ export function CardPage({ id, from, version = null }: { readonly id: string; re
       </RecoState>
     </div>
   );
+}
+
+/** A step's before / after value: an image path or id is drawn as the image, never as its raw text. */
+function StepValue({ value, unit }: { readonly value: unknown; readonly unit?: string | null }) {
+  const src = typeof value === "string" && (/\.(svg|png|jpe?g|webp|gif)(\?.*)?$/i.test(value.trim()) || /^[a-z]{2}-[0-9]{8,}-/.test(value.trim())) ? shopeeImageSrc(value) : null;
+  if (src) return <img alt="Ảnh bìa" className="sd-step-img" height={48} src={src} width={48} />;
+  return <>{stepText(value, unit)}</>;
 }
 
 /** Which version the approval was for: the backend's `chosen_version`, else the one whose inputs match what was approved. */
@@ -459,7 +468,7 @@ function CardBody({ detail, initial, onChanged, onRefresh }: { readonly detail: 
               <span className="sd-code">{next.code ?? next.id}</span>
               <span>
                 {next.title}
-                {detail.product_queue === 1 ? ` · còn ${Math.max(0, queueTotal - 1)} thẻ xếp hàng` : ` · đang ở Quyết định; thẻ này lên sau khi ${Math.max(0, (detail.product_queue ?? 1) - 1)} thẻ trước đóng`}
+                {` · sản phẩm có ${queueTotal} thẻ`}
               </span>
             </>
           ) : (
@@ -508,11 +517,21 @@ function CardBody({ detail, initial, onChanged, onRefresh }: { readonly detail: 
                 <h2 className="sa-h2">Thay đổi đề xuất</h2>
               </div>
               <div className="sa-chips">
-                {shown.execution_sheet.steps.map((s) => (
+                {shown.execution_sheet.steps.filter(stepHasValue).map((s) => (
                   <span className="sa-chips__item" key={s.order}>
-                    {s.field}: {stepText(s.before, s.unit)} → <b>{stepText(s.after, s.unit)}</b>
+                    {s.field}: <StepValue unit={s.unit} value={s.before} /> → <b><StepValue unit={s.unit} value={s.after} /></b>
                   </span>
                 ))}
+                {purposeOf(shown) && !shown.execution_sheet.steps.some(stepHasValue) ? (
+                  <span className="sa-chips__item" data-testid="sd-purpose">
+                    Mục đích chiến dịch: <b>{purposeOf(shown)}</b>
+                  </span>
+                ) : null}
+                {currentRoasOf(shown) !== null ? (
+                  <span className="sa-chips__item" data-testid="sd-roas-now">
+                    ROAS hiện tại: <b>{formatRoas(currentRoasOf(shown))}</b>
+                  </span>
+                ) : null}
               </div>
             </>
           )}

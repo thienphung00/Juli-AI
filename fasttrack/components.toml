@@ -154,6 +154,7 @@ paths = [
   "backend/src/juli_backend/api/reviewer.py",
   "backend/src/juli_backend/api/routes/{reviewer,demo_shop_inputs}.py",
   "backend/src/juli_backend/services/{reviewer,sample_shop}/**",
+  "backend/src/juli_backend/workers/tasks/sample_shop_reload.py",
   "scripts/sample_shop/**",
   "scripts/{optimize_product_catalog_scan,optimize_product_strategy_evidence,shopee_analytics_acceptance,shopee_kpi_parity,shopee_kpi_run,shopee_listing_acceptance,shopee_orders_acceptance,shopee_reco_acceptance,shopeeanalytics_keywords,stock_alert_status}.py",
   "docs/runbooks/reviewer-login-runbook.md",

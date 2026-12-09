@@ -40,7 +40,7 @@ from decimal import Decimal
 from typing import Any, TypeVar
 
 from pydantic import ValidationError
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import (
@@ -98,6 +98,7 @@ from juli_backend.services.ingest.rank_guard import (
     ranked_where,
     writer_wins,
 )
+from juli_backend.services.ingest.read_days import SETTLING_DATASETS
 from juli_backend.services.ingest.schemas import (
     DatasetRow,
     IngestBody,
@@ -127,6 +128,7 @@ from juli_backend.services.ingest.writers import (
     write_order_returns,
     write_shop_health,
 )
+from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.privacy.payload_allowlist import allowlist_payload, ingest_endpoint
 from juli_backend.services.stock_alert import history as stock_history
 
@@ -208,16 +210,28 @@ ADS_ONLY_DATASETS = frozenset({"ads_campaign_daily", "ads_campaign_period", "ads
 #: (the DVHT Shop+ keywords). Rows the export loaders post (no ``extension`` source) are not
 #: gated, and an older Connector's other posts are accepted as before.
 CONNECTOR_0_3_39_DATASETS = frozenset({"ads_keyword_period"})
+#: batch 8 (A7): the per-programme promotion rows and the Flash Sale slots, from 0.3.40 only.
+CONNECTOR_0_3_40_DATASETS = frozenset(
+    {
+        "promotion_programme_daily",
+        "flash_sale_slot_daily",
+        "flash_sale_product_daily",
+        "voucher_daily",
+    }
+)
 ADS_TYPES_VERSION_CODE = "ads_types_version"
 
 
 def refuses_for_version(dataset: str, body: IngestBody) -> bool:
-    """True when ``dataset`` came from a Connector older than 0.3.39 (or one naming no version)."""
-    return (
-        dataset in CONNECTOR_0_3_39_DATASETS
-        and body.source == SOURCE_EXTENSION
-        and not min_version.at_least(body.source_version, min_version.VERSION_0_3_39)
-    )
+    """True when ``dataset`` came from a Connector older than the release that first sends it
+    (0.3.39 / 0.3.40), or from one naming no version."""
+    if body.source != SOURCE_EXTENSION:
+        return False
+    if dataset in CONNECTOR_0_3_39_DATASETS:
+        return not min_version.at_least(body.source_version, min_version.VERSION_0_3_39)
+    if dataset in CONNECTOR_0_3_40_DATASETS:
+        return not min_version.at_least(body.source_version, min_version.VERSION_0_3_40)
+    return False
 
 
 #: batch-1201-c C9: the Connector (0.3.37) posts the promotion programme list as a snapshot --
@@ -416,6 +430,37 @@ async def _store_raw(
         )
     ).scalar_one()
     return existing, True
+
+
+async def _advance_settled_read(
+    session: AsyncSession,
+    raw_id: uuid.UUID,
+    platform: str,
+    dataset: str,
+    body: IngestBody,
+) -> None:
+    """batch 8 (G1): a duplicate Connector post of a settling dataset (the A4 closed-day rule,
+    ``read_days.SETTLING_DATASETS``) moves ``captured_at`` forward on its raw payload and on the
+    rows that still come from it. Only the stamp moves: no value is written twice, and a row a
+    later different post owns is left alone."""
+    if body.source != SOURCE_EXTENSION or dataset not in SETTLING_DATASETS:
+        return
+    captured = body.captured_at.astimezone(UTC).replace(tzinfo=None)
+    await session.execute(
+        update(IngestRawPayload)
+        .where(IngestRawPayload.id == raw_id, IngestRawPayload.captured_at < captured)
+        .values(captured_at=captured)
+    )
+    await session.execute(
+        update(PlatformDailyMetric)
+        .where(
+            PlatformDailyMetric.raw_payload_id == raw_id,
+            PlatformDailyMetric.platform == platform,
+            PlatformDailyMetric.dataset == dataset,
+            PlatformDailyMetric.captured_at < captured,
+        )
+        .values(captured_at=captured)
+    )
 
 
 def _raw_copy(platform: str, dataset: str, body: IngestBody) -> dict[str, Any]:
@@ -1076,6 +1121,10 @@ async def ingest(
         now=now,
     )
     warnings: list[str] = []
+    if duplicate:
+        # batch 8 (G1): a later identical read still counts as read at its own time, so a settled
+        # re-read of an unchanged closed day closes its A4 hole (nothing else is written)
+        await _advance_settled_read(session, raw_id, platform, dataset, body)
     if not duplicate:
         provenance: dict[str, Any] = {
             "shop_id": shop_id,
@@ -1102,6 +1151,7 @@ async def ingest(
             # tag 4: the days of the orders written, not only the payload period
             order_refs=_order_refs(rows),
         )
+    bump_after_commit(session, shop_id)  # B8: every accepted post, duplicates and status stamps
     if status is not None:
         clear_superseded_drift(status, body.source_version, now)
     await _record_status(

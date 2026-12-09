@@ -91,6 +91,12 @@ export const READER_ENDPOINTS = {
   // active calls are kept as it loads them; metrics is kept AND replayed (GET) with one day's range.
   promotion_daily: { method: "GET", path: "/api/mydata/marketing/new-discount/performance-list/" },
   flash_sale: { method: "GET", path: "/api/mydata/marketing/flash-sale/key-metrics/" },
+  // -- batch 8 (0.3.40, A7; capture 2026-11-19, shapes only): the Flash Sale slot list (one page of the
+  // 10 slots that ended last, placed orders), read once per traffic job from the /datacenter tab.
+  flash_sale_slots: { method: "GET", path: "/api/mydata/v2/marketing/flash-sale/overview/" },
+  // batch 8 (0.3.40, A7): per product of a slot, per voucher of a day (capture 2026-12-09)
+  flash_sale_ranking: { method: "GET", path: "/api/mydata/v3/marketing/flash-sale-details/product-ranking/" },
+  voucher_performance: { method: "GET", path: "/api/mydata/marketing/voucher/performance/" },
   // -- shop traffic (Connector 0.3.19): the same two GET reads the daily sync and the backfill send
   // (ENDPOINTS above), replayed in the scheduler's own Truy cập tab for each day still missing.
   traffic_overview: { method: "GET", path: "/api/mydata/v1/product/traffic/overview/" },

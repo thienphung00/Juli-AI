@@ -69,15 +69,16 @@ describe("Quyết định · Shopee · Đề xuất › Thẻ (P100)", () => {
     // UI grill G11: no estimate -> the metric the card moves, in the number's place
     expect(within(bad).getByTestId("dx-fc-profit-value")).toHaveTextContent("—");
     expect(within(bad).getByTestId("dx-target")).toHaveTextContent(/^Tăng /);
-    expect(within(bad).queryByTestId("dx-fc-gmv")).toBeNull();
+    // B8 B2a: the GMV figure stays on the face; only the unpriced figure is "—"
+    expect(within(bad).getByTestId("dx-fc-gmv-value")).toHaveTextContent("—");
     expect(within(bad).getByTestId("dx-cost")).toHaveTextContent("50,000 đ");
   });
 
-  it("one row per product's top card: group · kind, title, product, metric chips, forecast lines, buttons", async () => {
+  it("one row per card (every card of a product is listed): group · kind, title, product, metric chips, forecast lines, buttons", async () => {
     renderReco(<DecisionsView params={params()} />, fakeReco({ list: list(queueCards()) }));
     const top = await screen.findByTestId("sq-card-card-voucher");
-    expect(screen.queryByTestId("sq-card-card-ads")).toBeNull();
-    expect(screen.queryByTestId("sq-card-card-promo")).toBeNull();
+    expect(screen.getByTestId("sq-card-card-ads")).toBeInTheDocument();
+    expect(screen.getByTestId("sq-card-card-promo")).toBeInTheDocument();
     expect(screen.getByTestId("sq-card-card-other")).toBeInTheDocument();
     expect(within(top).getByTestId("dx-fc-profit")).toHaveTextContent(/^Lợi nhuận đóng góp dự kiến/);
     expect(within(top).queryByText(/Δ lợi nhuận/)).toBeNull();
@@ -86,9 +87,9 @@ describe("Quyết định · Shopee · Đề xuất › Thẻ (P100)", () => {
     expect(within(top).getByRole("link", { name: "So sánh" })).toBeInTheDocument();
     expect(within(top).getByRole("link", { name: "Duyệt" })).toHaveAttribute("href", "/decisions?the=card-voucher&from=quyet-dinh");
     const tabs = screen.getByTestId("sd-tabs");
-    expect(within(tabs).getByRole("link", { name: "Đề xuất · 2" })).toBeInTheDocument();
+    expect(within(tabs).getByRole("link", { name: "Đề xuất · 4" })).toBeInTheDocument();
     expect(within(tabs).getByRole("link", { name: /^Thực hiện · / })).toBeInTheDocument();
-    expect(screen.getByTestId("sd-h1")).toHaveTextContent(/^2 thẻ$/);
+    expect(screen.getByTestId("sd-h1")).toHaveTextContent(/^4 thẻ$/);
     expect(screen.getByTestId("sq-builder-link")).toHaveAttribute("href", "/decisions?from=quyet-dinh&tu-tao=1");
     expect(document.body.textContent).not.toMatch(/Tiếp theo cho sản phẩm này|ước tính|Dự kiến/);
   });
@@ -179,7 +180,7 @@ describe("Quyết định · Shopee · Đề xuất › Thẻ (P100)", () => {
     const mega = summaryOf(megaCard(), { product_id: null, product_queue: null });
     renderReco(<DecisionsView params={params()} />, fakeReco({ list: list([...queueCards(), mega]) }));
     await screen.findByTestId("sq-card-card-mega");
-    expect(screen.getAllByTestId(/^sq-card-/)).toHaveLength(3);
+    expect(screen.getAllByTestId(/^sq-card-/)).toHaveLength(5);
   });
 
   it("Thực hiện and Đo lường render their own views (P100)", async () => {

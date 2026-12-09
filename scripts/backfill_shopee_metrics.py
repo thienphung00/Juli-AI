@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from juli_backend.core.config.runtime import async_database_url
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.models import Shop
+from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.shopee_analytics import funnel_check, materialize
 
 
@@ -63,6 +64,7 @@ async def run(args: argparse.Namespace) -> int:
                         written = await materialize.rebuild_days(session, shop_id, days)
                         found = await funnel_check.check_days(session, shop_id, days)
                         await session.commit()
+                    await data_version.bump([shop_id])  # B8: retire the shop's cached reads
                     print(f"{shop_id}: {written} day(s) rebuilt, {len(found)} funnel mismatch(es)")
                 except (
                     SQLAlchemyError,

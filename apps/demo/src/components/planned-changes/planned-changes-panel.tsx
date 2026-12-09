@@ -7,8 +7,8 @@ import { fmtVnd, fmtWhen } from "../../lib/shop-inputs/format";
 import type { PlannedApplied, PlannedChangesApi, PlannedImport, PlannedOverview, PlannedPreview, PlannedRow, RowAction } from "../../lib/planned-changes/types";
 
 /**
- * Cài đặt › Đề xuất kế hoạch (P91 D-13): the shop lists the listing changes it plans or has made in an
- * .xlsx (title, first line of the description, cover image, variation table, hide, relist), uploads it,
+ * Cài đặt › Đề xuất kế hoạch (P91 D-13, 7-E): the shop lists the changes it plans or has made in an
+ * .xlsx (every kind the backend accepts: `all_kinds`, with the columns of `input_columns`), uploads it,
  * reads which rows are refused and the card each valid row becomes, and applies it with a reason. A row
  * marked "hoàn thành" is recorded as done on its date. Every apply is a numbered version. One component
  * for the seller's Settings and for Ops' Cài đặt shop; the API object decides the backend.
@@ -59,6 +59,62 @@ const ACTION: Readonly<Record<RowAction, { label: string; style: CSSProperties }
   rejected: { label: "Từ chối", style: chip("#fdecec", COLOR.red) },
 };
 
+/** The overview as the backend sends it since 7-E (`planned_changes_common.overview()`); the optional parts may be absent on an older API. */
+interface KindInfo {
+  readonly key: string;
+  readonly label: string;
+  /** Column keys (`input_columns`) a row of this kind needs / may fill, when the API names them. */
+  readonly required?: readonly string[];
+  readonly optional?: readonly string[];
+}
+type OverviewAll = PlannedOverview & {
+  readonly all_kinds?: readonly KindInfo[];
+  readonly input_columns?: readonly { readonly key: string; readonly label: string }[];
+};
+
+/** A refused row whose problem came without its text still says why, in Vietnamese. */
+const REFUSAL_FALLBACK: Readonly<Record<string, string>> = {
+  not_writable: "Loại này không tạo từ tệp",
+  builder_refused: "Trình tạo thẻ từ chối",
+  cannot_build: "Không dựng được thẻ",
+  missing_input: "Thiếu cột bắt buộc của loại này",
+  bad_input: "Giá trị cột sai",
+  unknown_campaign: "Chiến dịch lạ",
+};
+
+function KindsList({ overview }: { readonly overview: OverviewAll | null }) {
+  const kinds: readonly KindInfo[] = overview?.all_kinds?.length ? overview.all_kinds : (overview?.kinds ?? []);
+  const columns = overview?.input_columns ?? [];
+  const label = new Map(columns.map((c) => [c.key, c.label]));
+  const names = (keys: readonly string[] | undefined) => (keys ?? []).map((k) => label.get(k) ?? k);
+  return (
+    <>
+      <ul aria-label="Loại thay đổi" data-testid="planned-kinds" style={{ margin: "0 0 8px", padding: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {kinds.map((k) => {
+          const need = names(k.required);
+          const may = names(k.optional);
+          return (
+            <li data-testid={`planned-kind-${k.key}`} key={k.key} style={{ ...chip(COLOR.pinkBg, COLOR.pink), whiteSpace: "normal" }}>
+              <span>{k.label}</span>
+              {need.length > 0 || may.length > 0 ? (
+                <span style={{ color: COLOR.muted, fontWeight: 400 }}>
+                  {need.length > 0 ? ` · cần ${need.join(", ")}` : ""}
+                  {may.length > 0 ? ` · thêm ${may.join(", ")}` : ""}
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {columns.length > 0 ? (
+        <p data-testid="planned-input-columns" style={{ margin: "0 0 8px", fontSize: 13, color: COLOR.body }}>
+          Cột theo loại: {columns.map((c) => c.label).join(" · ")}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 function errorText(e: unknown): string {
   return e instanceof Error && e.message ? e.message : "Không thực hiện được. Bạn thử lại sau ít phút nhé.";
 }
@@ -90,7 +146,7 @@ function RowView({ r }: { readonly r: PlannedRow }) {
       ) : null}
       {r.problems.map((p) => (
         <div key={`${p.kind}-${p.column}`} role="alert" style={{ color: COLOR.red, fontSize: 13 }}>
-          {p.label}
+          {p.label || REFUSAL_FALLBACK[p.kind] || p.kind}
           {p.detail ? `: ${p.detail}` : ""}
         </div>
       ))}
@@ -112,7 +168,7 @@ export interface PlannedChangesPanelProps {
 
 export function PlannedChangesPanel({ api, canEdit = true }: PlannedChangesPanelProps) {
   const [step, setStep] = useState<Step>("tai");
-  const [overview, setOverview] = useState<PlannedOverview | null>(null);
+  const [overview, setOverview] = useState<OverviewAll | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [downloaded, setDownloaded] = useState<string | null>(null);
@@ -186,10 +242,6 @@ export function PlannedChangesPanel({ api, canEdit = true }: PlannedChangesPanel
   const writable = (counts?.create ?? 0) + (counts?.advance ?? 0);
   return (
     <div data-testid="planned-changes" style={{ display: "flex", flexDirection: "column", gap: 16, color: COLOR.ink }}>
-      <p style={{ margin: 0, fontSize: 14, color: COLOR.body, maxWidth: 760 }}>
-        Liệt kê các thay đổi tên, mô tả, ảnh bìa, phân loại, ẩn hoặc nhập hàng lại của sản phẩm trong một tệp. Mỗi dòng hợp lệ thành một thẻ (có mã JC); dòng
-        &ldquo;hoàn thành&rdquo; được ghi nhận vào đúng ngày đã làm. Mỗi lần áp dụng là một phiên bản.
-      </p>
       <div aria-label="Các bước" role="tablist" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {STEPS.map(([id, label]) => (
           <button aria-selected={step === id} key={id} onClick={() => go(id)} role="tab" style={pill(step === id)} type="button">
@@ -206,6 +258,7 @@ export function PlannedChangesPanel({ api, canEdit = true }: PlannedChangesPanel
       {step === "tai" ? (
         <section style={box}>
           <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Mẫu và tải lên</h3>
+          <KindsList overview={overview} />
           <p style={{ margin: "0 0 8px", fontSize: 13, color: COLOR.body }}>
             Các cột: {overview ? overview.columns.map((c) => c.label).join(" · ") : "…"}. Cửa sổ đo tối thiểu {overview?.min_window_days ?? 3} ngày; tên sản phẩm
             tối đa {overview?.max_title_chars ?? 100} ký tự.

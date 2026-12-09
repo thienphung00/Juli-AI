@@ -42,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.models import Shop
 from juli_backend.models.shop_proposals import ShopProposal
+from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.ops import audit
 from juli_backend.services.ops.overview import list_shops
 from juli_backend.services.shopee_analytics import forecast_base
@@ -227,6 +228,7 @@ async def run_one(
         async with with_shop_scope(session, shop_id):
             result = await run_shop(session, shop_id, now=now, trigger=reason)
             await session.commit()
+    await data_version.flush_pending()  # the worker's loop ends with this call: land the bumps
     logger.info(
         "shopee_daily_cards_shop",
         extra={

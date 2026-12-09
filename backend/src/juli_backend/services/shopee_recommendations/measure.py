@@ -44,6 +44,7 @@ from juli_backend.repositories import (
 )
 from juli_backend.services.card_measure import reader
 from juli_backend.services.ingest.item_ids import is_placeholder_item
+from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.shopee_analytics import (
     campaign_ad_days,
     forecast_base,
@@ -1310,6 +1311,7 @@ async def rebuild_outdated_isolated(
     days = (await materialize.outdated_days(session, shop_id))[-materialize.OUTDATED_DAYS_PER_RUN :]
     if not days:
         return 0
+    data_version.bump_after_commit(session, shop_id)
     ok, n = await isolation.isolated(
         session,
         failures,

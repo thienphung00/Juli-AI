@@ -661,6 +661,22 @@ async def month_plan(
 async def plan_with_month(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime, audience: str
 ) -> dict[str, Any]:
+    """:func:`_plan_with_month` through the shop's read cache (B8 A9): the stored result while the
+    shop's ``data_version`` has not moved, computed (and stored) otherwise."""
+    from juli_backend.services.shopee_recommendations import precompute
+
+    return await precompute.read(
+        session,
+        shop_id,
+        precompute.PLAN,
+        precompute.plan_params(audience=audience, now=now),
+        lambda: _plan_with_month(session, shop_id, now=now, audience=audience),
+    )
+
+
+async def _plan_with_month(
+    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime, audience: str
+) -> dict[str, Any]:
     """The shop's draft plan payload (``plans.get_plan``) plus ``month``: ``{"running": ...,
     "with_draft": ...}`` -- Kế hoạch's two totals from :func:`month_plans` (``None`` while the
     month's stored daily rows are missing)."""

@@ -5,6 +5,7 @@ import { useEffect, useId, useRef } from "react";
 import { DASH } from "../../lib/shopee-analytics/format";
 import { MAX_TITLE_CHARS, isRefused, titleCount, versionCode, versionName, versionTag, versionTable, type TableCell, type TableRow } from "../../lib/shopee-decisions/versions";
 import type { Card, CardVersion } from "../../lib/shopee-decisions/types";
+import { useRecoMaybe } from "../../lib/shopee-decisions/context";
 import { TextChip } from "../shopee-analytics/ui";
 
 /**
@@ -127,6 +128,7 @@ const VALUE_TONED = new Set(["sure", "exp", "chi", "floor", "cap", "limit"]);
 const SMALL = new Set(["floor", "cap", "limit"]);
 
 function RowCells({ row, sel, noToday }: { readonly row: TableRow; readonly sel: number; readonly noToday: boolean }) {
+  const host = useRecoMaybe();
   return (
     <>
       <div className="sv-cell sv-cell--label" data-testid={`sv-row-${row.key}`}>
@@ -142,6 +144,11 @@ function RowCells({ row, sel, noToday }: { readonly row: TableRow; readonly sel:
         <div className={`sv-cell ${i === sel ? "sv-cell--sel" : ""} ${c.bad ? "sv-cell--bad" : ""}`} data-testid={`sv-${row.key}-${i + 1}`} key={i}>
           <span className={`sv-cell__v ${VALUE_TONED.has(row.key) ? toneClass(c.tone) : c.tone === "muted" ? "sd-muted" : ""} ${SMALL.has(row.key) ? "sv-cell__v--s" : ""}`}>{c.v}</span>
           {c.d ? <span className={`sv-cell__d sv-cell__d--${c.tone}`}>{c.d}</span> : null}
+          {c.action === "cost" && host && !host.readOnly ? (
+            <a className="sa-link sv-cell__act" data-testid={`sv-${row.key}-${i + 1}-cost`} href={host.links.costImport(null, "quyet-dinh")}>
+              Nhập giá vốn ›
+            </a>
+          ) : null}
         </div>
       ))}
     </>

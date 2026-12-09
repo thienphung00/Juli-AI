@@ -175,6 +175,40 @@ def test_an_ads_sheet_uses_vietnamese_labels_and_drops_unlabelled_keys():
     _no_raw(sh)
 
 
+def test_an_ads_purpose_sheet_has_a_purpose_step_with_before_and_after():
+    sh = sheet.build_sheet(
+        "ads_purpose",
+        {"campaign_id": "c1"},
+        {"purpose": None},
+        {"purpose": "chuyen_doi"},
+        {"purpose": "chuyen_doi"},
+    )
+    (step,) = sh["steps"]
+    assert step["field"] == "Mục đích chiến dịch" and step["key"] == "purpose"
+    assert (step["before"], step["after"], step["copy"]) == (None, "Chuyển đổi", "Chuyển đổi")
+    sh = sheet.build_sheet(
+        "ads_purpose", {"campaign_id": "c1"}, {"purpose": "hien_thi"}, {"purpose": "chuyen_doi"}, {}
+    )
+    assert [(s["before"], s["after"]) for s in sh["steps"]] == [("Hiển thị", "Chuyển đổi")]
+    _no_raw(sh)
+
+
+def test_an_ads_purpose_sheet_without_a_purpose_has_no_step_at_all():
+    sh = sheet.build_sheet(
+        "ads_purpose", {"campaign_id": "c1"}, {"purpose": None}, {"purpose": None}, {}
+    )
+    assert sh["steps"] == []
+    # a budget card still keeps its steps, and purpose rides beside them when present
+    sh = sheet.build_sheet(
+        "ads_budget",
+        {"campaign_id": "c1"},
+        {"daily_budget": 1},
+        {"daily_budget": 2, "purpose": None},
+        {},
+    )
+    assert [s["key"] for s in sh["steps"]] == ["daily_budget"]
+
+
 def test_a_cover_before_never_says_1_of_1_and_a_raw_image_id_is_not_the_after():
     sh = sheet.build_sheet(
         "cover_image",

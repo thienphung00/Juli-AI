@@ -53,6 +53,7 @@ from juli_backend.models.shopee_profit import (
     ShopeeOrderLine,
 )
 from juli_backend.repositories import PlatformDailyMetricsRepo
+from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.shopee_analytics import (
     funnel_check,
     loaders,
@@ -77,7 +78,7 @@ from juli_backend.services.shopee_profit import settled_fee_rates
 from juli_backend.services.shopee_profit.flows import FLOW_ORDER, RESIDUAL_KEY, FlowTable
 from juli_backend.services.shopee_profit.ladder import components_of
 from juli_backend.services.shopee_profit.money import ZERO
-from juli_backend.services.shopee_profit.order_profit import counts_in_sales
+from juli_backend.services.shopee_profit.order_profit import counts_in_product_sales
 from juli_backend.services.shopee_profit.shop_profit import known_cost_net_gmv, unknown_order_count
 
 logger = logging.getLogger(__name__)
@@ -105,9 +106,12 @@ logger = logging.getLogger(__name__)
 #: B6-12): a TikTok settlement's every fee item counts once (``fee_other`` is a fee, affiliate
 #: keys are commission) and the learned rates cover ``fee_other``; 17 (batch 7 C1): a day stores
 #: the ladder components (net_revenue_known, cogs, packaging, fees, shipping_net, offers,
-#: affiliate commission) that were never written. Bump it to rebuild every
+#: affiliate commission) that were never written; 18 (batch 8 A2/A3): a day's per-ad-type split
+#: adds up to its spend (residual type) and the Seller Centre line figures (line_gmv, line_orders,
+#: aov_sc_net_gmv) leave a paid-then-cancelled order out; 19 (batch 8 rework): a day whose typed
+#: rows exceed its total stores ``detail.typed_over_total``. Bump it to rebuild every
 #: shop's stored days automatically (:func:`rebuild_outdated`).
-ROWS_VERSION = 17
+ROWS_VERSION = 19
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
@@ -381,7 +385,11 @@ def day_rows(
     if day_profit is None:
         day_profit = _no_order_day_profit(view, day)
     net_gmv = sum(
-        (ln.order_value - ln.shop_voucher_share for ln, _ in view.pairs if counts_in_sales(ln)),
+        (
+            ln.order_value - ln.shop_voucher_share
+            for ln, _ in view.pairs
+            if counts_in_product_sales(ln)  # batch 8 A3: Seller Centre leaves cancelled out
+        ),
         ZERO,
     )
     shop = {
@@ -412,6 +420,11 @@ def day_rows(
         "detail": {
             "aov_sc_net_gmv": None if not m.line_orders else str(net_gmv),
             "profit_partial": bool(m.profit_is_partial),
+            **(
+                {"typed_over_total": True}
+                if day in view.data.ads_daily.typed_over_total_days
+                else {}
+            ),
             KNOWN_COST_GMV_KEY: str(_money(known_cost_net_gmv(view.pairs))),
             ROWS_VERSION_KEY: ROWS_VERSION,
             **({"unknown_order_count": n} if (n := unknown_order_count(view.pairs)) else {}),
@@ -980,6 +993,7 @@ async def after_ingest(
     day), AND the stored days whose fee estimate used an older phí dịch vụ rate (the
     settlements just written may have moved it). The newest :data:`HOOK_MAX_DAYS` are rebuilt
     inline; the older ones are marked outdated for the daily :func:`rebuild_outdated`."""
+    bump_after_commit(session, shop_id)  # B8 A8: every dataset, before the early return
     if (
         platform not in MATERIALIZED_PLATFORMS
         or dataset in IGNORED_DATASETS

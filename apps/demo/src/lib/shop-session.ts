@@ -14,6 +14,7 @@
  * door's (ADR-094 decision 1), though nothing on that door reads it.
  */
 
+import { clearAllCaches } from "./cache/store";
 import { readPersistent, removePersistent, writePersistent } from "./persistent-storage";
 
 export const ACTIVE_SHOP_STORAGE_KEY = "juli_demo_active_shop";
@@ -28,6 +29,8 @@ export function storeActiveShop(shop: ActiveShop): void {
     return;
   }
 
+  // batch-8: a different shop must never see the previous shop's cached answers.
+  if (readActiveShop()?.id !== shop.id) clearAllCaches();
   writePersistent(ACTIVE_SHOP_STORAGE_KEY, JSON.stringify(shop));
 }
 
@@ -60,6 +63,7 @@ export function clearActiveShop(): void {
     return;
   }
 
+  clearAllCaches();
   removePersistent(ACTIVE_SHOP_STORAGE_KEY);
   removePersistent(ACTIVE_BUSINESS_STORAGE_KEY);
 }

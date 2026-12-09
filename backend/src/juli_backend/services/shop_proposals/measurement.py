@@ -45,6 +45,7 @@ from juli_backend.models.shop_proposals import (
     ShopProposalExecution,
     ShopProposalResult,
 )
+from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.ops.overview import list_shops
 from juli_backend.services.shop_proposals import self_baseline
 from juli_backend.services.shop_proposals.self_baseline import DayTotals, Outcome
@@ -314,6 +315,7 @@ async def measure_shop_proposals(
             if not rows:
                 continue
             await session.execute(insert(ShopProposalResult), rows)
+            data_version.bump_after_commit(session, shop_id)  # B8: results and status are shown
             written += len(rows)
             if outcome.of(due.target).verdict != self_baseline.VERDICT_OPEN:
                 await session.execute(
@@ -360,6 +362,7 @@ async def measure_all(
                 "proposal_results_shop_failed",
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
+    await data_version.flush_pending()  # the worker's loop ends with this call: land the bumps
     summary = FleetSummary(shops=len(shop_ids), failed=failed, counts=total)
     logger.info(
         "proposal_results_complete",

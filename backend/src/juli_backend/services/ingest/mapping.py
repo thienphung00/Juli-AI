@@ -92,6 +92,8 @@ from juli_backend.services.ingest.schemas import (
     ShopeeAffiliateShopCampaignRow,
     ShopeeAffiliateShopPeriodRow,
     ShopeeComboSettingRow,
+    ShopeeFlashSaleProductDailyRow,
+    ShopeeFlashSaleSlotDailyRow,
     ShopeeItemBySourcePeriodRow,
     ShopeeItemBySourceRow,
     ShopeeItemCatalogRow,
@@ -107,6 +109,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeProductPeriodRow,
     ShopeePromotionDailyRow,
     ShopeePromotionPeriodRow,
+    ShopeePromotionProgrammeDailyRow,
     ShopeePromotionRow,
     ShopeeShopHealthDailyRow,
     ShopeeShopOverviewPeriodRow,
@@ -114,6 +117,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeShopTrafficRow,
     ShopeeTrafficOverviewPeriodRow,
     ShopeeTrafficOverviewRow,
+    ShopeeVoucherDailyRow,
     ShopeeVoucherSettingRow,
     l2_segment,
 )
@@ -280,6 +284,9 @@ _KEY_FIELDS = frozenset(
         "ends_on",
         "keyword",
         "keyword_type",
+        # batch 8 (A7): the programme / slot id is the row's item_id
+        "promotion_id",
+        "flash_sale_id",
     }
 )
 _AFFILIATE_KPIS: dict[str, str] = {
@@ -420,6 +427,100 @@ def _promotion_daily(row: ShopeePromotionDailyRow) -> NormalizedRow:
         day=row.date,
         stream=STREAM_PROMO,
         segment=SHOPEE_PROMO_TYPES[row.promo_type],
+        kpis=kpis,
+        extra=extra,
+    )
+
+
+#: batch 8 (A7): a per-programme row's segment is Shopee's raw type id (``type_2``), never a label.
+PROGRAMME_SEGMENT_PREFIX = "type_"
+SEGMENT_FLASH_SLOT = "flash_sale"
+_FLASH_SLOT_KPIS: dict[str, str] = {
+    **_PROMOTION_KPIS,
+    "product_impression": "impressions",
+    "product_clicks": "clicks",
+}
+
+
+def _promotion_programme(row: ShopeePromotionProgrammeDailyRow) -> NormalizedRow:
+    """One programme's day: ``item_id`` holds the programme id (this dataset only)."""
+    kpis, extra = _split(row, _PROMOTION_KPIS)
+    return NormalizedRow(
+        day=row.date,
+        stream=STREAM_PROMO,
+        item_id=row.promotion_id,
+        segment=f"{PROGRAMME_SEGMENT_PREFIX}{row.promotion_type}",
+        kpis=kpis,
+        extra=extra,
+    )
+
+
+def _flash_sale_slot(row: ShopeeFlashSaleSlotDailyRow) -> NormalizedRow:
+    """One Flash Sale slot: ``item_id`` holds the slot id (this dataset only)."""
+    kpis, extra = _split(row, _FLASH_SLOT_KPIS)
+    if row.end_day is not None:
+        extra["end_day"] = row.end_day.isoformat()
+    return NormalizedRow(
+        day=row.date,
+        stream=STREAM_PROMO,
+        item_id=row.flash_sale_id,
+        segment=SEGMENT_FLASH_SLOT,
+        kpis=kpis,
+        extra=extra,
+    )
+
+
+SEGMENT_VOUCHER = "voucher"
+#: the DVHT smart voucher (ads-funded): never in the shop's voucher cost, never added to ads spend
+SEGMENT_VOUCHER_DVHT = "voucher_dvht"
+
+
+def _voucher_daily(row: ShopeeVoucherDailyRow) -> NormalizedRow:
+    """One voucher's day: ``item_id`` holds the voucher id (this dataset only); ``cost`` and the
+    contributions stay in ``extra`` (no -1000000 sentinel survives the row model)."""
+    kpis, extra = _split(row, _PROMOTION_KPIS)
+    return NormalizedRow(
+        day=row.date,
+        stream=STREAM_PROMO,
+        item_id=row.promotion_id,
+        segment=SEGMENT_VOUCHER_DVHT if row.ads_funded else SEGMENT_VOUCHER,
+        kpis=kpis,
+        extra=extra,
+    )
+
+
+#: batch 8 (G2): the level of a ``flash_sale_product_daily`` row, in ``extra["level"]`` and as the
+#: segment prefix (``fp`` product total, ``fm`` one model): a product row already holds its models,
+#: so a sum must pick one level, never both.
+FLASH_LEVEL_PRODUCT = "product"
+FLASH_LEVEL_MODEL = "model"
+FLASH_SEGMENT_PREFIX = {FLASH_LEVEL_PRODUCT: "fp", FLASH_LEVEL_MODEL: "fm"}
+
+
+def flash_level(segment: str) -> str | None:
+    """The level a ``flash_sale_product_daily`` segment names (``None`` for any other segment)."""
+    for level, prefix in FLASH_SEGMENT_PREFIX.items():
+        if segment.startswith(prefix) and len(segment) == len(prefix) + 12:
+            return level
+    return None
+
+
+def _flash_sale_product(row: ShopeeFlashSaleProductDailyRow) -> NormalizedRow:
+    """One product (or model) in one slot: ``segment`` is the level prefix plus a short hash of
+    the slot and model ids (both are also kept in ``extra``, with the level)."""
+    kpis, extra = _split(row, _FLASH_SLOT_KPIS)
+    level = FLASH_LEVEL_PRODUCT if row.model_id is None else FLASH_LEVEL_MODEL
+    extra["level"] = level
+    extra["flash_sale_id"] = row.flash_sale_id
+    if row.model_id is not None:
+        extra["model_id"] = row.model_id
+    if row.end_day is not None:
+        extra["end_day"] = row.end_day.isoformat()
+    return NormalizedRow(
+        day=row.date,
+        stream=STREAM_PROMO,
+        item_id=row.item_id,
+        segment=_short_hash(FLASH_SEGMENT_PREFIX[level], row.flash_sale_id, row.model_id or ""),
         kpis=kpis,
         extra=extra,
     )
@@ -794,6 +895,39 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
         _promotion_daily,
         True,
         "Per day, per promotion type (Khuyến mãi › Biểu đồ).",
+    ),
+    # batch 8 (A7, Connector 0.3.40; gateway CONNECTOR_0_3_40_DATASETS)
+    ("shopee", "promotion_programme_daily"): DatasetSpec(
+        "shopee",
+        "promotion_programme_daily",
+        ShopeePromotionProgrammeDailyRow,
+        _promotion_programme,
+        True,
+        "Per day, per promotion programme, Shopee's raw type id (Khuyến mãi › performance list).",
+    ),
+    ("shopee", "flash_sale_slot_daily"): DatasetSpec(
+        "shopee",
+        "flash_sale_slot_daily",
+        ShopeeFlashSaleSlotDailyRow,
+        _flash_sale_slot,
+        True,
+        "Per Flash Sale slot, on its start day: the slot's totals (Flash Sale › overview list).",
+    ),
+    ("shopee", "flash_sale_product_daily"): DatasetSpec(
+        "shopee",
+        "flash_sale_product_daily",
+        ShopeeFlashSaleProductDailyRow,
+        _flash_sale_product,
+        True,
+        "Per product and model of a Flash Sale slot, on its start day (product ranking).",
+    ),
+    ("shopee", "voucher_daily"): DatasetSpec(
+        "shopee",
+        "voucher_daily",
+        ShopeeVoucherDailyRow,
+        _voucher_daily,
+        True,
+        "Per voucher and day (Voucher › performance list); the DVHT smart voucher kept apart.",
     ),
     ("shopee", "traffic_overview_period"): DatasetSpec(
         "shopee",

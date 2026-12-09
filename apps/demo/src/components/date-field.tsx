@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState, type ComponentPropsWithoutRef, type CSSProperties } from "react";
 
 /**
  * A day field that always reads and writes dd/mm/yyyy. `<input type="date">` shows the day in the
@@ -38,24 +38,31 @@ export function DateField({
   style,
   ariaLabel,
   className,
+  testId,
+  inputProps,
 }: {
   readonly value: string;
   readonly onChange: (iso: string) => void;
   readonly style?: CSSProperties;
   readonly ariaLabel?: string;
   readonly className?: string;
+  readonly testId?: string;
+  /** Extra attributes of the input (disabled, title, aria-invalid, data-*); never value / onChange / type. */
+  readonly inputProps?: Omit<ComponentPropsWithoutRef<"input">, "value" | "onChange" | "type">;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <input
+      {...inputProps}
       aria-label={ariaLabel}
+      data-testid={testId}
       className={className}
       inputMode="numeric"
       onBlur={() => setDraft(null)}
       onChange={(e) => {
         const raw = e.target.value;
-        const iso = parseDay(raw);
-        if (iso) {
+        const iso = raw.trim() === "" ? "" : parseDay(raw);
+        if (iso !== null) {
           setDraft(null);
           onChange(iso);
         } else {
@@ -66,6 +73,71 @@ export function DateField({
       style={style}
       type="text"
       value={draft ?? isoToDisplay(value)}
+    />
+  );
+}
+
+const ISO_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}):(\d{2})$/;
+const VN_TIME = /^(.+?)\s+(\d{1,2}):(\d{2})$/;
+
+export function isoToDisplayTime(iso: string): string {
+  const m = ISO_TIME.exec(iso);
+  return m ? `${isoToDisplay(m[1]!)} ${m[2]!.padStart(2, "0")}:${m[3]}` : iso;
+}
+
+/** "09/12/2026 14:30" or "2026-12-09T14:30" -> "2026-12-09T14:30"; anything else (or a time that does not exist) -> null. */
+export function parseDayTime(text: string): string | null {
+  const t = text.trim();
+  const m = ISO_TIME.exec(t) ?? VN_TIME.exec(t);
+  if (!m) return null;
+  const day = parseDay(m[1]!);
+  const h = Number(m[2]);
+  const min = Number(m[3]);
+  if (day === null || h > 23 || min > 59) return null;
+  return `${day}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+}
+
+/** Like DateField with a time: reads and writes dd/mm/yyyy HH:mm, the value stays the local ISO "YYYY-MM-DDTHH:mm". */
+export function DateTimeField({
+  value,
+  onChange,
+  style,
+  ariaLabel,
+  className,
+  testId,
+  inputProps,
+}: {
+  readonly value: string;
+  readonly onChange: (iso: string) => void;
+  readonly style?: CSSProperties;
+  readonly ariaLabel?: string;
+  readonly className?: string;
+  readonly testId?: string;
+  readonly inputProps?: Omit<ComponentPropsWithoutRef<"input">, "value" | "onChange" | "type">;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      {...inputProps}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      className={className}
+      inputMode="numeric"
+      onBlur={() => setDraft(null)}
+      onChange={(e) => {
+        const raw = e.target.value;
+        const iso = raw.trim() === "" ? "" : parseDayTime(raw);
+        if (iso !== null) {
+          setDraft(null);
+          onChange(iso);
+        } else {
+          setDraft(raw);
+        }
+      }}
+      placeholder="dd/mm/yyyy HH:mm"
+      style={style}
+      type="text"
+      value={draft ?? isoToDisplayTime(value)}
     />
   );
 }

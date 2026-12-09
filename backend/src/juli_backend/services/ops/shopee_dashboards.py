@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.services.shopee_analytics.loaders import load_ad_days
 from juli_backend.services.shopee_analytics.queries import product_price_margin, window_metrics
 from juli_backend.services.shopee_analytics.windows import Window
+from juli_backend.services.shopee_profit.ads_days import UNTYPED_KEYS
 
 PLATFORM = "shopee"
 ORDER_TYPES = ("placed", "paid", "confirmed")
@@ -92,6 +93,11 @@ AD_TYPE_LABELS = {
     "shop_manual": "Dịch vụ hiển thị Shop+",
     "live_stream": "Dịch vụ hiển thị Livestream",
     "other": "Khác",
+    # batch 8: the keys a day's spend sits under when no ad type states it (ads_days.UNTYPED_KEYS)
+    "all": "Khác",
+    "unallocated": "Khác",
+    "period_report": "Khác",
+    "income_topup": "Khác",
 }
 PROMO_LABELS = {
     "all": "Tất cả",
@@ -679,7 +685,7 @@ async def ads(
     # period report spread over its days; a day with none is absent ("chưa có dữ liệu"), not 0
     ad_days = await load_ad_days(session, shop_id, Window(window.start, window.end))
     daily_rows = [
-        (day, kind, t.gmv, t.orders, t.spend, None, None)
+        (day, "other" if kind in UNTYPED_KEYS else kind, t.gmv, t.orders, t.spend, None, None)
         for day, figure in sorted(ad_days.items())
         for kind, t in sorted(figure.by_type.items())
     ] or [

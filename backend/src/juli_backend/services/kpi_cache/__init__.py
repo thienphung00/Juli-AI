@@ -15,6 +15,7 @@ their key prefix, their repository and their envelope type -- nothing else.
 
 from __future__ import annotations
 
+from juli_backend.services.kpi_cache import data_version, read_cache
 from juli_backend.services.kpi_cache.envelope_cache import EnvelopeCache, EnvelopeCodec
 from juli_backend.services.kpi_cache.redis_client import (
     close_shared_redis_client,
@@ -24,6 +25,8 @@ from juli_backend.services.kpi_cache.redis_client import (
 )
 
 __all__ = [
+    "data_version",
+    "read_cache",
     "EnvelopeCache",
     "EnvelopeCodec",
     "close_shared_redis_client",
