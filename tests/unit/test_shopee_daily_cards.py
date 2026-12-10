@@ -151,6 +151,8 @@ async def test_every_run_leaves_one_record_with_its_counts(session):
         "skipped": first.skipped,
         "held_products": 0,
         "reason": None,
+        "overdue": 0,  # D375: the lifecycle step's counts
+        "closed": 0,
     }
     assert first.generated >= 1 and all(n > 0 for n in first.skipped.values())
     await daily.run_shop(session, sid, now=NOW + timedelta(minutes=5))
@@ -168,7 +170,8 @@ async def test_a_run_that_makes_no_card_still_leaves_a_record(session, monkeypat
     [stale] = await _records(session, sid)
     assert (stale["status"], stale["generated"], stale["sent"]) == ("stale", 0, 0)
     assert stale["reason"].startswith("orders_through_")
-    # the next day the cards already out hold their products: 0 new cards, and the record says so
+    # the next day the cards already out are open twins (duplicate rule): 0 new cards, and the
+    # record says why; D375 (batch 9): no card holds its product any more
     first = await daily.run_shop(session, sid, now=NOW)
     monkeypatch.setattr(daily.forecast_base, "stale_marker", lambda *a: None)
     second = await daily.run_shop(session, sid, now=NOW + timedelta(days=1))
@@ -177,7 +180,8 @@ async def test_a_run_that_makes_no_card_still_leaves_a_record(session, monkeypat
     day = daily.local_day(NOW + timedelta(days=1)).isoformat()
     [last] = [r for r in await _records(session, sid) if r["day"] == day]
     assert (last["status"], last["generated"]) == ("done", 0)
-    assert last["held_products"] == second.held_products >= 1
+    assert last["held_products"] == second.held_products == 0
+    assert second.skipped.get("duplicate_open", 0) >= 1
 
 
 def test_the_skip_counts_name_each_reason_once_and_leave_out_zeros():

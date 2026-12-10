@@ -45,6 +45,7 @@ from juli_backend.repositories import (
 from juli_backend.services.card_measure import reader
 from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.kpi_cache import data_version
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_analytics import (
     campaign_ad_days,
     forecast_base,
@@ -459,7 +460,7 @@ async def _read_card(
     if t_at is None:
         report.skip(how)
         return CardReading(skipped=how)
-    t = t_at.date()
+    t = clock.day or lifecycle.vn_day(t_at)  # L5: VN day 0, never before the period start
     if not partial:  # G12: the run days are the measurement days
         plan_days = verdict.run_days(card, plan_days) or plan_days
     final_due = today >= t + timedelta(days=plan_days + 1)
@@ -793,7 +794,7 @@ async def _read_one_set(
         report.skip(how)
         return out
     if cut:  # the days it ran are counted from the confirmed start
-        days -= max((t - cs.started_at.date()).days, 0)
+        days -= max((t - lifecycle.vn_day(cs.started_at)).days, 0)
         if days < config.CUT_MIN_DAYS:
             return out
     if len(ready) == 1:
@@ -1233,7 +1234,7 @@ async def stacked_with_other(
         if when is None:
             continue
         # either day counts: when it was recorded, and when it was confirmed
-        days = [datetime.fromisoformat(when).date()]
+        days = [lifecycle.vn_day(datetime.fromisoformat(when))]
         confirmed = (await verification.clocks(session, shop_id, [p.id]))[p.id].day
         if confirmed is not None:
             days.append(confirmed)
@@ -1384,7 +1385,7 @@ async def run_learning(
     Thực tế, so the measured actuals are durable whatever a later step does."""
     report = LearningReport()
     failures = report.failures
-    today = now.date()
+    today = lifecycle.vn_day(now)  # L5
 
     async def step(name: str, run: Callable[[], Awaitable[T]]) -> T | None:
         return (await isolation.isolated(session, failures, name, run, shop_id=shop_id))[1]
@@ -1572,7 +1573,7 @@ async def backfill_natural(
     natural experiments, to seed its calibration. Reports counts and coverage only."""
     report = BackfillReport()
     obs: list[Observation] = []
-    today = now.date()
+    today = lifecycle.vn_day(now)  # L5
     first_all = today - timedelta(days=400)
     camp = await load_campaign_days(session, shop_id, first_all, today)
     settings = await PlatformDailyMetricsRepo(session).window(

@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.services.kpi_cache import data_version, read_cache
 from juli_backend.services.kpi_cache.redis_client import get_shared_redis_client
 from juli_backend.services.metrics import Platform
+from juli_backend.services.shop_proposals import lifecycle
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +47,7 @@ _TASKS: set[asyncio.Task[Any]] = set()
 
 
 def _day(now: datetime | None) -> str:
-    return (now or datetime.now(UTC)).date().isoformat()
+    return lifecycle.vn_today(now).isoformat()  # L5: the VN day the read cache is keyed on
 
 
 def _hour(now: datetime | None) -> str:

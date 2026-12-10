@@ -115,7 +115,6 @@ async def test_the_daily_run_expires_cards_and_records_itself_as_the_app_role(sh
             listed = await reco.list_cards(session, sid, audience="seller", queue="all", now=NOW)
             mine = {c["id"]: c["status"] for c in listed["cards"]}
             assert [mine[str(i)] for i in ids] == ["expired", "expired"]
-            assert "7201" not in await store.locked_products(session, sid, NOW)
         [row] = [
             r
             for r in await audit.list_entries(session, shop_id=sid)

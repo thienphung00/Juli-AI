@@ -580,6 +580,25 @@ KINDS: dict[str, KindSpec] = {
 WIRING: Mapping[str, tuple[str, ...]] = SECTION8
 
 
+#: D375: how each kind is written, ONE place. Shopee has no API write: every Shopee card is a
+#: Connector fill (or the same Seller Centre page done by hand + "Đã làm"). A kind is
+#: ``connector_native`` only when a Seller Centre capture shows its form takes a future start
+#: time; without one it is ``connector_non_native`` and its fill job is held until the planned
+#: start (VN). Batch 9 PLATFORM row: no capture shows a start-time field for any kind yet
+#: (waived per kind), so the native set is empty; adding a kind here is the whole switch.
+NATIVE_SCHEDULE_KINDS: frozenset[str] = frozenset()
+WRITE_METHOD_NATIVE = "connector_native"
+WRITE_METHOD_NON_NATIVE = "connector_non_native"
+
+
+def write_method(kind: str) -> str:
+    """``connector_native`` | ``connector_non_native`` (``shop_proposals.lifecycle``)."""
+    return WRITE_METHOD_NATIVE if kind in NATIVE_SCHEDULE_KINDS else WRITE_METHOD_NON_NATIVE
+
+
+WRITE_METHODS: Mapping[str, str] = {k: write_method(k) for k in KINDS}
+
+
 def spec(kind: str) -> KindSpec:
     try:
         return KINDS[kind]

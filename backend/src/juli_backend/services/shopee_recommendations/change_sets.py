@@ -40,6 +40,7 @@ from juli_backend.models.shopee_plans import (
     ShopRecoChangeSet,
     ShopRecoPlan,
 )
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_recommendations import config, plan, store
 
@@ -64,7 +65,8 @@ def check_days(days: Any) -> int:
 
 
 def _day(when: datetime) -> date:
-    return when.date()
+    """L5: the VN business day of a naive-UTC moment (an execution at 23:30 UTC is the next day)."""
+    return lifecycle.vn_day(when)
 
 
 def cut_outcome(days_measured: int) -> dict[str, Any]:
@@ -171,10 +173,10 @@ async def get(session: AsyncSession, shop_id: uuid.UUID, set_id: uuid.UUID) -> S
 
 
 def to_json(cs: ShopRecoChangeSet, *, now: datetime | None = None) -> dict[str, Any]:
-    end = cs.started_at + timedelta(days=cs.window_days)
+    end = _day(cs.started_at) + timedelta(days=cs.window_days)  # VN days (L5)
     left = None
     if cs.status == SET_MEASURING and now is not None:
-        left = max((end.date() - now.date()).days, 0)
+        left = max((end - _day(lifecycle.utc_naive(now))).days, 0)
     return {
         "id": str(cs.id),
         "scope": cs.scope,
@@ -186,7 +188,7 @@ def to_json(cs: ShopRecoChangeSet, *, now: datetime | None = None) -> dict[str, 
         "n_cards": len(cs.card_ids or []),
         "window_days": cs.window_days,
         "window_source": cs.window_source,
-        "until": end.date().isoformat(),
+        "until": end.isoformat(),
         "days_left": left,
         "status": cs.status,
         "with_shop_wide": cs.with_shop_wide,
@@ -235,7 +237,7 @@ async def drop_card(
         if not cs.card_ids:
             cs.status = SET_CUT
             cs.cut_at = now
-            cs.cut_days = max((now.date() - cs.started_at.date()).days, 0)
+            cs.cut_days = max((_day(now) - _day(cs.started_at)).days, 0)
             result.update(
                 {
                     "state": STATE_INCONCLUSIVE,
@@ -258,12 +260,12 @@ async def cut(
 ) -> dict[str, Any]:
     """End a running measurement on ``at``: the days measured so far decide whether the result is
     kept ("đo được N ngày") or "không kết luận". The member cards stop holding the product."""
-    days = max((at.date() - cs.started_at.date()).days, 0)
+    days = max((_day(at) - _day(cs.started_at)).days, 0)
     outcome = cut_outcome(days)
     cs.status = SET_CUT
     cs.cut_at = at
     cs.cut_days = days
-    cs.result = {**outcome, "cut_by_change_set": by, "cut_on": at.date().isoformat()}
+    cs.result = {**outcome, "cut_by_change_set": by, "cut_on": _day(at).isoformat()}
     cs.updated_at = at
     await _member_meta(session, cs.shop_id, cs.card_ids or [], {"measure_cut_at": at.isoformat()})
     await session.flush()
@@ -286,13 +288,13 @@ async def cut_preview(
     for cs in await sets_for(session, shop_id, status=[SET_MEASURING], scope=SCOPE_PRODUCT):
         if cs.product_id not in wanted or cs.executed_on >= on:
             continue
-        days = (on - cs.started_at.date()).days
+        days = (on - _day(cs.started_at)).days
         out.append(
             {
                 "product_id": cs.product_id,
                 "name": (names or {}).get(str(cs.product_id)),
                 "change_set": str(cs.id),
-                "started_on": cs.started_at.date().isoformat(),
+                "started_on": _day(cs.started_at).isoformat(),
                 "days_measured": days,
                 "window_days": cs.window_days,
                 "joins": True,
@@ -314,7 +316,7 @@ async def _shop_wide_flag(
         if (
             cs.id == exclude
             or cs.status == SET_CUT
-            and (cs.cut_at or cs.started_at).date() < product_on
+            and _day(cs.cut_at or cs.started_at) < product_on
         ):
             continue
         if cs.executed_on <= product_on <= cs.executed_on + timedelta(days=cs.window_days):

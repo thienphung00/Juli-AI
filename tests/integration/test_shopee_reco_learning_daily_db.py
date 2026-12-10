@@ -19,7 +19,9 @@ pytestmark = [requires_postgres]
 NOW = datetime(2026, 11, 5, 18, 40)
 
 
-async def test_only_the_pilot_stage_shop_is_picked_and_it_runs_clean(shopee_tenants, monkeypatch):
+async def test_every_real_shop_is_picked_whatever_its_stage_and_it_runs_clean(
+    shopee_tenants, monkeypatch
+):
     a, b = shopee_tenants
     monkeypatch.delenv(daily.ENV_SHOP_IDS, raising=False)
     async with juli_app_session() as session:
@@ -31,7 +33,7 @@ async def test_only_the_pilot_stage_shop_is_picked_and_it_runs_clean(shopee_tena
             session.add(OpsShopSettings(shop_id=b.shop_id, stage="self"))
             await session.commit()
         picked = await daily.pilot_shop_ids(session)
-        assert a.shop_id in picked and b.shop_id not in picked
+        assert a.shop_id in picked and b.shop_id in picked  # Q3: both are real shops
         await session.commit()
     summary = await daily.run_daily_learning(juli_app_session, now=NOW)
     assert summary.shops >= 1 and summary.failed == 0

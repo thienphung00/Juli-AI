@@ -37,6 +37,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import IngestToken, PlatformDailyMetric
+from juli_backend.models.models import ActionCard
 from juli_backend.models.platform_data import PlatformPromotion
 from juli_backend.models.shop_proposals import (
     STATUS_APPROVED,
@@ -57,8 +58,9 @@ from juli_backend.models.shopee_fill import (
     ShopeeFillJob,
 )
 from juli_backend.services.kpi_cache import data_version
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shop_proposals.cycle import ProposalError
-from juli_backend.services.shopee_recommendations import codes, config, store, versions
+from juli_backend.services.shopee_recommendations import codes, config, kinds, store, versions
 from juli_backend.services.shopee_recommendations.connector_state import FILL_LEASE
 
 logger = logging.getLogger(__name__)
@@ -1456,11 +1458,25 @@ def is_aux(j: ShopeeFillJob) -> bool:
     return j.target_key.startswith((REVERT_PREFIX, READBACK_PREFIX))
 
 
-def _servable_card_jobs() -> Any:
+def _held_until_start(today: date) -> Any:
+    """D375: the ids of cards whose kind Seller Centre cannot schedule (``kinds.write_method``
+    ``connector_non_native``) and whose planned start (VN) is still ahead: their forward jobs
+    are not offered before that day. A native kind is fillable any day before its start."""
+    held = select(ShopProposal.id).where(ShopProposal.planned_start > today)
+    if kinds.NATIVE_SCHEDULE_KINDS:
+        held = held.where(
+            ShopProposal.change_after["change_kind"]
+            .as_string()
+            .not_in(sorted(kinds.NATIVE_SCHEDULE_KINDS))
+        )
+    return held
+
+
+def _servable_card_jobs(now: datetime | None = None) -> Any:
     """SQL condition: the job may be served. An approved / planned card serves its forward jobs
     (and read-backs); an EXECUTED card serves only its revert and read-back jobs (batch-1118g
     F3: ``target_key`` prefixes ``revert:`` / ``readback:``); withdrawn, reverted or superseded
-    cards serve nothing."""
+    cards serve nothing. D375: a non-native kind's forward jobs wait for the planned start."""
     key = ShopeeFillJob.target_key
 
     def card(*statuses: str) -> Any:
@@ -1469,10 +1485,42 @@ def _servable_card_jobs() -> Any:
         )
 
     revert, readback = key.like(f"{REVERT_PREFIX}%"), key.like(f"{READBACK_PREFIX}%")
-    return or_(
-        and_(card(*SERVABLE_CARD_STATUSES), ~revert),
-        and_(card(STATUS_EXECUTED), or_(revert, readback)),
+    today = lifecycle.vn_today(_naive_now(now))
+    forward = and_(~revert, ~readback, ShopeeFillJob.proposal_id.not_in(_held_until_start(today)))
+    # D375 / D387: a quá hạn or closed card starts no fill; a running one finishes (L10)
+    stopped = ShopeeFillJob.proposal_id.in_(
+        select(ActionCard.id).where(
+            or_(
+                ActionCard.metadata_json.like(lifecycle.OVERDUE_LIKE),
+                ActionCard.metadata_json.like(lifecycle.CLOSED_LIKE),
+            )
+        )
     )
+    return and_(
+        or_(
+            and_(card(*SERVABLE_CARD_STATUSES), or_(forward, readback)),
+            and_(card(STATUS_EXECUTED), or_(revert, readback)),
+        ),
+        ~and_(ShopeeFillJob.status == STATUS_QUEUED, stopped),
+    )
+
+
+async def cancel_queued_jobs(
+    session: AsyncSession, shop_id: uuid.UUID, proposal_id: uuid.UUID, *, now: datetime
+) -> int:
+    """A closed card (D387 / D175): cancel its jobs no fill has started (``queued``). A running
+    fill (opened / filled / saved) is never ended by a close (L10). Returns the number cancelled."""
+    result = await session.execute(
+        update(ShopeeFillJob)
+        .where(
+            ShopeeFillJob.shop_id == shop_id,
+            ShopeeFillJob.proposal_id == proposal_id,
+            ShopeeFillJob.status == STATUS_QUEUED,
+        )
+        .values(status=STATUS_CANCELLED, updated_at=_naive_now(now))
+        .execution_options(synchronize_session="fetch")
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
 
 
 async def cancel_open_jobs(
@@ -1507,7 +1555,7 @@ async def _claim(
         .where(
             ShopeeFillJob.shop_id == shop_id,
             ShopeeFillJob.status.in_(OPEN_STATUSES),
-            _servable_card_jobs(),
+            _servable_card_jobs(now),
             or_(
                 ShopeeFillJob.claimed_by_token_id.is_(None),
                 ShopeeFillJob.claimed_by_token_id == token_id,
@@ -1550,7 +1598,7 @@ async def jobs_for_shop(
         .where(
             ShopeeFillJob.shop_id == shop_id,
             ShopeeFillJob.status.in_(OPEN_STATUSES),
-            _servable_card_jobs(),
+            _servable_card_jobs(now),
         )
         .order_by(ShopeeFillJob.created_at, ShopeeFillJob.seq)
         .limit(limit)
@@ -1575,7 +1623,7 @@ async def leased_elsewhere_ids(
         select(ShopeeFillJob.id).where(
             ShopeeFillJob.shop_id == shop_id,
             ShopeeFillJob.status.in_(OPEN_STATUSES),
-            _servable_card_jobs(),
+            _servable_card_jobs(moment),
             ShopeeFillJob.claimed_by_token_id.is_not(None),
             ShopeeFillJob.claimed_by_token_id != token_id,
             ShopeeFillJob.lease_until > moment,
@@ -1648,13 +1696,19 @@ async def report(
     )
     if j is None:
         raise ProposalError(ERROR_JOB_UNKNOWN, 404)
-    if token_id is not None:
+    if token_id is not None and j.status not in CLOSED_JOB_STATUSES:
         if await _held_by_other(session, j, token_id, moment):
             raise ProposalError(ERROR_JOB_LEASED, 409)
         j.claimed_by_token_id = token_id
         j.lease_until = moment + FILL_LEASE
     if captured_ref is not None and not re.fullmatch(r"\d{1,20}", captured_ref):  # K2: Shopee's id
         raise ProposalError(ERROR_JOB_BAD, 422)
+    if j.status in CLOSED_JOB_STATUSES:
+        # D375: a closed job (its tab) never reopens: the same report again changes nothing and
+        # takes no lease; any other report is refused
+        if status != j.status:
+            raise ProposalError(ERROR_JOB_STATE, 409, f"{j.status} -> {status}")
+        return job_json(j)
     allowed = set(_NEXT.get(j.status, set()))
     if j.kind == "readback" and j.status in (STATUS_QUEUED, STATUS_OPENED):
         allowed.add(STATUS_CAPTURED)  # a read-back posts its dataset and is done
@@ -1714,6 +1768,39 @@ async def report(
     return out
 
 
+#: D375: a job in one of these is closed; its tab never reopens
+CLOSED_JOB_STATUSES: tuple[str, ...] = (STATUS_CAPTURED, STATUS_FAILED, STATUS_CANCELLED)
+
+
+async def _auto_actor(
+    session: AsyncSession, shop_id: uuid.UUID, proposal_id: uuid.UUID
+) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    """Who an automatic "Đã làm" is recorded under (D375: no approver needed): the person who
+    approved, else the staff member who recorded the approval (Ops, an import), else the shop's
+    own account (the Connector saves on the shop's own Seller Centre session)."""
+    from juli_backend.models.models import Shop
+
+    row = (
+        await session.execute(
+            select(
+                ShopProposalApproval.decided_by_user_id, ShopProposalApproval.recorded_by_staff_id
+            )
+            .where(
+                ShopProposalApproval.shop_id == shop_id,
+                ShopProposalApproval.proposal_id == proposal_id,
+                ShopProposalApproval.decision == "approved",
+            )
+            .order_by(ShopProposalApproval.decided_at.desc())
+            .limit(1)
+        )
+    ).first()
+    if row is not None and row[0] is not None:
+        return row[0], None
+    if row is not None and row[1] is not None:
+        return None, row[1]
+    return await session.scalar(select(Shop.user_id).where(Shop.id == shop_id)), None
+
+
 async def auto_execute(
     session: AsyncSession, shop_id: uuid.UUID, proposal_id: uuid.UUID, *, now: datetime
 ) -> bool:
@@ -1748,18 +1835,8 @@ async def auto_execute(
     ).all()
     if not jobs or any(j.status not in (STATUS_SAVED, STATUS_CAPTURED) for j in jobs):
         return False
-    approver = await session.scalar(
-        select(ShopProposalApproval.decided_by_user_id)
-        .where(
-            ShopProposalApproval.shop_id == shop_id,
-            ShopProposalApproval.proposal_id == proposal_id,
-            ShopProposalApproval.decision == "approved",
-            ShopProposalApproval.decided_by_user_id.is_not(None),
-        )
-        .order_by(ShopProposalApproval.decided_at.desc())
-        .limit(1)
-    )
-    if approver is None:  # an execution is recorded under a person: the one who approved
+    user_id, staff_id = await _auto_actor(session, shop_id, proposal_id)
+    if user_id is None and staff_id is None:  # a shop with no account at all: a person does it
         return False
     try:
         async with session.begin_nested():
@@ -1768,7 +1845,8 @@ async def auto_execute(
                 shop_id,
                 proposal_id,
                 now=now,
-                user_id=approver,
+                user_id=user_id,
+                staff_id=staff_id,
                 payload_extra={"auto": True, "source": "connector"},
                 auto_plan=True,
             )
