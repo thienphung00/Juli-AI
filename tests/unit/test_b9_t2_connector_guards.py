@@ -5,7 +5,8 @@ Synthetic ids and values only (SQLite).
   non-zero stored row of ``shop_overview``, ``ads_campaign_daily``, ``voucher_daily`` or the Flash
   Sale product ranking; the refusal is logged and the raw copy kept. Every other capture is stored
   and updates the day, a partial (``complete=false``) one included; the stored row is looked up
-  only for an all-zero capture; a partial day is read again once per settling window; the cache
+  only for an all-zero capture; a partial day is read again until 2 partial reads captured after
+  it settled exist (R2-1, Q113), then never again; the cache
   counter moves only when the upsert changed a stored value.
 - G2 (B9-voucher-reread-settle): ``voucher_daily`` follows the A4 closed-day rule: an early read
   is a re-read hole (Connector >= 0.3.41), a settled read closes it, the newest good capture wins.
@@ -19,7 +20,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -453,6 +454,8 @@ async def test_g4_no_dataset_the_rebuild_reads_is_ignored(session):
 # ------------------------------------------------------------------------------- D416 (GAP-2)
 
 AFTER = "2026-11-20T23:50:00+00:00"  # 10 minutes after LATER: the same settling window
+R21_SECOND = "2026-11-21T23:50:00+00:00"  # 24 h 10 min after LATER
+R21_THIRD_PASS = datetime(2026, 11, 22, 2, 0)  # the next main pass (09:00 VN)
 NEXT_WINDOW = "2026-11-21T23:55:00+00:00"  # a day after AFTER: the next settling window
 POSTED = datetime(2026, 11, 22, 1, 0)  # the request time of the posts read after NOW
 
@@ -492,33 +495,67 @@ async def test_d416_the_stored_row_is_looked_up_only_for_an_all_zero_capture(ses
 
 
 @pytest.mark.parametrize("dataset", ["shop_overview", "ads_campaign_daily", "voucher_daily"])
-async def test_d416_a_partial_day_is_read_again_once_per_settling_window(session, dataset):
+async def test_r21_a_settled_partial_day_stops_after_two_settled_partial_reads(session, dataset):
     shop = await _shop(session)
     rows = GUARDED[dataset]
     await _ingest(session, shop, dataset, _body(rows(1), SETTLED))
     await session.commit()
     assert DAY.isoformat() not in (await _holes(session, shop, NOW)).get(dataset, [])
-    # the newest read was cut short: the day goes back on the list
+    # the newest read was cut short (settled partial read 1): the day goes back on the list
     await _ingest(session, shop, dataset, _body(rows(2), LATER, complete=False))
     await session.commit()
     partial = _orders(await _rows(session, shop, dataset))
     assert DAY.isoformat() in (await _holes(session, shop, NOW))[dataset]
-    # the re-read is cut short again in the same window: no loop, the day is not listed again
-    again = await _ingest(session, shop, dataset, _body(rows(2), AFTER, complete=False))
+    # settled partial read 2, 24 h 10 min later (the old rule's coin flip): the day is done
+    again = await _ingest(
+        session, shop, dataset, _body(rows(2), R21_SECOND, complete=False), POSTED
+    )
     await session.commit()
     assert again.duplicate is False  # a partial re-read is a read of its own
-    assert DAY.isoformat() not in (await _holes(session, shop, NOW)).get(dataset, [])
-    # a partial read in the next settling window lists the day once more
-    await _ingest(session, shop, dataset, _body(rows(2), NEXT_WINDOW, complete=False), POSTED)
-    await session.commit()
-    assert DAY.isoformat() in (await _holes(session, shop, NOW))[dataset]
-    # a later complete read overwrites the stored figures and closes the day
+    assert DAY.isoformat() not in (await _holes(session, shop, R21_THIRD_PASS)).get(dataset, [])
+    # a third pass a day later still does not re-read it: never again
+    later = R21_THIRD_PASS + timedelta(days=1)
+    assert DAY.isoformat() not in (await _holes(session, shop, later)).get(dataset, [])
+    # a later complete read overwrites the stored figures (newest capture wins)
     await _ingest(session, shop, dataset, _body(rows(3), "2026-11-22T00:30:00+00:00"), POSTED)
     await session.commit()
-    assert DAY.isoformat() not in (await _holes(session, shop, NOW)).get(dataset, [])
+    assert DAY.isoformat() not in (await _holes(session, shop, R21_THIRD_PASS)).get(dataset, [])
     stored = await _rows(session, shop, dataset)
     assert {r.captured_at for r in stored} == {datetime(2026, 11, 22, 0, 30)}
     assert _orders(stored) == {orders * 3 / 2 for orders in partial}
+
+
+@pytest.mark.parametrize("dataset", ["shop_overview", "ads_campaign_daily"])
+async def test_r21_a_partial_read_before_settle_does_not_count(session, dataset):
+    shop = await _shop(session)
+    rows = GUARDED[dataset]
+    # partial read before the day settled, then one settled partial read: only 1 counts
+    await _ingest(session, shop, dataset, _body(rows(1), EARLY, complete=False))
+    await _ingest(session, shop, dataset, _body(rows(2), LATER, complete=False))
+    await session.commit()
+    assert DAY.isoformat() in (await _holes(session, shop, NOW))[dataset]
+    # the second settled partial read ends it
+    await _ingest(session, shop, dataset, _body(rows(2), R21_SECOND, complete=False), POSTED)
+    await session.commit()
+    assert DAY.isoformat() not in (await _holes(session, shop, R21_THIRD_PASS)).get(dataset, [])
+
+
+def test_r21_the_stop_rule_counts_settled_partial_reads_only():
+    at = datetime(2026, 11, 20, 23, 40)  # settled for DAY
+    early = datetime(2026, 11, 19, 4, 55)  # not settled for DAY
+    gap = timedelta(hours=24, minutes=10)
+    assert read_days.REREAD_SETTLED_PARTIALS == 2
+    # one settled partial read: read again
+    assert read_days.reread_incomplete({DAY: [(at, False)]}) == ({DAY}, set())
+    # two settled partial reads 24 h 10 min apart: done (deterministic, whatever the gap)
+    assert read_days.reread_incomplete({DAY: [(at, False), (at + gap, False)]}) == (set(), {DAY})
+    # two partial reads, one before settle: read again
+    assert read_days.reread_incomplete({DAY: [(early, False), (at, False)]}) == ({DAY}, set())
+    # a complete read in between resets the count
+    reads = [(at, False), (at + gap, True), (at + 2 * gap, False)]
+    assert read_days.reread_incomplete({DAY: reads}) == ({DAY}, set())
+    # newest read complete: neither list
+    assert read_days.reread_incomplete({DAY: [(at, False), (at + gap, True)]}) == (set(), set())
 
 
 class _CountingRedis:

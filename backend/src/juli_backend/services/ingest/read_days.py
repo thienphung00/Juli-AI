@@ -306,26 +306,32 @@ async def refused_captures(
 DayReads = dict[date, list[tuple[datetime, bool]]]
 
 
+#: R2-1 (Q113, D417): a settled partial day is read again until this many partial reads captured
+#: AFTER the day settled exist; then never again (a read captured before it settled does not count).
+REREAD_SETTLED_PARTIALS = 2
+
+
 def reread_incomplete(reads: DayReads) -> tuple[set[date], set[date]]:
-    """D416: (days to read again, days not to) of a :data:`SETTLING_DATASETS` dataset. A day
-    whose newest Connector read was partial (``complete=false``) is read again, once per settling
-    window: when the read before it was also partial and less than :data:`SETTLED_AFTER_CLOSE`
-    earlier, the re-read was made and cut short again, so a settled day is not listed (a job
-    that keeps running out of budget never loops). A later complete read ends it."""
+    """D416 + R2-1: (days to read again, days not to) of a :data:`SETTLING_DATASETS` dataset. A
+    day whose newest Connector read was partial (``complete=false``) is read again until
+    :data:`REREAD_SETTLED_PARTIALS` partial reads captured after the day settled (newer than its
+    newest complete read) exist; then it is done for good, whatever the gap between the reads
+    (a job that keeps running out of budget stops after a fixed number of tries). A partial read
+    captured before the day settled does not count. A later complete read ends it."""
     again: set[date] = set()
     done: set[date] = set()
     for day, seen in reads.items():
         ordered = sorted(seen, key=lambda read: read[0])
-        captured, complete = ordered[-1]
-        if complete:
+        if ordered[-1][1]:
             continue
-        if (
-            len(ordered) > 1
-            and not ordered[-2][1]
-            and captured - ordered[-2][0] < SETTLED_AFTER_CLOSE
-        ):
-            if settled_through(captured) >= day:
-                done.add(day)
+        since_complete = ordered
+        for index in range(len(ordered) - 1, -1, -1):
+            if ordered[index][1]:
+                since_complete = ordered[index + 1 :]
+                break
+        settled_partials = sum(1 for at, _ in since_complete if settled_through(at) >= day)
+        if settled_partials >= REREAD_SETTLED_PARTIALS:
+            done.add(day)
         else:
             again.add(day)
     return again, done
@@ -589,7 +595,7 @@ async def covered_days(
         )
         covered.setdefault("order_lines", set()).difference_update(d for (d,) in unknown)
     for dataset, by_day in reads.items():
-        # D416: a day last read partial is read again, once per settling window
+        # D416 + R2-1: a day last read partial is read again until 2 settled partial reads
         again, done = reread_incomplete(by_day)
         covered[dataset] = (covered.get(dataset, set()) - again) | done
     return covered
@@ -819,8 +825,9 @@ async def reread_only_days(
 ) -> dict[str, list[date]]:
     """batch 9 (G2): the days of each :data:`REREAD_ONLY_DATASETS` dataset to read again: a
     complete Connector post read the day before it settled, and no post since read it settled;
-    and (D416) a day last read partial, once per settling window (:func:`reread_incomplete`). A
-    day never posted is no hole (no voucher that day posts nothing)."""
+    and (D416, R2-1) a day last read partial, until 2 settled partial reads
+    (:func:`reread_incomplete`). A day never posted is no hole (no voucher that day posts
+    nothing)."""
     first = today - timedelta(days=WINDOW_DAYS)
     posts = await session.execute(
         select(
@@ -854,7 +861,7 @@ async def reread_only_days(
         settled.setdefault(dataset, set()).update(d for d in days if d <= settled_to)
     out: dict[str, list[date]] = {}
     for dataset in sorted(set(early) | set(reads)):
-        # D416: a day last read partial is read again, once per settling window
+        # D416 + R2-1: a day last read partial is read again until 2 settled partial reads
         again, done = reread_incomplete(reads.get(dataset, {}))
         holes = (early.get(dataset, set()) - settled.get(dataset, set()) | again) - done
         if holes:
