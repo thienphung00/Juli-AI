@@ -788,13 +788,15 @@ def test_the_boot_check_names_either_table_if_its_rls_is_ever_turned_off() -> No
     cfg = _alembic_config()
     engine = _sync_engine()
     try:
+        # The check reads the WHOLE tenant-scoped map, so the database must be at head: stopping
+        # at this migration leaves every later-registered table "not found in pg_catalog".
         _reset_to_revision(cfg, _PRE_REVISION)
-        command.upgrade(cfg, _THIS_REVISION)
+        command.upgrade(cfg, "head")
 
         conn = psycopg2.connect(sync_database_url(_database_url()))
         try:
             with conn.cursor() as cursor:
-                # As the migration leaves it: every mapped table has RLS.
+                # As the migrations leave it: every mapped table has RLS.
                 _check_tenant_tables_have_rls(cursor)
 
             for table in NEW_TABLES:

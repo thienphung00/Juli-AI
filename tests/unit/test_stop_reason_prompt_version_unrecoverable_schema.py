@@ -27,12 +27,13 @@ import re
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlparse
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
@@ -92,25 +93,32 @@ def _reset_to_revision(cfg: Config, revision: str) -> None:
 
 
 def _seed_shop_and_product(session) -> tuple:
-    from juli_backend.models import models as m
-
-    # Seeded column-by-column, not via the ORM (#1973): the model
-    # describes HEAD, and this schema is an older revision that has
-    # no `users.email`. See the helper's docstring.
+    # Seeded column-by-column, not via the ORM (#1973): the model describes
+    # HEAD, and this schema is an older revision that lacks every `shops` /
+    # `products` column added since (`shops.tiktok_numeric_shop_id` first). Only
+    # columns that exist at every revision from 041 on are named; the rest come
+    # from their own server defaults.
     user_id = seed_user_row_at_any_revision(session, "+15550001359")
-    shop = m.Shop(user_id=user_id, shop_name="AGT-W5A-PROMPTPIN #1359 Test Shop")
-    session.add(shop)
-    session.flush()
-    product = m.Product(
-        shop_id=shop.id,
-        tiktok_product_id=f"agt-w5a-promptpin-1359-{uuid.uuid4().hex[:8]}",
-        name="Test Widget 1359",
-        status="active",
-        update_time=datetime.now(UTC),
+    shop_id = uuid.uuid4()
+    session.execute(
+        text("INSERT INTO shops (id, user_id, shop_name) VALUES (:id, :user_id, :name)"),
+        {"id": str(shop_id), "user_id": str(user_id), "name": "AGT-W5A-PROMPTPIN #1359 Test Shop"},
     )
-    session.add(product)
-    session.flush()
-    return shop, product
+    product_id = uuid.uuid4()
+    session.execute(
+        text(
+            "INSERT INTO products (id, shop_id, tiktok_product_id, name, status, update_time) "
+            "VALUES (:id, :shop_id, :tpid, :name, 'active', :update_time)"
+        ),
+        {
+            "id": str(product_id),
+            "shop_id": str(shop_id),
+            "tpid": f"agt-w5a-promptpin-1359-{uuid.uuid4().hex[:8]}",
+            "name": "Test Widget 1359",
+            "update_time": datetime.now(UTC),
+        },
+    )
+    return SimpleNamespace(id=shop_id), SimpleNamespace(id=product_id)
 
 
 def _stop_reason_check_sqltext(engine: Engine) -> str:
