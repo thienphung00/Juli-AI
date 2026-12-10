@@ -192,3 +192,72 @@ async def test_f1_the_outside_change_is_in_the_lifecycle_and_run_payloads(engine
         detail = await client.get(f"/v1/demo/runs/{run.id}")
     assert listed.json()["data"][0]["outside_changes"] == [row]
     assert detail.json()["data"]["outside_changes"] == [row]
+
+
+# --------------------------------------------- G-SPEED: 0 per-row computation, counted (D420)
+
+
+async def _seed_listed_cards(session, shop, product, n: int) -> None:
+    """``n`` approved cards with runs: two in three carry stored fields and an outside change,
+    the rest are legacy cards with no stored fields (both shapes the list returns)."""
+    from tests.support.lever_flows import seed_run
+
+    for i in range(n):
+        run = await seed_run(session, shop, product, lever="title", subject_ref=f"ref-{i}")
+        if i % 3:
+            card = await session.get(ActionCard, run.action_card_id)
+            fields = {"state": "scheduled", "state_label": "Đã lên lịch", "can_replan": True}
+            outside = [{"field": "title", "value": "x", "at": "2026-12-10T03:00:00"}]
+            store.set_meta(card, {"lifecycle": {"fields": fields, "outside_changes": outside}})
+    await session.commit()
+
+
+def _no_lifecycle_computation(monkeypatch) -> None:
+    from juli_backend.services import tiktok_cards
+    from juli_backend.services.tiktok_cards import facts, jobs
+
+    def _boom(*_a, **_k):
+        raise AssertionError("the lifecycle list computed a card's fields")
+
+    for module, name in (
+        (facts, "api_fields"),
+        (facts, "state"),
+        (store, "inputs_for"),
+        (jobs, "fields_by_card"),
+        (tiktok_cards, "fields_by_card"),
+    ):
+        monkeypatch.setattr(module, name, _boom)
+
+
+async def _count_list_statements(engine, shop) -> tuple[int, int]:
+    from sqlalchemy import event
+
+    statements: list[str] = []
+
+    def _count(conn, cursor, statement, *_rest):
+        statements.append(statement)
+
+    async with api_client(engine, shop) as client:
+        event.listen(engine.sync_engine, "before_cursor_execute", _count)
+        try:
+            resp = await client.get("/v1/demo/decisions/lifecycle")
+        finally:
+            event.remove(engine.sync_engine, "before_cursor_execute", _count)
+    assert resp.status_code == 200, resp.text
+    return len(statements), len(resp.json()["data"])
+
+
+async def test_the_lifecycle_list_runs_the_same_queries_for_3_and_30_cards(
+    engine, session, monkeypatch
+):
+    shop_3, product_3 = await seed_shop(session, "q3")
+    shop_30, product_30 = await seed_shop(session, "q30")
+    await _seed_listed_cards(session, shop_3, product_3, 3)
+    await _seed_listed_cards(session, shop_30, product_30, 30)
+    _no_lifecycle_computation(monkeypatch)
+
+    queries_3, rows_3 = await _count_list_statements(engine, shop_3)
+    queries_30, rows_30 = await _count_list_statements(engine, shop_30)
+
+    assert (rows_3, rows_30) == (3, 30)
+    assert queries_3 == queries_30 > 0
