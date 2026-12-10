@@ -196,7 +196,7 @@ const BY_STATUS: Readonly<Record<number, string>> = {
 
 /** UI grill G3: a refused field is named. The labels of the request fields a 422 can point at. */
 const FIELD_LABELS: Readonly<Record<string, string>> = {
-  daily_budget: "Ngân sách mỗi ngày",
+  daily_budget: "Ngân sách hàng ngày",
   target: "Mục tiêu ROAS",
   roas: "ROAS",
   start_date: "Ngày bắt đầu",
@@ -210,7 +210,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   variation_ids: "Phân loại",
 };
 
-/** "Ngân sách mỗi ngày 1: giá trị chưa hợp lệ." from a validation error list (`loc` = body, setups, 0, daily_budget). */
+/** "Ngân sách hàng ngày 1: giá trị chưa hợp lệ." from a validation error list (`loc` = body, setups, 0, daily_budget). */
 export function fieldErrorText(detail: readonly unknown[]): string | null {
   const first = detail[0] as { loc?: unknown } | undefined;
   const loc = Array.isArray(first?.loc) ? (first!.loc as unknown[]) : [];

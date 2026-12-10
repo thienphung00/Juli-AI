@@ -37,7 +37,7 @@ export function adsProblems(s: Setup, minimum: number): string[] {
   if (s.items.length === 0) out.push("Chọn ít nhất một sản phẩm.");
   if (s.campaign === "single" && s.items.length > 1) out.push("Chiến dịch đơn chỉ có một sản phẩm.");
   const b = budgetOf(s);
-  if (b === null || b < minimum) out.push(`Ngân sách mỗi ngày: tối thiểu ${vnd(minimum)}.`);
+  if (b === null || b < minimum) out.push(`Ngân sách hàng ngày: tối thiểu ${vnd(minimum)}.`);
   if (s.roasMode === "custom" && !(num(s.roas) && (num(s.roas) ?? 0) > 0)) out.push("Nhập Mục tiêu ROAS.");
   if (!s.start) out.push("Chọn ngày bắt đầu.");
   if (s.end && s.start && s.end < s.start) out.push("Ngày kết thúc phải sau ngày bắt đầu.");
@@ -140,7 +140,7 @@ export function AdsBuilder({ api, products, initialItems = [] }: { readonly api:
                 </button>
               ))}
             </div>
-            <Field label={`Ngân sách mỗi ngày ${i + 1} (đ)`}>
+            <Field label={`Ngân sách hàng ngày ${i + 1} (đ)`}>
               <input inputMode="numeric" onChange={(e) => patch(i, { budget: e.target.value })} placeholder={String(ADS_MIN_BUDGET)} value={s.budget} />
             </Field>
             <Field label={`Mục tiêu ROAS ${i + 1}`}>

@@ -65,7 +65,7 @@ describe("Tự tạo phương án · So sánh phương án", () => {
     await waitFor(() => expect(lastCompare(reco)[0]).toMatchObject({ change_kind: "min_spend_voucher", inputs: { value: 15000, min_spend: 150000 } }));
     fireEvent.click(screen.getByRole("button", { name: "Giảm giá" }));
     await waitFor(() => expect(lastCompare(reco)[0]).toMatchObject({ change_kind: "product_discount", inputs: { discount_pct: 8 } }));
-    expect(screen.queryByRole("button", { name: "Số tiền (đ)" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Giảm giá theo số tiền" })).toBeNull();
   });
 
   it("the discount type switches the slider and what is sent", async () => {

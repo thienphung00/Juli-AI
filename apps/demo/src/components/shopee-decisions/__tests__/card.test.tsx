@@ -85,7 +85,7 @@ describe("thẻ voucher · phép thử 'nếu đổi'", () => {
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     await screen.findByTestId("sd-voucher-type");
     expect(screen.getByTestId("sd-field-per-user")).toHaveTextContent("Không kiểm được từ dữ liệu");
-    fireEvent.click(screen.getByRole("button", { name: "Tăng giới hạn mỗi người" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tăng lượt sử dụng tối đa/người mua" }));
     await waitFor(() => expect(reco.calls.some((c) => c.name === "whatif")).toBe(true));
     expect(reco.calls.find((c) => c.name === "whatif")!.args[1]).toEqual({ per_user_limit: 3 });
     fireEvent.click(screen.getByRole("button", { name: "%" }));
