@@ -217,7 +217,7 @@ def test_the_analytics_routes_use_the_widened_gate_and_the_exports_do_not() -> N
         for r in mod.router.routes
         if "exports" not in r.path and getattr(r, "dependant", None) is not None
     }
-    assert len(widened) == 12
+    assert len(widened) == 13  # B8 A10 added /channel-split/combined
     closure = mod._gate_r.__closure__ or ()
     assert gate.ANALYTICS_DATA_PLATFORMS in [c.cell_contents for c in closure]
     closure_x = mod._gate_x.__closure__ or ()

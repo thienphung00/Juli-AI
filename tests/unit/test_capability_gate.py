@@ -34,7 +34,7 @@ BODY = {"code": "not_a_shopee_shop", "message": "this shop is not on Shopee"}
 # `builder_cost_preview` GET/POST on `_gate_r`, `builder_cost_save` PUT, `builder_cost_clear`
 # DELETE on `_gate_w`): Shopee-only, each refuses a TikTok shop through the same gate
 # +1 batch b1207-restock: seller GET /demo/shopee/recommendations/plan/stock (`_gate_r`)
-SELLER_GATED = 95
+SELLER_GATED = 96  # B8 A10: /channel-split/combined
 OPS_GATED = 94
 
 
@@ -135,6 +135,7 @@ WIDENED_ANALYTICS = frozenset(
         "products/{item_id}/kols",
         "channel-split",
         "channel-split/products",
+        "channel-split/combined",
         "metric-view",
         "kol-section",
     )

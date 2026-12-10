@@ -879,6 +879,97 @@
    "english_mix": "hiệu kol status",
    "shorthand": "hiệu quả kol"
   },
+  "promo_programme_gmv": {
+   "accent": "gmv chương trình",
+   "no_accent": "gmv chuong trinh",
+   "typo": "gmv chươngg trìnhh",
+   "english_mix": "gmv promo programme gmv",
+   "shorthand": "gmv chương trình"
+  },
+  "promo_programme_orders": {
+   "accent": "đơn hàng chương trình",
+   "no_accent": "don hang chuong trinh",
+   "typo": "đơn hàngg chươngg trìnhh",
+   "english_mix": "đơn hàng promo programme orders",
+   "shorthand": "đh chương trình"
+  },
+  "promo_programme_units": {
+   "accent": "sản phẩm bán chương trình",
+   "no_accent": "san pham ban chuong trinh",
+   "typo": "sản phẩmm bán chươngg trìnhh",
+   "english_mix": "sản phẩm promo programme units",
+   "shorthand": "sp bán chương trình"
+  },
+  "promo_programme_buyers": {
+   "accent": "người mua chương trình",
+   "no_accent": "nguoi mua chuong trinh",
+   "typo": "ngườii mua chươngg trìnhh",
+   "english_mix": "người mua promo programme buyers",
+   "shorthand": "người mua chương trình"
+  },
+  "promo_programme_gmv_per_buyer": {
+   "accent": "gmv / người mua chương trình",
+   "no_accent": "gmv / nguoi mua chuong trinh",
+   "typo": "gmv / ngườii mua chươngg trìnhh",
+   "english_mix": "gmv / người promo programme gmv per buyer",
+   "shorthand": "gmv / người mua chương trình"
+  },
+  "flash_sale_slot_gmv": {
+   "accent": "gmv khung flash sale",
+   "no_accent": "gmv khung flash sale",
+   "typo": "gmv khungg flashh salee",
+   "english_mix": "gmv khung flash sale slot gmv",
+   "shorthand": "gmv khung flash sale"
+  },
+  "flash_sale_slot_orders": {
+   "accent": "đơn hàng khung flash sale",
+   "no_accent": "don hang khung flash sale",
+   "typo": "đơn hàngg khungg flashh salee",
+   "english_mix": "đơn hàng flash sale slot orders",
+   "shorthand": "đh khung flash sale"
+  },
+  "flash_sale_slot_units": {
+   "accent": "sản phẩm bán khung flash sale",
+   "no_accent": "san pham ban khung flash sale",
+   "typo": "sản phẩmm bán khungg flashh salee",
+   "english_mix": "sản phẩm bán flash sale slot units",
+   "shorthand": "sp bán khung flash sale"
+  },
+  "flash_sale_slot_buyers": {
+   "accent": "người mua khung flash sale",
+   "no_accent": "nguoi mua khung flash sale",
+   "typo": "ngườii mua khungg flashh salee",
+   "english_mix": "người mua flash sale slot buyers",
+   "shorthand": "người mua khung flash sale"
+  },
+  "flash_sale_slot_gmv_per_buyer": {
+   "accent": "gmv / người mua khung flash sale",
+   "no_accent": "gmv / nguoi mua khung flash sale",
+   "typo": "gmv / ngườii mua khungg flashh salee",
+   "english_mix": "gmv / người flash sale slot gmv per buyer",
+   "shorthand": "gmv / người mua khung flash sale"
+  },
+  "flash_sale_slot_impressions": {
+   "accent": "lượt xem khung flash sale",
+   "no_accent": "luot xem khung flash sale",
+   "typo": "lượtt xem khungg flashh salee",
+   "english_mix": "lượt xem flash sale slot impressions",
+   "shorthand": "lượt xem khung flash sale"
+  },
+  "flash_sale_slot_clicks": {
+   "accent": "lượt click khung flash sale",
+   "no_accent": "luot click khung flash sale",
+   "typo": "lượtt clickk khungg flashh salee",
+   "english_mix": "lượt click flash sale slot clicks",
+   "shorthand": "lượt click khung flash sale"
+  },
+  "flash_sale_slot_ctr": {
+   "accent": "ctr khung flash sale",
+   "no_accent": "ctr khung flash sale",
+   "typo": "ctr khungg flashh salee",
+   "english_mix": "ctr khung flash sale slot ctr",
+   "shorthand": "ctr khung flash sale"
+  },
   "none": {
    "accent": "số liệu",
    "no_accent": "so lieu",

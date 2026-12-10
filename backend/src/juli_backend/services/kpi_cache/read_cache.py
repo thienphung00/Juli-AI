@@ -20,7 +20,7 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any
+from typing import Any, cast
 
 from fastapi.encoders import jsonable_encoder
 from redis.exceptions import RedisError
@@ -140,7 +140,7 @@ async def cached_read(
     hit = await budget.run(lookup(shop_id, route, params, version=version, redis_client=client))
     if hit is not None:
         logger.info("shopee_read_cache_hit", extra={"route": route})
-        return hit  # type: ignore[no-any-return]
+        return cast(dict[str, Any], hit)
     body = await compute()
     await budget.run(
         store(shop_id, route, params, body, version=version, redis_client=client, ttl=ttl)

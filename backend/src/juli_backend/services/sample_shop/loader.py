@@ -32,6 +32,7 @@ from unittest import mock
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from juli_backend.services.metrics import Platform
 from juli_backend.services.sample_shop import decisions, reset
 from juli_backend.services.sample_shop.catalog import (
     SAMPLE_SHOP_NAME,
@@ -95,7 +96,7 @@ def check_target(
     ``kind = 'sample'`` with a reserved id; its own data still gives it away."""
     if shop_id in FORBIDDEN_SHOP_IDS:
         raise SampleShopRefused(f"shop {shop_id} is never written by the sample loader")
-    if platform != "shopee":
+    if platform != Platform.shopee:
         raise SampleShopRefused("target shop is not a Shopee shop")
     if not in_reserved_range(shopee_shop_id):
         raise SampleShopRefused(
@@ -198,7 +199,7 @@ async def ensure_shop(
             return existing.id, False
         if shop_id is not None:
             raise SampleShopRefused(f"shop {shop_id} does not exist; the loader creates its own")
-        user = User(id=uuid.uuid4(), phone=None)
+        user = User(id=uuid.uuid4())  # nullable contact column left unset (#1972)
         session.add(user)
         await session.flush()
         shop = await connect_shopee_shop(
@@ -361,7 +362,7 @@ def _marker_query(sid: uuid.UUID) -> Select[tuple[IngestDatasetStatus]]:
 
     return select(IngestDatasetStatus).where(
         IngestDatasetStatus.shop_id == sid,
-        IngestDatasetStatus.platform == "shopee",
+        IngestDatasetStatus.platform == Platform.shopee,
         IngestDatasetStatus.dataset == LOADED_MARKER,
     )
 

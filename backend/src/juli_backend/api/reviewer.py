@@ -378,6 +378,7 @@ ANALYTICS_READ_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
         "shopee_product",
         "shopee_channel_split",
         "shopee_channel_split_products",
+        "shopee_channel_split_combined",  # B8 A10: the two reads above in one trip
         "shopee_metric_view",
         "shopee_kol_section",
         "shopee_kols",

@@ -29,6 +29,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
 
+from juli_backend.services.metrics import Platform
 from juli_backend.services.sample_shop import loader
 from juli_backend.services.sample_shop.generator import generate
 from juli_backend.services.sample_shop.reset import ResetRefused
@@ -164,7 +165,9 @@ async def _find_in(session: AsyncSession) -> uuid.UUID:
         )
     ).all()
     found = [
-        r for r in rows if r.platform == "shopee" and loader.in_reserved_range(r.shopee_shop_id)
+        r
+        for r in rows
+        if r.platform == Platform.shopee and loader.in_reserved_range(r.shopee_shop_id)
     ]
     if not found:
         raise loader.SampleShopRefused(f"{_REFUSED}: no sample shop in the reserved range")

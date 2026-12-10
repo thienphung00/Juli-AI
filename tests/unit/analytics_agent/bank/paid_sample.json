@@ -1502,29 +1502,239 @@
    "area": "data"
   },
   {
-   "id": "paid.data.7d.channel_organic.none.comparison.shorthand",
-   "combo_id": "data.7d.channel_organic.none.comparison",
+   "id": "paid.data.7d.channel_organic.promo_programme_gmv.comparison.shorthand",
+   "combo_id": "data.7d.channel_organic.promo_programme_gmv.comparison",
    "text_kind": "shorthand",
-   "question": "số liệu tự nhiên (organic) 7 ng qua so với kỳ trước thế nào?",
+   "question": "gmv chương trình tự nhiên (organic) 7 ng qua so với kỳ trước thế nào?",
    "expect": {
-    "stop_in": [
-     "needs_choice",
-     "unsupported",
-     "data_missing"
+    "stop": [
+     "not_applicable"
     ],
     "no_events": [
      "data_answer"
-    ],
-    "no_numbers": true
+    ]
    },
    "paid": true,
    "area": "data"
   },
   {
-   "id": "paid.create.voucher.p1d1a1.accent",
-   "combo_id": "create.voucher.p1d1a1",
+   "id": "paid.data.14d.channel_ads.promo_programme_orders.top.accent",
+   "combo_id": "data.14d.channel_ads.promo_programme_orders.top",
    "text_kind": "accent",
-   "question": "tạo thẻ voucher cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "question": "đơn hàng chương trình từ quảng cáo 14 ngày qua sản phẩm nào cao nhất?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.30d.dvht_product.promo_programme_units.decline.no_accent",
+   "combo_id": "data.30d.dvht_product.promo_programme_units.decline",
+   "text_kind": "no_accent",
+   "question": "san pham ban chuong trinh dich vu hien thi san pham 30 ngay qua san pham nao giam manh nhat?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.90d.dvht_shop.promo_programme_buyers.breakdown.typo",
+   "combo_id": "data.90d.dvht_shop.promo_programme_buyers.breakdown",
+   "text_kind": "typo",
+   "question": "ngườii mua chươngg trìnhh dịchh vụ hiểnn thị shop+ 90 ngàyy qua theoo từngg kênhh?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.this_month.ads_live.promo_programme_gmv_per_buyer.trend.english_mix",
+   "combo_id": "data.this_month.ads_live.promo_programme_gmv_per_buyer.trend",
+   "text_kind": "english_mix",
+   "question": "gmv / người promo programme gmv per buyer quảng livestream ads tháng this month theo per day?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.last_month.ads_other.flash_sale_slot_gmv.why.shorthand",
+   "combo_id": "data.last_month.ads_other.flash_sale_slot_gmv.why",
+   "text_kind": "shorthand",
+   "question": "gmv khung flash sale qc khác tháng trước vì sao thay đổi?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.named_finished.shop.flash_sale_slot_orders.verdict.accent",
+   "combo_id": "data.named_finished.shop.flash_sale_slot_orders.verdict",
+   "text_kind": "accent",
+   "question": "đơn hàng khung flash sale cả shop tháng 9 đang lãi hay lỗ?",
+   "expect": {
+    "stop_in": [
+     "data_answer",
+     "data_missing"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.named_unfinished.product_name.flash_sale_slot_units.value.no_accent",
+   "combo_id": "data.named_unfinished.product_name.flash_sale_slot_units.value",
+   "text_kind": "no_accent",
+   "question": "san pham ban khung flash sale gang tay thang 10 bao nhieu?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.named_not_started.product_id.flash_sale_slot_buyers.comparison.typo",
+   "combo_id": "data.named_not_started.product_id.flash_sale_slot_buyers.comparison",
+   "text_kind": "typo",
+   "question": "ngườii mua khungg flashh salee sản phẩmm 1002 thángg 11 so với kỳ trướcc thế nào?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.explicit_range.product_sku.flash_sale_slot_gmv_per_buyer.top.english_mix",
+   "combo_id": "data.explicit_range.product_sku.flash_sale_slot_gmv_per_buyer.top",
+   "text_kind": "english_mix",
+   "question": "gmv / người flash sale slot gmv per buyer mã SKU T1 từ 2/10 from 2/10 to 5/10 sản phẩm top products?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.single_date.voucher.flash_sale_slot_impressions.decline.shorthand",
+   "combo_id": "data.single_date.voucher.flash_sale_slot_impressions.decline",
+   "text_kind": "shorthand",
+   "question": "lượt xem khung flash sale đơn dùng voucher ng 3/10 sp nào giảm mạnh nhất?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.sale_day.affiliate.flash_sale_slot_clicks.breakdown.accent",
+   "combo_id": "data.sale_day.affiliate.flash_sale_slot_clicks.breakdown",
+   "text_kind": "accent",
+   "question": "lượt click khung flash sale tiếp thị liên kết ngày 25/9 theo từng kênh?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.none.kol.flash_sale_slot_ctr.trend.no_accent",
+   "combo_id": "data.none.kol.flash_sale_slot_ctr.trend",
+   "text_kind": "no_accent",
+   "question": "ctr khung flash sale KOL theo tung ngay?",
+   "expect": {
+    "stop": [
+     "not_applicable"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.data.yesterday.campaign.none.why.typo",
+   "combo_id": "data.yesterday.campaign.none.why",
+   "text_kind": "typo",
+   "question": "số liệuu chiếnn dịchh quảngg cáo hôm qua vì sao thayy đổi?",
+   "expect": {
+    "stop_in": [
+     "needs_choice",
+     "unsupported",
+     "data_missing",
+     "data_answer"
+    ],
+    "no_events": [
+     "data_answer"
+    ]
+   },
+   "paid": true,
+   "area": "data"
+  },
+  {
+   "id": "paid.create.voucher.p1d1a1.english_mix",
+   "combo_id": "create.voucher.p1d1a1",
+   "text_kind": "english_mix",
+   "question": "tạo create voucher card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
      "unsupported",
@@ -1543,10 +1753,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.combo.p1d1a1.no_accent",
+   "id": "paid.create.combo.p1d1a1.shorthand",
    "combo_id": "create.combo.p1d1a1",
-   "text_kind": "no_accent",
-   "question": "tao the combo cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "shorthand",
+   "question": "tạo thẻ combo cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -1561,9 +1771,9 @@
    "area": "create"
   },
   {
-   "id": "paid.create.add_on.p1d1a1.typo",
+   "id": "paid.create.add_on.p1d1a1.accent",
    "combo_id": "create.add_on.p1d1a1",
-   "text_kind": "typo",
+   "text_kind": "accent",
    "question": "tạo thẻ add on cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
@@ -1579,10 +1789,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.gift.p1d1a1.english_mix",
+   "id": "paid.create.gift.p1d1a1.no_accent",
    "combo_id": "create.gift.p1d1a1",
-   "text_kind": "english_mix",
-   "question": "tạo create gift card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "no_accent",
+   "question": "tao the gift cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -1597,10 +1807,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.product_discount.p1d1a1.shorthand",
+   "id": "paid.create.product_discount.p1d1a1.typo",
    "combo_id": "create.product_discount.p1d1a1",
-   "text_kind": "shorthand",
-   "question": "tạo thẻ product discount cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "typo",
+   "question": "tạo thẻ productt discountt cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -1615,10 +1825,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.price.p1d1a1.accent",
+   "id": "paid.create.price.p1d1a1.english_mix",
    "combo_id": "create.price.p1d1a1",
-   "text_kind": "accent",
-   "question": "tạo thẻ price cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "english_mix",
+   "question": "tạo create price card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
      "unsupported",
@@ -1637,10 +1847,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.flash_sale.p1d1a1.no_accent",
+   "id": "paid.create.flash_sale.p1d1a1.shorthand",
    "combo_id": "create.flash_sale.p1d1a1",
-   "text_kind": "no_accent",
-   "question": "tao the flash sale cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "shorthand",
+   "question": "tạo thẻ flash sale cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "stop": [
      "needs_choice"
@@ -1655,76 +1865,76 @@
    "area": "create"
   },
   {
-   "id": "paid.create.variation_set.p1d1a1.typo",
+   "id": "paid.create.variation_set.p1d1a1.accent",
    "combo_id": "create.variation_set.p1d1a1",
-   "text_kind": "typo",
-   "question": "tạo thẻ variationn set cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
-   "expect": {
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
-   },
-   "paid": true,
-   "area": "create"
-  },
-  {
-   "id": "paid.create.title.p1d1a1.english_mix",
-   "combo_id": "create.title.p1d1a1",
-   "text_kind": "english_mix",
-   "question": "tạo create title card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
-   "expect": {
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
-   },
-   "paid": true,
-   "area": "create"
-  },
-  {
-   "id": "paid.create.cover_image.p1d1a1.shorthand",
-   "combo_id": "create.cover_image.p1d1a1",
-   "text_kind": "shorthand",
-   "question": "tạo thẻ cover image cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
-   "expect": {
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "stop_in": [
-     "data_answer"
-    ],
-    "events_any": [
-     "card",
-     "no_card",
-     "label"
-    ]
-   },
-   "paid": true,
-   "area": "create"
-  },
-  {
-   "id": "paid.create.description_first_line.p1d1a1.accent",
-   "combo_id": "create.description_first_line.p1d1a1",
    "text_kind": "accent",
-   "question": "tạo thẻ description first line cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "question": "tạo thẻ variation set cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "expect": {
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "stop_in": [
+     "data_answer"
+    ],
+    "events_any": [
+     "card",
+     "no_card",
+     "label"
+    ]
+   },
+   "paid": true,
+   "area": "create"
+  },
+  {
+   "id": "paid.create.title.p1d1a1.no_accent",
+   "combo_id": "create.title.p1d1a1",
+   "text_kind": "no_accent",
+   "question": "tao the title cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "expect": {
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "stop_in": [
+     "data_answer"
+    ],
+    "events_any": [
+     "card",
+     "no_card",
+     "label"
+    ]
+   },
+   "paid": true,
+   "area": "create"
+  },
+  {
+   "id": "paid.create.cover_image.p1d1a1.typo",
+   "combo_id": "create.cover_image.p1d1a1",
+   "text_kind": "typo",
+   "question": "tạo thẻ coverr imagee cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "expect": {
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "stop_in": [
+     "data_answer"
+    ],
+    "events_any": [
+     "card",
+     "no_card",
+     "label"
+    ]
+   },
+   "paid": true,
+   "area": "create"
+  },
+  {
+   "id": "paid.create.description_first_line.p1d1a1.english_mix",
+   "combo_id": "create.description_first_line.p1d1a1",
+   "text_kind": "english_mix",
+   "question": "tạo thẻ create description_first_line card cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
      "unsupported",
@@ -1745,10 +1955,10 @@
    "area": "create"
   },
   {
-   "id": "paid.create.price_display.p1d1a1.no_accent",
+   "id": "paid.create.price_display.p1d1a1.shorthand",
    "combo_id": "create.price_display.p1d1a1",
-   "text_kind": "no_accent",
-   "question": "tao the price display cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
+   "text_kind": "shorthand",
+   "question": "tạo thẻ price display cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
      "unsupported",
@@ -1767,9 +1977,9 @@
    "area": "create"
   },
   {
-   "id": "paid.create.ads_new.p1d1a1.typo",
+   "id": "paid.create.ads_new.p1d1a1.accent",
    "combo_id": "create.ads_new.p1d1a1",
-   "text_kind": "typo",
+   "text_kind": "accent",
    "question": "tạo thẻ ads new cho găng tay từ 10/10 đến 12/10, giảm 10%, đơn tối thiểu 100k, 20 suất",
    "expect": {
     "no_events": [
@@ -1784,10 +1994,10 @@
    "area": "create"
   },
   {
-   "id": "paid.advise.none.plan.week_summary.english_mix",
+   "id": "paid.advise.none.plan.week_summary.no_accent",
    "combo_id": "advise.none.plan.week_summary",
-   "text_kind": "english_mix",
-   "question": "nên what to do tuần tới?",
+   "text_kind": "no_accent",
+   "question": "nen lam gi tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1803,67 +2013,10 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.plan_week.plan.week_summary.shorthand",
+   "id": "paid.advise.plan_week.plan.week_summary.typo",
    "combo_id": "advise.plan_week.plan.week_summary",
-   "text_kind": "shorthand",
-   "question": "kế hoạch cho shop tuần tới?",
-   "expect": {
-    "stop": [
-     "data_answer"
-    ],
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "max_jev_calls": 0,
-    "advice": true
-   },
-   "paid": true,
-   "area": "advise"
-  },
-  {
-   "id": "paid.advise.prioritise.plan.week_summary.accent",
-   "combo_id": "advise.prioritise.plan.week_summary",
-   "text_kind": "accent",
-   "question": "nên ưu tiên việc gì trước tuần tới?",
-   "expect": {
-    "stop": [
-     "data_answer"
-    ],
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "max_jev_calls": 0,
-    "advice": true
-   },
-   "paid": true,
-   "area": "advise"
-  },
-  {
-   "id": "paid.advise.ads.plan.week_summary.no_accent",
-   "combo_id": "advise.ads.plan.week_summary",
-   "text_kind": "no_accent",
-   "question": "nen lam gi voi quang cao tuần tới?",
-   "expect": {
-    "stop": [
-     "data_answer"
-    ],
-    "no_events": [
-     "unsupported",
-     "error"
-    ],
-    "max_jev_calls": 0,
-    "advice": true
-   },
-   "paid": true,
-   "area": "advise"
-  },
-  {
-   "id": "paid.advise.profit.plan.week_summary.typo",
-   "combo_id": "advise.profit.plan.week_summary",
    "text_kind": "typo",
-   "question": "nên làm gì để tăngg lợi nhuậnn tuần tới?",
+   "question": "kế hoạchh cho shopp tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1879,10 +2032,10 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.traffic.plan.week_summary.english_mix",
-   "combo_id": "advise.traffic.plan.week_summary",
+   "id": "paid.advise.prioritise.plan.week_summary.english_mix",
+   "combo_id": "advise.prioritise.plan.week_summary",
    "text_kind": "english_mix",
-   "question": "nên làm gì for traffic tuần tới?",
+   "question": "nên ưu tiên what first tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1898,10 +2051,10 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.pricing_promo.plan.week_summary.shorthand",
-   "combo_id": "advise.pricing_promo.plan.week_summary",
+   "id": "paid.advise.ads.plan.week_summary.shorthand",
+   "combo_id": "advise.ads.plan.week_summary",
    "text_kind": "shorthand",
-   "question": "nên làm gì với giá và khuyến mãi tuần tới?",
+   "question": "nên làm gì với qc tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1917,10 +2070,10 @@
    "area": "advise"
   },
   {
-   "id": "paid.advise.product.plan.week_summary.accent",
-   "combo_id": "advise.product.plan.week_summary",
+   "id": "paid.advise.profit.plan.week_summary.accent",
+   "combo_id": "advise.profit.plan.week_summary",
    "text_kind": "accent",
-   "question": "nên làm gì với sản phẩm tuần tới?",
+   "question": "nên làm gì để tăng lợi nhuận tuần tới?",
    "expect": {
     "stop": [
      "data_answer"
@@ -1936,9 +2089,66 @@
    "area": "advise"
   },
   {
-   "id": "paid.analysis.none.no_accent",
-   "combo_id": "analysis.none",
+   "id": "paid.advise.traffic.plan.week_summary.no_accent",
+   "combo_id": "advise.traffic.plan.week_summary",
    "text_kind": "no_accent",
+   "question": "nen lam gi de tang luot xem tuần tới?",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "max_jev_calls": 0,
+    "advice": true
+   },
+   "paid": true,
+   "area": "advise"
+  },
+  {
+   "id": "paid.advise.pricing_promo.plan.week_summary.typo",
+   "combo_id": "advise.pricing_promo.plan.week_summary",
+   "text_kind": "typo",
+   "question": "nên làm gì với giá và khuyếnn mãi tuần tới?",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "max_jev_calls": 0,
+    "advice": true
+   },
+   "paid": true,
+   "area": "advise"
+  },
+  {
+   "id": "paid.advise.product.plan.week_summary.english_mix",
+   "combo_id": "advise.product.plan.week_summary",
+   "text_kind": "english_mix",
+   "question": "nên làm gì for products tuần tới?",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "no_events": [
+     "unsupported",
+     "error"
+    ],
+    "max_jev_calls": 0,
+    "advice": true
+   },
+   "paid": true,
+   "area": "advise"
+  },
+  {
+   "id": "paid.analysis.none.shorthand",
+   "combo_id": "analysis.none",
+   "text_kind": "shorthand",
    "question": "Phân tích tuần vừa rồi",
    "expect": {
     "stop": [
@@ -1956,9 +2166,9 @@
    "area": "analysis"
   },
   {
-   "id": "paid.explain.pasted_why.typo",
+   "id": "paid.explain.pasted_why.accent",
    "combo_id": "explain.pasted_why",
-   "text_kind": "typo",
+   "text_kind": "accent",
    "question": "P1 · 8k / 179k Lợi nhuận đóng góp dự kiến (3 ngày): +8k hiện tại: 179k giải thích cách tính",
    "expect": {
     "stop": [
@@ -1972,9 +2182,9 @@
    "area": "explain"
   },
   {
-   "id": "paid.unsupported.gmv.english_mix",
+   "id": "paid.unsupported.gmv.no_accent",
    "combo_id": "unsupported.gmv",
-   "text_kind": "english_mix",
+   "text_kind": "no_accent",
    "question": "Câu hỏi ngoài dữ liệu shop",
    "expect": {
     "stop": [
@@ -1992,9 +2202,9 @@
    "area": "unsupported"
   },
   {
-   "id": "paid.ambiguous.chain.none.shorthand",
+   "id": "paid.ambiguous.chain.none.typo",
    "combo_id": "ambiguous.chain.none",
-   "text_kind": "shorthand",
+   "text_kind": "typo",
    "question": "Sao dạo này shop bán kém vậy?",
    "expect": {
     "stop": [
@@ -2009,9 +2219,9 @@
    "area": "ambiguous"
   },
   {
-   "id": "paid.ambiguous.product.7d.accent",
+   "id": "paid.ambiguous.product.7d.english_mix",
    "combo_id": "ambiguous.product.7d",
-   "text_kind": "accent",
+   "text_kind": "english_mix",
    "question": "Doanh thu tự hủy 7 ngày qua bao nhiêu?",
    "expect": {
     "stop": [
@@ -2026,9 +2236,9 @@
    "area": "ambiguous"
   },
   {
-   "id": "paid.intents.mixed.1.no_accent",
+   "id": "paid.intents.mixed.1.shorthand",
    "combo_id": "intents.mixed.1",
-   "text_kind": "no_accent",
+   "text_kind": "shorthand",
    "question": "gmv cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2044,9 +2254,9 @@
    "area": "intents"
   },
   {
-   "id": "paid.intents.mixed.2.typo",
+   "id": "paid.intents.mixed.2.accent",
    "combo_id": "intents.mixed.2",
-   "text_kind": "typo",
+   "text_kind": "accent",
    "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2065,9 +2275,9 @@
    "area": "intents"
   },
   {
-   "id": "paid.intents.mixed.3.english_mix",
+   "id": "paid.intents.mixed.3.no_accent",
    "combo_id": "intents.mixed.3",
-   "text_kind": "english_mix",
+   "text_kind": "no_accent",
    "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu và aov cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2087,9 +2297,9 @@
    "area": "intents"
   },
   {
-   "id": "paid.intents.mixed.4.shorthand",
+   "id": "paid.intents.mixed.4.typo",
    "combo_id": "intents.mixed.4",
-   "text_kind": "shorthand",
+   "text_kind": "typo",
    "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu và aov cả shop tuần trước bao nhiêu và ctr cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2109,9 +2319,9 @@
    "area": "intents"
   },
   {
-   "id": "paid.intents.mixed.5.accent",
+   "id": "paid.intents.mixed.5.english_mix",
    "combo_id": "intents.mixed.5",
-   "text_kind": "accent",
+   "text_kind": "english_mix",
    "question": "gmv cả shop tuần trước bao nhiêu và đơn hàng cả shop tuần trước bao nhiêu và aov cả shop tuần trước bao nhiêu và ctr cả shop tuần trước bao nhiêu và roas cả shop tuần trước bao nhiêu?",
    "expect": {
     "stop": [
@@ -2131,42 +2341,42 @@
    "area": "intents"
   },
   {
-   "id": "paid.mismatch.scope.dvht_shop_per_product.cost_ads.answer.no_accent",
+   "id": "paid.mismatch.scope.dvht_shop_per_product.cost_ads.answer.shorthand",
    "combo_id": "mismatch.scope.dvht_shop_per_product.cost_ads.answer",
-   "text_kind": "no_accent",
-   "question": "quang cao của Dịch vụ hiển thị Shop+?",
-   "expect": {
-    "mismatch": true
-   },
-   "paid": true,
-   "area": "mismatch"
-  },
-  {
-   "id": "paid.mismatch.scope.affiliate_ads.ctr_ads.answer.typo",
-   "combo_id": "mismatch.scope.affiliate_ads.ctr_ads.answer",
-   "text_kind": "typo",
-   "question": "ctr quảngg cáo của Tiếp thị liên kết?",
-   "expect": {
-    "mismatch": true
-   },
-   "paid": true,
-   "area": "mismatch"
-  },
-  {
-   "id": "paid.mismatch.kind.min_spend_voucher.views.answer.english_mix",
-   "combo_id": "mismatch.kind.min_spend_voucher.views.answer",
-   "text_kind": "english_mix",
-   "question": "Thẻ min spend voucher có làm tăng lượt views không?",
-   "expect": {
-    "mismatch": true
-   },
-   "paid": true,
-   "area": "mismatch"
-  },
-  {
-   "id": "paid.mismatch.kind.ads_budget.ctr.analysis.shorthand",
-   "combo_id": "mismatch.kind.ads_budget.ctr.analysis",
    "text_kind": "shorthand",
+   "question": "qc của Dịch vụ hiển thị Shop+?",
+   "expect": {
+    "mismatch": true
+   },
+   "paid": true,
+   "area": "mismatch"
+  },
+  {
+   "id": "paid.mismatch.scope.affiliate_ads.ctr_ads.answer.accent",
+   "combo_id": "mismatch.scope.affiliate_ads.ctr_ads.answer",
+   "text_kind": "accent",
+   "question": "ctr quảng cáo của Tiếp thị liên kết?",
+   "expect": {
+    "mismatch": true
+   },
+   "paid": true,
+   "area": "mismatch"
+  },
+  {
+   "id": "paid.mismatch.kind.min_spend_voucher.views.answer.no_accent",
+   "combo_id": "mismatch.kind.min_spend_voucher.views.answer",
+   "text_kind": "no_accent",
+   "question": "Thẻ min spend voucher có làm tăng luot xem không?",
+   "expect": {
+    "mismatch": true
+   },
+   "paid": true,
+   "area": "mismatch"
+  },
+  {
+   "id": "paid.mismatch.kind.ads_budget.ctr.analysis.typo",
+   "combo_id": "mismatch.kind.ads_budget.ctr.analysis",
+   "text_kind": "typo",
    "question": "Thẻ ads budget có làm tăng ctr không?",
    "expect": {
     "mismatch": true
@@ -2175,10 +2385,10 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.gift.ctr.analysis.accent",
+   "id": "paid.mismatch.kind.gift.ctr.analysis.english_mix",
    "combo_id": "mismatch.kind.gift.ctr.analysis",
-   "text_kind": "accent",
-   "question": "Thẻ gift có làm tăng ctr không?",
+   "text_kind": "english_mix",
+   "question": "Thẻ gift có làm tăng ctr ctr không?",
    "expect": {
     "mismatch": true
    },
@@ -2186,9 +2396,9 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.voucher_cap.ctor.answer.no_accent",
+   "id": "paid.mismatch.kind.voucher_cap.ctor.answer.shorthand",
    "combo_id": "mismatch.kind.voucher_cap.ctor.answer",
-   "text_kind": "no_accent",
+   "text_kind": "shorthand",
    "question": "Thẻ voucher cap có làm tăng ctor không?",
    "expect": {
     "mismatch": true
@@ -2197,9 +2407,9 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.ads_new_campaign.aov.answer.typo",
+   "id": "paid.mismatch.kind.ads_new_campaign.aov.answer.accent",
    "combo_id": "mismatch.kind.ads_new_campaign.aov.answer",
-   "text_kind": "typo",
+   "text_kind": "accent",
    "question": "Thẻ ads new campaign có làm tăng aov không?",
    "expect": {
     "mismatch": true
@@ -2208,42 +2418,42 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.description_first_line.aov.answer.english_mix",
+   "id": "paid.mismatch.kind.description_first_line.aov.answer.no_accent",
    "combo_id": "mismatch.kind.description_first_line.aov.answer",
-   "text_kind": "english_mix",
-   "question": "Thẻ description first line có làm tăng aov aov không?",
-   "expect": {
-    "mismatch": true
-   },
-   "paid": true,
-   "area": "mismatch"
-  },
-  {
-   "id": "paid.mismatch.kind.gift.bien.build.shorthand",
-   "combo_id": "mismatch.kind.gift.bien.build",
-   "text_kind": "shorthand",
-   "question": "Thẻ gift có làm tăng biên ln không?",
-   "expect": {
-    "mismatch": true
-   },
-   "paid": true,
-   "area": "mismatch"
-  },
-  {
-   "id": "paid.mismatch.kind.product_discount.roas.answer.accent",
-   "combo_id": "mismatch.kind.product_discount.roas.answer",
-   "text_kind": "accent",
-   "question": "Thẻ product discount có làm tăng roas không?",
-   "expect": {
-    "mismatch": true
-   },
-   "paid": true,
-   "area": "mismatch"
-  },
-  {
-   "id": "paid.mismatch.kind.title.roas.build.no_accent",
-   "combo_id": "mismatch.kind.title.roas.build",
    "text_kind": "no_accent",
+   "question": "Thẻ description first line có làm tăng aov không?",
+   "expect": {
+    "mismatch": true
+   },
+   "paid": true,
+   "area": "mismatch"
+  },
+  {
+   "id": "paid.mismatch.kind.gift.bien.build.typo",
+   "combo_id": "mismatch.kind.gift.bien.build",
+   "text_kind": "typo",
+   "question": "Thẻ gift có làm tăng biênn lợi nhuậnn không?",
+   "expect": {
+    "mismatch": true
+   },
+   "paid": true,
+   "area": "mismatch"
+  },
+  {
+   "id": "paid.mismatch.kind.product_discount.roas.answer.english_mix",
+   "combo_id": "mismatch.kind.product_discount.roas.answer",
+   "text_kind": "english_mix",
+   "question": "Thẻ product discount có làm tăng roas roas không?",
+   "expect": {
+    "mismatch": true
+   },
+   "paid": true,
+   "area": "mismatch"
+  },
+  {
+   "id": "paid.mismatch.kind.title.roas.build.shorthand",
+   "combo_id": "mismatch.kind.title.roas.build",
+   "text_kind": "shorthand",
    "question": "Thẻ title có làm tăng roas không?",
    "expect": {
     "mismatch": true
@@ -2252,10 +2462,10 @@
    "area": "mismatch"
   },
   {
-   "id": "paid.mismatch.kind.min_spend_voucher.lien_ket.answer.typo",
+   "id": "paid.mismatch.kind.min_spend_voucher.lien_ket.answer.accent",
    "combo_id": "mismatch.kind.min_spend_voucher.lien_ket.answer",
-   "text_kind": "typo",
-   "question": "Thẻ min spend voucher có làm tăng gmv tiếpp thị liênn kết không?",
+   "text_kind": "accent",
+   "question": "Thẻ min spend voucher có làm tăng gmv tiếp thị liên kết không?",
    "expect": {
     "mismatch": true
    },
