@@ -381,7 +381,7 @@ def test_migration_125_is_additive_and_reversible():
         for column in model.__table__.columns.keys():
             assert f'"{column}"' in src, f"{model.__tablename__}.{column}"
     tail = versions_dir.parent / "deferred/101_write_mode_backfill.py"
-    assert 'down_revision: str | None = "150_b8_sample_shop_reload_fn"' in tail.read_text("utf-8")
+    assert 'down_revision: str | None = "151_b9_connector_read_lease"' in tail.read_text("utf-8")
 
 
 async def test_a_draft_plan_is_recomputed_live_on_the_newest_data(session, shop):

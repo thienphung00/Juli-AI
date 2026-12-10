@@ -202,4 +202,8 @@ class TestAllReadCapabilitiesSanitizeFromTheRealRegistry:
             "check_product_status",
             # #1208: the image step is a READ inspection now.
             "inspect_product_image",
+            # P76/P85 read tools (agent/tools/product.py), registered since #2235/#2248
+            "get_product_diagnoses",
+            "find_product_promotions",
+            "get_shop_identity",
         }

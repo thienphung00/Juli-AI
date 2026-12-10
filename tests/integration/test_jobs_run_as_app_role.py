@@ -182,6 +182,25 @@ async def _daily_cards(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
+async def _tiktok_card_lifecycle(ctx: Ctx) -> set[uuid.UUID]:
+    """Lists the TikTok shops like the Shopee daily cards (ops.overview.list_shops), then one
+    lifecycle tick per shop; the read-back and the enqueue are no-ops (no vendor, no queue)."""
+    from juli_backend.services.tiktok_cards import fleet
+    from juli_backend.services.tiktok_cards.compare import UNDECIDABLE
+
+    class _NoReadBack:
+        async def verdict(self, *args: object, **kwargs: object) -> str:
+            return UNDECIDABLE
+
+    await fleet.run_all(
+        ctx.factory,
+        now=datetime.now(UTC).replace(tzinfo=None),
+        read_back=_NoReadBack(),
+        enqueue=lambda _run_id: None,
+    )
+    return ctx.factory.scoped
+
+
 async def _shopee_layer4(ctx: Ctx) -> set[uuid.UUID]:
     from juli_backend.services.shopee_analytics import nightly
 
@@ -249,6 +268,7 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.shopee_daily_cards": (_daily_cards, ("shopee",)),
     "juli_backend.shopee_kpi_daily": (_kpi_daily, ("shopee",)),
     "juli_backend.shopee_layer4_rebuild": (_shopee_layer4, ("shopee",)),
+    "juli_backend.tiktok_card_lifecycle": (_tiktok_card_lifecycle, ("tiktok",)),
     "juli_backend.businesses_backfill": (_businesses, BOTH),
     "juli_backend.tiktok_order_ref_rekey_backfill": (_tiktok_order_ref_rekey, ("tiktok",)),
     "worker_ready:juli_backend.workers.tasks.tiktok_order_ref_rekey._rekey_at_worker_start": (
