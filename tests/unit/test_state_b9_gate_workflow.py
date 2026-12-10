@@ -3,6 +3,7 @@ names a PR or a sha, never for a workflow_call (the train), and validates a sha 
 
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 from typing import Any
@@ -34,7 +35,25 @@ def _runs(cond: str, inputs: dict[str, str]) -> bool:
     py = cond.replace("&&", " and ").replace("||", " or ")
     py = re.sub(r"inputs\.(\w+)", lambda m: repr(inputs.get(m.group(1), "")), py)
     assert "github." not in py, "the guard must not depend on the caller's event"
-    return bool(eval(py, {"__builtins__": {}}))  # noqa: S307 - a literal expression from our own yaml
+    return bool(_literal(ast.parse(py.strip(), mode="eval").body))
+
+
+def _literal(node: ast.expr) -> Any:
+    """Evaluate the guard's small grammar (and/or/not, ==/!=, string literals), nothing else."""
+    if isinstance(node, ast.Constant):
+        return node.value
+    if isinstance(node, ast.BoolOp):
+        values = [_literal(v) for v in node.values]
+        return all(values) if isinstance(node.op, ast.And) else any(values)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return not _literal(node.operand)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1:
+        left, right = _literal(node.left), _literal(node.comparators[0])
+        if isinstance(node.ops[0], ast.Eq):
+            return left == right
+        if isinstance(node.ops[0], ast.NotEq):
+            return left != right
+    raise AssertionError(f"unsupported guard syntax: {ast.dump(node)}")
 
 
 def test_every_job_has_the_resolve_step_before_checkout() -> None:

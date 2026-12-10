@@ -7,6 +7,7 @@ import importlib.util
 import os
 import subprocess
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
@@ -40,8 +41,9 @@ def _commit(r: Path, name: str, when: int) -> None:
 
 
 def test_a_prefix_that_names_another_batch_is_refused() -> None:
-    with pytest.raises(ValueError, match="fasttrack/batch-8.*fasttrack/batch-9"):
+    with pytest.raises(ValueError) as excinfo:
         state.normalise_slice("fasttrack/batch-8/t4-x", BATCH)
+    assert "fasttrack/batch-8" in str(excinfo.value) and "fasttrack/batch-9" in str(excinfo.value)
 
 
 def test_a_matching_or_absent_prefix_still_normalises() -> None:
@@ -107,7 +109,7 @@ def test_real_paths_are_still_found() -> None:
 
 
 def test_a_root_directory_is_never_walked(monkeypatch: pytest.MonkeyPatch) -> None:
-    def boom(self: Path, pattern: str):  # noqa: ANN202
+    def boom(self: Path, pattern: str) -> NoReturn:
         raise AssertionError("rglob on the filesystem root")
 
     monkeypatch.setattr(Path, "rglob", boom)
