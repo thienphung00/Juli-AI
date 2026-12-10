@@ -845,9 +845,13 @@ export interface MeasurementCard {
   readonly ads_actual?: AdsActualBlock | null;
   /** B9 card lifecycle (session A, Shopee only): absent until the API sends it. */
   readonly state?: import("./measure-lifecycle").MeasureState | null;
+  /** The server's Vietnamese word for `state` (lifecycle.STATE_LABELS). */
+  readonly state_label?: string | null;
   /** The VN calendar date (YYYY-MM-DD) the card entered `state`. */
   readonly state_since?: string | null;
+  /** ISO timestamp with Z. */
   readonly closed_at?: string | null;
+  /** "finished" (14-day close) | "khong_ket_luan" (inconclusive). */
   readonly closed_reason?: string | null;
   /** quá hạn: the seller may edit / re-plan the card. */
   readonly can_replan?: boolean;

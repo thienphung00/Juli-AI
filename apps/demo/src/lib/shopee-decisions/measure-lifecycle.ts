@@ -8,26 +8,49 @@ import type { MeasurementCard } from "./types";
  * "Tối ưu" button sends to the Juli Chat. Every figure is read from the API; nothing is counted here.
  */
 
-export type MeasureState = "dang_do" | "da_do" | "qua_han" | "khong_ket_luan" | "da_dong";
+/** Backend `lifecycle.STATES` (session A t1). */
+export type MeasureState = "approved" | "scheduled" | "executing" | "failed" | "executed" | "live" | "measuring" | "measured" | "overdue" | "closed";
 
+/** Fallback only: the API sends `state_label`; these match `lifecycle.STATE_LABELS` exactly. */
 export const STATE_LABEL: Record<MeasureState, string> = {
-  dang_do: "Đang đo",
-  da_do: "Đã đo",
-  qua_han: "Quá hạn",
-  khong_ket_luan: "Không kết luận",
-  da_dong: "Đã đóng",
+  approved: "Đã duyệt",
+  scheduled: "Đã lên lịch",
+  executing: "Đang thực hiện",
+  failed: "Thất bại",
+  executed: "Đã làm",
+  live: "Đang chạy",
+  measuring: "Đang đo",
+  measured: "Đã đo",
+  overdue: "Quá hạn",
+  closed: "Đã đóng",
 };
 
+/** `lifecycle.LABEL_INCONCLUSIVE` / `CLOSED_INCONCLUSIVE`: a closed card that never reached a verdict. */
+export const LABEL_INCONCLUSIVE = "Không kết luận";
+export const CLOSED_INCONCLUSIVE = "khong_ket_luan";
+
 export const STATE_TONE: Record<MeasureState, "flat" | "up" | "down" | "info"> = {
-  dang_do: "flat",
-  da_do: "up",
-  qua_han: "down",
-  khong_ket_luan: "flat",
-  da_dong: "info",
+  approved: "flat",
+  scheduled: "flat",
+  executing: "flat",
+  failed: "down",
+  executed: "flat",
+  live: "flat",
+  measuring: "flat",
+  measured: "up",
+  overdue: "down",
+  closed: "info",
 };
 
 export function isClosed(c: MeasurementCard): boolean {
-  return c.state === "da_dong";
+  return c.state === "closed";
+}
+
+/** The chip word: an inconclusive close reads "Không kết luận", else the server's `state_label`, else the map. */
+export function stateText(c: MeasurementCard): string | null {
+  if (!c.state) return null;
+  if (c.state === "closed" && c.closed_reason === CLOSED_INCONCLUSIVE) return LABEL_INCONCLUSIVE;
+  return c.state_label || STATE_LABEL[c.state];
 }
 
 /** A finished card (or a closed one) carries the Tối ưu button. */

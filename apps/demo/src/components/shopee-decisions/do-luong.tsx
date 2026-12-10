@@ -12,7 +12,7 @@ import { MetricChip, Shift } from "../metrics/metric-chip";
 import { TextChip } from "../shopee-analytics/ui";
 import { finalVerdict } from "../../lib/shopee-decisions/forecast-display";
 import { openChatWithCard } from "../../lib/shopee-decisions/chat-handoff";
-import { STATE_LABEL, STATE_TONE, buildOptimizePayload, canOptimize, dataDaysPct, dataDaysText, dayMonth, isClosed } from "../../lib/shopee-decisions/measure-lifecycle";
+import { STATE_TONE, buildOptimizePayload, canOptimize, dataDaysPct, dataDaysText, dayMonth, isClosed, stateText } from "../../lib/shopee-decisions/measure-lifecycle";
 import { ActualLines, AdsActualLines } from "./forecast-lines";
 import { NavLink, RecoState } from "./ui";
 
@@ -47,7 +47,7 @@ function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name
         {c.state ? (
           <span data-testid={`sd-dl-state-${c.card_id}`}>
             <TextChip tone={STATE_TONE[c.state]}>
-              {STATE_LABEL[c.state]}
+              {stateText(c)}
               {c.state_since ? ` · ${dayMonth(c.state_since)}` : ""}
             </TextChip>
           </span>
@@ -82,7 +82,7 @@ function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name
             ))}
         </div>
       </div>
-      {c.state === "qua_han" && c.can_replan ? (
+      {c.state === "overdue" && c.can_replan ? (
         <div className="sd-dl-opt">
           <NavLink className="sa-btn" href={host.href({ the: c.card_id })}>
             Sửa kế hoạch
@@ -91,7 +91,7 @@ function Row({ c, name, readOnly }: { readonly c: MeasurementCard; readonly name
       ) : null}
       {isClosed(c) ? (
         <span className="sd-th-row__product" data-testid={`sd-dl-closed-${c.card_id}`}>
-          {[`Đóng ${dayMonth(c.closed_at)}`, c.closed_reason].filter(Boolean).join(" · ")}
+          {`Đóng ${dayMonth(c.closed_at)}`}
         </span>
       ) : null}
       {canOptimize(c) ? (

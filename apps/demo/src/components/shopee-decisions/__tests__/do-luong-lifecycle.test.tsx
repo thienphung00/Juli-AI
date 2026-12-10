@@ -56,8 +56,9 @@ describe("Đo lường lifecycle", () => {
     expect(within(list).queryByTestId("sd-dl-xong")).toBeNull();
     expect(within(screen.getByTestId("sd-do-luong")).queryByTestId("sd-dl-dong")).toBeNull();
     expect(within(list).getByTestId("sd-dl-closed-dong")).toHaveTextContent("09/12");
-    expect(within(list).getByTestId("sd-dl-closed-dong")).toHaveTextContent("Hết 14 ngày");
-    expect(within(list).getByRole("button", { name: "Tối ưu" })).toBeEnabled();
+    expect(within(list).getByTestId("sd-dl-closed-dong")).not.toHaveTextContent("finished");
+    expect(within(list).getByTestId("sd-dl-kkl")).toBeInTheDocument();
+    expect(within(list).getAllByRole("button", { name: "Tối ưu" })).toHaveLength(2);
   });
 
   it("M4: state labels, and the re-plan entry only when can_replan", async () => {
@@ -68,10 +69,18 @@ describe("Đo lường lifecycle", () => {
     expect(screen.getByTestId("sd-dl-state-qh1")).toHaveTextContent("Quá hạn");
     expect(screen.getByTestId("sd-dl-state-qh1")).toHaveTextContent("02/12");
     expect(screen.getByTestId("sd-dl-state-kkl")).toHaveTextContent("Không kết luận");
+    expect(screen.getByTestId("sd-dl-state-kkl")).not.toHaveTextContent("Đã đóng");
     expect(screen.getByTestId("sd-dl-state-dong")).toHaveTextContent("Đã đóng");
     expect(within(screen.getByTestId("sd-dl-qh1")).getByRole("link", { name: "Sửa kế hoạch" })).toBeInTheDocument();
     expect(within(screen.getByTestId("sd-dl-qh0")).queryByRole("link", { name: "Sửa kế hoạch" })).toBeNull();
     expect(within(screen.getByTestId("sd-dl-kkl")).queryByRole("link", { name: "Sửa kế hoạch" })).toBeNull();
+  });
+
+  it("renders the server's state_label, and falls back to the lifecycle map without it", async () => {
+    const cards = [base({ card_id: "srv", state: "overdue", state_label: "Từ máy chủ" }), base({ card_id: "fb", state: "overdue", state_label: null })];
+    renderReco(<DoLuongView />, fakeReco({ measurements: { platform: "shopee", cards } }));
+    expect(await screen.findByTestId("sd-dl-state-srv")).toHaveTextContent("Từ máy chủ");
+    expect(screen.getByTestId("sd-dl-state-fb")).toHaveTextContent("Quá hạn");
   });
 
   it("M5: Ngày đo reads the data-day field, a dash without it", async () => {

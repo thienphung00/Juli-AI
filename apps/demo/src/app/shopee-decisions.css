@@ -540,6 +540,12 @@
 /* ── Thực hiện / Đo lường (P100) ─────────────────────────────────────── */
 
 .sd-th,
+.sd-dl-closed-title {
+  margin: 20px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .sd-dl-list {
   display: flex;
   flex-direction: column;

@@ -1,6 +1,6 @@
 /**
  * SWAPPABLE: synthetic Đo lường lifecycle rows, built against the field list of session A's t1
- * (state, state_since VN date, closed_at, closed_reason, can_replan, data_days_measured). When A's
+ * (state key, state_label, state_since VN date, closed_at ISO Z, closed_reason, can_replan; data_days_measured is a REQUEST, not in t1). When A's
  * real fixture lands, replace the body of `lifecycleCards` and keep the export names.
  */
 import type { MeasurementCard, MeasurementStates } from "../types";
@@ -17,12 +17,12 @@ const actual = {
 };
 
 export const lifecycleCards = (): MeasurementCard[] => [
-  base({ card_id: "dang", state: "dang_do", state_since: "2026-12-01", days_measured: 9, data_days_measured: 7 }),
-  base({ card_id: "xong", state: "da_do", state_since: "2026-12-05", done: true, verdict: "trong_khoang", actual, data_days_measured: 28 }),
-  base({ card_id: "qh1", state: "qua_han", state_since: "2026-12-02", started: null, ends: null, days_measured: null, data_days_measured: null, can_replan: true }),
-  base({ card_id: "qh0", state: "qua_han", state_since: "2026-12-02", started: null, ends: null, days_measured: null, data_days_measured: null, can_replan: false }),
-  base({ card_id: "kkl", state: "khong_ket_luan", state_since: "2026-12-08", data_days_measured: 12 }),
-  base({ card_id: "dong", state: "da_dong", state_since: "2026-12-09", closed_at: "2026-12-09", closed_reason: "Hết 14 ngày", done: true, verdict: "trong_khoang", actual, data_days_measured: 30 }),
+  base({ card_id: "dang", state: "measuring", state_label: "Đang đo", state_since: "2026-12-01", days_measured: 9, data_days_measured: 7 }),
+  base({ card_id: "xong", state: "measured", state_label: "Đã đo", state_since: "2026-12-05", done: true, verdict: "trong_khoang", actual, data_days_measured: 28 }),
+  base({ card_id: "qh1", state: "overdue", state_label: "Quá hạn", state_since: "2026-12-02", started: null, ends: null, days_measured: null, data_days_measured: null, can_replan: true }),
+  base({ card_id: "qh0", state: "overdue", state_label: "Quá hạn", state_since: "2026-12-02", started: null, ends: null, days_measured: null, data_days_measured: null, can_replan: false }),
+  base({ card_id: "kkl", state: "closed", state_label: "Đã đóng", state_since: "2026-12-08", closed_at: "2026-12-08T03:00:00Z", closed_reason: "khong_ket_luan", data_days_measured: 12 }),
+  base({ card_id: "dong", state: "closed", state_label: "Đã đóng", state_since: "2026-12-09", closed_at: "2026-12-09T03:00:00Z", closed_reason: "finished", done: true, verdict: "trong_khoang", actual, data_days_measured: 30 }),
 ];
 
 export const lifecycleStates = (): MeasurementStates => ({ platform: "shopee", cards: lifecycleCards() });
