@@ -39,6 +39,7 @@ from juli_backend.services.analytics_agent.windows import (
     split_months,
     window_from_phrase,
 )
+from juli_backend.services.metrics import registry as _registry
 
 MAX_INTENTS = 3  # config value (J3); the rest is offered through `more`
 FITS_GO, FITS_NO = 0.7, 0.3
@@ -399,6 +400,9 @@ _MARKET_WORDS = folded(
     r"competitors?'? price|competitors? (sell|charge)|\bvs\.? market"
 )
 _KEYWORD_WORDS = folded(r"từ khoá|từ khóa|keywords?")
+#: a registry metric that is not a stock figure is never a stock question, whatever its phrase says
+_STOCK_IDS = frozenset({"units_per_day", "days_left", "runs_out_on", "restock_units"})
+_REGISTRY_IDS = frozenset(_registry.METRICS)
 
 
 def _said(intent: dict[str, Any]) -> str:
@@ -427,6 +431,8 @@ def stock_question(intent: dict[str, Any]) -> bool:
     A past period or a daily trend of the stock is not one: no history is read, today's stop
     stays."""
     if not _now_question(intent) or named_metric_of(intent) is not None:
+        return False
+    if intent.get("metric_key") in _REGISTRY_IDS - _STOCK_IDS:  # "flash sale slot units per day"
         return False
     said = _said(intent)
     if not _STOCK_WORDS.search(said) or _KEYWORD_WORDS.search(said):
