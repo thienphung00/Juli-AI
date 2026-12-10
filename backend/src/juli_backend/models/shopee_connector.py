@@ -10,7 +10,7 @@ the Connector) -> ``acked`` (it ran it); at most one open command per shop and t
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Index, String, func, text
@@ -40,6 +40,12 @@ class ShopeeConnectorState(Base):
     )
     reader_blocks_at: Mapped[datetime | None] = mapped_column(nullable=True)
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    #: Migration 151 (batch 9, R2-4): the ONE computer (ingest token) that reads Seller Centre for
+    #: the shop on ``read_lease_day`` (GMT+7), and when it last asked (UTC naive). Written only by
+    #: ``services.ingest.read_lease``.
+    read_lease_token_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    read_lease_day: Mapped[date | None] = mapped_column(nullable=True)
+    read_lease_seen_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
 
 class ShopeeConnectorTokenState(Base):
