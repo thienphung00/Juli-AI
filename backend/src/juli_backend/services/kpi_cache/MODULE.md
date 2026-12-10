@@ -54,3 +54,18 @@ post (every dataset, duplicates and status stamps too). A session holding its ow
 uncommitted watched write never reads the cache (read-your-writes). No Redis or a Redis error =
 compute (fail open). `shopee_recommendations/precompute.py` stores the default Đề xuất reads after
 each bump (5 s coalesced) and in the daily refresh.
+
+## B9 additions: leftovers of the per-shop read cache
+
+- **Closed session.** The pending bump set is dropped when the ROOT transaction ends without a commit
+  (`after_transaction_end`, `after_soft_rollback`), so `close()` or a rollback never bumps, and a reused
+  session neither bumps twice nor bypasses the cache.
+- **Read after write, same process.** A commit schedules the bump as a task and records it per shop
+  (`data_version.wait_inflight`). `cached_read` waits for that shop's running bump (inside the 0.3 s
+  `RedisBudget`) before it reads the counter, so a read right after a write in this process never takes the
+  pre-write counter; no synchronous bump is added to the write path.
+- **Not covered, bounded instead.** A write in ANOTHER process (a worker) is not seen by the API's in-flight
+  record: the API can serve the previous body until the worker's async bump lands, at most the entry TTL
+  (60 s; 300 s on-the-fly Đề xuất reads, 1 h precomputed, card-dependent keys also end with the hour). A
+  commit in a thread or loop with no running event loop schedules no bump at all (the TTL bounds it).
+- The matrix key holds the hour like the other card-dependent keys (`precompute.matrix_params`).

@@ -65,8 +65,11 @@ def cards_params(*, now: datetime | None, **query: Any) -> dict[str, Any]:
     return {**query, "day": _day(now), "hour": _hour(now)}
 
 
-def matrix_params(args: dict[str, Any], sort: str, limit: int | None) -> dict[str, Any]:
-    return {**args, "sort": sort, "limit": limit}
+def matrix_params(
+    args: dict[str, Any], sort: str, limit: int | None, *, now: datetime | None = None
+) -> dict[str, Any]:
+    """The matrix attaches card refs (card-dependent), so its key holds the hour like the others."""
+    return {**args, "sort": sort, "limit": limit, "hour": _hour(now)}
 
 
 async def read(

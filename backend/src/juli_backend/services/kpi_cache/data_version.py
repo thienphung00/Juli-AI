@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 KEY_PREFIX = "shopee:dv:"
 _PENDING = "juli_data_version_pending"
 _TASKS: set[asyncio.Task[Any]] = set()
+#: bump tasks not finished yet, per shop (this process): a read waits for them, so a read right
+#: after a write in this process never takes the pre-write counter (read-after-write)
+_INFLIGHT: dict[uuid.UUID, set[asyncio.Task[Any]]] = {}
 #: called with the shop ids after their counters were bumped (the precompute job registers here)
 _AFTER_BUMP: list[Callable[[set[uuid.UUID]], None]] = []
 
@@ -45,6 +48,22 @@ async def flush_pending() -> None:
     """Wait for the bumps already scheduled (a job that must read the NEW counter calls this)."""
     if _TASKS:
         await asyncio.gather(*list(_TASKS), return_exceptions=True)
+
+
+async def wait_inflight(shop_id: uuid.UUID | str) -> None:
+    """Wait for this process's bump of ``shop_id`` that is still running (a write committed a
+    moment ago). Bumps of another process (a worker) are not seen here: they stay bounded by the
+    async bump and the entry TTL."""
+    try:
+        shop = shop_id if isinstance(shop_id, uuid.UUID) else uuid.UUID(str(shop_id))
+    except ValueError:
+        return
+    loop = asyncio.get_running_loop()
+    tasks = [t for t in _INFLIGHT.get(shop, ()) if t.get_loop() is loop and not t.done()]
+    if tasks:
+        # asyncio.wait never cancels what it waits for: a reader that times out or disconnects
+        # must not take the WRITER's bump down with it (gather would propagate the cancel)
+        await asyncio.wait(tasks)
 
 
 #: tables whose ORM writes retire the shop's cached reads (all carry ``shop_id``)
@@ -122,6 +141,18 @@ def _spawn(shop_ids: set[uuid.UUID]) -> None:
         return
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
+    for shop in shop_ids:
+        _INFLIGHT.setdefault(shop, set()).add(task)
+    task.add_done_callback(lambda done: _forget(shop_ids, done))
+
+
+def _forget(shop_ids: set[uuid.UUID], task: asyncio.Task[Any]) -> None:
+    for shop in shop_ids:
+        tasks = _INFLIGHT.get(shop)
+        if tasks is not None:
+            tasks.discard(task)
+            if not tasks:
+                _INFLIGHT.pop(shop, None)
 
 
 def _outermost(session: Session) -> bool:
@@ -140,6 +171,20 @@ def _on_commit(session: Session) -> None:
 
 def _on_rollback(session: Session) -> None:
     if _outermost(session):
+        session.info.pop(_PENDING, None)
+
+
+def _on_soft_rollback(session: Session, previous: Any) -> None:
+    """A rollback of the ROOT transaction (also one that never touched the database)."""
+    if getattr(previous, "parent", None) is None:
+        session.info.pop(_PENDING, None)
+
+
+def _on_transaction_end(session: Session, transaction: Any) -> None:
+    """The root transaction is over: whatever is still pending was neither committed (its
+    ``after_commit`` already took the set) nor rolled back, e.g. ``close()`` without a commit. A
+    reused session starts clean: no bump of a write that never happened, none twice."""
+    if getattr(transaction, "parent", None) is None:
         session.info.pop(_PENDING, None)
 
 
@@ -186,6 +231,8 @@ def install_write_watch() -> None:
         event.listen(Session, "after_flush", _on_flush)
         event.listen(Session, "after_commit", _on_commit)
         event.listen(Session, "after_rollback", _on_rollback)
+        event.listen(Session, "after_soft_rollback", _on_soft_rollback)
+        event.listen(Session, "after_transaction_end", _on_transaction_end)
         _installed = True
 
 
@@ -199,4 +246,5 @@ __all__ = [
     "has_pending",
     "install_write_watch",
     "key",
+    "wait_inflight",
 ]
