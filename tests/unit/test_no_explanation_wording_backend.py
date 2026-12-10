@@ -10,6 +10,8 @@ import ast
 import re
 from pathlib import Path
 
+from juli_backend.services.analytics_agent import tool_loop
+
 ROOT = Path(__file__).resolve().parents[2]
 SERVICES = ROOT / "backend" / "src" / "juli_backend" / "services"
 DIRS = [
@@ -38,6 +40,7 @@ BANNED = (
 
 _WRITER = "backend/src/juli_backend/services/analytics_agent/writer.py"
 _MATRIX = "backend/src/juli_backend/services/shopee_analytics/matrix.py"
+_TOOL_LOOP = "backend/src/juli_backend/services/analytics_agent/tool_loop.py"
 #: (relative file, literal) pairs that are matched against, never shown: the Chat writer's
 #: rewrite of the word in model text (`writer.no_estimate_word`), patterns and probe only
 ALLOW: set[tuple[str, str]] = {
@@ -49,6 +52,8 @@ ALLOW: set[tuple[str, str]] = {
     # the margin basis key: the screens compare against it and never print it
     # (apps/demo/src/lib/shopee-analytics/margin-basis.ts)
     (_MATRIX, "ước tính"),
+    # the Chat tool loop's system prompt tells the model "không ước tính"; the seller never sees it
+    (_TOOL_LOOP, tool_loop.SYSTEM),
 }
 #: a phrase as whole words: "kỳ trước tính" holds the letters of "ước tính" but not the word
 _PATTERNS = {p: re.compile(rf"(?<!\w){re.escape(p.casefold())}(?!\w)") for p in BANNED}

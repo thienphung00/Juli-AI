@@ -84,6 +84,7 @@ EXPECTED_TEMPLATES: dict[tuple[str, str], str] = {
     ("GET", "/v1/demo/shopee/products/{item_id}/kols"): "demo_shopee_analytics:shopee_product_kols",
     ("GET", "/v1/demo/decisions"): "demo_decisions:list_demo_decisions",
     ("GET", "/v1/demo/decisions/{action_card_id}"): "demo_decisions:get_demo_decision",
+    ("GET", "/v1/demo/decisions/lifecycle"): "demo_decisions:list_card_lifecycle",
     ("GET", "/v1/demo/runs"): "agent_runs:list_demo_runs",
     ("GET", "/v1/demo/runs/{run_id}"): "demo_run_flows:get_demo_run",
     ("GET", "/v1/demo/runs/{run_id}/changes"): "demo_run_changes:get_run_changes",
