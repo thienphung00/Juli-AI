@@ -2493,7 +2493,7 @@ LIVE_LINE_RE = re.compile(
 )
 SCREEN_LINE_RE = re.compile(
     r"SCREEN_WALK tag=(?P<tag>[A-Za-z0-9._-]+) screens=(?P<screens>\d+) "
-    r"mismatches=(?P<mismatches>\d+)(?: failed=(?P<failed>\d+))?"
+    r"mismatches=(?P<mismatches>\d+)(?: failed=(?P<failed>\d+))?(?: shops=(?P<shops>\d+))?"
 )
 _RUNNING = (None, "pending", "in_progress", "queued")
 
