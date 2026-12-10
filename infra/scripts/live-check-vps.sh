@@ -54,7 +54,7 @@ set -uo pipefail
 #   js            also keeps ! * ' ( )                     (encodeURIComponent)
 #   plus          [A-Za-z0-9._*-], a space is written +    (form encoding)
 url_encode() {
-  local LC_ALL=C s="$1" mode="${2:-}" out="" c i fmt='%%%02X'
+  local LC_ALL=C s="$1" mode="${2:-}" out="" c i n fmt='%%%02X'
   [ "${mode}" = lower ] && fmt='%%%02x'
   for ((i = 0; i < ${#s}; i++)); do
     c="${s:i:1}"
@@ -62,7 +62,8 @@ url_encode() {
       [A-Za-z0-9._~-]) out+="${c}" ;;
       [\!\*\'\(\)]) if [ "${mode}" = js ] || { [ "${mode}" = plus ] && [ "${c}" = '*' ]; }; then out+="${c}"; else out+="$(printf "${fmt}" "'${c}")"; fi ;;
       ' ') if [ "${mode}" = plus ]; then out+="+"; else out+="%20"; fi ;;
-      *) out+="$(printf "${fmt}" "'${c}")" ;;
+      # b10: printf "'<byte>" sign-extends bytes >= 0x80 (%FFFFFFFFFFFFFFC3); mask to one byte.
+      *) printf -v n '%d' "'${c}"; out+="$(printf "${fmt}" $((n & 255)))" ;;
     esac
   done
   printf '%s' "${out}"
@@ -176,15 +177,17 @@ walk() {
   (cd "${PW_HOME}/run" && LIVE_SCREEN_KIND="$1" LIVE_SCREEN_OUT_DIR="$2" LIVE_SCREEN_EMAIL="$3" \
     LIVE_SCREEN_PASSWORD="$4" "${PW}" test --config playwright.live.config.ts >"$2/screen.err" 2>&1)
   WALK_RC=$?
-  WALK_LINE="$(grep -E "^SCREEN_WALK tag=${TAG} screens=[0-9]+ mismatches=[0-9]+ failed=[0-9]+$" \
+  WALK_LINE="$(grep -E "^SCREEN_WALK tag=${TAG} screens=[0-9]+ mismatches=[0-9]+ failed=[0-9]+( stopped=[a-z-]+)?$" \
     "$2/screen-summary.txt" 2>/dev/null | tail -n 1)"
 }
 # The last error-looking line of a walk's screen.err, with every login value cut out, control
 # characters dropped and at most 160 characters (the log is public).
 last_error() {
   local detail secret form
-  detail="$(grep -E '[Ee]rror|[Ff]ailed|exports is not|Timeout' "$1" 2>/dev/null \
-    | tail -n 1 | LC_ALL=C tr -d '\000-\037\177')"
+  # b10: a real error line first; Playwright's own "1 failed" count line only when there is none.
+  detail="$(grep -E '[Ee]rror|exports is not|Timeout' "$1" 2>/dev/null | tail -n 1)"
+  [ -n "${detail}" ] || detail="$(grep -E '[Ff]ailed' "$1" 2>/dev/null | tail -n 1)"
+  detail="$(printf '%s' "${detail}" | LC_ALL=C tr -d '\000-\037\177')"
   # B9: the raw value AND its URL-encoded (upper and lower hex) and JSON-escaped copies: a failing
   # page.goto("...?email=a%40b") or a JSON body echoes the secret in those forms.
   for secret in "${SAMPLE_PASSWORD}" "${SAMPLE_EMAIL}" "${SB_PASSWORD}" "${SB_EMAIL}"; do
@@ -197,7 +200,9 @@ last_error() {
   done
   printf '%s' "${detail}" | sed -E 's/^[[:space:]]+//' | cut -c1-160
 }
-counts() { [[ "$1" =~ screens=([0-9]+)\ mismatches=([0-9]+)\ failed=([0-9]+)$ ]] && echo "${BASH_REMATCH[@]:1}"; }
+counts() { [[ "$1" =~ screens=([0-9]+)\ mismatches=([0-9]+)\ failed=([0-9]+) ]] && echo "${BASH_REMATCH[@]:1}"; }
+# The spec's stop word (no-shop | sign-in | switch), empty when the walk reached the screens.
+stop_word() { [[ "$1" =~ \ stopped=([a-z-]+)$ ]] && echo "${BASH_REMATCH[1]}"; }
 
 walk sample "${OUT_DIR}/${TAG}" "${SAMPLE_EMAIL}" "${SAMPLE_PASSWORD}"
 if [ -z "${WALK_LINE}" ]; then
@@ -207,6 +212,7 @@ if [ -z "${WALK_LINE}" ]; then
 fi
 read -r SCREENS MISMATCHES FAILED <<<"$(counts "${WALK_LINE}")"
 RC="${WALK_RC}"; SHOPS=1; EXTRA=""
+STOP="$(stop_word "${WALK_LINE}")"; [ -n "${STOP}" ] && EXTRA+=" stopped=${STOP}"
 # b9: the sandbox shop (the reviewer account's TikTok shop), when live_check discovered one.
 if grep -qE '"label": "sandbox ' "${LIVE_SCREEN_API_JSON}" 2>/dev/null; then
   SHOPS=2
@@ -214,15 +220,16 @@ if grep -qE '"label": "sandbox ' "${LIVE_SCREEN_API_JSON}" 2>/dev/null; then
   if [ -n "${WALK_LINE}" ]; then
     read -r S M F <<<"$(counts "${WALK_LINE}")"
     SCREENS=$((SCREENS + S)); MISMATCHES=$((MISMATCHES + M)); FAILED=$((FAILED + F))
+    STOP="$(stop_word "${WALK_LINE}")"; [ -n "${STOP}" ] && EXTRA+=" sandbox-stopped=${STOP}"
     [ "${WALK_RC}" = 0 ] || RC=1
   else
     FAILED=$((FAILED + 1)); RC=1
     DETAIL="$(last_error "${OUT_DIR}/${TAG}/sandbox/screen.err")"
-    EXTRA=" sandbox=exit${WALK_RC}"
+    EXTRA+=" sandbox=exit${WALK_RC}"
     [ -n "${DETAIL}" ] && EXTRA+=" sandbox-last-error=\"${DETAIL//\"/\'}\""
   fi
 else
-  EXTRA=" sandbox=no-shop"
+  EXTRA+=" sandbox=no-shop"
 fi
 echo "SCREEN_WALK tag=${TAG} screens=${SCREENS} mismatches=${MISMATCHES} failed=${FAILED} shops=${SHOPS}${EXTRA}"
 [ "${RC}" = 0 ] && exit 0

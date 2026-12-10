@@ -839,6 +839,20 @@ def _first_commit_after(base: str | None, branch: str) -> int | None:
     return int(first[0]) if first else None
 
 
+def _merge_that_brought_in(branch: str, ref: str) -> str | None:
+    """The first merge on `ref`'s first-parent line whose second side holds `branch` (and whose
+    first parent does not): the merge of that slice. None for a fast-forward or no such ref."""
+    merges = git(
+        "rev-list", "--first-parent", "--merges", "--reverse", f"{branch}..{ref}", check=False
+    ).splitlines()
+    for m in merges:
+        if is_ancestor(branch, m):
+            if is_ancestor(branch, f"{m}^1"):
+                return None  # already on the first-parent line: fast-forwarded
+            return m
+    return None
+
+
 def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
     """Time of the slice's first commit. Normally the commits since the merge-base with the batch
     branch. A track already MERGED into the batch has none there (its tip is in the batch), so the
@@ -852,6 +866,13 @@ def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
             if ct is not None:
                 return ct
             break
+    # b10: merged already. The slice's own commits are those its merge brought in (M^1..branch);
+    # the deploy merge-base below would date them at the batch's first commit, or find none at
+    # all once the batch is in the deploy tip (t1g4 after PR 2430).
+    for ref in (f"origin/{batch_ref}", batch_ref):
+        merge = _merge_that_brought_in(branch, ref)
+        if merge:
+            return _first_commit_after(f"{merge}^1", branch)
     # origin first: a local deploy branch checked out in an old worktree can be weeks behind,
     # and an old merge-base dates the slice's first commit far too early.
     for ref in (f"origin/{DEPLOY_BRANCH}", DEPLOY_BRANCH):

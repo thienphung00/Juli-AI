@@ -1481,3 +1481,82 @@ def test_the_spec_picks_the_shop_by_kind_and_switches_to_the_sandbox_pin() -> No
     assert "label.startsWith(`${kind} `)" in spec
     assert "async function ensurePlatform" in spec
     assert spec.index("await signIn(page)") < spec.index("await ensurePlatform(")
+
+
+# ---------------------------------------------------------------------------- b10 tc-pipeline
+def test_screen_walk_that_stops_early_still_prints_counts_and_the_step(
+    vps: dict[str, Any],
+) -> None:
+    """B9-screen-walk-1-failed: the batch-8 walk died before its summary (`error=exit1
+    last-error="1 failed"`). The spec now writes counts plus a fixed step word on every stop."""
+    _node_env(vps)
+    body = (
+        'echo "SCREEN_WALK tag=$LIVE_SCREEN_TAG screens=0 mismatches=0 failed=1 stopped=sign-in" '
+        '>"$LIVE_SCREEN_OUT_DIR/screen-summary.txt"\nexit 1'
+    )
+    _screen_home(vps, browser=True, playwright_body=body)
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (
+        1,
+        f"SCREEN_WALK tag={TAG} screens=0 mismatches=0 failed=1 shops=1 stopped=sign-in "
+        "sandbox=no-shop\n",
+    )
+    assert state.parse_screen_line(r.stdout)["failed"] == 1
+
+
+def test_sandbox_walk_stop_word_is_prefixed(vps: dict[str, Any]) -> None:
+    _node_env(vps)
+    body = (
+        'if [ "$LIVE_SCREEN_KIND" = sandbox ]; then X="screens=0 mismatches=0 failed=1 '
+        'stopped=switch"; else X="screens=5 mismatches=0 failed=0"; fi\n'
+        'echo "SCREEN_WALK tag=$LIVE_SCREEN_TAG $X" >"$LIVE_SCREEN_OUT_DIR/screen-summary.txt"\n'
+        '[ "$LIVE_SCREEN_KIND" = sandbox ] && exit 1\nexit 0'
+    )
+    _screen_home(vps, browser=True, playwright_body=body)
+    _api_two(vps)
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (
+        1,
+        f"SCREEN_WALK tag={TAG} screens=5 mismatches=0 failed=1 shops=2 sandbox-stopped=switch\n",
+    )
+
+
+def test_last_error_prefers_the_real_error_over_playwrights_count_line(
+    vps: dict[str, Any],
+) -> None:
+    _node_env(vps)
+    body = (
+        'echo "    Error: page.waitForURL: Timeout 30000ms exceeded."\n'
+        'echo "  1 failed"\necho "    [chromium] screen walk"\nexit 1'
+    )
+    _screen_home(vps, browser=True, playwright_body=body)
+    r = _vps(vps, "screen")
+    assert r.returncode == 2
+    assert 'last-error="Error: page.waitForURL: Timeout 30000ms exceeded."' in r.stdout
+
+
+def test_non_ascii_login_is_redacted_in_its_url_encoded_form(vps: dict[str, Any]) -> None:
+    """B9-t4-redact-nonascii: url_encode sign-extended bytes >= 0x80 (%FFFFFFFFFFFFFFC3)."""
+    _node_env(vps)
+    pw_raw = "mật-khẩu-é"  # fabricated
+    forms = [quote(pw_raw, safe=""), quote(pw_raw, safe="").lower(), quote_plus(pw_raw)]
+    line = "Error: goto " + " ".join(forms)
+    _screen_home(vps, browser=True, playwright_body=f"printf '%s\\n' '{line}' >&2\nexit 1")
+    (vps["home"] / "juli-live-check.env").write_text(
+        f"LIVE_SCREEN_EMAIL={SECRET_EMAIL}\nLIVE_SCREEN_PASSWORD={pw_raw}\n"
+    )
+    r = _vps(vps, "screen")
+    assert r.returncode == 2 and "***" in r.stdout
+    for form in forms:
+        assert form not in r.stdout + r.stderr, form
+    assert "%C3" not in r.stdout.upper()
+
+
+def test_the_spec_writes_a_summary_on_every_early_stop() -> None:
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text()
+    for word in ('"no-shop"', '"sign-in"', '"switch"'):
+        assert f"stopped = {word}" in spec, word
+    assert "stopped=${stopped}" in spec
+    body = spec[spec.index('test("screen walk') :]
+    assert body.count("await signIn(page);") == 1
+    assert "try {\n    await signIn(page);" in body  # a sign-in error still writes the summary

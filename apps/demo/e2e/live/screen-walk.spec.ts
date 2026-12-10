@@ -10,7 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
  * and compare it with the API values live_check.py wrote for the same 7-day window
  * (`~/live-checks/<tag>/api.json`). Runs ON THE VPS only (infra/scripts/live-check-vps.sh);
  * credentials, base URL and the output folder come from the VPS env. The Actions log gets one line,
- * `SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F` (written to screen-summary.txt);
+ * `SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F[ stopped=no-shop|sign-in|switch]` (written to screen-summary.txt);
  * screenshots and the table stay on the VPS. Đơn and AOV are not on the Tổng quan headline: they
  * are listed as "not on screen", never compared.
  *
@@ -149,29 +149,45 @@ test("screen walk: shop headline vs live_check API values", async ({ page }) => 
   const api = JSON.parse(readFileSync(env("LIVE_SCREEN_API_JSON"), "utf8")) as ApiFile;
   const kind = process.env.LIVE_SCREEN_KIND ?? "sample";
   const shop = pickShop(api, kind);
-  if (!shop) throw new Error(`api.json has no ${kind} shop`);
   const win = `ky=tuy-chon&tu=${api.window.start}&den=${api.window.end}`;
-  const rows: string[] = [`window ${api.window.start}..${api.window.end} | ${shop.label}`];
+  const rows: string[] = [`window ${api.window.start}..${api.window.end} | ${shop?.label ?? `no ${kind} shop`}`];
   let screens = 0;
   let mismatches = 0;
   let failed = 0;
+  // b10: a fixed word for a walk that stopped before the screens (no-shop | sign-in | switch). The
+  // batch-8 walk died in sign-in with no summary, so the public line said only `last-error="1 failed"`.
+  let stopped = "";
 
   const finish = (): void => {
-    const summary = `SCREEN_WALK tag=${tag} screens=${screens} mismatches=${mismatches} failed=${failed}`;
+    const stop = stopped ? ` stopped=${stopped}` : "";
+    const summary = `SCREEN_WALK tag=${tag} screens=${screens} mismatches=${mismatches} failed=${failed}${stop}`;
     writeFileSync(join(out, "screen.txt"), `${rows.join("\n")}\n${summary}\n`);
     writeFileSync(join(out, "screen-summary.txt"), `${summary}\n`);
     expect(mismatches + failed, "screen walk mismatches / failed screens (see screen.txt on the VPS)").toBe(0);
   };
+  const stop = (word: string, err?: unknown): void => {
+    failed += 1;
+    stopped = word;
+    rows.push(`  ${word} FAILED ${err ? (err as Error).message.split("\n")[0] : ""}`.trimEnd());
+    finish();
+  };
 
-  await signIn(page);
+  if (!shop) {
+    stopped = "no-shop";
+    return stop(stopped);
+  }
+  try {
+    await signIn(page);
+  } catch (err) {
+    stopped = "sign-in";
+    return stop(stopped, err);
+  }
   if (kind === "sandbox") {
     try {
       await ensurePlatform(page, /\((\w+)\)$/.exec(shop.label)?.[1] ?? "tiktok");
     } catch (err) {
-      failed += 1;
-      rows.push(`  switch-to-sandbox FAILED ${(err as Error).message.split("\n")[0]}`);
-      finish(); // never compare another shop's screen with the sandbox values
-      return;
+      stopped = "switch"; // never compare another shop's screen with the sandbox values
+      return stop(stopped, err);
     }
   }
 
