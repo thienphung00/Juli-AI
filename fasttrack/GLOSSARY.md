@@ -156,3 +156,12 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 
 | **closed-day re-read** (A4) | a day's Seller Centre shop totals (`shop_overview`) and ads campaign rows (`ads_campaign_daily`) count as read only when captured at least 24 h after the day closed (GMT+7). An earlier capture stays a hole and is re-read once; a re-read with the same body still records the later read. | the 48 h primary rule |
 | **standby handoff** (D401) | an install with Seller Centre open and a fresher heartbeat takes the main-reader role after 3 h of primary silence; 48 h stays as the fallback for installs without Seller Centre. | a manual role switch |
+
+## Card lifecycle (batch 9, owner D375 / D387 / D404 / D413)
+| Term | Means | Not |
+|---|---|---|
+| **write method** | how a card's change reaches the platform, one per kind (`kinds.write_method`): `connector_native`, `connector_non_native` (Shopee, Connector fill or the same Seller Centre page by hand) or `api` (TikTok, a backend job at the start time, VN). | the card kind |
+| **native schedule** | the kind's Seller Centre creation form takes a future start, so Shopee itself holds the change until then (D413 capture 2026-12-10: product discount, combo, add-on, gift, flash sale, the three vouchers, new ads campaign, affiliate target campaign and invite). Such a card's fill job is served any time before the start, and the job's start/end are set from the card's planned start/end when it is served. | a Juli reminder; a non-native kind (held until its planned start, VN day) |
+| **quá hạn** | the card's period ended without execution (D375). History is kept, the product queue is freed, and the seller edits the dates or options to re-plan it; nothing is auto-cancelled and no reminder is sent. | đã đóng; failed (API retry outcome) |
+| **không kết luận** | a card still unconfirmed 7 days after its window would have ended closes with this outcome (D387). | a negative result |
+| **product hold** | a card locking its product against other cards. Removed (D404): no card state locks a product; the duplicate-card rule and one product = one ads campaign still apply. | the duplicate-card rule |
