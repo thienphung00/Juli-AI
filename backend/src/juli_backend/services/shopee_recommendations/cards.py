@@ -37,7 +37,7 @@ from juli_backend.services.shopee_recommendations.prediction import (
     magnitude_of,
     predict_lift,
 )
-from juli_backend.services.shopee_recommendations.sheet import build_sheet
+from juli_backend.services.shopee_recommendations.sheet import PURPOSE_LABELS, build_sheet
 
 
 def variant_hints(cand: Candidate) -> list[str]:
@@ -95,7 +95,20 @@ def shop_deltas(env: RecoEnv, money: dict[str, Any], quantile: str = "p25") -> d
     return {"gmv": d_gmv, "orders": d_orders, "aov": d_aov, "bien": d_bien}
 
 
-def _slider_rows(env: RecoEnv, cand: Candidate) -> list[dict[str, Any]]:
+def _current_of(key: str, ev: Evaluation | None) -> Any:
+    """K3: what the setting is now: the stored value, else (a ROAS target never set) the
+    campaign's own measured ROAS, the one number the evaluation already holds."""
+    if ev is None:
+        return None
+    now = (ev.before or {}).get(key)
+    if now is None and key == "roas_target":
+        now = (ev.certain or {}).get("roas_direct")
+    return now
+
+
+def _slider_rows(
+    env: RecoEnv, cand: Candidate, ev: Evaluation | None = None
+) -> list[dict[str, Any]]:
     s = spec(cand.kind)
     rows = []
     for sl in s.sliders:
@@ -110,6 +123,7 @@ def _slider_rows(env: RecoEnv, cand: Candidate) -> list[dict[str, Any]]:
                 "max": sl.maximum,
                 "step": sl.step,
                 "default": cand.inputs[sl.key],
+                "current": _current_of(sl.key, ev),
                 "default_source": cand.extra.get("default_source", {}).get(sl.key, "generator"),
             }
         )
@@ -183,6 +197,8 @@ def build_card(env: RecoEnv, cand: Candidate, *, now: datetime) -> dict[str, Any
     ev0 = evaluate(env, cand)
     if ev0.refusal:
         return None
+    if cand.kind == "ads_purpose" and str(ev0.after.get("purpose")) not in PURPOSE_LABELS:
+        return None  # K2: an "Đặt mục đích" card always names the target objective
     mag = magnitude_of(cand, ev0.before, ev0.after)
     if mag is None and cand.kind == "listing_combo":  # P97 D85.16: price against the members' sum
         mag = ev0.certain.get("magnitude_pct")
@@ -219,12 +235,17 @@ def build_card(env: RecoEnv, cand: Candidate, *, now: datetime) -> dict[str, Any
         )
         if i
     }
+    sheet_inputs = dict(cand.inputs)
+    if s.family == "voucher" and not str(sheet_inputs.get("name") or "").strip():
+        # K3: "Tên chương trình giảm giá" is never empty on the face: the card's own title,
+        # the same words the fill job puts after the code (stored inputs stay as they are)
+        sheet_inputs["name"] = _label(env, cand)[: config.VOUCHER_NAME_MAX]
     sheet = build_sheet(
         cand.kind,
         ev.target,
         ev.before,
         ev.after,
-        dict(cand.inputs),
+        sheet_inputs,
         names={i: n for i in sheet_ids if (n := env.name(i)) and n != i},
         items=sheet_items,
     )
@@ -238,6 +259,7 @@ def build_card(env: RecoEnv, cand: Candidate, *, now: datetime) -> dict[str, Any
         "schema": config.SCHEMA,
         "family": s.family,
         "family_label": FAMILY_LABELS[s.family],
+        "kind_label": s.label,
         "change_kind": cand.kind,
         "title": _label(env, cand),
         "reason": cand.reason,
@@ -275,7 +297,7 @@ def build_card(env: RecoEnv, cand: Candidate, *, now: datetime) -> dict[str, Any
         "candidate_extra": dict(cand.extra),
         "wiring_key": cand.wiring_key,
         "gap_pct": cand.gap_pct,
-        "whatif": {"sliders": _slider_rows(env, cand), "text_fields": _text_fields(cand)},
+        "whatif": {"sliders": _slider_rows(env, cand, ev), "text_fields": _text_fields(cand)},
         "certain": {**ev.certain, "label": "Chắc chắn"},
         "five_numbers": ev.five,
         "floor": {

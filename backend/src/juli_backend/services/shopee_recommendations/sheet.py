@@ -38,18 +38,18 @@ NEW_OBJECT_LABEL: dict[str, str] = {
 }
 #: Raw field keys the evaluators leave in ``after`` -> the label a person reads.
 FIELD_LABELS: dict[str, str] = {
-    "daily_budget": "Ngân sách mỗi ngày",
-    "roas_target": "ROAS mục tiêu",
+    "daily_budget": "Ngân sách hàng ngày",
+    "roas_target": "Mục tiêu ROAS",
     "spend_per_day": "Chi tiêu mỗi ngày",
     "addon_price": "Giá mua kèm",
     "discount_pct": "Mức giảm",
-    "limit_per_order": "Giới hạn mỗi đơn",
+    "limit_per_order": "Giới hạn sản phẩm mua kèm",
     "commission_pct": "Hoa hồng",
     "purpose": "Mục đích chiến dịch",
 }
 #: The stored campaign purpose (``AD_PURPOSES``) -> the words a person reads.
 PURPOSE_LABELS: dict[str, str] = {
-    "hien_thi": "Hiển thị",
+    "hien_thi": "Thiết lập hiển thị",
     "luot_vao_shop": "Lượt vào Shop",
     "chuyen_doi": "Chuyển đổi",
     "ra_mat": "Ra mắt",
@@ -331,10 +331,29 @@ _ONE_OF_ONE = re.compile(r"\s*\(ảnh 1 trong 1\)")
 _RAW_IMAGE_ID = re.compile(r"^[a-z]{2}-\d+-[0-9a-z]+-[0-9a-z]+$", re.IGNORECASE)
 
 
+_TRAILING_URL = re.compile(r":\s*\S+$")
+_SHOPEE_IMAGE_CDN = "https://down-vn.img.susercontent.com/file/"
+_SHOPEE_IMAGE_ID = re.compile(r"^[a-z]{2}-[0-9]{8,}(?:-[A-Za-z0-9]+)+$")
+
+
+def image_url_of(value: Any) -> str | None:
+    """K3: an image the browser can load, from what the listing stores: a full https URL or a
+    same-origin path as it is, a bare Shopee image id on the CDN, anything else None."""
+    v = value.strip() if isinstance(value, str) else ""
+    if not v:
+        return None
+    if v.startswith("https://") or (v.startswith("/") and not v.startswith("//")):
+        return v
+    return f"{_SHOPEE_IMAGE_CDN}{v}" if _SHOPEE_IMAGE_ID.match(v) else None
+
+
 def _cover_before(text: Any) -> Any:
-    """ "Ảnh bìa hiện tại (ảnh 1 trong 1): url" -> without "(ảnh 1 trong 1)": the listing's image
-    count is the Connector's read of the cover alone, so it says nothing about the other images."""
-    return _ONE_OF_ONE.sub("", text) if isinstance(text, str) else text
+    """ "Ảnh bìa hiện tại (ảnh 1 trong 1): url" -> "Ảnh bìa hiện tại": the listing's image count
+    is the Connector's read of the cover alone, so it says nothing about the other images, and
+    the raw path is the step's ``image_url`` instead of text."""
+    if not isinstance(text, str):
+        return text
+    return _TRAILING_URL.sub("", _ONE_OF_ONE.sub("", text)).strip()
 
 
 def _cover_after(after: dict[str, Any]) -> Any:
@@ -371,6 +390,7 @@ def _listing_steps(
         _cover_after(after),
         key="cover",
     )
+    cover["image_url"] = image_url_of(before.get("cover_url"))
     if kind == "price_display":
         cover["copy"] = after.get("line")
     else:
@@ -397,20 +417,20 @@ def _voucher_steps(
     period = _period(inputs) or (f"{after['days']} ngày" if after.get("days") else None)
     rows: list[tuple[str, str, Any, str | None]] = [
         ("type", "Loại voucher", f"{scope} · Khuyến mãi", None),
-        ("name", "Tên chương trình", inputs.get("name"), None),
+        ("name", "Tên chương trình giảm giá", inputs.get("name"), None),
         ("discount", "Mức giảm", off, None),
-        ("min_spend", "Đơn tối thiểu", after.get("min_spend"), "VND"),
-        ("quantity", "Tổng lượt sử dụng", after.get("quantity"), "lượt"),
+        ("min_spend", "Giá trị đơn hàng tối thiểu", after.get("min_spend"), "VND"),
+        ("quantity", "Tổng lượt sử dụng tối đa", after.get("quantity"), "lượt"),
         (
             "per_user",
-            "Mỗi người mua dùng tối đa",
+            "Lượt sử dụng tối đa/Người mua",
             inputs.get("per_user_limit") or VOUCHER_PER_BUYER_DEFAULT,
             "lượt",
         ),
         ("period", "Thời gian sử dụng", period, None),
         (
             "display",
-            "Hiển thị",
+            "Thiết lập hiển thị",
             "Chia sẻ qua mã voucher" if items else "Hiển thị nhiều nơi",
             None,
         ),
@@ -449,7 +469,7 @@ def _combo_steps(
     elif tiers:
         rows.append(("tiers", "Mức ưu đãi", tiers, None))
     if inputs.get("limit_per_buyer") is not None:
-        rows.append(("limit", "Giới hạn mua mỗi người", inputs["limit_per_buyer"], "cái"))
+        rows.append(("limit", "Giới hạn đặt hàng", inputs["limit_per_buyer"], "cái"))
     rows.append(("period", "Thời gian", _period(inputs), None))
     return [
         _step(n, field, before.get(key), v, unit, key=key)
@@ -467,14 +487,14 @@ def _add_on_steps(
 ) -> list[dict[str, Any]]:
     main = _names_of([target.get("item_id")], names)
     rows: list[tuple[str, str, Any, str | None]] = [
-        ("name", "Tên chương trình", inputs.get("name"), None),
+        ("name", "Tên chương trình giảm giá", inputs.get("name"), None),
         ("main", "Sản phẩm chính", main, None),
     ]
     addons = [a for a in after.get("addons") or [] if isinstance(a, dict)]
     if kind == "gift":
         gift = inputs.get("gift_item") or inputs.get("gift")
         rows.append(("gift", "Quà tặng", _names_of([gift], names) or inputs.get("gift"), None))
-        rows.append(("min_spend", "Đơn tối thiểu nhận quà", inputs.get("min_spend"), "VND"))
+        rows.append(("min_spend", "Điều kiện nhận quà", inputs.get("min_spend"), "VND"))
     else:
         rows.append(
             (
@@ -489,7 +509,7 @@ def _add_on_steps(
         rows.append(("addon_price", "Giá mua kèm", after.get("addon_price"), "VND"))
         rows.append(("discount_pct", "Mức giảm", after.get("discount_pct"), "%"))
         limits = [a.get("limit_per_order") for a in addons if a.get("limit_per_order")]
-        rows.append(("limit", "Giới hạn mỗi đơn", limits[0] if limits else None, "cái"))
+        rows.append(("limit", "Giới hạn sản phẩm mua kèm", limits[0] if limits else None, "cái"))
     rows.append(("period", "Thời gian", _period(inputs), None))
     return [
         _step(n, field, None, v, unit, key=key)
@@ -511,7 +531,7 @@ def _price_steps(
     rows = after.get("skus", [])
     steps: list[dict[str, Any]] = []
     if kind == "product_discount":
-        steps.append(_step(1, "Tên chương trình", None, inputs.get("name"), key="name"))
+        steps.append(_step(1, "Tên chương trình giảm giá", None, inputs.get("name"), key="name"))
         if not inputs.get("name"):
             steps.pop()
     for i, row in enumerate(rows, 1):
@@ -537,7 +557,7 @@ def _price_steps(
             ("units", "Số lượng suất", inputs.get("units") or after.get("units"), "cái"),
             (
                 "limit",
-                "Giới hạn mua mỗi người",
+                "Giới hạn đặt hàng",
                 inputs.get("limit_per_buyer") or inputs.get("per_user_limit"),
                 "cái",
             ),

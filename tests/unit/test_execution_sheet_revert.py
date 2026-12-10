@@ -59,13 +59,13 @@ def test_a_voucher_sheet_holds_every_field_with_real_dates_and_reverts_by_deleti
     )
     fields = {s["field"]: s["after"] for s in sh["steps"]}
     assert fields["Loại voucher"] == "Voucher toàn shop · Khuyến mãi"
-    assert fields["Tên chương trình"] == "JULI TEST"
+    assert fields["Tên chương trình giảm giá"] == "JULI TEST"
     assert fields["Mức giảm"] == "1.000đ"
-    assert fields["Đơn tối thiểu"] == 5_000_000
-    assert fields["Tổng lượt sử dụng"] == 1
-    assert fields["Mỗi người mua dùng tối đa"] == 1
+    assert fields["Giá trị đơn hàng tối thiểu"] == 5_000_000
+    assert fields["Tổng lượt sử dụng tối đa"] == 1
+    assert fields["Lượt sử dụng tối đa/Người mua"] == 1
     assert fields["Thời gian sử dụng"] == "25/11/2026 – 26/11/2026"
-    assert fields["Hiển thị"] == "Hiển thị nhiều nơi"
+    assert fields["Thiết lập hiển thị"] == "Hiển thị nhiều nơi"
     assert sh["time_window"]["start"] == "25/11/2026 – 26/11/2026"
     assert "2026-11" not in _text(sh["steps"])
     (rev,) = sh["revert_steps"]
@@ -111,11 +111,11 @@ def test_a_deal_soc_sheet_has_no_raw_keys_and_names_main_and_add_on_products():
         items=["1001"],
     )
     fields = {s["field"]: s["after"] for s in sh["steps"]}
-    assert fields["Tên chương trình"] == "JULI TEST 1711"
+    assert fields["Tên chương trình giảm giá"] == "JULI TEST 1711"
     assert fields["Sản phẩm chính"] == "Sản phẩm mẫu"
     assert fields["Sản phẩm mua kèm"] == "Cây rửa ly"
     assert fields["Giá mua kèm"] == 71_012 and fields["Mức giảm"] == 5
-    assert fields["Giới hạn mỗi đơn"] == 1
+    assert fields["Giới hạn sản phẩm mua kèm"] == 1
     assert fields["Thời gian"] == "25/11/2026 – 26/11/2026"
     _no_raw(sh)
 
@@ -137,9 +137,9 @@ def test_a_shop_programme_shows_name_percent_period_and_the_product_name_not_its
     by = {s["field"]: s for s in sh["steps"]}
     assert by["Giá bán — Sản phẩm mẫu"]["before"] == 139_000
     assert by["Giá bán — Sản phẩm mẫu"]["after"] == 138_600
-    assert by["Tên chương trình"]["after"] == "CT shop"
+    assert by["Tên chương trình giảm giá"]["after"] == "CT shop"
     assert by["Mức giảm"]["after"] == 30 and by["Số lượng suất"]["after"] == 20
-    assert by["Giới hạn mua mỗi người"]["after"] == 2
+    assert by["Giới hạn đặt hàng"]["after"] == 2
     assert by["Thời gian"]["after"] == "25/11/2026 – 26/11/2026"
     _no_raw(sh)
 
@@ -167,7 +167,7 @@ def test_an_ads_sheet_uses_vietnamese_labels_and_drops_unlabelled_keys():
         {"daily_budget": 150_000},
     )
     (step,) = sh["steps"]
-    assert step["field"] == "Ngân sách mỗi ngày" and (step["before"], step["after"]) == (
+    assert step["field"] == "Ngân sách hàng ngày" and (step["before"], step["after"]) == (
         100_000,
         150_000,
     )
@@ -189,7 +189,9 @@ def test_an_ads_purpose_sheet_has_a_purpose_step_with_before_and_after():
     sh = sheet.build_sheet(
         "ads_purpose", {"campaign_id": "c1"}, {"purpose": "hien_thi"}, {"purpose": "chuyen_doi"}, {}
     )
-    assert [(s["before"], s["after"]) for s in sh["steps"]] == [("Hiển thị", "Chuyển đổi")]
+    assert [(s["before"], s["after"]) for s in sh["steps"]] == [
+        ("Thiết lập hiển thị", "Chuyển đổi")
+    ]
     _no_raw(sh)
 
 

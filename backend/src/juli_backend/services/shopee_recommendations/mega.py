@@ -586,6 +586,7 @@ def build_mega_card(
         "schema": config.SCHEMA,
         "family": "mega_sale",
         "family_label": FAMILY_LABELS["mega_sale"],
+        "kind_label": FAMILY_LABELS["mega_sale"],
         "change_kind": "mega_sale",
         "title": title
         or f"Mega sale {window.start:%d/%m} — {len(children)} thay đổi, "

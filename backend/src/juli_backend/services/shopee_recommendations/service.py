@@ -85,7 +85,7 @@ from juli_backend.services.shopee_recommendations import targets as multi
 from juli_backend.services.shopee_recommendations.cards import build_card
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.generators import generate
-from juli_backend.services.shopee_recommendations.kinds import KINDS, spec
+from juli_backend.services.shopee_recommendations.kinds import KINDS, kind_label, spec
 from juli_backend.services.shopee_recommendations.learning import executed_change_days
 from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.mega import (
@@ -631,6 +631,7 @@ def _summary(
         "cycle": p.cycle,
         "family": card["family"],
         "family_label": card["family_label"],
+        "kind_label": kind_label(card["change_kind"], card.get("kind_label")),
         "change_kind": card["change_kind"],
         "legacy": legacy_of(card),
         "targets": target_rows(card),

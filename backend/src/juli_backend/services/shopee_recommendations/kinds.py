@@ -160,14 +160,14 @@ KINDS: dict[str, KindSpec] = {
     "ads_roas_target": KindSpec(
         "ads_roas_target",
         "ads",
-        "Đổi ROAS mục tiêu",
+        "Đổi Mục tiêu ROAS",
         "ads",
         "campaign",
         "roas",
         _ADS,
         verify_kind="roas_target",
         prior=(0.02, 0.15),
-        sliders=(_S("roas_target", "ROAS mục tiêu", "roas", 1, 50, 0.1),),
+        sliders=(_S("roas_target", "Mục tiêu ROAS", "roas", 1, 50, 0.1),),
     ),
     "ads_purpose": KindSpec(
         "ads_purpose",
@@ -275,7 +275,7 @@ KINDS: dict[str, KindSpec] = {
         sliders=(
             _S("value", "Giá trị voucher", "vnd", 1_000, 500_000, 1_000),
             _S("max_value", "Mức giảm tối đa", "vnd", 1_000, 500_000, 1_000),
-            _S("min_spend", "Đơn tối thiểu", "vnd", 0, 5_000_000, 10_000),
+            _S("min_spend", "Giá trị đơn hàng tối thiểu", "vnd", 0, 5_000_000, 10_000),
             _S("quantity", "Số lượng voucher", "count", 1, 100_000, 1),
             _S("days", "Số ngày", "days", 1, 90, 1),
         ),
@@ -293,7 +293,7 @@ KINDS: dict[str, KindSpec] = {
         prior=(0.01, 0.06),
         sliders=(
             _S("value", "Giá trị voucher", "vnd", 1_000, 500_000, 1_000),
-            _S("min_spend", "Đơn tối thiểu", "vnd", 0, 5_000_000, 10_000),
+            _S("min_spend", "Giá trị đơn hàng tối thiểu", "vnd", 0, 5_000_000, 10_000),
             _S("quantity", "Số lượng voucher", "count", 1, 100_000, 1),
             _S("days", "Số ngày", "days", 1, 90, 1),
         ),
@@ -382,7 +382,7 @@ KINDS: dict[str, KindSpec] = {
         _ADD_ON,
         sim_kind="combo_pack",
         prior=(0.01, 0.06),
-        sliders=(_S("min_spend", "Đơn tối thiểu nhận quà", "vnd", 0, 5_000_000, 10_000),),
+        sliders=(_S("min_spend", "Điều kiện nhận quà", "vnd", 0, 5_000_000, 10_000),),
     ),
     "variation_set": KindSpec(
         "variation_set",
@@ -621,6 +621,12 @@ def spec(kind: str) -> KindSpec:
         return KINDS[kind]
     except KeyError:
         raise ValueError(f"unknown change_kind {kind!r}") from None
+
+
+def kind_label(kind: str, fallback: str | None = None) -> str | None:
+    """The kind's own name ("Mua Kèm Deal Sốc"), never its family's ("Combo Khuyến Mãi")."""
+    found = KINDS.get(kind)
+    return found.label if found else fallback
 
 
 def allowed_for_metric(metric: str) -> tuple[str, ...]:
