@@ -87,7 +87,7 @@ import { completedOrders, incomeReadIds, PAGE_FIX_MAX_FAILS, skuLessOrders, unse
 import { viewedItemIds } from "../product-period-map";
 import { activeItemIds, adsDayAnswer, completedTrafficDays, ongoingAdsCampaigns } from "../reader-map";
 import type { CaptureOutcome } from "./connector";
-import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, HOLE_READER_V2, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, type ReadDays, withHoleDays } from "./catchup";
+import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, HOLE_READER_V2, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, trafficDaysRead, type ReadDays, withHoleDays } from "./catchup";
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
 import { answerCode, blockedPath, classify, type ReaderJob, type ReaderResponse } from "../reader";
@@ -2073,9 +2073,7 @@ export class ReaderScheduler {
       if (list.length > 0) landed[dataset] = [...new Set([...(run.catchupRead?.[dataset] ?? []), ...list])];
     };
     if (job.id === "traffic") {
-      const ok = days.filter((day) => posted[`traffic_overview:${day}:confirmed`] === "posted");
-      add("traffic_overview", ok);
-      add("shop_traffic", ok);
+      for (const [dataset, list] of Object.entries(trafficDaysRead(days, posted))) add(dataset, list);
     } else if (job.id === "ads") {
       add("ads_campaign_daily", days.filter((day) => adsDayRead(posted[`ads_campaign_daily:${day}`] as CaptureOutcome | undefined, responses, day)));
     } else if (job.id === "item_traffic") {

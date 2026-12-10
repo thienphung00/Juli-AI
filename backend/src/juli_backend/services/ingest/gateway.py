@@ -98,7 +98,7 @@ from juli_backend.services.ingest.rank_guard import (
     ranked_where,
     writer_wins,
 )
-from juli_backend.services.ingest.read_days import SETTLING_DATASETS
+from juli_backend.services.ingest.read_days import SETTLING_DATASETS, refused_captures
 from juli_backend.services.ingest.schemas import (
     DatasetRow,
     IngestBody,
@@ -931,7 +931,24 @@ async def _write(
 ) -> list[str]:
     """Write the rows of one post; returns the warning codes for the sender (usually none)."""
     if spec.writes == WRITE_DAILY:
-        await _upsert_metrics(session, _metric_values(spec, rows, body, order_type, provenance))
+        values = _metric_values(spec, rows, body, order_type, provenance)
+        if body.source == SOURCE_EXTENSION:
+            # batch 9 (G1): a partial or all-zero capture never replaces a settled good day
+            values, refused, reason = await refused_captures(
+                session, values, complete=body.is_complete
+            )
+            if refused:
+                logger.info(
+                    "ingest_capture_refused",
+                    extra={
+                        "shop_id": str(provenance["shop_id"]),
+                        "dataset": spec.name,
+                        "rows": refused,
+                        "reason": reason,
+                        "raw_payload_id": str(provenance["raw_payload_id"]),
+                    },
+                )
+        await _upsert_metrics(session, values)
     elif spec.writes == WRITE_PERIOD:
         await _upsert_ranked(
             session,

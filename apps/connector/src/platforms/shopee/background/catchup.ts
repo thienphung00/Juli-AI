@@ -191,6 +191,8 @@ export const HOLE_READER_V2: Record<string, ReaderId> = {
   product_overview: "traffic",
   promotion_daily: "traffic",
   flash_sale: "traffic",
+  // 0.3.41 (batch 9 G2): the voucher list, read with each traffic day, is re-read for a day read before it settled
+  voucher_daily: "traffic",
   item_performance: "item_lists",
   item_by_source: "item_lists",
   affiliate_shop_period: "affiliate_dashboard",
@@ -244,6 +246,16 @@ export const CATCHUP_URGENT_DAYS = 7;
 export function catchupPlans(dataset: string, readers: readonly ReaderId[], skip: ReadonlySet<string>): boolean {
   const reader = HOLE_READER_V2[dataset];
   return reader !== undefined && readers.includes(reader) && !skip.has(dataset);
+}
+
+/**
+ * The hole days a traffic catch-up job read, per dataset (posted keys are "<dataset>:<day>:<order type>").
+ * 0.3.41 (batch 9 G2): a voucher day counts when either order type's voucher list posted.
+ */
+export function trafficDaysRead(days: readonly string[], posted: Record<string, string>): Record<string, string[]> {
+  const ok = days.filter((day) => posted[`traffic_overview:${day}:confirmed`] === "posted");
+  const vouchers = days.filter((day) => posted[`voucher_daily:${day}:confirmed`] === "posted" || posted[`voucher_daily:${day}:placed`] === "posted");
+  return { traffic_overview: ok, shop_traffic: ok, voucher_daily: vouchers };
 }
 
 export interface CatchupJob {

@@ -37,6 +37,9 @@ VERSION_0_3_39 = (0, 3, 39)
 #: promotion rows and the Flash Sale slots (A7: the backend accepts ``promotion_programme_daily`` /
 #: ``flash_sale_slot_daily`` only from this version; release order: backend first).
 VERSION_0_3_40 = (0, 3, 40)
+#: batch 9 (G2): the first Connector that re-reads the voucher list (``voucher_daily``) for the
+#: days the read-days answer lists (the A4 closed-day rule, ``read_days.REREAD_ONLY_DATASETS``).
+VERSION_0_3_41 = (0, 3, 41)
 #: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
 #: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on
 #: purpose NOT tied to the release in ``apps/connector/package.json``: a release bump must not

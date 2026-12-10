@@ -129,8 +129,23 @@ def outcome_detail(totals: Any) -> dict[str, Any]:
     return out
 
 
+#: batch 9 (G4): the Connector 0.3.40 datasets (per programme, Flash Sale slot and product,
+#: voucher) that no stored figure reads: the loaders the rebuild runs (``loaders``) never select
+#: them, so a post of one rebuilds nothing. The guard test traces the datasets a rebuild reads and
+#: fails when one of these becomes an input while it stays here.
+NOT_STORED_INPUTS = frozenset(
+    {
+        "promotion_programme_daily",
+        "flash_sale_slot_daily",
+        "flash_sale_product_daily",
+        "voucher_daily",
+    }
+)
 #: ingest datasets that cannot change a day's shop or product numbers
-IGNORED_DATASETS = frozenset({"market_search", "shop_health", "ads_change_log", "item_snapshot"})
+IGNORED_DATASETS = (
+    frozenset({"market_search", "shop_health", "ads_change_log", "item_snapshot"})
+    | NOT_STORED_INPUTS
+)
 #: the hook rebuilds at most this many of the newest days inline (the payload period, the days
 #: of the orders it wrote, the days built with an older fee rate); the older ones are marked
 #: outdated (:func:`rebuild_outdated` takes them the next day)
