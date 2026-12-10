@@ -824,6 +824,55 @@ class TestF2ReadBackFields:
     def test_an_opaque_ref_on_a_many_sku_product_is_undecidable(self):
         assert self._verdict(self._ledger_row("S1", "129000")) == "undecidable"
 
+    def test_the_runs_sku_ref_map_resolves_an_opaque_ref(self):
+        from juli_backend.services.tiktok_cards.readback import verdict_of
+
+        refs = {"S1": "s1", "S2": "s2"}
+        assert verdict_of(self.DETAIL, self._ledger_row("S2", "99000"), sku_refs=refs) == "landed"
+        moved = verdict_of(self.DETAIL, self._ledger_row("S2", "89000"), sku_refs=refs)
+        assert moved == "not_landed"
+        # closed map: a ref it does not hold resolves no SKU on a many-SKU product
+        unknown = verdict_of(self.DETAIL, self._ledger_row("S9", "99000"), sku_refs=refs)
+        assert unknown == "undecidable"
+
+    async def test_the_read_back_takes_the_map_from_the_runs_product_read(
+        self, session, shop, product, monkeypatch
+    ):
+        from juli_backend.services.agent import composition
+        from juli_backend.services.tiktok_cards.readback import TikTokReadBack
+
+        async def _resources(*a, **k):
+            return object()
+
+        monkeypatch.setattr(composition, "build_read_resources", _resources)
+        monkeypatch.setattr(composition, "read_listing_detail", lambda *a, **k: self.DETAIL)
+        run = WorkflowRunRow(
+            id=uuid.uuid4(),
+            shop_id=shop.id,
+            product_id=product.id,
+            # the run's own product read, kept across the CONFIRM pause (#1389)
+            state={"product_detail": self.DETAIL},
+            status="failed",
+            prompt_version="v1",
+            prompt_sha256="0" * 64,
+        )
+        session.add(run)
+        await session.flush()
+        execution = ToolExecution(
+            shop_id=shop.id,
+            approval_id="a",
+            tool_name="update_product_price",
+            workflow_run_id=run.id,
+            payload_json=json.dumps(self._ledger_row("S2", "99000")),
+            status="failed",
+        )
+        assert await TikTokReadBack().verdict(session, shop.id, execution) == "landed"
+        execution.payload_json = json.dumps(self._ledger_row("S2", "89000"))
+        assert await TikTokReadBack().verdict(session, shop.id, execution) == "not_landed"
+        run.state = {}
+        await session.flush()
+        assert await TikTokReadBack().verdict(session, shop.id, execution) == "undecidable"
+
     def test_the_cover_is_the_uri_juli_upload_returned(self):
         base = {"product_id": "tt-life-1"}
         assert self._verdict({**base, "image_uri": "tos/new-cover"}) == "landed"
@@ -1005,15 +1054,33 @@ class TestF5ReadBeforeRetry:
 
 
 class TestF6HookNeverRaises:
-    async def test_an_odd_row_never_raises_into_record_change(self, session, shop):
+    async def test_an_odd_row_never_raises_into_record_change(self, session, shop, monkeypatch):
         from types import SimpleNamespace
 
+        from juli_backend.services.tiktok_cards import match as match_module
         from juli_backend.services.tiktok_cards import on_external_change
 
+        warned: list[tuple[str, dict]] = []
+        monkeypatch.setattr(
+            match_module.logger,
+            "warning",
+            lambda msg, *a, extra=None, **k: warned.append((msg, extra or {})),
+        )
         odd = SimpleNamespace(
             shop_id=shop.id, detected_at="not a time", kind="content", tiktok_product_id=None
         )
-        await on_external_change(session, odd)
+        returned = await on_external_change(session, odd)
+
+        assert returned is None
+        # the bad time was caught inside the guard and logged by type only
+        assert warned == [
+            (
+                "tiktok_card_match_failed",
+                {"shop_id": str(shop.id), "error_type": "AttributeError"},
+            )
+        ]
+        # the caller's transaction is still usable afterwards
+        assert (await session.execute(text("SELECT 1"))).scalar_one() == 1
 
 
 class TestF7LegacyCards:

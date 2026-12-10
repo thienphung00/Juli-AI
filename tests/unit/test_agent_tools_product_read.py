@@ -294,7 +294,9 @@ class TestGetProductInformation:
 
         assert result.sku_count == 1
         assert result.total_inventory_quantity == 3
-        assert result.sku_prices == {"items": [{"amount": 72000, "currency": "VND"}]}
+        assert result.sku_prices == {
+            "items": [{"sku_ref": "S1", "amount": 72000, "currency": "VND"}]
+        }
 
     def test_output_images_collapse_to_count_and_dimensions_only(self, context):
         products = _FakeProductsResource(

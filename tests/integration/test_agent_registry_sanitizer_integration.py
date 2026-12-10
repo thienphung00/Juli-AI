@@ -148,7 +148,9 @@ class TestAllReadCapabilitiesSanitizeFromTheRealRegistry:
         datetime.fromisoformat(sanitized["update_time"])
         assert sanitized["create_time"] is None
         # ADR-070 decision 4: Money, not a formatted string.
-        assert sanitized["sku_prices"]["items"] == [{"amount": 72000, "currency": "VND"}]
+        assert sanitized["sku_prices"]["items"] == [
+            {"sku_ref": "S1", "amount": 72000, "currency": "VND"}
+        ]
         assert sanitized["images"] == {"count": 1, "dimensions": [{"width": 1200, "height": 1200}]}
         # ADR-070 decision 1: no raw vendor identifier anywhere in the sanitized result.
         assert (

@@ -104,7 +104,7 @@ async def _drafted_target(
         return {}
     row = (
         await session.execute(
-            select(ToolExecution.payload_json)
+            select(ToolExecution.payload_json, ToolExecution.workflow_run_id)
             .where(
                 ToolExecution.shop_id == shop_id,
                 ToolExecution.workflow_run_id.in_([r.id for r in runs]),
@@ -113,14 +113,25 @@ async def _drafted_target(
             .order_by(ToolExecution.created_at.desc())
             .limit(1)
         )
-    ).scalar_one_or_none()
+    ).one_or_none()
+    if row is None:
+        return {}
     try:
-        payload = json.loads(row or "{}")
+        payload = json.loads(row.payload_json or "{}")
     except json.JSONDecodeError:
         return {}
     if not isinstance(payload, Mapping):
         return {}
-    return compare.wanted_of(payload)
+    from juli_backend.services.agent.tools.product import sku_ref_map
+
+    # B9: the writing run's own closed sku_ref map (its product read, kept in its state)
+    run = next((r for r in runs if r.id == row.workflow_run_id), None)
+    detail = (
+        run.state.get("product_detail")
+        if run is not None and isinstance(run.state, Mapping)
+        else None
+    )
+    return compare.wanted_of(payload, sku_ref_map(detail))
 
 
 async def _snapshot_of(session: AsyncSession, change: Any) -> Any | None:

@@ -183,4 +183,11 @@ async def test_the_tick_waits_for_mark_executed_and_starts_nothing(factory, seed
 async def test_a_free_race_has_exactly_one_outcome(factory, seeded, attempt):
     shop_id, card_id, run_id = seeded
     result, _ = await asyncio.gather(_tick(factory, shop_id), _mark(factory, shop_id, card_id))
-    _assert_one_outcome(result, *await _final(factory, shop_id, card_id, run_id), run_id)
+    life, run_status, writes = await _final(factory, shop_id, card_id, run_id)
+    # whichever side won, the tick started this card's run at most once and nothing was written
+    assert result.enqueue in ([], [run_id])
+    assert result.started == len(result.enqueue)
+    assert life["executed_at"].startswith("2026-12-11T09:00")
+    assert run_status == "cancelled"
+    assert writes == 0
+    _assert_one_outcome(result, life, run_status, writes, run_id)
