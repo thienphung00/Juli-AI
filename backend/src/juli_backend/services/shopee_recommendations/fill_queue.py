@@ -25,6 +25,7 @@ or expired token, is free.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -1472,6 +1473,141 @@ def _held_until_start(today: date) -> Any:
     return held
 
 
+#: earliest start Seller Centre takes per fill job kind, as (hours ahead, snap to the full hour):
+#: vouchers now + 10 min, a discount programme the next full hour, combo / add-on / gift now + 1 h
+_EARLIEST_START: dict[str, tuple[timedelta, bool]] = {
+    "voucher": (timedelta(minutes=10), False),
+    "product_discount": (timedelta(hours=0), True),
+    "combo": (timedelta(hours=1), False),
+    "add_on": (timedelta(hours=1), False),
+    "gift": (timedelta(hours=1), False),
+}
+
+
+def _shopee_dt(raw: Any) -> datetime | None:
+    try:
+        return datetime.strptime(str(raw), "%H:%M %d-%m-%Y")
+    except ValueError:
+        return None
+
+
+def retime_for_planned_start(
+    job_kind: str,
+    payload: dict[str, Any],
+    *,
+    planned_start: date | None,
+    planned_end: date | None,
+    chosen_end: date | None,
+    now: datetime,
+) -> dict[str, Any]:
+    """D375 / L3: a NATIVE-schedule card's fill job is served before its planned start, so the
+    payload's period is the card's own: start = planned start 00:00 GMT+7 (never earlier than
+    Seller Centre's earliest start for the form), end = the seller's chosen end, else the planned
+    end, 23:59. Computed when the job is SERVED, not at approval. A card whose planned start is
+    today, past or unset returns the payload unchanged (same object)."""
+    if planned_start is None:
+        return payload
+    local_now = _local_now(now)
+    if planned_start <= local_now.date():
+        return payload
+    if job_kind == "flash_sale":
+        slot = payload.get("slot")
+        if not isinstance(slot, dict) or not slot.get("starts_at"):
+            return payload
+        starts = _shopee_dt(slot["starts_at"])
+        if starts is None:
+            return payload
+        moved = datetime.combine(planned_start, starts.time())
+        return {
+            **payload,
+            "slot": {**slot, "day": planned_start.isoformat(), "starts_at": _shopee_time(moved)},
+        }
+    if job_kind not in _EARLIEST_START or "starts_at" not in payload:
+        return payload
+    lead, snap = _EARLIEST_START[job_kind]
+    earliest = local_now + lead
+    if snap:
+        earliest = earliest.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    kept = _shopee_dt(payload.get("starts_at"))
+    begins = datetime.combine(planned_start, datetime.min.time())
+    if kept is not None and kept.date() == planned_start:
+        begins = kept  # the seller's own hour on the planned day
+    begins = max(begins, earliest)
+    last = chosen_end if chosen_end is not None and chosen_end >= planned_start else planned_end
+    kept_end = _shopee_dt(payload.get("ends_at"))
+    if last is None:
+        return {**payload, "starts_at": _shopee_time(begins)}
+    finish = (
+        kept_end
+        if kept_end is not None and kept_end.date() == last
+        else datetime(last.year, last.month, last.day, 23, 59)
+    )
+    if finish < begins + timedelta(hours=1):
+        finish = begins + timedelta(hours=1)
+    return {**payload, "starts_at": _shopee_time(begins), "ends_at": _shopee_time(finish)}
+
+
+async def _retimed_jobs(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    rows: list[tuple[ShopeeFillJob, str | None, str | None]],
+    now: datetime | None,
+) -> list[dict[str, Any]]:
+    """``job_json`` of each row; a forward job of a native-schedule card whose planned start is
+    still ahead carries the card's own period (:func:`retime_for_planned_start`)."""
+    moment = now or datetime.now(UTC)
+    today = lifecycle.vn_today(_naive_now(moment))
+    ahead: dict[uuid.UUID, tuple[date, str]] = {}
+    if kinds.NATIVE_SCHEDULE_KINDS and rows:
+        ids = {j.proposal_id for j, _, _ in rows if not is_aux(j)}
+        for pid, start, change in (
+            await session.execute(
+                select(
+                    ShopProposal.id,
+                    ShopProposal.planned_start,
+                    ShopProposal.change_after["change_kind"].as_string(),
+                ).where(ShopProposal.id.in_(ids), ShopProposal.planned_start > today)
+            )
+        ).all():
+            if start is not None and change in kinds.NATIVE_SCHEDULE_KINDS:
+                ahead[pid] = (start, str(change))
+    plans: dict[uuid.UUID, tuple[date | None, date | None]] = {}
+    for pid, (start, _change) in ahead.items():
+        card = await store.card_payload(session, shop_id, pid) or {}
+        meta_raw = await session.scalar(
+            select(ActionCard.metadata_json).where(
+                ActionCard.id == pid, ActionCard.shop_id == shop_id
+            )
+        )
+        meta = json.loads(meta_raw or "{}")
+        facts = lifecycle.CardFacts(
+            status="approved",
+            planned_start=start,
+            planned_end=lifecycle.facts_meta(meta).get("planned_end"),
+            plan_days=card.get("plan_days") or meta.get("plan_days"),
+        )
+        plans[pid] = (
+            lifecycle.window_end(facts),
+            _chosen_day((card.get("inputs") or {}).get("end")),
+        )
+    out: list[dict[str, Any]] = []
+    for j, code, title in rows:
+        data = job_json(j, code, title)
+        if j.proposal_id in plans and not is_aux(j):
+            start = ahead[j.proposal_id][0]
+            planned_end, chosen = plans[j.proposal_id]
+            data["payload"] = retime_for_planned_start(
+                j.kind,
+                dict(j.payload or {}),
+                planned_start=start,
+                planned_end=planned_end,
+                chosen_end=chosen,
+                now=moment,
+            )
+        out.append(data)
+    return out
+
+
 def _servable_card_jobs(now: datetime | None = None) -> Any:
     """SQL condition: the job may be served. An approved / planned card serves its forward jobs
     (and read-backs); an EXECUTED card serves only its revert and read-back jobs (batch-1118g
@@ -1609,7 +1745,7 @@ async def jobs_for_shop(
             return []
         query = query.where(ShopeeFillJob.id.in_(ids)).execution_options(populate_existing=True)
     rows = (await session.execute(query)).all()
-    return [job_json(j, c, t) for j, c, t in rows]
+    return await _retimed_jobs(session, shop_id, [(j, c, t) for j, c, t in rows], now)
 
 
 async def leased_elsewhere_ids(
