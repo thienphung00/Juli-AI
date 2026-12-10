@@ -20,6 +20,7 @@ did not run, and never mark a red gate green.
 2. **`guardrails`** — reliability, security, observability, performance checklists;
    acceptance-criteria coverage mapping. **Consumes the intent-review artifact as given** —
    do not re-litigate step 1's findings. Emits the ADR-003 `review-artifact`.
+   On fasttrack/*: fill the GOALS row of fasttrack/contracts/VERIFIER.md with measured numbers; an unapproved - fails the review.
 3. **`validate`** — the legacy `scripts/validate` gates were retired (D340, tag
    `archive/agent-runtime-2026-12`); run the fast-track checks and paste the real output.
 4. **Ship-ready** — report readiness. You do **not** merge or deploy.
