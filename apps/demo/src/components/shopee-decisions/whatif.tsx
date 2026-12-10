@@ -126,8 +126,8 @@ export function WhatIfPanel({ card, patch, disabled, onChange }: { readonly card
       })}
       {isVoucher ? (
         <div className="sd-field" data-testid="sd-field-per-user">
-          <span className="sd-field__label">Giới hạn mỗi người</span>
-          <Stepper disabled={disabled} label="giới hạn mỗi người" max={10} min={1} onChange={(n) => onChange({ ...patch, per_user_limit: n })} unit="lần" value={perUser} />
+          <span className="sd-field__label">Lượt sử dụng tối đa/Người mua</span>
+          <Stepper disabled={disabled} label="lượt sử dụng tối đa/người mua" max={10} min={1} onChange={(n) => onChange({ ...patch, per_user_limit: n })} unit="lần" value={perUser} />
           <span className="sd-field__note">Không kiểm được từ dữ liệu: Seller Centre không cho biết một khách dùng mấy lần, nên số này không đổi con số nào trên thẻ.</span>
         </div>
       ) : null}

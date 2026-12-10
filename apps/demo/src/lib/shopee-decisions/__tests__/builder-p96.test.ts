@@ -18,12 +18,12 @@ const giftDeal = (gift: Partial<Forms["deal_soc"]["gift"]>, patch: Partial<Forms
 describe("P96 · client limits match the server (A2, B3, E2, D3, E6)", () => {
   it("voucher: per-buyer 0, cap 0, usage 0, end before start, > 90 days and value ≥ minimum are refused", () => {
     const v = f.voucher;
-    expect(problem("voucher", { ...f, voucher: { ...v, perBuyer: "0" } })).toMatch(/Giới hạn mỗi người/);
-    expect(problem("voucher", { ...f, voucher: { ...v, dtype: "pct", value: "10", max: "0" } })).toMatch(/Giảm tối đa/);
-    expect(problem("voucher", { ...f, voucher: { ...v, usage: "0" } })).toMatch(/Số lượt dùng tối đa/);
+    expect(problem("voucher", { ...f, voucher: { ...v, perBuyer: "0" } })).toMatch(/Lượt sử dụng tối đa\/Người mua/);
+    expect(problem("voucher", { ...f, voucher: { ...v, dtype: "pct", value: "10", max: "0" } })).toMatch(/Mức giảm tối đa/);
+    expect(problem("voucher", { ...f, voucher: { ...v, usage: "0" } })).toMatch(/Tổng lượt sử dụng tối đa/);
     expect(problem("voucher", { ...f, voucher: { ...v, start: "2026-11-20", end: "2026-11-10" } })).toMatch(/kết thúc/);
     expect(problem("voucher", { ...f, voucher: { ...v, start: "2026-11-10", end: "2027-11-10" } })).toMatch(/90 ngày/);
-    expect(problem("voucher", { ...f, voucher: { ...v, value: "150000", min: "100000" } })).toMatch(/nhỏ hơn đơn tối thiểu/);
+    expect(problem("voucher", { ...f, voucher: { ...v, value: "150000", min: "100000" } })).toMatch(/nhỏ hơn giá trị đơn hàng tối thiểu/);
     // Past dates stay allowed (owner, 2026-11-05).
     expect(buildVersion("voucher", { ...f, voucher: { ...v, start: "2026-10-01", end: "2026-10-05" } }, ctx).version).toMatchObject({ start: "2026-10-01", end: "2026-10-05" });
   });
@@ -67,11 +67,24 @@ describe("P96 · price change (G2, G3)", () => {
   });
 });
 
+describe("Seller Centre names in voucher validation (b9)", () => {
+  it("min-spend refusals and the server code text name the field 'Giá trị đơn hàng tối thiểu'", () => {
+    const v = f.voucher;
+    const over = problem("voucher", { ...f, voucher: { ...v, dtype: "amount", value: "50000", min: "40000" } }) ?? "";
+    expect(over).toContain("giá trị đơn hàng tối thiểu");
+    expect(over).not.toMatch(/đơn tối thiểu/);
+    const tiny = problem("voucher", { ...f, voucher: { ...v, dtype: "amount", value: "100", min: "100000" } }) ?? "";
+    expect(tiny).toContain("giá trị đơn hàng tối thiểu");
+    expect(tiny).not.toMatch(/đơn tối thiểu/);
+    expect(refusalText({ refusal: "voucher_value_over_min_spend" })).toContain("giá trị đơn hàng tối thiểu");
+  });
+});
+
 describe("P96 · no code is ever shown (A2, E4, I6, C1)", () => {
   it("a pydantic 422 list reads as 'Thông số chưa hợp lệ: <field>' and other statuses never as a bare 'HTTP n'", async () => {
     const body = { detail: [{ type: "greater_than_equal", loc: ["body", "versions", 0, "voucher", "per_buyer_limit"], msg: "Input should be greater than or equal to 1", input: 0 }] };
     const api = createBuilderApi({ base: "/x", token: "t", fetchImpl: async () => new Response(JSON.stringify(body), { status: 422, headers: { "Content-Type": "application/json" } }) });
-    await expect(api.evaluate([])).rejects.toThrow("Thông số chưa hợp lệ: Giới hạn mỗi người.");
+    await expect(api.evaluate([])).rejects.toThrow("Thông số chưa hợp lệ: Lượt sử dụng tối đa/Người mua.");
     const bare = createBuilderApi({ base: "/x", token: "t", fetchImpl: async () => new Response("{}", { status: 502, headers: { "Content-Type": "application/json" } }) });
     await expect(bare.evaluate([])).rejects.toThrow(/lỗi 502/);
     await expect(bare.evaluate([])).rejects.not.toThrow(/^HTTP/);

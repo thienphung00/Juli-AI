@@ -13,14 +13,14 @@ describe("P96d · each version names its type and inputs", () => {
     expect(shop.type).toBe("Voucher shop");
     expect(shop.facts.map((f) => [f.label, f.value])).toEqual([
       ["Giảm", "5,000 đ"],
-      ["Đơn tối thiểu", "99,000 đ"],
-      ["Lượt dùng tối đa", "10"],
+      ["Giá trị đơn hàng tối thiểu", "99,000 đ"],
+      ["Tổng lượt sử dụng tối đa", "10"],
     ]);
     expect(versionFacts({ kind: "voucher", scope: "product", item_ids: ["p1"], discount_type: "pct", value: 10, min_spend: 0, max_value: 20000 }, names)).toMatchObject({
       type: "Voucher sản phẩm",
       facts: expect.arrayContaining([
         { key: "value", label: "Giảm", value: "10 %" },
-        { key: "max", label: "Giảm tối đa", value: "20,000 đ" },
+        { key: "max", label: "Mức giảm tối đa", value: "20,000 đ" },
         { key: "product", label: "Sản phẩm", value: "Túi Bio" },
       ]),
     });

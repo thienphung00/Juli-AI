@@ -154,7 +154,7 @@ function rowsFor(names: VersionNames): RowDef[] {
     },
     {
       key: "usage",
-      label: "Số lượt dùng",
+      label: "Tổng lượt sử dụng tối đa",
       sub: "giới hạn · mức giảm tối đa",
       cell: (o) => (
         <>
