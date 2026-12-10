@@ -84,7 +84,8 @@ describe("Reader lỗi list", () => {
     expect(items[0]).toHaveTextContent("affiliate_kols:empty_with_data");
     expect(items[0]).toHaveTextContent("ngày 08/12/2026");
     expect(items[1]).toHaveTextContent("Chờ hạn mức · Đã gửi dữ liệu");
-    expect(items[1]).not.toHaveTextContent("ngày");
+    // no error day for this reader: no "ngày dd/mm/yyyy" (the relative "từ N ngày trước" may appear, it follows the real clock)
+    expect(items[1]).not.toHaveTextContent(/ngày \d{2}\/\d{2}\/\d{4}/);
   });
 
   it("shows the orders-unread alert per reader, with its hours", async () => {
