@@ -74,6 +74,10 @@ EXPECTED_TEMPLATES: dict[tuple[str, str], str] = {
         "GET",
         "/v1/demo/shopee/channel-split/products",
     ): "demo_shopee_analytics:shopee_channel_split_products",
+    (
+        "GET",
+        "/v1/demo/shopee/channel-split/combined",
+    ): "demo_shopee_analytics:shopee_channel_split_combined",
     ("GET", "/v1/demo/shopee/metric-view"): "demo_shopee_analytics:shopee_metric_view",
     ("GET", "/v1/demo/shopee/kol-section"): "demo_shopee_analytics:shopee_kol_section",
     ("GET", "/v1/demo/shopee/kols"): "demo_shopee_analytics:shopee_kols",

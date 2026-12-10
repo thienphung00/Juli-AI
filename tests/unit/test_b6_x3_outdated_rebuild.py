@@ -38,6 +38,9 @@ async def test_the_tiktok_nightly_also_rebuilds_outdated_days(monkeypatch):
     shop = SimpleNamespace(shop_id=uuid.UUID(int=7))
 
     class _Session:
+        def __init__(self):
+            self.info: dict = {}  # data_version.bump_after_commit parks its bumps here
+
         async def __aenter__(self):
             return self
 
@@ -92,6 +95,9 @@ async def test_a_failing_outdated_pass_never_stops_the_next_shop_or_undoes_the_r
     log: list[str] = []
 
     class _Session:
+        def __init__(self):
+            self.info: dict = {}  # data_version.bump_after_commit parks its bumps here
+
         async def __aenter__(self):
             return self
 

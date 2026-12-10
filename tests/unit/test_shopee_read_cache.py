@@ -1,4 +1,3 @@
-# ruff: noqa: F811
 """B8 A8/A9/A10: the per-shop ``data_version`` read cache, the precompute store and the merged
 Tổng quan endpoint. Synthetic shops only; Redis is an in-memory fake with INCR and TTL."""
 
@@ -16,12 +15,12 @@ from juli_backend.services.kpi_cache import data_version, read_cache
 from juli_backend.services.shopee_analytics import channel_split
 from juli_backend.services.shopee_recommendations import precompute
 from tests.support.fakes import FakeAsyncRedis
-from tests.unit.test_shopee_analytics_routes import (  # noqa: F401  (fixtures)
-    DEMO,
-    PARAMS,
-    seeded,
-    seller,
-)
+from tests.unit import test_shopee_analytics_routes as _routes
+from tests.unit.test_shopee_analytics_routes import DEMO, PARAMS
+
+# the seller-route fixtures, shared by name (pytest finds a fixture by its module attribute)
+seeded = _routes.seeded
+seller = _routes.seller
 
 SHOP = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
 OTHER = uuid.UUID("00000000-0000-0000-0000-0000000000a2")
@@ -32,9 +31,9 @@ class RedisWithIncr(FakeAsyncRedis):
         super().__init__()
         self.ttls: dict[str, int] = {}
 
-    async def set(  # type: ignore[override]
+    async def set(
         self, key: str, value: str, ex: int | None = None, nx: bool = False
-    ) -> bool | None:
+    ) -> Any:  # redis-py: None when ``nx`` finds the key
         if nx and key in self.store:
             return None
         await super().set(key, value)
@@ -263,7 +262,7 @@ def test_the_orm_write_watch_covers_the_watched_tables(table, bumps):
     row = _Row(SHOP)
     row.__tablename__ = table
     session = _session()
-    session.add = lambda _o: None  # type: ignore[method-assign]
+    setattr(session, "add", lambda _o: None)
     session.info.clear()
     # drive the flush listener with the row as a new instance
     object.__setattr__(session, "_new", {})
@@ -390,7 +389,8 @@ async def test_the_job_stores_under_the_counter_it_computed_with(redis, monkeypa
     monkeypatch.setattr(precompute, "matrix_body", matrix)
     monkeypatch.setattr(precompute, "get_shared_redis_client", lambda *a, **k: redis)
     version = await data_version.current(SHOP, redis) or ""
-    assert await precompute.warm_shop(object(), SHOP) == 3  # type: ignore[arg-type]
+    no_session: Any = object()
+    assert await precompute.warm_shop(no_session, SHOP) == 3
     keys = [k for k in redis.store if k.startswith(read_cache.KEY_PREFIX)]
     assert len(keys) == 3 and all(k.endswith(":" + version) for k in keys)
     assert set(redis.ttls.values()) == {read_cache.PRECOMPUTED_TTL_SECONDS}
@@ -413,13 +413,14 @@ async def test_a_part_without_data_is_skipped_not_fatal(redis, monkeypatch):
     monkeypatch.setattr(service, "_list_cards", ok)
     monkeypatch.setattr(precompute, "matrix_body", boom)
     monkeypatch.setattr(precompute, "get_shared_redis_client", lambda *a, **k: redis)
-    assert await precompute.warm_shop(_S(), SHOP) == 1  # type: ignore[arg-type]
+    session: Any = _S()
+    assert await precompute.warm_shop(session, SHOP) == 1
 
 
 # ----------------------------------------------------------- A8 + A10 over the real routes
 
 
-async def test_the_second_channel_split_call_does_not_recompute(redis, seller, seeded, monkeypatch):  # noqa: F811
+async def test_the_second_channel_split_call_does_not_recompute(redis, seller, seeded, monkeypatch):
     calls = {"n": 0}
     real = channel_split.channel_split
 
@@ -439,7 +440,7 @@ async def test_the_second_channel_split_call_does_not_recompute(redis, seller, s
     assert third.json() == first.json() and calls["n"] == 2
 
 
-async def test_the_merged_endpoint_equals_the_two_old_responses(redis, seller, seeded):  # noqa: F811
+async def test_the_merged_endpoint_equals_the_two_old_responses(redis, seller, seeded):
     await data_version.flush_pending()
     old_split = (await seller.get(f"{DEMO}/channel-split", params=PARAMS)).json()
     old_products = (await seller.get(f"{DEMO}/channel-split/products", params=PARAMS)).json()
@@ -448,7 +449,7 @@ async def test_the_merged_endpoint_equals_the_two_old_responses(redis, seller, s
     assert merged.json() == {"channel_split": old_split, "products": old_products}
 
 
-async def test_the_merged_endpoint_equals_the_old_ones_without_a_cache(seller, seeded, monkeypatch):  # noqa: F811
+async def test_the_merged_endpoint_equals_the_old_ones_without_a_cache(seller, seeded, monkeypatch):
     monkeypatch.setattr(read_cache, "get_shared_redis_client", lambda *a, **k: None)
     old_split = (await seller.get(f"{DEMO}/channel-split", params=PARAMS)).json()
     old_products = (await seller.get(f"{DEMO}/channel-split/products", params=PARAMS)).json()
@@ -456,7 +457,7 @@ async def test_the_merged_endpoint_equals_the_old_ones_without_a_cache(seller, s
     assert merged == {"channel_split": old_split, "products": old_products}
 
 
-async def test_the_matrix_is_served_once_for_both_screens(redis, seller, seeded, monkeypatch):  # noqa: F811
+async def test_the_matrix_is_served_once_for_both_screens(redis, seller, seeded, monkeypatch):
     calls = {"n": 0}
     real = precompute.matrix_body
 
@@ -475,7 +476,7 @@ async def test_the_plan_window_reads_the_products_for_the_splits_own_dates(
     redis,
     seller,
     seeded,
-    monkeypatch,  # noqa: F811
+    monkeypatch,
 ):
     seen: dict[str, Any] = {}
     real = channel_split.channel_split_products
@@ -498,7 +499,7 @@ async def test_the_plan_window_reads_the_products_for_the_splits_own_dates(
         assert split["status_code"] in (404, 409, 422) and "detail" in split
 
 
-async def test_one_refused_part_does_not_fail_the_other(redis, seller, seeded, monkeypatch):  # noqa: F811
+async def test_one_refused_part_does_not_fail_the_other(redis, seller, seeded, monkeypatch):
     async def refuse(*_a: Any, **_k: Any) -> Any:
         raise ValueError("bad window")
 
@@ -620,11 +621,11 @@ async def test_card_events_insert_marks_a_bump_only_when_a_row_was_written(redis
         subject_id="s",
         dedup_key="k1",
     )
-    written = _AsyncSession(_Result(rowcount=1))
-    assert await writer.insert_event(written, spec) is True  # type: ignore[arg-type]
+    written: Any = _AsyncSession(_Result(rowcount=1))
+    assert await writer.insert_event(written, spec) is True
     assert data_version.has_pending(written) is True
-    duplicate = _AsyncSession(_Result(rowcount=0))
-    assert await writer.insert_event(duplicate, spec) is False  # type: ignore[arg-type]
+    duplicate: Any = _AsyncSession(_Result(rowcount=0))
+    assert await writer.insert_event(duplicate, spec) is False
     assert data_version.has_pending(duplicate) is False
 
 
@@ -632,16 +633,16 @@ async def test_fill_queue_claim_and_release_mark_a_bump(redis):
     from juli_backend.services.shopee_recommendations import fill_queue
 
     token = uuid.uuid4()
-    claimed = _AsyncSession(_Result(rows=[(uuid.uuid4(),)]))
-    ids = await fill_queue._claim(claimed, SHOP, token, _naive_now(), 5)  # type: ignore[arg-type]
+    claimed: Any = _AsyncSession(_Result(rows=[(uuid.uuid4(),)]))
+    ids = await fill_queue._claim(claimed, SHOP, token, _naive_now(), 5)
     assert len(ids) == 1
     assert data_version.has_pending(claimed) is True
-    nothing = _AsyncSession(_Result(rows=[]))
-    assert await fill_queue._claim(nothing, SHOP, token, _naive_now(), 5) == []  # type: ignore[arg-type]
+    nothing: Any = _AsyncSession(_Result(rows=[]))
+    assert await fill_queue._claim(nothing, SHOP, token, _naive_now(), 5) == []
     assert data_version.has_pending(nothing) is False
-    released = _AsyncSession(_Result(rowcount=2))
+    released: Any = _AsyncSession(_Result(rowcount=2))
     count = await fill_queue.release_token_leases(
-        released,  # type: ignore[arg-type]
+        released,
         shop_id=SHOP,
         token_ids={token},
     )

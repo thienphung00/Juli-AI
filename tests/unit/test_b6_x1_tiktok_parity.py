@@ -308,10 +308,10 @@ async def test_shopee_stored_rows_are_byte_identical_to_the_deploy_tip(session):
 
 
 def test_the_old_rows_version_is_outdated_so_the_re_pin_is_proven():
-    assert materialize.ROWS_VERSION == 17  # batch 7 C1: the ladder columns are written
-    old = {materialize.ROWS_VERSION_KEY: 16}
+    assert materialize.ROWS_VERSION == 19  # batch 8 A2/A3 + rework: type split, line figures
+    old = {materialize.ROWS_VERSION_KEY: 18}
     assert materialize._is_outdated(old, "none")
-    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 17}, "none")
+    assert not materialize._is_outdated({materialize.ROWS_VERSION_KEY: 19}, "none")
 
 
 async def test_the_stored_and_the_live_profit_of_a_no_rate_day_are_both_unknown(session):

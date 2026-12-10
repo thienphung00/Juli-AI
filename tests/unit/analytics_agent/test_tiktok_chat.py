@@ -614,8 +614,9 @@ async def _shopee_digest() -> str:
 
 
 # Re-pinned after batch 7: the parser prompt lists the four D368 diagnosis ratios; nothing else
-# moved.
-SHOPEE_GOLDEN = "0307229bd16fe7bf175b82dacd0bf336fc7fefb2b5cc7985e4fae34f9f33c625"
+# moved. Re-pinned on batch-8-fix: the parser prompt's registry lists batch 8 A7's 14
+# promotion-programme / Flash Sale slot metrics; no event, cost or Jev call moved.
+SHOPEE_GOLDEN = "2d538ec0a6dc00612782d66316dc7f6526160fb247bf124ad639e83637814c8f"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(

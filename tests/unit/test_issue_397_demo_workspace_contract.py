@@ -22,6 +22,9 @@ def _package_json(path: Path) -> dict[str, object]:
     return json.loads((path / "package.json").read_text(encoding="utf-8"))
 
 
+_VALUE_IMPORT = re.compile(r'^\s*import\s+(?!type\b)[^;]*?from "(\.\.?/[^"]+)"', re.M | re.S)
+
+
 def _home_surface() -> str:
     """The home surface's source: `app/page.tsx` plus the local components it renders.
 
@@ -47,7 +50,9 @@ def _home_surface() -> str:
         seen.add(resolved)
         text = resolved.read_text(encoding="utf-8")
         parts.append(text)
-        for rel in re.findall(r'from "(\.\.?/[^"]+)"', text):
+        # value imports only: an `import type` is erased at build time and renders nothing
+        # (batch 8's prefetch reaches the Quyết định client, whose types name card fields)
+        for rel in _VALUE_IMPORT.findall(text):
             for suffix in (".tsx", ".ts"):
                 walk(resolved.parent / (rel + suffix))
 

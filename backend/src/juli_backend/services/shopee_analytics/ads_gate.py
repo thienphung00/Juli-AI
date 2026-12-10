@@ -74,6 +74,9 @@ SPECS: dict[str, Spec] = {
         *_under("shop_profit", _SHOP_PROFIT),
         ("levers.rows[]", _LEVER),
         ("ads", _ADS),
+        # batch 8 G5's per-type cells and the allocation totals restate the withheld spend
+        ("ads.by_type.*", ("spend", "gmv", "orders")),
+        ("ads.allocation", ("daily_total", "report_total_raw")),
         *_FIVE,
         (
             "profit",

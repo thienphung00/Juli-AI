@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.services.kpi_cache import data_version, read_cache
 from juli_backend.services.kpi_cache.redis_client import get_shared_redis_client
+from juli_backend.services.metrics import Platform
 
 logger = logging.getLogger(__name__)
 
@@ -202,7 +203,7 @@ async def warm_one(factory: Callable[[], Any], shop_id: uuid.UUID) -> int:
         async with factory() as session:
             async with with_shop_scope(session, shop_id):
                 shop = await session.get(Shop, shop_id)
-                if shop is None or shop.platform != "shopee":
+                if shop is None or shop.platform != Platform.shopee:
                     return 0
                 stored = await warm_shop(session, shop_id)
         if stored:

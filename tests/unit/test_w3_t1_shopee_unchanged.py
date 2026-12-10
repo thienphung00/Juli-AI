@@ -69,8 +69,13 @@ from tests.support.shopee_analytics import seed_shopee_shop
 #: Re-pinned on batch-1208-b7 (7-C C1): ROWS_VERSION 16 -> 17. Rebuilt with the version forced back
 #: to 16, and the nine ladder columns the shop day now writes left out, the digest is the previous
 #: pin (a034136d...): only ``detail.rows_v`` and those nine columns moved.
-PREVIOUS_DIGEST = "a034136d1ddbc607f8ee06f7f51ccc70e1c1cb41d1ee7ec5630ee9d32ded165c"
-BASE_DIGEST = "bf3a14f42a669c08f701e6bc2e66d6d7ce352ca0bef1308a6b0d960890ec28e6"
+#: Re-pinned on batch-8-fix: ROWS_VERSION 17 -> 19 (batch 8 A2/A3 and its rework). The fixture
+#: rows built at version 17 by the code before and after batch 8 differ in exactly one shop day:
+#: ``line_gmv`` 54000 -> 0, ``line_orders`` 1 -> 0 and ``detail.aov_sc_net_gmv`` 54000 -> unset,
+#: its paid-then-cancelled order left out of the Seller Centre line figures (A3). The old base was
+#: bf3a14f4...; with the version forced back to 17 the digest is now the previous pin below.
+PREVIOUS_DIGEST = "d5d690262d443d26518779c78365bef2db5ee14311616d2e7bf652555f5d28bd"
+BASE_DIGEST = "e9c8e5090e513ffbce8e8109ad3c265c575e97b60e7940dcf8f04ccca0be6060"
 _SKIP = {"id", "shop_id", "built_at"}
 #: the columns migration 140 added, which nothing writes since #2367 was taken out: they must be
 #: empty, and the digest of every other column is the one from before it
@@ -186,7 +191,7 @@ async def test_the_shopee_fixture_rows_are_byte_identical_to_the_base(session):
 async def test_with_the_rows_version_forced_back_the_digest_is_the_previous_pin(
     session, monkeypatch
 ):
-    monkeypatch.setattr(materialize, "ROWS_VERSION", 16)
+    monkeypatch.setattr(materialize, "ROWS_VERSION", 17)
     seeded = await seed_shopee_shop(session, materialized=False)
     await materialize.backfill_shop(session, seeded.shop_id)
-    assert await rows_digest(session, seeded.shop_id, _WRITTEN_BY_C1) == PREVIOUS_DIGEST
+    assert await rows_digest(session, seeded.shop_id) == PREVIOUS_DIGEST
