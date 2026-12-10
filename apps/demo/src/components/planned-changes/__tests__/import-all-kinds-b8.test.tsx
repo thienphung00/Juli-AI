@@ -117,7 +117,8 @@ describe("Đề xuất kế hoạch: every kind the backend accepts", () => {
     render(<PlannedChangesPanel api={makeApi()} />);
     const kinds = await screen.findByTestId("planned-kinds");
     for (const label of ["Tên sản phẩm", "Ảnh bìa", "Mã Giảm Giá", "Flash Sale Của Shop", "Dịch vụ hiển thị · ROAS mục tiêu", "Tiếp thị liên kết · Hoa hồng"]) {
-      expect(within(kinds).getByText(label)).toBeInTheDocument();
+      // the list renders empty until the overview lands: wait for each label
+      expect(await within(kinds).findByText(label)).toBeInTheDocument();
     }
     const columns = screen.getByTestId("planned-input-columns");
     for (const label of ["Chiến dịch", "Ngân sách ngày (đ)", "ROAS mục tiêu", "Đơn tối thiểu (đ)", "Hoa hồng (%)"]) {
@@ -140,7 +141,7 @@ describe("Đề xuất kế hoạch: every kind the backend accepts", () => {
     (api.overview as ReturnType<typeof vi.fn>).mockResolvedValue({ ...OVERVIEW, all_kinds: undefined, input_columns: undefined });
     render(<PlannedChangesPanel api={api} />);
     const kinds = await screen.findByTestId("planned-kinds");
-    expect(within(kinds).getByText("Tên sản phẩm")).toBeInTheDocument();
+    expect(await within(kinds).findByText("Tên sản phẩm")).toBeInTheDocument();
   });
 
   it("template download is unchanged", async () => {
