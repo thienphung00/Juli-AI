@@ -1,5 +1,7 @@
 "use client";
 
+import { subscribeChatCard, takePendingCard } from "../../lib/shopee-decisions/chat-handoff";
+import { optimizeText, type OptimizePayload } from "../../lib/shopee-decisions/measure-lifecycle";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { JuliChoiceOption, JuliTemplate } from "@juli/contracts";
 
@@ -71,6 +73,19 @@ export function JuliChat({
   const convKey = `juli_conv_${shopKey}`;
   const scrollKey = `juli_scroll_${shopKey}`;
   const { openConversation, activeConversationId } = chat;
+  const { ask } = chat;
+
+  // Đo lường "Tối ưu": a card sent to the chat that is open now (or waiting from before /juli opened).
+  useEffect(() => {
+    if (readOnly) return undefined;
+    const take = (p: OptimizePayload) => {
+      const text = optimizeText(p);
+      void ask({ text }, text);
+    };
+    const pending = takePendingCard();
+    if (pending) take(pending);
+    return subscribeChatCard(take);
+  }, [ask, readOnly]);
 
   const limited = chat.limited;
   const inputOff = limited || backfilling;
