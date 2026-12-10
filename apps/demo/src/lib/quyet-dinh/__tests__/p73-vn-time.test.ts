@@ -7,12 +7,12 @@ import { vnDate, vnTime } from "../timeline";
 
 describe("P73 server timestamps render in UTC+7", () => {
   it("09:12Z is 16:12 on 27/10/2026", () => {
-    expect(confirmedAtLine("2026-10-27T09:12:20Z")).toBe("TikTok xác nhận lúc 16:12 27/10/2026");
+    expect(confirmedAtLine("2026-10-27T09:12:20Z")).toBe("TikTok xác nhận lúc 27/10/2026 16:12");
   });
 
   it("an offset-less server string is UTC, not browser-local", () => {
-    expect(confirmedAtLine("2026-10-27T09:12:20")).toBe("TikTok xác nhận lúc 16:12 27/10/2026");
-    expect(confirmedAtLine("2026-10-27T09:12:20.123456")).toBe("TikTok xác nhận lúc 16:12 27/10/2026");
+    expect(confirmedAtLine("2026-10-27T09:12:20")).toBe("TikTok xác nhận lúc 27/10/2026 16:12");
+    expect(confirmedAtLine("2026-10-27T09:12:20.123456")).toBe("TikTok xác nhận lúc 27/10/2026 16:12");
     expect(vnTime("2026-10-27T09:12:20")).toBe("16:12:20");
   });
 

@@ -38,7 +38,7 @@ function errors(reading: DiagnosisReading | null, unread: string): string {
 }
 
 function at(iso: string | null | undefined): string | null {
-  return iso ? `${vnTime(iso).slice(0, 5)} ${vnDate(iso)}` : null;
+  return iso ? `${vnDate(iso)} ${vnTime(iso).slice(0, 5)}` : null;
 }
 
 function issues(reading: DiagnosisReading): string {

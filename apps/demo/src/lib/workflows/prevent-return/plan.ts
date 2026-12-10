@@ -23,7 +23,7 @@ const preventReturnFixture = fixtureEntry;
 function formatSellerDeadline(value: string): string {
   const [isoDate, time = ""] = value.split(" ");
   const [year, month, day] = isoDate.split("-");
-  return `${time} ngày ${day}/${month}/${year}`.trim();
+  return `${day}/${month}/${year} ${time}`.trim();
 }
 
 /** The seller's branch: approve the return, or reject it. */

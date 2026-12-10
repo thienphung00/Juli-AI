@@ -1180,8 +1180,8 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
     );
     await waitFor(() => expect(screen.getAllByTestId("measure-panel")).toHaveLength(3));
     const list = screen.getByTestId("measure-list");
-    expect(list).toHaveTextContent("Đã tạo sản phẩm · mã 1738157559581542019 · TikTok xác nhận lúc 12:40 23/10/2026");
-    expect(list).toHaveTextContent("Đã tạo khuyến mãi giảm 12 % · mã 7699734374178817800 · TikTok xác nhận lúc 12:43 23/10/2026");
+    expect(list).toHaveTextContent("Đã tạo sản phẩm · mã 1738157559581542019 · TikTok xác nhận lúc 23/10/2026 12:40");
+    expect(list).toHaveTextContent("Đã tạo khuyến mãi giảm 12 % · mã 7699734374178817800 · TikTok xác nhận lúc 23/10/2026 12:43");
     expect(list).toHaveTextContent("Đã sửa tiêu đề và mô tả · mã 1736363193934775939");
     expect(list).not.toHaveTextContent("Chưa có lượt chạy nào ghi thay đổi lên TikTok Shop");
     for (const chip of screen.getAllByTestId("measure-chip")) expect(chip).toHaveTextContent("Không đo · shop sandbox");
@@ -1222,7 +1222,7 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
     const quality = within(panel).getByTestId("listing-quality");
     expect(quality).toHaveTextContent("Chất lượng trang sản phẩm (TikTok chấm): 4 lỗi → 0 lỗi");
     expect(quality).toHaveTextContent("Ngày 0: Tiêu đề quá ngắn, Mô tả chưa xuống dòng, Mô tả quá ngắn và 1 lỗi khác");
-    expect(quality).toHaveTextContent("Bây giờ (đọc lúc 10:05 28/10/2026): TikTok không báo lỗi nào");
+    expect(quality).toHaveTextContent("Bây giờ (đọc lúc 28/10/2026 10:05): TikTok không báo lỗi nào");
     expect(quality).not.toHaveTextContent(/CTR \d|lượt xem \d/);
     expect(within(panel).getByTestId("measure-chip")).toHaveTextContent("Đo · TikTok chấm trang");
     // Runs without a reading keep the P67 "không đo" line.
@@ -1273,10 +1273,10 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
     const panel = screen.getAllByTestId("measure-panel").find((el) => el.getAttribute("data-run-id") === "run-edit")!;
     const quality = within(panel).getByTestId("listing-quality");
     expect(within(quality).getByTestId("listing-quality-checked")).toHaveTextContent(
-      "Sau sửa (TikTok kiểm tra) lúc 10:01 28/10/2026: Ít hơn 5 ảnh chính",
+      "Sau sửa (TikTok kiểm tra) lúc 28/10/2026 10:01: Ít hơn 5 ảnh chính",
     );
     expect(quality).toHaveTextContent(
-      "Bây giờ (đọc lúc 10:05 29/10/2026): Tiêu đề quá ngắn (TikTok chưa cập nhật chẩn đoán), Ít hơn 5 ảnh chính",
+      "Bây giờ (đọc lúc 29/10/2026 10:05): Tiêu đề quá ngắn (TikTok chưa cập nhật chẩn đoán), Ít hơn 5 ảnh chính",
     );
     expect(quality).not.toHaveTextContent("chưa cải thiện");
     // Ngày 0 → after-check improved: the chip reads as measured-ok even while TikTok lags.

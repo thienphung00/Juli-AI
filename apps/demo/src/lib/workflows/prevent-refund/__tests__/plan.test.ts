@@ -82,7 +82,7 @@ describe("getPreventRefundPlanReview", () => {
     const plan = getPreventRefundPlanReview();
     const situation = plan.situation.detailLines.join(" ");
 
-    expect(situation).toContain("Yêu cầu hậu mãi mang mã AS-77201 đang chờ quyết định. Yêu cầu thuộc đơn hàng ORD-33991. Lý do yêu cầu: hoàn tiền một phần sau khi đồng ý giảm giá. Số tiền đã tính được là 185,000 ₫. Đây là hoàn tiền một phần. Không có trả hàng vật lý kèm theo, việc đó thuộc luồng trả hàng riêng. Hạn quyết định là 09:00 ngày 19/07/2026.");
+    expect(situation).toContain("Yêu cầu hậu mãi mang mã AS-77201 đang chờ quyết định. Yêu cầu thuộc đơn hàng ORD-33991. Lý do yêu cầu: hoàn tiền một phần sau khi đồng ý giảm giá. Số tiền đã tính được là 185,000 ₫. Đây là hoàn tiền một phần. Không có trả hàng vật lý kèm theo, việc đó thuộc luồng trả hàng riêng. Hạn quyết định là 19/07/2026 09:00.");
     for (const text of collectPlanStrings()) {
       expect(text).not.toMatch(/dự kiến|ước tính/i);
     }

@@ -65,7 +65,7 @@ const PAUSED: AgentEvent[] = [
   }),
 ];
 
-const READ_BACK = "Đã tạo sản phẩm trên TikTok · mã 1737000000000000001 · Đang chờ TikTok duyệt · TikTok xác nhận lúc 10:30 22/10/2026";
+const READ_BACK = "Đã tạo sản phẩm trên TikTok · mã 1737000000000000001 · Đang chờ TikTok duyệt · TikTok xác nhận lúc 22/10/2026 10:30";
 
 const DONE: AgentEvent[] = [
   ...PAUSED,
@@ -185,7 +185,7 @@ describe("the create run", () => {
     const readBack = screen.getByTestId("create-read-back");
     expect(readBack).toHaveTextContent("mã 1737000000000000001");
     expect(readBack).toHaveTextContent("Đang chờ TikTok duyệt");
-    expect(readBack).toHaveTextContent("TikTok xác nhận lúc 10:30 22/10/2026");
+    expect(readBack).toHaveTextContent("TikTok xác nhận lúc 22/10/2026 10:30");
     expect(screen.queryByText(/chạy thử/)).toBeNull();
   });
 });

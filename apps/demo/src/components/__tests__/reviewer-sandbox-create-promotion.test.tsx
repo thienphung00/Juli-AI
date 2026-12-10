@@ -73,7 +73,7 @@ const PAUSED: AgentEvent[] = [
 ];
 
 const READ_BACK =
-  "Đã tạo khuyến mãi trên TikTok · mã 7660009586606409490 · Chưa bắt đầu · giảm 15% cho 1/1 sản phẩm đến 30/10/2026 · TikTok xác nhận lúc 10:00 23/10/2026";
+  "Đã tạo khuyến mãi trên TikTok · mã 7660009586606409490 · Chưa bắt đầu · giảm 15% cho 1/1 sản phẩm đến 30/10/2026 · TikTok xác nhận lúc 23/10/2026 10:00";
 
 const DONE: AgentEvent[] = [
   ...PAUSED,
@@ -230,7 +230,7 @@ describe("the promotion run", () => {
     expect(screen.getByTestId("run-done")).toHaveTextContent("Đã tạo khuyến mãi trên TikTok");
     const readBack = screen.getByTestId("promotion-read-back");
     expect(readBack).toHaveTextContent("mã 7660009586606409490");
-    expect(readBack).toHaveTextContent("TikTok xác nhận lúc 10:00 23/10/2026");
+    expect(readBack).toHaveTextContent("TikTok xác nhận lúc 23/10/2026 10:00");
     expect(screen.getByTestId("promotion-no-roi")).toHaveTextContent(
       "Shop sandbox không có người mua thật nên Juli không đo doanh số hay hiệu quả (ROI) của khuyến mãi này.",
     );

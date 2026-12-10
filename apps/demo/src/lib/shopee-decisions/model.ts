@@ -1,4 +1,4 @@
-import { parseServerIso } from "../vn-format";
+import { parseServerIso, vnDateTime } from "../vn-format";
 import { DASH, chipFromChange, chipPt, fmt, pp, signedOrders, sv, vnd, type Chip, type Tone } from "../shopee-analytics/format";
 import { FIVE_LABELS } from "../shopee-analytics/model";
 import type { RankingLink } from "../shopee-analytics/links";
@@ -555,12 +555,7 @@ export function countdownOf(plannedDays: number | null, readback: Readback, now:
 
 /** "09/11 14:05" in Vietnam time from a server timestamp (UTC when it carries no offset). */
 export function vnWhen(iso: string | null | undefined): string {
-  if (!iso) return DASH;
-  const t = parseServerIso(iso);
-  if (!Number.isFinite(t)) return DASH;
-  const parts = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh" }).formatToParts(new Date(t));
-  const get = (type: string) => parts.find((x) => x.type === type)?.value ?? "";
-  return `${get("day")}/${get("month")} ${get("hour")}:${get("minute")}`;
+  return vnDateTime(iso);
 }
 
 export function stepText(v: unknown, unit?: string | null): string {

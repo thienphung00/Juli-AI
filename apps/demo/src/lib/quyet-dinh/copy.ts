@@ -151,7 +151,7 @@ export function confirmedWriteLine(write: {
   }
   return write.tiktok_id ? `${what} · mã ${write.tiktok_id}` : what;
 }
-export const CONFIRMED_AT = (time: string, date: string) => `TikTok xác nhận lúc ${time} ${date}`;
+export const CONFIRMED_AT = (time: string, date: string) => `TikTok xác nhận lúc ${date} ${time}`;
 /** P66: past day 7 with no reading -- never "Chờ đo · ngày 0" beside "Đã qua ngày 7". */
 export const MEASURE_NO_READING_CHIP = "Chưa có số đo";
 export const REVERT_LABEL = "Hoàn tác";
