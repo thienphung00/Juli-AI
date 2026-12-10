@@ -189,7 +189,7 @@ describe("Nhật ký (D27.4, D27.6, OpsLog.dc.html)", () => {
     expect(audit).toHaveBeenLastCalledWith(null, null);
     for (const h of ["Lúc", "Ai", "Shop", "Thay đổi"]) expect(screen.getByText(h)).toBeInTheDocument();
     const [first, second, third, fourth] = screen.getAllByTestId("ops-audit-row");
-    expect(first).toHaveTextContent("11/10 09:40");
+    expect(first).toHaveTextContent("11/10/2026 09:40");
     expect(first).toHaveTextContent("thien.phung");
     expect(await within(first).findByText("Mỹ phẩm Thảo Nhi")).toBeInTheDocument();
     expect(first).toHaveTextContent("Giai đoạn: Thử nghiệm → Tự vận hành");
