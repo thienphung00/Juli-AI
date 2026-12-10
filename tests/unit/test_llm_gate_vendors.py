@@ -592,6 +592,29 @@ async def test_an_anthropic_error_status_is_logged_and_raised(status):
     assert [(e.status, e.request_id) for e in log.entries] == [("error", "req_err")]
 
 
+async def test_a_rejected_key_401_is_its_own_error_kind(caplog):
+    gate, log = _gate()
+    rec = Recorder(
+        httpx.Response(
+            401,
+            json={"type": "error", "error": {"type": "authentication_error", "message": "bad"}},
+            headers={"request-id": "req_401"},
+        )
+    )
+    with caplog.at_level("ERROR"), pytest.raises(GateCallFailed) as excinfo:
+        await anthropic_messages(
+            gate,
+            purpose=PURPOSE_AGENT_CHAT_PARSE,
+            body=_messages_body(),
+            timeout=5,
+            transport=rec.transport,
+        )
+    assert (excinfo.value.reason, excinfo.value.status_code) == ("key_rejected", 401)
+    assert [e.status for e in log.entries] == ["error"]
+    failed = [r for r in caplog.records if r.getMessage() == "llm_gate_call_failed"]
+    assert [(r.reason, r.levelname) for r in failed] == [("key_rejected", "ERROR")]
+
+
 async def test_a_transport_error_is_logged_and_raised_as_a_call_failure():
     gate, log = _gate()
 

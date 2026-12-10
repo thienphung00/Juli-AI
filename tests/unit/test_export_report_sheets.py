@@ -284,6 +284,17 @@ def test_reorder_need_is_floored_at_zero_and_unknown_without_a_rate_or_stock():
     assert calc.reorder_need(None, 5) is None and calc.reorder_need(1.0, None) is None
 
 
+def test_reorder_days_are_the_registrys_like_the_stock_alert_and_ke_hoach():
+    from juli_backend.services.metrics.registry import PARAMS
+    from juli_backend.services.stock_alert import restock
+
+    assert (calc.LEAD_DAYS, calc.COVER_DAYS) == (
+        int(PARAMS["lead_time_days"]),
+        int(PARAMS["cover_days"]),
+    )
+    assert (calc.LEAD_DAYS, calc.COVER_DAYS) == (restock.LEAD_DAYS, restock.COVER_DAYS)
+
+
 def test_the_sku_gap_row_says_why():
     d = _data()
     d.skus = [tq.SkuRow("S1", None, "SP", 1, 100, 10)]

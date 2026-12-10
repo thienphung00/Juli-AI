@@ -83,3 +83,6 @@ changes apply to the next run leg / analysis / draft.
 - No prompt or output content in `llm_call_log` (metadata only).
 - A log write never raises into the call path.
 - A client built without a gate refuses (`no_shop_gate`) — never sends.
+
+
+K1 (2026-12): an HTTP 401 from the vendor is its own failure kind `key_rejected` (`vendors.FAIL_KEY_REJECTED`), logged at ERROR in `llm_call_log` and the application log; the daily key check is `infra/scripts/check_anthropic_key.py`.

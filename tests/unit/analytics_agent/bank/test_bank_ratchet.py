@@ -13,7 +13,8 @@ from tests.unit.analytics_agent.bank import ratchet, runner
 UPDATE = "PYTHONPATH=backend/src:. python -m tests.unit.analytics_agent.bank.ratchet --update"
 CASE_KEYS = {
     "id", "area", "question", "intents", "jev", "jev_card", "jev_product", "jev_down", "as_of",
-    "platform", "template", "then", "parse_fails", "ungated", "writer", "restated", "pg", "paid",
+    "platform", "now", "template", "then", "parse_fails", "ungated", "writer", "restated", "pg",
+    "paid",
     "status", "reason", "note", "expect", "agent_script", "open_card", "stored_cards",
 }  # fmt: skip
 EXPECT_KEYS = {

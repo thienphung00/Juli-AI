@@ -103,11 +103,14 @@ class FakeData:
         costs: Callable[[date, date, str | None], dict[str, Any]] | None = None,
         catalog: list[dict[str, Any]] | None = None,
         critical: dict[str, Any] | None = None,
+        needs: list[dict[str, Any]] | None = None,
+        market: dict[str, dict[str, Any]] | None = None,
     ):
         self.shop, self.sources, self.products = shop, sources or [], products or []
         self.names, self.stock, self.cards = names or {}, stock or [], cards or []
         self._overview, self._mv, self._costs = overview, mv or {}, costs
         self.catalog, self._critical = catalog or [], critical or {}
+        self.needs, self.market = needs or [], market or {}
         self.calls: list[str] = []
 
     async def shop_daily(self, end: date, item: str | None = None) -> list[dict[str, Any]]:
@@ -130,6 +133,14 @@ class FakeData:
 
     async def stock_events(self, a: date, b: date) -> list[dict[str, Any]]:
         return self.stock
+
+    async def stock_needs(self) -> list[dict[str, Any]]:
+        self.calls.append("stock_needs")
+        return self.needs
+
+    async def market_price(self, item_id: str) -> dict[str, Any] | None:
+        self.calls.append(f"market_price:{item_id}")
+        return self.market.get(item_id)
 
     async def open_cards(self) -> list[dict[str, Any]]:
         return self.cards

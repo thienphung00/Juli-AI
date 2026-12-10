@@ -72,6 +72,9 @@ AFFILIATE_FIG = {"orders": "orders", "gmv": "gmv", "aov": "aov"}
 AFFILIATE_COST = ("cost_affiliate", "kol_commission")
 PROGRAMME_PART = {"combo": "offer_combo"}  # the other programmes are Ưu đãi's promo part
 PROGRAMME_COST = ("cost_offer_combo", "cost_offer_promo", "cost_offers")
+#: the registry's STOCK metrics: Chat answers them from the stock reader (B2)
+STOCK_NOW_PERIODS = ("none", "this_week", "this_month")
+STOCK_METRICS = ("units_per_day", "days_left", "runs_out_on", "restock_units")
 NO_FIGURE = ["needs_choice", "unsupported", "data_missing"]
 #: the seeded shop's ads campaign report period (tests/support/shopee_analytics CUR_START..END)
 CAMPAIGN_DAYS = ("2026-10-01", "2026-10-07")
@@ -167,6 +170,14 @@ def data_expect(p: D.Period, s: D.Scope, m: str, o: str) -> dict[str, Any]:
     that matches decides."""
     a = D.AGENT_OF.get(m)
     honest = {"stop_in": NO_FIGURE, "no_events": ["data_answer"], "no_numbers": True}
+    # B2: a stock metric asked with no period, "this week" or "this month" is a now-figure, read by
+    # `now_answers` (a table, one line of why, or a question about which product); never a window
+    # question, never a card
+    if m in STOCK_METRICS and p.id in STOCK_NOW_PERIODS and s.kind != "campaign":
+        return {
+            "stop_in": ["data_answer", "data_missing", "needs_choice", NOT_APPLICABLE],
+            "no_events": ["error", "card", "unsupported"],
+        }
     # R0 (owner #115): a metric the scope cannot carry -> the one line from the capability table
     # (a ranking lists products: its metric is read per product)
     where = "product" if s.kind == "shop" and o in ("top", "decline") else CAP_SCOPE[s.id]
@@ -552,6 +563,22 @@ def small_families() -> Iterator[dict[str, Any]]:
             "expect": {"stop": ["data_answer"], "no_events": ["unsupported"]},
         }
     for m in D.metric_ids():  # outside Chat's data: unsupported, the offer names the metric
+        if m in STOCK_METRICS:  # B2: read by `now_answers` (stock reader), not unsupported
+            yield {
+                "id": f"unsupported.{m}",
+                "family": "unsupported",
+                "dims": {"metric": m},
+                "question": "Câu hỏi ngoài dữ liệu shop",
+                "jev": {"fits": 0.1, "metric_named": 0.1},
+                "intents": [
+                    {"question_type": "other", "metric_key": m, "metric_phrase": D.phrase_of(m)}
+                ],
+                "expect": {
+                    "stop_in": ["data_answer", "data_missing"],
+                    "no_events": ["unsupported", "error", "card"],
+                },
+            }
+            continue
         yield {
             "id": f"unsupported.{m}",
             "family": "unsupported",

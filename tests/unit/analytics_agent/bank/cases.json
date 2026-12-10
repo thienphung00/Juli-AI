@@ -3769,11 +3769,12 @@
      "data_answer"
     ],
     "require": [
-     "Găng tay tự hủy sinh học STAHAUS"
+     "Cần nhập thêm 4",
+     "Còn bán được (ngày) 12",
+     "Hết hàng khoảng 20/10"
     ]
    },
-   "status": "xfail",
-   "reason": "no stock reader in Chat: stock_events feed only the why-chains; a stock question has no lookup"
+   "now": "2026-10-08T09:00:00"
   },
   {
    "id": "stock-one-product",
@@ -3794,11 +3795,11 @@
      "data_answer"
     ],
     "require": [
-     "Găng tay tự hủy sinh học STAHAUS"
+     "Găng tay tự hủy sinh học STAHAUS",
+     "Cần nhập thêm —"
     ]
    },
-   "status": "xfail",
-   "reason": "no stock reader in Chat: stock_events feed only the why-chains; a stock question has no lookup"
+   "now": "2026-10-08T09:00:00"
   },
   {
    "id": "stock-noaccent",
@@ -3819,11 +3820,12 @@
      "data_answer"
     ],
     "require": [
-     "Găng tay tự hủy sinh học STAHAUS"
+     "Cần nhập thêm 4",
+     "Còn bán được (ngày) 12",
+     "Hết hàng khoảng 20/10"
     ]
    },
-   "status": "xfail",
-   "reason": "no stock reader in Chat: stock_events feed only the why-chains; a stock question has no lookup"
+   "now": "2026-10-08T09:00:00"
   },
   {
    "id": "sa14-card-pasted",

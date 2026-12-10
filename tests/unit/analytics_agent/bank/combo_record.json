@@ -1,8 +1,8 @@
 {
  "gate": {
   "combinations": 34648,
-  "passed": 31502,
-  "gap": 2662,
+  "passed": 31507,
+  "gap": 2657,
   "failed": [],
   "rules": {
    "phrase_safety_net": {
@@ -30,12 +30,12 @@
     "hash": "f63c757ed1f75bc3"
    },
    "ranking_by_gmv_only": {
-    "count": 595,
-    "hash": "d621d70002d6bb99"
+    "count": 593,
+    "hash": "3b270a0ecc2dec80"
    },
    "product_verdict": {
-    "count": 263,
-    "hash": "810bd3baa13266c9"
+    "count": 260,
+    "hash": "b9605f07f3ea2149"
    },
    "product_ads": {
     "count": 44,
@@ -584,21 +584,21 @@
    "mismatch.scope.voucher_traffic.views.analysis": "correct_refusal",
    "mismatch.scope.voucher_traffic.views.answer": "correct_refusal"
   },
-  "seconds": 347
+  "seconds": 359
  },
  "full": {
-  "combinations": 195143,
-  "passed": 175178,
-  "gap": 19481,
+  "combinations": 267531,
+  "passed": 245823,
+  "gap": 21224,
   "failed": [],
   "rules": {
    "phrase_safety_net": {
-    "count": 6012,
-    "hash": "1aaec853b9cc728e"
+    "count": 7803,
+    "hash": "fea0409bf36a6636"
    },
    "channel_filter": {
-    "count": 6022,
-    "hash": "ec1d215dcf4f7b7b"
+    "count": 5884,
+    "hash": "def83eb6e0351080"
    },
    "ads_live_other_tag2": {
     "count": 2600,
@@ -617,24 +617,24 @@
     "hash": "de6fe240c627ec14"
    },
    "ranking_by_gmv_only": {
-    "count": 4694,
-    "hash": "ad4945596a7d0de9"
+    "count": 4808,
+    "hash": "7e312c6d70cbb5ee"
    },
    "product_verdict": {
-    "count": 1945,
-    "hash": "6ecb69257f9ab369"
+    "count": 2116,
+    "hash": "3c423fe3067bb997"
    },
    "product_ads": {
     "count": 345,
     "hash": "1735524b5eca0339"
    },
    "breakdown_metric_crash": {
-    "count": 870,
-    "hash": "c2f66e9602ca23f9"
+    "count": 844,
+    "hash": "575ea1f8f2f2313d"
    },
    "cost_ratio_crash": {
-    "count": 304,
-    "hash": "6771cbb9c967c40e"
+    "count": 114,
+    "hash": "282aba462490eb45"
    },
    "affiliate_flow": {
     "count": 572,
@@ -645,8 +645,8 @@
     "hash": "0239ddda9401bcf5"
    },
    "this_vs_last_week": {
-    "count": 100,
-    "hash": "ceb1915355096816"
+    "count": 109,
+    "hash": "1de6c3b5a7964e68"
    },
    "entity_word_in_metric": {
     "count": 2622,
@@ -1171,6 +1171,6 @@
    "mismatch.scope.voucher_traffic.views.analysis": "correct_refusal",
    "mismatch.scope.voucher_traffic.views.answer": "correct_refusal"
   },
-  "seconds": 2451
+  "seconds": 2669
  }
 }

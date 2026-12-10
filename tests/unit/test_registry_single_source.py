@@ -167,12 +167,7 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/shopee_recommendations/running.py", "gmv/orders", 1, 4, "AOV by hand"),
 )
 
-ALLOWED_CONSTANTS: tuple[AllowConst, ...] = (
-    AllowConst("services/exports/report_calc.py", "LEAD_DAYS", 9, "stock lead time beside PARAMS"),
-    AllowConst(
-        "services/exports/report_calc.py", "COVER_DAYS", 9, "stock cover days beside PARAMS"
-    ),
-)
+ALLOWED_CONSTANTS: tuple[AllowConst, ...] = ()
 
 
 def registry_ratios() -> dict[tuple[str, str], set[str]]:
