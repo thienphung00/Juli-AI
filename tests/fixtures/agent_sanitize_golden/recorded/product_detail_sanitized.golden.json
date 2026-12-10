@@ -15,6 +15,7 @@
   "sku_prices": {
     "items": [
       {
+        "sku_ref": "S1",
         "amount": 72000,
         "currency": "VND"
       }

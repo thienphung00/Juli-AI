@@ -124,10 +124,11 @@ class ProductToolContext:
     server-side, instead:
 
     - `sku_refs` — a closed per-run map from an agent-supplied opaque
-      `sku_ref` (e.g. `"S1"`) to the real vendor SKU id. Populating this map
-      from real run state is the not-yet-built run executor's job (ADR-073 /
-      W3-A), exactly as `product_id` itself isn't populated by anything in
-      this repo yet (see above) — tests construct it directly.
+      `sku_ref` (e.g. `"S1"`) to the real vendor SKU id. Built by
+      `sku_ref_map` from the run's own product read: the executor derives it
+      from the read `get_product_information` made (first leg) or from
+      `RunState.product_detail` (the resume leg, #1389), unless a caller
+      binds one explicitly (batch 9; production never filled it before).
     - `staged_image_uri` — the vendor asset URI produced by a prior
       `upload_product_image` call, threaded forward so
       `update_product_listing` can attach it without ever exposing the URI
@@ -244,12 +245,36 @@ def _money_amount(raw: str) -> int | float:
     return as_int if as_int == value else value
 
 
-def _sku_price(sku: Mapping[str, Any]) -> dict[str, Any]:
+def sku_ref_of(index: int) -> str:
+    """The opaque ref of the product's ``index``-th SKU (0-based), as the model sees it."""
+    return f"S{index + 1}"
+
+
+def sku_ref_map(detail: Mapping[str, Any] | None) -> dict[str, str]:
+    """The run's closed ``sku_ref`` -> TikTok SKU id map (``ProductToolContext.sku_refs``).
+
+    Built from the run's own product read (TikTok GetProduct, the raw detail
+    ``get_product_information`` reads and ``RunState.product_detail`` keeps across the
+    CONFIRM pause, #1389): the n-th SKU is ``"S<n>"``, the same ref
+    ``get_product_information`` shows beside its price. A SKU without an id gets no
+    entry (its ref stays unresolvable); no read is an empty map.
+    """
+    skus = detail.get("skus") if isinstance(detail, Mapping) else None
+    out: dict[str, str] = {}
+    for index, sku in enumerate(skus if isinstance(skus, list) else []):
+        sku_id = sku.get("id") if isinstance(sku, Mapping) else None
+        if sku_id not in (None, ""):
+            out[sku_ref_of(index)] = str(sku_id)
+    return out
+
+
+def _sku_price(index: int, sku: Mapping[str, Any]) -> dict[str, Any]:
     price = sku.get("price") or {}
     raw_amount = price.get("tax_exclusive_price")
     amount = _money_amount(raw_amount) if raw_amount is not None else 0
     currency = price.get("currency") or "VND"
-    return Money(amount=amount, currency=currency).to_dict()
+    # B9: the ref `update_product_price` names this SKU by (`sku_ref_map`), never its id.
+    return {"sku_ref": sku_ref_of(index), **Money(amount=amount, currency=currency).to_dict()}
 
 
 # --- get_product_information -------------------------------------------------
@@ -342,7 +367,7 @@ def handle_get_product_information(
     for sku in skus:
         for inventory_entry in sku.get("inventory") or []:
             total_inventory_quantity += int(inventory_entry.get("quantity") or 0)
-    capped_sku_prices = cap_list([_sku_price(sku) for sku in skus])
+    capped_sku_prices = cap_list([_sku_price(i, sku) for i, sku in enumerate(skus)])
     capped_images = sanitize_images(raw.get("main_images") or [])
 
     return GetProductInformationOutput(

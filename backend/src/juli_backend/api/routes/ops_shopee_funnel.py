@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
@@ -22,6 +22,7 @@ from juli_backend.api.routes.ops import MaskedRoute, OpsContext, viewer
 from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.services.ops import shopee_funnel_ops as svc
+from juli_backend.services.shop_proposals.lifecycle import vn_today
 
 router = APIRouter(prefix="/ops", tags=["ops"], route_class=MaskedRoute)
 
@@ -39,7 +40,7 @@ async def ops_funnel_check(
     session: AsyncSession = Depends(get_session),
     _shop_name: str = Depends(_gate),
 ) -> dict[str, Any]:
-    end = as_of or datetime.now(UTC).date()
+    end = as_of or vn_today()  # L5: the VN business day
     async with with_shop_scope(session, shop_id):
         return await svc.funnel_check_report(session, shop_id, days=days, as_of=end)
 

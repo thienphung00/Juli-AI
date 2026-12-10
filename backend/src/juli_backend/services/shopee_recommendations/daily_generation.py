@@ -45,6 +45,7 @@ from juli_backend.models.shop_proposals import ShopProposal
 from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.ops import audit
 from juli_backend.services.ops.overview import list_shops
+from juli_backend.services.shop_proposals import lifecycle_sweep
 from juli_backend.services.shopee_analytics import forecast_base
 from juli_backend.services.shopee_recommendations import config, service
 from juli_backend.services.shopee_recommendations.loader import load_env
@@ -85,6 +86,9 @@ class ShopRun:
     #: products an open card held when the run generated: the generators make no candidate for
     #: them, so ``skipped`` cannot count them
     held_products: int = 0
+    #: D375 / D387 / D175: approved cards marked quá hạn, and cards closed, by this run
+    overdue: int = 0
+    closed: int = 0
 
 
 @dataclass(frozen=True)
@@ -209,13 +213,20 @@ async def run_shop(
     expired, expiry_error = await _step(
         session, shop_id, "expire", lambda: service.expire_old(session, shop_id, now=moment)
     )
+    swept, lifecycle_error = await _step(
+        session, shop_id, "lifecycle", lambda: lifecycle_sweep.sweep(session, shop_id, now=moment)
+    )
     made, error = await _step(
         session, shop_id, "generate", lambda: _generate(session, shop_id, moment, today)
     )
     run = made or ShopRun(STATUS_FAILED, reason=error)
     if expiry_error is not None:
         run = replace(run, status=STATUS_FAILED, reason=expiry_error)
+    if lifecycle_error is not None:
+        run = replace(run, status=STATUS_FAILED, reason=lifecycle_error)
     run = replace(run, expired=expired or 0)
+    if swept is not None:
+        run = replace(run, overdue=swept.overdue, closed=swept.closed)
     await _record(session, shop_id, run, day=today, trigger=trigger, at=moment)
     return run
 

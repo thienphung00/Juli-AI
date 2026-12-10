@@ -117,8 +117,9 @@ def test_renumbering_is_stable_and_idempotent():
 def test_the_measurement_window_ends_the_day_after_start_plus_plan_days():
     t = datetime(2026, 10, 1, 10, 0)
     kw = {"executed_at": t, "verified_at": None, "plan_days": 14, "has_final_reading": False}
-    assert not product_queue.window_over(now=datetime(2026, 10, 15, 23, 0), **kw)
-    assert product_queue.window_over(now=datetime(2026, 10, 16, 0, 0), **kw)
+    # VN days (L5): VN 16 Oct begins at 17:00 UTC on 15 Oct
+    assert not product_queue.window_over(now=datetime(2026, 10, 15, 16, 59), **kw)
+    assert product_queue.window_over(now=datetime(2026, 10, 15, 17, 0), **kw)
     assert product_queue.window_over(now=t, **{**kw, "has_final_reading": True})
     late = {**kw, "verified_at": datetime(2026, 10, 3, 9, 0)}
     assert not product_queue.window_over(now=datetime(2026, 10, 16, 0, 0), **late)
@@ -238,7 +239,7 @@ def test_migration_116_is_additive_reversible_and_takes_the_tail():
     assert 'revision: str = "116_shopee_reco_codes"' in src
     assert 'down_revision: str | None = "115_shopee_recommendations"' in src
     tail = REPO / "backend/src/juli_backend/database/migrations/deferred/101_write_mode_backfill.py"
-    assert 'down_revision: str | None = "150_b8_sample_shop_reload_fn"' in tail.read_text("utf-8")
+    assert 'down_revision: str | None = "151_b9_connector_read_lease"' in tail.read_text("utf-8")
 
 
 # ============================================================================ flows (SQLite)

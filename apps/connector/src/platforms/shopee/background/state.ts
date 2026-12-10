@@ -3,15 +3,17 @@
 // small retry queue of posts that failed on the network.
 
 import { FILL_REQUEST_RESERVE, type Dataset, type ReaderId } from "../config";
-import { requestsLeft, saveState as saveCoreState, type FillJobsState, type RequestBudget, type Storage } from "../../../core/state";
+import { saveState as saveCoreState, sharedRequestsLeft, type FillJobsState, type RequestBudget, type Storage } from "../../../core/state";
 
 // The platform-free half (storage, the shared daily request budget, fill-job bookkeeping) is core's.
 export {
   addRequests,
   backfillRequestsLeft,
   type FillJobsState,
+  noteOthersUsed,
   type RequestBudget,
   requestsLeft,
+  sharedRequestsLeft,
   type Storage,
 } from "../../../core/state";
 
@@ -170,7 +172,7 @@ export interface ReaderRun {
   /** 0.3.38: the read-days answer of this run had contract >= 2 (v2 tick fields are sent only then). */
   v2?: boolean;
   /** 0.3.38: which pass this run is (the tick's `pass`). */
-  pass?: "main" | "second" | "reread" | "manual" | "readback" | "stock";
+  pass?: "main" | "second" | "evening" | "reread" | "manual" | "readback" | "stock";
   /** 0.3.38: requests this run charged, per lane and per reader (`budget.lanes`, `req_<reader>`). */
   laneSpent?: Partial<Record<Lane, number>>;
   reqs?: Record<string, number>;
@@ -243,6 +245,13 @@ export interface ReaderSchedule {
   mainAt?: { day: string; at: number };
   /** 0.3.38 (contract 9): today's second pass (13:35 GMT+7): armed once the main pass ended, done after it ran. */
   second?: { day: string; at: number; done?: boolean };
+  /** 0.3.42 (R2-2): today's evening pass (20:35 GMT+7 + jitter): catch-up and history; armed once the second pass ended. */
+  evening?: { day: string; at: number; done?: boolean };
+  /**
+   * 0.3.42 (R2-4, D417): the shop's read lease as the read-days answer last named it: `skip` = another computer reads
+   * the shop today (no reader request here; fills still run) until `until` (ms), when this one asks again.
+   */
+  lease?: { day: string; skip: boolean; until?: number };
   /** 0.3.38 (contract 8): requests per lane / reader charged today by runs that ended. */
   lanes?: { day: string; byLane: Partial<Record<Lane, number>>; byReader: Record<string, number>; freshByReader?: Record<string, number> };
   /** 0.3.38: retry kicks armed today after an expired run (bounded per day). */
@@ -357,10 +366,21 @@ export interface State {
 }
 
 
+/**
+ * 0.3.42 (R2-4, D417): another computer holds the shop's reads on `day` (the read-days answer's `skip_reads`, kept by
+ * the scheduler), and its silence deadline `until` has not passed. The daily sync and the backfill send nothing then.
+ */
+export function readsSkipped(state: { readers?: Pick<ReaderSchedule, "lease"> }, day: string, nowMs: number): boolean {
+  const lease = state.readers?.lease;
+  if (lease?.day !== day || !lease.skip) return false;
+  return lease.until === undefined || nowMs < lease.until;
+}
+
 /** What today's readers may still spend: while a backfill runs, its share is left alone. */
 export function readerRequestsLeft(state: Pick<State, "budget">, day: string): number {
   // 0.3.38 (contract 8): the dead backfill share is gone; only the fill reserve is kept back.
-  return Math.max(0, requestsLeft(state, day) - FILL_REQUEST_RESERVE);
+  // 0.3.42 (D417): of the shop's one budget: the requests the shop's other computers reported today count too
+  return Math.max(0, sharedRequestsLeft(state, day) - FILL_REQUEST_RESERVE);
 }
 
 export const MAX_QUEUE = 20;

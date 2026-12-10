@@ -14,7 +14,7 @@ describe("describeApproveError", () => {
       }),
     );
     expect(describeApproveError(error)).toBe(
-      "Đã tạo 3 sản phẩm trên TikTok trong 24 giờ qua (giới hạn của tài khoản đánh giá); thử lại lúc 12:43 23/10.",
+      "Đã tạo 3 sản phẩm trên TikTok trong 24 giờ qua (giới hạn của tài khoản đánh giá); thử lại lúc 23/10/2026 12:43.",
     );
     const promo = new DemoDecisionApproveError(429, approveRefusalDetail({ detail: { code: "create_promotion_daily_cap", cap: 3 } }));
     expect(describeApproveError(promo)).toBe(

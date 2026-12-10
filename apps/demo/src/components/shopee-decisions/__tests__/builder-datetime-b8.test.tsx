@@ -119,4 +119,25 @@ describe("Seller Centre names (B8)", () => {
     expect(screen.getByText("Tối Đa Doanh Thu ROAS Tối Ưu bởi Hệ Thống")).toBeInTheDocument();
     expect(screen.getByText("Tối đa Doanh thu Tùy chỉnh ROAS")).toBeInTheDocument();
   });
+
+  it("one voucher field shows one name: the form label equals its version fact label and its validation text", async () => {
+    const { VoucherPanel } = await import("../builder-p92/panels-offers");
+    const { versionFacts } = await import("../../../lib/shopee-decisions/builder-p92");
+    const { FIELD_LABELS } = await import("../../../lib/shopee-decisions/builder-api");
+    const f = initialForms();
+    render(<VoucherPanel ctx={panelCtx} form={{ ...f.voucher, dtype: "pct" }} set={() => undefined} />);
+    const facts = versionFacts({ kind: "voucher", scope: "shop", discount_type: "pct", value: 10, min_spend: 1000, max_value: 5000, usage_limit: 5, per_buyer_limit: 1 }, { products: {}, variations: {} }).facts;
+    const byKey = Object.fromEntries(facts.map((x) => [x.key, x.label]));
+    const pairs: ReadonlyArray<readonly [string, string, string]> = [
+      ["min", "min_spend", "Giá trị đơn hàng tối thiểu"],
+      ["max", "max_value", "Mức giảm tối đa"],
+      ["usage", "usage_limit", "Tổng lượt sử dụng tối đa"],
+      ["per_buyer", "per_buyer_limit", "Lượt sử dụng tối đa/Người mua"],
+    ];
+    for (const [factKey, apiKey, name] of pairs) {
+      expect(screen.getByLabelText(name)).toBeInTheDocument();
+      expect(byKey[factKey]).toBe(name);
+      expect(FIELD_LABELS[apiKey]).toBe(name);
+    }
+  });
 });

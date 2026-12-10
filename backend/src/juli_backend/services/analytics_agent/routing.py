@@ -39,6 +39,7 @@ from juli_backend.services.analytics_agent.windows import (
     split_months,
     window_from_phrase,
 )
+from juli_backend.services.metrics import registry as _registry
 
 MAX_INTENTS = 3  # config value (J3); the rest is offered through `more`
 FITS_GO, FITS_NO = 0.7, 0.3
@@ -372,6 +373,94 @@ def voucher_analysis(intent: dict[str, Any]) -> bool:
         str(intent.get(k) or "") for k in ("metric_phrase", "entity_phrase", "raw_text")
     )
     return entity_kind(intent) == "voucher" and is_analysis(words)
+
+
+#: B2 (2026-12-08): the stock and market-price questions are answered by code from the readers the
+#: screens use (`stock_alert.restock`, `shopee_builder.market_price`): "now" figures, no period
+NOW_LOOKUPS = ("stock", "market_price")
+_STOCK_WORDS = folded(
+    r"hết hàng|sắp hết|hết kho|còn (bao nhiêu |mấy )?hàng|tồn kho|cần nhập|nhập thêm|nhập hàng|"
+    r"còn bán được|bán ?/ ?ngày|out of stock|in stock|\bstocks?\b|restock|days? (of stock )?left|"
+    r"units? (sold )?per day|runs? out|running out"
+)
+#: a past period, a month, a daily trend: stock is a now-figure, so these keep today's stop
+_PAST_WORDS = folded(
+    r"hôm qua|tuần (trước|rồi|qua)|tháng (trước|rồi|qua|\d+)|quý|năm (ngoái|trước)|yesterday|"
+    r"last (week|month|quarter|year|\d+)|past \d+|\d+ ngày (qua|trước)|theo (từng )?ngày|"
+    r"từng ngày|daily|by day|trends?|xu hướng|lịch sử|history"
+)
+_NOW_WORDS = folded(
+    r"hôm nay|today|hiện tại|bây giờ|\bnow\b|current|lúc này|this (week|month)|tuần này|"
+    r"tháng này|ngày mai|tomorrow|sắp tới|coming"
+)
+_MARKET_WORDS = folded(
+    r"giá thị trường|so với thị trường|thị trường .{0,20}giá|giá .{0,20}thị trường|"
+    r"giá (của )?đối thủ|đối thủ .{0,20}(bán|giá)|giá (các )?shop khác|market (price|median)|"
+    r"(price|prices) (vs|versus|against|compared with|compared to) (the )?market|"
+    r"competitors?'? price|competitors? (sell|charge)|\bvs\.? market"
+)
+_KEYWORD_WORDS = folded(r"từ khoá|từ khóa|keywords?")
+#: a registry metric that is not a stock figure is never a stock question, whatever its phrase says
+_STOCK_IDS = frozenset({"units_per_day", "days_left", "runs_out_on", "restock_units"})
+_REGISTRY_IDS = frozenset(_registry.METRICS)
+
+
+def _said(intent: dict[str, Any]) -> str:
+    return fold(
+        " ".join(
+            str(intent.get(k) or "")
+            for k in ("metric_phrase", "entity_phrase", "source_phrase", "raw_text")
+        )
+    )
+
+
+def _now_question(intent: dict[str, Any]) -> bool:
+    """A question that is not a why / plan / create / advice request and names no other entity."""
+    return (
+        intent.get("question_type") in ("status", "other")
+        and not intent.get("asks_why")
+        and not wants_advice(intent)
+        and entity_kind(intent) is None
+        and ranking_of(intent) == "none"
+    )
+
+
+def stock_question(intent: dict[str, Any]) -> bool:
+    """B2: "cần nhập thêm", "bán / ngày", "còn bán được", "hết hàng ngày", "sản phẩm nào sắp hết
+    hàng" (accents or not): the stock now, read by code (`lookup="stock"`), never "unsupported".
+    A past period or a daily trend of the stock is not one: no history is read, today's stop
+    stays."""
+    if not _now_question(intent) or named_metric_of(intent) is not None:
+        return False
+    if intent.get("metric_key") in _REGISTRY_IDS - _STOCK_IDS:  # "flash sale slot units per day"
+        return False
+    said = _said(intent)
+    if not _STOCK_WORDS.search(said) or _KEYWORD_WORDS.search(said):
+        return False
+    if intent.get("explicit_from") or intent.get("explicit_to") or intent.get("named_month"):
+        return False
+    when = fold(f"{intent.get('time_phrase') or ''} {intent.get('raw_text') or ''}")
+    if _PAST_WORDS.search(when) or _PAST_WORDS.search(said):
+        return False
+    phrase = fold(str(intent.get("time_phrase") or ""))
+    return not phrase.strip() or _NOW_WORDS.search(phrase) is not None
+
+
+def market_price_question(intent: dict[str, Any]) -> bool:
+    """B2: "giá của tôi so với thị trường", "đối thủ bán bao nhiêu" for a NAMED product: the
+    product page's market price, read by code (`lookup="market_price"`). Keyword questions are
+    not this route."""
+    if not _now_question(intent) or not names_product(intent):
+        return False
+    said = _said(intent)
+    return _MARKET_WORDS.search(said) is not None and not _KEYWORD_WORDS.search(said)
+
+
+def now_route(intent: dict[str, Any]) -> str | None:
+    """ "stock" | "market_price" | None."""
+    if stock_question(intent):
+        return "stock"
+    return "market_price" if market_price_question(intent) else None
 
 
 def ad_line_of(intent: dict[str, Any]) -> str | None:
@@ -824,6 +913,7 @@ async def route(jev: JevPort, intent: dict[str, Any]) -> tuple[dict[str, dict[st
         intent.get("question_type") in ("plan", "create_card", "explain_card")
         or wants_advice(intent)
         or voucher_analysis(intent)
+        or now_route(intent) is not None
     ):
         return {}, Usage()
     return await jev.ask(jev_state(intent), routing_questions(intent))
@@ -848,6 +938,7 @@ async def classify(text: str, today: date, llm: LLMPort, jev: JevPort) -> dict[s
             if answers
             or wants_advice(intent)
             or voucher_analysis(intent)
+            or now_route(intent) is not None
             or intent.get("question_type") in ("create_card", "explain_card")
             else {"outcome": "go", "checks": {}}
         )
@@ -1021,6 +1112,10 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
         dec.update(outcome="go", mode="lookup", lookup="metric_total", metric=None)
         dec["window"] = window_of(intent)
         return dec if dec["window"] else _ask_period(dec)
+    if (now := now_route(intent)) is not None:  # B2: stock / market price, by code (no router)
+        dec.update(outcome="go", mode="lookup", lookup=now, metric=None, window=None)
+        dec["scope"] = "product" if names_product(intent) else "shop"
+        return dec
     fits = answers["fits"]["noul"]
     dec["checks"]["fits"] = {
         "noul": round(fits, 4),

@@ -25,7 +25,7 @@ checks the parse itself.
      (English phrases, as the parser writes them; `metric_key` = the registry key).
    - `jev`: the router answers (defaults: a clear lookup of the parsed metric). A value is a
      clear pick, or `[[pick, p], ...]` for a split router. One object per intent as a list.
-   - optional: `as_of`, `platform`, `template`, `jev_down`, `parse_fails`, `ungated` (a known
+   - optional: `as_of`, `now` (the clock of the stock / market readers, naive ISO), `platform`, `template`, `jev_down`, `parse_fails`, `ungated` (a known
      profit: the 70 % gate lowered for Chat and the tabs alike), `writer` (the writer LLM's
      text), `then` (a follow-up tap on the `needs_choice`), `pg` (also run on Postgres).
 2. `expect`: `stop` (the stop reasons, in order), `routes` (per intent: outcome, mode, lookup,

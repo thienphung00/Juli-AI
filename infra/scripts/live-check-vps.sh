@@ -3,20 +3,25 @@
 #
 # W52 T3/T6 (owner D359/D360): after a fast-track deploy, ON THE VPS, check the live numbers
 # (`live`: fasttrack/bin/live_check.py, dashboard figures vs a READ ONLY SQL read, window 7d) and
-# walk the seller screens (`screen`: apps/demo/e2e/live, headless Chromium, the sample-shop login).
+# walk the seller screens (`screen`: apps/demo/e2e/live, headless Chromium: the sample shop, then
+# the sandbox shop = the TikTok shop of the reviewer (test) account, safe to read and write; b9).
 # Run by the `live-check` / `screen-walk` jobs of .github/workflows/fasttrack-deploy.yml over the
 # deploy's SSH action. Their log is PUBLIC: this script prints exactly ONE line per mode,
 #   LIVE_CHECK tag=<tag> shops=N metrics=M new=X pre_existing=Y unverifiable=Z
-#   SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F
+#   SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F shops=K [sandbox=<word>]
+#     (the counts of both walks summed; K walks ran; `sandbox=no-shop` when api.json has no sandbox
+#     shop, `sandbox=exit<rc> sandbox-last-error="…"` when the sandbox walk crashed: failed +1)
 # or `LIVE_CHECK tag=<tag> error=<word>` / `SCREEN_WALK tag=<tag> error=<word>` and nothing else
 # (a leftover LIVE_CHECK_SHOPS key in the config appends the one word ` ignored=LIVE_CHECK_SHOPS`).
 # D364 (owner 2026-12-08): the live check never names shops: live_check.py --all-shops discovers
-# every active sample/real shop over the read-only DSN (at least 2, else error=too-few-shops).
+# every active sample/real shop over the read-only DSN (at least 2, else error=too-few-shops),
+# and with --include-sandbox (b9) the sandbox shop too: its NEW mismatches gate like any shop's.
 # Everything with shop data stays on the VPS under ~/live-checks/:
 #   <tag>.txt          the full live-check table (+ baseline lines for new mismatches)
 #   <tag>.err          live_check's stderr
 #   <tag>/api.json     the API values per shop (the screen walk's reference)
 #   <tag>/*.png        screenshots, <tag>/screen.txt the screen walk's table, <tag>/screen.err
+#   <tag>/sandbox/     the same three for the sandbox walk
 #   baseline.txt       accepted mismatches, one `<shop label> | <metric> | <cause>` per line
 #
 # Configuration: ~/juli-live-check.env (VPS only, never in the repo; chmod 600), KEY=VALUE lines
@@ -28,8 +33,10 @@
 #   LIVE_SCREEN_BASE_URL   the public seller site (default https://demo.app-juli.com)
 #   LIVE_SCREEN_EMAIL      the sample-shop login (partner account), screen walk only
 #   LIVE_SCREEN_PASSWORD
-#   LIVE_SCREEN_SHOP_INDEX optional: which discovered shop the login is (default 0 = the first
-#                          sample shop; set it only when there is more than one sample shop)
+#   LIVE_SCREEN_SHOP_INDEX optional: which discovered shop the login is when no shop's label starts
+#                          with `sample ` (default 0)
+#   LIVE_SCREEN_SANDBOX_EMAIL     optional: the reviewer (test) account for the sandbox walk;
+#   LIVE_SCREEN_SANDBOX_PASSWORD  default the sample login (the reviewer holds both pins)
 # One-time Playwright install on the VPS (B8: an EXACT pin; a caret range drifted past the installed
 # Chromium, and the browser binary is tied to the exact package version):
 #   mkdir -p ~/live-screen && cd ~/live-screen && npm init -y >/dev/null
@@ -41,6 +48,34 @@
 # Exit: 0 clean; 1 a NEW live mismatch / a screen mismatch (the deploy already happened: the
 # failure marks the tag's live result); 2 not configured or the check could not run.
 set -uo pipefail
+
+# Percent-encode every byte except the unreserved set of the mode:
+#   (none)/lower  [A-Za-z0-9._~-], hex upper / lower case  (Python quote, RFC 3986)
+#   js            also keeps ! * ' ( )                     (encodeURIComponent)
+#   plus          [A-Za-z0-9._*-], a space is written +    (form encoding)
+url_encode() {
+  local LC_ALL=C s="$1" mode="${2:-}" out="" c i fmt='%%%02X'
+  [ "${mode}" = lower ] && fmt='%%%02x'
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    case "${c}" in
+      [A-Za-z0-9._~-]) out+="${c}" ;;
+      [\!\*\'\(\)]) if [ "${mode}" = js ] || { [ "${mode}" = plus ] && [ "${c}" = '*' ]; }; then out+="${c}"; else out+="$(printf "${fmt}" "'${c}")"; fi ;;
+      ' ') if [ "${mode}" = plus ]; then out+="+"; else out+="%20"; fi ;;
+      *) out+="$(printf "${fmt}" "'${c}")" ;;
+    esac
+  done
+  printf '%s' "${out}"
+}
+# The text as it appears inside a JSON string: backslash, quote, slash, <>&, and control characters.
+json_escape() {
+  local s="$1" upper="${2:-}"
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//\//\\/}"
+  s="${s//</\\u003c}"; s="${s//>/\\u003e}"; s="${s//&/\\u0026}"
+  s="${s//$'\n'/\\n}"; s="${s//$'\t'/\\t}"
+  [ "${upper}" = upper ] && s="${s//\\u003c/\\u003C}" && s="${s//\\u003e/\\u003E}"
+  printf '%s' "${s}"
+}
 
 MODE="${1:-}"; TAG="${2:-}"; SHA="${3:-}"
 NAME="LIVE_CHECK"; [ "${MODE}" = "screen" ] && NAME="SCREEN_WALK"
@@ -87,7 +122,7 @@ if [ "${MODE}" = "live" ]; then
   DSN="${LIVE_CHECK_DSN_FILE:-${HOME}/.juli-prod-ro.dsn}"
   [ -r "${DSN}" ] || { say "error=no-readonly-dsn"; exit 2; }
   [ -x "${PY}" ] || { say "error=no-release-venv"; exit 2; }
-  ARGS=(--all-shops)
+  ARGS=(--all-shops --include-sandbox)
   [ -n "${LIVE_CHECK_BASE_URL:-}" ] && ARGS+=(--base-url "${LIVE_CHECK_BASE_URL}")
   OUT="$(cd "${SRC}" && "${PY}" fasttrack/bin/live_check.py "${ARGS[@]}" --window 7d \
     --summary-only --tag "${TAG}" --dsn-file "${DSN}" \
@@ -129,25 +164,66 @@ if ! (cd "${PW_HOME}" && node -e '
 fi
 export LIVE_SCREEN_TAG="${TAG}"
 export LIVE_SCREEN_API_JSON="${OUT_DIR}/${TAG}/api.json"
-export LIVE_SCREEN_OUT_DIR="${OUT_DIR}/${TAG}"
 export LIVE_SCREEN_BASE_URL="${LIVE_SCREEN_BASE_URL:-https://demo.app-juli.com}"
-(cd "${PW_HOME}/run" && "${PW}" test --config playwright.live.config.ts \
-  >"${OUT_DIR}/${TAG}/screen.err" 2>&1)
-RC=$?
-SUMMARY="${OUT_DIR}/${TAG}/screen-summary.txt"
-LINE="$(grep -E "^SCREEN_WALK tag=${TAG} screens=[0-9]+ mismatches=[0-9]+ failed=[0-9]+$" "${SUMMARY}" 2>/dev/null | tail -n 1)"
-if [ -z "${LINE}" ]; then
-  # No summary: say why on the same line. The last error-looking line of screen.err, with the login
-  # values cut out, control characters dropped and at most 160 characters (the log is public).
-  DETAIL="$(grep -E '[Ee]rror|[Ff]ailed|exports is not|Timeout' "${OUT_DIR}/${TAG}/screen.err" 2>/dev/null \
+SB_EMAIL="${LIVE_SCREEN_SANDBOX_EMAIL:-${LIVE_SCREEN_EMAIL}}"
+SB_PASSWORD="${LIVE_SCREEN_SANDBOX_PASSWORD:-${LIVE_SCREEN_PASSWORD}}"
+SAMPLE_EMAIL="${LIVE_SCREEN_EMAIL}"; SAMPLE_PASSWORD="${LIVE_SCREEN_PASSWORD}"
+
+# One walk: walk <kind> <out dir> <email> <password>; sets WALK_RC and WALK_LINE (the counts line, or
+# empty when the walk wrote none).
+walk() {
+  mkdir -p "$2"
+  (cd "${PW_HOME}/run" && LIVE_SCREEN_KIND="$1" LIVE_SCREEN_OUT_DIR="$2" LIVE_SCREEN_EMAIL="$3" \
+    LIVE_SCREEN_PASSWORD="$4" "${PW}" test --config playwright.live.config.ts >"$2/screen.err" 2>&1)
+  WALK_RC=$?
+  WALK_LINE="$(grep -E "^SCREEN_WALK tag=${TAG} screens=[0-9]+ mismatches=[0-9]+ failed=[0-9]+$" \
+    "$2/screen-summary.txt" 2>/dev/null | tail -n 1)"
+}
+# The last error-looking line of a walk's screen.err, with every login value cut out, control
+# characters dropped and at most 160 characters (the log is public).
+last_error() {
+  local detail secret form
+  detail="$(grep -E '[Ee]rror|[Ff]ailed|exports is not|Timeout' "$1" 2>/dev/null \
     | tail -n 1 | LC_ALL=C tr -d '\000-\037\177')"
-  for secret in "${LIVE_SCREEN_PASSWORD}" "${LIVE_SCREEN_EMAIL}"; do
-    [ -n "${secret}" ] && DETAIL="${DETAIL//"${secret}"/***}"
+  # B9: the raw value AND its URL-encoded (upper and lower hex) and JSON-escaped copies: a failing
+  # page.goto("...?email=a%40b") or a JSON body echoes the secret in those forms.
+  for secret in "${SAMPLE_PASSWORD}" "${SAMPLE_EMAIL}" "${SB_PASSWORD}" "${SB_EMAIL}"; do
+    [ -n "${secret}" ] || continue
+    for form in "${secret}" "$(url_encode "${secret}")" "$(url_encode "${secret}" lower)" \
+      "$(url_encode "${secret}" js)" "$(url_encode "${secret}" plus)" \
+      "$(json_escape "${secret}")" "$(json_escape "${secret}" upper)"; do
+      [ -n "${form}" ] && detail="${detail//"${form}"/***}"
+    done
   done
-  DETAIL="$(printf '%s' "${DETAIL}" | sed -E 's/^[[:space:]]+//' | cut -c1-160)"
-  if [ -n "${DETAIL}" ]; then say "error=exit${RC} last-error=\"${DETAIL//\"/\'}\""; else say "error=exit${RC}"; fi
+  printf '%s' "${detail}" | sed -E 's/^[[:space:]]+//' | cut -c1-160
+}
+counts() { [[ "$1" =~ screens=([0-9]+)\ mismatches=([0-9]+)\ failed=([0-9]+)$ ]] && echo "${BASH_REMATCH[@]:1}"; }
+
+walk sample "${OUT_DIR}/${TAG}" "${SAMPLE_EMAIL}" "${SAMPLE_PASSWORD}"
+if [ -z "${WALK_LINE}" ]; then
+  DETAIL="$(last_error "${OUT_DIR}/${TAG}/screen.err")"
+  if [ -n "${DETAIL}" ]; then say "error=exit${WALK_RC} last-error=\"${DETAIL//\"/\'}\""; else say "error=exit${WALK_RC}"; fi
   exit 2
 fi
-echo "${LINE}"
+read -r SCREENS MISMATCHES FAILED <<<"$(counts "${WALK_LINE}")"
+RC="${WALK_RC}"; SHOPS=1; EXTRA=""
+# b9: the sandbox shop (the reviewer account's TikTok shop), when live_check discovered one.
+if grep -qE '"label": "sandbox ' "${LIVE_SCREEN_API_JSON}" 2>/dev/null; then
+  SHOPS=2
+  walk sandbox "${OUT_DIR}/${TAG}/sandbox" "${SB_EMAIL}" "${SB_PASSWORD}"
+  if [ -n "${WALK_LINE}" ]; then
+    read -r S M F <<<"$(counts "${WALK_LINE}")"
+    SCREENS=$((SCREENS + S)); MISMATCHES=$((MISMATCHES + M)); FAILED=$((FAILED + F))
+    [ "${WALK_RC}" = 0 ] || RC=1
+  else
+    FAILED=$((FAILED + 1)); RC=1
+    DETAIL="$(last_error "${OUT_DIR}/${TAG}/sandbox/screen.err")"
+    EXTRA=" sandbox=exit${WALK_RC}"
+    [ -n "${DETAIL}" ] && EXTRA+=" sandbox-last-error=\"${DETAIL//\"/\'}\""
+  fi
+else
+  EXTRA=" sandbox=no-shop"
+fi
+echo "SCREEN_WALK tag=${TAG} screens=${SCREENS} mismatches=${MISMATCHES} failed=${FAILED} shops=${SHOPS}${EXTRA}"
 [ "${RC}" = 0 ] && exit 0
 exit 1

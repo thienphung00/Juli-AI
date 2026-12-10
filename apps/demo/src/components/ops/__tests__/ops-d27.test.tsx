@@ -189,7 +189,7 @@ describe("Nhật ký (D27.4, D27.6, OpsLog.dc.html)", () => {
     expect(audit).toHaveBeenLastCalledWith(null, null);
     for (const h of ["Lúc", "Ai", "Shop", "Thay đổi"]) expect(screen.getByText(h)).toBeInTheDocument();
     const [first, second, third, fourth] = screen.getAllByTestId("ops-audit-row");
-    expect(first).toHaveTextContent("11/10 09:40");
+    expect(first).toHaveTextContent("11/10/2026 09:40");
     expect(first).toHaveTextContent("thien.phung");
     expect(await within(first).findByText("Mỹ phẩm Thảo Nhi")).toBeInTheDocument();
     expect(first).toHaveTextContent("Giai đoạn: Thử nghiệm → Tự vận hành");
@@ -302,7 +302,7 @@ describe("freshness line + Làm mới (D27.1)", () => {
       "Số liệu đến hết 10/10 · cập nhật lúc 07:12 hôm nay",
     );
     expect(fmtFreshness({ generated_at: "2026-10-09T00:12:00", data_through: "2026-10-08" }, now)).toBe(
-      "Số liệu đến hết 08/10 · cập nhật lúc 07:12 09/10",
+      "Số liệu đến hết 08/10 · cập nhật lúc 09/10/2026 07:12",
     );
     expect(fmtFreshness({ data_through: "2026-10-10" }, now)).toBeNull();
     expect(fmtFreshness(null, now)).toBeNull();

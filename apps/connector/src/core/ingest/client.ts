@@ -100,14 +100,14 @@ export const TICK_OUTCOMES_MAX_V2 = 96;
 
 /** 0.3.38 (contract 2.1): the extra read-days query parameters. */
 export interface ReadDaysQuery {
-  pass?: "main" | "second" | "reread" | "manual" | "readback";
+  pass?: "main" | "second" | "evening" | "reread" | "manual" | "readback";
   budgetLeft?: number;
   blocked?: readonly string[];
 }
 
 /** 0.3.38 (contract 6.3): the v2 tick fields. */
 export interface TickV2 {
-  pass: "main" | "second" | "reread" | "manual" | "readback" | "stock";
+  pass: "main" | "second" | "evening" | "reread" | "manual" | "readback" | "stock";
   budget?: { used: number; left: number; lanes: Record<string, number> };
   unavailable?: { dataset: string; day: string; reason: string }[];
   unpaid_tries?: { ref: string; result: "paid" | "not_final" | "not_read" }[];

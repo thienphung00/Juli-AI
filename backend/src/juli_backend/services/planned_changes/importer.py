@@ -50,6 +50,7 @@ from juli_backend.services.planned_changes import kind_rows as kr
 from juli_backend.services.planned_changes import rows as pr
 from juli_backend.services.shop_inputs import xlsx_io
 from juli_backend.services.shop_proposals import cycle as proposals
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_builder import service as builder
 from juli_backend.services.shopee_builder import specs as sp
@@ -382,9 +383,11 @@ def _type_class(info: Any, key: str, name: str) -> str:
 AD_TYPE_LOOKBACK_DAYS = 60
 
 
-async def _stored_ad_types(session: AsyncSession, shop_id: uuid.UUID) -> dict[str, str]:
+async def _stored_ad_types(
+    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
+) -> dict[str, str]:
     """Campaign segment -> the newest ``ad_type`` the Connector stored on its daily ads rows."""
-    end = datetime.now(UTC).date()
+    end = lifecycle.vn_today(None if now is None else _naive(now))
     rows = await PlatformDailyMetricsRepo(session).window(
         shop_id,
         datasets=[ADS_DAILY],
@@ -638,7 +641,7 @@ async def _prepare(
         raise ImportFileError("file too large")
     file_hash = hashlib.sha256(data).hexdigest()
     cells = _read(data)
-    today = now.date()
+    today = lifecycle.vn_day(_naive(now))  # the VN business day (L5)
     parsed, missing = pr.parse_sheet(cells, today)
     if missing:
         return Preview(file_hash, [], [], missing), None, None

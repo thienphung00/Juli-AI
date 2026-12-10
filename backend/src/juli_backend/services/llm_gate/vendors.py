@@ -118,6 +118,9 @@ VENDOR_PURPOSES: tuple[str, ...] = (
 REASON_UNCONFIGURED = "unconfigured"
 FAIL_HTTP_STATUS = "http_status"
 FAIL_TRANSPORT = "transport"
+#: the vendor answered 401: the key is rejected (expired / revoked / wrong); its own kind so the
+#: daily key check and an alert can tell it from an outage (K1)
+FAIL_KEY_REJECTED = "key_rejected"
 FAIL_STREAM = "stream_error"
 FAIL_BAD_RESPONSE = "bad_response"
 
@@ -144,7 +147,8 @@ _NOUL_CRITERIA_KEYS = frozenset({"true", "false"})
 class GateCallFailed(Exception):
     """The request was sent (or attempted) and failed; the row says ``error``.
 
-    ``reason``: ``http_status`` / ``transport`` / ``stream_error`` / ``bad_response``.
+    ``reason``: ``http_status`` / ``key_rejected`` (HTTP 401) / ``transport`` / ``stream_error`` /
+    ``bad_response``.
     """
 
     def __init__(
@@ -453,7 +457,10 @@ class _Call:
             else None
         )
         status = response.status_code if response is not None else None
-        logger.warning(
+        if reason == FAIL_HTTP_STATUS and status == 401:
+            reason = FAIL_KEY_REJECTED
+        logger.log(
+            logging.ERROR if reason == FAIL_KEY_REJECTED else logging.WARNING,
             "llm_gate_call_failed",
             extra={
                 "provider": self.provider,
@@ -786,6 +793,7 @@ __all__ = [
     "VENDOR_ENDPOINTS",
     "VENDOR_PURPOSES",
     "AnthropicStream",
+    "FAIL_KEY_REJECTED",
     "GateCallFailed",
     "Usage",
     "anthropic_messages",

@@ -14,10 +14,12 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from juli_backend.services.metrics import allocation
+from juli_backend.services.metrics.registry import PARAMS
 
-#: Cần nhập = bán / ngày x (LEAD_DAYS + COVER_DAYS) - tồn kho, at least 0 (owner Q2, 2026-11-17)
-LEAD_DAYS = 7
-COVER_DAYS = 14
+#: Cần nhập = bán / ngày x (LEAD_DAYS + COVER_DAYS) - tồn kho, at least 0 (owner Q2, 2026-11-17);
+#: the days are the registry's ``PARAMS`` (one value with the stock alert and Kế hoạch's Tồn kho)
+LEAD_DAYS = int(PARAMS["lead_time_days"])
+COVER_DAYS = int(PARAMS["cover_days"])
 DASH = "—"
 
 PREV_MONTH = "month"

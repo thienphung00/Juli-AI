@@ -106,7 +106,7 @@ _PRICE_EDIT = Page(
     "/portal/product/list/all",
     item_path="/portal/product/{item_id}",
 )
-_ADD_ON = Page("Marketing › Mua kèm deal sốc", None, verified=False)
+_ADD_ON = Page("Marketing › Mua kèm deal sốc", "/portal/marketing/add-on-deal/create")
 #: Thêm sản phẩm (a new listing): the form is not recorded yet, so no fill (P97 D85.16)
 _NEW_LISTING = Page("Sản phẩm › Thêm sản phẩm", "/portal/product/new", verified=False)
 _PROGRAMME = Page("Marketing › Chương trình của Shopee", None, verified=False)
@@ -160,14 +160,14 @@ KINDS: dict[str, KindSpec] = {
     "ads_roas_target": KindSpec(
         "ads_roas_target",
         "ads",
-        "Đổi ROAS mục tiêu",
+        "Đổi Mục tiêu ROAS",
         "ads",
         "campaign",
         "roas",
         _ADS,
         verify_kind="roas_target",
         prior=(0.02, 0.15),
-        sliders=(_S("roas_target", "ROAS mục tiêu", "roas", 1, 50, 0.1),),
+        sliders=(_S("roas_target", "Mục tiêu ROAS", "roas", 1, 50, 0.1),),
     ),
     "ads_purpose": KindSpec(
         "ads_purpose",
@@ -275,7 +275,7 @@ KINDS: dict[str, KindSpec] = {
         sliders=(
             _S("value", "Giá trị voucher", "vnd", 1_000, 500_000, 1_000),
             _S("max_value", "Mức giảm tối đa", "vnd", 1_000, 500_000, 1_000),
-            _S("min_spend", "Đơn tối thiểu", "vnd", 0, 5_000_000, 10_000),
+            _S("min_spend", "Giá trị đơn hàng tối thiểu", "vnd", 0, 5_000_000, 10_000),
             _S("quantity", "Số lượng voucher", "count", 1, 100_000, 1),
             _S("days", "Số ngày", "days", 1, 90, 1),
         ),
@@ -293,7 +293,7 @@ KINDS: dict[str, KindSpec] = {
         prior=(0.01, 0.06),
         sliders=(
             _S("value", "Giá trị voucher", "vnd", 1_000, 500_000, 1_000),
-            _S("min_spend", "Đơn tối thiểu", "vnd", 0, 5_000_000, 10_000),
+            _S("min_spend", "Giá trị đơn hàng tối thiểu", "vnd", 0, 5_000_000, 10_000),
             _S("quantity", "Số lượng voucher", "count", 1, 100_000, 1),
             _S("days", "Số ngày", "days", 1, 90, 1),
         ),
@@ -382,7 +382,7 @@ KINDS: dict[str, KindSpec] = {
         _ADD_ON,
         sim_kind="combo_pack",
         prior=(0.01, 0.06),
-        sliders=(_S("min_spend", "Đơn tối thiểu nhận quà", "vnd", 0, 5_000_000, 10_000),),
+        sliders=(_S("min_spend", "Điều kiện nhận quà", "vnd", 0, 5_000_000, 10_000),),
     ),
     "variation_set": KindSpec(
         "variation_set",
@@ -580,11 +580,53 @@ KINDS: dict[str, KindSpec] = {
 WIRING: Mapping[str, tuple[str, ...]] = SECTION8
 
 
+#: D375: how each kind is written, ONE place. Shopee has no API write: every Shopee card is a
+#: Connector fill (or the same Seller Centre page done by hand + "Đã làm"). A kind is
+#: ``connector_native`` only when a Seller Centre capture shows its form takes a future start
+#: time; without one it is ``connector_non_native`` and its fill job is held until the planned
+#: start (VN). D413 capture ``fasttrack-notes/batch-9/captures/sc-native-schedule-2026-12-10.md``
+#: (read only, 10/12/2026): these kinds' forms keep a future start and list it as upcoming.
+#: Stay non-native: program_registration / mega_sale (Shopee sets the window), affiliate_sample
+#: (partial), every ads edit kind, affiliate_commission and every listing kind. A native kind's
+#: fill payload MUST start at the card's planned start (``fill_queue.retime_for_planned_start``).
+NATIVE_SCHEDULE_KINDS: frozenset[str] = frozenset(
+    {
+        "product_discount",
+        "bundle_deal",
+        "add_on",
+        "gift",
+        "flash_sale",
+        "min_spend_voucher",
+        "review_voucher",
+        "voucher_cap",
+        "ads_new_campaign",
+        "affiliate_target_campaign",
+        "affiliate_invite",
+    }
+)
+WRITE_METHOD_NATIVE = "connector_native"
+WRITE_METHOD_NON_NATIVE = "connector_non_native"
+
+
+def write_method(kind: str) -> str:
+    """``connector_native`` | ``connector_non_native`` (``shop_proposals.lifecycle``)."""
+    return WRITE_METHOD_NATIVE if kind in NATIVE_SCHEDULE_KINDS else WRITE_METHOD_NON_NATIVE
+
+
+WRITE_METHODS: Mapping[str, str] = {k: write_method(k) for k in KINDS}
+
+
 def spec(kind: str) -> KindSpec:
     try:
         return KINDS[kind]
     except KeyError:
         raise ValueError(f"unknown change_kind {kind!r}") from None
+
+
+def kind_label(kind: str, fallback: str | None = None) -> str | None:
+    """The kind's own name ("Mua Kèm Deal Sốc"), never its family's ("Combo Khuyến Mãi")."""
+    found = KINDS.get(kind)
+    return found.label if found else fallback
 
 
 def allowed_for_metric(metric: str) -> tuple[str, ...]:

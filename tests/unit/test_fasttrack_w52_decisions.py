@@ -31,6 +31,19 @@ brief_rules = _load("w52_brief_rules", REPO / "fasttrack" / "bin" / "brief_rules
 BATCH = "main"
 
 
+def _with_goals(args: list[str]) -> list[str]:
+    """batch 9 tc-goals: decide and ask --rec need --goals; these tests check other rows,
+    so they score every goal neutral (the goals rows are tested in test_fasttrack_b9_goals)."""
+    needs = args[:1] == ["decide"] or (args[:1] == ["ask"] and "--rec" in args)
+    if needs and "--goals" not in args:
+        return [*args, "--goals", " ".join(f"{g.id}:0" for g in state.load_goals())]
+    return args
+
+
+def _main(args: list[str]) -> int:
+    return state.main(_with_goals(args))
+
+
 def _comp(prefix: str, *keywords: str, ui: bool = False):
     return SimpleNamespace(
         paths=(prefix,),
@@ -96,21 +109,21 @@ def _dec(i, text, **kw):
 
 def test_decide_defaults_to_the_batch_components(repo, capsys):
     _put(("metrics", "demo"))
-    assert state.main(["decide", "GMV is the shop total", "--batch", BATCH]) == 0
+    assert _main(["decide", "GMV is the shop total", "--batch", BATCH]) == 0
     assert _state()["decisions"][-1]["components"] == ["metrics", "demo"]
 
 
 def test_decide_component_flag_overrides_and_accepts_all(repo):
     _put(("metrics",))
-    assert state.main(["decide", "a", "--batch", BATCH, "--component", "cards,demo"]) == 0
-    assert state.main(["decide", "b", "--component", "all"]) == 0
+    assert _main(["decide", "a", "--batch", BATCH, "--component", "cards,demo"]) == 0
+    assert _main(["decide", "b", "--component", "all"]) == 0
     got = [d["components"] for d in _state()["decisions"]]
     assert got == [["cards", "demo"], ["all"]]
 
 
 def test_decide_unknown_component_is_refused(repo, capsys):
     _put(())
-    assert state.main(["decide", "a", "--component", "nope"]) == 1
+    assert _main(["decide", "a", "--component", "nope"]) == 1
     assert "REFUSED unknown component nope" in capsys.readouterr().err
     assert _state()["decisions"] == []
 
@@ -212,7 +225,7 @@ def test_ledger_lists_ids_and_the_command_when_over_budget(repo):
 def test_decisions_command_prints_full_text(repo, capsys):
     long = "w" * 400
     _put(("metrics",), [_dec(1, long, components=["metrics"]), _dec(2, "o", components=["demo"])])
-    assert state.main(["decisions", "--component", "metrics"]) == 0
+    assert _main(["decisions", "--component", "metrics"]) == 0
     out = capsys.readouterr().out
     assert f"D1 [metrics] (2026-12-01): {long}" in out and "D2" not in out
 
@@ -342,13 +355,13 @@ def _deploy(monkeypatch, tmp_path, screen_ev: str):
     _put(("demo",), [])
     rep = _report(tmp_path, _screen_rows(""))
     assert _ready(rep) == 0
-    assert state.main(["tag-record", "t1", "a" * 40, "--session", "s"]) == 0
-    assert state.main(["tag-result", "t1", "--conclusion", "success"]) == 0
+    assert _main(["tag-record", "t1", "a" * 40, "--session", "s"]) == 0
+    assert _main(["tag-result", "t1", "--conclusion", "success"]) == 0
     return _report(tmp_path, {**_screen_rows(screen_ev), "LIVE": ("live", "numbers match")}, "d.md")
 
 
 def _done(report: Path) -> int:
-    return state.main(["done", "s1", "--report", str(report), "--tag", "t1", "--batch", BATCH])
+    return _main(["done", "s1", "--report", str(report), "--tag", "t1", "--batch", BATCH])
 
 
 def test_slice_with_a_screen_row_is_screen_due_after_the_deploy(repo, tmp_path, monkeypatch):
@@ -411,8 +424,8 @@ def test_done_for_a_slice_without_a_screen_row_is_unchanged(repo, tmp_path, monk
     _valid_gate(monkeypatch)
     _put(("metrics",), [])
     assert _ready(_report(tmp_path, {"A1": ("x", "ok"), "LIVE": ("l", "")})) == 0
-    assert state.main(["tag-record", "t1", "a" * 40, "--session", "s"]) == 0
-    assert state.main(["tag-result", "t1", "--conclusion", "success"]) == 0
+    assert _main(["tag-record", "t1", "a" * 40, "--session", "s"]) == 0
+    assert _main(["tag-result", "t1", "--conclusion", "success"]) == 0
     rep = _report(tmp_path, {"A1": ("x", "ok"), "LIVE": ("l", "match")}, "n.md")
     assert _done(rep) == 0
     assert "screen" not in _state()["slices"]["main/s1"]

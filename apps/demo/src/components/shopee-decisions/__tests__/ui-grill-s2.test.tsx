@@ -74,7 +74,7 @@ describe("G9 · a new DVHT campaign inside Từng phương án", () => {
     expect(screen.getByTestId("p98-pane-single")).toBeVisible(); // no jump to the DVHT tab
     const chosen = within(pane).getByRole("button", { name: "Túi zip thực phẩm D" });
     expect(chosen.className).toContain("sb-pill--on");
-    expect(within(pane).getByLabelText("Ngân sách mỗi ngày 1 (đ)")).toHaveAttribute("placeholder", "100000");
+    expect(within(pane).getByLabelText("Ngân sách hàng ngày 1 (đ)")).toHaveAttribute("placeholder", "100000");
     fireEvent.click(within(pane).getByRole("button", { name: "‹ Chiến dịch đang chạy" }));
     expect(await screen.findByTestId("p2-panel-ads")).toBeInTheDocument();
   });

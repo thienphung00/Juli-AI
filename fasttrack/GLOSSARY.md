@@ -2,6 +2,8 @@
 
 Every term here was misread by an agent at least once and then corrected by the owner (pipeline baseline 2026-W46, `/insights` 2026-11-16). **If a term in a brief isn't here, or seems to mean something else in context, ask before building.** Never build on a guessed meaning. When the owner corrects a term, add it here in the same PR.
 
+The repo goals that every decision is scored against (G-SPEED, G-AUTO, G-NOBLOCK, G-REAL, G-LINKED, G-ONE-CALC) live in [`GOALS.md`](GOALS.md).
+
 ## Shop scope
 | Term | Means | Not |
 |---|---|---|
@@ -64,6 +66,7 @@ Every term here was misread by an agent at least once and then corrected by the 
 | **Kế hoạch** | the plan: totals of the accepted cards over their date ranges, with goal progress |
 | **Juli Connector** | the Chrome extension that reads Seller Centre pages and fills forms. The seller confirms; it syncs status back. |
 | **Sample shop** | the ISV reviewer's mock shop. It copies the real app; sample-only code exists only for safety. |
+| **Sandbox shop** | the TikTok-side shop of the reviewer (test) account (shops kind `sandbox`, reviewer pin "Shop sandbox TikTok · ghi thật"). Safe to read and write. Not the sample shop. The post-deploy live check and screen walk include it (owner 2026-12-10). |
 | **Reader block** | a Connector page that could not be read on a run; shown on Thực hiện with its section and reason (`reader_blocks`). It clears as soon as that page's data arrives again. |
 | **Shopee tạm chặn** (`traffic_check`) | Shopee sent a Connector tab to its traffic-check page (`shopee.vn/verify/traffic…`). Connector 0.3.28 stops every read, fill and read-back for 6 h (nothing lifts it early) and Thực hiện shows "Shopee tạm chặn — Juli dừng đến HH:mm". Cause seen 19/11: untrusted clicks by the fill; since 0.3.28 the Connector never clicks on Shopee (guided fill). |
 | **password_recheck** | Shopee's "vui lòng nhập mật khẩu Shopee của bạn" dialog on Phân tích bán hàng (/datacenter). The owner confirms it once; the Connector never types it. Not a logout (that is `login`). |
@@ -153,3 +156,12 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 
 | **closed-day re-read** (A4) | a day's Seller Centre shop totals (`shop_overview`) and ads campaign rows (`ads_campaign_daily`) count as read only when captured at least 24 h after the day closed (GMT+7). An earlier capture stays a hole and is re-read once; a re-read with the same body still records the later read. | the 48 h primary rule |
 | **standby handoff** (D401) | an install with Seller Centre open and a fresher heartbeat takes the main-reader role after 3 h of primary silence; 48 h stays as the fallback for installs without Seller Centre. | a manual role switch |
+
+## Card lifecycle (batch 9, owner D375 / D387 / D404 / D413)
+| Term | Means | Not |
+|---|---|---|
+| **write method** | how a card's change reaches the platform, one per kind (`kinds.write_method`): `connector_native`, `connector_non_native` (Shopee, Connector fill or the same Seller Centre page by hand) or `api` (TikTok, a backend job at the start time, VN). | the card kind |
+| **native schedule** | the kind's Seller Centre creation form takes a future start, so Shopee itself holds the change until then (D413 capture 2026-12-10: product discount, combo, add-on, gift, flash sale, the three vouchers, new ads campaign, affiliate target campaign and invite). Such a card's fill job is served any time before the start, and the job's start/end are set from the card's planned start/end when it is served. | a Juli reminder; a non-native kind (held until its planned start, VN day) |
+| **quá hạn** | the card's period ended without execution (D375). History is kept, the product queue is freed, and the seller edits the dates or options to re-plan it; nothing is auto-cancelled and no reminder is sent. | đã đóng; failed (API retry outcome) |
+| **không kết luận** | a card still unconfirmed 7 days after its window would have ended closes with this outcome (D387). | a negative result |
+| **product hold** | a card locking its product against other cards. Removed (D404): no card state locks a product; the duplicate-card rule and one product = one ads campaign still apply. | the duplicate-card rule |

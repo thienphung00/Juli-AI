@@ -12,6 +12,7 @@ import {
   type MarketScope,
 } from "../../lib/shopee-analytics/market-price";
 import { Section, TextChip } from "./ui";
+import { slashDate } from "../../lib/vn-format";
 
 /**
  * P92 B-10 "Giá thị trường" (Sản phẩm, Demo and Ops): the product's price per unit against the
@@ -25,11 +26,7 @@ const POSITION_COPY: Readonly<Record<MarketPosition, string>> = {
   above_p75: "Cao hơn 75 % sản phẩm tương tự",
 };
 
-const dateOf = (iso: string | null | undefined): string => {
-  if (!iso) return DASH;
-  const [y, m, d] = iso.slice(0, 10).split("-");
-  return y && m && d ? `${d}/${m}/${y}` : iso;
-};
+const dateOf = (iso: string | null | undefined): string => slashDate(iso ? iso.slice(0, 10) : null);
 
 const barStyle: CSSProperties = { position: "relative", height: 10, borderRadius: 5, background: "rgba(128,128,128,0.18)", margin: "10px 0 4px" };
 

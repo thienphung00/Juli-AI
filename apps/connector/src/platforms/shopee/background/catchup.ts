@@ -16,6 +16,7 @@ import {
   READER_PAGE_LOAD_COST_CATCHUP_TAB,
   type ReaderId,
 } from "../config";
+import { DAILY_REQUEST_BUDGET } from "../../../core/config";
 import { gmt7Date, gmt7DateStart } from "../../../core/time";
 
 const dayMinus = (day: string, n: number): string => gmt7Date(gmt7DateStart(day) - n * 86_400);
@@ -36,6 +37,10 @@ export interface ReadDays {
   notAvailable?: Record<string, Record<string, string>>;
   /** 0.3.39 (D379): pages another computer of the shop read today: this one does not open them. */
   skipReaders?: string[];
+  /** 0.3.42 (R2-4, D417): another computer holds the shop's reads today: no reader request here (fills still run). */
+  skipReads?: boolean;
+  /** 0.3.42 (R2-4, D417): requests the shop's other computers reported today (0..800), counted against the one budget. */
+  othersUsed?: number;
 }
 
 /** The longest window a v2 answer may name (contract 2.2: 60 days). */
@@ -61,6 +66,8 @@ export function parseReadDays(raw: unknown, today: string): ReadDays | undefined
     takeover_at?: unknown;
     not_available?: unknown;
     skip_readers?: unknown;
+    skip_reads?: unknown;
+    others_used?: unknown;
   };
   if (typeof body.datasets !== "object" || body.datasets === null) return undefined;
   // Missing or < 2 = an old backend: the 0.3.37 reading, 30 days, nothing of the v2 fields.
@@ -102,6 +109,14 @@ export function parseReadDays(raw: unknown, today: string): ReadDays | undefined
   out.alreadyFresh = Array.isArray(body.already_fresh) ? body.already_fresh.filter((d): d is string => typeof d === "string").map((d) => d.slice(0, 48)).slice(0, 64) : [];
   out.role = typeof body.role === "string" && ROLES.has(body.role) ? (body.role as ReadDays["role"]) : "primary";
   if (out.role === "standby" && typeof body.takeover_at === "string") {
+    const at = Date.parse(body.takeover_at);
+    if (Number.isFinite(at)) out.takeoverAt = at;
+  }
+  if (body.skip_reads === true) out.skipReads = true;
+  if (typeof body.others_used === "number" && Number.isFinite(body.others_used)) {
+    out.othersUsed = Math.max(0, Math.min(DAILY_REQUEST_BUDGET, Math.floor(body.others_used)));
+  }
+  if (out.skipReads && typeof body.takeover_at === "string" && out.takeoverAt === undefined) {
     const at = Date.parse(body.takeover_at);
     if (Number.isFinite(at)) out.takeoverAt = at;
   }
@@ -191,6 +206,8 @@ export const HOLE_READER_V2: Record<string, ReaderId> = {
   product_overview: "traffic",
   promotion_daily: "traffic",
   flash_sale: "traffic",
+  // 0.3.41 (batch 9 G2): the voucher list, read with each traffic day, is re-read for a day read before it settled
+  voucher_daily: "traffic",
   item_performance: "item_lists",
   item_by_source: "item_lists",
   affiliate_shop_period: "affiliate_dashboard",
@@ -244,6 +261,16 @@ export const CATCHUP_URGENT_DAYS = 7;
 export function catchupPlans(dataset: string, readers: readonly ReaderId[], skip: ReadonlySet<string>): boolean {
   const reader = HOLE_READER_V2[dataset];
   return reader !== undefined && readers.includes(reader) && !skip.has(dataset);
+}
+
+/**
+ * The hole days a traffic catch-up job read, per dataset (posted keys are "<dataset>:<day>:<order type>").
+ * 0.3.41 (batch 9 G2): a voucher day counts when either order type's voucher list posted.
+ */
+export function trafficDaysRead(days: readonly string[], posted: Record<string, string>): Record<string, string[]> {
+  const ok = days.filter((day) => posted[`traffic_overview:${day}:confirmed`] === "posted");
+  const vouchers = days.filter((day) => posted[`voucher_daily:${day}:confirmed`] === "posted" || posted[`voucher_daily:${day}:placed`] === "posted");
+  return { traffic_overview: ok, shop_traffic: ok, voucher_daily: vouchers };
 }
 
 export interface CatchupJob {

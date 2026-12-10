@@ -19,6 +19,7 @@ import { forecastOfResult } from "../../../lib/shopee-decisions/forecast-display
 import { MetricCell } from "../forecast-lines";
 import { CompareTable, OptionCard } from "../option-card";
 import { BasisChip, chuaTinh, costText } from "./results";
+import { shortDate } from "../../../lib/vn-format";
 
 /**
  * SO SÁNH PHƯƠNG ÁN (artboards `SoSanhPhuongAn` / `…Mobile`, B-5): up to 4 versions of any kinds side by side
@@ -154,7 +155,7 @@ function rowsFor(names: VersionNames): RowDef[] {
     },
     {
       key: "usage",
-      label: "Số lượt dùng",
+      label: "Tổng lượt sử dụng tối đa",
       sub: "giới hạn · mức giảm tối đa",
       cell: (o) => (
         <>
@@ -567,7 +568,7 @@ export function TogetherResult({ result, planHref }: { readonly result: GroupRes
         return (
           <div className="p2-together__group" data-testid={`p2-together-${g.letter}`} key={g.id}>
             <b>
-              {g.name} · {g.code ?? "mã cấp khi xác nhận"} · {g.start.slice(8, 10)}/{g.start.slice(5, 7)} – {g.end.slice(8, 10)}/{g.end.slice(5, 7)} ({g.days} ngày)
+              {g.name} · {g.code ?? "mã cấp khi xác nhận"} · {shortDate(g.start)} – {shortDate(g.end)} ({g.days} ngày)
             </b>
             <ul>
               {g.members.map((m) => (

@@ -59,14 +59,14 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
 from juli_backend.api.reviewer import reviewer_context
 from juli_backend.database import Shop, get_session
 from juli_backend.models.models import ActionCard
-from juli_backend.services import shop_rules
+from juli_backend.services import shop_rules, tiktok_cards
 from juli_backend.services.demo_decisions import (
     CardContext,
     DecisionNotFound,
@@ -518,6 +518,49 @@ async def list_demo_decisions(
         extra={"shop_id": str(shop_id), "count": len(items)},
     )
     return DemoDecisionListResponse(data=items)
+
+
+class CardLifecycleItem(BaseModel):
+    """Batch 9 (D418): one TikTok card's plan and lifecycle state, as the jobs stored them."""
+
+    action_card_id: uuid.UUID
+    run_ids: list[uuid.UUID]
+    planned_start: str | None = None
+    planned_end: str | None = None
+    write_method: str | None = None
+    #: D420 F7: ``None`` for a legacy card the jobs have not reached (the Shopee NO_STATE shape)
+    state: str | None = None
+    state_label: str | None = None
+    state_since: str | None = None
+    closed_at: str | None = None
+    closed_reason: str | None = None
+    can_replan: bool = False
+    #: Q114 / D420 F1: seller changes on TikTok to a field the card would change, before its
+    #: start (``field``, ``value``, ``at`` ISO time, ``planned`` = Juli's value)
+    outside_changes: list[dict[str, str | None]] = Field(default_factory=list)
+
+
+class CardLifecycleResponse(BaseModel):
+    success: bool = True
+    data: list[CardLifecycleItem]
+
+
+@router.get("/lifecycle", response_model=CardLifecycleResponse)
+async def list_card_lifecycle(
+    session: AsyncSession = Depends(get_session),
+    shop: Shop = Depends(get_active_shop),
+) -> CardLifecycleResponse:
+    """Every approved TikTok card of the caller's shop with its stored lifecycle fields (closed
+    cards included: Đo lường lists them with Tối ưu). Reads only (D419 L12): the 15-minute job
+    and the handlers compute and store the fields."""
+    stored = await tiktok_cards.stored_fields(session, shop.id)
+    runs = await tiktok_cards.run_ids_by_card(session, shop.id, list(stored))
+    return CardLifecycleResponse(
+        data=[
+            CardLifecycleItem(action_card_id=card_id, run_ids=runs.get(card_id, []), **fields)
+            for card_id, fields in stored.items()
+        ]
+    )
 
 
 @router.get("/{action_card_id}", response_model=DemoDecisionDetailResponse)

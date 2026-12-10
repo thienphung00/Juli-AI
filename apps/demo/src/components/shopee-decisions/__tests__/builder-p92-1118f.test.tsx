@@ -15,8 +15,8 @@ describe("F1.7 · Shopee limits before So sánh", () => {
     const f = initialForms();
     const bad = buildVersion("voucher", { ...f, voucher: { ...f.voucher, dtype: "amount", value: "1000", min: "500000" } }, ctx);
     expect(bad.version).toBeNull();
-    expect(bad.problem).toContain("Giá trị giảm phải từ 1 % đơn tối thiểu: đề nghị ₫5,000 hoặc đổi đơn tối thiểu thành ₫100,000.");
-    expect(bad.problem).toContain("Giá trị giảm phải từ 1 % đơn tối thiểu: đề nghị ₫5,000 hoặc đổi đơn tối thiểu thành ₫100,000.");
+    expect(bad.problem).toContain("Giá trị giảm phải từ 1 % giá trị đơn hàng tối thiểu: đề nghị ₫5,000 hoặc đổi giá trị đơn hàng tối thiểu thành ₫100,000.");
+    expect(bad.problem).toContain("Giá trị giảm phải từ 1 % giá trị đơn hàng tối thiểu: đề nghị ₫5,000 hoặc đổi giá trị đơn hàng tối thiểu thành ₫100,000.");
     expect(bad.problem).toContain("₫100,000");
     const ok = buildVersion("voucher", { ...f, voucher: { ...f.voucher, dtype: "amount", value: "5000", min: "500000" } }, ctx);
     expect(ok.problem).toBeNull();

@@ -16,7 +16,7 @@ def _per_buyer_field(inputs: dict) -> object:
     sh = sheet.build_sheet(
         "min_spend_voucher", {"voucher_id": None}, {}, AFTER, inputs, names={}, items=[]
     )
-    return {s["field"]: s["after"] for s in sh["steps"]}["Mỗi người mua dùng tối đa"]
+    return {s["field"]: s["after"] for s in sh["steps"]}["Lượt sử dụng tối đa/Người mua"]
 
 
 def test_the_default_is_one_per_buyer():

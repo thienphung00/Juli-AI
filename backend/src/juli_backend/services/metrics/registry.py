@@ -1161,6 +1161,9 @@ def _build() -> dict[str, MetricDef]:
             ("units", "Sản phẩm bán", True),
             ("buyers", "Người mua", False),
         ):
+            # batch 9 (G3): an order in two programmes is in both rows, and the performance list
+            # gives no order id to dedupe by, so a programme's figures never add up at shop level
+            summable = summable and prefix != "promo_programme"
             mid = f"{prefix}_{key}"
             unit, rounding = (V, D) if key == "gmv" else (C, Rounding.whole)
             b.add(

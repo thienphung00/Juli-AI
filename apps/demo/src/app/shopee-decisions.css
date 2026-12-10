@@ -548,6 +548,11 @@
   padding: 0;
   list-style: none;
 }
+.sd-dl-closed-title {
+  margin: 20px 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
 .sd-th-list {
   display: flex;
   flex-direction: column;

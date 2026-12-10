@@ -28,6 +28,7 @@ from datetime import date, datetime
 from typing import Any
 
 from juli_backend.models.shop_proposals import ShopProposal
+from juli_backend.services.analytics_agent import registry_reads
 from juli_backend.services.shop_proposals import cycle as proposals
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_analytics.shared import shop_profit_of
@@ -364,7 +365,7 @@ def today_of(env: RecoEnv) -> dict[str, Any]:
         "window": env.view.window.json(),
         "gmv_30d": gmv,
         "orders_30d": orders,
-        "aov": gmv / orders if orders else None,
+        "aov": registry_reads.aov(gmv, orders),
         # R1: behind the reliability gate (None unless the known-cost share is 70-100 % of GMV)
         "margin_pct": None
         if fig.profit is None or env.view.profit.margin_rate is None

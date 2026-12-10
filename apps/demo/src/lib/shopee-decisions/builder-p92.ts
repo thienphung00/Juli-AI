@@ -3,6 +3,7 @@ import { DASH, fmt, pp, signedOrders, sv, vnCount, vnd } from "../shopee-analyti
 import { MAX_TITLE_CHARS } from "./versions";
 import type { Band, BeforeAfterRow, BuilderOutcome, BuilderVersion, BuilderWarning, CoverOverlay, PickerProduct, VariationRow } from "./builder-api";
 import { formatRoas, parseNumberInput } from "../number-format";
+import { shortDate } from "../vn-format";
 
 /**
  * Tự tạo phương án (P92): the form state of each strategy, and how it becomes a version of
@@ -425,12 +426,12 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
       const min = num(orDefault(v.min, FORM_DEFAULTS.voucherMin)) ?? 0;
       if (value === null || value <= 0) return no("Nhập giá trị voucher.");
       if (v.dtype === "pct" && value > 90) return no("Voucher phần trăm tối đa 90 %.");
-      if (min < 0) return no("Đơn tối thiểu từ 0 đ.");
-      if (v.dtype === "amount" && min > 0 && value >= min) return no("Giá trị voucher phải nhỏ hơn đơn tối thiểu.");
-      if (v.dtype === "amount" && min > 0 && value * 100 < min) return no(`Giá trị giảm phải từ 1 % đơn tối thiểu: đề nghị ${vndText(Math.ceil(min / 100))} hoặc đổi đơn tối thiểu thành ${vndText(value * 100)}.`);
-      const cap = v.dtype === "pct" ? intIn(v.max, 1, Number.MAX_SAFE_INTEGER, "Giảm tối đa từ 1 đ.") : { n: null, problem: null };
-      const usage = intIn(v.usage, 1, 10_000_000, "Số lượt dùng tối đa từ 1.");
-      const perBuyer = intIn(v.perBuyer, 1, 100, "Giới hạn mỗi người từ 1 đến 100 lượt.");
+      if (min < 0) return no("Giá trị đơn hàng tối thiểu từ 0 đ.");
+      if (v.dtype === "amount" && min > 0 && value >= min) return no("Giá trị voucher phải nhỏ hơn giá trị đơn hàng tối thiểu.");
+      if (v.dtype === "amount" && min > 0 && value * 100 < min) return no(`Giá trị giảm phải từ 1 % giá trị đơn hàng tối thiểu: đề nghị ${vndText(Math.ceil(min / 100))} hoặc đổi giá trị đơn hàng tối thiểu thành ${vndText(value * 100)}.`);
+      const cap = v.dtype === "pct" ? intIn(v.max, 1, Number.MAX_SAFE_INTEGER, "Mức giảm tối đa từ 1 đ.") : { n: null, problem: null };
+      const usage = intIn(v.usage, 1, 10_000_000, "Tổng lượt sử dụng tối đa từ 1.");
+      const perBuyer = intIn(v.perBuyer, 1, 100, "Lượt sử dụng tối đa/Người mua từ 1 đến 100 lượt.");
       const problem = cap.problem ?? usage.problem ?? perBuyer.problem ?? dateProblem(v.start, v.end, MAX_VOUCHER_DAYS);
       if (problem) return no(problem);
       if (v.scope === "product" && v.items.length > MAX_TARGETS) return no(`Voucher sản phẩm áp tối đa ${MAX_TARGETS} sản phẩm.`);
@@ -656,7 +657,7 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
     case "price_display": {
       const p = f.price_display;
       const v = ctx.variations[0];
-      return { problem: null, version: { kind: "price_display", label: "Hiển thị giá mỗi đơn vị", item_id: id, ...(v && ctx.variations.length === 1 ? { variation_id: v.variation_id } : {}), ...(p.text.trim() ? { text: p.text.trim() } : {}) } };
+      return { problem: null, version: { kind: "price_display", label: "Ghi đơn giá trên ảnh bìa", item_id: id, ...(v && ctx.variations.length === 1 ? { variation_id: v.variation_id } : {}), ...(p.text.trim() ? { text: p.text.trim() } : {}) } };
     }
   }
 }
@@ -668,7 +669,7 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   sku_no_orders: "Phân loại này chưa có đơn trong kỳ (có thể hết hàng) — chọn phân loại khác.",
   sku_unknown: "Phân loại này không thuộc sản phẩm đã chọn.",
   voucher_scope_no_data: "Chưa có dữ liệu đơn theo loại voucher này.",
-  voucher_value_over_min_spend: "Giá trị voucher phải nhỏ hơn đơn tối thiểu.",
+  voucher_value_over_min_spend: "Giá trị voucher phải nhỏ hơn giá trị đơn hàng tối thiểu.",
   sku_duplicate: "SKU trùng với một phân loại đang có.",
   listing_already_live: "Listing đang bán — chỉ đưa lại listing đã ẩn hoặc hết hàng.",
   no_campaign_report: "Chưa có báo cáo của chiến dịch này để tính.",
@@ -873,7 +874,7 @@ const n_ = (x: unknown): number | null => (typeof x === "number" && Number.isFin
 const s_ = (x: unknown): string => (typeof x === "string" ? x : "");
 const pctText = (x: number): string => `${fmt(x, Number.isInteger(x) ? 0 : 1)} %`;
 const signedPct = (x: number): string => `${x > 0 ? "+" : ""}${pctText(x)}`;
-const dayText = (iso: string): string => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : iso);
+const dayText = shortDate;
 
 /** The type a compare column names (voucher kind, ads lever, gift source…) and the inputs that make it. */
 export function versionFacts(v: BuilderVersion, names: VersionNames = {}): { readonly type: string; readonly facts: readonly VersionFact[] } {
@@ -896,13 +897,13 @@ export function versionFacts(v: BuilderVersion, names: VersionNames = {}): { rea
     case "voucher": {
       const value = n_(v["value"]);
       add("value", "Giảm", value === null ? null : v["discount_type"] === "pct" ? pctText(value) : vnd(value));
-      add("min", "Đơn tối thiểu", vnd(n_(v["min_spend"])));
+      add("min", "Giá trị đơn hàng tối thiểu", vnd(n_(v["min_spend"])));
       const max = n_(v["max_value"]);
-      if (max !== null) add("max", "Giảm tối đa", vnd(max));
+      if (max !== null) add("max", "Mức giảm tối đa", vnd(max));
       const usage = n_(v["usage_limit"]);
-      if (usage !== null) add("usage", "Lượt dùng tối đa", fmt(usage));
+      if (usage !== null) add("usage", "Tổng lượt sử dụng tối đa", fmt(usage));
       const perBuyer = n_(v["per_buyer_limit"]);
-      if (perBuyer !== null) add("per_buyer", "Giới hạn mỗi người", fmt(perBuyer));
+      if (perBuyer !== null) add("per_buyer", "Lượt sử dụng tối đa/Người mua", fmt(perBuyer));
       dates();
       const items = Array.isArray(v["item_ids"]) ? (v["item_ids"] as unknown[]) : [];
       if (items.length > 0) add("product", "Sản phẩm", items.map(product).join(", "));
@@ -995,7 +996,7 @@ export function versionFacts(v: BuilderVersion, names: VersionNames = {}): { rea
       if (kind === "flash_sale") {
         add("units", "Số lượng (suất)", fmt(n_(v["units"])));
         add("hours", "Số giờ của khung", fmt(n_(v["slot_hours"])));
-        if (s_(v["slot_start"])) add("slot", "Khung giờ bắt đầu", s_(v["slot_start"]).replace("T", " "));
+        if (s_(v["slot_start"])) add("slot", "Lựa chọn khung giờ", s_(v["slot_start"]).replace("T", " "));
         if (n_(v["purchase_limit"]) !== null) add("purchase_limit", "Giới hạn đặt hàng", fmt(n_(v["purchase_limit"])));
       }
       if (kind === "product_discount") {

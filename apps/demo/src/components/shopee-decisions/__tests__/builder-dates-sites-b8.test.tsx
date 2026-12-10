@@ -20,7 +20,7 @@ describe("ads builder dates", () => {
     const products = pickerProducts().products;
     render(<AdsBuilder api={api} products={products} />);
     fireEvent.click(screen.getByRole("button", { name: products[0]!.name }));
-    fireEvent.change(screen.getByLabelText("Ngân sách mỗi ngày 1 (đ)"), { target: { value: "150000" } });
+    fireEvent.change(screen.getByLabelText("Ngân sách hàng ngày 1 (đ)"), { target: { value: "150000" } });
     fireEvent.change(screen.getByLabelText("Ngày bắt đầu 1"), { target: { value: "09/12/2026" } });
     fireEvent.change(screen.getByLabelText("Ngày kết thúc 1 (không bắt buộc)"), { target: { value: "12/12/2026" } });
     expect(screen.getByLabelText("Ngày bắt đầu 1")).toHaveValue("09/12/2026");

@@ -44,6 +44,7 @@ from juli_backend.models.shopee_plans import (
     SET_MEASURING,
     ShopRecoChangeSet,
 )
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_analytics import materialize, stored
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
 from juli_backend.services.shopee_recommendations import (
@@ -90,7 +91,7 @@ class Group:
         return self.sets[0]
 
     def start_of(self, cs: ShopRecoChangeSet) -> date:
-        return self.starts.get(cs.id) or cs.started_at.date()
+        return self.starts.get(cs.id) or lifecycle.vn_day(cs.started_at)
 
     @property
     def start(self) -> date:
@@ -142,7 +143,7 @@ def group_sets(
         current: list[ShopRecoChangeSet] = []
         end: date | None = None
         for cs in rows:
-            s = known.get(cs.id) or cs.started_at.date()
+            s = known.get(cs.id) or lifecycle.vn_day(cs.started_at)
             linked = any(
                 str((c.result or {}).get("cut_by_change_set")) == str(cs.id)
                 or str((cs.result or {}).get("cut_by_change_set")) == str(c.id)
@@ -803,7 +804,7 @@ async def _refresh_target(
         own_days = confirmed[cs.id].days
         own_start = start
         if grouped:
-            own_start = confirmed[cs.id].start or cs.started_at.date()
+            own_start = confirmed[cs.id].start or lifecycle.vn_day(cs.started_at)
         if cs.status == SET_DONE:  # a closed figure read from this start stays
             prev = (cs.result or {}).get("actual") or {}
             if prev.get("final") and actual_start(prev) in {own_start, *days.values()}:

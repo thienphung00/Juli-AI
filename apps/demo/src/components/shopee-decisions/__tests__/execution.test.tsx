@@ -200,7 +200,7 @@ describe("xác minh và đo lường", () => {
     const rb = await screen.findByTestId("sd-readback");
     expect(rb).toHaveTextContent("Đã xác minh");
     expect(rb).toHaveTextContent("discount_amount: 15,000, min_spend: 299,000");
-    expect(rb).toHaveTextContent("lúc 05/11 08:00");
+    expect(rb).toHaveTextContent("lúc 05/11/2026 08:00");
     expect(screen.getByTestId("sd-countdown")).toHaveTextContent("Còn 7 ngày (ngày 8/14)");
   });
 

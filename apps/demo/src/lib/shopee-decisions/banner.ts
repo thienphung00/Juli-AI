@@ -76,7 +76,7 @@ export const KINDS: readonly KindDef[] = [
   { id: "genuine", title: "Chính hãng", shape: "goc", megaOnly: false, source: "Từ tên sản phẩm", fields: [f("text", "Chữ", "text", "Chính hãng · Có VAT")] },
   { id: "freeship", title: "Freeship", shape: "goc", megaOnly: false, source: "Khi Juli đọc được chương trình Freeship", fields: [f("min", "Đơn từ (đ)", "money", "chưa đọc được")] },
   { id: "combo", title: "Combo", shape: "the", megaOnly: false, source: "Từ Tự tạo · Combo Khuyến Mãi", fields: [f("q1", "Mức 1 · mua", "int"), f("p1", "Mức 1 · giảm %", "pct"), f("q2", "Mức 2 · mua", "int"), f("p2", "Mức 2 · giảm %", "pct")] },
-  { id: "voucher", title: "Voucher", shape: "the", megaOnly: false, source: "Từ thẻ voucher", fields: [f("value", "Giảm (đ)", "money"), f("min", "Đơn tối thiểu (đ)", "money")] },
+  { id: "voucher", title: "Voucher", shape: "the", megaOnly: false, source: "Từ thẻ voucher", fields: [f("value", "Giảm (đ)", "money"), f("min", "Giá trị đơn hàng tối thiểu (đ)", "money")] },
   { id: "gift", title: "Quà tặng", shape: "the", megaOnly: false, source: "Từ thẻ Mua Để Nhận Quà", fields: [f("min", "Đơn từ (đ)", "money"), f("gift", "Tên quà", "text", "bạn nhập")] },
   { id: "addon", title: "Mua kèm", shape: "the", megaOnly: false, source: "Từ thẻ Mua Kèm Deal Sốc", fields: [f("item", "Sản phẩm kèm", "text", "bạn chọn"), f("pct", "Giảm %", "pct")] },
   { id: "unit", title: "Giá / đơn vị", shape: "the", megaOnly: false, source: "Từ giá bán · nhập số đơn vị trong gói", fields: [f("price", "Giá bán (đ)", "money"), f("qty", "Số đơn vị", "int", "bạn nhập"), f("unit", "Đơn vị", "text", "cuộn")] },

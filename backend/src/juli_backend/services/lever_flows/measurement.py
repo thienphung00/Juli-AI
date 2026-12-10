@@ -436,7 +436,12 @@ async def _listing_day0(
             )
         )
     ).scalar_one_or_none()
-    return _naive_utc(recorded).date() if recorded is not None else None
+    if recorded is not None:
+        return _naive_utc(recorded).date()
+    # batch 9 (Q111 / D419): a change found on TikTok (seller or read-back) executed the card
+    from juli_backend.services.tiktok_cards import executed_day
+
+    return await executed_day(session, shop_id, run_id)
 
 
 async def _reading_kinds(session: AsyncSession, run_id: uuid.UUID) -> tuple[set[str], bool]:

@@ -67,7 +67,8 @@ jobs:
   python:
     name: Python fast check (heads, check.sh on changed files, mypy on changed modules)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 25 cancelled batch 9's PR right after its pytest step passed (98 changed test files, 23 min)
+    timeout-minutes: 45
     needs: changes
     if: needs.changes.outputs.python == 'true'
     services:

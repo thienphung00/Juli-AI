@@ -59,8 +59,17 @@ def repo(tmp_path, monkeypatch):
     return r
 
 
+def _with_goals(args: list[str]) -> list[str]:
+    """batch 9 tc-goals: decide and ask --rec need --goals; these tests check other rows,
+    so they score every goal neutral (the goals rows are tested in test_fasttrack_b9_goals)."""
+    needs = args[:1] == ["decide"] or (args[:1] == ["ask"] and "--rec" in args)
+    if needs and "--goals" not in args:
+        return [*args, "--goals", " ".join(f"{g.id}:0" for g in state.load_goals())]
+    return args
+
+
 def st_main(*args: str) -> int:
-    return state.main(list(args))
+    return state.main(_with_goals(list(args)))
 
 
 def _state() -> dict:

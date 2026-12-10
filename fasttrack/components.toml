@@ -176,6 +176,7 @@ keywords = ["tiktok", "tts", "tiktok shop", "ttlk", "apiwatch", "affiliate"]
 paths = [
   "backend/src/juli_backend/services/tiktok/**",
   "backend/src/juli_backend/services/tiktok_sync_status/**",
+  "backend/src/juli_backend/services/tiktok_cards/**",
   "backend/src/juli_backend/services/ingest/tiktok_*.py",
   "backend/src/juli_backend/integrations/**",
   "backend/src/juli_backend/api/routes/{auth_tiktok,auth_tiktok_business_account_holder,auth_tiktok_business_advertiser,debug_tiktok,tiktok_sync_status}.py",
@@ -185,7 +186,7 @@ paths = [
   "docs/integrations/tiktok_platform/**",
   "scripts/tiktok_corpora_catalog/**",
   "infra/apiwatch/**",
-  "backend/src/juli_backend/workers/tasks/{credential_refresh_beat,tiktok_order_ref_rekey}.py",
+  "backend/src/juli_backend/workers/tasks/{credential_refresh_beat,tiktok_order_ref_rekey,tiktok_card_lifecycle}.py",
   "docs/runbooks/{tiktok-pixel-runbook,apiwatch,app-review-runbook}.md",
   ".github/workflows/apiwatch.yml",
 ]

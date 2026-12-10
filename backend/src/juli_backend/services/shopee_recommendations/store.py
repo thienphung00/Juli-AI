@@ -39,7 +39,6 @@ from juli_backend.models.shop_proposals import (
     STATUS_SENT,
     STATUS_WITHDRAWN,
     ShopProposal,
-    ShopProposalExecution,
 )
 from juli_backend.models.shopee_recommendations import (
     SIM_STATUS_ACTIVE,
@@ -49,6 +48,7 @@ from juli_backend.models.shopee_recommendations import (
 )
 from juli_backend.services.card_events import keys
 from juli_backend.services.card_events.writer import EventSpec, insert_event
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_recommendations import codes, config, result_store
 from juli_backend.services.shopee_recommendations.cards import proposal_fields
 from juli_backend.services.shopee_recommendations.learning import (
@@ -68,7 +68,9 @@ RESET_REASON = "reset"
 EXPIRED_REASON = "expired"
 ORIGIN_ENGINE = "engine"
 WORKFLOW_PREFIX = "shopee_reco"
-#: Proposal statuses that hold their products against a new card.
+#: Proposal statuses of a card still open (Kế hoạch / Thực hiện). Q1 / Q2 / D404: they no longer
+#: hold their products against a new card; only the duplicate-open rule (the same card twice) and
+#: one product, one ad campaign read them.
 LOCKING_STATUSES = (
     STATUS_SENT,
     STATUS_CHANGES_REQUESTED,
@@ -219,6 +221,8 @@ async def find_open_duplicate(
             continue
         card_meta_json = json.loads(meta or "{}")
         if card_meta_json.get("reverted"):  # E145: an undone card (also by hand) is not open
+            continue
+        if lifecycle.is_closed_or_overdue(card_meta_json):  # D375: quá hạn / closed frees it
             continue
         if skip_origins and card_meta_json.get("origin") in skip_origins:
             continue
@@ -440,6 +444,22 @@ async def card_meta(
     return {} if row is None or not row.metadata_json else json.loads(row.metadata_json)
 
 
+async def card_metas(
+    session: AsyncSession, shop_id: uuid.UUID, card_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    """``card_meta`` of many cards in one query (a card without a row reads ``{}``)."""
+    ids = list(card_ids)
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(ActionCard.id, ActionCard.metadata_json).where(
+            ActionCard.shop_id == shop_id, ActionCard.id.in_(ids)
+        )
+    )
+    got = {i: json.loads(raw) if raw else {} for i, raw in rows.all()}
+    return {i: got.get(i, {}) for i in ids}
+
+
 async def set_meta(
     session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, patch: Mapping[str, Any]
 ) -> None:
@@ -582,60 +602,6 @@ async def write_event(
             payload={"change_kind": change_kind, **payload},
         ),
     )
-
-
-# ------------------------------------------------------------------------------- locks
-
-
-async def locked_products(
-    session: AsyncSession, shop_id: uuid.UUID, now: datetime | None
-) -> dict[str, str]:
-    """Products held by an open plan: sent / approved cards, and executed ones until the
-    measurement plan ends (14 days when the card has no plan). A product inside an active
-    mega_sale window is held the same way (the mega_sale card lists its children's products)."""
-    rows = (
-        await session.execute(
-            select(ShopProposal.id, ShopProposal.status, ActionCard.metadata_json)
-            .join(ActionCard, ActionCard.id == ShopProposal.id)
-            .where(
-                ShopProposal.shop_id == shop_id,
-                ActionCard.status == CARD_STATUS,
-                ShopProposal.status.in_(LOCKING_STATUSES),
-            )
-        )
-    ).all()
-    executed_at: dict[uuid.UUID, datetime] = {}
-    executed_ids = [r.id for r in rows if r.status == STATUS_EXECUTED]
-    if executed_ids:
-        for ex in await session.execute(
-            select(ShopProposalExecution.proposal_id, ShopProposalExecution.executed_at).where(
-                ShopProposalExecution.proposal_id.in_(executed_ids)
-            )
-        ):
-            executed_at[ex.proposal_id] = max(
-                ex.executed_at, executed_at.get(ex.proposal_id, ex.executed_at)
-            )
-    out: dict[str, str] = {}
-    for r in rows:
-        meta = json.loads(r.metadata_json or "{}")
-        if r.status == STATUS_EXECUTED and meta.get("measure_cut_at"):
-            continue  # a newer change cut this measurement: the product is free again
-        until = meta.get("lock_until")
-        if (
-            until
-            and now is not None
-            and r.status != STATUS_EXECUTED
-            and now > datetime.fromisoformat(until)
-        ):
-            continue  # the mega_sale window is over
-        if r.status == STATUS_EXECUTED and now is not None:
-            started = executed_at.get(r.id)
-            days = int(meta.get("plan_days") or 14)
-            if started is not None and now > started + timedelta(days=days):
-                continue
-        for item in meta.get("locked_items", []):
-            out.setdefault(str(item), f"{r.status}:{r.id}")
-    return out
 
 
 # ---------------------------------------------------------------------------- sim priors

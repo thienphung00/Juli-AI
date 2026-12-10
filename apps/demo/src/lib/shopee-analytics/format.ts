@@ -12,6 +12,7 @@ import {
   formatPercentPoints,
   isShown,
 } from "../number-format";
+import { shortDate } from "../vn-format";
 
 export const DASH = NUM_DASH;
 const MINUS = NUM_MINUS;
@@ -112,8 +113,7 @@ export function toneOfChip(chip: Chip, invert = false): Tone {
 /** "01/11" from "2026-11-01". */
 export function dayMonth(iso: string | null | undefined): string {
   if (!iso) return DASH;
-  const [, m, d] = iso.slice(0, 10).split("-");
-  return m && d ? `${d}/${m}` : DASH;
+  return shortDate(iso.slice(0, 10));
 }
 
 /** "01/11–30/11". */

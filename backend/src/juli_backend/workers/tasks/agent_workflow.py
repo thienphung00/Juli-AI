@@ -901,6 +901,10 @@ async def _construct_runner(
         # access it on resume without a second vendor call. Retrieved from
         # run.state (the persisted RunState.product_detail).
         product_detail=run.state.get("product_detail"),
+        # B9: no `sku_refs=` here on purpose -- the executor builds the closed
+        # `sku_ref` map from the run's product read (this leg's
+        # get_product_information, else the product_detail above), for every
+        # leg this function builds (LLM, lever flow, content, revert, resume).
         # P8-C: every recorded WRITE persists its fields' before/after values
         # on this run (`run_write_values`), through the ledger's own session.
         write_value_recorder=run_changes_module.SqlWriteValueRecorder(

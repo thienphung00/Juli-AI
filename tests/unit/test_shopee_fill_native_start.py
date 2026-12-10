@@ -1,0 +1,210 @@
+"""D413 / D375 (batch 9 t1g4): the native-schedule set and the fill payload's period. A native
+kind's forward job is served before the card's planned start, so its payload start must BE the
+planned start (never "now + 2 h"). Synthetic data only; SQLite for the served-job tests."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import update
+
+from juli_backend.models.shop_proposals import ShopProposal
+from juli_backend.services.shop_proposals import lifecycle
+from juli_backend.services.shopee_recommendations import fill_queue, kinds
+from tests.unit import test_p97_fill_queue as fq
+from tests.unit.test_shopee_reco_routes import NOW
+
+shop = fq.shop
+flag_on = fq._flag_on
+_approve = fq._approve
+_jobs = fq._jobs
+
+#: the D413 capture (sc-native-schedule-2026-12-10): kinds whose Seller Centre form keeps a
+#: future start and lists it as upcoming
+CAPTURED_NATIVE = frozenset(
+    {
+        "product_discount",
+        "bundle_deal",
+        "add_on",
+        "gift",
+        "flash_sale",
+        "min_spend_voucher",
+        "review_voucher",
+        "voucher_cap",
+        "ads_new_campaign",
+        "affiliate_target_campaign",
+        "affiliate_invite",
+    }
+)
+#: 10:00 on 08/10/2026 in Vietnam (NOW is 03:00 UTC)
+START = date(2026, 10, 15)
+END = date(2026, 10, 21)
+
+
+def _shopee(day: date, hh: int = 0, mm: int = 0) -> str:
+    return datetime(day.year, day.month, day.day, hh, mm).strftime("%H:%M %d-%m-%Y")
+
+
+def _retime(job_kind: str, payload: dict, **kw) -> dict:
+    args = {"planned_start": START, "planned_end": END, "chosen_end": None, "now": NOW}
+    args.update(kw)
+    return fill_queue.retime_for_planned_start(job_kind, payload, **args)
+
+
+# ----------------------------------------------------------------------------- N1 / N5
+
+
+def test_the_write_method_matrix_matches_the_capture_for_all_34_kinds():
+    assert len(kinds.KINDS) == 34
+    assert frozenset(kinds.NATIVE_SCHEDULE_KINDS) == CAPTURED_NATIVE
+    for kind in kinds.KINDS:
+        want = (
+            lifecycle.METHOD_CONNECTOR_NATIVE
+            if kind in CAPTURED_NATIVE
+            else lifecycle.METHOD_CONNECTOR_NON_NATIVE
+        )
+        assert kinds.WRITE_METHODS[kind] == want, kind
+
+
+def test_the_add_on_page_path_is_the_verified_capture_path():
+    page = kinds.KINDS["add_on"].page
+    assert page.path == "/portal/marketing/add-on-deal/create"
+    assert page.verified is True
+    assert kinds.KINDS["gift"].page.path == page.path
+
+
+# ----------------------------------------------------------------------------- N2
+
+
+def test_a_voucher_starts_at_the_planned_start_and_ends_at_the_planned_end():
+    old = {
+        "starts_at": _shopee(date(2026, 10, 8), 12),
+        "ends_at": _shopee(date(2026, 10, 9), 11, 59),
+    }
+    out = _retime("voucher", old)
+    assert out["starts_at"] == _shopee(START)
+    assert out["ends_at"] == _shopee(END, 23, 59)
+
+
+def test_the_sellers_chosen_end_is_kept_over_the_planned_end():
+    out = _retime(
+        "voucher",
+        {"starts_at": _shopee(START), "ends_at": _shopee(date(2026, 10, 18), 23, 59)},
+        chosen_end=date(2026, 10, 18),
+    )
+    assert out["ends_at"] == _shopee(date(2026, 10, 18), 23, 59)
+
+
+def test_a_discount_programme_never_starts_before_the_next_full_hour():
+    late = datetime(2026, 10, 14, 16, 45)  # 23:45 VN on 14/10, planned start 15/10
+    out = _retime("product_discount", {"starts_at": "x", "ends_at": "y"}, now=late)
+    assert out["starts_at"] == _shopee(START)  # next full hour = 00:00 on 15/10
+    out = _retime(
+        "product_discount", {"starts_at": "x", "ends_at": "y"}, now=late - timedelta(minutes=50)
+    )
+    assert out["starts_at"] == _shopee(START)
+
+
+def test_a_voucher_is_raised_to_ten_minutes_ahead_when_the_start_is_that_close():
+    late = datetime(2026, 10, 14, 16, 55)  # 23:55 VN on 14/10
+    out = _retime("voucher", {"starts_at": "x", "ends_at": "y"}, now=late)
+    assert out["starts_at"] == _shopee(START, 0, 5)
+
+
+def test_combo_add_on_and_gift_are_raised_to_one_hour_ahead():
+    late = datetime(2026, 10, 14, 16, 55)  # 23:55 VN on 14/10
+    for job_kind in ("combo", "add_on", "gift"):
+        out = _retime(job_kind, {"starts_at": "x", "ends_at": "y"}, now=late)
+        assert out["starts_at"] == _shopee(START, 0, 55), job_kind
+        assert out["ends_at"] == _shopee(END, 23, 59), job_kind
+
+
+def test_a_sellers_own_hour_on_the_planned_day_is_kept():
+    out = _retime("combo", {"starts_at": _shopee(START, 14, 30), "ends_at": _shopee(END, 23, 59)})
+    assert out["starts_at"] == _shopee(START, 14, 30)
+
+
+def test_a_flash_sale_slot_moves_to_the_planned_day_and_keeps_its_hour_and_label():
+    slot = {
+        "day": "2026-10-09",
+        "label": "19:00:00 - 21:00:00",
+        "starts_at": _shopee(date(2026, 10, 9), 19),
+        "hours": 2,
+    }
+    out = _retime("flash_sale", {"slot": slot, "units": 5})
+    assert out["slot"]["day"] == START.isoformat()
+    assert out["slot"]["starts_at"] == _shopee(START, 19)
+    assert out["slot"]["label"] == slot["label"] and out["units"] == 5
+    assert slot["day"] == "2026-10-09"  # the stored payload is not mutated
+
+
+def test_the_end_is_at_least_one_hour_after_the_start():
+    out = _retime(
+        "combo",
+        {"starts_at": "x", "ends_at": "y"},
+        planned_end=START,
+        now=datetime(2026, 10, 14, 16, 55),
+    )
+    assert out["starts_at"] == _shopee(START, 0, 55)
+    assert out["ends_at"] == _shopee(START, 23, 59)
+    out = _retime("combo", {"starts_at": _shopee(START, 23, 30), "ends_at": "y"}, planned_end=START)
+    assert out["ends_at"] == _shopee(START + timedelta(days=1), 0, 30)
+
+
+# ----------------------------------------------------------------------------- N3
+
+
+def test_a_planned_start_today_past_or_none_leaves_the_payload_as_it_was():
+    payload = {
+        "starts_at": _shopee(date(2026, 10, 8), 12),
+        "ends_at": _shopee(date(2026, 10, 9), 11, 59),
+    }
+    for start in (date(2026, 10, 8), date(2026, 9, 1), None):
+        for job_kind in ("voucher", "combo", "product_discount", "add_on", "gift"):
+            out = _retime(job_kind, payload, planned_start=start)
+            assert out is payload, (job_kind, start)
+    slot_payload = {"slot": {"day": "2026-10-09", "starts_at": _shopee(date(2026, 10, 9), 9)}}
+    assert _retime("flash_sale", slot_payload, planned_start=date(2026, 10, 8)) is slot_payload
+
+
+def test_a_kind_without_a_period_is_not_touched():
+    payload = {"open_path": "/x", "budget": {"mode": "unlimited"}}
+    assert _retime("ads_edit", payload) is payload
+
+
+# ----------------------------------------------------------------------------- served jobs
+
+
+async def _plan(session, card_id, day: date | None) -> None:
+    await session.execute(
+        update(ShopProposal).where(ShopProposal.id == card_id).values(planned_start=day)
+    )
+    await session.commit()
+
+
+async def _served_payload(session, seeded) -> dict:
+    (row,) = await fill_queue.jobs_for_shop(session, seeded.shop_id, now=NOW)
+    return row["payload"]
+
+
+async def test_a_served_native_voucher_job_carries_the_cards_planned_period(session, shop):
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])  # min_spend_voucher, native since D413
+    (job,) = await _jobs(session, seeded)
+    stored = dict(job.payload)
+    day = lifecycle.vn_day(NOW) + timedelta(days=6)
+    await _plan(session, ids[0], day)
+    payload = await _served_payload(session, seeded)
+    assert payload["starts_at"] == _shopee(day)
+    assert payload["ends_at"] == _shopee(day + timedelta(days=13), 23, 59)  # default 14-day plan
+    assert payload["name"] == stored["name"]
+    assert job.payload == stored  # computed at serve time, never written back
+
+
+async def test_a_served_native_job_with_a_planned_start_today_or_none_is_unchanged(session, shop):
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])
+    (job,) = await _jobs(session, seeded)
+    for day in (None, lifecycle.vn_day(NOW)):
+        await _plan(session, ids[0], day)
+        assert await _served_payload(session, seeded) == job.payload

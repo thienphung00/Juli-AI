@@ -450,9 +450,14 @@ def _campaign_may_run(change_after: Any, executed: date | None, today: date) -> 
 
 class ServiceData:
     def __init__(
-        self, factory: SessionFactory, shop_id: uuid.UUID, platform: str = "shopee"
+        self,
+        factory: SessionFactory,
+        shop_id: uuid.UUID,
+        platform: str = "shopee",
+        now: Callable[[], datetime] | None = None,
     ) -> None:
         self._f, self.shop, self.platform = factory, shop_id, platform
+        self._clock = now
         #: the listings, read once per ask (`catalog_search` runs per word pair of a message)
         self._items_cache: dict[str, tuple[str, str | None]] | None = None
 
@@ -688,6 +693,64 @@ class ServiceData:
             a=a,
             b=b,
         )
+
+    def _now_utc(self) -> datetime:
+        """The clock as the screens' routes read it: naive UTC."""
+        at = self._clock() if self._clock is not None else datetime.now(UTC)
+        return at.astimezone(UTC).replace(tzinfo=None) if at.tzinfo else at
+
+    async def stock_needs(self) -> list[dict[str, Any]]:
+        """B2: the products' stock as Kế hoạch's "Tồn kho" block reads it: `restock.shop_needs`
+        grouped by `group_products`, as `restock.to_json` (the same numbers, no second formula);
+        each product and variation also carries `days_left` = runs_out_on - today (the forecast's
+        own day count). TikTok has no stock history: [] (unknown, never 0)."""
+        if self._tiktok:
+            return []
+        from juli_backend.services.stock_alert import restock
+        from juli_backend.services.stock_alert import stock_basis as sb
+
+        now = self._now_utc()
+        async with self._f() as s:
+            try:
+                needs, _plan = await restock.shop_needs(s, self.shop, now)
+            finally:
+                await s.rollback()
+        today = sb.local_day(now)
+        products = restock.to_json(restock.group_products(needs, {}))["products"]
+        for p in products:
+            for x in (p, *p["skus"]):
+                end = x["runs_out_on"]
+                x["days_left"] = None if end is None else (date.fromisoformat(end) - today).days
+        return list(products)
+
+    async def market_price(self, item_id: str) -> dict[str, Any] | None:
+        """B2: the product page's "Giá thị trường" for the Shopee product, as the seller sees it
+        (`market_price.seller_view`: median, average, similar listings, unit, keyword, date, stale,
+        the seller's own price). The market tables are read in `market_price`'s own `ops_role`
+        block; a refusal there is `available: false` (`market_closed`), never an error. None = no
+        such product / no Shopee data; TikTok has no market read."""
+        if self._tiktok:
+            return None
+        from juli_backend.services.shopee_builder import market_price as mp
+        from juli_backend.services.shopee_builder import service as builder
+
+        async with self._f() as s:
+            try:
+                full = await mp.market_price(
+                    s,
+                    self.shop,
+                    item_id,
+                    variation_id=None,
+                    draft_price=None,
+                    as_of=None,
+                    now=self._now_utc(),
+                    closest=False,
+                )
+                return mp.seller_view(full)
+            except (builder.NoShopeeData, LookupError):
+                return None
+            finally:
+                await s.rollback()
 
     async def open_cards(self) -> list[dict[str, Any]]:
         """Open cards (``changes_requested`` included) plus executed ones within 28 days (G4); an

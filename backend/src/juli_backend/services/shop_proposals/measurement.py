@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.ingest import PlatformDailyMetric
+from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import (
     METHOD_SELF_BASELINE,
     STATUS_EXECUTED,
@@ -47,7 +48,8 @@ from juli_backend.models.shop_proposals import (
 )
 from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.ops.overview import list_shops
-from juli_backend.services.shop_proposals import self_baseline
+from juli_backend.services.shop_proposals import lifecycle, self_baseline
+from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shop_proposals.self_baseline import DayTotals, Outcome
 from juli_backend.services.shopee_kpi import contract_excluded_days
 
@@ -147,6 +149,7 @@ async def _due(
             ShopProposal.kind,
             ShopProposal.change_after,
             func.min(ShopProposalExecution.executed_at),
+            ShopProposal.planned_start,
         )
         .join(ShopProposalExecution, ShopProposalExecution.proposal_id == ShopProposal.id)
         .where(
@@ -157,7 +160,11 @@ async def _due(
             ShopProposalExecution.verified_at.is_not(None),
         )
         .group_by(
-            ShopProposal.id, ShopProposal.item_id, ShopProposal.kind, ShopProposal.change_after
+            ShopProposal.id,
+            ShopProposal.item_id,
+            ShopProposal.kind,
+            ShopProposal.change_after,
+            ShopProposal.planned_start,
         )
     )
     if proposal_id is not None:
@@ -178,11 +185,17 @@ async def _due(
             pid,
             str(item),
             target_metric(kind, after or {}),
-            executed_at.date(),
+            day_zero(executed_at, planned_start),
             newest.get(pid, {}),
         )
-        for pid, item, kind, after, executed_at in proposals
+        for pid, item, kind, after, executed_at, planned_start in proposals
     ]
+
+
+def day_zero(executed_at: datetime, planned_start: date | None) -> date:
+    """L5 / D375: day 0 = max(VN day of the execution, the planned period start)."""
+    day = lifecycle.vn_day(executed_at)
+    return max(day, planned_start) if planned_start is not None else day
 
 
 def _could_advance(due: _Due, covered_through: date | None) -> bool:
@@ -298,6 +311,7 @@ async def measure_shop_proposals(
     )
     written = measured = no_data = 0
     async with with_shop_scope(session, shop_id):
+        closed = await _closed_ids(session, shop_id, [d.proposal_id for d in todo])
         for due in todo:
             series = await _read_series(session, shop_id, due)
             if not series:
@@ -317,7 +331,9 @@ async def measure_shop_proposals(
             await session.execute(insert(ShopProposalResult), rows)
             data_version.bump_after_commit(session, shop_id)  # B8: results and status are shown
             written += len(rows)
-            if outcome.of(due.target).verdict != self_baseline.VERDICT_OPEN:
+            if outcome.of(due.target).verdict != self_baseline.VERDICT_OPEN and _may_measure(
+                due.proposal_id in closed
+            ):
                 await session.execute(
                     update(ShopProposal)
                     .where(
@@ -333,6 +349,36 @@ async def measure_shop_proposals(
         written=written,
         measured=measured,
     )
+
+
+async def _closed_ids(
+    session: AsyncSession, shop_id: uuid.UUID, ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The closed cards among ``ids`` (D387 / D175 ``lifecycle.closed_at``), in one query."""
+    if not ids:
+        return set()
+    rows = await session.scalars(
+        select(ActionCard.id).where(
+            ActionCard.shop_id == shop_id,
+            ActionCard.id.in_(ids),
+            ActionCard.metadata_json.like(lifecycle.CLOSED_LIKE),
+        )
+    )
+    return set(rows.all())
+
+
+def _may_measure(is_closed: bool) -> bool:
+    """G2: the measurement end moves a card to ``measured``; a closed card stays closed (the
+    reading is still written, the status is not moved)."""
+    if not is_closed:
+        return True
+    try:
+        lifecycle.check_transition(
+            lifecycle.METHOD_CONNECTOR_NON_NATIVE, lifecycle.STATE_CLOSED, lifecycle.STATE_MEASURED
+        )
+    except ProposalError:
+        return False
+    return True
 
 
 async def measure_all(

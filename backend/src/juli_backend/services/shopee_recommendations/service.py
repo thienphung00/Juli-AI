@@ -54,6 +54,7 @@ from juli_backend.models.shopee_plans import PLAN_DRAFT, ShopRecoPlan, ShopRecoP
 from juli_backend.services.card_events import keys, verification
 from juli_backend.services.forecast import triggers as trg
 from juli_backend.services.shop_proposals import cycle as proposals
+from juli_backend.services.shop_proposals import lifecycle, lifecycle_sweep
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_analytics import loaders
 from juli_backend.services.shopee_analytics.critical import build_critical
@@ -84,7 +85,7 @@ from juli_backend.services.shopee_recommendations import targets as multi
 from juli_backend.services.shopee_recommendations.cards import build_card
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.generators import generate
-from juli_backend.services.shopee_recommendations.kinds import KINDS, spec
+from juli_backend.services.shopee_recommendations.kinds import KINDS, kind_label, spec
 from juli_backend.services.shopee_recommendations.learning import executed_change_days
 from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.mega import (
@@ -109,6 +110,7 @@ from juli_backend.services.shopee_recommendations.ranking import (
 ERROR_NO_DATA = "reco_no_data"
 ERROR_UNKNOWN_CARD = "reco_card_not_found"
 ERROR_BAD_INPUT = "reco_invalid"
+ERROR_DUPLICATE_OPEN = "reco_duplicate_open"
 SELLER_HIDDEN = (STATUS_DRAFT, STATUS_WITHDRAWN, "superseded")
 OPEN_STATUSES = product_queue.OPEN_STATUSES
 
@@ -517,6 +519,12 @@ def target_rows(card: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [{k: t.get(k) for k in keys} for t in card.get(multi.KEY) or []]
 
 
+def _ends_on(cs: Any) -> date:
+    if cs.cut_at is not None:
+        return lifecycle.vn_day(cs.cut_at)
+    return lifecycle.vn_day(cs.started_at) + timedelta(days=int(cs.window_days or 0))
+
+
 async def measurement_states(
     session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID]
 ) -> dict[str, dict[str, Any]]:
@@ -536,6 +544,8 @@ async def measurement_states(
                     "label": (cs.result or {}).get("label"),
                     "window_days": cs.window_days,
                     "window_closed": cs.status in (change_sets.SET_DONE, change_sets.SET_CUT),
+                    # D175 / D221: the measurement's last VN day (a cut set: the cut day)
+                    "ends_on": _ends_on(cs).isoformat(),
                     "actual": (cs.result or {}).get("actual"),
                     "group": (cs.result or {}).get("group"),
                     "measured_with": [
@@ -621,6 +631,7 @@ def _summary(
         "cycle": p.cycle,
         "family": card["family"],
         "family_label": card["family_label"],
+        "kind_label": kind_label(card["change_kind"], card.get("kind_label")),
         "change_kind": card["change_kind"],
         "legacy": legacy_of(card),
         "targets": target_rows(card),
@@ -877,6 +888,8 @@ async def _list_cards(
         }
         for p, _ in rows
     }
+    life = await lifecycle_sweep.card_facts(session, shop_id, rows)
+    today = lifecycle.vn_day(_naive(now or datetime.now(UTC)))
     for p, card in rows:
         gone = str(p.id) in expired
         if audience == "seller" and _hidden_from_seller(p, gone):
@@ -890,10 +903,13 @@ async def _list_cards(
             continue
         if section and card.get("wiring_key") != section:
             continue
-        if status and status != ("expired" if gone else p.status):
+        fields = lifecycle_sweep.api_fields(life.get(p.id), today, card.get("change_kind"))
+        # L11: a lifecycle state (closed, overdue, live, ...) filters as well as a status
+        if status and status not in ("expired" if gone else p.status, fields["state"]):
             continue
         meta = await store.card_meta(session, shop_id, p.id)
         summary = _summary(p, card, meta, measuring, plan_codes_, measured.get(str(p.id)))
+        summary.update(fields)
         summary["verification"] = {"state": states.get(p.id)}
         summary.update(jobs_by_card[p.id])
         if audience == "seller":
@@ -1024,6 +1040,10 @@ async def card_detail(
             or view.shows_reading(e.occurred_at, e.payload)
         ],
     }
+    life = await lifecycle_sweep.card_facts(session, shop_id, [(p, card)])
+    out.update(
+        lifecycle_sweep.api_fields(life.get(p.id), lifecycle.vn_today(), card.get("change_kind"))
+    )
     approved = await _approved_with(session, shop_id, card_id)
     if approved is not None:
         out["approved_with"] = approved
@@ -1805,6 +1825,41 @@ async def _forward_job(
     return next((j for j in rows if not fill_queue.is_aux(j)), None)
 
 
+async def replan(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    card_id: uuid.UUID,
+    *,
+    start: date,
+    end: date | None = None,
+    now: datetime,
+) -> dict[str, Any]:
+    """D375 / L2: re-plan a quá hạn card to new dates. The overdue marker goes, its history stays
+    (``lifecycle.replanned``); refused when the card is not quá hạn, the start is in the past (VN),
+    or an open twin took its product meanwhile (the duplicate rule still holds)."""
+    p, card = await _proposal(session, shop_id, card_id)
+    meta = await store.card_meta(session, shop_id, card_id)
+    life = lifecycle.facts_meta(meta)
+    if p.status != STATUS_APPROVED or "overdue_since" not in life or "closed_at" in life:
+        raise ProposalError(lifecycle.ERROR_ILLEGAL, 409, "Chỉ thẻ quá hạn mới lên lịch lại được.")
+    moment = _naive(now)
+    if start < lifecycle.vn_day(moment) or (end is not None and end < start):
+        raise ProposalError(ERROR_BAD_INPUT, 422, "Ngày lên lịch lại không hợp lệ.")
+    target = (
+        lifecycle.STATE_SCHEDULED if start > lifecycle.vn_day(moment) else lifecycle.STATE_APPROVED
+    )
+    await lifecycle_sweep.guard(session, shop_id, p, card, target, now=moment)
+    if await store.find_open_duplicate(session, shop_id, card, exclude_id=p.id) is not None:
+        raise ProposalError(ERROR_DUPLICATE_OPEN, 409, "Sản phẩm đã có thẻ cùng thay đổi đang mở.")
+    await store.set_meta(
+        session, shop_id, p.id, lifecycle.replan_patch(meta, planned_end=end, now=moment)
+    )
+    p.planned_start = start
+    p.updated_at = moment
+    await session.flush()
+    return {"id": str(p.id), "planned_start": start.isoformat()}
+
+
 async def mark_executed(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -1833,11 +1888,15 @@ async def mark_executed(
     p, card = await _proposal(session, shop_id, card_id)
     if p.status != STATUS_APPROVED:
         raise ProposalError("proposal_bad_state", 409, f"a {p.status} card cannot be marked done")
+    # G2: closed -> executed, or a non-native card held until its start, is refused (409)
+    await lifecycle_sweep.guard(session, shop_id, p, card, lifecycle.STATE_EXECUTED, now=now)
+    life = lifecycle.facts_meta(await store.card_meta(session, shop_id, card_id))
     approved = await _approved_with(session, shop_id, card_id)
     sheet = (approved or {}).get("execution_sheet") or card["execution_sheet"]
     changes = [dict(c) for c in sheet["changes"]]
     actor_id = user_id or staff_id
-    if auto_plan and p.lever_plan_id is None and actor_id and when.date() >= now.date():
+    when_day = lifecycle.vn_day(when)  # L5: the VN business day of the execution
+    if auto_plan and p.lever_plan_id is None and actor_id and when_day >= lifecycle.vn_day(now):
         # Option B (2026-11-16): a card executed from Thực hiện outside any plan joins the plan of
         # the month, so the Kế hoạch (and its Excel) lists it
         from juli_backend.services.shopee_recommendations import executed_plans
@@ -1846,8 +1905,8 @@ async def mark_executed(
             session,
             shop_id,
             p,
-            key=f"{executed_plans.KEY_MONTH}:{when:%Y-%m}",
-            on=when.date(),
+            key=f"{executed_plans.KEY_MONTH}:{when_day:%Y-%m}",
+            on=when_day,
             actor=manual.Actor("seller" if user_id else "staff", actor_id),
             now=now,
         )
@@ -1946,7 +2005,16 @@ async def mark_executed(
             change_kind=card["change_kind"],
             subject=subject,
         )
-    await store.set_meta(session, shop_id, card_id, {"executed_at": when.isoformat()})
+    meta_patch: dict[str, Any] = {"executed_at": when.isoformat()}
+    if life.get("overdue_since") is not None:  # a late execution of a quá hạn card (D375)
+        meta_patch.update(
+            lifecycle.replan_patch(
+                await store.card_meta(session, shop_id, card_id),
+                planned_end=life.get("planned_end"),
+                now=now,
+            )
+        )
+    await store.set_meta(session, shop_id, card_id, meta_patch)
     await revert_fill.queue_readback_after_executed(session, shop_id, card_id, now=now)  # F3.2
     await _requeue(session, p, now)  # executed closes the card for the queue at once
     from juli_backend.services.shopee_recommendations import plans

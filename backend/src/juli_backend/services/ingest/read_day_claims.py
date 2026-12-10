@@ -693,12 +693,18 @@ async def assign_role(
     comps: Computers,
     now: datetime,
     connector_version: str | None = None,
+    force_primary: bool = False,
 ) -> RoleDecision:
     """Read the shop's primary, decide this caller's role and (when it becomes primary) write it.
-    No Redis (or an error): everyone is primary."""
+    No Redis (or an error): everyone is primary. ``force_primary`` (R2-4): the caller holds the
+    day's read lease (``read_lease``), so it is the primary, written for the older computers."""
     store = get_primary_store()
     key = f"{_PRIMARY_PREFIX}{shop_id}"
     caller = str(token_id)
+    if force_primary:
+        ttl = int(PRIMARY_TTL.total_seconds())
+        await store.set(key, _value(caller, now.timestamp()), ttl, only_if_absent=False)
+        return RoleDecision(ROLE_PRIMARY)
     ok, value = await store.get(key)
     if not ok:
         return RoleDecision(ROLE_PRIMARY)

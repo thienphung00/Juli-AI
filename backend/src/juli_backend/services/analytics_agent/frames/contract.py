@@ -25,6 +25,9 @@ FIGURES_KEY = "figures"
 FrameName = Literal[
     "ads", "ads_total", "voucher_plan", "voucher_analysis", "comparison", "next_steps"
 ]
+#: figures that only ride a data answer (no frame of their own): the stock and the market price
+#: of B2, kept with the answer (`followup.keep`) and read by the validator as evidence
+CARRIED_FRAMES = ("stock", "market_price")
 
 
 class WindowFig(TypedDict, total=False):
@@ -200,6 +203,36 @@ class VoucherAnalysisFigures(TypedDict, total=False):
     total: VoucherRun
 
 
+# ------------------------------------------------------------------ stock, market price (B2)
+
+
+class StockFigures(TypedDict, total=False):
+    """`DataPort.stock_needs` as `restock.to_json` gives it (the Kế hoạch "Tồn kho" numbers)."""
+
+    frame: Literal["stock"]
+    lead_days: int
+    cover_days: int
+    products: list[dict[str, Any]]
+
+
+class MarketPriceFigures(TypedDict, total=False):
+    """`market_price.seller_view`: only what the seller may see of the market."""
+
+    frame: Literal["market_price"]
+    item_id: str
+    name: str
+    median: float | None
+    average: float | None
+    n_similar: int | None
+    unit: str | None
+    keyword: str | None
+    collected_on: str | None
+    stale: bool
+    own_price_per_unit: float | None
+    own_vs_median_pct: float | None
+    own_vs_average_pct: float | None
+
+
 # ------------------------------------------------------------------ comparison
 
 
@@ -256,6 +289,7 @@ class Step4:
 
 
 __all__ = [
+    "CARRIED_FRAMES",
     "FIGURES_KEY",
     "AdsCampaign",
     "AdsChange",
@@ -266,7 +300,9 @@ __all__ = [
     "ComparisonFigures",
     "ComparisonRow",
     "FrameName",
+    "MarketPriceFigures",
     "Step4",
+    "StockFigures",
     "UnderBudgetDay",
     "VoucherAnalysisFigures",
     "VoucherGroup",

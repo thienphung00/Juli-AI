@@ -23,6 +23,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, quote_plus
 
 import pytest
 import yaml
@@ -1231,7 +1232,8 @@ def test_screen_walk_writes_the_module_type_next_to_the_copied_spec(vps: dict[st
         ),
     )
     r = _vps(vps, "screen")
-    assert (r.returncode, r.stdout) == (0, summary + "\n"), r.stderr
+    # b9: api.json has no sandbox shop here, so one walk and the note
+    assert (r.returncode, r.stdout) == (0, summary + " shops=1 sandbox=no-shop\n"), r.stderr
     assert json.loads((pw / "run" / "package.json").read_text()) == {"type": "module"}
 
 
@@ -1272,6 +1274,49 @@ def test_screen_walk_failure_prints_the_last_error_line_never_the_login(
     assert "***" in r.stdout and SECRET_PW not in r.stdout + r.stderr
 
 
+def test_screen_walk_failure_redacts_url_encoded_and_json_escaped_copies(
+    vps: dict[str, Any],
+) -> None:
+    """B9: the login also leaks as %XX (either hex case) in a URL and as \\" \\/ \\u0026 in JSON."""
+    _node_env(vps)
+    pw_raw = 'p@s/"&< !*()'
+    email = "a+b@x.invalid"
+    forms = [
+        # encodeURIComponent keeps ! * ( ) raw and writes a space as %20; form encoding uses +
+        quote(pw_raw, safe="!*()"),
+        quote_plus(pw_raw, safe="*"),
+        quote_plus(email, safe="*"),
+        _json_inner(pw_raw).replace("u003c", "u003C"),
+        pw_raw,
+        email,
+        quote(pw_raw, safe=""),
+        quote(email, safe=""),
+        re.sub(r"%[0-9A-F]{2}", lambda m: m.group().lower(), quote(pw_raw, safe="")),
+        _json_inner(pw_raw),
+        _json_inner(email),
+    ]
+    line = "Error: goto " + " ".join(f"v{i}={f}" for i, f in enumerate(forms))
+    _screen_home(vps, browser=True, playwright_body=f"printf '%s\\n' '{line}' >&2\nexit 1")
+    (vps["home"] / "juli-live-check.env").write_text(
+        f"LIVE_SCREEN_EMAIL={email}\nLIVE_SCREEN_PASSWORD={pw_raw}\n"
+    )
+    r = _vps(vps, "screen")
+    out = r.stdout + r.stderr
+    assert r.returncode == 2 and r.stdout.count("\n") == 1
+    assert "last-error=" in r.stdout and "***" in r.stdout
+    for form in forms:
+        assert form not in out, form
+    assert "%40" not in out and "%2f" not in out.lower() and "u0026" not in out
+
+
+def _json_inner(text: str) -> str:
+    """The text as a JSON encoder that also escapes slashes and <>& would write it."""
+    inner = json.dumps(text)[1:-1].replace("/", "\\/")
+    for ch, esc in (("<", "u003c"), (">", "u003e"), ("&", "u0026")):
+        inner = inner.replace(ch, "\\" + esc)
+    return inner
+
+
 def test_screen_walk_failure_without_any_error_line_keeps_the_bare_exit(
     vps: dict[str, Any],
 ) -> None:
@@ -1295,3 +1340,144 @@ def test_the_playwright_pin_is_exact_in_the_script_doc() -> None:
     head = (REPO / "infra/scripts/live-check-vps.sh").read_text()[:6000]
     assert "--save-exact @playwright/test@1.61.1" in head
     assert "error=no-browser" in head
+
+
+# ---------------------------------------------------------------------------- b9: sandbox walk
+#: the sandbox shop = the TikTok-side shop of the reviewer (test) account, safe to read and write
+SANDBOX_PW = "sandbox-Pw-9f3"  # fabricated
+SANDBOX_EMAIL = "sandbox-reviewer@example.invalid"  # fabricated
+API_TWO = {
+    "window": {"start": "2026-12-01", "end": "2026-12-07"},
+    "shops": [
+        {"label": "sample 0f0e0d0c (shopee)", "skipped": False, "values": {}},
+        {"label": "real 1a1b1c1d (tiktok)", "skipped": False, "values": {}},
+        {"label": "sandbox 2a2b2c2d (tiktok)", "skipped": False, "values": {}},
+    ],
+}
+#: the fake playwright: one summary per walk (by LIVE_SCREEN_KIND), and the login each walk got
+_PER_KIND = (
+    'echo "$LIVE_SCREEN_KIND $LIVE_SCREEN_EMAIL" >>"$HOME/walks.txt"\n'
+    'if [ "$LIVE_SCREEN_KIND" = sandbox ]; then S="screens=5 mismatches=1 failed=0"; '
+    'else S="screens=5 mismatches=0 failed=0"; fi\n'
+    'echo "SCREEN_WALK tag=$LIVE_SCREEN_TAG $S" >"$LIVE_SCREEN_OUT_DIR/screen-summary.txt"\n'
+    '[ "$LIVE_SCREEN_KIND" = sandbox ] && exit 1\nexit 0'
+)
+
+
+def _api_two(v: dict[str, Any], api: dict[str, Any] = API_TWO) -> None:
+    (v["home"] / "live-checks" / TAG / "api.json").write_text(json.dumps(api, indent=2))
+
+
+def test_live_mode_includes_the_sandbox_shop(vps: dict[str, Any]) -> None:
+    home = vps["home"]
+    (home / ".juli-prod-ro.dsn").write_text("postgresql://ro@example.invalid/db\n")
+    (home / "juli-live-check.env").write_text("LIVE_SCREEN_EMAIL=a\n")
+    _fake_live_py(
+        vps, f"echo 'LIVE_CHECK tag={TAG} shops=3 metrics=24 new=0 pre_existing=0 unverifiable=4'\n"
+    )
+    assert _vps(vps).returncode == 0
+    args = (home / "args.txt").read_text().split()
+    assert args[:3] == ["fasttrack/bin/live_check.py", "--all-shops", "--include-sandbox"]
+
+
+def test_screen_walk_walks_the_sandbox_shop_with_its_own_login_and_sums_the_counts(
+    vps: dict[str, Any],
+) -> None:
+    _node_env(vps)
+    _screen_home(vps, browser=True, playwright_body=_PER_KIND)
+    _api_two(vps)
+    env = vps["home"] / "juli-live-check.env"
+    env.write_text(
+        env.read_text()
+        + f"LIVE_SCREEN_SANDBOX_EMAIL={SANDBOX_EMAIL}\nLIVE_SCREEN_SANDBOX_PASSWORD={SANDBOX_PW}\n"
+    )
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (
+        1, f"SCREEN_WALK tag={TAG} screens=10 mismatches=1 failed=0 shops=2\n"
+    ), r.stderr  # fmt: skip
+    walks = (vps["home"] / "walks.txt").read_text().splitlines()
+    assert walks == [f"sample {SECRET_EMAIL}", f"sandbox {SANDBOX_EMAIL}"]
+    assert (vps["home"] / "live-checks" / TAG / "sandbox" / "screen-summary.txt").is_file()
+    assert state.parse_screen_line(r.stdout) == {
+        "tag": TAG, "screens": 10, "mismatches": 1, "failed": 0, "shops": 2,
+    }  # fmt: skip
+
+
+def test_screen_walk_sandbox_falls_back_to_the_sample_login(vps: dict[str, Any]) -> None:
+    """The reviewer account holds both pins (sample Shopee, sandbox TikTok): one login is enough."""
+    _node_env(vps)
+    _screen_home(vps, browser=True, playwright_body=_PER_KIND)
+    _api_two(vps)
+    r = _vps(vps, "screen")
+    assert r.stdout == f"SCREEN_WALK tag={TAG} screens=10 mismatches=1 failed=0 shops=2\n"
+    walks = (vps["home"] / "walks.txt").read_text().splitlines()
+    assert walks == [f"sample {SECRET_EMAIL}", f"sandbox {SECRET_EMAIL}"]
+
+
+def test_screen_walk_without_a_sandbox_shop_says_so_and_walks_the_sample_only(
+    vps: dict[str, Any],
+) -> None:
+    _node_env(vps)
+    _screen_home(vps, browser=True, playwright_body=_PER_KIND)
+    _api_two(vps, {**API_TWO, "shops": API_TWO["shops"][:2]})
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (
+        0, f"SCREEN_WALK tag={TAG} screens=5 mismatches=0 failed=0 shops=1 sandbox=no-shop\n"
+    )  # fmt: skip
+    assert (vps["home"] / "walks.txt").read_text().splitlines() == [f"sample {SECRET_EMAIL}"]
+
+
+def test_screen_walk_sandbox_crash_counts_as_failed_and_never_prints_its_login(
+    vps: dict[str, Any],
+) -> None:
+    _node_env(vps)
+    body = (
+        'if [ "$LIVE_SCREEN_KIND" = sandbox ]; then '
+        'echo "Error: login ${LIVE_SCREEN_PASSWORD} for ${LIVE_SCREEN_EMAIL}" >&2; exit 1; fi\n'
+        'echo "SCREEN_WALK tag=$LIVE_SCREEN_TAG screens=5 mismatches=0 failed=0" '
+        '>"$LIVE_SCREEN_OUT_DIR/screen-summary.txt"'
+    )
+    _screen_home(vps, browser=True, playwright_body=body)
+    _api_two(vps)
+    env = vps["home"] / "juli-live-check.env"
+    env.write_text(
+        env.read_text()
+        + f"LIVE_SCREEN_SANDBOX_EMAIL={SANDBOX_EMAIL}\nLIVE_SCREEN_SANDBOX_PASSWORD={SANDBOX_PW}\n"
+    )
+    r = _vps(vps, "screen")
+    assert r.returncode == 1 and r.stdout.count("\n") == 1
+    assert r.stdout.startswith(
+        f"SCREEN_WALK tag={TAG} screens=5 mismatches=0 failed=1 shops=2 sandbox=exit1 "
+        "sandbox-last-error="
+    ), r.stdout
+    out = r.stdout + r.stderr
+    assert "***" in r.stdout
+    assert SANDBOX_PW not in out and SANDBOX_EMAIL not in out
+
+
+def test_screen_line_parses_with_and_without_shops() -> None:
+    line = f"SCREEN_WALK tag={TAG} screens=10 mismatches=0 failed=0 shops=2 sandbox=no-shop"
+    assert state.parse_screen_line(line) == {
+        "tag": TAG, "screens": 10, "mismatches": 0, "failed": 0, "shops": 2,
+    }  # fmt: skip
+
+
+def test_sandbox_switch_selectors_exist_in_the_demo_source() -> None:
+    sb = SCREENS["sandbox"]
+    header = (SRC / "components" / "app-shell" / "shop-header.tsx").read_text()
+    copy = (SRC / "lib" / "reviewer" / "copy.ts").read_text()
+    platform = (SRC / "lib" / "shop-platform.ts").read_text()
+    assert f'data-testid="{sb["switch_testid"]}"' in header
+    assert "`Menu shop ${name}`" in header and sb["menu_button"] == "Menu shop"
+    assert f'className="{sb["platform_line"].lstrip(".")}"' in header
+    assert f'REVIEWER_SANDBOX_SHOP_LABEL = "{sb["switch_text"]}' in copy
+    assert f'tiktok: "{sb["platform_label"]["tiktok"]}"' in platform
+    assert f'shopee: "{sb["platform_label"]["shopee"]}"' in platform
+
+
+def test_the_spec_picks_the_shop_by_kind_and_switches_to_the_sandbox_pin() -> None:
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text()
+    assert 'process.env.LIVE_SCREEN_KIND ?? "sample"' in spec
+    assert "label.startsWith(`${kind} `)" in spec
+    assert "async function ensurePlatform" in spec
+    assert spec.index("await signIn(page)") < spec.index("await ensurePlatform(")

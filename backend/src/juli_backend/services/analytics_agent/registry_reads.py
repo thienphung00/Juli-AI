@@ -10,6 +10,15 @@ from typing import Any
 from juli_backend.services.metrics.compute import _Context, raw_value
 
 
+def aov(gmv: Any, orders: Any) -> float | None:
+    """`aov` = gmv / orders (registry); None when either is missing or there is no order."""
+    if gmv is None or orders is None:
+        return None
+    ctx = _Context({"gmv": Decimal(str(gmv)), "orders": Decimal(str(orders))}, None, {})
+    v = ctx.ref("aov")
+    return float(v) if isinstance(v, Decimal) else None
+
+
 def roas_break_even(net_revenue_known: Any, contribution: Any) -> float | None:
     """`roas_break_even` = net_revenue_known / contribution (registry); None when either is
     missing or the contribution is not positive."""

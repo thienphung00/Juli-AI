@@ -134,6 +134,8 @@ async def cached_read(
         return await compute()
     client = redis_client if redis_client is not None else get_shared_redis_client()
     budget = RedisBudget()
+    # a write this process committed a moment ago: wait for its bump (bounded by the budget)
+    await budget.run(data_version.wait_inflight(shop_id))
     version = await budget.run(data_version.current(shop_id, client))
     if version is None:
         return await compute()

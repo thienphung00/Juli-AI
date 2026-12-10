@@ -8,6 +8,7 @@ How to add a case: `README.md` beside this file."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -54,7 +55,10 @@ async def test_bank_case(
     platform = case.get("platform", "shopee")
     path, shop_id = bank_tiktok_shop if platform == "tiktok" else bank_shop
     async with sqlite_factory(path) as factory:
-        data = SqliteServiceData(factory, shop_id, platform=platform)
+        clock = datetime.fromisoformat(case["now"]) if case.get("now") else None
+        data = SqliteServiceData(
+            factory, shop_id, platform=platform, now=None if clock is None else lambda: clock
+        )
         out = await runner.ask(factory, data, shop_id, case)
         problems = await runner.check(out, case, factory, shop_id)
     assert not problems, f"{case['id']} ({case['question']!r}):\n  - " + "\n  - ".join(problems)

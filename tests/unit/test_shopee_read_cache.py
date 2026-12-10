@@ -3,7 +3,9 @@ Tổng quan endpoint. Synthetic shops only; Redis is an in-memory fake with INCR
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -12,7 +14,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from juli_backend.services.kpi_cache import data_version, read_cache
-from juli_backend.services.shopee_analytics import channel_split
+from juli_backend.services.shopee_analytics import channel_split, queries, windows
 from juli_backend.services.shopee_recommendations import precompute
 from tests.support.fakes import FakeAsyncRedis
 from tests.unit import test_shopee_analytics_routes as _routes
@@ -479,24 +481,62 @@ async def test_the_plan_window_reads_the_products_for_the_splits_own_dates(
     monkeypatch,
 ):
     seen: dict[str, Any] = {}
-    real = channel_split.channel_split_products
+    keys: list[dict[str, Any]] = []
+    real_cached = read_cache.cached_read
 
-    async def spy(*a: Any, **k: Any) -> Any:
+    async def split(*_a: Any, **_k: Any) -> Any:
+        return {"from": "2026-11-01", "to": "2026-11-30"}
+
+    async def products(*_a: Any, **k: Any) -> Any:
         seen.update(k)
-        return await real(*a, **k)
+        return {"rows": []}
 
-    monkeypatch.setattr(channel_split, "channel_split_products", spy)
+    async def spy(shop_id: Any, route: str, params: Any, compute: Any, **k: Any) -> Any:
+        keys.append({"route": route, **params})
+        return await real_cached(shop_id, route, params, compute, **k)
+
+    monkeypatch.setattr(channel_split, "channel_split", split)
+    monkeypatch.setattr(channel_split, "channel_split_products", products)
+    monkeypatch.setattr(read_cache, "cached_read", spy)
+    await data_version.flush_pending()
+    response = await seller.get(
+        f"{DEMO}/channel-split/combined",
+        params={"period": "plan", "month": "2026-01", "as_of": "2026-01-15"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["channel_split"]["from"] == "2026-11-01"
+    assert seen["period"] == "custom"
+    assert seen["start"].isoformat() == "2026-11-01"
+    assert seen["end"].isoformat() == "2026-11-30"
+    for route in ("demo.channel_split", "demo.channel_split_products"):
+        key = next(k for k in keys if k["route"] == route)
+        assert key["month"] is None and key["as_of"] is None
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code"),
+    [
+        (windows.InvalidWindow("no plan window"), 422),
+        (queries.ProductNotFound("gone"), 404),
+        (queries.NoShopeeData("shop"), 409),
+    ],
+)
+async def test_a_refused_plan_split_gives_the_products_the_same_status(
+    redis, seller, seeded, monkeypatch, error, status_code
+):
+    async def refuse(*_a: Any, **_k: Any) -> Any:
+        raise error
+
+    monkeypatch.setattr(channel_split, "channel_split", refuse)
     await data_version.flush_pending()
     response = await seller.get(f"{DEMO}/channel-split/combined", params={"period": "plan"})
     assert response.status_code == 200, response.text
     body = response.json()
-    split = body["channel_split"]
-    if "from" in split:  # a plan window resolved: the products use exactly its dates
-        assert seen["period"] == "custom"
-        assert seen["start"].isoformat() == split["from"]
-        assert seen["end"].isoformat() == split["to"]
-    else:  # refused: the shape of the old error, not a failed response
-        assert split["status_code"] in (404, 409, 422) and "detail" in split
+    assert body["channel_split"]["status_code"] == status_code
+    assert body["products"] == {
+        "status_code": status_code,
+        "detail": body["channel_split"]["detail"],
+    }
 
 
 async def test_one_refused_part_does_not_fail_the_other(redis, seller, seeded, monkeypatch):
@@ -707,3 +747,143 @@ async def test_a_shop_has_at_most_one_queued_or_running_warm(redis, monkeypatch)
     assert precompute._scheduled == set()
     assert precompute._warming == set()
     assert precompute._dirty == set()
+
+
+# ------------------------------------------------------------ batch 9 t3: the cache leftovers
+
+
+async def test_a_closed_session_drops_its_pending_bump_and_a_reused_one_bumps_once(redis):
+    session = _session()
+    session.connection()
+    before = await _count(redis)
+    data_version.bump_after_commit(session, SHOP)
+    session.close()  # neither committed nor rolled back
+    assert data_version.has_pending(session) is False
+    session.connection()
+    session.commit()  # the reused session commits an unrelated change
+    await data_version.flush_pending()
+    assert await _count(redis) == before  # the dropped write never bumps
+    data_version.bump_after_commit(session, SHOP)
+    session.commit()
+    await data_version.flush_pending()
+    assert await _count(redis) == before + 1  # once, not twice
+    compute = Counter()
+    await read_cache.cached_read(SHOP, "r", {}, compute, session=session)
+    await read_cache.cached_read(SHOP, "r", {}, compute, session=session)
+    assert compute.calls == 1  # not bypassing the cache either
+
+
+def test_the_matrix_key_holds_the_hour_and_changes_at_the_hour_boundary():
+    args = {"period": "auto", "month": None}
+    before = datetime(2026, 12, 10, 8, 59, 59, tzinfo=UTC)
+    after = datetime(2026, 12, 10, 9, 0, 0, tzinfo=UTC)
+    first = precompute.matrix_params(args, "gmv", None, now=before)
+    assert first["hour"] == "2026-12-10T08"
+    assert first == precompute.matrix_params(args, "gmv", None, now=before)
+    assert precompute.matrix_params(args, "gmv", None, now=after) != first
+    assert read_cache.params_digest(first) != read_cache.params_digest(
+        precompute.matrix_params(args, "gmv", None, now=after)
+    )
+
+
+async def test_a_read_right_after_a_write_in_this_process_sees_the_new_body(redis):
+    state = {"v": 1}
+
+    async def compute() -> dict[str, Any]:
+        return {"v": state["v"]}
+
+    assert (await read_cache.cached_read(SHOP, "r", {}, compute))["v"] == 1
+    session = _session()
+    session.connection()
+    data_version.bump_after_commit(session, SHOP)
+    state["v"] = 2  # the write
+    session.commit()  # schedules the bump; no flush_pending: the read comes straight after
+    assert (await read_cache.cached_read(SHOP, "r", {}, compute))["v"] == 2
+
+
+async def test_a_read_does_not_wait_for_a_bump_of_another_shop(redis):
+    session = _session()
+    session.connection()
+    data_version.bump_after_commit(session, OTHER)
+    session.commit()
+    compute = Counter()
+    await read_cache.cached_read(SHOP, "r", {}, compute)
+    await read_cache.cached_read(SHOP, "r", {}, compute)
+    assert compute.calls == 1
+    await data_version.flush_pending()
+
+
+async def test_a_reader_that_times_out_does_not_cancel_the_writers_bump(redis, monkeypatch):
+    state = {"v": 1}
+
+    async def compute() -> dict[str, Any]:
+        return {"v": state["v"]}
+
+    assert (await read_cache.cached_read(SHOP, "r", {}, compute))["v"] == 1
+    real_bump = data_version.bump
+    finished = {"done": False}
+
+    async def slow_bump(*a: Any, **k: Any) -> bool:
+        await asyncio.sleep(0.2)
+        ok = await real_bump(*a, **k)
+        finished["done"] = True
+        return ok
+
+    monkeypatch.setattr(data_version, "bump", slow_bump)
+    session = _session()
+    session.connection()
+    data_version.bump_after_commit(session, SHOP)
+    state["v"] = 2
+    session.commit()  # the bump is slower than the reader's patience
+    budget_class = read_cache.RedisBudget
+    monkeypatch.setattr(read_cache, "RedisBudget", lambda: budget_class(0.05))
+    timed_out = await read_cache.cached_read(SHOP, "r", {}, compute)
+    assert timed_out["v"] == 2  # budget spent: computed without the cache
+    await data_version.flush_pending()
+    assert finished["done"] is True  # the writer's bump was not cancelled
+    monkeypatch.setattr(read_cache, "RedisBudget", budget_class)
+    monkeypatch.setattr(data_version, "bump", real_bump)
+    assert (await read_cache.cached_read(SHOP, "r", {}, compute))["v"] == 2
+
+
+async def test_a_cancelled_reader_does_not_cancel_the_writers_bump(redis, monkeypatch):
+    real_bump = data_version.bump
+    finished = {"done": False}
+
+    async def slow_bump(*a: Any, **k: Any) -> bool:
+        await asyncio.sleep(0.1)
+        ok = await real_bump(*a, **k)
+        finished["done"] = True
+        return ok
+
+    monkeypatch.setattr(data_version, "bump", slow_bump)
+    session = _session()
+    session.connection()
+    data_version.bump_after_commit(session, SHOP)
+    session.commit()
+    reader = asyncio.ensure_future(data_version.wait_inflight(SHOP))
+    await asyncio.sleep(0.01)
+    reader.cancel()  # a client disconnect
+    await asyncio.gather(reader, return_exceptions=True)
+    await data_version.flush_pending()
+    assert finished["done"] is True
+
+
+async def test_a_nested_rollback_keeps_the_outer_pending_bump_and_the_commit_bumps_once(redis):
+    session = _session()
+    session.connection()
+    before = await _count(redis)
+    data_version.bump_after_commit(session, SHOP)
+    outer = session.begin_nested()
+    data_version.bump_after_commit(session, OTHER)
+    outer.rollback()  # the root transaction goes on: the listeners must not clear anything
+    assert data_version.has_pending(session) is True
+    inner = session.begin_nested()
+    inner.commit()
+    assert data_version.has_pending(session) is True
+    await data_version.flush_pending()
+    assert await _count(redis) == before  # nothing bumped before the real commit
+    session.commit()
+    await data_version.flush_pending()
+    assert await _count(redis) == before + 1  # once
+    assert data_version.has_pending(session) is False

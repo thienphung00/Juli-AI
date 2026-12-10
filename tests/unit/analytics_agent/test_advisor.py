@@ -180,7 +180,7 @@ async def test_advice_is_an_ordered_list_with_cards_and_a_lead() -> None:
     assert {c["kind"] for c in res.cards} == {"ads_roas_target", "title"}
     lead = "".join(e["text"] for e in sink.of("text_delta"))
     assert "Số liệu đến hết 22/11" in lead and "Tuần này có ngày sale kéo GMV lên." in lead
-    assert lead.endswith("Việc nên làm trước: ROAS mục tiêu quảng cáo.")
+    assert lead.endswith("Việc nên làm trước: Mục tiêu ROAS quảng cáo.")
     assert res.stop_reasons == ["data_answer"]
     assert len(llm.agent_calls) == 3 and all(len(c["tools"]) == 11 for c in llm.agent_calls)
     assert any(s.get("step") == "advise" for s in res.routing)

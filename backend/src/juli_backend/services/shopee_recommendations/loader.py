@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.repositories import PlatformDailyMetricsRepo, PlatformPromotionsRepo
 from juli_backend.services import shop_rules
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_analytics import forecast_base, funnel, kol, loaders, service
 from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_builder.engine.contract import StaleMarker
@@ -226,11 +227,11 @@ async def load_env(
     )
     # F2 staleness is judged against the clock; an explicit as_of (a past date, a test) is its
     # own "today", so a forecast read as of a past day is not stale by construction
-    env.today = now.date() if now is not None else (as_of or date.today())
+    env.today = lifecycle.vn_day(now) if now is not None else (as_of or lifecycle.vn_today())
     env.campaigns = await load_campaign_settings(session, shop_id, ctx, window)
     env.cancel_rate = await loaders.load_cancel_rate(session, shop_id, window)
     env.vouchers = await load_voucher_settings(session, shop_id, window)
-    env.locked = await store.locked_products(session, shop_id, now)
+    # Q1 / Q2 / D404: no card holds its product any more (env.locked stays empty)
     env.stock_stopped, _ = await stock_cards.load_stopped(session, shop_id, ctx.catalog)
     env.calibration = await store.load_calibrations(session, shop_id)
     env.pooled_calibration = await store.load_pooled_calibrations(session)

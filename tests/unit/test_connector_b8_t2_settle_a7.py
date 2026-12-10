@@ -72,7 +72,8 @@ async def _holes(session, shop_id, now: datetime) -> dict[str, list[str]]:
 
 
 def test_the_settle_rule_is_one_day_after_close_for_both_datasets():
-    assert read_days.SETTLING_DATASETS == {"shop_overview", "ads_campaign_daily"}
+    # batch 9 (G2): the voucher list settles the same way
+    assert read_days.SETTLING_DATASETS == {"shop_overview", "ads_campaign_daily", "voucher_daily"}
     assert read_days.SETTLED_AFTER_CLOSE == read_days.SETTLE_AFTER == timedelta(days=1)
     # 04:55 UTC on D+1 = 11:55 VN: ~12 h after close, not settled; D+2 00:00 VN is
     assert read_days.settled_through(datetime(2026, 11, 19, 4, 55)) == DAY - timedelta(days=1)

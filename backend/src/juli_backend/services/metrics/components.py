@@ -359,6 +359,7 @@ _ALL = (
         "promotion_programme_daily",
         _C,
         "sales",
+        summable=False,  # batch 9 (G3): programmes overlap, no order id to dedupe by
         in_doc=False,
     ),
     _c(
@@ -368,6 +369,7 @@ _ALL = (
         "promotion_programme_daily",
         _C,
         "orders",
+        summable=False,  # batch 9 (G3): programmes overlap, no order id to dedupe by
         in_doc=False,
     ),
     _c(
@@ -377,6 +379,7 @@ _ALL = (
         "promotion_programme_daily",
         _C,
         "units",
+        summable=False,  # batch 9 (G3): programmes overlap, no order id to dedupe by
         in_doc=False,
     ),
     _c(

@@ -2532,3 +2532,8 @@ body:has(.qd-page) {
   padding-left: 18px;
   color: var(--qd-ink-2);
 }
+
+/* TB6 lifecycle badge: one outside change per line (D420). */
+.qv-lifecycle__outside {
+  display: block;
+}

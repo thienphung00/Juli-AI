@@ -35,6 +35,7 @@ import {
   enqueue,
   loadState,
   backfillRequestsLeft,
+  readsSkipped,
   requestsLeft,
   saveState,
   type State,
@@ -525,6 +526,8 @@ export class Connector {
     const day = yesterdayRange(this.deps.now()).date;
     if (state.lastSync?.day === day && state.lastSync.status === "done" && todaysPagesAllRead(state.readers, this.today())) return "already_synced";
     if (await this.halted(state)) return "blocked";
+    // 0.3.42 (R2-4, D417): another computer reads the shop today: the sync is a read, it is that computer's
+    if (readsSkipped(state, this.today(), this.deps.now())) return "skip_reads";
     if (await this.deps.busy?.()) {
       // A scheduled reader run holds the Seller Centre pace budget: try again when a tab reports ready.
       await saveState(this.deps.storage, { pendingSync: true });
@@ -698,6 +701,11 @@ export class Connector {
     if (backfill.inFlight && now - backfill.inFlight.at < BACKFILL_IN_FLIGHT_TIMEOUT_MS) return "in_flight";
     if (backfill.needsDataPage) return "needs_data_page";
     if (await this.halted(state)) return "blocked";
+    // 0.3.42 (R2-4, D417): another computer reads the shop today: the backfill waits for a day this one holds
+    if (readsSkipped(state, this.today(), now)) {
+      await saveState(this.deps.storage, { backfill: { ...backfill, inFlight: undefined } });
+      return "skip_reads";
+    }
     if (await this.deps.busy?.()) return "busy";
     if ((backfill.notBefore ?? 0) > now) {
       await saveState(this.deps.storage, { backfill });

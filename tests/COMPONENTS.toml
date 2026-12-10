@@ -11,6 +11,7 @@
 "tests/unit/test_p97_compare_before_after.py" = "pipeline"
 "tests/unit/test_verify_release_assets.py" = "pipeline"
 "tests/unit/test_b8_t4_ready.py" = "pipeline"
+"tests/unit/test_state_b9_ready.py" = "pipeline"
 "tests/unit/test_deploy_stop_drained_api_slot.py" = "infra"
 "tests/unit/test_deploy_stop_durable_unit_ordering.py" = "infra"
 "tests/unit/test_nginx_limit_req_lint.py" = "infra"
