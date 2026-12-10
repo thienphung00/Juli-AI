@@ -23,7 +23,7 @@ describe("P96 · client limits match the server (A2, B3, E2, D3, E6)", () => {
     expect(problem("voucher", { ...f, voucher: { ...v, usage: "0" } })).toMatch(/Tổng lượt sử dụng tối đa/);
     expect(problem("voucher", { ...f, voucher: { ...v, start: "2026-11-20", end: "2026-11-10" } })).toMatch(/kết thúc/);
     expect(problem("voucher", { ...f, voucher: { ...v, start: "2026-11-10", end: "2027-11-10" } })).toMatch(/90 ngày/);
-    expect(problem("voucher", { ...f, voucher: { ...v, value: "150000", min: "100000" } })).toMatch(/nhỏ hơn đơn tối thiểu/);
+    expect(problem("voucher", { ...f, voucher: { ...v, value: "150000", min: "100000" } })).toMatch(/nhỏ hơn giá trị đơn hàng tối thiểu/);
     // Past dates stay allowed (owner, 2026-11-05).
     expect(buildVersion("voucher", { ...f, voucher: { ...v, start: "2026-10-01", end: "2026-10-05" } }, ctx).version).toMatchObject({ start: "2026-10-01", end: "2026-10-05" });
   });
@@ -64,6 +64,19 @@ describe("P96 · price change (G2, G3)", () => {
 
   it("an out-of-range change shows its message (G4)", () => {
     expect(problem("price_flash", { ...f, price_flash: { ...f.price_flash, rows: [{ variationId: "v3", value: "200" }] } })).toMatch(/−50 % đến \+100 %/);
+  });
+});
+
+describe("Seller Centre names in voucher validation (b9)", () => {
+  it("min-spend refusals and the server code text name the field 'Giá trị đơn hàng tối thiểu'", () => {
+    const v = f.voucher;
+    const over = problem("voucher", { ...f, voucher: { ...v, dtype: "amount", value: "50000", min: "40000" } }) ?? "";
+    expect(over).toContain("giá trị đơn hàng tối thiểu");
+    expect(over).not.toMatch(/đơn tối thiểu/);
+    const tiny = problem("voucher", { ...f, voucher: { ...v, dtype: "amount", value: "100", min: "100000" } }) ?? "";
+    expect(tiny).toContain("giá trị đơn hàng tối thiểu");
+    expect(tiny).not.toMatch(/đơn tối thiểu/);
+    expect(refusalText({ refusal: "voucher_value_over_min_spend" })).toContain("giá trị đơn hàng tối thiểu");
   });
 });
 

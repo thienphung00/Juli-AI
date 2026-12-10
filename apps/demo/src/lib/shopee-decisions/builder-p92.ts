@@ -426,8 +426,8 @@ export function buildVersion(kind: Kind92, f: Forms, ctx: BuildCtx): Built92 {
       if (value === null || value <= 0) return no("Nhập giá trị voucher.");
       if (v.dtype === "pct" && value > 90) return no("Voucher phần trăm tối đa 90 %.");
       if (min < 0) return no("Giá trị đơn hàng tối thiểu từ 0 đ.");
-      if (v.dtype === "amount" && min > 0 && value >= min) return no("Giá trị voucher phải nhỏ hơn đơn tối thiểu.");
-      if (v.dtype === "amount" && min > 0 && value * 100 < min) return no(`Giá trị giảm phải từ 1 % đơn tối thiểu: đề nghị ${vndText(Math.ceil(min / 100))} hoặc đổi đơn tối thiểu thành ${vndText(value * 100)}.`);
+      if (v.dtype === "amount" && min > 0 && value >= min) return no("Giá trị voucher phải nhỏ hơn giá trị đơn hàng tối thiểu.");
+      if (v.dtype === "amount" && min > 0 && value * 100 < min) return no(`Giá trị giảm phải từ 1 % giá trị đơn hàng tối thiểu: đề nghị ${vndText(Math.ceil(min / 100))} hoặc đổi giá trị đơn hàng tối thiểu thành ${vndText(value * 100)}.`);
       const cap = v.dtype === "pct" ? intIn(v.max, 1, Number.MAX_SAFE_INTEGER, "Mức giảm tối đa từ 1 đ.") : { n: null, problem: null };
       const usage = intIn(v.usage, 1, 10_000_000, "Tổng lượt sử dụng tối đa từ 1.");
       const perBuyer = intIn(v.perBuyer, 1, 100, "Lượt sử dụng tối đa/Người mua từ 1 đến 100 lượt.");
@@ -668,7 +668,7 @@ export const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   sku_no_orders: "Phân loại này chưa có đơn trong kỳ (có thể hết hàng) — chọn phân loại khác.",
   sku_unknown: "Phân loại này không thuộc sản phẩm đã chọn.",
   voucher_scope_no_data: "Chưa có dữ liệu đơn theo loại voucher này.",
-  voucher_value_over_min_spend: "Giá trị voucher phải nhỏ hơn đơn tối thiểu.",
+  voucher_value_over_min_spend: "Giá trị voucher phải nhỏ hơn giá trị đơn hàng tối thiểu.",
   sku_duplicate: "SKU trùng với một phân loại đang có.",
   listing_already_live: "Listing đang bán — chỉ đưa lại listing đã ẩn hoặc hết hàng.",
   no_campaign_report: "Chưa có báo cáo của chiến dịch này để tính.",

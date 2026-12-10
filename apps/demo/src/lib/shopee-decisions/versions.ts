@@ -539,7 +539,7 @@ function voucherRows(per: readonly (Per | { readonly v: CardVersion; readonly c:
   return [
     rowFrom(
       "usage",
-      "Số lượt dùng",
+      "Tổng lượt sử dụng tối đa",
       "dùng / giới hạn",
       null,
       cells((v, o) => {

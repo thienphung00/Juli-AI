@@ -529,7 +529,7 @@ function VoucherSliders({ voucher, onChange }: { readonly voucher: { readonly v:
       </b>
       <input aria-label="Giá trị voucher" max={30000} min={5000} onChange={(e) => onChange({ ...voucher, v: Number(e.target.value) })} step={1000} type="range" value={voucher.v} />
       <input aria-label="Giá trị đơn hàng tối thiểu của voucher" max={300000} min={150000} onChange={(e) => onChange({ ...voucher, min: Number(e.target.value) })} step={1000} type="range" value={voucher.min} />
-      <span className="sa-hint">Voucher dùng quy tắc đơn tối thiểu hiện có của shop.</span>
+      <span className="sa-hint">Voucher dùng quy tắc giá trị đơn hàng tối thiểu hiện có của shop.</span>
     </div>
   );
 }
