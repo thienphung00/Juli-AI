@@ -31,25 +31,46 @@ export interface FillJobsState {
 export interface RequestBudget {
   day: string;
   used: number;
+  /**
+   * 0.3.42 (R2-4, D417): the requests the shop's OTHER computers reported today (the read-days answer's
+   * `others_used`). Reads (readers, backfill) count it against the one shop budget; fills never do.
+   */
+  others?: number;
 }
 
-/** Requests left today (the budget resets with the GMT+7 day). */
+/** Requests this computer may still send today (the budget resets with the GMT+7 day). Fills use this one. */
 export function requestsLeft(state: Pick<CoreState, "budget">, day: string): number {
   const used = state.budget?.day === day ? state.budget.used : 0;
   return Math.max(0, DAILY_REQUEST_BUDGET - used);
 }
 
+/** 0.3.42 (D417): what is left of the shop's one daily budget for reads: this computer's left minus the others' spend. */
+export function sharedRequestsLeft(state: Pick<CoreState, "budget">, day: string): number {
+  const others = state.budget?.day === day ? (state.budget.others ?? 0) : 0;
+  return Math.max(0, requestsLeft(state, day) - others);
+}
+
 /** What the 30-day backfill may still spend today: the budget minus the share reserved for today's readers. */
 export function backfillRequestsLeft(state: Pick<CoreState, "budget">, day: string): number {
-  return Math.max(0, requestsLeft(state, day) - TODAY_REQUEST_RESERVE);
+  return Math.max(0, sharedRequestsLeft(state, day) - TODAY_REQUEST_RESERVE);
 }
 
 /** Count `count` more requests today. Read-modify-write: sync, backfill and the scheduler never overlap. */
 export async function addRequests(storage: Storage, day: string, count: number): Promise<void> {
   if (count <= 0) return;
   const raw = (await storage.get(["budget"])) as Partial<CoreState>;
+  const same = raw.budget?.day === day;
+  const used = same ? (raw.budget as RequestBudget).used : 0;
+  const others = same ? raw.budget?.others : undefined;
+  await saveState(storage, { budget: { day, used: used + count, ...(others ? { others } : {}) } });
+}
+
+/** 0.3.42 (D417): keep the others' spend the read-days answer named for `day` (0..DAILY_REQUEST_BUDGET). */
+export async function noteOthersUsed(storage: Storage, day: string, others: number): Promise<void> {
+  const raw = (await storage.get(["budget"])) as Partial<CoreState>;
   const used = raw.budget?.day === day ? raw.budget.used : 0;
-  await saveState(storage, { budget: { day, used: used + count } });
+  const clean = Math.max(0, Math.min(DAILY_REQUEST_BUDGET, Math.floor(others)));
+  await saveState(storage, { budget: { day, used, ...(clean > 0 ? { others: clean } : {}) } });
 }
 
 export async function saveState(storage: Storage, patch: Record<string, unknown>): Promise<void> {

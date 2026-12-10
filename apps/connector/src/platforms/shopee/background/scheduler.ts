@@ -14,6 +14,8 @@ import {
   AFFILIATE_READER_IDS,
   FRESH_LANE_AFFILIATE_CAP,
   FRESH_LANE_CAPS,
+  EVENING_PASS_JITTER_MINUTES,
+  EVENING_PASS_MINUTE_GMT7,
   MAIN_PASS_JITTER_MINUTES,
   MAIN_PASS_MINUTE_GMT7,
   SECOND_PASS_RESERVE,
@@ -104,6 +106,7 @@ import {
   backfillRequestsLeft,
   type Lane,
   loadState,
+  noteOthersUsed,
   readerRequestsLeft,
   requestsLeft,
   saveState,
@@ -151,6 +154,28 @@ export function dayPlus(day: string, n: number): string {
 export function mainStartAt(day: string, random: number): number {
   const jitter = Math.min(MAIN_PASS_JITTER_MINUTES, Math.floor(random * (MAIN_PASS_JITTER_MINUTES + 1)));
   return (gmt7DateStart(day) + (MAIN_PASS_MINUTE_GMT7 + jitter) * 60) * 1000;
+}
+
+/** 0.3.42 (R2-2): when the day's evening pass may start (20:35 GMT+7 plus 0-25 minutes of jitter), ms. */
+export function eveningStartAt(day: string, random: number): number {
+  const jitter = Math.min(EVENING_PASS_JITTER_MINUTES, Math.floor(random * (EVENING_PASS_JITTER_MINUTES + 1)));
+  return (gmt7DateStart(day) + (EVENING_PASS_MINUTE_GMT7 + jitter) * 60) * 1000;
+}
+
+/**
+ * 0.3.42 (R2-2, D417 b): which planned jobs a pass of a v2 day reads. The main pass reads today's fresh pages only;
+ * the second pass the pages the main pass did not finish, then catch-up; the evening pass catch-up, then history.
+ */
+export function passJobs(
+  pass: "main" | "second" | "evening",
+  fresh: readonly PlannedJob[],
+  catchup: readonly PlannedJob[],
+  history: readonly PlannedJob[],
+): PlannedJob[] {
+  const catchupLane = catchup.map((job) => ({ ...job, lane: "catchup" as Lane }));
+  if (pass === "main") return [...fresh];
+  if (pass === "second") return [...fresh.map((job) => ({ ...job, lane: "second" as Lane })), ...catchupLane];
+  return [...catchupLane, ...history.map((job) => ({ ...job, lane: "history" as Lane }))];
 }
 
 /** The next main-pass start strictly after `nowMs` (the daily alarm's `when`). */
@@ -706,7 +731,7 @@ export class ReaderScheduler {
 
   /** A start from rest: the stock run when due, else today's run; or why nothing started. */
   private async start(options: { manual?: boolean; kickReason?: string }): Promise<string> {
-    const { state, sched } = await this.load();
+    let { state, sched } = await this.load();
     const now = this.deps.now();
     const shopId = state.token?.shop_id;
     if (!state.token) return "unpaired";
@@ -739,6 +764,12 @@ export class ReaderScheduler {
     }
     if (sched.readback && due) await this.save({ ...sched, readback: undefined });
     if (this.stockDue(sched, shopId, now, today)) {
+      // 0.3.42 (R2-4, D417): the stock run is a read too: only the computer that holds the shop's reads today
+      const lease = await this.leaseSkips(sched, state, today, now);
+      sched = lease.sched;
+      if (lease.skip) return "skip_reads";
+    }
+    if (this.stockDue(sched, shopId, now, today)) {
       if (await this.deps.backfillBusy()) {
         await this.setKick("retry", READER_KICK_RETRY_MINUTES);
         return "backfill_busy";
@@ -758,14 +789,17 @@ export class ReaderScheduler {
     const reread = sched.reread?.day === today ? sched.reread : undefined;
     // 0.3.38 (contract 9): the second pass (13:35 GMT+7) of a day whose main pass ran against a v2 backend
     const secondDue = sched.second?.day === today && !sched.second.done && now >= sched.second.at && !options.manual && !reread;
-    if (rerun && !options.manual && !reread && !secondDue) return "done_today";
+    // 0.3.42 (R2-2): the evening pass (20:35 GMT+7 + jitter) of a day whose second pass ran
+    const eveningDue =
+      sched.evening?.day === today && !sched.evening.done && now >= sched.evening.at && !options.manual && !reread && !secondDue;
+    if (rerun && !options.manual && !reread && !secondDue && !eveningDue) return "done_today";
     // 0.3.38 (contract 9): no main pass before 06:35 GMT+7 (+ jitter); a computer off at that time runs at its next wake
     let mainAt = sched.mainAt?.day === today ? sched.mainAt : undefined;
     if (!mainAt) {
       mainAt = { day: today, at: mainStartAt(today, (this.deps.random ?? Math.random)()) };
       await this.save({ ...sched, mainAt });
     }
-    if (now < mainAt.at && !options.manual && !reread && !secondDue) {
+    if (now < mainAt.at && !options.manual && !reread && !secondDue && !eveningDue) {
       await this.setKick("main_window", Math.max(READER_KICK_DELAY_MINUTES, Math.ceil((mainAt.at - now) / 60_000)));
       return "too_early";
     }
@@ -776,12 +810,19 @@ export class ReaderScheduler {
       await this.setKick(reread ? "reread" : "retry", READER_KICK_RETRY_MINUTES);
       return "backfill_busy";
     }
-    const pass: NonNullable<ReaderRun["pass"]> = reread ? "reread" : secondDue ? "second" : options.manual ? "manual" : "main";
+    const pass: NonNullable<ReaderRun["pass"]> = reread ? "reread" : secondDue ? "second" : eveningDue ? "evening" : options.manual ? "manual" : "main";
     // 0.3.29 (F4.2): the backend's hole list, at the start of every daily run and of the re-read after a block cleared
     const fetched = await this.fetchHoles(sched, today, state, pass);
     const holes = fetched.holes;
     const answer = fetched.answer;
     const v2 = (answer?.contract ?? 0) >= 2;
+    if (v2 && answer) {
+      // 0.3.42 (R2-4, D417): another computer reads the shop today: no pass here, not even a manual one (fills run)
+      const lease = await this.noteLease(sched, today, answer, now);
+      sched = lease.sched;
+      if (lease.skip) return "skip_reads";
+      state = (await this.load()).state;
+    }
     if (v2 && answer?.role) {
       const role = { day: today, role: answer.role, ...(answer.takeoverAt ? { takeoverAt: answer.takeoverAt } : {}) };
       // standby (contract 2.4): no main pass; the backend asks again at `takeover_at`, one kick then
@@ -849,10 +890,14 @@ export class ReaderScheduler {
     const lastToday = sched.lastRun?.day === today ? sched.lastRun.outcomes : undefined;
     const resume = !rerun && lastToday !== undefined && pass === "main";
     let jobs: PlannedJob[];
+    const historyJobs = planned.filter((job) => job.historyDays || job.history);
     if (secondDue) {
       // the second pass: the content page (fresh) + readers that did not finish in the main pass, then catch-up
       const again = planned.filter((job) => !job.historyDays && !job.history && !finalOutcome(lastToday?.[job.id]));
-      jobs = [...again.map((job) => ({ ...job, lane: "second" as Lane })), ...catchupFirst.map((job) => ({ ...job, lane: "catchup" as Lane }))];
+      jobs = passJobs("second", again, catchupFirst, historyJobs);
+    } else if (eveningDue) {
+      // 0.3.42 (R2-2): the evening pass: catch-up, then history (contract 8: history only when no reader has a hole)
+      jobs = passJobs("evening", [], catchupFirst, historyJobs);
     } else if (rerun) {
       jobs = reread && !options.manual
         ? planned.filter((job) => reread.pages.includes(job.id))
@@ -861,15 +906,25 @@ export class ReaderScheduler {
     } else {
       const fresh = resume ? planned.filter((job) => !finalOutcome(lastToday?.[job.id])) : planned;
       const now1 = fresh.filter((job) => !job.historyDays && !job.history);
-      jobs = [...now1, ...catchupFirst, ...fresh.filter((job) => job.historyDays || job.history)];
+      // 0.3.42 (R2-2, D417 b): against a v2 backend the main pass reads today's fresh pages only; catch-up and history
+      // move to the second and evening passes. An old backend (no second pass) keeps the one pass.
+      jobs = v2 ? passJobs("main", now1, catchupFirst, historyJobs) : [...now1, ...catchupFirst, ...fresh.filter((job) => job.historyDays || job.history)];
     }
+    const passDone = (): Partial<ReaderSchedule> => ({
+      ...(secondDue ? { second: { ...(sched.second as NonNullable<ReaderSchedule["second"]>), done: true } } : {}),
+      ...(eveningDue ? { evening: { ...(sched.evening as NonNullable<ReaderSchedule["evening"]>), done: true } } : {}),
+    });
     if (rerun && jobs.length === 0) {
       if (reread) await this.save({ ...sched, reread: undefined });
-      if (secondDue) await this.save({ ...sched, second: { ...(sched.second as NonNullable<ReaderSchedule["second"]>), done: true } });
+      if (secondDue || eveningDue) await this.save({ ...sched, ...passDone() });
+      if (secondDue) await this.armEveningPass(today);
       return "done_today";
     }
     if (jobs.length === 0) {
-      await this.save({ ...sched, lastRunDay: today, reread: undefined, ...(secondDue ? { second: { ...(sched.second as NonNullable<ReaderSchedule["second"]>), done: true } } : {}) });
+      await this.save({ ...sched, lastRunDay: today, reread: undefined, ...passDone() });
+      // 0.3.42 (R2-2): a main pass with no fresh page still hands the day's catch-up to the second pass
+      if (v2 && pass === "main") await this.armPassAt(today, "second");
+      if (secondDue) await this.armEveningPass(today);
       return "nothing_to_do";
     }
     const rereadCount = reread
@@ -885,8 +940,14 @@ export class ReaderScheduler {
       outcomes: {},
       pass,
       ...(v2 ? { v2: true } : {}),
-      ...(resume || secondDue ? { resume: true } : {}),
-      ...(reread ? { trigger: "reread", ...(reread.section ? { live: [reread.section] } : {}) } : secondDue ? { trigger: "second_pass" } : {}),
+      ...(resume || secondDue || eveningDue ? { resume: true } : {}),
+      ...(reread
+        ? { trigger: "reread", ...(reread.section ? { live: [reread.section] } : {}) }
+        : secondDue
+          ? { trigger: "second_pass" }
+          : eveningDue
+            ? { trigger: "evening_pass" }
+            : {}),
     };
     // #278 (contract 5): an order queued only because it was named leaves the queue once a daily answer stops naming it
     const named = new Set(Object.values(holes?.unsettled ?? {}).flat());
@@ -920,7 +981,7 @@ export class ReaderScheduler {
     const yday = dayMinus(today, 1);
     const { readers } = this.catchupReaders(state, shopId);
     const readToday = sched.readToday?.day === today ? sched.readToday.datasets : {};
-    const hold = pass !== "second" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
+    const hold = pass !== "second" && pass !== "evening" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
     const itemViewed = (sched.viewedItems?.ids.length ?? 0) > 0 ? (sched.viewedItems?.ids.length as number) : (sched.itemIds?.length ?? 0);
     const jobs = planCatchupTurns({
       holes: holes.datasets,
@@ -981,6 +1042,8 @@ export class ReaderScheduler {
                   ...(answer.takeoverAt ? { takeover_at: new Date(answer.takeoverAt).toISOString() } : {}),
                   ...(answer.notAvailable ? { not_available: answer.notAvailable } : {}),
                   ...(answer.skipReaders ? { skip_readers: answer.skipReaders } : {}),
+                  ...(answer.skipReads ? { skip_reads: true } : {}),
+                  ...(answer.othersUsed !== undefined ? { others_used: answer.othersUsed } : {}),
                 }
               : {}),
           },
@@ -1293,7 +1356,9 @@ export class ReaderScheduler {
     if (job.id === "traffic") {
       // batch 8 (0.3.40, A7): the Flash Sale slots already read settled are not read again;
       // G8: the first traffic job of the run gets the Flash Sale pass, the others (catch-up) do not
-      const flash = !run.flashPass;
+      // 0.3.42 (R2-2): catch-up runs in the second / evening pass now, where it is often the run's first traffic job:
+      // a catch-up or history traffic job never gets the pass (the main pass's fresh job read it today)
+      const flash = !run.flashPass && job.lane !== "catchup" && job.lane !== "history";
       job = { ...job, ...((sched.flashRead?.length ?? 0) > 0 ? { flashRead: sched.flashRead } : {}), flash };
       run = { ...run, flashPass: true, jobs: run.jobs.map((j, i) => (i === run.index ? (job as PlannedJob) : j)) };
     }
@@ -1427,7 +1492,8 @@ export class ReaderScheduler {
       id: job.id,
       spent,
       // the second pass exists only against a v2 backend: until it ran, catch-up leaves its hold alone
-      secondHold: run.kind !== "stock" && run.v2 === true && run.pass !== "second" && !(sched.second?.day === run.day && sched.second.done),
+      secondHold:
+        run.kind !== "stock" && run.v2 === true && run.pass !== "second" && run.pass !== "evening" && !(sched.second?.day === run.day && sched.second.done),
       ...(sched.dayCost?.products ? { stockCost: sched.dayCost.products } : {}),
     });
   }
@@ -1519,11 +1585,13 @@ export class ReaderScheduler {
     const noTab = jobOutcomes.length > 0 && jobOutcomes.every((o) => o.startsWith("open_failed"));
     const notDone = result === "budget_spent" || result === "expired" || noTab;
     const second = run.trigger === "second_pass" && sched.second ? { ...sched.second, done: true } : sched.second;
+    const evening = run.trigger === "evening_pass" && sched.evening ? { ...sched.evening, done: true } : sched.evening;
     await this.save({
       ...sched,
       run: undefined,
       ...(notDone ? {} : { lastRunDay: run.day }),
       ...(second ? { second } : {}),
+      ...(evening ? { evening } : {}),
       // A re-read (or a continued / second pass) keeps the day's earlier outcomes and replaces those of the pages it read again.
       lastRun: {
         day: run.day,
@@ -1567,13 +1635,57 @@ export class ReaderScheduler {
    * content read-back: the content page, readers that did not finish, then the catch-up the hold kept room for.
    */
   private async armSecondPass(run: ReaderRun): Promise<void> {
-    if (run.trigger === "second_pass" || run.trigger === "reread") return;
+    // 0.3.42 (R2-2): the second pass's end arms the evening pass
+    if (run.trigger === "second_pass") return this.armEveningPass(run.day);
+    if (run.trigger === "reread" || run.trigger === "evening_pass") return;
+    await this.armPassAt(run.day, "second");
+  }
+
+  /** 0.3.42 (R2-2): the evening pass (catch-up, history), once the day's second pass ended. */
+  private async armEveningPass(day: string): Promise<void> {
+    await this.armPassAt(day, "evening");
+  }
+
+  /** Arm the day's second (13:35 GMT+7) or evening (20:35 GMT+7 + jitter) pass once: its kick alarm, at least a minute out. */
+  private async armPassAt(day: string, which: "second" | "evening"): Promise<void> {
     const { sched } = await this.load();
-    if (sched.second?.day === run.day) return;
+    if (sched[which]?.day === day) return;
     const now = this.deps.now();
-    const at = (gmt7DateStart(run.day) + CONTENT_READY_MINUTE_GMT7 * 60) * 1000;
-    await this.save({ ...sched, second: { day: run.day, at } });
+    const at =
+      which === "second" ? (gmt7DateStart(day) + CONTENT_READY_MINUTE_GMT7 * 60) * 1000 : eveningStartAt(day, (this.deps.random ?? Math.random)());
+    await this.save({ ...sched, [which]: { day, at } });
     await this.deps.alarms.create(READER_KICK_ALARM, { when: Math.max(at, now + 60_000) });
+  }
+
+  /**
+   * 0.3.42 (R2-4, D417): what the stock run needs to know before it reads: does another computer hold the shop's
+   * reads today? The answer of today is kept; a skip whose `until` passed (the holder went silent) asks again.
+   */
+  private async leaseSkips(sched: ReaderSchedule, state: State, today: string, now: number): Promise<{ sched: ReaderSchedule; skip: boolean }> {
+    const known = sched.lease?.day === today ? sched.lease : undefined;
+    if (known && !(known.skip && known.until !== undefined && now >= known.until)) return { sched, skip: known.skip };
+    let answer: ReadDays | undefined;
+    try {
+      answer = await this.deps.sink.readDays?.({ pass: "main", budgetLeft: readerRequestsLeft(state, today), blocked: this.blockedSections(sched, today) });
+    } catch {
+      answer = undefined;
+    }
+    // no answer (offline) or an old backend: the stock run goes on as before
+    if (!answer || (answer.contract ?? 0) < 2) return { sched, skip: false };
+    return this.noteLease(sched, today, answer, now);
+  }
+
+  /** 0.3.42 (R2-4, D417): keep the read-days answer's lease and the others' spend; a skip asks again at `takeover_at`. */
+  private async noteLease(sched: ReaderSchedule, today: string, answer: ReadDays, now: number): Promise<{ sched: ReaderSchedule; skip: boolean }> {
+    const skip = answer.skipReads === true;
+    const next: ReaderSchedule = { ...sched, lease: { day: today, skip, ...(skip && answer.takeoverAt ? { until: answer.takeoverAt } : {}) } };
+    await this.save(next);
+    if (!skip && answer.othersUsed !== undefined) await noteOthersUsed(this.deps.storage, today, answer.othersUsed);
+    if (skip && answer.takeoverAt && answer.takeoverAt > now) {
+      await this.setKick("lease", Math.max(READER_KICK_DELAY_MINUTES, Math.ceil((answer.takeoverAt - now) / 60_000)));
+      return { sched: (await this.load()).sched, skip };
+    }
+    return { sched: next, skip };
   }
 
   /**

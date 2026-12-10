@@ -197,3 +197,24 @@ def test_r24_migration_151_chains_on_150_and_adds_the_three_model_columns():
     assert columns <= set(ShopeeConnectorState.__table__.columns.keys())
     for column in columns:
         assert source.count(f'"{column}"') == 2, column  # added in upgrade, dropped in downgrade
+
+
+def test_r22_a_0_3_42_evening_pass_tick_is_accepted_and_audited_as_evening():
+    from juli_backend.api.routes.ingest_connector_ticks import _PASSES, ConnectorTick, _v2_fields
+
+    tick = ConnectorTick(
+        platform="shopee",
+        kind="run",
+        trigger="evening_pass",
+        result="finished",
+        day="2026-12-12",
+        outcomes={"catchup": "done"},
+        source_version="0.3.42",
+        **{"pass": "evening"},
+        budget={"used": 120, "left": 500, "lanes": {"catchup": 80, "history": 40}},
+    )
+    assert "evening" in _PASSES
+    assert _v2_fields(tick) == {
+        "pass": "evening",
+        "budget": {"used": 120, "left": 500, "lanes": {"catchup": 80, "history": 40}},
+    }

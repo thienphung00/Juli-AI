@@ -41,9 +41,9 @@ logger = logging.getLogger(__name__)
 #: The holder hands the day on after this long without a sign of life. The Connector polls (heart
 #: beat) every ~3 min while its browser runs, so 3 h of silence means the computer sleeps or the
 #: browser is closed (the same reading as D401's ``PRIMARY_HANDOFF``). The read passes are 7 h
-#: (06:35 -> 13:35) and 6 h (13:35 -> 19:35) apart, so a holder that went to sleep after one pass
-#: hands the next one to a live computer, while a pass that runs long (a run lasts at most 3 h and
-#: keeps beating) never loses its day mid-run.
+#: apart (06:35 -> 13:35 -> 20:35, the 0.3.42 evening pass), so a holder that went to sleep after
+#: one pass hands the next one to a live computer, while a pass that runs long (a run lasts at most
+#: 3 h and keeps beating) never loses its day mid-run.
 READ_LEASE_SILENT = timedelta(hours=3)
 #: The Connector's daily request budget (``apps/connector/src/core/config.ts``
 #: ``DAILY_REQUEST_BUDGET``, D417: not lifted). Only bounds ``others_used``.

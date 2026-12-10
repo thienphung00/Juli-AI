@@ -145,12 +145,17 @@ describe("skip_readers (0.3.39): pages another computer of the shop reads today 
 
   it("a skipped page is not opened for its hole days either (catch-up)", async () => {
     const holes = { shop_traffic: ["2026-10-30", "2026-10-29"] };
-    const read = setup({ readers: ["vouchers", "traffic"], answer: v2Answer({ datasets: holes }) });
-    await read.scheduler.tick();
-    expect((await read.read())?.run?.jobs.some((j) => j.id === "traffic" && j.lane === "catchup")).toBe(true);
-    const ctx = setup({ readers: ["vouchers", "traffic"], answer: v2Answer({ datasets: holes, skipReaders: ["traffic"] }) });
-    await ctx.scheduler.tick();
-    expect((await ctx.read())?.run?.jobs.map((j) => j.id)).toEqual(["vouchers"]);
+    // 0.3.42 (R2-2): catch-up is read in the second pass (13:35 GMT+7), after the main pass
+    const secondPassJobs = async (answer: ReadDays): Promise<string[] | undefined> => {
+      const ctx = setup({ readers: ["vouchers", "traffic"], answer });
+      await ctx.scheduler.tick();
+      await drive(ctx);
+      ctx.clock.now = Date.UTC(2026, 10, 3, 6, 36, 0);
+      await ctx.scheduler.tick({ trigger: "kick" });
+      return (await ctx.read())?.run?.jobs.map((j) => `${j.id}:${j.lane ?? "fresh"}`);
+    };
+    expect(await secondPassJobs(v2Answer({ datasets: holes }))).toContain("traffic:catchup");
+    expect(await secondPassJobs(v2Answer({ datasets: holes, skipReaders: ["traffic"] }))).toBeUndefined();
   });
 
   it("without a contract-2 answer the list is ignored (older behaviour)", async () => {

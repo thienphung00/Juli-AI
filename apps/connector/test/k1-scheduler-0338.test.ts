@@ -5,6 +5,7 @@ import { capOutcomes, IngestClient, TICK_OUTCOMES_MAX_V1, TICK_OUTCOMES_MAX_V2 }
 import {
   AFFILIATE_DAYS_PER_TURN,
   CATCHUP_TURN_CAP,
+  FRESH_LANE_AFFILIATE_CAP,
   FRESH_LANE_CAPS,
   READER_PAGE_GAP_JITTER_MS,
   READER_PAGE_GAP_MS,
@@ -291,14 +292,14 @@ describe("lane budgets (R3)", () => {
   it("a fresh job never passes its cap or the day; catch-up leaves the second pass's hold alone until that pass", () => {
     const spent = (n: number) => (id: string) => (id === "orders" ? n : 0);
     expect(jobBudgetOf({ dayLeft: 700, lane: "fresh", id: "orders", spent: spent(0), secondHold: true })).toBe(FRESH_LANE_CAPS.orders);
-    expect(jobBudgetOf({ dayLeft: 700, lane: "fresh", id: "orders", spent: spent(50), secondHold: true })).toBe(10);
+    expect(jobBudgetOf({ dayLeft: 700, lane: "fresh", id: "orders", spent: spent(30), secondHold: true })).toBe((FRESH_LANE_CAPS.orders as number) - 30);
     expect(jobBudgetOf({ dayLeft: 5, lane: "fresh", id: "orders", spent: spent(0), secondHold: true })).toBe(5);
     expect(jobBudgetOf({ dayLeft: 300, lane: "catchup", id: "ads", spent: spent(0), secondHold: true })).toBe(300 - SECOND_PASS_RESERVE);
     expect(jobBudgetOf({ dayLeft: 300, lane: "catchup", id: "ads", spent: spent(0), secondHold: false })).toBe(300);
     expect(jobBudgetOf({ dayLeft: 300, lane: "stock", id: "products", spent: () => 0, secondHold: true })).toBe(20);
     expect(jobBudgetOf({ dayLeft: 300, lane: "stock", id: "products", spent: () => 0, secondHold: true, stockCost: 90 })).toBe(50);
-    // the affiliate readers share one cap of 85
-    expect(jobBudgetOf({ dayLeft: 700, lane: "fresh", id: "affiliate_products", spent: (id) => (id === "affiliate_dashboard" ? 80 : 0), secondHold: false })).toBe(5);
+    // the affiliate readers share one cap (0.3.42, R2-3: 100)
+    expect(jobBudgetOf({ dayLeft: 700, lane: "fresh", id: "affiliate_products", spent: (id) => (id === "affiliate_dashboard" ? 80 : 0), secondHold: false })).toBe(FRESH_LANE_AFFILIATE_CAP - 80);
   });
 
   it("100 queued orders still let every later fresh reader run (the order pages stop at their cap)", async () => {
@@ -415,7 +416,7 @@ describe("already_fresh and what was read today (R9, contract 3.1)", () => {
     expect(read.map((j) => j.id)).not.toContain("traffic");
   });
 
-  it("catch-up jobs come from the answer only, after the fresh jobs, never yesterday, with the v2 tick fields", async () => {
+  it("catch-up jobs come from the answer only, in the second pass (0.3.42: not the main one), never yesterday, with the v2 tick fields", async () => {
     const ctx = setup({
       readers: ["vouchers", "traffic"],
       answer: v2Answer({ datasets: { shop_traffic: ["2026-11-02", "2026-10-30", "2026-10-29"] } }),
@@ -425,12 +426,19 @@ describe("already_fresh and what was read today (R9, contract 3.1)", () => {
     expect(run?.jobs.map((j) => [j.id, j.lane ?? "fresh", j.days])).toEqual([
       ["vouchers", "fresh", undefined],
       ["traffic", "fresh", ["2026-11-02"]],
-      ["traffic", "catchup", ["2026-10-29", "2026-10-30"]],
     ]);
     await drive(ctx);
     const tick = ctx.ticks.find((t) => t.kind === "run");
-    expect(tick?.v2).toMatchObject({ pass: "main", budget: { lanes: { fresh: expect.any(Number), catchup: expect.any(Number) } } });
+    expect(tick?.v2).toMatchObject({ pass: "main", budget: { lanes: { fresh: expect.any(Number), catchup: 0 } } });
     expect(Object.keys(tick?.outcomes ?? {})).toContain("req_vouchers");
+    ctx.clock.now = Date.UTC(2026, 10, 3, 6, 36, 0);
+    await ctx.scheduler.tick({ trigger: "kick" });
+    const second = (await ctx.read())?.run;
+    expect(second?.jobs.map((j) => [j.id, j.lane ?? "fresh", j.days])).toEqual([["traffic", "catchup", ["2026-10-29", "2026-10-30"]]]);
+    await drive(ctx);
+    const secondTick = ctx.ticks.filter((t) => t.kind === "run").at(-1);
+    expect(secondTick?.v2).toMatchObject({ pass: "second", budget: { lanes: { catchup: expect.any(Number) } } });
+    expect(secondTick?.v2?.budget?.lanes.catchup).toBeGreaterThan(0);
   });
 });
 
