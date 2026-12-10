@@ -1,7 +1,5 @@
 "use client";
 
-import { subscribeChatCard, takePendingCard } from "../../lib/shopee-decisions/chat-handoff";
-import { optimizeText, type OptimizePayload } from "../../lib/shopee-decisions/measure-lifecycle";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { JuliChoiceOption, JuliTemplate } from "@juli/contracts";
 
@@ -9,6 +7,8 @@ import { formatClock } from "../../lib/juli/format";
 import type { JuliClient } from "../../lib/juli/client";
 import { useJuliChat } from "../../lib/juli/use-juli-chat";
 import { CONNECT_SHOP_HREF } from "../../lib/app-navigation";
+import { subscribeChatCard, takePendingCard } from "../../lib/shopee-decisions/chat-handoff";
+import { optimizeText, type OptimizePayload } from "../../lib/shopee-decisions/measure-lifecycle";
 import { MessagePair, type AnswerActions } from "./answer";
 import { OTHER_VALUE, type JuliPlatform } from "./answer-parts";
 import { Composer, TemplateRow } from "./composer";
@@ -77,12 +77,12 @@ export function JuliChat({
 
   // Đo lường "Tối ưu": a card sent to the chat that is open now (or waiting from before /juli opened).
   useEffect(() => {
+    const pending = takePendingCard(); // a read-only chat takes it too, so no later chat attaches it
     if (readOnly) return undefined;
     const take = (p: OptimizePayload) => {
       const text = optimizeText(p);
       void ask({ text }, text);
     };
-    const pending = takePendingCard();
     if (pending) take(pending);
     return subscribeChatCard(take);
   }, [ask, readOnly]);

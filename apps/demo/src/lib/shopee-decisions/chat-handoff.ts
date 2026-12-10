@@ -16,12 +16,21 @@ export function subscribeChatCard(fn: (p: OptimizePayload) => void): () => void 
   };
 }
 
+function isPayload(v: unknown): v is OptimizePayload {
+  if (typeof v !== "object" || v === null) return false;
+  const o = v as Record<string, unknown>;
+  const str = (x: unknown) => typeof x === "string";
+  const strOrNull = (x: unknown) => x === null || typeof x === "string";
+  return str(o.card_id) && str(o.kind) && str(o.title) && strOrNull(o.code) && strOrNull(o.product_id) && strOrNull(o.product_name) && strOrNull(o.verdict) && (o.expected_lift === null || typeof o.expected_lift === "number") && Array.isArray(o.figures);
+}
+
 export function takePendingCard(): OptimizePayload | null {
   try {
     const raw = window.sessionStorage.getItem(KEY);
     if (!raw) return null;
     window.sessionStorage.removeItem(KEY);
-    return JSON.parse(raw) as OptimizePayload;
+    const parsed: unknown = JSON.parse(raw);
+    return isPayload(parsed) ? parsed : null;
   } catch {
     return null;
   }

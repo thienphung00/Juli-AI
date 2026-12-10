@@ -83,6 +83,13 @@ describe("Đo lường lifecycle", () => {
     expect(screen.getByTestId("sd-dl-state-fb")).toHaveTextContent("Quá hạn");
   });
 
+  it("an unknown state value renders without a crash, using state_label when given", async () => {
+    const cards = [base({ card_id: "u1", state: "zzz" as never, state_label: "Nhãn máy chủ" }), base({ card_id: "u2", state: "zzz" as never, state_label: null })];
+    renderReco(<DoLuongView />, fakeReco({ measurements: { platform: "shopee", cards } }));
+    expect(await screen.findByTestId("sd-dl-state-u1")).toHaveTextContent("Nhãn máy chủ");
+    expect(screen.getByTestId("sd-dl-u2")).toBeInTheDocument();
+  });
+
   it("M5: Ngày đo reads the data-day field, a dash without it", async () => {
     const cards = [base({ card_id: "with", data_days_measured: 7, days_measured: 30 }), base({ card_id: "without", days_measured: 30 })];
     renderReco(<DoLuongView />, fakeReco({ measurements: { platform: "shopee", cards } }));
