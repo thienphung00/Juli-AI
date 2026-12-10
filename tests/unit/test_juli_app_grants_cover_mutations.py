@@ -698,7 +698,7 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "platform_daily_metrics",
         "UPDATE",
         "backend/src/juli_backend/services/ingest/gateway.py",
-        "await _upsert_ranked(session, PlatformDailyMetric, _KEY_COLUMNS, values)",
+        "session, PlatformDailyMetric, _KEY_COLUMNS, values, report_changes=True",
         "the ranked ingest upsert (on_conflict_do_update) (granted by 088)",
     ),
     MutationSite(

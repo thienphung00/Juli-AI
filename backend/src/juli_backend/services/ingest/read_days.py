@@ -38,6 +38,7 @@ from juli_backend.models.ingest import (
 from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.ingest import min_version
+from juli_backend.services.ingest.mapping import KPI_COLUMNS
 from juli_backend.services.ingest.writers import UNKNOWN_ITEM, UNRESOLVED_ITEM
 
 # ``UNKNOWN_ITEM``: the order line the list page gave with no item and no SKU
@@ -192,8 +193,35 @@ def missing_by_dataset(
 #: shop's day totals; the ads report's spend). A Connector read of such a day counts only when it
 #: was captured at least :data:`SETTLED_AFTER_CLOSE` after the day closed (GMT+7); an earlier read
 #: is kept (the newest capture wins in the gateway) but leaves the day a hole, so the next run
-#: reads it again. One rule for both datasets.
-SETTLING_DATASETS = frozenset({"shop_overview", "ads_campaign_daily"})
+#: reads it again. One rule for every settling dataset. batch 9 (G2): the voucher performance
+#: list (``voucher_daily``) settles the same way, as a re-read-only hole
+#: (:data:`REREAD_ONLY_DATASETS`).
+SETTLING_DATASETS = frozenset({"shop_overview", "ads_campaign_daily", "voucher_daily"})
+#: batch 9 (G2): settling datasets whose days are holes only when an early read exists. A day
+#: with no voucher posts nothing (an empty list is no post), so "never read" is not a hole: only a
+#: day read before it settled is handed out again. Not in ``DAILY_DATASETS`` (the freshness alert
+#: would flag every day without a voucher); listed for Connector >= 0.3.41 only (it reads them
+#: with the traffic pass, ``HOLE_READER_V2``).
+REREAD_ONLY_DATASETS = frozenset({"voucher_daily"})
+REREAD_ONLY_VERSION = min_version.VERSION_0_3_41
+#: batch 9 (G1): the datasets whose settled day a newer partial or all-zero capture may not
+#: replace (:func:`refuses_capture`): the settling datasets and the Flash Sale product ranking
+#: (a slot's ranking read again later can come back empty or partial).
+CAPTURE_GUARDED = SETTLING_DATASETS | {"flash_sale_product_daily"}
+#: batch 9 (G1): the figures a guarded row carries besides its KPI columns (in ``extra``). The
+#: settings (budget, stock, Flash Sale price, times) are not figures: they never make a row "good".
+CAPTURE_EXTRA_FIGURES: dict[str, tuple[str, ...]] = {
+    "shop_overview": (
+        "sales_excl_shopee_subsidy",
+        "cancelled_orders",
+        "cancelled_sales",
+        "returned_orders",
+        "returned_sales",
+    ),
+    "ads_campaign_daily": ("cost", "direct_gmv", "direct_order"),
+    "voucher_daily": ("cost", "claims"),
+    "flash_sale_product_daily": ("reminder_clicks",),
+}
 #: N = 24 h, the gateway's existing settle delay (:data:`SETTLE_AFTER`, one day). Evidence: a day's
 #: totals read at 11:55 VN the next day (~12 h after close) still showed 0 orders, and a day's ad
 #: campaigns read the next day showed 0 spend; a capture from D+2 00:00 VN on (the D+2 06:35 main
@@ -210,6 +238,114 @@ def settled_through(captured_at: datetime) -> date:
         else captured_at.astimezone(UTC).replace(tzinfo=None)
     )
     return (moment + PLATFORM_UTC_OFFSET - SETTLED_AFTER_CLOSE).date() - timedelta(days=1)
+
+
+def capture_figures(
+    dataset: str, kpis: dict[str, Any], extra: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The figures a stored or incoming row of a guarded dataset carries: its KPI columns and the
+    dataset's figure keys in ``extra`` (:data:`CAPTURE_EXTRA_FIGURES`), absent ones as None."""
+    figures = {column: kpis.get(column) for column in KPI_COLUMNS}
+    for key in CAPTURE_EXTRA_FIGURES.get(dataset, ()):
+        figures[key] = (extra or {}).get(key)
+    return figures
+
+
+def _nonzero(figures: dict[str, Any]) -> bool:
+    return any(value not in (None, 0) and not isinstance(value, bool) for value in figures.values())
+
+
+def refuses_capture(stored: dict[str, Any], *, settled: bool, new: dict[str, Any]) -> bool:
+    """batch 9 (G1, D416), the A4 rule's other half: the one capture that may not replace a stored
+    row is one with no non-zero figure, over a row read settled (:func:`settled_through`) that
+    holds a non-zero figure. Only the figures the rows carry count (None is "not carried"); a
+    stored row that is all zero is not good, so it takes the newer capture. Completeness never
+    blocks (D416): a partial capture lands and its day is read again
+    (:func:`reread_incomplete`)."""
+    return settled and _nonzero(stored) and not _nonzero(new)
+
+
+async def refused_captures(
+    session: AsyncSession, values: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], int]:
+    """(values to write, refused count) for one post's ``platform_daily_metrics`` values of a
+    :data:`CAPTURE_GUARDED` dataset. D416 (write speed): the incoming figures are checked first;
+    only a value with no non-zero figure is checked against the stored row on its key
+    (:func:`refuses_capture`), so a post with figures costs no query. The caller logs the refusal
+    (the raw copy stays stored)."""
+    if not values or values[0]["dataset"] not in CAPTURE_GUARDED:
+        return values, 0
+    first = values[0]
+    dataset = first["dataset"]
+    zero = [v for v in values if not _nonzero(capture_figures(dataset, v, v.get("extra")))]
+    if not zero:
+        return values, 0
+    stored = await session.execute(
+        select(PlatformDailyMetric).where(
+            PlatformDailyMetric.shop_id == first["shop_id"],
+            PlatformDailyMetric.platform == first["platform"],
+            PlatformDailyMetric.dataset == dataset,
+            PlatformDailyMetric.day.in_({v["day"] for v in zero}),
+        )
+    )
+    by_key = {(r.day, r.item_id, r.stream, r.segment, r.order_type): r for r in stored.scalars()}
+    refused: set[int] = set()
+    for value in zero:
+        row = by_key.get(
+            (value["day"], value["item_id"], value["stream"], value["segment"], value["order_type"])
+        )
+        if row is None or row.captured_at is None:
+            continue
+        held = capture_figures(dataset, {c: getattr(row, c) for c in KPI_COLUMNS}, row.extra)
+        if refuses_capture(held, settled=settled_through(row.captured_at) >= value["day"], new={}):
+            refused.add(id(value))
+    return [v for v in values if id(v) not in refused], len(refused)
+
+
+#: (captured_at, complete) of each Connector read of one day
+DayReads = dict[date, list[tuple[datetime, bool]]]
+
+
+#: R2-1 (Q113, D417): a settled partial day is read again until this many partial reads captured
+#: AFTER the day settled exist; then never again (a read captured before it settled does not count).
+REREAD_SETTLED_PARTIALS = 2
+
+
+def reread_incomplete(reads: DayReads) -> tuple[set[date], set[date]]:
+    """D416 + R2-1: (days to read again, days not to) of a :data:`SETTLING_DATASETS` dataset. A
+    day whose newest Connector read was partial (``complete=false``) is read again until
+    :data:`REREAD_SETTLED_PARTIALS` partial reads captured after the day settled (newer than its
+    newest complete read) exist; then it is done for good, whatever the gap between the reads
+    (a job that keeps running out of budget stops after a fixed number of tries). A partial read
+    captured before the day settled does not count. A later complete read ends it."""
+    again: set[date] = set()
+    done: set[date] = set()
+    for day, seen in reads.items():
+        ordered = sorted(seen, key=lambda read: read[0])
+        if ordered[-1][1]:
+            continue
+        since_complete = ordered
+        for index in range(len(ordered) - 1, -1, -1):
+            if ordered[index][1]:
+                since_complete = ordered[index + 1 :]
+                break
+        settled_partials = sum(1 for at, _ in since_complete if settled_through(at) >= day)
+        if settled_partials >= REREAD_SETTLED_PARTIALS:
+            done.add(day)
+        else:
+            again.add(day)
+    return again, done
+
+
+def _add_reads(
+    reads: dict[str, DayReads],
+    dataset: str,
+    days: set[date],
+    captured_at: datetime,
+    complete: object,
+) -> None:
+    for day in days:
+        reads.setdefault(dataset, {}).setdefault(day, []).append((captured_at, _read(complete)))
 
 
 def _span(start: date, end: date, first: date, last: date) -> set[date]:
@@ -348,7 +484,17 @@ async def covered_days(
     paid: set[date] = set()
     #: D379: affiliate period days whose only posts so far are 0-row answers read early (see below)
     early_empty: dict[str, set[date]] = {}
+    #: D416: the Connector reads of each settling day (the hole list only)
+    reads: dict[str, DayReads] = {}
     for dataset, start, posted_end, source, complete, captured_at, row_count in posts:
+        if (
+            settle
+            and extension_only
+            and dataset in SETTLING_DATASETS
+            and source == SOURCE_EXTENSION
+            and captured_at is not None
+        ):
+            _add_reads(reads, dataset, _span(start, posted_end, first, last), captured_at, complete)
         if not _read(complete):
             continue  # C14a: a partial read marks no day
         end = posted_end
@@ -448,6 +594,10 @@ async def covered_days(
             .distinct()
         )
         covered.setdefault("order_lines", set()).difference_update(d for (d,) in unknown)
+    for dataset, by_day in reads.items():
+        # D416 + R2-1: a day last read partial is read again until 2 settled partial reads
+        again, done = reread_incomplete(by_day)
+        covered[dataset] = (covered.get(dataset, set()) - again) | done
     return covered
 
 
@@ -670,6 +820,55 @@ def already_fresh(covered: dict[str, set[date]], today: date, snapshots: set[str
     return sorted(per_day | snapshots)
 
 
+async def reread_only_days(
+    session: AsyncSession, shop_id: uuid.UUID, platform: str, today: date
+) -> dict[str, list[date]]:
+    """batch 9 (G2): the days of each :data:`REREAD_ONLY_DATASETS` dataset to read again: a
+    complete Connector post read the day before it settled, and no post since read it settled;
+    and (D416, R2-1) a day last read partial, until 2 settled partial reads
+    (:func:`reread_incomplete`). A day never posted is no hole (no voucher that day posts
+    nothing)."""
+    first = today - timedelta(days=WINDOW_DAYS)
+    posts = await session.execute(
+        select(
+            IngestRawPayload.dataset,
+            IngestRawPayload.period_start,
+            IngestRawPayload.period_end,
+            IngestRawPayload.payload["complete"],
+            IngestRawPayload.captured_at,
+        ).where(
+            IngestRawPayload.shop_id == shop_id,
+            IngestRawPayload.platform == platform,
+            IngestRawPayload.source == SOURCE_EXTENSION,
+            IngestRawPayload.dataset.in_(REREAD_ONLY_DATASETS),
+            IngestRawPayload.period_end >= first,
+            IngestRawPayload.period_start < today,
+        )
+    )
+    early: dict[str, set[date]] = {}
+    settled: dict[str, set[date]] = {}
+    reads: dict[str, DayReads] = {}
+    for dataset, start, end, complete, captured_at in posts:
+        if captured_at is None:
+            continue
+        last = min(end, today - timedelta(days=1))
+        days = _span(start, last, first, last)
+        _add_reads(reads, dataset, days, captured_at, complete)
+        if not _read(complete):
+            continue
+        settled_to = settled_through(captured_at)
+        early.setdefault(dataset, set()).update(d for d in days if d > settled_to)
+        settled.setdefault(dataset, set()).update(d for d in days if d <= settled_to)
+    out: dict[str, list[date]] = {}
+    for dataset in sorted(set(early) | set(reads)):
+        # D416 + R2-1: a day last read partial is read again until 2 settled partial reads
+        again, done = reread_incomplete(reads.get(dataset, {}))
+        holes = (early.get(dataset, set()) - settled.get(dataset, set()) | again) - done
+        if holes:
+            out[dataset] = sorted(holes)
+    return out
+
+
 def wants_v2(connector_version: str | None) -> bool:
     """True when the asking Connector (>= 0.3.38) gets the v2 answer."""
     return min_version.at_least(connector_version, min_version.VERSION_0_3_38)
@@ -717,6 +916,10 @@ async def read_days(
     datasets = missing_by_dataset(covered, today, long=v2, skip=skip)
     if v2:
         datasets.pop("product_period", None)  # snapshot-like (scope 2.3)
+    if min_version.at_least(connector_version, REREAD_ONLY_VERSION):
+        reread = await reread_only_days(session, shop_id, platform, today)
+        for dataset, early in reread.items():
+            datasets[dataset] = {"missing": [d.isoformat() for d in early]}
     backfill = await order_lines_backfill_days(session, shop_id, platform, today)
     if backfill:
         datasets[ORDER_LINES_BACKFILL] = {"missing": [d.isoformat() for d in backfill]}

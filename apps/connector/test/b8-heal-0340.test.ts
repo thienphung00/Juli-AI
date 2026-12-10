@@ -201,6 +201,10 @@ describe("heal: the run loop restarts itself (A5)", () => {
     });
     await ctx.scheduler.tick();
     await drive(ctx);
+    // 0.3.42 (R2-2): the catch-up traffic job runs in the second pass (13:35 GMT+7)
+    ctx.clock.now = Date.UTC(2026, 10, 3, 6, 36, 0);
+    await ctx.scheduler.tick({ trigger: "kick" });
+    await drive(ctx);
     const traffic = ctx.tabs.sent
       .map((s) => (s.message as { type?: string; job?: { id?: string; days?: string[]; flash?: boolean } }))
       .filter((m) => m.type === "reader-job" && m.job?.id === "traffic")

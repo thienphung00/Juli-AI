@@ -417,11 +417,16 @@ export const SECOND_PASS_RESERVE = 40;
  */
 export const STOCK_LANE_DEFAULT_REQUESTS = 20;
 export const STOCK_LANE_MAX_REQUESTS = 50;
-/** Fresh lane (yesterday + snapshots): per-reader cap; the sum is about 505. The affiliate readers share 85 together. */
+/**
+ * Fresh lane (yesterday + snapshots): per-reader cap. The affiliate readers share FRESH_LANE_AFFILIATE_CAP together.
+ * 0.3.42 (R2-3, D417 c): re-balanced from the run reports' `req_*` and `waiting_budget` outcomes: item_traffic and the
+ * affiliate readers were the lanes held back by their cap, orders and order_income never reached theirs. The fresh
+ * total (the caps plus the affiliate cap) is unchanged at 515 (test/b9-t2-round2.test.ts pins it).
+ */
 export const FRESH_LANE_CAPS: Readonly<Partial<Record<ReaderId, number>>> = {
   products: 20,
-  orders: 60,
-  order_income: 100,
+  orders: 40,
+  order_income: 85,
   returns: 10,
   vouchers: 15,
   ads: 25,
@@ -432,9 +437,9 @@ export const FRESH_LANE_CAPS: Readonly<Partial<Record<ReaderId, number>>> = {
   traffic: 30,
   item_lists: 30,
   product_period: 20,
-  item_traffic: 50,
+  item_traffic: 70,
 };
-export const FRESH_LANE_AFFILIATE_CAP = 85;
+export const FRESH_LANE_AFFILIATE_CAP = 100;
 /** The page-load charge of one catch-up job (the core's READER_PAGE_LOAD_COST, repeated here so the plan is pure). */
 export const READER_PAGE_LOAD_COST_CATCHUP_TAB = 10;
 /** Standby takeover (contract 2.4): the standby asks again at this GMT+7 minute of the day (09:30). */
@@ -442,6 +447,14 @@ export const STANDBY_TAKEOVER_MINUTE_GMT7 = 9 * 60 + 30;
 /** Main pass (contract 9): not before 06:35 GMT+7 plus 0-25 minutes of jitter. */
 export const MAIN_PASS_MINUTE_GMT7 = 6 * 60 + 35;
 export const MAIN_PASS_JITTER_MINUTES = 25;
+/**
+ * 0.3.42 (R2-2, D417 b): the evening pass, 20:35 GMT+7 plus 0-25 minutes of jitter: the catch-up and history lanes
+ * the main pass no longer reads (the main pass keeps today's fresh pages only). Seven hours after the 13:35 second
+ * pass, while a shop's computer is usually still on, and late enough that a run at its 3 h limit (latest start 21:00)
+ * still ends inside the GMT+7 day whose budget it spends.
+ */
+export const EVENING_PASS_MINUTE_GMT7 = 20 * 60 + 35;
+export const EVENING_PASS_JITTER_MINUTES = 25;
 /** Outcome keys of one run report (contract 6.2): 40 with a v1 backend, 96 with contract >= 2. */
 export const LANE_NAMES = ["fresh", "catchup", "history", "stock", "second"] as const;
 /** A tick that found the backfill busy tries again after this long (a one-off alarm). */

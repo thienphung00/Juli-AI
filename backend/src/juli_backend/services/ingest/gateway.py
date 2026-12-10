@@ -40,7 +40,7 @@ from decimal import Decimal
 from typing import Any, TypeVar
 
 from pydantic import ValidationError
-from sqlalchemy import case, func, or_, select, update
+from sqlalchemy import case, false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import (
@@ -98,7 +98,7 @@ from juli_backend.services.ingest.rank_guard import (
     ranked_where,
     writer_wins,
 )
-from juli_backend.services.ingest.read_days import SETTLING_DATASETS
+from juli_backend.services.ingest.read_days import SETTLING_DATASETS, refused_captures
 from juli_backend.services.ingest.schemas import (
     DatasetRow,
     IngestBody,
@@ -304,8 +304,14 @@ def content_hash(platform: str, dataset: str, body: IngestBody) -> str:
             "rows": body.rows,
             # fix1 (F8): a partial read is not the same post as the complete re-read of the same
             # rows (that re-read must land and mark its day read); absent for a complete post, so
-            # the hash of every complete post is unchanged
-            **({"complete": False} if not body.is_complete else {}),
+            # the hash of every complete post is unchanged. D416: nor the same post as a later
+            # partial re-read (its capture time counts: ``read_days.reread_incomplete`` sees it
+            # was made); a retry of the same post still has the same capture time
+            **(
+                {"complete": False, "captured_at": body.captured_at.isoformat()}
+                if not body.is_complete
+                else {}
+            ),
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -494,7 +500,8 @@ async def _upsert(
     values: list[dict[str, Any]],
     *,
     merge_extra: bool = False,
-) -> None:
+    report_changes: bool = False,
+) -> int:
     """Insert, or update the row on the same key by the composed precedence rule
     (``rank_guard.ranked_set``, owner 2026-11-18 + R7): a higher rank (API > Connector > file)
     replaces with its non-null values; at an equal rank the newer capture wins and an older one is
@@ -505,9 +512,14 @@ async def _upsert(
     (``rank_guard.merged_json_set``), and an equal-rank older post that carries keys the stored
     ``extra`` lacks adds just those keys (every other column stays). Two writers share a key --
     the programme snapshot and the combo list on the combo's start day -- and neither may erase
-    the other's keys, whichever is posted first."""
+    the other's keys, whichever is posted first.
+
+    ``report_changes`` (D416, ``platform_daily_metrics``): ``updated_at`` moves only when a value
+    column (not provenance) changes, and the count of rows inserted or changed is returned (one
+    ``RETURNING``, no extra query). Without it the return is 0."""
     if not values:
-        return
+        return 0
+    changed = 0
     insert = _insert(session)
     dialect = session.get_bind().dialect.name
     table = model.__table__
@@ -527,13 +539,30 @@ async def _upsert(
                 table, stmt.excluded, "extra", dialect, wins=writer_wins(table, stmt.excluded)
             )
             where = or_(where, json_adds_keys(table, stmt.excluded, "extra", dialect))
-        await session.execute(
-            stmt.on_conflict_do_update(index_elements=list(key_columns), set_=set_, where=where)
+        reporting = report_changes and "updated_at" in set_
+        if reporting:
+            figures = [column for column in mutable if column not in _PROVENANCE_COLUMNS]
+            differs = or_(
+                false(), *(table.c[column].is_distinct_from(set_[column]) for column in figures)
+            )
+            set_["updated_at"] = case((differs, set_["updated_at"]), else_=table.c.updated_at)
+        upsert = stmt.on_conflict_do_update(
+            index_elements=list(key_columns), set_=set_, where=where
         )
+        if not reporting:
+            await session.execute(upsert)
+            continue
+        stamp = values[start]["updated_at"]
+        result = await session.execute(upsert.returning(table.c.updated_at))
+        changed += sum(1 for (updated,) in result if updated == stamp)
+    return changed
 
 
-async def _upsert_metrics(session: AsyncSession, values: list[dict[str, Any]]) -> None:
-    await _upsert_ranked(session, PlatformDailyMetric, _KEY_COLUMNS, values)
+async def _upsert_metrics(session: AsyncSession, values: list[dict[str, Any]]) -> int:
+    """The rows inserted or changed (D416: an identical re-read changes none)."""
+    return await _upsert_ranked(
+        session, PlatformDailyMetric, _KEY_COLUMNS, values, report_changes=True
+    )
 
 
 async def _upsert_ranked(
@@ -541,13 +570,15 @@ async def _upsert_ranked(
     model: Any,
     key_columns: tuple[str, ...],
     values: list[dict[str, Any]],
-) -> None:
+    *,
+    report_changes: bool = False,
+) -> int:
     """``_upsert`` for the metric tables, after counting the keys another source already holds
     (the Connector outranks a file, ``SOURCE_RANK``; the counts go to one log line)."""
     if values:
         found = await count_source_conflicts(session, model, key_columns, values)
         log_source_conflicts(values[0]["shop_id"], values[0]["dataset"], values[0]["source"], found)
-    await _upsert(session, model, key_columns, values)
+    return await _upsert(session, model, key_columns, values, report_changes=report_changes)
 
 
 async def _upsert_items(
@@ -928,10 +959,27 @@ async def _write(
     body: IngestBody,
     order_type: str,
     provenance: dict[str, Any],
-) -> list[str]:
-    """Write the rows of one post; returns the warning codes for the sender (usually none)."""
+) -> tuple[list[str], bool]:
+    """Write the rows of one post; returns the warning codes for the sender (usually none) and
+    whether a stored value may have changed (D416: False only for a daily-metrics post that
+    inserted or changed no row; every other writer says True)."""
     if spec.writes == WRITE_DAILY:
-        await _upsert_metrics(session, _metric_values(spec, rows, body, order_type, provenance))
+        values = _metric_values(spec, rows, body, order_type, provenance)
+        if body.source == SOURCE_EXTENSION:
+            # batch 9 (G1, D416): an all-zero capture never replaces a settled good day
+            values, refused = await refused_captures(session, values)
+            if refused:
+                logger.info(
+                    "ingest_capture_refused",
+                    extra={
+                        "shop_id": str(provenance["shop_id"]),
+                        "dataset": spec.name,
+                        "rows": refused,
+                        "reason": "all_zero",
+                        "raw_payload_id": str(provenance["raw_payload_id"]),
+                    },
+                )
+        return [], await _upsert_metrics(session, values) > 0
     elif spec.writes == WRITE_PERIOD:
         await _upsert_ranked(
             session,
@@ -1008,9 +1056,10 @@ async def _write(
     elif spec.writes == WRITE_ORDER_RETURNS:
         await write_order_returns(session, _typed(rows, ShopeeOrderReturnRow), body, provenance)
     elif spec.writes == WRITE_ORDER_INCOME:
-        return await write_order_income(
+        income = await write_order_income(
             session, _typed(rows, ShopeeOrderIncomeRow), body, provenance
         )
+        return income, True
     elif spec.writes == WRITE_AFFILIATE_LINES:
         match = await write_affiliate_lines(
             session, _typed(rows, ShopeeAffiliateOrderLineRow), body, provenance
@@ -1037,7 +1086,7 @@ async def _write(
         )
     else:
         raise ValueError(f"unknown write target {spec.writes}")
-    return []
+    return [], True
 
 
 def _order_refs(rows: list[DatasetRow]) -> list[str]:
@@ -1121,6 +1170,8 @@ async def ingest(
         now=now,
     )
     warnings: list[str] = []
+    #: D416 (read speed): the cache counter moves only when a stored value changed
+    changed = False
     if duplicate:
         # batch 8 (G1): a later identical read still counts as read at its own time, so a settled
         # re-read of an unchanged closed day closes its A4 hole (nothing else is written)
@@ -1137,8 +1188,10 @@ async def ingest(
             "captured_at": body.captured_at.astimezone(UTC).replace(tzinfo=None),
             "updated_at": now,
         }
-        warnings = await _write(session, spec, rows, body, order_type, provenance)
+        warnings, changed = await _write(session, spec, rows, body, order_type, provenance)
+    if changed:
         # P97 D85.2 hook (T2): refresh the materialized shop / product metrics of the days written
+        # (D416: a post that changed no stored value has nothing to rebuild)
         from juli_backend.services.shopee_analytics.materialize import after_ingest
 
         await after_ingest(
@@ -1151,7 +1204,8 @@ async def ingest(
             # tag 4: the days of the orders written, not only the payload period
             order_refs=_order_refs(rows),
         )
-    bump_after_commit(session, shop_id)  # B8: every accepted post, duplicates and status stamps
+        # B8; D416: only a post that changed a stored value (not a duplicate, not a status stamp)
+        bump_after_commit(session, shop_id)
     if status is not None:
         clear_superseded_drift(status, body.source_version, now)
     await _record_status(

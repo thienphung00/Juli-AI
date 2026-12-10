@@ -57,7 +57,7 @@ _MAX_OUTCOMES_V1 = 40
 #: batch-1203 K0 contract section 6: a Connector >= 0.3.38 (read-days contract 2) sends up to 96
 #: (21 readers + ``catchup`` + one ``req_<reader>`` each + ``stopped_*`` + ``market_result``).
 _MAX_OUTCOMES = 96
-_PASSES = ("main", "second", "reread", "manual", "readback", "stock")
+_PASSES = ("main", "second", "evening", "reread", "manual", "readback", "stock")
 _MAX_UNAVAILABLE = 200
 _MAX_UNPAID_TRIES = 100
 _MAX_READ_DAYS = 60
@@ -118,8 +118,9 @@ class ConnectorTick(BaseModel):
     source_version: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._+\-]{1,64}$")]
     # batch-1203 K0 contract 6.3: sent only by a Connector >= 0.3.38 whose read-days answer had
     # ``contract >= 2``; all optional, so a v1 body is unchanged.
-    pass_: Literal["main", "second", "reread", "manual", "readback", "stock"] | None = Field(
-        default=None, alias="pass"
+    # 0.3.42 (batch 9 R2-2): the evening pass (catch-up, history) joins the passes.
+    pass_: Literal["main", "second", "evening", "reread", "manual", "readback", "stock"] | None = (
+        Field(default=None, alias="pass")
     )
     budget: TickBudget | None = None
     unavailable: list[UnavailableDay] | None = Field(default=None, max_length=_MAX_UNAVAILABLE)

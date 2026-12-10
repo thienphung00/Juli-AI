@@ -18,6 +18,10 @@ blocked holds no lease (R14).
 fix1 (F1/F2): the pause comes from proven tries only (the computers' run reports and their own
 order-list posts, settled here before the answer is built), never from the hand-out itself; the
 300-ref cap applies after the pause filter. Pauses and offers live in Redis, not the database.
+
+batch 9 R2-4 (D417): the day's read lease (``services.ingest.read_lease``): the first Connector
+>= 0.3.42 to ask on a VN day reads it; every other v2 caller gets ``skip_reads`` (and the
+``standby`` role). The only write of this call.
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.ingest import PLATFORM_SHOPEE
 from juli_backend.services import ingest as ingest_service
-from juli_backend.services.ingest import read_day_claims, read_days, unpaid_retry
+from juli_backend.services.ingest import read_day_claims, read_days, read_lease, unpaid_retry
 
 router = APIRouter(prefix="/connector/shopee", tags=["ingest"])
 
@@ -79,19 +83,39 @@ async def get_read_days(
         )
     if not unpaid_retry.reads_refs(connector_version):
         answer.pop("unsettled_orders", None)
+    lease: read_lease.ReadLease | None = None
     if read_days.wants_v2(connector_version):
-        # batch-1203 K3 (contract 2.4): primary / standby by token; a standby before the 09:30 VN
-        # takeover gets no day and no ref, so it leases nothing
         async with with_shop_scope(session, principal.shop_id):
-            decision = await read_day_claims.assign_role(
+            # batch 9 R2-4 (D417): ONE computer reads the shop on a VN day (the read lease)
+            lease = await read_lease.read_lease(
                 session,
                 shop_id=principal.shop_id,
                 token_id=principal.token_id,
-                comps=computers,
                 now=now,
                 connector_version=connector_version,
+                reports=computers.reports,
             )
-        answer = read_day_claims.restrict(answer, decision)
+        if lease is not None:
+            # the lease is the one write of this call: kept even if a later step fails
+            await session.commit()
+        if lease is not None and not lease.reads:
+            answer = read_lease.apply(answer, lease)
+        else:
+            # batch-1203 K3 (contract 2.4): primary / standby by token; a standby before the 09:30
+            # VN takeover gets no day and no ref, so it leases nothing
+            async with with_shop_scope(session, principal.shop_id):
+                decision = await read_day_claims.assign_role(
+                    session,
+                    shop_id=principal.shop_id,
+                    token_id=principal.token_id,
+                    comps=computers,
+                    now=now,
+                    connector_version=connector_version,
+                    force_primary=lease is not None,
+                )
+            answer = read_day_claims.restrict(answer, decision)
+            if lease is not None:
+                answer = read_lease.apply(answer, lease)
     unavailable = computers.unavailable.get(str(principal.token_id), frozenset())
     if read_days.wants_v2(connector_version):
         asked = read_day_claims.query_unavailable(budget_left, blocked)
