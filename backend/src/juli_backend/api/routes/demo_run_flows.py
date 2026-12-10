@@ -39,11 +39,12 @@ from juli_backend.database import Shop, get_session
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.models import Product
 from juli_backend.models.models import WorkflowRun as WorkflowRunRow
-from juli_backend.services import agent_runs, lever_flows
+from juli_backend.services import agent_runs, lever_flows, tiktok_cards
 from juli_backend.services.agent import abuse_limits as agent_abuse_limits
 from juli_backend.services.content_cards import measurement as content_measurement
 from juli_backend.services.content_cards import run_state as content_run_state
 from juli_backend.services.product_history import overlap as product_history_overlap
+from juli_backend.services.shop_proposals import ProposalError
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +157,16 @@ class RunDetail(BaseModel):
     #: Fast track P14-E (contract p14-content-cards.md §2.1): a content run's
     #: steps, script, waits and measuring line; ``None`` for every other run.
     content: dict[str, Any] | None = None
+    #: batch 9 (D418): the run's TikTok card lifecycle, as the jobs stored it
+    planned_start: str | None = None
+    planned_end: str | None = None
+    write_method: str | None = None
+    state: str | None = None
+    state_label: str | None = None
+    state_since: str | None = None
+    closed_at: str | None = None
+    closed_reason: str | None = None
+    can_replan: bool = False
 
 
 class RunDetailResponse(BaseModel):
@@ -182,6 +193,13 @@ async def get_demo_run(
     if awaiting is not None and hours is not None and run.waiting_external_since is not None:
         expires = run.waiting_external_since + timedelta(hours=hours)
     pending = await agent_runs.listing.pending_decision(session, run.id)
+    lifecycle_fields = (
+        (await tiktok_cards.stored_fields(session, shop.id, [run.action_card_id])).get(
+            run.action_card_id, {}
+        )
+        if run.action_card_id is not None
+        else {}
+    )
     flow = await lever_flows.get_flow(session, shop.id, run.id)
     photo = promotion = lever = None
     if flow is not None:
@@ -229,6 +247,7 @@ async def get_demo_run(
             photo=photo,
             promotion=promotion,
             content=content_run_state.content_detail(run, awaiting=awaiting),
+            **lifecycle_fields,
         )
     )
 
@@ -387,6 +406,16 @@ async def mark_run_applied(
     if flow.verify_attempts >= lever_flows.MAX_VERIFY_ROUNDS:
         raise _conflict("too_many_checks", _TOO_MANY_CHECKS_VI)
     from datetime import UTC, datetime
+
+    try:
+        # batch 9 (D418): a closed card is never marked executed
+        await tiktok_cards.guard_run(
+            session, shop.id, run, "executed", now=datetime.now(UTC).replace(tzinfo=None)
+        )
+    except ProposalError as exc:
+        raise HTTPException(
+            status_code=exc.status, detail={"code": exc.code, "message": exc.detail or exc.code}
+        ) from exc
 
     flow.applied_at = datetime.now(UTC).replace(tzinfo=None)
     lever_flows.touch(flow)

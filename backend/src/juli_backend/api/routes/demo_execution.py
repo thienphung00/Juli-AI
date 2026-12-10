@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
@@ -54,13 +54,14 @@ from juli_backend.models.decision_reasons import ACTION_REJECT
 from juli_backend.models.history import PHASE_APPROVAL
 from juli_backend.models.models import Product
 from juli_backend.repositories import utc_now_naive
-from juli_backend.services import card_events, decision_reasons
+from juli_backend.services import card_events, decision_reasons, tiktok_cards
 from juli_backend.services.agent import abuse_limits as agent_abuse_limits
 from juli_backend.services.agent import approval as approval_module
 from juli_backend.services.content_cards import CONTENT_WORKFLOW_KEYS
 from juli_backend.services.demo_decisions import DecisionNotFound, get_surfaced_decision
 from juli_backend.services.ops import audit
 from juli_backend.services.reviewer import draft_quota
+from juli_backend.services.shop_proposals import ProposalError
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,21 @@ class DemoDecisionApproveData(BaseModel):
     product_id: uuid.UUID
     status: str
     celery_task_id: str
+    #: batch 9 (D418): the card's plan and lifecycle fields (ISO dates)
+    planned_start: str | None = None
+    planned_end: str | None = None
+    write_method: str | None = None
+    state: str | None = None
+    state_label: str | None = None
+    state_since: str | None = None
+    closed_at: str | None = None
+    closed_reason: str | None = None
+    can_replan: bool = False
+
+
+class DemoDecisionApproveRequest(BaseModel):
+    #: the VN day the change starts (default: today, VN); the plan ends 7 days later
+    planned_start: date | None = None
 
 
 class DemoDecisionApproveResponse(BaseModel):
@@ -152,6 +168,7 @@ def _on_sandbox_pin(request: Request) -> bool:
 async def approve_demo_decision(
     action_card_id: uuid.UUID,
     request: Request,
+    body: DemoDecisionApproveRequest | None = None,
     shop: Shop = Depends(get_active_shop),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
@@ -212,6 +229,10 @@ async def approve_demo_decision(
             # sandbox pin (batch-1201: the run routes also admit the sample pin, which this
             # does not).
             allow_create_product=_on_sandbox_pin(request),
+            planned_start=body.planned_start if body is not None else None,
+        )
+        await tiktok_cards.refresh_fields(
+            session, shop_id, now=utc_now_naive(), card_ids=[result.action_card_id]
         )
         if context is not None and result.workflow_key in CONTENT_WORKFLOW_KEYS:
             # #57: the run drafts the content script -- the reviewer account's first content
@@ -230,6 +251,12 @@ async def approve_demo_decision(
             },
         )
         await session.commit()
+    except ProposalError as exc:
+        # batch 9 (D418): a planned start before today (422) or a refused lifecycle move (409)
+        await session.rollback()
+        raise HTTPException(
+            status_code=exc.status, detail={"code": exc.code, "message": exc.detail or exc.code}
+        ) from exc
     except approval_module.ApproverNotShopMember as exc:
         # ADR-116 §6 (D76): only a user who belongs to this shop approves its changes.
         await session.rollback()
@@ -285,7 +312,13 @@ async def approve_demo_decision(
             detail="An active run already exists for the bound product",
         ) from None
 
-    celery_task_id = _enqueue_run_agent_workflow(result.run_id)
+    # batch 9 (D418): a run parked until a later VN start is enqueued by the start-time job
+    celery_task_id = (
+        _enqueue_run_agent_workflow(result.run_id) if tiktok_cards.starts_now(result.status) else ""
+    )
+    lifecycle_fields = (
+        await tiktok_cards.stored_fields(session, shop_id, [result.action_card_id])
+    ).get(result.action_card_id, {})
     # Fast track P23 (D30.1c): the approval baseline, captured off the request
     # (no extra query here); never fails the approval.
     _enqueue_approval_baseline(shop_id, result.run_id)
@@ -308,6 +341,7 @@ async def approve_demo_decision(
             product_id=result.product_id,
             status=result.status,
             celery_task_id=celery_task_id,
+            **lifecycle_fields,
         )
     )
 
