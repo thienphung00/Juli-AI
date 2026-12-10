@@ -28,7 +28,7 @@ from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.capability_gate import ANALYTICS_DATA_PLATFORMS, require_capability
@@ -403,11 +403,18 @@ async def shopee_channel_split_combined(
     prod_args = args
     if args["period"] == "plan":
         if "from" not in split or "to" not in split:
-            out["products"] = {"status_code": 409, "detail": split.get("detail")}
+            # the split's own refusal (404 / 409 / 422) applies to the products too
+            out["products"] = {
+                "status_code": split.get("status_code", status.HTTP_409_CONFLICT),
+                "detail": split.get("detail"),
+            }
             return out
+        # a plan window is fixed by the plan: the client's month / as_of play no part in the key
         prod_args = {
             **args,
             "period": "custom",
+            "month": None,
+            "as_of": None,
             "start": date.fromisoformat(split["from"]),
             "end": date.fromisoformat(split["to"]),
         }

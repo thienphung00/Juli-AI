@@ -400,3 +400,15 @@ async def test_ops_compare_is_viewer_and_manual_is_operator_and_audited(session,
     assert p.proposed_by_staff_id is not None
     (proposed,) = await _events(session, seeded.shop_id, cid, "proposed")
     assert proposed.payload["created_by"]["type"] == "staff"
+
+
+@pytest.mark.parametrize(
+    ("gmv", "orders"),
+    [(1_000_000.0, 4), (10.0, 3), (0.0, 5), (250_000.5, 1), (1_000.0, 0), (1_000.0, None)],
+)
+def test_the_aov_is_the_registry_read_and_equals_the_old_hand_division(gmv, orders):
+    from juli_backend.services.analytics_agent import registry_reads
+
+    old = gmv / orders if orders else None
+    assert registry_reads.aov(gmv, orders) == pytest.approx(old)
+    assert (registry_reads.aov(gmv, orders) is None) is (old is None)

@@ -149,7 +149,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
         3,
         "net margin by hand (found by net_revenue denominator rule)",
     ),
-    Allow("services/shopee_recommendations/manual.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_recommendations/measure.py", "clicks/views", 1, 4, "CTR by hand"),
     Allow("services/shopee_recommendations/measure.py", "gmv/orders", 1, 4, "AOV by hand"),
     Allow("services/shopee_recommendations/measure.py", "orders/clicks", 1, 4, "CTOR by hand"),
