@@ -361,3 +361,11 @@ async def test_engine_on_runs_the_tool_loop(monkeypatch: pytest.MonkeyPatch) -> 
     assert llm.parse_calls == 0 and len(llm.agent_calls) == 2
     assert sink.of("text_replace")[-1]["text"] == "GMV kỳ này: 7,000,000 đ."
     assert re.fullmatch(r"[a-z_]+", sink.of("done")[-1]["stop_reasons"][0])
+
+
+def test_figure_guard_keeps_decimal_and_thousands_marks_distinct() -> None:
+    assert tool_loop.numbers("1,5") != tool_loop.numbers("15")
+    assert tool_loop.numbers("1,5") == tool_loop.numbers("1.50")
+    assert tool_loop.numbers("7,000,000") == tool_loop.numbers("7.000.000") == {"7000000"}
+    assert tool_loop.numbers("1.234,5") == tool_loop.numbers("1,234.5") == {"1234.5"}
+    assert tool_loop.numbers("7000000.0") == {"7000000"}

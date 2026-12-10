@@ -65,13 +65,26 @@ def tools() -> list[dict[str, Any]]:
     ]
 
 
+def _canon(m: str) -> str:
+    """One number token as a canonical string. With two separator kinds the last one is the
+    decimal mark; a single kind that repeats or ends in exactly three digits is a thousands mark;
+    otherwise it is a decimal mark. So 1,5 stays 1.5 and never collides with 15."""
+    last = max(m.rfind("."), m.rfind(","))
+    whole, frac = m, ""
+    if last >= 0:
+        kinds = {c for c in m if c in ".,"}
+        tail = m[last + 1 :]
+        thousands = len(kinds) == 1 and (m.count(m[last]) > 1 or len(tail) == 3)
+        if not thousands:
+            whole, frac = m[:last], tail
+    whole = re.sub(r"[.,]", "", whole).lstrip("0") or "0"
+    frac = frac.rstrip("0")
+    return f"{whole}.{frac}" if frac else whole
+
+
 def numbers(text: str) -> set[str]:
-    """Every number in a text as a digit string (separators dropped, leading zeros dropped)."""
-    out = set()
-    for m in _NUM.findall(text):
-        d = re.sub(r"[.,]", "", m).lstrip("0")
-        out.add(d or "0")
-    return out
+    """Every number in a text as a canonical string (thousands marks dropped, decimals kept)."""
+    return {_canon(m.rstrip(".,")) for m in _NUM.findall(text)}
 
 
 def _events_text(events: list[dict[str, Any]]) -> tuple[str, bool]:

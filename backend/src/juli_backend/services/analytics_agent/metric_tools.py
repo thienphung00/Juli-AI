@@ -297,7 +297,8 @@ class DataPortReader:
             d = days.setdefault(r["day"], {c: ZERO for c in ("gmv", "orders", "views", "clicks")})
             for c in ("gmv", "orders", "views", "clicks"):
                 v = _dec(r.get(c))
-                d[c] = None if v is None or d[c] is None else d[c] + v  # type: ignore[operator]
+                acc = d[c]
+                d[c] = None if v is None or acc is None else acc + v
         return ScopeRead(days=days)
 
     async def _ad_line(self, key: str, a: date, b: date) -> ScopeRead | None:
