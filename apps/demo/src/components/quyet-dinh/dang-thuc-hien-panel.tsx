@@ -1,10 +1,12 @@
 "use client";
 
 import type { CardView } from "../../lib/quyet-dinh/card-model";
+import type { CardLifecycle } from "../../lib/quyet-dinh/lifecycle";
 import type { QdRun } from "../../lib/quyet-dinh/p10-types";
 import { runSubjectName } from "../../lib/quyet-dinh/product-name";
 import { isTerminalRun, listChip, type Chip } from "../../lib/quyet-dinh/run-model";
 import { useSandboxReviewer } from "../../lib/reviewer/mode";
+import { LifecycleBadge } from "./lifecycle-ui";
 import { RUN_LEDGER_EMPTY_STATE } from "../../lib/run-ledger/copy";
 import { groupRunsIntoLedgerSections } from "../../lib/run-ledger/sections";
 
@@ -60,7 +62,10 @@ export function RunQueue({
   cardFor,
   onSelect,
   nowMs = null,
+  lifecycleFor,
 }: {
+  /** Batch 9 (D418): the run's card state (TikTok cards); absent in the sample. */
+  readonly lifecycleFor?: (run: QdRun) => CardLifecycle | null;
   readonly runs: readonly QdRun[];
   /** Wall clock for the 14-day rule; null shows every finished run. */
   readonly nowMs?: number | null;
@@ -85,6 +90,7 @@ export function RunQueue({
           const live = run.id === selectedId && selectedChip ? selectedChip : null;
           const chip = live && !(isTerminalRun(run) && live.label === "Đang chạy") ? live : listChip(run, sandboxShop);
           const card = cardFor(run);
+          const lifecycle = lifecycleFor?.(run) ?? null;
           return (
             <li key={run.id}>
               <button
@@ -105,6 +111,7 @@ export function RunQueue({
                 </span>
                 <span className={`qv-chip qv-tone--${chip.tone}`}>{chip.label}</span>
               </button>
+              {lifecycle ? <LifecycleBadge lifecycle={lifecycle} /> : null}
             </li>
           );
         })}

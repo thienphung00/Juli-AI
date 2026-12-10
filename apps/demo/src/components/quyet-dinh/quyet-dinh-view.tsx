@@ -54,6 +54,8 @@ import { AppPageHeader } from "../app-shell/page-header";
 import { SimulatedLabel } from "../app-shell/simulated-label";
 import { queueRuns, RunQueue } from "./dang-thuc-hien-panel";
 import { DeXuatPanel } from "./de-xuat-panel";
+import { ClosedCardsList, StartDatePicker } from "./lifecycle-ui";
+import { closedCards, lifecycleByRun, vnTodayIso, type CardLifecycle } from "../../lib/quyet-dinh/lifecycle";
 import {
   DoLuongPanel,
   IDLE_REVERT,
@@ -319,6 +321,23 @@ export function QuyetDinhView({
 
   const runList = useMemo(() => (runs.status === "ready" ? runs.data : []), [runs]);
 
+  // Batch 9 (D418): the TikTok cards' stored plan and state, re-read with the runs.
+  const [lifecycles, setLifecycles] = useState<readonly CardLifecycle[]>([]);
+  useEffect(() => {
+    if (!clients.fetchLifecycle) return;
+    let cancelled = false;
+    clients
+      .fetchLifecycle(auth)
+      .then((items) => !cancelled && setLifecycles(items))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [clients, auth, runsKey, storeTick]);
+  const lifecycleOfRun = useMemo(() => lifecycleByRun(lifecycles), [lifecycles]);
+  const lifecycleFor = useCallback((run: QdRun) => lifecycleOfRun.get(run.id) ?? null, [lifecycleOfRun]);
+  const closedList = useMemo(() => closedCards(lifecycles), [lifecycles]);
+
   // P77: reviewer guide steps that tick on what the reviewer reaches here.
   useEffect(() => {
     if (query.tab === "de-xuat" && !guideSandbox) markGuide("propose");
@@ -372,8 +391,19 @@ export function QuyetDinhView({
     },
     [runByCard, views],
   );
+  const closedTitle = useCallback(
+    (item: CardLifecycle) => {
+      const run = runList.find((r) => item.run_ids.includes(r.id));
+      return (run && (cardFor(run)?.title ?? run.product_name)) || "Thẻ đã duyệt";
+    },
+    [runList, cardFor],
+  );
 
   const [busy, setBusy] = useState(false);
+  // Batch 9 (D418): Duyệt's planned start; null = today. `startInvalid` blocks Duyệt.
+  const todayIso = nowMs === null ? null : vnTodayIso(nowMs);
+  const [plannedStart, setPlannedStart] = useState<string | null>(null);
+  const [startInvalid, setStartInvalid] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [approveErrors, setApproveErrors] = useState<string[]>([]);
   /** #181: cards whose Duyệt the API refused as a used-up partner draft — not offered again. */
@@ -394,7 +424,12 @@ export function QuyetDinhView({
       setProgress(batch ? `Đang duyệt 0/${cardIds.length} thẻ…` : null);
       void approveSequentially(
         cardIds,
-        (cardId) => clients.approve(cardId, { token, shopId: shop.id }),
+        (cardId) =>
+          clients.approve(cardId, {
+            token,
+            shopId: shop.id,
+            ...(plannedStart && plannedStart !== todayIso ? { plannedStart } : {}),
+          }),
         (done, total) => batch && setProgress(`Đang duyệt ${done}/${total} thẻ…`),
       ).then((results) => {
         setBusy(false);
@@ -417,12 +452,16 @@ export function QuyetDinhView({
         }
       });
     },
-    [clients, token, shop.id, navigate, refreshRuns],
+    [clients, token, shop.id, navigate, refreshRuns, plannedStart, todayIso],
   );
 
   const handleApprove = useCallback(
     (cardIds: readonly string[]) => {
       if (busy || cardIds.length === 0) return;
+      if (startInvalid) {
+        setApproveErrors(["Ngày bắt đầu phải từ hôm nay, dạng dd/mm/yyyy."]);
+        return;
+      }
       if (onSimulateApprove) {
         markGuide("propose"); // P77: pressed Duyệt on the masked shop (simulated)
         // P32-A / P32-D: the simulated Duyệt → Thực thi first; P32-E: in the
@@ -432,7 +471,7 @@ export function QuyetDinhView({
       }
       approveNow(cardIds, openRunOnApprove);
     },
-    [busy, approveNow, onSimulateApprove, openRunOnApprove, markGuide],
+    [busy, approveNow, onSimulateApprove, openRunOnApprove, markGuide, startInvalid],
   );
 
   const handleReject = useCallback(
@@ -650,24 +689,36 @@ export function QuyetDinhView({
             <p>Juli đang thu thập dữ liệu shop của bạn. Đề xuất đầu tiên sẽ xuất hiện trong vòng 24 giờ.</p>
           </div>
         ) : (
-          <DeXuatPanel
-            busy={busy}
-            cardErrors={cardErrors}
-            focusCard={query.focusCard ?? null}
-            focusMetric={query.focusMetric ?? null}
-            groups={groups}
-            onApprove={handleApprove}
-            onOpenRules={() => navigate({ rulesOpen: true })}
-            onOpenRun={(runId) => navigate({ tab: "dang-thuc-hien", run: runId, rulesOpen: false })}
-            onReject={handleReject}
-            progress={progress}
-            progressHref={runHref}
-            rules={rules.status === "ready" ? rules.data : null}
-            rulesStatus={rules.status}
-            runByCard={runByCard}
-            spentCards={spentCards}
-            statusOverrides={liveStore ? NO_OVERRIDES : statusOverrides}
-          />
+          <>
+            {clients.fetchLifecycle && todayIso ? (
+              <StartDatePicker
+                onChange={(iso) => {
+                  setStartInvalid(iso === null);
+                  setPlannedStart(iso);
+                }}
+                todayIso={todayIso}
+                value={plannedStart ?? todayIso}
+              />
+            ) : null}
+            <DeXuatPanel
+              busy={busy}
+              cardErrors={cardErrors}
+              focusCard={query.focusCard ?? null}
+              focusMetric={query.focusMetric ?? null}
+              groups={groups}
+              onApprove={handleApprove}
+              onOpenRules={() => navigate({ rulesOpen: true })}
+              onOpenRun={(runId) => navigate({ tab: "dang-thuc-hien", run: runId, rulesOpen: false })}
+              onReject={handleReject}
+              progress={progress}
+              progressHref={runHref}
+              rules={rules.status === "ready" ? rules.data : null}
+              rulesStatus={rules.status}
+              runByCard={runByCard}
+              spentCards={spentCards}
+              statusOverrides={liveStore ? NO_OVERRIDES : statusOverrides}
+            />
+          </>
         )
       ) : null}
 
@@ -710,6 +761,7 @@ export function QuyetDinhView({
           </div>
           <RunQueue
             cardFor={cardFor}
+            lifecycleFor={lifecycleFor}
             nowMs={nowMs}
             onSelect={(runId) => navigate({ run: runId })}
             runs={runList}
@@ -746,8 +798,10 @@ export function QuyetDinhView({
           onTab={(tab) => navigate({ measureTab: tab })}
           proposalsHref={qdHref({ tab: "de-xuat", run: null, rulesOpen: false })}
           tab={measureTab}
+          lifecycleFor={lifecycleFor}
         />
       ) : null}
+      {!rulesPage && query.tab === "do-luong" ? <ClosedCardsList items={closedList} titleFor={closedTitle} /> : null}
     </section>
   );
 }

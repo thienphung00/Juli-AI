@@ -16,9 +16,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import {
+  approveWithStart,
   declineRun,
   deleteShopRule,
   dismissRevertQuestion,
+  fetchCardLifecycle,
   fetchRevertQuestions,
   fetchRunChanges,
   fetchRunDetail,
@@ -36,7 +38,7 @@ import {
 } from "../../lib/quyet-dinh/api-client";
 import type { AuthedOptions, QdClients, RunEventsState } from "../../lib/quyet-dinh/client-types";
 import { createAnalysisClients } from "../../lib/content-analysis/api-client";
-import { approveDemoDecision, fetchRecommendations } from "../../lib/recommendations-api-client";
+import { fetchRecommendations } from "../../lib/recommendations-api-client";
 import { fetchDemoRuns } from "../../lib/run-ledger/api-client";
 import { submitConfirmationDecision } from "../../lib/run-surface/confirmation-client";
 import { useRunStream } from "../../lib/run-surface/use-run-stream";
@@ -69,7 +71,8 @@ function useNoRunEvents(): RunEventsState {
 
 export const REAL_QD_CLIENTS: QdClients = {
   fetchDecisions: fetchRecommendations,
-  approve: approveDemoDecision,
+  approve: approveWithStart,
+  fetchLifecycle: fetchCardLifecycle,
   reject: rejectDecision,
   fetchRuns: fetchDemoRuns,
   fetchRules: fetchShopRules,

@@ -121,6 +121,7 @@ function qdClients(over: Partial<QdClients> = {}): QdClients {
     fetchQuestions: vi.fn().mockResolvedValue([]),
     fetchMeasurement: vi.fn().mockResolvedValue(null),
     fetchRunDetail: vi.fn().mockResolvedValue(null),
+    fetchLifecycle: vi.fn().mockResolvedValue([]),
     ...over,
   };
 }

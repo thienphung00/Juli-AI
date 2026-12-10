@@ -44,6 +44,8 @@ import { isTerminalRun } from "../../lib/quyet-dinh/run-model";
 import { addDays, vnDate, vnTime } from "../../lib/quyet-dinh/timeline";
 import type { RevertQuestion, RunChanges } from "../../lib/quyet-dinh/types";
 import { num } from "../../lib/vn-format";
+import type { CardLifecycle } from "../../lib/quyet-dinh/lifecycle";
+import { LifecycleBadge } from "./lifecycle-ui";
 import { ReasonDialog, revertDialogBody } from "./reason-dialog";
 import { ConflictBox } from "./run-panel";
 import { StepList, type StepRow } from "./run-steps";
@@ -157,7 +159,10 @@ export function DoLuongPanel({
   proposalsHref,
   onOpenProposals,
   loading = false,
+  lifecycleFor,
 }: {
+  /** Batch 9 (D418): the run's card state (TikTok cards); absent in the sample. */
+  readonly lifecycleFor?: (run: WorkflowRunListItem) => CardLifecycle | null;
   readonly items: readonly MeasureItem[];
   readonly tab: MeasureTab;
   readonly nowMs: number | null;
@@ -213,6 +218,7 @@ export function DoLuongPanel({
             <MeasurePanel
               item={item}
               key={item.run.id}
+              lifecycle={lifecycleFor?.(item.run) ?? null}
               nowMs={nowMs}
               onKeep={() => onKeep(item)}
               onOpenProposals={onOpenProposals}
@@ -239,6 +245,7 @@ function measureRows(steps: readonly MeasureStep[]): StepRow[] {
 
 function MeasurePanel({
   item,
+  lifecycle = null,
   nowMs,
   onRevert,
   onKeep,
@@ -247,6 +254,7 @@ function MeasurePanel({
   onOpenProposals,
 }: {
   readonly item: MeasureItem;
+  readonly lifecycle?: CardLifecycle | null;
   readonly nowMs: number | null;
   readonly onRevert: (choice: ReasonChoice) => void;
   readonly onKeep: () => void;
@@ -314,6 +322,7 @@ function MeasurePanel({
           <div className="qv-card__meta">{sub}</div>
         </div>
         <div className="qv-measure__right">
+          {lifecycle ? <LifecycleBadge lifecycle={lifecycle} /> : null}
           <span className={`qv-chip qv-tone--${chip.tone}`} data-testid="measure-chip">
             {chip.label}
           </span>
