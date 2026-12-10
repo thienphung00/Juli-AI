@@ -59,7 +59,7 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
@@ -528,12 +528,16 @@ class CardLifecycleItem(BaseModel):
     planned_start: str | None = None
     planned_end: str | None = None
     write_method: str | None = None
-    state: str
-    state_label: str
+    #: D420 F7: ``None`` for a legacy card the jobs have not reached (the Shopee NO_STATE shape)
+    state: str | None = None
+    state_label: str | None = None
     state_since: str | None = None
     closed_at: str | None = None
     closed_reason: str | None = None
     can_replan: bool = False
+    #: Q114 / D420 F1: seller changes on TikTok to a field the card would change, before its
+    #: start (``field``, ``value``, ``at`` ISO time, ``planned`` = Juli's value)
+    outside_changes: list[dict[str, str | None]] = Field(default_factory=list)
 
 
 class CardLifecycleResponse(BaseModel):

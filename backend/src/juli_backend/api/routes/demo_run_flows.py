@@ -31,7 +31,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.dependencies import get_active_shop
@@ -167,6 +167,8 @@ class RunDetail(BaseModel):
     closed_at: str | None = None
     closed_reason: str | None = None
     can_replan: bool = False
+    #: Q114 / D420 F1: seller changes on TikTok before the card's start (see demo_decisions)
+    outside_changes: list[dict[str, str | None]] = Field(default_factory=list)
 
 
 class RunDetailResponse(BaseModel):

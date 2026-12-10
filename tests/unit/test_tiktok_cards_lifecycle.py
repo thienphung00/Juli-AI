@@ -32,15 +32,21 @@ DAY = date(2026, 12, 10)
 
 
 class FakeReadBack:
-    """``jobs.ReadBack`` double: a fixed answer, every call recorded (no TikTok read)."""
+    """``jobs.ReadBack`` double (no TikTok read): ``True`` = landed, ``False`` = not landed, or
+    a verdict string; a list answers call by call (its last answer repeats). Calls recorded."""
 
-    def __init__(self, landed: bool) -> None:
-        self.answer = landed
+    def __init__(self, landed) -> None:
+        self.answers = list(landed) if isinstance(landed, list) else [landed]
         self.calls: list[uuid.UUID] = []
 
-    async def landed(self, session, shop_id, execution) -> bool:
+    async def verdict(self, session, shop_id, execution) -> str:
         self.calls.append(execution.id)
-        return self.answer
+        answer = self.answers[min(len(self.calls), len(self.answers)) - 1]
+        if answer is True:
+            return tiktok_cards.LANDED
+        if answer is False:
+            return tiktok_cards.NOT_LANDED
+        return answer
 
 
 # ------------------------------------------------------------------------------- fixtures
@@ -335,7 +341,8 @@ class TestStartTimeJob:
         later = await jobs.tick(
             session, shop.id, now=moment + timedelta(hours=2), read_back=read_back
         )
-        assert later.enqueue == [] and len(read_back.calls) == 3
+        # F5: a fresh read-back before each of the 2 retries, plus one after each failure
+        assert later.enqueue == [] and len(read_back.calls) == 5
         fields = (await tiktok_cards.stored_fields(session, shop.id))[card.id]
         assert fields["state"] == "failed"
 
@@ -662,3 +669,364 @@ class TestStoredFields:
         stored = await _best(lambda: tiktok_cards.stored_fields(session, shop.id))
         print(f"tb6-L12 computed={computed * 1000:.1f}ms stored={stored * 1000:.1f}ms cards=30")
         assert stored < computed
+
+
+# =============================================================================== Follow-up
+# D420 (owner 2026-12-10): F1 detect-don't-block, F2 read-back fields, F3 undecidable reads,
+# F4 row lock + queued cancel, F5 read-back before each retry, F6 hook never raises, F7 legacy
+# cards listed, F8 content cards wait for their start.
+
+
+async def _snapshot_of(session, shop, **raw):
+    from juli_backend.services.product_history.normalize import normalize_detail
+    from juli_backend.services.product_history.store import _snapshot_row
+
+    body = {"id": "tt-life-1", "title": "Tiêu đề cũ", "description": "Mô tả", **raw}
+    row = _snapshot_row(shop.id, normalize_detail(body), now=APPROVED_AT, source="webhook_15")
+    session.add(row)
+    await session.flush()
+    return row
+
+
+async def _seller_change(session, shop, snap, field: str, kind: str = "content"):
+    return await _record(
+        session,
+        shop,
+        kind=kind,
+        fields=[field],
+        details={"snapshot_id": str(snap.id)},
+        field_attribution={field: "seller_change"},
+    )
+
+
+class TestF1DetectDontBlock:
+    async def test_a_seller_change_on_a_parked_card_is_stored_and_the_write_still_runs(
+        self, session, shop, product
+    ):
+        card, run = await _approved(
+            session, shop, product, lever="title", planned_start=date(2026, 12, 14)
+        )
+        snap = await _snapshot_of(session, shop, title="Tiêu đề người bán")
+        await _seller_change(session, shop, snap, "title")
+        life = _life(card)
+        assert life["outside_changes"] == {
+            "title": {"value": "Tiêu đề người bán", "at": "2026-12-11T02:00:00", "planned": None}
+        }
+        # nothing cancelled, completed or held
+        assert "executed_at" not in life
+        assert (run.status, run.external_wait_reason) == ("waiting_external", "scheduled_start")
+        fields = (await tiktok_cards.stored_fields(session, shop.id))[card.id]
+        assert fields["state"] == "scheduled"
+        assert fields["outside_changes"] == [
+            {
+                "field": "title",
+                "value": "Tiêu đề người bán",
+                "at": "2026-12-11T02:00:00",
+                "planned": None,
+            }
+        ]
+        # the start write still runs at the VN start
+        result = await jobs.tick(
+            session, shop.id, now=datetime(2026, 12, 13, 17, 0), read_back=FakeReadBack(False)
+        )
+        assert result.enqueue == [run.id]
+
+    async def test_juli_planned_value_is_kept_beside_the_seller_value(self, session, shop, product):
+        card, _ = await _approved(
+            session, shop, product, lever="title", planned_start=date(2026, 12, 14)
+        )
+        store.set_meta(card, {"lifecycle": {**_life(card), "target": {"title": "Áo thun mới"}}})
+        snap = await _snapshot_of(session, shop, title="Tiêu đề người bán")
+        await _seller_change(session, shop, snap, "title")
+        assert _life(card)["outside_changes"]["title"]["planned"] == "Áo thun mới"
+        assert "executed_at" not in _life(card)
+
+    async def test_a_field_the_card_does_not_change_is_not_stored(self, session, shop, product):
+        card, _ = await _approved(
+            session, shop, product, lever="title", planned_start=date(2026, 12, 14)
+        )
+        snap = await _snapshot_of(session, shop, description="Mô tả người bán")
+        await _seller_change(session, shop, snap, "description")
+        assert "outside_changes" not in _life(card)
+
+    async def test_a_price_change_stores_the_per_sku_prices(self, session, shop, product):
+        card, _ = await _approved(session, shop, product, planned_start=date(2026, 12, 14))
+        store.set_meta(
+            card,
+            {"lifecycle": {**_life(card), "target": {"price": [{"sku_id": "s1", "amount": "99"}]}}},
+        )
+        skus = [{"id": "s1", "price": {"tax_exclusive_price": "120000.00"}}]
+        snap = await _snapshot_of(session, shop, skus=skus)
+        await _seller_change(session, shop, snap, "price", kind="price")
+        stored = _life(card)["outside_changes"]["price"]
+        assert stored["value"] == "120000" and stored["planned"] == "99"
+
+
+class TestF2ReadBackFields:
+    DETAIL = {
+        "id": "tt-life-1",
+        "title": "Tiêu đề Juli",
+        "description": "Mô tả Juli",
+        "main_images": [{"uri": "tos/new-cover"}, {"uri": "tos/old-2"}],
+        "skus": [
+            {"id": "s1", "price": {"tax_exclusive_price": "129000.00", "amount": "1"}},
+            {"id": "s2", "price": {"tax_exclusive_price": "99000"}},
+        ],
+    }
+
+    def _verdict(self, payload, detail=None):
+        from juli_backend.services.tiktok_cards.readback import verdict_of
+
+        return verdict_of(self.DETAIL if detail is None else detail, payload)
+
+    def test_title_and_description(self):
+        base = {"product_id": "tt-life-1"}
+        assert self._verdict({**base, "title": "Tiêu đề Juli"}) == "landed"
+        assert self._verdict({**base, "description": "Mô tả khác"}) == "not_landed"
+
+    def test_per_sku_price_is_tiktok_tax_exclusive_price(self):
+        base = {"product_id": "tt-life-1"}
+        landed = [{"sku_ref": "s1", "amount": "129000", "currency": "VND"}]
+        assert self._verdict({**base, "price_update": landed}) == "landed"
+        moved = [{"sku_ref": "s1", "amount": "129000"}, {"sku_ref": "s2", "amount": "89000"}]
+        assert self._verdict({**base, "price_update": moved}) == "not_landed"
+        unknown = [{"sku_ref": "S9", "amount": "129000"}]
+        assert self._verdict({**base, "price_update": unknown}) == "undecidable"
+
+    def test_the_cover_is_the_uri_juli_upload_returned(self):
+        base = {"product_id": "tt-life-1"}
+        assert self._verdict({**base, "image_uri": "tos/new-cover"}) == "landed"
+        assert self._verdict({**base, "image_uri": "tos/other"}) == "not_landed"
+        no_images = {**self.DETAIL, "main_images": []}
+        assert self._verdict({**base, "image_uri": "tos/new-cover"}, no_images) == "undecidable"
+
+    def test_a_write_with_no_comparable_field_or_no_body_is_undecidable(self):
+        assert self._verdict({"product_id": "tt-life-1"}) == "undecidable"
+        from juli_backend.services.tiktok_cards.readback import verdict_of
+
+        assert verdict_of(None, {"product_id": "tt-life-1", "title": "x"}) == "undecidable"
+
+    async def test_a_read_error_or_no_credential_is_undecidable(self, session, shop, monkeypatch):
+        from juli_backend.services.agent import composition
+        from juli_backend.services.tiktok_cards.readback import TikTokReadBack
+
+        def _no_credential(*a, **k):
+            raise RuntimeError("no credential")
+
+        monkeypatch.setattr(composition, "build_read_resources", _no_credential)
+        execution = ToolExecution(
+            shop_id=shop.id,
+            approval_id="a",
+            tool_name="update_product_listing",
+            payload_json=json.dumps({"product_id": "tt-life-1", "title": "x"}),
+            status="failed",
+        )
+        assert await TikTokReadBack().verdict(session, shop.id, execution) == "undecidable"
+        execution.payload_json = "not json"
+        assert await TikTokReadBack().verdict(session, shop.id, execution) == "undecidable"
+
+
+class TestF3Undecidable:
+    async def test_never_rewrites_rereads_each_tick_then_failed_unconfirmed(
+        self, session, shop, product, caplog
+    ):
+        card, run = await _approved(session, shop, product)
+        failed_at = datetime(2026, 12, 10, 3, 5)
+        await _write(session, shop, run, status="failed", at=failed_at)
+        await _end_run(session, run)
+        read_back = FakeReadBack("undecidable")
+        moment = failed_at + timedelta(minutes=1)
+        first = await jobs.tick(session, shop.id, now=moment, read_back=read_back)
+        assert first.enqueue == [] and "next_retry_at" not in _life(card)
+        assert _life(card)["unconfirmed_reads"] == 1
+        # the same tick twice reads once
+        await jobs.tick(session, shop.id, now=moment, read_back=read_back)
+        assert len(read_back.calls) == 1
+        with caplog.at_level("WARNING"):
+            for n in (2, 3):
+                moment += timedelta(minutes=15)
+                result = await jobs.tick(session, shop.id, now=moment, read_back=read_back)
+                assert result.enqueue == []
+        life = _life(card)
+        assert (life["api_state"], life["failed_reason"]) == ("failed", "unconfirmed")
+        assert any("unconfirmed" in r.getMessage() for r in caplog.records)
+        runs = (
+            await session.execute(
+                select(WorkflowRunRow).where(WorkflowRunRow.action_card_id == card.id)
+            )
+        ).scalars()
+        assert len(list(runs)) == 1
+        later = await jobs.tick(
+            session, shop.id, now=moment + timedelta(hours=1), read_back=read_back
+        )
+        assert later.enqueue == [] and len(read_back.calls) == 3
+
+    async def test_a_decided_read_after_an_undecidable_one_goes_on(self, session, shop, product):
+        card, run = await _approved(session, shop, product)
+        failed_at = datetime(2026, 12, 10, 3, 5)
+        await _write(session, shop, run, status="failed", at=failed_at)
+        await _end_run(session, run)
+        read_back = FakeReadBack(["undecidable", True])
+        await jobs.tick(session, shop.id, now=failed_at + timedelta(minutes=1), read_back=read_back)
+        result = await jobs.tick(
+            session, shop.id, now=failed_at + timedelta(minutes=16), read_back=read_back
+        )
+        assert result.executed == 1 and _life(card)["executed_at"] == failed_at.isoformat()
+
+
+class TestF4Lock:
+    def test_the_lock_is_select_for_update(self):
+        from sqlalchemy.dialects import postgresql
+
+        stmt = store.lock_statement(uuid.uuid4(), [uuid.uuid4()])
+        assert "FOR UPDATE" in str(stmt.compile(dialect=postgresql.dialect()))
+
+    async def test_a_card_executed_while_the_tick_waited_for_its_lock_is_not_started(
+        self, session, shop, product, monkeypatch
+    ):
+        from sqlalchemy import update
+
+        card, run = await _approved(session, shop, product, planned_start=date(2026, 12, 12))
+        executed = {**_life(card), "executed_at": "2026-12-11T09:00:00", "executed_source": "x"}
+        real = store.lock_card
+
+        async def _handler_commits_first(session_, shop_id, card_id):
+            # the external-change handler held the row and committed before the tick got it
+            await session_.execute(
+                update(ActionCard)
+                .where(ActionCard.id == card_id)
+                .values(metadata_json=json.dumps({"lifecycle": executed}))
+                .execution_options(synchronize_session=False)
+            )
+            return await real(session_, shop_id, card_id)
+
+        monkeypatch.setattr(store, "lock_card", _handler_commits_first)
+        result = await jobs.tick(
+            session, shop.id, now=datetime(2026, 12, 11, 17, 0), read_back=FakeReadBack(False)
+        )
+        assert result.enqueue == [] and result.started == 0
+        assert run.status == "cancelled"
+
+    async def test_the_tick_and_the_handlers_take_the_card_lock(
+        self, session, shop, product, monkeypatch
+    ):
+        card, run = await _approved(session, shop, product, planned_start=date(2026, 12, 12))
+        locked: list[uuid.UUID] = []
+        real = store.lock_card
+
+        async def _spy(session_, shop_id, card_id):
+            locked.append(card_id)
+            return await real(session_, shop_id, card_id)
+
+        monkeypatch.setattr(store, "lock_card", _spy)
+        await jobs.tick(
+            session, shop.id, now=datetime(2026, 12, 10, 4, 0), read_back=FakeReadBack(False)
+        )
+        assert card.id in locked
+        locked.clear()
+        await tiktok_cards.guard_run(session, shop.id, run, "executed", now=APPROVED_AT)
+        assert locked == [card.id]
+        locked.clear()
+        await tiktok_cards.mark_executed(
+            session, shop.id, card.id, executed_at=APPROVED_AT, now=APPROVED_AT
+        )
+        assert locked and locked[0] == card.id
+
+    async def test_mark_executed_cancels_a_queued_not_yet_running_write(
+        self, session, shop, product
+    ):
+        card, run = await _approved(session, shop, product)
+        assert run.status == "queued"
+        await tiktok_cards.mark_executed(
+            session, shop.id, card.id, executed_at=APPROVED_AT, now=APPROVED_AT
+        )
+        assert run.status == "cancelled"
+
+    async def test_a_running_write_is_left_alone(self, session, shop, product):
+        card, run = await _approved(session, shop, product)
+        run.status = "running"
+        await session.flush()
+        await tiktok_cards.mark_executed(
+            session, shop.id, card.id, executed_at=APPROVED_AT, now=APPROVED_AT
+        )
+        assert run.status == "running"
+
+
+class TestF5ReadBeforeRetry:
+    async def test_landed_before_the_retry_is_executed_and_nothing_is_written(
+        self, session, shop, product
+    ):
+        card, run = await _approved(session, shop, product)
+        failed_at = datetime(2026, 12, 10, 3, 5)
+        await _write(session, shop, run, status="failed", at=failed_at)
+        await _end_run(session, run)
+        read_back = FakeReadBack([False, True])
+        await jobs.tick(session, shop.id, now=failed_at + timedelta(minutes=1), read_back=read_back)
+        assert "next_retry_at" in _life(card)
+        result = await jobs.tick(
+            session, shop.id, now=failed_at + timedelta(minutes=30), read_back=read_back
+        )
+        assert result.enqueue == [] and result.retried == 0 and result.executed == 1
+        assert len(read_back.calls) == 2
+        assert "next_retry_at" not in _life(card)
+        fields = (await tiktok_cards.stored_fields(session, shop.id))[card.id]
+        assert fields["state"] == "live"
+
+
+class TestF6HookNeverRaises:
+    async def test_an_odd_row_never_raises_into_record_change(self, session, shop):
+        from types import SimpleNamespace
+
+        from juli_backend.services.tiktok_cards import on_external_change
+
+        odd = SimpleNamespace(
+            shop_id=shop.id, detected_at="not a time", kind="content", tiktok_product_id=None
+        )
+        await on_external_change(session, odd)
+
+
+class TestF7LegacyCards:
+    async def test_a_card_with_no_stored_fields_is_listed_with_no_state(
+        self, session, shop, product
+    ):
+        from juli_backend.services.shop_proposals.lifecycle_sweep import NO_STATE
+
+        card, _ = await _approved(session, shop, product)
+        card.metadata_json = None
+        await session.flush()
+        stored = (await tiktok_cards.stored_fields(session, shop.id))[card.id]
+        assert {k: stored[k] for k in NO_STATE} == NO_STATE
+        assert stored["outside_changes"] == []
+
+
+class TestF8ContentCards:
+    async def test_a_content_card_waits_for_its_planned_start(self, session, shop, product):
+        card = ActionCard(
+            id=uuid.uuid4(),
+            shop_id=shop.id,
+            workflow_key="content_video",
+            subject_type="product",
+            subject_id=str(product.id),
+            priority=1,
+            severity="warning",
+            title="Synthetic content card",
+            recommendation_payload=json.dumps(
+                {"content": {"kind": "video", "tiktok_product_id": "tt-life-1"}}
+            ),
+            status="active",
+            computed_at=APPROVED_AT,
+        )
+        session.add(card)
+        await session.flush()
+        result = await _approve(session, shop, card, date(2026, 12, 12))
+        run = await session.get(WorkflowRunRow, result.run_id)
+        assert (run.status, run.external_wait_reason) == ("waiting_external", "scheduled_start")
+        assert not tiktok_cards.starts_now(result.status)
+        early = await jobs.tick(
+            session, shop.id, now=datetime(2026, 12, 11, 16, 59), read_back=FakeReadBack(False)
+        )
+        assert early.enqueue == []
+        started = await jobs.tick(
+            session, shop.id, now=datetime(2026, 12, 11, 17, 0), read_back=FakeReadBack(False)
+        )
+        assert started.enqueue == [run.id]

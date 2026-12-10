@@ -1,9 +1,10 @@
-"""The production read-back port (D418 (3)): is a failed write's change already on TikTok?
+"""The production read-back port (D418 (3), D420 F2/F3): did a failed write land on TikTok?
 
-One read-only GetProduct through the shop's own guarded read resources. The write's title /
-description (``tool_executions.payload_json``) are compared, as hashes, with what TikTok shows.
-A write with neither field, an unreadable product or a refused read is "not landed": the retry
-then runs (the ledger's idempotency keeps a retried write from writing twice).
+One read-only GetProduct through the shop's own guarded read resources. The write's title,
+description, per-SKU price and cover URI (``tool_executions.payload_json``) are compared with
+what TikTok shows (``compare``). A refused or failed read, a missing credential, an unreadable
+body or a write with no comparable field is ``undecidable``: the job never re-writes on it, it
+reads again at the next tick (``jobs``).
 """
 
 from __future__ import annotations
@@ -13,51 +14,50 @@ import json
 import logging
 import uuid
 from collections.abc import Mapping
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.models import ToolExecution
-from juli_backend.services.tiktok_cards.match import MATCHED_FIELDS
+from juli_backend.services.tiktok_cards.compare import UNDECIDABLE, compare, wanted_of
 
 logger = logging.getLogger(__name__)
 
 
-def landed_in(detail: Mapping[str, object] | None, payload: Mapping[str, object]) -> bool:
-    """Pure: every title / description the write carried is what TikTok now shows."""
-    from juli_backend.services.product_history.normalize import (
-        ProductFields,
-        field_value_hash,
-        normalize_detail,
-    )
+def verdict_of(detail: Mapping[str, Any] | None, payload: Mapping[str, Any]) -> str:
+    """Pure: ``landed`` / ``not_landed`` / ``undecidable`` for one write against a GetProduct."""
+    from juli_backend.services.product_history.normalize import ProductFields, normalize_detail
 
-    wanted = {f: payload[f] for f in MATCHED_FIELDS if payload.get(f) is not None}
-    if not wanted or detail is None:
-        return False
-    state = ProductFields.of(
-        normalize_detail(detail, product_id=str(payload.get("product_id") or ""))
-    )
-    return all(field_value_hash(f, v) == state.field_hash(f) for f, v in wanted.items())
+    wanted = wanted_of(payload)
+    if not wanted or not isinstance(detail, Mapping):
+        return UNDECIDABLE
+    try:
+        normalized = normalize_detail(detail, product_id=str(payload.get("product_id") or ""))
+    except (ValueError, TypeError, KeyError):
+        return UNDECIDABLE
+    return compare(ProductFields.of(normalized), wanted)
 
 
 class TikTokReadBack:
     """``jobs.ReadBack`` over the shop's guarded read resources (read-only)."""
 
-    async def landed(
+    async def verdict(
         self, session: AsyncSession, shop_id: uuid.UUID, execution: ToolExecution
-    ) -> bool:
+    ) -> str:
         from juli_backend.services.agent import composition
 
         try:
             payload = json.loads(execution.payload_json or "{}")
-        except json.JSONDecodeError:
-            return False
-        product_id = str(payload.get("product_id") or "") if isinstance(payload, Mapping) else ""
-        if not product_id:
-            return False
+        except (json.JSONDecodeError, TypeError):
+            return UNDECIDABLE
+        if not isinstance(payload, Mapping) or not payload.get("product_id"):
+            return UNDECIDABLE
         try:
             resources = await composition.build_read_resources(session, shop_id)
-            detail = await asyncio.to_thread(composition.read_listing_detail, resources, product_id)
-            return landed_in(detail, payload)
-        except Exception as exc:  # no credential, a malformed body: not landed, the retry runs
+            detail = await asyncio.to_thread(
+                composition.read_listing_detail, resources, str(payload["product_id"])
+            )
+        except Exception as exc:  # no credential, a refused read: undecidable, read again later
             logger.warning("tiktok_card_read_back_failed", extra={"error_type": type(exc).__name__})
-            return False
+            return UNDECIDABLE
+        return verdict_of(detail, payload)

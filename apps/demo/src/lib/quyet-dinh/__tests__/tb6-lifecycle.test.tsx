@@ -5,6 +5,7 @@ import { ClosedCardsList, LifecycleBadge, StartDatePicker } from "../../../compo
 import { approveWithStart, fetchCardLifecycle } from "../api-client";
 import {
   closedCards,
+  formatDdMm,
   formatDdMmYyyy,
   lifecycleByRun,
   parseDdMmYyyy,
@@ -26,6 +27,7 @@ const base: CardLifecycle = {
   closed_at: null,
   closed_reason: null,
   can_replan: false,
+  outside_changes: [],
 };
 
 describe("tb6 lifecycle model", () => {
@@ -109,5 +111,41 @@ describe("tb6 lifecycle ui", () => {
     );
     expect(screen.getByText("Áo thun")).toBeTruthy();
     expect(screen.getByText(/27\/12\/2026/)).toBeTruthy();
+  });
+});
+
+describe("tb6 follow-up: seller change before the start (Q114 / D420 F1)", () => {
+  const seller = { field: "title", value: "Tiêu đề người bán", at: "2026-12-11T18:30:00", planned: "Áo thun mới" };
+
+  it("reads the outside changes from the list body", () => {
+    const [row] = parseLifecycleList({ data: [{ ...base, outside_changes: [seller, { field: 3 }] }] });
+    expect(row?.outside_changes).toEqual([seller]);
+    expect(parseLifecycleList({ data: [{ ...base, outside_changes: undefined }] })[0]?.outside_changes).toEqual([]);
+  });
+
+  it("dd/mm of the Vietnamese day", () => {
+    expect(formatDdMm("2026-12-11T18:30:00")).toBe("12/12");
+    expect(formatDdMm(null)).toBe("");
+  });
+
+  it("shows the seller's value next to Juli's planned value on the card", () => {
+    render(<LifecycleBadge lifecycle={{ ...base, outside_changes: [seller] }} />);
+    const line = screen.getByTestId("lifecycle-outside");
+    expect(line.textContent).toContain("Tiêu đề");
+    expect(line.textContent).toContain("12/12");
+    expect(line.textContent).toContain("Tiêu đề người bán");
+    expect(line.textContent).toContain("Juli: Áo thun mới");
+    expect(line.textContent).not.toMatch(/ước tính/i);
+  });
+
+  it("no planned value yet reads Juli: —; no change shows nothing", () => {
+    render(<LifecycleBadge lifecycle={{ ...base, outside_changes: [{ ...seller, field: "price", value: "120000", planned: null }] }} />);
+    expect(screen.getByTestId("lifecycle-outside").textContent).toContain("Giá");
+    expect(screen.getByTestId("lifecycle-outside").textContent).toContain("Juli: —");
+  });
+
+  it("a card with no outside change has no line", () => {
+    render(<LifecycleBadge lifecycle={base} />);
+    expect(screen.queryByTestId("lifecycle-outside")).toBeNull();
   });
 });

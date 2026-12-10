@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.lever_flows import FLOW_PROMOTION, RunLeverFlow, RunMeasurementFinal
@@ -68,6 +68,39 @@ async def lifecycle_cards(
     return list((await session.execute(query.order_by(ActionCard.approved_at))).scalars())
 
 
+def lock_statement(shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID]) -> Select[Any]:
+    """``SELECT ... FOR UPDATE`` of the shop's approved cards ``card_ids`` (D420 F4), in id
+    order (every holder takes them in that order), reloading the row the lock was waited for."""
+    return (
+        select(ActionCard)
+        .where(
+            ActionCard.shop_id == shop_id,
+            ActionCard.id.in_(list(card_ids)),
+            ActionCard.status.in_(LIFECYCLE_CARD_STATUSES),
+        )
+        .order_by(ActionCard.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def lock_card(
+    session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID
+) -> ActionCard | None:
+    """The card's row lock, held to the caller's commit: the tick, the external-change hook and
+    the seller's buttons all move a card under it, so a start write never goes out after the
+    card was marked executed (D420 F4). ``None`` when the card is no longer approved."""
+    return (await session.execute(lock_statement(shop_id, [card_id]))).scalars().first()
+
+
+async def lock_cards(
+    session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID]
+) -> list[ActionCard]:
+    if not card_ids:
+        return []
+    return list((await session.execute(lock_statement(shop_id, card_ids))).scalars())
+
+
 async def runs_by_card(
     session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, list[WorkflowRun]]:
@@ -78,6 +111,8 @@ async def runs_by_card(
         select(WorkflowRun)
         .where(WorkflowRun.shop_id == shop_id, WorkflowRun.action_card_id.in_(list(card_ids)))
         .order_by(WorkflowRun.created_at, WorkflowRun.id)
+        # a run another transaction moved (a worker start, a cancel) is read as it is now
+        .execution_options(populate_existing=True)
     )
     out: dict[uuid.UUID, list[WorkflowRun]] = {cid: [] for cid in card_ids}
     for run in rows.scalars():

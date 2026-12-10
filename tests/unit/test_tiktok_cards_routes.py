@@ -152,3 +152,43 @@ async def test_the_lifecycle_list_is_per_shop(engine, session, enqueue):
     assert other.json()["data"] == []
     await session.refresh(card)
     assert json.loads(card.metadata_json)["lifecycle"]["fields"]["state"] == "executing"
+
+
+async def test_f7_a_legacy_card_with_no_stored_fields_is_listed_with_no_state(
+    engine, session, enqueue
+):
+    """D420 F7: an approved card from before batch 9 (a run, no lifecycle block) is listed."""
+    from juli_backend.services.shop_proposals.lifecycle_sweep import NO_STATE
+
+    shop, product = await seed_shop(session, "g")
+    run = await seed_run(session, shop, product, lever="title")
+    await session.commit()
+    async with api_client(engine, shop) as client:
+        listed = await client.get("/v1/demo/decisions/lifecycle")
+    assert listed.status_code == 200, listed.text
+    (item,) = listed.json()["data"]
+    assert item["action_card_id"] == str(run.action_card_id)
+    assert item["run_ids"] == [str(run.id)]
+    assert {k: item[k] for k in NO_STATE} == NO_STATE
+    assert item["outside_changes"] == []
+
+
+async def test_f1_the_outside_change_is_in_the_lifecycle_and_run_payloads(engine, session, enqueue):
+    shop, product = await seed_shop(session, "h")
+    run = await seed_run(session, shop, product, lever="title")
+    card = await session.get(ActionCard, run.action_card_id)
+    outside = {
+        "title": {"value": "Tiêu đề người bán", "at": "2026-12-11T02:00:00", "planned": None}
+    }
+    store.set_meta(card, {"lifecycle": {"outside_changes": outside}})
+    await session.commit()
+    from juli_backend.services import tiktok_cards
+
+    await tiktok_cards.refresh_fields(session, shop.id, now=datetime.now(UTC).replace(tzinfo=None))
+    await session.commit()
+    row = {"field": "title", **outside["title"]}
+    async with api_client(engine, shop) as client:
+        listed = await client.get("/v1/demo/decisions/lifecycle")
+        detail = await client.get(f"/v1/demo/runs/{run.id}")
+    assert listed.json()["data"][0]["outside_changes"] == [row]
+    assert detail.json()["data"]["outside_changes"] == [row]

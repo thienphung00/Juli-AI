@@ -110,4 +110,24 @@ def api_fields(inputs: CardInputs, today: date) -> dict[str, Any]:
     out["planned_start"] = None if start is None else start.isoformat()
     out["planned_end"] = None if end is None else end.isoformat()
     out["write_method"] = inputs.method
+    out[OUTSIDE_KEY] = outside_changes(inputs.meta)
     return out
+
+
+#: Q114 / D420 F1: seller changes on TikTok to a field an open, not-yet-started card would
+#: change, stored on the card (``lifecycle.outside_changes``, ``{field: {value, at, planned}}``)
+OUTSIDE_KEY = "outside_changes"
+_OUTSIDE_ORDER = ("title", "description", "main_images", "price")
+
+
+def outside_changes(meta: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The card's stored outside changes as API rows (``field``, ``value``, ``at``, ``planned``)."""
+    stored = plan_module.block(meta).get(OUTSIDE_KEY)
+    if not isinstance(stored, dict):
+        return []
+    order = {name: i for i, name in enumerate(_OUTSIDE_ORDER)}
+    return [
+        {"field": name, **row}
+        for name, row in sorted(stored.items(), key=lambda kv: order.get(kv[0], len(order)))
+        if isinstance(row, dict)
+    ]

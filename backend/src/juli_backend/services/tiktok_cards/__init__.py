@@ -5,6 +5,7 @@ Reuses the shared state machine ``services.shop_proposals.lifecycle`` as is (D40
 card logic is shared (D395). See ``MODULE.md``.
 """
 
+from juli_backend.services.tiktok_cards.compare import LANDED, NOT_LANDED, UNDECIDABLE
 from juli_backend.services.tiktok_cards.facts import CardInputs, api_fields, card_facts, state
 from juli_backend.services.tiktok_cards.jobs import (
     MAX_TRIES,
@@ -37,9 +38,11 @@ from juli_backend.services.tiktok_cards.plan import (
 )
 
 __all__ = [
+    "LANDED",
     "MAX_TRIES",
     "METHOD_API",
     "METHOD_VERIFY",
+    "NOT_LANDED",
     "PLAN_DAYS",
     "RETRY_AFTER",
     "SCHEDULED_REASON",
@@ -48,6 +51,7 @@ __all__ = [
     "ReadBack",
     "SweepCounts",
     "TickResult",
+    "UNDECIDABLE",
     "api_fields",
     "card_facts",
     "executed_day",

@@ -10,19 +10,27 @@ before. A verify-only (promotion) card is never parked: its run shows the Seller
 
 1. a parked card whose VN start came is started: its run goes back to ``queued`` and is returned
    for the caller to enqueue after its commit (``executing``, try 1);
-2. a card whose run ended with a failed write: the product is read back first (``ReadBack``); a
-   change already on TikTok is ``executed`` (no retry); else the next try runs 30 minutes after
-   the failure, up to 3 tries in all, then ``failed``. A retry is a new run of the same card, so
-   the CONFIRM step stays as it is. A run that ended without a failed write (declined, expired)
-   ends the try: the card reads ``approved`` again and the daily rules take it from there;
+2. a card whose run ended with a failed write: the product is read back first (``ReadBack``,
+   title / description / per-SKU price / cover, D420 F2); a change already on TikTok is
+   ``executed`` (no retry); else the next try runs 30 minutes after the failure, up to 3 tries
+   in all, then ``failed``. Right before each retry the product is read back again (F5): landed
+   means executed and nothing is written. A read that cannot decide (a read error, no
+   credential, an unreadable body, a write with nothing to compare) never re-writes: it is read
+   again at the next tick, and after 3 such reads the card is ``failed`` with the reason
+   ``unconfirmed`` (F3). A retry is a new run of the same card, so the CONFIRM step stays as it
+   is. A run that ended without a failed write (declined, expired) ends the try: the card reads
+   ``approved`` again and the daily rules take it from there;
 3. an executed card (written, verified live, or found on TikTok) never keeps a pending start: a
-   parked run is cancelled (never written twice, Q111);
+   parked run, or an ``api`` card's queued run no worker has taken yet, is cancelled (never
+   written twice, Q111 / D420 F4);
 4. the daily rules (:func:`sweep`): quá hạn, the 7-day "không kết luận" close, the 14-day
    finished close. Markers only: nothing holds a product, nothing is cancelled except a closed
    card's parked run.
 
 Idempotent: every step leaves a marker (``started_at``, ``handled_runs``, ``next_retry_at``,
-``overdue_since``, ``closed_at``) and a second run on the same moment changes nothing.
+``last_read_at``, ``overdue_since``, ``closed_at``) and a second run on the same moment changes
+nothing. Every card is moved under its row lock (``store.lock_card``), which the external-change
+hook and the seller's buttons take too (D420 F4).
 """
 
 from __future__ import annotations
@@ -44,6 +52,7 @@ from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.tiktok_cards import facts as facts_module
 from juli_backend.services.tiktok_cards import plan as plan_module
 from juli_backend.services.tiktok_cards import store
+from juli_backend.services.tiktok_cards.compare import LANDED, NOT_LANDED, UNDECIDABLE, VERDICTS
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +61,11 @@ SCHEDULED_REASON = "scheduled_start"
 #: D418: up to 3 tries in all, 30 minutes apart
 MAX_TRIES = 3
 RETRY_AFTER = timedelta(minutes=30)
+#: D420 F3: an undecidable read-back is read again at the next tick, at most this many times
+MAX_UNDECIDABLE = 3
+#: two ticks closer than this (beat jitter, a re-run) read an undecidable card once
+REREAD_AFTER = timedelta(minutes=10)
+FAILED_UNCONFIRMED = "unconfirmed"
 
 _ACTIVE_RUN = frozenset({"queued", "running", "waiting_approval", "waiting_external"})
 _STATUS_WAITING_EXTERNAL = "waiting_external"
@@ -60,11 +74,12 @@ _STATUS_CANCELLED = "cancelled"
 
 
 class ReadBack(Protocol):
-    """Is the change of a failed write already on TikTok? (read-only, D418 (3))"""
+    """Is the change of a failed write already on TikTok? (read-only, D418 (3), D420 F2/F3):
+    ``compare.LANDED``, ``NOT_LANDED`` or ``UNDECIDABLE``."""
 
-    async def landed(
+    async def verdict(
         self, session: AsyncSession, shop_id: uuid.UUID, execution: ToolExecution
-    ) -> bool: ...
+    ) -> str: ...
 
 
 # ------------------------------------------------------------------------------------ Duyệt
@@ -138,6 +153,19 @@ def _cancel(run: WorkflowRun, now: datetime) -> None:
     run.completed_at = now
 
 
+def _cancel_pending(runs: Sequence[WorkflowRun], method: str, now: datetime) -> int:
+    """Q111 / D420 F4: an executed card's start that has not gone out is cancelled: a parked run,
+    and an ``api`` card's queued run no worker has taken yet (the worker starts active runs
+    only). A running write is left to finish."""
+    cancelled = 0
+    for run in runs:
+        queued = method == plan_module.METHOD_API and run.status == _STATUS_QUEUED
+        if is_parked(run) or queued:
+            _cancel(run, now)
+            cancelled += 1
+    return cancelled
+
+
 def _retry_run(card: ActionCard, last: WorkflowRun, now: datetime) -> WorkflowRun:
     """A new run of the same card: same workflow, subject, prompt pin and opening context."""
     from juli_backend.services.agent import run_context
@@ -206,6 +234,69 @@ async def _start(
     return True
 
 
+async def _read_back(
+    session: AsyncSession,
+    card: ActionCard,
+    execution: ToolExecution,
+    *,
+    now: datetime,
+    read_back: ReadBack,
+    result: TickResult,
+    handled: list[str] | None = None,
+) -> str | None:
+    """One read-back of a failed write (D420 F2 / F3). ``None``: an undecidable card was read
+    less than ``REREAD_AFTER`` ago (nothing read). An undecidable verdict counts toward
+    ``MAX_UNDECIDABLE``, then the card is ``failed`` (``unconfirmed``); a decided one clears
+    the count. Never raises."""
+    life = plan_module.block(store.meta_of(card))
+    unconfirmed = int(life.get("unconfirmed_reads") or 0)
+    last_read = life.get("last_read_at")
+    if unconfirmed and last_read and now < datetime.fromisoformat(str(last_read)) + REREAD_AFTER:
+        return None
+    try:
+        verdict = await read_back.verdict(session, card.shop_id, execution)
+    except Exception as exc:  # a read-back port must not stop the shop's tick
+        logger.warning("tiktok_card_read_back_failed", extra={"error_type": type(exc).__name__})
+        verdict = UNDECIDABLE
+    if verdict not in VERDICTS:
+        verdict = UNDECIDABLE
+    if verdict != UNDECIDABLE:
+        _life_patch(card, unconfirmed_reads=None, last_read_at=None)
+        return verdict
+    unconfirmed += 1
+    if unconfirmed < MAX_UNDECIDABLE:
+        _life_patch(card, unconfirmed_reads=unconfirmed, last_read_at=_iso(now))
+        return verdict
+    _life_patch(
+        card,
+        handled_runs=handled,
+        unconfirmed_reads=unconfirmed,
+        last_read_at=_iso(now),
+        next_retry_at=None,
+        api_state=lifecycle.STATE_FAILED,
+        api_state_since=_iso(now),
+        failed_reason=FAILED_UNCONFIRMED,
+    )
+    result.failed += 1
+    logger.warning(
+        "tiktok_card_write_unconfirmed",
+        extra={"card_id": str(card.id), "reason": FAILED_UNCONFIRMED},
+    )
+    return verdict
+
+
+def _landed(card: ActionCard, execution: ToolExecution, result: TickResult, **changes: Any) -> None:
+    _life_patch(
+        card,
+        executed_at=_iso(execution.updated_at),
+        api_state=None,
+        api_state_since=None,
+        next_retry_at=None,
+        **changes,
+    )
+    result.executed += 1
+
+
 async def _api_step(
     session: AsyncSession,
     card: ActionCard,
@@ -233,31 +324,50 @@ async def _api_step(
     if life.get("api_state") == lifecycle.STATE_FAILED:
         return
     attempts = int(life.get("attempts") or 1)
-    if life.get("next_retry_at"):
-        if now >= datetime.fromisoformat(str(life["next_retry_at"])):
-            if await _start(session, card, runs, now, result, attempts=attempts + 1):
-                result.retried += 1
-        return
     last = runs[-1]
+    if life.get("next_retry_at"):
+        if now < datetime.fromisoformat(str(life["next_retry_at"])):
+            return
+        fails = failed_writes.get(last.id)
+        if fails:
+            # F5: a fresh read right before the retry; landed = executed, nothing is written
+            verdict = await _read_back(
+                session, card, fails[-1], now=now, read_back=read_back, result=result
+            )
+            if verdict == LANDED:
+                _landed(card, fails[-1], result)
+                return
+            if verdict != NOT_LANDED:
+                return
+        if await _start(session, card, runs, now, result, attempts=attempts + 1):
+            result.retried += 1
+        return
     handled = list(life.get("handled_runs") or [])
     if last.status in _ACTIVE_RUN or str(last.id) in handled:
         return
-    handled.append(str(last.id))
     fails = failed_writes.get(last.id)
     if not fails:
         # the try ended without a failed write (declined, expired, ...): back to approved
+        handled.append(str(last.id))
         _life_patch(card, handled_runs=handled, api_state=None, api_state_since=None)
         return
     execution = fails[-1]
-    if await read_back.landed(session, card.shop_id, execution):
-        _life_patch(
-            card,
-            handled_runs=handled,
-            executed_at=_iso(execution.updated_at),
-            api_state=None,
-            api_state_since=None,
-        )
-        result.executed += 1
+    verdict = await _read_back(
+        session,
+        card,
+        execution,
+        now=now,
+        read_back=read_back,
+        result=result,
+        handled=[*handled, str(last.id)],
+    )
+    if verdict not in (LANDED, NOT_LANDED):
+        # F3: undecidable (or read moments ago): never a re-write; the run stays unhandled and
+        # the next tick reads it again (the card is failed after MAX_UNDECIDABLE such reads)
+        return
+    handled.append(str(last.id))
+    if verdict == LANDED:
+        _landed(card, execution, result, handled_runs=handled)
     elif attempts >= MAX_TRIES:
         _life_patch(
             card,
@@ -272,6 +382,50 @@ async def _api_step(
         _life_patch(card, handled_runs=handled, next_retry_at=_iso(retry_at))
 
 
+async def _tick_card(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    card_id: uuid.UUID,
+    *,
+    now: datetime,
+    today: date,
+    read_back: ReadBack,
+    result: TickResult,
+) -> None:
+    """One card's step under its row lock: its facts, runs and writes are read after the lock
+    was granted, so a mark-executed that committed meanwhile is seen (D420 F4)."""
+    card = await store.lock_card(session, shop_id, card_id)
+    if card is None:
+        return
+    card_in = (await store.inputs_for(session, shop_id, [card]))[card.id]
+    facts = facts_module.card_facts(card_in, today)
+    if facts.closed_at is not None or facts.overdue_since is not None:
+        return
+    runs = (await store.runs_by_card(session, shop_id, [card.id])).get(card.id, [])
+    if facts.status in ("executed", "measured"):
+        # Q111: executed (also before its start): a pending start is never written
+        result.cancelled_runs += _cancel_pending(runs, card_in.method, now)
+        if plan_module.block(card_in.meta).get("api_state"):
+            _life_patch(card, api_state=None, api_state_since=None, next_retry_at=None)
+        return
+    if card_in.method != plan_module.METHOD_API:
+        return
+    failed_writes = await store.writes_by_run(
+        session, shop_id, [runs[-1].id] if runs else [], store.STATUS_FAILED
+    )
+    await _api_step(
+        session,
+        card,
+        card_in,
+        runs,
+        failed_writes,
+        now=now,
+        today=today,
+        read_back=read_back,
+        result=result,
+    )
+
+
 async def tick(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime, read_back: ReadBack
 ) -> TickResult:
@@ -280,38 +434,12 @@ async def tick(
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
     result = TickResult()
-    cards = await store.lifecycle_cards(session, shop_id)
-    inputs = await store.inputs_for(session, shop_id, cards)
-    runs = await store.runs_by_card(session, shop_id, [c.id for c in cards])
-    last_runs = [rs[-1].id for rs in runs.values() if rs]
-    failed_writes = await store.writes_by_run(session, shop_id, last_runs, store.STATUS_FAILED)
-    for card in cards:
-        card_in = inputs[card.id]
-        facts = facts_module.card_facts(card_in, today)
-        if facts.closed_at is not None or facts.overdue_since is not None:
-            continue
-        if facts.status in ("executed", "measured"):
-            # Q111: executed (also before its start): a pending start is never written
-            for run in runs.get(card.id, []):
-                if is_parked(run):
-                    _cancel(run, moment)
-                    result.cancelled_runs += 1
-            if plan_module.block(card_in.meta).get("api_state"):
-                _life_patch(card, api_state=None, api_state_since=None, next_retry_at=None)
-            continue
-        if card_in.method == plan_module.METHOD_API:
-            await _api_step(
-                session,
-                card,
-                card_in,
-                runs.get(card.id, []),
-                failed_writes,
-                now=moment,
-                today=today,
-                read_back=read_back,
-                result=result,
-            )
-    await session.flush()
+    card_ids = sorted(c.id for c in await store.lifecycle_cards(session, shop_id))
+    for card_id in card_ids:
+        await _tick_card(
+            session, shop_id, card_id, now=moment, today=today, read_back=read_back, result=result
+        )
+        await session.flush()
     counts = await sweep(session, shop_id, now=moment)
     result.overdue = counts.overdue
     result.closed_inconclusive = counts.closed_inconclusive
@@ -335,7 +463,8 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
     A move the state machine forbids (an ``executing`` card) is skipped. Flushes."""
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
-    cards = await store.lifecycle_cards(session, shop_id)
+    listed = await store.lifecycle_cards(session, shop_id)
+    cards = await store.lock_cards(session, shop_id, [c.id for c in listed])
     inputs = await store.inputs_for(session, shop_id, cards)
     runs = await store.runs_by_card(session, shop_id, [c.id for c in cards])
     overdue = inconclusive = finished = 0
@@ -387,15 +516,15 @@ async def mark_executed(
 ) -> None:
     """Q111 (owner 2026-12-10): the change was found on TikTok (or the seller marked it done)
     before the planned start: the card is executed at its real date (measurement day 0 = that
-    date) and its pending start is cancelled. A closed card is refused (409)."""
-    cards = await store.lifecycle_cards(session, shop_id, [card_id])
-    if not cards:
+    date) and its pending start is cancelled: a parked run, and an ``api`` card's queued run no
+    worker has taken yet (D420 F4). Under the card's row lock. A closed card is refused (409)."""
+    if not await store.lifecycle_cards(session, shop_id, [card_id]):
         raise ProposalError("not_found", 404, str(card_id))
-    card = cards[0]
-    facts = facts_module.card_facts(
-        (await store.inputs_for(session, shop_id, cards))[card.id],
-        lifecycle.vn_day(lifecycle.utc_naive(now)),
-    )
+    card = await store.lock_card(session, shop_id, card_id)
+    if card is None:
+        raise ProposalError("not_found", 404, str(card_id))
+    card_in = (await store.inputs_for(session, shop_id, [card]))[card.id]
+    facts = facts_module.card_facts(card_in, lifecycle.vn_day(lifecycle.utc_naive(now)))
     if facts.closed_at is not None:
         raise ProposalError(lifecycle.ERROR_ILLEGAL, 409, "closed -> executed")
     if facts.status in ("executed", "measured"):
@@ -410,9 +539,8 @@ async def mark_executed(
         api_state_since=None,
         next_retry_at=None,
     )
-    for run in (await store.runs_by_card(session, shop_id, [card.id])).get(card.id, []):
-        if is_parked(run):
-            _cancel(run, lifecycle.utc_naive(now))
+    runs = (await store.runs_by_card(session, shop_id, [card.id])).get(card.id, [])
+    _cancel_pending(runs, card_in.method, lifecycle.utc_naive(now))
     await session.flush()
     await refresh_fields(session, shop_id, now=now, card_ids=[card.id])
 
@@ -421,6 +549,18 @@ async def mark_executed(
 
 #: the lifecycle block key the jobs store the API fields under (D419 L12: read, not computed)
 FIELDS_KEY = "fields"
+#: a card with no stored fields: ``lifecycle_sweep.NO_STATE`` (the Shopee shape) and no plan
+NO_FIELDS: dict[str, Any] = {
+    "state": None,
+    "state_label": None,
+    "state_since": None,
+    "closed_at": None,
+    "closed_reason": None,
+    "can_replan": False,
+    "planned_start": None,
+    "planned_end": None,
+    "write_method": None,
+}
 
 
 async def refresh_fields(
@@ -433,7 +573,9 @@ async def refresh_fields(
     """Compute and store each card's API fields (``lifecycle.fields``); returns how many
     changed. The jobs and handlers call it after every move, the tick every 15 minutes (a
     date-driven move, e.g. scheduled -> approved at the VN start, shows within one tick)."""
-    cards = await store.lifecycle_cards(session, shop_id, card_ids)
+    listed = await store.lifecycle_cards(session, shop_id, card_ids)
+    # the whole metadata block is rewritten: under the row lock, never over a newer move
+    cards = await store.lock_cards(session, shop_id, [c.id for c in listed])
     inputs = await store.inputs_for(session, shop_id, cards)
     today = lifecycle.vn_day(lifecycle.utc_naive(now))
     changed = 0
@@ -450,12 +592,14 @@ async def stored_fields(
     session: AsyncSession, shop_id: uuid.UUID, card_ids: Sequence[uuid.UUID] | None = None
 ) -> dict[uuid.UUID, dict[str, Any]]:
     """The stored API fields of the shop's TikTok cards: one query, nothing computed (L12).
-    A card the jobs have not reached yet has no entry."""
+    A card the jobs have not reached yet (a legacy card with no stored fields) is listed with
+    the no-state shape (D420 F7)."""
     out: dict[uuid.UUID, dict[str, Any]] = {}
     for card in await store.lifecycle_cards(session, shop_id, card_ids):
         fields = plan_module.block(store.meta_of(card)).get(FIELDS_KEY)
-        if isinstance(fields, dict):
-            out[card.id] = dict(fields)
+        row = dict(fields) if isinstance(fields, dict) else dict(NO_FIELDS)
+        row.setdefault(facts_module.OUTSIDE_KEY, [])
+        out[card.id] = row
     return out
 
 
@@ -490,10 +634,12 @@ async def guard_run(
     TikTok lifecycle card passes."""
     if run.action_card_id is None:
         return
-    cards = await store.lifecycle_cards(session, shop_id, [run.action_card_id])
-    if not cards:
+    if not await store.lifecycle_cards(session, shop_id, [run.action_card_id]):
         return
-    card_in = (await store.inputs_for(session, shop_id, cards))[cards[0].id]
+    card = await store.lock_card(session, shop_id, run.action_card_id)
+    if card is None:
+        return
+    card_in = (await store.inputs_for(session, shop_id, [card]))[card.id]
     today = lifecycle.vn_day(lifecycle.utc_naive(now))
     current = facts_module.state(card_in, today).state
     if current == lifecycle.STATE_CLOSED:

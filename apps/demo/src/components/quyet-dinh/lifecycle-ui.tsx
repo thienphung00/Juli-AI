@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import {
   CLOSED_REASON_TEXT,
+  OUTSIDE_FIELD_TEXT,
+  formatDdMm,
   formatDdMmYyyy,
   parseDdMmYyyy,
   showReplan,
@@ -26,7 +28,10 @@ const STATE_TONE: Readonly<Record<string, ChipTone>> = {
   closed: "muted",
 };
 
-/** The card's state label; on an overdue, replannable card an (unwired) "Sửa kế hoạch". */
+/**
+ * The card's state label; on an overdue, replannable card an (unwired) "Sửa kế hoạch"; one short
+ * line per seller change on TikTok before the start, beside Juli's planned value (Q114 / D420 F1).
+ */
 export function LifecycleBadge({ lifecycle }: { readonly lifecycle: CardLifecycle }) {
   return (
     <span className="qv-lifecycle" data-state={lifecycle.state} data-testid="lifecycle-badge">
@@ -36,6 +41,12 @@ export function LifecycleBadge({ lifecycle }: { readonly lifecycle: CardLifecycl
           Sửa kế hoạch
         </button>
       ) : null}
+      {(lifecycle.outside_changes ?? []).map((change) => (
+        <span className="qv-lifecycle__outside" data-testid="lifecycle-outside" key={change.field} style={{ display: "block" }}>
+          {`${OUTSIDE_FIELD_TEXT[change.field] ?? change.field} · ${formatDdMm(change.at)}`}
+          {change.field === "main_images" ? null : `: ${change.value ?? "—"} | Juli: ${change.planned ?? "—"}`}
+        </span>
+      ))}
     </span>
   );
 }

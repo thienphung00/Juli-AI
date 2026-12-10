@@ -3,11 +3,17 @@
 Called once per recorded ``external_changes`` row (``product_history.store.record_change``,
 in the caller's transaction, inside a SAVEPOINT; never raises):
 
-* **listing** (L10): a ``seller_change`` field of a content / price change on a product whose
-  open ``api`` card (scheduled, approved, overdue) targets that field AND that value: the card is
-  executed at TikTok's update time (day 0 = that VN day) and its pending start is cancelled. The
-  card's target is its stored ``lifecycle.target`` (``{field: value}``), else the latest drafted
-  write of its runs (``tool_executions.payload_json``); a card with neither matches nothing (Q114).
+* **listing** (L10): a ``seller_change`` field (title, description, cover, per-SKU price) of a
+  content / price change on a product whose open ``api`` card (scheduled, approved, overdue)
+  targets that field AND that value: the card is executed at TikTok's update time (day 0 = that
+  VN day) and its pending start is cancelled. The card's target is its stored
+  ``lifecycle.target`` (``{field: value}``), else the latest drafted write of its runs
+  (``tool_executions.payload_json``).
+* **outside change** (Q114 / D420 F1, detect, don't block): a ``seller_change`` field with no
+  value match that an open card not yet started would change (its target's fields, else its
+  lever's): the new value and TikTok's time are stored on the card beside Juli's planned value
+  (``lifecycle.outside_changes``) and shown on it. Nothing is cancelled, completed or held; the
+  start write still runs unless the seller rejects the card.
 * **promotion** (L11): a new promotion (``[<type>, "start"]``) on a product whose open
   verify-only card has a lever covering that activity type, beginning on or before the card's
   planned end: the card is executed at the promotion's begin date, the run's lever flow records
@@ -30,14 +36,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.models import ActionCard, Product, ToolExecution, WorkflowRun
 from juli_backend.services.shop_proposals import lifecycle
+from juli_backend.services.tiktok_cards import compare, jobs, store
 from juli_backend.services.tiktok_cards import facts as facts_module
-from juli_backend.services.tiktok_cards import jobs, store
 from juli_backend.services.tiktok_cards import plan as plan_module
 
 logger = logging.getLogger(__name__)
 
 #: listing fields a TikTok ``api`` card writes and a seller change can match by value
-MATCHED_FIELDS: tuple[str, ...] = ("title", "description")
+MATCHED_FIELDS: tuple[str, ...] = compare.FIELDS
 SELLER_CHANGE = "seller_change"
 KIND_PROMOTION = "promotion"
 VERB_START = "start"
@@ -89,10 +95,11 @@ async def _drafted_target(
     shop_id: uuid.UUID,
     card_in: facts_module.CardInputs,
     runs: list[WorkflowRun],
-) -> dict[str, str]:
+) -> dict[str, Any]:
+    """The card's target in ``compare.wanted_of`` form (``{}`` when nothing was drafted)."""
     stored = plan_module.block(card_in.meta).get("target")
     if isinstance(stored, Mapping):
-        return {str(k): str(v) for k, v in stored.items() if v is not None}
+        return compare.wanted_of(stored)
     if not runs:
         return {}
     row = (
@@ -113,12 +120,11 @@ async def _drafted_target(
         return {}
     if not isinstance(payload, Mapping):
         return {}
-    return {f: str(payload[f]) for f in MATCHED_FIELDS if payload.get(f) is not None}
+    return compare.wanted_of(payload)
 
 
-async def _snapshot_hashes(session: AsyncSession, change: Any) -> Any | None:
+async def _snapshot_of(session: AsyncSession, change: Any) -> Any | None:
     from juli_backend.models.history import ProductSnapshot
-    from juli_backend.services.product_history.store import product_fields_of_snapshot
 
     raw = (change.details or {}).get("snapshot_id")
     try:
@@ -127,23 +133,56 @@ async def _snapshot_hashes(session: AsyncSession, change: Any) -> Any | None:
         return None
     if snapshot_id is None:
         return None
-    snap = await session.get(ProductSnapshot, snapshot_id)
-    return product_fields_of_snapshot(snap) if snap is not None else None
+    return await session.get(ProductSnapshot, snapshot_id)
+
+
+async def _note_outside(
+    session: AsyncSession,
+    change: Any,
+    card: ActionCard,
+    fields: list[str],
+    state: Any,
+    snap: Any,
+    target: Mapping[str, Any],
+    *,
+    now: datetime,
+) -> None:
+    """F1: store the seller's new value of ``fields`` on the card, beside Juli's planned value
+    (under the card's row lock); the card's stored API fields are refreshed."""
+    locked = await store.lock_card(session, change.shop_id, card.id)
+    if locked is None:
+        return
+    life = plan_module.block(store.meta_of(locked))
+    if life.get("started_at"):
+        return
+    outside = dict(life.get(facts_module.OUTSIDE_KEY) or {})
+    at = lifecycle.utc_naive(change.occurred_at).isoformat()
+    for name in fields:
+        outside[name] = {
+            "value": compare.shown_value(state, name, snap.description, target.get("price")),
+            "at": at,
+            "planned": compare.planned_value(name, target.get(name)),
+        }
+    store.set_meta(locked, {plan_module.META_KEY: {**life, facts_module.OUTSIDE_KEY: outside}})
+    await session.flush()
+    await jobs.refresh_fields(session, change.shop_id, now=now, card_ids=[locked.id])
 
 
 async def match_listing_change(
     session: AsyncSession, change: Any, *, now: datetime
 ) -> list[uuid.UUID]:
-    """L10: the ``api`` cards this seller change executed (module docstring)."""
-    from juli_backend.services.product_history.normalize import field_value_hash
+    """L10: the ``api`` cards this seller change executed; F1: the outside changes it noted on
+    the open cards it did not execute (module docstring)."""
+    from juli_backend.services.product_history.store import product_fields_of_snapshot
 
     labels = dict(change.field_attribution or {})
     seller_fields = [f for f in MATCHED_FIELDS if labels.get(f) == SELLER_CHANGE]
     if not seller_fields or change.tiktok_product_id is None:
         return []
-    state = await _snapshot_hashes(session, change)
-    if state is None:
+    snap = await _snapshot_of(session, change)
+    if snap is None:
         return []
+    state = product_fields_of_snapshot(snap)
     today = lifecycle.vn_day(lifecycle.utc_naive(now))
     executed: list[uuid.UUID] = []
     for card, card_in, runs in await _open_cards(
@@ -153,9 +192,14 @@ async def match_listing_change(
         hits = [
             f
             for f in seller_fields
-            if f in target and field_value_hash(f, target[f]) == state.field_hash(f)
+            if f in target and compare.field_verdict(state, f, target[f]) == compare.LANDED
         ]
         if not hits:
+            if not plan_module.block(card_in.meta).get("started_at"):
+                wanted = compare.card_fields(store.lever_of(card), target)
+                noted = [f for f in seller_fields if f in wanted]
+                if noted:
+                    await _note_outside(session, change, card, noted, state, snap, target, now=now)
             continue
         await jobs.mark_executed(
             session,
@@ -253,10 +297,11 @@ async def on_external_change(
 ) -> None:
     """The ``record_change`` hook: one recorded change -> the TikTok cards it executed. Runs in
     a SAVEPOINT; a failure is logged (type only) and never fails the caller."""
-    moment = lifecycle.utc_naive(
-        now or change.detected_at or datetime.now(UTC).replace(tzinfo=None)
-    )
     try:
+        # F6: computed inside the guard (an odd row's time must not fail record_change either)
+        moment = lifecycle.utc_naive(
+            now or change.detected_at or datetime.now(UTC).replace(tzinfo=None)
+        )
         async with session.begin_nested():
             if change.kind == KIND_PROMOTION:
                 done = await match_promotion_change(session, change, now=moment)
@@ -265,7 +310,10 @@ async def on_external_change(
     except Exception as exc:  # the hook never fails a product-history read
         logger.warning(
             "tiktok_card_match_failed",
-            extra={"shop_id": str(change.shop_id), "error_type": type(exc).__name__},
+            extra={
+                "shop_id": str(getattr(change, "shop_id", None)),
+                "error_type": type(exc).__name__,
+            },
         )
         return
     if done:
