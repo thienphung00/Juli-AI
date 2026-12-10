@@ -328,7 +328,7 @@ def measurement_row(
         verdict = actual_verdict or VERDICT_NONE
     if done and not final:
         verdict = VERDICT_NONE
-    elapsed = bool(days) and measured >= int(days)
+    elapsed = days is not None and int(days) > 0 and measured >= int(days)
     if elapsed and not final and verdict == VERDICT_RUNNING:
         # K4: day N/N is never "Đang đo": the window is over, the verdict waits for the close
         verdict = VERDICT_NONE
