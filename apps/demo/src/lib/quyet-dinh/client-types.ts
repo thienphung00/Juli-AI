@@ -19,6 +19,7 @@ import type {
 } from "../run-surface/confirmation-decision";
 import type { ContentAnalysisClients } from "../content-analysis/types";
 import type { Measurement, PhotoCheck, RunDetail, SellerInstructions } from "./p10-types";
+import type { CardLifecycle } from "./lifecycle";
 import type { ReasonChoice } from "./reasons";
 import type { RevertQuestion, RuleKey, RunChanges, SetBy, ShopRules } from "./types";
 
@@ -86,6 +87,8 @@ interface DecisionsOptions {
   readonly token: string;
   readonly shopId: string;
   readonly fetchImpl?: typeof fetch;
+  /** Batch 9 (D418): Duyệt's planned start ("yyyy-mm-dd"); absent = today. */
+  readonly plannedStart?: string | null;
 }
 
 /** A run's event stream as Quyết định reads it: the events so far and the connection's state. */
@@ -152,6 +155,11 @@ export interface QdClients {
   /** P14-E "Tôi đã đăng video" / "Tôi đã LIVE xong". */
   readonly markPublished: (options: AuthedOptions, runId: string) => Promise<void>;
   readonly useRunEvents: RunEventsHook;
+  /**
+   * Batch 9 (D418): every approved TikTok card's stored plan and state. Optional: the sample
+   * door has none, and then no state label, start picker or closed list shows.
+   */
+  readonly fetchLifecycle?: (options: AuthedOptions) => Promise<CardLifecycle[]>;
   /**
    * P15 "Phân tích video" for a content run: the real chunked upload (signed in)
    * or the canned sample (signed out / no shop). Optional: absent → no block.

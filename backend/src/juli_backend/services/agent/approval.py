@@ -101,7 +101,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -557,6 +557,7 @@ async def approve_action_card(
     approved_by_user_id: uuid.UUID,
     now: Clock | None = None,
     allow_create_product: bool = False,
+    planned_start: date | None = None,
 ) -> ApprovalResult:
     """Approve `action_card_id` under `shop_id` and create the agent run it
     authorizes, all on `session` -- see module docstring for the exact step
@@ -689,6 +690,13 @@ async def approve_action_card(
     # Fast track P10-B: a cover-image or promotion card's run is a lever flow
     # (it waits for the seller's photo / Seller Center action).
     await lever_flows.register_flow(session, shop_id=shop_id, run_id=run.id, lever_code=lever_code)
+
+    # Batch 9 (D418): the plan (start, end, write method); a later start parks the run.
+    from juli_backend.services import tiktok_cards
+
+    tiktok_cards.on_approved(
+        card, run, approved_at=approved_at, planned_start=planned_start, lever_code=lever_code
+    )
 
     # Fast track P60-1a (ADR-107 am. 2026-10-20 §1): the card log's `accepted`
     # row, in this transaction; never raises.

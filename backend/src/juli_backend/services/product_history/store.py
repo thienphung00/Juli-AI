@@ -159,6 +159,10 @@ async def record_change(
         from juli_backend.services.card_events.natural import record_seller_change
 
         await record_seller_change(session, row)
+    # batch 9 (D419): a change that executes an open TikTok card (never raises)
+    from juli_backend.services.tiktok_cards import on_external_change
+
+    await on_external_change(session, row)
     return row
 
 

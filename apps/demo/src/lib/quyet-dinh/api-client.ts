@@ -8,6 +8,9 @@
 
 import { QdApiError, photoChecksOf, type AuthedOptions } from "./client-types";
 import { draftQuotaDenial } from "../reviewer/session";
+import { DemoDecisionApproveError, approveRefusalDetail } from "../decision-approve-error";
+import { approveDemoDecision } from "../recommendations-api-client";
+import { parseLifecycleList, type CardLifecycle } from "./lifecycle";
 import type { Measurement, PhotoCheck, RunDetail, SellerInstructions } from "./p10-types";
 import type { ReasonChoice } from "./reasons";
 import type { RevertQuestion, RuleKey, RunChanges, SetBy, ShopRules } from "./types";
@@ -229,4 +232,44 @@ export async function redraftContentScript(options: AuthedOptions, runId: string
 /** "Tôi đã đăng video" / "Tôi đã LIVE xong". */
 export async function markContentPublished(options: AuthedOptions, runId: string): Promise<void> {
   await call(`/runs/${encodeURIComponent(runId)}/content/published`, options, { method: "POST" });
+}
+
+// -- batch 9 (D418): the TikTok card lifecycle ------------------------------------------------
+
+/** Every approved card's stored plan and state (closed ones included). */
+export async function fetchCardLifecycle(options: AuthedOptions): Promise<CardLifecycle[]> {
+  return parseLifecycleList(await call<unknown>("/decisions/lifecycle", options));
+}
+
+/**
+ * Duyệt with a planned start ("yyyy-mm-dd"); without one it is the ordinary approve (start =
+ * today). Errors stay `DemoDecisionApproveError`, as the ordinary approve throws them.
+ */
+export async function approveWithStart(
+  actionCardId: string,
+  options: AuthedOptions & { readonly plannedStart?: string | null },
+): Promise<{ runId: string }> {
+  const { plannedStart, ...auth } = options;
+  if (!plannedStart) return approveDemoDecision(actionCardId, auth);
+  const { token, shopId, fetchImpl = fetch } = auth;
+  const response = await fetchImpl(`${BASE}/decisions/${encodeURIComponent(actionCardId)}/approve`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      "X-Shop-Id": shopId,
+    },
+    body: JSON.stringify({ planned_start: plannedStart }),
+  });
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) throw new DemoDecisionApproveError(response.status, approveRefusalDetail(body));
+  const runId = (body as { data?: { run_id?: unknown } | null } | null)?.data?.run_id;
+  if (typeof runId !== "string" || runId.length === 0) throw new DemoDecisionApproveError(response.status);
+  return { runId };
 }
