@@ -107,8 +107,11 @@ async def test_a_sweep_close_cancels_queued_jobs_but_never_a_running_fill(sessio
 # ------------------------------------------------------------------ G2 runtime transitions
 
 
-async def test_marking_a_held_non_native_card_done_before_its_start_is_refused(session, shop):
+async def test_marking_a_held_non_native_card_done_before_its_start_is_refused(
+    session, shop, monkeypatch
+):
     seeded, ids = shop
+    monkeypatch.setattr(kinds, "NATIVE_SCHEDULE_KINDS", frozenset())
     await _planned(session, seeded, ids[3], start=date(2026, 10, 20), end=date(2026, 10, 26))
     with pytest.raises(ProposalError) as exc:
         await reco.mark_executed(session, seeded.shop_id, ids[3], now=NOW, user_id=seeded.user.id)

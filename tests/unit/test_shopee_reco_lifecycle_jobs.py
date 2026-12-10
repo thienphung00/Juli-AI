@@ -39,10 +39,10 @@ async def _served(session, seeded, now: datetime) -> list[str]:
 
 async def test_a_non_native_kind_is_held_until_its_planned_start_vn_day(session, shop):
     seeded, ids = shop
-    await _approve(session, seeded, ids[0])  # min_spend_voucher: non-native (waived, D375)
-    assert kinds.write_method("min_spend_voucher") == lifecycle.METHOD_CONNECTOR_NON_NATIVE
+    await _approve(session, seeded, ids[1])  # ads_budget: non-native (an edit applied on save)
+    assert kinds.write_method("ads_budget") == lifecycle.METHOD_CONNECTOR_NON_NATIVE
     (job,) = await _jobs(session, seeded)
-    await _start_on(session, ids[0], TOMORROW)
+    await _start_on(session, ids[1], TOMORROW)
     assert str(job.id) not in await _served(session, seeded, NOW)
     # 23:30 UTC the day before is already the start day in Vietnam
     start_vn = lifecycle.vn_midnight_utc(TOMORROW) + timedelta(minutes=30)

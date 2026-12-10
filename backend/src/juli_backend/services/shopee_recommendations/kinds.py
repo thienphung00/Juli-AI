@@ -106,7 +106,7 @@ _PRICE_EDIT = Page(
     "/portal/product/list/all",
     item_path="/portal/product/{item_id}",
 )
-_ADD_ON = Page("Marketing › Mua kèm deal sốc", None, verified=False)
+_ADD_ON = Page("Marketing › Mua kèm deal sốc", "/portal/marketing/add-on-deal/create")
 #: Thêm sản phẩm (a new listing): the form is not recorded yet, so no fill (P97 D85.16)
 _NEW_LISTING = Page("Sản phẩm › Thêm sản phẩm", "/portal/product/new", verified=False)
 _PROGRAMME = Page("Marketing › Chương trình của Shopee", None, verified=False)
@@ -584,9 +584,26 @@ WIRING: Mapping[str, tuple[str, ...]] = SECTION8
 #: Connector fill (or the same Seller Centre page done by hand + "Đã làm"). A kind is
 #: ``connector_native`` only when a Seller Centre capture shows its form takes a future start
 #: time; without one it is ``connector_non_native`` and its fill job is held until the planned
-#: start (VN). Batch 9 PLATFORM row: no capture shows a start-time field for any kind yet
-#: (waived per kind), so the native set is empty; adding a kind here is the whole switch.
-NATIVE_SCHEDULE_KINDS: frozenset[str] = frozenset()
+#: start (VN). D413 capture ``fasttrack-notes/batch-9/captures/sc-native-schedule-2026-12-10.md``
+#: (read only, 10/12/2026): these kinds' forms keep a future start and list it as upcoming.
+#: Stay non-native: program_registration / mega_sale (Shopee sets the window), affiliate_sample
+#: (partial), every ads edit kind, affiliate_commission and every listing kind. A native kind's
+#: fill payload MUST start at the card's planned start (``fill_queue.retime_for_planned_start``).
+NATIVE_SCHEDULE_KINDS: frozenset[str] = frozenset(
+    {
+        "product_discount",
+        "bundle_deal",
+        "add_on",
+        "gift",
+        "flash_sale",
+        "min_spend_voucher",
+        "review_voucher",
+        "voucher_cap",
+        "ads_new_campaign",
+        "affiliate_target_campaign",
+        "affiliate_invite",
+    }
+)
 WRITE_METHOD_NATIVE = "connector_native"
 WRITE_METHOD_NON_NATIVE = "connector_non_native"
 
