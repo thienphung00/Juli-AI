@@ -124,3 +124,31 @@ export function vnWeekdayDate(iso: string | null | undefined): string | null {
   const weekday = new Date(Date.UTC(Number(get("year")), Number(get("month")) - 1, Number(get("day")))).getUTCDay();
   return `${VN_WEEKDAYS[weekday]}, ${get("day")}/${get("month")}`;
 }
+
+function vnStamp(iso: string | null | undefined): Record<string, string> | null {
+  if (!iso) return null;
+  const time = parseServerIso(iso);
+  if (!Number.isFinite(time)) return null;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: VN_TIME_ZONE,
+  }).formatToParts(new Date(time));
+  return Object.fromEntries(parts.map((p) => [p.type, p.value]));
+}
+
+/** An instant → `dd/mm/yyyy` in Vietnam time (D415: the day rolls over at 17:00 UTC); `—` when it does not parse. */
+export function vnDate(iso: string | null | undefined): string {
+  const p = vnStamp(iso);
+  return p ? `${p.day}/${p.month}/${p.year}` : DASH;
+}
+
+/** An instant → `dd/mm/yyyy HH:mm` in Vietnam time, no seconds (D415); `—` when it does not parse. */
+export function vnDateTime(iso: string | null | undefined): string {
+  const p = vnStamp(iso);
+  return p ? `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}` : DASH;
+}

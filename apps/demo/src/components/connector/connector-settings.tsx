@@ -17,6 +17,7 @@ import {
 } from "../../lib/connector-pairing";
 import { AppPageHeader } from "../app-shell/page-header";
 import { problemLabel } from "../ops/ops-contract-shop";
+import { shortDate, slashDate, vnDateTime } from "../../lib/vn-format";
 
 /** Cài đặt › Juli Connector (P96, owner 2026-11-06): the seller pairs their own Chrome with the shop. */
 export function ConnectorSettings({
@@ -167,7 +168,7 @@ function Machine({ t, index, onRevoke }: { readonly t: SellerIngestToken; readon
     <li data-testid="connector-machine" style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 14 }}>
       <span>{machineLabel(t.client_label, index)}</span>
       {t.connector_version ? <span className="sa-hint">{t.connector_version}</span> : null}
-      <span className="sa-hint">{seen ? new Date(seen).toLocaleString("vi-VN") : "chưa"}</span>
+      <span className="sa-hint">{seen ? vnDateTime(seen) : "chưa"}</span>
       <button className="juli-btn juli-btn--default" onClick={onRevoke} style={{ marginLeft: "auto" }} type="button">
         Gỡ
       </button>
@@ -179,10 +180,7 @@ function Machine({ t, index, onRevoke }: { readonly t: SellerIngestToken; readon
 const machineLabel = (label: string | null, index: number): string =>
   label && !label.startsWith("Juli Connector") ? label : `Máy ${index + 1}`;
 
-const day = (iso: string | null): string | null => (iso ? new Date(iso).toLocaleDateString("vi-VN") : null);
-
-/** "2026-11-19" -> "19/11" (a calendar day, no time zone shift). */
-const dayMonth = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const day = (iso: string | null): string | null => (iso ? slashDate(iso) : null);
 
 /**
  * C2 (batch-1123-a): per daily dataset the newest day Juli holds and, while the Connector still has
@@ -221,9 +219,9 @@ function ReceivedData({ received }: { readonly received: readonly DatasetProgres
                 d?.drift === "drift"
                   ? "Tạm dừng: Seller Centre đã thay đổi, Juli đang cập nhật"
                   : d?.reading_through
-                    ? `Đang đọc đến ${dayMonth(d.reading_through)}${d.blocked ? ` · ${problemLabel(`blocked:${d.blocked}`)}` : ""}`
+                    ? `Đang đọc đến ${shortDate(d.reading_through)}${d.blocked ? ` · ${problemLabel(`blocked:${d.blocked}`)}` : ""}`
                     : d?.last_ingest_at
-                      ? `Nhận lúc ${new Date(d.last_ingest_at).toLocaleString("vi-VN")}`
+                      ? `Nhận lúc ${vnDateTime(d.last_ingest_at)}`
                       : "Chưa nhận";
               return (
                 <tr data-testid={`received-${key}`} key={key}>

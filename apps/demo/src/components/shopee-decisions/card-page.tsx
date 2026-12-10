@@ -48,6 +48,7 @@ import { WhatIfPanel, type Patch } from "./whatif";
 import { KolWhatIf } from "../shopee-kol/kol-card";
 import { isKolKind, kolBasis, kolOf, kolVersionRows } from "../../lib/shopee-kol/model";
 import { BreachDialog, TitleBox, VersionsTable } from "./versions";
+import { slashDate } from "../../lib/vn-format";
 
 /**
  * One Shopee card (artboards `CardWhatIf.dc.html` and, since P91, `CardVersions.dc.html`): 2-4 versions
@@ -185,11 +186,10 @@ function nextCard(detail: CardDetail, queue: readonly CardSummary[] | null): { r
   return { next, open };
 }
 
-const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 /** The card's own last-computed (else created) day in VN; only a card with neither falls back to the data's as-of date. */
 const cardDay = (detail: CardDetail, asOf: string): string => {
   const day = vnDay(detail.computed_at ?? detail.created_at);
-  return day === DASH ? dmy(asOf) : day;
+  return day === DASH ? slashDate(asOf) : day;
 };
 
 function todayText(card: Card): string {

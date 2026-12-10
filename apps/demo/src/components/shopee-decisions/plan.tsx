@@ -20,6 +20,7 @@ import { PlanSteps } from "./plan-steps";
 import { PlanStockBox } from "./plan-stock";
 import { p50Text } from "./top-cards";
 import { NavLink, RecoState, errorText } from "./ui";
+import { shortDate } from "../../lib/vn-format";
 
 /**
  * Đề xuất › Kế hoạch nháp (P100): month bars, the table of the cards in the draft with their Δ totals,
@@ -482,7 +483,6 @@ function DraftPlan({ plan, api, byId, names, busy, error, ack, notice, onAct, on
   );
 }
 
-const dm = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /**
  * "Nhóm A, B ..." (P97 D85.14 / P94): options that run together with one period (at least 3 days). Each group
@@ -524,7 +524,7 @@ function GroupBox({ g, plan, api, busy, onAct }: { readonly g: PlanGroup; readon
         <b>{g.name}</b>
         {g.code ? <span className="sd-code">{g.code}</span> : null}
         <span data-testid={`kh-group-period-${g.letter}`}>
-          {dm(g.start)} – {dm(g.end)} · {g.days} ngày
+          {shortDate(g.start)} – {shortDate(g.end)} · {g.days} ngày
         </span>
         {approved ? <TextChip tone="info">Đã duyệt</TextChip> : null}
       </div>

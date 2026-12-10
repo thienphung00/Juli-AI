@@ -5,10 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { saveBlob } from "../../lib/shop-inputs/api";
 import type { ApplyResult, ImportPreview, InputsOverview, SampleShipment, ShopInputsApi } from "../../lib/shop-inputs/types";
 import { vnd } from "../../lib/shopee-analytics/format";
+import { slashDate } from "../../lib/vn-format";
 
 const SHEET = "Mẫu KOL";
-const dmy = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
-const shipText = (list: readonly SampleShipment[]): string => (list.length === 0 ? "chưa gửi" : list.map((x) => `${x.qty} mẫu ngày ${dmy(x.sent_on)}, ship ${vnd(x.ship_fee)}`).join("; "));
+const shipText = (list: readonly SampleShipment[]): string => (list.length === 0 ? "chưa gửi" : list.map((x) => `${x.qty} mẫu ngày ${slashDate(x.sent_on)}, ship ${vnd(x.ship_fee)}`).join("; "));
 
 /**
  * Cài đặt › Thông số shop › Mẫu KOL (`CaiDatMauKOL.dc.html`): the 7th step beside the SKU sheet. Same way of
@@ -152,7 +152,7 @@ export function KolSamplesPanel({ api, canEdit = true }: { readonly api: ShopInp
                 <b role="cell">{sh.handle}</b>
                 <span role="cell">{pair.sku}</span>
                 <span role="cell">{sh.qty}</span>
-                <span role="cell">{dmy(sh.sent_on)}</span>
+                <span role="cell">{slashDate(sh.sent_on)}</span>
                 <span role="cell">{vnd(sh.ship_fee)}</span>
                 <span role="cell">{pair.cost_label}</span>
               </div>

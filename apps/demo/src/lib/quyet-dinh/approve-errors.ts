@@ -1,4 +1,5 @@
 import { DemoDecisionApproveError } from "../decision-approve-error";
+import { vnDateTime } from "../vn-format";
 
 /** P66 (D13): the reviewer caps' codes → what was used up. */
 const CAP_SUBJECT: Readonly<Record<string, string>> = {
@@ -6,24 +7,10 @@ const CAP_SUBJECT: Readonly<Record<string, string>> = {
   create_promotion_daily_cap: "khuyến mãi",
 };
 
-/** `HH:MM dd/mm` in Vietnam time, or null. */
+/** `dd/mm/yyyy HH:mm` in Vietnam time, or null. */
 function vnClock(iso: string | null): string | null {
-  if (!iso) return null;
-  const time = Date.parse(iso);
-  if (!Number.isFinite(time)) return null;
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Ho_Chi_Minh",
-      hour: "2-digit",
-      minute: "2-digit",
-      day: "2-digit",
-      month: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(new Date(time))
-      .map((part) => [part.type, part.value]),
-  );
-  return `${parts.hour}:${parts.minute} ${parts.day}/${parts.month}`;
+  const text = vnDateTime(iso);
+  return text === "—" ? null : text;
 }
 
 /**

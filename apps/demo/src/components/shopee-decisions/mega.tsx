@@ -6,6 +6,7 @@ import type { Card, Family, MegaChild } from "../../lib/shopee-decisions/types";
 import { TextChip } from "../shopee-analytics/ui";
 import { PageLink } from "./execution";
 import type { Patch } from "./whatif";
+import { shortDate } from "../../lib/vn-format";
 
 /**
  * The mega-sale card (contract 12): one campaign window made of several changes, ONE schedule, ONE
@@ -16,10 +17,7 @@ import type { Patch } from "./whatif";
 
 const LEVER_LABEL: Readonly<Record<string, string>> = { combo: "Combo Khuyến Mãi", khuyen_mai: "Khuyến mãi", voucher: "Mã Giảm Giá", khong_uu_dai: "Không ưu đãi" };
 
-function dayMonth(iso: string): string {
-  const [, m, d] = iso.slice(0, 10).split("-");
-  return m && d ? `${d}/${m}` : DASH;
-}
+const dayMonth = (iso: string): string => shortDate(iso.slice(0, 10));
 
 /** One line for a child's "after" (its sheet summary): primitives as `key: value`, SKU lists as a count. */
 export function summaryText(summary: MegaChild["summary"]): string {

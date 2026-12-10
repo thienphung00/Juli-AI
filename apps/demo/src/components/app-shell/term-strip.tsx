@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { slashDate } from "../../lib/vn-format";
 
 /**
  * D28.4: the shop's Juli term, as the seller sees it (artboard OpsShopTerm,
@@ -20,11 +21,7 @@ export interface SellerTerm {
 }
 
 /** "10/10/2026". */
-function ddmmyyyy(iso: string | null): string {
-  if (!iso) return "—";
-  const [y, m, d] = iso.slice(0, 10).split("-");
-  return `${d}/${m}/${y}`;
-}
+const ddmmyyyy = (iso: string | null): string => slashDate(iso ? iso.slice(0, 10) : null);
 
 /** The strip's text and tone for a term, or `null` when the seller sees nothing. */
 export function termStrip(term: SellerTerm | null | undefined): { readonly tone: "grace" | "read_only"; readonly text: string } | null {

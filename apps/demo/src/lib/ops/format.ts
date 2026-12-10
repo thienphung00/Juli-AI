@@ -1,5 +1,6 @@
 /** Number formats used across the ops pages: the digits come from `lib/number-format` (owner #126/#127). */
 import { formatNumber } from "../number-format";
+import { vnDateTime } from "../vn-format";
 
 export function fmtInt(n: number): string {
   return formatNumber(Math.round(n));
@@ -42,7 +43,7 @@ export function fmtSignedPct(n: number | null | undefined, digits = 1): string {
   return `${n >= 0 ? "+" : ""}${formatNumber(n, digits)} %`;
 }
 
-/** "08:07 hôm nay" / "3 ngày trước" / "09/10 15:30". */
+/** "08:07 hôm nay" / "3 ngày trước" / "09/10/2026 15:30". */
 export function fmtWhen(iso: string | null | undefined, now: Date = new Date()): string {
   if (!iso) return "—";
   const at = new Date(iso.endsWith("Z") || /[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`);
@@ -56,7 +57,7 @@ export function fmtWhen(iso: string | null | undefined, now: Date = new Date()):
   const days = Math.round((dayB - dayA) / 86_400_000);
   if (days === 0) return `${hhmm} hôm nay`;
   if (days > 0 && days < 7) return `${days} ngày trước`;
-  return `${String(a.getUTCDate()).padStart(2, "0")}/${String(a.getUTCMonth() + 1).padStart(2, "0")} ${hhmm}`;
+  return vnDateTime(iso);
 }
 
 /** "10/10/2026". */
