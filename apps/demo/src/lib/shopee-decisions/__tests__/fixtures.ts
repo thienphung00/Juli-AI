@@ -34,7 +34,7 @@ export const SHEET_VOUCHER: ExecutionSheet = {
   page: { label: "Marketing › Voucher của tôi", path: "/portal/marketing/vouchers/list", verified: true, deep_link: "https://banhang.shopee.vn/portal/marketing/vouchers/list", button: "Mở trang" },
   steps: [
     { order: 1, field: "Giá trị giảm (VND)", before: 10000, after: 15000, unit: "VND", copy: "15000" },
-    { order: 2, field: "Đơn tối thiểu", before: 200000, after: 299000, unit: "VND", copy: "299000" },
+    { order: 2, field: "Giá trị đơn hàng tối thiểu", before: 200000, after: 299000, unit: "VND", copy: "299000" },
     { order: 3, field: "Số lượng voucher", before: 50, after: 50, unit: "cái", copy: "50" },
     { order: 4, field: "Thời gian áp dụng", before: null, after: "30 ngày", unit: null, copy: "30 ngày" },
   ],
@@ -43,7 +43,7 @@ export const SHEET_VOUCHER: ExecutionSheet = {
   save_hint: "Juli không bấm Lưu thay bạn.",
   revert_steps: [
     { order: 1, field: "Giá trị giảm (VND)", before: 15000, after: 10000, unit: "VND", copy: "10000" },
-    { order: 2, field: "Đơn tối thiểu", before: 299000, after: 200000, unit: "VND", copy: "200000" },
+    { order: 2, field: "Giá trị đơn hàng tối thiểu", before: 299000, after: 200000, unit: "VND", copy: "200000" },
   ],
   readback: { kinds: ["voucher"], deadline_hours: 48, note: "Connector đọc lại ở lần chạy kế tiếp." },
 };
@@ -125,7 +125,7 @@ export function voucherCard(p: Partial<Card> = {}): Card {
     whatif: {
       sliders: [
         { key: "value", label: "Giá trị voucher", unit: "vnd", min: 1000, max: 500000, step: 1000, default: 15000 },
-        { key: "min_spend", label: "Đơn tối thiểu", unit: "vnd", min: 0, max: 5000000, step: 10000, default: 299000 },
+        { key: "min_spend", label: "Giá trị đơn hàng tối thiểu", unit: "vnd", min: 0, max: 5000000, step: 10000, default: 299000 },
         { key: "quantity", label: "Số lượng voucher", unit: "count", min: 1, max: 100000, step: 1, default: 50 },
         { key: "days", label: "Số ngày", unit: "days", min: 1, max: 90, step: 1, default: 30 },
       ],

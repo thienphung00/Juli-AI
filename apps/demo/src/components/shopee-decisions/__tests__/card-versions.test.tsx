@@ -51,7 +51,7 @@ describe("CardVersions · nhiều phiên bản của một thay đổi", () => {
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     fireEvent.click(await screen.findByTestId("sv-ver-2"));
     expect(screen.getByText("Phép thử “nếu đổi” cho V2")).toBeInTheDocument();
-    fireEvent.change(slider("Đơn tối thiểu"), { target: { value: "250000" } });
+    fireEvent.change(slider("Giá trị đơn hàng tối thiểu"), { target: { value: "250000" } });
     await waitFor(() => expect(reco.calls.some((c) => c.name === "whatif")).toBe(true));
     expect(reco.calls.find((c) => c.name === "whatif")!.args).toEqual(["card-voucher", { min_spend: 250000 }, 2]);
     expect(await screen.findByText("Đã chỉnh")).toBeInTheDocument();

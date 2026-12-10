@@ -41,7 +41,7 @@ test("Shopee /decisions: list -> card -> what-if -> approve", async ({ page }) =
   await page.getByRole("link", { name: "Mở thẻ để chọn phiên bản" }).click();
   await expect(page.getByTestId("sv-count")).toHaveText("3 phiên bản của cùng một thay đổi");
   await page.getByTestId("sv-ver-2").click();
-  await page.getByRole("slider", { name: "Đơn tối thiểu" }).fill("200000");
+  await page.getByRole("slider", { name: "Giá trị đơn hàng tối thiểu" }).fill("200000");
   await expect(page.getByTestId("sd-sure-bien")).toContainText("23,4%");
   await page.getByRole("button", { name: "Duyệt V2" }).click();
   await expect.poll(() => posts.some((p) => p.endsWith("/approve"))).toBe(true);

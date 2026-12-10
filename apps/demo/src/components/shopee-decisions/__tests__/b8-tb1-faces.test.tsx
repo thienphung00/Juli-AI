@@ -153,10 +153,10 @@ describe("B2d · the what-if opens at the version you picked", () => {
     expect(v1).not.toBe(v3);
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: detailOf(card, { code: "JC-2611-0007" }) }));
     fireEvent.click(await screen.findByTestId("sv-ver-2"));
-    expect((screen.getByLabelText("Đơn tối thiểu") as HTMLInputElement).value).toBe(String(v3));
+    expect((screen.getByLabelText("Giá trị đơn hàng tối thiểu") as HTMLInputElement).value).toBe(String(v3));
     fireEvent.click(screen.getByTestId("sv-ver-1"));
     expect(screen.getByText("Phép thử “nếu đổi” cho V1")).toBeInTheDocument();
-    expect((screen.getByLabelText("Đơn tối thiểu") as HTMLInputElement).value).toBe(String(v1));
+    expect((screen.getByLabelText("Giá trị đơn hàng tối thiểu") as HTMLInputElement).value).toBe(String(v1));
   });
 });
 

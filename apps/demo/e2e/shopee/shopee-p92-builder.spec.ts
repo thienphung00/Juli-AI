@@ -46,7 +46,7 @@ test.describe("P92 builder", () => {
     for (const value of ["5000", "10000"]) {
       await page.getByTestId("p2-kind-voucher").click();
       await page.getByRole("textbox", { name: "Giá trị" }).fill(value);
-      await page.getByRole("textbox", { name: "Đơn tối thiểu" }).fill("100000");
+      await page.getByRole("textbox", { name: "Giá trị đơn hàng tối thiểu" }).fill("100000");
       await expect(page.getByTestId("p2-dprofit")).toContainText("+54.000đ");
       await page.getByTestId("p2-add").click();
     }

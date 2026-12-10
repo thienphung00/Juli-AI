@@ -71,8 +71,8 @@ describe("thẻ voucher · phép thử 'nếu đổi'", () => {
     const reco = fakeReco({ whatif: voucherCardB() });
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     await screen.findByTestId("sd-whatif");
-    expect(slider("Đơn tối thiểu").value).toBe("299000");
-    fireEvent.change(slider("Đơn tối thiểu"), { target: { value: "200000" } });
+    expect(slider("Giá trị đơn hàng tối thiểu").value).toBe("299000");
+    fireEvent.change(slider("Giá trị đơn hàng tối thiểu"), { target: { value: "200000" } });
     await waitFor(() => expect(screen.getByTestId("p3-row-margin")).toHaveTextContent("23.4 %"));
     expect(reco.calls.filter((c) => c.name === "whatif")).toHaveLength(1);
     expect(reco.calls.find((c) => c.name === "whatif")!.args).toEqual(["card-voucher", { min_spend: 200000 }, 1]);
@@ -195,7 +195,7 @@ describe("quyết định của seller", () => {
     const reco = fakeReco({ whatif: voucherCardB() });
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     await screen.findByTestId("sd-whatif");
-    fireEvent.change(slider("Đơn tối thiểu"), { target: { value: "200000" } });
+    fireEvent.change(slider("Giá trị đơn hàng tối thiểu"), { target: { value: "200000" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Duyệt V1" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Duyệt V1" }));
     await waitFor(() => expect(reco.calls.some((c) => c.name === "approve")).toBe(true));
@@ -215,19 +215,19 @@ describe("quyết định của seller", () => {
     const reco = fakeReco({ whatif: voucherCardB() });
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     await screen.findByTestId("sd-whatif");
-    fireEvent.change(slider("Đơn tối thiểu"), { target: { value: "200000" } });
+    fireEvent.change(slider("Giá trị đơn hàng tối thiểu"), { target: { value: "200000" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Yêu cầu chỉnh" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Yêu cầu chỉnh" }));
     const dialog = await screen.findByTestId("sd-request-dialog");
     expect(within(dialog).getByRole("button", { name: "Gửi yêu cầu" })).toBeDisabled();
-    expect(screen.getByTestId("sd-request-viewing")).toHaveTextContent("đơn tối thiểu 200,000 đ");
+    expect(screen.getByTestId("sd-request-viewing")).toHaveTextContent("giá trị đơn hàng tối thiểu 200,000 đ");
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Giảm số lượng còn 30" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Gửi yêu cầu" }));
     await waitFor(() => expect(reco.calls.some((c) => c.name === "requestChange")).toBe(true));
     const [, note] = reco.calls.find((c) => c.name === "requestChange")!.args as [string, string];
     expect(note).toContain("Giảm số lượng còn 30");
     expect(note).toContain("Giá trị đang xem:");
-    expect(note).toContain("đơn tối thiểu 200,000 đ");
+    expect(note).toContain("giá trị đơn hàng tối thiểu 200,000 đ");
     expect(await screen.findByTestId("sd-outcome")).toHaveTextContent("Đã gửi yêu cầu chỉnh");
   });
 
@@ -265,7 +265,7 @@ describe("quyết định của seller", () => {
     renderReco(<CardPage from={null} id="card-voucher" />, reco, { readOnly: true });
     await screen.findByTestId("sd-whatif");
     expect(screen.queryByRole("button", { name: /^Duyệt V1$/ })).toBeNull();
-    fireEvent.change(slider("Đơn tối thiểu"), { target: { value: "200000" } });
+    fireEvent.change(slider("Giá trị đơn hàng tối thiểu"), { target: { value: "200000" } });
     await waitFor(() => expect(screen.getByTestId("p3-row-margin")).toHaveTextContent("23.4 %"));
   });
 
