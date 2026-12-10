@@ -148,7 +148,9 @@ class TestFakeLlmRegistryAndSanitizerCompose:
         assert "error" not in sanitized
         assert sanitized["title"] == {"source": "vendor", "text": "Hero Running Shoe"}
         datetime.fromisoformat(sanitized["update_time"])
-        assert sanitized["sku_prices"]["items"] == [{"amount": 72000, "currency": "VND"}]
+        assert sanitized["sku_prices"]["items"] == [
+            {"sku_ref": "S1", "amount": 72000, "currency": "VND"}
+        ]
         serialized = str(sanitized)
         assert BOUND_PRODUCT_ID not in serialized
         assert RAW_SKU_ID not in serialized

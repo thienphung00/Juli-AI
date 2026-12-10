@@ -170,6 +170,7 @@ from juli_backend.services.agent.tools.domains import (
 from juli_backend.services.agent.tools.product import (
     GET_PRODUCT_DIAGNOSES_SPEC,
     ProductToolContext,
+    sku_ref_map,
 )
 from juli_backend.services.agent.tools.product_write import (
     UPDATE_PRODUCT_LISTING_SPEC,
@@ -528,7 +529,10 @@ class ProductToolExecutor(DomainToolExecutor):
             concurrency_guard=concurrency_guard,
         )
         self._product_id = product_id
-        self._sku_refs = dict(sku_refs or {})
+        # B9 (UnresolvedSkuRefError on every production price write): `None` = derive the
+        # closed map from the run's own product read at dispatch (`_bound_sku_refs`); an
+        # explicit map, even an empty one, is used as given.
+        self._sku_refs = dict(sku_refs) if sku_refs is not None else None
         self._staged_image_uri = staged_image_uri
         self._pending_image_bytes = pending_image_bytes
         # #1208: the vision collaborator `inspect_product_image` uses. Optional
@@ -577,7 +581,7 @@ class ProductToolExecutor(DomainToolExecutor):
         """
         return ProductToolContext(
             product_id=self._product_id,
-            sku_refs=self._sku_refs,
+            sku_refs=self._bound_sku_refs(),
             staged_image_uri=self._staged_image_uri,
             pending_image_bytes=self._pending_image_bytes,
             image_inspector=self._image_inspector,
@@ -591,6 +595,20 @@ class ProductToolExecutor(DomainToolExecutor):
             flagged_codes=self._flagged_codes,
             card_evidence=self._card_evidence,
         )
+
+    def _bound_sku_refs(self) -> dict[str, str]:
+        """The run's closed `sku_ref` map (B9). Built from the product read the model saw
+        the refs in: the detail `get_product_information` captured on this leg (the
+        concurrency guard's), else the one the constructor got from
+        `RunState.product_detail` -- the resume leg after the CONFIRM pause (#1389). The
+        constructor's own detail wins, as it does for the listing body: on a resume leg it
+        is the read the paused call was made against."""
+        if self._sku_refs is not None:
+            return self._sku_refs
+        detail = self._product_detail
+        if detail is None and self._concurrency_guard is not None:
+            detail = self._concurrency_guard.get_product_detail()
+        return sku_ref_map(detail)
 
     def _proposal_binding(self, *, tool_name: str) -> ProductToolContext:
         """P76-6: a listing proposal is resolved and checked against what the run read.

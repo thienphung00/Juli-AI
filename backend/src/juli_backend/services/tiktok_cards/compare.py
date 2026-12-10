@@ -8,9 +8,11 @@ A TikTok listing write carries up to four comparable fields (``tool_executions.p
   ``tax_exclusive_price`` (``product_history.normalize.skus_of`` ``list_price``). The agent's
   ledger row names the SKU by the run's opaque ``sku_ref`` (``price_update: [{sku_ref, amount,
   currency}]``; TikTok gets ``{"skus": [{"id": sku_refs[sku_ref], "price": {...}}]}``); the
-  execution path stores that TikTok body as is. Each row's SKU is resolved against the
-  product's SKUs (:func:`resolve_sku`): a TikTok SKU id, else a seller SKU naming one SKU, else
-  the single SKU of a one-SKU product written in one row; none of these -> undecidable;
+  execution path stores that TikTok body as is. A ``sku_ref`` the run's own closed map holds
+  (``agent.tools.product.sku_ref_map`` over the run's product read, B9) is that SKU's id. Each
+  row's SKU is then resolved against the product's SKUs (:func:`resolve_sku`): a TikTok SKU id,
+  else a seller SKU naming one SKU, else the single SKU of a one-SKU product written in one row;
+  none of these -> undecidable;
 * ``main_images``: the URI Juli's own ``upload_product_image`` returned (the executor's staged
   URI, kept in the payload's ``image_uri``), against the listing's cover (first main image).
 
@@ -63,9 +65,11 @@ def amount_text(value: Any) -> str | None:
         return None
 
 
-def _price_rows(prices: Any) -> list[dict[str, Any]]:
+def _price_rows(prices: Any, sku_refs: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
     """Price rows of either stored shape: the ledger's ``[{sku_ref | sku_id, amount}]`` or
-    TikTok's body ``{"skus": [{"id", "price": {"amount"}}]}`` (also as a bare list)."""
+    TikTok's body ``{"skus": [{"id", "price": {"amount"}}]}`` (also as a bare list). A
+    ``sku_ref`` the run's map holds becomes its TikTok SKU id."""
+    refs = sku_refs or {}
     if isinstance(prices, Mapping):
         prices = prices.get("skus")
     if not isinstance(prices, list | tuple):
@@ -76,7 +80,9 @@ def _price_rows(prices: Any) -> list[dict[str, Any]]:
             continue
         price = row.get("price") if isinstance(row.get("price"), Mapping) else {}
         assert isinstance(price, Mapping)
-        ref = row.get("sku_id") or row.get("id") or row.get("sku_ref") or row.get("seller_sku")
+        opaque = row.get("sku_ref")
+        mapped = refs.get(str(opaque)) if opaque else None
+        ref = row.get("sku_id") or row.get("id") or mapped or opaque or row.get("seller_sku")
         amount = row.get("amount")
         if amount is None:
             amount = price.get("tax_exclusive_price") or price.get("amount")
@@ -99,8 +105,11 @@ def resolve_sku(
     return None
 
 
-def wanted_of(payload: Mapping[str, Any]) -> dict[str, Any]:
-    """The comparable fields of one write's ``payload_json`` (or a card's stored target)."""
+def wanted_of(
+    payload: Mapping[str, Any], sku_refs: Mapping[str, str] | None = None
+) -> dict[str, Any]:
+    """The comparable fields of one write's ``payload_json`` (or a card's stored target);
+    ``sku_refs``: the writing run's closed ``sku_ref`` map, when known."""
     out: dict[str, Any] = {}
     for name in ("title", "description"):
         if payload.get(name) is not None:
@@ -112,7 +121,7 @@ def wanted_of(payload: Mapping[str, Any]) -> dict[str, Any]:
         image = image.get("uri")
     if image:
         out["main_images"] = str(image)
-    rows = _price_rows(payload.get("price_update") or payload.get("price"))
+    rows = _price_rows(payload.get("price_update") or payload.get("price"), sku_refs)
     if rows:
         out["price"] = rows
     return out

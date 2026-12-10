@@ -17,82 +17,102 @@
   "sku_prices": {
     "items": [
       {
+        "sku_ref": "S1",
         "amount": 70000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S2",
         "amount": 70500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S3",
         "amount": 71000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S4",
         "amount": 71500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S5",
         "amount": 72000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S6",
         "amount": 72500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S7",
         "amount": 73000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S8",
         "amount": 73500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S9",
         "amount": 74000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S10",
         "amount": 74500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S11",
         "amount": 75000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S12",
         "amount": 75500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S13",
         "amount": 76000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S14",
         "amount": 76500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S15",
         "amount": 77000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S16",
         "amount": 77500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S17",
         "amount": 78000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S18",
         "amount": 78500,
         "currency": "VND"
       },
       {
+        "sku_ref": "S19",
         "amount": 79000,
         "currency": "VND"
       },
       {
+        "sku_ref": "S20",
         "amount": 79500,
         "currency": "VND"
       }
