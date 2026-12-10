@@ -42,7 +42,7 @@ export function LifecycleBadge({ lifecycle }: { readonly lifecycle: CardLifecycl
         </button>
       ) : null}
       {(lifecycle.outside_changes ?? []).map((change) => (
-        <span className="qv-lifecycle__outside" data-testid="lifecycle-outside" key={change.field} style={{ display: "block" }}>
+        <span className="qv-lifecycle__outside" data-testid="lifecycle-outside" key={change.field}>
           {`${OUTSIDE_FIELD_TEXT[change.field] ?? change.field} · ${formatDdMm(change.at)}`}
           {change.field === "main_images" ? null : `: ${change.value ?? "—"} | Juli: ${change.planned ?? "—"}`}
         </span>

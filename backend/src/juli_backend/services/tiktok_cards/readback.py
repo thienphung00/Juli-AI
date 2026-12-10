@@ -35,7 +35,7 @@ def verdict_of(detail: Mapping[str, Any] | None, payload: Mapping[str, Any]) -> 
         normalized = normalize_detail(detail, product_id=str(payload.get("product_id") or ""))
     except (ValueError, TypeError, KeyError):
         return UNDECIDABLE
-    return compare(ProductFields.of(normalized), wanted)
+    return compare(ProductFields.of(normalized), wanted, normalized.skus)
 
 
 class TikTokReadBack:

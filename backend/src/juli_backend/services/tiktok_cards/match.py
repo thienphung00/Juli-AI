@@ -159,7 +159,9 @@ async def _note_outside(
     at = lifecycle.utc_naive(change.occurred_at).isoformat()
     for name in fields:
         outside[name] = {
-            "value": compare.shown_value(state, name, snap.description, target.get("price")),
+            "value": compare.shown_value(
+                state, name, snap.description, target.get("price"), list(snap.skus or [])
+            ),
             "at": at,
             "planned": compare.planned_value(name, target.get(name)),
         }
@@ -192,7 +194,8 @@ async def match_listing_change(
         hits = [
             f
             for f in seller_fields
-            if f in target and compare.field_verdict(state, f, target[f]) == compare.LANDED
+            if f in target
+            and compare.field_verdict(state, f, target[f], list(snap.skus or [])) == compare.LANDED
         ]
         if not hits:
             if not plan_module.block(card_in.meta).get("started_at"):

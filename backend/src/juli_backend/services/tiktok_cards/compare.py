@@ -5,7 +5,12 @@ A TikTok listing write carries up to four comparable fields (``tool_executions.p
 
 * ``title`` / ``description``: the text, compared as ``product_snapshots`` hashes it;
 * ``price``: per SKU, the amount ``update_product_price`` sends, against TikTok's
-  ``tax_exclusive_price`` (``product_history.normalize.skus_of`` ``list_price``);
+  ``tax_exclusive_price`` (``product_history.normalize.skus_of`` ``list_price``). The agent's
+  ledger row names the SKU by the run's opaque ``sku_ref`` (``price_update: [{sku_ref, amount,
+  currency}]``; TikTok gets ``{"skus": [{"id": sku_refs[sku_ref], "price": {...}}]}``); the
+  execution path stores that TikTok body as is. Each row's SKU is resolved against the
+  product's SKUs (:func:`resolve_sku`): a TikTok SKU id, else a seller SKU naming one SKU, else
+  the single SKU of a one-SKU product written in one row; none of these -> undecidable;
 * ``main_images``: the URI Juli's own ``upload_product_image`` returned (the executor's staged
   URI, kept in the payload's ``image_uri``), against the listing's cover (first main image).
 
@@ -17,7 +22,7 @@ write with no comparable field and for an unreadable product).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -58,6 +63,42 @@ def amount_text(value: Any) -> str | None:
         return None
 
 
+def _price_rows(prices: Any) -> list[dict[str, Any]]:
+    """Price rows of either stored shape: the ledger's ``[{sku_ref | sku_id, amount}]`` or
+    TikTok's body ``{"skus": [{"id", "price": {"amount"}}]}`` (also as a bare list)."""
+    if isinstance(prices, Mapping):
+        prices = prices.get("skus")
+    if not isinstance(prices, list | tuple):
+        return []
+    rows = []
+    for row in prices:
+        if not isinstance(row, Mapping):
+            continue
+        price = row.get("price") if isinstance(row.get("price"), Mapping) else {}
+        assert isinstance(price, Mapping)
+        ref = row.get("sku_id") or row.get("id") or row.get("sku_ref") or row.get("seller_sku")
+        amount = row.get("amount")
+        if amount is None:
+            amount = price.get("tax_exclusive_price") or price.get("amount")
+        rows.append({"sku_id": str(ref or ""), "amount": amount_text(amount)})
+    return rows
+
+
+def resolve_sku(
+    ref: str, list_prices: Mapping[str, Any], skus: Sequence[Mapping[str, Any]], rows: int
+) -> str | None:
+    """The TikTok SKU id a written price row names: the id itself, else the one SKU whose
+    ``seller_sku`` it is, else the only SKU of a one-SKU product written in one row."""
+    if ref and ref in list_prices:
+        return ref
+    named = [str(s.get("sku_id")) for s in skus if ref and str(s.get("seller_sku") or "") == ref]
+    if len(named) == 1:
+        return named[0]
+    if rows == 1 and len(list_prices) == 1:
+        return next(iter(list_prices))
+    return None
+
+
 def wanted_of(payload: Mapping[str, Any]) -> dict[str, Any]:
     """The comparable fields of one write's ``payload_json`` (or a card's stored target)."""
     out: dict[str, Any] = {}
@@ -71,23 +112,17 @@ def wanted_of(payload: Mapping[str, Any]) -> dict[str, Any]:
         image = image.get("uri")
     if image:
         out["main_images"] = str(image)
-    prices = payload.get("price_update") or payload.get("price")
-    if isinstance(prices, list | tuple):
-        rows = [
-            {
-                "sku_id": str(row.get("sku_id") or row.get("sku_ref") or ""),
-                "amount": amount_text(row.get("amount")),
-            }
-            for row in prices
-            if isinstance(row, Mapping)
-        ]
-        if rows:
-            out["price"] = rows
+    rows = _price_rows(payload.get("price_update") or payload.get("price"))
+    if rows:
+        out["price"] = rows
     return out
 
 
-def field_verdict(state: ProductFields, name: str, wanted: Any) -> str:
-    """One field of a write against the listing TikTok shows."""
+def field_verdict(
+    state: ProductFields, name: str, wanted: Any, skus: Sequence[Mapping[str, Any]] = ()
+) -> str:
+    """One field of a write against the listing TikTok shows (``skus``: the product's SKU rows,
+    ``sku_id`` + ``seller_sku``, to resolve a price row's SKU)."""
     if name in ("title", "description"):
         current = state.field_hash(name)
         if current is None:
@@ -100,7 +135,8 @@ def field_verdict(state: ProductFields, name: str, wanted: Any) -> str:
     if name == "price":
         verdicts = []
         for row in wanted:
-            shown = amount_text(state.list_prices.get(row["sku_id"]))
+            sku = resolve_sku(row["sku_id"], state.list_prices, skus, len(wanted))
+            shown = None if sku is None else amount_text(state.list_prices.get(sku))
             if shown is None or row["amount"] is None:
                 verdicts.append(UNDECIDABLE)
             else:
@@ -117,11 +153,15 @@ def combine(verdicts: list[str]) -> str:
     return LANDED if all(v == LANDED for v in verdicts) else UNDECIDABLE
 
 
-def compare(state: ProductFields | None, wanted: Mapping[str, Any]) -> str:
+def compare(
+    state: ProductFields | None,
+    wanted: Mapping[str, Any],
+    skus: Sequence[Mapping[str, Any]] = (),
+) -> str:
     """The write's verdict (module docstring)."""
     if state is None or not wanted:
         return UNDECIDABLE
-    return combine([field_verdict(state, name, value) for name, value in wanted.items()])
+    return combine([field_verdict(state, name, value, skus) for name, value in wanted.items()])
 
 
 def card_fields(lever_code: str | None, target: Mapping[str, Any]) -> tuple[str, ...]:
@@ -136,11 +176,15 @@ def _cut(text: str | None) -> str | None:
 
 
 def shown_value(
-    state: ProductFields, name: str, description: str | None, skus: Any = None
+    state: ProductFields,
+    name: str,
+    description: str | None,
+    planned: Any = None,
+    skus: Sequence[Mapping[str, Any]] = (),
 ) -> str | None:
     """What TikTok now shows for ``name``, as a short text the card displays: the title, the
-    start of the description, the cover's URI, or the SKU prices (``skus`` = the card's SKUs,
-    all when none) joined by " / "."""
+    start of the description, the cover's URI, or the SKU prices (of the SKUs the card's
+    ``planned`` price rows resolve to, all when none) joined by " / "."""
     if name == "title":
         return _cut(state.title)
     if name == "description":
@@ -148,7 +192,9 @@ def shown_value(
     if name == "main_images":
         return state.image_uris[0] if state.image_uris else None
     if name == "price":
-        ids = [row["sku_id"] for row in skus] if skus else sorted(state.list_prices)
+        rows = list(planned or [])
+        resolved = [resolve_sku(r["sku_id"], state.list_prices, skus, len(rows)) for r in rows]
+        ids = [sku for sku in resolved if sku is not None] or sorted(state.list_prices)
         amounts = [amount_text(state.list_prices.get(sku)) for sku in ids]
         shown = [a for a in amounts if a is not None]
         return " / ".join(shown) if shown else None

@@ -793,6 +793,37 @@ class TestF2ReadBackFields:
         unknown = [{"sku_ref": "S9", "amount": "129000"}]
         assert self._verdict({**base, "price_update": unknown}) == "undecidable"
 
+    # The agent's ledger row exactly as ToolExecutor._build_request_payload writes it: the run's
+    # opaque sku_ref token, never a TikTok id (TikTok gets {"skus": [{"id", "price"}]}).
+    @staticmethod
+    def _ledger_row(sku_ref: str, amount: str) -> dict:
+        return {
+            "product_id": "tt-life-1",
+            "price_update": [{"sku_ref": sku_ref, "amount": amount, "currency": "VND"}],
+        }
+
+    def test_a_ledger_price_row_on_a_one_sku_product_resolves_to_that_sku(self):
+        one = {**self.DETAIL, "skus": [{"id": "s7", "price": {"tax_exclusive_price": "50000"}}]}
+        assert self._verdict(self._ledger_row("S1", "50000"), one) == "landed"
+        assert self._verdict(self._ledger_row("S1", "45000"), one) == "not_landed"
+
+    def test_a_price_row_resolves_by_seller_sku(self):
+        skus = [
+            {"id": "s1", "seller_sku": "SYN-A", "price": {"tax_exclusive_price": "10000"}},
+            {"id": "s2", "seller_sku": "SYN-B", "price": {"tax_exclusive_price": "20000"}},
+        ]
+        detail = {**self.DETAIL, "skus": skus}
+        assert self._verdict(self._ledger_row("SYN-B", "20000"), detail) == "landed"
+        assert self._verdict(self._ledger_row("SYN-A", "20000"), detail) == "not_landed"
+
+    def test_the_tiktok_request_body_shape_resolves_by_sku_id(self):
+        body = {"skus": [{"id": "s2", "price": {"amount": "99000", "currency": "VND"}}]}
+        payload = {"product_id": "tt-life-1", "price_update": body}
+        assert self._verdict(payload) == "landed"
+
+    def test_an_opaque_ref_on_a_many_sku_product_is_undecidable(self):
+        assert self._verdict(self._ledger_row("S1", "129000")) == "undecidable"
+
     def test_the_cover_is_the_uri_juli_upload_returned(self):
         base = {"product_id": "tt-life-1"}
         assert self._verdict({**base, "image_uri": "tos/new-cover"}) == "landed"

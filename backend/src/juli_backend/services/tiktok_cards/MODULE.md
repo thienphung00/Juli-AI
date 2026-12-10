@@ -23,7 +23,8 @@ feeds it TikTok facts and stores the result.
 - **Row lock (D420 F4).** The tick, the external-change hook, `mark_executed`, `guard_run` and
   `refresh_fields` move a card under `store.lock_card` (`SELECT ... FOR UPDATE`, id order), so a
   start cannot go out after the card was marked executed. Marking executed also cancels an
-  `api` card's queued run no worker has taken yet.
+  `api` card's queued run no worker has taken yet. `tests/unit/test_tiktok_cards_lock_postgres.py`
+  races the tick and `mark_executed` on two Postgres connections (`fasttrack/bin/pg-test.sh`).
 - **Promotion cards** are never `executing` or `failed`: executed when the promotion is seen
   (button path, or L11 below), `overdue` after the planned end otherwise.
 - **Daily rules** (`jobs.sweep`): overdue after the planned end; `khong_ket_luan` close 7 days
@@ -64,4 +65,8 @@ fields), `api/routes/demo_decisions.py` (`GET /v1/demo/decisions/lifecycle`),
 ## Out of scope
 
 No migration (everything lives in `metadata_json`). No Shopee code. "Sửa kế hoạch" (replan) is
-shown but not wired. A price write whose `sku_ref` is not a TikTok SKU id reads undecidable.
+shown but not wired. A price row names its SKU by the run's opaque `sku_ref` (the agent's ledger
+row; TikTok gets `{"skus": [{"id", "price"}]}`); `compare.resolve_sku` maps it to the GetProduct
+SKU by TikTok SKU id, else a unique `seller_sku`, else the only SKU of a one-SKU product written
+in one row. A row none of these resolves reads undecidable (the ledger does not keep the
+`sku_ref` -> SKU id map of the run).
