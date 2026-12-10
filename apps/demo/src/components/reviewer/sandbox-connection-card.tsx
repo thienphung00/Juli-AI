@@ -15,7 +15,7 @@ import {
 import { useGuideMark } from "../../lib/reviewer/guide-context";
 import { useSandboxReviewer } from "../../lib/reviewer/mode";
 import { useShopReportOptional } from "../../lib/shop-report/shop-report-context";
-import { parseServerIso } from "../../lib/vn-format";
+import { parseServerIso, vnDateTime } from "../../lib/vn-format";
 import { fetchSandboxShop, syncSandboxShop, type SandboxShop, type SyncResult } from "../../lib/reviewer/sandbox-client";
 
 /**
@@ -36,14 +36,7 @@ export function absoluteVn(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const date = new Date(parseServerIso(iso));
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString("vi-VN", {
-    timeZone: TIME_ZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+  return vnDateTime(iso);
 }
 
 export function relativeVn(iso: string | null | undefined, nowMs: number): string | null {

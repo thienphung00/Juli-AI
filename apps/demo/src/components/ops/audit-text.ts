@@ -2,6 +2,7 @@ import { fmtDate, fmtUsd } from "../../lib/ops/format";
 import { describeSettingsAudit } from "../../lib/ops/setting-changes";
 import type { AuditEntry, AuditKind } from "../../lib/ops/types";
 import { RULE_LABELS } from "../../lib/quyet-dinh/copy";
+import { vnDateTime } from "../../lib/vn-format";
 
 type Obj = Record<string, unknown>;
 
@@ -181,9 +182,5 @@ export function auditQueryKinds(filter: AuditKind | "all"): readonly (AuditKind 
 }
 
 export function auditWhen(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso.endsWith("Z") ? iso : `${iso}Z`);
-  const v = new Date(d.getTime() + 7 * 3600 * 1000);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(v.getUTCDate())}/${p(v.getUTCMonth() + 1)} ${p(v.getUTCHours())}:${p(v.getUTCMinutes())}`;
+  return vnDateTime(iso);
 }

@@ -3,6 +3,7 @@ import { DASH, fmt, pp, signedOrders, sv, vnCount, vnd } from "../shopee-analyti
 import { MAX_TITLE_CHARS } from "./versions";
 import type { Band, BeforeAfterRow, BuilderOutcome, BuilderVersion, BuilderWarning, CoverOverlay, PickerProduct, VariationRow } from "./builder-api";
 import { formatRoas, parseNumberInput } from "../number-format";
+import { shortDate } from "../vn-format";
 
 /**
  * Tự tạo phương án (P92): the form state of each strategy, and how it becomes a version of
@@ -873,7 +874,7 @@ const n_ = (x: unknown): number | null => (typeof x === "number" && Number.isFin
 const s_ = (x: unknown): string => (typeof x === "string" ? x : "");
 const pctText = (x: number): string => `${fmt(x, Number.isInteger(x) ? 0 : 1)} %`;
 const signedPct = (x: number): string => `${x > 0 ? "+" : ""}${pctText(x)}`;
-const dayText = (iso: string): string => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : iso);
+const dayText = shortDate;
 
 /** The type a compare column names (voucher kind, ads lever, gift source…) and the inputs that make it. */
 export function versionFacts(v: BuilderVersion, names: VersionNames = {}): { readonly type: string; readonly facts: readonly VersionFact[] } {

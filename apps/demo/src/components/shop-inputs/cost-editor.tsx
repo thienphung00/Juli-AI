@@ -12,6 +12,7 @@ import type {
   PickerProduct,
 } from "../../lib/shopee-decisions/builder-api";
 import { ProductSelect } from "../shopee-decisions/builder-p92/shared";
+import { slashDate } from "../../lib/vn-format";
 
 /**
  * T6: the cost row of Cài đặt › Thông số shop. The seller picks a product from the list, enters the
@@ -35,10 +36,9 @@ export function parseCost(text: string): number | null {
 
 function whenText(row: { readonly set_by: string | null; readonly set_by_user_id: string | null; readonly set_at: string | null }): string {
   if (!row.set_by || !row.set_at) return "";
-  const [y, m, d] = row.set_at.slice(0, 10).split("-");
   const who = SET_BY_LABEL[row.set_by] ?? row.set_by;
   const user = row.set_by_user_id ? ` · ${row.set_by_user_id.slice(0, 8)}` : "";
-  return `${who}${user} · ${d}/${m}/${y}`;
+  return `${who}${user} · ${slashDate(row.set_at.slice(0, 10))}`;
 }
 
 const box: CSSProperties = { border: "1px solid #e6e1e6", borderRadius: 10, padding: 12, display: "flex", flexDirection: "column", gap: 8 };

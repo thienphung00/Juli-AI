@@ -13,6 +13,7 @@ import { shopeeImageSrc } from "../../lib/shopee-analytics/image-src";
 import { useSampleShopReviewer } from "../../lib/reviewer/mode";
 import { notMaterializedOf } from "../../lib/shopee-analytics/not-materialized";
 import type { Resource } from "../../lib/shopee-analytics/use-resource";
+import { shortDate } from "../../lib/vn-format";
 
 /** Small pieces every Shopee shop screen uses (classes in `app/shopee-analytics.css`). */
 
@@ -214,7 +215,7 @@ export function NotMaterializedNotice({ error, testId = "sa-not-materialized" }:
       <p className="sa-hint" data-testid="sa-nm-message">{n.message}</p>
       <p className="sa-hint" data-testid="sa-nm-detail">
         {n.window ? `Kỳ ${n.window}` : "Chưa rõ kỳ"}
-        {n.missingDays !== null ? ` · thiếu số liệu ${n.missingDays} ngày${n.firstMissing ? `, từ ${n.firstMissing.slice(8, 10)}/${n.firstMissing.slice(5, 7)}` : ""}` : ""}
+        {n.missingDays !== null ? ` · thiếu số liệu ${n.missingDays} ngày${n.firstMissing ? `, từ ${shortDate(n.firstMissing)}` : ""}` : ""}
       </p>
     </section>
   );

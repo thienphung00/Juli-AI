@@ -4,6 +4,7 @@
  */
 
 import type { ReviewerPinMode } from "./session";
+import { vnDate } from "../vn-format";
 
 /** dictionary.md `reviewer.banner` — the persistent strip on every page. */
 export const REVIEWER_BANNER_COPY =
@@ -38,7 +39,7 @@ export function reviewerExpiryCopy(expiresAt: string | null): string | null {
   if (!expiresAt) return null;
   const date = new Date(expiresAt);
   if (Number.isNaN(date.getTime())) return null;
-  return `Hết hạn ${date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })}`;
+  return `Hết hạn ${vnDate(expiresAt)}`;
 }
 
 /** Platform label shown beside the banner ("Shopee"). */

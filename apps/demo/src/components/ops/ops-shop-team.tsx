@@ -6,6 +6,7 @@ import type { OpsApi } from "../../lib/ops/api";
 import type { Invite, ShopMember } from "../../lib/ops/types";
 import { ConfirmDialog } from "./ops-confirm";
 import { C, card } from "./ops-shell";
+import { vnDate } from "../../lib/vn-format";
 
 /**
  * "Thành viên shop" (P93): the people who may act on the shop, all with the same role.
@@ -15,7 +16,7 @@ import { C, card } from "./ops-shell";
 
 export type TeamApi = Pick<OpsApi, "invite"> & Partial<Pick<OpsApi, "removeMember">>;
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("vi-VN") : "—");
+const when = vnDate;
 
 export function OpsShopTeam({
   api,

@@ -26,6 +26,7 @@ import { StockPanel } from "./stock-panel";
 import { Empty, Notice, PillLink, ResourceState, Section, TextChip, deadStatusLabel } from "./ui";
 import type { WindowState } from "../../lib/shopee-analytics/params";
 import { readWindow } from "../../lib/shopee-analytics/params";
+import { vnDateTime } from "../../lib/vn-format";
 
 /**
  * Sản phẩm (artboards SanPham / SanPhamMobile): the listing as on Shopee (image with a version
@@ -62,9 +63,7 @@ const SNAPSHOT_SOURCE = { seller: "Seller Centre qua Juli Connector", sample: "S
 
 function when(iso: string | null | undefined): string {
   if (!iso) return DASH;
-  const d = iso.slice(0, 10).split("-");
-  const t = iso.slice(11, 16);
-  return d.length === 3 ? `${d[2]}/${d[1]}/${d[0]}${t ? ` ${t}` : ""}` : DASH;
+  return vnDateTime(iso);
 }
 
 function Loaded({ id, page, params }: { readonly id: string; readonly page: ProductPage; readonly params: URLSearchParams }) {
