@@ -47,7 +47,7 @@ from juli_backend.models.shop_proposals import (
 )
 from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.ops.overview import list_shops
-from juli_backend.services.shop_proposals import self_baseline
+from juli_backend.services.shop_proposals import lifecycle, self_baseline
 from juli_backend.services.shop_proposals.self_baseline import DayTotals, Outcome
 from juli_backend.services.shopee_kpi import contract_excluded_days
 
@@ -147,6 +147,7 @@ async def _due(
             ShopProposal.kind,
             ShopProposal.change_after,
             func.min(ShopProposalExecution.executed_at),
+            ShopProposal.planned_start,
         )
         .join(ShopProposalExecution, ShopProposalExecution.proposal_id == ShopProposal.id)
         .where(
@@ -157,7 +158,11 @@ async def _due(
             ShopProposalExecution.verified_at.is_not(None),
         )
         .group_by(
-            ShopProposal.id, ShopProposal.item_id, ShopProposal.kind, ShopProposal.change_after
+            ShopProposal.id,
+            ShopProposal.item_id,
+            ShopProposal.kind,
+            ShopProposal.change_after,
+            ShopProposal.planned_start,
         )
     )
     if proposal_id is not None:
@@ -178,11 +183,17 @@ async def _due(
             pid,
             str(item),
             target_metric(kind, after or {}),
-            executed_at.date(),
+            day_zero(executed_at, planned_start),
             newest.get(pid, {}),
         )
-        for pid, item, kind, after, executed_at in proposals
+        for pid, item, kind, after, executed_at, planned_start in proposals
     ]
+
+
+def day_zero(executed_at: datetime, planned_start: date | None) -> date:
+    """L5 / D375: day 0 = max(VN day of the execution, the planned period start)."""
+    day = lifecycle.vn_day(executed_at)
+    return max(day, planned_start) if planned_start is not None else day
 
 
 def _could_advance(due: _Due, covered_through: date | None) -> bool:

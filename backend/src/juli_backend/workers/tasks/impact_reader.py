@@ -21,10 +21,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from juli_backend.services.shop_proposals.lifecycle import vn_today
 from juli_backend.workers.celery_app import celery_app
 from juli_backend.workers.impact_reader.pipeline import run_daily_impact_reader
 from juli_backend.workers.tasks.database import get_async_database_url
@@ -44,7 +44,7 @@ def _ensure_session_factory() -> async_sessionmaker:
 
 async def _run_daily_impact_reader_async() -> None:
     factory = _ensure_session_factory()
-    reference_date = datetime.now(UTC).date()
+    reference_date = vn_today()  # L5: the VN business day, not the UTC date
     async with factory() as session:
         # Per ADR-089 decision 2: impact_reader enumerates via SECURITY DEFINER
         # function, then loops with per-execution context. No system_scope

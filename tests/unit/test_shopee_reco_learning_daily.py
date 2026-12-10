@@ -1,6 +1,6 @@
 """P91 D-14: the recommendations' learning / calibration runs daily, right after the daily Shopee
-KPI step, for the pilot shops only. Pure collaborators stubbed; the pilot filter on the SQLite
-substrate. Synthetic ids only."""
+KPI step, for every real Shopee shop (Q3). Pure collaborators stubbed; the shop filter on the
+SQLite substrate. Synthetic ids only."""
 
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ async def test_the_outdated_rebuild_reaches_a_non_pilot_shopee_shop(stubs):
     summary = await daily.run_daily_learning(stubs.factory, now=NOW)
     assert non_pilot in stubs.rebuilt and stubs.rebuilt == stubs.every
     assert summary.rebuilt_days == 7 * len(stubs.every)
-    assert non_pilot not in stubs.ran  # learning stays pilot-only
+    assert non_pilot not in stubs.ran  # learning runs on the chosen shops only
 
 
 async def test_a_failing_shop_is_counted_and_never_stops_the_rest(stubs):
@@ -107,8 +107,11 @@ async def test_running_twice_is_the_same_job(stubs):
     assert first == second  # DB only, recomputed from the same rows
 
 
-async def test_only_pilot_stage_shops_and_listed_ids_are_chosen(session, monkeypatch):
+async def test_staged_and_listed_non_real_shops_are_chosen(session, monkeypatch):
+    # a sandbox/sample shop learns only when Ops stages it "pilot" or lists its id
     pilot, other, listed = await _shop(session), await _shop(session), await _shop(session)
+    for shop in (pilot, other, listed):
+        shop.kind = "sandbox"
     session.add(OpsShopSettings(shop_id=pilot.id, stage="pilot"))
     session.add(OpsShopSettings(shop_id=other.id, stage="self"))
     await session.flush()
@@ -118,18 +121,19 @@ async def test_only_pilot_stage_shops_and_listed_ids_are_chosen(session, monkeyp
     assert await daily.pilot_shop_ids(session) == sorted([pilot.id, listed.id], key=str)
 
 
-async def test_a_real_shop_with_an_executed_card_is_chosen_without_a_pilot_stage(
-    session, monkeypatch
-):
-    # F7: ORY had no Ops stage row, so its executed cards were never measured
-    real, idle, sample = await _shop(session), await _shop(session), await _shop(session)
+async def test_every_real_shop_learns_and_the_sample_shop_stays_out(session, monkeypatch):
+    # Q3 (batch 9, L9): two real shops -- one pilot, one not and with no executed card --
+    # both learn; the sample shop is unchanged (left out) even with an executed card
+    pilot, plain, sample = await _shop(session), await _shop(session), await _shop(session)
     sample.kind = "sample"
-    await _proposal(session, real, item_id="1", status="executed")
-    await _proposal(session, idle, item_id="1", status="draft")
+    session.add(OpsShopSettings(shop_id=pilot.id, stage="pilot"))
+    await _proposal(session, pilot, item_id="1", status="executed")
+    await _proposal(session, plain, item_id="1", status="draft")
     await _proposal(session, sample, item_id="1", status="executed")
     await session.flush()
     monkeypatch.delenv(daily.ENV_SHOP_IDS, raising=False)
-    assert await daily.pilot_shop_ids(session) == [real.id]
+    assert pilot.kind == plain.kind == "real"
+    assert await daily.pilot_shop_ids(session) == sorted([pilot.id, plain.id], key=str)
 
 
 def test_the_kpi_beat_task_runs_the_learning_step_last(monkeypatch):

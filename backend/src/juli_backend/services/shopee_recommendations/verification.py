@@ -79,7 +79,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from functools import partial
 from typing import Any
@@ -97,11 +97,12 @@ from juli_backend.models.card_events import (
 from juli_backend.models.ingest import SOURCE_EXTENSION, IngestRawPayload
 from juli_backend.models.models import ActionCard
 from juli_backend.models.platform_data import PlatformItem, PlatformPromotion
-from juli_backend.models.shop_proposals import STATUS_EXECUTED
+from juli_backend.models.shop_proposals import STATUS_EXECUTED, ShopProposal
 from juli_backend.models.shopee_fill import ShopeeFillJob
 from juli_backend.models.shopee_profit import PlatformItemSnapshot
 from juli_backend.services.card_events import verification as readback
 from juli_backend.services.ingest.mapping import SHOPEE_PROMO_TYPES, campaign_segment
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_recommendations import (
     ads_readback,
     isolation,
@@ -173,10 +174,16 @@ class Clock:
     learns: bool = False
     #: the start is "Đã làm", not proven by any reading (ambiguous title / cover change)
     unproven: bool = False
+    #: the card's planned period start (VN): measurement never starts before it (D375 / L5)
+    floor: date | None = None
 
     @property
     def day(self) -> date | None:
-        return None if self.start is None else self.start.date()
+        """Day 0 of the measurement: max(VN day of the confirmed start, period start)."""
+        if self.start is None:
+            return None
+        day = lifecycle.vn_day(self.start)
+        return max(day, self.floor) if self.floor is not None else day
 
 
 @dataclass(frozen=True)
@@ -374,7 +381,20 @@ async def clocks(
     ids = sorted({c if isinstance(c, uuid.UUID) else uuid.UUID(str(c)) for c in card_ids})
     events = await _events_of(session, shop_id, ids)
     metas = await _metas(session, shop_id, ids)
-    return {i: clock_of(events.get(i, []), metas.get(i, {})) for i in ids}
+    starts: dict[uuid.UUID, date | None] = {}
+    if ids:
+        starts = dict(
+            (
+                await session.execute(
+                    select(ShopProposal.id, ShopProposal.planned_start).where(
+                        ShopProposal.shop_id == shop_id, ShopProposal.id.in_(ids)
+                    )
+                )
+            ).all()
+        )
+    return {
+        i: replace(clock_of(events.get(i, []), metas.get(i, {})), floor=starts.get(i)) for i in ids
+    }
 
 
 # ------------------------------------------------------------------------ matching (pure)

@@ -55,6 +55,7 @@ from juli_backend.models.shopee_plans import (
 )
 from juli_backend.services.card_events import keys
 from juli_backend.services.shop_proposals import cycle as proposals
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_analytics.stored import RowsNotMaterialized
 from juli_backend.services.shopee_builder import keyword_coverage as kwc
@@ -123,12 +124,14 @@ def _naive(now: datetime) -> datetime:
 
 
 #: the shop's calendar (Asia/Ho_Chi_Minh, UTC+7): "today" of the plan's horizon
-SHOP_TZ = timezone(timedelta(hours=7))
+SHOP_OFFSET = timedelta(hours=7)
+SHOP_TZ = timezone(SHOP_OFFSET)
 
 
 def plan_today(now: datetime) -> date:
     """P99b: the first day of the plan's 30-day horizon -- today in the shop's calendar."""
-    return now.astimezone(SHOP_TZ).date() if now.tzinfo else now.date()
+    # L5: a naive moment is UTC (every stored timestamp): its VN day, never its UTC date
+    return now.astimezone(SHOP_TZ).date() if now.tzinfo else (now + SHOP_OFFSET).date()
 
 
 #: fields only one value of which can be live at a time (P94 "one live value per exclusive field"):
@@ -513,7 +516,7 @@ async def get_plan(
         products = [*agg.get("products", []), *_group_products(group_aggs.values())]
         names = {b["product_id"]: b.get("name") for b in products}
         cut = await change_sets.cut_preview(
-            session, shop_id, list(names), plan.planned_date or now.date(), names,
+            session, shop_id, list(names), plan.planned_date or plan_today(now), names,
         )  # fmt: skip
     else:
         frozen = dict(plan.aggregate or {})
@@ -564,7 +567,7 @@ async def get_plan(
         if payload.get("change_kind") == ADS_NEW_KIND:
             meta = await store.card_meta(session, shop_id, p.id)
             cards[-1]["ads_readback"] = ads_readback_of(meta)
-    windows_of = plan_groups.periods(plan, group_rows, today=now.date())
+    windows_of = plan_groups.periods(plan, group_rows, today=plan_today(now))
     groups: list[dict[str, Any]] = []
     for g in group_rows:
         members = [
@@ -1131,8 +1134,8 @@ async def confirm(
     rows = await _rows(session, shop_id, plan.id)
     if not rows:
         raise ProposalError(ERROR_EMPTY, 422, "Kế hoạch chưa có thẻ nào.")
-    when = planned_date or now.date()
-    if when < now.date():
+    when = planned_date or today
+    if when < today:
         raise ProposalError(ERROR_DATE, 422, "the planned date is in the past")
     env = await _env_for(session, shop_id, plan, now)
     if env is None:
@@ -1277,6 +1280,11 @@ async def _queue_fills(
                 )
 
 
+def _planned_end_meta(groups: list[dict[str, Any]] | None) -> dict[str, Any]:
+    end = (groups or [{}])[0].get("end")
+    return {lifecycle.META_KEY: {"planned_end": str(end)}} if end else {}
+
+
 async def _approve(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -1384,6 +1392,8 @@ async def _approve(
             "plan_code": code,
             "planned_date": when.isoformat(),
             **({"group": group, "groups": groups} if groups else {}),
+            # D375: the planned window's last day (a group's own end; else start + plan days)
+            **_planned_end_meta(groups),
         },
     )
     await result_store.freeze_at_approval(session, shop_id, p.id, payload, chosen)
@@ -1413,7 +1423,7 @@ async def run_together(
     if not members:
         raise ProposalError(ERROR_EMPTY, 422, "choose at least one version to run together")
     plan_groups.check_days(days)
-    if start is not None and start < now.date():
+    if start is not None and start < plan_today(now):
         raise ProposalError(plan_groups.ERROR_GROUP_DATE, 422, "Ngày bắt đầu không được ở quá khứ.")
     seen: dict[uuid.UUID, tuple[ShopRecoPlanCard, ShopProposal, dict[str, Any]]] = {}
     placements: list[plan_groups.Placement] = []
@@ -1505,7 +1515,7 @@ async def set_group_period(
         days=days,
         start=start,
         clear_start=clear_start,
-        today=now.date(),
+        today=plan_today(now),
         now=now,
     )
     plan.updated_at = now

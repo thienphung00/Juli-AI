@@ -1,15 +1,17 @@
 """The daily learning / calibration run of the Shopee recommendations (P91 D-14; the body of the
 step the daily KPI beat runs right after the KPI run and the proposal measurement).
 
-For each PILOT Shopee shop: ``shopee_recommendations.measure.run_learning`` under the shop's
+For every connected real Shopee shop (Q3, batch 9):
+``shopee_recommendations.measure.run_learning`` under the shop's
 scope -- score the finished plans and change sets, pool them with the stored natural
 experiments, refresh the shop's calibration and requeue its cards. DB only (no Seller Centre,
 no LLM), idempotent: a second run on the same day recomputes the same rows.
 
-Shops = real Shopee shops with an executed card (F7), shops whose Ops stage is "Pilot đặc biệt"
+Shops = every real Shopee shop (Q3; was: with an executed card), shops whose Ops stage is
+"Pilot đặc biệt"
 (``ops_shop_settings.stage``), plus
 any id listed in ``RECO_LEARNING_SHOP_IDS`` (comma separated; empty by default). Every other shop
-is left alone: nobody else has executed cards to learn from yet. Ops can still run it by hand
+(the sample shop, sandboxes) is left alone. Ops can still run it by hand
 (``POST .../recommendations/learning/run``).
 
 Each shop runs in its own session: a failure is counted and logged and never stops the rest. Inside
@@ -32,7 +34,6 @@ from sqlalchemy import select
 from juli_backend.database.tenant_context import reapply_shop_scope, with_shop_scope
 from juli_backend.models.models import Shop
 from juli_backend.models.ops import STAGE_PILOT, OpsShopSettings
-from juli_backend.models.shop_proposals import STATUS_EXECUTED, ShopProposal
 from juli_backend.services.ops import ops_role
 from juli_backend.services.ops.overview import list_shops
 from juli_backend.services.shopee_analytics.stored import MATERIALIZED_PLATFORMS
@@ -72,7 +73,8 @@ def _extra_ids() -> set[uuid.UUID]:
 
 
 async def pilot_shop_ids(session: Any) -> list[uuid.UUID]:
-    """Shopee shops in the Ops stage "pilot" or listed in ``RECO_LEARNING_SHOP_IDS``."""
+    """Every real Shopee shop, plus shops in the Ops stage "pilot" or listed in
+    ``RECO_LEARNING_SHOP_IDS``."""
     shopee = {s.shop_id for s in await list_shops(session) if s.platform == SHOPEE}
     async with ops_role(session):
         staged = set(
@@ -91,22 +93,16 @@ async def pilot_shop_ids(session: Any) -> list[uuid.UUID]:
     # r4 (30/11): the kind was read once for every shop OUTSIDE any scope; as the worker role
     # (no bypass) RLS on ``shops`` returned 0 rows, so no real shop was ever chosen (the nightly
     # summary said learning_shops 0). ``shops_shop_scope_select`` lets a shop read its own row.
-    executed: set[uuid.UUID] = set()
+    # Q3 (batch 9): every connected REAL Shopee shop learns, not only those with an executed card
+    # (a shop's first card must be measured on the same run as any other). Sample and sandbox
+    # shops stay out unless Ops staged them or listed them (their rows are reloaded, not learned).
+    real: set[uuid.UUID] = set()
     for shop_id in sorted(shopee - staged, key=str):
         async with with_shop_scope(session, shop_id):
             kind = await session.scalar(select(Shop.kind).where(Shop.id == shop_id))
-            hit = (
-                None
-                if kind != "real"
-                else await session.scalar(
-                    select(ShopProposal.id)
-                    .where(ShopProposal.shop_id == shop_id, ShopProposal.status == STATUS_EXECUTED)
-                    .limit(1)
-                )
-            )
-        if hit is not None:
-            executed.add(shop_id)
-    return sorted(shopee & (staged | executed | _extra_ids()), key=str)
+        if kind == "real":
+            real.add(shop_id)
+    return sorted(shopee & (staged | real | _extra_ids()), key=str)
 
 
 async def materialized_shop_ids(session: Any) -> list[uuid.UUID]:

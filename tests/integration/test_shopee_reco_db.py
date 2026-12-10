@@ -180,12 +180,6 @@ async def test_the_decision_cycle_and_the_executed_change_on_postgres(shopee_ten
             assert [(c.change_kind, c.expected) for c in mine] == [
                 ("daily_budget", {"daily_budget": 120_000})
             ]
-            # the product is held while the plan runs, and released after it
-            held = await store.locked_products(session, a.shop_id, NOW + timedelta(days=1))
-            assert "2002" in held
-            assert "2002" not in await store.locked_products(
-                session, a.shop_id, NOW + timedelta(days=20)
-            )
             # a decided card is not decided twice
             with pytest.raises(Exception, match="cannot move"):
                 await reco.decide(

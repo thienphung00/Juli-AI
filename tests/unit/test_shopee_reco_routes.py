@@ -429,23 +429,15 @@ async def test_a_card_unanswered_for_seven_days_expires(session, shop):
 # ------------------------------------------------------------------------------ locks
 
 
-async def test_open_plans_lock_their_products_until_the_plan_ends(session, shop, seller):
+async def test_no_card_holds_its_product_any_more(session, shop, seller):
+    """Q1 / Q2 / D404: sent, approved and executed cards no longer lock their products."""
     seeded, _, ids = shop
-    assert await store.locked_products(session, seeded.shop_id, NOW) == {}  # drafts hold nothing
     await _publish(session, seeded)
-    locked = await store.locked_products(session, seeded.shop_id, NOW)
-    assert set(locked) == {"1001", "1002", "1003"}
-    await seller.post(f"{DEMO}/{ids[0]}/dismiss", json={})
-    assert "1001" not in await store.locked_products(session, seeded.shop_id, NOW)
     await seller.post(f"{DEMO}/{ids[3]}/approve", json={})
     await seller.post(f"{DEMO}/{ids[3]}/executed", json={"executed_at": NOW.isoformat()})
-    plan_days = (await store.card_meta(session, seeded.shop_id, ids[3]))["plan_days"] or 14
-    assert "1003" in await store.locked_products(
-        session, seeded.shop_id, NOW + timedelta(days=plan_days - 1)
-    )
-    assert "1003" not in await store.locked_products(
-        session, seeded.shop_id, NOW + timedelta(days=plan_days + 1)
-    )
+    env = await load_env(session, seeded.shop_id, as_of=AS_OF, now=NOW)
+    assert env.locked == {}
+    assert not hasattr(store, "locked_products")
 
 
 # --------------------------------------------------------------------------- staleness
@@ -813,11 +805,8 @@ async def test_a_mega_sale_is_edited_approved_and_executed_as_one_card(session, 
     await _publish(session, seeded, [cid])
     meta = await store.card_meta(session, seeded.shop_id, cid)
     assert meta["locked_items"] == ["1001", "1002"] and meta["lock_until"] == window.end.isoformat()
-    # the product lock holds until the window ends (the card is only sent)
-    assert set(await store.locked_products(session, seeded.shop_id, NOW)) >= {"1001", "1002"}
-    assert "1002" not in await store.locked_products(
-        session, seeded.shop_id, datetime(2026, 11, 13)
-    )
+    # D404: the mega_sale window holds nothing (the items stay for measurement and children)
+    assert (await load_env(session, seeded.shop_id, as_of=AS_OF, now=NOW)).locked == {}
     detail = (await seller.get(f"{DEMO}/{cid}")).json()["card"]
     assert [c["child_id"] for c in detail["children"]] == ["a", "b", "c"]
     # children are editable before approval: a smaller discount, one child out, a new cap

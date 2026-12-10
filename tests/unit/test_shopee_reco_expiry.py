@@ -116,12 +116,10 @@ async def test_an_expired_card_no_longer_locks_its_product_or_counts_as_a_duplic
     sid = seeded.shop_id
     await service.publish(session, sid, [ids[0]], now=NOW)
     card = await store.card_payload(session, sid, ids[0])
-    assert set(await store.locked_products(session, sid, NOW + WEEK)) == {"1001"}
     twin = await store.find_open_duplicate(session, sid, card)
     assert twin is not None and twin.id == ids[0]
     await service.expire_old(session, sid, now=NOW + WEEK)
     await session.commit()
-    assert await store.locked_products(session, sid, NOW + WEEK) == {}
     assert await store.find_open_duplicate(session, sid, card) is None
     index = await refs.load_index(session, sid, audience="seller")
     assert index.all_for_product("1001") == []

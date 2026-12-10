@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_analytics import funnel
 from juli_backend.services.shopee_analytics.shared import shop_profit_of
 from juli_backend.services.shopee_profit.money import ZERO
@@ -1492,7 +1493,7 @@ def _card_result_json(
     ``cost_horizon``: its counted days only). "chưa ước tính được" with the reason and its cost
     when it has no estimate; ``counted`` False with ``outside_horizon`` when none of its days fall
     in the next 30 days."""
-    h = full.horizon or Horizon(date.today())
+    h = full.horizon or Horizon(lifecycle.vn_today())
     leaves = [results[p.entry.card_id] for p in (ev.parts or [ev])]
     ok = [r for r in leaves if r.ok]
     have = [r for r in leaves if r.result is not None]
@@ -1806,7 +1807,7 @@ def aggregate(
     (default ``now``'s date): baseline 30 days + each card's Δ on its own days inside them.
     ``default_start``: where a change without dates of its own starts (a group's first day; else
     today). ``default_end``: a group's last day -- a card counts only on its group's days (A3.1)."""
-    horizon = Horizon(today or now.date())
+    horizon = Horizon(today or lifecycle.vn_day(now))
     evs: list[Evaluated] = []
     unavailable: list[str] = []
     for entry in entries:
