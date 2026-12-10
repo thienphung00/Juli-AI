@@ -66,7 +66,7 @@ def test_migration_109_fits_alembic_and_the_deferred_tail_moved_onto_it():
     # Migration 110 (Ops shop platform) went on 109 and took the deferred tail.
     later = (MIGRATIONS / "versions/110_ops_shop_platform.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
-    assert 'down_revision: str | None = "150_b8_sample_shop_reload_fn"' in BACKFILL.read_text(
+    assert 'down_revision: str | None = "151_b9_connector_read_lease"' in BACKFILL.read_text(
         "utf-8"
     )
 

@@ -772,4 +772,6 @@ def test_a_kind_without_a_reader_still_carries_its_change_under_its_own_name():
         "expected": {"current_price": 80_000},
     }
     g = build_sheet("add_on", {"item_id": "1"}, {}, {"addon_item_id": "2", "discount_pct": 10}, {})
-    assert g["changes"][0]["change_kind"] == "add_on" and g["page"]["verified"] is False
+    assert (
+        g["changes"][0]["change_kind"] == "add_on" and g["page"]["verified"] is True
+    )  # D413 capture (t1g4)
