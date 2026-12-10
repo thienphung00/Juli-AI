@@ -1005,15 +1005,33 @@ class TestF5ReadBeforeRetry:
 
 
 class TestF6HookNeverRaises:
-    async def test_an_odd_row_never_raises_into_record_change(self, session, shop):
+    async def test_an_odd_row_never_raises_into_record_change(self, session, shop, monkeypatch):
         from types import SimpleNamespace
 
+        from juli_backend.services.tiktok_cards import match as match_module
         from juli_backend.services.tiktok_cards import on_external_change
 
+        warned: list[tuple[str, dict]] = []
+        monkeypatch.setattr(
+            match_module.logger,
+            "warning",
+            lambda msg, *a, extra=None, **k: warned.append((msg, extra or {})),
+        )
         odd = SimpleNamespace(
             shop_id=shop.id, detected_at="not a time", kind="content", tiktok_product_id=None
         )
-        await on_external_change(session, odd)
+        returned = await on_external_change(session, odd)
+
+        assert returned is None
+        # the bad time was caught inside the guard and logged by type only
+        assert warned == [
+            (
+                "tiktok_card_match_failed",
+                {"shop_id": str(shop.id), "error_type": "AttributeError"},
+            )
+        ]
+        # the caller's transaction is still usable afterwards
+        assert (await session.execute(text("SELECT 1"))).scalar_one() == 1
 
 
 class TestF7LegacyCards:
