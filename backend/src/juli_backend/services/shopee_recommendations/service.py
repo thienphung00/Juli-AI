@@ -1844,6 +1844,10 @@ async def replan(
     moment = _naive(now)
     if start < lifecycle.vn_day(moment) or (end is not None and end < start):
         raise ProposalError(ERROR_BAD_INPUT, 422, "Ngày lên lịch lại không hợp lệ.")
+    target = (
+        lifecycle.STATE_SCHEDULED if start > lifecycle.vn_day(moment) else lifecycle.STATE_APPROVED
+    )
+    await lifecycle_sweep.guard(session, shop_id, p, card, target, now=moment)
     if await store.find_open_duplicate(session, shop_id, card, exclude_id=p.id) is not None:
         raise ProposalError(ERROR_DUPLICATE_OPEN, 409, "Sản phẩm đã có thẻ cùng thay đổi đang mở.")
     await store.set_meta(
@@ -1883,9 +1887,9 @@ async def mark_executed(
     p, card = await _proposal(session, shop_id, card_id)
     if p.status != STATUS_APPROVED:
         raise ProposalError("proposal_bad_state", 409, f"a {p.status} card cannot be marked done")
+    # G2: closed -> executed, or a non-native card held until its start, is refused (409)
+    await lifecycle_sweep.guard(session, shop_id, p, card, lifecycle.STATE_EXECUTED, now=now)
     life = lifecycle.facts_meta(await store.card_meta(session, shop_id, card_id))
-    if life.get("closed_at") is not None:
-        raise ProposalError(lifecycle.ERROR_ILLEGAL, 409, "a closed card cannot be marked done")
     approved = await _approved_with(session, shop_id, card_id)
     sheet = (approved or {}).get("execution_sheet") or card["execution_sheet"]
     changes = [dict(c) for c in sheet["changes"]]

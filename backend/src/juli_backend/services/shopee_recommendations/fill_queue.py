@@ -37,6 +37,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.ingest import IngestToken, PlatformDailyMetric
+from juli_backend.models.models import ActionCard
 from juli_backend.models.platform_data import PlatformPromotion
 from juli_backend.models.shop_proposals import (
     STATUS_APPROVED,
@@ -1486,10 +1487,40 @@ def _servable_card_jobs(now: datetime | None = None) -> Any:
     revert, readback = key.like(f"{REVERT_PREFIX}%"), key.like(f"{READBACK_PREFIX}%")
     today = lifecycle.vn_today(_naive_now(now))
     forward = and_(~revert, ~readback, ShopeeFillJob.proposal_id.not_in(_held_until_start(today)))
-    return or_(
-        and_(card(*SERVABLE_CARD_STATUSES), or_(forward, readback)),
-        and_(card(STATUS_EXECUTED), or_(revert, readback)),
+    # D375 / D387: a quá hạn or closed card starts no fill; a running one finishes (L10)
+    stopped = ShopeeFillJob.proposal_id.in_(
+        select(ActionCard.id).where(
+            or_(
+                ActionCard.metadata_json.like(lifecycle.OVERDUE_LIKE),
+                ActionCard.metadata_json.like(lifecycle.CLOSED_LIKE),
+            )
+        )
     )
+    return and_(
+        or_(
+            and_(card(*SERVABLE_CARD_STATUSES), or_(forward, readback)),
+            and_(card(STATUS_EXECUTED), or_(revert, readback)),
+        ),
+        ~and_(ShopeeFillJob.status == STATUS_QUEUED, stopped),
+    )
+
+
+async def cancel_queued_jobs(
+    session: AsyncSession, shop_id: uuid.UUID, proposal_id: uuid.UUID, *, now: datetime
+) -> int:
+    """A closed card (D387 / D175): cancel its jobs no fill has started (``queued``). A running
+    fill (opened / filled / saved) is never ended by a close (L10). Returns the number cancelled."""
+    result = await session.execute(
+        update(ShopeeFillJob)
+        .where(
+            ShopeeFillJob.shop_id == shop_id,
+            ShopeeFillJob.proposal_id == proposal_id,
+            ShopeeFillJob.status == STATUS_QUEUED,
+        )
+        .values(status=STATUS_CANCELLED, updated_at=_naive_now(now))
+        .execution_options(synchronize_session="fetch")
+    )
+    return int(getattr(result, "rowcount", 0) or 0)
 
 
 async def cancel_open_jobs(

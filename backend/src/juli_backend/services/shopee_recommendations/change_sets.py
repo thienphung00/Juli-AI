@@ -173,10 +173,10 @@ async def get(session: AsyncSession, shop_id: uuid.UUID, set_id: uuid.UUID) -> S
 
 
 def to_json(cs: ShopRecoChangeSet, *, now: datetime | None = None) -> dict[str, Any]:
-    end = cs.started_at + timedelta(days=cs.window_days)
+    end = _day(cs.started_at) + timedelta(days=cs.window_days)  # VN days (L5)
     left = None
     if cs.status == SET_MEASURING and now is not None:
-        left = max((end.date() - now.date()).days, 0)
+        left = max((end - _day(lifecycle.utc_naive(now))).days, 0)
     return {
         "id": str(cs.id),
         "scope": cs.scope,
@@ -188,7 +188,7 @@ def to_json(cs: ShopRecoChangeSet, *, now: datetime | None = None) -> dict[str, 
         "n_cards": len(cs.card_ids or []),
         "window_days": cs.window_days,
         "window_source": cs.window_source,
-        "until": end.date().isoformat(),
+        "until": end.isoformat(),
         "days_left": left,
         "status": cs.status,
         "with_shop_wide": cs.with_shop_wide,

@@ -339,13 +339,19 @@ def replan_patch(
     block = dict((meta or {}).get(META_KEY) or {})
     since = block.pop("overdue_since", None)
     history = list(block.get("replanned") or [])
-    history.append({"overdue_since": since, "at": utc_naive(now).isoformat()})
+    history.append({"was_overdue_since": since, "at": utc_naive(now).isoformat()})
     block["replanned"] = history
     if planned_end is not None:
         block["planned_end"] = planned_end.isoformat()
     else:
         block.pop("planned_end", None)
     return {META_KEY: block}
+
+
+#: ``LIKE`` patterns of the two stopping markers in ``action_cards.metadata_json`` (``json.dumps``
+#: default separators; a ``replanned`` entry's ``was_overdue_since`` does not match)
+OVERDUE_LIKE = '%"overdue_since": "%'
+CLOSED_LIKE = '%"closed_at": "%'
 
 
 def is_closed_or_overdue(meta: Mapping[str, Any] | None) -> bool:

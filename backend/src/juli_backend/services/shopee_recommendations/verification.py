@@ -383,15 +383,12 @@ async def clocks(
     metas = await _metas(session, shop_id, ids)
     starts: dict[uuid.UUID, date | None] = {}
     if ids:
-        starts = dict(
-            (
-                await session.execute(
-                    select(ShopProposal.id, ShopProposal.planned_start).where(
-                        ShopProposal.shop_id == shop_id, ShopProposal.id.in_(ids)
-                    )
-                )
-            ).all()
+        rows = await session.execute(
+            select(ShopProposal.id, ShopProposal.planned_start).where(
+                ShopProposal.shop_id == shop_id, ShopProposal.id.in_(ids)
+            )
         )
+        starts = {r[0]: r[1] for r in rows.all()}
     return {
         i: replace(clock_of(events.get(i, []), metas.get(i, {})), floor=starts.get(i)) for i in ids
     }

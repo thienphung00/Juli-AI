@@ -104,7 +104,9 @@ async def test_an_overdue_card_is_replanned_and_its_history_kept(session, shop):
     await session.commit()
     meta = await store.card_meta(session, seeded.shop_id, ids[3])
     assert "overdue_since" not in meta["lifecycle"]
-    assert meta["lifecycle"]["replanned"][0]["overdue_since"] == (END + timedelta(2)).isoformat()
+    assert (
+        meta["lifecycle"]["replanned"][0]["was_overdue_since"] == (END + timedelta(2)).isoformat()
+    )
     row = await _fields(session, seeded, ids[3], late)
     assert row["state"] == "scheduled" and row["can_replan"] is False
     with pytest.raises(ProposalError) as twice:
@@ -293,10 +295,3 @@ def _d(raw):
 
 def _dt(raw):
     return None if raw is None else datetime.fromisoformat(raw)
-
-
-def test_an_imported_execution_is_dated_by_the_file_row_not_the_import_clock():
-    from juli_backend.services.planned_changes import importer
-
-    row_day = date(2026, 10, 3)
-    assert lifecycle.vn_day(importer._when(row_day)) == row_day  # L10: import clock = file date

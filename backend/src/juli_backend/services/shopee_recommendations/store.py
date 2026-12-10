@@ -444,6 +444,22 @@ async def card_meta(
     return {} if row is None or not row.metadata_json else json.loads(row.metadata_json)
 
 
+async def card_metas(
+    session: AsyncSession, shop_id: uuid.UUID, card_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
+    """``card_meta`` of many cards in one query (a card without a row reads ``{}``)."""
+    ids = list(card_ids)
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(ActionCard.id, ActionCard.metadata_json).where(
+            ActionCard.shop_id == shop_id, ActionCard.id.in_(ids)
+        )
+    )
+    got = {i: json.loads(raw) if raw else {} for i, raw in rows.all()}
+    return {i: got.get(i, {}) for i in ids}
+
+
 async def set_meta(
     session: AsyncSession, shop_id: uuid.UUID, card_id: uuid.UUID, patch: Mapping[str, Any]
 ) -> None:

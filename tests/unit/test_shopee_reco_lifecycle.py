@@ -184,7 +184,7 @@ def test_overdue_after_the_window_and_replan_clears_it_keeping_history():
     patch = lc.replan_patch(meta, planned_end=date(2026, 12, 20), now=datetime(2026, 12, 10))
     block = patch[lc.META_KEY]
     assert "overdue_since" not in block
-    assert block["replanned"][0]["overdue_since"] == "2026-12-08"
+    assert block["replanned"][0]["was_overdue_since"] == "2026-12-08"
     assert block["planned_end"] == "2026-12-20"
     replanned = _f(
         status="approved", planned_start=date(2026, 12, 15), planned_end=date(2026, 12, 20)

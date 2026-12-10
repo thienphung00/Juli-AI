@@ -53,6 +53,7 @@ from juli_backend.models.shop_proposals import (
     ShopProposal,
     ShopProposalExecution,
 )
+from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_recommendations import config
 
 OPEN_STATUSES = (STATUS_DRAFT, STATUS_SENT, STATUS_CHANGES_REQUESTED, STATUS_APPROVED)
@@ -145,7 +146,11 @@ def window_over(
     if start is None:
         return False
     days = plan_days or config.QUEUE_DEFAULT_PLAN_DAYS
-    return now.date() >= (start + timedelta(days=days + 1)).date()
+    today, first = (
+        lifecycle.vn_day(lifecycle.utc_naive(now)),
+        lifecycle.vn_day(lifecycle.utc_naive(start)),
+    )
+    return today >= first + timedelta(days=days + 1)
 
 
 # ------------------------------------------------------------------------------ storage

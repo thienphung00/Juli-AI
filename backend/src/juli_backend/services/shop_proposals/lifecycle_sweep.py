@@ -14,6 +14,7 @@ without writing (the coordinator's dry run, ``dryrun_job.py``).
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -24,6 +25,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.models.shop_proposals import STATUS_APPROVED, STATUS_EXECUTED, STATUS_MEASURED
 from juli_backend.services.shop_proposals import lifecycle
+from juli_backend.services.shop_proposals.cycle import ProposalError
+
+logger = logging.getLogger(__name__)
 
 #: the statuses the lifecycle reads (draft / sent / withdrawn cards are outside it)
 LIFECYCLE_STATUSES = (STATUS_APPROVED, STATUS_EXECUTED, STATUS_MEASURED)
@@ -94,9 +98,10 @@ async def card_facts(
     executed = [p.id for p, _ in mine if p.status != STATUS_APPROVED]
     clocks = await verification.clocks(session, shop_id, executed) if executed else {}
     measured = await service.measurement_states(session, shop_id, executed)
+    metas = await store.card_metas(session, shop_id, [p.id for p, _ in mine])  # one query (G7)
     out: dict[uuid.UUID, tuple[lifecycle.CardFacts, dict[str, Any]]] = {}
     for p, card in mine:
-        meta = await store.card_meta(session, shop_id, p.id)
+        meta = metas[p.id]
         clock = clocks.get(p.id)
         out[p.id] = (
             facts_of(
@@ -111,21 +116,59 @@ async def card_facts(
     return out
 
 
+def method_of(card: dict[str, Any]) -> str:
+    """The card's write method (``kinds.write_method`` of its change kind)."""
+    from juli_backend.services.shopee_recommendations import kinds
+
+    kind = card.get("change_kind")
+    return kinds.write_method(str(kind)) if kind else lifecycle.METHOD_CONNECTOR_NON_NATIVE
+
+
+async def guard(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    p: Any,
+    card: dict[str, Any],
+    target: str,
+    *,
+    now: datetime,
+) -> str:
+    """G2: refuse a move the state machine forbids (409 ``lifecycle_illegal_transition``) before a
+    service path moves the card. Returns the card's current state."""
+    today = lifecycle.vn_day(lifecycle.utc_naive(now))
+    entry = (await card_facts(session, shop_id, [(p, card)])).get(p.id)
+    method = method_of(card)
+    current = p.status if entry is None else lifecycle.derive(entry[0], today, method).state
+    lifecycle.check_transition(method, current, target)
+    return current
+
+
 async def _due(
     session: AsyncSession, shop_id: uuid.UUID, today: date
 ) -> list[tuple[uuid.UUID, dict[str, Any], str]]:
     """``(card id, meta, action)`` for each card the rules move today; action is ``overdue`` or a
-    closed reason."""
+    closed reason. A move the state machine forbids is skipped (and logged), never written."""
     from juli_backend.services.shopee_recommendations import store
 
     rows = await store.list_cards(session, shop_id, statuses=list(LIFECYCLE_STATUSES))
+    cards = {p.id: card for p, card in rows}
     due: list[tuple[uuid.UUID, dict[str, Any], str]] = []
     for cid, (facts, meta) in (await card_facts(session, shop_id, rows)).items():
-        reason = lifecycle.close_reason_due(facts, today)
-        if reason is not None:
-            due.append((cid, meta, reason))
-        elif lifecycle.overdue_due(facts, today):
-            due.append((cid, meta, lifecycle.STATE_OVERDUE))
+        action = lifecycle.close_reason_due(facts, today)
+        if action is None and lifecycle.overdue_due(facts, today):
+            action = lifecycle.STATE_OVERDUE
+        if action is None:
+            continue
+        method = method_of(cards[cid])
+        target = action if action == lifecycle.STATE_OVERDUE else lifecycle.STATE_CLOSED
+        try:
+            lifecycle.check_transition(method, lifecycle.derive(facts, today, method).state, target)
+        except ProposalError as exc:
+            logger.warning(
+                "lifecycle_sweep_refused", extra={"card_id": str(cid), "why": exc.detail}
+            )
+            continue
+        due.append((cid, meta, action))
     return due
 
 
@@ -144,8 +187,10 @@ async def preview(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -
 
 
 async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> SweepCounts:
-    """Mark quá hạn and close the due cards; flushes, never commits. Idempotent."""
-    from juli_backend.services.shopee_recommendations import store
+    """Mark quá hạn and close the due cards; flushes, never commits. Idempotent. A close cancels
+    the card's queued fill jobs (a running fill finishes, L10); a quá hạn card's jobs only wait
+    (``fill_queue._servable_card_jobs``), so a re-plan serves them again."""
+    from juli_backend.services.shopee_recommendations import fill_queue, store
 
     moment = lifecycle.utc_naive(now)
     today = lifecycle.vn_day(moment)
@@ -155,6 +200,7 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
             patch = lifecycle.mark_overdue(meta, today)
         else:
             patch = lifecycle.mark_closed(meta, action, moment)
+            await fill_queue.cancel_queued_jobs(session, shop_id, cid, now=moment)
         await store.set_meta(session, shop_id, cid, patch)
     await session.flush()
     return _count([a for _, _, a in due])
