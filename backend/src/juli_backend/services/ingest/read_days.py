@@ -255,57 +255,91 @@ def _nonzero(figures: dict[str, Any]) -> bool:
     return any(value not in (None, 0) and not isinstance(value, bool) for value in figures.values())
 
 
-def refuses_capture(
-    stored: dict[str, Any], *, settled: bool, new: dict[str, Any], complete: bool
-) -> bool:
-    """batch 9 (G1), the A4 rule's other half: a newer capture may not replace a stored row that
-    was read settled (:func:`settled_through`) and holds a non-zero figure when the capture is
-    partial (``complete=false``) or carries no non-zero figure. Only the figures the rows carry
-    count (None is "not carried"); a stored row that is all zero is not good, so it takes the
-    newer capture, and a non-zero correction always wins."""
-    if not settled or not _nonzero(stored):
-        return False
-    return not complete or not _nonzero(new)
+def refuses_capture(stored: dict[str, Any], *, settled: bool, new: dict[str, Any]) -> bool:
+    """batch 9 (G1, D416), the A4 rule's other half: the one capture that may not replace a stored
+    row is one with no non-zero figure, over a row read settled (:func:`settled_through`) that
+    holds a non-zero figure. Only the figures the rows carry count (None is "not carried"); a
+    stored row that is all zero is not good, so it takes the newer capture. Completeness never
+    blocks (D416): a partial capture lands and its day is read again
+    (:func:`reread_incomplete`)."""
+    return settled and _nonzero(stored) and not _nonzero(new)
 
 
 async def refused_captures(
-    session: AsyncSession, values: list[dict[str, Any]], *, complete: bool
-) -> tuple[list[dict[str, Any]], int, str]:
-    """(values to write, refused count, reason) for one post's ``platform_daily_metrics`` values
-    of a :data:`CAPTURE_GUARDED` dataset: each value is checked against the stored row on its
-    key with :func:`refuses_capture`. The caller logs the refusal (the raw copy stays stored)."""
+    session: AsyncSession, values: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], int]:
+    """(values to write, refused count) for one post's ``platform_daily_metrics`` values of a
+    :data:`CAPTURE_GUARDED` dataset. D416 (write speed): the incoming figures are checked first;
+    only a value with no non-zero figure is checked against the stored row on its key
+    (:func:`refuses_capture`), so a post with figures costs no query. The caller logs the refusal
+    (the raw copy stays stored)."""
     if not values or values[0]["dataset"] not in CAPTURE_GUARDED:
-        return values, 0, ""
+        return values, 0
     first = values[0]
     dataset = first["dataset"]
-    days = {v["day"] for v in values}
+    zero = [v for v in values if not _nonzero(capture_figures(dataset, v, v.get("extra")))]
+    if not zero:
+        return values, 0
     stored = await session.execute(
         select(PlatformDailyMetric).where(
             PlatformDailyMetric.shop_id == first["shop_id"],
             PlatformDailyMetric.platform == first["platform"],
             PlatformDailyMetric.dataset == dataset,
-            PlatformDailyMetric.day.in_(days),
+            PlatformDailyMetric.day.in_({v["day"] for v in zero}),
         )
     )
     by_key = {(r.day, r.item_id, r.stream, r.segment, r.order_type): r for r in stored.scalars()}
-    keep: list[dict[str, Any]] = []
-    for value in values:
+    refused: set[int] = set()
+    for value in zero:
         row = by_key.get(
             (value["day"], value["item_id"], value["stream"], value["segment"], value["order_type"])
         )
-        if row is not None and row.captured_at is not None:
-            held = capture_figures(dataset, {c: getattr(row, c) for c in KPI_COLUMNS}, row.extra)
-            new = capture_figures(dataset, value, value.get("extra"))
-            if refuses_capture(
-                held,
-                settled=settled_through(row.captured_at) >= value["day"],
-                new=new,
-                complete=complete,
-            ):
-                continue
-        keep.append(value)
-    refused = len(values) - len(keep)
-    return keep, refused, ("partial" if not complete else "all_zero") if refused else ""
+        if row is None or row.captured_at is None:
+            continue
+        held = capture_figures(dataset, {c: getattr(row, c) for c in KPI_COLUMNS}, row.extra)
+        if refuses_capture(held, settled=settled_through(row.captured_at) >= value["day"], new={}):
+            refused.add(id(value))
+    return [v for v in values if id(v) not in refused], len(refused)
+
+
+#: (captured_at, complete) of each Connector read of one day
+DayReads = dict[date, list[tuple[datetime, bool]]]
+
+
+def reread_incomplete(reads: DayReads) -> tuple[set[date], set[date]]:
+    """D416: (days to read again, days not to) of a :data:`SETTLING_DATASETS` dataset. A day
+    whose newest Connector read was partial (``complete=false``) is read again, once per settling
+    window: when the read before it was also partial and less than :data:`SETTLED_AFTER_CLOSE`
+    earlier, the re-read was made and cut short again, so a settled day is not listed (a job
+    that keeps running out of budget never loops). A later complete read ends it."""
+    again: set[date] = set()
+    done: set[date] = set()
+    for day, seen in reads.items():
+        ordered = sorted(seen, key=lambda read: read[0])
+        captured, complete = ordered[-1]
+        if complete:
+            continue
+        if (
+            len(ordered) > 1
+            and not ordered[-2][1]
+            and captured - ordered[-2][0] < SETTLED_AFTER_CLOSE
+        ):
+            if settled_through(captured) >= day:
+                done.add(day)
+        else:
+            again.add(day)
+    return again, done
+
+
+def _add_reads(
+    reads: dict[str, DayReads],
+    dataset: str,
+    days: set[date],
+    captured_at: datetime,
+    complete: object,
+) -> None:
+    for day in days:
+        reads.setdefault(dataset, {}).setdefault(day, []).append((captured_at, _read(complete)))
 
 
 def _span(start: date, end: date, first: date, last: date) -> set[date]:
@@ -444,7 +478,17 @@ async def covered_days(
     paid: set[date] = set()
     #: D379: affiliate period days whose only posts so far are 0-row answers read early (see below)
     early_empty: dict[str, set[date]] = {}
+    #: D416: the Connector reads of each settling day (the hole list only)
+    reads: dict[str, DayReads] = {}
     for dataset, start, posted_end, source, complete, captured_at, row_count in posts:
+        if (
+            settle
+            and extension_only
+            and dataset in SETTLING_DATASETS
+            and source == SOURCE_EXTENSION
+            and captured_at is not None
+        ):
+            _add_reads(reads, dataset, _span(start, posted_end, first, last), captured_at, complete)
         if not _read(complete):
             continue  # C14a: a partial read marks no day
         end = posted_end
@@ -544,6 +588,10 @@ async def covered_days(
             .distinct()
         )
         covered.setdefault("order_lines", set()).difference_update(d for (d,) in unknown)
+    for dataset, by_day in reads.items():
+        # D416: a day last read partial is read again, once per settling window
+        again, done = reread_incomplete(by_day)
+        covered[dataset] = (covered.get(dataset, set()) - again) | done
     return covered
 
 
@@ -770,7 +818,8 @@ async def reread_only_days(
     session: AsyncSession, shop_id: uuid.UUID, platform: str, today: date
 ) -> dict[str, list[date]]:
     """batch 9 (G2): the days of each :data:`REREAD_ONLY_DATASETS` dataset to read again: a
-    complete Connector post read the day before it settled, and no post since read it settled. A
+    complete Connector post read the day before it settled, and no post since read it settled;
+    and (D416) a day last read partial, once per settling window (:func:`reread_incomplete`). A
     day never posted is no hole (no voucher that day posts nothing)."""
     first = today - timedelta(days=WINDOW_DAYS)
     posts = await session.execute(
@@ -791,16 +840,26 @@ async def reread_only_days(
     )
     early: dict[str, set[date]] = {}
     settled: dict[str, set[date]] = {}
+    reads: dict[str, DayReads] = {}
     for dataset, start, end, complete, captured_at in posts:
-        if not _read(complete) or captured_at is None:
+        if captured_at is None:
             continue
         last = min(end, today - timedelta(days=1))
         days = _span(start, last, first, last)
+        _add_reads(reads, dataset, days, captured_at, complete)
+        if not _read(complete):
+            continue
         settled_to = settled_through(captured_at)
         early.setdefault(dataset, set()).update(d for d in days if d > settled_to)
         settled.setdefault(dataset, set()).update(d for d in days if d <= settled_to)
-    out = {dataset: sorted(days - settled.get(dataset, set())) for dataset, days in early.items()}
-    return {dataset: days for dataset, days in out.items() if days}
+    out: dict[str, list[date]] = {}
+    for dataset in sorted(set(early) | set(reads)):
+        # D416: a day last read partial is read again, once per settling window
+        again, done = reread_incomplete(reads.get(dataset, {}))
+        holes = (early.get(dataset, set()) - settled.get(dataset, set()) | again) - done
+        if holes:
+            out[dataset] = sorted(holes)
+    return out
 
 
 def wants_v2(connector_version: str | None) -> bool:

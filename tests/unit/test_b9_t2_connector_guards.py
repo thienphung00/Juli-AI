@@ -1,10 +1,12 @@
 """batch 9 (t2-connector-guards): capture guard, voucher re-read, programme sums, rebuild cost.
 Synthetic ids and values only (SQLite).
 
-- G1 (B9-capture-overwrite-guard): a newer partial (``complete=false``) or all-zero capture never
-  replaces a settled (A4) non-zero stored row of ``shop_overview``, ``ads_campaign_daily`` or the
-  Flash Sale product ranking; the refusal is logged; a real non-zero correction still wins, and
-  so do a first capture and a capture over a stored row that is itself all zero.
+- G1 (B9-capture-overwrite-guard, D416): an all-zero capture never replaces a settled (A4)
+  non-zero stored row of ``shop_overview``, ``ads_campaign_daily``, ``voucher_daily`` or the Flash
+  Sale product ranking; the refusal is logged and the raw copy kept. Every other capture is stored
+  and updates the day, a partial (``complete=false``) one included; the stored row is looked up
+  only for an all-zero capture; a partial day is read again once per settling window; the cache
+  counter moves only when the upsert changed a stored value.
 - G2 (B9-voucher-reread-settle): ``voucher_daily`` follows the A4 closed-day rule: an early read
   is a re-read hole (Connector >= 0.3.41), a settled read closes it, the newest good capture wins.
 - G3 (B9-promo-programme-overlap): the per-programme GMV / orders / units are not summable (an
@@ -183,16 +185,17 @@ def test_g1_one_rule_guards_the_settling_datasets_and_the_flash_sale_ranking():
 def test_g1_the_rule_compares_only_the_figures_a_row_carries():
     good = {"orders": Decimal(3), "gmv": None}
     zero = {"orders": Decimal(0), "gmv": None}
-    assert read_days.refuses_capture(good, settled=True, new=zero, complete=True) is True
-    assert read_days.refuses_capture(good, settled=True, new=good, complete=False) is True
+    assert read_days.refuses_capture(good, settled=True, new=zero) is True
+    # D416: completeness never blocks; a capture with a non-zero figure always lands
+    assert read_days.refuses_capture(good, settled=True, new=good) is False
     # a stored row that is all zero (or holds no figure) is not good: the newer capture wins
-    assert read_days.refuses_capture(zero, settled=True, new=zero, complete=True) is False
-    assert read_days.refuses_capture({}, settled=True, new={}, complete=False) is False
+    assert read_days.refuses_capture(zero, settled=True, new=zero) is False
+    assert read_days.refuses_capture({}, settled=True, new={}) is False
     # a stored row read before its day settled never blocks the newer capture
-    assert read_days.refuses_capture(good, settled=False, new=zero, complete=True) is False
+    assert read_days.refuses_capture(good, settled=False, new=zero) is False
     # a real non-zero correction wins
     fixed = {"orders": Decimal(5), "gmv": None}
-    assert read_days.refuses_capture(good, settled=True, new=fixed, complete=True) is False
+    assert read_days.refuses_capture(good, settled=True, new=fixed) is False
 
 
 @pytest.mark.parametrize("dataset", sorted(GUARDED))
@@ -222,7 +225,7 @@ async def test_g1_an_all_zero_capture_never_replaces_a_settled_day(session, data
 
 
 @pytest.mark.parametrize("dataset", sorted(GUARDED))
-async def test_g1_a_partial_capture_never_replaces_a_settled_day(session, dataset, caplog):
+async def test_d416_a_partial_capture_is_stored_and_updates_a_settled_day(session, dataset, caplog):
     shop = await _shop(session)
     rows = GUARDED[dataset]
     await _ingest(session, shop, dataset, _body(rows(1), SETTLED))
@@ -230,9 +233,24 @@ async def test_g1_a_partial_capture_never_replaces_a_settled_day(session, datase
         await _ingest(session, shop, dataset, _body(rows(2), LATER, complete=False))
     await session.commit()
     stored = await _rows(session, shop, dataset)
+    assert {r.captured_at for r in stored} == {datetime(2026, 11, 20, 23, 40)}
+    assert Decimal(0) not in _orders(stored) and len(_orders(stored)) == 1
+    refused = [r for r in caplog.records if r.getMessage() == "ingest_capture_refused"]
+    assert refused == []
+
+
+@pytest.mark.parametrize("dataset", sorted(GUARDED))
+async def test_d416_a_partial_all_zero_capture_is_refused_as_all_zero(session, dataset, caplog):
+    shop = await _shop(session)
+    rows = GUARDED[dataset]
+    await _ingest(session, shop, dataset, _body(rows(1), SETTLED))
+    with caplog.at_level(logging.INFO, logger=gateway.logger.name):
+        await _ingest(session, shop, dataset, _body(rows(0), LATER, complete=False))
+    await session.commit()
+    stored = await _rows(session, shop, dataset)
     assert {r.captured_at for r in stored} == {datetime(2026, 11, 19, 23, 40)}
     refused = [r for r in caplog.records if r.getMessage() == "ingest_capture_refused"]
-    assert [r.reason for r in refused] == ["partial"]
+    assert [r.reason for r in refused] == ["all_zero"]
 
 
 @pytest.mark.parametrize("dataset", sorted(GUARDED))
@@ -338,13 +356,12 @@ async def test_g2_a_day_never_read_for_vouchers_is_not_a_hole(session):
     assert "voucher_daily" not in await _holes(session, shop, NOW)
 
 
-async def test_g2_a_partial_early_voucher_read_is_no_hole_of_its_own(session):
+async def test_d416_a_partial_early_voucher_read_is_read_again(session):
     shop = await _shop(session)
     partial = _body(_vouchers(1), EARLY, complete=False)
     await _ingest(session, shop, "voucher_daily", partial, datetime(2026, 11, 19, 5))
     await session.commit()
-    # a partial read marks nothing read; the day's traffic read brings the list again
-    assert "voucher_daily" not in await _holes(session, shop, NOW)
+    assert DAY.isoformat() in (await _holes(session, shop, NOW))["voucher_daily"]
 
 
 # -------------------------------------------------------------------------------------- G3
@@ -431,3 +448,116 @@ async def test_g4_no_dataset_the_rebuild_reads_is_ignored(session):
     assert seen & materialize.IGNORED_DATASETS == set()
     assert set(NEW_DATASETS) <= materialize.IGNORED_DATASETS
     assert set(NEW_DATASETS) == materialize.NOT_STORED_INPUTS
+
+
+# ------------------------------------------------------------------------------- D416 (GAP-2)
+
+AFTER = "2026-11-20T23:50:00+00:00"  # 10 minutes after LATER: the same settling window
+NEXT_WINDOW = "2026-11-21T23:55:00+00:00"  # a day after AFTER: the next settling window
+POSTED = datetime(2026, 11, 22, 1, 0)  # the request time of the posts read after NOW
+
+
+def _guard_value(stored: PlatformDailyMetric, scale: int) -> dict[str, Any]:
+    """A ``platform_daily_metrics`` value on ``stored``'s key, as ``gateway._write`` builds one."""
+    key = ("shop_id", "platform", "dataset", "day", "item_id", "stream", "segment", "order_type")
+    value: dict[str, Any] = {column: getattr(stored, column) for column in key}
+    value.update({column: None for column in mapping.KPI_COLUMNS}, extra={})
+    value.update(orders=Decimal(5 * scale), gmv=Decimal(500_000 * scale))
+    return value
+
+
+async def test_d416_the_stored_row_is_looked_up_only_for_an_all_zero_capture(session):
+    shop = await _shop(session)
+    await _ingest(session, shop, "shop_overview", _body(_shop_totals(1), SETTLED))
+    await session.commit()
+    (stored,) = await _rows(session, shop, "shop_overview")
+    statements: list[str] = []
+
+    def trace(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    engine = session.get_bind()
+    event.listen(engine, "before_cursor_execute", trace)
+    try:
+        good = [_guard_value(stored, 2)]
+        keep, refused = await read_days.refused_captures(session, good)
+        assert (keep, refused) == (good, 0)
+        assert statements == []  # a capture with a non-zero figure costs no query
+        zero = [_guard_value(stored, 0)]
+        keep, refused = await read_days.refused_captures(session, zero)
+        assert (keep, refused) == ([], 1)
+        assert len(statements) == 1  # only the all-zero capture reads the stored row
+    finally:
+        event.remove(engine, "before_cursor_execute", trace)
+
+
+@pytest.mark.parametrize("dataset", ["shop_overview", "ads_campaign_daily", "voucher_daily"])
+async def test_d416_a_partial_day_is_read_again_once_per_settling_window(session, dataset):
+    shop = await _shop(session)
+    rows = GUARDED[dataset]
+    await _ingest(session, shop, dataset, _body(rows(1), SETTLED))
+    await session.commit()
+    assert DAY.isoformat() not in (await _holes(session, shop, NOW)).get(dataset, [])
+    # the newest read was cut short: the day goes back on the list
+    await _ingest(session, shop, dataset, _body(rows(2), LATER, complete=False))
+    await session.commit()
+    partial = _orders(await _rows(session, shop, dataset))
+    assert DAY.isoformat() in (await _holes(session, shop, NOW))[dataset]
+    # the re-read is cut short again in the same window: no loop, the day is not listed again
+    again = await _ingest(session, shop, dataset, _body(rows(2), AFTER, complete=False))
+    await session.commit()
+    assert again.duplicate is False  # a partial re-read is a read of its own
+    assert DAY.isoformat() not in (await _holes(session, shop, NOW)).get(dataset, [])
+    # a partial read in the next settling window lists the day once more
+    await _ingest(session, shop, dataset, _body(rows(2), NEXT_WINDOW, complete=False), POSTED)
+    await session.commit()
+    assert DAY.isoformat() in (await _holes(session, shop, NOW))[dataset]
+    # a later complete read overwrites the stored figures and closes the day
+    await _ingest(session, shop, dataset, _body(rows(3), "2026-11-22T00:30:00+00:00"), POSTED)
+    await session.commit()
+    assert DAY.isoformat() not in (await _holes(session, shop, NOW)).get(dataset, [])
+    stored = await _rows(session, shop, dataset)
+    assert {r.captured_at for r in stored} == {datetime(2026, 11, 22, 0, 30)}
+    assert _orders(stored) == {orders * 3 / 2 for orders in partial}
+
+
+class _CountingRedis:
+    """Just the calls ``data_version.bump`` makes; counts the INCRs."""
+
+    def __init__(self) -> None:
+        self.incr_calls = 0
+
+    async def set(self, *_args: Any, **_kwargs: Any) -> bool:
+        return True
+
+    async def incr(self, *_args: Any) -> int:
+        self.incr_calls += 1
+        return self.incr_calls
+
+
+async def _bumps(session, monkeypatch, shop, body: dict[str, Any], minute: int) -> int:
+    """The INCRs of the shop's data version after one committed post (``now`` is the request
+    time, distinct per post as in production)."""
+    from juli_backend.services.kpi_cache import data_version
+
+    redis = _CountingRedis()
+    monkeypatch.setattr(data_version, "get_shared_redis_client", lambda: redis)
+    await _ingest(session, shop, "shop_overview", body, datetime(2026, 11, 22, 0, minute))
+    await session.commit()
+    await data_version.flush_pending()
+    return redis.incr_calls
+
+
+async def test_d416_an_identical_re_read_leaves_the_data_version(session, monkeypatch):
+    shop = await _shop(session)
+    body = _body(_shop_totals(1), SETTLED)
+    assert await _bumps(session, monkeypatch, shop, body, 1) == 1
+    # the same figures read again (a duplicate post) change nothing: no bump
+    assert await _bumps(session, monkeypatch, shop, {**body, "captured_at": LATER}, 2) == 0
+    # the same figures in a post that is not a duplicate (a partial one) change nothing either
+    partial = _body(_shop_totals(1), AFTER, complete=False)
+    assert await _bumps(session, monkeypatch, shop, partial, 3) == 0
+    (row,) = await _rows(session, shop, "shop_overview")
+    assert row.updated_at == datetime(2026, 11, 22, 0, 1)  # the figures last changed then
+    # a changed figure bumps once
+    assert await _bumps(session, monkeypatch, shop, _body(_shop_totals(2), NEXT_WINDOW), 4) == 1
