@@ -2351,7 +2351,8 @@ def default_track_branch(slice_id: str, batch: str | None) -> str:
     compared with the PLATFORM evidence instead of the track's."""
     m = re.match(r"^fasttrack/batch-(.+)$", batch or "")
     if m:
-        cand = f"fasttrack/b{m.group(1)}-{slice_id}"
+        prefix = f"b{m.group(1)}-"
+        cand = f"fasttrack/{prefix}{slice_id.removeprefix(prefix)}"
         for ref in (cand, f"origin/{cand}"):
             if git("rev-parse", "--verify", "--quiet", ref, check=False):
                 return cand

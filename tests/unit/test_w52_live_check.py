@@ -23,7 +23,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, quote_plus
 
 import pytest
 import yaml
@@ -1278,9 +1278,14 @@ def test_screen_walk_failure_redacts_url_encoded_and_json_escaped_copies(
 ) -> None:
     """B9: the login also leaks as %XX (either hex case) in a URL and as \\" \\/ \\u0026 in JSON."""
     _node_env(vps)
-    pw_raw = 'p@s/"&<'
+    pw_raw = 'p@s/"&< !*()'
     email = "a+b@x.invalid"
     forms = [
+        # encodeURIComponent keeps ! * ( ) raw and writes a space as %20; form encoding uses +
+        quote(pw_raw, safe="!*()"),
+        quote_plus(pw_raw, safe="*"),
+        quote_plus(email, safe="*"),
+        _json_inner(pw_raw).replace("u003c", "u003C"),
         pw_raw,
         email,
         quote(pw_raw, safe=""),

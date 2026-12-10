@@ -36,7 +36,7 @@ on:
         required: true
         type: string
       sha:
-        description: "optional: the commit to gate instead (the deploy-branch tip, for a PR merged by hand)"
+        description: "optional: 40-hex commit to gate instead (must be on fasttrack/optimize-product)"
         required: false
         default: ""
         type: string
@@ -55,16 +55,34 @@ jobs:
     steps:
       # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
       - name: Resolve the gate ref (merged PR)
-        if: github.event_name == 'workflow_dispatch' && inputs.sha == ''
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
         uses: actions/github-script@v8
         env:
           PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
         with:
           script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
             const pr = process.env.PR;
-            if (!/^[0-9]+$/.test(pr)) core.setFailed('bad pr input');
-            else {
-              const { owner, repo } = context.repo;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
               try {
                 await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
               } catch (e) {
@@ -99,16 +117,34 @@ jobs:
     steps:
       # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
       - name: Resolve the gate ref (merged PR)
-        if: github.event_name == 'workflow_dispatch' && inputs.sha == ''
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
         uses: actions/github-script@v8
         env:
           PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
         with:
           script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
             const pr = process.env.PR;
-            if (!/^[0-9]+$/.test(pr)) core.setFailed('bad pr input');
-            else {
-              const { owner, repo } = context.repo;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
               try {
                 await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
               } catch (e) {
@@ -165,16 +201,34 @@ jobs:
     steps:
       # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
       - name: Resolve the gate ref (merged PR)
-        if: github.event_name == 'workflow_dispatch' && inputs.sha == ''
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
         uses: actions/github-script@v8
         env:
           PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
         with:
           script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
             const pr = process.env.PR;
-            if (!/^[0-9]+$/.test(pr)) core.setFailed('bad pr input');
-            else {
-              const { owner, repo } = context.repo;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
               try {
                 await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
               } catch (e) {
@@ -242,16 +296,34 @@ jobs:
     steps:
       # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
       - name: Resolve the gate ref (merged PR)
-        if: github.event_name == 'workflow_dispatch' && inputs.sha == ''
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
         uses: actions/github-script@v8
         env:
           PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
         with:
           script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
             const pr = process.env.PR;
-            if (!/^[0-9]+$/.test(pr)) core.setFailed('bad pr input');
-            else {
-              const { owner, repo } = context.repo;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
               try {
                 await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
               } catch (e) {
@@ -315,16 +387,34 @@ jobs:
     steps:
       # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
       - name: Resolve the gate ref (merged PR)
-        if: github.event_name == 'workflow_dispatch' && inputs.sha == ''
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
         uses: actions/github-script@v8
         env:
           PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
         with:
           script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
             const pr = process.env.PR;
-            if (!/^[0-9]+$/.test(pr)) core.setFailed('bad pr input');
-            else {
-              const { owner, repo } = context.repo;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
               try {
                 await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
               } catch (e) {
@@ -392,16 +482,34 @@ jobs:
     steps:
       # B9: a merged PR's refs/pull/N/merge is deleted; gate its merge_commit_sha instead.
       - name: Resolve the gate ref (merged PR)
-        if: github.event_name == 'workflow_dispatch' && inputs.sha == ''
+        # Only a dispatch that names a PR or a sha: under workflow_call (the train, also a manual
+        # ship_now) event_name is the CALLER's, so the guard reads the inputs, not the event.
+        if: inputs.sha != '' || (inputs.pr != '' && inputs.ref == '')
         uses: actions/github-script@v8
         env:
           PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
         with:
           script: |
+            const { owner, repo } = context.repo;
+            const sha = process.env.SHA;
             const pr = process.env.PR;
-            if (!/^[0-9]+$/.test(pr)) core.setFailed('bad pr input');
-            else {
-              const { owner, repo } = context.repo;
+            if (sha) {
+              // a hand-picked commit must be 40 hex and already on the deploy branch
+              if (!/^[0-9a-f]{40}$/.test(sha)) {
+                core.setFailed('sha input must be 40 lowercase hex characters');
+              } else {
+                const { data } = await github.rest.repos.compareCommitsWithBasehead({
+                  owner, repo, basehead: `fasttrack/optimize-product...${sha}`,
+                });
+                // behind / identical: the sha is an ancestor of (or is) the deploy-branch tip
+                if (data.status !== 'behind' && data.status !== 'identical') {
+                  core.setFailed(`${sha} is not an ancestor of fasttrack/optimize-product (${data.status})`);
+                }
+              }
+            } else if (!/^[0-9]+$/.test(pr)) {
+              core.setFailed('bad pr input');
+            } else {
               try {
                 await github.rest.git.getRef({ owner, repo, ref: `pull/${pr}/merge` });
               } catch (e) {

@@ -42,14 +42,19 @@
 # failure marks the tag's live result); 2 not configured or the check could not run.
 set -uo pipefail
 
-# Percent-encode every byte except [A-Za-z0-9._~-]; hex digits upper case, or lower with a 2nd arg.
+# Percent-encode every byte except the unreserved set of the mode:
+#   (none)/lower  [A-Za-z0-9._~-], hex upper / lower case  (Python quote, RFC 3986)
+#   js            also keeps ! * ' ( )                     (encodeURIComponent)
+#   plus          [A-Za-z0-9._*-], a space is written +    (form encoding)
 url_encode() {
-  local LC_ALL=C s="$1" out="" c i fmt='%%%02X'
-  [ "${2:-}" = lower ] && fmt='%%%02x'
+  local LC_ALL=C s="$1" mode="${2:-}" out="" c i fmt='%%%02X'
+  [ "${mode}" = lower ] && fmt='%%%02x'
   for ((i = 0; i < ${#s}; i++)); do
     c="${s:i:1}"
     case "${c}" in
       [A-Za-z0-9._~-]) out+="${c}" ;;
+      [\!\*\'\(\)]) if [ "${mode}" = js ] || { [ "${mode}" = plus ] && [ "${c}" = '*' ]; }; then out+="${c}"; else out+="$(printf "${fmt}" "'${c}")"; fi ;;
+      ' ') if [ "${mode}" = plus ]; then out+="+"; else out+="%20"; fi ;;
       *) out+="$(printf "${fmt}" "'${c}")" ;;
     esac
   done
@@ -57,10 +62,11 @@ url_encode() {
 }
 # The text as it appears inside a JSON string: backslash, quote, slash, <>&, and control characters.
 json_escape() {
-  local s="$1"
+  local s="$1" upper="${2:-}"
   s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//\//\\/}"
   s="${s//</\\u003c}"; s="${s//>/\\u003e}"; s="${s//&/\\u0026}"
   s="${s//$'\n'/\\n}"; s="${s//$'\t'/\\t}"
+  [ "${upper}" = upper ] && s="${s//\\u003c/\\u003C}" && s="${s//\\u003e/\\u003E}"
   printf '%s' "${s}"
 }
 
@@ -167,7 +173,9 @@ if [ -z "${LINE}" ]; then
   # page.goto("...?email=a%40b") or a JSON body echoes the secret in those forms.
   for secret in "${LIVE_SCREEN_PASSWORD}" "${LIVE_SCREEN_EMAIL}"; do
     [ -n "${secret}" ] || continue
-    for form in "${secret}" "$(url_encode "${secret}")" "$(url_encode "${secret}" lower)" "$(json_escape "${secret}")"; do
+    for form in "${secret}" "$(url_encode "${secret}")" "$(url_encode "${secret}" lower)" \
+      "$(url_encode "${secret}" js)" "$(url_encode "${secret}" plus)" \
+      "$(json_escape "${secret}")" "$(json_escape "${secret}" upper)"; do
       [ -n "${form}" ] && DETAIL="${DETAIL//"${form}"/***}"
     done
   done

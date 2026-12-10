@@ -162,3 +162,16 @@ def test_platform_evidence_is_compared_with_the_tracks_first_commit_not_the_merg
     assert state.evidence_problems(rows, track, BATCH, for_ready=True) == []
     os.utime(probe, (1_700_003_000, 1_700_003_000))
     assert len(state.evidence_problems(rows, track, BATCH, for_ready=True)) == 1
+
+
+def test_a_slice_already_carrying_the_batch_prefix_finds_the_track_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = tmp_path / "r"
+    r.mkdir()
+    _git(r, "init", "-q", "-b", BATCH)
+    _commit(r, "a", 1_700_001_000)
+    _git(r, "branch", "fasttrack/b9-t4-pipeline")
+    monkeypatch.chdir(r)
+    assert state.default_track_branch("b9-t4-pipeline", BATCH) == "fasttrack/b9-t4-pipeline"
+    assert state.default_track_branch("b9-nothing", BATCH) == "HEAD"
