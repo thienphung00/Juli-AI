@@ -118,7 +118,7 @@ import unicodedata
 import urllib.parse
 from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 DEPLOY_BRANCH = "fasttrack/optimize-product"
 REPO = "thienphung00/Juli-AI"
@@ -1145,6 +1145,110 @@ def split_list(raw: str | None) -> list[str]:
     return [x.strip() for x in (raw or "").split(",") if x.strip()]
 
 
+# ---- repo goals (batch 9 tc-goals, owner 2026-12-10): fasttrack/GOALS.md is the one source ----
+
+GOALS_FILE = Path(__file__).resolve().parent / "GOALS.md"
+GOAL_MARKS = ("+", "0", "-")
+_GOAL_ROW = re.compile(r"^\|\s*(G-[A-Z0-9-]+)\s*\|([^|]*)\|([^|]*)\|\s*$")
+_GOAL_TOKEN = re.compile(r"(?<![A-Za-z0-9-])(G-[A-Za-z0-9-]*[A-Za-z0-9])\s*:")
+
+
+class Goal(NamedTuple):
+    id: str
+    text: str
+    check: str
+
+
+def load_goals(path: Path | None = None) -> list[Goal]:
+    """The goals table of GOALS.md, in file order; [] when the file is missing."""
+    try:
+        lines = (path or GOALS_FILE).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        m = _GOAL_ROW.match(line.strip())
+        if m:
+            out.append(Goal(m.group(1), m.group(2).strip(), m.group(3).strip()))
+    return out
+
+
+def parse_goal_marks(
+    raw: str | None, goal_ids: list[str]
+) -> tuple[list[dict[str, str]], list[str]]:
+    """`"G-SPEED:+ G-AUTO:0 G-REAL:- (reason)"` -> (marks in goal order, problems).
+    Every goal id needs a mark; `-` needs a reason; unknown ids are problems. Marks are
+    returned only when there is no problem."""
+    raw = raw or ""
+    found: dict[str, dict[str, str]] = {}
+    problems: list[str] = []
+    unknown: list[str] = []
+    tokens = list(_GOAL_TOKEN.finditer(raw))
+    for i, m in enumerate(tokens):
+        gid = m.group(1).upper()
+        end = tokens[i + 1].start() if i + 1 < len(tokens) else len(raw)
+        body = raw[m.end() : end].strip().rstrip(",;").strip()
+        mark, why = (body[:1], body[1:].strip()) if body else ("", "")
+        why = why.strip(" ,;")
+        if why.startswith("(") and why.endswith(")"):
+            why = why[1:-1].strip()
+        if gid not in goal_ids:
+            unknown.append(gid)
+            continue
+        if mark not in GOAL_MARKS or (mark != "-" and why):
+            problems.append(f"{gid}: mark must be +, 0 or - (got {body[:20]!r})")
+            continue
+        if mark == "-" and not why:
+            problems.append(f"{gid}:- needs a reason")
+            continue
+        if gid in found:
+            problems.append(f"{gid} given twice")
+            continue
+        found[gid] = {"id": gid, "mark": mark, **({"why": why} if why else {})}
+    if unknown:
+        problems.append(f"unknown {', '.join(unknown)} (goals: {', '.join(goal_ids)})")
+    bad = {p.split(":", 1)[0].split(" ", 1)[0] for p in problems}
+    missing = [g for g in goal_ids if g not in found and g not in bad]
+    if missing:
+        problems.append(f"missing {', '.join(missing)}")
+    if problems:
+        return [], problems
+    return [found[g] for g in goal_ids], []
+
+
+def goal_marks_or_refuse(raw: str | None, what: str) -> list[dict[str, str]] | None:
+    """The parsed marks, or None after printing a REFUSED line that names every problem."""
+    goals = load_goals()
+    if not goals:
+        print(f"REFUSED {what}: {GOALS_FILE} has no goals table", file=sys.stderr)
+        return None
+    ids = [g.id for g in goals]
+    if not (raw or "").strip():
+        example = " ".join(f"{g}:0" for g in ids)
+        print(
+            f"REFUSED {what} needs --goals scoring every repo goal (fasttrack/GOALS.md) "
+            f'with +, 0 or - (a - needs a reason): --goals "{example}"',
+            file=sys.stderr,
+        )
+        return None
+    marks, problems = parse_goal_marks(raw, ids)
+    if problems:
+        print(f"REFUSED {what} --goals: {'; '.join(problems)}", file=sys.stderr)
+        return None
+    return marks
+
+
+def goals_short(marks: list[dict[str, str]] | None) -> str:
+    """`goals: SPEED+ AUTO0 REAL-(reason)` for the ledger; '' for records made before goals."""
+    if not marks:
+        return ""
+    parts = []
+    for g in marks:
+        why = f"({g['why'][:60]})" if g.get("why") else ""
+        parts.append(f"{g['id'].removeprefix('G-')}{g['mark']}{why}")
+    return "goals: " + " ".join(parts)
+
+
 def doc_passages(path: Path) -> list[tuple[int, str]]:
     """(start line, text) per paragraph: a blank line, a list item, a table row or a
     heading starts a new passage; indented continuation lines join the current one."""
@@ -1623,7 +1727,10 @@ def render_ledger(
     open_q = [a for a in asks if a.get("status") == "open"]
     if open_q:
         lines.append("OPEN QUESTIONS (ask the owner once, in one numbered message):")
-        lines += [f"  Q{a['id']}: {a['text'][:200]} — rec: {a.get('rec') or '-'}" for a in open_q]
+        for a in open_q:
+            lines.append(f"  Q{a['id']}: {a['text'][:200]} — rec: {a.get('rec') or '-'}")
+            if a.get("goals"):
+                lines.append(f"    {goals_short(a['goals'])}")
     work = [i for i in items if i.get("status") in ("todo", "doing")]
     if work:
         lines.append("ITEMS TODO / DOING:")
@@ -1754,6 +1861,8 @@ def decision_ledger_lines(st: dict[str, Any], batch: str, max_chars: int) -> lis
             ro = f"; rules out: {d['rules_out']}" if d.get("rules_out") else ""
             its = f" items={','.join(d['items'])}" if d.get("items") else ""
             body.append(f"  D{d['id']}: {d['text'][:160]}{ro}{its}")
+            if d.get("goals"):
+                body.append(f"    {goals_short(d['goals'])}")
         budget = min(DECISION_LEDGER_CHARS, max(max_chars // 3, 400))
         if len("\n".join(body)) <= budget:
             lines.append(f"DECISIONS ({len(decs)} active for {', '.join(comps) or batch}):")
@@ -1813,6 +1922,8 @@ def components_command(st: dict[str, Any], args: argparse.Namespace) -> int:
             f"D{d['id']}{sup} [{', '.join(decision_components(d)) or '-'}] "
             f"({str(d.get('at'))[:10]}): {d['text']}"
         )
+        if d.get("goals"):
+            print(f"  {goals_short(d['goals'])}")
     print(f"{len(decs)} decisions", file=sys.stderr)
     return 0
 
@@ -2043,6 +2154,11 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     if not (args.session or args.batch):
         print("REFUSED ask needs --batch (or the old --session)", file=sys.stderr)
         return 1
+    ask_goals = None
+    if args.rec:
+        ask_goals = goal_marks_or_refuse(getattr(args, "goals", None), "ask --rec")
+        if ask_goals is None:
+            return 1
     dup = find_duplicate(st, args.text, args.batch)
     if dup and args.batch:
         event("ask-duplicate", batch=args.batch, matched=dup["id"], session=args.session)
@@ -2092,6 +2208,8 @@ def ask_command(st: dict[str, Any], args: argparse.Namespace) -> int:
         rec["batch"] = args.batch
     if args.rec:
         rec["rec"] = args.rec
+    if ask_goals:
+        rec["goals"] = ask_goals
     if args.scope:
         rec["scope"] = True
     if hits:
@@ -2178,6 +2296,9 @@ def autotag_approve(st: dict[str, Any], args: argparse.Namespace) -> int:
 
 
 def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
+    dec_goals = goal_marks_or_refuse(getattr(args, "goals", None), "decide")
+    if dec_goals is None:
+        return 1
     if args.overrides and not (args.reason or "").strip():
         print("REFUSED --overrides needs --reason", file=sys.stderr)
         return 1
@@ -2222,6 +2343,7 @@ def decide_command(st: dict[str, Any], args: argparse.Namespace) -> int:
     rec: dict[str, Any] = {"id": nid, "text": args.text, "by": args.session, "at": now()}
     if args.batch:
         rec["batch"] = args.batch
+    rec["goals"] = dec_goals
     if dec_comps:
         rec["components"] = dec_comps
     if args.items:
@@ -2896,6 +3018,11 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--session")
     a.add_argument("--batch")
     a.add_argument("--rec", help="your recommended answer")
+    a.add_argument(
+        "--goals",
+        help="required with --rec: every repo goal (fasttrack/GOALS.md) scored +, 0 or -, "
+        'e.g. "G-SPEED:+ G-AUTO:0 G-REAL:- (reason)"',
+    )
     a.add_argument("--scope", action="store_true", help="scope growth past the brief (G7)")
     a.add_argument("--checked", help="comma-separated paths you read before asking (G9)")
     a.add_argument("--rules", help="comma-separated RULES.toml ids the recommendation follows")
@@ -2918,6 +3045,12 @@ def main(argv: list[str] | None = None) -> int:
     de.add_argument("--items", help="comma-separated item ids this decision drives")
     de.add_argument("--rules-out", help="what this decision rules out")
     de.add_argument("--supersedes", help="D<n>: its linked items become re-brief")
+    de.add_argument(
+        "--goals",
+        required=False,
+        help="required: every repo goal (fasttrack/GOALS.md) scored +, 0 or -, "
+        'e.g. "G-SPEED:+ G-AUTO:0 G-REAL:- (reason)"',
+    )
     de.add_argument(
         "--consistent", action="store_true", help="checked against the overlapping rules: fits"
     )

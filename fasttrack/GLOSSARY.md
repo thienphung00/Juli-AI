@@ -2,6 +2,8 @@
 
 Every term here was misread by an agent at least once and then corrected by the owner (pipeline baseline 2026-W46, `/insights` 2026-11-16). **If a term in a brief isn't here, or seems to mean something else in context, ask before building.** Never build on a guessed meaning. When the owner corrects a term, add it here in the same PR.
 
+The repo goals that every decision is scored against (G-SPEED, G-AUTO, G-NOBLOCK, G-REAL, G-LINKED, G-ONE-CALC) live in [`GOALS.md`](GOALS.md).
+
 ## Shop scope
 | Term | Means | Not |
 |---|---|---|
