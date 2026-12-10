@@ -44,28 +44,38 @@ def stores(monkeypatch):
 
 async def test_r24_two_tokens_same_shop_same_day_one_lease(session):
     _user, shop = await _shopee_tenant(session)
-    await sc.two_tokens_one_lease(session, shop.id)
+    assert await sc.two_tokens_one_lease(session, shop.id) == [
+        "a:reads",
+        "a:skip",
+        "a:reads",
+        "a:skip",
+        "a:skip",
+    ]
 
 
 async def test_r24_the_next_vn_day_is_a_new_lease(session):
     _user, shop = await _shopee_tenant(session)
-    await sc.next_vn_day_is_a_new_lease(session, shop.id)
+    assert await sc.next_vn_day_is_a_new_lease(session, shop.id) == ["b:reads", "b:skip"]
 
 
 @pytest.mark.parametrize("how", ["revoked", "superseded"])
 async def test_r24_a_revoked_or_superseded_holder_moves_the_lease(session, how):
     _user, shop = await _shopee_tenant(session)
-    await sc.gone_holder_moves_the_lease(session, shop.id, how)
+    trace = await sc.gone_holder_moves_the_lease(session, shop.id, how)
+    assert trace == ["a:skip", f"b:reads:{how}", "b:skip"]
 
 
 async def test_r24_a_holder_silent_for_3_hours_moves_the_lease(session):
     _user, shop = await _shopee_tenant(session)
-    await sc.silent_holder_moves_after_three_hours(session, shop.id)
+    assert await sc.silent_holder_moves_after_three_hours(session, shop.id) == [
+        "a:skip",
+        "b:reads:silent",
+    ]
 
 
 async def test_r24_an_older_connector_on_a_free_day_is_answered_as_before(session):
     _user, shop = await _shopee_tenant(session)
-    await sc.old_connector_on_a_free_day_is_untouched(session, shop.id)
+    assert await sc.old_connector_on_a_free_day_is_untouched(session, shop.id) == ["none", "none"]
 
 
 # -- pure -----------------------------------------------------------------------------------------
