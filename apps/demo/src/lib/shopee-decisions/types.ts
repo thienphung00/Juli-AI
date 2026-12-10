@@ -843,6 +843,20 @@ export interface MeasurementCard {
   readonly label: string | null;
   /** B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days (backend `running.build_ads_actual`); null / absent otherwise. */
   readonly ads_actual?: AdsActualBlock | null;
+  /** B9 card lifecycle (session A, Shopee only): absent until the API sends it. */
+  readonly state?: import("./measure-lifecycle").MeasureState | null;
+  /** The server's Vietnamese word for `state` (lifecycle.STATE_LABELS). */
+  readonly state_label?: string | null;
+  /** The VN calendar date (YYYY-MM-DD) the card entered `state`. */
+  readonly state_since?: string | null;
+  /** ISO timestamp with Z. */
+  readonly closed_at?: string | null;
+  /** "finished" (14-day close) | "khong_ket_luan" (inconclusive). */
+  readonly closed_reason?: string | null;
+  /** quá hạn: the seller may edit / re-plan the card. */
+  readonly can_replan?: boolean;
+  /** "Ngày đo": days with ingested data inside the window, counted by the backend (never by the client). */
+  readonly data_days_measured?: number | null;
 }
 
 export type AdsActualKey = "spend" | "orders" | "gmv" | "cpa" | "profit";

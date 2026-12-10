@@ -98,7 +98,7 @@ describe("Đo lường", () => {
 
   it("shows days measured, Thực tế against hiện tại (no range), chips with change and the final verdict", async () => {
     const cards = [
-      measure({ card_id: "run" }),
+      measure({ card_id: "run", data_days_measured: 9 }),
       measure({ card_id: "in", days_measured: 30, done: true, verdict: "trong_khoang", actual: actual(2_100_000, 1_900_000, true, "Trong khoảng"), label: "Đã đo 30/30 ngày", measured_with: ["GIA-1", "DS-01b"], metrics: [{ metric: "aov", change_pct: 0.08 }] }),
       measure({ card_id: "low", days_measured: 30, done: true, verdict: "duoi_khoang", actual: actual(-300_000, 100_000, true, "Dưới khoảng"), metrics: [{ metric: "orders", change_pct: -0.04 }] }),
     ];
@@ -119,21 +119,16 @@ describe("Đo lường", () => {
     expect(screen.getByTestId("sd-dl-low")).toHaveTextContent("▼ 4.0 %");
   });
 
-  it("gives the Tối ưu row only to finished cards, with the builder prefilled", async () => {
+  it("gives the Tối ưu button only to finished cards", async () => {
     renderReco(<DoLuongView />, fakeReco({ measurements: meas([measure({ card_id: "run" }), measure({ card_id: "done", done: true, verdict: "vuot_khoang" })]) }));
     await screen.findByTestId("sd-dl-run");
     expect(screen.queryByTestId("sd-dl-opt-run")).toBeNull();
-    const opt = screen.getByTestId("sd-dl-opt-done");
-    for (const n of ["Giữ", "Tăng", "Quay lại"]) expect(within(opt).getByRole("button", { name: n })).toBeDisabled();
-    const href = within(opt).getByRole("link", { name: "Thử phiên bản mới" }).getAttribute("href") ?? "";
-    expect(href).toContain("tu-tao=1");
-    expect(href).toContain("sp=P1");
-    expect(href).toContain("kind=min_spend_voucher");
+    expect(within(screen.getByTestId("sd-dl-opt-done")).getByRole("button", { name: "Tối ưu" })).toBeEnabled();
   });
 
-  it("renders the try-again control read-only on a read-only host", async () => {
+  it("disables Tối ưu on a read-only host", async () => {
     renderReco(<DoLuongView />, fakeReco({ measurements: meas([measure({ card_id: "done", done: true, verdict: "trong_khoang" })]) }), { readOnly: true });
-    expect(await screen.findByRole("button", { name: "Thử phiên bản mới" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Tối ưu" })).toBeDisabled();
   });
 
   it("a running card shows Đã đo k/N ngày and no verdict amount before the end", async () => {
@@ -144,8 +139,8 @@ describe("Đo lường", () => {
   });
 
   it("an unproven start shows a dash for the days and for the metric change, never 0 or a number", async () => {
-    const card = measure({ card_id: "unp", days_measured: null, start_unproven: true, done: true, verdict: "trong_khoang", metrics: [{ metric: "aov", change_pct: null }] });
-    renderReco(<DoLuongView />, fakeReco({ measurements: meas([card, measure({ card_id: "ok", metrics: [{ metric: "aov", change_pct: 0.08 }] })]) }));
+    const card = measure({ card_id: "unp", days_measured: null, data_days_measured: null, start_unproven: true, done: true, verdict: "trong_khoang", metrics: [{ metric: "aov", change_pct: null }] });
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([card, measure({ card_id: "ok", data_days_measured: 9, metrics: [{ metric: "aov", change_pct: 0.08 }] })]) }));
     expect(await screen.findByTestId("sd-dl-days-unp")).toHaveTextContent("—");
     expect(screen.getByTestId("sd-dl-shift-unp-aov")).toHaveTextContent("—");
     expect(screen.getByTestId("sd-dl-verdict-unp")).toHaveTextContent("Trong khoảng");

@@ -69,6 +69,8 @@ export interface RecoHost {
   readonly plan?: PlanHost;
   /** Follow an in-page href without a full navigation, when the host has a router of its own. */
   readonly navigate?: (href: string) => void;
+  /** Đo lường "Tối ưu": send the card to the Juli Chat that is open now; absent: the shared chat hand-off. */
+  readonly openChat?: (card: import("./measure-lifecycle").OptimizePayload) => void;
   /** The clock, for the measurement countdown (tests). */
   readonly now?: () => Date;
 }
