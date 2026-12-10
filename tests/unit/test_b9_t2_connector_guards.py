@@ -183,16 +183,16 @@ def test_g1_one_rule_guards_the_settling_datasets_and_the_flash_sale_ranking():
 def test_g1_the_rule_compares_only_the_figures_a_row_carries():
     good = {"orders": Decimal(3), "gmv": None}
     zero = {"orders": Decimal(0), "gmv": None}
-    assert read_days.refuses_capture(good, settled=True, new=zero, complete=True)
-    assert read_days.refuses_capture(good, settled=True, new=good, complete=False)
+    assert read_days.refuses_capture(good, settled=True, new=zero, complete=True) is True
+    assert read_days.refuses_capture(good, settled=True, new=good, complete=False) is True
     # a stored row that is all zero (or holds no figure) is not good: the newer capture wins
-    assert not read_days.refuses_capture(zero, settled=True, new=zero, complete=True)
-    assert not read_days.refuses_capture({}, settled=True, new={}, complete=False)
+    assert read_days.refuses_capture(zero, settled=True, new=zero, complete=True) is False
+    assert read_days.refuses_capture({}, settled=True, new={}, complete=False) is False
     # a stored row read before its day settled never blocks the newer capture
-    assert not read_days.refuses_capture(good, settled=False, new=zero, complete=True)
+    assert read_days.refuses_capture(good, settled=False, new=zero, complete=True) is False
     # a real non-zero correction wins
     fixed = {"orders": Decimal(5), "gmv": None}
-    assert not read_days.refuses_capture(good, settled=True, new=fixed, complete=True)
+    assert read_days.refuses_capture(good, settled=True, new=fixed, complete=True) is False
 
 
 @pytest.mark.parametrize("dataset", sorted(GUARDED))
@@ -363,7 +363,7 @@ def test_g3_programme_totals_are_not_summable_across_programmes(metric_id):
 
 def test_g3_the_programme_capture_carries_no_order_id_to_dedupe_by():
     fields = set(mapping.ShopeePromotionProgrammeDailyRow.model_fields)
-    assert not {f for f in fields if "order" in f and f != "orders"}
+    assert {f for f in fields if "order" in f and f != "orders"} == set()
 
 
 # -------------------------------------------------------------------------------------- G4
@@ -428,6 +428,6 @@ async def test_g4_no_dataset_the_rebuild_reads_is_ignored(session):
     finally:
         event.remove(engine, "before_cursor_execute", trace)
     assert {"shop_overview", "ads_campaign_daily"} <= seen  # the trace sees the inputs
-    assert not seen & materialize.IGNORED_DATASETS
+    assert seen & materialize.IGNORED_DATASETS == set()
     assert set(NEW_DATASETS) <= materialize.IGNORED_DATASETS
     assert set(NEW_DATASETS) == materialize.NOT_STORED_INPUTS
