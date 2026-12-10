@@ -61,7 +61,7 @@ KINDS_VI = {
     "gift": "Mua Để Nhận Quà",
     "variation_set": "Phân loại hàng",
     "ads_budget": "Ngân sách quảng cáo",
-    "ads_roas_target": "ROAS mục tiêu quảng cáo",
+    "ads_roas_target": "Mục tiêu ROAS quảng cáo",
     "ads_pause": "Tạm dừng quảng cáo",
     "ads_purpose": "Mục tiêu quảng cáo",
     "ads_add_product": "Thêm sản phẩm vào quảng cáo",

@@ -48,10 +48,12 @@ from juli_backend.models.shopee_fill import (
 from juli_backend.services.card_events import verification
 from juli_backend.services.ingest import min_version
 from juli_backend.services.ingest import status as ingest_status
+from juli_backend.services.shop_proposals import lifecycle, lifecycle_sweep
 from juli_backend.services.shopee_recommendations import (
     connector_state,
     fill_queue,
     job_view,
+    kinds,
     measurement_view,
     result_store,
     service,
@@ -248,6 +250,31 @@ def member_done(m: Mapping[str, Any], closed: bool) -> bool:
     return closed or (m.get("group") is not None and bool((m.get("actual") or {}).get("final")))
 
 
+def _has_actuals(running: Mapping[str, Any] | None) -> bool:
+    metrics = (running or {}).get("metrics") or {}
+    return any((v or {}).get("thuc_te") is not None for v in metrics.values())
+
+
+def _verdict_actuals(
+    running: Mapping[str, Any] | None, *, chip_key: str | None, change: float | None
+) -> dict[str, Any]:
+    """What the verdict was computed from: the running Thực tế per metric, else the reading's
+    one change chip (a fraction)."""
+    metrics = {
+        k: {"thuc_te": v.get("thuc_te"), "delta_pct": v.get("delta_pct")}
+        for k, v in ((running or {}).get("metrics") or {}).items()
+        if (v or {}).get("thuc_te") is not None
+    }
+    reading = None if chip_key is None or change is None else {chip_key: change}
+    return {"metrics": metrics, "reading_change_pct": reading}
+
+
+def _missing_reason(window_over: bool, has_actuals: bool) -> str | None:
+    if has_actuals or not window_over:
+        return None
+    return "Chưa có ngày dữ liệu nào trong thời gian đo"
+
+
 def measurement_row(
     card: Mapping[str, Any],
     *,
@@ -259,6 +286,7 @@ def measurement_row(
     final: bool,
     actual_verdict: str | None = None,
     unproven: bool = False,
+    running_actual: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One Đo lường row: days measured, the card's Δ lợi nhuận band over the period against the
     reading, and the verdict. ``reading`` is the newest ``impact_*`` payload (``impact_pct`` is a
@@ -300,6 +328,13 @@ def measurement_row(
         verdict = actual_verdict or VERDICT_NONE
     if done and not final:
         verdict = VERDICT_NONE
+    elapsed = bool(days) and measured >= int(days)
+    if elapsed and not final and verdict == VERDICT_RUNNING:
+        # K4: day N/N is never "Đang đo": the window is over, the verdict waits for the close
+        verdict = VERDICT_NONE
+    has_actuals = _has_actuals(running_actual) or impact is not None
+    if verdict in (VERDICT_BELOW, VERDICT_INSIDE, VERDICT_ABOVE) and not has_actuals:
+        verdict = VERDICT_NONE  # a verdict always carries its actuals
     chip = "gmv" if joint else CHIP_METRIC.get(metric_key or "none")
     shown = None if unproven else impact  # an unproven start: the % and the days are dashes
     return {
@@ -308,8 +343,18 @@ def measurement_row(
         "ends": None if not days else (start + timedelta(days=int(days))).isoformat(),
         "days": None if not days else int(days),
         "days_measured": None if unproven else measured,
+        # B9-measure-days: the data days read inside the window, over the planned days
+        "data_days_measured": 0
+        if unproven
+        else int((running_actual or {}).get("days_measured") or 0),
+        "measure_days_total": None if not days else int(days),
+        "window_elapsed": elapsed,
         "done": done,
         "verdict": verdict,
+        "verdict_actuals": _verdict_actuals(running_actual, chip_key=chip, change=impact),
+        "actual_missing_reason": (
+            _missing_reason(elapsed or done, has_actuals) if not unproven else None
+        ),
         "impact_pct": shown,
         "lift": {q: lift.get(q) for q in ("p10", "p50", "p90")},
         "band": band,
@@ -319,6 +364,40 @@ def measurement_row(
         if chip is None or impact is None
         else [{"metric": chip, "change_pct": shown}],
         "partial": bool(reading and reading.get("partial")),
+    }
+
+
+def _optimize_fields(
+    p: Any,
+    card: Mapping[str, Any],
+    state: Mapping[str, Any],
+    row: Mapping[str, Any],
+    extra: Mapping[str, Any],
+) -> dict[str, Any]:
+    """K6 (D175/D210/D211/D221/D223): one "Tối ưu" button, on a measured card and on a closed one
+    that finished (not an inconclusive close). ``optimize`` is what the button hands to Juli chat:
+    the card, its expected (forecast) and its measured (actual)."""
+    st, reason = state.get("state"), state.get("closed_reason")
+    can = st == lifecycle.STATE_MEASURED or (
+        st == lifecycle.STATE_CLOSED and reason == lifecycle.CLOSED_FINISHED
+    )
+    context = (
+        {
+            "card_id": str(p.id),
+            "code": p.code,
+            "change_kind": card["change_kind"],
+            "product_id": p.item_id,
+            "expected": card.get("forecast"),
+            "measured": extra.get("actual"),
+            "verdict": row.get("verdict"),
+        }
+        if can
+        else None
+    )
+    return {
+        "can_optimize": can,
+        "optimize": context,
+        "closed": st == lifecycle.STATE_CLOSED,
     }
 
 
@@ -335,6 +414,7 @@ def _head(p: Any, card: Mapping[str, Any]) -> dict[str, Any]:
         "title": card["title"],
         "family": card["family"],
         "family_label": card["family_label"],
+        "kind_label": kinds.kind_label(card["change_kind"], card.get("kind_label")),
         "change_kind": card["change_kind"],
         "product_id": p.item_id,
         "status": p.status,
@@ -492,6 +572,8 @@ async def measurement_states(
     readback = await service.verification_states(session, shop_id, ids)
     shown = await measurement_view.views(session, shop_id, ids, meta)
     starts = await card_clock.clocks(session, shop_id, ids)
+    life = await lifecycle_sweep.card_facts(session, shop_id, rows)
+    today = lifecycle.vn_day(now.replace(tzinfo=None))
     cards: list[dict[str, Any]] = []
     for p, card in rows:
         view = shown[p.id]
@@ -521,6 +603,7 @@ async def measurement_states(
                 final=view.final,
                 actual_verdict=(verdict or {}).get("key"),
                 unproven=starts[p.id].unproven,
+                running_actual=actual,
             )
         unproven = bool(row.get("start_unproven")) and dash
         extra = {
@@ -534,8 +617,14 @@ async def measurement_states(
             "ads_actual": m.get("ads_actual"),
             "reverted": view.reverted,
         }
-        cards.append({**_head(p, card), **row, **extra})
-    return {"platform": "shopee", "cards": cards}
+        state = lifecycle_sweep.api_fields(life.get(p.id), today, card.get("change_kind"))
+        tail = {**state, **_optimize_fields(p, card, state, row, extra)}
+        cards.append({**_head(p, card), **row, **extra, **tail})
+    return {
+        "platform": "shopee",
+        "cards": cards,
+        "closed_count": sum(1 for c in cards if c["state"] == lifecycle.STATE_CLOSED),
+    }
 
 
 __all__ = [
