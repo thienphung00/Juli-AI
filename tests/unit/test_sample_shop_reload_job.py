@@ -26,6 +26,10 @@ from juli_backend.models.shopee_profit import ShopeeOrderLine
 from juli_backend.services.sample_shop import loader, reload
 from juli_backend.services.sample_shop.generator import DAYS, INCOME_LAG_DAYS, generate
 
+#: every test loads the whole 30-day synthetic shop; under -n 4 on a loaded machine that passes the
+#: global 30 s (pytest.ini). A per-test budget, not shared state (b9 tb4); assertions unchanged.
+pytestmark = pytest.mark.timeout(180)
+
 END = date(2026, 11, 10)
 NOW = datetime(2026, 11, 11, 3, 0)  # naive UTC = 10:00 GMT+7 the day after END
 LATER = NOW + timedelta(days=3)  # yesterday (GMT+7) = END + 3
