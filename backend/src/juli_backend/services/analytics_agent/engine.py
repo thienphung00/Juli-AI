@@ -26,11 +26,13 @@ from juli_backend.services.analytics_agent import (
     explain,
     followup,
     lookup,
+    metric_tools,
     now_answers,
     present,
     readable,
     routing,
     summary,
+    tool_loop,
     weekly,
     windows,
     writer,
@@ -382,7 +384,22 @@ async def run(
     as_of = req.as_of or (clock().date() - timedelta(days=1))
     try:
         await out.emit(present.status("thinking"))
-        await _run(req, out, result, data, card_engine, llm, jev, labels, as_of, max_intents)
+        if tool_loop.enabled() and req.text and not (req.template or req.choice):
+            # G3: the tool-loop Chat, behind a switch that is OFF by default
+            latest = await _latest(data, as_of) if _platform_has_analytics(req.platform) else None
+            reader = metric_tools.DataPortReader(data, req.platform)
+            await tool_loop.run_chat(
+                req.text,
+                data=data,
+                llm=llm,
+                emit=out.emit,
+                result=result,
+                as_of=as_of,
+                latest=latest,
+                reader=reader,
+            )
+        else:
+            await _run(req, out, result, data, card_engine, llm, jev, labels, as_of, max_intents)
     except TimeoutError:
         await out.emit({"type": "error", "code": "busy"})
         result.stop_reasons.append("error")
