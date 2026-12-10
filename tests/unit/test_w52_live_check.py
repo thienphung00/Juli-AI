@@ -23,6 +23,7 @@ import sys
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, quote_plus
 
 import pytest
 import yaml
@@ -1270,6 +1271,49 @@ def test_screen_walk_failure_prints_the_last_error_line_never_the_login(
     )
     r = _vps(vps, "screen")
     assert "***" in r.stdout and SECRET_PW not in r.stdout + r.stderr
+
+
+def test_screen_walk_failure_redacts_url_encoded_and_json_escaped_copies(
+    vps: dict[str, Any],
+) -> None:
+    """B9: the login also leaks as %XX (either hex case) in a URL and as \\" \\/ \\u0026 in JSON."""
+    _node_env(vps)
+    pw_raw = 'p@s/"&< !*()'
+    email = "a+b@x.invalid"
+    forms = [
+        # encodeURIComponent keeps ! * ( ) raw and writes a space as %20; form encoding uses +
+        quote(pw_raw, safe="!*()"),
+        quote_plus(pw_raw, safe="*"),
+        quote_plus(email, safe="*"),
+        _json_inner(pw_raw).replace("u003c", "u003C"),
+        pw_raw,
+        email,
+        quote(pw_raw, safe=""),
+        quote(email, safe=""),
+        re.sub(r"%[0-9A-F]{2}", lambda m: m.group().lower(), quote(pw_raw, safe="")),
+        _json_inner(pw_raw),
+        _json_inner(email),
+    ]
+    line = "Error: goto " + " ".join(f"v{i}={f}" for i, f in enumerate(forms))
+    _screen_home(vps, browser=True, playwright_body=f"printf '%s\\n' '{line}' >&2\nexit 1")
+    (vps["home"] / "juli-live-check.env").write_text(
+        f"LIVE_SCREEN_EMAIL={email}\nLIVE_SCREEN_PASSWORD={pw_raw}\n"
+    )
+    r = _vps(vps, "screen")
+    out = r.stdout + r.stderr
+    assert r.returncode == 2 and r.stdout.count("\n") == 1
+    assert "last-error=" in r.stdout and "***" in r.stdout
+    for form in forms:
+        assert form not in out, form
+    assert "%40" not in out and "%2f" not in out.lower() and "u0026" not in out
+
+
+def _json_inner(text: str) -> str:
+    """The text as a JSON encoder that also escapes slashes and <>& would write it."""
+    inner = json.dumps(text)[1:-1].replace("/", "\\/")
+    for ch, esc in (("<", "u003c"), (">", "u003e"), ("&", "u0026")):
+        inner = inner.replace(ch, "\\" + esc)
+    return inner
 
 
 def test_screen_walk_failure_without_any_error_line_keeps_the_bare_exit(

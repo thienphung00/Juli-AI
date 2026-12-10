@@ -814,13 +814,15 @@ def _paths_in(evidence: str) -> list[Path]:
         tok = tok.rstrip(".:")
         if "://" in tok or not ("/" in tok or tok.startswith("~")):
             continue
+        if tok.lower() == "n/a" or not tok.strip("/"):
+            continue  # the word "n/a" and a lone "/" are not paths (B9)
         out.append(Path(os.path.expanduser(tok)))
     return out
 
 
 def newest_mtime(p: Path) -> float:
     """mtime of a file, or of the newest non-hidden file under a directory."""
-    if p.is_dir():
+    if p.is_dir() and p != Path(p.anchor):  # never walk the filesystem root (B9)
         times = [
             f.stat().st_mtime
             for f in p.rglob("*")
@@ -842,7 +844,8 @@ def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
     branch. A track already MERGED into the batch has none there (its tip is in the batch), so the
     batch base is used instead: the merge-base with the deploy tip (B8 A15), which still lists the
     slice's own commits."""
-    for ref in (batch_ref, f"origin/{batch_ref}"):
+    # origin first: a stale local batch ref dates the merge-base too early (B9, as for the deploy tip)
+    for ref in (f"origin/{batch_ref}", batch_ref):
         base = git("merge-base", branch, ref, check=False)
         if base:
             ct = _first_commit_after(base, branch)
@@ -2334,9 +2337,26 @@ def normalise_slice(slice_id: str, batch: str | None) -> str:
     """B8 A15: a slice named with its batch prefix (`fasttrack/batch-8/8-A`) is stored once as
     `<batch>/8-A`, never `<batch>/<batch>/8-A`. With --batch the prefix must match it; without,
     a `fasttrack/batch-*/` prefix names the batch (see :func:`slice_prefix_batch`)."""
+    named = slice_prefix_batch(slice_id)
+    if batch and named and named != batch:
+        raise ValueError(f"slice {slice_id} names batch {named} but --batch is {batch}")
     if batch and slice_id.startswith(f"{batch}/"):
         return slice_id[len(batch) + 1 :]
     return slice_id
+
+
+def default_track_branch(slice_id: str, batch: str | None) -> str:
+    """B9: the track branch of a slice (`fasttrack/batch-9` + `t4-x` -> `fasttrack/b9-t4-x`) when it
+    exists, else HEAD. HEAD in the batch worktree is the merged batch, whose first commit would be
+    compared with the PLATFORM evidence instead of the track's."""
+    m = re.match(r"^fasttrack/batch-(.+)$", batch or "")
+    if m:
+        prefix = f"b{m.group(1)}-"
+        cand = f"fasttrack/{prefix}{slice_id.removeprefix(prefix)}"
+        for ref in (cand, f"origin/{cand}"):
+            if git("rev-parse", "--verify", "--quiet", ref, check=False):
+                return cand
+    return "HEAD"
 
 
 def slice_prefix_batch(slice_id: str) -> str | None:
@@ -2348,7 +2368,13 @@ def slice_command(args: argparse.Namespace) -> int:
     """`ready` / `done`: every check runs first (outside the state lock: the gate may call
     GitHub); the record is written only when none failed. Prints one line to quote."""
     args.batch = args.batch or slice_prefix_batch(args.slice)
-    args.slice = normalise_slice(args.slice, args.batch)
+    try:
+        args.slice = normalise_slice(args.slice, args.batch)
+    except ValueError as exc:
+        print(f"REFUSED {args.cmd} {args.slice}: {exc}", file=sys.stderr)
+        return 1
+    if args.cmd == "ready" and not args.branch:
+        args.branch = default_track_branch(args.slice, args.batch)
     if not args.report.is_file():
         print(f"REFUSED {args.cmd} {args.slice}: report {args.report} not found", file=sys.stderr)
         return 1
@@ -2975,7 +3001,11 @@ def main(argv: list[str] | None = None) -> int:
                 help="a MERGE commit sha (the gate is keyed by the merge commit's tree; a PR "
                 "head sha is refused when the base has moved: use --pr)",
             )
-            rd.add_argument("--branch", default="HEAD", help="the slice branch (default HEAD)")
+            rd.add_argument(
+                "--branch",
+                default=None,
+                help="the slice branch (default: the track branch fasttrack/b<N>-<slice> if it exists, else HEAD)",
+            )
         else:
             rd.add_argument("--tag", required=True)
     ar = sub.add_parser("ab-result")
