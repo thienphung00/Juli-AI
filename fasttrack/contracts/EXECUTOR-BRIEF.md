@@ -12,7 +12,18 @@
 One paragraph, in the owner's words where possible.
 
 ## 2b. Restate before building (required first output, before any edit)
-In 3–5 bullets: what each domain term in this brief means (check `fasttrack/GLOSSARY.md`) and what is in and out of scope. Then **stop**. The coordinator checks the bullets against the glossary and the acceptance table. A term that isn't in the glossary, or a scope doubt, goes to the owner through the ledger: `state.py ask "<q>" --batch <batch> --rec "<recommendation>"` (a duplicate of an answered question prints the answer and exits 3). Don't start until the coordinator confirms.
+In 3–5 bullets: what each domain term in this brief means (check `fasttrack/GLOSSARY.md`) and what is in and out of scope. Then **stop**. The coordinator checks the bullets against the glossary and the acceptance table. A term that isn't in the glossary, or a scope doubt, goes to the owner through the ledger: `state.py ask "<q>" --batch <batch> --rec "<recommendation>" --goals "G-SPEED:0 …"` (a duplicate of an answered question prints the answer and exits 3). Don't start until the coordinator confirms.
+
+## 2c. Goals (answered in the restatement)
+Score this slice against every repo goal in `fasttrack/GOALS.md`: one line per goal, `+`, `0` or `-`, and for `+` or `-` the number you will measure (the goal's check). A `-` needs the reason and the owner's OK before building. The coordinator fills the expected marks here:
+| goal | expected mark | what to measure in this slice |
+|---|---|---|
+| G-SPEED | | queries per write, cache bumps per post, read p50 on the sample shop |
+| G-AUTO | | manual steps added (must be 0) |
+| G-NOBLOCK | | seller-facing refusals or waits on partial data (must be 0) |
+| G-REAL | | user-visible dates dd/mm/yyyy VN; real values, never planned ones |
+| G-LINKED | | every consumer of a changed field or metric, updated or tested |
+| G-ONE-CALC | | write-side value = read-side value per touched metric; formulas outside the registry (must be 0) |
 
 ## 3. Acceptance table (approved by the owner at grill close; the verifier checks every row)
 | id | requirement | source (grill Q# / canvas board / standing rule / prompt) | verification (test id / Chrome walk on sample shop / SQL-API check) | evidence (executor fills) |
@@ -24,6 +35,7 @@ In 3–5 bullets: what each domain term in this brief means (check `fasttrack/GL
 | LIB | (when brief_rules.py prints it) Context7 lookup for each library API touched | standing rule (W47 M8a) | lookup cited in `## Sources` | |
 | DATA | (when brief_rules.py prints it; data slices: metrics, loaders, jobs, backfills, migrations) `shape_probe.py` output before any code, fixtures from its edge cases, and `metric_diff.py` old vs new with a reason for every difference | standing rule (W50 G4) | evidence cell starts with the probe file path (older than the slice's first commit); the diff output path and reasons follow | |
 | REGISTRY | (when brief_rules.py prints it) the slice edits a file with allowlisted ratio rows: convert them to registry reads in the same slice | standing rule (W50 G6) | the shrunk allowlist in the diff | |
+| GOALS | the §2c marks hold: numbers for each goal's check (`contracts/VERIFIER.md`) | repo goals (`fasttrack/GOALS.md`, owner 2026-12-10) | verifier measures each goal's check on the diff and tests; a `-` not approved in §2c fails the row | |
 | LIVE | after deploy, the live numbers this slice touches are right | standing rule (deploy ≠ correct) | sample shop + 1 real shop (read-only): dashboard GMV, đơn, AOV, ads, profit, both margins vs a direct read-only SQL/API query, same window; every mismatch listed with its cause | |
 
 Standing rules that always apply (from `fasttrack/UI-PRINCIPLES.md`, when the slice touches UI):
@@ -40,7 +52,7 @@ no explanatory captions or "ước tính" badges; Shop = all products (the defau
 - Run targeted tests and `fasttrack/predeploy.sh --fast`. Never run whole suites (only the coordinator's `predeploy.sh` does, and it takes the `state.py suite-lock`; whole suites normally run on GitHub).
 - Postgres tests: `fasttrack/bin/pg-test.sh <path>`. Any command for the owner goes through `fasttrack/bin/cmdlint.py` first.
 - Wait for background jobs with Monitor; don't end your turn on a running job.
-- **Never guess, never ask mid-task.** An unanswered question: `state.py ask "<q>" --batch <batch> --rec "<recommendation>"`, set the item `waiting` (`state.py item set <id> --status waiting`), and continue with your other items. Scope growth past this brief is `state.py ask "<q>" --batch <batch> --rec "<recommendation>" --scope` (only `--scope` logs the `scope-ask` event that M15m counts) and stops that item. An `ask` that exits 3 is a duplicate: an answered one prints the answer, an open one prints `already open as Q<n>`. After a re-brief, resume with `state.py item set <id> --status todo|doing`. If a decision is superseded (`re-brief`), pause only the items linked to it.
+- **Never guess, never ask mid-task.** An unanswered question: `state.py ask "<q>" --batch <batch> --rec "<recommendation>" --goals "G-SPEED:0 …"`, set the item `waiting` (`state.py item set <id> --status waiting`), and continue with your other items. Scope growth past this brief is `state.py ask "<q>" --batch <batch> --rec "<recommendation>" --goals "…" --scope` (only `--scope` logs the `scope-ask` event that M15m counts) and stops that item. An `ask` that exits 3 is a duplicate: an answered one prints the answer, an open one prints `already open as Q<n>`. After a re-brief, resume with `state.py item set <id> --status todo|doing`. If a decision is superseded (`re-brief`), pause only the items linked to it.
 - Parallel by default: other tracks run at the same time. Edit only your owned paths.
 - No client data in fixtures, commits or PR text (the repo is public).
 
@@ -50,7 +62,7 @@ no explanatory captions or "ước tính" badges; Shop = all products (the defau
 ## Acceptance     the table, one row per acceptance id AND per ledger item id, evidence column filled; any row not met = NOT DONE, say why
 ## Tests          commands run + pass/fail counts (paste the summary line)
 ## Not done       anything cut, deferred or uncertain
-## Owner asks     the questions you put in the ledger (`state.py ask --batch`), with Q ids and your recommendation
+## Owner asks     the questions you put in the ledger (`state.py ask --batch --rec … --goals …`), with Q ids and your recommendation
 ```
 "Done" with an empty evidence cell is a failed slice.
 

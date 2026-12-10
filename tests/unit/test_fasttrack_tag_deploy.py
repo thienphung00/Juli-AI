@@ -28,7 +28,7 @@ def box(tmp_path: Path):
     run(repo, "git", "init", "-q", "-b", "main")
     run(repo, "git", "config", "user.email", "t@example.invalid")
     run(repo, "git", "config", "user.name", "t")
-    for rel in ("fasttrack/bin/tag-deploy.sh", "fasttrack/state.py"):
+    for rel in ("fasttrack/bin/tag-deploy.sh", "fasttrack/state.py", "fasttrack/GOALS.md"):
         dst = repo / rel
         dst.write_text((REPO / rel).read_text())
         dst.chmod(0o755)
@@ -130,7 +130,8 @@ def test_fact_command_cannot_write_autotag(box):
     ],
 )
 def test_decide_text_never_approves(box, text):
-    r = state(box, "decide", text, "--session", "any", "--batch", BATCH)
+    goals = "G-SPEED:0 G-AUTO:0 G-NOBLOCK:0 G-REAL:0 G-LINKED:0 G-ONE-CALC:0"
+    r = state(box, "decide", text, "--session", "any", "--batch", BATCH, "--goals", goals)
     assert r.returncode == 0, r.stderr
     assert "autotag" not in r.stdout.replace(text, "")
     chk = state(box, "autotag", "check", BATCH)

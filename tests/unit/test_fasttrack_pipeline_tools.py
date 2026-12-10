@@ -441,7 +441,10 @@ def _read_state(tmp_path: Path) -> dict:
 def test_an_owner_decision_reaches_every_other_session_once(repo, tmp_path, capsys):
     _st_main("session", "s1", "--role", "r")
     _st_main("session", "s2", "--role", "r")
-    assert _st_main("decide", "--session", "s1", "no writes to the shop cover") == 0
+    goals = " ".join(f"{g.id}:0" for g in state.load_goals())
+    assert (
+        _st_main("decide", "--session", "s1", "no writes to the shop cover", "--goals", goals) == 0
+    )
     capsys.readouterr()
     _st_main("check", "--session", "s2", "--no-refresh")
     first = capsys.readouterr().out
