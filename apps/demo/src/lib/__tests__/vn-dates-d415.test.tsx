@@ -42,14 +42,14 @@ describe("D415 screens", () => {
         return new Response(JSON.stringify({ data: [{ id: "n1", client_label: "Máy A", last_used_at: null, last_seen_at: LATE_UTC, active: true, created_at: "2026-03-01T00:00:00Z" }] }), { status: 200 });
       }
       if (url === "/v1/ingest/shop-status") {
-        return new Response(JSON.stringify({ platform: "shopee", datasets: [{ dataset: "orders_export", last_ingest_at: LATE_UTC, last_period_end: "2026-03-05", drift: "ok" }] }), { status: 200 });
+        return new Response(JSON.stringify({ platform: "shopee", datasets: [{ dataset: "shop_overview", last_ingest_at: LATE_UTC, last_period_end: "2026-03-05", drift: "ok" }] }), { status: 200 });
       }
       return new Response("{}", { status: 404 });
     });
     render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fetchImpl as unknown as typeof fetch }} shopName="X" />);
     const machine = await screen.findByTestId("connector-machine");
     expect(machine).toHaveTextContent("06/03/2026 06:30");
-    const row = await screen.findByTestId("received-orders_export");
+    const row = await screen.findByTestId("received-shop_overview");
     expect(row).toHaveTextContent("Nhận lúc 06/03/2026 06:30");
     expect(row).toHaveTextContent("05/03/2026");
     vi.useRealTimers();
