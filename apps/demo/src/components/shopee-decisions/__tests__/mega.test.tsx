@@ -55,7 +55,8 @@ describe("thẻ mega sale", () => {
     first.unmount();
     renderReco(<CardPage from={null} id="card-mega" />, fakeReco({ detail: detailOf(megaCard(), { status: "approved" }) }));
     await screen.findByTestId("sd-mega");
-    expect(screen.queryByRole("button", { name: /^Bỏ (Giảm|Voucher|Đổi)/ })).toBeNull();
+    // same card id and shop key as the first render: the read cache may show the editable copy until the approved one lands
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Bỏ (Giảm|Voucher|Đổi)/ })).toBeNull());
     expect(screen.queryByRole("button", { name: /^Duyệt V1$/ })).toBeNull();
   });
 
