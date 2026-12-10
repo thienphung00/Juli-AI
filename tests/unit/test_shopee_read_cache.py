@@ -3,6 +3,7 @@ Tổng quan endpoint. Synthetic shops only; Redis is an in-memory fake with INCR
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -507,8 +508,9 @@ async def test_the_plan_window_reads_the_products_for_the_splits_own_dates(
     assert seen["period"] == "custom"
     assert seen["start"].isoformat() == "2026-11-01"
     assert seen["end"].isoformat() == "2026-11-30"
-    products_key = next(k for k in keys if k["route"] == "demo.channel_split_products")
-    assert products_key["month"] is None and products_key["as_of"] is None
+    for route in ("demo.channel_split", "demo.channel_split_products"):
+        key = next(k for k in keys if k["route"] == route)
+        assert key["month"] is None and key["as_of"] is None
 
 
 @pytest.mark.parametrize(
@@ -809,3 +811,79 @@ async def test_a_read_does_not_wait_for_a_bump_of_another_shop(redis):
     await read_cache.cached_read(SHOP, "r", {}, compute)
     assert compute.calls == 1
     await data_version.flush_pending()
+
+
+async def test_a_reader_that_times_out_does_not_cancel_the_writers_bump(redis, monkeypatch):
+    state = {"v": 1}
+
+    async def compute() -> dict[str, Any]:
+        return {"v": state["v"]}
+
+    assert (await read_cache.cached_read(SHOP, "r", {}, compute))["v"] == 1
+    real_bump = data_version.bump
+    finished = {"done": False}
+
+    async def slow_bump(*a: Any, **k: Any) -> bool:
+        await asyncio.sleep(0.2)
+        ok = await real_bump(*a, **k)
+        finished["done"] = True
+        return ok
+
+    monkeypatch.setattr(data_version, "bump", slow_bump)
+    session = _session()
+    session.connection()
+    data_version.bump_after_commit(session, SHOP)
+    state["v"] = 2
+    session.commit()  # the bump is slower than the reader's patience
+    budget_class = read_cache.RedisBudget
+    monkeypatch.setattr(read_cache, "RedisBudget", lambda: budget_class(0.05))
+    timed_out = await read_cache.cached_read(SHOP, "r", {}, compute)
+    assert timed_out["v"] == 2  # budget spent: computed without the cache
+    await data_version.flush_pending()
+    assert finished["done"] is True  # the writer's bump was not cancelled
+    monkeypatch.setattr(read_cache, "RedisBudget", budget_class)
+    monkeypatch.setattr(data_version, "bump", real_bump)
+    assert (await read_cache.cached_read(SHOP, "r", {}, compute))["v"] == 2
+
+
+async def test_a_cancelled_reader_does_not_cancel_the_writers_bump(redis, monkeypatch):
+    real_bump = data_version.bump
+    finished = {"done": False}
+
+    async def slow_bump(*a: Any, **k: Any) -> bool:
+        await asyncio.sleep(0.1)
+        ok = await real_bump(*a, **k)
+        finished["done"] = True
+        return ok
+
+    monkeypatch.setattr(data_version, "bump", slow_bump)
+    session = _session()
+    session.connection()
+    data_version.bump_after_commit(session, SHOP)
+    session.commit()
+    reader = asyncio.ensure_future(data_version.wait_inflight(SHOP))
+    await asyncio.sleep(0.01)
+    reader.cancel()  # a client disconnect
+    await asyncio.gather(reader, return_exceptions=True)
+    await data_version.flush_pending()
+    assert finished["done"] is True
+
+
+async def test_a_nested_rollback_keeps_the_outer_pending_bump_and_the_commit_bumps_once(redis):
+    session = _session()
+    session.connection()
+    before = await _count(redis)
+    data_version.bump_after_commit(session, SHOP)
+    outer = session.begin_nested()
+    data_version.bump_after_commit(session, OTHER)
+    outer.rollback()  # the root transaction goes on: the listeners must not clear anything
+    assert data_version.has_pending(session) is True
+    inner = session.begin_nested()
+    inner.commit()
+    assert data_version.has_pending(session) is True
+    await data_version.flush_pending()
+    assert await _count(redis) == before  # nothing bumped before the real commit
+    session.commit()
+    await data_version.flush_pending()
+    assert await _count(redis) == before + 1  # once
+    assert data_version.has_pending(session) is False

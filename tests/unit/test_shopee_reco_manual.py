@@ -412,3 +412,11 @@ def test_the_aov_is_the_registry_read_and_equals_the_old_hand_division(gmv, orde
     old = gmv / orders if orders else None
     assert registry_reads.aov(gmv, orders) == pytest.approx(old)
     assert (registry_reads.aov(gmv, orders) is None) is (old is None)
+
+
+async def test_today_of_reports_the_registry_aov_of_the_shop(shop):
+    _, env = shop
+    today = manual.today_of(env)
+    assert env.shop_orders_30d > 0
+    assert today["aov"] == pytest.approx(float(env.shop_gmv_30d) / env.shop_orders_30d)
+    assert today["aov"] == manual.registry_reads.aov(today["gmv_30d"], today["orders_30d"])

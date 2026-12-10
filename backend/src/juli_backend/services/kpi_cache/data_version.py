@@ -61,7 +61,9 @@ async def wait_inflight(shop_id: uuid.UUID | str) -> None:
     loop = asyncio.get_running_loop()
     tasks = [t for t in _INFLIGHT.get(shop, ()) if t.get_loop() is loop and not t.done()]
     if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
+        # asyncio.wait never cancels what it waits for: a reader that times out or disconnects
+        # must not take the WRITER's bump down with it (gather would propagate the cancel)
+        await asyncio.wait(tasks)
 
 
 #: tables whose ORM writes retire the shop's cached reads (all carry ``shop_id``)

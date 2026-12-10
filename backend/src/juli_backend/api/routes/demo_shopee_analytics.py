@@ -387,6 +387,8 @@ async def shopee_channel_split_combined(
     """B8 A10: Tổng quan's two reads in one round trip: ``{"channel_split": <GET /channel-split>,
     "products": <GET /channel-split/products>}`` for the same window (shop level, no product_id).
     Each part is the old endpoint's body, from the same cache entry."""
+    if period == "plan":  # a plan window is fixed by the plan: no client month / as_of in any key
+        month, as_of = None, None
     args = window_args(period, month, start, end, as_of)
     out: dict[str, Any] = {}
     try:
