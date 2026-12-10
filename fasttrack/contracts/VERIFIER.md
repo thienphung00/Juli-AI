@@ -6,7 +6,7 @@ executor's claim. Goals and their checks: `fasttrack/GOALS.md`.
 
 | goal | brief §2c mark | measured (numbers + how) | verdict |
 |---|---|---|---|
-| G-SPEED | | queries per write: before → after (test with a query counter); cache bumps per post: before → after; read p50 on the sample shop: before → after (or `n/a: no read path touched`) | |
+| G-SPEED | | queries per write: before → after (test with a query counter); cache bumps per post: before → after; read p50 on the sample shop: before → after (or `n/a: no read path touched`); per-row computations per page/list request: must be 0 (test with a call counter) | |
 | G-AUTO | | manual steps added: N (must be 0): list any "run once", owner command or hand backfill the change needs | |
 | G-NOBLOCK | | seller-facing refusals or waits on partial data added: N (must be 0); the partial-input test id | |
 | G-REAL | | user-visible dates touched: N, all dd/mm/yyyy VN (test id or screenshot); planned/estimated values shown as real: N (must be 0) | |

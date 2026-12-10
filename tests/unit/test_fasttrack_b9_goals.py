@@ -201,3 +201,11 @@ def test_parse_goals_accepts_commas_and_reasons_with_spaces():
     marks, problems = state.parse_goal_marks(line, GOAL_IDS)
     assert problems == []
     assert {"id": "G-NOBLOCK", "mark": "-", "why": "shop waits one sync"} in marks
+
+
+def test_speed_goal_forbids_per_row_computation_at_request_time() -> None:
+    """Owner 2026-12-10: a page or list read returns stored values; the verifier counts it."""
+    speed = next(g for g in state.load_goals() if g.id == "G-SPEED")
+    assert "no per-row computation at request time" in speed.check
+    verifier = (REPO / "fasttrack" / "contracts" / "VERIFIER.md").read_text()
+    assert "per-row computations per page/list request: must be 0" in verifier
