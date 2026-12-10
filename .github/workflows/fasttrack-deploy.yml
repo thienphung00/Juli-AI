@@ -803,9 +803,10 @@ jobs:
 
   # W52 T6: a headless Chromium walk of the seller screens on the PUBLIC site with the SAMPLE shop
   # login (VPS env file), after the live check (pass or fail): Tổng quan headline vs the API values
-  # live_check wrote, then the main tabs, screenshots in ~/live-checks/<tag>/ on the VPS. ONE log
-  # line: `SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F`. Needs the one-time Playwright
-  # install in ~/live-screen on the VPS.
+  # live_check wrote, then the main tabs, screenshots in ~/live-checks/<tag>/ on the VPS. b9: then the
+  # same walk on the SANDBOX shop (the reviewer test account's TikTok shop). ONE log line:
+  # `SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F shops=K [sandbox=<word>]`. Needs the
+  # one-time Playwright install in ~/live-screen on the VPS.
   screen-walk:
     name: Screen walk on the VPS (counts only)
     runs-on: ubuntu-latest

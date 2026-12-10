@@ -13,6 +13,11 @@ import { expect, test, type Page } from "@playwright/test";
  * `SCREEN_WALK tag=<tag> screens=N mismatches=X failed=F` (written to screen-summary.txt);
  * screenshots and the table stay on the VPS. Đơn and AOV are not on the Tổng quan headline: they
  * are listed as "not on screen", never compared.
+ *
+ * b9 (owner 2026-12-10): the script runs this spec once per kind (`LIVE_SCREEN_KIND`, default
+ * "sample"). "sandbox" is the TikTok shop of the reviewer (test) account, safe to read and write:
+ * the walk picks the api.json shop whose label starts with the kind, and after sign-in switches the
+ * reviewer to the sandbox pin when the header shows another platform.
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +32,13 @@ interface Screens {
   readonly sign_in: { path: string; form: string; email_label: string; password_label: string; button: string };
   readonly overview: { path: string; ready: string; headline: readonly Headline[]; not_on_screen: readonly string[] };
   readonly tabs: readonly { name: string; path: string }[];
+  readonly sandbox: {
+    menu_button: string;
+    switch_testid: string;
+    switch_text: string;
+    platform_line: string;
+    platform_label: Record<string, string>;
+  };
 }
 interface ApiFile {
   readonly window: { start: string; end: string };
@@ -90,6 +102,33 @@ async function signInOutcome(page: Page, ms: number): Promise<"left" | "alert" |
   return "none";
 }
 
+/** The api.json shop of this walk: the first whose label starts with the kind (`sample 0f0e… (shopee)`). */
+function pickShop(api: ApiFile, kind: string): ApiFile["shops"][number] | undefined {
+  const byKind = api.shops.find((s) => s.label.startsWith(`${kind} `));
+  if (byKind || kind !== "sample") return byKind;
+  return api.shops[Number(process.env.LIVE_SCREEN_SHOP_INDEX ?? "0")];
+}
+
+/**
+ * b9: make the header show `platform` (the reviewer account holds a sample and a sandbox pin). Reads
+ * the header's platform line; on another platform opens the shop menu, picks the sandbox pin (the
+ * page reloads) and reads the line again. Throws when the header still shows another platform.
+ */
+async function ensurePlatform(page: Page, platform: string): Promise<void> {
+  const sb = SCREENS.sandbox;
+  const want = sb.platform_label[platform];
+  if (!want) throw new Error(`no platform label for ${platform}`);
+  const line = page.locator(sb.platform_line).first();
+  await page.goto(SCREENS.overview.path);
+  await expect(line).toBeVisible();
+  if ((await line.textContent())?.includes(want)) return;
+  await page.getByRole("button", { name: new RegExp(`^${sb.menu_button}`) }).click();
+  await page.getByTestId(sb.switch_testid).filter({ hasText: sb.switch_text }).click();
+  await page.waitForLoadState("load");
+  await page.goto(SCREENS.overview.path);
+  await expect(line).toContainText(want);
+}
+
 async function signIn(page: Page): Promise<void> {
   const s = SCREENS.sign_in;
   await page.goto(s.path);
@@ -103,20 +142,38 @@ async function signIn(page: Page): Promise<void> {
   await page.waitForURL(LEFT_AUTH);
 }
 
-test("screen walk: sample shop headline vs live_check API values", async ({ page }) => {
+test("screen walk: shop headline vs live_check API values", async ({ page }) => {
   const tag = env("LIVE_SCREEN_TAG");
   const out = env("LIVE_SCREEN_OUT_DIR");
   mkdirSync(out, { recursive: true });
   const api = JSON.parse(readFileSync(env("LIVE_SCREEN_API_JSON"), "utf8")) as ApiFile;
-  const shop = api.shops[Number(process.env.LIVE_SCREEN_SHOP_INDEX ?? "0")];
-  if (!shop) throw new Error("api.json has no shop at LIVE_SCREEN_SHOP_INDEX");
+  const kind = process.env.LIVE_SCREEN_KIND ?? "sample";
+  const shop = pickShop(api, kind);
+  if (!shop) throw new Error(`api.json has no ${kind} shop`);
   const win = `ky=tuy-chon&tu=${api.window.start}&den=${api.window.end}`;
   const rows: string[] = [`window ${api.window.start}..${api.window.end} | ${shop.label}`];
   let screens = 0;
   let mismatches = 0;
   let failed = 0;
 
+  const finish = (): void => {
+    const summary = `SCREEN_WALK tag=${tag} screens=${screens} mismatches=${mismatches} failed=${failed}`;
+    writeFileSync(join(out, "screen.txt"), `${rows.join("\n")}\n${summary}\n`);
+    writeFileSync(join(out, "screen-summary.txt"), `${summary}\n`);
+    expect(mismatches + failed, "screen walk mismatches / failed screens (see screen.txt on the VPS)").toBe(0);
+  };
+
   await signIn(page);
+  if (kind === "sandbox") {
+    try {
+      await ensurePlatform(page, /\((\w+)\)$/.exec(shop.label)?.[1] ?? "tiktok");
+    } catch (err) {
+      failed += 1;
+      rows.push(`  switch-to-sandbox FAILED ${(err as Error).message.split("\n")[0]}`);
+      finish(); // never compare another shop's screen with the sandbox values
+      return;
+    }
+  }
 
   // Tổng quan: the headline numbers
   try {
@@ -155,8 +212,5 @@ test("screen walk: sample shop headline vs live_check API values", async ({ page
     }
   }
 
-  const summary = `SCREEN_WALK tag=${tag} screens=${screens} mismatches=${mismatches} failed=${failed}`;
-  writeFileSync(join(out, "screen.txt"), `${rows.join("\n")}\n${summary}\n`);
-  writeFileSync(join(out, "screen-summary.txt"), `${summary}\n`);
-  expect(mismatches + failed, "screen walk mismatches / failed screens (see screen.txt on the VPS)").toBe(0);
+  finish();
 });

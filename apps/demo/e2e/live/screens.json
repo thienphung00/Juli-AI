@@ -23,5 +23,13 @@
     { "name": "san-pham", "path": "/san-pham" },
     { "name": "quang-cao", "path": "/quang-cao" },
     { "name": "don-hang", "path": "/don-hang" }
-  ]
+  ],
+  "sandbox": {
+    "comment": "b9: the sandbox shop = the TikTok shop of the reviewer (test) account. After sign-in the walk reads the header's platform line; on another platform it opens the shop menu and picks the sandbox pin.",
+    "menu_button": "Menu shop",
+    "switch_testid": "reviewer-switch-shop",
+    "switch_text": "Shop sandbox TikTok · ghi thật",
+    "platform_line": ".shop-header__sub",
+    "platform_label": { "tiktok": "TikTok Shop", "shopee": "Shopee" }
+  }
 }
