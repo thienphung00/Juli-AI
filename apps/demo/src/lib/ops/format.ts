@@ -85,7 +85,7 @@ export function fmtFreshness(
   const p = (n: number) => String(n).padStart(2, "0");
   const hhmm = `${p(a.getUTCHours())}:${p(a.getUTCMinutes())}`;
   const today = a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() === b.getUTCDate();
-  const updated = `cập nhật lúc ${hhmm} ${today ? "hôm nay" : `${p(a.getUTCDate())}/${p(a.getUTCMonth() + 1)}`}`;
+  const updated = `cập nhật lúc ${today ? `${hhmm} hôm nay` : `${p(a.getUTCDate())}/${p(a.getUTCMonth() + 1)}/${a.getUTCFullYear()} ${hhmm}`}`;
   const d = f.data_through?.slice(0, 10).split("-");
   return d && d.length === 3 ? `Số liệu đến hết ${d[2]}/${d[1]} · ${updated}` : updated.charAt(0).toUpperCase() + updated.slice(1);
 }

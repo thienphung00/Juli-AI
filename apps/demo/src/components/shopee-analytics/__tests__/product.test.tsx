@@ -123,7 +123,7 @@ describe("Sản phẩm: the listing header", () => {
     expect(within(price).getByTestId("sa-floor-abs")).toHaveTextContent("121,176 đ");
     expect(within(price).getByTestId("sa-floor-op")).toHaveTextContent("181,979 đ");
     expect(within(price).getByTestId("sa-maxdisc")).toHaveTextContent("9.0 % · 18,000 đ");
-    expect(within(price).getByTestId("sa-price-fresh")).toHaveTextContent("Cập nhật 03/11/2026 06:10 · nguồn: Seller Centre qua Juli Connector");
+    expect(within(price).getByTestId("sa-price-fresh")).toHaveTextContent("Cập nhật 03/11/2026 13:10 · nguồn: Seller Centre qua Juli Connector");
   });
 
   it("price block without a cost: 'chưa có giá vốn' and a way to the import", async () => {

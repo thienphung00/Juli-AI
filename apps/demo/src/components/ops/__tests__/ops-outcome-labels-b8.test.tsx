@@ -67,6 +67,8 @@ describe("Reader lỗi list", () => {
   const TOKEN = { id: "t1", client_label: "Juli Connector", created_at: "2026-12-01T07:00:00Z", expires_at: "2027-01-31T07:00:00Z", last_used_at: null, revoked_at: null, active: true };
 
   it("shows the label, its reason and its day beside 'Lỗi'", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T08:00:00Z"));
     const api = {
       ingestTokens: vi.fn().mockResolvedValue({ data: [TOKEN] }),
       connectorProblems: vi.fn().mockResolvedValue({
@@ -85,6 +87,7 @@ describe("Reader lỗi list", () => {
     expect(items[0]).toHaveTextContent("ngày 08/12/2026");
     expect(items[1]).toHaveTextContent("Chờ hạn mức · Đã gửi dữ liệu");
     expect(items[1]).not.toHaveTextContent("ngày");
+    vi.useRealTimers();
   });
 
   it("shows the orders-unread alert per reader, with its hours", async () => {

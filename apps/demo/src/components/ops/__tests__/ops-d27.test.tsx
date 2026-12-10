@@ -302,7 +302,7 @@ describe("freshness line + Làm mới (D27.1)", () => {
       "Số liệu đến hết 10/10 · cập nhật lúc 07:12 hôm nay",
     );
     expect(fmtFreshness({ generated_at: "2026-10-09T00:12:00", data_through: "2026-10-08" }, now)).toBe(
-      "Số liệu đến hết 08/10 · cập nhật lúc 07:12 09/10",
+      "Số liệu đến hết 08/10 · cập nhật lúc 09/10/2026 07:12",
     );
     expect(fmtFreshness({ data_through: "2026-10-10" }, now)).toBeNull();
     expect(fmtFreshness(null, now)).toBeNull();

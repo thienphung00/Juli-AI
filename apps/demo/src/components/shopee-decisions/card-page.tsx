@@ -48,7 +48,7 @@ import { WhatIfPanel, type Patch } from "./whatif";
 import { KolWhatIf } from "../shopee-kol/kol-card";
 import { isKolKind, kolBasis, kolOf, kolVersionRows } from "../../lib/shopee-kol/model";
 import { BreachDialog, TitleBox, VersionsTable } from "./versions";
-import { slashDate } from "../../lib/vn-format";
+import { shortDate, slashDate } from "../../lib/vn-format";
 
 /**
  * One Shopee card (artboards `CardWhatIf.dc.html` and, since P91, `CardVersions.dc.html`): 2-4 versions
@@ -442,7 +442,7 @@ function CardBody({ detail, initial, onChanged, onRefresh }: { readonly detail: 
             <span className="sd-code" data-testid={`sd-group-${g.letter ?? g.name}`} key={`${g.letter ?? g.name}-${(g.versions ?? []).join("-")}`}>
               Nhóm {g.letter ?? g.name}
               {g.code ? ` · ${g.code}` : ""}
-              {g.start && g.end ? ` · ${g.start.slice(8, 10)}/${g.start.slice(5, 7)} – ${g.end.slice(8, 10)}/${g.end.slice(5, 7)}` : ""}
+              {g.start && g.end ? ` · ${shortDate(g.start)} – ${shortDate(g.end)}` : ""}
             </span>
           ))}
         </div>

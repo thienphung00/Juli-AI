@@ -35,6 +35,8 @@ describe("D415 shared helpers", () => {
 
 describe("D415 screens", () => {
   it("Cài đặt › Connector shows the machine's last-seen and the receive time in dd/mm/yyyy HH:mm VN", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-06T02:00:00Z"));
     const fetchImpl = vi.fn(async (url: string) => {
       if (url === "/v1/ingest/tokens") {
         return new Response(JSON.stringify({ data: [{ id: "n1", client_label: "Máy A", last_used_at: null, last_seen_at: LATE_UTC, active: true, created_at: "2026-03-01T00:00:00Z" }] }), { status: 200 });
@@ -50,6 +52,7 @@ describe("D415 screens", () => {
     const row = await screen.findByTestId("received-orders_export");
     expect(row).toHaveTextContent("Nhận lúc 06/03/2026 06:30");
     expect(row).toHaveTextContent("05/03/2026");
+    vi.useRealTimers();
   });
 
   it("Thành viên shop shows the join day in Vietnam time", () => {

@@ -14,7 +14,6 @@ import { FreshnessLine } from "./ops-freshness";
 import { C, OpsHeader, OpsPage, STAGE_STYLE, card } from "./ops-shell";
 import { OpsSkeleton } from "./ops-skeleton";
 import { formatNumber } from "../../lib/number-format";
-import { vnDateTime } from "../../lib/vn-format";
 
 /**
  * "Mô phỏng" — artboard OpsSimulate.dc.html (D25.10 + D25.11 window / trend).
@@ -134,7 +133,9 @@ export function OpsSimulate({ me, shopId, api = opsApi }: { readonly me: OpsMe; 
 
   const save = async (asTarget: boolean) => {
     const clean = cleanDeltas(deltas);
-    const name = `Kịch bản ${vnDateTime(new Date().toISOString())}`;
+    const now = new Date(Date.now() + 7 * 3600 * 1000);
+    const p = (n: number) => String(n).padStart(2, "0");
+    const name = `Kịch bản ${p(now.getUTCDate())}/${p(now.getUTCMonth() + 1)} ${p(now.getUTCHours())}:${p(now.getUTCMinutes())}`;
     try {
       const created = await api.createScenario(shopId, name, clean, asTarget);
       setSelectedScenario(created.data.id);
