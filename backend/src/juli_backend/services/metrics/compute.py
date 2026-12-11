@@ -169,6 +169,14 @@ def raw_value(
     return ctx.ref(metric_id)
 
 
+def ratio_float(metric_id: str, **components: float) -> float | None:
+    """The unrounded value of a ratio metric (``ctr``, ``ctor``, ``aov``, ...) for float
+    callers (forecast / volatility maths): the registry formula divides, ``None`` on a zero
+    denominator. Callers must not divide the same operands themselves."""
+    value = raw_value(metric_id, {k: Decimal(repr(v)) for k, v in components.items()})
+    return None if value is None else float(value)
+
+
 def change(value: Decimal | None, ref: Decimal | None) -> Decimal | None:
     """ "Thay đổi" = value ÷ ref − 1; ``None`` when either is missing or ref is 0."""
     if value is None or ref is None:
