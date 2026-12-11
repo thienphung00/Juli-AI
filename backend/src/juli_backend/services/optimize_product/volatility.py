@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from juli_backend.services.metrics.compute import ratio_float
 from juli_backend.services.ops.simulation import CV_STABLE, mean_band
 from juli_backend.services.optimize_product.daily_funnel import ProductDay
 from juli_backend.services.optimize_product.tunables import DiagTunables
@@ -95,11 +96,11 @@ class WindowCounts:
         if metric == "gmv":
             return self.gmv / self.days
         if metric == "ctr":
-            return self.clicks / self.impressions if self.impressions > 0 else None
+            return ratio_float("ctr", clicks=self.clicks, views=self.impressions)
         if metric == "ctor":
-            return self.orders / self.clicks if self.clicks > 0 else None
+            return ratio_float("ctor", orders=self.orders, clicks=self.clicks)
         if metric == "aov":
-            return self.gmv / self.orders if self.orders > 0 else None
+            return ratio_float("aov", gmv=self.gmv, orders=self.orders)
         raise KeyError(metric)
 
     def events(self, metric: str) -> int | None:
@@ -113,16 +114,23 @@ class WindowCounts:
         only on days with a denominator."""
         out: list[float] = []
         for impressions, clicks, orders, gmv in self.daily:
+            ratio: float | None
             if metric == "impressions":
                 out.append(impressions)
-            elif metric == "gmv":
+                continue
+            if metric == "gmv":
                 out.append(gmv)
-            elif metric == "ctr" and impressions > 0:
-                out.append(clicks / impressions)
-            elif metric == "ctor" and clicks > 0:
-                out.append(orders / clicks)
-            elif metric == "aov" and orders > 0:
-                out.append(gmv / orders)
+                continue
+            if metric == "ctr":
+                ratio = ratio_float("ctr", clicks=clicks, views=impressions)
+            elif metric == "ctor":
+                ratio = ratio_float("ctor", orders=orders, clicks=clicks)
+            elif metric == "aov":
+                ratio = ratio_float("aov", gmv=gmv, orders=orders)
+            else:
+                continue
+            if ratio is not None:
+                out.append(ratio)
         return out
 
 

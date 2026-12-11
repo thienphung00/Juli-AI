@@ -31,6 +31,7 @@ from decimal import Decimal
 from typing import Literal
 
 from juli_backend.services.forecast.noise import within_noise
+from juli_backend.services.metrics.compute import ratio_float
 from juli_backend.services.shopee_builder.engine.contract import (
     RESIDUAL,
     AddedTraffic,
@@ -960,7 +961,9 @@ def _break_even_ppo(
     # P99: today's profit per order over the orders of the days with costs (as ``_prepare``)
     po = sum(s.po for s in srcs if s.p is not None)
     p = sum((s.p or 0.0) for s in srcs if s.p is not None)
-    return p / po if po > 0 else before.profit / before.orders
+    if po > 0:
+        return ratio_float("profit_per_order", profit=p, orders=po)
+    return ratio_float("profit_per_order", profit=before.profit, orders=before.orders)
 
 
 def _be_orders(cost: float, ppo: float | None) -> Decimal | None:

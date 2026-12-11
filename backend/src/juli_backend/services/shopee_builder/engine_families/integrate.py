@@ -29,6 +29,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal, cast
 
+from juli_backend.services.metrics.compute import ratio_value
 from juli_backend.services.shopee_analytics import forecast_base, funnel, loaders
 from juli_backend.services.shopee_analytics.compute import campaign_of
 from juli_backend.services.shopee_analytics.product_ads import (
@@ -195,7 +196,7 @@ def profit_per_order(base: FunnelBase) -> Decimal | None:
         orders = base.total("orders")
     if orders is None or profit is None or orders <= 0:
         return None
-    return profit / orders
+    return ratio_value("profit_per_order", profit=profit, orders=orders)
 
 
 def _days_total(base: FunnelBase, name: str) -> int | None:

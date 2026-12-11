@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -581,19 +582,10 @@ def _total(rows: list[Any], index: int) -> Decimal | None:
 
 # -- ads -----------------------------------------------------------------------------
 
-# ``ads_expense`` lives in ``extra`` as a number (VND); anything else counts as no spend.
-# ``segment <> 'all'``: ads rows carry the ad type as the segment; an ``all`` row would be
-# the total of the types and must not be added to them.
-_ADS_MONTHLY_DAILY = """
-SELECT date_trunc('month', day)::date, segment, sum(gmv), sum(orders),
-       sum(CASE WHEN jsonb_typeof(extra -> 'ads_expense') = 'number'
-                THEN (extra ->> 'ads_expense')::numeric END)
-FROM platform_daily_metrics
-WHERE shop_id = :shop AND platform = 'shopee' AND dataset = 'traffic_overview'
-  AND stream = 'ads' AND segment <> 'all' AND item_id = '' AND order_type = :ot
-  AND day BETWEEN :a AND :b
-GROUP BY 1, segment
-"""
+# The monthly ads figures come from ``monthly_ad_rows`` (the ONE ad day per date, TD-16); the
+# period SQL below only fills months with no daily figure. ``ads_expense`` lives in ``extra`` as
+# a number (VND); anything else counts as no spend. ``segment <> 'all'``: an ``all`` row is the
+# total of the types and must not be added to them.
 # Connector ``ads_campaign_daily``: one Shopee ads-homepage row per campaign per day.
 # ``cost`` / budget / ROAS target live in ``extra``; GMV and orders are the broad figures.
 _ADS_CAMPAIGNS = """
@@ -623,6 +615,27 @@ WHERE shop_id = :shop AND platform = 'shopee' AND dataset = 'traffic_overview_pe
   AND stream = 'ads' AND segment <> 'all' AND item_id = '' AND order_type = :ot
   AND period_start >= :a AND period_end <= :b
 """
+
+
+def monthly_ad_rows(
+    ad_days: Mapping[date, Any],
+) -> list[tuple[date, str, Decimal, Decimal, Decimal | None]]:
+    """(month, ad type, GMV, đơn, spend) from the ONE ad day per date (``load_ad_days``: the
+    Connector's day, else the daily report, else the period report spread), so a duplicate
+    ads row (a raw ``o:productgmvmax_`` row repeating a listed one) is counted once. A month
+    whose days state no spend for a type has spend ``None`` (unknown, never 0)."""
+    cells: dict[tuple[date, str], list[Any]] = {}
+    for day, figure in sorted(ad_days.items()):
+        month = day.replace(day=1)
+        types = figure.by_type or {"period": figure}
+        for kind, t in sorted(types.items()):
+            seg = "other" if kind in UNTYPED_KEYS else kind
+            cell = cells.setdefault((month, seg), [Decimal(0), Decimal(0), None])
+            cell[0] += Decimal(t.gmv or 0)
+            cell[1] += Decimal(t.orders or 0)
+            if t.spend is not None:
+                cell[2] = (cell[2] or Decimal(0)) + Decimal(t.spend)
+    return [(m, seg, g, o, c) for (m, seg), (g, o, c) in sorted(cells.items())]
 
 
 def _ad_cell(gmv: Any, orders: Any, cost: Any) -> dict[str, float | None]:
@@ -717,9 +730,12 @@ async def ads(
     day_sources = {d.isoformat(): f.source for d, f in sorted(ad_days.items())}
 
     h0 = _months_back(window.end, HISTORY_MONTHS)
-    monthly_daily = await _rows(
-        session, _ADS_MONTHLY_DAILY, shop=shop_id, ot=order_type, a=h0, b=window.end
+    monthly_days = (
+        ad_days
+        if window.start <= h0
+        else await load_ad_days(session, shop_id, Window(h0, window.end))
     )
+    monthly_daily = monthly_ad_rows(monthly_days)
     monthly_period = await _rows(
         session, _ADS_MONTHLY_PERIOD, shop=shop_id, ot=order_type, a=h0, b=window.end
     )

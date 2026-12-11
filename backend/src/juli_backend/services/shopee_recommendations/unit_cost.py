@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
+from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.shopee_analytics.rules_view import ProfitRules, resolve_unit_cost
 from juli_backend.services.shopee_profit.money import ZERO
 from juli_backend.services.shopee_profit.pack import (
@@ -55,6 +56,16 @@ def unit_cost(
 ) -> UnitCost:
     """The seller's cost of one sold unit, else ``cogs = None`` (never the 1/3 fallback)."""
     scope = scope_of(item_id, variation_id)
+    if is_placeholder_item(item_id):
+        # T8-9: an ingest placeholder ("sku:unmapped") is no product: no rule ever prices it
+        return UnitCost(
+            None,
+            None,
+            1,
+            SOURCE_SINGLE,
+            False,
+            VatTreatment(rules.prices_include_vat, rules.cost_includes_vat, None),
+        )
     base = seller_sku or item_id
     components = rules.pack_components.get(scope) or rules.pack_components.get(item_id) or ()
     if scope in rules.pack_count:

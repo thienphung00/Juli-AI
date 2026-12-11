@@ -30,6 +30,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from juli_backend.services.forecast.noise import NON_UPLIFT_KINDS, period_band, within_noise
+from juli_backend.services.metrics.compute import ratio_float
 from juli_backend.services.optimize_product.daily_funnel import ProductDay
 from juli_backend.services.optimize_product.prediction import DAYS_PER_MONTH, Prediction
 from juli_backend.services.optimize_product.tunables import (
@@ -73,11 +74,11 @@ def daily_history(
         elif metric == "impressions":
             value = impressions
         elif metric == "ctr":
-            value = clicks / impressions if impressions > 0 else None
+            value = ratio_float("ctr", clicks=clicks, views=impressions)
         elif metric == "ctor":
-            value = orders / clicks if clicks > 0 else None
+            value = ratio_float("ctor", orders=orders, clicks=clicks)
         elif metric == AOV_METRIC:
-            value = gmv / orders if orders > 0 else None
+            value = ratio_float("aov", gmv=gmv, orders=orders)
         else:
             raise KeyError(metric)
         out.append(value)

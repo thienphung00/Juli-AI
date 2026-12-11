@@ -106,8 +106,9 @@ def channel_days(rows: Sequence[ProductDay], channel: str) -> list[ProductDay]:
     """The rows projected onto one channel: its impressions, clicks and GMV.
 
     A day stored with a breakdown but without this content type is a day the
-    channel showed nothing (zeros); a day stored without any breakdown is left
-    out (unknown, never zero). Orders are not per channel and read as zero.
+    channel showed nothing (zeros); a day stored without any breakdown, or whose
+    channel GMV TikTok did not send, is left out (unknown, never zero).
+    Orders are not per channel and read as zero.
     """
     if channel == CHANNEL_TOTAL:
         return list(rows)
@@ -119,12 +120,14 @@ def channel_days(rows: Sequence[ProductDay], channel: str) -> list[ProductDay]:
         if not row.channels:
             continue
         traffic = row.channels.get(key)
+        if traffic is not None and traffic.gmv is None:
+            continue  # TikTok sent no sales figure for this channel: unknown, never a 0 GMV
         out.append(
             ProductDay(
                 day=row.day,
                 impressions=traffic.impressions if traffic is not None else ZERO,
                 clicks=traffic.clicks if traffic is not None else ZERO,
-                gmv=(traffic.gmv or ZERO) if traffic is not None else ZERO,
+                gmv=traffic.gmv if traffic is not None and traffic.gmv is not None else ZERO,
                 available=row.available,
             )
         )

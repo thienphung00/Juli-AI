@@ -22,6 +22,7 @@ from juli_backend.services.metrics.compute import (
     evaluate,
     kol_status,
     per_day,
+    ratio_float,
 )
 from juli_backend.services.metrics.registry import (
     DERIVATION_VERSION,
@@ -52,5 +53,6 @@ __all__ = [
     "evaluate",
     "kol_status",
     "per_day",
+    "ratio_float",
     "shop_lines",
 ]
