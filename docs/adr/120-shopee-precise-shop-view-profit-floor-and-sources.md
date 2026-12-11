@@ -2,8 +2,8 @@
 
 **Status:** Accepted (owner, 2026-11-03, grill D82)
 **Date:** 2026-11-03
-**Deciders:** owner (Thiên) with the agent, grounded in the ORY meeting of 03/11/2026 (ORY executive
-and manager) and ORY's Seller Centre exports (`~/.juli-shop-snapshots/sim-pilot/ory/seller_center/`).
+**Deciders:** owner (Thiên) with the agent, grounded in the client shop B meeting of 03/11/2026 (client shop B executive
+and manager) and client shop B's Seller Centre exports (`~/.juli-shop-snapshots/sim-pilot/client-shop-b/seller_center/`).
 
 **Builds on:** [ADR-107](107-card-journey-log-and-measurement-plan.md) (append-only card history),
 [ADR-109](109-shopee-isv-resubmission-reviewer-trial-account.md) d.5 (ranking that adds up),
@@ -11,19 +11,19 @@ and manager) and ORY's Seller Centre exports (`~/.juli-shop-snapshots/sim-pilot/
 [ADR-117](117-shopee-seller-centre-files-kpi-contracts-and-public-market-lane.md) (datasets, executors),
 [ADR-118](118-shopee-manual-cycle-proposals-approvals-executions.md) (proposals → approvals → executions → results),
 [ADR-119](119-shopee-keywords-title-decomposition-and-owner-collected-metrics.md) (keywords).
-**Amends:** ADR-117 §6 / C13 / D8 for ORY (see 1); ADR-109's nav (see 2).
+**Amends:** ADR-117 §6 / C13 / D8 for client shop B (see 1); ADR-109's nav (see 2).
 
 ## Context
 
-ORY's executive rejected broad, Word-style plans: every proposal must trace to data, state its
-discount as a percent, and show the final margin after platform fees and costs. ORY's cost of
+Client shop B's executive rejected broad, Word-style plans: every proposal must trace to data, state its
+discount as a percent, and show the final margin after platform fees and costs. Client shop B's cost of
 goods is not one third of the price (túi đay: 65.000đ cost, 89.000đ price). The monthly plan has to
 scale from 9 products to 50 without more manual work. No Shopee Open Platform app exists yet.
 
 ## Decisions
 
-1. **ORY data may live on the hosted backend.** ORY approved the sub-processor list (owner,
-   2026-11-03). The local-only rule of ADR-117 §6 / C13 / D8 is lifted for ORY; the loader's
+1. **client shop B data may live on the hosted backend.** client shop B approved the sub-processor list (owner,
+   2026-11-03). The local-only rule of ADR-117 §6 / C13 / D8 is lifted for client shop B; the loader's
    `--allow-remote-database` default stays for every other client. No buyer PII, ever: order and
    income exports are stripped in the browser (name, phone, address dropped; order id → keyed hash).
 2. **Nav: Tổng quan / Phân tích / Sản phẩm (+ sub-tabs) / Quyết định; Cài đặt in the avatar menu.**
@@ -62,7 +62,7 @@ scale from 9 products to 50 without more manual work. No Shopee Open Platform ap
     restock, group, status; monthly targets), versioned in `shop_rule_versions` (append-only;
     `shop_rules` stays the projection), restorable, and re-running only the affected cards.
 13. **History:** ADR-107 / ADR-118 events plus `whatif_adjusted` (inputs from → to, outcome shown).
-    The ORY manager approves; the Juli team executes; the executive monitors.
+    The client shop B manager approves; the Juli team executes; the executive monitors.
 14. **Collection before the API:** (A) Ops multi-file upload with type detection now; (C) the Juli
     Connector reads more Seller Centre pages and **may open the report pages itself on a schedule**
     (owner-approved; read-only, the seller's own session, stop on CAPTCHA, allowed-pages list
@@ -84,7 +84,7 @@ scale from 9 products to 50 without more manual work. No Shopee Open Platform ap
 
 ## Alternatives rejected
 
-- **Cost = one third of price** — contradicted by ORY's own numbers.
+- **Cost = one third of price** — contradicted by client shop B's own numbers.
 - **Ads as an additive source** — double counts orders Shopee also files under search/recommend.
 - **A 40 % ad-cost line for every ad** — wrong for views and launch ads; replaced by purpose.
 - **Third-party Shopee tools with API approval** — adds a sub-processor and a foreign schema.

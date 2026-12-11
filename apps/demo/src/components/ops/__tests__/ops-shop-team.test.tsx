@@ -86,8 +86,8 @@ describe("Thành viên shop (P93)", () => {
     const team = await screen.findByTestId("ops-shop-team");
     expect(within(team).getByText("Chưa có thành viên.")).toBeInTheDocument();
     expect(within(team).queryByText(/—/)).toBeNull();
-    fireEvent.change(within(team).getByLabelText("Email của seller"), { target: { value: "ory@gmail.com" } });
+    fireEvent.change(within(team).getByLabelText("Email của seller"), { target: { value: "client_shop_b@gmail.com" } });
     fireEvent.click(within(team).getByRole("button", { name: "Mời seller" }));
-    await waitFor(() => expect(a.invite).toHaveBeenCalledWith(SHOP_ID, "ory@gmail.com", true));
+    await waitFor(() => expect(a.invite).toHaveBeenCalledWith(SHOP_ID, "client_shop_b@gmail.com", true));
   });
 });

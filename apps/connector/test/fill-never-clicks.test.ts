@@ -74,7 +74,7 @@ describe("a job fill never clicks, focuses or dispatches a UI event (F5.1)", () 
     ["an amount combo, three tiers", comboJob({ discount_type: "amount", tiers: [{ qty: 2, value: 5000 }, { qty: 3, value: 9000 }, { qty: 5, value: 20000 }] }), "combo-tiers.html"],
     ["a special-price combo with no limit", comboJob({ discount_type: "special_price", purchase_limit: undefined, tiers: [{ qty: 2, value: 90000 }, { qty: 4, value: 160000 }] }), "combo-tiers.html"],
     ["a combo on a page that is not the form", comboJob(), "edit-unknown.html"],
-    ["a title", titleJob, "edit-ory-recon.html"],
+    ["a title", titleJob, "edit-client-shop-b-recon.html"],
     ["a description", descriptionJob, "edit-eds-quill.html"],
     ["a page that is not the expected form", voucherJob(), "edit-unknown.html"],
     ["a title on the live eds layout", titleJob, "edit-eds-quill.html"],

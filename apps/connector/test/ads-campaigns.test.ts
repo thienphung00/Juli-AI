@@ -23,7 +23,7 @@ const NOW = Date.UTC(2026, 10, 6, 3, 0, 0);
 const TODAY = "2026-11-06";
 const PILOT = "d73a240b-a00a-4306-9b3e-9fdf75d72aaf";
 
-// Shapes from the ORY recon (2026-11-06); money and ROAS targets x100 000 like the daily rows.
+// Shapes from the client shop B recon (2026-11-06); money and ROAS targets x100 000 like the daily rows.
 const entry = (id: number | string, over: Record<string, unknown> = {}) => ({
   title: `Chiến dịch ${id}`,
   image: "vn-11134207-xxx",

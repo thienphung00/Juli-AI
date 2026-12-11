@@ -8,17 +8,17 @@ agent that built it.
 ## Step 0 — owner actions (no code)
 | # | Action | Closes | Who |
 |---|---|---|---|
-| 0.1 | Download one month of **Đơn hàng › Xuất** (order export) into `~/.juli-shop-snapshots/sim-pilot/ory/seller_center/<date>/raw/` — headers are captured from it; buyer columns are never read | G-03 | Thiên |
-| 0.2 | Grant the sub-account **Tài chính › Doanh thu**; download one month of the income report | G-05 | ORY manager, then Thiên |
-| 0.3 | Create ORY's shop in Juli Ops (shop id for the connector pilot gate) | G-16 | Thiên |
+| 0.1 | Download one month of **Đơn hàng › Xuất** (order export) into `~/.juli-shop-snapshots/sim-pilot/client-shop-b/seller_center/<date>/raw/` — headers are captured from it; buyer columns are never read | G-03 | Thiên |
+| 0.2 | Grant the sub-account **Tài chính › Doanh thu**; download one month of the income report | G-05 | client shop B manager, then Thiên |
+| 0.3 | Create client shop B's shop in Juli Ops (shop id for the connector pilot gate) | G-16 | Thiên |
 | 0.4 | Decisions D-1…D-6 below | G-06, G-08, G-15, G-18, G-20…G-22 | owner |
 
-## Step 1 — loader correctness on ORY's real files
+## Step 1 — loader correctness on client shop B's real files
 Fix G-01 (conversion rate above 100 % refuses a whole post → drop that derived column, as CTR already is),
 G-02 (monthly roll-up shop-stats read as days → detect granularity, route to period rows), G-23 (Flash
 Sale daily rows from two files on one key → one owner), parser tests for `parse_product_overview` and
 `parse_shop_traffic`.
-**Accept:** `--dry-run` on all five ORY raw folders: zero refusals; every file either posted or listed as
+**Accept:** `--dry-run` on all five client shop B raw folders: zero refusals; every file either posted or listed as
 skipped with a reason; fixtures reproduce G-01 and G-02 (synthetic numbers).
 
 ## Step 2 — orders and migration 113
@@ -28,7 +28,7 @@ never read; order id → keyed hash, same key as the affiliate lane); status →
 `ads_change_log`; register the reserved datasets (`affiliate_order_lines`, `ads_change_log`, `item_snapshot`,
 `shop_health_daily`).
 **Accept:** PII canary test (buyer columns + canary id never in any post, summary or log); October 2026
-reproduces ORY's own totals from the export alone: 121 orders 01–28/10, AOV 172.025đ (± rounding); Σ
+reproduces client shop B's own totals from the export alone: 121 orders 01–28/10, AOV 172.025đ (± rounding); Σ
 order-line GMV vs shop-stats GMV within 2 %; affiliate order lines join to orders by the same hash.
 
 ## Step 3 — fees (SKIPPED by owner 2026-11-03: formula fees + 1/3 cost fallback, metrics §13)
@@ -36,7 +36,7 @@ Income-export parser (actual fees win, §4); fee table seeded from the 23/05/202
 `platform_fee_formulas` rows; item → category join (keep `L1/L2/L3 Ngành hàng toàn cầu` from the affiliate
 report; product category from the connector when available).
 **Accept:** formula fee vs actual fee per delivered order within 1 % for ≥ 95 % of orders (differences listed
-by component); every ORY product mapped to a category or listed as unmapped.
+by component); every client shop B product mapped to a category or listed as unmapped.
 
 ## Step 4 — seller import (Cài đặt › Thông số shop)
 Template (pre-filled from the product list), validation, diff, versioned apply into `shop_rule_versions`,
@@ -47,7 +47,7 @@ recommendations re-run (test counts them).
 
 ## Step 5 — product data and connector live check
 `item_snapshot` mapper to `platform_item_snapshots` (write on change, image copies); connector pilot gate =
-ORY only (0.3); one live run on the owner's Seller Centre tab.
+Client shop B only (0.3); one live run on the owner's Seller Centre tab.
 **Accept:** money units confirmed against 3 known prices; product list count = Seller Centre's (114);
 ads daily for yesterday = the Seller Centre screen for the same day; nothing clicked (event log).
 
@@ -59,7 +59,7 @@ source (G-07), voucher join (G-14).
 ## Step 7 — calculations on real data
 Wire `services/shopee_profit` to stored data: five flows (shop level; product level per D-1), levers,
 product and shop profit with coverage, five numbers, floors with real fee rates, voucher what-if.
-**Accept (ORY reconciliation):** Nhóm per-product spend sums to the campaign (8.146.632đ) and ROAS 5,44;
+**Accept (client shop B reconciliation):** Nhóm per-product spend sums to the campaign (8.146.632đ) and ROAS 5,44;
 voucher cost = value × orders for every voucher in Nov 2025–Oct 2026; affiliate October 33 orders /
 5,0 triệu; flows add up to shop GMV (residual row shown); lever split adds up; coverage flag below 100 %.
 

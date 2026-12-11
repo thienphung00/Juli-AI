@@ -1,7 +1,7 @@
 """Numbers the recommendation package decides with, in one place (each is a config, not a rule).
 
 Priors are Juli's conservative placeholders (as ``optimize_product/prediction.py`` says of its
-own): the Academy and Shopee publish no lift figures. They exist to be replaced by ORY's own
+own): the Academy and Shopee publish no lift figures. They exist to be replaced by shop B's own
 measurements through the calibration job (``learning``), and are labelled "dự kiến" wherever a
 seller sees them.
 """

@@ -12,7 +12,7 @@
 // One answer holds the placed, paid and confirmed values of an item, so one read posts both order
 // types (D85.3): `confirmed` for Tổng quan, cards and plans, `placed` for Quảng cáo.
 //
-// TODO(first capture, ORY): (1) rates arrive as fractions or percents -- decided per answer
+// TODO(first capture, client shop B): (1) rates arrive as fractions or percents -- decided per answer
 // (any rate above 1 means percents); (2) the exact spelling of the `repeat_*` / `average_days_*`
 // keys (read as repeat_<order>_order_rate and average_days_to_repeat_<order>); (3) money is VND.
 // Policy as reader-map.ts: an unexpected field is ignored; a missing result / items list, an item

@@ -84,7 +84,7 @@ GMV still rises; AOV's range is a ratio of two percentiles. Options cannot be co
    fairly.
 
 6. **Voucher (grill C4).** Voucher đơn tối thiểu: drivers **AOV** (baskets raised to the minimum) and
-   **CTOR** (a visible discount converts more clicks; small prior labelled "ước tính chung" until ORY's
+   **CTOR** (a visible discount converts more clicks; small prior labelled "ước tính chung" until client shop B's
    measured vouchers calibrate it, ADR-121). Tri ân / đánh giá: CTOR. Giảm mức voucher: CTOR (down), the
    saving enters lợi nhuận mỗi đơn. Source by scope: shop / product voucher → every source of the scope;
    livestream voucher → Live; follower voucher → every source, scaled by the measured follower share
@@ -243,7 +243,7 @@ Found by the cross-screen check of the P98 deploy; the decisions above stand, th
   producing results on their own; evaluators keep producing costs and profit per order, and one funnel
   engine (drivers → scenarios → result) produces every option result.
 - **Ads and Affiliate show fewer numbers at first** ("chưa ước tính được — cần chạy thử" / "đo sau lần
-  gửi mẫu đầu") until ORY's own history measures them; their cost and break-even are always exact.
+  gửi mẫu đầu") until client shop B's own history measures them; their cost and break-even are always exact.
 - **Plan:** `fasttrack/contracts/p98-plan.md`.
 
 ## P99c amendment (2026-11-10, owner)

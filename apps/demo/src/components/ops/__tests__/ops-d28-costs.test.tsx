@@ -55,12 +55,12 @@ describe("Chi phí tab", () => {
 
   it("per-shop rows: custom caps in pink with · riêng, states", async () => {
     await openCosts();
-    const [clientShopA, thao] = screen.getAllByTestId("cost-row");
+    const [clientShopA, lanChi] = screen.getAllByTestId("cost-row");
     expect(clientShopA).toHaveTextContent("ClientShopA Vietnam Store$18.86$10.00 / tháng · riêngDừng (riêng)");
     expect(within(clientShopA).getByText("$10.00 / tháng · riêng")).toHaveStyle({ color: "#b0386a" });
-    expect(thao).toHaveTextContent("$5.00 / tháng");
-    expect(thao).not.toHaveTextContent("riêng");
-    expect(thao).toHaveTextContent("Bình thường");
+    expect(lanChi).toHaveTextContent("$5.00 / tháng");
+    expect(lanChi).not.toHaveTextContent("riêng");
+    expect(lanChi).toHaveTextContent("Bình thường");
   });
 
   it("Sửa giới hạn: $30/$50/$80/$120, before → after, one PUT", async () => {
@@ -79,14 +79,14 @@ describe("Chi phí tab", () => {
 
   it("per-shop Sửa: $5/$10/$20/$50 through the shop's own cap", async () => {
     const a = await openCosts();
-    fireEvent.click(screen.getByRole("button", { name: "Sửa giới hạn Mỹ phẩm Thảo Nhi" }));
-    const dialog = screen.getByRole("dialog", { name: "Sửa giới hạn riêng của Mỹ phẩm Thảo Nhi?" });
+    fireEvent.click(screen.getByRole("button", { name: "Sửa giới hạn Mỹ phẩm Lan Chi" }));
+    const dialog = screen.getByRole("dialog", { name: "Sửa giới hạn riêng của Mỹ phẩm Lan Chi?" });
     expect(within(dialog).getByRole("button", { name: "$5" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(dialog).getByRole("button", { name: "$20" }));
     expect(within(dialog).getByTestId("confirm-row")).toHaveTextContent("Giới hạn shop / tháng$5.00 → $20.00");
     fireEvent.click(within(dialog).getByRole("button", { name: "Quay lại" }));
     expect(a.putShopCap).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Sửa giới hạn Mỹ phẩm Thảo Nhi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sửa giới hạn Mỹ phẩm Lan Chi" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "$20" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Xác nhận lưu" }));
     await waitFor(() => expect(a.putShopCap).toHaveBeenCalledWith(SHOP_ID, 20));

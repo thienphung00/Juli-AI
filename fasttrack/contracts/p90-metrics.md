@@ -5,7 +5,7 @@ The single definition of every number on Tổng quan / Phân tích / Sản phẩ
 change to both.
 
 ## 1. Order basis
-- Default order type: **Đơn đã xác nhận** (confirmed), as ORY's mapping v1. Every view states it.
+- Default order type: **Đơn đã xác nhận** (confirmed), as client shop B's mapping v1. Every view states it.
 - GMV (Doanh số) at shop / product / flow level = Shopee's "Doanh số" for confirmed orders.
   At order-line level, GMV = deal price × qty (before the shop voucher). A reconciliation check
   compares Σ order-line GMV with the export; a gap > 2 % is shown as a data warning, never hidden.
@@ -103,7 +103,7 @@ A card always carries: metric key, flow/lever, product id, change_kind, the ₫ 
 - **Chi for the daily cap** = ads + voucher + khuyến mãi + combo + commission (same chi as ②).
 - **Packaging** is per order line (one pack per product line), set per SKU.
 
-## 10. Checked against Shopee documents and ORY's exports (2026-11-03)
+## 10. Checked against Shopee documents and client shop B's exports (2026-11-03)
 Sources: Học viện Shopee articles 2150 (Phí Xử Lý Giao Dịch, 24-04-2026), 2139 (Phí Cố Định non-Mall,
 14-05-2026), 25223 (Phí Hạ Tầng, 12-06-2025); ads.shopee.vn/learn/faq/119/634 (Theo dõi hiệu quả chiến dịch).
 - **Phí cố định** (non-Mall): % by category (VAT incl.), **per item**, base = giá sản phẩm trước Shopee trợ giá
@@ -115,7 +115,7 @@ Sources: Học viện Shopee articles 2150 (Phí Xử Lý Giao Dịch, 24-04-202
 - All three are charged only on delivered orders ("Đã giao") or refunds accepted as "Hoàn tiền ngay"
   (except "Chưa nhận được hàng"). Profit uses delivered orders; confirmed-but-cancelled orders carry no fee
   and no profit. The income export (M2) is the actual and wins over the formula.
-- **Voucher cost** = seller-borne discount × orders that used it: ORY's voucher exports reconcile exactly
+- **Voucher cost** = seller-borne discount × orders that used it: client shop B's voucher exports reconcile exactly
   (e.g. a 5.000đ voucher × 74 confirmed orders = 370.000đ "Chi phí"). So extra spend on a card = extra
   voucher cost + the discount on predicted extra orders (as implemented). "Voucher Thông Minh" created by
   Shopee from the ads service also carries a seller "Chi phí" and counts as voucher spend.
@@ -127,12 +127,12 @@ Sources: Học viện Shopee articles 2150 (Phí Xử Lý Giao Dịch, 24-04-202
 - **Not covered by any Shopee document** (our accounting rule, kept): for a partially costed product, its ad
   spend counts in proportion to its covered share of buyer_paid (§9).
 
-### 10a. Fixed-fee rates for ORY's categories (non-Mall, from 23/05/2026, VAT incl.)
+### 10a. Fixed-fee rates for client shop B's categories (non-Mall, from 23/05/2026, VAT incl.)
 Source: "Shopee non-Mall_ Phi Co Dinh tu 23.05.2026.pdf" (attachment of article 2139, 47 pages).
-| Category (L1 › L2 › L3) | Rate | ORY products | Category source |
+| Category (L1 › L2 › L3) | Rate | client shop B products | Category source |
 |---|---|---|---|
-| Nhà cửa & Đời sống › Dụng cụ nhà bếp › Tạp dề & găng tay nấu nướng | 15,00 % | Găng tay STAHAUS, Găng TPE | affiliate conversion report |
-| Nhà cửa & Đời sống › Dụng cụ chăm sóc nhà cửa › Túi nilon & túi rác | 10,00 % | Túi Bio STAHAUS | affiliate conversion report |
+| Nhà cửa & Đời sống › Dụng cụ nhà bếp › Tạp dề & găng tay nấu nướng | 15,00 % | Găng tay BRANDB, Găng TPE | affiliate conversion report |
+| Nhà cửa & Đời sống › Dụng cụ chăm sóc nhà cửa › Túi nilon & túi rác | 10,00 % | Túi Bio BRANDB | affiliate conversion report |
 | Nhà cửa & Đời sống › Dụng cụ chăm sóc nhà cửa › Phụ kiện giặt là | 10,50 % | Hae | affiliate conversion report |
 | … › Dụng cụ chăm sóc nhà cửa › Chất tẩy rửa | 10,50 % | nước rửa chén (likely) | to confirm from product category |
 | … › Dụng cụ chăm sóc nhà cửa › Miếng bọt biển, miếng chà vệ sinh | 10,00 % | xơ mướp (likely) | to confirm |
@@ -152,8 +152,8 @@ No targets set → fall back to expected ΔGMV/tháng (P25) under the same filte
 "Xếp theo" switch keeps ₫ GMV/ngày, ₫ lợi nhuận/ngày and the five numbers as alternatives.
 Model use and learning loop: as described to the owner 2026-11-03 (flow baseline = band + counterfactual;
 lift model ported to Shopee = predicted range; calibration per change_kind from frozen predictions vs
-ADR-077 readings; coverage scored; acceptance stats from approve/dismiss/whatif_adjusted; ORY learns from
-ORY only — no pooling, ADR-116 / Shopee ToS §6.2(c)).
+ADR-077 readings; coverage scored; acceptance stats from approve/dismiss/whatif_adjusted; client shop B learns from
+Client shop B only — no pooling, ADR-116 / Shopee ToS §6.2(c)).
 
 ## 12. Recommendation card families (owner, 2026-11-03)
 Every card belongs to one family; §8 maps critical metrics to families and change kinds.
@@ -179,12 +179,12 @@ Every card belongs to one family; §8 maps critical metrics to families and chan
   "giá vốn thật" % and "giả định 1/3" % of buyer_paid. Supersedes §9's "shop profit in đồng only at 100 %
   coverage": profit in đồng is shown, labelled with the assumed share. Packaging fallback = 0 (labelled).
 
-## 14. Order basis and GMV reconciliation, proven on ORY's order exports (2026-11-03, Step 2)
+## 14. Order basis and GMV reconciliation, proven on client shop B's order exports (2026-11-03, Step 2)
 - Seller Centre's "Đơn đã xác nhận" = orders **with a payment time** ("Thời gian đơn hàng được thanh toán"), even if
-  later cancelled. On ORY October 01–28: 121 orders, AOV = Σ(deal × qty − shop voucher) ÷ orders = 172.025đ — equal to
+  later cancelled. On client shop B October 01–28: 121 orders, AOV = Σ(deal × qty − shop voucher) ÷ orders = 172.025đ — equal to
   the client's own figure; per day 28/28 match shop-stats. GMV gap vs `Tổng doanh số` (confirmed): +0,01 %.
 - Profit still uses delivered / refund-accepted orders only (§4); the confirmed basis is for GMV, orders and AOV.
-- **Shopee changed the `Doanh số` definition in 2026** (ORY mapping note: no longer net of Shopee subsidy). For periods
+- **Shopee changed the `Doanh số` definition in 2026** (client shop B mapping note: no longer net of Shopee subsidy). For periods
   before 2026 the reconciliation target is Σ(deal × qty − shop voucher − Shopee voucher) (Nov 2025: within +2,0 %;
   the 2026 formula would be +18 %). The 2 % gate uses the formula for the period's definition.
 

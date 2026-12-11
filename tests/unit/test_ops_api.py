@@ -508,12 +508,12 @@ async def test_invite_and_accept_moves_the_shop_and_keeps_ops_access(session, fa
     async with _client_as(session, staff_user) as client:
         created = await client.post(
             f"/v1/ops/shops/{shop.id}/invites",
-            json={"email": "ThaoNhi@Gmail.com", "keep_ops_access": True},
+            json={"email": "LanChi@Gmail.com", "keep_ops_access": True},
         )
     assert created.status_code == 201
     assert created.json()["email_sent"] is True
     mail = fake_mailer.sent[0]
-    assert mail.to == "thaonhi@gmail.com"
+    assert mail.to == "lanchi@gmail.com"
     token = mail.accept_url.split("#")[1]
     shop_id, run_id = shop.id, run.id
 
@@ -524,7 +524,7 @@ async def test_invite_and_accept_moves_the_shop_and_keeps_ops_access(session, fa
         )
     assert wrong.status_code == 403
 
-    seller = await make_user(session, email="thaonhi@gmail.com")
+    seller = await make_user(session, email="lanchi@gmail.com")
     seller_id = seller.id
     async with _client_as(session, seller) as client:
         preview = await client.post("/v1/shop-invites/preview", json={"token": token})

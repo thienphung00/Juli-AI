@@ -48,7 +48,7 @@ function page(html: string): Document {
   return document;
 }
 
-/** A trimmed get_one_order answer whose only line is a combo parent with no SKU (as ORY's). */
+/** A trimmed get_one_order answer whose only line is a combo parent with no SKU (as client shop B's). */
 function comboAnswer(id = "5001", sn = "261123AAAAAAAA"): unknown {
   return trimOrderDetail({
     code: 0,

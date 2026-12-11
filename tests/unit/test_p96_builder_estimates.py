@@ -1,4 +1,4 @@
-"""P96: the builder's estimates follow the size of the change (bug sweep 2026-11-05, ORY).
+"""P96: the builder's estimates follow the size of the change (bug sweep 2026-11-05, client shop B).
 
 Every test here failed on the code before P96. Pure prediction tests first, then the builder's
 typed versions on the synthetic reco shop (``tests/support/shopee_reco``, SQLite, invented
@@ -190,7 +190,7 @@ async def test_a_voucher_nobody_qualifies_for_gains_nothing(session, shop):
     v = await one(
         session, shop, kind="voucher", discount_type="amount", value=5000, min_spend=10_000_000
     )
-    assert p50(v) in (0, None) and v["cost"]["amount"] == 0  # was +59.920 đ on ORY
+    assert p50(v) in (0, None) and v["cost"]["amount"] == 0  # was +59.920 đ on client shop B
     assert v["break_even"]["reason"] == "no_qualifying_orders"
     assert v["break_even"]["reason_text"] == "Chưa có đơn nào đạt đơn tối thiểu."
 

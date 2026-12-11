@@ -17,9 +17,9 @@ Contract: `fasttrack/contracts/p90-metrics.md` §8 (wiring), §11 (ranking).
 ADR-120 defines what is shown and computed exactly (fees, profit, floor, what-if "chắc chắn"). This ADR
 defines where models and the local buyer simulation (`~/juli-sim-pilot`, D35–D37, D45, D61) enter:
 detection, candidate screening, the predicted range ("dự kiến"), ranking — and how every executed
-recommendation and its measured outcome refines them. Constraints: ORY has ~4 orders/day (most single
-cards are "khó kết luận" under ADR-107 §7); ORY holds no `pooled_training` consent and Shopee ToS
-§6.2(c) forbids pooled seller aggregates; the simulation did not beat its baseline on ORY's one test
+recommendation and its measured outcome refines them. Constraints: client shop B has ~4 orders/day (most single
+cards are "khó kết luận" under ADR-107 §7); client shop B holds no `pooled_training` consent and Shopee ToS
+§6.2(c) forbids pooled seller aggregates; the simulation did not beat its baseline on client shop B's one test
 (sim-pilot findings ledger E7).
 
 ## Decisions
@@ -50,12 +50,12 @@ cards are "khó kết luận" under ADR-107 §7); ORY holds no `pooled_training`
    - approve / dismiss reasons / expiry / `whatif_adjusted` feed **acceptance statistics** (ranking and
      default slider values) — never evidence that an action works.
    Stacked changes on one product in one window are measured as one bundle or excluded from calibration.
-5. **Bootstrapping ORY.** ORY's past changes — the Shopee ad change log (`ops_log_*.csv`) and 12 months
-   of voucher history — are scored once as natural experiments to give the first ORY calibration.
-6. **No pooled forecasts.** ORY's lift calibration and forecasts learn from ORY only plus public priors
-   (ADR-116 client layer); ORY's results never enter a forecast or lift model used for other shops, and
-   vice versa. Exception by ORY's own consent (01/11/2026): the shared buyer simulation may be calibrated
-   with ORY's Seller Centre product numbers (data set `ory_sc_sim_calibration`). New model versions for a shop pass ADR-115 offline →
+5. **Bootstrapping client shop B.** client shop B's past changes — the Shopee ad change log (`ops_log_*.csv`) and 12 months
+   of voucher history — are scored once as natural experiments to give the first client shop B calibration.
+6. **No pooled forecasts.** client shop B's lift calibration and forecasts learn from client shop B only plus public priors
+   (ADR-116 client layer); client shop B's results never enter a forecast or lift model used for other shops, and
+   vice versa. Exception by client shop B's own consent (01/11/2026): the shared buyer simulation may be calibrated
+   with client shop B's Seller Centre product numbers (data set `client_shop_b_sc_sim_calibration`). New model versions for a shop pass ADR-115 offline →
    shadow → rollout → rollback; until then the rules path ranks live cards.
 7. **Buyer simulation — where it is used.**
    | Design part | Use | KPI |
@@ -64,7 +64,7 @@ cards are "khó kết luận" under ADR-107 §7); ORY holds no `pooled_training`
    | Candidate pre-screen | variants (title, cover, pack size, combo, voucher threshold) through the token-free funnel + `juli_rules`; drop those predicted worse than the current listing | CTR, CTOR, AOV |
    | Keywords | per core keyword (max 5, ADR-120 d.11): search-context card win rate vs that keyword's competitors, with volume and rank → title placement | search views, CTR |
    | Combos / packs | quantity model (nested logit, pack offset) → AOV / units for sets, thresholds, gift vs voucher | AOV, orders |
-   | Voucher what-if | segment shares → prior for usage rate u and extra orders until ORY has its own voucher results | CTOR, orders |
+   | Voucher what-if | segment shares → prior for usage rate u and extra orders until client shop B has its own voucher results | CTOR, orders |
    | Expected outcome | simulated effect (median, 90 % range) per product × change_kind = the lift model's prior | all |
    | Ranking | "đáng thử" pick (knowledge gradient) | — |
    Not used for impressions (an input to the simulation) or for margin (the profit package converts
@@ -74,24 +74,24 @@ cards are "khó kết luận" under ADR-107 §7); ORY holds no `pooled_training`
    product × change_kind × segment the predicted relative effect {med, lo90, hi90}, the knowledge-gradient
    value and the run id. An Ops import (audited) writes it to a run table; the prediction service reads it
    as a weighted prior. Paid LLM runs (`sim.py`) need the owner's explicit approval and cost estimate.
-9. **Consent scope.** ORY's Seller Centre numbers may calibrate the shared simulation (ORY, 01/11) **and ORY's
+9. **Consent scope.** client shop B's Seller Centre numbers may calibrate the shared simulation (client shop B, 01/11) **and client shop B's
    own forecasts** (client layer, `service` consent; owner 03/11, no re-verification), never a pooled forecast /
-   lift model — `juli-client-ops/clients/ory/compliance/data_register.md`, section 03/11/2026.
+   lift model — `juli-client-ops/clients/client-shop-b/compliance/data_register.md`, section 03/11/2026.
 10. **Order (after the P90 field spec is approved):** (1) port the funnel to Shopee (search / discovery
-    contexts, Shopee card elements, ORY competitors per core keyword, ORY segment shares from
-    `sales_composition`) and validate on ORY's frozen Sep–Oct months; (2) export format + Ops import;
+    contexts, Shopee card elements, client shop B competitors per core keyword, client shop B segment shares from
+    `sales_composition`) and validate on client shop B's frozen Sep–Oct months; (2) export format + Ops import;
     (3) simulation priors in the lift model with the per-change_kind gate; (4) Phân tích segment cause
     (Ops only); (5) the "đáng thử" slot.
 
 ## Consequences
 
 - New: Shopee lift-model port, prediction freeze, Shopee impact reader, calibration and coverage jobs,
-  acceptance statistics, simulation import table, natural-experiment backfill for ORY.
+  acceptance statistics, simulation import table, natural-experiment backfill for client shop B.
 - Seller copy never names a model, the simulation or personas; "dự kiến" ranges only.
-- Until calibration exists, ranges are wide and labelled; single ORY cards will often read "khó kết luận".
+- Until calibration exists, ranges are wide and labelled; single client shop B cards will often read "khó kết luận".
 
 ## Alternatives rejected
 
-- **Simulation output as the expected outcome** — not validated on ORY (E7); it is a prior, gated.
-- **Pooling ORY with other shops** — no consent; Shopee ToS §6.2(c).
+- **Simulation output as the expected outcome** — not validated on client shop B (E7); it is a prior, gated.
+- **Pooling client shop B with other shops** — no consent; Shopee ToS §6.2(c).
 - **Learning from approvals as if they were effects** — acceptance is not impact.

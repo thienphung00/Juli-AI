@@ -3,7 +3,7 @@
 Started 2026-11-11, in parallel with Session 1 (`p100-a/b/c/g`). Source: `p100-session-briefs.md`
 §B.2, §B.18, §B.22–23, §F. Base: `fasttrack/p99-combo` 250217be + 55922fb7 (§J).
 Standing rules unchanged (ask before push/tag/SSH/merge; never write client shop A `2b1da87b-…` or
-ORY; synthetic data only in the repo; the owner runs every prod command).
+Client shop B; synthetic data only in the repo; the owner runs every prod command).
 
 ## What exists today (read 2026-11-11)
 
@@ -22,7 +22,7 @@ ORY; synthetic data only in the repo; the owner runs every prod command).
 
 ### S2-A — synthetic shop generator + loader (data-platform)
 - `scripts/sample_shop/`: a deterministic generator (fixed seed) of a minimal Shopee shop: 6
-  products (household goods, synthetic brand and names, ORY-like price/AOV/traffic shapes,
+  products (household goods, synthetic brand and names, client shop B-like price/AOV/traffic shapes,
   1–3 variations each), 30 days ending on a given date, every day present. It produces
   **Connector-shaped `IngestBody` rows** for the datasets the Shopee screens read (orders +
   income, catalog/snapshot, shop + product + per-source traffic, ads campaign daily, promotions
@@ -51,7 +51,7 @@ ORY; synthetic data only in the repo; the owner runs every prod command).
 
 ## Defaults taken (owner may override)
 - 30 days (owner, 2026-11-11), no missing days (a clean shop; the missing-day path is shown on
-  ORY, not here).
+  Client shop B, not here).
 - Reviewer reaches the shop through the existing reviewer login, as an extra pin.
 
 ## S2-A result — synthetic shop generator + loader (2026-11-11)

@@ -24,7 +24,7 @@ describe("findControl", () => {
   });
 
   it("finds both fields on the real page's shape: the star is part of the label text, the title has a counter and a placeholder, the description is a block-per-line editor", () => {
-    loadPage("edit-ory-recon.html");
+    loadPage("edit-client-shop-b-recon.html");
     expect(findControl(document, "*Tên sản phẩm")?.id).toBe("title");
     expect(findControl(document, "*Mô tả sản phẩm")?.id).toBe("rich");
     // the star does not matter on either side
@@ -71,7 +71,7 @@ describe("findControl", () => {
 
 describe("writing", () => {
   it("changes only the first line of a block-per-line editor and leaves the others as they are", () => {
-    loadPage("edit-ory-recon.html");
+    loadPage("edit-client-shop-b-recon.html");
     const rich = document.getElementById("rich")!;
     const second = rich.children[1]!;
     const before = readValue(rich);
@@ -84,7 +84,7 @@ describe("writing", () => {
   });
 
   it("adds a line when the new text has more lines, and drops lines it no longer has", () => {
-    loadPage("edit-ory-recon.html");
+    loadPage("edit-client-shop-b-recon.html");
     const rich = document.getElementById("rich")!;
     expect(writeValue(rich, "a\nb\nc\nd")).toBe(true);
     expect(rich.children).toHaveLength(4);

@@ -87,7 +87,7 @@ async def pilot_shop_ids(session: Any) -> list[uuid.UUID]:
             .all()
         )
     # F7 (owner: "everything automatic"): every real Shopee shop with an executed card is measured
-    # too, not only the Ops "pilot" stage (ORY had no stage row, so its cards were never measured).
+    # too, not only the Ops "pilot" stage (B had no stage row, so its cards were never measured).
     # The shop's kind and cards are read inside each shop's own scope (RLS), never under the Ops
     # role. The sample shop stays out (its rows are reloaded, never learned from).
     # r4 (30/11): the kind was read once for every shop OUTSIDE any scope; as the worker role

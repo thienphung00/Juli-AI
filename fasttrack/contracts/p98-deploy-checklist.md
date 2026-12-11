@@ -41,12 +41,12 @@ by `funnel_check` (logs `shopee_funnel_mismatch`, never corrects, never fails th
    ```
    then the same without `--dry-run`. It prints the days rebuilt and the funnel mismatches found. Until a shop
    is backfilled, screens fall back to the old traffic numbers with a note.
-2. **Reload Juli Connector 0.3.14** on ORY's Chrome: build `apps/connector` (`pnpm run build`), copy `dist/`
+2. **Reload Juli Connector 0.3.14** on client shop B's Chrome: build `apps/connector` (`pnpm run build`), copy `dist/`
    over the folder chrome://extensions shows as "Loaded from", press Reload (never Remove — it drops the
    pairing). Next run: the stale "tạm dừng" lines clear; if the orders reader still fails, its reason is now in
    `lastRun.outcomes` (service-worker console) and the page-1 orders still post.
-3. **Check in Ops › Shopee › Lệch số liệu** for ORY (last 14 days): an empty list, or mismatches to explain.
-4. **Spot-check the numbers once** on ORY: Tổng quan, Phân tích, Sản phẩm and a builder "before" show the same
+3. **Check in Ops › Shopee › Lệch số liệu** for client shop B (last 14 days): an empty list, or mismatches to explain.
+4. **Spot-check the numbers once** on client shop B: Tổng quan, Phân tích, Sản phẩm and a builder "before" show the same
    Lượt xem, CTR, CTOR, Đơn, AOV, GMV and Lợi nhuận for the same window (ADR-122 d.2, d.14).
 
 ## 6. What changes for the seller
@@ -56,7 +56,7 @@ by `funnel_check` (logs `shopee_funnel_mismatch`, never corrects, never fails th
 - One Lợi nhuận on every screen (ShopMetrics, scaled to shop totals, tagged "ước tính theo tỉ lệ"); CTOR =
   đơn (theo Tổng quan) ÷ lượt nhấp.
 - Two margins per variation: Biên ở giá bán (chắc chắn) and Biên cuối (ước tính); no 1/3 giá vốn fallback.
-- Ads and Affiliate show cost and break-even only until ORY's own history measures them.
+- Ads and Affiliate show cost and break-even only until client shop B's own history measures them.
 - The ads-edit options are hidden from the builder.
 
 ## 7. Rollback

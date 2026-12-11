@@ -77,7 +77,7 @@ async def test_a_title_shows_no_uplift_until_measured(session, shop):
         shop,
         kind="title",
         item_id="1001",
-        title="Găng tay tự hủy sinh học STAHAUS, găng tay dùng một lần, găng tay nitrile y tế",
+        title="Găng tay tự hủy sinh học BRANDB, găng tay dùng một lần, găng tay nitrile y tế",
         keywords=["găng tay"],
     )
     assert v["ok"] is True and v["result"]["estimable"] is False

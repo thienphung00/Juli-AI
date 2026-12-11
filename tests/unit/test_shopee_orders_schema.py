@@ -162,7 +162,7 @@ ROWS = [
         "campaign_id": "555000111",
         "occurred_at": "2026-10-05T10:00:00",
         "actor_kind": "user",
-        "actor": "ory.shop",
+        "actor": "ClientShopB.shop",
         "event_type": "Thay đổi ngân sách",
         "detail": "Ngân sách hàng ngày: ₫100.000 -> ₫150.000",
         "budget_from": 100000,

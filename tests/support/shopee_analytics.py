@@ -38,8 +38,8 @@ NOW = datetime(2026, 10, 8, 3, 0)
 DAILY_SHOP_GMV = Decimal(275_000)
 DAILY_FLOW_GMV = Decimal(270_000)  # card 170k + trang shop 30k + video 20k + lien ket 50k
 ITEMS = {
-    "1001": ("Găng tay tự hủy sinh học STAHAUS", "G1"),
-    "1002": ("Nước rửa chén Ory 500ml", "N1"),
+    "1001": ("Găng tay tự hủy sinh học BRANDB", "G1"),
+    "1002": ("Nước rửa chén ClientShopB 500ml", "N1"),
     "1003": ("Túi rác tự hủy sinh học", "T1"),
 }
 
@@ -410,8 +410,8 @@ def voucher_rows(shop_id: uuid.UUID) -> list[PlatformPromotion]:
         )
 
     return [
-        one("Ory 2k", 2, 4_000),
-        one("Ory 1k", 1, 1_000),
+        one("ClientShopB 2k", 2, 4_000),
+        one("ClientShopB 1k", 1, 1_000),
         one("Voucher Thông Minh", 1, 700, True),
     ]
 

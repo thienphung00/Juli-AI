@@ -26,11 +26,11 @@ describe("Xem như shop (OpsViewAs.dc.html, D25.3 amended: always read-only)", (
     );
     render(<OpsViewAs api={{ viewSession }} baseFetch={fetchStub as unknown as typeof fetch} me={ME} shopId={SHOP_ID} />);
     const banner = await screen.findByTestId("view-as-banner");
-    await waitFor(() => expect(banner).toHaveTextContent("Đang xem như Mỹ phẩm Thảo Nhi · chỉ xem, không ghi được"));
+    await waitFor(() => expect(banner).toHaveTextContent("Đang xem như Mỹ phẩm Lan Chi · chỉ xem, không ghi được"));
     expect(banner).toHaveTextContent("Phiên xem được ghi nhật ký · không hiện dữ liệu người mua");
     expect(viewSession).toHaveBeenCalledWith(SHOP_ID, "view");
     // D27.8: viewing a shop makes it the current shop for Mô phỏng
-    expect(JSON.parse(window.localStorage.getItem(CURRENT_SHOP_KEY) ?? "{}")).toEqual({ id: SHOP_ID, name: "Mỹ phẩm Thảo Nhi" });
+    expect(JSON.parse(window.localStorage.getItem(CURRENT_SHOP_KEY) ?? "{}")).toEqual({ id: SHOP_ID, name: "Mỹ phẩm Lan Chi" });
     expect(screen.queryByRole("button", { name: /Làm thay seller/ })).toBeNull();
     // P22: no blanket disabled wrapper — reading works; write controls are disabled one by one (ops-p22.test).
     expect(screen.getByTestId("seller-view").tagName).not.toBe("FIELDSET");

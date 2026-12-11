@@ -169,7 +169,7 @@ Real files arrived (header names only recorded here; files stay outside the repo
   platform fee incl. Phí hạ tầng and the Voucher Xtra service fee, net shipping cost to the seller (thực tế − trợ giá
   Shopee − người mua trả − PiShip hoàn), return-shipping and failed-delivery shipping, refunds, lost-parcel
   compensation, affiliate commission per order, withheld VAT/PIT, payout. Loaded for Aug–Oct 2026 (3 files).
-- Findings on ORY (Aug–Oct 2026): **Thuế GTGT = Thuế TNCN = 0 in every order** → Shopee withholds nothing (consistent
+- Findings on client shop B (Aug–Oct 2026): **Thuế GTGT = Thuế TNCN = 0 in every order** → Shopee withholds nothing (consistent
   with a company that invoices VAT itself — titles say "Có VAT"); **Phí Dịch Vụ = Voucher Xtra fee ≈ 5,5 % of product
   value** every month; Phí hạ tầng 3.000đ/order confirmed; fixed fee ≈ 13,7 %, transaction fee 6 % as in §10.
 - **VAT for a company seller** (new): profit after the seller's own VAT = buyer-paid revenue ÷ (1 + VAT rate) when the
@@ -191,11 +191,11 @@ Real files arrived (header names only recorded here; files stay outside the repo
   / variations / status / stock from the product snapshot).
 - **Import from a file** (Cài đặt › Đề xuất, `.xlsx`, preview → apply with reason, versioned like the seller import):
   columns ref (e.g. TD1, XM3), item id, change kind, before, after (title / description / variation table / image ref),
-  reason, chi phí, ngày thực hiện, cửa sổ đo (days), depends_on (refs), ORY decision (đồng ý / không / chỉnh sửa),
+  reason, chi phí, ngày thực hiện, cửa sổ đo (days), depends_on (refs), client shop B decision (đồng ý / không / chỉnh sửa),
   status (chưa / đang / hoàn thành). Each row → a manual card (`origin = "import"`, JC code, `external_ref` kept for the
   export). Rows already executed carry their real execution date; measurement baseline comes from history. Validation:
   title > 100 chars, unknown item, two changes of one product on different days within 3 days (D-7 warning).
-- **Connector fill-in** (flag `fill_listing`, ORY pilot shop only): on the product edit page the Connector fills the title
+- **Connector fill-in** (flag `fill_listing`, client shop B pilot shop only): on the product edit page the Connector fills the title
   and the first line of the description with the card's approved value and highlights them; it never clicks Save /
   Cập nhật / Xác nhận / Ẩn. Cover image: offered as a download to drop in by hand. Variation restructure: a step checklist
   beside the page (no fill). Hide / relist: page opened only. Field location by visible label text, verified once by a
@@ -212,15 +212,15 @@ Real files arrived (header names only recorded here; files stay outside the repo
 - Income "Phí vận chuyển – Người bán hỗ trợ": stored as reference, not subtracted; Ops warning the first time a
   non-zero value arrives.
 - VAT flags apply to card what-ifs too (versions, compare, plan totals) so card Δ profit matches shop profit.
-- Connector fill-in: read-only recon of ORY's product edit page now (field labels, the page's own detail call); fill-in
-  for ORY ships in P91 if the recon confirms the labels.
+- Connector fill-in: read-only recon of client shop B's product edit page now (field labels, the page's own detail call); fill-in
+  for client shop B ships in P91 if the recon confirms the labels.
 
 ## Waves
 1. Backend core (D-1, D-2, D-4, D-5) ‖ Backend manual + compare + combo (D-3) ‖ Design artboards (all of D-1..D-10).
    Parallel; file ownership below.
 1b. After core + manual merge: Backend plan + aggregation + measurement + plan codes (D-6, D-7, D-8, D-10) ‖ Backend KOL (D-9) ‖ Backend income + cost import (D-12) ‖ Listing changes + import + Connector fill-in (D-13).
 2. Owner approves the artboards. **Done 2026-11-04** (19 artboards in `docs/product/design/shopee-shop/`, branch merged).
-3. Frontend Demo + Ops ‖ integration tests on ORY data. Then one deploy.
+3. Frontend Demo + Ops ‖ integration tests on client shop B data. Then one deploy.
 
 File ownership in wave 1 (no agent edits another's files; the orchestrator integrates):
 - Core: `ranking.py`, `service.py`, `store.py`, `config.py`, `generators.py`, `listing.py`, `cards.py`,

@@ -308,7 +308,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      and a difference counts only beyond it.
   6. **Trust (G13A):** at first the score only picks variants and stratifies; it ranks cards
      only after ≥ 10 groups show a rank correlation ≥ 0.3 with real D34 results.
-  7. **Pilot (G10, G14):** client shop A (TikTok Shop) and Ory (Shopee), 10 products each, 50
+  7. **Pilot (G10, G14):** client shop A (TikTok Shop) and client shop B (Shopee), 10 products each, 50
      personas, grid 4 variants (original, Juli's proposal, 2 alternatives) + page 2 variants,
      GPT-5.4 nano. A cost estimate is printed and confirmed before the run, with a hard stop.
      Inputs and results stay outside the repo (shop data and reviews are never committed). The
@@ -511,7 +511,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      check (left < 58 %, A/A ≈ 50 %) the owner approves.
   6. **Feature audit (T6A):** Shopee delivery (−11 %) and pack value (−6 %) re-checked with
      shop-size / unit-price controls; kept as "dig deeper" if the sign survives, fixed if a bug.
-  7. **No model numbers for Ory / Shopee cards (T7A):** within-niche pairwise accuracy 50 %;
+  7. **No model numbers for client shop B / Shopee cards (T7A):** within-niche pairwise accuracy 50 %;
      cards use rule diagnostics and group tests only; the model is used at niche / shop level;
      reopen when within-niche pairwise accuracy > 58 %.
   8. **Next data (T8A):** FastMoss snapshot 2 ≈ 2026-10-20 (same 46 keywords); join client shop A's
@@ -1291,7 +1291,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   expected-sign lever rule, pre-registered persistence baseline); funnel PRIORS_VERSION 2026-10-17c,
   inner-fold calibrated CTR interval, selection `infold`, CTOR pooling recorded only, quantity
   report-only, D34 replaced by independent tests (D57). Step 14 runs once per frozen set through
-  `ml_guard.final_test`: FastMoss snapshot 2 (~2026-10-20), Ory new-shop set, client shop A after
+  `ml_guard.final_test`: FastMoss snapshot 2 (~2026-10-20), client shop B new-shop set, client shop A after
   2026-10-08, pooled independent tests when enough exist. Metric.vn and FastMoss snapshot 2 feed
   the next optimisation round only after Step 14.
 
@@ -1424,7 +1424,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   11. Citations: Luật 91/2025/QH15 + Nghị định 356/2025/NĐ-CP (NĐ 13/2023 replaced 01/01/2026).
   12. Paid fees are never refunded.
   13. Pages show the date only, no version number.
-  14. Scope: **website only** (/terms VI, /privacy VI + EN); the md v2 sources and the Ory contract are
+  14. Scope: **website only** (/terms VI, /privacy VI + EN); the md v2 sources and the client shop B contract are
       not touched (DEBT); the contract still prevails for the pilot shop.
   15. E-mail notices use the existing SMTP mailer (`services/ops/mailer.py`); Resend, the owner's
       pick when told no mailer existed, is deferred (DEBT).
@@ -1740,7 +1740,7 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
      the reviewer's and stops at the same confirmation before any TikTok write, then writes
      through the same sandbox leg as Duyệt. "Giữ thay đổi" and Seller Center "applied" stay off.
 
-- **D76** — Client data lanes, consent and model split for the NDA with Ory (grill, owner,
+- **D76** — Client data lanes, consent and model split for the NDA with client shop B (grill, owner,
   2026-10-26; log `docs/product/client-data-compliance/GRILL_LOG.md` D0–D9) →
   [ADR-116](../docs/adr/116-client-data-lanes-consent-and-model-split.md). Client lane = any
   non-public client data (API, sub-account exports, Connector, client files); public scrapes,
@@ -1795,12 +1795,12 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
     for audit (Juli Ops) and never emitted; a stored `assistant.text` of an older model-driven
     run renders nothing in the run panel.
 
-- **D82** — Shopee shop view from broad to precise for ORY (owner, 2026-11-03, grill after the
-  ORY meeting of 03/11). Full record: [ADR-120](../docs/adr/120-shopee-precise-shop-view-profit-floor-and-sources.md).
-  1. ORY data may live on the hosted backend (sub-processor approved, no re-verification needed); C13 / D8 lifted for ORY only.
+- **D82** — Shopee shop view from broad to precise for client shop B (owner, 2026-11-03, grill after the
+  Client shop B meeting of 03/11). Full record: [ADR-120](../docs/adr/120-shopee-precise-shop-view-profit-floor-and-sources.md).
+  1. Client shop B data may live on the hosted backend (sub-processor approved, no re-verification needed); C13 / D8 lifted for client shop B only.
   2. Nav: Tổng quan / Phân tích / Sản phẩm (+ sub-tabs) / Quyết định; Cài đặt in the avatar menu.
   3. Tổng quan = GMV tree × sources (traffic; price lever; ads as overlay) × products.
-  4. The ORY executive's five numbers (% giảm giá, doanh thu thêm / chi thêm, biên cuối, số đơn,
+  4. The client shop B executive's five numbers (% giảm giá, doanh thu thêm / chi thêm, biên cuối, số đơn,
      AOV) in VND and %, plus a spend cap, head every view and card.
   5. Ranking kept and extended: source chip, "Xếp theo" switch, rows add up.
   6. Red line = floor price per SKU (absolute / operating); max discount derived from it.
@@ -1817,8 +1817,8 @@ next number. Mark owner-unconfirmed ones as PROPOSED.
   2. Every proposal freezes its predictions; finished cards calibrate the lift model per change_kind and
      score coverage; approvals / dismissals only feed acceptance statistics.
   3. juli-sim-pilot is a prior and pre-screen, gated per change_kind; stays local; exports priors/v1.
-  4. ORY Seller Centre data may calibrate the simulation and ORY's own forecasts; never pooled.
-- **D84** — Tự tạo phương án estimates follow the lever (owner, 2026-11-05, after the ORY Ops bug sweep).
+  4. Client shop B Seller Centre data may calibrate the simulation and client shop B's own forecasts; never pooled.
+- **D84** — Tự tạo phương án estimates follow the lever (owner, 2026-11-05, after the client shop B Ops bug sweep).
   1. The predicted gain scales with the lever's size for every kind, not only price: voucher discount ÷ AOV
      against a 5 % reference (0–2× the prior), gift cost ÷ AOV, add-on % off, combo / set discount, commission change.
   2. Only orders that qualify count (minimum spend share; none qualifying → no gain).

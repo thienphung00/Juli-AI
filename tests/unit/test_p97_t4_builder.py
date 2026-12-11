@@ -679,7 +679,7 @@ def test_campaign_rows_carry_the_campaign_key_and_no_rows_means_the_card_scope()
 async def test_a_tiers_combo_sheet_has_only_text_steps(session, shop):
     """P100: the card page renders each step's before/after as text. The machine-readable
     `tiers` list ([{units, value}]) once became a step of its own and crashed the seller card
-    (React #31 on ORY's JC-2611-0101); the "Mức ưu đãi N" lines already carry the tiers."""
+    (React #31 on shop B's JC-2611-0101); the "Mức ưu đãi N" lines already carry the tiers."""
     await add_baskets(session, shop)
     _USER_IDS[shop.shop_id] = shop.user.id
     actor = manual.Actor("staff", shop.user.id, shop.user.id)
@@ -701,7 +701,7 @@ async def test_a_programme_price_not_below_today_is_refused_with_the_smallest_re
     session, shop
 ):
     """P100: %GIẢM is off Giá gốc (seed: list 100.000đ, buyers pay 90.000đ). 10% lands on today's
-    price -- no discount at all -- yet the engine once modelled it as one (ORY: a deeper running
+    price -- no discount at all -- yet the engine once modelled it as one (shop B: a deeper running
     programme made 10% a price RISE with a CTOR uplift and no cost). Refuse and name the floor."""
     v = await one(
         session, shop, kind="product_discount", item_id="1001",

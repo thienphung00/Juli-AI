@@ -241,7 +241,7 @@ def test_units_and_shapes_follow_what_the_connector_posts(sample):
 
 def test_no_real_shop_name_or_id_is_in_the_data(sample):
     text = json.dumps([(p.dataset, p.body) for p in sample.posts], ensure_ascii=False).casefold()
-    assert not re.search(r"\bory\b|stahaus|1862f13b|2b1da87b", text)
+    assert not re.search(r"1862f13b|2b1da87b", text)
     assert not public_repo_names.has_hit(text, public_repo_names.load_hashes())
 
 

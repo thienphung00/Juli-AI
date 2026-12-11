@@ -942,7 +942,7 @@ async def test_listing_levers_have_a_range_or_say_they_cannot(session, shop):
         shop,
         kind="title",
         item_id="1001",
-        title="Găng tay tự hủy sinh học STAHAUS hộp 100 chiếc, găng tay dùng một lần",
+        title="Găng tay tự hủy sinh học BRANDB hộp 100 chiếc, găng tay dùng một lần",
         keywords=["găng tay"],
     )
     assert title["driver"]["target_metric"] == "views"

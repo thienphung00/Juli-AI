@@ -20,7 +20,7 @@ plan steps read only. `infra/safe-alembic-upgrade.sh` finds nothing pending and 
 |---|---|---|---|
 | `SHOPEE_BUILDER_LLM` | API environment (AWS secret `juli/api/production`) | **on** (unset = on; `0` / `false` / `no` / `off` = off) | The builder's text drafts (Tiêu đề, Ảnh bìa, Mô tả). Needs `OPENAI_API_KEY` and the shop's `llm_processing` consent as before; without them the drafts say "LLM tắt" and the manual edit still works. Set `0` to stop all drafts. |
 | `CONNECTOR_MARKET_SEARCH` | API environment | **on** (unset = on; `0` / `false` / `no` / `off` = off; owner 21/11, batch-1201-c) | Server switch of the Connector's public search reader. Off: `GET /v1/ingest/market/keywords` answers an empty list and `POST /v1/ingest/shopee/market_search` refuses. Since batch-1201-c it is on by default and only a Connector 0.3.38 or newer is served; set `0` to stop the search. (Was off in code at P92, when the owner turned it on after the deploy.) |
-| `CONNECTOR_MARKET_SHOP_IDS` | API environment | empty | Comma-separated Juli shop ids allowed to post market captures; empty = any shop once the switch is on. Set it to the ORY shop id (the Connector is ORY-pilot only anyway). |
+| `CONNECTOR_MARKET_SHOP_IDS` | API environment | empty | Comma-separated Juli shop ids allowed to post market captures; empty = any shop once the switch is on. Set it to the client shop B shop id (the Connector is client shop B-pilot only anyway). |
 | `NEXT_PUBLIC_P92_BUILDER` | demo web build | on (anything but `0`) | The P92 builder (all kinds, compare of 4). `0` brings back the P91 builder. |
 
 Existing, still needed: `JULI_ORDER_REF_MASTER_KEY`, `CONNECTOR_FILL_LISTING` (P91, unchanged).
@@ -45,7 +45,7 @@ None new. The market reader is driven by the Connector's own alarm (weekly per k
 
 ## 5. Post-deploy steps (in this order)
 
-1. **Smoke**: `GET /health`; Ops opens ORY; Tổng quan loads; **a product page opens without a crash** (Sản phẩm >
+1. **Smoke**: `GET /health`; Ops opens client shop B; Tổng quan loads; **a product page opens without a crash** (Sản phẩm >
    any product; this was the hotfix: version shape, partial-period GMV). On Sản phẩm the GMV basis reads
    `order_lines` (no Shopee product file for the window) or `shopee_product_period`.
 2. **Builder check (Quyết định > Tự tạo phương án)**: pick a product, Voucher: enter **5.000 / 100.000** and **10.000 /
@@ -53,13 +53,13 @@ None new. The market reader is driven by the Connector's own alarm (weekly per k
    cost at expected usage, Δ GMV / Δ orders / Δ profit and margin after. Then a Giảm giá version: the price marker
    shows (or says why there is no market price yet). Choose one version: a manual card with a JC code appears.
 3. **Connector 0.3.5 reload**: `cd apps/connector && pnpm install --frozen-lockfile && node scripts/build.mjs` (Node 20) ->
-   `apps/connector/dist` (manifest 0.3.5; new host permission `https://shopee.vn/*`). On the ORY operator's Chrome:
+   `apps/connector/dist` (manifest 0.3.5; new host permission `https://shopee.vn/*`). On the client shop B operator's Chrome:
    `chrome://extensions` -> reload the unpacked extension (Chrome asks to accept the new permission).
    **First-capture verification** (the reader is built from recon, not from a real answer): follow the "First live run
    checklist" in `docs/integrations/shopee/market-search-recon.md` (search-items call path and fields, price unit,
    which of `sold` / `historical_sold` is "Đã bán", ad marker, `shop_name` present, anti-bot on a background tab).
-   Only then set `CONNECTOR_MARKET_SEARCH=1` and `CONNECTOR_MARKET_SHOP_IDS=<ORY id>`, restart the API, let one run post, and check
-   Ops > ORY > Sản phẩm > a product with a main keyword shows "Giá thị trường" (median, P25-P75, closest listings) and the
+   Only then set `CONNECTOR_MARKET_SEARCH=1` and `CONNECTOR_MARKET_SHOP_IDS=<client shop B id>`, restart the API, let one run post, and check
+   Ops > client shop B > Sản phẩm > a product with a main keyword shows "Giá thị trường" (median, P25-P75, closest listings) and the
    **seller** page shows only median / average / number of similar listings. A schema drift pauses the dataset and
    posts nothing: fix the constants in `src/shopee/market.ts` and rebuild. No keyword = "chưa có từ khoá chính".
 4. **Demo pages**: sign in as the seller (demo.app-juli.com): Từ khóa, Quảng cáo + khuyến mãi, Đơn hàng, Sản phẩm + luồng open
@@ -67,7 +67,7 @@ None new. The market reader is driven by the Connector's own alarm (weekly per k
    (list struck) and biên with its basis per product.
 5. **Exclusions**: Cài đặt > Loại trừ sản phẩm: add a listing with a reason; it leaves cards, product rows, the builder, Phân tích
    flags and Phân tích > KOL; Tổng quan keeps the sales and shows "trong đó Xđ từ sản phẩm đã loại trừ". Undo it.
-6. **Fee backtest value**: as Ops open `GET /v1/ops/shops/<ORY>/shopee/fee-backtest?days=90`
+6. **Fee backtest value**: as Ops open `GET /v1/ops/shops/<client shop B>/shopee/fee-backtest?days=90`
    after the Income files are loaded: the mean absolute gap between formula fees and actual fees per order must be
    **<= 1 % of buyer-paid**. Record the figure in LOG. A larger gap does not block the deploy; it means the fee formula
    (and every strategy margin) needs recalibration before the owner trusts the numbers.
@@ -109,8 +109,8 @@ deploy that carries P93; P92 alone still needs no migration.
    runs nothing is lost: an owner with no row keeps access and Ops lists them as a member. Run it with the same procedure as the 101 deferred step; it is
    idempotent. Check after: `SELECT count(*) FROM shops s JOIN users u ON u.id = s.user_id WHERE (u.email IS NOT NULL OR u.phone IS NOT NULL) AND u.email NOT ILIKE
    '%@app-juli.com' AND NOT EXISTS (SELECT 1 FROM shop_members m WHERE m.shop_id = s.id AND m.user_id = u.id)` returns 0.
-3. **Smoke (ORY)**: in Ops, ORY > Cài đặt shop > "Thành viên shop": invite two e-mails (two separate links). Each person opens `/nhan-shop`, signs in with
-   their own e-mail and joins; both see ORY and act under their own name. The first accept on a shop with no seller member also takes the shop (as before). Then
+3. **Smoke (client shop B)**: in Ops, client shop B > Cài đặt shop > "Thành viên shop": invite two e-mails (two separate links). Each person opens `/nhan-shop`, signs in with
+   their own e-mail and joins; both see client shop B and act under their own name. The first accept on a shop with no seller member also takes the shop (as before). Then
    "Gỡ" one of them (in-page confirmation): that person's next request gets 403 and the shop disappears from their list; the other keeps working. Check the audit
    rows `member_add` / `member_remove`.
 4. Known limit: deleting the account of the shop's primary account (`shops.user_id`) still purges the whole shop (the existing P50-B purge); other members do not
@@ -153,7 +153,7 @@ Carries **migration `121_shop_members`** (P93, additive; head becomes `121_shop_
    write) and `RECO_REFRESH_ON_START` (the one-time recompute at API start-up). If the start-up load is a concern, deploy with
    `RECO_REFRESH_ON_START=0`, then let the 19:11 beat (or `refresh_shop` per shop) do it off-peak.
 
-## Post-deploy smoke (as Ops, then as the ORY seller)
+## Post-deploy smoke (as Ops, then as the client shop B seller)
 
 1. **Gỡ thẻ**: withdraw one open card with a reason; it leaves the seller's list and shows in Ops as withdrawn. (Undo / re-run.)
 2. **Voucher rows** show "Dự kiến dùng X/Y lượt"; changing only the quantity below the cap says "không đổi kết quả".
