@@ -1378,7 +1378,10 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
     named = named_metric_of(intent)
     if named and dec.get("mode") != "lookup":  # a named metric is never asked about (Q19)
         dec["metric"] = named
-        dec["chain"] = METRIC_CHAIN.get(named, dec.get("chain"))
+        # a metric no chain explains (the ledger's) keeps no chain: another chain's metric would
+        # replace it below and the answer would be that metric's (D432)
+        keep = None if named in LEDGER_METRICS else dec.get("chain")
+        dec["chain"] = METRIC_CHAIN.get(named, keep)
         dec["checks"]["metric"] = {"pick": named, "rule": "phrase"}
         unclear = [x for x in unclear if x[0] not in ("chain", "metric")]
         answers = {**answers, "metric_named": {"noul": 1.0}}

@@ -40,7 +40,12 @@ from juli_backend.services.analytics_agent import (
 )
 from juli_backend.services.analytics_agent import cards as cardstage
 from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
-from juli_backend.services.analytics_agent.chains import CHAIN_METRIC, ChainResult, run_chain
+from juli_backend.services.analytics_agent.chains import (
+    CHAIN_METRIC,
+    LEDGER_METRICS,
+    ChainResult,
+    run_chain,
+)
 from juli_backend.services.analytics_agent.data_service import ServiceData, SessionFactory
 from juli_backend.services.analytics_agent.frames import contract as frames_contract
 from juli_backend.services.analytics_agent.frames import writer as frames_writer
@@ -268,6 +273,16 @@ ADS_ENTITIES = frozenset({"campaign", "ads_total", "ad_line", "product_loss"})
 _KEPT_ADS_METRICS = ADS_DEPENDENT_METRICS | frozenset(
     {"break_even", "spend", "profit_per_order", "cpa"}
 )
+#: metrics no chain explains (Tổng quan's profit ladder + cancelled orders): a "why" about one
+#: says so and gives its own figure; the GMV analysis under its name is another metric's answer
+#: (D432)
+NO_CHAIN_METRICS = LEDGER_METRICS
+
+
+def no_why_vi(label: str) -> str:
+    return f"Juli chưa giải thích được vì sao {label} thay đổi; đây là số của kỳ này."
+
+
 #: chains whose figures are ads-dependent money whatever metric the router named (the chain's
 #: metric can be rewritten after the gate: it is checked again on the executed chain)
 ADS_CHAINS = frozenset({"profit_change", "cost_change", "ads_change"})
@@ -1221,6 +1236,9 @@ async def _answer_inner(
             await out.emit(a)
         result.stop_reasons.append("data_answer")
         return
+    no_why = mode == "why" and dec.get("metric") in NO_CHAIN_METRICS
+    if no_why:  # D432: no chain explains it -> say so, give its own figure, never GMV's analysis
+        mode, dec = "lookup", {**dec, "lookup": "metric_total"}
     if mode == "lookup":
         metric = dec.get("metric") or lookup.default_metric(dec.get("chain"))
         if dec.get("lookup") == "channel_breakdown" and (
@@ -1272,6 +1290,8 @@ async def _answer_inner(
                 carry["top_item"] = ans["rows"][0].get("item_id")
                 if declines:
                     carry["top_decliner"] = carry["top_item"]
+        if no_why:
+            ans["notes_vi"] = [no_why_vi(labels.metric(str(metric))), *ans.get("notes_vi", [])]
         await out.emit(ans)
         result.stop_reasons.append("data_answer")
         return

@@ -21,6 +21,8 @@ from typing import Any
 
 import pytest
 
+from juli_backend.services.analytics_agent import labels_for
+from juli_backend.services.analytics_agent.chains import LEDGER_METRICS
 from tests.unit.analytics_agent.bank import combo_eval, combos
 from tests.unit.analytics_agent.bank.world import build_sqlite, sqlite_factory
 
@@ -87,3 +89,22 @@ def test_rule_footprints_match_the_record(request: Any) -> None:
     assert got["mismatch"] == rec["mismatch"]
     if full:  # the gate samples the product, so a rule may be empty there
         assert all(r["count"] > 0 for r in got["rules"].values()), "a rule explains nothing"
+
+
+@pytest.mark.parametrize("metric", sorted(LEDGER_METRICS))
+@pytest.mark.parametrize("period", ["this_week", "explicit_range", "sale_day"])
+async def test_why_without_a_chain_never_answers_gmv(
+    metric: str, period: str, combo_shop: tuple[Path, Any]
+) -> None:
+    """D432: a "why" about a metric no chain explains (Ưu đãi, the margins, cancelled orders)
+    says so and gives that metric's own figure, never the GMV analysis under its name."""
+    case = combo_eval.case_of(f"data.{period}.shop.{metric}.why")
+    path, shop_id = combo_shop
+    async with sqlite_factory(path) as factory:
+        out, _ = await combo_eval.run_one(factory, shop_id, case)
+    answers = [e for e in out.events if e.get("type") == "data_answer"]
+    assert out.stop_reasons == ["data_answer"]
+    assert [a["title_vi"] for a in answers] == [labels_for("shopee").metric(metric)]
+    assert "chưa giải thích được" in answers[0]["notes_vi"][0]
+    leads = " ".join(str(e.get("text_vi")) for e in out.events if e.get("type") == "lead")
+    assert "GMV" not in leads
