@@ -9,6 +9,8 @@ import { notMaterializedLine, notMaterializedOf } from "../../../lib/shopee-anal
 import type { ShopeeOrderType } from "../../../lib/ops/types";
 import { C, card } from "../ops-shell";
 import { formatRoas } from "../../../lib/number-format";
+import type { NavPlatform } from "../../../lib/app-navigation";
+import { OPS_PAGE_LABEL } from "../../../lib/platform-labels";
 
 /** Shared bits of the two Shopee dashboards (ADR-117 step 4). Vietnamese labels and number formats. */
 
@@ -63,6 +65,15 @@ export function Section({ title, hint, children }: { readonly title: string; rea
   );
 }
 
+/** The honest empty state for a page the other marketplace has no data for (D397). */
+export function NotAvailable({ platform, what }: { readonly platform: NavPlatform; readonly what: string }) {
+  return (
+    <p data-testid="ops-not-available" role="status" style={{ margin: 0, fontSize: 13, color: C.muted, background: "#faf9fb", border: `1px dashed ${C.line}`, borderRadius: 10, padding: "12px 14px" }}>
+      {OPS_PAGE_LABEL.unavailable(platform, what)}
+    </p>
+  );
+}
+
 export function Empty({ children }: { readonly children: ReactNode }) {
   return (
     <p data-testid="shopee-empty" style={{ margin: 0, fontSize: 13, color: C.muted, background: "#faf9fb", border: `1px dashed ${C.line}`, borderRadius: 10, padding: "12px 14px" }}>
@@ -83,9 +94,22 @@ export function TableWrap({ children, label }: { readonly children: ReactNode; r
 
 type ShopeeTab = "san-pham" | "quang-cao" | "tu-khoa" | "don-hang" | "phan-tich" | "de-xuat" | "lech-so-lieu";
 
-export function PageTitle({ shopId, title, active }: { readonly shopId: string; readonly title: string; readonly active: ShopeeTab }) {
+/** The tabs a TikTok shop has in Ops (D397): the rest read Shopee-only exports and ads. */
+const TIKTOK_TABS: readonly ShopeeTab[] = ["san-pham", "don-hang", "phan-tich"];
+
+export function PageTitle({
+  shopId,
+  title,
+  active,
+  platform = "shopee",
+}: {
+  readonly shopId: string;
+  readonly title: string;
+  readonly active: ShopeeTab;
+  readonly platform?: NavPlatform;
+}) {
   const tab = (key: ShopeeTab, label: string) =>
-    active === key ? (
+    platform === "tiktok" && !TIKTOK_TABS.includes(key) ? null : active === key ? (
       <span aria-current="page" key={key} style={{ fontWeight: 700, borderBottom: `2px solid ${C.pinkStrong}`, padding: "4px 2px" }}>
         {label}
       </span>
@@ -102,7 +126,7 @@ export function PageTitle({ shopId, title, active }: { readonly shopId: string; 
         </Link>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>{title}</h1>
       </div>
-      <nav aria-label="Dashboard Shopee" style={{ display: "flex", gap: 18, fontSize: 14 }}>
+      <nav aria-label={OPS_PAGE_LABEL.navLabel(platform)} style={{ display: "flex", gap: 18, fontSize: 14 }}>
         {tab("san-pham", "Sản phẩm + luồng")}
         {tab("quang-cao", "Dịch vụ hiển thị + khuyến mãi")}
         {tab("tu-khoa", "Từ khóa")}

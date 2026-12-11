@@ -29,7 +29,8 @@ no order lines for the product keeps its analytics values (share 0).
 **Coverage.** A group is read on net values only when the shop's orders span every day
 the verdict reads (the earliest order day ≤ the first pre-period day and the latest ≥
 the last after-window day); otherwise the verdict stays on TikTok's GMV and Ops says so
-("gồm đơn huỷ/hoàn, theo TikTok"). The seller-facing sentence never reads net values.
+("gồm đơn huỷ/hoàn, theo TikTok", "theo Shopee" for a Shopee shop). The seller-facing
+sentence never reads net values.
 """
 
 from __future__ import annotations
@@ -54,23 +55,40 @@ NET_CHANNEL = "total"
 
 BASIS_NET = "net"
 BASIS_GROSS = "gross"
+#: The marketplace's name in Ops copy (mirrors the demo's ``PLATFORM_NAME``); the metrics
+#: registry's ``PLATFORM_NAMES`` says "TikTok Shop", which these labels never did. An
+#: unknown platform raises ``KeyError``: no silent TikTok wording for a Shopee shop.
+PLATFORM_WORD: Mapping[str, str] = {"tiktok": "TikTok", "shopee": "Shopee"}
 #: Ops labels (Vietnamese, D55.1). Seller copy never uses them.
-BASIS_LABELS_VI: Mapping[str, str] = {
-    BASIS_NET: "đã trừ huỷ/hoàn",
-    BASIS_GROSS: "gồm đơn huỷ/hoàn, theo TikTok",
-}
 REVENUE_NET_LABEL = "Doanh thu (đã trừ huỷ/hoàn)"
-GMV_GROSS_LABEL = "GMV TikTok (gồm huỷ/hoàn)"
-GMV_GROSS_ONLY_LABEL = "GMV (gồm đơn huỷ/hoàn, theo TikTok)"
-BASIS_TEXT_VI: Mapping[str, str] = {
-    BASIS_NET: (
-        "AOV và số món mỗi đơn tính trên doanh thu đã trừ đơn huỷ/hoàn (theo đơn hàng của "
-        "shop); số theo GMV TikTok (gồm huỷ/hoàn) ghi bên cạnh"
-    ),
-    BASIS_GROSS: (
-        "AOV và số món mỗi đơn theo GMV TikTok, gồm đơn huỷ/hoàn: chưa đủ dữ liệu đơn hàng để trừ"
-    ),
-}
+
+
+def basis_labels_vi(platform: str) -> Mapping[str, str]:
+    return {
+        BASIS_NET: "đã trừ huỷ/hoàn",
+        BASIS_GROSS: f"gồm đơn huỷ/hoàn, theo {PLATFORM_WORD[platform]}",
+    }
+
+
+def gmv_gross_label(platform: str) -> str:
+    return f"GMV {PLATFORM_WORD[platform]} (gồm huỷ/hoàn)"
+
+
+def gmv_gross_only_label(platform: str) -> str:
+    return f"GMV (gồm đơn huỷ/hoàn, theo {PLATFORM_WORD[platform]})"
+
+
+def basis_text(basis: str, platform: str) -> str:
+    word = PLATFORM_WORD[platform]
+    if basis == BASIS_NET:
+        return (
+            "AOV và số món mỗi đơn tính trên doanh thu đã trừ đơn huỷ/hoàn (theo đơn hàng của "
+            f"shop); số theo GMV {word} (gồm huỷ/hoàn) ghi bên cạnh"
+        )
+    return (
+        f"AOV và số món mỗi đơn theo GMV {word}, gồm đơn huỷ/hoàn: chưa đủ dữ liệu đơn hàng để trừ"
+    )
+
 
 _CANCELLED = frozenset({"CANCELLED", "CANCELED"})
 #: ``silver.returns.status`` (TikTok return / cancellation status, as stored) of a
@@ -87,9 +105,10 @@ def needs_net(metric: str, channel: str) -> bool:
     return metric in NET_METRICS and channel == NET_CHANNEL
 
 
-def basis_label(metric_label: str, basis: str) -> str:
-    """``AOV`` -> ``AOV (đã trừ huỷ/hoàn)`` / ``AOV (gồm đơn huỷ/hoàn, theo TikTok)``."""
-    return f"{metric_label} ({BASIS_LABELS_VI[basis]})"
+def basis_label(metric_label: str, basis: str, platform: str) -> str:
+    """``AOV`` -> ``AOV (đã trừ huỷ/hoàn)`` / ``AOV (gồm đơn huỷ/hoàn, theo TikTok)`` (the
+    shop's platform word: ``theo Shopee`` for a Shopee shop)."""
+    return f"{metric_label} ({basis_labels_vi(platform)[basis]})"
 
 
 def shop_day(moment: datetime) -> date:

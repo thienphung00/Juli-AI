@@ -455,6 +455,7 @@ def _foreign_changes(before, after, shop_id: uuid.UUID) -> list[str]:
 # -- the list itself ------------------------------------------------------------------------------
 
 
+@pytest.mark.timeout(120)  # builds the whole app (every router import); slow under -n 4 load
 def test_the_sample_table_is_pinned_to_real_routes_and_kept_apart():
     from juli_backend.api.app import create_app
 

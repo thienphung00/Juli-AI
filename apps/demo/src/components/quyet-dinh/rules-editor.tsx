@@ -399,6 +399,7 @@ function CampaignOptIn({ rules, setBy, onSave, onDelete, platform }: FieldProps 
 
 function TextAreaRule({
   ruleKey,
+  platform,
   item,
   initial,
   placeholder,
@@ -408,6 +409,7 @@ function TextAreaRule({
   onDelete,
 }: {
   readonly ruleKey: "platform_campaign_note" | "live_schedule";
+  readonly platform: RulesPlatform;
   readonly item: RuleValueItem | null | undefined;
   readonly initial: string;
   readonly placeholder: string;
@@ -420,9 +422,9 @@ function TextAreaRule({
   const areaId = useId();
   const [draft, setDraft] = useState(initial);
   const { error, saving, save } = useRowSaver(ruleKey);
-  const label = RULE_LABELS[ruleKey];
+  const label = forPlatform(RULE_LABELS[ruleKey], platform);
   return (
-    <RuleRow error={error} help={OFF_API_HELP[ruleKey]} item={item} label={label} testId={`rule-${ruleKey}`}>
+    <RuleRow error={error} help={forPlatform(OFF_API_HELP[ruleKey], platform)} item={item} label={label} testId={`rule-${ruleKey}`}>
       <label className="qd-sr" htmlFor={areaId}>
         {label}
       </label>
@@ -453,7 +455,7 @@ const CONTENT_TONE_MAX = 300;
 const BANNED_TERMS_MAX = 50;
 
 /** D24.21 (5): the voice Juli's video / LIVE scripts follow ("Giọng văn", "Từ không được dùng"). */
-function ContentVoiceFields({ rules, setBy, onSave, onDelete }: FieldProps) {
+function ContentVoiceFields({ rules, setBy, onSave, onDelete, platform }: FieldProps & { readonly platform: RulesPlatform }) {
   const write = useRulesControl();
   const tone = rules.content_tone;
   const banned = rules.banned_terms;
@@ -467,7 +469,7 @@ function ContentVoiceFields({ rules, setBy, onSave, onDelete }: FieldProps) {
   const bannedSaver = useRowSaver("banned_terms");
   return (
     <fieldset className="qd-rules-editor__group" data-testid="rules-content-voice">
-      <legend>Nội dung video / LIVE</legend>
+      <legend>{forPlatform("Nội dung video / LIVE", platform)}</legend>
       <p className="qd-muted">Juli viết kịch bản theo giọng văn này và không dùng các từ bạn cấm (cả khi sửa tiêu đề, mô tả).</p>
       <RuleRow
         error={toneSaver.error}
@@ -584,6 +586,7 @@ function OffApiFields({ rules, setBy, onSave, onDelete, platform, scopeNames }: 
         onDelete={onDelete}
         onSave={onSave}
         placeholder="Ví dụ: 11.11, giảm 15 % cho 5 sản phẩm chủ lực"
+        platform={platform}
         ruleKey="platform_campaign_note"
         setBy={setBy}
         toValue={(text) => {
@@ -599,6 +602,7 @@ function OffApiFields({ rules, setBy, onSave, onDelete, platform, scopeNames }: 
         onDelete={onDelete}
         onSave={onSave}
         placeholder="T2 T4 T6 20:00-22:00"
+        platform={platform}
         ruleKey="live_schedule"
         setBy={setBy}
         toValue={(text) => {
@@ -780,7 +784,7 @@ export function RulesEditor({
         </RuleRow>
       </fieldset>
 
-      <ContentVoiceFields onDelete={onDelete} onSave={onSave} rules={rules} setBy={setBy} />
+      <ContentVoiceFields onDelete={onDelete} onSave={onSave} platform={platform} rules={rules} setBy={setBy} />
 
       <fieldset className="qd-rules-editor__group">
         <legend>Giá và biên lợi nhuận</legend>

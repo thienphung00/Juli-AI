@@ -110,7 +110,7 @@ from juli_backend.models.card_groups import (
     CardGroup,
     CardGroupMember,
 )
-from juli_backend.models.models import ActionCard, AnalyticsPerformanceInterval, Product
+from juli_backend.models.models import ActionCard, AnalyticsPerformanceInterval, Product, Shop
 from juli_backend.services.action_cards.emission_budget import SUPPRESSED_REASON_GROUP_CONTROL
 from juli_backend.services.action_cards.group_design import (
     DRIFT_SIGMA_WEEK,
@@ -120,9 +120,9 @@ from juli_backend.services.action_cards.group_design import (
 from juli_backend.services.action_cards.group_net import (
     BASIS_GROSS,
     BASIS_NET,
-    BASIS_TEXT_VI,
     OrderDay,
     basis_label,
+    basis_text,
     load_order_days,
     needs_net,
     net_rows,
@@ -676,7 +676,12 @@ def build_verdict(
 
 
 def metric_summary(
-    metric: str, channel: str, verdict: Mapping[str, Any], *, basis: str | None = None
+    metric: str,
+    channel: str,
+    verdict: Mapping[str, Any],
+    *,
+    platform: str,
+    basis: str | None = None,
 ) -> dict[str, Any]:
     """One extra metric's comparison for ``verdict.metrics`` (D45.2): same rule as the primary.
 
@@ -685,7 +690,7 @@ def metric_summary(
     """
     name = METRIC_LABELS_VI.get(metric, metric)
     if basis is not None and needs_net(metric, channel):
-        name = basis_label(name, basis)
+        name = basis_label(name, basis, platform)
     return {
         "metric": metric,
         "channel": channel,
@@ -1085,6 +1090,8 @@ async def measure_due_groups(
     as_of = await latest_product_analytics_day(session, shop_id, on_or_before=shop_day(now))
     if as_of is None:
         return []
+    # The shop's platform words the Ops labels ("theo TikTok" / "theo Shopee").
+    platform = (await session.execute(select(Shop.platform).where(Shop.id == shop_id))).scalar_one()
     due = list(
         (
             await session.execute(
@@ -1218,7 +1225,7 @@ async def measure_due_groups(
             eb_prior_sd=tun.group_eb_prior_sd,
         )
         if wants_net:
-            verdict["basis"] = {"money": basis, "text": BASIS_TEXT_VI[basis]}
+            verdict["basis"] = {"money": basis, "text": basis_text(basis, platform)}
         if ops_net:
             verdict["gross"] = metric_summary(
                 key.metric,
@@ -1232,6 +1239,7 @@ async def measure_due_groups(
                     eb_prior_sd=tun.group_eb_prior_sd,
                 ),
                 basis=BASIS_GROSS,
+                platform=platform,
             )
         elif net_changes:
             verdict["net"] = metric_summary(
@@ -1246,6 +1254,7 @@ async def measure_due_groups(
                     eb_prior_sd=tun.group_eb_prior_sd,
                 ),
                 basis=BASIS_NET,
+                platform=platform,
             )
         if not design.ops:
             # D45.6, Ops only: the group-size rule on the same rows, beside the P31 verdict.
@@ -1261,6 +1270,7 @@ async def measure_due_groups(
                     eb_prior_sd=tun.group_eb_prior_sd,
                 ),
                 basis=BASIS_GROSS if primary_basis else None,
+                platform=platform,
             )
         metrics: dict[str, Any] = {}
         for metric, channel in specs:
@@ -1274,7 +1284,9 @@ async def measure_due_groups(
                 eb_prior_sd=tun.group_eb_prior_sd,
             )
             spec_basis = basis if needs_net(metric, channel) else None
-            metrics[name] = metric_summary(metric, channel, extra_verdict, basis=spec_basis)
+            metrics[name] = metric_summary(
+                metric, channel, extra_verdict, basis=spec_basis, platform=platform
+            )
             if name in gross_changes:
                 metrics[name]["gross"] = metric_summary(
                     metric,
@@ -1288,6 +1300,7 @@ async def measure_due_groups(
                         eb_prior_sd=tun.group_eb_prior_sd,
                     ),
                     basis=BASIS_GROSS,
+                    platform=platform,
                 )
         verdict["metrics"] = metrics
         if design.guard:

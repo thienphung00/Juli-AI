@@ -76,6 +76,7 @@ function Block({
           readOnly={actions.readOnly}
           onSend={actions.onSendCard}
           onDismiss={actions.onDismissCard}
+          platform={platform}
         />
       ) : null}
       {block.noCard ? <NoCardLine data={block.noCard} /> : null}
