@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal as D
 from types import SimpleNamespace
+from typing import Any, cast
 
 from juli_backend.services.optimize_product import kpi_channel
 from juli_backend.services.optimize_product.daily_funnel import ChannelTraffic, ProductDay
@@ -37,14 +38,14 @@ def test_a_placeholder_item_is_never_priced_by_a_rule() -> None:
 
 def test_shop_aov_unknown_stays_none() -> None:
     env = SimpleNamespace(metrics=SimpleNamespace(aov=None))
-    assert generators._shop_aov(env) is None  # type: ignore[arg-type]
-    assert generators.gen_review_voucher(env, None, "1") == []  # type: ignore[arg-type]
+    assert generators._shop_aov(cast(Any, env)) is None
+    assert generators.gen_review_voucher(cast(Any, env), None, "1") == []
 
 
 def test_top_price_unknown_is_none_not_zero() -> None:
     env = SimpleNamespace(
         skus_of=lambda item: ["a", "b"], current_price=lambda sku: None if sku == "a" else D(7)
     )
-    assert generators._top_price(env, "1") == D(7)  # type: ignore[arg-type]
+    assert generators._top_price(cast(Any, env), "1") == D(7)
     env2 = SimpleNamespace(skus_of=lambda item: ["a"], current_price=lambda sku: None)
-    assert generators._top_price(env2, "1") is None  # type: ignore[arg-type]
+    assert generators._top_price(cast(Any, env2), "1") is None

@@ -174,7 +174,7 @@ def ratio_float(metric_id: str, **components: float) -> float | None:
     callers (forecast / volatility maths): the registry formula divides, ``None`` on a zero
     denominator. Callers must not divide the same operands themselves."""
     value = raw_value(metric_id, {k: Decimal(repr(v)) for k, v in components.items()})
-    return None if value is None else float(value)
+    return float(value) if isinstance(value, Decimal) else None
 
 
 def change(value: Decimal | None, ref: Decimal | None) -> Decimal | None:

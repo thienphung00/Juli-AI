@@ -46,5 +46,7 @@ def test_a_product_never_counts_a_cancelled_line() -> None:
 
 
 def test_cancelled_is_shopee_day_total_never_the_order_lines() -> None:
-    assert resolve_cancelled(None).value is None  # no total: unknown, not the 50,000 line sum
-    assert resolve_cancelled(D(98_000)).value == D(98_000)
+    # no total: unknown (Resolved.unknown, shown as a dash), never the 50,000 line sum
+    assert resolve_cancelled(None).unknown is True
+    got = resolve_cancelled(D(98_000))
+    assert got.value == D(98_000) and got.unknown is False
