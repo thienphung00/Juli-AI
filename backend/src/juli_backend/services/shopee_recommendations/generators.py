@@ -43,9 +43,10 @@ def _gap(crit: dict[str, Any] | None) -> float | None:
     return max(-float(crit["deviation_pct"]), 0.0)
 
 
-def _shop_aov(env: RecoEnv) -> Decimal:
-    """The one AOV (D85.2): shop GMV ÷ shop đơn, the number every screen shows."""
-    return env.metrics.aov or ZERO
+def _shop_aov(env: RecoEnv) -> Decimal | None:
+    """The one AOV (D85.2): shop GMV ÷ shop đơn, the number every screen shows; ``None`` when
+    the shop has no AOV (unknown, never a 0 that reads as a figure)."""
+    return env.metrics.aov
 
 
 def _mk(
@@ -168,7 +169,7 @@ def _qty(env: RecoEnv, item: str | None, days: int, per_day_orders: Decimal) -> 
 
 def gen_min_spend_voucher(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candidate]:
     aov = _shop_aov(env)
-    if aov <= 0:
+    if aov is None or aov <= 0:
         return []
     min_spend = _ceil_to(aov * Decimal("1.25"), config.VOUCHER_MIN_SPEND_STEP)
     per_day = Decimal(env.orders_of(item)) / env.window_days
@@ -194,7 +195,7 @@ def gen_min_spend_voucher(env: RecoEnv, crit: dict[str, Any] | None, item: str) 
 
 def gen_review_voucher(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candidate]:
     aov = _shop_aov(env)
-    if aov <= 0:
+    if aov is None or aov <= 0:
         return []
     value = int(max(_ceil_to(aov * Decimal("0.02"), 1000), Decimal(1000)))
     per_day = Decimal(env.orders_of(item)) / env.window_days
@@ -283,15 +284,21 @@ def gen_variation_set(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> l
     return []
 
 
+def _top_price(env: RecoEnv, item: str) -> Decimal | None:
+    """The highest known SKU price of an item; ``None`` when no SKU has one (not 0)."""
+    prices = [p for p in (env.current_price(s) for s in env.skus_of(item)) if p is not None]
+    return max(prices) if prices else None
+
+
 def gen_add_on(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candidate]:
     """The add-on is the cheapest in-stock product of the shop with the best margin."""
-    main_price = max((env.current_price(s) or ZERO for s in env.skus_of(item)), default=ZERO)
+    main_price = _top_price(env, item)
     best: tuple[Decimal, str] | None = None
     for other, pp in env.view.profit.products.items():
         if other == item or pp.margin_rate is None or env.stock(other) == 0:
             continue
-        price = max((env.current_price(s) or ZERO for s in env.skus_of(other)), default=ZERO)
-        if price <= 0 or (main_price and price > main_price * Decimal("0.6")):
+        price = _top_price(env, other)
+        if price is None or price <= 0 or (main_price and price > main_price * Decimal("0.6")):
             continue
         if best is None or pp.margin_rate > best[0]:
             best = (pp.margin_rate, other)
@@ -324,7 +331,7 @@ def gen_gift(env: RecoEnv, crit: dict[str, Any] | None, item: str) -> list[Candi
     if cheapest is None:
         return []
     aov = _shop_aov(env)
-    if aov <= 0:
+    if aov is None or aov <= 0:
         return []
     cand = _mk(
         "gift",
