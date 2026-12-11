@@ -431,7 +431,7 @@ async def post_dataset(
     except HTTPException as exc:
         code = exc.detail.get("code") if isinstance(exc.detail, dict) else None
         if code == "invalid_json":
-            await _keep_refusal(session, principal, platform, dataset, None, code)
+            await _keep_refusal(session, principal, platform, dataset, None, "invalid_json")
         raise
     try:
         body = ingest_service.IngestBody.model_validate(raw_body)
