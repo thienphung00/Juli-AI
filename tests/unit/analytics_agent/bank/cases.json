@@ -12332,6 +12332,175 @@
      "Số liệu đến hết 07/10."
     ]
    }
+  },
+  {
+   "id": "chat-thread-carry-product-and-period",
+   "area": "products",
+   "question": "Doanh thu găng tay 7 ngày qua?",
+   "intents": [
+    {
+     "metric_phrase": "revenue",
+     "time_phrase": "last 7 days",
+     "product_phrase": "găng tay",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "scope": "product",
+    "product_named": 0.95
+   },
+   "then": {
+    "ask": {
+     "question": "còn lợi nhuận thì sao?",
+     "intents": [
+      {
+       "metric_phrase": "profit",
+       "metric_key": "profit"
+      }
+     ],
+     "jev": {
+      "metric": "profit",
+      "scope": "product",
+      "product_named": 0.95,
+      "window": "last_7d_vs_prev_7d"
+     }
+    }
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "01/10–07/10"
+     }
+    ],
+    "followup": {
+     "stop": [
+      "data_answer"
+     ],
+     "answers": [
+      {
+       "title_has": "Găng tay",
+       "window": "01/10–07/10",
+       "screen": "product.1001.profit",
+       "from": "2026-10-01",
+       "to": "2026-10-07"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "chat-thread-own-product-and-period-win",
+   "area": "products",
+   "question": "Doanh thu găng tay 7 ngày qua?",
+   "intents": [
+    {
+     "metric_phrase": "revenue",
+     "time_phrase": "last 7 days",
+     "product_phrase": "găng tay",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "scope": "product",
+    "product_named": 0.95
+   },
+   "then": {
+    "ask": {
+     "question": "còn lợi nhuận nước rửa chén tuần trước thì sao?",
+     "intents": [
+      {
+       "metric_phrase": "profit",
+       "metric_key": "profit",
+       "product_phrase": "nước rửa chén",
+       "time_phrase": "last week"
+      }
+     ],
+     "jev": {
+      "metric": "profit",
+      "scope": "product",
+      "product_named": 0.95,
+      "window": "last_full_week_vs_week_before"
+     }
+    }
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "01/10–07/10"
+     }
+    ],
+    "followup": {
+     "stop": [
+      "data_answer"
+     ],
+     "answers": [
+      {
+       "title_has": "Nước rửa chén",
+       "window": "28/09–04/10"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "chat-thread-new-question-does-not-inherit",
+   "area": "products",
+   "question": "Doanh thu găng tay 7 ngày qua?",
+   "intents": [
+    {
+     "metric_phrase": "revenue",
+     "time_phrase": "last 7 days",
+     "product_phrase": "găng tay",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "scope": "product",
+    "product_named": 0.95
+   },
+   "then": {
+    "ask": {
+     "question": "Lợi nhuận bao nhiêu?",
+     "intents": [
+      {
+       "metric_phrase": "profit",
+       "metric_key": "profit"
+      }
+     ],
+     "jev": {
+      "metric": "profit",
+      "scope": "shop"
+     }
+    }
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "01/10–07/10"
+     }
+    ],
+    "followup": {
+     "stop": [
+      "needs_choice"
+     ],
+     "needs_choice_item": "window"
+    }
+   }
   }
  ]
 }

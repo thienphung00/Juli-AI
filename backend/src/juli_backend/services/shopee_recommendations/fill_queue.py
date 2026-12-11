@@ -1519,6 +1519,34 @@ def _never_past(job_kind: str, payload: dict[str, Any], local_now: datetime) -> 
     return {**payload, "starts_at": _shopee_time(earliest), "ends_at": _shopee_time(finish)}
 
 
+HOLD_FLASH_PAST = "Khung giờ Flash Sale đã qua"
+HOLD_FLASH_AHEAD = f"Shopee chỉ cho đặt Flash Sale trong {FLASH_MAX_DAYS_AHEAD} ngày tới"
+
+
+def flash_hold(job_kind: str, payload: dict[str, Any], now: datetime) -> str | None:
+    """D434: why a Flash Sale job is not served right now, in Vietnamese for the seller, else
+    None: its slot has started (or its day is behind us), or its day is further ahead than
+    Shopee lets the shop book (:data:`FLASH_MAX_DAYS_AHEAD`). Decided when the job is SERVED, on
+    the retimed slot; a job held for being too far ahead is served once its day is inside the
+    window. A slot we cannot read is not held (the Connector refuses it itself)."""
+    slot = payload.get("slot") if job_kind == "flash_sale" else None
+    if not isinstance(slot, dict):
+        return None
+    local_now = _local_now(now)
+    starts = _shopee_dt(slot.get("starts_at"))
+    if starts is not None and starts <= local_now:
+        return HOLD_FLASH_PAST
+    try:
+        day = date.fromisoformat(str(slot.get("day")))
+    except ValueError:
+        return None
+    if day < local_now.date():
+        return HOLD_FLASH_PAST
+    if (day - local_now.date()).days > FLASH_MAX_DAYS_AHEAD:
+        return HOLD_FLASH_AHEAD
+    return None
+
+
 def retime_for_planned_start(
     job_kind: str,
     payload: dict[str, Any],
@@ -1626,6 +1654,7 @@ async def _retimed_jobs(
             _chosen_day((card.get("inputs") or {}).get("end")),
         )
     out: list[dict[str, Any]] = []
+    local_now = _local_now(moment)
     for j, code, title in rows:
         data = job_json(j, code, title)
         if j.proposal_id in native and not is_aux(j):
@@ -1638,6 +1667,10 @@ async def _retimed_jobs(
                 chosen_end=chosen,
                 now=moment,
             )
+        elif not is_aux(j):  # D434: a same-day (non-native) job never sends a past start either
+            data["payload"] = _never_past(j.kind, dict(j.payload or {}), local_now)
+        if not is_aux(j) and (why := flash_hold(j.kind, data["payload"] or {}, moment)):
+            data["held"] = why  # seller-visible: the checklist and the report show it
         out.append(data)
     return out
 
@@ -1786,7 +1819,8 @@ async def jobs_for_shop(
             return []
         query = query.where(ShopeeFillJob.id.in_(ids)).execution_options(populate_existing=True)
     rows = (await session.execute(query)).all()
-    return await _retimed_jobs(session, shop_id, [(j, c, t) for j, c, t in rows], now)
+    served = await _retimed_jobs(session, shop_id, [(j, c, t) for j, c, t in rows], now)
+    return [d for d in served if not d.get("held")]  # D434: a held job is not offered
 
 
 async def leased_elsewhere_ids(

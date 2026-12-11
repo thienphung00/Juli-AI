@@ -616,7 +616,9 @@ async def _shopee_digest() -> str:
 # Re-pinned after batch 7: the parser prompt lists the four D368 diagnosis ratios; nothing else
 # moved. Re-pinned on batch-8-fix: the parser prompt's registry lists batch 8 A7's 14
 # promotion-programme / Flash Sale slot metrics; no event, cost or Jev call moved.
-SHOPEE_GOLDEN = "2d538ec0a6dc00612782d66316dc7f6526160fb247bf124ad639e83637814c8f"
+# Re-pinned on batch-10 (owner D435, chat thread memory): each answered why / lookup intent adds one
+# private `kept` carry event (its product and period); nothing else moved.
+SHOPEE_GOLDEN = "71addf84bfa834f87ca52dd6343992a4efae36654a7533870d86a13955ff9c0d"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(

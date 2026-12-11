@@ -319,3 +319,84 @@ async def test_the_card_checklist_and_a_report_show_the_retimed_start(session, s
     out = await fill_queue.report(session, seeded.shop_id, job.id, status="opened", now=NOW)
     assert out["payload"]["starts_at"] == _shopee(day)
     assert job.payload["starts_at"] == stored["starts_at"]
+
+
+# ----------------------------------------------------------------------------- batch-10 D434
+
+
+def _slot(day: date, hh: int = 19) -> dict:
+    return {
+        "day": day.isoformat(),
+        "label": "19:00:00 - 21:00:00",
+        "starts_at": _shopee(day, hh),
+        "hours": 2,
+    }
+
+
+def test_a_flash_sale_slot_that_has_started_or_is_too_far_ahead_is_held_with_a_reason():
+    today = lifecycle.vn_day(NOW)  # 10:00 on 08/10 in Vietnam
+    held = fill_queue.flash_hold
+    assert held("flash_sale", {"slot": _slot(today, 9)}, NOW) == "Khung giờ Flash Sale đã qua"
+    assert (
+        held("flash_sale", {"slot": _slot(today - timedelta(days=1))}, NOW)
+        == "Khung giờ Flash Sale đã qua"
+    )
+    far = {"slot": _slot(today + timedelta(days=fill_queue.FLASH_MAX_DAYS_AHEAD + 1))}
+    assert held("flash_sale", far, NOW) == "Shopee chỉ cho đặt Flash Sale trong 7 ngày tới"
+    for ok in (today + timedelta(days=1), today + timedelta(days=7)):
+        assert held("flash_sale", {"slot": _slot(ok)}, NOW) is None
+    assert held("flash_sale", {"slot": _slot(today, 19)}, NOW) is None  # later today: not past
+    assert held("voucher", {"slot": _slot(today, 9)}, NOW) is None  # only a Flash Sale slot
+
+
+async def _as_flash(session, job_id, slot: dict) -> None:
+    from juli_backend.models.shopee_fill import ShopeeFillJob
+
+    await session.execute(
+        update(ShopeeFillJob)
+        .where(ShopeeFillJob.id == job_id)
+        .values(kind="flash_sale", payload={"slot": slot, "units": 5})
+    )
+    await session.commit()
+
+
+async def test_a_flash_sale_job_with_a_past_or_too_distant_slot_is_not_served_and_says_why(
+    session, shop
+):
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])
+    (job,) = await _jobs(session, seeded)
+    today = lifecycle.vn_day(NOW)
+    for slot, why in (
+        (_slot(today, 9), "Khung giờ Flash Sale đã qua"),
+        (_slot(today + timedelta(days=9)), "Shopee chỉ cho đặt Flash Sale trong 7 ngày tới"),
+    ):
+        await _as_flash(session, job.id, slot)
+        assert await fill_queue.jobs_for_shop(session, seeded.shop_id, now=NOW) == []
+        (listed,) = await fill_queue.jobs_of_card(session, seeded.shop_id, ids[0], now=NOW)
+        assert listed["held"] == why and listed["status"] == "queued"
+    # two days later the far slot is inside the 7 days: served, no reason
+    await _as_flash(session, job.id, _slot(today + timedelta(days=9)))
+    (served,) = await fill_queue.jobs_for_shop(session, seeded.shop_id, now=NOW + timedelta(days=2))
+    assert (
+        "held" not in served
+        and served["payload"]["slot"]["day"] == (today + timedelta(days=9)).isoformat()
+    )
+
+
+async def test_a_same_day_non_native_job_never_sends_a_past_start_when_served(session, shop):
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])
+    (job,) = await _jobs(session, seeded)
+    stored = dict(job.payload)
+    non_native = next(k for k in kinds.KINDS if k not in kinds.NATIVE_SCHEDULE_KINDS)
+    proposal = await session.get(ShopProposal, ids[0])
+    proposal.change_after = {**(proposal.change_after or {}), "change_kind": non_native}
+    await session.commit()
+    later = NOW + timedelta(days=3)  # the stored start is behind us, the card is not held
+    await _plan(session, ids[0], lifecycle.vn_day(later))
+    (row,) = await fill_queue.jobs_for_shop(session, seeded.shop_id, now=later)
+    start = fill_queue._shopee_dt(row["payload"]["starts_at"])
+    assert start >= fill_queue._local_now(later) + timedelta(minutes=10)
+    assert fill_queue._shopee_dt(row["payload"]["ends_at"]) >= start + timedelta(hours=1)
+    assert job.payload == stored  # computed at serve time, never written back

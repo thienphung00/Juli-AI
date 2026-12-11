@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 273,
-  "passing": 259,
+  "count": 276,
+  "passing": 262,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -275,7 +275,10 @@
    "traffic-months-no-accent": "3c04db143bd05738",
    "traffic-no-products-shop-row": "c4d2ab5090272afc",
    "traffic-shop-short-history": "4c6ae6d62023f322",
-   "traffic-data-words-two-products": "3cb18f578ddbd15a"
+   "traffic-data-words-two-products": "3cb18f578ddbd15a",
+   "chat-thread-carry-product-and-period": "ecd914e019880986",
+   "chat-thread-own-product-and-period-win": "266ae8a1df63751e",
+   "chat-thread-new-question-does-not-inherit": "556267fdf598dd6e"
   }
  },
  "advisor": {

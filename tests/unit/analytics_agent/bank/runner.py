@@ -305,7 +305,18 @@ async def ask(
     out = await _run(req, data, engine, llm, jev, sink)
     out.routes = [] if case.get("template") or case.get("parse_fails") else await _classify(case)
     then = case.get("then")
-    if then and out.error is None:
+    if then and then.get("ask") and out.error is None:
+        # a second question of the same conversation (owner D435): the first turn's kept events,
+        # latest first, travel as `previous`; the parse and the router are the second turn's own
+        second = {**case, **then["ask"]}
+        llm2, jev2, _ = fakes_of(second)
+        follow = replace(
+            req,
+            text=second["question"],
+            previous=[e["kept"] for e in reversed(out.of("kept"))],
+        )
+        out.followup = await _run(follow, data, engine, llm2, jev2, ListSink())
+    elif then and out.error is None:
         asked = out.of("needs_choice")
         if asked:
             pending = asked[-1]["pending"]

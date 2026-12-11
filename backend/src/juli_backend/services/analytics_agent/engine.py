@@ -166,6 +166,8 @@ class _Out:
         self.sink, self.result = sink, result
         #: the period line on screen (#110 rule 2: once, on top; repeated only when it changes)
         self.meta: dict[str, Any] | None = None
+        #: the product the intent ran on (resolved), for the follow-up carry (owner D435)
+        self.resolved_item: str | None = None
 
     async def emit(self, event: dict[str, Any]) -> None:
         event = _seller_words(event)
@@ -563,6 +565,7 @@ async def _run(
                 said = f"{i.get('time_phrase') or ''} {i.get('raw_text') or ''}"
                 if two := windows.named_months_of(said, as_of):
                     i["named_month"] = ",".join(two)
+        carried = followup.carry_into(req.text or "", intents, req.previous)
         more = parsed["more"] + parsed["intents"][max_intents or routing.MAX_INTENTS :]
         # owner #115: a pairing the capability table does not have is refused before routing
         refused = {id(i): r for i in intents if (r := applies.refusal(i, labels)) is not None}
@@ -582,7 +585,7 @@ async def _run(
             else:
                 answers, u = next(replies)
             result.cost_usd += u.cost_usd
-            dec = routing.decide(intent, answers)
+            dec = followup.carry_dec(routing.decide(intent, answers), carried)
             result.routing.append(
                 {
                     "intent": routing.jev_state(intent)["intent"],
@@ -831,6 +834,7 @@ async def _answer(
     """One intent's answer, then (J-H1) a written summary of its structured events. The chain path
     writes its own explanation; a text stream already present means nothing is added."""
     mark, cards_mark = len(result.events), len(result.cards)
+    stops = len(result.stop_reasons)
     held = _Held(out)
     try:
         await _answer_inner(
@@ -853,6 +857,11 @@ async def _answer(
             result.routing.append(
                 {"step": "summary", "template": meta["template"], "issues": meta["issues"]}
             )
+    # owner D435: the product and period this answer ran on, for a "còn …" follow-up (before the
+    # frame's own kept result, which stays the intent's last `kept` event)
+    carry = followup.carry_of(intent, dec, held.resolved_item, result.stop_reasons[stops:])
+    if carry is not None:
+        await out.emit({"type": followup.KEPT_EVENT, "kept": carry})
     await _frame(out, result, llm, req, dec, held, mark, cards_mark, labels, restated)
 
 
@@ -1141,6 +1150,7 @@ async def _answer_inner(
             )
             result.stop_reasons.append("needs_choice")
             return
+    out.resolved_item = item_id if dec.get("scope") == "product" else None
     if dec.get("lookup") in routing.NOW_LOOKUPS:  # B2: stock / market price, by code, no card
         await out.emit(present.status("checking_data"))
         if dec["lookup"] == "stock":
