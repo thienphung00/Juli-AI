@@ -10,11 +10,12 @@
   "overview": {
     "path": "/tong-quan",
     "ready": "sa-tiles",
+    "no_data": "[data-testid^=\"sa-refusal-\"], [data-testid=\"sa-not-materialized\"]",
     "headline": [
       { "metric": "gmv", "testid": "sa-tile-gmv", "value": ".sa-tile__value" },
       { "metric": "profit", "testid": "sa-tile-profit", "value": ".sa-tile__value" },
-      { "metric": "ads", "testid": "sa-cost-ads", "value": "span >> nth=-1" },
-      { "metric": "margin", "testid": "sa-margin", "value": "span >> nth=-1" }
+      { "metric": "ads", "testid": "sa-cost-ads", "value": ":scope > span:nth-of-type(2)" },
+      { "metric": "margin", "testid": "sa-margin", "value": ":scope > span:nth-of-type(2)" }
     ],
     "not_on_screen": ["orders", "aov"]
   },

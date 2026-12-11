@@ -910,6 +910,32 @@ def test_screen_walk_selectors_exist_in_the_demo_source() -> None:
         assert sign_in[k] in all_src, k
 
 
+def test_b10_headline_values_read_the_value_span_not_the_shift_arrow() -> None:
+    """b10 walk: `span >> nth=-1` read the Shift arrow ("▲ 75 %") as the ads value. The cost and
+    margin lines are <label span><value span>[<Shift>]: the value is the 2nd direct child span."""
+    lines = {h["testid"]: h["value"] for h in SCREENS["overview"]["headline"]}
+    assert lines["sa-cost-ads"] == lines["sa-margin"] == ":scope > span:nth-of-type(2)"
+    assert "<span>{money(v)}</span>\n        <Shift good={-1}" in TONG_QUAN
+    assert "<span>{pp(v, 1)}</span>" in TONG_QUAN
+
+
+def test_b10_skipped_shop_accepts_the_no_data_card_and_one_switch_item() -> None:
+    """b10 walk: a shop the API check skipped shows the no-data card, not the tiles; with one switch
+    target the app labels it only "Đổi shop"."""
+    ui = (SRC / "components" / "shopee-analytics" / "ui.tsx").read_text()
+    assert (
+        SCREENS["overview"]["no_data"]
+        == '[data-testid^="sa-refusal-"], [data-testid="sa-not-materialized"]'
+    )
+    assert "data-testid={`sa-refusal-${resource.refusal}`}" in ui
+    assert 'testId = "sa-not-materialized"' in ui
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text()
+    assert "shop.skipped ? tiles.or(empty).first() : tiles" in spec
+    assert "(await named.count()) === 0 && (await items.count()) === 1" in spec
+    header = (SRC / "components" / "app-shell" / "shop-header.tsx").read_text()
+    assert "sampleShop && switchTargets.length === 1 ? SAMPLE_SHOP_SWITCH_LABEL" in header
+
+
 def test_main_playwright_config_never_runs_the_live_walk() -> None:
     cfg = (REPO / "apps/demo/playwright.config.ts").read_text()
     assert 'testIgnore: ["live/**"]' in cfg

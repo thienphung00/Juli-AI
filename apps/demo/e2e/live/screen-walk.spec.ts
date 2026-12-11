@@ -30,7 +30,7 @@ interface Headline {
 }
 interface Screens {
   readonly sign_in: { path: string; form: string; email_label: string; password_label: string; button: string };
-  readonly overview: { path: string; ready: string; headline: readonly Headline[]; not_on_screen: readonly string[] };
+  readonly overview: { path: string; ready: string; no_data: string; headline: readonly Headline[]; not_on_screen: readonly string[] };
   readonly tabs: readonly { name: string; path: string }[];
   readonly sandbox: {
     menu_button: string;
@@ -40,9 +40,12 @@ interface Screens {
     platform_label: Record<string, string>;
   };
 }
+/** Thrown to leave the headline block early when a skipped shop shows the no-data card. */
+const SKIP_HEADLINE = new Error("skip-headline");
+
 interface ApiFile {
   readonly window: { start: string; end: string };
-  readonly shops: readonly { label: string; values: Record<string, string | null> }[];
+  readonly shops: readonly { label: string; skipped?: boolean; values: Record<string, string | null> }[];
 }
 
 function env(name: string): string {
@@ -123,7 +126,14 @@ async function ensurePlatform(page: Page, platform: string): Promise<void> {
   await expect(line).toBeVisible();
   if ((await line.textContent())?.includes(want)) return;
   await page.getByRole("button", { name: new RegExp(`^${sb.menu_button}`) }).click();
-  await page.getByTestId(sb.switch_testid).filter({ hasText: sb.switch_text }).click();
+  // b10: with ONE switch target the app labels it just "Đổi shop" (SAMPLE_SHOP_SWITCH_LABEL), not the
+  // sandbox shop's name: the named item when there is one, else the only item. The platform line
+  // below still proves the walk landed on the right shop.
+  const items = page.getByTestId(sb.switch_testid);
+  await expect(items.first()).toBeVisible();
+  const named = items.filter({ hasText: sb.switch_text });
+  const only = (await named.count()) === 0 && (await items.count()) === 1;
+  await (only ? items.first() : named.first()).click();
   await page.waitForLoadState("load");
   await page.goto(SCREENS.overview.path);
   await expect(line).toContainText(want);
@@ -194,9 +204,17 @@ test("screen walk: shop headline vs live_check API values", async ({ page }) => 
   // Tổng quan: the headline numbers
   try {
     await page.goto(`${SCREENS.overview.path}?${win}`);
-    await expect(page.getByTestId(SCREENS.overview.ready)).toBeVisible();
+    // b10: a shop the API check skipped (no data in the window) shows the "no data" card, not the
+    // tiles: that card is the right screen, and there are no numbers to compare.
+    const tiles = page.getByTestId(SCREENS.overview.ready);
+    const empty = page.locator(SCREENS.overview.no_data);
+    await expect(shop.skipped ? tiles.or(empty).first() : tiles).toBeVisible();
     await page.screenshot({ path: join(out, "tong-quan.png"), fullPage: true });
     screens += 1;
+    if (shop.skipped && !(await tiles.count())) {
+      rows.push("  tong-quan no data in the window (skipped by the API check): the no-data card is shown");
+      throw SKIP_HEADLINE;
+    }
     for (const h of SCREENS.overview.headline) {
       const box = page.getByTestId(h.testid);
       const text = (await box.count()) ? ((await box.locator(h.value).first().textContent()) ?? "") : "";
@@ -209,8 +227,10 @@ test("screen walk: shop headline vs live_check API values", async ({ page }) => 
     }
     for (const m of SCREENS.overview.not_on_screen) rows.push(`  ${m.padEnd(8)} not on the Tổng quan headline`);
   } catch (err) {
-    failed += 1;
-    rows.push(`  tong-quan FAILED ${(err as Error).message.split("\n")[0]}`);
+    if (err !== SKIP_HEADLINE) {
+      failed += 1;
+      rows.push(`  tong-quan FAILED ${(err as Error).message.split("\n")[0]}`);
+    }
   }
 
   // The main tabs: each renders (status < 400, a body) and is screenshotted
