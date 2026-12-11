@@ -3839,9 +3839,7 @@
     "no_events": [
      "unsupported"
     ]
-   },
-   "status": "xfail",
-   "reason": "Session A #14: no card-explain path; a pasted card is question_type 'other' -> unsupported (should explain that card's inputs and arithmetic)"
+   }
   },
   {
    "id": "sa15-card-pasted-explain",
@@ -3863,9 +3861,7 @@
     "no_events": [
      "unsupported"
     ]
-   },
-   "status": "xfail",
-   "reason": "Session A #15: no card-explain path (unsupported); should give the card's inputs and arithmetic"
+   }
   },
   {
    "id": "card-explain-by-code",
@@ -3887,9 +3883,7 @@
     "no_events": [
      "unsupported"
     ]
-   },
-   "status": "xfail",
-   "reason": "no card-explain path: a card code is not read (open_cards feeds only the card stage)"
+   }
   },
   {
    "id": "forecast-month-gmv",
@@ -3909,9 +3903,7 @@
     "stop": [
      "data_answer"
     ]
-   },
-   "status": "xfail",
-   "reason": "no forecast reader in Chat (Kế hoạch's month forecast is not exposed)"
+   }
   },
   {
    "id": "open-cards-list",
@@ -3931,9 +3923,7 @@
     "stop": [
      "data_answer"
     ]
-   },
-   "status": "xfail",
-   "reason": "no open-cards lookup in Chat (open_cards feeds only the card stage)"
+   }
   },
   {
    "id": "plan-next-week",
@@ -4065,9 +4055,7 @@
     "require": [
      "mục tiêu"
     ]
-   },
-   "status": "xfail",
-   "reason": "no Kế hoạch (month target) reader in Chat: the target question answers the month's GMV without the target"
+   }
   },
   {
    "id": "freshness",

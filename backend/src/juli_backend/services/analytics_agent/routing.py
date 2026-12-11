@@ -18,6 +18,7 @@ from typing import Any
 from juli_backend.services.analytics_agent import levers
 from juli_backend.services.analytics_agent.chains import CHAIN_METRIC, LEDGER_METRICS
 from juli_backend.services.analytics_agent.create_card import CARD_TYPES
+from juli_backend.services.analytics_agent.explain import code_in as explain_code_in
 from juli_backend.services.analytics_agent.types import (
     DataPort,
     JevPort,
@@ -383,7 +384,7 @@ def voucher_analysis(intent: dict[str, Any]) -> bool:
 
 #: B2 (2026-12-08): the stock and market-price questions are answered by code from the readers the
 #: screens use (`stock_alert.restock`, `shopee_builder.market_price`): "now" figures, no period
-NOW_LOOKUPS = ("stock", "market_price", "freshness")
+NOW_LOOKUPS = ("stock", "market_price", "freshness", "open_cards", "plan_month")
 _STOCK_WORDS = folded(
     r"hết hàng|sắp hết|hết kho|còn (bao nhiêu |mấy )?hàng|tồn kho|cần nhập|nhập thêm|nhập hàng|"
     r"còn bán được|bán ?/ ?ngày|out of stock|in stock|\bstocks?\b|restock|days? (of stock )?left|"
@@ -480,8 +481,59 @@ def freshness_question(intent: dict[str, Any]) -> bool:
     return _FRESHNESS_WORDS.search(_said(intent)) is not None
 
 
+#: "thẻ đề xuất nào chưa làm", "đang có thẻ nào": the shop's open cards, from the stored cards
+_CARD_WORDS = folded(r"\bthẻ\b|\bcards?\b")
+_OPEN_WORDS = folded(
+    r"chưa làm|chưa thực hiện|đang mở|đang có|đang chờ|còn (lại )?(nào|bao nhiêu)|"
+    r"đề xuất (nào|gì|nào đang)|\bopen\b|pending|not (yet )?(done|executed)"
+)
+_CARD_ACT_WORDS = folded(r"giải thích|tính (thế|như) nào|tạo|lập|gửi|xoá|xóa|explain|create|delete")
+#: Kế hoạch's month: the goal ("mục tiêu") and the forecast ("dự báo") of the whole month
+_MONTH_WORDS = folded(r"tháng này|cả tháng|trong tháng|this month|the month|monthly|hàng tháng")
+_TARGET_WORDS = folded(r"mục tiêu|target|goal|đạt (được )?(chưa|không)")
+_FORECAST_WORDS = folded(r"dự báo|dự phóng|forecast|projection|projected")
+_PLAN_METRICS = (None, "none", "gmv")
+
+
+def open_cards_question(intent: dict[str, Any]) -> bool:
+    """The shop's open cards listed ("đang có thẻ đề xuất nào chưa làm"), by code (the stored
+    cards, `lookup="open_cards"`). A card to explain, create or delete is not this route."""
+    if not _now_question(intent) or named_metric_of(intent) is not None:
+        return False
+    said = _said(intent)
+    return (
+        _CARD_WORDS.search(said) is not None
+        and _OPEN_WORDS.search(said) is not None
+        and _CARD_ACT_WORDS.search(said) is None
+        and explain_code_in(said) is None
+    )
+
+
+def plan_month_question(intent: dict[str, Any]) -> bool:
+    """Kế hoạch's month figures: "tháng này có đạt mục tiêu GMV không", "dự báo GMV tháng này"
+    (`lookup="plan_month"`): the screen's goal and month to date, no second formula."""
+    if not _now_question(intent) or intent.get("metric_key") not in _PLAN_METRICS:
+        return False
+    if intent.get("explicit_from") or intent.get("named_month"):
+        return False
+    said = _said(intent) + " " + fold(str(intent.get("time_phrase") or ""))
+    if not _MONTH_WORDS.search(said) or fold("gmv") not in said:
+        return False
+    return _TARGET_WORDS.search(said) is not None or _FORECAST_WORDS.search(said) is not None
+
+
+def forecast_asked(intent: dict[str, Any]) -> bool:
+    """The month question asks for the forecast ("dự báo"), not the goal."""
+    said = _said(intent)
+    return _FORECAST_WORDS.search(said) is not None and _TARGET_WORDS.search(said) is None
+
+
 def now_route(intent: dict[str, Any]) -> str | None:
-    """ "stock" | "market_price" | "freshness" | None."""
+    """ "stock" | "market_price" | "freshness" | "open_cards" | "plan_month" | None."""
+    if plan_month_question(intent):
+        return "plan_month"
+    if open_cards_question(intent):
+        return "open_cards"
     if stock_question(intent):
         return "stock"
     if freshness_question(intent):
@@ -908,6 +960,22 @@ def flatten_card(intent: dict[str, Any]) -> dict[str, Any]:
     return intent
 
 
+#: a card pasted as the seller's app shows it ("P1 · 8k / 179k Lợi nhuận đóng góp dự kiến (3 ngày):
+#: +8k hiện tại: 179k GMV dự kiến: +250k"): its own field names
+_PASTED_CARD = folded(r"(đóng góp|lợi nhuận|gmv|đơn) dự kiến.{0,40}hiện tại|hiện tại.{0,40}dự kiến")
+
+
+def card_explain_asked(intent: dict[str, Any], text: str) -> bool:
+    """A card code (JC-2610-0001) in the message, or a pasted card, when the parser typed the ask
+    "other" / "status": the seller wants that card's inputs and arithmetic, so it is an
+    `explain_card` (explain.py reads the STORED card; nothing is recomputed)."""
+    if intent.get("question_type") not in ("other", "status"):
+        return False
+    if explain_code_in(text) is not None:
+        return True
+    return intent.get("question_type") == "other" and _PASTED_CARD.search(fold(text)) is not None
+
+
 async def parse_intents(
     llm: LLMPort, text: str, today: date
 ) -> tuple[dict[str, Any] | None, Usage]:
@@ -921,6 +989,8 @@ async def parse_intents(
         if isinstance(intents, list) and intents and all(isinstance(i, dict) for i in intents):
             for i in intents:
                 flatten_card(i)
+            if len(intents) == 1 and card_explain_asked(intents[0], text):
+                intents[0]["question_type"] = "explain_card"
             return (
                 {
                     "restated": clean_restatement((out or {}).get("restated_vi"), text),

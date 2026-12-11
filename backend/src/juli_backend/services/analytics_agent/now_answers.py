@@ -28,6 +28,7 @@ NO_MARKET_VI = "Chưa có dữ liệu giá thị trường."
 NO_FRESHNESS_VI = "Juli chưa có số liệu của shop."
 NONE_RUNNING_OUT_VI = "Chưa có sản phẩm nào sắp hết hàng hoặc cần nhập thêm."
 MAX_PRODUCTS = 5
+MAX_CARDS = 8
 HORIZON_DAYS = LEAD_DAYS + COVER_DAYS
 STALE_VI = "cũ"
 
@@ -178,6 +179,71 @@ def freshness_answer(latest: date | None) -> list[dict[str, Any]]:
     return [ans]
 
 
+# ------------------------------------------------------------------ open cards, Kế hoạch month
+
+NO_OPEN_CARDS_VI = "Hiện chưa có thẻ nào chưa làm."
+NO_PLAN_MONTH_VI = "Juli chưa có số liệu Kế hoạch của tháng này."
+RUNNING = "running"
+WITH_DRAFT = "running+draft"
+
+
+def open_cards_answer(
+    cards: list[dict[str, Any]], labels: Any, latest: date
+) -> list[dict[str, Any]]:
+    """The shop's cards not yet done (`DataPort.open_cards` without the executed ones): the stored
+    card's code, its kind's name and its product. Nothing is sent, created or recomputed."""
+    todo = [c for c in cards if c.get("status") != "executed"]
+    if not todo:
+        return [_answer("Thẻ chưa làm", latest, [], NO_OPEN_CARDS_VI)]
+    rows = []
+    for c in todo[:MAX_CARDS]:
+        row: dict[str, Any] = {
+            "label_vi": str(c.get("code") or labels.kind(str(c.get("change_kind") or ""))),
+            "value_vi": labels.kind(str(c.get("change_kind") or c.get("kind") or "")),
+        }
+        if c.get("subject_label"):
+            row["detail_vi"] = str(c["subject_label"])
+        if c.get("item_id"):
+            row["item_id"] = str(c["item_id"])
+            row["link"] = {"kind": "product", "item_id": str(c["item_id"])}
+        rows.append(row)
+    more = len(todo) - len(rows)
+    lead = f"Có {len(todo)} thẻ chưa làm" + (f", đây là {len(rows)} thẻ đầu." if more > 0 else ".")
+    return [_answer("Thẻ chưa làm", latest, rows, lead)]
+
+
+def plan_month_answer(
+    month: dict[str, dict[str, Any]] | None, forecast: bool, latest: date
+) -> list[dict[str, Any]]:
+    """Kế hoạch's month figures, the screen's own (`DataPort.plan_month`): the month's GMV goal
+    (the baseline level plus the cards' uplift) and the GMV so far, "Đang chạy" and "Nếu áp dụng
+    nháp". Unknown = "—", never 0; no month figures = the neutral "no data" line."""
+    run = (month or {}).get(RUNNING)
+    if not run or run.get("goal_gmv") is None:
+        return [_no_data(NO_PLAN_MONTH_VI)]
+    draft = (month or {}).get(WITH_DRAFT) or {}
+    name = "Dự báo GMV tháng" if forecast else "Mục tiêu GMV tháng"
+    goal = float(run["goal_gmv"])
+    so_far = None if run.get("mtd_gmv") is None else float(run["mtd_gmv"])
+    rows = [
+        {
+            "label_vi": "Đang chạy",
+            "value_vi": fmt.value("gmv", goal),
+            "detail_vi": f"{name.lower()} {run['month'][-2:]}/{run['month'][:4]}",
+        }
+    ]
+    if draft.get("goal_gmv") is not None:
+        rows.append(
+            {"label_vi": "Nếu áp dụng nháp", "value_vi": fmt.value("gmv", draft["goal_gmv"])}
+        )
+    rows.append({"label_vi": f"GMV đến ngày {run['day']}", "value_vi": fmt.value("gmv", so_far)})
+    lead = f"{name} {run['month'][-2:]}/{run['month'][:4]}: {fmt.value('gmv', goal)}."
+    if so_far is not None and goal > 0:
+        pct = fmt.decimal(100 * so_far / goal, 1)
+        lead += f" GMV đến hết {latest:%d/%m}: {fmt.value('gmv', so_far)}, đạt {pct} % mục tiêu."
+    return [_answer(name, latest, rows, lead)]
+
+
 # ------------------------------------------------------------------ market price
 
 _POSITION_VI = {"below": "thấp hơn", "above": "cao hơn", "same": "ngang"}
@@ -266,12 +332,16 @@ async def market_answer(
 
 __all__ = [
     "NO_FRESHNESS_VI",
+    "NO_OPEN_CARDS_VI",
+    "NO_PLAN_MONTH_VI",
     "NO_MARKET_VI",
     "NO_STOCK_PRODUCT_VI",
     "NO_STOCK_VI",
     "freshness_answer",
     "market_answer",
     "market_figures",
+    "open_cards_answer",
+    "plan_month_answer",
     "soonest",
     "stock_answer",
     "stock_figures",

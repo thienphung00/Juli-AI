@@ -1147,6 +1147,14 @@ async def _answer_inner(
             now_events = await now_answers.stock_answer(data, item_id, latest or as_of)
         elif dec["lookup"] == "freshness":
             now_events = now_answers.freshness_answer(latest)
+        elif dec["lookup"] == "open_cards":
+            now_events = now_answers.open_cards_answer(
+                await data.open_cards(), labels, latest or as_of
+            )
+        elif dec["lookup"] == "plan_month":
+            now_events = now_answers.plan_month_answer(
+                await data.plan_month(), routing.forecast_asked(intent), latest or as_of
+            )
         else:
             now_events = await now_answers.market_answer(data, item_id, None, latest or as_of)
         for ev in now_events:

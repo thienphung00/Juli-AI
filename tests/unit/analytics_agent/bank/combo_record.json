@@ -1,8 +1,8 @@
 {
  "gate": {
   "combinations": 34648,
-  "passed": 31519,
-  "gap": 2645,
+  "passed": 31522,
+  "gap": 2642,
   "failed": [],
   "rules": {
    "phrase_safety_net": {
@@ -94,8 +94,8 @@
     "hash": "74bddf1123052223"
    },
    "card_explain": {
-    "count": 3,
-    "hash": "30d8daef961c4698"
+    "count": 0,
+    "hash": "e3b0c44298fc1c14"
    }
   },
   "mismatch": {
@@ -584,7 +584,7 @@
    "mismatch.scope.voucher_traffic.views.analysis": "correct_refusal",
    "mismatch.scope.voucher_traffic.views.answer": "correct_refusal"
   },
-  "seconds": 359
+  "seconds": 358
  },
  "full": {
   "combinations": 267531,

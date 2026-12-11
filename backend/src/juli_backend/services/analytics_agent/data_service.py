@@ -768,6 +768,26 @@ class ServiceData:
             finally:
                 await s.rollback()
 
+    async def plan_month(self) -> dict[str, Any] | None:
+        """Kế hoạch's month figures (`month_plan.month_plans`, the screen's own computation, the
+        bars' `idle_goal=True`): for "running" and "running+draft" the month's goal (baseline +
+        the cards' uplift), the month to date and the number of cards counted. None when the
+        month's stored daily rows are missing (and for TikTok: no Kế hoạch)."""
+        if self._tiktok:
+            return None
+        from juli_backend.services.shopee_analytics.stored import RowsNotMaterialized
+        from juli_backend.services.shopee_recommendations import month_plan
+
+        async with self._f() as s:
+            try:
+                return await month_plan.month_plans(
+                    s, self.shop, now=self._now_utc(), idle_goal=True
+                )
+            except RowsNotMaterialized:
+                return None
+            finally:
+                await s.rollback()
+
     async def open_cards(self) -> list[dict[str, Any]]:
         """Open cards (``changes_requested`` included) plus executed ones within 28 days (G4); an
         executed new ads campaign stays while it can still be running (:func:`_campaign_may_run`,
