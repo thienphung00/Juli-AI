@@ -558,8 +558,10 @@ async def run_entity(
             "aov": "AOV đơn từ Tiếp thị liên kết",
             "cost": "Hoa hồng Tiếp thị liên kết",
         }[want]
-        if want == "cost" and now["cost"] is None:
-            return []
+        if now["cost" if want == "cost" else "orders"] is None:
+            return []  # no flow / commission figure for the window: named missing, never 0
+        if before is not None and before["cost" if want == "cost" else "orders"] is None:
+            before = None
         return [_total_answer(want, title, w, latest, now, before)]
     if kind == "campaign":
         camps = await data.campaign_rows(*w.cur)

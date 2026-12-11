@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
+
+import pytest
 
 from juli_backend.services.analytics_agent import now_answers as na
 from juli_backend.services.analytics_agent import routing, shopee_labels
@@ -88,3 +91,135 @@ async def test_a_full_cancelled_total_has_no_coverage_line() -> None:
         cancelled_complete=True, cancelled_coverage={"days_with": None, "days": None, "share": 1.0}
     )
     assert got["value_raw"] == 12 and "lead_vi" not in got
+
+
+# --- TD-40: which model Chat calls (config, no network)
+
+
+def _model_spy() -> tuple[list[tuple[str, str]], Any]:
+    from juli_backend.services.juli_agent_api.ports import Vendors
+
+    seen: list[tuple[str, str]] = []
+
+    async def messages(gate: object, *, purpose: str, body: dict[str, Any], timeout: float) -> Any:
+        seen.append((purpose, body["model"]))
+        if body.get("tools"):
+            name = body["tools"][0]["name"]
+            return {"content": [{"type": "tool_use", "name": name, "input": {}}]}, None
+        return {"content": [{"type": "text", "text": "ok"}]}, None
+
+    async def system_one(*_: object, **__: object) -> Any:
+        return {}, None
+
+    v = Vendors(
+        messages=messages,
+        stream=None,
+        system_one=system_one,
+        call_failed=RuntimeError,
+        refused=PermissionError,
+    )
+    return seen, v
+
+
+async def test_chat_parse_write_and_tool_loop_call_the_configured_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The tool loop and the advisor call `LLMPort.agent`; the real port sends the write model
+    (`JULI_AGENT_WRITE_MODEL`, default `DEFAULT_WRITE_MODEL`), the parser the parse model."""
+    from juli_backend.services.juli_agent_api import ports
+
+    monkeypatch.delenv(ports.WRITE_MODEL_ENV, raising=False)
+    monkeypatch.delenv(ports.PARSE_MODEL_ENV, raising=False)
+    seen, v = _model_spy()
+    llm = ports.GateLLM(object(), v)
+    await llm.agent("s", [{"name": "read_metric"}], [{"role": "user", "content": "x"}])
+    await llm.text("s", "u")
+    await llm.parse("s", {"name": "emit_intent"}, "u")
+    assert ports.DEFAULT_WRITE_MODEL == ports.DEFAULT_PARSE_MODEL == "claude-haiku-5-5"
+    assert seen == [
+        ("agent_chat_write", "claude-haiku-5-5"),
+        ("agent_chat_write", "claude-haiku-5-5"),
+        ("agent_chat_parse", "claude-haiku-5-5"),
+    ]
+    monkeypatch.setenv(ports.WRITE_MODEL_ENV, "claude-sonnet-5-5")
+    await llm.agent("s", [], [{"role": "user", "content": "x"}])
+    assert seen[-1] == ("agent_chat_write", "claude-sonnet-5-5")
+
+
+# --- TD-40 KOL scope: the shop's affiliate đơn / GMV are the Tiếp thị liên kết flow
+
+
+@pytest.fixture(scope="module")
+def bank_world(tmp_path_factory: pytest.TempPathFactory) -> tuple[Any, Any]:
+    from tests.unit.analytics_agent.bank.world import build_sqlite
+
+    path = tmp_path_factory.mktemp("b10_kol") / "shop.sqlite"
+    return path, build_sqlite(path)
+
+
+async def test_shop_affiliate_orders_and_gmv_equal_the_kol_cell(
+    bank_world: tuple[Any, Any],
+) -> None:
+    from tests.unit.analytics_agent.bank import runner
+    from tests.unit.analytics_agent.bank.sqlite_data import SqliteServiceData
+    from tests.unit.analytics_agent.bank.world import sqlite_factory
+
+    path, shop_id = bank_world
+    a, b = date(2026, 10, 1), date(2026, 10, 7)
+    span = {"from": a.isoformat(), "to": b.isoformat()}
+    async with sqlite_factory(path) as factory:
+        data = SqliteServiceData(factory, shop_id)
+        got = await data.entity_totals("affiliate", a, b)
+        orders = await runner.screen_value(factory, shop_id, {"screen": "kol.orders", **span})
+        gmv = await runner.screen_value(factory, shop_id, {"screen": "kol.gmv", **span})
+        lines = await data.entity_totals("affiliate", a, b, item="1001")
+    assert float(got["orders"]) == float(orders) and float(got["gmv"]) == float(gmv)
+    assert "cost" in got  # the commission still comes from affiliate_lines
+    assert lines["orders"] is not None  # one product keeps its own order lines
+
+
+async def test_a_missing_affiliate_flow_is_no_answer_never_zero() -> None:
+    from juli_backend.services.analytics_agent import entities
+    from tests.unit.analytics_agent.fakes import FakeEntityData
+    from tests.unit.analytics_agent.test_chat_ads_orders_dates import YDAY, _shop
+
+    class NoFlow(FakeEntityData):
+        async def entity_totals(self, kind: str, a: date, b: date, item: str | None = None) -> Any:
+            return {"orders": None, "gmv": None, "cost": 5_000}
+
+    port = NoFlow(_shop())
+    for metric in ("orders", "gmv", "aov"):
+        got = await entities.run_entity("affiliate", port, {}, metric, "last_7d_vs_prev_7d", YDAY)
+        assert got == [], metric
+    [cost] = await entities.run_entity("affiliate", port, {}, "cost", "last_7d_vs_prev_7d", YDAY)
+    assert cost["value_raw"] == 5_000 and cost["before"] == 5_000
+
+
+# --- TD-40 margins via the tool: the Tổng quan margins the default path answers
+
+
+async def test_the_tool_answers_the_three_margins_from_the_screens_own_figures() -> None:
+    from juli_backend.services.analytics_agent import metric_tools
+    from tests.unit.analytics_agent.test_tool_loop import A, B, RichData
+
+    data = RichData()
+    data._overview = lambda a, b: {"shop_profit": {"profit": 1_234_000, "margin_pct": 20.5}}
+    data._costs = lambda a, b, i: {
+        "net_revenue": 6_000_000,
+        "margin_gross_pct": 41.2,
+        "margin_contribution_pct": 30.0,
+    }
+    reader = metric_tools.DataPortReader(data)
+    got = {}
+    for m in ("margin", "margin_gross", "margin_contribution"):
+        args = {"metric": m, "scope": "shop", "start": A.isoformat(), "end": B.isoformat()}
+        got[m] = await metric_tools.run_tool(reader, args, B)
+    # the registry rounds a ratio to percent points (pct_0_1): the same figures Tổng quan shows
+    assert {m: float(r["value"]) for m, r in got.items()} == pytest.approx(
+        {"margin": 20.5, "margin_gross": 41.2, "margin_contribution": 30.0}
+    )
+    data._overview = lambda a, b: {"shop_profit": {"profit": None, "margin_pct": None}}
+    data._costs = lambda a, b, i: {"net_revenue": 6_000_000}
+    for m in ("margin", "margin_gross", "margin_contribution"):
+        args = {"metric": m, "scope": "shop", "start": A.isoformat(), "end": B.isoformat()}
+        assert (await metric_tools.run_tool(reader, args, B))["no_data"] is True, m

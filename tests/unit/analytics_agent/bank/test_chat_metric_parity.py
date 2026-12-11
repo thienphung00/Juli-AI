@@ -294,6 +294,9 @@ TOOL_COVERED: dict[str, frozenset[str]] = {
             "clicks",
             "ctr",
             "ctor",
+            "margin",
+            "margin_gross",
+            "margin_contribution",
         )
     },
 }
@@ -351,6 +354,9 @@ async def tool_dashboard(factory: Any, shop_id: Any, metric: str, item: str | No
         "cost_marketing": kpis.get("cost_marketing"),
         "ctr": None if sm.get("ctr") is None else sm["ctr"] * 100,
         "ctor": None if sm.get("ctor") is None else sm["ctor"] * 100,
+        "margin": (body.get("shop_profit") or {}).get("margin_pct"),  # Tổng quan, in points
+        "margin_gross": kpis.get("margin_gross_pct"),
+        "margin_contribution": kpis.get("margin_contribution_pct"),
     }
     if metric in direct:
         return _f(direct[metric])

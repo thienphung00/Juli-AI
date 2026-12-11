@@ -927,7 +927,8 @@ class ServiceData:
         """Orders, GMV (deal price x qty) and the entity's own cost over [a, b], from the
         canonical `order_lines`: voucher = lines with a seller voucher share (cost = that share,
         registry `offer_voucher`); affiliate = lines flagged affiliate (cost = the commission of
-        `affiliate_lines`). Optionally one product."""
+        `affiliate_lines`), and for the whole shop đơn / GMV of the Tiếp thị liên kết flow the
+        screens show (`affiliate_flow`; None when it is missing). Optionally one product."""
         if self._tiktok:  # no voucher / affiliate lines: one explicit unknown
             return dict(UNKNOWN_ENTITY)
         cond = {
@@ -962,7 +963,33 @@ class ServiceData:
                 i=item,
             )
             cost = comm[0]["c"]
+            if item is None:  # the shop's affiliate đơn / GMV: the screens' Tiếp thị liên kết flow
+                flow = await self.affiliate_flow(a, b)
+                return {
+                    "orders": None if flow is None else flow["orders"],
+                    "gmv": None if flow is None else flow["gmv"],
+                    "cost": cost,
+                }
         return {"orders": row["orders"], "gmv": row["gmv"], "cost": cost}
+
+    async def affiliate_flow(self, a: date, b: date) -> dict[str, Any] | None:
+        """Đơn / GMV of the Tiếp thị liên kết flow over [a, b] from the screens' own view: the
+        traffic report's `lien_ket` source, which the Tổng quan flow row and the Phân tích KOL cell
+        show (`rankings._cell_other("kols")`). None when the shop has no window or no traffic
+        report for it (missing is never 0)."""
+        from juli_backend.services.shopee_profit.flows import FlowSource
+
+        async with self._f() as s:
+            try:
+                env = await self._reco_env(s, a, b)
+                if env is None or env.view.data.traffic.basis == "none":
+                    return None
+                src = env.view.data.traffic.sources.get(FlowSource.LIEN_KET)
+                if src is None:
+                    return {"orders": 0, "gmv": 0}
+                return {"orders": src.orders, "gmv": src.gmv}
+            finally:
+                await s.rollback()
 
     async def voucher_figures(self, a: date, b: date) -> dict[str, Any] | None:
         """The window's voucher figures from the screens' own view (`voucher_figures_of`); None

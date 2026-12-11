@@ -2482,9 +2482,7 @@
      }
     ]
    },
-   "pg": true,
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   "pg": true
   },
   {
    "id": "aff-gmv-last-week",
@@ -2513,9 +2511,7 @@
       "to": "2026-10-04"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   }
   },
   {
    "id": "aff-commission-7d-unknown",
@@ -2606,9 +2602,7 @@
       "to": "2026-10-04"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   }
   },
   {
    "id": "aff-english",
@@ -2640,9 +2634,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   }
   },
   {
    "id": "aff-noaccent",
@@ -2675,9 +2667,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Phân tích KOL cell shows the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days). The accent-folded entity word already routes to affiliate"
+   }
   },
   {
    "id": "aff-ttlk-short",
@@ -2710,9 +2700,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   }
   },
   {
    "id": "ads-spend-7d",

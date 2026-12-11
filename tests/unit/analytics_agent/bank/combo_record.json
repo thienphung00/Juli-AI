@@ -1,8 +1,8 @@
 {
  "gate": {
   "combinations": 34648,
-  "passed": 31525,
-  "gap": 2639,
+  "passed": 31543,
+  "gap": 2621,
   "failed": [],
   "rules": {
    "phrase_safety_net": {
@@ -50,16 +50,16 @@
     "hash": "bedfa5a1f362de63"
    },
    "affiliate_flow": {
-    "count": 69,
-    "hash": "42ecfe33219bb629"
+    "count": 51,
+    "hash": "665a0790842aab56"
    },
    "baseline_shift": {
     "count": 4,
     "hash": "6e242d4cc11915d2"
    },
    "this_vs_last_week": {
-    "count": 9,
-    "hash": "8590f096c8931ab5"
+    "count": 8,
+    "hash": "da0c6057979fcf91"
    },
    "entity_word_in_metric": {
     "count": 328,
@@ -584,7 +584,7 @@
    "mismatch.scope.voucher_traffic.views.analysis": "correct_refusal",
    "mismatch.scope.voucher_traffic.views.answer": "correct_refusal"
   },
-  "seconds": 365
+  "seconds": 381
  },
  "full": {
   "combinations": 267531,
