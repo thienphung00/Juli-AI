@@ -114,14 +114,37 @@ CHAT_SUBSTITUTED: dict[str, str] = {
         "flash_sale_slot_orders",
         "flash_sale_slot_gmv_per_buyer",
         "flash_sale_slot_ctr",
+        # b10-a2-metrics ids: no Chat reader, the safety net answers GMV / đơn / CTR / Lợi nhuận
+        # (owner Q133 open: "chưa có" + the nearest metric by name instead)
+        "flash_sale_product_gmv",
+        "flash_sale_product_orders",
+        "flash_sale_product_ctr",
+        "profit_per_order",
+        "profit_rate_order_value",
     )
 }
 #: (metric, scope) Chat answers with its own figure while no tab shows that figure for the scope
 CHAT_NO_TILE: dict[tuple[str, str], str] = {
     ("units", "product"): "product units: no product tile (Phân tích has gmv / orders / aov)",
 }
+#: shop-scope metrics whose words name the voucher entity: the voucher reader answers its own
+#: figures (gap `entity_word_in_metric`). No tab reads `voucher_daily` yet
+#: (`metrics.promo_rows.voucher_totals` has no caller), so no dashboard figure to compare; a
+#: product scope stays an honest stop (cost_offer_voucher: both scopes, as recorded before)
 CHAT_VOUCHER: dict[str, str] = {
     "cost_offer_voucher": "the voucher entity's own cost (bank cases `voucher.cost`)",
+    **{
+        m: "the voucher entity's reader (order-level), not voucher_daily: no tab reads that"
+        for m in (
+            "voucher_gmv",
+            "voucher_orders",
+            "voucher_units",
+            "voucher_claims",
+            "voucher_cost",
+            "voucher_cost_pct",
+            "voucher_cost_per_order",
+        )
+    },
 }
 NO_FIGURE = {"needs_choice", "data_missing", "not_applicable", "unsupported"}
 
@@ -135,7 +158,7 @@ def _chat_table(metric: str, scope: str) -> str:
         return "product_gap"
     if metric in CHAT_SUBSTITUTED:
         return "substituted"
-    if metric in CHAT_VOUCHER:
+    if metric in CHAT_VOUCHER and (scope == "shop" or metric == "cost_offer_voucher"):
         return "voucher"
     return "honest"
 
@@ -265,7 +288,10 @@ async def test_chat_figure_equals_the_dashboard_reader(
             assert set(out.stop_reasons) <= NO_FIGURE and not answers, (
                 f"{metric}/{scope}: {out.stop_reasons} {[a.get('value') for a in answers]}"
             )
-        # substituted / voucher: listed with their reason (the combo bank judges them)
+        elif table == "voucher":  # the voucher entity's own figures, never another metric's
+            titles = [str(a.get("title_vi") or "") for a in answers]
+            assert answers and all("voucher" in t for t in titles), titles
+        # substituted: listed with their reason (the combo bank judges them)
 
 
 # ------------------------------------------------------------------ the tool loop
@@ -297,6 +323,8 @@ TOOL_COVERED: dict[str, frozenset[str]] = {
             "margin",
             "margin_gross",
             "margin_contribution",
+            "profit_per_order",
+            "profit_rate_order_value",
         )
     },
 }
@@ -360,6 +388,17 @@ async def tool_dashboard(factory: Any, shop_id: Any, metric: str, item: str | No
     }
     if metric in direct:
         return _f(direct[metric])
+    if metric in ("profit_per_order", "profit_rate_order_value"):  # over Tổng quan's own parts
+        parts = {k: Decimal(str(sm[k])) for k in ("profit", "orders", "aov")}
+        ppo = compute.ratio_value(
+            "profit_per_order", profit=parts["profit"], orders=parts["orders"]
+        )
+        if metric == "profit_per_order":
+            return _f(ppo)
+        rate = compute.ratio_value(
+            "profit_rate_order_value", profit_per_order=ppo, aov=parts["aov"]
+        )
+        return None if rate is None else float(rate) * 100
     line = metric.removesuffix("_pct")  # Kênh's cost line over Tổng quan's net revenue
     v = compute.raw_value(
         metric,

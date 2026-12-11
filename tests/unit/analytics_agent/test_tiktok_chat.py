@@ -617,8 +617,10 @@ async def _shopee_digest() -> str:
 # moved. Re-pinned on batch-8-fix: the parser prompt's registry lists batch 8 A7's 14
 # promotion-programme / Flash Sale slot metrics; no event, cost or Jev call moved.
 # Re-pinned on batch-10 (owner D435, chat thread memory): each answered why / lookup intent adds one
-# private `kept` carry event (its product and period); nothing else moved.
-SHOPEE_GOLDEN = "71addf84bfa834f87ca52dd6343992a4efae36654a7533870d86a13955ff9c0d"
+# private `kept` carry event (its product and period); nothing else moved. Re-pinned after the
+# b10-a2-metrics merge: the parser prompt's registry lists its 17 Flash Sale product / voucher /
+# D10 ratio ids; no event, stop, cost or Jev call moved.
+SHOPEE_GOLDEN = "4c596c76665d6286d8ff0a38bc5a45913343f0b2a1697e04a143da4f96ce36c1"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(

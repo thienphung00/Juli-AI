@@ -970,6 +970,125 @@
    "english_mix": "ctr khung flash sale slot ctr",
    "shorthand": "ctr khung flash sale"
   },
+  "flash_sale_product_gmv": {
+   "accent": "gmv sản phẩm flash sale",
+   "no_accent": "gmv san pham flash sale",
+   "typo": "gmv sản phẩmm flashh salee",
+   "english_mix": "gmv sản flash sale product gmv",
+   "shorthand": "gmv sp flash sale"
+  },
+  "flash_sale_product_orders": {
+   "accent": "đơn hàng sản phẩm flash sale",
+   "no_accent": "don hang san pham flash sale",
+   "typo": "đơn hàngg sản phẩmm flashh salee",
+   "english_mix": "đơn hàng sản flash sale product orders",
+   "shorthand": "đh sp flash sale"
+  },
+  "flash_sale_product_units": {
+   "accent": "sản phẩm bán sản phẩm flash sale",
+   "no_accent": "san pham ban san pham flash sale",
+   "typo": "sản phẩmm bán sản phẩmm flashh salee",
+   "english_mix": "sản phẩm bán flash sale product units",
+   "shorthand": "sp bán sp flash sale"
+  },
+  "flash_sale_product_impressions": {
+   "accent": "lượt xem sản phẩm flash sale",
+   "no_accent": "luot xem san pham flash sale",
+   "typo": "lượtt xem sản phẩmm flashh salee",
+   "english_mix": "lượt xem sản flash sale product impressions",
+   "shorthand": "lượt xem sp flash sale"
+  },
+  "flash_sale_product_clicks": {
+   "accent": "lượt click sản phẩm flash sale",
+   "no_accent": "luot click san pham flash sale",
+   "typo": "lượtt clickk sản phẩmm flashh salee",
+   "english_mix": "lượt click sản flash sale product clicks",
+   "shorthand": "lượt click sp flash sale"
+  },
+  "flash_sale_product_ctr": {
+   "accent": "ctr sản phẩm flash sale",
+   "no_accent": "ctr san pham flash sale",
+   "typo": "ctr sản phẩmm flashh salee",
+   "english_mix": "ctr sản flash sale product ctr",
+   "shorthand": "ctr sp flash sale"
+  },
+  "voucher_gmv": {
+   "accent": "gmv voucher",
+   "no_accent": "gmv voucher",
+   "typo": "gmv voucherr",
+   "english_mix": "gmv voucher gmv",
+   "shorthand": "gmv voucher"
+  },
+  "voucher_orders": {
+   "accent": "đơn hàng voucher",
+   "no_accent": "don hang voucher",
+   "typo": "đơn hàngg voucherr",
+   "english_mix": "đơn voucher orders",
+   "shorthand": "đh voucher"
+  },
+  "voucher_units": {
+   "accent": "sản phẩm bán voucher",
+   "no_accent": "san pham ban voucher",
+   "typo": "sản phẩmm bán voucherr",
+   "english_mix": "sản phẩm voucher units",
+   "shorthand": "sp bán voucher"
+  },
+  "voucher_claims": {
+   "accent": "lượt lấy voucher",
+   "no_accent": "luot lay voucher",
+   "typo": "lượtt lấy voucherr",
+   "english_mix": "lượt voucher claims",
+   "shorthand": "lượt lấy voucher"
+  },
+  "voucher_cost": {
+   "accent": "chi phí voucher",
+   "no_accent": "chi phi voucher",
+   "typo": "chi phí voucherr",
+   "english_mix": "chi voucher cost",
+   "shorthand": "cp voucher"
+  },
+  "profit_per_order": {
+   "accent": "lợi nhuận mỗi đơn",
+   "no_accent": "loi nhuan moi don",
+   "typo": "lợi nhuậnn mỗi đơn",
+   "english_mix": "lợi nhuận profit per order",
+   "shorthand": "ln mỗi đơn"
+  },
+  "profit_rate_order_value": {
+   "accent": "tỷ lệ lợi nhuận trên giá trị đơn",
+   "no_accent": "ty le loi nhuan tren gia tri don",
+   "typo": "tỷ lệ lợi nhuậnn trênn giá trị đơn",
+   "english_mix": "tỷ lệ lợi nhuận profit rate order value",
+   "shorthand": "tỷ lệ ln trên giá trị đơn"
+  },
+  "voucher_cost_pct": {
+   "accent": "chi phí voucher (% gmv đơn dùng voucher)",
+   "no_accent": "chi phi voucher (% gmv don dung voucher)",
+   "typo": "chi phí voucherr (% gmv đơn dùngg voucher)",
+   "english_mix": "chi phí voucher (% voucher cost pct",
+   "shorthand": "cp voucher (% gmv đơn dùng voucher)"
+  },
+  "voucher_cost_per_order": {
+   "accent": "chi phí voucher mỗi đơn",
+   "no_accent": "chi phi voucher moi don",
+   "typo": "chi phí voucherr mỗi đơn",
+   "english_mix": "chi phí voucher cost per order",
+   "shorthand": "cp voucher mỗi đơn"
+  },
+  "cpa": {
+   "accent": "chi phí quảng cáo mỗi đơn (cpa)",
+   "no_accent": "chi phi quang cao moi don (cpa)",
+   "typo": "chi phí quảngg cáo mỗi đơn (cpa)",
+   "english_mix": "chi phí quảng cpa",
+   "shorthand": "cp qc mỗi đơn (cpa)"
+  },
+  "break_even_added_basket": {
+   "accent": "giỏ hàng tăng thêm để hoà vốn",
+   "no_accent": "gio hang tang them de hoa von",
+   "typo": "giỏ hàngg tăngg thêmm để hoà vốn",
+   "english_mix": "giỏ hàng tăng break even added basket",
+   "shorthand": "giỏ hàng tăng thêm để hoà vốn"
+  },
   "none": {
    "accent": "số liệu",
    "no_accent": "so lieu",
