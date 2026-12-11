@@ -19,6 +19,18 @@ def aov(gmv: Any, orders: Any) -> float | None:
     return float(v) if isinstance(v, Decimal) else None
 
 
+def cost_coverage_pct(cogs_known_gmv: Any, line_gmv: Any) -> float | None:
+    """`cost_coverage` (registry) = cogs_known_gmv / line_gmv, shown as percent points (57.0);
+    None when either is missing or there is no line GMV."""
+    if cogs_known_gmv is None or line_gmv is None:
+        return None
+    v = raw_value(
+        "cost_coverage",
+        {"cogs_known_gmv": Decimal(str(cogs_known_gmv)), "line_gmv": Decimal(str(line_gmv))},
+    )
+    return float(v * 100) if isinstance(v, Decimal) else None
+
+
 def roas_break_even(net_revenue_known: Any, contribution: Any) -> float | None:
     """`roas_break_even` = net_revenue_known / contribution (registry); None when either is
     missing or the contribution is not positive."""

@@ -31,6 +31,9 @@ from juli_backend.services.analytics_agent.windows import (
 )
 
 MISSING = "thiếu dữ liệu"
+#: the lead of a total Chat has no figure for (a NULL column, a partial funnel, a product the
+#: tables do not carry): the gap in words beside the "—"
+NO_FIGURE_VI = "Chưa có dữ liệu {label} cho đủ kỳ này."
 
 
 def fresh_line(latest: date) -> str:
@@ -192,12 +195,14 @@ async def run_lookup(
         out["title_vi"] = f"{label} theo kênh"
         out["rows"] = ch
     else:
-        now, before = await _total(data, metric, w, rows)
+        now, before = await _total(data, metric, w, rows, item_id)
         out["title_vi"] = label
         # `value` is the display string the UI renders (`JuliDataAnswerData.value`); an object here
         # crashed the page (React #31). The raw numbers ride beside it.
         out["value"] = fmt.value(metric, now)
         out["value_raw"] = now
+        if now is None:  # a gap is named, never shown as 0 or filled with a guess (D432)
+            out["lead_vi"] = NO_FIGURE_VI.format(label=label)
         out["before"] = before
         out["before_vi"] = fmt.value(metric, before) if w.prev else None
         out["delta"] = fmt.delta(metric, now, before) if w.prev else None
@@ -288,8 +293,13 @@ def _cancelled_orders(overview: dict[str, Any]) -> float | None:
 
 
 async def _total(
-    data: DataPort, metric: str, w: Any, rows: list[dict[str, Any]]
+    data: DataPort, metric: str, w: Any, rows: list[dict[str, Any]], item_id: str | None = None
 ) -> tuple[float | None, float | None]:
+    """One metric over the window and the window before, for the shop or one product
+    (`item_id`). A product never gets a shop-only figure: the overview rows below are the shop's
+    own, so a product asked for them has no figure (None, a gap), never the shop's."""
+    if item_id is not None and metric in _SHOP_ONLY:
+        return None, None
     if metric == "roas_break_even":  # the shop's figure from the shared profit service
         # the shop's ROAS hoà vốn is the overview's `profit` block (Tổng quan's own figure)
         o1 = (await data.overview(*w.cur)).get("profit") or {}
@@ -298,8 +308,7 @@ async def _total(
     if metric == COST_METRIC:  # Chi phí marketing / doanh thu thực: the cost chain's own figure
         a0, b0 = w.prev if w.prev else w.cur
         a1, b1 = w.cur
-        l1, l0 = await data.cost_lines_pair(a1, b1, a0, b0)
-
+        l1, l0 = await data.cost_lines_pair(a1, b1, a0, b0, item_id)
         return cost_ratio_of(l1), (cost_ratio_of(l0) if w.prev else None)
     if metric == "cancelled_orders":  # Tổng quan's own row: Shopee's stored cancelled total
         o1 = await data.overview(*w.cur)
@@ -307,7 +316,7 @@ async def _total(
         return _cancelled_orders(o1), (_cancelled_orders(o0) if w.prev else None)
     if metric in LEDGER_METRICS:  # the profit ladder's figures (Tổng quan's own kpis)
         a0, b0 = w.prev if w.prev else w.cur
-        l1, l0 = await data.cost_lines_pair(*w.cur, a0, b0)
+        l1, l0 = await data.cost_lines_pair(*w.cur, a0, b0, item_id)
         return _ladder_value(metric, l1), (_ladder_value(metric, l0) if w.prev else None)
     if metric in MONEY_METRICS:
         o1 = await data.overview(*w.cur)
@@ -326,6 +335,11 @@ async def _total(
         return now, before
     now = metric_value(rows, metric, *w.cur)
     return now, (metric_value(rows, metric, *w.prev) if w.prev else None)
+
+
+#: metrics `_total` reads from the shop's overview only (Tổng quan rows); a product has its own
+#: profit / margin / ads / ROAS hoà vốn on the entity path (`entities.run_entity`)
+_SHOP_ONLY = frozenset({"roas_break_even", "cancelled_orders", *MONEY_METRICS})
 
 
 def default_metric(chain: str | None) -> str:

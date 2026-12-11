@@ -15,6 +15,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime
 from typing import Any
 
+from juli_backend.services.analytics_agent import registry_reads
 from juli_backend.services.analytics_agent.data_service import SessionFactory
 
 #: the card list's status label of an expired card (apps/demo ``STATUS_LABEL.expired``)
@@ -255,7 +256,7 @@ class ServiceCardEngine:
         return {
             "window": step4.window_fig(w.start, w.end),
             "orders": n,
-            "aov": gmv / n if n else None,
+            "aov": registry_reads.aov(gmv, n) if n else None,
             "margin_rate": self._margin_rate(env, set(values)) if n else None,
             "fee_rate": adapters.combo_fee_rate(env, items) if items else None,
             "voucher_orders": vf["orders"],

@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.services.analytics_agent import registry_reads
 from juli_backend.services.analytics_agent.types import TIKTOK_UNKNOWN_REASON
 from juli_backend.services.capabilities import reads_seller_centre
 from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
@@ -342,7 +343,7 @@ def voucher_figures_of(view: Any) -> dict[str, Any]:
     known_orders = {ln.order_id for ln, _ in known}
     known_gmv = sum((ln.order_value for ln, _ in known), Decimal(0))
     cost = components_of(pairs)["offer_voucher"] if (known_orders or not orders) else None
-    share = None if gmv <= 0 else float(known_gmv * 100 / gmv)
+    share = None if gmv <= 0 else registry_reads.cost_coverage_pct(known_gmv, gmv)
     return {
         "lines": len(pairs),
         "orders": len(orders),
@@ -555,8 +556,9 @@ class ServiceData:
 
     async def _item_daily(self, end: date, item: str) -> list[dict[str, Any]]:
         """One product's rows shaped like shop rows. A complete shop day with no product row = 0
-        sales;
-        views / clicks stay NULL where the product has no source rows (NULL is not 0)."""
+        sales, when the product has product rows at all; a product with NO product row up to
+        `end` (D10 gap 7: funnel views but no product_metrics_daily row) has unknown sales
+        (NULL, never 0). views / clicks stay NULL where the product has no source rows."""
         shop = await self._q(
             """select day, complete from shop_metrics_daily
                                  where shop_id = :s and order_type = 'confirmed' and day <= :e
@@ -584,6 +586,7 @@ class ServiceData:
                 i=item,
             )
         }
+        zero = 0 if pr else None  # no product row at all: unknown sales, never 0
         out = []
         for r in shop:
             p_, t_ = pr.get(r["day"]), tr.get(r["day"])
@@ -591,9 +594,9 @@ class ServiceData:
                 {
                     "day": r["day"],
                     "complete": r["complete"],
-                    "gmv": (p_ or {}).get("gmv") or 0,
-                    "orders": (p_ or {}).get("orders") or 0,
-                    "units": (p_ or {}).get("units") or 0,
+                    "gmv": (p_ or {}).get("gmv") or zero,
+                    "orders": (p_ or {}).get("orders") or zero,
+                    "units": (p_ or {}).get("units") or zero,
                     "views": t_["views"] if t_ and t_["n"] else None,
                     "clicks": t_["clicks"] if t_ and t_["n"] else None,
                     # decision #39: the product's own ad cost (NULL = no basis, never 0)
