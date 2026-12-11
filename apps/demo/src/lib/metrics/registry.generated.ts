@@ -137,7 +137,13 @@ export type MetricId =
   | "voucher_orders"
   | "voucher_units"
   | "voucher_claims"
-  | "voucher_cost";
+  | "voucher_cost"
+  | "profit_per_order"
+  | "profit_rate_order_value"
+  | "voucher_cost_pct"
+  | "voucher_cost_per_order"
+  | "cpa"
+  | "break_even_added_basket";
 
 export interface MetricDefinition {
   readonly id: MetricId;
@@ -262,6 +268,12 @@ export const METRIC_DEFS: Readonly<Record<MetricId, MetricDefinition>> = {
   voucher_units: { id: "voucher_units", label_vi: "Sản phẩm bán voucher", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
   voucher_claims: { id: "voucher_claims", label_vi: "Lượt lấy voucher", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
   voucher_cost: { id: "voucher_cost", label_vi: "Chi phí voucher", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  profit_per_order: { id: "profit_per_order", label_vi: "Lợi nhuận mỗi đơn", unit: "vnd", rounding: "dong", summable: false, perDayAllowed: false },
+  profit_rate_order_value: { id: "profit_rate_order_value", label_vi: "Tỷ lệ lợi nhuận trên giá trị đơn", unit: "pct_points", rounding: "pct_0_1", summable: false, perDayAllowed: false },
+  voucher_cost_pct: { id: "voucher_cost_pct", label_vi: "Chi phí voucher (% GMV đơn dùng voucher)", unit: "pct_points", rounding: "pct_0_1", summable: false, perDayAllowed: false },
+  voucher_cost_per_order: { id: "voucher_cost_per_order", label_vi: "Chi phí voucher mỗi đơn", unit: "vnd", rounding: "dong", summable: false, perDayAllowed: false },
+  cpa: { id: "cpa", label_vi: "Chi phí quảng cáo mỗi đơn (CPA)", unit: "vnd", rounding: "dong", summable: false, perDayAllowed: false },
+  break_even_added_basket: { id: "break_even_added_basket", label_vi: "Giỏ hàng tăng thêm để hoà vốn", unit: "vnd", rounding: "dong", summable: false, perDayAllowed: false },
 };
 
 export const CAPABILITY_IDS = ["read_orders", "read_shop_totals", "read_ads", "write_price", "write_listing", "write_stock", "promo_discount", "promo_flash_sale", "promo_bmsm", "voucher", "bundle", "affiliate_commission", "ads_campaign", "live_schedule", "shop_tab", "unsettled_orders"] as const;

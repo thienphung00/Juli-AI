@@ -29,6 +29,20 @@ metric through this package (see `analytics_agent/registry_reads.py`), never re-
 Generated TS contract: `apps/demo/src/lib/metrics/registry.generated.ts`, written by
 `scripts/gen_metric_contract.py`; `tests/unit/test_metric_contract.py` fails when it is stale.
 
+## Chat ratios (D10-registry-chat-ratios-x, D432)
+
+Chat reads these through `compute.raw_value`, passing derived parts via `given=`; each is `None`
+when a part is unknown or the denominator is 0. Test: `tests/unit/test_d10_registry_chat_ratios.py`.
+
+| id | formula | caller passes |
+|---|---|---|
+| `profit_per_order` | profit ÷ orders | given `profit` = Σ per-order profit × đơn, `orders` = Σ đơn (order-weighted) |
+| `profit_rate_order_value` | profit_per_order ÷ aov | given `profit_per_order`, `aov` (or `gmv` + `orders`) |
+| `voucher_cost_pct` | voucher_cost ÷ voucher_gmv | `voucher_gmv` = the GMV of the orders the cost was measured on (the known ones), not net revenue |
+| `voucher_cost_per_order` | voucher_cost ÷ voucher_orders | components, or given directly |
+| `cpa` | cost_ads ÷ ads_orders (≤ 0 → `None`) | `ads_orders` = the campaign's own-product orders; spend with no own order is a stated loss in Chat, not a ratio |
+| `break_even_added_basket` | voucher_cost_per_order ÷ profit_rate_order_value (rate 0 → `None`) | given both parts; a rate < 0 means no basket pays the voucher back, so the caller shows none (it is a figure the registry still divides) |
+
 ## Rules (each has a test in `tests/unit/test_metric_registry.py`)
 
 - A bare id in a formula is a component when one exists by that id, else a metric.

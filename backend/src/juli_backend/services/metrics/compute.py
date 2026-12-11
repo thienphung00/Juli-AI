@@ -169,12 +169,23 @@ def raw_value(
     return ctx.ref(metric_id)
 
 
-def ratio_float(metric_id: str, **components: float) -> float | None:
-    """The unrounded value of a ratio metric (``ctr``, ``ctor``, ``aov``, ...) for float
-    callers (forecast / volatility maths): the registry formula divides, ``None`` on a zero
-    denominator. Callers must not divide the same operands themselves."""
-    value = raw_value(metric_id, {k: Decimal(repr(v)) for k, v in components.items()})
-    return float(value) if isinstance(value, Decimal) else None
+def ratio_value(metric_id: str, **parts: Decimal | None) -> Decimal | None:
+    """The unrounded value of a ratio metric from its parts: a part named like a component is
+    one, any other (``profit``, ``profit_per_order``, ...) is a derived metric the caller already
+    holds (``raw_value``'s ``given``). ``None`` on an unknown part or a zero denominator. Callers
+    must not divide the same operands themselves."""
+    components = {k: v for k, v in parts.items() if k in COMPONENTS}
+    given = {k: v for k, v in parts.items() if k not in COMPONENTS}
+    value = raw_value(metric_id, components, given=given)
+    return value if isinstance(value, Decimal) else None
+
+
+def ratio_float(metric_id: str, **parts: float | None) -> float | None:
+    """:func:`ratio_value` for float callers (forecast / volatility / engine maths)."""
+    value = ratio_value(
+        metric_id, **{k: None if v is None else Decimal(repr(v)) for k, v in parts.items()}
+    )
+    return None if value is None else float(value)
 
 
 def change(value: Decimal | None, ref: Decimal | None) -> Decimal | None:
