@@ -1212,6 +1212,59 @@ def _build() -> dict[str, MetricDef]:
         levels=(Level.shop,),
         basis=Basis.platform,
     )
+    # TD-22 (batch 10): the Flash Sale product rows hold a product level (``fp``: the product's
+    # total, models included) and a model level (``fm``); a sum reads ONE level per product and
+    # slot (``promo_rows.flash_product_totals``). Vouchers (``voucher_daily``): the shop-funded
+    # ones only, the DVHT smart voucher is ads (``promo_rows.voucher_totals``).
+    fp_src = "flash_sale_product_daily"
+    for key, word, fld, unit, rounding in (
+        ("gmv", "GMV", "sales", V, D),
+        ("orders", "Đơn hàng", "orders", C, Rounding.whole),
+        ("units", "Sản phẩm bán", "units", C, Rounding.whole),
+        ("impressions", "Lượt xem", "product_impression", C, Rounding.whole),
+        ("clicks", "Lượt click", "product_clicks", C, Rounding.whole),
+    ):
+        mid = f"flash_sale_product_{key}"
+        b.add(
+            mid,
+            f"{word} sản phẩm Flash Sale",
+            unit,
+            rounding,
+            mid,
+            summable=True,
+            levels=SHOP_PRODUCT,
+            basis=Basis.platform,
+            shopee=_src(fp_src, OrderBasis.placed, fld),
+        )
+    b.add(
+        "flash_sale_product_ctr",
+        "CTR sản phẩm Flash Sale",
+        PP,
+        P1,
+        div("flash_sale_product_clicks", "flash_sale_product_impressions"),
+        summable=False,
+        levels=SHOP_PRODUCT,
+        basis=Basis.platform,
+    )
+    for key, word, fld, unit, rounding in (
+        ("gmv", "GMV", "sales", V, D),
+        ("orders", "Đơn hàng", "orders", C, Rounding.whole),
+        ("units", "Sản phẩm bán", "units", C, Rounding.whole),
+        ("claims", "Lượt lấy", "claims", C, Rounding.whole),
+        ("cost", "Chi phí", "cost", V, D),
+    ):
+        mid = f"voucher_{key}"
+        b.add(
+            mid,
+            f"{word} voucher",
+            unit,
+            rounding,
+            mid,
+            summable=True,
+            levels=(Level.shop,),
+            basis=Basis.platform,
+            shopee=_src("voucher_daily", OrderBasis.placed, fld),
+        )
     return b.defs
 
 

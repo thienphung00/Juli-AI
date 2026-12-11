@@ -126,7 +126,18 @@ export type MetricId =
   | "flash_sale_slot_gmv_per_buyer"
   | "flash_sale_slot_impressions"
   | "flash_sale_slot_clicks"
-  | "flash_sale_slot_ctr";
+  | "flash_sale_slot_ctr"
+  | "flash_sale_product_gmv"
+  | "flash_sale_product_orders"
+  | "flash_sale_product_units"
+  | "flash_sale_product_impressions"
+  | "flash_sale_product_clicks"
+  | "flash_sale_product_ctr"
+  | "voucher_gmv"
+  | "voucher_orders"
+  | "voucher_units"
+  | "voucher_claims"
+  | "voucher_cost";
 
 export interface MetricDefinition {
   readonly id: MetricId;
@@ -240,6 +251,17 @@ export const METRIC_DEFS: Readonly<Record<MetricId, MetricDefinition>> = {
   flash_sale_slot_impressions: { id: "flash_sale_slot_impressions", label_vi: "Lượt xem khung Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
   flash_sale_slot_clicks: { id: "flash_sale_slot_clicks", label_vi: "Lượt click khung Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
   flash_sale_slot_ctr: { id: "flash_sale_slot_ctr", label_vi: "CTR khung Flash Sale", unit: "pct_points", rounding: "pct_0_1", summable: false, perDayAllowed: false },
+  flash_sale_product_gmv: { id: "flash_sale_product_gmv", label_vi: "GMV sản phẩm Flash Sale", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  flash_sale_product_orders: { id: "flash_sale_product_orders", label_vi: "Đơn hàng sản phẩm Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  flash_sale_product_units: { id: "flash_sale_product_units", label_vi: "Sản phẩm bán sản phẩm Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  flash_sale_product_impressions: { id: "flash_sale_product_impressions", label_vi: "Lượt xem sản phẩm Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  flash_sale_product_clicks: { id: "flash_sale_product_clicks", label_vi: "Lượt click sản phẩm Flash Sale", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  flash_sale_product_ctr: { id: "flash_sale_product_ctr", label_vi: "CTR sản phẩm Flash Sale", unit: "pct_points", rounding: "pct_0_1", summable: false, perDayAllowed: false },
+  voucher_gmv: { id: "voucher_gmv", label_vi: "GMV voucher", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  voucher_orders: { id: "voucher_orders", label_vi: "Đơn hàng voucher", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  voucher_units: { id: "voucher_units", label_vi: "Sản phẩm bán voucher", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  voucher_claims: { id: "voucher_claims", label_vi: "Lượt lấy voucher", unit: "count", rounding: "whole", summable: true, perDayAllowed: true },
+  voucher_cost: { id: "voucher_cost", label_vi: "Chi phí voucher", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
 };
 
 export const CAPABILITY_IDS = ["read_orders", "read_shop_totals", "read_ads", "write_price", "write_listing", "write_stock", "promo_discount", "promo_flash_sale", "promo_bmsm", "voucher", "bundle", "affiliate_commission", "ads_campaign", "live_schedule", "shop_tab", "unsettled_orders"] as const;
