@@ -439,8 +439,11 @@ def test_vps_script_passes_only_the_counts_line_and_live_checks_exit(vps: dict[s
     vps["py"].chmod(0o755)
     r = _vps(vps)
     assert r.returncode == 1
-    assert r.stdout == (
-        f"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=1 pre_existing=0 unverifiable=4\n"
+    # B10: the line ends with the disk the deploy left (`disk=NN%`), the only other digits
+    assert re.fullmatch(
+        rf"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=1 pre_existing=0 unverifiable=4 "
+        r"disk=\d{1,3}%\n",
+        r.stdout,
     )
     assert r.stderr == ""
     args = (home / "args.txt").read_text().split()
@@ -476,13 +479,16 @@ def test_vps_script_ignores_a_leftover_shop_list_with_one_word(vps: dict[str, An
     )
     r = _vps(vps)
     assert r.returncode == 0
-    assert r.stdout == (
-        f"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4 "
-        "ignored=LIVE_CHECK_SHOPS\n"
+    assert re.fullmatch(
+        rf"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4 "
+        r"disk=\d{1,3}% ignored=LIVE_CHECK_SHOPS\n",
+        r.stdout,
     )
     args = (home / "args.txt").read_text()
     assert SHOP_ID not in args and "--all-shops" in args.split()
-    assert state.parse_live_line(r.stdout) == {
+    parsed = state.parse_live_line(r.stdout) or {}
+    assert isinstance(parsed.pop("disk"), int)  # B10
+    assert parsed == {
         "tag": TAG, "shops": 3, "metrics": 16, "new": 0, "pre": 0, "unverifiable": 4,
     }  # fmt: skip
 
@@ -1560,3 +1566,27 @@ def test_the_spec_writes_a_summary_on_every_early_stop() -> None:
     body = spec[spec.index('test("screen walk') :]
     assert body.count("await signIn(page);") == 1
     assert "try {\n    await signIn(page);" in body  # a sign-in error still writes the summary
+
+
+def test_b10_live_line_carries_the_vps_disk() -> None:
+    base = f"LIVE_CHECK tag={TAG} shops=4 metrics=24 new=0 pre_existing=0 unverifiable=4"
+    assert "disk" not in (state.parse_live_line(base) or {})
+    assert (state.parse_live_line(base + " disk=44% ignored=LIVE_CHECK_SHOPS") or {})["disk"] == 44
+
+
+def test_b10_live_result_below_the_disk_alert_adds_no_item(repo: dict) -> None:
+    args = ["live-result", TAG, "--new", "0", "--pre", "0", "--metrics", "16", "--run-id", "2"]
+    assert state.main([*args, "--disk", "44"]) == 0
+    st = _st()
+    assert not [i for i in st["items"] if i["id"].startswith("DISK-")]
+    assert next(t for t in st["tags"] if t["tag"] == TAG)["live"]["disk"] == 44
+
+
+def test_b10_live_result_at_the_disk_alert_adds_one_critical_item(repo: dict) -> None:
+    args = ["live-result", TAG, "--new", "0", "--pre", "0", "--metrics", "16", "--run-id", "2"]
+    assert state.main([*args, "--disk", "91"]) == 0
+    state.main([*args, "--disk", "91"])
+    disk = [i for i in _st()["items"] if i["id"] == "DISK-20261208T1200Z"]
+    assert [(i["severity"], i["track"], i["status"]) for i in disk] == [
+        ("critical", "c-infra", "todo")
+    ]

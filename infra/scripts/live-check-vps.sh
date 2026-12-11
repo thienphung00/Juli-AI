@@ -136,6 +136,9 @@ if [ "${MODE}" = "live" ]; then
     [ -n "${ERR}" ] && { echo "${ERR}${NOTE}"; exit 2; }
     say "error=exit${RC}"; exit 2
   fi
+  # B10 (TD-05): the disk the deploy left, on the live result (state.py flags >= 85 %).
+  DISK="$(df -P "${HOME}" 2>/dev/null | awk 'NR == 2 { sub(/%/, "", $5); print $5 }')"
+  [[ "${DISK}" =~ ^[0-9]+$ ]] && LINE="${LINE} disk=${DISK}%"
   echo "${LINE}${NOTE}"
   [ "${RC}" = 0 ] && exit 0
   [ "${RC}" = 1 ] && exit 1

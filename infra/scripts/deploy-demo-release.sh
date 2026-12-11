@@ -88,7 +88,7 @@
 #   DEMO_ARTIFACT_TARBALL=/root/juli-demo-abc1234.tar.gz ./infra/scripts/deploy-demo-release.sh <sha>
 #
 # Env overrides:
-#   KEEP_DEMO_RELEASES (3)          releases kept per lane after a successful cutover
+#   KEEP_DEMO_RELEASES (2)          releases kept per lane after a successful cutover
 #   HEALTH_TIMEOUT_SECS (60)        post-cutover health probe budget
 #   DEMO_CANDIDATE_PORT (3021)      fallback candidate port; normally derived as the peer
 #                                   of whatever the live upstream definition names
@@ -121,7 +121,7 @@ DEMO_CURRENT="${RELEASES_ROOT}/demo-current"
 # (#1882). Named here rather than derived inline so the two symlinks read as a pair.
 API_CURRENT="${RELEASES_ROOT}/current"
 HISTORY_LOG="${RELEASES_ROOT}/demo-deploy-history.log"
-KEEP_DEMO_RELEASES="${KEEP_DEMO_RELEASES:-3}"
+KEEP_DEMO_RELEASES="${KEEP_DEMO_RELEASES:-2}"  # B10 (TD-05): live + previous
 HEALTH_TIMEOUT_SECS="${HEALTH_TIMEOUT_SECS:-60}"
 DEMO_PORT="3001"
 
