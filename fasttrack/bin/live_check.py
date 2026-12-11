@@ -187,7 +187,12 @@ def reference_from_rows(
         and daily.get("missing_line_days") is not None
         and int(daily["missing_line_days"]) == wd - p_days
     )
-    if per_day:
+    rule = "rule_basis" in daily  # M185: the per-day read (sql_rows) is there
+    if rule:
+        # M185 one-GMV rule, the dashboard's own function (metrics.gmv_window, via sql_rows): per
+        # day Seller Centre, else the day's sale lines (cancelled in), else the window is unknown
+        gmv, orders = _d(daily.get("rule_gmv")), _d(daily.get("rule_orders"))
+    elif per_day:
         # B8 (A14): ONE or more days lack Seller Centre totals. The Seller Centre days compare with
         # the Seller Centre totals and only the missing days with the order lines (the dashboard
         # sums per day: loaders / compute.py), never the whole window swapped to line sums.
@@ -208,7 +213,10 @@ def reference_from_rows(
         "platform_days": p_days,
         "daily_days": int(daily.get("days") or 0),
         "window_days": wd,
-        "fallback": (lines_stand_in or per_day) and partial,
+        "fallback": (daily.get("rule_basis") in ("mixed", "lines"))
+        if rule
+        else ((lines_stand_in or per_day) and partial),
+        "gmv_rule_basis": daily.get("rule_basis"),
         "per_day_fallback": per_day,
         "lines_basis": recounted,
         "line_days": line_days,
@@ -683,7 +691,75 @@ async def sql_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) ->
         .mappings()
         .one()
     )
-    return dict(plat), {**dict(daily), **dict(recount), **dict(missing)}
+    rule = await gmv_rule_rows(session, shop, platform, win)
+    return dict(plat), {**dict(daily), **dict(recount), **dict(missing), **rule}
+
+
+async def gmv_rule_rows(session: Any, shop: uuid.UUID, platform: str, win: Window) -> dict:
+    """M185: the window's GMV / đơn by the dashboard's one rule (``metrics.gmv_window``) from the
+    per-day Seller Centre rows (``loaders.order_day`` decides a counted day) and the per-day
+    order lines (non-cancelled sale lines), never a second SQL rule."""
+    from types import SimpleNamespace
+
+    from sqlalchemy import text
+
+    from juli_backend.services.metrics.gmv_window import DayFigure, gmv_window, span_days
+    from juli_backend.services.shopee_analytics.loaders import order_day
+
+    p = {"s": shop, "p": platform, "a": win.start, "b": win.end}
+    sc_rows = (
+        await session.execute(
+            text(
+                "select day, gmv, orders, visitors, clicks from platform_daily_metrics "
+                "where shop_id=:s and platform=:p and dataset='shop_overview' and "
+                "stream='total' and segment='all' and order_type='confirmed' "
+                "and day between :a and :b"
+            ),
+            p,
+        )
+    ).mappings()
+    sc: dict[date, DayFigure] = {}
+    for r in sc_rows:
+        got = order_day(SimpleNamespace(**dict(r)))
+        if got is not None:
+            sc[r["day"]] = DayFigure(*got)
+    ol_rows = (
+        await session.execute(
+            text(
+                "select day, sum(deal_price * qty) filter (where status is null or status not in "
+                "('returned','refunded_accepted','refunded_not_received')) gmv, "
+                "count(distinct order_ref) filter (where status is null or status not in "
+                "('returned','refunded_accepted','refunded_not_received')) orders "
+                "from order_lines where shop_id=:s and platform=:p and day between :a and :b "
+                "group by day"
+            ),
+            p,
+        )
+    ).mappings()
+    lines: dict[date, DayFigure] = {}
+    cover: set[date] = set()
+    for r in ol_rows:
+        cover.add(r["day"])
+        if r["orders"]:
+            lines[r["day"]] = DayFigure(_d(r["gmv"]) or Decimal(0), Decimal(r["orders"]))
+    span = (
+        (
+            await session.execute(
+                text(
+                    "select min(day) first_day, max(day) last_day from order_lines "
+                    "where shop_id=:s and platform=:p"
+                ),
+                p,
+            )
+        )
+        .mappings()
+        .one()
+    )
+    if span["first_day"] is not None:
+        lo, hi = max(span["first_day"], win.start), min(span["last_day"], win.end)
+        cover |= set(span_days(lo, hi))
+    gw = gmv_window(span_days(win.start, win.end), sc, lines, cover)
+    return {"rule_gmv": gw.gmv, "rule_orders": gw.orders, "rule_basis": gw.basis}
 
 
 async def in_process_api(

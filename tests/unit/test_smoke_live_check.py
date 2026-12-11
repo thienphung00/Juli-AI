@@ -773,3 +773,15 @@ def test_today_unwritten_ladder_names_every_missing_component() -> None:
     assert c["margin_contribution"].cause == (
         "no stored writer for cogs, packaging, fees, shipping_net"
     )
+
+
+def test_m185_the_oracle_gmv_is_the_one_rule_when_the_per_day_read_is_there() -> None:
+    """M185: with the per-day read (``gmv_rule_rows``), the reference GMV / đơn is the dashboard's
+    own ``gmv_window`` figure, not the platform sum or a whole-window line swap."""
+    plat = {"gmv": 686_400, "orders": 5, "days": 7}
+    daily = {**DAILY, "rule_gmv": 900_000, "rule_orders": 8, "rule_basis": "mixed"}
+    ref = live.reference_from_rows(plat, daily, WIN)
+    assert (ref["gmv"], ref["orders"]) == (Decimal(900_000), Decimal(8))
+    assert ref["fallback"] is True and ref["gmv_rule_basis"] == "mixed"
+    unknown = {**DAILY, "rule_gmv": None, "rule_orders": None, "rule_basis": "unknown"}
+    assert live.reference_from_rows(plat, unknown, WIN)["gmv"] is None

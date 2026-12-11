@@ -799,6 +799,11 @@ async def test_a_gift_can_be_a_listing_or_a_typed_cost_and_the_trigger_is_buy_x_
 
 
 async def test_a_discount_per_variation_shows_margin_before_after_and_the_dates(session, shop):
+    # M185: the builder reads the 30 / 90 days before as_of, and the seed holds 14 days of
+    # Seller Centre totals and lines; a refunded line on the 90-day window's first day opens the
+    # order export's span so those days are stated 0 days, not unknown (gmv_window)
+    session.add(_line(shop.shop_id, 990, date(2026, 7, 10), "G1", status="returned"))
+    await session.commit()
     v = await one(
         session,
         shop,
