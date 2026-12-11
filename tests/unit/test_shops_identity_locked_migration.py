@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import sys
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -151,23 +152,12 @@ def test_downgrade_drops_the_function_and_restores_the_table_grants():
 
 def test_the_additive_gate_accepts_152():
     """deploy.sh refuses a release the gate refuses (the REVOKE / GRANT pairs and the function)."""
-    import subprocess
-    import sys
+    sys.path.insert(0, str(REPO / "infra/scripts"))
+    from migration_additive_gate import evaluate_migration_paths
 
-    gate = REPO / "infra/scripts/migration_additive_gate.py"
-    done = subprocess.run(  # noqa: S603 - fixed interpreter, fixed repo script and files
-        [
-            sys.executable,
-            str(gate),
-            "--migration-file",
-            str(MIGRATION),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert "ADDITIVE-ONLY: ACCEPTED" in done.stdout
+    result = evaluate_migration_paths([MIGRATION])
+    assert [finding.render() for finding in result.findings] == []
+    assert result.accepted is True
 
 
 # ------------------------------------------------------------------------------- Postgres

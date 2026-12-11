@@ -9,6 +9,8 @@ credential under its own shop scope).
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from sqlalchemy import select
 
@@ -376,11 +378,7 @@ class _PostgresSession:
         self.statements: list[tuple[str, dict]] = []
 
     def get_bind(self):
-        class _Bind:
-            class dialect:  # noqa: N801 - mirrors Engine.dialect
-                name = "postgresql"
-
-        return _Bind()
+        return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
 
     async def execute(self, statement, params=None):
         self.statements.append((str(statement), dict(params or {})))

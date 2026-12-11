@@ -10,6 +10,7 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from sqlalchemy import func, select
@@ -824,7 +825,7 @@ async def test_the_sample_shop_insert_carries_its_kind_and_the_loader_never_upda
     from sqlalchemy import event
 
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    statements: list[tuple[str, object]] = []
+    statements: list[tuple[str, Any]] = []
 
     def record(_conn, _cursor, statement, parameters, _context, _many):
         statements.append((" ".join(statement.split()), parameters))
@@ -840,7 +841,7 @@ async def test_the_sample_shop_insert_carries_its_kind_and_the_loader_never_upda
     inserts = [(s, p) for s, p in statements if s.startswith("INSERT INTO shops ")]
     assert len(inserts) == 1
     assert "kind" in inserts[0][0].split("VALUES")[0]
-    assert loader.SAMPLE_SHOP_KIND in tuple(inserts[0][1])  # type: ignore[arg-type]
+    assert loader.SAMPLE_SHOP_KIND in tuple(inserts[0][1])
     assert not [s for s, _ in statements if s.startswith("UPDATE shops ")]
 
 
