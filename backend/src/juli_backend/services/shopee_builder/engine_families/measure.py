@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Literal
 from juli_backend.services.shopee_analytics.forecast_base import MIN_EVENTS
 from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine_families import common
+from juli_backend.services.shopee_profit import registry_ratios as rr
 
 if TYPE_CHECKING:  # ``facts`` imports this module's history types
     from juli_backend.services.shopee_builder.engine_families.facts import OwnProduct
@@ -88,9 +89,9 @@ def ad_rates(
         cpms[0],
         spend / imp * 1000,
         cpms[-1],
-        _div(clicks, imp),
-        _div(orders, clicks),
-        _div(gmv, orders),
+        rr.ctr(clicks, imp),
+        rr.ctor(orders, clicks),
+        rr.aov(gmv, orders),
         scope,
         len(chosen),
     )
@@ -446,15 +447,15 @@ class KolRates:
 
     @property
     def ctr(self) -> Decimal | None:
-        return None if self.views is None else _div(self.clicks, self.views)
+        return None if self.views is None else rr.ctr(self.clicks, self.views)
 
     @property
     def ctor(self) -> Decimal | None:
-        return _div(self.orders, self.clicks)
+        return rr.ctor(self.orders, self.clicks)
 
     @property
     def aov(self) -> Decimal | None:
-        return _div(self.gmv, self.orders)
+        return rr.aov(self.gmv, self.orders)
 
 
 @dataclass(frozen=True)

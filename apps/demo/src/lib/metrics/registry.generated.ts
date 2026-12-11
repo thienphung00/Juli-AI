@@ -59,6 +59,7 @@ export type MetricId =
   | "cost_offer_combo"
   | "cost_other"
   | "cost_ads_product"
+  | "cost_ads_campaign"
   | "cost_offers"
   | "cost_marketing"
   | "cost_total"
@@ -189,6 +190,7 @@ export const METRIC_DEFS: Readonly<Record<MetricId, MetricDefinition>> = {
   cost_offer_combo: { id: "cost_offer_combo", label_vi: "Combo", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   cost_other: { id: "cost_other", label_vi: "Chi phí marketing khác", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   cost_ads_product: { id: "cost_ads_product", label_vi: "Chi phí quảng cáo của sản phẩm", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
+  cost_ads_campaign: { id: "cost_ads_campaign", label_vi: "Chi phí quảng cáo của chiến dịch", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   cost_offers: { id: "cost_offers", label_vi: "Ưu đãi", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   cost_marketing: { id: "cost_marketing", label_vi: "Chi phí marketing", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },
   cost_total: { id: "cost_total", label_vi: "Tổng chi phí", unit: "vnd", rounding: "dong", summable: true, perDayAllowed: true },

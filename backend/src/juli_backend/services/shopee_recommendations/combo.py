@@ -28,6 +28,7 @@ from decimal import Decimal
 from typing import Any
 
 from juli_backend.services.shopee_analytics.fmt import num, pct
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.fees import FeeSchedule
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div, to_dong
 from juli_backend.services.shopee_profit.order_profit import (
@@ -248,7 +249,9 @@ def price_combo(
                 "below_floor": bool(below),
             }
         )
-    margin = pct_points(safe_div(contribution, buyer_pays)) if buyer_pays > 0 else None
+    margin = (
+        pct_points(rr.margin_contribution(contribution, buyer_pays)) if buyer_pays > 0 else None
+    )
     cost_per_order = base_contribution - contribution
     return {
         "lines": rows,

@@ -297,14 +297,14 @@ async def test_a_done_set_whose_start_differs_keeps_its_verdict_label_and_final(
         },
     }
     now = datetime(2026, 11, 22, 7)
-    # regroup would withdraw a figure read from another start; refresh_actuals itself must freeze
+    # D423 (TD-14): a DONE set read in full is frozen at close, even when its start differs
     await running.refresh_actuals(session, sid, now, running.Grouping([]))
     actual = cs.result["actual"]
     assert actual["verdict"] == "win" and actual["final"] is True
     assert actual["label"] == "Đã đo 7/7 ngày"
     assert cs.result["state"] == "success" and cs.result["label"] == "Thành công"
-    assert actual["metrics"]["gmv"]["thuc_te"] != 1  # the figures refreshed
-    assert actual["computed_at"] == now.isoformat()
+    assert actual["metrics"]["gmv"]["thuc_te"] == 1  # the figures are not refreshed
+    assert "computed_at" not in actual
 
 
 async def _states(session, sid, cs):

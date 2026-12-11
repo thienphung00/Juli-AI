@@ -25,6 +25,7 @@ from decimal import Decimal
 from typing import Any
 
 from juli_backend.services.shopee_analytics.fmt import num, pct
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import OrderLine, profit_lines
 from juli_backend.services.shopee_recommendations import config
@@ -166,7 +167,7 @@ def eval_listing_combo(
         "savings_pct": pct(pct_points(safe_div(disc, value_now))) if value_now > 0 else None,
         "contribution": num(contribution),
         "contribution_without_offer": num(base_contribution),
-        "margin_pct": pct(pct_points(safe_div(contribution, buyer_pays)))
+        "margin_pct": pct(pct_points(rr.margin_contribution(contribution, buyer_pays)))
         if buyer_pays > 0 and not unknown_cost
         else None,
         "existing_baskets": len(baskets),
