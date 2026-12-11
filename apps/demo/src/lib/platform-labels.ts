@@ -182,3 +182,51 @@ export function channelRowsForDisplay<R extends { readonly key: string; readonly
   const gap = inTotal.filter((r) => r.key === GAP_KEY).map((r) => ({ ...r, parent: null }) as R);
   return [...body, ...outside, ...gap];
 }
+
+/**
+ * D399: the platform-specific words of the shared screens, one row per marketplace. A shared screen reads
+ * its marketplace's words here (never spells "Shopee", "TikTok" or "Seller Centre" itself), so a Shopee shop
+ * never reads TikTok's names and a TikTok shop never reads Shopee's. Sources and streams stay in the tables above.
+ */
+export interface PlatformLabelRow {
+  /** The marketplace in a sentence. */
+  readonly name: string;
+  /** Its seller back office. */
+  readonly sellerCentre: string;
+  /** "Các bước trên …" heading of a draft card's steps. */
+  readonly stepsHeading: string;
+  /** Ops: label of the product-id field (Shopee ids are the only ones, so Shopee says no name; TikTok names its own). */
+  readonly productIdField: string;
+  /** Ops: the same label with the marketplace named (the contract-shop cycle form). */
+  readonly productIdNamed: string;
+  /** Ops, Nhóm thử nghiệm: the marketplace's own GMV (with cancelled / refunded orders). */
+  readonly grossGmv: string;
+  readonly grossGmvOnly: string;
+  /** Ops, Cài đặt shop: the content-card row, the content cells and the quota help. */
+  readonly contentCardsTitle: string;
+  readonly contentLiveCell: string;
+  readonly quotaPerCellHelp: string;
+  /** Ops, Huỷ kết nối: what the disconnect does on the marketplace. */
+  readonly revokeAccess: string;
+  readonly noMoreWrites: string;
+}
+
+const row = (name: string, sellerCentre: string, live: string, nameProductId: boolean): PlatformLabelRow => ({
+  name,
+  sellerCentre,
+  stepsHeading: `Các bước trên ${name}`,
+  productIdField: nameProductId ? `Mã sản phẩm ${name}` : "Mã sản phẩm",
+  productIdNamed: `Mã sản phẩm ${name}`,
+  grossGmv: `GMV ${name} (gồm huỷ/hoàn)`,
+  grossGmvOnly: `GMV (gồm đơn huỷ/hoàn, theo ${name})`,
+  contentCardsTitle: `Thẻ nội dung (Video/${live})`,
+  contentLiveCell: `${live} (nội dung)`,
+  quotaPerCellHelp: `Mỗi chỉ số × kênh (và Video, ${live})`,
+  revokeAccess: `Juli thu hồi quyền ${name} của shop và ngừng lấy dữ liệu, ngừng tạo thẻ.`,
+  noMoreWrites: `Lượt chạy đang chờ được huỷ; không ghi gì thêm lên ${name}.`,
+});
+
+export const PlatformLabels: Readonly<Record<NavPlatform, PlatformLabelRow>> = {
+  tiktok: row("TikTok", "Seller Center", STREAM_LABEL_TABLE.tiktok.seller_live!, true),
+  shopee: row("Shopee", "Seller Centre", STREAM_LABEL_TABLE.shopee.seller_live!, false),
+};

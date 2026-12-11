@@ -7,6 +7,7 @@ import { opsApi, type OpsApi } from "../../lib/ops/api";
 import { readCurrentShop, writeCurrentShop } from "../../lib/ops/current-shop";
 import { fmtGmvShort, fmtRate, fmtUsd, fmtWhen } from "../../lib/ops/format";
 import type { OpsMe, Overview, OverviewShop, Permissions, StageId } from "../../lib/ops/types";
+import { PlatformLabels } from "../../lib/platform-labels";
 import { PLATFORM_LABEL, platformOf } from "../../lib/shop-platform";
 import { FreshnessLine } from "./ops-freshness";
 import { C, OpsHeader, OpsPage, STAGE_STYLE } from "./ops-shell";
@@ -338,8 +339,8 @@ function DisconnectDialog({
           Huỷ kết nối {shop.shop_name}?
         </h3>
         <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, color: C.body, display: "flex", flexDirection: "column", gap: 4 }}>
-          <li>Juli thu hồi quyền TikTok của shop và ngừng lấy dữ liệu, ngừng tạo thẻ.</li>
-          <li>Lượt chạy đang chờ được huỷ; không ghi gì thêm lên TikTok.</li>
+          <li>{PlatformLabels[platformOf(shop.platform)].revokeAccess}</li>
+          <li>{PlatformLabels[platformOf(shop.platform)].noMoreWrites}</li>
           <li>Lịch sử, Quy tắc và kết quả đo được giữ lại; kết nối lại sẽ dùng tiếp.</li>
           <li>Seller nhận email báo đã huỷ kết nối.</li>
         </ul>

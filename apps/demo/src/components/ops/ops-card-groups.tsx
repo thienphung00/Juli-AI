@@ -1,6 +1,6 @@
 "use client";
 
-import { TERM_LABEL_TABLE, streamName } from "../../lib/platform-labels";
+import { PlatformLabels, TERM_LABEL_TABLE, streamName } from "../../lib/platform-labels";
 import { useEffect, useState } from "react";
 
 import { formatNumber } from "../../lib/number-format";
@@ -126,21 +126,21 @@ export function planText(plan: CardGroupPlan | null | undefined): string | null 
 
 /** P46 (D55.1): the Ops revenue labels. */
 export const REVENUE_NET_LABEL = "Doanh thu (đã trừ huỷ/hoàn)";
-export const GMV_GROSS_LABEL = "GMV TikTok (gồm huỷ/hoàn)";
-export const GMV_GROSS_ONLY_LABEL = "GMV (gồm đơn huỷ/hoàn, theo TikTok)";
+export const GMV_GROSS_LABEL = PlatformLabels.tiktok.grossGmv;
+export const GMV_GROSS_ONLY_LABEL = PlatformLabels.tiktok.grossGmvOnly;
 
 /**
  * P46 (D55.1): "14 ngày trước khi bắt đầu · Doanh thu (đã trừ huỷ/hoàn): 41,2 tr áp dụng · 20,1 tr
  * đối chứng · GMV TikTok (gồm huỷ/hoàn): 44,8 tr · 21,0 tr", or the TikTok GMV alone, labelled.
  */
-export function revenueText(plan: CardGroupPlan | null | undefined): string | null {
+export function revenueText(plan: CardGroupPlan | null | undefined, platform: ShopPlatform = "tiktok"): string | null {
   if (!plan?.have_before) return null;
   const { treated, control } = plan.have_before;
   const gross = `${fmtGmvShort(treated.gmv)} áp dụng · ${fmtGmvShort(control.gmv)} đối chứng`;
   if (plan.revenue_basis === "net" && treated.gmv_net !== undefined && control.gmv_net !== undefined) {
-    return `14 ngày trước khi bắt đầu · ${REVENUE_NET_LABEL}: ${fmtGmvShort(treated.gmv_net)} áp dụng · ${fmtGmvShort(control.gmv_net)} đối chứng · ${GMV_GROSS_LABEL}: ${gross}`;
+    return `14 ngày trước khi bắt đầu · ${REVENUE_NET_LABEL}: ${fmtGmvShort(treated.gmv_net)} áp dụng · ${fmtGmvShort(control.gmv_net)} đối chứng · ${PlatformLabels[platform].grossGmv}: ${gross}`;
   }
-  return `14 ngày trước khi bắt đầu · ${GMV_GROSS_ONLY_LABEL}: ${gross}`;
+  return `14 ngày trước khi bắt đầu · ${PlatformLabels[platform].grossGmvOnly}: ${gross}`;
 }
 
 function ReasonLine({
@@ -215,7 +215,7 @@ function GroupRow({
   const guard = group.verdict?.guard;
   const metrics = Object.values(group.verdict?.metrics ?? {}).filter((m) => !(guard && m.metric === guard.metric && m.channel === guard.channel));
   const plan = planText(group.plan);
-  const revenue = revenueText(group.plan);
+  const revenue = revenueText(group.plan, platform);
   const adjustment = group.verdict?.adjustment;
   const basis = group.verdict?.basis;
   return (
@@ -331,7 +331,7 @@ function GroupRow({
 
 /** P36 (D45.1): "Tạo nhóm thử nghiệm" — TikTok product ids, one per line (or comma-separated). */
 function CreateGroupForm({ onCreate, platform = "tiktok" }: { readonly onCreate: (body: CardGroupCreate) => Promise<void>; readonly platform?: ShopPlatform }) {
-  const idsLabel = platform === "tiktok" ? "Mã sản phẩm TikTok" : "Mã sản phẩm";
+  const idsLabel = PlatformLabels[platform].productIdField;
   const [open, setOpen] = useState(false);
   const [lever, setLever] = useState("pack_option");
   const [metric, setMetric] = useState("aov");

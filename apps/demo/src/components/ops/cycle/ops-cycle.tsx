@@ -16,6 +16,7 @@ import type {
   ProposalSubject,
   ShopProposalRow,
 } from "../../../lib/ops/types";
+import { PlatformLabels } from "../../../lib/platform-labels";
 import { C, OpsHeader, OpsPage, card } from "../ops-shell";
 
 /**
@@ -281,7 +282,7 @@ function NewProposal({
         </label>
         {subject === "item" ? (
           <label style={LABEL}>
-            Mã sản phẩm Shopee
+            {PlatformLabels.shopee.productIdNamed}
             <input onChange={(e) => setItemId(e.target.value)} style={INPUT} value={itemId} />
           </label>
         ) : null}

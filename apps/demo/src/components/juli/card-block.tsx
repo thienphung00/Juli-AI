@@ -4,7 +4,9 @@ import { useId, useState } from "react";
 import type { JuliCardData, JuliCardVersion, JuliNoCardData } from "@juli/contracts";
 
 import { dirOfChange, dirOfNumber, formatPercent, formatSignedDong } from "../../lib/juli/format";
+import type { NavPlatform } from "../../lib/app-navigation";
 import { cardHref } from "../../lib/juli/links";
+import { PlatformLabels } from "../../lib/platform-labels";
 import type { CardState } from "../../lib/juli/use-juli-chat";
 import { Directed } from "./delta";
 import { cardAnchor } from "./frame";
@@ -84,7 +86,10 @@ export function CardBlock({
   readOnly,
   onSend,
   onDismiss,
+  platform = "shopee",
 }: {
+  /** D399: the shop's marketplace names the steps' heading. */
+  readonly platform?: NavPlatform;
   readonly card: JuliCardData;
   readonly state?: CardState;
   readonly readOnly: boolean;
@@ -160,7 +165,7 @@ export function CardBlock({
       )}
       {steps.length > 0 ? (
         <div className="juli-p juli-p--small" data-testid="juli-card-steps">
-          <b>Các bước trên Shopee</b>
+          <b>{PlatformLabels[platform].stepsHeading}</b>
           <ol>
             {steps.map((st) => (
               <li key={st}>{st}</li>
