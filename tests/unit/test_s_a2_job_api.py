@@ -177,7 +177,7 @@ def test_amount_min_order_uses_and_product_count_are_compared_too():
         readback_compare.observed_of("voucher", seen),
     )
     assert [d["label_vi"] for d in got["diffs"]] == [
-        "Đơn tối thiểu", "Lượt sử dụng tối đa", "Số sản phẩm",
+        "Giá trị đơn hàng tối thiểu", "Lượt sử dụng tối đa", "Số sản phẩm",
     ]  # fmt: skip
 
 

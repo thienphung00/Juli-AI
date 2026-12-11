@@ -235,6 +235,8 @@ export interface SliderRow {
   readonly max: number;
   readonly step: number;
   readonly default: N;
+  /** What the setting is now (a ROAS target never set: the campaign's own measured ROAS); null when unknown. */
+  readonly current?: N;
   readonly default_source?: string;
 }
 
@@ -382,6 +384,8 @@ export interface ExecutionStep {
   readonly starts?: string | null;
   /** Stable field key (title, first_line, daily_budget, price:<sku>, ...) the Connector's captured before is matched on. */
   readonly key?: string | null;
+  /** The cover step's current image, a URL the browser can load (the raw path is not in the text). */
+  readonly image_url?: string | null;
   /** Where the "before" came from: the card's own stored value, the Connector's capture, or unknown (null). */
   readonly before_source?: "card" | "connector" | null;
   /** Revert of a NEW object (voucher, combo, deal sốc, shop programme): one sentence instead of before -> after. */

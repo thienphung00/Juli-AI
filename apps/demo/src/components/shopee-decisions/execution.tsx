@@ -70,11 +70,11 @@ const COVER_BEFORE = /^(Ảnh bìa hiện tại(?: \([^)]*\))?):\s*(.+)$/;
 function BeforeCell({ step }: { readonly step: ExecutionStep }) {
   const text = stepText(step.before, step.unit);
   const m = typeof step.before === "string" ? COVER_BEFORE.exec(step.before.trim()) : null;
-  if (!m) return <span className="sd-step__before">{text}</span>;
-  const src = shopeeImageSrc(m[2]);
+  const src = shopeeImageSrc(step.image_url ?? m?.[2]);
+  if (!m && !src) return <span className="sd-step__before">{text}</span>;
   return (
     <span className="sd-step__before">
-      {m[1]}
+      {m ? m[1] : text}
       {src ? (
         <>
           {" "}

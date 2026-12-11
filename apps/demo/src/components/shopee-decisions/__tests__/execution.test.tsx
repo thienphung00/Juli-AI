@@ -30,6 +30,14 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
     expect(sheet).toHaveTextContent("Juli không bấm Lưu thay bạn");
   });
 
+  it("a cover step takes its thumbnail from image_url when the text carries no path", async () => {
+    const sheet = { ...SHEET_VOUCHER, steps: [{ order: 1, field: "Ảnh bìa", before: "Ảnh bìa hiện tại", after: "Ảnh mới", unit: null, copy: null, image_url: "/sample-shop/a.png" }] };
+    renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: approved(voucherCard({ execution_sheet: sheet })) }));
+    const step = await screen.findByTestId("sd-step-1");
+    expect(within(step).getByTestId("sd-step-cover")).toHaveAttribute("src", "/sample-shop/a.png");
+    expect(step).toHaveTextContent("Ảnh bìa hiện tại");
+  });
+
   it("a cover step shows the current image as a thumbnail, never its path", async () => {
     const sheet = { ...SHEET_VOUCHER, steps: [{ order: 1, field: "Ảnh bìa", before: "Ảnh bìa hiện tại (ảnh 1 trong 1): /sample-shop/hn-bxv.svg", after: "Ảnh mới", unit: null, copy: null }] };
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: approved(voucherCard({ execution_sheet: sheet })) }));
