@@ -1212,6 +1212,121 @@ def _build() -> dict[str, MetricDef]:
         levels=(Level.shop,),
         basis=Basis.platform,
     )
+    # TD-22 (batch 10): the Flash Sale product rows hold a product level (``fp``: the product's
+    # total, models included) and a model level (``fm``); a sum reads ONE level per product and
+    # slot (``promo_rows.flash_product_totals``). Vouchers (``voucher_daily``): the shop-funded
+    # ones only, the DVHT smart voucher is ads (``promo_rows.voucher_totals``).
+    fp_src = "flash_sale_product_daily"
+    for key, word, fld, unit, rounding in (
+        ("gmv", "GMV", "sales", V, D),
+        ("orders", "Đơn hàng", "orders", C, Rounding.whole),
+        ("units", "Sản phẩm bán", "units", C, Rounding.whole),
+        ("impressions", "Lượt xem", "product_impression", C, Rounding.whole),
+        ("clicks", "Lượt click", "product_clicks", C, Rounding.whole),
+    ):
+        mid = f"flash_sale_product_{key}"
+        b.add(
+            mid,
+            f"{word} sản phẩm Flash Sale",
+            unit,
+            rounding,
+            mid,
+            summable=True,
+            levels=SHOP_PRODUCT,
+            basis=Basis.platform,
+            shopee=_src(fp_src, OrderBasis.placed, fld),
+        )
+    b.add(
+        "flash_sale_product_ctr",
+        "CTR sản phẩm Flash Sale",
+        PP,
+        P1,
+        div("flash_sale_product_clicks", "flash_sale_product_impressions"),
+        summable=False,
+        levels=SHOP_PRODUCT,
+        basis=Basis.platform,
+    )
+    for key, word, fld, unit, rounding in (
+        ("gmv", "GMV", "sales", V, D),
+        ("orders", "Đơn hàng", "orders", C, Rounding.whole),
+        ("units", "Sản phẩm bán", "units", C, Rounding.whole),
+        ("claims", "Lượt lấy", "claims", C, Rounding.whole),
+        ("cost", "Chi phí", "cost", V, D),
+    ):
+        mid = f"voucher_{key}"
+        b.add(
+            mid,
+            f"{word} voucher",
+            unit,
+            rounding,
+            mid,
+            summable=True,
+            levels=(Level.shop,),
+            basis=Basis.platform,
+            shopee=_src("voucher_daily", OrderBasis.placed, fld),
+        )
+
+    # D10-registry-chat-ratios-x (D432): the ratios Chat computed itself. Each is None when a part
+    # is unknown or the denominator is 0 (or, for cpa and the break-even basket, not positive).
+    b.add(
+        "profit_per_order",
+        "Lợi nhuận mỗi đơn",
+        V,
+        D,
+        div("profit", "orders"),
+        summable=False,
+        known=True,
+        note="order-weighted: Chat passes given profit = Σ per-order profit × đơn, orders = Σ đơn",
+    )
+    b.add(
+        "profit_rate_order_value",
+        "Tỷ lệ lợi nhuận trên giá trị đơn",
+        PP,
+        P1,
+        div("profit_per_order", "aov"),
+        summable=False,
+        known=True,
+    )
+    b.add(
+        "voucher_cost_pct",
+        "Chi phí voucher (% GMV đơn dùng voucher)",
+        PP,
+        P1,
+        div("voucher_cost", "voucher_gmv"),
+        summable=False,
+        levels=(Level.shop,),
+        note="the caller passes voucher_gmv = the GMV of the orders the cost was measured on",
+    )
+    b.add(
+        "voucher_cost_per_order",
+        "Chi phí voucher mỗi đơn",
+        V,
+        D,
+        div("voucher_cost", "voucher_orders"),
+        summable=False,
+        levels=(Level.shop,),
+    )
+    b.add(
+        "cpa",
+        "Chi phí quảng cáo mỗi đơn (CPA)",
+        V,
+        D,
+        div("cost_ads", ("clamp0", "ads_orders")),
+        summable=False,
+        note="ads_orders = the campaign's own-product orders; none (≤ 0) is None, not a ratio",
+    )
+    b.add(
+        "break_even_added_basket",
+        "Giỏ hàng tăng thêm để hoà vốn",
+        V,
+        D,
+        div("voucher_cost_per_order", "profit_rate_order_value"),
+        summable=False,
+        levels=(Level.shop,),
+        known=True,
+        note="voucher cost per order ÷ profit rate; a rate of 0 is None, a rate < 0 has no basket "
+        "that pays the voucher back (the caller shows none)",
+    )
     return b.defs
 
 
