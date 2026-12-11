@@ -51,7 +51,7 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
   it("copy buttons put the exact value on the clipboard", async () => {
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: approved() }));
     const sheet = await screen.findByTestId("sd-sheet");
-    fireEvent.click(within(sheet).getByRole("button", { name: "Sao chép Đơn tối thiểu" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Sao chép Giá trị đơn hàng tối thiểu" }));
     expect(writeText).toHaveBeenCalledWith("299000");
     expect(await within(sheet).findByText("Đã sao chép")).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole("button", { name: "Sao chép Giá trị giảm (VND)" }));
@@ -107,7 +107,7 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
   });
 
   it("uses the sheet of the values the seller approved, not the proposal's", async () => {
-    const final = { ...SHEET_VOUCHER, steps: [{ order: 1, field: "Đơn tối thiểu", before: 200000, after: 250000, unit: "VND", copy: "250000" }] };
+    const final = { ...SHEET_VOUCHER, steps: [{ order: 1, field: "Giá trị đơn hàng tối thiểu", before: 200000, after: 250000, unit: "VND", copy: "250000" }] };
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: approved(voucherCard(), { approved_with: { inputs: { min_spend: 250000 }, execution_sheet: final } }) }));
     const sheet = await screen.findByTestId("sd-sheet");
     expect(within(sheet).getByTestId("sd-step-1")).toHaveTextContent("250,000 đ");
@@ -115,7 +115,7 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
   });
 
   it("recomputes the sheet from the approved inputs when the API does not send it", async () => {
-    const final = voucherCard({ execution_sheet: { ...SHEET_VOUCHER, steps: [{ order: 1, field: "Đơn tối thiểu", before: 200000, after: 250000, unit: "VND", copy: "250000" }] } });
+    const final = voucherCard({ execution_sheet: { ...SHEET_VOUCHER, steps: [{ order: 1, field: "Giá trị đơn hàng tối thiểu", before: 200000, after: 250000, unit: "VND", copy: "250000" }] } });
     const reco = fakeReco({ detail: approved(voucherCard(), { approved_with: { inputs: { min_spend: 250000 } } }), whatif: final });
     renderReco(<CardPage from={null} id="card-voucher" />, reco);
     await waitFor(() => expect(within(screen.getByTestId("sd-sheet")).getByTestId("sd-step-1")).toHaveTextContent("250,000 đ"));
@@ -155,18 +155,18 @@ describe("thực hiện có hỗ trợ · bảng thao tác", () => {
   it("a revert step with no known before names the field and offers the Connector's value when it has one", async () => {
     const sheet = {
       ...SHEET_VOUCHER,
-      unknown_before: ["Ngân sách mỗi ngày"],
-      steps: [{ order: 1, field: "Ngân sách mỗi ngày", before: null, after: 150000, unit: "VND", copy: "150000" }],
+      unknown_before: ["Ngân sách hàng ngày"],
+      steps: [{ order: 1, field: "Ngân sách hàng ngày", before: null, after: 150000, unit: "VND", copy: "150000" }],
       revert_steps: [
-        { order: 1, field: "Ngân sách mỗi ngày", before: 150000, after: null, unit: "VND", copy: null },
-        { order: 2, field: "ROAS mục tiêu", before: 6, after: 5, unit: null, copy: "5", before_source: "connector" as const },
+        { order: 1, field: "Ngân sách hàng ngày", before: 150000, after: null, unit: "VND", copy: null },
+        { order: 2, field: "Mục tiêu ROAS", before: 6, after: 5, unit: null, copy: "5", before_source: "connector" as const },
       ],
     };
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: detailOf(voucherCard({ execution_sheet: sheet }), { status: "executed", journey: JOURNEY_VERIFIED }) }));
     fireEvent.click(await screen.findByRole("button", { name: "Hoàn tác" }));
     const reverse = await screen.findByTestId("sd-revert-sheet");
     expect(within(reverse).getByTestId("sd-step-unknown-1")).toHaveTextContent("Chưa có giá trị cũ");
-    expect(within(reverse).getByTestId("sd-revert-unknown")).toHaveTextContent("Ngân sách mỗi ngày");
+    expect(within(reverse).getByTestId("sd-revert-unknown")).toHaveTextContent("Ngân sách hàng ngày");
     expect(within(reverse).getByTestId("sd-step-2")).toHaveTextContent("Connector đã đọc");
   });
 

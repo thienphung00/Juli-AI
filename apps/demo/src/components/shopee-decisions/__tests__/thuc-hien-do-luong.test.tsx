@@ -159,7 +159,7 @@ describe("Đo lường", () => {
   };
 
   it("B4: an ads card shows Chi phí, Đơn, GMV, CPA and Lợi nhuận sau quảng cáo, Thực tế against Dự kiến", async () => {
-    const card = measure({ card_id: "ads", family: "ads", family_label: "Quảng cáo", change_kind: "roas_target", title: "ROAS mục tiêu 7.2", ads_actual: adsActual(210_000) });
+    const card = measure({ card_id: "ads", family: "ads", family_label: "Quảng cáo", change_kind: "roas_target", title: "Mục tiêu ROAS 7.2", ads_actual: adsActual(210_000) });
     renderReco(<DoLuongView />, fakeReco({ measurements: meas([card]) }));
     const ads = await screen.findByTestId("sd-dl-ads-ads");
     expect(screen.getByTestId("sd-dl-ads-ads-spend")).toHaveTextContent("Chi phí: Thực tế 240,000 đ · dự kiến 200,000 đ");
