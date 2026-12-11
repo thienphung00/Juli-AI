@@ -23,6 +23,7 @@ from juli_backend.models.models import WorkflowRun as WorkflowRunRow
 from juli_backend.services import tiktok_cards
 from juli_backend.services.agent import approval as approval_module
 from juli_backend.services.shop_proposals import ProposalError, lifecycle
+from juli_backend.services.tiktok_cards import facts as facts_module
 from juli_backend.services.tiktok_cards import jobs, store
 from juli_backend.services.tiktok_cards.facts import CardInputs, api_fields, state
 
@@ -144,11 +145,20 @@ def _life(card: ActionCard) -> dict:
     return json.loads(card.metadata_json or "{}").get("lifecycle", {})
 
 
-async def _write(session, shop, run, *, status: str, at: datetime, title: str = "Tiêu đề mới"):
+async def _write(
+    session,
+    shop,
+    run,
+    *,
+    status: str,
+    at: datetime,
+    title: str = "Tiêu đề mới",
+    tool: str = "update_product_listing",
+):
     row = ToolExecution(
         shop_id=shop.id,
         approval_id=f"appr-{uuid.uuid4()}",
-        tool_name="update_product_listing",
+        tool_name=tool,
         payload_json=json.dumps({"product_id": "tt-life-1", "title": title}),
         status=status,
         workflow_run_id=run.id,
@@ -422,6 +432,31 @@ class TestPromotionCards:
         )
         fields = (await tiktok_cards.stored_fields(session, shop.id))[card.id]
         assert (fields["state"], fields["can_replan"]) == ("overdue", True)
+
+
+class TestCreationWrites:
+    """B10-tiktok-executed-at-backfill: a card whose run creates a product or a discount on
+    TikTok is executed at the creation, and a failed creation is never retried."""
+
+    @pytest.mark.parametrize("tool", ["create_product", "create_product_discount"])
+    async def test_a_succeeded_creation_executes_the_card_at_its_time(
+        self, session, shop, product, tool
+    ):
+        card, run = await _approved(session, shop, product)
+        written = datetime(2026, 12, 10, 3, 0)
+        await _write(session, shop, run, status="succeeded", at=written, tool=tool)
+        card_in = (await store.inputs_for(session, shop.id, [card]))[card.id]
+        assert card_in.written_at == written
+        facts = facts_module.card_facts(card_in, date(2026, 12, 10))
+        assert (facts.status, facts.executed_at) == ("executed", written)
+
+    @pytest.mark.parametrize("tool", ["create_product", "create_product_discount"])
+    async def test_a_failed_creation_is_not_a_retryable_write(self, session, shop, product, tool):
+        _, run = await _approved(session, shop, product)
+        await _write(
+            session, shop, run, status="failed", at=datetime(2026, 12, 10, 3, 0), tool=tool
+        )
+        assert await store.writes_by_run(session, shop.id, [run.id], store.STATUS_FAILED) == {}
 
 
 # ---------------------------------------------------------------------------- L5 daily step
