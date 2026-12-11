@@ -28,13 +28,13 @@ async def persist_account_holder_tokens(
     token_data: dict,
     *,
     user_id: uuid.UUID,
-) -> None:
+) -> bool:
     """Upsert encrypted account-holder credentials for a Juli user."""
     access_token = token_data.get("access_token")
     refresh_token = token_data.get("refresh_token")
     merchant_id = account_holder_merchant_id(token_data)
     if not access_token or not refresh_token or not merchant_id:
-        return
+        return False
 
     # No phone (#1972). This call site derived one from `user_id` with the same
     # `f"+849{user_id.int % 10_000_000_000:010d}"` expression that
@@ -72,6 +72,7 @@ async def persist_account_holder_tokens(
             merchant_authorization_id=merchant_id,
             capability=ACCOUNT_HOLDER_CAPABILITY,
         )
+    return True
 
 
 async def _resolve_shop(

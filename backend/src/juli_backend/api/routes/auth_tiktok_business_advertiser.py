@@ -8,18 +8,24 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.config.runtime import require_env
+from juli_backend.core.security import get_current_user
 from juli_backend.core.security.exceptions import Unauthorized
 from juli_backend.database import get_session
 from juli_backend.integrations.tiktok import (
     AuthenticationError,
     TikTokBusinessAdvertiserAuth,
 )
+from juli_backend.models.models import User
 from juli_backend.services.tiktok.advertiser_oauth_store import (
     persist_advertiser_oauth_tokens,
 )
 from juli_backend.services.tiktok.business_advertiser_oauth import (
     TikTokBusinessAdvertiserOAuthCallbackResult,
     TikTokBusinessAdvertiserOAuthService,
+)
+from juli_backend.services.tiktok.business_oauth_start import (
+    BusinessOAuthStartResult,
+    advertiser_authorize_url,
 )
 
 router = APIRouter(prefix="/auth/tiktok/business", tags=["auth"])
@@ -33,6 +39,10 @@ NOT_CONFIGURED_DETAIL = (
     "TikTok Business OAuth is not configured yet (the app is awaiting TikTok approval); "
     "authorization cannot be completed"
 )
+
+#: TikTok answered with a token Juli cannot keep yet (e.g. a long-term advertiser token with no
+#: refresh token or expiry): say so, never "ok" with nothing stored.
+NOT_STORED_DETAIL = "TikTok Business token received but could not be stored"
 
 
 def get_business_advertiser_oauth_service() -> TikTokBusinessAdvertiserOAuthService | None:
@@ -57,16 +67,39 @@ def get_business_advertiser_oauth_service() -> TikTokBusinessAdvertiserOAuthServ
     )
 
 
+@router.get("/start", response_model=BusinessOAuthStartResult)
+async def tiktok_business_advertiser_oauth_start(
+    user: User = Depends(get_current_user),
+) -> BusinessOAuthStartResult:
+    """The advertiser authorization URL for the signed-in seller (the user comes from the JWT
+    only; there is no user parameter). Answered as JSON so the browser's XHR can carry the bearer
+    token and then navigate."""
+    try:
+        app_id = require_env("TIKTOK_BUSINESS_APP_ID")
+        app_secret = require_env("TIKTOK_BUSINESS_APP_SECRET")
+    except RuntimeError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=NOT_CONFIGURED_DETAIL
+        ) from None
+    return BusinessOAuthStartResult(
+        authorize_url=advertiser_authorize_url(user.id, app_id=app_id, app_secret=app_secret)
+    )
+
+
 @router.get("/callback", response_model=TikTokBusinessAdvertiserOAuthCallbackResult)
 async def tiktok_business_advertiser_oauth_callback(
     code: str | None = Query(default=None),
+    auth_code: str | None = Query(default=None),
     state: str | None = Query(default=None),
     oauth_service: TikTokBusinessAdvertiserOAuthService | None = Depends(
         get_business_advertiser_oauth_service
     ),
     session: AsyncSession = Depends(get_session),
 ) -> TikTokBusinessAdvertiserOAuthCallbackResult:
-    """Accept TikTok Business advertiser OAuth redirect and exchange the code."""
+    """Accept TikTok Business advertiser OAuth redirect and exchange the code.
+
+    TikTok appends ``auth_code`` to the advertiser redirect URL; ``code`` is accepted too."""
+    code = auth_code or code
     if not code:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -82,7 +115,8 @@ async def tiktok_business_advertiser_oauth_callback(
 
     try:
         result, token_data, user_id = await oauth_service.handle_callback(code, state)
-        await persist_advertiser_oauth_tokens(session, token_data, user_id=user_id)
+        if not await persist_advertiser_oauth_tokens(session, token_data, user_id=user_id):
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=NOT_STORED_DETAIL)
         await session.commit()
         return result
     except Unauthorized as exc:

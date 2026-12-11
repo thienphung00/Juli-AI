@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
-import json
-import secrets
 import uuid
 from unittest.mock import MagicMock
 
@@ -15,6 +10,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from juli_backend.core.security.oauth_state import mint_oauth_state
 from juli_backend.integrations.tiktok.exceptions import AuthenticationError
 from juli_backend.models.models import TikTokCredential
 
@@ -36,11 +32,10 @@ TOKEN_FIXTURE = {
 }
 
 
-def _build_state(user_id: uuid.UUID, *, secret: str = APP_SECRET) -> str:
-    payload = json.dumps({"user_id": str(user_id), "nonce": secrets.token_urlsafe(16)})
-    encoded = base64.urlsafe_b64encode(payload.encode()).decode()
-    signature = hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
-    return f"{encoded}.{signature}"
+def _build_state(
+    user_id: uuid.UUID, *, secret: str = APP_SECRET, flow: str = "business_advertiser"
+) -> str:
+    return mint_oauth_state(user_id, secret=secret, flow=flow)
 
 
 @pytest.fixture(autouse=True)
