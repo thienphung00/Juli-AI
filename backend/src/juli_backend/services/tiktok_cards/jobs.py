@@ -458,6 +458,20 @@ class SweepCounts:
     closed_finished: int = 0
 
 
+def measuring_close_due(facts: lifecycle.CardFacts, today: date) -> bool:
+    """Q123 (owner 2026-12-11): an executed card whose final result never came closes as
+    ``khong_ket_luan`` 14 days after its measurement end (the D221 clock), sandbox cards included.
+    A final result that lands later stays in its run's history; the card stays closed."""
+    return (
+        facts.closed_at is None
+        and not facts.measured
+        and facts.status == "executed"
+        and facts.clock_day is not None
+        and facts.measure_end is not None
+        and today >= facts.measure_end + timedelta(days=lifecycle.FINISHED_CLOSE_DAYS)
+    )
+
+
 async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> SweepCounts:
     """Quá hạn, the D387 7-day close and the D175 / D221 14-day close of the shop's TikTok cards.
     A move the state machine forbids (an ``executing`` card) is skipped. Flushes."""
@@ -472,6 +486,9 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
         card_in = inputs[card.id]
         facts = facts_module.card_facts(card_in, today)
         action = lifecycle.close_reason_due(facts, today)
+        no_final = action is None and measuring_close_due(facts, today)
+        if no_final:
+            action = lifecycle.CLOSED_INCONCLUSIVE
         if action is None and lifecycle.overdue_due(facts, today):
             action = lifecycle.STATE_OVERDUE
         if action is None:
@@ -479,7 +496,10 @@ async def sweep(session: AsyncSession, shop_id: uuid.UUID, *, now: datetime) -> 
         method = plan_module.TRANSITION_METHOD[card_in.method]
         target = action if action == lifecycle.STATE_OVERDUE else lifecycle.STATE_CLOSED
         try:
-            lifecycle.check_transition(method, lifecycle.derive(facts, today, method).state, target)
+            if not no_final:  # Q123 is a TikTok rule outside the shared state machine
+                lifecycle.check_transition(
+                    method, lifecycle.derive(facts, today, method).state, target
+                )
         except ProposalError as exc:
             logger.info(
                 "tiktok_card_sweep_refused", extra={"card_id": str(card.id), "why": exc.detail}

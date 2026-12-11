@@ -518,6 +518,35 @@ class TestDailyStep:
         assert counts.closed_finished == 1
         assert _life(card)["closed_reason"] == "finished"
 
+    async def test_q123_measuring_without_a_final_closes_14_days_after_the_measurement_end(
+        self, session, shop, product
+    ):
+        card, run = await _approved(session, shop, product)
+        await _write(session, shop, run, status="succeeded", at=datetime(2026, 12, 10, 3, 5))
+        await _end_run(session, run, "completed")
+        # day 0 = 10/12, measurement end 24/12, no final result: close on 07/01
+        counts = await jobs.sweep(session, shop.id, now=datetime(2027, 1, 6, 1, 0))
+        assert counts.closed_inconclusive == 0
+        counts = await jobs.sweep(session, shop.id, now=datetime(2027, 1, 7, 1, 0))
+        assert counts.closed_inconclusive == 1
+        assert _life(card)["closed_reason"] == "khong_ket_luan"
+
+    async def test_q123_a_100_day_old_measuring_card_closes_on_the_first_run(
+        self, session, shop, product
+    ):
+        card, run = await _approved(session, shop, product)
+        await _write(session, shop, run, status="succeeded", at=datetime(2026, 8, 28, 3, 5))
+        await _end_run(session, run, "completed")
+        counts = await jobs.sweep(session, shop.id, now=datetime(2026, 12, 6, 1, 0))
+        assert counts.closed_inconclusive == 1
+        assert _life(card)["closed_reason"] == "khong_ket_luan"
+        # a final result that lands later is kept in the run's history; the card stays closed
+        session.add(RunMeasurementFinal(shop_id=shop.id, workflow_run_id=run.id, label="dat"))
+        await session.flush()
+        again = await jobs.sweep(session, shop.id, now=datetime(2026, 12, 7, 1, 0))
+        assert (again.closed_inconclusive, again.closed_finished) == (0, 0)
+        assert _life(card)["closed_reason"] == "khong_ket_luan"
+
     async def test_an_executing_card_is_never_marked_overdue(self, session, shop, product):
         card, _ = await _approved(session, shop, product)
         counts = await jobs.sweep(session, shop.id, now=datetime(2026, 12, 20, 1, 0))
