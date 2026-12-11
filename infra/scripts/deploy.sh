@@ -465,8 +465,16 @@ verify_celery_worker_queues() {
 # api.env.example placeholder (REPLACE_*), one per line. Reads only those two keys'
 # lines; the last assignment wins, as with `source`.
 cf_access_missing_keys() {
+    env_missing_keys "$1" CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD
+}
+
+# Prints the NAMES of the given keys that are absent, empty, or still the api.env.example
+# placeholder (REPLACE_*) in <file>, one per line: env_missing_keys <file> <key>...
+# Reads only those keys' lines; the last assignment wins, as with `source`. Never a value.
+env_missing_keys() {
     local file="$1" key
-    for key in CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD; do
+    shift
+    for key in "$@"; do
         if ! awk -v k="${key}" -v q="'" '
             {
                 line = $0
@@ -492,6 +500,24 @@ require_cf_access_env() {
         return 1
     fi
     note "Cloudflare Access config present (CF_ACCESS_TEAM_DOMAIN, CF_ACCESS_AUD)"
+}
+
+# TBA-secrets (batch-1211, wave 1): the TikTok Business OAuth callbacks answer "TikTok Business
+# OAuth is not configured yet" while TIKTOK_BUSINESS_APP_ID or TIKTOK_BUSINESS_APP_SECRET is
+# missing. A WARNING for now, never a refusal: the owner types the values into the AWS secret
+# (fasttrack-notes/.../owner-cmds/business-secret.sh). TBA-secrets-fail-x turns it into a FAIL once
+# the Business ingest reads them (wave 2). Names only, never a value.
+TIKTOK_BUSINESS_KEYS=(TIKTOK_BUSINESS_APP_ID TIKTOK_BUSINESS_APP_SECRET)
+warn_tiktok_business_env() {
+    local file="$1" missing
+    missing="$(env_missing_keys "${file}" "${TIKTOK_BUSINESS_KEYS[@]}" | tr '\n' ' ')"
+    missing="${missing% }"
+    if [ -n "${missing}" ]; then
+        note "WARN: ${file} has no usable ${missing// / or } — TikTok Business connect answers \"not configured\". Fix: add the key(s) to the AWS secret juli/api/production (never hand-edit api.env), then re-run the deploy."
+        record_step api tiktok_business_env "warn" "missing: ${missing}"
+        return 0
+    fi
+    note "TikTok Business app config present (${TIKTOK_BUSINESS_KEYS[*]})"
 }
 
 # Decision 4A. Every Ops request does SET LOCAL ROLE juli_ops as the RUNTIME role (the
@@ -546,6 +572,8 @@ deploy_lane_api() {
         record_step api ops_preflight "cf_access_missing"
         return 1
     fi
+    # TBA-secrets: a warning in wave 1 (TBA-secrets-fail-x makes it a refusal).
+    warn_tiktok_business_env "${API_ENV_FILE}"
 
     # Run the additive migration gate: refuse non-additive schema changes before
     # the candidate starts. This gate must run BEFORE safe-alembic-upgrade.sh.
