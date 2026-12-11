@@ -10376,7 +10376,7 @@
      ]
     },
     "forbid": [
-     "Đổi ROAS mục tiêu"
+     "Đổi Mục tiêu ROAS"
     ]
    },
    "note": "known fault (tag 3): 'remove a product from a group campaign' drafted a ROAS-target card; the many-kind ads generator's first candidate is never taken"
