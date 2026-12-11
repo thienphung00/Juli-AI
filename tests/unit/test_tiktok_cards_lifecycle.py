@@ -241,7 +241,9 @@ class TestFactsReader:
             "closed_at",
             "closed_reason",
             "can_replan",
+            "executed_at",
         }
+        assert fields["executed_at"] is None
 
 
 # --------------------------------------------------------------------------------- L2 Duyệt
@@ -449,6 +451,17 @@ class TestCreationWrites:
         assert card_in.written_at == written
         facts = facts_module.card_facts(card_in, date(2026, 12, 10))
         assert (facts.status, facts.executed_at) == ("executed", written)
+
+    async def test_the_tick_stores_executed_at_for_a_legacy_written_card(
+        self, session, shop, product
+    ):
+        """A card written long ago with no stored execution date gets one on the next tick."""
+        card, run = await _approved(session, shop, product)
+        written = datetime(2026, 8, 28, 3, 0)
+        await _write(session, shop, run, status="succeeded", at=written)
+        await jobs.refresh_fields(session, shop.id, now=datetime(2026, 12, 11, 1, 0))
+        stored = (await tiktok_cards.stored_fields(session, shop.id))[card.id]
+        assert stored["executed_at"] == "2026-08-28T03:00:00Z"
 
     @pytest.mark.parametrize("tool", ["create_product", "create_product_discount"])
     async def test_a_failed_creation_is_not_a_retryable_write(self, session, shop, product, tool):

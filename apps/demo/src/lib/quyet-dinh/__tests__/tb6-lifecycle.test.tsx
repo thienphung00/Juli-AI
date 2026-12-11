@@ -27,6 +27,7 @@ const base: CardLifecycle = {
   closed_at: null,
   closed_reason: null,
   can_replan: false,
+  executed_at: null,
   outside_changes: [],
 };
 
@@ -54,6 +55,11 @@ describe("tb6 lifecycle model", () => {
     expect(showReplan({ ...base, state: "overdue", can_replan: true })).toBe(true);
     expect(showReplan({ ...base, state: "overdue", can_replan: false })).toBe(false);
     expect(showReplan({ ...base, state: "approved", can_replan: true })).toBe(false);
+  });
+
+  it("keeps the stored execution moment", () => {
+    const row = { ...base, executed_at: "2026-12-11T00:40:58Z" };
+    expect(parseLifecycleList({ data: [row] })[0]?.executed_at).toBe("2026-12-11T00:40:58Z");
   });
 
   it("reads the list body and drops malformed rows", () => {

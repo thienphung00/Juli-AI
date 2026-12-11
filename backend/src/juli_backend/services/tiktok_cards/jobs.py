@@ -560,6 +560,7 @@ NO_FIELDS: dict[str, Any] = {
     "planned_start": None,
     "planned_end": None,
     "write_method": None,
+    "executed_at": None,
 }
 
 
