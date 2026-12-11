@@ -121,11 +121,11 @@ def upgrade() -> None:
     op.execute(
         "DROP POLICY IF EXISTS ingest_raw_payloads_update_public ON public.ingest_raw_payloads"
     )
-    op.execute(
-        "CREATE POLICY ingest_raw_payloads_update_public ON public.ingest_raw_payloads "
-        "FOR UPDATE USING (shop_id = public.app_current_shop_id()) "
-        "WITH CHECK (shop_id = public.app_current_shop_id())"
-    )
+    op.execute("""
+    CREATE POLICY ingest_raw_payloads_update_public ON public.ingest_raw_payloads
+        FOR UPDATE USING (shop_id = public.app_current_shop_id())
+        WITH CHECK (shop_id = public.app_current_shop_id())
+    """)
     op.execute("REVOKE ALL ON FUNCTION public.mark_shop_sandbox(uuid) FROM PUBLIC")
     op.execute("""
     DO $$

@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
 from sqlalchemy import select
 
 from juli_backend.models.ops import OpsAuditLog
@@ -19,6 +20,12 @@ from juli_backend.services.ingest import status as ingest_status
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from tests.support.api import client_for
 from tests.unit.test_ingest_gateway import _body, _paired_client, _shopee_tenant, _source_row
+
+
+@pytest.fixture(autouse=True)
+def _any_connector_version(monkeypatch):
+    """The version gate answers 426 before any route check: open it, as test_c14a does."""
+    monkeypatch.setenv("CONNECTOR_MIN_VERSION", "0.0.0")
 
 
 async def _kept(session, shop_id) -> list[OpsAuditLog]:

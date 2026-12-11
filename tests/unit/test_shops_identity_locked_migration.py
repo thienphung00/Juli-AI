@@ -471,9 +471,9 @@ def _raw(conn: Connection, shop_id: uuid.UUID, dataset: str = "shop_overview") -
         text(
             "INSERT INTO public.ingest_raw_payloads (id, shop_id, platform, dataset, source, "
             "source_version, captured_at, received_at, period_start, period_end, granularity, "
-            "content_hash, row_count, payload) VALUES (:id, :s, 'shopee', :d, "
+            "order_type, content_hash, row_count, payload) VALUES (:id, :s, 'shopee', :d, "
             "'extension', '0.3.40', now() - interval '1 day', now(), current_date, current_date, "
-            "'day', :h, 0, '{}'::jsonb)"
+            "'day', 'none', :h, 0, '{}'::jsonb)"
         ),
         {"id": raw_id, "s": shop_id, "d": dataset, "h": uuid.uuid4().hex * 2},
     )
