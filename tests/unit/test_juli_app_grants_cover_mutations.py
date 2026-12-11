@@ -594,6 +594,15 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "ingest_raw_payloads",
+        "UPDATE",
+        "backend/src/juli_backend/services/ingest/gateway.py",
+        "update(IngestRawPayload)",
+        "a duplicate settling post moves captured_at forward on its own shop's raw payload "
+        "(COLUMN grant on captured_at + shop-scoped UPDATE policy, migration 152)",
+    ),
+    MutationSite(
+        "public",
         "ingest_pairing_codes",
         "UPDATE",
         "backend/src/juli_backend/services/ingest/pairing.py",

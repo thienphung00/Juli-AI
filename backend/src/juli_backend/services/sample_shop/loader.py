@@ -92,8 +92,8 @@ def check_target(
     """Refuse any existing shop this loader did not create.
 
     ``has_connector_data``: the shop holds a payload a Connector posted (``token_id`` set; the
-    loader posts NULL). ``juli_app`` may UPDATE ``shops``, so a real shop could be retagged
-    ``kind = 'sample'`` with a reserved id; its own data still gives it away."""
+    loader posts NULL). Before migration 152 ``juli_app`` could UPDATE ``shops``, so a real shop
+    could have been retagged ``kind = 'sample'`` with a reserved id; its own data gives it away."""
     if shop_id in FORBIDDEN_SHOP_IDS:
         raise SampleShopRefused(f"shop {shop_id} is never written by the sample loader")
     if platform != Platform.shopee:
@@ -169,9 +169,11 @@ async def ensure_shop(
 ) -> tuple[uuid.UUID, bool]:
     """The sample shop's id (created with its user and :data:`SAMPLE_CONSENT_SCOPES` when absent).
 
-    An existing shop gets any scope it lacks (an older load had ``service`` only). Both paths tag
-    the shop ``kind = 'sample'``: ``shops.kind`` defaults to ``'real'`` and migration 130 tagged
-    only the sandbox shop, so fleet-wide reads that skip sample shops (migration 133) need it.
+    A new shop is INSERTed with ``kind = 'sample'`` (fleet-wide reads skip sample shops, migration
+    133; since migration 152 ``juli_app`` cannot UPDATE ``shops.kind``). An existing shop must
+    already be tagged ``'sample'``: retagging a shop is the spoofing vector (a real shop dressed as
+    the sample shop), so it is refused, never done. It gets any consent scope it lacks (an older
+    load had ``service`` only).
     """
     from juli_backend.database import Shop, User
     from juli_backend.database.tenant_context import with_shop_scope
@@ -203,9 +205,12 @@ async def ensure_shop(
         session.add(user)
         await session.flush()
         shop = await connect_shopee_shop(
-            session, user_id=user.id, shop_name=SAMPLE_SHOP_NAME, shopee_shop_id=shopee_shop_id
+            session,
+            user_id=user.id,
+            shop_name=SAMPLE_SHOP_NAME,
+            shopee_shop_id=shopee_shop_id,
+            kind=SAMPLE_SHOP_KIND,
         )
-        shop.kind = SAMPLE_SHOP_KIND
         for scope in SAMPLE_CONSENT_SCOPES:
             await _grant(session, shop.id, now, scope=scope)
         await session.commit()
@@ -213,7 +218,8 @@ async def ensure_shop(
 
 
 async def _check_existing(session: AsyncSession, existing: Shop, now: datetime) -> bool:
-    """Refuse a shop the loader did not create; grant a missing scope, retag ``kind``.
+    """Refuse a shop the loader did not create (or not tagged ``'sample'``: never retagged);
+    grant a missing scope.
 
     True when something changed (the caller commits)."""
     from juli_backend.services.consent import has_consent
@@ -225,6 +231,11 @@ async def _check_existing(session: AsyncSession, existing: Shop, now: datetime) 
         has_credentials=await _has_credentials(session, existing.id),
         has_connector_data=await _has_connector_data(session, existing.id),
     )
+    if existing.kind != SAMPLE_SHOP_KIND:
+        raise SampleShopRefused(
+            f"target shop is tagged {existing.kind!r}, not {SAMPLE_SHOP_KIND!r}: "
+            "the sample loader never retags a shop"
+        )
     missing = [
         scope
         for scope in SAMPLE_CONSENT_SCOPES
@@ -232,10 +243,7 @@ async def _check_existing(session: AsyncSession, existing: Shop, now: datetime) 
     ]
     for scope in missing:
         await _grant(session, existing.id, now, scope=scope)
-    retag = existing.kind != SAMPLE_SHOP_KIND
-    if retag:
-        existing.kind = SAMPLE_SHOP_KIND
-    return bool(missing) or retag
+    return bool(missing)
 
 
 async def _grant(session: AsyncSession, shop_id: uuid.UUID, now: datetime, *, scope: str) -> None:
