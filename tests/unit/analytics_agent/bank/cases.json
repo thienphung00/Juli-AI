@@ -1698,9 +1698,7 @@
       "window": "05/10–07/10"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "no Biên đóng góp (margin before ads) in Chat: metric_key margin_contribution falls back to the phrase 'margin' and the net margin is shown"
+   }
   },
   {
    "id": "margin-gross",
@@ -1728,9 +1726,7 @@
       "window": "01/10–07/10"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "no Biên gộp in Chat: metric_key margin_gross falls back to the net margin"
+   }
   },
   {
    "id": "roas-break-even-7d",
@@ -2197,9 +2193,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "no Ưu đãi total in Chat: 'ưu đãi' maps to no entity and the cost_ratio lookup it falls to raises KeyError (cost_offers is read only inside the cost chain)"
+   }
   },
   {
    "id": "combo-refused-honestly",
@@ -2678,7 +2672,7 @@
     ]
    },
    "status": "xfail",
-   "reason": "entity words are not accent-folded: 'tiep thi lien ket' is no affiliate, so the SHOP's orders answer"
+   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Phân tích KOL cell shows the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days). The accent-folded entity word already routes to affiliate"
   },
   {
    "id": "aff-ttlk-short",
@@ -3685,9 +3679,7 @@
       "window": "05/10–07/10"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "no cancelled-orders figure in Chat: 'đơn hủy' answers the shop's confirmed orders (Tổng quan shows 'Đơn hủy sau xác nhận')"
+   }
   },
   {
    "id": "sa09-best-and-worst-this-week",
@@ -4097,9 +4089,7 @@
     "require": [
      "07/10"
     ]
-   },
-   "status": "xfail",
-   "reason": "no freshness lookup: 'số liệu đến ngày nào' has no metric, so it asks which metric instead of naming the day"
+   }
   },
   {
    "id": "freshness-noaccent",
@@ -4121,9 +4111,7 @@
     "require": [
      "07/10"
     ]
-   },
-   "status": "xfail",
-   "reason": "no freshness lookup: 'số liệu đến ngày nào' has no metric, so it asks which metric instead of naming the day"
+   }
   },
   {
    "id": "freshness-mixed",
@@ -4145,9 +4133,7 @@
     "require": [
      "07/10"
     ]
-   },
-   "status": "xfail",
-   "reason": "no freshness lookup: 'số liệu đến ngày nào' has no metric, so it asks which metric instead of naming the day"
+   }
   },
   {
    "id": "freshness-line-on-answer",
@@ -5742,12 +5728,10 @@
     "stop": [
      "data_missing"
     ],
-    "events": [
+    "no_events": [
      "path"
     ]
-   },
-   "status": "xfail",
-   "reason": "the chain's fallback text prints internal keys (e.g. 'coverage_orders: 0 → 1') when the comparison window has no rows"
+   }
   },
   {
    "id": "why-weekly-template-no-router",

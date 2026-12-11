@@ -189,6 +189,23 @@ def _pct_vi(v: float) -> str:
     return fmt.decimal(v, 1)
 
 
+NOT_PAID_OUT_VI = "Đơn của sản phẩm này chưa được Shopee thanh toán nên chưa tính được lợi nhuận"
+
+
+def hidden_profit_vi(profit: dict[str, Any] | None) -> str | None:
+    """The one true reason line of a product whose profit is "—" by the known-share rule: its
+    orders are not paid out yet (never "giá vốn đã đủ" / "chưa thể nói lãi hay lỗ"), and the ads
+    spent on it are a certain cost, stated at once. None when the profit shows or the reason is a
+    missing giá vốn (that has its own lever)."""
+    if not profit or profit.get("hidden_reason") != "orders_not_paid_out":
+        return None
+    spend = profit.get("ad_spend")
+    line = NOT_PAID_OUT_VI
+    if spend is not None and float(spend) > 0:
+        line += f". Quảng cáo đã chi {fmt.value('ads_spend', float(spend))} là chi phí chắc chắn"
+    return line + "."
+
+
 def coverage_vi(t: dict[str, Any]) -> str:
     """The cost's coverage in Tổng quan's words (`KnownCostProfit.label`): the voucher orders
     with every cost known and their share of the voucher GMV."""
@@ -587,12 +604,14 @@ async def run_entity(
             now_v = None if now_v is None else now_v / 100
             old_v = None if old_v is None else old_v / 100
         name = item_name or item_id
+        why = hidden_profit_vi(p)  # "—" by the known-share rule: say why, never "giá vốn đã đủ"
         return [
             _answer(
                 "metric_total",
                 f"{'Lợi nhuận' if m == 'profit' else 'Biên lợi nhuận'} · {name}",
                 w,
                 latest,
+                **({"lead_vi": why} if why else {}),
                 value=fmt.value(m, now_v),
                 value_raw=now_v,
                 before=old_v,

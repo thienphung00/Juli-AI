@@ -25,6 +25,7 @@ from juli_backend.services.stock_alert.restock import COVER_DAYS, LEAD_DAYS
 NO_STOCK_VI = "Juli chưa có số liệu tồn kho."
 NO_STOCK_PRODUCT_VI = "Juli chưa có số liệu tồn kho của sản phẩm này."
 NO_MARKET_VI = "Chưa có dữ liệu giá thị trường."
+NO_FRESHNESS_VI = "Juli chưa có số liệu của shop."
 NONE_RUNNING_OUT_VI = "Chưa có sản phẩm nào sắp hết hàng hoặc cần nhập thêm."
 MAX_PRODUCTS = 5
 HORIZON_DAYS = LEAD_DAYS + COVER_DAYS
@@ -165,6 +166,18 @@ async def stock_answer(data: DataPort, item_id: str | None, latest: date) -> lis
     return [step4.carry(ans, stock_figures(shown))]
 
 
+# ------------------------------------------------------------------ freshness
+
+
+def freshness_answer(latest: date | None) -> list[dict[str, Any]]:
+    """The newest complete day held, the same day every screen's footer names
+    (`DataPort.shop_daily`, the last `complete` day). None = the neutral "no data" line."""
+    if latest is None:
+        return [_no_data(NO_FRESHNESS_VI)]
+    ans = _answer("Số liệu đến ngày", latest, [], f"Số liệu đến hết {latest:%d/%m}.")
+    return [ans]
+
+
 # ------------------------------------------------------------------ market price
 
 _POSITION_VI = {"below": "thấp hơn", "above": "cao hơn", "same": "ngang"}
@@ -252,9 +265,11 @@ async def market_answer(
 
 
 __all__ = [
+    "NO_FRESHNESS_VI",
     "NO_MARKET_VI",
     "NO_STOCK_PRODUCT_VI",
     "NO_STOCK_VI",
+    "freshness_answer",
     "market_answer",
     "market_figures",
     "soonest",

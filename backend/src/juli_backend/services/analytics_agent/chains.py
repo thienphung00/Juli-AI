@@ -44,6 +44,11 @@ KNOWN_SOURCES = ("the_san_pham_khac", "trang_shop", "video", "live", "lien_ket",
 OTHER = "khac"
 MONEY_METRICS = {"profit", "margin", "ads_spend", "roas"}
 COST_METRIC = "cost_ratio"
+#: metrics Chat reads outside the router's metric list: Tổng quan's profit ladder (`channel_split`
+#: kpis: Biên gộp, Biên đóng góp, Ưu đãi as a cost) and the stored cancelled-after-confirm orders
+LEDGER_METRICS = frozenset(
+    {"margin_gross", "margin_contribution", "cost_offers", "cancelled_orders"}
+)
 CHAIN_METRIC = {
     "orders_change": "orders",
     "ctr_change": "ctr",

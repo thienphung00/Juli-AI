@@ -10,7 +10,17 @@ from __future__ import annotations
 
 from typing import Any
 
-MONEY = {"gmv", "aov", "profit", "ads_spend", "ads_gmv", "net_revenue", "cost", "cost_total"}
+MONEY = {
+    "gmv",
+    "aov",
+    "profit",
+    "ads_spend",
+    "ads_gmv",
+    "net_revenue",
+    "cost",
+    "cost_total",
+    "cost_offers",
+}
 RATE2 = {"ctr", "ctor"}
 #: one missing number (owner #110 rule 7): a dash, never "0" and never a sentence in a tile
 NODATA = "—"
@@ -41,7 +51,12 @@ def value(metric: str, v: float | None) -> str:
         return NODATA
     if metric in RATE2:
         return decimal(100 * v, 2) + " %"
-    if metric in ("margin", "cost_ratio"):  # a share, shown as % (never "0")
+    if metric in (
+        "margin",
+        "margin_gross",
+        "margin_contribution",
+        "cost_ratio",
+    ):  # a share, shown as % (never "0")
         return decimal(100 * v, 1) + " %"
     if metric in ("roas", "roas_break_even"):
         return decimal(v, 2)
@@ -66,7 +81,7 @@ def short_money(v: float | None) -> str:
     return (integer(k) if abs(k - round(k)) < 0.05 else decimal(k, 1)) + "k"
 
 
-POINT_METRICS = {"ctr", "ctor", "margin", "cost_ratio"}
+POINT_METRICS = {"ctr", "ctor", "margin", "margin_gross", "margin_contribution", "cost_ratio"}
 
 
 def delta(metric: str, now: float | None, before: float | None) -> dict[str, str]:

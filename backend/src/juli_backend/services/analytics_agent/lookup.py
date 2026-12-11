@@ -14,6 +14,7 @@ from juli_backend.services.analytics_agent.chains import (
     CHAIN_METRIC,
     COST_METRIC,
     COUNTS,
+    LEDGER_METRICS,
     MONEY_METRICS,
     bucket,
     cost_ratio_of,
@@ -265,6 +266,27 @@ async def _order_decliners(data: DataPort, w: Any) -> dict[str, Any]:
     return out
 
 
+def _ladder_value(metric: str, lines: dict[str, Any]) -> float | None:
+    """Ưu đãi (đ) or a margin (kpi points -> fraction) of one window; None = unknown."""
+    if metric == "cost_offers":
+        v = lines.get("cost_offers")
+        return None if v is None else float(v)
+    pts = lines.get(f"{metric}_pct")
+    return None if pts is None else float(pts) / 100
+
+
+def _cancelled_orders(overview: dict[str, Any]) -> float | None:
+    """The orders cancelled after confirmation (`shop_metrics.cancelled_after_confirm`). The row
+    is absent when Shopee's total is unknown or zero: unknown stays None, never 0."""
+    sm = overview.get("shop_metrics") or {}
+    if not sm.get("cancelled_known"):
+        return None
+    row = sm.get("cancelled_after_confirm")
+    if row:
+        return float(row.get("orders") or 0)
+    return 0.0 if sm.get("cancelled_complete") else None
+
+
 async def _total(
     data: DataPort, metric: str, w: Any, rows: list[dict[str, Any]]
 ) -> tuple[float | None, float | None]:
@@ -279,6 +301,14 @@ async def _total(
         l1, l0 = await data.cost_lines_pair(a1, b1, a0, b0)
 
         return cost_ratio_of(l1), (cost_ratio_of(l0) if w.prev else None)
+    if metric == "cancelled_orders":  # Tổng quan's own row: Shopee's stored cancelled total
+        o1 = await data.overview(*w.cur)
+        o0 = await data.overview(*w.prev) if w.prev else {}
+        return _cancelled_orders(o1), (_cancelled_orders(o0) if w.prev else None)
+    if metric in LEDGER_METRICS:  # the profit ladder's figures (Tổng quan's own kpis)
+        a0, b0 = w.prev if w.prev else w.cur
+        l1, l0 = await data.cost_lines_pair(*w.cur, a0, b0)
+        return _ladder_value(metric, l1), (_ladder_value(metric, l0) if w.prev else None)
     if metric in MONEY_METRICS:
         o1 = await data.overview(*w.cur)
         o0 = await data.overview(*w.prev) if w.prev else {}

@@ -199,6 +199,22 @@ def apply_shop_break_even(rows: list[dict[str, Any]], shop_be: Any) -> list[dict
     return rows
 
 
+#: why a product's profit is "—" although its giá vốn is entered (`hidden_reason`)
+HIDDEN_NOT_PAID_OUT = "orders_not_paid_out"
+HIDDEN_COGS_MISSING = "cogs_missing"
+
+
+def hidden_reason(p: Any) -> str | None:
+    """None when the profit shows. Else the known-share rule (`product_profit_reliable` false):
+    a missing giá vốn is its own reason; every other cause is a sale Shopee has not paid out yet
+    (no income / settlement row, so its fees are unknown), never "giá vốn đã đủ"."""
+    from juli_backend.services.shopee_profit.shop_profit import product_profit_reliable
+
+    if product_profit_reliable(p) or not p.ads_known:
+        return None
+    return HIDDEN_COGS_MISSING if "cogs" in p.missing else HIDDEN_NOT_PAID_OUT
+
+
 def _product_break_even(p: Any) -> dict[str, Any]:
     """The product's contribution before ads and ROAS hoà vốn, as the cards show them
     (`ProductProfit.contribution` / `.break_even_roas`)."""
@@ -830,6 +846,8 @@ class ServiceData:
             "cost_ads": k.get("cost_ads"),
             "cost_affiliate": k.get("cost_affiliate"),
             "cost_offers": k.get("cost_offers"),
+            "margin_gross_pct": k.get("margin_gross_pct"),
+            "margin_contribution_pct": k.get("margin_contribution_pct"),
         }
 
     async def _net_revenue(self, a: date, b: date, item: str | None) -> Any:
@@ -993,6 +1011,8 @@ class ServiceData:
                     "margin_pct": product_margin_pct_shown(p),
                     "coverage_pct": p.cost_coverage_pct,
                     "gmv": p.gmv,
+                    "ad_spend": p.ad_spend if env.view.ads.known_spend is not None else None,
+                    "hidden_reason": hidden_reason(p),
                     **_product_break_even(p),
                 }
             finally:
@@ -1021,6 +1041,7 @@ class ServiceData:
                         "ad_spend": p.ad_spend if env.view.ads.known_spend is not None else None,
                         "margin_pct": product_margin_pct_shown(p),
                         "gmv": p.gmv,
+                        "hidden_reason": hidden_reason(p),
                         **_product_break_even(p),
                     }
                     for item, p in env.view.profit.products.items()

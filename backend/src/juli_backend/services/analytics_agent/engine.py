@@ -97,6 +97,10 @@ LABELS_FOR_OFFER = {
     "ctr": "CTR",
     "ctor": "tỷ lệ chuyển đổi",
     "aov": "AOV",
+    "margin_gross": "biên gộp",
+    "margin_contribution": "biên đóng góp",
+    "cost_offers": "chi phí ưu đãi",
+    "cancelled_orders": "đơn hủy sau xác nhận",
 }
 NO_TIKTOK_CARD_VI = "Chưa có đề xuất cho TikTok"
 #: the window a template widens to when its fixed 7 days hold no data (owner #113)
@@ -1093,6 +1097,8 @@ async def _answer_inner(
         await out.emit(present.status("checking_data"))
         if dec["lookup"] == "stock":
             now_events = await now_answers.stock_answer(data, item_id, latest or as_of)
+        elif dec["lookup"] == "freshness":
+            now_events = now_answers.freshness_answer(latest)
         else:
             now_events = await now_answers.market_answer(data, item_id, None, latest or as_of)
         for ev in now_events:

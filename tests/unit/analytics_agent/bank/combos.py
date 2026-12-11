@@ -178,6 +178,21 @@ def data_expect(p: D.Period, s: D.Scope, m: str, o: str) -> dict[str, Any]:
             "stop_in": ["data_answer", "data_missing", "needs_choice", NOT_APPLICABLE],
             "no_events": ["error", "card", "unsupported"],
         }
+    # B10: Ưu đãi (a cost) is read from Tổng quan's profit ladder (`lookup.LEDGER_METRICS`) for the
+    # shop, and the capability table decides for a product: a figure, the one-line refusal or a
+    # question about the window. Never a made-up figure or an error.
+    if m == "cost_offers" and s.kind in ("shop", "product"):
+        return {
+            "stop_in": [
+                "data_answer",
+                "data_missing",
+                "needs_choice",
+                NOT_APPLICABLE,
+                "explained",
+                "unexplained",
+            ],
+            "no_events": ["error", "unsupported"],
+        }
     # R0 (owner #115): a metric the scope cannot carry -> the one line from the capability table
     # (a ranking lists products: its metric is read per product)
     where = "product" if s.kind == "shop" and o in ("top", "decline") else CAP_SCOPE[s.id]

@@ -36,7 +36,11 @@ from typing import Any
 
 from juli_backend.services.analytics_agent import cards as cardstage
 from juli_backend.services.analytics_agent import facts, fmt, levers, step4, summary, weekly, writer
-from juli_backend.services.analytics_agent.entities import campaign_order, campaign_row
+from juli_backend.services.analytics_agent.entities import (
+    campaign_order,
+    campaign_row,
+    hidden_profit_vi,
+)
 from juli_backend.services.analytics_agent.frames.validator import orphan_leadins
 from juli_backend.services.analytics_agent.lookup import run_lookup
 from juli_backend.services.analytics_agent.types import (
@@ -294,6 +298,8 @@ SYSTEM = (
     "có đơn quảng cáo. Câu hỏi về tháng: gọi công cụ với window mtd_vs_same_days_last_month.\n"
     "- Không lặp lại số liệu mà không kèm quyết định. Không viết giá trị hay dự báo của thẻ, "
     "không dùng từ kỹ thuật, không mã, không tiếng Anh.\n"
+    "- Sản phẩm có 'lý_do_chưa_có_lợi_nhuận': nói đúng lý do đó (đơn chưa được thanh toán) và "
+    "chi phí quảng cáo đã chi; không nói giá vốn đã đủ, không nói chưa thể nói lãi hay lỗ.\n"
     "- Tối đa 3 lượt gọi công cụ, rồi emit_plan.\n"
     "Ví dụ (tên và số trong ví dụ là giả, không phải của shop này; đừng chép số):\n"
     + "\n".join(json.dumps(ex, ensure_ascii=False) for ex in FEW_SHOT)
@@ -743,6 +749,8 @@ async def _product_profit(ctx: Ctx, a: dict[str, Any]) -> dict[str, Any]:
         }
         if r.get("margin_pct") is not None:
             row["biên"] = fmt.value("margin", float(r["margin_pct"]) / 100)
+        if why := hidden_profit_vi({**r, "ad_spend": r.get("ad_spend")}):
+            row["lý_do_chưa_có_lợi_nhuận"] = why
         out.append({k: v for k, v in row.items() if v is not None})
     return {**ctx.head(w), "sản_phẩm": out}
 

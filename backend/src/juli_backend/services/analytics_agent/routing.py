@@ -16,7 +16,7 @@ from datetime import date
 from typing import Any
 
 from juli_backend.services.analytics_agent import levers
-from juli_backend.services.analytics_agent.chains import CHAIN_METRIC
+from juli_backend.services.analytics_agent.chains import CHAIN_METRIC, LEDGER_METRICS
 from juli_backend.services.analytics_agent.create_card import CARD_TYPES
 from juli_backend.services.analytics_agent.types import (
     DataPort,
@@ -112,10 +112,14 @@ METRIC_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"chi phí quảng cáo|ad(s|vertising)?\s*(spend|cost)|tiền quảng cáo", "ads_spend"),
         (r"roas hoà vốn|roas hòa vốn|break-?even roas", "roas_break_even"),
         (r"roas", "roas"),
+        (r"biên gộp|gross margin", "margin_gross"),
+        (r"biên đóng góp|contribution margin", "margin_contribution"),
         (r"biên|margin", "margin"),
+        (r"ưu đãi|offer cost", "cost_offers"),
         (r"lợi nhuận|profit", "profit"),
         (r"average order value|\baov\b|giá trị đơn trung bình|đơn trung bình", "aov"),
         (r"doanh thu|\bgmv\b|revenue|sales value", "gmv"),
+        (r"đơn (bị )?(hủy|huỷ)|hủy đơn|cancell?ed orders?", "cancelled_orders"),
         (r"đơn hàng|số đơn|\borders?\b|(giảm|mất|tụt) (nhiều )?đơn\b", "orders"),
         (r"\bctor\b|chuyển đổi|conversion", "ctor"),
         (r"\bctr\b|click[- ]through", "ctr"),
@@ -311,7 +315,7 @@ def named_metric_of(intent: dict[str, Any]) -> str | None:
     mk = intent.get("metric_key")
     if mk and mk != "none":
         agent = REGISTRY_TO_AGENT.get(mk, mk)
-        if agent in METRICS or agent == "roas_break_even":
+        if agent in METRICS or agent == "roas_break_even" or agent in LEDGER_METRICS:
             return agent
     return metric_from_phrase(intent.get("metric_phrase"))
 
@@ -377,7 +381,7 @@ def voucher_analysis(intent: dict[str, Any]) -> bool:
 
 #: B2 (2026-12-08): the stock and market-price questions are answered by code from the readers the
 #: screens use (`stock_alert.restock`, `shopee_builder.market_price`): "now" figures, no period
-NOW_LOOKUPS = ("stock", "market_price")
+NOW_LOOKUPS = ("stock", "market_price", "freshness")
 _STOCK_WORDS = folded(
     r"hết hàng|sắp hết|hết kho|còn (bao nhiêu |mấy )?hàng|tồn kho|cần nhập|nhập thêm|nhập hàng|"
     r"còn bán được|bán ?/ ?ngày|out of stock|in stock|\bstocks?\b|restock|days? (of stock )?left|"
@@ -400,6 +404,12 @@ _MARKET_WORDS = folded(
     r"competitors?'? price|competitors? (sell|charge)|\bvs\.? market"
 )
 _KEYWORD_WORDS = folded(r"từ khoá|từ khóa|keywords?")
+#: "số liệu đến ngày nào", "dữ liệu cập nhật tới hôm nào", "data mới nhất là ngày mấy"
+_FRESHNESS_WORDS = folded(
+    r"(số liệu|dữ liệu|data).{0,25}(đến|tới|cập nhật|mới nhất|ngày (nào|mấy)|hôm nào)|"
+    r"(cập nhật|mới nhất).{0,25}(số liệu|dữ liệu|data)|data freshness|data (is )?(up to|as of)|"
+    r"(latest|newest) (data|day)|how fresh"
+)
 #: a registry metric that is not a stock figure is never a stock question, whatever its phrase says
 _STOCK_IDS = frozenset({"units_per_day", "days_left", "runs_out_on", "restock_units"})
 _REGISTRY_IDS = frozenset(_registry.METRICS)
@@ -456,10 +466,24 @@ def market_price_question(intent: dict[str, Any]) -> bool:
     return _MARKET_WORDS.search(said) is not None and not _KEYWORD_WORDS.search(said)
 
 
+def freshness_question(intent: dict[str, Any]) -> bool:
+    """ "số liệu đến ngày nào": the newest complete data day (the screens' freshness line), by
+    code. A question that names a metric, a period, an entity or a source is that metric's."""
+    if not _now_question(intent) or named_metric_of(intent) is not None:
+        return False
+    if intent.get("metric_key") in _REGISTRY_IDS or intent.get("source_phrase"):
+        return False
+    if intent.get("explicit_from") or intent.get("named_month"):
+        return False
+    return _FRESHNESS_WORDS.search(_said(intent)) is not None
+
+
 def now_route(intent: dict[str, Any]) -> str | None:
-    """ "stock" | "market_price" | None."""
+    """ "stock" | "market_price" | "freshness" | None."""
     if stock_question(intent):
         return "stock"
+    if freshness_question(intent):
+        return "freshness"
     return "market_price" if market_price_question(intent) else None
 
 
