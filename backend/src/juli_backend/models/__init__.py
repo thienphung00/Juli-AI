@@ -131,6 +131,11 @@ from juli_backend.models.stock_alert import (
     ShopeeStockHistory,
 )
 from juli_backend.models.subscriptions import ShopSubscriptionPeriod
+from juli_backend.models.tiktok_business import (
+    TikTokAdsCampaign,
+    TikTokAdsLink,
+    TikTokBusinessGrant,
+)
 from juli_backend.models.trial_signups import TrialSignup
 
 #: Imported for their side effect: register `shop_ingestion_state`,
@@ -241,4 +246,7 @@ _REGISTERED_OUTSIDE_MODELS_PY = (
     ShopeeSimPriorRun,
     ShopeeOpportunity,
     ShopeeRecoCalibration,
+    TikTokBusinessGrant,
+    TikTokAdsLink,
+    TikTokAdsCampaign,
 )

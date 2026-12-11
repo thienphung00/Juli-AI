@@ -1,0 +1,92 @@
+"""TikTok Business API grants (batch 1211, TBA-D1, migration 153).
+
+Tokens are sealed with ``database.token_crypto`` on the way in and opened on the way out with
+``set_committed_value``, so a later ``flush()`` never writes plaintext over the ciphertext
+(the same contract as ``repositories.tiktok_credentials``).
+
+An advertiser grant is long-term: it is stored with no refresh token and no expiry, and
+nothing here refreshes it. The Shop app's ``credential_refresh_beat`` reads
+``tiktok_credentials`` only; this table is out of its reach by construction.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy.orm.attributes import set_committed_value
+
+from juli_backend.database.token_crypto import decrypt_token, encrypt_token
+from juli_backend.models.tiktok_business import TikTokBusinessGrant
+from juli_backend.repositories._base import ShopScopedRepo
+
+
+def _open(grant: TikTokBusinessGrant) -> TikTokBusinessGrant:
+    """Expose plaintext tokens to the caller without marking the columns dirty."""
+    set_committed_value(grant, "access_token", decrypt_token(grant.access_token))
+    if grant.refresh_token is not None:
+        set_committed_value(grant, "refresh_token", decrypt_token(grant.refresh_token))
+    return grant
+
+
+class TikTokBusinessGrantRepo(ShopScopedRepo[TikTokBusinessGrant]):
+    _model = TikTokBusinessGrant
+
+    async def add_advertiser(
+        self,
+        shop_id: uuid.UUID,
+        access_token: str,
+        *,
+        scopes: str | None = None,
+        authorized_by_user_id: uuid.UUID | None = None,
+    ) -> TikTokBusinessGrant:
+        """A long-term advertiser token: refresh token and both expiries stay NULL."""
+        grant = TikTokBusinessGrant(
+            id=uuid.uuid4(),
+            shop_id=shop_id,
+            kind="advertiser",
+            access_token=encrypt_token(access_token),
+            scopes=scopes,
+            authorized_by_user_id=authorized_by_user_id,
+        )
+        return _open(await self._add(grant))
+
+    async def add_account_holder(
+        self,
+        shop_id: uuid.UUID,
+        access_token: str,
+        refresh_token: str,
+        *,
+        open_id: str,
+        token_expires_at: datetime,
+        refresh_token_expires_at: datetime,
+        scopes: str | None = None,
+        authorized_by_user_id: uuid.UUID | None = None,
+    ) -> TikTokBusinessGrant:
+        grant = TikTokBusinessGrant(
+            id=uuid.uuid4(),
+            shop_id=shop_id,
+            kind="account_holder",
+            access_token=encrypt_token(access_token),
+            refresh_token=encrypt_token(refresh_token),
+            token_expires_at=token_expires_at,
+            refresh_token_expires_at=refresh_token_expires_at,
+            open_id=open_id,
+            scopes=scopes,
+            authorized_by_user_id=authorized_by_user_id,
+        )
+        return _open(await self._add(grant))
+
+    async def active(self, shop_id: uuid.UUID, kind: str) -> TikTokBusinessGrant | None:
+        """The shop's newest active grant of ``kind``, tokens opened; ``None`` if none."""
+        stmt = (
+            self._scoped(
+                shop_id,
+                TikTokBusinessGrant.kind == kind,
+                TikTokBusinessGrant.status == "active",
+            )
+            .order_by(TikTokBusinessGrant.created_at.desc())
+            .limit(1)
+        )
+        grant = await self._one_or_none(stmt)
+        return _open(grant) if grant is not None else None

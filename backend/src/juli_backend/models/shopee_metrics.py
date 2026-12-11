@@ -421,6 +421,7 @@ class CampaignMetricsDaily(Base):
     __tablename__ = "campaign_metrics_daily"
     __table_args__ = (
         UniqueConstraint("shop_id", "day", "campaign_id", name="uq_campaign_metrics_daily"),
+        CheckConstraint("source IN ('api')", name="ck_campaign_metrics_daily_source"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -439,5 +440,10 @@ class CampaignMetricsDaily(Base):
     contribution_products: Mapped[Decimal | None] = mapped_column(_MONEY, nullable=True)
     #: the campaign's daily budget that day (``ads_campaign_daily`` extra); NULL = not read
     daily_budget: Mapped[Decimal | None] = mapped_column(_MONEY, nullable=True)
+    #: migration 153 (TBA-D1): the Business API campaign settings of that day; NULL = not read
+    roas_target: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    #: NULL = the Connector's row; ``api`` = the TikTok Business API report (TBA-D2)
+    source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     derivation_version: Mapped[str] = mapped_column(String(32))
     built_at: Mapped[datetime] = mapped_column(UTC_TIME, server_default=func.now())
