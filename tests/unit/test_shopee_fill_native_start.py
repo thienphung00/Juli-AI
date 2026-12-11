@@ -384,6 +384,29 @@ async def test_a_flash_sale_job_with_a_past_or_too_distant_slot_is_not_served_an
     )
 
 
+async def test_a_held_flash_sale_job_is_never_claimed_and_takes_no_limit_slot(session, shop):
+    import uuid
+
+    from juli_backend.models.shopee_fill import ShopeeFillJob
+
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])
+    await _approve(session, seeded, ids[1])
+    first, second = (await _jobs(session, seeded))[:2]
+    assert first.id != second.id
+    await _as_flash(session, first.id, _slot(lifecycle.vn_day(NOW), 9))  # slot already past
+    token = uuid.uuid4()
+    got = await fill_queue.jobs_for_shop(session, seeded.shop_id, limit=1, token_id=token, now=NOW)
+    assert [d["id"] for d in got] == [str(second.id)]  # the held job took no slot
+    assert (await session.get(ShopeeFillJob, first.id)).claimed_by_token_id is None
+    (listed,) = [
+        d
+        for d in await fill_queue.jobs_of_card(session, seeded.shop_id, first.proposal_id, now=NOW)
+        if d["id"] == str(first.id)
+    ]
+    assert listed["held"] == "Khung giờ Flash Sale đã qua"  # the seller still sees why
+
+
 async def test_a_same_day_non_native_job_never_sends_a_past_start_when_served(session, shop):
     seeded, ids = shop
     await _approve(session, seeded, ids[0])

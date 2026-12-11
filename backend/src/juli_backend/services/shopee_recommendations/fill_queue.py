@@ -1754,8 +1754,38 @@ async def cancel_open_jobs(
     return n
 
 
+async def _held_flash_ids(
+    session: AsyncSession, shop_id: uuid.UUID, now: datetime | None
+) -> list[uuid.UUID]:
+    """D434 follow-up: ids of the open Flash Sale jobs :func:`flash_hold` holds right now, decided
+    on the retimed slot exactly as they are served. A held job is never claimed."""
+    flash = (
+        (
+            await session.scalars(
+                select(ShopeeFillJob).where(
+                    ShopeeFillJob.shop_id == shop_id,
+                    ShopeeFillJob.kind == "flash_sale",
+                    ShopeeFillJob.status.in_(OPEN_STATUSES),
+                    _servable_card_jobs(now),
+                )
+            )
+        )
+        .unique()
+        .all()
+    )
+    if not flash:
+        return []
+    served = await _retimed_jobs(session, shop_id, [(j, None, None) for j in flash], now)
+    return [uuid.UUID(str(d["id"])) for d in served if d.get("held")]
+
+
 async def _claim(
-    session: AsyncSession, shop_id: uuid.UUID, token_id: uuid.UUID, now: datetime, limit: int
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    token_id: uuid.UUID,
+    now: datetime,
+    limit: int,
+    skip_ids: list[uuid.UUID] | None = None,
 ) -> list[uuid.UUID]:
     """Lease the open jobs ``token_id`` may work on (its own, unclaimed, expired, or held by a
     dead token), oldest approval first, in one statement; rows another poll is claiming right now
@@ -1766,6 +1796,7 @@ async def _claim(
             ShopeeFillJob.shop_id == shop_id,
             ShopeeFillJob.status.in_(OPEN_STATUSES),
             _servable_card_jobs(now),
+            ShopeeFillJob.id.not_in(skip_ids or []),
             or_(
                 ShopeeFillJob.claimed_by_token_id.is_(None),
                 ShopeeFillJob.claimed_by_token_id == token_id,
@@ -1814,7 +1845,8 @@ async def jobs_for_shop(
         .limit(limit)
     )
     if token_id is not None:
-        ids = await _claim(session, shop_id, token_id, _naive_now(now), limit)
+        held = await _held_flash_ids(session, shop_id, now)  # D434: no claim, no limit slot
+        ids = await _claim(session, shop_id, token_id, _naive_now(now), limit, held)
         if not ids:
             return []
         query = query.where(ShopeeFillJob.id.in_(ids)).execution_options(populate_existing=True)

@@ -57,3 +57,34 @@ def test_plan_month_answer_reads_the_screens_goal_and_never_a_zero() -> None:
         "label"
     )
     assert na.plan_month_answer(None, True, DAY)[0]["text_vi"] == na.NO_PLAN_MONTH_VI
+
+
+# --- G5-2 partial cancelled
+
+
+def _cancelled_overview(**sm):
+    base = {"cancelled_known": True, "cancelled_after_confirm": {"orders": 12}}
+    return lambda a, b: {"shop_metrics": {**base, **sm}}
+
+
+async def _cancelled_answer(**sm):
+    from juli_backend.services.analytics_agent import lookup
+    from tests.unit.analytics_agent.fakes import FakeData
+    from tests.unit.analytics_agent.test_chat_ads_orders_dates import YDAY, L, _shop
+
+    data = FakeData(_shop(), overview=_cancelled_overview(**sm))
+    return await lookup.run_lookup(data, L, "lookup", "cancelled_orders", "last_7d", YDAY)
+
+
+async def test_a_partial_cancelled_total_says_its_coverage_beside_the_figure() -> None:
+    got = await _cancelled_answer(
+        cancelled_complete=False, cancelled_coverage={"days_with": 3, "days": 7, "share": 3 / 7}
+    )
+    assert got["value_raw"] == 12 and got["lead_vi"] == "12 đơn (dữ liệu 3/7 ngày)"
+
+
+async def test_a_full_cancelled_total_has_no_coverage_line() -> None:
+    got = await _cancelled_answer(
+        cancelled_complete=True, cancelled_coverage={"days_with": None, "days": None, "share": 1.0}
+    )
+    assert got["value_raw"] == 12 and "lead_vi" not in got

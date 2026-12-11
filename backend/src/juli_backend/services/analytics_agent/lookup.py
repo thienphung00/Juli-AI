@@ -36,6 +36,22 @@ MISSING = "thiếu dữ liệu"
 NO_FIGURE_VI = "Chưa có dữ liệu {label} cho đủ kỳ này."
 
 
+#: G5-2: a cancelled total Shopee states for only some of the window's days is said with its
+#: coverage, never as a silent partial or a 0
+PARTIAL_COUNT_VI = "{value} đơn (dữ liệu {days_with}/{days} ngày)"
+
+
+def partial_cancelled_vi(overview: dict[str, Any], value: str) -> str | None:
+    """The sentence of a PARTIAL cancelled figure (`shop_metrics.cancelled_coverage` below 100 %),
+    else None: a full or unknown total needs no coverage."""
+    sm = overview.get("shop_metrics") or {}
+    cov = sm.get("cancelled_coverage") or {}
+    days_with, days = cov.get("days_with"), cov.get("days")
+    if not sm.get("cancelled_known") or sm.get("cancelled_complete") or not days:
+        return None
+    return PARTIAL_COUNT_VI.format(value=value, days_with=days_with, days=days)
+
+
 def fresh_line(latest: date) -> str:
     return f"Số liệu đến hết {latest:%d/%m}"
 
@@ -203,6 +219,9 @@ async def run_lookup(
         out["value_raw"] = now
         if now is None:  # a gap is named, never shown as 0 or filled with a guess (D432)
             out["lead_vi"] = NO_FIGURE_VI.format(label=label)
+        elif metric == "cancelled_orders" and item_id is None:  # G5-2: the partial, with coverage
+            if partial := partial_cancelled_vi(await data.overview(*w.cur), out["value"]):
+                out["lead_vi"] = partial
         out["before"] = before
         out["before_vi"] = fmt.value(metric, before) if w.prev else None
         out["delta"] = fmt.delta(metric, now, before) if w.prev else None
