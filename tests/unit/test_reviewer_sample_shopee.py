@@ -542,7 +542,7 @@ async def test_every_sample_read_answers_and_writes_nothing(session, world, trip
         listed = await client.get(
             f"{DEMO}/builder/products", headers=_headers(reviewer_id, sample.shop_id)
         )
-    assert "Găng tay tự hủy sinh học STAHAUS" in listed.text
+    assert "Găng tay tự hủy sinh học BRANDB" in listed.text
 
 
 # -- the sample pin: writes reach the sample shop's own rows only (S2-G) --------------------------

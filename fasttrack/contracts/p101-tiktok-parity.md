@@ -67,7 +67,7 @@ layer-1 reads outside the mappers. Legacy TikTok reads are removed in W4.
   cogs (+cogs_known_gmv), packaging, fees, shipping_net, ads_spend, ads_gmv_platform,
   affiliate_commission, offer_promo/voucher/combo, other_marketing, views, clicks (per source),
   samples_cost, stock_units.
-- Report spec for both platforms = ORY's request (T7): %, trend vs previous month and target,
+- Report spec for both platforms = client shop B's request (T7): %, trend vs previous month and target,
   full cost structure, channel profit, product shares, KOC status, result → compare → cause → action.
 
 ### 2.4 Capabilities (T9)
@@ -84,7 +84,7 @@ layer-1 reads outside the mappers. Legacy TikTok reads are removed in W4.
 - Platform-free `core/` (pairing, jobs, scheduler, ingest, fill engine, UI) + `platforms/<id>/`
   packs behind `PlatformPack`; lint bans platform names and shop ids in core.
 - Shop and platform only from the pairing token; one pairing per shop, several per install;
-  server answers 409 `platform_mismatch`. `PILOT_SHOP_IDS`, `ORY_SHOP_ID`, `SAMPLE_SHOP_IDS` deleted.
+  server answers 409 `platform_mismatch`. `PILOT_SHOP_IDS`, `CLIENT_SHOP_B_SHOP_ID`, `SAMPLE_SHOP_IDS` deleted.
 - **On TikTok the Connector only does actions with no TikTok write endpoint.** The TikTok pack has
   form maps + saved signal only; no readers. Verification uses an API read when one exists, else
   the saved signal. When TikTok ships an endpoint, the registry flips the action to `api` and its
@@ -181,7 +181,7 @@ contaminated with a re-apply / keep choice; 14 days without re-auth → plan exp
 
 | Hard-code | Replaced by | Owner |
 |---|---|---|
-| `PILOT_SHOP_IDS`, `ORY_SHOP_ID`, `SAMPLE_SHOP_IDS` | Pairing token | S1 (#2301) |
+| `PILOT_SHOP_IDS`, `CLIENT_SHOP_B_SHOP_ID`, `SAMPLE_SHOP_IDS` | Pairing token | S1 (#2301) |
 | `NEVER_SAMPLE_SHOP_IDS` (client shop A id, `reviewer/config.py:41`) | `shops.kind` | S2 |
 | `_shopee()` 409 on 13 routes | `can()` + shop gate | TikTok session (W3) |
 | `destinationsFor` / `APP_DESTINATIONS` | One shell | TikTok session (W3) |
@@ -189,7 +189,7 @@ contaminated with a re-apply / keep choice; 14 days without re-auth → plan exp
 | `PLATFORM = "shopee"` constants, ~45 `shopee_*` modules | Neutral modules + T5 renames | S1 |
 | `shops.user_id` as access rule, Ops-only invites | Business membership | TikTok session (W1) |
 | `TIKTOK_APP_REVIEW_USER_ID` default id | Reviewer account resolved from a row | TikTok session (W6) |
-| ORY category table in the fee seed | `platform_fee_formulas` rows | S1 |
+| client shop B category table in the fee seed | `platform_fee_formulas` rows | S1 |
 | Hand-run backfill / recompute scripts | T3 automatic jobs | S1 |
 
 ## 9. Acceptance tests
@@ -198,7 +198,7 @@ contaminated with a re-apply / keep choice; 14 days without re-auth → plan exp
    platform name in Connector core; no `== "shopee"` / `== "tiktok"` outside registry and mappers;
    no layer-1 reads outside mappers.
 2. Golden tests: one Shopee and one TikTok fixture shop; every endpoint returns the same number
-   per metric. ORY October 2026 is the Shopee case (GMV 21 336 200 · 123 đơn · ads 3 397 017 ·
+   per metric. Client shop B October 2026 is the Shopee case (GMV 21 336 200 · 123 đơn · ads 3 397 017 ·
    profit 2 838 185; "Cả shop" = −ad spend).
 3. New shop, zero config: a new TikTok sandbox shop connects, backfills, renders every tab, takes
    a card to a verified write, and appears in its business's unified view.
@@ -224,7 +224,7 @@ migrations, security and integration.
 ## 11. Ownership
 
 - **S1** (`juli-ai-v2-3c`): metric registry + capabilities module (#2300), Shopee renames (T5),
-  automatic rebuilds (T3), Connector split (#2301), the ORY report fixes.
+  automatic rebuilds (T3), Connector split (#2301), the client shop B report fixes.
 - **S2** (`juli-ai-v2-ed`): sample shops — TikTok sample + two-shop sample business, `shops.kind`
   use in reviewer config.
 - **TikTok session** (`juli-ai-v2-27`): W0–W6, P5; TikTok capability rows; TikTok pack.

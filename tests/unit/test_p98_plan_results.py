@@ -358,7 +358,7 @@ async def _plan_of_saved(session, seeded, card_id):
 TITLE_SPEC = sp.TitleSpec(
     kind="title",
     item_id="1001",
-    title="Găng tay tự hủy sinh học STAHAUS, găng tay dùng một lần, găng tay nitrile y tế",
+    title="Găng tay tự hủy sinh học BRANDB, găng tay dùng một lần, găng tay nitrile y tế",
 )
 
 

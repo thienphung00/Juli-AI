@@ -581,6 +581,9 @@ class ShopTotals:
     returned_gmv: Decimal | None = None
     returned_orders: int | None = None
     outcome_days: dict[str, tuple[int, int]] = field(default_factory=dict)
+    #: M185: the days ``order_day`` gave a figure, (GMV, đơn) each: ``metrics.gmv_window`` reads
+    #: them for a window whose totals are not complete
+    by_day: dict[date, tuple[Decimal, Decimal]] = field(default_factory=dict)
 
     @property
     def complete(self) -> bool:
@@ -669,7 +672,15 @@ async def load_shop_totals(session: AsyncSession, shop_id: uuid.UUID, window: Wi
             **outcomes,
         )
     if by_day:
-        return ShopTotals(gmv, _int(orders), "partial_daily", len(by_day), window.days, **outcomes)
+        return ShopTotals(
+            gmv,
+            _int(orders),
+            "partial_daily",
+            len(by_day),
+            window.days,
+            **outcomes,
+            by_day=by_day,
+        )
     return ShopTotals(None, None, "none", 0, window.days)
 
 
@@ -1434,7 +1445,7 @@ _VALUE_IN_NAME = re.compile(r"(\d+(?:[.,]\d+)?)\s*k\b", re.IGNORECASE)
 
 
 def voucher_value_from_name(name: str) -> Decimal | None:
-    """The seller names a voucher by its value ("Ory 5k" = 5.000đ); None when it does not."""
+    """The seller names a voucher by its value ("shop B 5k" = 5.000đ); None when it does not."""
     hit = _VALUE_IN_NAME.search(name)
     if hit is None:
         return None

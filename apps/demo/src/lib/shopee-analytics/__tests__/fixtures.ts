@@ -562,7 +562,7 @@ const row = (key: ChannelRow["key"], parent: ChannelRow["parent"], p: Partial<Ch
   ...p,
 });
 
-/** Synthetic channel split in the ORY shape (Organic = sources − ads − affiliate), with the previous period. */
+/** Synthetic channel split in the client shop B shape (Organic = sources − ads − affiliate), with the previous period. */
 export function channelSplit(p: Partial<ChannelSplit> = {}): ChannelSplit {
   const product = p.level === "product";
   const total = 12_890_000;

@@ -475,23 +475,23 @@ def test_p02_shape_the_guard_drops_only_the_leaking_sentence_and_keeps_quoted_na
     from juli_backend.services.analytics_agent import facts
 
     f = facts.Facts()
-    name = "[Deal 15.11] Combo Hộp Găng Tay TPE STAHAUS Chuyên Dụng Size L/M"
+    name = "[Deal 15.11] Combo Hộp Găng Tay TPE BRANDB Chuyên Dụng Size L/M"
     text = (
         "Quảng cáo không lỗ nặng, cả hai chiến dịch đều lãi. "
-        "Sản phẩm [Deal 15.11] Combo Hộp Găng Tay TPE STAHAUS Chuyên Dụng lỗ sau quảng cáo. "
+        "Sản phẩm [Deal 15.11] Combo Hộp Găng Tay TPE BRANDB Chuyên Dụng lỗ sau quảng cáo. "
         "See the full report in the dashboard now."
     )
     out, dropped = advisor.guard_text(text, f, {}, [name])
     assert "Quảng cáo không lỗ nặng" in out  # the clean sentence stays
-    assert "Combo Hộp Găng Tay TPE STAHAUS" in out  # a quoted part of a real name is not a leak
+    assert "Combo Hộp Găng Tay TPE BRANDB" in out  # a quoted part of a real name is not a leak
     assert "See the full report" not in out and dropped == ["leak:english_run"]
 
 
 def test_a_summary_quoting_part_of_a_product_name_passes_the_leak_check() -> None:
     from juli_backend.services.analytics_agent import writer
 
-    name = "[Deal 15.11] Combo 3,5,10 Hộp Găng Tay TPE STAHAUS Chuyên Dụng Size L/M"
-    text = "Sản phẩm [Deal 15.11] Combo Hộp Găng Tay TPE STAHAUS chiếm 79% GMV."
+    name = "[Deal 15.11] Combo 3,5,10 Hộp Găng Tay TPE BRANDB Chuyên Dụng Size L/M"
+    text = "Sản phẩm [Deal 15.11] Combo Hộp Găng Tay TPE BRANDB chiếm 79% GMV."
     assert writer.sanitise(text, None, [name])[1] == []
     assert "english_run" in writer.sanitise("Please check the shop report today.", None, [name])[1]
 

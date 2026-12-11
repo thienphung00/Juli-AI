@@ -2,8 +2,8 @@
 
 Owner decisions: T5 (four layers, platform-neutral tables), T6 (one calculation everywhere),
 T8 (headline GMV = the platform's reported shop totals), T9 (capabilities per platform), from
-`~/Juli-AI-v2/tiktok-parity-grill-2026-11-15.md`. Requirements: ORY's report request
-(`~/Juli-AI-v2/ory-report-calc-audit-2026-11-15.md` §1–3 and asks 1–10). Owner: Session 1.
+`~/Juli-AI-v2/tiktok-parity-grill-2026-11-15.md`. Requirements: client shop B's report request
+(`~/Juli-AI-v2/client-shop-b-report-calc-audit-2026-11-15.md` §1–3 and asks 1–10). Owner: Session 1.
 TikTok rows: the TikTok session (juli-ai-v2-27). Sample shop: Session 2 (juli-ai-v2-ed).
 
 ## 1. Why
@@ -11,7 +11,7 @@ TikTok rows: the TikTok session (juli-ai-v2-27). Sample shop: Session 2 (juli-ai
 Today one name gives different numbers on different screens. The inventory of 2026-11-15
 found four live shop-profit values, ≥ 6 margin definitions, three AOVs, two "ưu đãi" formulas,
 three "ROI"s, six ad-spend resolvers, three GMV-impact decompositions, two stock-cover
-forecasts, and order lines dated in UTC while shop totals are GMT+7 (§9). ORY's October report
+forecasts, and order lines dated in UTC while shop totals are GMT+7 (§9). Client shop B's October report
 (21,68 tr · 125 đơn · 2,87 tr) cannot be reproduced from today's data (21 336 200 · 123 ·
 2 838 185) because nothing records which data and which formula produced it.
 
@@ -166,7 +166,7 @@ month-to-date matched) and `target` (shop_rules); "Thay đổi" = value ÷ ref �
 
 ## 6. Channel basis (non-overlapping, ask 4)
 
-traffic_overview sources overlap (ORY Oct: 56,9 tr / 343 đơn vs shop 21,3 tr / 123), so shares
+traffic_overview sources overlap (client shop B Oct: 56,9 tr / 343 đơn vs shop 21,3 tr / 123), so shares
 on it are not % of revenue. Rule: partition **shop gmv** in this order —
 1. `affiliate` = GMV of affiliate-attributed confirmed order lines (KOL report join), scaled to
    shop totals;
@@ -184,7 +184,7 @@ the commission is the cost that order adds).
 Ads to products: campaign/group rows with a product id go to that product; the rest stays
 **"Quảng cáo chưa gán sản phẩm"** (no hidden spread). The product sheet's last block is labelled
 lines that add up to the shop:
-- Quảng cáo chưa gán sản phẩm (= cost_ads − Σ product ads; ORY Oct: −3 397 017)
+- Quảng cáo chưa gán sản phẩm (= cost_ads − Σ product ads; client shop B Oct: −3 397 017)
 - Chi phí marketing khác (other_marketing)
 - Chênh lệch cơ sở (shop totals gmv − Σ product gmv from lines; orders likewise)
 - Chênh lệch làm tròn / phân bổ (`rounding_allocation`: shop profit − Σ product profit − the
@@ -227,7 +227,7 @@ ads, and `affiliate_commission` (write) = connector (fill, seller presses Lưu).
   generated helpers.
 - **Nightly consistency sweep** (T6): recompute a sample of (shop, metric, window) from raw and
   compare with stored; repair or alert.
-- **Acceptance case**: ORY October 2026 (audit §5) — gmv 21 336 200, orders 123, cost_ads
+- **Acceptance case**: client shop B October 2026 (audit §5) — gmv 21 336 200, orders 123, cost_ads
   3 397 017, profit 2 838 185, coverage 1.0, "Quảng cáo chưa gán sản phẩm" −3 397 017, each with
   as_of and derivation_version.
   *The 655 đ gap.* Shop profit 2 838 185 − Σ product profit 6 234 547 = −3 396 362, while
@@ -247,7 +247,7 @@ ads, and `affiliate_commission` (write) = connector (fill, seller presses Lưu).
 
 1. §6: an order both affiliate- and ads-attributed counts as **affiliate**.
 2. KOC: **no fixed rule**; `kol_status` from the confidence interval of `roi_kol` (§5).
-3. Restock defaults: `lead_time` 7 + `cover` 14 days, per-shop rules (ORY's answer to the
+3. Restock defaults: `lead_time` 7 + `cover` 14 days, per-shop rules (client shop B's answer to the
    2026-11-14 restock question overrides).
 4. Packaging with no rule: **keep 0**, `cost_packaging` flagged "chưa nhập chi phí đóng gói"
    (coverage, not an estimate).

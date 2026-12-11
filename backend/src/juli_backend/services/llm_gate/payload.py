@@ -26,7 +26,7 @@ INPUT KINDS -> CONSENT SCOPES (grill D4 addendum: consent is split by input).
 - audio (the transcription endpoint) -> ``llm_media``;
 - an image URL written inside text -> ``llm_images`` when the shop granted it; when it
   did not, the URL is replaced by :data:`IMAGE_REMOVED` and nothing is required (owner
-  decision: images, image URLs and audio never leave for a text-only shop such as Ory).
+  decision: images, image URLs and audio never leave for a text-only shop such as client shop B).
 
 MINIMISATION (T3). Every text value that is a JSON object / array (tool results, the
 opening context, replayed tool-call arguments) is parsed and any key for which

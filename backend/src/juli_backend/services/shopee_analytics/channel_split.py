@@ -4,7 +4,7 @@ or of one product, from the stored source funnel and the two ad bases.
 The split arithmetic is pure (:func:`split_rows`, :func:`weakest_metric`); the loaders below only
 read a window and hand the numbers to it.
 
-Rules (the owner's, ORY 11/10-09/11 as the sanity shape):
+Rules (the owner's, client shop B 11/10-09/11 as the sanity shape):
 
 - Sources (Seller Centre): Thẻ sản phẩm (``the_san_pham_khac``), Trang shop (``trang_shop``), Live,
   Video, Tiếp thị liên kết (``lien_ket``) and the residual ``chenh_lech_nguon``.

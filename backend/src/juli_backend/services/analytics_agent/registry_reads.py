@@ -128,11 +128,26 @@ ORDER_OUTCOME_IDS = (
 )
 
 
-def order_outcomes(components: Any) -> dict[str, Decimal | None]:
+#: the ids derived from Shopee's cancelled / returned totals (owner D350, B5-3 Q95)
+DERIVED_FROM_TOTALS = frozenset({"delivered_revenue"})
+
+
+def order_outcomes(
+    components: Any, *, cancelled_complete: bool = True, returned_complete: bool = True
+) -> dict[str, Decimal | None]:
     """Cancelled, in-transit, refund, delivered revenue and payout of one window over its registry
-    components, each evaluated by the registry (``None`` = no figure: a dash, never 0)."""
+    components, each evaluated by the registry (``None`` = no figure: a dash, never 0).
+
+    TD-13 / owner D350: while Shopee's cancelled or returned total covers under 100 % of the days
+    (``PeriodMetrics.cancelled_complete``, ``profit_bridge.returned_complete``), every figure
+    derived from it is ``None``; the cancelled / refund figures themselves keep what Shopee states
+    (their coverage is shown as data) -- the dashboard's ``profit_bridge._delivered_unknown``."""
+    partial = not (cancelled_complete and returned_complete)
     out: dict[str, Decimal | None] = {}
     for metric_id in ORDER_OUTCOME_IDS:
+        if partial and metric_id in DERIVED_FROM_TOTALS:
+            out[metric_id] = None
+            continue
         v = raw_value(metric_id, components)
         out[metric_id] = v if isinstance(v, Decimal) else None
     return out

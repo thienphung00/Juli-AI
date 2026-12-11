@@ -6,7 +6,7 @@ never called -- every path rides an ``httpx.MockTransport`` that counts requests
 - no consent: each of the four paths (agent adapter, image inspection, content
   analysis transcription / keyframes, scoring and content drafts) makes ZERO HTTP
   calls and writes a ``refused`` row;
-- text-only consent (Ory): text sent; image inspection, keyframes and transcription
+- text-only consent (client shop B): text sent; image inspection, keyframes and transcription
   refused; an image URL inside text is stripped;
 - full consent: every path sent;
 - minimisation: shop name / ids / cipher, buyer fields and tokens never reach a
@@ -625,10 +625,10 @@ async def test_a_refusal_writes_a_refused_row(session):
 
 
 async def test_the_project_label_can_be_overridden(session, monkeypatch):
-    monkeypatch.setenv("OPENAI_PROJECT_LABEL", "juli-client-ory")
+    monkeypatch.setenv("OPENAI_PROJECT_LABEL", "juli-client-client-shop-b")
     gate, log = await _gate(session)
     await _agent_call(_adapter(gate, Recorder()))
-    assert log.entries[0].project == "juli-client-ory"
+    assert log.entries[0].project == "juli-client-client-shop-b"
 
 
 async def test_a_streamed_call_logs_its_usage(session, monkeypatch):
@@ -802,9 +802,7 @@ def test_revision_fits_alembic_and_the_deferred_tail_moved_onto_it():
     later = (MIGRATIONS / "versions/106_write_platform_columns.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
     # Migration 107 then took the deferred tail, and ADR-117's 108 after it.
-    assert 'down_revision: str | None = "151_b9_connector_read_lease"' in BACKFILL.read_text(
-        "utf-8"
-    )
+    assert 'down_revision: str | None = "152_b10_shop_identity_lock"' in BACKFILL.read_text("utf-8")
 
 
 def test_migration_vocabulary_matches_the_model_and_the_table_is_classified():

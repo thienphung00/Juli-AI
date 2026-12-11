@@ -53,7 +53,7 @@ What this branch has (head `c413d448`, MIG head 094):
   `v03/ml_pipeline/CONTRACT.md` §6: **ΔELPD > 2 SE vs the best fixed baseline after the leakage
   audit**, plus **90 % interval coverage** of real effects (funnel CONTRACT §10.4, D53.4). The
   first real test (findings ledger E6/E7, 2026-10-18/20) shows why both are needed: FastMoss
-  snapshot 2 passed by > 2 SE, while the Ory new-shop set failed and covered only 3/6 and 2/11 —
+  snapshot 2 passed by > 2 SE, while the client shop B new-shop set failed and covered only 3/6 and 2/11 —
   intervals too narrow for a new shop.
 
 Nothing in the backend has a dataset builder, a manifest, a holdout registry, a model registry,

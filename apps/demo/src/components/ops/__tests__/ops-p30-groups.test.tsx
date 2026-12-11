@@ -76,7 +76,7 @@ function api(groups: CardGroupsPage | null = GROUPS) {
 
 async function open(a = api()) {
   render(<OpsShopSettings api={a} me={ME} shopId={SHOP_ID} />);
-  await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" });
+  await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" });
   return a;
 }
 
@@ -90,7 +90,7 @@ describe("Nhóm thử nghiệm (D34)", () => {
     fireEvent.click(within(section).getByRole("button", { name: "Nhóm thử nghiệm" }));
     const bar = screen.getByRole("region", { name: "Thay đổi chưa lưu" });
     fireEvent.click(within(bar).getByRole("button", { name: "Lưu thay đổi (1)" }));
-    const dialog = screen.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Thảo Nhi?" });
+    const dialog = screen.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Lan Chi?" });
     expect(within(dialog).getAllByTestId("confirm-row").map((r) => r.textContent)).toEqual(["Nhóm thử nghiệm (đối chứng chậm)Theo Nhiều thẻ mỗi ô → Tắt"]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Xác nhận lưu" }));
     await waitFor(() => expect(a.putSettings).toHaveBeenCalledWith(SHOP_ID, { card_groups: false }));

@@ -5,7 +5,7 @@
 // step for the person, highlighted on the page; it turns ✓ once the form shows the card's value,
 // and a box that click reveals is written on the next re-check (FillLog.later). Shopee's Lưu /
 // Xác nhận / Gửi / Cập nhật are the person's, as before. Labels are the visible Vietnamese ones
-// recorded on ORY's Seller Centre (fasttrack/contracts/p97-recon-2026-11-09.md).
+// recorded on client shop B's Seller Centre (fasttrack/contracts/p97-recon-2026-11-09.md).
 
 import {
   chooseRadio,

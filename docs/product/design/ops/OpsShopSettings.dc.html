@@ -23,7 +23,7 @@ a{color:#b0386a}a:hover{color:#8a2a52}
 </header>
 <main style="padding: 24px 28px; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: start">
 <section style="display: flex; flex-direction: column; gap: 16px">
-<div style="display: flex; align-items: center; gap: 12px"><h1 style="margin: 0; font-size: 24px; font-weight: 700">Mỹ phẩm Thảo Nhi</h1><span style="font-size: 12px; font-weight: 600; color: #1d4f91; background: #e6f0fd; border-radius: 999px; padding: 3px 10px">{{stageLabel}}</span><a href="OpsViewAs.dc.html" style="margin-left: auto; font-size: 14px; font-weight: 600; text-decoration: none">Xem như shop ›</a></div>
+<div style="display: flex; align-items: center; gap: 12px"><h1 style="margin: 0; font-size: 24px; font-weight: 700">Mỹ phẩm Lan Chi</h1><span style="font-size: 12px; font-weight: 600; color: #1d4f91; background: #e6f0fd; border-radius: 999px; padding: 3px 10px">{{stageLabel}}</span><a href="OpsViewAs.dc.html" style="margin-left: auto; font-size: 14px; font-weight: 600; text-decoration: none">Xem như shop ›</a></div>
 
 <div style="background: #ffffff; border: 1px solid #e3e3e8; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
 <h2 style="margin: 0; font-size: 16px; font-weight: 700">Giai đoạn</h2>
@@ -52,7 +52,7 @@ a{color:#b0386a}a:hover{color:#8a2a52}
 <div style="font-size: 14px; color: #4a4a55">{{ownerText}}</div>
 <sc-if value="{{showInvite}}" hint-placeholder-val="{{ true }}">
 <div style="display: flex; flex-direction: column; gap: 8px">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #5f5f6b">Email của seller<input type="email" value="thaonhi@gmail.com" style="font: inherit; font-size: 14px; border: 1px solid #e3e3e8; border-radius: 8px; min-height: 40px; padding: 0 10px"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #5f5f6b">Email của seller<input type="email" value="lanchi@gmail.com" style="font: inherit; font-size: 14px; border: 1px solid #e3e3e8; border-radius: 8px; min-height: 40px; padding: 0 10px"></label>
 <label style="display: flex; gap: 8px; align-items: center; font-size: 13px"><input type="checkbox" checked style="width: 18px; height: 18px; accent-color: #c2306d">Hỏi seller cho đội ngũ giữ quyền Vận hành</label>
 <button type="button" onClick="{{invite}}" style="font: inherit; font-size: 14px; font-weight: 600; color: #ffffff; background: #c2306d; border: 0; border-radius: 10px; min-height: 44px; cursor: pointer">Mời seller</button>
 </div>
@@ -95,7 +95,7 @@ set('API khuyến mãi', 'Tắt', 'Juli tự tạo khuyến mãi sau khi seller 
 set('Model OpenAI', 'gpt-5.4-nano', 'Vòng gọi tool và soạn nội dung', false),
 set('Giới hạn chi phí OpenAI', '$5 / tháng', 'Vượt giới hạn: dừng soạn mới, báo đội ngũ', true)
 ],
-ownerText: this.state.invited ? 'Đã gửi lời mời tới thaonhi@gmail.com · chờ seller đăng nhập và nhận shop.' : 'Shop do đội ngũ kết nối (tài khoản ops@app-juli.com). Chưa bàn giao.',
+ownerText: this.state.invited ? 'Đã gửi lời mời tới lanchi@gmail.com · chờ seller đăng nhập và nhận shop.' : 'Shop do đội ngũ kết nối (tài khoản ops@app-juli.com). Chưa bàn giao.',
 showInvite: !this.state.invited,
 invite: () => this.setState({ invited: true }),
 log: [

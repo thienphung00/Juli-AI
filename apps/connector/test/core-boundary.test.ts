@@ -2,7 +2,7 @@
 // - src/core/ and src/platform.ts never import a platform pack and never name a platform or a
 //   platform host: a pack is handed to the core, never looked up by it;
 // - no shop id is written anywhere in src/: the shop (and the platform) come only from the
-//   pairing token, so there is no shop list to keep (PILOT_SHOP_IDS / ORY_SHOP_ID /
+//   pairing token, so there is no shop list to keep (PILOT_SHOP_IDS / CLIENT_SHOP_B_SHOP_ID /
 //   SAMPLE_SHOP_IDS are gone for good).
 import { describe, expect, it } from "vitest";
 
@@ -42,6 +42,6 @@ describe("src/", () => {
 
   it.each(Object.entries(all))("%s holds no shop id and no shop list", (name, source) => {
     expect(source.match(UUID), name).toBeNull();
-    expect(source, name).not.toMatch(/\b(PILOT_SHOP_IDS|ORY_SHOP_ID|SAMPLE_SHOP_IDS|isSampleShop)\b/);
+    expect(source, name).not.toMatch(/\b(PILOT_SHOP_IDS|CLIENT_SHOP_B_SHOP_ID|SAMPLE_SHOP_IDS|isSampleShop)\b/);
   });
 });

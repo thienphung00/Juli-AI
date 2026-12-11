@@ -100,7 +100,7 @@ async def test_tong_quan_export_reads_each_window_once_not_per_product(session, 
 
 
 async def test_export_lists_every_active_listing_and_the_days_own_totals(session, shop):
-    """ORY Oct export: 6 of ~28 active listings, days that only counted affiliate, a negative
+    """shop B Oct export: 6 of ~28 active listings, days that only counted affiliate, a negative
     "Cả shop". Every active listing is a row, a stored day carries its own GMV / orders, and no
     "Cả shop" channel cell is negative."""
     from juli_backend.services.exports import collect

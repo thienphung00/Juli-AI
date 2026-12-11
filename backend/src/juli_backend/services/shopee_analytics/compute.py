@@ -9,12 +9,19 @@ view of the same window, so one product shows one set of numbers on every screen
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
 
+from juli_backend.services.metrics.gmv_window import (
+    DayFigure,
+    GmvWindow,
+    fallback_day_figures,
+    gmv_window,
+    span_days,
+)
 from juli_backend.services.shopee_analytics.engine import (
     CostCoverage,
     Costs,
@@ -585,6 +592,19 @@ def shop_flow_rows(traffic: ShopTraffic) -> list[FlowRow]:
     return rows
 
 
+def shop_gmv_window(data: PeriodData, lines: Sequence[OrderLine]) -> GmvWindow:
+    """The window's GMV / đơn by the one rule (``metrics.gmv_window``) from the loaded Seller
+    Centre day figures and the order lines. The lines speak for the export's span clipped to the
+    window and for every day that has a line."""
+    days = span_days(data.window.start, data.window.end)
+    sc = {d: DayFigure(g, o) for d, (g, o) in data.totals.by_day.items()}
+    cover = {ln.order_date for ln in lines}
+    bounds = data.lines.export_bounds
+    if bounds is not None:
+        cover |= set(span_days(max(bounds[0], data.window.start), min(bounds[1], data.window.end)))
+    return gmv_window(days, sc, fallback_day_figures(lines), cover)
+
+
 def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
     lines = to_shop_lines(data.lines.lines, ctx.catalog, ctx.rules, data.lines.income)
     costs = resolve_costs(lines, ctx.rules)
@@ -599,7 +619,6 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
         ctx.not_learned_items,
     )
     pairs = profit_pairs(lines, costs, fees)
-    sales = [(ln, pb) for ln, pb in pairs if counts_in_sales(ln)]  # a returned order is no sale
     ads = allocate_ads(
         data.window, data.ads_daily, data.ads_reports, data.ad_spend, data.product_ads
     )
@@ -633,22 +652,17 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
         )
     matrix = build_source_matrix(pairs)
 
-    # Totals from only some days of the window (the file upload trails the Connector's sync)
-    # would understate the shop: when the order lines span the whole window they stand in.
-    lines_stand_in = (
-        bool(pairs) and data.totals.basis == "partial_daily" and data.lines.covers_window
-    )
-    use_totals = data.totals.gmv is not None and not lines_stand_in
-    shop_gmv = (
-        data.totals.gmv
-        if use_totals
-        else (sum((ln.order_value for ln, _ in sales), ZERO) if pairs else None)
-    )
-    shop_orders = (
-        data.totals.orders
-        if data.totals.orders is not None and not lines_stand_in
-        else (len({ln.order_id for ln, _ in sales}) if pairs else None)
-    )
+    # M185 one-GMV rule: complete Seller Centre totals (every day, or the exact period) are the
+    # window's figure; else ``gmv_window`` sums per day (Seller Centre, else that day's
+    # sale lines when the lines speak for it, else unknown).
+    use_totals = data.totals.complete and data.totals.gmv is not None
+    if use_totals:
+        shop_gmv: Decimal | None = data.totals.gmv
+        shop_orders = data.totals.orders
+    else:
+        gw = shop_gmv_window(data, [ln for ln, _ in pairs])
+        shop_gmv = gw.gmv
+        shop_orders = None if gw.orders is None else int(gw.orders)
     flow_rows = shop_flow_rows(data.traffic) + data.product_flows.rows
     tables: FlowTables | None = None
     totals_source = "none"

@@ -723,7 +723,7 @@ Branch `fasttrack/p34e-legal-signup` from `fasttrack/p34a-ui-foundation` @ c9523
   with the same §2 sentence (alias kept); backup in `_luu_tru/…bak-2026-10-16`. Not synced (owner
   informed): the site /terms is a 10-section text that never carried md v2.0's §5 contract, §6
   VAT/auto-renew/invoices, §7 acceptance, §10 data, §11 confidentiality, §13 liability cap, §15
-  governing law; the md lacks the site's 3-month trial and Shopee paragraph; the Ory contract cites
+  governing law; the md lacks the site's 3-month trial and Shopee paragraph; the client shop B contract cites
   "phiên bản 2.0 (ngày 14/10/2026)". /privacy also differs from its md (~20 blocks).
   Landing gates: lint / type-check / vitest 227 / build / check:seo PASS.
 - Deployed 2026-10-16: runs 38850894312 (e869e06a) and 38850938826 (980735ec), both success.
@@ -1005,7 +1005,7 @@ for the D48 additions). Landing only; no blog, /privacy, /terms body, demo or Py
 
 ## 2026-10-16 — P42 agent (Claude Opus) — legal pages: data rights + processing layers (branch `fasttrack/legal-data`)
 - Scope (owner, mid-task): live site only — `/terms` and `/privacy` (VI + EN). The md sources in
-  `~/Downloads/b2b_document/md/` and the Ory contract were NOT touched (no backup, no clause file).
+  `~/Downloads/b2b_document/md/` and the client shop B contract were NOT touched (no backup, no clause file).
   Commercial terms (3-month trial, 500.000đ) unchanged. Deletion / disconnect promises unchanged.
 - 6ef17dbf: `/terms` 2.2 (16/10/2026) new §8 "Dữ liệu của bạn" (8.1 ownership, 8.2 seller warrants
   the right to let Juli process shop + buyer data, 8.3 seller = controller / Juli = processor with
@@ -3657,9 +3657,9 @@ reconcile --write` re-derived the no-assert corpus figure.
   wiring test expects `hourly_scoring_stage`. Related unit 133 + 80 passed; Postgres
   (throwaway, `JULI_TEST_DATABASE_DISPOSABLE=1`) material handoff + P62-B + P69: 11 passed.
 
-## 2026-11-03 — agent (Claude Opus) — P90: grill after the ORY meeting; ADR-120 / D82
+## 2026-11-03 — agent (Claude Opus) — P90: grill after the client shop B meeting; ADR-120 / D82
 
-- Grilled the owner on the ORY Shopee pipeline using the 03/11 meeting transcript and ORY's export
+- Grilled the owner on the client shop B Shopee pipeline using the 03/11 meeting transcript and client shop B's export
   headers. Wrote ADR-120 and D82. Started five parallel worktrees (fasttrack/reco-*): two design
   agents, migration 112, loader parsers, `services/shopee_profit/`. Merges come back here.
 - Next: owner approves the artboards; importer and Ops upload after 112; connector recon needs a
@@ -3668,13 +3668,13 @@ reconcile --write` re-derived the no-assert corpus figure.
 ## 2026-11-04 — agent (Claude Opus) — P90: Steps 1–9 implemented via sub-agents; final integration green
 
 - Merged into fasttrack/ops-reco-pipeline: Step 1 loader fixes, Step 2 orders + browser PII strip + migration 113,
-  Step 4 seller import, Step 5 connector 0.3.1 (ORY-only gate), Steps 5/6 precedence + verification + migration 114,
+  Step 4 seller import, Step 5 connector 0.3.1 (client shop B-only gate), Steps 5/6 precedence + verification + migration 114,
   Step 7 shopee_analytics, Step 8 shopee_recommendations + migration 115, Step 9a/9b/9c UI + backend gaps; upstream
   9eba0442 + f2074bb5 merged. Sim port in ~/juli-sim-pilot (all gate weights 0).
 - Final verification: unit 9836 passed (+42 agent-events contract with node deps); integration 582 passed, 10 failed —
   all 10 fail identically on base 731b1d20 (update-grant test also lists 3 P90 tables, decision pending); demo vitest
   1683, next build OK, Playwright e2e/shopee 20/20; connector 146 + build 0.3.1; check.sh OK; gitleaks clean.
-- ORY end-to-end on a throwaway DB: 121 orders / AOV 172.025đ (01–28/10), flows add up (0 residual), ad group spend
+- client shop B end-to-end on a throwaway DB: 121 orders / AOV 172.025đ (01–28/10), flows add up (0 residual), ad group spend
   reconciles within 1đ, vouchers reconcile every month, cards generated (13 → 6 persisted), 4 title cards ≤ 120 chars.
 - Next (owner): deploy per contracts/p90-deploy-checklist.md, set JULI_ORDER_REF_MASTER_KEY, then install connector.
 
@@ -3684,7 +3684,7 @@ reconcile --write` re-derived the no-assert corpus figure.
   the owner), attempt 2 applied 110→115 behind one dump; /health ok. Deploy gates first failed on mypy (5), bandit B314
   (seller xlsx reader now refuses DTD/entities), a test-quality count and an event-loop stall (FastAPI lazy route state;
   warmed at create_app) — PR #2261.
-- Connector live on ORY: tab suspender froze the reader tab (whitelisted by the owner); ads money/ROAS ×100 000,
+- Connector live on client shop B: tab suspender froze the reader tab (whitelisted by the owner); ads money/ROAS ×100 000,
   -1000000 placeholder and a real ctr of 2 paused datasets → 0.3.2 / 0.3.3 (fasttrack/connector-0.3.2).
 - P91: D-1…D-11 merged on fasttrack/reco-versions (migrations 116–118); D-12 (income, VAT, packs/BOM) and D-13
   (listing changes, planned-change import, fill-in) built on their branches, merge + gate next.
@@ -3703,7 +3703,7 @@ reconcile --write` re-derived the no-assert corpus figure.
   `shopee-kpi-daily` task for Ops-stage-pilot shops (+ optional `RECO_LEARNING_SHOP_IDS`); seller-support shipping stays
   reference-only and the ingest answer / loader warn Ops the first time a non-zero value is stored.
 - Connector fill-in: recon facts recorded (`*Tên sản phẩm` / `*Mô tả sản phẩm`, counter NN/120, rich-text description,
-  Cập nhật never clicked); labels tolerate the star, block-per-line editors are written line by line; ORY pilot only; server
+  Cập nhật never clicked); labels tolerate the star, block-per-line editors are written line by line; client shop B pilot only; server
   flag `CONNECTOR_FILL_LISTING` default off, owner turns it on in the AWS secret; description read-back stays off.
 - Gate (throwaway local UTC Postgres 16, node 20): check.sh FULL OK (migrations up/down-1/up at 120, isolation 12, gitleaks,
   ruff 1127 files, pytest 532 files: 7832 passed); unit 10495 passed / 9 skipped / 4 failed (act_records + 041 + 042
@@ -3715,11 +3715,11 @@ reconcile --write` re-derived the no-assert corpus figure.
 - Next (owner): deploy per contracts/p91-deploy-checklist.md; post-deploy: backfill-codes, connector 0.3.4 reload, import the
   planned-changes list, income + cost files via the converter, `CONNECTOR_FILL_LISTING=1` when wanted.
 
-## 2026-11-04 — agent (Claude Opus) — ORY VAT answers
+## 2026-11-04 — agent (Claude Opus) — client shop B VAT answers
 
-- Owner: VAT 8 % on all ORY items, 10 % on cleaning chemicals (the 8 % cut, Nghị quyết 204/2025, excludes chemical
+- Owner: VAT 8 % on all client shop B items, 10 % on cleaning chemicals (the 8 % cut, Nghị quyết 204/2025, excludes chemical
   products and ends 31/12/2026). Listing prices include VAT (Luật Giá 2023 Art. 4.6: listed prices include taxes; Shopee
-  withholds 0 VAT for ORY, consistent with a company invoicing itself); giá vốn includes VAT (owner). Both shop flags Có.
+  withholds 0 VAT for client shop B, consistent with a company invoicing itself); giá vốn includes VAT (owner). Both shop flags Có.
 - The per-listing rate list stays with the client files, outside the repo. One rate per listing: 26 combos mixing 8 % and 10 %
   carry 10 % (chemicals dominate their value; < 2 % of price either way). Recorded in p91-deploy-checklist §5 step 7.
 - Only docs commits after the green gate at 7fad9773.
@@ -3782,7 +3782,7 @@ reconcile --write` re-derived the no-assert corpus figure.
 
 ## 2026-11-05 — P96 agents (Claude Opus) — Tự tạo phương án: estimates follow the lever (D84)
 
-- Source: owner's Ops bug sweep on ORY (Túi Bio STAHAUS), bug IDs A1–N1 (A–K strategies; L Xếp hạng; M Phân tích; N other).
+- Source: owner's Ops bug sweep on client shop B (Túi Bio BRANDB), bug IDs A1–N1 (A–K strategies; L Xếp hạng; M Phân tích; N other).
 - Backend (shopee_builder, shopee_recommendations): one `ProfitModel.lift_scale` for lever size (voucher ÷ AOV, gift,
   add-on, set, commission), qualifying-order share, proportional caps; price lift concave above 30 % and capped
   (−90 %..+100 %), ΔGMV ≥ −scope GMV; sorted bands; real period ≤ 90 days with cost on the same days; add-on attach
@@ -3812,11 +3812,11 @@ reconcile --write` re-derived the no-assert corpus figure.
 - Gate (local, Node 20, Postgres 16): demo tsc clean, vitest 190 files / 1932 passed; backend shopee_analytics-related
   files + p96b + test_test_quality 481 passed; ruff / mypy clean.
 
-## 2026-11-06 — P96c/d agents (Claude Opus) — ORY production fixes, Connector 0.3.6, compare
+## 2026-11-06 — P96c/d agents (Claude Opus) — client shop B production fixes, Connector 0.3.6, compare
 
 - Gỡ thẻ 500 on shop-wide builder cards: `with_shop_scope` / `ops_role` now flush before switching
   (the card update was written later as juli_ops: permission denied on action_cards).
-- 20 of 21 in-progress ORY cards crashed: listing kinds have `five_numbers: null`; the card page reads it guarded.
+- 20 of 21 in-progress client shop B cards crashed: listing kinds have `five_numbers: null`; the card page reads it guarded.
 - Connector 0.3.6: ads days count as done only when posted (03/11–04/11 had been marked done on an empty
   answer); manual Đồng bộ re-opens pages with missing days; affiliate readers for 8 Seller Centre pages
   (conversion report replayed with hashed order ids from `GET /v1/ingest/order-ref-key`; 7 captured answers);
@@ -3830,9 +3830,9 @@ reconcile --write` re-derived the no-assert corpus figure.
 ## 2026-11-06 — Connector 0.3.7: KOL and the other report readers for every paired shop
 
 - 0.3.6 already reads the eight Tăng Đơn Cùng KOL pages, but only for the one compiled
-  ORY shop id. 0.3.7 keeps that reader set and turns it on for every shop that has
+  Client shop B shop id. 0.3.7 keeps that reader set and turns it on for every shop that has
   paired (`PILOT_SHOP_IDS` includes `*`). Listing fill-in and market search stay on
-  ORY's explicit id. Chrome shows 0.3.7 only after `pnpm --filter @juli/connector build`
+  Client shop B's explicit id. Chrome shows 0.3.7 only after `pnpm --filter @juli/connector build`
   and a reload of `apps/connector/dist`.
 
 ## 2026-11-06 — P96e deploy gate (combo profit) unblocked
@@ -3877,7 +3877,7 @@ reconcile --write` re-derived the no-assert corpus figure.
 - Builder combo targets verified: both "Listing combo mới" and "Combo khuyến mãi của Shopee (bundle deal)" use
   one fixed-basket form and one estimate (`target` is only a label); neither matches Shopee (tiers "Mua N";
   new listing = Thêm sản phẩm). Decided D85.15–16.
-- ORY ads campaign 160675212 runs below Shopee's ₫100.000/day minimum with ROAS 5.0 (hint ≤ 3.5), 0 views 08-11.
+- client shop B ads campaign 160675212 runs below Shopee's ₫100.000/day minimum with ROAS 5.0 (hint ≤ 3.5), 0 views 08-11.
 - Owner: Tự tạo phương án = compare and run many; table picker, one card many targets, P94 groups into P97;
   P50 + range everywhere (D85.10–14, 17).
 
@@ -4113,7 +4113,7 @@ reconcile --write` re-derived the no-assert corpus figure.
 Verified #2264 against optimize-product 1bdabc56: none of its build items had started (PILOT_SHOP_IDS,
 `_shopee()` 409, shell fork, field gates, TikTok Connector host); P94 groups exist for Shopee only; TikTok
 polling and the Shopee shell read two separate table sets. Grill T1–T18 closed → contract
-p101-tiktok-parity.md, D86. ORY October reconciliation (prod, read-only aggregates): GMV/đơn = Seller Centre
+p101-tiktok-parity.md, D86. Client shop B October reconciliation (prod, read-only aggregates): GMV/đơn = Seller Centre
 shop_overview file totals; ads = daily ads report; profit = Juli calculation with 100 % giá vốn coverage and
 income-file fees for 113/131 orders; "Cả shop" −3,40 tr = whole ad spend (no ad attributed to a product).
 Handed to S1 as the registry acceptance case.

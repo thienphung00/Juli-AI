@@ -272,12 +272,11 @@ rules = ["R5"]
 [component.forecast]
 layer = "feature"
 # shopee_layer4_rebuild is a forecast job: it stays with forecast, not jobs and not shopee.
-description = "forecast service, eval harness, backtests"
-keywords = ["forecast", "dự báo", "backtest", "layer4", "eval harness"]
+description = "forecast service, backtests"
+keywords = ["forecast", "dự báo", "backtest", "layer4"]
 paths = [
   "backend/src/juli_backend/services/forecast/**",
   "scripts/f3_backtest_readonly.py",
-  "eval/**",
   "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
 ]
 docs = ["forecast-model-grill (outside repo)", "ADR-121"]
@@ -349,14 +348,16 @@ rules = []
 
 [component.pipeline]
 layer = "tooling"
-description = "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge"
-keywords = ["fasttrack", "fast-track", "pipeline", "ledger", "executor", "verifier", "worktree", "state.py", "deploy gate", "handoff", "grill"]
+description = "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)"
+keywords = ["fasttrack", "fast-track", "pipeline", "ledger", "executor", "verifier", "worktree", "state.py", "deploy gate", "handoff", "grill", "eval harness"]
 paths = [
   "fasttrack/**",
   ".cursor/**",
   ".claude/**",
   ".github/**",
   ".devcontainer/**",
+  # eval/ is pipeline tooling (ratchets, quality detectors, baselines), not forecast-model evaluation (W51 N2).
+  "eval/**",
   "scripts/{clean-local.sh,generate_requirements.py,capture-ui-screenshots.mjs}",
 ]
 exclude = [

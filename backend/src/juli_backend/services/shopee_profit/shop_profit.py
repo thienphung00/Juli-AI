@@ -575,6 +575,9 @@ class KnownCostProfit:
     withheld_reason: str | None = None
     #: T8-7: the orders in GMV whose profit is unknown (a missing operand, or an unknown status)
     unknown_orders: int = 0
+    #: B10-profit-gate-r1: a shop GMV was given (the response shows one, 0 included); with it a
+    #: share that cannot be computed withholds the profit instead of passing on known orders
+    shop_gmv_shown: bool = False
 
     @property
     def label(self) -> str:
@@ -627,12 +630,14 @@ NO_ADS_DATA_REASON = "chưa có dữ liệu quảng cáo"
 
 
 def profit_is_reliable(kp: KnownCostProfit) -> bool:
-    """THE reliability rule. Share known: ``70 <= share <= 100``. Share unknown (no shop GMV):
-    reliable only when there are known-cost orders (today's behaviour, reported to the owner)."""
+    """THE reliability rule. Share known: ``70 <= share <= 100``. Share unknown: withheld when
+    a shop GMV is shown (0 or less, e.g. stored totals of 0 -- B10-profit-gate-r1); with no shop
+    GMV at all, reliable only when there are known-cost orders (today's behaviour, reported to the
+    owner)."""
     if kp.profit is None or not kp.ads_known:
         return False
     if kp.gmv_share_pct is None:
-        return kp.orders > 0
+        return not kp.shop_gmv_shown and kp.orders > 0
     return MIN_KNOWN_GMV_SHARE_PCT <= kp.gmv_share_pct <= MAX_KNOWN_GMV_SHARE_PCT
 
 
@@ -751,6 +756,7 @@ def known_cost_profit(
         orders=len({ln.order_id for ln, _ in known_sales}),
         gmv=gmv,
         gmv_share_pct=gmv_share,
+        shop_gmv_shown=shop_gmv is not None,
         buyer_paid=paid_known,
         ads_charged=ads,
         ads_basis=basis,

@@ -3,13 +3,13 @@
 Production, 2026-11-15. Tick each line. Write down anything that fails, with the screen and the
 value seen, before moving on. Edge cases go to `fasttrack/p64-e2e-edge-cases.md`.
 
-**Rules for the check:** read only. Nothing is saved in Seller Centre. On Juli, ORY may be
+**Rules for the check:** read only. Nothing is saved in Seller Centre. On Juli, client shop B may be
 changed only through Juli itself (the owner allowed this). Never touch client shop A. The sample shop
 (`bf06da92…`) must never show a Connector or a stock alert.
 
 ---
 
-## Session 1 — ORY on app-juli.com (seller account, shop "ORY · Shopee")
+## Session 1 — client shop B on app-juli.com (seller account, shop "client shop B · Shopee")
 
 ### 1. Tổng quan › Shop (`/tong-quan?ky=90d`)
 - [ ] "Cập nhật" shows today. "Số liệu đến dd/mm" shows above the KPIs and above "Luồng".
@@ -33,12 +33,12 @@ changed only through Juli itself (the owner allowed this). Never touch client sh
 - [ ] Channel-split numbers on Phân tích equal Tổng quan for the same period and product (GMV, orders, views).
 
 ### 4. Quyết định / Đề xuất
-- [ ] After Ops generate + publish, ORY has new Shopee cards, and none has a negative P50 profit.
+- [ ] After Ops generate + publish, client shop B has new Shopee cards, and none has a negative P50 profit.
 - [ ] Every card's number matches its detail (one card, one number).
 
-### 5. Juli Connector 0.3.19 (the Chrome logged in to ORY's Seller Centre)
+### 5. Juli Connector 0.3.19 (the Chrome logged in to client shop B's Seller Centre)
 - [ ] `chrome://extensions`: Juli Connector **0.3.19**, enabled, no "Errors" button.
-- [ ] Popup: paired to ORY, last sync time is today.
+- [ ] Popup: paired to client shop B, last sync time is today.
 - [ ] Seller Centre › Phân tích bán hàng is not the only page that syncs: product, ads and orders
       data also land, and Juli's "Số liệu đến" moves forward.
 - [ ] 06:30 GMT+7: the stock read runs by itself. Ops check:
@@ -89,7 +89,7 @@ Run after `python -m scripts.sample_shop --reset … --yes` (step 5). Sign in as
 - [ ] Tự tạo shows every kind and tool tab. Combo, Deal Sốc, a DVHT campaign and Affiliate all evaluate.
 - [ ] Duyệt / Thực thi are simulated: the status moves, and nothing reaches Shopee.
 - [ ] Tiêu đề: seeded titles, plus "Viết lại bằng AI (còn 1 lần)" once per product. A second try is refused.
-- [ ] Writes stay on the sample shop. ORY and client shop A are never reachable from this account.
+- [ ] Writes stay on the sample shop. Client shop B and client shop A are never reachable from this account.
 
 ### 6. Mobile (390 px)
 - [ ] The four screens read without horizontal scrolling.

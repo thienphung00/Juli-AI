@@ -1,7 +1,7 @@
 """The income export (Tài chính › Doanh thu, ``Income.T<m>.<from>_<to>.xlsx``) → ``order_income``
 posts: what Shopee ACTUALLY charged and paid out per order (P91 D-12).
 
-Sheets (measured on ORY's August-October 2026 files):
+Sheets (measured on client shop B's August-October 2026 files):
 
 - ``Summary`` - the month's totals by label. Read for the reconciliation only, through a
   column allowlist (the seller's account lines are never decoded).

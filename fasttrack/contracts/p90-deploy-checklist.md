@@ -52,10 +52,10 @@ registered. The calibration "learning" has no beat job: it is run by hand from O
 ## 5. Connector 0.3.1
 
 Build: `cd apps/connector && pnpm install --frozen-lockfile && node scripts/build.mjs` -> apps/connector/dist (manifest version 0.3.1,
-host permissions banhang.shopee.vn and api.app-juli.com). Pilot gate: PILOT_SHOP_IDS in src/config.ts is ORY's Juli shop id only
+host permissions banhang.shopee.vn and api.app-juli.com). Pilot gate: PILOT_SHOP_IDS in src/config.ts is client shop B's Juli shop id only
 (d73a240b-a00a-4306-9b3e-9fdf75d72aaf); every reader and the tab scheduler are off for any other shop. Do not widen to "*" until
-ORY's first live run is confirmed (request bodies, money units). Install: Unlisted pilot build (STORE_LISTING.md) or, for a first
-check, chrome://extensions -> Developer mode -> Load unpacked -> dist/ on the ORY operator's Chrome profile.
+Client shop B's first live run is confirmed (request bodies, money units). Install: Unlisted pilot build (STORE_LISTING.md) or, for a first
+check, chrome://extensions -> Developer mode -> Load unpacked -> dist/ on the client shop B operator's Chrome profile.
 
 ## 6. Order of operations
 
@@ -63,11 +63,11 @@ check, chrome://extensions -> Developer mode -> Load unpacked -> dist/ on the OR
 2. Deploy backend (API, worker, beat) from the merged branch.
 3. Set JULI_ORDER_REF_MASTER_KEY in the backend environment (before or with the deploy; restart api).
 4. Run migrations 112-115 (safe-alembic-upgrade); confirm `alembic current` = 115_shopee_recommendations.
-5. Smoke: GET /health; as Ops open the ORY shop -> Tong quan loads (empty is fine before the loader); GET .../orders/ref-key returns a key
+5. Smoke: GET /health; as Ops open the client shop B shop -> Tong quan loads (empty is fine before the loader); GET .../orders/ref-key returns a key
    with Cache-Control no-store; beat log shows card-change-verification registered.
-6. Load ORY history if not yet in production: loader per folder with --shop-id and the master key (counts reported below
+6. Load client shop B history if not yet in production: loader per folder with --shop-id and the master key (counts reported below
    came from a local run), then order exports last.
-7. Build and install connector 0.3.1 on the ORY seller's Chrome.
+7. Build and install connector 0.3.1 on the client shop B seller's Chrome.
 8. Pair: in Juli press "Tao ma ket noi" (Tạo mã kết nối), enter the code in the Connector popup.
 9. First-run checks (next day's alarm or trigger manually): three prices read (item_snapshot), 114 products in item_catalog,
    yesterday's ads (ads_campaign / ads_change_log), item_traffic_sources rows, voucher_settings, shop_health_daily. Watch for

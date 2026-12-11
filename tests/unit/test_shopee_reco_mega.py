@@ -97,7 +97,8 @@ async def test_the_stacked_discount_is_counted_once_and_adds_up_by_lever(env):
     # by hand: promo discount on every 1001 line, plus the voucher on orders reaching
     # 50.000 afterwards
     scale = D(1) / D(env.window_days)
-    new = {s: (env.list_price(s) * D("0.85") // 100) * 100 for s in env.skus_of("1001")}
+    # TD-07: the promo % comes off today's price, never Giá gốc
+    new = {s: (env.current_price(s) * D("0.85") // 100) * 100 for s in env.skus_of("1001")}
     orders: dict[str, D] = {}
     promo = D(0)
     for ln in env.lines_for(["1001", "1002"]):

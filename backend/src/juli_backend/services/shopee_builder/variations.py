@@ -43,6 +43,7 @@ from juli_backend.services.shopee_profit.order_profit import (
     profit_lines,
 )
 from juli_backend.services.shopee_profit.pack import price_per_measure
+from juli_backend.services.shopee_recommendations.discount_base import discount_base
 from juli_backend.services.shopee_recommendations.unit_cost import UnitCost, scope_of, unit_cost
 
 NOT_COUNTED = "chưa tính"
@@ -299,15 +300,16 @@ def quote_variation_price(
 ) -> int | None:
     """The price this variation would sell at, from its own current and list price.
 
-    A percent change moves ``selling``. A discount moves the list price (else the current
-    price). Neither figure is taken from another variation.
+    A percent change moves ``selling``. A discount (Flash Sale / Chương Trình Của Shop) moves
+    the current selling price (:func:`discount_base`). Neither figure is taken from another
+    variation.
     """
     if final_price is not None:
         return final_price if final_price > 0 else None
     if discount or discount_pct is not None:
         if discount_pct is None:
             return selling
-        base = listed if listed is not None else selling
+        base = discount_base("product_discount", selling, listed)
         if base is None:
             return None
         raw = Decimal(base) * (Decimal(1) - Decimal(str(discount_pct)) / Decimal(100))

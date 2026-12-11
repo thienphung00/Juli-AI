@@ -49,9 +49,9 @@ async def _grant(session, shop_id, scope="service", **overrides):
     values = {
         "scope": scope,
         "method": "contract_paper",
-        "terms_version": "ory-hd-01-2026+pl02",
-        "evidence_ref": "contract/2026.10.26-ORY- JULI AI - HDDV.docx",
-        "granted_by": "ORY director",
+        "terms_version": "client-shop-b-hd-01-2026+pl02",
+        "evidence_ref": "contract/2026.10.26-ClientShopB- JULI AI - HDDV.docx",
+        "granted_by": "ClientShopB director",
         "granted_at": NOW,
     }
     values.update(overrides)

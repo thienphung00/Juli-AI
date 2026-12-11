@@ -6,7 +6,7 @@ Create Date: 2026-11-06
 
 Phân tích › KOL must fill from the Juli Connector's affiliate conversion report alone. Until now an
 ``affiliate_order_lines`` row only MARKED the matching ``shopee_order_lines`` row of the order export,
-so an affiliate order the export does not hold yet (ORY's export ended 04/11) was dropped.
+so an affiliate order the export does not hold yet (client shop B's export ended 04/11) was dropped.
 
 CREATED, CLIENT LANE, tenant-direct (RLS by ``app_current_shop_id()``), UPSERT (``juli_app``
 SELECT, INSERT, UPDATE -- a later conversion report moves a line's status, refund and commission):

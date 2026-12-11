@@ -99,15 +99,15 @@ async def _invite_and_accept(session, owner: User, business_id: str, email: str,
 
 async def test_first_shop_gets_a_business_named_after_it_and_the_second_joins_it(session):
     seller = await make_user(session, email="seller@gmail.com")
-    first = await _connect_shopee(session, seller, "Ory Store")
+    first = await _connect_shopee(session, seller, "ClientShopB Store")
     listed = await _businesses(session, seller)
     assert len(listed) == 1
     business = listed[0]
-    assert business["name"] == "Ory Store" and business["role"] == "owner"
+    assert business["name"] == "ClientShopB Store" and business["role"] == "owner"
     assert business["shops"] == [
-        {"id": first["id"], "name": "Ory Store", "platform": "shopee", "kind": "real"}
+        {"id": first["id"], "name": "ClientShopB Store", "platform": "shopee", "kind": "real"}
     ]
-    second = await _connect_shopee(session, seller, "Ory Outlet")
+    second = await _connect_shopee(session, seller, "ClientShopB Outlet")
     listed = await _businesses(session, seller)
     assert len(listed) == 1
     assert [s["id"] for s in listed[0]["shops"]] == [first["id"], second["id"]]

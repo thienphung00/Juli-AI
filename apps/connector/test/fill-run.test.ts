@@ -84,7 +84,7 @@ describe("filling the title", () => {
   });
 
   it("fills the title and the first description line on the real page's shape, never touching Cập nhật", async () => {
-    loadPage("edit-ory-recon.html");
+    loadPage("edit-client-shop-b-recon.html");
     const update = document.getElementById("update") as HTMLButtonElement;
     let clicks = 0;
     update.addEventListener("click", () => (clicks += 1));

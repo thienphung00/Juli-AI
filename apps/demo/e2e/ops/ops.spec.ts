@@ -27,7 +27,7 @@ const AUDIT = [
     at: "2026-10-11T02:40:00",
     actor_email: "thien.phung@app-juli.com",
     shop_id: SHOP_ID,
-    shop_name: "Mỹ phẩm Thảo Nhi",
+    shop_name: "Mỹ phẩm Lan Chi",
     action: "settings_update",
     before: { stage: "trial" },
     after: { stage: "self" },
@@ -39,7 +39,7 @@ const AUDIT = [
     at: "2026-10-11T01:55:00",
     actor_email: "thien.phung@app-juli.com",
     shop_id: SHOP_ID,
-    shop_name: "Mỹ phẩm Thảo Nhi",
+    shop_name: "Mỹ phẩm Lan Chi",
     action: "view_as_view",
     before: null,
     after: null,
@@ -122,7 +122,7 @@ test("Tổng quan lists shops with totals and the Admin-only Huỷ kết nối",
 test("Cài đặt shop shows stage, overrides, invite and the audit log", async ({ page }) => {
   await stub(page);
   await page.goto(`/ops/shops/${SHOP_ID}`);
-  await expect(page.getByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" })).toBeVisible();
   await expect(page.getByTestId("ops-setting")).toHaveCount(7);
   await expect(page.getByText("Ghi đè")).toBeVisible();
   await expect(page.getByRole("button", { name: "Mời seller" })).toBeVisible();
@@ -135,7 +135,7 @@ test("Cài đặt shop: stage confirm, then a draft saved in one PUT (D27.5)", a
   const { puts } = await stub(page);
   await page.goto(`/ops/shops/${SHOP_ID}`);
   await page.getByRole("radio", { name: /Tự vận hành/ }).click();
-  const stage = page.getByRole("dialog", { name: "Đổi giai đoạn của Mỹ phẩm Thảo Nhi?" });
+  const stage = page.getByRole("dialog", { name: "Đổi giai đoạn của Mỹ phẩm Lan Chi?" });
   await expect(stage).toContainText("Thử nghiệm → Tự vận hành");
   await stage.getByRole("button", { name: "Quay lại" }).click();
   await expect(stage).toHaveCount(0);
@@ -149,7 +149,7 @@ test("Cài đặt shop: stage confirm, then a draft saved in one PUT (D27.5)", a
   await expect(bar).toContainText("2 thay đổi chưa lưu");
   await expect(bar).toContainText("LIVE → Tắt · API khuyến mãi: Tắt → Bật");
   await bar.getByRole("button", { name: "Lưu thay đổi (2)" }).click();
-  const save = page.getByRole("dialog", { name: "Lưu 2 thay đổi cho Mỹ phẩm Thảo Nhi?" });
+  const save = page.getByRole("dialog", { name: "Lưu 2 thay đổi cho Mỹ phẩm Lan Chi?" });
   await expect(save.getByTestId("confirm-row")).toHaveCount(2);
   await save.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect(page.getByTestId("ops-toast")).toContainText("Đã lưu 2 thay đổi · ghi 1 dòng nhật ký");
@@ -168,7 +168,7 @@ test("Cài đặt shop: Chẩn đoán & KPI tunables go through the draft bar an
   const bar = page.getByRole("region", { name: "Thay đổi chưa lưu" });
   await expect(bar).toContainText("1 thay đổi chưa lưu");
   await bar.getByRole("button", { name: "Lưu thay đổi (1)" }).click();
-  const save = page.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Thảo Nhi?" });
+  const save = page.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Lan Chi?" });
   await expect(save.getByTestId("confirm-row")).toContainText("CV > 30 % → CV > 25 %");
   await save.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect(page.getByTestId("ops-toast")).toContainText("Đã lưu 1 thay đổi · ghi 1 dòng nhật ký");
@@ -190,12 +190,12 @@ test("Mô phỏng opens the shop chosen in Tổng quan (D27.8)", async ({ page }
   await page.goto("/ops/mo-phong");
   await expect(page.getByRole("link", { name: "Chọn một shop ở Tổng quan ›" })).toBeVisible();
   await page.getByRole("link", { name: "Chọn một shop ở Tổng quan ›" }).click();
-  await page.getByPlaceholder("Tên shop, mã shop").fill("thảo nhi");
+  await page.getByPlaceholder("Tên shop, mã shop").fill("lan chi");
   await expect(page.getByTestId("ops-shop-row")).toHaveCount(1);
-  await page.getByRole("button", { name: "Mỹ phẩm Thảo Nhi" }).click();
+  await page.getByRole("button", { name: "Mỹ phẩm Lan Chi" }).click();
   await page.getByRole("navigation", { name: "Ops" }).getByRole("link", { name: "Mô phỏng" }).click();
   await expect(page).toHaveURL(/\/ops\/mo-phong$/);
-  await expect(page.getByRole("heading", { name: "Mô phỏng · Mỹ phẩm Thảo Nhi" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mô phỏng · Mỹ phẩm Lan Chi" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Đổi shop ở Tổng quan ›" })).toBeVisible();
   await page.getByTestId("ops-freshness").getByRole("button", { name: "Làm mới" }).click();
   await expect.poll(() => posts).toContain(`/v1/ops/shops/${SHOP_ID}/simulation/refresh`);
@@ -339,8 +339,8 @@ test("Chi phí: system limit, per-shop caps, confirm before save; banner on ever
   await expect(dialog.getByTestId("confirm-row")).toContainText("$50,00 → $80,00");
   await dialog.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect(page.getByTestId("ops-toast")).toContainText("Đã lưu giới hạn · ghi 1 dòng nhật ký");
-  await page.getByRole("button", { name: "Sửa giới hạn Mỹ phẩm Thảo Nhi" }).click();
-  const shopDialog = page.getByRole("dialog", { name: "Sửa giới hạn riêng của Mỹ phẩm Thảo Nhi?" });
+  await page.getByRole("button", { name: "Sửa giới hạn Mỹ phẩm Lan Chi" }).click();
+  const shopDialog = page.getByRole("dialog", { name: "Sửa giới hạn riêng của Mỹ phẩm Lan Chi?" });
   await shopDialog.getByRole("button", { name: "$20" }).click();
   await shopDialog.getByRole("button", { name: "Xác nhận lưu" }).click();
   await expect.poll(() => puts).toEqual([{ usd: 80 }, { usd: 20 }]);

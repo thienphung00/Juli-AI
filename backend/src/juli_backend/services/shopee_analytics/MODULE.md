@@ -12,7 +12,7 @@ Read-only: nothing here writes.
 | Module | Role |
 |---|---|
 | `windows` | 7 / 30 / 90 days, calendar month, custom window; the previous period (same length, the days before); `choose_periods` (exact > contained > approx) |
-| `fee_table` | fee formula when the order export has no actual fee: `platform_fee_formulas` row for the category > code-level seed for ORY's categories (contract 10a, `shopee_vn_non_mall`) > shop default (flagged) |
+| `fee_table` | fee formula when the order export has no actual fee: `platform_fee_formulas` row for the category > code-level seed for client shop B's categories (contract 10a, `shopee_vn_non_mall`) > shop default (flagged) |
 | `catalog`, `rules_view` | items and the SKU -> item resolution; the seller's cost / packaging / target rules |
 | `loaders` | repositories -> detached dataclasses per shop and window; says which stored rows stand in for the window (`basis`, `days_covered`) |
 | `engine` | order lines -> `OrderLine` + cost + fee context -> waterfall; cost coverage split real / assumed |

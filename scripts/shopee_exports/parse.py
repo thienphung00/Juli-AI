@@ -427,7 +427,7 @@ PROMOTION: dict[str, Column] = {
     "Bán hàng cho mỗi người mua (đặt hàng) (VND)": ("sales_per_buyer", PLACED),
     "Bán hàng cho mỗi người mua (đơn đặt hàng được xác nhận) (VND)": ("sales_per_buyer", CONFIRMED),
 }
-#: Bundle / add-on breakdown columns: '-' in every Ory export so far; not posted.
+#: Bundle / add-on breakdown columns: '-' in every client shop B export so far; not posted.
 _PROMOTION_IGNORED_PREFIXES = (
     "Các giao dịch gói",
     "Bán hàng của các mặt hàng chính",
@@ -1404,7 +1404,7 @@ _AUTO_KEYWORD = "quảng cáo tự động"
 
 def parse_ads_keyword(path: Path, parsed: Parsed) -> None:
     """``ads_keyword_<range>.csv``: the CPC report with a keyword and a keyword type per row.
-    A row whose keyword is ``-`` (a campaign-level row, or ORY's "automatic ad" rows whose
+    A row whose keyword is ``-`` (a campaign-level row, or client shop B's "automatic ad" rows whose
     type is ``-``) has no keyword: it is posted with ``keyword`` absent."""
     rows, header_at, start, end = _read_ads(path)
     file = path.name

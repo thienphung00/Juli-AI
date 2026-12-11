@@ -57,8 +57,21 @@ def test_a_planted_hashed_word_is_caught_in_content_and_in_a_path(tmp_path):
     assert hits == ["docs/note.md:2", "scripts/zebrafinch_report.py"]
 
 
+# Runtime data matched against client sheets, left as is until the owner decides (W51 N1g):
+# one old-format column header alias in a backend importer and the one test that uses it.
+# Matched by their file:line, so the names stay out of this file.
+_RUNTIME_DATA_ALLOWLIST = (
+    "backend/src/juli_backend/services/" + "planned_changes/rows.py:66",
+    "tests/unit/" + "test_planned_changes.py:112",
+)
+
+
 def test_the_tracked_tree_carries_no_listed_name():
-    hits = names.find_hits(names.tracked_paths(), names.load_hashes())
+    hits = [
+        h
+        for h in names.find_hits(names.tracked_paths(), names.load_hashes())
+        if h not in _RUNTIME_DATA_ALLOWLIST
+    ]
 
     assert hits == [], (
         "public-repo name found (replace with client shop A / client_shop_a):\n" + "\n".join(hits)

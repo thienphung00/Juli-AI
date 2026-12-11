@@ -9,7 +9,7 @@ Brief: `juli-client-ops/handoff/SESSION_BRIEF_juli_ops_shopee_dashboards.md`.
 
 ## Context
 
-The owner follows a Shopee client (Ory) in Juli Ops: products and flows, ads and promotions,
+The owner follows a Shopee client (client shop B) in Juli Ops: products and flows, ads and promotions,
 keywords and competitors, and the contract KPI simulator. Today the data is Seller Centre files
 the seller exports by hand plus public search pages; when the Shopee ISV application is approved
 the Open Platform API must replace the files **on the same keys, without changing a dashboard**
@@ -28,7 +28,7 @@ What the branch already has (head `3a55fd2c`, migration head 107):
 - `products` is TikTok-shaped: `tiktok_product_id` is NOT NULL.
 - The Ops console tables (083) and `ops_sim_scenarios` (scenario deltas as JSON).
 
-What the Ory export set contains (read 2026-11-01, `~/.juli-shop-snapshots/sim-pilot/ory/
+What the client shop B export set contains (read 2026-11-01, `~/.juli-shop-snapshots/sim-pilot/client-shop-b/
 seller_center/2026-10-29/raw/`, 60 files; column names only are reproduced here):
 
 | Export | Grain | Order types | Fits |
@@ -64,7 +64,7 @@ A later API row (rank 3) replaces a file row (rank 2) on the same key; both raw 
   keeps `segment = 'all'`; readers sum streams over `segment = 'all'` only, so a child segment is
   never added to a total. The Shopee label → code table is `schemas.SHOPEE_L2_SOURCES`, per L1
   source; an unknown label is refused (422), never filed under `other`. Codes (≤ 16 chars, from
-  every label in the 13 Ory shop-stats files, 11/2025–10/2026): product card `search`,
+  every label in the 13 client shop B shop-stats files, 11/2025–10/2026): product card `search`,
   `recommend`, `shop_page` (Cửa hàng = KPI flow "Trang shop", G3), `cart`, `my_orders`, `promo`,
   `chat`, `other`; live and video share the card codes (`search`, `recommend`, `shop_page`,
   `cart`, `my_orders`, `other`) plus `live_tab`, `live_home`, `video` (live) and `video_tab`,
@@ -111,7 +111,7 @@ no `date` of its own.
   times (`starts_at`, `ends_at`, Seller Centre's wall clock), status, sales, orders, units,
   buyers, `extra`. The figures are for the export's period, not the program's whole run (the
   October file's one program equals October's total). Shopee exports no program id, and two
-  programs can share type, name and run times (Ory 06–09/2026), so the key is `(shop_id,
+  programs can share type, name and run times (client shop B 06–09/2026), so the key is `(shop_id,
   platform, promo_type, program_name, starts_at, ordinal, period_start, period_end,
   order_type)` with `ordinal` the row's place among such twins in one export; it is not stable
   across exports. The program name is the seller's own listing text, not buyer text, so it is
@@ -174,14 +174,14 @@ models. Two tables, `ops_only` until a seller-facing reader exists:
   counts, median page-1 price, discount share, monthly sold median / P75, `extra`.
 
 The loader skips `test_split/` (ml_guard's frozen test sets are never loaded anywhere).
-Column widths were checked against the 2026-10-29 collection (36 keywords) and Ory's export
+Column widths were checked against the 2026-10-29 collection (36 keywords) and client shop B's export
 set: every value fits; `sold_text` is 120 because some card lines run that long. 65 cards of
 that collection carry no `item_id` (not a product card); the loader counts and skips them.
 
 ### 6. Where data may live (G1, G8)
 
-Same schema everywhere; the **target URL** decides. Until Ory approves sub-processor list v2
-(C13 / D8), Ory's client-lane rows exist only in a local Postgres (Docker, UTC, `alembic upgrade
+Same schema everywhere; the **target URL** decides. Until client shop B approves sub-processor list v2
+(C13 / D8), client shop B's client-lane rows exist only in a local Postgres (Docker, UTC, `alembic upgrade
 head`), with a local-only `service` consent row. Juli's own shops and the public lane may go to
 Supabase now. When v2 is approved the loader is re-run against Supabase; no code changes.
 

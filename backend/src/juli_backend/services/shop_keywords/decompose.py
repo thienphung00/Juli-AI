@@ -395,7 +395,7 @@ def _parse(title: Title, brand: tuple[_Token, ...] | None) -> _Parsed:
 def _infer_brands(titles: Sequence[Title]) -> dict[str, tuple[_Token, ...]]:
     """item id -> the leading 1-2 words the title shares with enough other titles.
 
-    One brand per title, not per shop: "ORY ..." and "STAHAUS ..." titles in the same shop each
+    One brand per title, not per shop: "shop B ..." and "BRANDB ..." titles in the same shop each
     keep their own. A lead that is a product word or a size is never a brand.
     """
     if len(titles) < MIN_TITLES:

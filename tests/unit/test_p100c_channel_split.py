@@ -1,6 +1,6 @@
 """P100 S1 Tổng quan: the channel split (Organic / Quảng cáo / Tiếp thị liên kết).
 
-Pure arithmetic on a synthetic funnel shaped like the ORY check (Organic = sources - the ads
+Pure arithmetic on a synthetic funnel shaped like the shop B check (Organic = sources - the ads
 overlay - affiliate; Trang shop pulled out of Thẻ sản phẩm), then the two routes. Synthetic only.
 """
 
@@ -304,7 +304,7 @@ def test_p100b_a_type_without_counts_leaves_the_dvht_views_unknown():
 
 
 def test_p100b_the_organic_card_never_goes_below_zero():
-    """ORY: Thẻ sản phẩm (organic) −24 đơn. A derived organic cell is clamped at 0."""
+    """client shop B: Thẻ sản phẩm (organic) −24 đơn. A derived organic cell is clamped at 0."""
     out = []
     for s in SOURCES:
         if s == "the_san_pham_khac":
@@ -324,7 +324,7 @@ def test_p100b_the_organic_card_never_goes_below_zero():
 
 
 def test_dvht_ctr_stands_on_the_days_that_carry_clicks():
-    """ORY 2026-11-15: a Connector day has clicks, a daily-report day only impressions. One
+    """shop B 2026-11-15: a Connector day has clicks, a daily-report day only impressions. One
     day without clicks left the window's DVHT CTR / CTOR "—"; they now use the days with both,
     while Lượt xem keeps every day's impressions."""
     from datetime import timedelta

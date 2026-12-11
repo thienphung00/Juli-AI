@@ -2,7 +2,7 @@
 
 Basis of one read: ``total_available_stock`` (Seller Centre's "Kho hàng"), else ``sellable_stock``.
 ``sellable_stock`` is Shopee's ``advanced_stock`` figure (the "Gói Sẵn Giao Nhanh" prepared stock):
-0 for a shop that does not use it, so preferring it read ORY's whole catalogue as sold out
+0 for a shop that does not use it, so preferring it read client shop B's whole catalogue as sold out
 (Chrome check 2026-11-15).
 
 At send time (``now``, 07:00 GMT+7):

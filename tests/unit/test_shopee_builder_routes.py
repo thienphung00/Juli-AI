@@ -367,8 +367,8 @@ async def test_title_drafts_use_the_ticked_keywords_and_the_title_limit_rule(sel
     fake_llm.answers.append(
         {
             "drafts": [
-                {"title": "Găng tay tự hủy sinh học STAHAUS hộp 100 chiếc", "note": "gọn"},
-                {"title": "STAHAUS găng tay tự hủy sinh học dùng một lần", "note": "rõ"},
+                {"title": "Găng tay tự hủy sinh học BRANDB hộp 100 chiếc", "note": "gọn"},
+                {"title": "BRANDB găng tay tự hủy sinh học dùng một lần", "note": "rõ"},
                 {"title": "Găng tay " + "x" * 120, "note": "dài"},
             ]
         }
@@ -380,11 +380,11 @@ async def test_title_drafts_use_the_ticked_keywords_and_the_title_limit_rule(sel
     assert r.status_code == 200, r.text
     out = r.json()
     assert [d["title"] for d in out["drafts"]] == [
-        "Găng tay tự hủy sinh học STAHAUS hộp 100 chiếc",
-        "STAHAUS găng tay tự hủy sinh học dùng một lần",
+        "Găng tay tự hủy sinh học BRANDB hộp 100 chiếc",
+        "BRANDB găng tay tự hủy sinh học dùng một lần",
     ]
     assert (
-        out["current_title"] == "Găng tay tự hủy sinh học STAHAUS" and out["model"] == "fake-model"
+        out["current_title"] == "Găng tay tự hủy sinh học BRANDB" and out["model"] == "fake-model"
     )
     assert (
         out["dropped"][0]["reason"].startswith("dài") and out["max_chars"] == config.MAX_TITLE_CHARS

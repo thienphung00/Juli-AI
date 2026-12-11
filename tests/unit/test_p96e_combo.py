@@ -1,4 +1,4 @@
-"""P96e: the combo bug the owner hit on ORY (2026-11-06).
+"""P96e: the combo bug the owner hit on client shop B (2026-11-06).
 
 Two products, "Giá cố định" typed 10đ: the card showed Δ lợi nhuận −7.404.531.027đ on a ΔGMV of
 +527.324đ -- the combo's margin RATIO (contribution ÷ a 10đ price) was multiplied by the scope's

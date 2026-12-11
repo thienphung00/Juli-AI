@@ -13,7 +13,6 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import date, datetime, timedelta
-from decimal import Decimal as D
 from typing import Any
 
 from sqlalchemy import select
@@ -238,14 +237,10 @@ def _paid_fields(env: RecoEnv, row: Mapping[str, Any], *, shared: bool = False) 
     sku = row.get("sku_key")
     order = None if shared or not sku else env.current_price(str(sku))
     paid = paid_today(row.get("selling_price"), order)
-    own_list = row.get("list_price")
-    listed = D(int(own_list)) if own_list else (env.list_price(str(sku)) if sku else None)
-    min_pct = (
-        min_discount_pct(paid, listed)
-        if paid and listed and listed > 0 and listed >= paid
-        else None
-    )
-    return {"paid_price": None if paid is None else int(paid), "min_discount_pct": min_pct}
+    return {
+        "paid_price": None if paid is None else int(paid),
+        "min_discount_pct": min_discount_pct(paid),
+    }
 
 
 async def product_variations(
