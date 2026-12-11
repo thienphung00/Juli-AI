@@ -697,36 +697,36 @@ async def test_a_tiers_combo_sheet_has_only_text_steps(session, shop):
     assert "Mức ưu đãi 1" in fields and "Mức ưu đãi 2" in fields
 
 
-async def test_a_programme_price_not_below_today_is_refused_with_the_smallest_real_discount(
+async def test_a_programme_percent_comes_off_todays_price_and_only_a_typed_price_can_be_refused(
     session, shop
 ):
-    """P100: %GIẢM is off Giá gốc (seed: list 100.000đ, buyers pay 90.000đ). 10% lands on today's
-    price -- no discount at all -- yet the engine once modelled it as one (shop B: a deeper running
-    programme made 10% a price RISE with a CTOR uplift and no cost). Refuse and name the floor."""
-    v = await one(
+    """TD-07 (Q97, owner 07/12): %GIẢM is off the CURRENT price (seed: list 100.000đ, buyers pay
+    90.000đ). 10% is 81.000đ -- a real discount and a cost (it was refused as "no discount" while
+    the base was Giá gốc). A typed final price at today's price is still refused, naming 1 %."""
+    real = await one(
         session, shop, kind="product_discount", item_id="1001",
         variations=[{"variation_id": "", "discount_pct": 10}],
     )  # fmt: skip
-    assert v["ok"] is False
-    assert v["refusal"]["code"].startswith("discount_not_below_current:1001:90000:90000:")
-    assert "90,000 đ" in v["refusal"]["message"] and "11 %" in v["refusal"]["message"]
-    real = await one(
-        session, shop, kind="product_discount", item_id="1001",
-        variations=[{"variation_id": "", "discount_pct": 20}],
-    )  # fmt: skip
     assert real["ok"] is True
     assert real["cost"]["amount"] > 0  # the discount is a cost (B.11 / B.14)
+    v = await one(
+        session, shop, kind="product_discount", item_id="1001",
+        variations=[{"variation_id": "", "final_price": 90_000}],
+    )  # fmt: skip
+    assert v["ok"] is False
+    assert v["refusal"]["code"].startswith("discount_not_below_current:1001:90000:90000:")
+    assert "90,000 đ" in v["refusal"]["message"] and "1 %" in v["refusal"]["message"]
 
 
 async def test_the_variations_payload_names_the_price_paid_and_the_smallest_discount(session, shop):
     """P100 UI fix: the builder shows the floor before the round trip; it is the very figure
-    the ``discount_not_below_current`` refusal names (list 100.000đ, buyers pay 90.000đ: 11%)."""
+    the ``discount_not_below_current`` refusal names (off today's 90.000đ: 1 %, TD-07)."""
     out = await builder.product_variations(session, shop.shop_id, "1001", as_of=AS_OF, now=NOW)
     row = out["variations"][0]
-    assert row["paid_price"] == 90_000 and row["min_discount_pct"] == 11
+    assert row["paid_price"] == 90_000 and row["min_discount_pct"] == 1
     refused = await one(
         session, shop, kind="product_discount", item_id="1001",
-        variations=[{"variation_id": "", "discount_pct": 10}],
+        variations=[{"variation_id": "", "final_price": 90_000}],
     )  # fmt: skip
     assert refused["refusal"]["code"].endswith(f":{row['min_discount_pct']}")
     assert all("paid_price" in r and "min_discount_pct" in r for r in out["variations"])

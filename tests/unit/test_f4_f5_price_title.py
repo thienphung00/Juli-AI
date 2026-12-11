@@ -74,23 +74,21 @@ def _discount(ctx: _Ctx, *variations: sp.VariationPrice, discount: bool = True):
     return _variation_inputs(ctx, "9", list(variations), discount=discount)
 
 
-def test_5_percent_on_a_variation_sold_at_126360_is_refused_when_the_key_is_shared():
-    """E134: 8 variations share one cost key; the key's newest order line is another variation
-    sold at the list price 150.9k. The refusal compared 143.4k with THAT, not with this
-    variation's own 126.360."""
+def test_5_percent_comes_off_the_variations_own_current_price_not_the_shared_keys_line():
+    """E134 + TD-07 (Q97, owner 07/12): 8 variations share one cost key whose newest order line is
+    another variation sold at 150.9k. %GIẢM comes off THIS variation's current price 126.360:
+    5 % gives 120.000 (rounded down to 100 đ), below today, so it is accepted."""
     rows = [_row("a", PAID, LIST), _row("b", LIST, LIST)]
     ctx = _Ctx(rows, _Env(current=LIST))
-    with pytest.raises(SpecRefused) as refused:
-        _discount(ctx, sp.VariationPrice(variation_id="a", discount_pct=5))
-    assert refused.value.code.startswith("discount_not_below_current:9:126360:143300")
+    out = _discount(ctx, sp.VariationPrice(variation_id="a", discount_pct=5))
+    assert out[0]["final_price"] == 120_000
 
 
-def test_the_refusal_also_fires_when_the_key_has_no_order_line_at_all():
+def test_a_percent_off_the_current_price_is_below_today_without_an_order_line():
     rows = [_row("a", PAID, LIST)]
     ctx = _Ctx(rows, _Env(current=None), shared=False)
-    with pytest.raises(SpecRefused) as refused:
-        _discount(ctx, sp.VariationPrice(variation_id="a", discount_pct=5))
-    assert refused.value.code.startswith("discount_not_below_current")
+    out = _discount(ctx, sp.VariationPrice(variation_id="a", discount_pct=1))
+    assert out[0]["final_price"] == 125_000  # 126.360 x 0.99 = 125.096 -> 125.000
 
 
 def test_a_pinned_final_price_is_refused_against_the_variations_own_paid_price():
@@ -113,7 +111,7 @@ def test_a_discount_below_what_buyers_pay_is_accepted_per_variation():
         sp.VariationPrice(variation_id="b", discount_pct=5),
     )
     by = {r["variation_id"]: r for r in out}
-    assert by["a"]["final_price"] == 120_700  # 150.900 x 0.8
+    assert by["a"]["final_price"] == 101_000  # 126.360 x 0.8 = 101.088, never 150.900 x 0.8
     assert by["b"]["final_price"] == 143_300  # b sells at 150.900: 5 % off is below it
 
 
@@ -141,10 +139,38 @@ def test_the_builder_hint_uses_the_variations_own_paid_price():
 
     row = _row("a", PAID, LIST)
     out = _paid_fields(_Env(current=LIST), row, shared=True)
-    assert out == {"paid_price": PAID, "min_discount_pct": 17}  # 1 - 126360/150900 = 16.3 %
+    assert out == {"paid_price": PAID, "min_discount_pct": 1}  # off today's price: any 1 %
     alone = _paid_fields(_Env(current=None), row, shared=False)
     assert alone["paid_price"] == PAID
     assert paid_price_and_min_discount(_Env(current=LIST), "SHARED")[0] == D(LIST)
+
+
+def test_td07_list_200k_current_150k_at_10_percent_is_135k_on_card_spec_and_fill():
+    """B10-hotfix-pct-current-price-x: one base for the spec (translate), the fill payload
+    (variation_fill_prices) and the card's after-price (evaluate.new_price)."""
+    from juli_backend.services.shopee_builder.variations import variation_fill_prices
+    from juli_backend.services.shopee_recommendations.evaluate import new_price
+
+    rows = [_row("a", 150_000, 200_000)]
+    ctx = _Ctx(rows, _Env(current=150_000, listed=200_000), shared=False)
+    spec = _discount(ctx, sp.VariationPrice(variation_id="a", discount_pct=10))
+    assert spec[0]["final_price"] == 135_000
+    fill = variation_fill_prices(
+        rows, [{"variation_id": "a", "discount_pct": 10}], kind="flash_sale"
+    )
+    assert fill == [{"variation_id": "a", "price": 135_000}]
+    env = cast(Any, _Env(current=150_000, listed=200_000))
+    for kind in ("product_discount", "flash_sale"):
+        assert new_price(env, kind, "Ka", {"discount_pct": 10}) == D(135_000)
+    # Shopee's own programmes are out of TD-07 and keep Giá gốc
+    assert new_price(env, "program_registration", "Ka", {"discount_pct": 10}) == D(180_000)
+
+
+def test_td07_no_current_price_is_unknown_never_a_list_price_stand_in():
+    from juli_backend.services.shopee_recommendations.evaluate import new_price
+
+    env = cast(Any, _Env(current=None, listed=200_000))
+    assert new_price(env, "flash_sale", "Ka", {"discount_pct": 10}) is None
 
 
 # ------------------------------------------------------------------------------------- F5

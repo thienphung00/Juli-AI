@@ -87,7 +87,8 @@ async def test_product_discount_stays_inside_the_floor_and_comes_from_the_price_
     _frozen_parts(card)
     assert card["family"] == "promotion" and card["floor"]["ok"]
     sku = card["certain"]["skus"][0]
-    assert sku["price_after"] == int(env.list_price("G1") * (1 - D(d) / 100) // 100 * 100)
+    # TD-07: %GIẢM comes off today's price, never Giá gốc
+    assert sku["price_after"] == int(env.current_price("G1") * (1 - D(d) / 100) // 100 * 100)
     assert sku["floor_operating"] is not None and sku["price_after"] >= sku["floor_operating"]
     assert card["wiring"]["critical_metric"] == "ctor"
     assert "product_discount" in card["wiring"]["allowed_kinds"]
@@ -456,11 +457,11 @@ async def test_whatif_predicted_range_equals_n_times_profit_per_order_minus_extr
 
 
 async def test_a_price_cut_scales_the_lift_by_what_the_buyer_actually_saves(env):
-    """25 % off the list price, but the item already sells 10 % under it: only the extra
-    16,7 % of today's price moves orders (0,5 % to 2 % more orders per 1 %)."""
+    """25 % off: TD-07 takes it off today's 90.000 (the item already sells 10 % under its list
+    price), so the buyer saves the full 25 % (0,5 % to 2 % more orders per 1 %)."""
     cand = Candidate("flash_sale", ("1001",), {"discount_pct": 25, "units": 60, "slot_days": 1})
     lift = _card(env, cand)["predicted"]["lift"]["lift"]
-    saved = (90_000 - 75_000) / 90_000 * 100
+    saved = (90_000 - 67_500) / 90_000 * 100
     assert lift["p10"] == pytest.approx(0.005 * saved, abs=1e-4)
     assert lift["p90"] == pytest.approx(0.02 * saved, abs=1e-4)
     # a price rise is the same range with the opposite sign

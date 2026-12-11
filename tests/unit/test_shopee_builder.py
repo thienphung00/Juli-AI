@@ -535,10 +535,10 @@ async def test_the_basis_label_is_product_history_then_shop_then_prior_then_insu
     own, _ = builder.evaluate_version(ctx, spec, 0, NOW)
     assert own["basis"]["key"] == "product_history"
     assert own["basis"]["label"] == "từ lịch sử sản phẩm"
-    # the buyer pays 90.000 today; 80.000 is an 11,1 % cut, at +2..+4 % orders per 1 %: the range
-    # is the product's own, not the preset elasticity
+    # the buyer pays 90.000 today; 20 % off it (TD-07) is 72.000, a 20 % cut, at +2..+4 % orders
+    # per 1 %: the range is the product's own, not the preset elasticity
     lift = own["driver"]["relative_lift"]
-    assert round(lift["p10"], 3) == 0.222 and round(lift["p90"], 3) == 0.444
+    assert round(lift["p10"], 3) == 0.4 and round(lift["p90"], 3) == 0.8
     assert own["delta"]["orders"]["low"] < own["delta"]["orders"]["high"]
     # P96: hiding a selling listing loses its own last 30 days (product history, not "insufficient")
     hide, _ = builder.evaluate_version(ctx, S(kind="listing_hide", item_id="1003"), 1, NOW)
@@ -876,8 +876,9 @@ async def test_price_and_flash_sale_share_the_economics(session, shop):
     )
     assert flash["ok"], flash.get("refusal")
     assert flash["cost"]["period_days"] == 1
-    # F4: the discount is taken off the variation's own list price (100.000), as the screen quotes
-    assert flash["details"]["skus"][0]["price_after"] == 80_000
+    # F4 + TD-07: the discount is taken off the variation's own CURRENT price (90.000), not its
+    # list price 100.000
+    assert flash["details"]["skus"][0]["price_after"] == 72_000
     nope = await one(session, shop, kind="flash_sale", item_id="1002", units=5)
     assert nope["refusal"]["code"] == "variations_required"
 
@@ -1371,7 +1372,7 @@ async def test_the_loader_derives_a_products_own_response_from_90_days_of_orders
     await session.commit()
     spec = S(
         kind="product_discount", item_id="1001",
-        variations=[{"variation_id": "", "discount_pct": 30}],
+        variations=[{"variation_id": "", "discount_pct": 22}],
     )  # fmt: skip
     ctx = await builder.build_context(session, shop.shop_id, [spec], as_of=AS_OF, now=NOW)
     got = ctx.env.response_by_item["1001"]
@@ -1381,7 +1382,8 @@ async def test_the_loader_derives_a_products_own_response_from_90_days_of_orders
     out, _ = builder.evaluate_version(ctx, spec, 0, NOW)
     assert out["basis"]["key"] == "product_history"
     assert out["basis"]["detail"] == "Đơn của chính sản phẩm khi từng giảm giá trước đây."
-    # the seller already sells at 90.000; 70.000 is a 22 % cut and the range is the product's own
+    # the seller already sells at 90.000; 22 % off it (TD-07) is 70.200 and the range is the
+    # product's own
     lift = out["driver"]["relative_lift"]
     assert lift["p10"] > 0 and lift["p90"] > lift["p10"]
 
