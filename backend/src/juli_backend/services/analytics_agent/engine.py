@@ -1193,6 +1193,7 @@ async def _answer_inner(
             as_of,
             item_id=item_id,
             item_name=names.get(item_id) if item_id else None,
+            figure_only=mode == "lookup" and dec.get("lookup") in (None, "metric_total"),
             **kw,
         )
         if not answers:

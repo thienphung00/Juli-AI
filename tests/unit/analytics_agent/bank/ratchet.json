@@ -1,7 +1,7 @@
 {
  "bank": {
   "count": 273,
-  "passing": 258,
+  "passing": 259,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -62,8 +62,8 @@
    "voucher-analyse": "49d41da58989199d",
    "voucher-list": "12757b26746574bf",
    "uu-dai-total-7d": "848af13a6f103e50",
-   "combo-refused-honestly": "90b86bb6ac39b257",
-   "combo-figure": "49f9da4c7165bd9f",
+   "combo-refused-honestly": "a16fcea7300905ae",
+   "combo-figure": "67ef5edd55f3d6a7",
    "deal-soc-refused-honestly": "230883d05539bb0d",
    "deal-soc-figure": "b689cad498f050d2",
    "flash-sale-refused-honestly": "41b6b58c6b47c6e1",

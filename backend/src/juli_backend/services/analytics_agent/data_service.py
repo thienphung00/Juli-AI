@@ -977,6 +977,28 @@ class ServiceData:
             finally:
                 await s.rollback()
 
+    async def programme_costs(self, a: date, b: date) -> dict[str, Any] | None:
+        """The Combo part of Ưu đãi over [a, b], the ladder's `offer_combo` (registry
+        `cost_offer_combo`) of the same `PeriodView` the Ưu đãi screen reads (no second formula);
+        `offer_promo` is ONE figure for Deal sốc + Flash Sale + shop programmes and is not read.
+        None when the shop has no Shopee window at all (and for TikTok: no source)."""
+        if self._tiktok:
+            return None
+        from juli_backend.services.shopee_profit.ladder import components_of
+
+        async with self._f() as s:
+            try:
+                env = await self._reco_env(s, a, b)
+                if env is None:
+                    return None
+                parts = components_of(env.view.pairs)
+                return {
+                    "lines": len(list(env.view.pairs)),
+                    "combo": parts["offer_combo"],
+                }
+            finally:
+                await s.rollback()
+
     async def _voucher_settings(self, s: AsyncSession, a: date, b: date) -> list[dict[str, Any]]:
         from juli_backend.models.ingest import ORDER_TYPE_NONE
         from juli_backend.repositories.shopee_analytics import PlatformPromotionsRepo

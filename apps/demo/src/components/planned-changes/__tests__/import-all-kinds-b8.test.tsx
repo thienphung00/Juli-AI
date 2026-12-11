@@ -34,8 +34,8 @@ const OVERVIEW = {
   input_columns: [
     { key: "campaign", label: "Chiến dịch" },
     { key: "budget", label: "Ngân sách ngày (đ)" },
-    { key: "roas", label: "ROAS mục tiêu" },
-    { key: "min_spend", label: "Đơn tối thiểu (đ)" },
+    { key: "roas", label: "Mục tiêu ROAS" },
+    { key: "min_spend", label: "Giá trị đơn hàng tối thiểu (đ)" },
     { key: "commission", label: "Hoa hồng (%)" },
   ],
   reasons: ["Kế hoạch tháng", "Khác"],
@@ -121,7 +121,7 @@ describe("Đề xuất kế hoạch: every kind the backend accepts", () => {
       expect(await within(kinds).findByText(label)).toBeInTheDocument();
     }
     const columns = screen.getByTestId("planned-input-columns");
-    for (const label of ["Chiến dịch", "Ngân sách ngày (đ)", "ROAS mục tiêu", "Đơn tối thiểu (đ)", "Hoa hồng (%)"]) {
+    for (const label of ["Chiến dịch", "Ngân sách ngày (đ)", "Mục tiêu ROAS", "Giá trị đơn hàng tối thiểu (đ)", "Hoa hồng (%)"]) {
       expect(columns).toHaveTextContent(label);
     }
   });
@@ -131,9 +131,9 @@ describe("Đề xuất kế hoạch: every kind the backend accepts", () => {
     const roas = await screen.findByTestId("planned-kind-ads_roas_target");
     expect(roas).toHaveTextContent("Dịch vụ hiển thị · ROAS mục tiêu");
     expect(roas).toHaveTextContent("Chiến dịch");
-    expect(roas).toHaveTextContent("ROAS mục tiêu");
+    expect(roas).toHaveTextContent("Mục tiêu ROAS");
     const voucher = screen.getByTestId("planned-kind-voucher");
-    expect(voucher).toHaveTextContent("Đơn tối thiểu (đ)");
+    expect(voucher).toHaveTextContent("Giá trị đơn hàng tối thiểu (đ)");
   });
 
   it("still renders when the backend sends no all_kinds (older API): the six listing kinds only", async () => {

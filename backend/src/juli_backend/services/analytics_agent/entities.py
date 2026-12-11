@@ -451,6 +451,69 @@ async def _ad_line_answers(
     ]
 
 
+#: a shop programme (capability scope id) -> its part of Ưu đãi (`programme_costs` key) and title.
+#: Only Combo has a figure of its own (`offer_combo`, registry `cost_offer_combo`). Deal sốc, Flash
+#: Sale and "chương trình của shop" share ONE `offer_promo` figure that cannot be told apart, so
+#: they are absent here and keep the honest refusal; a gift has no part of its own either.
+PROGRAMME_PART: dict[str, tuple[str, str]] = {
+    "combo": ("combo", "Chi phí Combo khuyến mãi (Ưu đãi)"),
+}
+
+
+#: the metrics a programme's cost figure answers (the registry's Combo part and the Ưu đãi total)
+_PROGRAMME_COST_KEYS = frozenset({"cost_offer_combo", "cost_offers"})
+#: more than the one figure: day by day, by channel, a ranking (a programme has no such reader)
+_NOT_A_FIGURE = re.compile(
+    r"per day|daily|by day|trends?|từng ngày|mỗi ngày|theo ngày|xu hướng|channel|kênh|top\b",
+    re.I,
+)
+
+
+async def _programme_answers(
+    data: DataPort, intent: dict[str, Any], w: Any, latest: date, *, figure_only: bool = True
+) -> list[dict[str, Any]]:
+    """A named shop programme's cost over the window: the Ưu đãi part the screen shows, the
+    ladder's `offer_combo` (`DataPort.programme_costs`). [] when the shop has no window, the
+    programme has no part of its own (never another part under its label), the question asks for
+    another metric (orders, GMV ...: never the cost under that label) or for more than the figure
+    (a trend, a breakdown, a why, a loss verdict)."""
+    from juli_backend.services.analytics_agent import routing
+
+    asked = str(intent.get("metric_key") or "")
+    asked = "" if asked == "none" else asked
+    phrase = f"{intent.get('metric_phrase') or ''} {intent.get('raw_text') or ''}"
+    if intent.get("question_type") not in (None, "status", "compare"):  # why / plan / advice
+        return []
+    if not figure_only or _LOSS.search(phrase) or _NOT_A_FIGURE.search(phrase):
+        return []
+    if asked not in _PROGRAMME_COST_KEYS and (asked or not _COST.search(phrase)):
+        return []
+    said = " ".join(
+        str(intent.get(k) or "")
+        for k in ("entity_phrase", "source_phrase", "metric_phrase", "raw_text")
+    )
+    spec = PROGRAMME_PART.get(routing.programme_of(said) or "")
+    if spec is None:
+        return []
+    part, title = spec
+    now = await data.programme_costs(*w.cur)
+    if not now or not now.get("lines"):
+        return []  # no order line in the window: nothing to say, never 0
+    before = await data.programme_costs(*w.prev) if w.prev else None
+    if before is not None and not before.get("lines"):
+        before = None
+    return [
+        _total_answer(
+            "cost",
+            title,
+            w,
+            latest,
+            {"cost": now[part]},
+            None if before is None else {"cost": before[part]},
+        )
+    ]
+
+
 async def run_entity(
     kind: str | None,
     data: DataPort,
@@ -464,6 +527,7 @@ async def run_entity(
     explicit: tuple[date, date] | None = None,
     named_month: str | None = None,
     n_days: int | None = None,
+    figure_only: bool = True,
 ) -> list[dict[str, Any]]:
     """The data answers for the named entity; [] = no reader has it (the caller says
     `NO_DATA_VI`). `kind` None + `item_id` = one product's profit / margin / ads."""
@@ -478,6 +542,8 @@ async def run_entity(
         return await _ads_total_answers(data, w, latest)
     if kind == "voucher":
         return await _voucher_answers(data, intent, metric, w, latest, item_id)
+    if kind == "program":
+        return await _programme_answers(data, intent, w, latest, figure_only=figure_only)
     if kind == "affiliate":
         now = await data.entity_totals(kind, w.cur[0], w.cur[1], item_id)
         if now.get("unknown"):  # a TikTok shop: no affiliate source, unknown never 0
