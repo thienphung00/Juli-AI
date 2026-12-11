@@ -54,15 +54,13 @@ import { AppPageHeader } from "../app-shell/page-header";
 import { SimulatedLabel } from "../app-shell/simulated-label";
 import { queueRuns, RunQueue } from "./dang-thuc-hien-panel";
 import { DeXuatPanel } from "./de-xuat-panel";
-import { ClosedCardsList, StartDatePicker } from "./lifecycle-ui";
+import { StartDatePicker } from "./lifecycle-ui";
 import { closedCards, lifecycleByRun, vnTodayIso, type CardLifecycle } from "../../lib/quyet-dinh/lifecycle";
 import {
   DoLuongPanel,
   IDLE_REVERT,
-  defaultTab,
   isConfirmedSandboxWrite,
   isExecutedRun,
-  measureTitle,
   type ChangesState,
   type MeasureItem,
   type MeasurementState,
@@ -399,6 +397,8 @@ export function QuyetDinhView({
     [runList, cardFor],
   );
 
+  const closedForPanel = useMemo(() => closedList.map((lifecycle) => ({ lifecycle, title: closedTitle(lifecycle) })), [closedList, closedTitle]);
+
   const [busy, setBusy] = useState(false);
   // Batch 9 (D418): Duyệt's planned start; null = today. `startInvalid` blocks Duyệt.
   const todayIso = nowMs === null ? null : vnTodayIso(nowMs);
@@ -585,7 +585,6 @@ export function QuyetDinhView({
       })),
     [runList, changesByRun, measureByRun, questions, measureActions, cardFor, measureSandbox],
   );
-  const measureTab = query.measureTab ?? defaultTab(measureItems);
 
   // -- header ----------------------------------------------------------------------
   const groups = useMemo(() => (decisions.status === "ready" ? groupDecisions(decisions.data) : []), [decisions]);
@@ -595,8 +594,7 @@ export function QuyetDinhView({
   if (query.tab === "dang-thuc-hien") ({ eyebrow, title } = RUN_HEADER[selectedKind]);
   if (query.tab === "dang-thuc-hien" && selectedKind === "content" && selectedState?.headline) title = selectedState.headline;
   if (query.tab === "do-luong") {
-    if (measureItems.length === 0) title = "Đo kết quả sau 7 và 14 ngày";
-    else title = measureSandbox ? MEASURE_SANDBOX_TITLE : measureTitle(measureItems, measureTab);
+    title = measureItems.length > 0 && measureSandbox ? MEASURE_SANDBOX_TITLE : "Đo kết quả sau 7 và 14 ngày";
   }
 
   // The rules page is not one of the three Quyết định tabs: its header says so and the tabs and
@@ -785,23 +783,15 @@ export function QuyetDinhView({
 
       {!rulesPage && query.tab === "do-luong" ? (
         <DoLuongPanel
+          closedCards={closedForPanel}
           items={measureItems}
+          lifecycleFor={lifecycleFor}
           loading={runs.status === "loading"}
-          nowMs={nowMs}
           onKeep={onMeasureKeep}
-          onOpenProposals={(event) => {
-            event.preventDefault();
-            navigate({ tab: "de-xuat", run: null });
-          }}
           onOpenRun={(runId) => navigate({ tab: "dang-thuc-hien", run: runId })}
           onRevert={onMeasureRevert}
-          onTab={(tab) => navigate({ measureTab: tab })}
-          proposalsHref={qdHref({ tab: "de-xuat", run: null, rulesOpen: false })}
-          tab={measureTab}
-          lifecycleFor={lifecycleFor}
         />
       ) : null}
-      {!rulesPage && query.tab === "do-luong" ? <ClosedCardsList items={closedList} titleFor={closedTitle} /> : null}
     </section>
   );
 }

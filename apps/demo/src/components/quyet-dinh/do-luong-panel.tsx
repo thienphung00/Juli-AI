@@ -1,43 +1,30 @@
 "use client";
 
 import type { WorkflowRunListItem } from "@juli/contracts";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { CardView } from "../../lib/quyet-dinh/card-model";
-import { LISTING_QUALITY_CHIP, LISTING_QUALITY_NOTE, listingQualityView } from "../../lib/quyet-dinh/listing-quality";
 import {
   CONFIRMED_AT,
+  confirmedWriteLine,
   MEASURE_NO_READING,
-  MEASURE_NO_READING_CHIP,
-  MEASURE_SANDBOX_CHIP,
-  MEASURE_SANDBOX_DAY14,
-  MEASURE_SANDBOX_DAY7,
   MEASURE_SANDBOX_LOADING,
-  MEASURE_SANDBOX_NONE,
   MEASURE_WAITING,
   bandMetricLabel,
-  confirmedWriteLine,
 } from "../../lib/quyet-dinh/copy";
 import { useSandboxReviewer } from "../../lib/reviewer/mode";
+import { buildTiktokMeasureEntries, type TiktokClosedSource, type TiktokMeasureEntry } from "../../lib/quyet-dinh/measure-adapter";
+import { buildOptimizePayload } from "../../lib/shopee-decisions/measure-lifecycle";
+import { openChatWithCard } from "../../lib/shopee-decisions/chat-handoff";
 import {
   EXTERNAL_CHANGE_TITLE,
-  FINAL_RULE_NOTE,
-  MEASURE_TABS,
-  bandRows,
   breachSentence,
-  day14Steps,
-  day7Steps,
   externalChangeLines,
   finalBox,
   measureHead,
-  resultRows,
   tabOfStage,
-  targetBlock,
-  waitingLine,
-  type MeasureStep,
   type MeasureTab,
 } from "../../lib/quyet-dinh/measure-model";
-import { fullDate } from "../../lib/quyet-dinh/p10-format";
 import type { Measurement } from "../../lib/quyet-dinh/p10-types";
 import type { ReasonChoice } from "../../lib/quyet-dinh/reasons";
 import { isTerminalRun } from "../../lib/quyet-dinh/run-model";
@@ -45,11 +32,10 @@ import { addDays, vnDate, vnTime } from "../../lib/quyet-dinh/timeline";
 import type { RevertQuestion, RunChanges } from "../../lib/quyet-dinh/types";
 import { num } from "../../lib/vn-format";
 import type { CardLifecycle } from "../../lib/quyet-dinh/lifecycle";
-import { LifecycleBadge } from "./lifecycle-ui";
+import { MeasureLists, MeasureRow } from "../shopee-decisions/measure-row";
 import { ReasonDialog, revertDialogBody } from "./reason-dialog";
 import { ConflictBox } from "./run-panel";
-import { StepList, type StepRow } from "./run-steps";
-import { useHideRefused, useRunControl, useSellerHref, useWriteControl } from "../seller-view-context";
+import { useHideRefused, useReadOnly, useRunControl, useSellerHref, useWriteControl } from "../seller-view-context";
 
 /**
  * Đo lường (ADR-109 Amendment 1 d.6; `Measure.dc.html`, `Day7.dc.html`,
@@ -150,152 +136,118 @@ export function defaultTab(items: readonly MeasureItem[]): MeasureTab {
 
 export function DoLuongPanel({
   items,
-  tab,
-  nowMs,
-  onTab,
   onRevert,
   onKeep,
   onOpenRun,
-  proposalsHref,
-  onOpenProposals,
   loading = false,
   lifecycleFor,
+  closedCards = [],
 }: {
   /** Batch 9 (D418): the run's card state (TikTok cards); absent in the sample. */
   readonly lifecycleFor?: (run: WorkflowRunListItem) => CardLifecycle | null;
   readonly items: readonly MeasureItem[];
-  readonly tab: MeasureTab;
-  readonly nowMs: number | null;
-  readonly onTab: (tab: MeasureTab) => void;
   readonly onRevert: (item: MeasureItem, choice: ReasonChoice) => void;
   readonly onKeep: (item: MeasureItem) => void;
   readonly onOpenRun: (runId: string) => void;
-  readonly proposalsHref: string;
-  readonly onOpenProposals: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+  /** Closed cards whose run is not listed; a card already listed above is not repeated. */
+  readonly closedCards?: readonly TiktokClosedSource[];
   /** P67: the runs are still loading -- the sandbox reviewer never reads "Chưa có lượt chạy nào…" then. */
   readonly loading?: boolean;
 }) {
-  // P67 (D75 Q2): the sandbox shop is never measured -- every confirmed write is listed at
-  // once, and Ngày 7 / Ngày 14 are greyed out.
   const sandboxShop = useSandboxReviewer();
-  const visible = sandboxShop ? items : items.filter((item) => itemTab(item) === tab);
-  return (
-    <div className="qv-dl">
-      <div aria-label="Mốc đo" className="qv-mtabs" role="tablist">
-        {MEASURE_TABS.map((entry) => {
-          const off = sandboxShop && entry.id !== "d0";
-          return (
-            <button
-              aria-disabled={off ? true : undefined}
-              aria-selected={sandboxShop ? entry.id === "d0" : entry.id === tab}
-              className="qv-mtab"
-              key={entry.id}
-              onClick={off ? undefined : () => onTab(entry.id)}
-              role="tab"
-              title={off ? MEASURE_SANDBOX_CHIP : undefined}
-              type="button"
-            >
-              {entry.label}
-            </button>
-          );
-        })}
+  const readOnly = useReadOnly();
+  const sellerHref = useSellerHref();
+  const entries = useMemo(
+    () =>
+      buildTiktokMeasureEntries(
+        items.map((item) => ({
+          run: item.run,
+          card: item.card,
+          measurement: !sandboxShop && item.measurement?.status === "ready" ? item.measurement.measurement : null,
+          lifecycle: lifecycleFor?.(item.run) ?? null,
+        })),
+        closedCards,
+        sandboxShop,
+      ),
+    [items, closedCards, lifecycleFor, sandboxShop],
+  );
+  const itemOf = (runId: string | null) => items.find((item) => item.run.id === runId) ?? null;
+  const total = entries.length;
+  if (sandboxShop && loading && items.length === 0) {
+    return (
+      <div className="qv-empty" data-testid="measure-list">
+        <p>{MEASURE_SANDBOX_LOADING}</p>
       </div>
-      {sandboxShop && loading && items.length === 0 ? (
-        <div className="qv-empty" data-testid="measure-list">
-          <p>{MEASURE_SANDBOX_LOADING}</p>
-        </div>
-      ) : items.length === 0 ? (
-        <div className="qv-empty" data-testid="measure-list">
-          <p>Chưa có lượt chạy nào ghi thay đổi lên TikTok Shop.</p>
-        </div>
-      ) : visible.length === 0 ? (
-        <div className="qv-empty" data-testid="measure-list">
-          <p>Chưa có thay đổi nào ở mốc này.</p>
-        </div>
-      ) : (
-        <div className="qv-dl" data-testid="measure-list">
-          {visible.map((item) => (
-            <MeasurePanel
-              item={item}
-              key={item.run.id}
-              lifecycle={lifecycleFor?.(item.run) ?? null}
-              nowMs={nowMs}
-              onKeep={() => onKeep(item)}
-              onOpenProposals={onOpenProposals}
-              onOpenRun={onOpenRun}
-              onRevert={(choice) => onRevert(item, choice)}
-              proposalsHref={proposalsHref}
-            />
-          ))}
-        </div>
-      )}
+    );
+  }
+  if (total === 0) {
+    return (
+      <div className="qv-empty" data-testid="measure-list">
+        <p>Chưa có lượt chạy nào ghi thay đổi lên TikTok Shop.</p>
+      </div>
+    );
+  }
+  const row = (entry: TiktokMeasureEntry) => {
+    const item = itemOf(entry.runId);
+    const c = entry.card;
+    return (
+      <MeasureRow
+        c={c}
+        extra={item ? <RowExtra entry={entry} item={item} onKeep={() => onKeep(item)} onOpenRun={onOpenRun} onRevert={(choice) => onRevert(item, choice)} /> : null}
+        key={c.card_id}
+        link={(l) => (
+          <a
+            className={l.className}
+            href={l.href}
+            onClick={(event) => {
+              if (!entry.runId) return;
+              event.preventDefault();
+              onOpenRun(entry.runId);
+            }}
+          >
+            {l.children}
+          </a>
+        )}
+        name={item?.run.product_name ?? null}
+        onOptimize={() => openChatWithCard(buildOptimizePayload(c, item?.run.product_name ?? null))}
+        readOnly={readOnly}
+        titleHref={sellerHref(`/decisions?tab=dang-thuc-hien${entry.runId ? `&run=${entry.runId}` : ""}`)}
+      />
+    );
+  };
+  const byId = new Map(entries.map((e) => [e.card.card_id, e]));
+  return (
+    <div className="qv-dl" data-testid="measure-list">
+      <MeasureLists cards={entries.map((e) => e.card)} row={(c) => row(byId.get(c.card_id)!)} />
     </div>
   );
 }
 
-function measureRows(steps: readonly MeasureStep[]): StepRow[] {
-  return steps.map((step, index) => ({
-    key: String(index),
-    label: step.label,
-    status: step.status,
-    result: step.result,
-    time: step.status === "upcoming" ? "" : step.time,
-  }));
-}
-
-function MeasurePanel({
+/** TikTok-only lines of a row: metrics Shopee lacks, listing quality, the external-change note and Hoàn tác. */
+function RowExtra({
+  entry,
   item,
-  lifecycle = null,
-  nowMs,
   onRevert,
   onKeep,
   onOpenRun,
-  proposalsHref,
-  onOpenProposals,
 }: {
+  readonly entry: TiktokMeasureEntry;
   readonly item: MeasureItem;
-  readonly lifecycle?: CardLifecycle | null;
-  readonly nowMs: number | null;
   readonly onRevert: (choice: ReasonChoice) => void;
   readonly onKeep: () => void;
   readonly onOpenRun: (runId: string) => void;
-  readonly proposalsHref: string;
-  readonly onOpenProposals: (event: React.MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const sellerHref = useSellerHref();
   const write = useWriteControl();
-  // P70 (owner, 2026-10-28): "Hoàn tác" is a run control -- on the live sandbox the partner
-  // account reverts its own run like a seller (a new run, same confirmation before any write).
-  // batch-1201 (#177): "Giữ thay đổi" works there too, whenever the API asks the question.
   const revertControl = useRunControl();
-  // batch-1201: a read-only partner pin is refused "Hoàn tác" and "Giữ thay đổi", so neither shows
   const hideRefused = useHideRefused();
-  const { run, card, action } = item;
-  const [expanded, setExpanded] = useState(true);
-  const [dialog, setDialog] = useState(false);
-  // P66: the reviewer's sandbox shop has no real buyers -- nothing is measured or pending.
   const sandboxShop = useSandboxReviewer();
+  const { run, card, action } = item;
+  const [dialog, setDialog] = useState(false);
   const m = !sandboxShop && item.measurement?.status === "ready" ? item.measurement.measurement : null;
   const changes = item.changes?.status === "ready" ? item.changes.changes : null;
   const labels = changes && changes.changes.length > 0 ? changes.changes.map((c) => c.label) : (card?.changeLabels ?? []);
-  const head = m ? measureHead(m) : null;
-  const day7Iso = run.completed_at ? addDays(run.completed_at, 7) : null;
-  const pastDay7 = !m && day7Iso !== null && nowMs !== null && nowMs >= Date.parse(day7Iso);
-  // P71: a sandbox listing edit is measured on TikTok's own listing diagnosis.
-  const quality = sandboxShop ? listingQualityView(run.listing_quality) : null;
-  const chip = quality
-    ? { label: LISTING_QUALITY_CHIP, tone: quality.tone }
-    : sandboxShop
-    ? { label: MEASURE_SANDBOX_CHIP, tone: "muted" as const }
-    : (head?.chip ?? { label: pastDay7 ? MEASURE_NO_READING_CHIP : "Chờ đo · ngày 0", tone: "muted" as const });
-  const workflow = card?.meta.split(" · ")[0] ?? "Tối ưu sản phẩm";
-  // P67 (D75 Q2): on the sandbox shop, what Juli wrote on TikTok and when TikTok confirmed it.
   const written = sandboxShop ? (run.confirmed_write ?? null) : null;
-  const sub = written
-    ? [confirmedWriteLine(written), confirmedAtLine(written.confirmed_at ?? run.completed_at)].filter(Boolean).join(" · ")
-    : [workflow, `Thay đổi vào ${fullDate(run.completed_at)}`, labels.length > 0 ? `Đã đổi ${labels.join(", ")}` : null]
-        .filter(Boolean)
-        .join(" · ");
   // P66: a sandbox reviewer is never offered Hoàn tác on a run it did not start.
   const canRevert =
     run.started_by_viewer !== false &&
@@ -303,180 +255,89 @@ function MeasurePanel({
     (written === null || written.kind === "listing_edit") &&
     card?.executor !== "seller_center" &&
     (changes ? changes.revert.available && !changes.reverts_run_id : true);
-  const headingId = `measure-${run.id}`;
   const outside = m?.stage === "day7" && m.day7 !== null && m.day7.within_band === false;
   const answered: "revert" | "keep" | null = action.revertRunId ? "revert" : action.kept ? "keep" : null;
+  const ask = (outside && !answered) || (!m && item.question && !answered);
   const box = m ? finalBox(m) : null;
-  const waiting = !m || m.stage === "waiting";
-
+  const revertButton = (
+    <button className="qv-btn qv-btn--secondary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
+      Hoàn tác
+    </button>
+  );
+  const showRevert = canRevert && !hideRefused && !action.revertRunId;
   return (
-    <section aria-labelledby={headingId} className="qv-run qv-measure" data-run-id={run.id} data-testid="measure-panel">
-      <div className="qv-measure__head">
-        <div className="qv-card__id">
-          <div className="qv-card__name-row">
-            {card?.sku ? <span className="qv-sku">SKU · {card.sku}</span> : null}
-            <h2 className="qv-run__title" id={headingId}>
-              {card?.title ?? run.product_name}
-            </h2>
-          </div>
-          <div className="qv-card__meta">{sub}</div>
-        </div>
-        <div className="qv-measure__right">
-          {lifecycle ? <LifecycleBadge lifecycle={lifecycle} /> : null}
-          <span className={`qv-chip qv-tone--${chip.tone}`} data-testid="measure-chip">
-            {chip.label}
-          </span>
-          <button aria-expanded={expanded} className="qv-toggle" onClick={() => setExpanded((v) => !v)} type="button">
-            {expanded ? "Thu gọn" : "Mở rộng"}
-          </button>
-        </div>
-      </div>
-
-      {expanded ? (
-        <div className="qv-run__body">
-          {m ? <TargetAndBands m={m} /> : null}
-          {m ? <ExternalNote m={m} /> : null}
-
-          {m?.stage === "day7" ? <StepList label="Các bước kiểm tra ngày 7" rows={measureRows(day7Steps(m, answered))} testId="day7-steps" wide /> : null}
-          {m?.stage === "final" ? (
-            <StepList label="Các bước chốt ngày 14" rows={measureRows(day14Steps(m))} testId="day14-steps" wide />
-          ) : null}
-
-          {waiting ? (
-            <div className="qv-grey qv-grey--measure" data-testid="measure-waiting">
-              {quality ? (
-                <div data-testid="listing-quality">
-                  <strong>{quality.headline}</strong>
-                  {quality.before ? <div>{quality.before}</div> : null}
-                  {quality.checked ? <div data-testid="listing-quality-checked">{quality.checked}</div> : null}
-                  {quality.after ? <div>{quality.after}</div> : null}
-                  <div>{LISTING_QUALITY_NOTE}</div>
-                </div>
-              ) : sandboxShop ? MEASURE_SANDBOX_NONE : m ? waitingLine(m, null) : pastDay7 ? MEASURE_NO_READING : waitingLine(null, day7Iso)}
-            </div>
-          ) : null}
-          {sandboxShop ? (
-            <div className="qv-measure__days" data-testid="measure-days-off">
-              <span aria-disabled="true" className="qv-measure__day--off">
-                {MEASURE_SANDBOX_DAY7}
-              </span>
-              <span aria-disabled="true" className="qv-measure__day--off">
-                {MEASURE_SANDBOX_DAY14}
-              </span>
-            </div>
-          ) : null}
-
-          {m && !waiting && m.rows.length > 0 ? <ResultTable m={m} /> : null}
-
-          {outside && !answered ? (
-            <div className="qv-orange qv-ask" data-testid="day7-ask">
-              <div className="qv-orange__title">Hoàn tác?</div>
-              <div className="qv-orange__text">
-                {breachSentence(m)} Juli không tự hoàn tác, bạn quyết định.
-              </div>
-              <div className="qv-buttons">
-                {canRevert && !hideRefused ? (
-                  <button className="qv-btn qv-btn--primary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
-                    Hoàn tác
-                  </button>
-                ) : null}
-                {hideRefused ? null : (
-                  <button className="qv-btn qv-btn--secondary" onClick={onKeep} type="button" {...write(action.busy)}>
-                    Giữ thay đổi
-                  </button>
-                )}
-              </div>
-              {hideRefused ? null : (
-                <div className="qv-note">
-                  {canRevert
-                    ? `Hoàn tác tạo một lượt chạy mới khôi phục ${labels.join(" và ") || "nội dung"} cũ, cũng qua bước xác nhận.`
-                    : "Với khuyến mãi (Seller Center): Hoàn tác = Juli hướng dẫn bạn tắt khuyến mãi."}
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {!m && item.question && !answered ? (
-            <div className="qv-orange qv-ask" data-testid="day7-ask">
-              <div className="qv-orange__title">Hoàn tác?</div>
-              <div className="qv-orange__text">
-                {item.question.breaches.map(breachLine).join(" · ")}. Juli không tự hoàn tác, bạn quyết định.
-              </div>
-              <div className="qv-buttons">
-                {canRevert && !hideRefused ? (
-                  <button className="qv-btn qv-btn--primary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
-                    Hoàn tác
-                  </button>
-                ) : null}
-                {hideRefused ? null : (
-                  <button className="qv-btn qv-btn--secondary" onClick={onKeep} type="button" {...write(action.busy)}>
-                    Giữ thay đổi
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : null}
-
-          {action.revertRunId ? (
-            <div className="qv-reverted" role="status">
-              <span>
-                Đã tạo lượt chạy hoàn tác: khôi phục {labels.join(" và ") || "nội dung"} cũ, bạn xác nhận trước khi Juli ghi. Kết quả đo
-                của thay đổi này dừng lại.
-              </span>
-              <a
-                className="qv-link"
-                href={sellerHref(`/decisions?tab=dang-thuc-hien&run=${action.revertRunId}`)}
-                onClick={(event) => {
-                  event.preventDefault();
-                  onOpenRun(action.revertRunId!);
-                }}
-              >
-                Xem ở Đang thực hiện ›
-              </a>
-            </div>
-          ) : null}
-          {action.kept ? (
-            <div className="qv-grey" role="status">
-              Bạn giữ thay đổi. Juli tiếp tục đo tới ngày 14
-              {outside && m ? ` và ghi chú ${m.rows.find((r) => r.tone === "warn")?.label ?? "chỉ số"} đã ra ngoài khoảng ở ngày 7` : ""}.
-            </div>
-          ) : null}
-          {action.conflict ? <ConflictBox message={action.conflict} /> : null}
-          {action.error ? (
-            <p className="qv-inline-error" role="alert">
-              {action.error}
-            </p>
-          ) : null}
-
-          {box ? (
-            <div className={`qv-final qv-final--${box.tone}`} data-testid="final-box">
-              <div className="qv-final__title">{box.title}</div>
-              <div className="qv-final__body">{box.body}</div>
-              <div className="qv-final__actions">
-                <a className="qv-link" href={sellerHref(proposalsHref)} onClick={onOpenProposals}>
-                  {box.next}
-                </a>
-                {box.offerRevert && canRevert && !hideRefused && !action.revertRunId ? (
-                  <button className="qv-btn qv-btn--secondary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
-                    Hoàn tác
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-
-          {box ? <div className="qv-note">{FINAL_RULE_NOTE}</div> : null}
-
-          {(waiting || (m?.stage === "day7" && !outside)) && canRevert && !hideRefused && !action.revertRunId && !(!m && item.question) ? (
-            <div className="qv-measure__foot">
-              <button className="qv-btn qv-btn--secondary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
-                Hoàn tác
-              </button>
-            </div>
-          ) : null}
+    <div className="qv-run__body" data-run-id={run.id} data-testid="measure-panel">
+      {entry.extraLines.length > 0 ? (
+        <ul className="sd-dl-extra" data-testid="measure-extra">
+          {entry.extraLines.map((line, i) => (
+            <li key={`${i}-${line}`}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
+      {entry.quality ? (
+        <div data-testid="listing-quality">
+          <strong>{entry.quality.headline}</strong>
+          {entry.quality.before ? <div>{entry.quality.before}</div> : null}
+          {entry.quality.checked ? <div data-testid="listing-quality-checked">{entry.quality.checked}</div> : null}
+          {entry.quality.after ? <div>{entry.quality.after}</div> : null}
         </div>
       ) : null}
-
+      {written ? (
+        <div className="sd-th-row__product" data-testid="confirmed-write">
+          {[confirmedWriteLine(written), confirmedAtLine(written.confirmed_at ?? run.completed_at)].filter(Boolean).join(" · ")}
+        </div>
+      ) : null}
+      {m ? <ExternalNote m={m} /> : null}
+      {ask ? (
+        <div className="qv-orange qv-ask" data-testid="day7-ask">
+          <div className="qv-orange__title">Hoàn tác?</div>
+          <div className="qv-orange__text">
+            {m ? breachSentence(m) : item.question!.breaches.map(breachLine).join(" · ") + "."} Juli không tự hoàn tác, bạn quyết định.
+          </div>
+          <div className="qv-buttons">
+            {canRevert && !hideRefused ? (
+              <button className="qv-btn qv-btn--primary" onClick={() => setDialog(true)} type="button" {...revertControl(action.busy)}>
+                Hoàn tác
+              </button>
+            ) : null}
+            {hideRefused ? null : (
+              <button className="qv-btn qv-btn--secondary" onClick={onKeep} type="button" {...write(action.busy)}>
+                Giữ thay đổi
+              </button>
+            )}
+          </div>
+        </div>
+      ) : null}
+      {action.revertRunId ? (
+        <div className="qv-reverted" role="status">
+          <span>
+            Đã tạo lượt chạy hoàn tác: khôi phục {labels.join(" và ") || "nội dung"} cũ, bạn xác nhận trước khi Juli ghi. Kết quả đo của
+            thay đổi này dừng lại.
+          </span>
+          <a
+            className="qv-link"
+            href={sellerHref(`/decisions?tab=dang-thuc-hien&run=${action.revertRunId}`)}
+            onClick={(event) => {
+              event.preventDefault();
+              onOpenRun(action.revertRunId!);
+            }}
+          >
+            Xem ở Đang thực hiện ›
+          </a>
+        </div>
+      ) : null}
+      {action.kept ? (
+        <div className="qv-grey" role="status">
+          Bạn giữ thay đổi. Juli tiếp tục đo tới ngày 14.
+        </div>
+      ) : null}
+      {action.conflict ? <ConflictBox message={action.conflict} /> : null}
+      {action.error ? (
+        <p className="qv-inline-error" role="alert">
+          {action.error}
+        </p>
+      ) : null}
+      {!ask && showRevert && (box ? box.offerRevert : true) ? <div className="qv-measure__foot">{revertButton}</div> : null}
       <ReasonDialog
         body={revertDialogBody(labels, card?.title ?? run.product_name)}
         mode="revert"
@@ -487,7 +348,7 @@ function MeasurePanel({
         }}
         open={dialog}
       />
-    </section>
+    </div>
   );
 }
 
@@ -509,87 +370,3 @@ function ExternalNote({ m }: { readonly m: Measurement }) {
   );
 }
 
-function TargetAndBands({ m }: { readonly m: Measurement }) {
-  const target = targetBlock(m);
-  const bands = bandRows(m);
-  return (
-    <div className="qv-target" data-testid="measure-target">
-      <div className="qv-target__head">
-        <span className="qv-target__title">Mục tiêu và Ngưỡng giữ ổn định</span>
-        <span className="qv-target__hint">Trung bình mỗi ngày · so với 14 ngày trước khi áp dụng</span>
-      </div>
-      <div className="qv-target__cards">
-        <div className="qv-target__card">
-          <span className="qv-target__label">{target.label}</span>
-          <span className="qv-target__value">{target.pair}</span>
-          <span className="qv-target__note">{target.note}</span>
-        </div>
-        {target.gmv ? (
-          <div className="qv-target__card qv-target__card--gmv">
-            <span className="qv-target__label">GMV dự kiến</span>
-            <span className="qv-target__value">{target.gmv}</span>
-          </div>
-        ) : null}
-      </div>
-      {bands.length > 0 ? (
-        <div className="qv-table-wrap">
-          <table className="qv-bands">
-            <thead>
-              <tr>
-                <th scope="col">Chỉ số không được lệch</th>
-                <th scope="col">Trước</th>
-                <th scope="col">Ngưỡng giữ ổn định</th>
-                <th scope="col">Được phép dao động trong</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bands.map((band) => (
-                <tr key={band.key}>
-                  <td>{band.label}</td>
-                  <td>{band.before}</td>
-                  <td>
-                    {band.band}
-                    {band.source ? <span className="qv-band-source"> · {band.source}</span> : null}
-                  </td>
-                  <td>{band.range}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function ResultTable({ m }: { readonly m: Measurement }) {
-  const rows = resultRows(m);
-  return (
-    <div className="qv-table-wrap">
-      <table className="qv-results" data-testid="measure-results">
-        <thead>
-          <tr>
-            <th scope="col">Chỉ số</th>
-            <th scope="col">Trước</th>
-            <th scope="col">Mục tiêu / khoảng cho phép</th>
-            <th scope="col">Thực tế</th>
-            <th scope="col">Đánh giá</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key}>
-              <td>{row.name}</td>
-              <td>{row.before}</td>
-              <td>{row.expected}</td>
-              <td>{row.actual}</td>
-              <td>
-                <span className={`qv-verdict qv-verdict--${row.tone}`}>{row.verdict}</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}

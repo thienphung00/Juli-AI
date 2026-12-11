@@ -276,9 +276,9 @@ function measureItem(m: Measurement): MeasureItem {
   };
 }
 
-function renderMeasure(m: Measurement, tab: "d0" | "d7" | "d14") {
+function renderMeasure(m: Measurement) {
   return render(
-    <DoLuongPanel items={[measureItem(m)]} nowMs={null} onKeep={vi.fn()} onOpenProposals={vi.fn()} onOpenRun={vi.fn()} onRevert={vi.fn()} onTab={vi.fn()} proposalsHref="/d" tab={tab} />,
+    <DoLuongPanel items={[measureItem(m)]} onKeep={vi.fn()} onOpenRun={vi.fn()} onRevert={vi.fn()} />,
   );
 }
 
@@ -328,9 +328,8 @@ describe("P23 measurement verdicts and external changes (D29.8, D30.4)", () => {
         verdict: { day14: "met", strength: "likely", affected_by_external_change: true },
         external_changes: [{ kind: "product_edit", fields: ["title"], occurred_at: "2026-10-12T03:00:00Z", source: "webhook_15" }],
       }),
-      "d14",
     );
-    expect(screen.getByTestId("measure-chip")).toHaveTextContent("Đạt · chưa chắc chắn");
+    expect(screen.getByTestId(/^sd-dl-verdict-/)).toHaveTextContent("Đạt · chưa chắc chắn");
     expect(screen.getByTestId("external-change")).toHaveTextContent("Bị ảnh hưởng bởi thay đổi khác");
   });
 
@@ -356,18 +355,17 @@ describe("P23 measurement verdicts and external changes (D29.8, D30.4)", () => {
         verdict: { day14: "met", affected_by_external_change: true },
         external_changes: [{ kind: "product_edit", fields: ["title"], occurred_at: "2026-10-12T03:00:00Z", source: "webhook_15" }],
       }),
-      "d14",
     );
     const note = screen.getByTestId("external-change");
     expect(note).toHaveTextContent("Bị ảnh hưởng bởi thay đổi khác");
     expect(note).toHaveTextContent("Tiêu đề sửa ngoài Juli · 12/10");
-    expect(screen.getByTestId("measure-chip")).toHaveTextContent("Đạt");
+    expect(screen.getByTestId(/^sd-dl-verdict-/)).toHaveTextContent("Đạt");
   });
 
   it("the panel without the new fields has no note", () => {
-    renderMeasure(measurement("day7"), "d7");
+    renderMeasure(measurement("day7"));
     expect(screen.queryByTestId("external-change")).toBeNull();
-    expect(screen.getByTestId("measure-chip")).toHaveTextContent("Ngày 7 · trong khoảng");
+    expect(screen.getByTestId(/^sd-dl-verdict-/)).toHaveTextContent("Đang đo");
   });
 });
 

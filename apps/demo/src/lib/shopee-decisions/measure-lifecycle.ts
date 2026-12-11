@@ -1,7 +1,7 @@
 import { DASH, fmt } from "../shopee-analytics/format";
 import { amountText, deltaText, type MetricKey } from "./forecast-display";
 import { METRIC_NAME } from "../metrics";
-import type { MeasurementCard } from "./types";
+import type { MeasurementCard } from "./measure-types";
 
 /**
  * Đo lường card lifecycle (B9, Shopee only): the states, the "Ngày đo" figure and the payload the
