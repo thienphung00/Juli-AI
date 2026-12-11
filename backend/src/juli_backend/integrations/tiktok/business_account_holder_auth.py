@@ -16,7 +16,9 @@ from juli_backend.integrations.tiktok.exceptions import AuthenticationError, err
 logger = logging.getLogger(__name__)
 
 DEFAULT_BUSINESS_API_BASE_URL = "https://business-api.tiktok.com"
-ACCESS_TOKEN_PATH = "/open_api/v1.3/oauth2/access_token/"
+#: TikTok account holder tokens come from ``/tt_user/oauth2/token/`` (1-day access token, 1-year
+#: refresh token), not the advertiser ``/oauth2/access_token/`` endpoint.
+ACCESS_TOKEN_PATH = "/open_api/v1.3/tt_user/oauth2/token/"
 
 
 class TikTokBusinessAccountHolderAuth:
@@ -33,13 +35,18 @@ class TikTokBusinessAccountHolderAuth:
         self._app_secret = app_secret
         self._base_url = (base_url or DEFAULT_BUSINESS_API_BASE_URL).rstrip("/")
 
-    def exchange_auth_code(self, auth_code: str) -> dict:
-        """Exchange a Business OAuth ``auth_code`` for access + refresh tokens."""
+    def exchange_auth_code(self, auth_code: str, *, redirect_uri: str) -> dict:
+        """Exchange the account holder ``auth_code`` for access + refresh tokens.
+
+        ``redirect_uri`` is the redirect URL the authorization URL carried (TikTok requires it).
+        """
         url = f"{self._base_url}{ACCESS_TOKEN_PATH}"
         payload = {
-            "app_id": self._app_id,
-            "secret": self._app_secret,
+            "client_id": self._app_id,
+            "client_secret": self._app_secret,
+            "grant_type": "authorization_code",
             "auth_code": auth_code,
+            "redirect_uri": redirect_uri,
         }
         try:
             resp = requests.post(url, json=payload, timeout=10)

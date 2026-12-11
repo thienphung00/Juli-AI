@@ -33,11 +33,27 @@
       "tenant_scoped": false
     },
     {
+      "path": "/v1/auth/tiktok/business/account-holder/start",
+      "methods": [
+        "GET"
+      ],
+      "requires_auth": true,
+      "tenant_scoped": false
+    },
+    {
       "path": "/v1/auth/tiktok/business/callback",
       "methods": [
         "GET"
       ],
       "requires_auth": false,
+      "tenant_scoped": false
+    },
+    {
+      "path": "/v1/auth/tiktok/business/start",
+      "methods": [
+        "GET"
+      ],
+      "requires_auth": true,
       "tenant_scoped": false
     },
     {

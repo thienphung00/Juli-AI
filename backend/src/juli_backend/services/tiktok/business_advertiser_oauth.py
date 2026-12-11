@@ -3,20 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import hashlib
-import hmac
-import json
 import logging
 import uuid
 
 from pydantic import BaseModel
 
-from juli_backend.core.security.exceptions import Unauthorized
+from juli_backend.core.security.oauth_state import verify_oauth_state
 from juli_backend.integrations.tiktok import (
     AuthenticationError,
     TikTokBusinessAdvertiserAuth,
 )
+from juli_backend.services.tiktok.business_oauth_start import ADVERTISER_FLOW
 
 logger = logging.getLogger(__name__)
 
@@ -42,21 +39,10 @@ class TikTokBusinessAdvertiserOAuthService:
         self._business_auth = business_auth
 
     def verify_state(self, state: str) -> uuid.UUID:
-        parts = state.split(".", 1)
-        if len(parts) != 2:
-            raise Unauthorized("Invalid OAuth state")
-
-        encoded, signature = parts
-        expected = hmac.new(self._app_secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
-
-        if not hmac.compare_digest(signature, expected):
-            raise Unauthorized("Invalid OAuth state signature")
-
-        try:
-            payload = json.loads(base64.urlsafe_b64decode(encoded))
-            return uuid.UUID(payload["user_id"])
-        except (json.JSONDecodeError, KeyError, ValueError) as exc:
-            raise Unauthorized(f"Malformed OAuth state: {exc}") from exc
+        """The Juli user the state names; only a state minted by ``.../start`` for this flow."""
+        return verify_oauth_state(
+            state, secret=self._app_secret, expected_flow=ADVERTISER_FLOW
+        ).user_id
 
     async def exchange_code(self, code: str, *, user_id: uuid.UUID) -> dict:
         logger.info(

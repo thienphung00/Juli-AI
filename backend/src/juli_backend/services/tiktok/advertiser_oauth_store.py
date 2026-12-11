@@ -49,13 +49,13 @@ async def persist_advertiser_oauth_tokens(
     token_data: dict,
     *,
     user_id: uuid.UUID,
-) -> None:
+) -> bool:
     """Upsert Business advertiser credentials for the Juli user from OAuth state."""
     access_token = token_data.get("access_token")
     refresh_token = token_data.get("refresh_token")
     advertiser_id = _primary_advertiser_id(token_data)
     if not access_token or not refresh_token or not advertiser_id:
-        return
+        return False
 
     await UsersRepo(session).get_or_create(user_id, BUSINESS_PLACEHOLDER_PHONE)
     shop_id = await _resolve_shop_id(session, user_id)
@@ -83,3 +83,4 @@ async def persist_advertiser_oauth_tokens(
             merchant_authorization_id=advertiser_id,
             capability=BUSINESS_ADVERTISER_CAPABILITY,
         )
+    return True
