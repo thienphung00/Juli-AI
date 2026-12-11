@@ -140,4 +140,8 @@ describe("Seller Centre names (B8)", () => {
       expect(FIELD_LABELS[apiKey]).toBe(name);
     }
   });
+  it("Q125: the stored add-on limit reads like the sheet, the per-add-on row keeps 'Giới hạn mỗi đơn'", async () => {
+    const { FIELD_LABELS } = await import("../../../lib/shopee-decisions/builder-api");
+    expect(FIELD_LABELS.limit_per_order).toBe("Giới hạn sản phẩm mua kèm");
+  });
 });

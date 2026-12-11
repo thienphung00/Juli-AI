@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from juli_backend.services.analytics_agent import fmt, step4
+from juli_backend.services.analytics_agent import fmt, registry_reads, step4
 from juli_backend.services.analytics_agent.frames.contract import Step4
 from juli_backend.services.analytics_agent.frames.validator import SlotRules
 
@@ -1563,8 +1563,9 @@ def va_lead(v: View) -> str | None:
     if t.get("cost") is not None:
         out += f", shop chi {show('cost', t.get('cost'))}"
         if t.get("gmv"):
-            share = float(t["cost"]) / float(t["gmv"])  # the cost over those orders' own GMV
-            out += f" ({show('margin', share)} GMV của các đơn này)"
+            share = registry_reads.voucher_cost_pct(t["cost"], t["gmv"])  # over those orders' GMV
+            if share is not None:
+                out += f" ({show('margin', share)} GMV của các đơn này)"
     out += "."
     if t.get("profit") is not None:
         out += f" Δ lợi nhuận so với không chạy: {signed(t['profit'])}."

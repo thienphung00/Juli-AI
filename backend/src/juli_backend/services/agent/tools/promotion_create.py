@@ -144,7 +144,7 @@ def _vendor(value: Any, cap: int) -> dict[str, Any]:
 
 
 def _vn_time(moment: datetime) -> str:
-    return moment.astimezone(SHOP_TZ).strftime("%H:%M %d/%m/%Y")
+    return moment.astimezone(SHOP_TZ).strftime("%d/%m/%Y %H:%M")
 
 
 def vn_date(value: date) -> str:
@@ -728,7 +728,7 @@ class CreateProductDiscountOutput(BaseModel):
 
 def activity_title(title: str, begin: datetime) -> str:
     """TikTok wants a title unique across the shop's activities (at most 50 chars)."""
-    stamp = begin.astimezone(SHOP_TZ).strftime("%H:%M %d/%m")
+    stamp = begin.astimezone(SHOP_TZ).strftime("%d/%m %H:%M")
     return f"{' '.join(title.split())[:TITLE_MAX_CHARS]} · {stamp}"[:TIKTOK_TITLE_MAX]
 
 

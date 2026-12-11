@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from juli_backend.services.metrics.compute import _Context, raw_value
+from juli_backend.services.metrics.compute import _Context, ratio_value, raw_value
 
 
 def aov(gmv: Any, orders: Any) -> float | None:
@@ -17,6 +17,18 @@ def aov(gmv: Any, orders: Any) -> float | None:
     ctx = _Context({"gmv": Decimal(str(gmv)), "orders": Decimal(str(orders))}, None, {})
     v = ctx.ref("aov")
     return float(v) if isinstance(v, Decimal) else None
+
+
+def cost_coverage_pct(cogs_known_gmv: Any, line_gmv: Any) -> float | None:
+    """`cost_coverage` (registry) = cogs_known_gmv / line_gmv, shown as percent points (57.0);
+    None when either is missing or there is no line GMV."""
+    if cogs_known_gmv is None or line_gmv is None:
+        return None
+    v = raw_value(
+        "cost_coverage",
+        {"cogs_known_gmv": Decimal(str(cogs_known_gmv)), "line_gmv": Decimal(str(line_gmv))},
+    )
+    return float(v * 100) if isinstance(v, Decimal) else None
 
 
 def roas_break_even(net_revenue_known: Any, contribution: Any) -> float | None:
@@ -151,3 +163,45 @@ def order_outcomes(
         v = raw_value(metric_id, components)
         out[metric_id] = v if isinstance(v, Decimal) else None
     return out
+
+
+def _dec(v: Any) -> Decimal | None:
+    return None if v is None else Decimal(str(v))
+
+
+def profit_rate_order_value(profit_per_order: Any, aov: Any) -> Decimal | None:
+    """`profit_rate_order_value` (registry), a fraction; None when a part is missing or AOV is 0."""
+    return ratio_value(
+        "profit_rate_order_value", profit_per_order=_dec(profit_per_order), aov=_dec(aov)
+    )
+
+
+def profit_per_order(profit: Any, orders: Any) -> Decimal | None:
+    """`profit_per_order` (registry) over given `profit` and `orders` (order-weighted callers pass
+    Σ per-order profit × đơn and Σ đơn); None when a part is missing or there is no order."""
+    return ratio_value("profit_per_order", profit=_dec(profit), orders=_dec(orders))
+
+
+def voucher_cost_pct(voucher_cost: Any, voucher_gmv: Any) -> float | None:
+    """`voucher_cost_pct` (registry) as a fraction of the GMV of the orders the cost was measured
+    on; None when a part is missing or that GMV is 0."""
+    v = ratio_value(
+        "voucher_cost_pct", voucher_cost=_dec(voucher_cost), voucher_gmv=_dec(voucher_gmv)
+    )
+    return None if v is None else float(v)
+
+
+def cpa(ads_spend: Any, ads_orders: Any) -> float | None:
+    """`cpa` (registry): ads cost per own order; None when a part is missing or orders <= 0."""
+    v = ratio_value("cpa", ads_spend=_dec(ads_spend), ads_orders=_dec(ads_orders))
+    return None if v is None else float(v)
+
+
+def break_even_added_basket(voucher_cost_per_order: Any, profit_rate: Any) -> float | None:
+    """`break_even_added_basket` (registry); None when a part is missing or the rate is 0."""
+    v = ratio_value(
+        "break_even_added_basket",
+        voucher_cost_per_order=_dec(voucher_cost_per_order),
+        profit_rate_order_value=_dec(profit_rate),
+    )
+    return None if v is None else float(v)

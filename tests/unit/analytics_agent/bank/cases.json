@@ -1698,9 +1698,7 @@
       "window": "05/10–07/10"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "no Biên đóng góp (margin before ads) in Chat: metric_key margin_contribution falls back to the phrase 'margin' and the net margin is shown"
+   }
   },
   {
    "id": "margin-gross",
@@ -1728,9 +1726,7 @@
       "window": "01/10–07/10"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "no Biên gộp in Chat: metric_key margin_gross falls back to the net margin"
+   }
   },
   {
    "id": "roas-break-even-7d",
@@ -2197,9 +2193,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "no Ưu đãi total in Chat: 'ưu đãi' maps to no entity and the cost_ratio lookup it falls to raises KeyError (cost_offers is read only inside the cost chain)"
+   }
   },
   {
    "id": "combo-refused-honestly",
@@ -2217,15 +2211,22 @@
    },
    "expect": {
     "stop": [
-     "data_missing"
-    ],
-    "no_events": [
      "data_answer"
     ],
-    "require": [
-     "Juli chưa có số liệu này"
+    "routes": [
+     {
+      "entity": "program"
+     }
     ],
-    "no_numbers": true
+    "answers": [
+     {
+      "title_has": "Combo",
+      "window": "01/10–07/10",
+      "screen": "offer.offer_combo",
+      "from": "2026-10-01",
+      "to": "2026-10-07"
+     }
+    ]
    }
   },
   {
@@ -2253,9 +2254,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "programme figures have no reader in Chat (entity 'program' -> 'Juli chưa có số liệu này') while Ưu đãi holds the part"
+   }
   },
   {
    "id": "deal-soc-refused-honestly",
@@ -2483,9 +2482,7 @@
      }
     ]
    },
-   "pg": true,
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   "pg": true
   },
   {
    "id": "aff-gmv-last-week",
@@ -2514,9 +2511,7 @@
       "to": "2026-10-04"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   }
   },
   {
    "id": "aff-commission-7d-unknown",
@@ -2607,9 +2602,7 @@
       "to": "2026-10-04"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   }
   },
   {
    "id": "aff-english",
@@ -2641,9 +2634,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   }
   },
   {
    "id": "aff-noaccent",
@@ -2676,9 +2667,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "entity words are not accent-folded: 'tiep thi lien ket' is no affiliate, so the SHOP's orders answer"
+   }
   },
   {
    "id": "aff-ttlk-short",
@@ -2711,9 +2700,7 @@
       "to": "2026-10-07"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "Chat affiliate đơn / GMV count the order lines flagged affiliate (order_lines), while the Tổng quan flow row and the Phân tích KOL cell show the Tiếp thị liên kết flow of the traffic report: the figures differ (1 vs 7 đơn on 7 days)"
+   }
   },
   {
    "id": "ads-spend-7d",
@@ -3685,9 +3672,7 @@
       "window": "05/10–07/10"
      }
     ]
-   },
-   "status": "xfail",
-   "reason": "no cancelled-orders figure in Chat: 'đơn hủy' answers the shop's confirmed orders (Tổng quan shows 'Đơn hủy sau xác nhận')"
+   }
   },
   {
    "id": "sa09-best-and-worst-this-week",
@@ -3847,9 +3832,7 @@
     "no_events": [
      "unsupported"
     ]
-   },
-   "status": "xfail",
-   "reason": "Session A #14: no card-explain path; a pasted card is question_type 'other' -> unsupported (should explain that card's inputs and arithmetic)"
+   }
   },
   {
    "id": "sa15-card-pasted-explain",
@@ -3871,9 +3854,7 @@
     "no_events": [
      "unsupported"
     ]
-   },
-   "status": "xfail",
-   "reason": "Session A #15: no card-explain path (unsupported); should give the card's inputs and arithmetic"
+   }
   },
   {
    "id": "card-explain-by-code",
@@ -3895,9 +3876,7 @@
     "no_events": [
      "unsupported"
     ]
-   },
-   "status": "xfail",
-   "reason": "no card-explain path: a card code is not read (open_cards feeds only the card stage)"
+   }
   },
   {
    "id": "forecast-month-gmv",
@@ -3917,9 +3896,7 @@
     "stop": [
      "data_answer"
     ]
-   },
-   "status": "xfail",
-   "reason": "no forecast reader in Chat (Kế hoạch's month forecast is not exposed)"
+   }
   },
   {
    "id": "open-cards-list",
@@ -3939,9 +3916,7 @@
     "stop": [
      "data_answer"
     ]
-   },
-   "status": "xfail",
-   "reason": "no open-cards lookup in Chat (open_cards feeds only the card stage)"
+   }
   },
   {
    "id": "plan-next-week",
@@ -4073,9 +4048,7 @@
     "require": [
      "mục tiêu"
     ]
-   },
-   "status": "xfail",
-   "reason": "no Kế hoạch (month target) reader in Chat: the target question answers the month's GMV without the target"
+   }
   },
   {
    "id": "freshness",
@@ -4097,9 +4070,7 @@
     "require": [
      "07/10"
     ]
-   },
-   "status": "xfail",
-   "reason": "no freshness lookup: 'số liệu đến ngày nào' has no metric, so it asks which metric instead of naming the day"
+   }
   },
   {
    "id": "freshness-noaccent",
@@ -4121,9 +4092,7 @@
     "require": [
      "07/10"
     ]
-   },
-   "status": "xfail",
-   "reason": "no freshness lookup: 'số liệu đến ngày nào' has no metric, so it asks which metric instead of naming the day"
+   }
   },
   {
    "id": "freshness-mixed",
@@ -4145,9 +4114,7 @@
     "require": [
      "07/10"
     ]
-   },
-   "status": "xfail",
-   "reason": "no freshness lookup: 'số liệu đến ngày nào' has no metric, so it asks which metric instead of naming the day"
+   }
   },
   {
    "id": "freshness-line-on-answer",
@@ -5742,12 +5709,10 @@
     "stop": [
      "data_missing"
     ],
-    "events": [
+    "no_events": [
      "path"
     ]
-   },
-   "status": "xfail",
-   "reason": "the chain's fallback text prints internal keys (e.g. 'coverage_orders: 0 → 1') when the comparison window has no rows"
+   }
   },
   {
    "id": "why-weekly-template-no-router",
@@ -10376,7 +10341,7 @@
      ]
     },
     "forbid": [
-     "Đổi ROAS mục tiêu"
+     "Đổi Mục tiêu ROAS"
     ]
    },
    "note": "known fault (tag 3): 'remove a product from a group campaign' drafted a ROAS-target card; the many-kind ads generator's first candidate is never taken"
@@ -11965,6 +11930,564 @@
      "Số liệu đến hết 07/10.",
      "Chưa có số liệu của các ngày sau đó."
     ]
+   }
+  },
+  {
+   "id": "traffic-90d-two-products",
+   "area": "periods",
+   "question": "Tôi muốn dữ liệu 90 ngày của găng tay tự hủy và nước rửa chén",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "last 90 days",
+     "product_phrase": "găng tay tự hủy và nước rửa chén"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/07–07/10",
+      "n_rows": 2,
+      "rows_have": [
+       "Găng tay tự hủy sinh học STAHAUS",
+       "Nước rửa chén Ory 500ml"
+      ],
+      "notes_have": [
+       "Nước rửa chén Ory 500ml: thiếu số liệu hiển thị 5 ngày",
+       "Kỳ trước chỉ có số liệu hiển thị 39/90 ngày"
+      ],
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       },
+       {
+        "item_id": "1002",
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-120d-views-conversion",
+   "area": "periods",
+   "question": "cho tôi xem các chỉ số hiển thị và chuyển đổi của găng tay tự hủy và nước rửa chén 120 ngày",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "120 days",
+     "product_phrase": "găng tay tự hủy và nước rửa chén"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/06–07/10",
+      "n_rows": 2,
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-06-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-02-11",
+        "prev_to": "2026-06-09"
+       },
+       {
+        "item_id": "1002",
+        "from": "2026-06-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-02-11",
+        "prev_to": "2026-06-09"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-180d-short-history-no-comparison",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi của găng tay tự hủy 180 ngày",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "180 days",
+     "product_phrase": "găng tay tự hủy"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "01/06–07/10",
+      "n_rows": 1,
+      "notes_have": [
+       "Shop chỉ có số liệu hiển thị từ 01/06/2026 (129 ngày)."
+      ],
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-06-01",
+        "to": "2026-10-07",
+        "no_comparison": true
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-explicit-range",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi của găng tay tự hủy và nước rửa chén từ 01/08 đến 31/08",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "from 01/08 to 31/08",
+     "explicit_from": "2026-08-01",
+     "explicit_to": "2026-08-31",
+     "product_phrase": "găng tay tự hủy và nước rửa chén"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "01/08–31/08",
+      "n_rows": 2,
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-08-01",
+        "to": "2026-08-31",
+        "prev_from": "2026-07-01",
+        "prev_to": "2026-07-31"
+       },
+       {
+        "item_id": "1002",
+        "from": "2026-08-01",
+        "to": "2026-08-31",
+        "prev_from": "2026-07-01",
+        "prev_to": "2026-07-31"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-range-from-the-words",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi của găng tay tự hủy 01/08–31/08",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "01/08-31/08",
+     "product_phrase": "găng tay tự hủy"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "01/08–31/08",
+      "n_rows": 1,
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-08-01",
+        "to": "2026-08-31",
+        "prev_from": "2026-07-01",
+        "prev_to": "2026-07-31"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-months-no-accent",
+   "area": "periods",
+   "question": "chi so hien thi va chuyen doi cua gang tay tu huy va nuoc rua chen 3 thang",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "3 months",
+     "product_phrase": "gang tay tu huy va nuoc rua chen"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/07–07/10",
+      "n_rows": 2,
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       },
+       {
+        "item_id": "1002",
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-no-products-shop-row",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi 90 ngày",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "last 90 days"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/07–07/10",
+      "n_rows": 1,
+      "rows_have": [
+       "Cả shop"
+      ],
+      "notes_have": [
+       "Gửi tên sản phẩm để xem từng sản phẩm."
+      ],
+      "traffic": [
+       {
+        "item_id": null,
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-shop-short-history",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi của shop 90 ngày",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "last 90 days"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "24/09–07/10",
+      "n_rows": 1,
+      "notes_have": [
+       "Shop chỉ có số liệu hiển thị từ 24/09/2026 (14 ngày)."
+      ],
+      "traffic": [
+       {
+        "item_id": null,
+        "from": "2026-09-24",
+        "to": "2026-10-07",
+        "no_comparison": true
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-data-words-two-products",
+   "area": "periods",
+   "question": "Tôi muốn dữ liệu 90 ngày của 2 sản phẩm",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "dữ liệu của 2 sản phẩm",
+     "time_phrase": "last 90 days"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/07–07/10",
+      "n_rows": 1,
+      "notes_have": [
+       "Gửi tên sản phẩm để xem từng sản phẩm."
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "chat-thread-carry-product-and-period",
+   "area": "products",
+   "question": "Doanh thu găng tay 7 ngày qua?",
+   "intents": [
+    {
+     "metric_phrase": "revenue",
+     "time_phrase": "last 7 days",
+     "product_phrase": "găng tay",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "scope": "product",
+    "product_named": 0.95
+   },
+   "then": {
+    "ask": {
+     "question": "còn lợi nhuận thì sao?",
+     "intents": [
+      {
+       "metric_phrase": "profit",
+       "metric_key": "profit"
+      }
+     ],
+     "jev": {
+      "metric": "profit",
+      "scope": "product",
+      "product_named": 0.95,
+      "window": "last_7d_vs_prev_7d"
+     }
+    }
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "01/10–07/10"
+     }
+    ],
+    "followup": {
+     "stop": [
+      "data_answer"
+     ],
+     "answers": [
+      {
+       "title_has": "Găng tay",
+       "window": "01/10–07/10",
+       "screen": "product.1001.profit",
+       "from": "2026-10-01",
+       "to": "2026-10-07"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "chat-thread-own-product-and-period-win",
+   "area": "products",
+   "question": "Doanh thu găng tay 7 ngày qua?",
+   "intents": [
+    {
+     "metric_phrase": "revenue",
+     "time_phrase": "last 7 days",
+     "product_phrase": "găng tay",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "scope": "product",
+    "product_named": 0.95
+   },
+   "then": {
+    "ask": {
+     "question": "còn lợi nhuận nước rửa chén tuần trước thì sao?",
+     "intents": [
+      {
+       "metric_phrase": "profit",
+       "metric_key": "profit",
+       "product_phrase": "nước rửa chén",
+       "time_phrase": "last week"
+      }
+     ],
+     "jev": {
+      "metric": "profit",
+      "scope": "product",
+      "product_named": 0.95,
+      "window": "last_full_week_vs_week_before"
+     }
+    }
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "01/10–07/10"
+     }
+    ],
+    "followup": {
+     "stop": [
+      "data_answer"
+     ],
+     "answers": [
+      {
+       "title_has": "Nước rửa chén",
+       "window": "28/09–04/10"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "chat-thread-new-question-does-not-inherit",
+   "area": "products",
+   "question": "Doanh thu găng tay 7 ngày qua?",
+   "intents": [
+    {
+     "metric_phrase": "revenue",
+     "time_phrase": "last 7 days",
+     "product_phrase": "găng tay",
+     "metric_key": "gmv"
+    }
+   ],
+   "jev": {
+    "metric": "gmv",
+    "scope": "product",
+    "product_named": 0.95
+   },
+   "then": {
+    "ask": {
+     "question": "Lợi nhuận bao nhiêu?",
+     "intents": [
+      {
+       "metric_phrase": "profit",
+       "metric_key": "profit"
+      }
+     ],
+     "jev": {
+      "metric": "profit",
+      "scope": "shop"
+     }
+    }
+   },
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_total",
+      "window": "01/10–07/10"
+     }
+    ],
+    "followup": {
+     "stop": [
+      "needs_choice"
+     ],
+     "needs_choice_item": "window"
+    }
    }
   }
  ]

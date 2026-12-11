@@ -287,6 +287,8 @@ async def test_service_data_cost_lines_come_from_the_analytics_services(monkeypa
         "cost_ads": 10.0,
         "cost_affiliate": None,
         "cost_offers": 5.0,
+        "margin_gross_pct": None,
+        "margin_contribution_pct": None,
     }
     prod = await sd.cost_lines(AS_OF, AS_OF, "p1")
     assert prod["net_revenue"] is None and calls[-1] == "channel_split:p1"

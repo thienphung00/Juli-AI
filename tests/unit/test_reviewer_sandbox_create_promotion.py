@@ -147,7 +147,7 @@ class FakePromotion:
             return {"activity_id": activity_id, "products": [{"id": BUSY_ID, "discount": "10"}]}
         return {
             "activity_id": activity_id,
-            "title": "Giảm giá bình giữ nhiệt · 10:02 23/10",
+            "title": "Giảm giá bình giữ nhiệt · 23/10 10:02",
             "status": "NOT_START",
             "products": [{"id": pid, "discount": "15", "skus": []} for pid in self.added],
         }
@@ -343,7 +343,7 @@ def test_create_runs_the_documented_chain_and_reports_the_read_back():
     assert kinds[-1] == "get"  # read back last
     create = next(body for kind, body in promotion.calls if kind == "create")
     assert create["activity_type"] == "DIRECT_DISCOUNT" and create["product_level"] == "PRODUCT"
-    assert create["title"] == "Giảm giá bình giữ nhiệt · 10:02 23/10"
+    assert create["title"] == "Giảm giá bình giữ nhiệt · 23/10 10:02"
     assert create["begin_time"] == int((NOW + timedelta(minutes=2)).timestamp())
     end = datetime.fromisoformat("2026-10-30T23:59:59+07:00")
     assert create["end_time"] == int(end.timestamp())
@@ -361,7 +361,7 @@ def test_create_runs_the_documented_chain_and_reports_the_read_back():
     assert out.products_confirmed == 2
     assert out.summary_vi == (
         "Đã tạo khuyến mãi trên TikTok · mã 7660009586606409490 · Chưa bắt đầu · "
-        "giảm 15% cho 2/2 sản phẩm đến 30/10/2026 · TikTok xác nhận lúc 10:00 23/10/2026"
+        "giảm 15% cho 2/2 sản phẩm đến 30/10/2026 · TikTok xác nhận lúc 23/10/2026 10:00"
     )
 
 
@@ -448,7 +448,7 @@ class _RoutedSession:
         if path == promotion_activity_path("7660009586606409490"):
             return _Response(
                 {"activity_id": "7660009586606409490", "status": "NOT_START",
-                 "title": "Giảm giá bình giữ nhiệt · 10:02 23/10",
+                 "title": "Giảm giá bình giữ nhiệt · 23/10 10:02",
                  "products": [{"id": pid, "discount": "15"} for pid in self.added]}
             )  # fmt: skip
         raise AssertionError(f"unexpected request {method} {path}")

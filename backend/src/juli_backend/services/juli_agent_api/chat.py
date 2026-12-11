@@ -200,7 +200,7 @@ async def _recent_kept(session: AsyncSession, conversation_id: uuid.UUID) -> lis
             (e.get("payload") or {}).get("kept") for e in events or [] if e.get("type") == "kept"
         ]
         out += [k for k in reversed(kept) if isinstance(k, dict)]
-    return out[:PREVIOUS_ANSWERS]
+    return out[: PREVIOUS_ANSWERS * 2]  # D435: each answer also keeps one carry record
 
 
 async def start_ask(

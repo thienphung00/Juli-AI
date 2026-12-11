@@ -4,6 +4,8 @@ import { useState } from "react";
 import type {
   JuliChoiceOption,
   JuliDataAnswerData,
+  JuliDataRow,
+  JuliDelta,
   JuliLabelData,
   JuliMetaData,
   JuliNeedsChoiceData,
@@ -216,6 +218,74 @@ function RowsTable({
   );
 }
 
+/** One cell of a several-metric row (backend `analytics_agent.traffic_table`). */
+interface GridCell {
+  readonly label_vi: string;
+  readonly value_vi: string;
+  readonly before_vi?: string;
+  readonly delta?: JuliDelta;
+}
+
+interface Grid {
+  readonly columns: readonly string[];
+  readonly rows: readonly { readonly row: JuliDataRow; readonly cells: readonly GridCell[] }[];
+  readonly notes: readonly string[];
+}
+
+/** A metric list whose rows carry one cell per column (the traffic table), or null. */
+export function gridOf(data: JuliDataAnswerData): Grid | null {
+  const raw = data as unknown as { columns?: unknown; notes_vi?: unknown };
+  if (!Array.isArray(raw.columns) || !data.rows?.length) return null;
+  const rows = data.rows.map((row) => ({ row, cells: (row as unknown as { cells?: unknown }).cells }));
+  if (!rows.every((r) => Array.isArray(r.cells))) return null;
+  return {
+    columns: raw.columns.filter((c): c is string => typeof c === "string"),
+    rows: rows.map((r) => ({ row: r.row, cells: r.cells as GridCell[] })),
+    notes: Array.isArray(raw.notes_vi) ? raw.notes_vi.filter((n): n is string => typeof n === "string") : [],
+  };
+}
+
+function GridTable({ data, grid, platform }: { readonly data: JuliDataAnswerData; readonly grid: Grid; readonly platform: JuliPlatform }) {
+  return (
+    <>
+      <div className="juli-table-scroll">
+        <table className="juli-table">
+          <caption className="juli-table__caption">{data.title_vi}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Sản phẩm</th>
+              {grid.columns.map((c) => (
+                <th key={c} scope="col" className="juli-right">
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {grid.rows.map(({ row, cells }, i) => (
+              <tr key={`${row.label_vi}-${i}`}>
+                <td>{row.link ? <a href={juliHref(row.link, platform)}>{row.label_vi}</a> : row.label_vi}</td>
+                {cells.map((c) => (
+                  <td key={c.label_vi} className="juli-num juli-right">
+                    {c.value_vi}
+                    {c.before_vi ? <span className="juli-top__detail">kỳ trước {c.before_vi}</span> : null}
+                    {c.delta ? <Delta delta={c.delta} /> : null}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {grid.notes.map((n) => (
+        <p key={n} className="juli-top__detail">
+          {n}
+        </p>
+      ))}
+    </>
+  );
+}
+
 /** U4a: one data answer that is not a number tile (a list, a day series, a channel split). */
 export function DataAnswer({ data, platform }: { readonly data: JuliDataAnswerData; readonly platform: JuliPlatform }) {
   if (data.empty) return null; // #110 rule 7: no box that only says there is nothing
@@ -223,7 +293,10 @@ export function DataAnswer({ data, platform }: { readonly data: JuliDataAnswerDa
     <section className={`juli-data juli-data--${data.kind}`} aria-label={data.title_vi}>
       {data.kind === "metric_total" ? <Tiles tiles={[data]} /> : null}
       {data.kind === "top_products" ? <RowsTable data={data} platform={platform} first="Tên" ranked /> : null}
-      {data.kind === "metric_list" ? <RowsTable data={data} platform={platform} first="Chỉ số" ranked={false} /> : null}
+      {data.kind === "metric_list" && gridOf(data) ? <GridTable data={data} grid={gridOf(data)!} platform={platform} /> : null}
+      {data.kind === "metric_list" && !gridOf(data) ? (
+        <RowsTable data={data} platform={platform} first="Chỉ số" ranked={false} />
+      ) : null}
       {data.kind === "daily_trend" ? <DailyBars data={data} /> : null}
       {data.kind === "channel_breakdown" ? (
         <div className="juli-table-scroll">

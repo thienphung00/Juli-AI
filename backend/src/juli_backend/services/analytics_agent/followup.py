@@ -29,7 +29,12 @@ from typing import Any
 from juli_backend.services.analytics_agent import fmt
 from juli_backend.services.analytics_agent.frames import blocks as B
 from juli_backend.services.analytics_agent.frames.contract import CARRIED_FRAMES, Step4
-from juli_backend.services.analytics_agent.windows import fold, window_from_phrase
+from juli_backend.services.analytics_agent.windows import (
+    fold,
+    has_explicit_range,
+    long_days_of,
+    window_from_phrase,
+)
 
 KEPT_EVENT = "kept"
 KEPT_VERSION = 1
@@ -85,6 +90,96 @@ TOPIC_METRICS: dict[str, set[str]] = {
     "voucher": {"orders", "profit", "aov", "gmv", "cost_voucher", "none"},
     "week": {"gmv", "orders", "ads_spend", "roas", "profit", "none"},
 }
+
+
+# ------------------------------------------------------------------ carry (owner D435)
+#
+# A follow-up that names neither a product nor a period ("còn lợi nhuận thì sao?") keeps the
+# product and the period of the last answered question. Every answered why / lookup intent is
+# stored as a small ``carry`` record (the same private ``kept`` event, version ``CARRY_VERSION``)
+# holding the slots that ran. Nothing is carried to a question that is not phrased as a
+# continuation, that names its own product or period, or after a turn that was not answered.
+
+CARRY_VERSION = 2
+#: "còn …", "thế còn …", "vậy còn …", "và …": the question continues the last one
+_CONTINUES = re.compile(r"^(?:(?:the|vay|va|thi)\s+)?con\b|^(?:va|vay)\b")
+_NOT_ANSWERED = frozenset(
+    {"data_missing", "needs_choice", "error", "unsupported", "not_applicable", STOP}
+)
+_PERIOD_SLOTS = ("time_phrase", "explicit_from", "explicit_to", "named_month")
+
+
+def carry_of(
+    intent: dict[str, Any], dec: dict[str, Any], item_id: str | None, stops: list[str]
+) -> dict[str, Any] | None:
+    """The record of one answered intent: its product and period (None when it was not answered
+    or is not a figure question)."""
+    if dec.get("mode", "why") not in ("why", "lookup") or not stops or set(stops) & _NOT_ANSWERED:
+        return None
+    if dec.get("lookup") in ("stock", "market_price", "open_cards", "plan_month"):
+        return None  # now-figures carry no period
+    product = str(intent.get("product_phrase") or "").strip() if item_id else ""
+    return {
+        "v": CARRY_VERSION,
+        "question": str(intent.get("raw_text") or ""),
+        "item_id": item_id,
+        "product_phrase": product,
+        "slots": {k: intent.get(k) for k in _PERIOD_SLOTS if intent.get(k)},
+        "window": dec.get("window"),
+    }
+
+
+def _own_period(intent: dict[str, Any]) -> bool:
+    said = " ".join(str(intent.get(k) or "") for k in ("time_phrase", "raw_text"))
+    return bool(
+        intent.get("explicit_from")
+        or intent.get("explicit_to")
+        or intent.get("named_month")
+        or window_from_phrase(said)
+        or long_days_of(said)
+        or has_explicit_range(said)
+    )
+
+
+def carry_into(
+    text: str, intents: list[dict[str, Any]], previous: list[dict[str, Any]] | None
+) -> dict[str, Any] | None:
+    """Fill the one intent of a continuation ("còn lợi nhuận thì sao?") with the last answer's
+    product and period slots; returns what the decision step still needs (`carry_dec`), or None
+    (nothing carried). The last answered turn only: the newest record, never an older one."""
+    # the newest answer's records: its carry, then (when it had a frame) its kept result
+    last = next(
+        (k for k in (previous or [])[:2] if isinstance(k, dict) and k.get("v") == CARRY_VERSION),
+        None,
+    )
+    if len(intents) != 1 or last is None or not _CONTINUES.search(fold(" ".join(text.split()))):
+        return None
+    it = intents[0]
+    out: dict[str, Any] = {}
+    if not it.get("product_phrase") and not it.get("item_id") and last.get("item_id"):
+        it["product_phrase"] = last.get("product_phrase") or ""
+        out["item_id"] = last["item_id"]
+    if not _own_period(it):
+        if last.get("slots"):
+            it.update(last["slots"])
+        elif last.get("window"):
+            out["window"] = last["window"]
+    return out or None
+
+
+def carry_dec(dec: dict[str, Any], carried: dict[str, Any] | None) -> dict[str, Any]:
+    """The decision of a carried intent: the product that ran, and the preset period that ran."""
+    if not carried or dec.get("mode", "why") not in ("why", "lookup"):
+        return dec
+    if carried.get("item_id") and dec.get("scope") == "product" and not dec.get("item_id"):
+        dec = {**dec, "item_id": carried["item_id"]}
+    window = carried.get("window")
+    if window and not dec.get("window") and dec.get("outcome") in ("go", "needs_choice"):
+        remaining = dec.get("remaining") or []
+        if dec["outcome"] == "go" or all(r[0] == "window" for r in remaining):
+            dec = {k: v for k, v in dec.items() if k != "remaining"}
+            dec |= {"outcome": "go", "window": window}
+    return dec
 
 
 # ------------------------------------------------------------------ keep

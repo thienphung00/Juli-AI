@@ -149,6 +149,7 @@ async def test_a_code_lead_replaces_the_text_and_no_slot_is_asked() -> None:
 
 
 async def test_engine_emits_the_frame_after_a_campaign_answer() -> None:
+    from juli_backend.services.analytics_agent import followup
     from tests.unit.analytics_agent.test_engine import go
     from tests.unit.analytics_agent.test_j_windows_entities import CAMPS, _lookup_jev, _shop
     from tests.unit.analytics_agent.test_routing import intent
@@ -162,8 +163,10 @@ async def test_engine_emits_the_frame_after_a_campaign_answer() -> None:
     assert len(frames) == 1 and frames[0]["frame"] == "ads"
     assert frames[0]["blocks"][0]["name"] == "ads_main"
     # owner #136/#138: the answer's step-4 result is kept with it, after the frame
+    # (D435: and, before it, one carry record: the product and period the answer ran on)
     kept = sink.of("kept")
-    assert len(kept) == 1 and kept[0]["kept"]["topic"] == "ads" and kept[0]["kept"]["entities"]
+    assert len(kept) == 2 and kept[0]["kept"]["v"] == followup.CARRY_VERSION
+    assert kept[1]["kept"]["topic"] == "ads" and kept[1]["kept"]["entities"]
     step = next(r for r in res.routing if r.get("step") == "frame")
     assert step["frame"] == "ads"
     types = [e["type"] for e in sink.events]

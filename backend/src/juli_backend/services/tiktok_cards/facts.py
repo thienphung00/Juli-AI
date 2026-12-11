@@ -110,6 +110,9 @@ def api_fields(inputs: CardInputs, today: date) -> dict[str, Any]:
     out["planned_start"] = None if start is None else start.isoformat()
     out["planned_end"] = None if end is None else end.isoformat()
     out["write_method"] = inputs.method
+    # the real execution moment (the first landed write, an early 'Đã làm', or a verified
+    # promotion start): stored so Đo lường shows the day the change reached TikTok
+    out["executed_at"] = None if facts.executed_at is None else facts.executed_at.isoformat() + "Z"
     out[OUTSIDE_KEY] = outside_changes(inputs.meta)
     return out
 

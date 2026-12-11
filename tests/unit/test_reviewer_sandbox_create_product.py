@@ -15,6 +15,7 @@ creates a TikTok listing on Juli's SANDBOX shop, and nowhere else.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from datetime import timedelta
 from typing import Any, cast
@@ -214,6 +215,8 @@ def test_create_builds_one_create_call_from_the_source_and_reads_it_back():
     assert out.confirmed_at and out.confirmed_at.endswith("Z")
     assert out.summary_vi.startswith("Đã tạo sản phẩm trên TikTok · mã 1737000000000000001")
     assert "TikTok xác nhận lúc" in out.summary_vi
+    # Q126 (owner 2026-12-11): date first, "lúc dd/mm/yyyy HH:mm"
+    assert re.search(r"xác nhận lúc \d{2}/\d{2}/\d{4} \d{2}:\d{2}", out.summary_vi)
 
 
 def test_create_html_escapes_the_drafted_description():

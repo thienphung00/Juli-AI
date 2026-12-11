@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from juli_backend.services.analytics_agent import fmt
+from juli_backend.services.analytics_agent import fmt, registry_reads
 from juli_backend.services.analytics_agent.frames.contract import FIGURES_KEY
 
 #: the card kinds whose recommendation is an ads change (the `ads` frame's `changes`)
@@ -125,7 +125,7 @@ def ads_campaign(c: dict[str, Any], latest: date | None = None) -> dict[str, Any
     spend = _f(c.get("spend"))
     own = _f(c.get("own_orders"))
     ppo = _f(c.get("profit_per_order"))
-    cpa = None if own is None or spend is None or own <= 0 else spend / own
+    cpa = registry_reads.cpa(spend, own)
     if own is not None and spend is not None and own <= 0:
         ads_profit: float | None = -spend  # spent and sold none of its own products
     elif own is None or ppo is None or cpa is None:
@@ -417,7 +417,7 @@ def threshold_of(
     share = _f(t.get("share_at_or_above"))
     cost = None if w0 is None or w1 is None else w1 - w0
     need = (
-        -cost / margin_rate
+        registry_reads.break_even_added_basket(-cost, margin_rate)
         if cost is not None and cost < 0 and margin_rate is not None and margin_rate > 0
         else None
     )
