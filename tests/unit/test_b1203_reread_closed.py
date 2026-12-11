@@ -234,3 +234,23 @@ async def test_a_final_done_set_is_frozen_when_the_start_differs(session):
 async def test_a_done_set_not_final_is_not_frozen(session):
     sid, [cs] = await _closed(session, change_sets.SET_DONE)
     assert not running.is_frozen(cs)
+
+
+async def test_a_member_confirmed_after_its_frozen_set_closed_gets_the_closed_final(session):
+    """D423 + M228: a frozen set is not read again, yet its late member is never left without a
+    final: it takes the set's closed reading (same figure, day and window)."""
+    from tests.unit.test_b1201d_fix1_measurement import _late_group, dl
+
+    sid, (first, second, late) = await _late_group(session)
+    await dl._run(session, sid)
+    assert await dl._finals(session, late) == []  # not confirmed yet: no final
+    await dl._reading(session, sid, datetime(2026, 10, 5, 4), 90_000)  # confirmed late
+    await dl._run(session, sid)
+    (own,) = await dl._finals(session, second)
+    (got,) = await dl._finals(session, late)
+    key = ("impact_pct", "post_days")
+    assert [got.payload[k] for k in key] == [own.payload[k] for k in key]
+    assert got.occurred_at == own.occurred_at and got.payload["shared_from"] == str(second)
+    again = len(await dl._finals(session, late))
+    await dl._run(session, sid)  # idempotent
+    assert len(await dl._finals(session, late)) == again == 1

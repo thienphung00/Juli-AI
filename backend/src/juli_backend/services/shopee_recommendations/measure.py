@@ -114,7 +114,8 @@ class DayAgg:
         if metric in ("ads_gmv", "gmv"):
             return self.gmv
         if metric == "roas":
-            return None if self.spend_unknown else (self.gmv / self.spend if self.spend else None)
+            # registry roas_direct: the campaign day holds its own (direct) GMV
+            return None if self.spend_unknown else _fl(rr.roas_direct(self.gmv, self.spend))
         return None
 
 
@@ -1249,6 +1250,79 @@ async def stacked_with_other(
     return False
 
 
+#: the provenance a final event carries for ITS card (``store.provenance``): not copied over
+_OWN_KEYS = frozenset({"code", "origin", "created_by"})
+
+
+async def share_frozen_finals(session: AsyncSession, shop_id: uuid.UUID) -> int:
+    """D423: a closed set read in full is frozen (``running.is_frozen``), so a member confirmed
+    after the close is never read on its own; it takes the set's closed reading as its final
+    (same start, window and figure), so every member shows one reading and none is left
+    without. Idempotent (the reading's own key); returns the finals written."""
+    sets = [
+        cs
+        for cs in await change_sets.sets_for(session, shop_id, status=[change_sets.SET_DONE])
+        if running.is_frozen(cs) and len(cs.card_ids or []) > 1
+    ]
+    if not sets:
+        return 0
+    members = {uuid.UUID(str(c)) for cs in sets for c in cs.card_ids or []}
+    rows = await session.scalars(
+        select(CardEvent).where(
+            CardEvent.shop_id == shop_id,
+            CardEvent.event_type == EVENT_IMPACT_FINAL,
+            CardEvent.card_id.in_(members),
+        )
+    )
+    finals: dict[uuid.UUID, list[CardEvent]] = defaultdict(list)
+    for e in rows:
+        if e.card_id is not None:
+            finals[e.card_id].append(e)
+    cards = {p.id: (p, card) for p, card in await store.list_cards(
+        session, shop_id, statuses=[STATUS_EXECUTED]
+    )}  # fmt: skip
+    clocks = await verification.clocks(session, shop_id, members)
+    written = 0
+    for cs in sets:
+        ids = [uuid.UUID(str(c)) for c in cs.card_ids or []]
+        read = [e for i in ids for e in finals.get(i, [])]
+        if not read:
+            continue
+        closed = max(read, key=lambda e: e.occurred_at)
+        start = verification.reading_day(closed.occurred_at, closed.payload)
+        days = (closed.payload or {}).get("post_days")
+        for i in ids:
+            if finals.get(i) or i not in cards or clocks[i].day is None:
+                continue
+            p, card = cards[i]
+            items = card["scope"]["product_ids"]
+            impact_pct = (closed.payload or {}).get("impact_pct")
+            written += await store.write_event(
+                session,
+                shop_id,
+                i,
+                event_type=EVENT_IMPACT_FINAL,
+                actor=ACTOR_SYSTEM,
+                occurred_at=closed.occurred_at,
+                dedup_key=await _impact_key(
+                    session, shop_id, EVENT_IMPACT_FINAL, i, start or closed.occurred_at.date(),
+                    days if isinstance(days, int) else None, impact_pct,
+                ),
+                code=p.code,
+                family=card["family"],
+                card=card,
+                change_kind=card["change_kind"],
+                subject=("item", items[0]) if items else ("shop", str(p.id)),
+                payload={
+                    **{k: v for k, v in (closed.payload or {}).items() if k not in _OWN_KEYS},
+                    "shared_from": str(closed.card_id),
+                },
+            )  # fmt: skip
+    if written:
+        await session.flush()
+    return written
+
+
 async def read_plan_totals(
     session: AsyncSession, shop_id: uuid.UUID, today: date, report: LearningReport
 ) -> int:
@@ -1422,6 +1496,8 @@ async def run_learning(
     await step(
         "reread_closed_actuals", partial(running.reread_closed, session, shop_id, now, failures)
     )
+    # D423: a member confirmed after its frozen set closed takes the set's closed reading
+    await step("share_frozen_finals", partial(share_frozen_finals, session, shop_id))
     if checkpoint is not None:
         await checkpoint()
         await isolation.reload_expired(session)
