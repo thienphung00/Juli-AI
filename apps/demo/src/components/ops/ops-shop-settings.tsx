@@ -310,11 +310,9 @@ export function OpsShopSettings({ me, shopId, api = opsApi }: { readonly me: Ops
                   Từ khóa ›
                 </Link>
               ) : null}
-              {platform === "shopee" ? (
-                <Link href={`/ops/shops/${shopId}/shopee/phan-tich`} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none", color: C.pink }}>
-                  Phân tích shop ›
-                </Link>
-              ) : null}
+              <Link href={`/ops/shops/${shopId}/shopee/phan-tich`} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none", color: C.pink }}>
+                Phân tích shop ›
+              </Link>
               {platform === "shopee" ? (
                 <Link href={`/ops/shops/${shopId}/shopee/de-xuat`} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none", color: C.pink }}>
                   Đề xuất ›

@@ -146,6 +146,13 @@ export function channelLabel(platform: NavPlatform, key: string): string | null 
 /** The marketplace's name on the platform chip and in "no data yet" titles. */
 export const PLATFORM_NAME_TABLE: Readonly<Record<NavPlatform, string>> = { shopee: "Shopee", tiktok: "TikTok Shop" };
 
+/** Juli Ops pages under `/ops/shops/<id>/shopee/*` and Mô phỏng: the page title, the tab strip name and the honest empty state (D397). */
+export const OPS_PAGE_LABEL = {
+  title: (platform: NavPlatform, page: string): string => `${PLATFORM_NAME_TABLE[platform]} · ${page}`,
+  navLabel: (platform: NavPlatform): string => `Dashboard ${PLATFORM_NAME_TABLE[platform]}`,
+  unavailable: (platform: NavPlatform, what: string): string => `${what} chưa có cho shop ${PLATFORM_NAME_TABLE[platform]}.`,
+} as const;
+
 const OUTSIDE_TOTAL_BLANK_CELLS: ReadonlySet<string> = new Set(["orders", "ctor", "aov"]);
 
 /** The source a Tổng quan channel row is (`organic_shop` is Tab cửa hàng); null for the parents. */

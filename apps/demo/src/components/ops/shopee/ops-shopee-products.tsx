@@ -1,6 +1,7 @@
 "use client";
 
-import { streamName } from "../../../lib/platform-labels";
+import type { NavPlatform } from "../../../lib/app-navigation";
+import { OPS_PAGE_LABEL, streamName } from "../../../lib/platform-labels";
 import { Fragment, useEffect, useState } from "react";
 
 import { opsApi, type OpsApi } from "../../../lib/ops/api";
@@ -13,6 +14,7 @@ import { StackedBars } from "./shopee-charts";
 import {
   DayRange,
   Empty,
+  NotAvailable,
   ORDER_TYPE_LABEL,
   OrderTypeSelect,
   PageTitle,
@@ -47,13 +49,23 @@ const FLOW_SERIES = [
   { key: "affiliate", label: "Tiếp thị liên kết" },
 ];
 
-export function OpsShopeeProducts({ me, shopId, api = opsApi }: { readonly me: OpsMe; readonly shopId: string; readonly api?: Api }) {
+export function OpsShopeeProducts({
+  me,
+  shopId,
+  api = opsApi,
+  platform = "shopee",
+}: {
+  readonly me: OpsMe;
+  readonly shopId: string;
+  readonly api?: Api;
+  readonly platform?: NavPlatform;
+}) {
   return (
     <OpsPage>
       <OpsHeader me={me} shopId={shopId} />
       <main style={{ padding: "22px 28px 40px", display: "flex", flexDirection: "column", gap: 16 }}>
-        <PageTitle active="san-pham" shopId={shopId} title="Shopee · Sản phẩm + luồng" />
-        <ShopeeProductsBody api={api} shopId={shopId} />
+        <PageTitle active="san-pham" platform={platform} shopId={shopId} title={OPS_PAGE_LABEL.title(platform, "Sản phẩm + luồng")} />
+        {platform === "shopee" ? <ShopeeProductsBody api={api} shopId={shopId} /> : <NotAvailable platform={platform} what="Sản phẩm + luồng" />}
       </main>
     </OpsPage>
   );
