@@ -298,11 +298,11 @@ celery_app.conf.update(
             "schedule": crontab(hour=17, minute=30),
         },
         # Batch 9 (D418 / D419): TikTok cards -- the start-time write at the VN start, the write
-        # retries (30 min apart), the quá hạn / close rules and the stored API fields. Every 15
-        # minutes; minutes 14 / 44 / 59 are free, 29 is shared only with one daily slot.
+        # retries (30 min apart), the quá hạn / close rules and the stored API fields. About every
+        # 15 minutes on 14 / 28 / 44 / 58, minutes no other beat uses (29 is shopee-kpi-daily's).
         "tiktok-card-lifecycle": {
             "task": "juli_backend.tiktok_card_lifecycle",
-            "schedule": crontab(minute="14,29,44,59"),
+            "schedule": crontab(minute="14,28,44,58"),
         },
         "businesses-backfill": {
             "task": "juli_backend.businesses_backfill",

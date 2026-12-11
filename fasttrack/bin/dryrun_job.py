@@ -161,6 +161,13 @@ async def _shopee(session: Any) -> list[uuid.UUID]:
     return [s.shop_id for s in await list_shops(session) if s.platform == "shopee"]
 
 
+async def _tiktok_listed(session: Any) -> list[uuid.UUID]:
+    """TikTok shops as the TikTok card lifecycle lists them (services/tiktok_cards/fleet.py)."""
+    from juli_backend.services.ops.overview import list_shops
+
+    return [s.shop_id for s in await list_shops(session) if s.platform == "tiktok"]
+
+
 async def _connector_shops(session: Any) -> list[uuid.UUID]:
     """Shopee shops with a Connector token (the freshness alert's read path)."""
     from sqlalchemy import select
@@ -262,6 +269,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.shopee_layer4_rebuild": _shopee,
     "juli_backend.shopee_reco_refresh": _shopee,
     "juli_backend.shopee_daily_cards": _shopee,
+    "juli_backend.tiktok_card_lifecycle": _tiktok_listed,
     "juli_backend.card_change_verification": _shopee,
     "juli_backend.stock_alert_daily": _shopee,
     "juli_backend.connector_freshness_alert": _connector_shops,

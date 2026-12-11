@@ -865,6 +865,8 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "connector-freshness-alert",
         # b5: the 00:30 GMT+7 reload of the reviewer sample shop's window.
         "sample-shop-reload",
+        # batch 9 (D418 / D419): the TikTok card lifecycle tick, about every 15 minutes.
+        "tiktok-card-lifecycle",
     }
 
 

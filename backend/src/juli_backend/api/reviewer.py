@@ -403,6 +403,7 @@ ALLOWED_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
         (_GET, _R + "demo_analysis:get_demo_metric_ranking"),  # /v1/demo/analysis/rankings
         (_GET, _R + "demo_decisions:list_demo_decisions"),  # /v1/demo/decisions
         (_GET, _R + "demo_decisions:get_demo_decision"),  # /v1/demo/decisions/{id}
+        (_GET, _R + "demo_decisions:list_card_lifecycle"),  # /v1/demo/decisions/lifecycle
         (_GET, _R + "agent_runs:list_demo_runs"),  # /v1/demo/runs
         (_GET, _R + "demo_run_flows:get_demo_run"),  # /v1/demo/runs/{run_id}
         (_GET, _R + "demo_run_changes:get_run_changes"),  # …/changes
