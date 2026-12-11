@@ -1,7 +1,7 @@
 {
  "bank": {
-  "count": 264,
-  "passing": 243,
+  "count": 273,
+  "passing": 252,
   "cases": {
    "gmv-yesterday": "f5ea1d11780cc28e",
    "gmv-yesterday-noaccent": "0edab8310a0aa3e5",
@@ -266,7 +266,16 @@
    "compare-30d-before-low-fits-keeps-window": "00298033cfdddac4",
    "orders-two-named-months": "b0b0434efe8a93be",
    "orders-3-days-last-n-data-days": "be504bff9f782353",
-   "orders-7d-after-yesterday-data-stops": "c29fb53d36b1a3f7"
+   "orders-7d-after-yesterday-data-stops": "c29fb53d36b1a3f7",
+   "traffic-90d-two-products": "34b0c66534612773",
+   "traffic-120d-views-conversion": "28ee24249463fcbf",
+   "traffic-180d-short-history-no-comparison": "6fd28b5fee3c60c2",
+   "traffic-explicit-range": "244b1f071509b02f",
+   "traffic-range-from-the-words": "674f170e69a3db71",
+   "traffic-months-no-accent": "3c04db143bd05738",
+   "traffic-no-products-shop-row": "c4d2ab5090272afc",
+   "traffic-shop-short-history": "4c6ae6d62023f322",
+   "traffic-data-words-two-products": "3cb18f578ddbd15a"
   }
  },
  "advisor": {

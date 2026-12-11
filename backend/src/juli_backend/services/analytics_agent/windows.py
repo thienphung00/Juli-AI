@@ -89,6 +89,8 @@ CALENDAR_PRESETS = frozenset(
 #: "N ngày" for any N other than the 7 / 30 presets: the last N data days against the N before
 LAST_N = "last_n_days"
 MAX_LAST_N = 10  # "3 hôm nay" .. ten days; 14 and longer ask for a period (the 7 / 30 / 90 presets)
+#: B10: the traffic table (`traffic_table`) takes any "N ngày" / "N tháng" up to this many days
+MAX_WINDOW_DAYS = 730
 
 PERIOD_VI = {
     "yesterday_vs_same_weekday": "Hôm qua",
@@ -206,6 +208,56 @@ def last_n_of(phrase: str | None) -> int | None:
     return n if 2 <= n <= MAX_LAST_N and n not in (7, 30) else None
 
 
+_LONG_DAYS_RX = folded(r"(?<![\d/])(\d{1,3})\s*(ngày|hôm|days?)\b")
+_LONG_MONTHS_RX = folded(r"(?<![\d/])(\d{1,2})\s*(tháng|months?)\b")
+_DM = r"(\d{1,2})\s*/\s*(\d{1,2})(?:\s*/\s*(\d{4}|\d{2}))?"
+_RANGE_RX = folded(r"(?<![\d/])" + _DM + r"\s*(?:–|—|-|đến|tới|to|until)\s*" + _DM + r"(?![\d/])")
+
+
+def long_days_of(phrase: str | None) -> int | None:
+    """N of "90 ngày", "120 days", "3 tháng" (a month = 30 days), 2..`MAX_WINDOW_DAYS`: the
+    traffic table's rolling window (the other answers keep `last_n_of` and the presets)."""
+    text = fold(phrase) if phrase else ""
+    if not text:
+        return None
+    if m := _LONG_DAYS_RX.search(text):
+        n = int(m.group(1))
+    elif m := _LONG_MONTHS_RX.search(text):
+        n = 30 * int(m.group(1))
+    else:
+        return None
+    return n if 2 <= n <= MAX_WINDOW_DAYS else None
+
+
+def explicit_range_of(text: str | None, as_of: date) -> tuple[date, date] | None:
+    """ "01/10–15/11" or "01/10/2026 đến 15/11/2026": (from, to). A missing year is the year of
+    `as_of`, the year before for a start that would lie ahead of it."""
+    m = _RANGE_RX.search(fold(text)) if text else None
+    if m is None:
+        return None
+    d1, m1, y1, d2, m2, y2 = m.groups()
+
+    def year(raw: str | None, default: int) -> int:
+        return default if not raw else int(raw) + (2000 if len(raw) == 2 else 0)
+
+    try:
+        end = date(year(y2, as_of.year), int(m2), int(d2))
+        start = date(year(y1, end.year), int(m1), int(d1))
+        if not y2 and end > as_of:
+            end = end.replace(year=end.year - 1)
+            start = date(year(y1, end.year), int(m1), int(d1))
+        if not y1 and start > end:
+            start = start.replace(year=start.year - 1)
+    except ValueError:
+        return None
+    return (start, end) if start <= end else None
+
+
+def has_explicit_range(text: str | None) -> bool:
+    """The text holds a "dd/mm–dd/mm" range (the year does not matter here)."""
+    return explicit_range_of(text, date(2000, 12, 31)) is not None
+
+
 def window_from_phrase(phrase: str | None) -> str | None:
     """The preset a time phrase names, or None when it names none."""
     for rx, preset in _PHRASES:
@@ -273,7 +325,7 @@ def build_windows(
         kind = {"last_7d_vs_prev_7d": "7d", "last_30d_vs_prev_30d": "30d"}.get(preset)
         cur = resolve_window(kind, as_of=a_) if kind else None
         if cur is None:
-            n = max(1, min(int(n_days or 1), MAX_LAST_N))
+            n = max(1, min(int(n_days or 1), MAX_WINDOW_DAYS))
             cur_t = (a_ - timedelta(days=n - 1), a_)
             span = n
         else:

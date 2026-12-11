@@ -14,7 +14,7 @@ UPDATE = "PYTHONPATH=backend/src:. python -m tests.unit.analytics_agent.bank.rat
 CASE_KEYS = {
     "id", "area", "question", "intents", "jev", "jev_card", "jev_product", "jev_down", "as_of",
     "platform", "now", "template", "then", "parse_fails", "ungated", "writer", "restated", "pg",
-    "paid",
+    "paid", "world",
     "status", "reason", "note", "expect", "agent_script", "open_card", "stored_cards",
 }  # fmt: skip
 EXPECT_KEYS = {
@@ -25,6 +25,7 @@ EXPECT_KEYS = {
 ANSWER_KEYS = {
     "kind", "title_vi", "title_has", "window", "fresh", "rows_have", "first_row", "value_has",
     "screen", "from", "to", "missing_as", "before_screen", "reason_code",
+    "traffic", "notes_have", "n_rows",
 }  # fmt: skip
 SCREENS = (
     "overview.", "overview_prev.", "overview_profit.", "metric_view.", "metric_view_total.",

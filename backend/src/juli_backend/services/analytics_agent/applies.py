@@ -199,6 +199,8 @@ def _scope_button(metric: str, scope: str, when: str) -> dict[str, str]:
 
 def refusal(intent: dict[str, Any], labels: LabelTable) -> Refusal | None:
     """The one line + buttons when the intent's pairing does not apply, else None."""
+    if routing.traffic_question(intent):  # B10: the traffic set, by code (`traffic_table`)
+        return None
     if routing.now_route(intent) is not None:
         return (
             None  # B2: stock / market price are answered by code (`now_answers`), shop or product

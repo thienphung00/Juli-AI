@@ -35,6 +35,8 @@ from juli_backend.services.analytics_agent.windows import (
     build_windows,
     fold,
     folded,
+    has_explicit_range,
+    long_days_of,
     named_months_of,
     split_months,
     window_from_phrase,
@@ -485,6 +487,81 @@ def now_route(intent: dict[str, Any]) -> str | None:
     if freshness_question(intent):
         return "freshness"
     return "market_price" if market_price_question(intent) else None
+
+
+#: B10 (2026-12-11): "chỉ số hiển thị và chuyển đổi", "traffic": the five traffic metrics of one or
+#: more products (or the shop), any period, answered by code (`traffic_table`)
+TRAFFIC_METRICS = ("views", "clicks", "ctr", "orders", "ctor")
+_TRAFFIC_SET_WORDS = folded(
+    r"chỉ số (hiển thị|chuyển đổi|truy cập|lưu lượng)|hiển thị (và|&|,|với) chuyển đổi|"
+    r"chuyển đổi (và|&|,|với) hiển thị|\btraffic\b|lượt xem (và|&|,|với) (lượt )?(click|nhấp)|"
+    r"views? (and|&) (clicks?|conversions?)|impressions? (and|&) conversions?"
+)
+_DATA_WORDS = folded(r"\b(dữ liệu|số liệu|chỉ số)\b")
+_PRODUCT_WORDS = folded(r"sản phẩm|san pham|products?")
+_TRAFFIC_KEYS = (None, "none", *TRAFFIC_METRICS)
+_PRODUCT_SPLIT = re.compile(r"\s*(?:,|;|\+|&|\s+(?:và|va)\s+|\s+(?:với|voi)\s+|\s+and\s+)\s*", re.I)
+
+
+def _other_now_route(intent: dict[str, Any]) -> bool:
+    """A stock / market-price question, or a freshness one with no period of its own ("số liệu đến
+    ngày nào"); "dữ liệu 90 ngày của A" has a period, so it is a data question, not freshness."""
+    route = now_route(intent)
+    if route is None:
+        return False
+    return not (route == "freshness" and long_days_of(str(intent.get("time_phrase") or "")))
+
+
+def traffic_question(intent: dict[str, Any]) -> bool:
+    """B10: the traffic set (Lượt xem, Lượt click, CTR, Đơn hàng, CTOR) of named products or the
+    shop. Its own words ("chỉ số hiển thị và chuyển đổi", "traffic") decide; "dữ liệu / số liệu"
+    alone counts when it names products and no other metric. A why, advice, entity or ranking
+    question is not this route."""
+    if (
+        intent.get("question_type") not in ("status", "compare", "other")
+        or intent.get("asks_why")
+        or wants_advice(intent)
+        or entity_kind(intent) is not None
+        or ranking_of(intent) != "none"
+        or intent.get("metric_key") not in _TRAFFIC_KEYS
+        or _other_now_route(intent)
+    ):
+        return False
+    said = _said(intent)
+    if _TRAFFIC_SET_WORDS.search(said):
+        return True
+    return (
+        intent.get("metric_key") in (None, "none")
+        and named_metric_of(intent) is None
+        and _DATA_WORDS.search(said) is not None
+        and (names_product(intent) or _PRODUCT_WORDS.search(said) is not None)
+    )
+
+
+def product_phrases(intent: dict[str, Any]) -> list[str]:
+    """The product names the seller wrote in one slot ("A và B", "A, B"), one phrase each."""
+    phrase = str(intent.get("product_phrase") or "").strip()
+    if not phrase or not names_product(intent):
+        return []
+    return [p for p in _PRODUCT_SPLIT.split(phrase) if p.strip()]
+
+
+def traffic_window(intent: dict[str, Any]) -> tuple[str | None, int | None]:
+    """(window, n_days) of a traffic question: any "N ngày" / "N tháng" is the rolling `LAST_N`
+    window, dates are "custom" (the engine reads them), else the period the seller named."""
+    if intent.get("explicit_from") and intent.get("explicit_to"):
+        return "custom", None
+    said = str(intent.get("time_phrase") or "")
+    if has_explicit_range(said) or has_explicit_range(str(intent.get("raw_text") or "")):
+        return "custom", None
+    if n := long_days_of(said):
+        return LAST_N, n
+    if named := named_period(intent):
+        return named, None
+    raw = str(intent.get("raw_text") or "")
+    if n := long_days_of(raw):
+        return LAST_N, n
+    return window_from_phrase(raw), None
 
 
 def ad_line_of(intent: dict[str, Any]) -> str | None:
@@ -1136,6 +1213,13 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
         dec.update(outcome="go", mode="lookup", lookup="metric_total", metric=None)
         dec["window"] = window_of(intent)
         return dec if dec["window"] else _ask_period(dec)
+    if traffic_question(intent):  # B10: the traffic set of products, any period, by code
+        window, n_days = traffic_window(intent)
+        dec.update(outcome="go", mode="lookup", lookup="traffic_table", metric=None, window=window)
+        dec["scope"] = "product" if product_phrases(intent) else "shop"
+        if n_days:
+            dec["n_days"] = n_days
+        return dec if window else _ask_period(dec)
     if (now := now_route(intent)) is not None:  # B2: stock / market price, by code (no router)
         dec.update(outcome="go", mode="lookup", lookup=now, metric=None, window=None)
         dec["scope"] = "product" if names_product(intent) else "shop"

@@ -33,6 +33,7 @@ from juli_backend.services.analytics_agent import (
     routing,
     summary,
     tool_loop,
+    traffic_table,
     weekly,
     windows,
     writer,
@@ -743,6 +744,50 @@ async def _run(
         await out.emit({"type": "more", "items": steps})  # #110 rule 8: next steps as buttons
 
 
+async def _traffic_answer(
+    out: _Out,
+    result: AnswerResult,
+    data: DataPort,
+    jev: JevPort,
+    labels: LabelTable,
+    intent: dict[str, Any],
+    dec: dict[str, Any],
+    as_of: date,
+    latest: date | None,
+    restated: str,
+) -> None:
+    """B10: the traffic set of the named products over any window (`traffic_table`), by code."""
+    await out.emit(present.status("checking_data"))
+    got = await traffic_table.run(data, jev, labels, intent, dec, as_of, latest)
+    if got.choice is not None:
+        opts = got.choice["options"]
+        await out.emit(
+            {
+                "type": "needs_choice",
+                "item": "product",
+                "question_vi": routing.QUESTION_VI["product"],
+                "options": opts,
+                "pending": {
+                    "intent": intent,
+                    "dec": {
+                        k: v
+                        for k, v in got.choice["dec"].items()
+                        if k not in ("remaining", "outcome")
+                    },
+                    "remaining": [["product", [o["value"] for o in opts]]],
+                    "turns": dec.get("turns", 0),
+                    "restated": restated,
+                    "anchor": as_of.isoformat(),
+                },
+            }
+        )
+        result.stop_reasons.append("needs_choice")
+        return
+    for ev in got.events:
+        await out.emit(ev)
+    result.stop_reasons.append(got.stop)
+
+
 def _month_not_started(intent: dict[str, Any], dec: dict[str, Any], as_of: date) -> str | None:
     """ "mm/yyyy" when the seller named a month whose first day is after the newest data day."""
     if dec.get("window") != "named_month_vs_previous" or not intent.get("named_month"):
@@ -1064,6 +1109,9 @@ async def _answer_inner(
             await out.emit(_ads_dash(labels, gate_metric))
             result.stop_reasons.append("data_answer")
             return
+    if dec.get("lookup") == "traffic_table" and _platform_has_analytics(req.platform):
+        await _traffic_answer(out, result, data, jev, labels, intent, dec, as_of, latest, restated)
+        return
     item_id: str | None = dec.get("item_id")
     if dec.get("scope") == "product" and not item_id and intent.get("product_phrase"):
         prod, u = await routing.resolve_product(data, jev, intent)

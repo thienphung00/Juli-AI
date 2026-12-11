@@ -11950,6 +11950,395 @@
      "Chưa có số liệu của các ngày sau đó."
     ]
    }
+  },
+  {
+   "id": "traffic-90d-two-products",
+   "area": "periods",
+   "question": "Tôi muốn dữ liệu 90 ngày của găng tay tự hủy và nước rửa chén",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "last 90 days",
+     "product_phrase": "găng tay tự hủy và nước rửa chén"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/07–07/10",
+      "n_rows": 2,
+      "rows_have": [
+       "Găng tay tự hủy sinh học STAHAUS",
+       "Nước rửa chén Ory 500ml"
+      ],
+      "notes_have": [
+       "Nước rửa chén Ory 500ml: thiếu số liệu hiển thị 5 ngày",
+       "Kỳ trước chỉ có số liệu hiển thị 39/90 ngày"
+      ],
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       },
+       {
+        "item_id": "1002",
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-120d-views-conversion",
+   "area": "periods",
+   "question": "cho tôi xem các chỉ số hiển thị và chuyển đổi của găng tay tự hủy và nước rửa chén 120 ngày",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "120 days",
+     "product_phrase": "găng tay tự hủy và nước rửa chén"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/06–07/10",
+      "n_rows": 2,
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-06-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-02-11",
+        "prev_to": "2026-06-09"
+       },
+       {
+        "item_id": "1002",
+        "from": "2026-06-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-02-11",
+        "prev_to": "2026-06-09"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-180d-short-history-no-comparison",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi của găng tay tự hủy 180 ngày",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "180 days",
+     "product_phrase": "găng tay tự hủy"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "01/06–07/10",
+      "n_rows": 1,
+      "notes_have": [
+       "Shop chỉ có số liệu hiển thị từ 01/06/2026 (129 ngày)."
+      ],
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-06-01",
+        "to": "2026-10-07",
+        "no_comparison": true
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-explicit-range",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi của găng tay tự hủy và nước rửa chén từ 01/08 đến 31/08",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "from 01/08 to 31/08",
+     "explicit_from": "2026-08-01",
+     "explicit_to": "2026-08-31",
+     "product_phrase": "găng tay tự hủy và nước rửa chén"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "01/08–31/08",
+      "n_rows": 2,
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-08-01",
+        "to": "2026-08-31",
+        "prev_from": "2026-07-01",
+        "prev_to": "2026-07-31"
+       },
+       {
+        "item_id": "1002",
+        "from": "2026-08-01",
+        "to": "2026-08-31",
+        "prev_from": "2026-07-01",
+        "prev_to": "2026-07-31"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-range-from-the-words",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi của găng tay tự hủy 01/08–31/08",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "01/08-31/08",
+     "product_phrase": "găng tay tự hủy"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "01/08–31/08",
+      "n_rows": 1,
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-08-01",
+        "to": "2026-08-31",
+        "prev_from": "2026-07-01",
+        "prev_to": "2026-07-31"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-months-no-accent",
+   "area": "periods",
+   "question": "chi so hien thi va chuyen doi cua gang tay tu huy va nuoc rua chen 3 thang",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "3 months",
+     "product_phrase": "gang tay tu huy va nuoc rua chen"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/07–07/10",
+      "n_rows": 2,
+      "traffic": [
+       {
+        "item_id": "1001",
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       },
+       {
+        "item_id": "1002",
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-no-products-shop-row",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi 90 ngày",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "last 90 days"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/07–07/10",
+      "n_rows": 1,
+      "rows_have": [
+       "Cả shop"
+      ],
+      "notes_have": [
+       "Gửi tên sản phẩm để xem từng sản phẩm."
+      ],
+      "traffic": [
+       {
+        "item_id": null,
+        "from": "2026-07-10",
+        "to": "2026-10-07",
+        "prev_from": "2026-04-11",
+        "prev_to": "2026-07-09"
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-shop-short-history",
+   "area": "periods",
+   "question": "chỉ số hiển thị và chuyển đổi của shop 90 ngày",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "traffic and conversion metrics",
+     "time_phrase": "last 90 days"
+    }
+   ],
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "24/09–07/10",
+      "n_rows": 1,
+      "notes_have": [
+       "Shop chỉ có số liệu hiển thị từ 24/09/2026 (14 ngày)."
+      ],
+      "traffic": [
+       {
+        "item_id": null,
+        "from": "2026-09-24",
+        "to": "2026-10-07",
+        "no_comparison": true
+       }
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
+  },
+  {
+   "id": "traffic-data-words-two-products",
+   "area": "periods",
+   "question": "Tôi muốn dữ liệu 90 ngày của 2 sản phẩm",
+   "intents": [
+    {
+     "question_type": "status",
+     "metric_phrase": "dữ liệu của 2 sản phẩm",
+     "time_phrase": "last 90 days"
+    }
+   ],
+   "world": "long",
+   "expect": {
+    "stop": [
+     "data_answer"
+    ],
+    "answers": [
+     {
+      "kind": "metric_list",
+      "title_vi": "Hiển thị và chuyển đổi",
+      "window": "10/07–07/10",
+      "n_rows": 1,
+      "notes_have": [
+       "Gửi tên sản phẩm để xem từng sản phẩm."
+      ]
+     }
+    ],
+    "require": [
+     "Số liệu đến hết 07/10."
+    ]
+   }
   }
  ]
 }

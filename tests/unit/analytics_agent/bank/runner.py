@@ -549,6 +549,90 @@ async def creator_handles(factory: SessionFactory, shop_id: Any) -> frozenset[st
         return frozenset(str(v) for v in (await s.scalars(q.distinct())).all() if v)
 
 
+async def _traffic_truth(
+    factory: SessionFactory, shop_id: Any, item: str | None, a: date, b: date
+) -> dict[str, float | None]:
+    """B10: the five traffic figures of [a, b] read straight from the tables (an oracle apart from
+    the answer's code): views / clicks of the days that have both, the orders of those days."""
+    from sqlalchemy import select
+
+    from juli_backend.models.shopee_metrics import (
+        ShopeeProductMetricsDaily,
+        ShopeeShopMetricsDaily,
+        ShopeeSourceMetricsDaily,
+    )
+
+    async with factory() as s:
+        if item is None:
+            q = select(ShopeeShopMetricsDaily).where(
+                ShopeeShopMetricsDaily.shop_id == shop_id,
+                ShopeeShopMetricsDaily.complete.is_(True),
+                ShopeeShopMetricsDaily.day.between(a, b),
+            )
+            shop_rows = [x for x in (await s.scalars(q)).all() if x.views is not None]
+            traffic = {x.day: (x.views, x.product_clicks, x.orders) for x in shop_rows}
+        else:
+            src = select(ShopeeSourceMetricsDaily).where(
+                ShopeeSourceMetricsDaily.shop_id == shop_id,
+                ShopeeSourceMetricsDaily.item_id == item,
+                ShopeeSourceMetricsDaily.day.between(a, b),
+            )
+            po = select(ShopeeProductMetricsDaily).where(
+                ShopeeProductMetricsDaily.shop_id == shop_id,
+                ShopeeProductMetricsDaily.item_id == item,
+                ShopeeProductMetricsDaily.day.between(a, b),
+            )
+            orders = {x.day: x.orders for x in (await s.scalars(po)).all()}
+            traffic = {
+                x.day: (x.views, x.clicks, orders.get(x.day, 0))
+                for x in (await s.scalars(src)).all()
+                if x.views is not None
+            }
+    if not traffic:
+        return dict.fromkeys(("views", "clicks", "ctr", "orders", "ctor"))
+    v = float(sum(t[0] for t in traffic.values()))
+    c = float(sum(t[1] for t in traffic.values()))
+    o = float(sum(t[2] for t in traffic.values()))
+    return {"views": v, "clicks": c, "ctr": c / v if v else None, "orders": o,
+            "ctor": o / c if c else None}  # fmt: skip
+
+
+async def _traffic_check(
+    r: Any, j: int, a: dict[str, Any], want: dict[str, Any], factory: SessionFactory, shop_id: Any
+) -> None:
+    """`traffic`: per row, the figures of its window (and of the one before) against the tables."""
+    rows = {x.get("item_id"): x for x in a.get("rows") or []}
+    for spec in want["traffic"]:
+        row = rows.get(spec.get("item_id"))
+        if row is None:
+            r.problems.append(f"answer[{j}] no row for {spec.get('item_id')!r}")
+            continue
+        cells = {c["metric"]: c for c in row["cells"]}
+        windows_ = [("value", spec["from"], spec["to"])]
+        if spec.get("prev_from"):
+            windows_.append(("before", spec["prev_from"], spec["prev_to"]))
+        for key, lo, hi in windows_:
+            truth = await _traffic_truth(
+                factory,
+                shop_id,
+                spec.get("item_id"),
+                date.fromisoformat(lo),
+                date.fromisoformat(hi),
+            )
+            for metric, want_v in truth.items():
+                got = cells[metric].get(key)
+                ok = (got is None and want_v is None) or (
+                    got is not None
+                    and want_v is not None
+                    and abs(got - want_v) <= 1e-9 * max(1, abs(want_v))
+                )
+                r.need(
+                    ok, f"answer[{j}] {spec.get('item_id')} {metric} {key} {got!r} != {want_v!r}"
+                )
+        if spec.get("no_comparison"):
+            r.need(all("before" not in c for c in cells.values()), f"answer[{j}] has a comparison")
+
+
 def _is_ads_dash(answer: dict[str, Any]) -> bool:
     """The TikTok gate's dash ("—", reason `ads_scope_missing`): it reads no data, so it has no
     data day to show (only this reason is exempt from the period / freshness line rule)."""
@@ -647,6 +731,17 @@ async def check(
             labels = [x.get("label_vi") for x in a.get("rows") or []]
             for name in want["rows_have"]:
                 r.need(name in labels, f"answer[{j}] rows {labels} lack {name!r}")
+        if "traffic" in want:
+            await _traffic_check(r, j, a, want, factory, shop_id)
+        if "notes_have" in want:
+            notes = " | ".join(a.get("notes_vi") or [])
+            for frag in want["notes_have"]:
+                r.need(frag in notes, f"answer[{j}] notes {notes!r} lack {frag!r}")
+        if "n_rows" in want:
+            r.need(
+                len(a.get("rows") or []) == want["n_rows"],
+                f"answer[{j}] rows {len(a.get('rows') or [])}",
+            )
         if "first_row" in want:
             rows = a.get("rows") or []
             first = rows[0].get("item_id") or rows[0].get("label_vi") if rows else None
