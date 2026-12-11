@@ -89,7 +89,7 @@ W50b (grill 2026-12-07 G9/G10; components + rules from fasttrack/components.py, 
   msg --read (--batch B | --to X)        unread ones); --read marks them read
 
 W52 live results (owner D359/D360; the deploy workflow's live-check / screen-walk jobs):
-  live-result TAG --new N --pre M --metrics K --run-id R [--unverifiable Z]
+  live-result TAG --new N --pre M --metrics K --run-id R [--unverifiable Z] [--disk P]
               [--screens S --screen-mismatches X --screen-failed F]
                                          record the tag's live result (deploy_watch.py does it
                                          from the job logs); new 0 auto-fills `done` for every
@@ -839,6 +839,20 @@ def _first_commit_after(base: str | None, branch: str) -> int | None:
     return int(first[0]) if first else None
 
 
+def _merge_that_brought_in(branch: str, ref: str) -> str | None:
+    """The first merge on `ref`'s first-parent line whose second side holds `branch` (and whose
+    first parent does not): the merge of that slice. None for a fast-forward or no such ref."""
+    merges = git(
+        "rev-list", "--first-parent", "--merges", "--reverse", f"{branch}..{ref}", check=False
+    ).splitlines()
+    for m in merges:
+        if is_ancestor(branch, m):
+            if is_ancestor(branch, f"{m}^1"):
+                return None  # already on the first-parent line: fast-forwarded
+            return m
+    return None
+
+
 def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
     """Time of the slice's first commit. Normally the commits since the merge-base with the batch
     branch. A track already MERGED into the batch has none there (its tip is in the batch), so the
@@ -852,6 +866,13 @@ def first_slice_commit_time(branch: str, batch_ref: str) -> int | None:
             if ct is not None:
                 return ct
             break
+    # b10: merged already. The slice's own commits are those its merge brought in (M^1..branch);
+    # the deploy merge-base below would date them at the batch's first commit, or find none at
+    # all once the batch is in the deploy tip (t1g4 after PR 2430).
+    for ref in (f"origin/{batch_ref}", batch_ref):
+        merge = _merge_that_brought_in(branch, ref)
+        if merge:
+            return _first_commit_after(f"{merge}^1", branch)
     # origin first: a local deploy branch checked out in an old worktree can be weeks behind,
     # and an old merge-base dates the slice's first commit far too early.
     for ref in (f"origin/{DEPLOY_BRANCH}", DEPLOY_BRANCH):
@@ -2612,7 +2633,10 @@ LIVE_GATE_LOOKBACK = 5  # newest tags walked to find the last successful deploy
 LIVE_LINE_RE = re.compile(
     r"LIVE_CHECK tag=(?P<tag>[A-Za-z0-9._-]+) shops=(?P<shops>\d+) metrics=(?P<metrics>\d+) "
     r"new=(?P<new>\d+) pre_existing=(?P<pre>\d+) unverifiable=(?P<unverifiable>\d+)"
+    r"(?: disk=(?P<disk>\d+)%)?"
 )
+#: B10 (TD-05): a live result whose VPS disk is this full or fuller adds a critical item.
+DISK_ALERT_PCT = 85
 SCREEN_LINE_RE = re.compile(
     r"SCREEN_WALK tag=(?P<tag>[A-Za-z0-9._-]+) screens=(?P<screens>\d+) "
     r"mismatches=(?P<mismatches>\d+)(?: failed=(?P<failed>\d+))?(?: shops=(?P<shops>\d+))?"
@@ -2737,6 +2761,7 @@ def record_live_result(
     run_id: int | None,
     unverifiable: int | None = None,
     screen: dict[str, Any] | None = None,
+    disk: int | None = None,
 ) -> list[str]:
     """Record the tag's live result. new == 0: every `ready` slice of every batch the tag contains
     becomes `done` with evidence `live-check run R: metrics K new 0` (the LIVE row), except slices
@@ -2757,6 +2782,8 @@ def record_live_result(
     }
     if screen:
         live["screen"] = screen
+    if disk is not None:
+        live["disk"] = disk
     t["live"] = live
     event("live-result", tag=tag, new=new, pre=pre, metrics=metrics, run_id=run_id, screen=screen)
     lines = [f"live result {tag}: metrics {metrics} new {new} pre-existing {pre} (run {run_id})"]
@@ -2766,6 +2793,8 @@ def record_live_result(
             f"{screen.get('mismatches')} failed {screen.get('failed', 0)}"
         )
     contained, fresh = batches_in_tag(st, tag)
+    if disk is not None:
+        lines.extend(_disk_alert(st, tag, disk, fresh or contained))
     if new == 0:
         evidence = f"live-check run {run_id}: metrics {metrics} new 0"
         for name in contained:
@@ -2822,6 +2851,35 @@ def _fill_from_run(st: dict[str, Any], t: dict[str, Any], fetch: Any) -> None:
     apply_run_info(st, t["tag"], info, t["run_id"])
 
 
+def _disk_alert(st: dict[str, Any], tag: str, disk: int, batches: list[str]) -> list[str]:
+    """B10 (TD-05): the VPS disk after the deploy; at DISK_ALERT_PCT or more a critical item
+    `DISK-<tag time>` on each batch the tag brought (once)."""
+    if disk < DISK_ALERT_PCT:
+        return [f"disk {tag}: {disk}% used"]
+    item_id = "DISK-" + tag.rsplit("-", 1)[-1]
+    lines = [f"disk {tag}: {disk}% used (>= {DISK_ALERT_PCT}%)"]
+    for name in batches:
+        if find_items(st, item_id, name):
+            continue
+        st["items"].append(
+            {
+                "id": item_id,
+                "batch": name,
+                "track": "c-infra",
+                "text": f"VPS disk {disk}% used after {tag}: see what grew (df -h, du -sh ~/releases "
+                "~/fasttrack-artifacts ~/.cache/*); the deploy keeps 2 releases and 2 artifacts",
+                "status": "todo",
+                "severity": "critical",
+                "evidence": "",
+                "at": now(),
+                "updated_at": now(),
+            }
+        )
+        event("item-add", id=item_id, batch=name, track="c-infra", severity="critical")
+        lines.append(f"critical item {item_id} added to {name}")
+    return lines
+
+
 def apply_run_info(st: dict[str, Any], tag: str, info: dict[str, Any], run_id: int) -> list[str]:
     """Store run_live_jobs() output on the tag; a counts line becomes the live result."""
     i = _tag_index(st, tag)
@@ -2843,6 +2901,7 @@ def apply_run_info(st: dict[str, Any], tag: str, info: dict[str, Any], run_id: i
             run_id=run_id,
             unverifiable=int(live["unverifiable"]),
             screen=info.get("screen"),
+            disk=int(live["disk"]) if live.get("disk") is not None else None,
         )
     if info.get("screen") and t.get("live"):
         t["live"]["screen"] = info["screen"]
@@ -2914,6 +2973,7 @@ def live_command(st: dict[str, Any], args: argparse.Namespace) -> int:
             run_id=args.run_id,
             unverifiable=args.unverifiable,
             screen=screen,
+            disk=args.disk,
         )
         refused = [x for x in lines if x.startswith("REFUSED")]
         for x in lines:
@@ -3155,6 +3215,7 @@ def main(argv: list[str] | None = None) -> int:
     lr.add_argument("--screens", type=int)
     lr.add_argument("--screen-mismatches", type=int)
     lr.add_argument("--screen-failed", type=int)
+    lr.add_argument("--disk", type=int, help="B10: VPS disk %% used after the deploy")
     lw = sub.add_parser("live-waive", help="W52: owner waiver for a tag's live result")
     lw.add_argument("tag")
     lw.add_argument("--approved-by", required=True, help='e.g. "owner 2026-12-08"')

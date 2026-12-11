@@ -439,8 +439,11 @@ def test_vps_script_passes_only_the_counts_line_and_live_checks_exit(vps: dict[s
     vps["py"].chmod(0o755)
     r = _vps(vps)
     assert r.returncode == 1
-    assert r.stdout == (
-        f"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=1 pre_existing=0 unverifiable=4\n"
+    # B10: the line ends with the disk the deploy left (`disk=NN%`), the only other digits
+    assert re.fullmatch(
+        rf"LIVE_CHECK tag={TAG} shops=2 metrics=16 new=1 pre_existing=0 unverifiable=4 "
+        r"disk=\d{1,3}%\n",
+        r.stdout,
     )
     assert r.stderr == ""
     args = (home / "args.txt").read_text().split()
@@ -476,13 +479,16 @@ def test_vps_script_ignores_a_leftover_shop_list_with_one_word(vps: dict[str, An
     )
     r = _vps(vps)
     assert r.returncode == 0
-    assert r.stdout == (
-        f"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4 "
-        "ignored=LIVE_CHECK_SHOPS\n"
+    assert re.fullmatch(
+        rf"LIVE_CHECK tag={TAG} shops=3 metrics=16 new=0 pre_existing=0 unverifiable=4 "
+        r"disk=\d{1,3}% ignored=LIVE_CHECK_SHOPS\n",
+        r.stdout,
     )
     args = (home / "args.txt").read_text()
     assert SHOP_ID not in args and "--all-shops" in args.split()
-    assert state.parse_live_line(r.stdout) == {
+    parsed = state.parse_live_line(r.stdout) or {}
+    assert isinstance(parsed.pop("disk"), int)  # B10
+    assert parsed == {
         "tag": TAG, "shops": 3, "metrics": 16, "new": 0, "pre": 0, "unverifiable": 4,
     }  # fmt: skip
 
@@ -902,6 +908,32 @@ def test_screen_walk_selectors_exist_in_the_demo_source() -> None:
     all_src = "\n".join(p.read_text() for p in (SRC / "components").rglob("*.tsx"))
     for k in ("form", "email_label", "password_label"):
         assert sign_in[k] in all_src, k
+
+
+def test_b10_headline_values_read_the_value_span_not_the_shift_arrow() -> None:
+    """b10 walk: `span >> nth=-1` read the Shift arrow ("▲ 75 %") as the ads value. The cost and
+    margin lines are <label span><value span>[<Shift>]: the value is the 2nd direct child span."""
+    lines = {h["testid"]: h["value"] for h in SCREENS["overview"]["headline"]}
+    assert lines["sa-cost-ads"] == lines["sa-margin"] == ":scope > span:nth-of-type(2)"
+    assert "<span>{money(v)}</span>\n        <Shift good={-1}" in TONG_QUAN
+    assert "<span>{pp(v, 1)}</span>" in TONG_QUAN
+
+
+def test_b10_skipped_shop_accepts_the_no_data_card_and_one_switch_item() -> None:
+    """b10 walk: a shop the API check skipped shows the no-data card, not the tiles; with one switch
+    target the app labels it only "Đổi shop"."""
+    ui = (SRC / "components" / "shopee-analytics" / "ui.tsx").read_text()
+    assert (
+        SCREENS["overview"]["no_data"]
+        == '[data-testid^="sa-refusal-"], [data-testid="sa-not-materialized"]'
+    )
+    assert "data-testid={`sa-refusal-${resource.refusal}`}" in ui
+    assert 'testId = "sa-not-materialized"' in ui
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text()
+    assert "shop.skipped ? tiles.or(empty).first() : tiles" in spec
+    assert "(await named.count()) === 0 && (await items.count()) === 1" in spec
+    header = (SRC / "components" / "app-shell" / "shop-header.tsx").read_text()
+    assert "sampleShop && switchTargets.length === 1 ? SAMPLE_SHOP_SWITCH_LABEL" in header
 
 
 def test_main_playwright_config_never_runs_the_live_walk() -> None:
@@ -1481,3 +1513,106 @@ def test_the_spec_picks_the_shop_by_kind_and_switches_to_the_sandbox_pin() -> No
     assert "label.startsWith(`${kind} `)" in spec
     assert "async function ensurePlatform" in spec
     assert spec.index("await signIn(page)") < spec.index("await ensurePlatform(")
+
+
+# ---------------------------------------------------------------------------- b10 tc-pipeline
+def test_screen_walk_that_stops_early_still_prints_counts_and_the_step(
+    vps: dict[str, Any],
+) -> None:
+    """B9-screen-walk-1-failed: the batch-8 walk died before its summary (`error=exit1
+    last-error="1 failed"`). The spec now writes counts plus a fixed step word on every stop."""
+    _node_env(vps)
+    body = (
+        'echo "SCREEN_WALK tag=$LIVE_SCREEN_TAG screens=0 mismatches=0 failed=1 stopped=sign-in" '
+        '>"$LIVE_SCREEN_OUT_DIR/screen-summary.txt"\nexit 1'
+    )
+    _screen_home(vps, browser=True, playwright_body=body)
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (
+        1,
+        f"SCREEN_WALK tag={TAG} screens=0 mismatches=0 failed=1 shops=1 stopped=sign-in "
+        "sandbox=no-shop\n",
+    )
+    assert state.parse_screen_line(r.stdout)["failed"] == 1
+
+
+def test_sandbox_walk_stop_word_is_prefixed(vps: dict[str, Any]) -> None:
+    _node_env(vps)
+    body = (
+        'if [ "$LIVE_SCREEN_KIND" = sandbox ]; then X="screens=0 mismatches=0 failed=1 '
+        'stopped=switch"; else X="screens=5 mismatches=0 failed=0"; fi\n'
+        'echo "SCREEN_WALK tag=$LIVE_SCREEN_TAG $X" >"$LIVE_SCREEN_OUT_DIR/screen-summary.txt"\n'
+        '[ "$LIVE_SCREEN_KIND" = sandbox ] && exit 1\nexit 0'
+    )
+    _screen_home(vps, browser=True, playwright_body=body)
+    _api_two(vps)
+    r = _vps(vps, "screen")
+    assert (r.returncode, r.stdout) == (
+        1,
+        f"SCREEN_WALK tag={TAG} screens=5 mismatches=0 failed=1 shops=2 sandbox-stopped=switch\n",
+    )
+
+
+def test_last_error_prefers_the_real_error_over_playwrights_count_line(
+    vps: dict[str, Any],
+) -> None:
+    _node_env(vps)
+    body = (
+        'echo "    Error: page.waitForURL: Timeout 30000ms exceeded."\n'
+        'echo "  1 failed"\necho "    [chromium] screen walk"\nexit 1'
+    )
+    _screen_home(vps, browser=True, playwright_body=body)
+    r = _vps(vps, "screen")
+    assert r.returncode == 2
+    assert 'last-error="Error: page.waitForURL: Timeout 30000ms exceeded."' in r.stdout
+
+
+def test_non_ascii_login_is_redacted_in_its_url_encoded_form(vps: dict[str, Any]) -> None:
+    """B9-t4-redact-nonascii: url_encode sign-extended bytes >= 0x80 (%FFFFFFFFFFFFFFC3)."""
+    _node_env(vps)
+    pw_raw = "mật-khẩu-é"  # fabricated
+    forms = [quote(pw_raw, safe=""), quote(pw_raw, safe="").lower(), quote_plus(pw_raw)]
+    line = "Error: goto " + " ".join(forms)
+    _screen_home(vps, browser=True, playwright_body=f"printf '%s\\n' '{line}' >&2\nexit 1")
+    (vps["home"] / "juli-live-check.env").write_text(
+        f"LIVE_SCREEN_EMAIL={SECRET_EMAIL}\nLIVE_SCREEN_PASSWORD={pw_raw}\n"
+    )
+    r = _vps(vps, "screen")
+    assert r.returncode == 2 and "***" in r.stdout
+    for form in forms:
+        assert form not in r.stdout + r.stderr, form
+    assert "%C3" not in r.stdout.upper()
+
+
+def test_the_spec_writes_a_summary_on_every_early_stop() -> None:
+    spec = (REPO / "apps/demo/e2e/live/screen-walk.spec.ts").read_text()
+    for word in ('"no-shop"', '"sign-in"', '"switch"'):
+        assert f"stopped = {word}" in spec, word
+    assert "stopped=${stopped}" in spec
+    body = spec[spec.index('test("screen walk') :]
+    assert body.count("await signIn(page);") == 1
+    assert "try {\n    await signIn(page);" in body  # a sign-in error still writes the summary
+
+
+def test_b10_live_line_carries_the_vps_disk() -> None:
+    base = f"LIVE_CHECK tag={TAG} shops=4 metrics=24 new=0 pre_existing=0 unverifiable=4"
+    assert "disk" not in (state.parse_live_line(base) or {})
+    assert (state.parse_live_line(base + " disk=44% ignored=LIVE_CHECK_SHOPS") or {})["disk"] == 44
+
+
+def test_b10_live_result_below_the_disk_alert_adds_no_item(repo: dict) -> None:
+    args = ["live-result", TAG, "--new", "0", "--pre", "0", "--metrics", "16", "--run-id", "2"]
+    assert state.main([*args, "--disk", "44"]) == 0
+    st = _st()
+    assert not [i for i in st["items"] if i["id"].startswith("DISK-")]
+    assert next(t for t in st["tags"] if t["tag"] == TAG)["live"]["disk"] == 44
+
+
+def test_b10_live_result_at_the_disk_alert_adds_one_critical_item(repo: dict) -> None:
+    args = ["live-result", TAG, "--new", "0", "--pre", "0", "--metrics", "16", "--run-id", "2"]
+    assert state.main([*args, "--disk", "91"]) == 0
+    state.main([*args, "--disk", "91"])
+    disk = [i for i in _st()["items"] if i["id"] == "DISK-20261208T1200Z"]
+    assert [(i["severity"], i["track"], i["status"]) for i in disk] == [
+        ("critical", "c-infra", "todo")
+    ]

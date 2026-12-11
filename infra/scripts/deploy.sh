@@ -38,7 +38,13 @@ CANONICAL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RELEASES_ROOT="${RELEASES_ROOT:-$HOME/releases}"
 RECORDS_DIR="${RECORDS_DIR:-${RELEASES_ROOT}/records}"
 NGINX_UPSTREAM_DIR="${NGINX_UPSTREAM_DIR:-/etc/nginx/juli}"
-KEEP_RELEASES="${KEEP_RELEASES:-3}"
+# B10 (TD-05): live + previous. A rollback returns to the previous release; older ones only fill
+# the disk (~1.5 GB each).
+KEEP_RELEASES="${KEEP_RELEASES:-2}"
+# The tarballs fasttrack-deploy.yml copies here and deploy-demo-release.sh's unpack cache.
+ARTIFACT_TARBALL_DIR="${ARTIFACT_TARBALL_DIR:-$HOME/fasttrack-artifacts}"
+ARTIFACT_CACHE_ROOT="${ARTIFACT_CACHE_ROOT:-$HOME/.cache/juli-release-artifacts}"
+KEEP_ARTIFACTS="${KEEP_ARTIFACTS:-2}"
 CANDIDATE_TIMEOUT_SECS="${CANDIDATE_TIMEOUT_SECS:-120}"
 PUBLIC_CHECK_TIMEOUT_SECS="${PUBLIC_CHECK_TIMEOUT_SECS:-45}"
 # E10 (P68): seconds to let in-flight requests finish on the drained API slot after the
@@ -57,6 +63,8 @@ VERIFY_HARNESS="${CANONICAL_ROOT}/infra/scripts/verify-release-assets.sh"
 
 # shellcheck source=infra/scripts/lib/prune-releases.sh
 source "${CANONICAL_ROOT}/infra/scripts/lib/prune-releases.sh"
+# shellcheck source=infra/scripts/lib/prune-artifacts.sh
+source "${CANONICAL_ROOT}/infra/scripts/lib/prune-artifacts.sh"
 
 log()  { printf '\n== %s ==\n' "$*"; }
 note() { printf '   %s\n' "$*"; }
@@ -872,6 +880,10 @@ main() {
     printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${sha}" "${release_dir}" \
         >> "${RELEASES_ROOT}/deploy-history.log"
     prune_release_worktrees "${CANONICAL_ROOT}" "${RELEASES_ROOT}" "${KEEP_RELEASES}" "${release_dir}"
+    log "pruning release artifacts (keeping live + newest ${KEEP_ARTIFACTS} per app)"
+    prune_release_artifacts "${RELEASES_ROOT}" "${KEEP_ARTIFACTS}" "${ARTIFACT_TARBALL_DIR}" \
+        "${ARTIFACT_CACHE_ROOT}" "${sha}"
+    note "disk: $(disk_used_pct "${RELEASES_ROOT}")% used"
     record_close "completed"
     log "deploy complete: ${sha}"
 }

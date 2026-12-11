@@ -177,3 +177,64 @@ def test_a_slice_already_carrying_the_batch_prefix_finds_the_track_branch(
     monkeypatch.chdir(r)
     assert state.default_track_branch("b9-t4-pipeline", BATCH) == "fasttrack/b9-t4-pipeline"
     assert state.default_track_branch("b9-nothing", BATCH) == "HEAD"
+
+
+# ---- b10: a merged slice is dated by its own commits (B9-ready-merged-slice-first-commit) ----
+
+
+def _merged_batch_repo(r: Path) -> None:
+    """deploy base -> batch gets another slice's commit -> slice cut AFTER it -> slice merged."""
+    r.mkdir()
+    _git(r, "init", "-q", "-b", DEPLOY)
+    _commit(r, "base", 1_700_001_000)
+    _git(r, "checkout", "-q", "-b", BATCH)
+    _commit(r, "other-slice", 1_700_002_000)
+    _git(r, "checkout", "-q", "-b", "fasttrack/b9-t1g4")
+    _commit(r, "g4-1", 1_700_004_000)
+    _commit(r, "g4-2", 1_700_005_000)
+    _git(r, "checkout", "-q", BATCH)
+    _commit(r, "after", 1_700_004_500)
+    _git(r, "merge", "-q", "--no-ff", "-m", "merge g4", "fasttrack/b9-t1g4", when=1_700_006_000)
+
+
+def test_a_merged_slice_is_dated_by_its_own_first_commit_not_the_batchs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = tmp_path / "r"
+    _merged_batch_repo(r)
+    monkeypatch.chdir(r)
+    # the deploy merge-base dates it at other-slice (1_700_002_000), too early
+    assert state.first_slice_commit_time("fasttrack/b9-t1g4", BATCH) == 1_700_004_000
+
+
+def test_a_slice_still_has_commits_after_the_batch_reached_the_deploy_tip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t1g4 after PR 2430: the batch is in the deploy tip, so the deploy merge-base is the slice tip
+    and the old code said "no slice commits to compare against"."""
+    r = tmp_path / "r"
+    _merged_batch_repo(r)
+    _git(r, "checkout", "-q", DEPLOY)
+    _git(r, "merge", "-q", "--no-ff", "-m", "batch PR", BATCH, when=1_700_007_000)
+    monkeypatch.chdir(r)
+    assert state.first_slice_commit_time("fasttrack/b9-t1g4", BATCH) == 1_700_004_000
+
+
+def test_a_fast_forwarded_slice_falls_back_without_a_wrong_merge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = tmp_path / "r"
+    r.mkdir()
+    _git(r, "init", "-q", "-b", DEPLOY)
+    _commit(r, "base", 1_700_001_000)
+    _git(r, "checkout", "-q", "-b", BATCH)
+    _git(r, "checkout", "-q", "-b", "fasttrack/b9-ff")
+    _commit(r, "ff-1", 1_700_003_000)
+    _git(r, "checkout", "-q", BATCH)
+    _git(r, "merge", "-q", "--ff-only", "fasttrack/b9-ff")
+    _git(r, "checkout", "-q", "-b", "fasttrack/b9-z")
+    _commit(r, "z", 1_700_004_000)
+    _git(r, "checkout", "-q", BATCH)
+    _git(r, "merge", "-q", "--no-ff", "-m", "merge z", "fasttrack/b9-z", when=1_700_005_000)
+    monkeypatch.chdir(r)
+    assert state.first_slice_commit_time("fasttrack/b9-ff", BATCH) == 1_700_003_000
