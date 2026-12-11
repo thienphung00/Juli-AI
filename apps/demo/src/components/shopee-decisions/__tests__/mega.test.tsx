@@ -55,7 +55,7 @@ describe("thẻ mega sale", () => {
     first.unmount();
     renderReco(<CardPage from={null} id="card-mega" />, fakeReco({ detail: detailOf(megaCard(), { status: "approved" }) }));
     await screen.findByTestId("sd-mega");
-    // same card id and shop key as the first render: the read cache may show the editable copy until the approved one lands
+    // same card id and shop key as the first render: unmount cleared the read cache (vitest.setup), so no editable copy shows
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Bỏ (Giảm|Voucher|Đổi)/ })).toBeNull());
     expect(screen.queryByRole("button", { name: /^Duyệt V1$/ })).toBeNull();
   });
