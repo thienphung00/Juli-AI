@@ -208,3 +208,114 @@ async def test_a_served_native_job_with_a_planned_start_today_or_none_is_unchang
     for day in (None, lifecycle.vn_day(NOW)):
         await _plan(session, ids[0], day)
         assert await _served_payload(session, seeded) == job.payload
+
+
+# ----------------------------------------------------------------------------- batch-10 B
+
+
+async def test_a_later_version_serves_its_own_chosen_end_not_the_base_cards(
+    session, shop, monkeypatch
+):
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])
+    (job,) = await _jobs(session, seeded)
+    day = lifecycle.vn_day(NOW) + timedelta(days=6)
+    await _plan(session, ids[0], day)
+    base_end, v2_end = day + timedelta(days=3), day + timedelta(days=9)
+    real = fill_queue.store.card_payload
+
+    async def card_payload(sess, shop_id, card_id):
+        card = dict(await real(sess, shop_id, card_id) or {})
+        card["inputs"] = {**(card.get("inputs") or {}), "end": base_end.isoformat()}
+        card["versions"] = [
+            {"version": 1, "inputs": card["inputs"]},
+            {"version": 2, "inputs": {**card["inputs"], "end": v2_end.isoformat()}},
+        ]
+        return card
+
+    monkeypatch.setattr(fill_queue.store, "card_payload", card_payload)
+    await session.execute(update(type(job)).where(type(job).id == job.id).values(version=2))
+    await session.commit()
+    payload = await _served_payload(session, seeded)
+    assert payload["ends_at"] == _shopee(v2_end, 23, 59)
+    shown = await fill_queue.jobs_of_card(session, seeded.shop_id, ids[0], now=NOW)
+    assert shown[0]["payload"]["ends_at"] == _shopee(v2_end, 23, 59)
+
+
+async def test_a_native_job_served_after_its_stored_start_never_sends_a_past_start(session, shop):
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])
+    (job,) = await _jobs(session, seeded)
+    stored = dict(job.payload)
+    later = NOW + timedelta(days=3)  # the card's planned start (None or today) is long behind
+    for day in (None, lifecycle.vn_day(later)):
+        await _plan(session, ids[0], day)
+        (row,) = await fill_queue.jobs_for_shop(session, seeded.shop_id, now=later)
+        start = fill_queue._shopee_dt(row["payload"]["starts_at"])
+        assert start >= fill_queue._local_now(later) + timedelta(minutes=10), day
+        end = fill_queue._shopee_dt(row["payload"]["ends_at"])
+        assert end >= start + timedelta(hours=1)
+    assert job.payload == stored  # computed at serve time, never written back
+
+
+def test_a_past_start_moves_to_the_earliest_per_form_and_keeps_a_later_one():
+    now = datetime(2026, 10, 20, 3, 5)  # 10:05 VN
+    old = {
+        "starts_at": _shopee(date(2026, 10, 8), 12),
+        "ends_at": _shopee(date(2026, 10, 9), 11, 59),
+    }
+    for job_kind, want in (
+        ("voucher", _shopee(date(2026, 10, 20), 10, 15)),
+        ("product_discount", _shopee(date(2026, 10, 20), 11)),
+        ("combo", _shopee(date(2026, 10, 20), 11, 5)),
+    ):
+        out = _retime(job_kind, old, planned_start=date(2026, 10, 8), now=now)
+        assert out["starts_at"] == want, job_kind
+        assert fill_queue._shopee_dt(out["ends_at"]) >= fill_queue._shopee_dt(want) + timedelta(
+            hours=1
+        )
+    ahead = {
+        "starts_at": _shopee(date(2026, 10, 20), 15),
+        "ends_at": _shopee(date(2026, 10, 22), 23, 59),
+    }
+    assert _retime("voucher", ahead, planned_start=date(2026, 10, 20), now=now) is ahead
+
+
+async def test_jobs_for_shop_covers_each_family_and_raises_a_discount_to_the_next_full_hour(
+    session, shop
+):
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])  # voucher
+    await _approve(session, seeded, ids[3])  # product_discount
+    await _approve(session, seeded, ids[2])  # affiliate_commission (not native: not served early)
+    day = lifecycle.vn_day(NOW) + timedelta(days=6)
+    for card_id in (ids[0], ids[3]):
+        await _plan(session, card_id, day)
+    served = {
+        r["kind"]: r for r in await fill_queue.jobs_for_shop(session, seeded.shop_id, now=NOW)
+    }
+    assert {"voucher", "product_discount"} <= set(served)
+    assert served["voucher"]["payload"]["starts_at"] == _shopee(day)
+    assert served["product_discount"]["payload"]["starts_at"] == _shopee(day)
+    assert served["affiliate_commission"]["payload"].get("starts_at") is None
+    # the day before, 23:20 VN: the discount is raised to the next full hour (00:00 on the day)
+    eve = datetime.combine(day - timedelta(days=1), datetime.min.time()) + timedelta(
+        hours=16, minutes=20
+    )
+    again = {r["kind"]: r for r in await fill_queue.jobs_for_shop(session, seeded.shop_id, now=eve)}
+    assert again["product_discount"]["payload"]["starts_at"] == _shopee(day)
+    assert again["voucher"]["payload"]["starts_at"] == _shopee(day)
+
+
+async def test_the_card_checklist_and_a_report_show_the_retimed_start(session, shop):
+    seeded, ids = shop
+    await _approve(session, seeded, ids[0])
+    (job,) = await _jobs(session, seeded)
+    stored = dict(job.payload)
+    day = lifecycle.vn_day(NOW) + timedelta(days=6)
+    await _plan(session, ids[0], day)
+    (listed,) = await fill_queue.jobs_of_card(session, seeded.shop_id, ids[0], now=NOW)
+    assert listed["payload"]["starts_at"] == _shopee(day) != stored["starts_at"]
+    out = await fill_queue.report(session, seeded.shop_id, job.id, status="opened", now=NOW)
+    assert out["payload"]["starts_at"] == _shopee(day)
+    assert job.payload["starts_at"] == stored["starts_at"]
