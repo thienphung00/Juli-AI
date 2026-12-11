@@ -55,6 +55,7 @@ from juli_backend.services.shopee_analytics import (
 from juli_backend.services.shopee_analytics.catalog import Catalog
 from juli_backend.services.shopee_analytics.windows import MAX_WINDOW_DAYS, Window
 from juli_backend.services.shopee_kpi.exclusions import contract_excluded_days
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.order_profit import counts_in_sales
 from juli_backend.services.shopee_recommendations import (
     ads_readback,
@@ -85,6 +86,10 @@ T = TypeVar("T")
 MEASURABLE = ("ctr", "ctor", "views", "orders", "aov", "ads_gmv", "roas", "gmv")
 
 
+def _fl(v: Decimal | None) -> float | None:
+    return None if v is None else float(v)
+
+
 @dataclass
 class DayAgg:
     views: float = 0.0
@@ -97,15 +102,15 @@ class DayAgg:
 
     def value(self, metric: str) -> float | None:
         if metric == "ctr":
-            return self.clicks / self.views if self.views else None
+            return _fl(rr.ctr(self.clicks, self.views))
         if metric == "ctor":
-            return self.orders / self.clicks if self.clicks else None
+            return _fl(rr.ctor(self.orders, self.clicks))
         if metric == "views":
             return self.views
         if metric == "orders":
             return self.orders
         if metric == "aov":
-            return self.gmv / self.orders if self.orders else None
+            return _fl(rr.aov(self.gmv, self.orders))
         if metric in ("ads_gmv", "gmv"):
             return self.gmv
         if metric == "roas":

@@ -20,7 +20,7 @@ from tests.unit.test_b1201d_fix1_measurement import _card_on
 
 STALE = {
     "metrics": {"profit": {"thuc_te": 1.0, "hien_tai": 1.0, "delta": 0.0, "days_measured": 1}},
-    "days_measured": 1, "days": 3, "final": True, "label": "old",
+    "days_measured": 1, "days": 3, "final": False, "label": "old",
     "verdict": {"key": "vuot_khoang", "label": "old", "band": [0, 1]},
 }  # fmt: skip
 # KEPT is a closed set's result without at_approval and ads_actual (both stay as stored)
@@ -110,7 +110,7 @@ async def test_the_stored_verdict_stays_while_figures_and_stamp_refresh(session)
     assert await running.reread_closed(session, sid, learn.NOW) == 1
     got = cs.result["actual"]
     assert got["verdict"] == STALE["verdict"]
-    assert got["final"] is True
+    assert got["final"] is False  # `final` stays as stored
     assert got["metrics"] == want["metrics"]
     assert got["days_measured"] == want["days_measured"]
     assert got["rows_version"] == materialize.ROWS_VERSION and got["computed_at"]
@@ -206,3 +206,31 @@ def test_a_running_figure_carries_the_stamp():
     assert got == {
         "label": "x", "computed_at": learn.NOW.isoformat(), "rows_version": materialize.ROWS_VERSION
     }  # fmt: skip
+
+
+FINAL = {**STALE, "final": True}
+
+
+async def test_a_final_done_set_is_frozen_reread_leaves_figures_and_verdict(session):
+    """D423 (TD-14, M4): a DONE set whose figure is final is never read again."""
+    sid, [cs] = await _closed(session, change_sets.SET_DONE, actual=FINAL)
+    before = copy.deepcopy(cs.result)
+    assert running.is_frozen(cs)
+    assert await running.reread_closed(session, sid, learn.NOW) == 0
+    assert cs.result == before
+
+
+async def test_a_final_done_set_is_frozen_when_the_start_differs(session):
+    """M4: the refresh no longer overwrites a closed figure read from another start."""
+    sid, [cs] = await _closed(
+        session, change_sets.SET_DONE, actual={**FINAL, "base_to": "2020-01-01"}
+    )
+    before = copy.deepcopy(cs.result)
+    grouping = await running.regroup(session, sid, learn.NOW)
+    await running.refresh_actuals(session, sid, learn.NOW, grouping)
+    assert cs.result == before
+
+
+async def test_a_done_set_not_final_is_not_frozen(session):
+    sid, [cs] = await _closed(session, change_sets.SET_DONE)
+    assert not running.is_frozen(cs)

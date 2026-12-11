@@ -689,7 +689,7 @@ async def regroup(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> G
             ids = ((cs.result or {}).get("group") or {}).get("change_sets") or []
             late |= {cs.id, *(uuid.UUID(str(i)) for i in ids)}  # a group is read again whole
     for cs in rows:
-        if cs.card_ids and cs.status != SET_CUT:
+        if cs.card_ids and cs.status != SET_CUT and not is_frozen(cs):  # D423
             _withdraw_stale(cs, covers[cs.id], now, late=cs.id in late)
     # a set that runs again is grouped in this run, before anything reads it on its own
     grouping = Grouping(group_sets([c for c in rows if c.status != SET_DONE], starts))
@@ -793,6 +793,8 @@ async def _refresh_target(
         start = max(days.values(), default=None)
     if start is None or not days:  # nothing confirmed: no figure
         for cs in sets:
+            if is_frozen(cs):
+                continue
             if cs.result and {"actual", "ads_actual"} & set(cs.result):
                 cs.result = {
                     k: v for k, v in cs.result.items() if k not in ("actual", "ads_actual")
@@ -801,14 +803,12 @@ async def _refresh_target(
         await session.flush()
         return 0
     for cs in sets:
+        if is_frozen(cs):  # D423: a closed card's figures and verdict never change
+            continue
         own_days = confirmed[cs.id].days
         own_start = start
         if grouped:
             own_start = confirmed[cs.id].start or lifecycle.vn_day(cs.started_at)
-        if cs.status == SET_DONE:  # a closed figure read from this start stays
-            prev = (cs.result or {}).get("actual") or {}
-            if prev.get("final") and actual_start(prev) in {own_start, *days.values()}:
-                continue
         if grouped and not own_days:  # no confirmed card of its own: nothing to read
             continue
         cards = await _cards_of(session, shop_id, list(own_days if grouped else days))
@@ -831,8 +831,9 @@ async def _refresh_target(
         cs.result = dict(cs.result or {})
         if actual is not None:
             if cs.status == SET_DONE and cs.result.get("actual"):
-                # a closed set: the figures refresh (stamped), the verdict, label and `final` it
-                # was shown with stay as stored (owner 2026-12-03), as `reread_closed`
+                # a closed set whose last days had not arrived (not `final`): the figures refresh
+                # (stamped), the verdict, label and `final` it was shown with stay as stored
+                # (owner 2026-12-03); once `final` it is frozen (``is_frozen``, D423)
                 prev = cs.result["actual"]
                 actual = {
                     **actual,
@@ -866,7 +867,16 @@ def stamped(figure: Mapping[str, Any], now: datetime) -> dict[str, Any]:
     }
 
 
+def is_frozen(cs: ShopRecoChangeSet) -> bool:
+    """D423 (TD-14): a DONE set whose Thực tế was read in full (``final``) is frozen at close: no
+    refresh, re-read or start change ever replaces its figures, label or verdict."""
+    actual = (cs.result or {}).get("actual")
+    return cs.status == SET_DONE and isinstance(actual, Mapping) and bool(actual.get("final"))
+
+
 def _is_stale(cs: ShopRecoChangeSet) -> bool:
+    if is_frozen(cs):
+        return False
     actual = (cs.result or {}).get("actual")
     return isinstance(actual, Mapping) and actual.get("rows_version") != materialize.ROWS_VERSION
 
@@ -885,6 +895,7 @@ async def reread_closed(
     ``rows_version`` is not read again (idempotent); at most ``limit`` sets per run, oldest
     first, so a backlog clears over days with no manual step. Returns the sets re-read.
 
+    A DONE set whose figure is ``final`` is frozen (D423, ``is_frozen``) and never re-read.
     Only ``actual`` and ``ads_actual`` are replaced: the forecast, the approval-time block, the
     learning verdict, ``state`` and ``group`` stay as stored (owner #307). The card-level
     verdict (``actual.verdict``) and the ``final`` flag that gates it keep their stored value:
@@ -982,6 +993,7 @@ __all__ = [
     "actual_start",
     "build_actual",
     "group_sets",
+    "is_frozen",
     "lacks_a_card",
     "profit_band",
     "refresh_actuals",

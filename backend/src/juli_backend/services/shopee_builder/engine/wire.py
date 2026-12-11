@@ -101,9 +101,11 @@ def per_30d_profit(r: OptionResult) -> Decimal | None:
 
 
 def _margin_pct(profit: Decimal | None, net: Decimal | None) -> float | None:
-    """profit ÷ doanh thu thực, the dashboard's margin (``shop_profit`` rounding). Unknown profit or
-    a net revenue <= 0 is None: never a ÷ GMV fallback."""
-    return rr.margin_points(profit, net)
+    """The card's margin: Lợi nhuận đóng góp ÷ doanh thu thực, registry
+    ``margin_contribution`` (D422, the dashboard's Biên đóng góp; ``shop_profit`` rounding).
+    ``profit`` is the contribution (see ``MarginBasis``).
+    Unknown profit or a net revenue <= 0 is None: never a ÷ GMV fallback."""
+    return rr.margin_points(profit, net, metric="margin_contribution")
 
 
 def _margin(r: OptionResult) -> dict[str, Any]:

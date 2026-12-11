@@ -753,6 +753,22 @@ def _build() -> dict[str, MetricDef]:
         ),
     )
     b.add(
+        "cost_ads_campaign",
+        "Chi phí quảng cáo của chiến dịch",
+        V,
+        D,
+        "ads_spend",
+        summable=True,
+        shopee=_src(
+            "ads_campaign_daily",
+            OrderBasis.none,
+            "expense",
+            "the campaign's stored day rows, scaled per ad class to the day's ONE dashboard "
+            "total (campaign_ad_days.reconcile), the remainder on UNATTRIBUTED: the campaigns "
+            "of a day sum to cost_ads; an unstated cost is unknown, never 0",
+        ),
+    )
+    b.add(
         "cost_offers",
         "Ưu đãi",
         V,
