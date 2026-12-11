@@ -231,9 +231,7 @@ class ServiceCardEngine:
                 scope = list(spec.item_ids or [])
             if facts.aov_now is None or facts.aov_now <= 0:
                 continue
-            rate = (
-                None if facts.profit_per_order is None else facts.profit_per_order / facts.aov_now
-            )
+            rate = registry_reads.profit_rate_order_value(facts.profit_per_order, facts.aov_now)
             without = None if rate is None else Decimal(spec.min_spend) * rate
             per[str(v.get("label"))] = {
                 "share_at_or_above": facts.qualifying_share,

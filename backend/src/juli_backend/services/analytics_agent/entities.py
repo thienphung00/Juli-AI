@@ -12,7 +12,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from juli_backend.services.analytics_agent import fmt, step4
+from juli_backend.services.analytics_agent import fmt, registry_reads, step4
 from juli_backend.services.analytics_agent.types import DataPort
 from juli_backend.services.analytics_agent.windows import (
     anchor_for,
@@ -225,8 +225,9 @@ def cost_title(title: str, t: dict[str, Any]) -> str:
     gmv = _f(t.get("gmv"))
     known_gmv = gmv * float(share) / 100 if gmv is not None and share is not None else gmv
     parts = [title]
-    if t.get("cost") is not None and known_gmv:
-        parts.append(f"{fmt.value('margin', float(t['cost']) / known_gmv)} GMV của các đơn này")
+    share_of_gmv = registry_reads.voucher_cost_pct(t.get("cost"), known_gmv) if known_gmv else None
+    if share_of_gmv is not None:
+        parts.append(f"{fmt.value('margin', share_of_gmv)} GMV của các đơn này")
     if share is None or float(share) < 99.95:
         parts.append(coverage_vi(t))
     return " · ".join(parts)

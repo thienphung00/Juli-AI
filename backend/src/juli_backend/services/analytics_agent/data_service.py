@@ -173,7 +173,9 @@ def _own_figures(g: dict[str, Any]) -> dict[str, Any]:
     days and the known-cost coverage."""
     from juli_backend.services.analytics_agent.registry_reads import roas_direct
 
-    ppo = g["ppo_x_orders"] / g["ppo_orders"] if g["ppo_orders"] > 0 else g.get("ppo_any")
+    ppo = registry_reads.profit_per_order(g["ppo_x_orders"], g["ppo_orders"])
+    if ppo is None:  # no own-order weights: the one per-order figure seen, if any
+        ppo = g.get("ppo_any")
     gmv_all = g["gmv_all"]
     return {
         "own_orders": g["own_orders"],

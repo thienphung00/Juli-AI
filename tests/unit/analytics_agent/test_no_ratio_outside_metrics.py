@@ -65,22 +65,7 @@ ALLOWED: dict[tuple[str, str], str] = {
 }
 
 #: (file, expression) -> the registry metric that is missing; listed for the owner, not fixed
-BLOCKED: dict[tuple[str, str], str] = {
-    ("cards_service.py", "facts.profit_per_order / facts.aov_now"): (
-        "profit rate per order value: no registry metric (profit per order / AOV)"
-    ),
-    ("data_service.py", "g['ppo_x_orders'] / g['ppo_orders']"): (
-        "order-weighted profit per order: no registry metric"
-    ),
-    ("entities.py", "float(t['cost']) / known_gmv"): (
-        "voucher cost / the voucher orders' GMV: registry cost_offers_pct is over net revenue"
-    ),
-    ("frames/blocks.py", "float(t['cost']) / float(t['gmv'])"): (
-        "voucher cost / the voucher orders' GMV: registry cost_offers_pct is over net revenue"
-    ),
-    ("step4.py", "spend / own"): "ads cost per own order (CPA): no registry metric",
-    ("step4.py", "-cost / margin_rate"): "break-even added basket: no registry metric",
-}
+BLOCKED: dict[tuple[str, str], str] = {}
 
 
 def _names(node: ast.AST) -> list[str]:
