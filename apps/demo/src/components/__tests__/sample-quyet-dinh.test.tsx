@@ -205,10 +205,11 @@ describe("signed-out Quyết định (dữ liệu mẫu)", () => {
   it("Đo lường shows the sample's measured run (day 7, within the band)", async () => {
     renderSample("/decisions?tab=do-luong");
     const panel = await screen.findByTestId("measure-panel");
-    await waitFor(() => expect(panel).toHaveTextContent(SAMPLE_APPLIED_CARD.name));
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Ngày 7 · kiểm tra" })).toHaveAttribute("aria-selected", "true"));
-    // D60.1: a title change targets CTR on Thẻ sản phẩm; the guard bands are all-channel.
-    expect(screen.getByTestId("measure-target")).toHaveTextContent("Chỉ số mục tiêu · CTR · đo trên kênh Thẻ sản phẩm");
-    expect(screen.getByTestId("measure-target")).toContainHTML("3,376 – 3,584");
+    await waitFor(() => expect(screen.getByRole("link", { name: SAMPLE_APPLIED_CARD.name })).toBeInTheDocument());
+    expect(panel).toBeInTheDocument();
+    // D153: the shared Đo lường row, no day tabs, no target table.
+    expect(screen.queryByRole("tab", { name: /Ngày / })).toBeNull();
+    expect(screen.queryByTestId("measure-target")).toBeNull();
+    expect(screen.getByText("Ngày đo")).toBeInTheDocument();
   });
 });

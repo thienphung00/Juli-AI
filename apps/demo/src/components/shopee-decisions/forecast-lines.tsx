@@ -16,7 +16,7 @@ import {
 } from "../../lib/shopee-decisions/forecast-display";
 import { METRIC_NAME } from "../../lib/metrics";
 import { DASH, fmt } from "../../lib/shopee-analytics/format";
-import type { AdsActualBlock, AdsActualKey } from "../../lib/shopee-decisions/types";
+import type { AdsActualBlock, AdsActualKey } from "../../lib/shopee-decisions/measure-types";
 
 /** F7.8: one amount per metric — headline "… dự kiến: X đ", grey "hiện tại: Y đ · −Z (−p %)". No range, no caption. */
 

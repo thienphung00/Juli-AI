@@ -37,9 +37,7 @@ export function deadStatusLabel(status: string | null | undefined): string | nul
   return null;
 }
 
-export function TextChip({ tone, children }: { readonly tone: Tone | "warn" | "pink" | "info"; readonly children: ReactNode }) {
-  return <span className={`sa-chip sa-chip--${tone}`}>{children}</span>;
-}
+export { TextChip } from "./text-chip";
 
 export function Section({
   title,
