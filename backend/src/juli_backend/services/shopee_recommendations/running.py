@@ -689,7 +689,9 @@ async def regroup(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> G
             ids = ((cs.result or {}).get("group") or {}).get("change_sets") or []
             late |= {cs.id, *(uuid.UUID(str(i)) for i in ids)}  # a group is read again whole
     for cs in rows:
-        if cs.card_ids and cs.status != SET_CUT and not is_frozen(cs):  # D423
+        # Q139 (2): the freeze stops refreshes and re-reads, never this correction: a figure
+        # read from a day no card started on, or before a member was confirmed, is a data error
+        if cs.card_ids and cs.status != SET_CUT:
             _withdraw_stale(cs, covers[cs.id], now, late=cs.id in late)
     # a set that runs again is grouped in this run, before anything reads it on its own
     grouping = Grouping(group_sets([c for c in rows if c.status != SET_DONE], starts))
