@@ -220,15 +220,24 @@ async def test_a_final_done_set_is_frozen_reread_leaves_figures_and_verdict(sess
     assert cs.result == before
 
 
-async def test_a_final_done_set_is_frozen_when_the_start_differs(session):
-    """M4: the refresh no longer overwrites a closed figure read from another start."""
+async def test_a_final_done_set_is_frozen_for_the_refresh_when_the_start_differs(session):
+    """M4: the refresh never overwrites a closed figure, even one read from another start."""
     sid, [cs] = await _closed(
         session, change_sets.SET_DONE, actual={**FINAL, "base_to": "2020-01-01"}
     )
     before = copy.deepcopy(cs.result)
-    grouping = await running.regroup(session, sid, learn.NOW)
-    await running.refresh_actuals(session, sid, learn.NOW, grouping)
+    await running.refresh_actuals(session, sid, learn.NOW, running.Grouping([]))
     assert cs.result == before
+
+
+async def test_a_frozen_figure_read_from_no_card_start_is_withdrawn(session):
+    """Q139 (2): a closed figure read from a day no card started on is a data error, not a
+    re-read: regroup withdraws it and the set is read again from the confirmed start."""
+    sid, [cs] = await _closed(
+        session, change_sets.SET_DONE, actual={**FINAL, "base_to": "2020-01-01"}
+    )
+    await running.regroup(session, sid, learn.NOW)
+    assert cs.status == change_sets.SET_MEASURING and "actual" not in (cs.result or {})
 
 
 async def test_a_done_set_not_final_is_not_frozen(session):
@@ -237,8 +246,8 @@ async def test_a_done_set_not_final_is_not_frozen(session):
 
 
 async def test_a_member_confirmed_after_its_frozen_set_closed_gets_the_closed_final(session):
-    """D423 + M228: a frozen set is not read again, yet its late member is never left without a
-    final: it takes the set's closed reading (same figure, day and window)."""
+    """M228: a late member is never left without a final; under Q139 (2) its set is withdrawn and
+    read again as a whole, so it ends on the set's newest reading."""
     from tests.unit.test_b1201d_fix1_measurement import _late_group, dl
 
     sid, (first, second, late) = await _late_group(session)
@@ -246,11 +255,11 @@ async def test_a_member_confirmed_after_its_frozen_set_closed_gets_the_closed_fi
     assert await dl._finals(session, late) == []  # not confirmed yet: no final
     await dl._reading(session, sid, datetime(2026, 10, 5, 4), 90_000)  # confirmed late
     await dl._run(session, sid)
-    (own,) = await dl._finals(session, second)
-    (got,) = await dl._finals(session, late)
+    own = (await dl._finals(session, second))[-1]
+    got = (await dl._finals(session, late))[-1]
     key = ("impact_pct", "post_days")
     assert [got.payload[k] for k in key] == [own.payload[k] for k in key]
-    assert got.occurred_at == own.occurred_at and got.payload["shared_from"] == str(second)
+    assert got.occurred_at == own.occurred_at
     again = len(await dl._finals(session, late))
     await dl._run(session, sid)  # idempotent
-    assert len(await dl._finals(session, late)) == again == 1
+    assert len(await dl._finals(session, late)) == again
