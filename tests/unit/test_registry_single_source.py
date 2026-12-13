@@ -154,7 +154,6 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/shopee_recommendations/result_store.py", "clicks/views", 1, 8, "CTR by hand"),
     Allow("services/shopee_recommendations/result_store.py", "gmv/orders", 1, 8, "AOV by hand"),
     Allow("services/shopee_recommendations/result_store.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/shopee_recommendations/running.py", "gmv/orders", 1, 4, "AOV by hand"),
 )
 
 ALLOWED_CONSTANTS: tuple[AllowConst, ...] = ()

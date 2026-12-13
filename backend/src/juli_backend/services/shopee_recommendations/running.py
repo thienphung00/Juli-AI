@@ -30,6 +30,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from functools import partial
 from typing import Any
 
@@ -44,9 +45,11 @@ from juli_backend.models.shopee_plans import (
     SET_MEASURING,
     ShopRecoChangeSet,
 )
+from juli_backend.services.metrics.compute import ratio_value
 from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_analytics import materialize, stored
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_recommendations import (
     change_sets,
     isolation,
@@ -178,9 +181,10 @@ def totals(days: Mapping[date, Day], keys: Sequence[date]) -> dict[str, float | 
         "profit": profit,
         "gmv": gmv,
         "orders": orders,
-        "aov": gmv / orders if orders else None,
-        # P9 (#44): Biên lợi nhuận = lợi nhuận ÷ doanh thu thực, the forecast's basis (never ÷ GMV)
-        "margin_pct": None if profit is None or not net else profit / net * 100,
+        "aov": _f(rr.aov(gmv, orders)),
+        # P9 (#44): registry ``margin`` = lợi nhuận (after ads) ÷ doanh thu thực, in points as the
+        # dashboard rounds them (never ÷ GMV); unknown profit or net <= 0 is None
+        "margin_pct": rr.margin_points(profit, net, metric="margin"),
     }
 
 
@@ -266,7 +270,7 @@ def build_actual(
 
 #: change kinds measured on their campaign's own days (``ads_campaign_daily``)
 ADS_KINDS = frozenset({"ads_budget", "ads_roas_target", "ads_add_product", "ads_remove_product"})
-ADS_METRICS = ("spend", "orders", "gmv", "cpa", "profit")
+ADS_METRICS = ("spend", "orders", "gmv", "cpa", "roas", "profit")
 
 
 @dataclass
@@ -274,9 +278,24 @@ class AdDayFig:
     """One campaign day on the forecast's basis: spend, own-product orders (direct × (1 − cancel
     rate)) and own-product GMV (direct)."""
 
-    spend: float
+    #: ``None`` = a row of the day states no cost: the spend is unknown, never 0 (T5)
+    spend: float | None
     orders: float
     gmv: float
+
+
+def _cpa(spend: float | None, orders: float | None) -> float | None:
+    """Registry ``cpa`` = cost_ads ÷ ads_orders; None when a part is unknown or orders are 0."""
+    if spend is None or not orders:
+        return None
+    return _f(ratio_value("cpa", cost_ads=Decimal(str(spend)), ads_orders=Decimal(str(orders))))
+
+
+def _roas(gmv: float | None, spend: float | None) -> float | None:
+    """Registry ``roas_direct`` = the campaign's own GMV ÷ its spend; None without a spend."""
+    if gmv is None or not spend:
+        return None
+    return _f(rr.roas_direct(gmv, spend))
 
 
 def is_ads_card(card: Mapping[str, Any]) -> bool:
@@ -321,7 +340,8 @@ def build_ads_actual(
         return None
     stored = _f(ads.get("profit_per_order"))
     ppo, basis = (stored, "stored") if stored is not None else (current_profit_per_order, "current")
-    spend = sum(days[d].spend for d in measured)
+    spends = [days[d].spend for d in measured]
+    spend = None if any(v is None for v in spends) else sum(v or 0.0 for v in spends)
     orders = sum(days[d].orders for d in measured)
     gmv = sum(days[d].gmv for d in measured)
     share = k / exp_days
@@ -339,14 +359,16 @@ def build_ads_actual(
         "spend": spend,
         "orders": orders,
         "gmv": gmv,
-        "cpa": spend / orders if orders else None,
+        "cpa": _cpa(spend, orders),
+        "roas": _roas(gmv, spend),
         "profit": profit(orders, spend),
     }
     expected = {
         "spend": e_spend,
         "orders": e_orders,
         "gmv": e_gmv,
-        "cpa": None if not e_orders or e_spend is None else e_spend / e_orders,
+        "cpa": _cpa(e_spend, e_orders),
+        "roas": _roas(e_gmv, e_spend),
         "profit": profit(e_orders, e_spend),
     }
     metrics = {}
@@ -400,7 +422,10 @@ async def _ads_actuals(
             if current is None:
                 current = await _current_profit_per_order(session, shop_id)
             ppo_now = current.get(key)
-        days = {d: AdDayFig(a.spend, a.orders, a.gmv) for d, a in camp.get(key, {}).items()}
+        days = {
+            d: AdDayFig(None if a.spend_unknown else a.spend, a.orders, a.gmv)
+            for d, a in camp.get(key, {}).items()
+        }
         got = build_ads_actual(days, card, start=start, n=n, current_profit_per_order=ppo_now)
         if got is not None:
             out.append(got)
