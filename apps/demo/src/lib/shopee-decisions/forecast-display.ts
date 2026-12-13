@@ -216,6 +216,17 @@ export function actualText(key: MetricKey, m: ActualMetric | null | undefined): 
   return `Thực tế: ${amountText(key, m.thuc_te)}${base}`;
 }
 
+/** b10-a1: the server's `margin_pct` (registry `margin`, ÷ doanh thu thực, in points) and its Δ in
+ * points, as sent: "Biên lợi nhuận: Thực tế 12.3 % · hiện tại 10.1 % · +2.2 điểm". Display only. */
+export function marginActualText(m: ActualMetric | null | undefined): string {
+  const name = metricLabel("margin");
+  if (!m || !ok(m.thuc_te)) return `${name}: Thực tế ${DASH}`;
+  const pts = (n: number): string => `${fmt(n, 1)} %`;
+  const delta = ok(m.delta) ? ` · ${m.delta < 0 && fmt(Math.abs(m.delta), 1) !== "0.0" ? MINUS : "+"}${fmt(Math.abs(m.delta), 1)} điểm` : "";
+  const base = ok(m.hien_tai) ? ` · hiện tại ${pts(m.hien_tai)}${delta}` : "";
+  return `${name}: Thực tế ${pts(m.thuc_te)}${base}`;
+}
+
 /** "Đã đo k/N ngày": the server's label, else built from the days. */
 export function measuredLabel(a: ActualBlock | null | undefined, fallback?: string | null): string | null {
   if (a?.label) return a.label;

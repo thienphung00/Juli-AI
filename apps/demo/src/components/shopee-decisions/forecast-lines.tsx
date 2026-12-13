@@ -13,8 +13,9 @@ import {
   type MeasurementBlock,
   type MetricKey,
   isNoisy,
+  marginActualText,
 } from "../../lib/shopee-decisions/forecast-display";
-import { METRIC_NAME } from "../../lib/metrics";
+import { METRIC_NAME, metricLabel } from "../../lib/metrics";
 import { DASH, fmt } from "../../lib/shopee-analytics/format";
 import type { AdsActualBlock, AdsActualKey } from "../../lib/shopee-decisions/measure-types";
 
@@ -70,6 +71,9 @@ export function ActualLines({ actual, measurement, keys = METRIC_KEYS, testId = 
           {actualText(k, a?.metrics?.[k])}
         </div>
       ))}
+      <div className="fc__row" data-testid={`${testId}-margin_pct`}>
+        {marginActualText(a?.metrics?.margin_pct)}
+      </div>
       {label ? (
         <div className="fc__sub" data-testid={`${testId}-label`}>
           {label}
@@ -103,17 +107,20 @@ export function MetricCell({ forecast, metric, testId, fallbackWhy }: { readonly
   );
 }
 
-/** B4: the five figures of an applied ads card, in the ads result card's order and words. */
+/** B4: the figures of an applied ads card, in the ads result card's order; spend and ROAS carry
+ * their registry names (b10-a1: spend = the dashboard's campaign spend, `cost_ads_campaign`). */
 const ADS_ROWS: readonly (readonly [AdsActualKey, string])[] = [
-  ["spend", "Chi phí"],
+  ["spend", metricLabel("cost_ads_campaign")],
   ["orders", "Đơn quảng cáo"],
   ["gmv", METRIC_NAME.gmv],
   ["cpa", "CPA"],
+  ["roas", metricLabel("roas_direct")],
   ["profit", "Lợi nhuận sau quảng cáo"],
 ];
 
 function adsAmount(key: AdsActualKey, n: number | null | undefined): string {
   if (typeof n !== "number" || !Number.isFinite(n)) return DASH;
+  if (key === "roas") return fmt(n, 1);
   return key === "orders" ? `${fmt(Math.round(n), 0)} đơn` : `${fmt(Math.round(n), 0)} đ`;
 }
 

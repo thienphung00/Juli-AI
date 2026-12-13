@@ -43,7 +43,7 @@ export function MeasureRow({
   const final = finalVerdict(c.actual);
   const pct = dataDaysPct(c);
   return (
-    <li className="sd-dl-row" data-testid={`sd-dl-${c.card_id}`}>
+    <li className="sd-dl-row" data-frozen={c.frozen ? "true" : undefined} data-testid={`sd-dl-${c.card_id}`}>
       <div className="sd-dl-row__head">
         <div className="sd-dl-row__main">
           <span className="sd-th-row__group">{groupText(c)}</span>
