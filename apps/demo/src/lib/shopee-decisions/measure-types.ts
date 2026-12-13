@@ -58,9 +58,12 @@ export interface MeasurementCard {
   readonly can_replan?: boolean;
   /** "Ngày đo": days with ingested data inside the window, counted by the backend (never by the client). */
   readonly data_days_measured?: number | null;
+  /** D423: a closed card whose Thực tế was read in full; its stored figures are final and shown as sent. */
+  readonly frozen?: boolean;
 }
 
-export type AdsActualKey = "spend" | "orders" | "gmv" | "cpa" | "profit";
+/** `roas` = registry `roas_direct` (b10-a1), sent by the server; absent on blocks stored before it. */
+export type AdsActualKey = "spend" | "orders" | "gmv" | "cpa" | "roas" | "profit";
 
 export interface AdsActualMetric {
   readonly thuc_te: N;

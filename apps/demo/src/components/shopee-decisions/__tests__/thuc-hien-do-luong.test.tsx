@@ -6,6 +6,7 @@ import { ThucHienView, detailOf, readerBlockText, valueText } from "../thuc-hien
 import { fakeReco } from "../../../lib/shopee-decisions/__tests__/fixtures";
 import type { ExecutionCard, ExecutionStates, MeasurementCard, MeasurementStates } from "../../../lib/shopee-decisions/types";
 import { renderReco } from "./harness";
+import { metricLabel } from "../../../lib/metrics";
 
 const exec = (over: Partial<ExecutionCard>): ExecutionCard => ({
   card_id: "c1", code: "JC-2611-0001", title: "Tiêu đề đưa găng tay sinh học lên đầu", family: "listing", family_label: "Listing · Tiêu đề", change_kind: "title", product_id: "P1",
@@ -162,7 +163,7 @@ describe("Đo lường", () => {
     const card = measure({ card_id: "ads", family: "ads", family_label: "Quảng cáo", change_kind: "roas_target", title: "Mục tiêu ROAS 7.2", ads_actual: adsActual(210_000) });
     renderReco(<DoLuongView />, fakeReco({ measurements: meas([card]) }));
     const ads = await screen.findByTestId("sd-dl-ads-ads");
-    expect(screen.getByTestId("sd-dl-ads-ads-spend")).toHaveTextContent("Chi phí: Thực tế 240,000 đ · dự kiến 200,000 đ");
+    expect(screen.getByTestId("sd-dl-ads-ads-spend")).toHaveTextContent(`${metricLabel("cost_ads_campaign")}: Thực tế 240,000 đ · dự kiến 200,000 đ`);
     expect(screen.getByTestId("sd-dl-ads-ads-orders")).toHaveTextContent("Đơn quảng cáo: Thực tế 9 đơn · dự kiến 8 đơn");
     expect(screen.getByTestId("sd-dl-ads-ads-gmv")).toHaveTextContent("GMV: Thực tế 1,800,000 đ · dự kiến 1,520,000 đ");
     expect(screen.getByTestId("sd-dl-ads-ads-cpa")).toHaveTextContent("CPA: Thực tế 26,667 đ · dự kiến 26,316 đ");
@@ -187,6 +188,44 @@ describe("Đo lường", () => {
     renderReco(<DoLuongView />, fakeReco({ measurements: meas([measure({ card_id: "run", actual: actual(500_000, 450_000, false), ads_actual: null })]) }));
     expect(await screen.findByTestId("sd-dl-ac-run")).toBeInTheDocument();
     expect(screen.queryByTestId("sd-dl-ads-run")).toBeNull();
+  });
+
+  // B10-measure-frontend-a1: the screen shows a1's figures as sent; it computes none of them
+  it("a1: the ads ROAS row is the server's figure, and a dash when the server sends none", async () => {
+    const a = adsActual(210_000);
+    const roas = { thuc_te: 7.4999, du_kien: null, delta: null, days_measured: 4, days: 7 };
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([measure({ card_id: "ads", family: "ads", ads_actual: { ...a, metrics: { ...a.metrics, roas } } })]) }));
+    expect(await screen.findByTestId("sd-dl-ads-ads-roas")).toHaveTextContent(`${metricLabel("roas_direct")}: Thực tế 7.5 · dự kiến —`);
+  });
+
+  it("a1: the margin row is the server's margin_pct and Δ in points, labelled by the registry", async () => {
+    const margin = { thuc_te: 12.3, hien_tai: 10.1, delta: 2.2, delta_pct: 21.78, days_measured: 30, days: 30 };
+    const base = actual(2_100_000, 1_900_000, true, "Trong khoảng");
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([measure({ card_id: "mg", actual: { ...base, metrics: { ...base.metrics, margin_pct: margin } } })]) }));
+    expect(await screen.findByTestId("sd-dl-ac-mg-margin_pct")).toHaveTextContent(`${metricLabel("margin")}: Thực tế 12.3 % · hiện tại 10.1 % · +2.2 điểm`);
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([measure({ card_id: "nm", actual: base })]) }));
+    expect(await screen.findByTestId("sd-dl-ac-nm-margin_pct")).toHaveTextContent(`${metricLabel("margin")}: Thực tế —`);
+  });
+
+  it("a1 (D423): a closed frozen card renders exactly its stored figures, nothing recomputed", async () => {
+    // inconsistent on purpose: Δ and % are not thuc_te − hien_tai; the screen must print the payload's
+    const frozen = {
+      metrics: {
+        profit: { thuc_te: 2_100_000, hien_tai: 1_900_000, delta: 123_456, delta_pct: 7.7, days_measured: 30, days: 30 },
+        aov: { thuc_te: 333_333, hien_tai: 300_000, delta: 11, delta_pct: 1.1, days_measured: 30, days: 30 },
+      },
+      days_measured: 30, days: 30, label: "Đã đo 30/30 ngày", final: true, verdict: { key: "trong_khoang", label: "Trong khoảng" },
+    };
+    const card = measure({ card_id: "fz", done: true, verdict: "trong_khoang", frozen: true, state: "closed", closed_at: "2026-11-20T00:00:00Z", data_days_measured: 15, actual: frozen, label: "Đã đo 30/30 ngày" });
+    renderReco(<DoLuongView />, fakeReco({ measurements: meas([card]) }));
+    const row = await screen.findByTestId("sd-dl-fz");
+    expect(row.getAttribute("data-frozen")).toBe("true");
+    expect(within(screen.getByTestId("sd-dl-closed")).getByTestId("sd-dl-fz")).toBe(row);
+    expect(screen.getByTestId("sd-dl-ac-fz-profit")).toHaveTextContent("Thực tế: 2,100,000 đ · hiện tại: 1,900,000 đ · +123,456 đ (+7.7 %)");
+    expect(screen.getByTestId("sd-dl-ac-fz-aov")).toHaveTextContent("Thực tế: 333,333 đ · hiện tại: 300,000 đ · +11 đ (+1.1 %)");
+    expect(screen.getByTestId("sd-dl-ac-fz-label")).toHaveTextContent("Đã đo 30/30 ngày");
+    // the progress bar keeps its own percent (data days ÷ window)
+    expect((row.querySelector(".sd-dl-bar__fill") as HTMLElement).style.width).toBe("50%");
   });
 });
 
