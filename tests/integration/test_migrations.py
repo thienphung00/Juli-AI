@@ -1677,9 +1677,13 @@ JULI_APP_UPDATE_GRANTED_BEFORE_THE_AUDIT = frozenset({"orders", "processed_event
 #: * 123_shopee_metrics_tables: `shopee_plan_base_snapshots` (a new version is a new row)
 #: * 140_data_layer_facts_opps: `campaign_metrics_daily`, `product_channel_metrics_daily`,
 #:   `shop_channel_metrics_daily`, `shop_facts_status`, `shopee_opportunities` (no writer yet)
+#: * repo split Phase 2 a2 removed the only writers: `alert_configs` (services/alerts) and
+#:   `demo_execution_records` (services/demo_execution); the grants stay until a revoke migration
 KNOWN_UNJUSTIFIED = frozenset(
     {
+        "alert_configs",
         "campaign_metrics_daily",
+        "demo_execution_records",
         "product_channel_metrics_daily",
         "run_baselines",
         "shop_channel_metrics_daily",
