@@ -1,7 +1,7 @@
 """``GET /v1/demo/analytics`` -- RETIRED (fast track P61-D, owner decision D72.5, 2026-10-21).
 
 This was the public, unauthenticated masked KPI envelope of one server-bound
-reference shop (#531, ADR-094 display binding). apps/demo stopped reading it
+reference shop (#531, ADR-094 display binding). the web app stopped reading it
 (pages use ``/v1/demo/analysis``), and keeping it fed cost an hourly recompute
 plus a daily top-up of that one shop -- Supabase egress the free tier no longer
 covers (D72). The route, its beats (``mock-analytics-hourly-reconcile``,

@@ -2,7 +2,7 @@
 
 The Demo web parses these answers (Từ khóa, Đơn hàng, Sản phẩm + luồng, Quảng cáo + khuyến mãi).
 Hand-written stubs hid mismatches before, so the web tests read
-``apps/demo/src/components/ops/__tests__/fixtures/p92-real-responses.json``. THIS test regenerates
+the web `p92-real-responses.json`. THIS test regenerates
 the same bodies through the real routes on real Postgres (the dashboards use ``date_trunc`` /
 ``jsonb_typeof``) from the synthetic seller shop and fails if the committed file differs. After a
 deliberate change of an answer: ``JULI_WRITE_FIXTURES=1 pytest <this file>`` and commit the file.
@@ -35,7 +35,7 @@ from tests.support.shopee_analytics import CUR_END, NOW, seed_shopee_shop
 pytestmark = [requires_postgres]
 
 REPO = Path(__file__).resolve().parents[2]
-FIXTURE = REPO / "apps/demo/src/components/ops/__tests__/fixtures/p92-real-responses.json"
+FIXTURE = REPO / "tests/fixtures/web_parity/p92-real-responses.json"
 DEMO = "/v1/demo/shopee"
 D1, D2 = date(2026, 10, 27), date(2026, 11, 3)
 PROMO_FROM = (CUR_END - timedelta(days=29)).isoformat()

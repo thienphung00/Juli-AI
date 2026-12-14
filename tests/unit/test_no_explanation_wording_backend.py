@@ -50,7 +50,7 @@ ALLOW: set[tuple[str, str]] = {
     (_WRITER, r"\s*\(ước tính\)"),
     (_WRITER, r"\bước tính\b"),
     # the margin basis key: the screens compare against it and never print it
-    # (apps/demo/src/lib/shopee-analytics/margin-basis.ts)
+    # (the web `margin-basis.ts`)
     (_MATRIX, "ước tính"),
     # the Chat tool loop's system prompt tells the model "không ước tính"; the seller never sees it
     (_TOOL_LOOP, tool_loop.SYSTEM),

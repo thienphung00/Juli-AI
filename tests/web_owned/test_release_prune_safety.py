@@ -187,7 +187,7 @@ def test_prune_protects_every_current_symlink_including_future_lanes(
 ):
     """Protection is derived from the *-current symlinks, not a hardcoded list.
 
-    apps/landing gets a `landing-current` symlink when it is deployed; the
+    the web landing app gets a `landing-current` symlink when it is deployed; the
     helper must protect it without another edit to this logic.
     """
     (releases_root / "landing-current").symlink_to(releases_root / OLDEST)

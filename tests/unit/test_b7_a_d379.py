@@ -16,11 +16,9 @@ Synthetic values only (SQLite).
 
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 
@@ -396,12 +394,8 @@ def test_no_skip_list_keeps_every_hole():
     assert out["datasets"] == answer["datasets"] and "unsettled_orders" in out
 
 
-def test_the_connector_package_is_at_least_the_skip_readers_gate():
+def test_the_skip_readers_gate_version_is_the_one_the_connector_checks():
     """The server answers skip_readers from 0.3.39: a Connector release below it would never send
-    the version that switches it on. Fails until the batch merge bumps package.json + manifest
-    (B7-merge-wiring), so a missed bump fails CI."""
-    root = Path(__file__).resolve().parents[2] / "apps/connector"
-    for name in ("package.json", "public/manifest.json"):
-        version = json.loads((root / name).read_text())["version"]
-        parts = tuple(int(x) for x in version.split(".")[:3])
-        assert parts >= min_version.VERSION_0_3_39, (name, version)
+    the version that switches it on. The Connector's vitest (`parity-backend.test.ts`) checks its
+    package.json and manifest against this value, emitted by `parity_connector_min_version.py`."""
+    assert min_version.VERSION_0_3_39 == (0, 3, 39)

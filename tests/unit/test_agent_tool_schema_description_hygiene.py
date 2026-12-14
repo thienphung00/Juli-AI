@@ -19,7 +19,7 @@ fails this test without anyone remembering to add a case for it.
 ## Design decision: why this test does not reuse `banned_patterns.py`
 
 Considered and rejected: extending `services/agent/sanitize/banned_patterns`
-(the shared `packages/contracts/seller-copy-banned-patterns.json` list) to
+(the shared `seller-copy-banned-patterns.json` list) to
 also guard inbound schema text. Read closely, that list is calibrated for a
 different surface than this one: **Vietnamese seller-facing copy** generated
 *from* tool results (ADR-070 decision 6). Its entries include ordinary
@@ -141,7 +141,7 @@ class TestBannedPatternListDeliberatelyNotWiredToSchemaText:
     """Decision record (issue #1014, item 3).
 
     The shared seller-copy banned-pattern list
-    (`packages/contracts/seller-copy-banned-patterns.json`, loaded by
+    (`seller-copy-banned-patterns.json`, loaded by
     `services/agent/sanitize/banned_patterns.py`, ADR-070 decision 6) governs
     Vietnamese seller-facing copy generated *from* tool results — the
     outbound direction. It is deliberately **not** wired as a runtime or

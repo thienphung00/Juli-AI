@@ -19,7 +19,7 @@ This module proves three things:
    at least one Vietnamese diacritic, (b) contains no bare `[a-z]+_[a-z]+`
    snake_case identifier (the exact defect this issue fixes — a raw
    tool/field name leaking into seller copy), and (c) trips zero entries in
-   the shared `packages/contracts/seller-copy-banned-patterns.json` source,
+   the shared `seller-copy-banned-patterns.json` source,
    read via the existing loader (`juli_backend.services.agent.sanitize
    .load_banned_patterns`) — never a local copy of the list.
 3. Every registered tool's `seller_rationale_vi` is sourced from

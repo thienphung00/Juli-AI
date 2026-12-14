@@ -1,6 +1,6 @@
 """B-perbuyer (30/11): a voucher with no per-buyer limit set is sent as 1 per buyer, and the
 card shows the same value. One named default serves the fill sheet and the Connector payload;
-the demo reads the same constant (apps/demo voucher-per-buyer test)."""
+the demo reads the same constant (the web demo app voucher-per-buyer test)."""
 
 from __future__ import annotations
 

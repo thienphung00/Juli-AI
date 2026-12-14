@@ -1,6 +1,6 @@
-"""Threshold constants ported from apps/dashboard/src/lib/operations/thresholds.ts.
+"""Threshold constants ported from the retired dashboard's operations thresholds.
 
-apps/dashboard was deleted in fast-track P53; the source is in git history.
+The dashboard app was deleted in fast-track P53; the source is in git history.
 """
 
 SHOP_AGE_MID_LARGE_MIN_DAYS = 90

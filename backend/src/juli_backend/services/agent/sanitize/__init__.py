@@ -1,8 +1,8 @@
 """Agent output sanitization (ADR-070).
 
 - `banned_patterns` (decision 6) — shared banned-pattern guard. Patterns live in one
-  language-neutral JSON source (`packages/contracts/seller-copy-banned-patterns.json`)
-  so this Python loader and the TypeScript guard (`packages/contracts/src/seller-copy.ts`)
+  language-neutral JSON source (`seller-copy-banned-patterns.json`)
+  so this Python loader and the TypeScript guard (the web `seller-copy.ts`)
   can never drift silently (#990).
 - `provenance` (decision 3) — server-assigned `source` envelopes (`juli`/`vendor`/
   `seller`) wrapping every piece of free text in a tool result (#991).

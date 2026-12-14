@@ -13,8 +13,8 @@ shared rule grades every comparison:
 
 "Not random" is not "caused by Juli": a day-14 result still needs no overlapping
 external change and holding guard metrics (D29/D30). The demo app mirrors this
-in ``apps/demo/src/lib/change-strength.ts``; both are tested on the same table
-(``apps/demo/src/lib/__tests__/fixtures/change-strength-cases.json``).
+in the web `change-strength` module; both are tested on the same table
+(`tests/fixtures/web_parity/change-strength-cases.json`).
 """
 
 from __future__ import annotations

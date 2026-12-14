@@ -1,5 +1,5 @@
 {
- "_doc": "P100 S2-E Ảnh bìa banners: the display text, the rule checks and the refused specs. Read by tests/unit/test_shopee_banner.py and apps/demo/src/lib/shopee-decisions/__tests__/banner.test.ts so the Python and TypeScript rules stay the same.",
+ "_doc": "P100 S2-E Ảnh bìa banners: the display text, the rule checks and the refused specs. Read by tests/unit/test_shopee_banner.py and the demo's shopee-decisions banner.test.ts so the Python and TypeScript rules stay the same.",
  "text": [
   {
    "kind": "mega",

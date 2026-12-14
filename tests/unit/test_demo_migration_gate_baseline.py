@@ -3,11 +3,11 @@
 The demo lane never applies a migration — the API lane does. Measuring from the
 demo lane's OWN live release therefore asks a question the answer to which says
 nothing about the database, and the error is unbounded: every release that
-leaves `apps/demo` untouched skips the lane, so its baseline drifts further from
+leaves the demo app untouched skips the lane, so its baseline drifts further from
 what has actually been applied.
 
 That is not hypothetical. Every release from 2026-09-07 skipped the demo lane.
-When W6 finally touched `apps/demo`, the lane looked back four days and
+When W6 finally touched the demo app, the lane looked back four days and
 re-proposed `056_series_source_column` — data-moving and NOT NULL-adding, and
 already applied. The gate refused the release, `demo.app-juli.com` stayed on a
 four-day-old build, and the W6 exit gate (#1322) could not be walked at all.
@@ -79,8 +79,8 @@ def lanes(tmp_path: Path) -> dict[str, str]:
     applied = _git(repo, "rev-parse", "HEAD")
 
     # A later commit touches only the demo app — no new migration.
-    (repo / "apps").mkdir()
-    (repo / "apps/demo.txt").write_text("w6\n", encoding="utf-8")
+    (repo / "web").mkdir()
+    (repo / "web/demo.txt").write_text("w6\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "w6 demo change")
     target = _git(repo, "rev-parse", "HEAD")

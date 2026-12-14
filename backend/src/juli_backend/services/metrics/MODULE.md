@@ -26,7 +26,7 @@ metric through this package (see `analytics_agent/registry_reads.py`), never re-
 | `promo_rows` | TD-22: `flash_product_totals` (product row, else model rows, never both) and `voucher_totals` (shop-funded only) feed the `flash_sale_product_*` / `voucher_*` ids |
 | `allocation` | `channel_partition` (§6), `shop_lines` (§7 "Cả shop" lines) |
 
-Generated TS contract: `apps/demo/src/lib/metrics/registry.generated.ts`, written by
+Generated TS contract: the web app's generated metrics registry, written by
 `scripts/gen_metric_contract.py`; `tests/unit/test_metric_contract.py` fails when it is stale.
 
 ## Chat ratios (D10-registry-chat-ratios-x, D432)

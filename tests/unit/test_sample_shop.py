@@ -206,18 +206,15 @@ def test_the_ads_report_carries_doanh_so_truc_tiep_per_product(sample):
     assert abs(period_direct - daily_direct) <= len(period) + 30
 
 
-def test_every_product_has_a_cover_image_the_demo_app_serves(sample):
-    """P100 S2-D3: a cover is a real image URL (served from apps/demo/public), not a bare id."""
-    from pathlib import Path
-
+def test_every_product_has_a_cover_image_url_the_demo_app_serves(sample):
+    """P100 S2-D3: a cover is a real image URL (a web public file), not a bare id. That the files
+    exist is checked by the demo's vitest `sample-shop-covers.test.ts` (contracts/parity)."""
     from scripts.sample_shop.catalog import PRODUCTS
 
-    public = Path(__file__).resolve().parents[2] / "apps" / "demo" / "public"
     covers = {r["item_id"]: r["image"] for r in _rows(sample, "item_snapshot") if r.get("image")}
     assert set(covers) == {p.item_id for p in PRODUCTS}
     for item, url in covers.items():
         assert url.startswith("/sample-shop/") and url.endswith(".svg"), (item, url)
-        assert (public / url.lstrip("/")).is_file(), url
 
 
 def test_units_and_shapes_follow_what_the_connector_posts(sample):
