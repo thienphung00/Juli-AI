@@ -19,6 +19,8 @@ paths = [
   "backend/src/juli_backend/core/**",
   "backend/src/juli_backend/database/**",
   "backend/src/juli_backend/models/models.py",
+  # models.py split (Phase 2 a1): the six files behind the models.py re-export shim stay core
+  "backend/src/juli_backend/models/{data_analytics,juli_agent,plans_execution,platform_kernel,recommendations_cards,tiktok}.py",
   "backend/src/juli_backend/models/{businesses,consent,subscriptions,trial_signups,pseudonym_keys,llm_call_log,ops,card_events}.py",
   "backend/src/juli_backend/api/{__init__,app,main,dependencies,middleware,build_info}.py",
   "backend/src/juli_backend/api/MODULE.md",
