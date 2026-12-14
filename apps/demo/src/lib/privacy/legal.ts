@@ -8,9 +8,9 @@
  * so no `X-Shop-Id`, except a partner trial account's data download.
  */
 
-/** The public policy pages, served by apps/landing on the main domain (the sign-in note links to them). */
-export const PRIVACY_POLICY_URL = "https://app-juli.com/privacy";
-export const TERMS_OF_SERVICE_URL = "https://app-juli.com/terms";
+import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "./legal-urls";
+
+export { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL };
 
 /** The date of the D68 `/terms` + `/privacy` text. Bump together with the backend's `terms.py`. */
 export const LEGAL_TERMS_DATE = "2026-10-18" as const;

@@ -5,7 +5,7 @@
  * live on the main domain, served by apps/landing. Copy: dictionary.md
  * `auth.consent` ("tiếp tục" since P34-F: the same screen signs in and signs up).
  */
-import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "../lib/privacy/legal";
+import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "../lib/privacy/legal-urls";
 
 export { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL };
 

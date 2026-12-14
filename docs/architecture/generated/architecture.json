@@ -733,7 +733,6 @@
    "clients": [
     "apps/demo/src/lib/entry-mode.ts",
     "apps/demo/src/lib/privacy/ad-measurement.ts",
-    "apps/demo/src/lib/privacy/legal.ts",
     "apps/demo/src/lib/reviewer/api-client.ts",
     "apps/demo/src/lib/reviewer/mode.tsx",
     "apps/demo/src/lib/reviewer/session.ts",
@@ -747,19 +746,12 @@
    "module": "demo",
    "own_files": 9,
    "routes": [
-    "DELETE /v1/me/deletion",
     "GET /v1/demo/shopee/recommendations/{card_id}",
-    "GET /v1/me/export",
-    "GET /v1/me/privacy",
     "GET /v1/reviewer/me",
-    "PATCH /v1/me/privacy",
-    "POST /v1/me/consents",
-    "POST /v1/me/deletion",
     "POST /v1/reviewer/decisions/{action_card_id}/simulate"
    ],
    "routes_direct": [],
    "unmatched_paths": [
-    "/v1",
     "/v1/*",
     "/v1/auth/bird-glyph-64.png",
     "/v1/auth/callback",
@@ -3444,7 +3436,6 @@
     "apps/demo/src/lib/app-navigation.ts",
     "apps/demo/src/lib/phan-tich/sample-data.ts",
     "apps/demo/src/lib/privacy/ad-measurement.ts",
-    "apps/demo/src/lib/privacy/legal.ts",
     "apps/demo/src/lib/reviewer/copy.ts",
     "apps/demo/src/lib/reviewer/guide-context.tsx",
     "apps/demo/src/lib/reviewer/mode.tsx",
@@ -3463,18 +3454,12 @@
    "module": "demo",
    "own_files": 24,
    "routes": [
-    "DELETE /v1/me/deletion",
     "GET /v1/demo/decisions",
     "GET /v1/demo/juli/enabled",
     "GET /v1/demo/shopee/recommendations/{card_id}",
-    "GET /v1/me/export",
-    "GET /v1/me/privacy",
     "GET /v1/reviewer/shop",
     "GET /v1/shops/me",
     "GET /v1/shops/me/onboarding",
-    "PATCH /v1/me/privacy",
-    "POST /v1/me/consents",
-    "POST /v1/me/deletion",
     "POST /v1/reviewer/shop/sync"
    ],
    "routes_direct": [
@@ -3484,7 +3469,6 @@
     "POST /v1/reviewer/shop/sync"
    ],
    "unmatched_paths": [
-    "/v1",
     "/v1/*",
     "/v1/auth/bird-glyph-64.png",
     "/v1/auth/callback",
@@ -13419,8 +13403,6 @@
   {
    "callers": [
     "demo:(app shell)",
-    "demo:/",
-    "demo:/auth/email",
     "demo:/settings"
    ],
    "file": "me",
@@ -13443,8 +13425,6 @@
   {
    "callers": [
     "demo:(app shell)",
-    "demo:/",
-    "demo:/auth/email",
     "demo:/settings"
    ],
    "file": "me",
@@ -13467,8 +13447,6 @@
   {
    "callers": [
     "demo:(app shell)",
-    "demo:/",
-    "demo:/auth/email",
     "demo:/settings"
    ],
    "file": "me",
@@ -13491,8 +13469,6 @@
   {
    "callers": [
     "demo:(app shell)",
-    "demo:/",
-    "demo:/auth/email",
     "demo:/settings"
    ],
    "file": "me",
@@ -13515,8 +13491,6 @@
   {
    "callers": [
     "demo:(app shell)",
-    "demo:/",
-    "demo:/auth/email",
     "demo:/settings",
     "landing:(app shell)",
     "landing:/",
@@ -13555,8 +13529,6 @@
   {
    "callers": [
     "demo:(app shell)",
-    "demo:/",
-    "demo:/auth/email",
     "demo:/settings",
     "landing:(app shell)",
     "landing:/",
