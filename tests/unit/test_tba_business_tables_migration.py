@@ -2,7 +2,8 @@
 
 - the revision id fits alembic (<= 32), chains on 152, the tree keeps ONE head; literal SQL only;
 - three tenant-direct tables with RLS on ``shop_id = app_current_shop_id()`` and juli_app
-  SELECT / INSERT / UPDATE; ``campaign_metrics_daily`` gains ``roas_target``, ``currency``,
+  SELECT / INSERT (no UPDATE until code updates a row); ``campaign_metrics_daily`` gains
+  ``roas_target``, ``currency``,
   ``source`` (NULL = the Connector, ``api`` = the Business API) and NO ``ad_type`` CHECK;
 - the refresh beat and its enumerator read ``tiktok_credentials`` only, never the grants table;
 - on Postgres (``fasttrack/bin/pg-test.sh``): an advertiser grant stores with refresh and expiry
@@ -78,7 +79,8 @@ def test_each_new_table_has_rls_by_shop_and_a_juli_app_grant_without_delete(tabl
     assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY" in up
     for verb in ("SELECT", "INSERT", "UPDATE"):
         assert f"CREATE POLICY {table}_{verb.lower()}_public ON public.{table} FOR {verb}" in up
-    assert f"GRANT SELECT, INSERT, UPDATE ON public.{table} TO juli_app;" in up
+    assert f"GRANT SELECT, INSERT ON public.{table} TO juli_app;" in up
+    assert f"UPDATE ON public.{table} TO juli_app" not in up
     assert "DELETE" not in up
     assert "FORCE ROW LEVEL SECURITY" not in up
     down = _flat(_body("downgrade"))
