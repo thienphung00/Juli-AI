@@ -380,12 +380,12 @@
       "kind": "identities",
       "stats": {
         "files_scanned": 2548,
-        "lines": 199,
-        "occurrences": 201,
-        "distinct_identities": 105,
-        "lines_in_reported_roots": 199,
+        "lines": 197,
+        "occurrences": 199,
+        "distinct_identities": 103,
+        "lines_in_reported_roots": 197,
         "by_rule_code": {
-          "noqa:BLE001": 11,
+          "noqa:BLE001": 9,
           "noqa:E402": 23,
           "noqa:E712": 1,
           "noqa:F401": 16,
@@ -422,8 +422,6 @@
         "suppressions\tbackend/src/juli_backend/models/models.py\t<module>\tnoqa:E402": 1,
         "suppressions\tbackend/src/juli_backend/models/models.py\t<module>\tnoqa:F401": 1,
         "suppressions\tbackend/src/juli_backend/services/agent/sanitize/chokepoints.py\tfind_banned_pattern_hits\tnoqa:BLE001": 1,
-        "suppressions\tbackend/src/juli_backend/services/alerts/channels/fcm.py\tFcmAdapter.send\tnoqa:BLE001": 1,
-        "suppressions\tbackend/src/juli_backend/services/alerts/channels/zalo.py\tZaloOaAdapter.send\tnoqa:BLE001": 1,
         "suppressions\tbackend/src/juli_backend/services/execution/runner.py\t_register_builtin_tools\tnoqa:F401": 1,
         "suppressions\tbackend/src/juli_backend/services/tiktok/webhook_raw_log.py\t_event_id_for\tnoqa:BLE001": 1,
         "suppressions\tbackend/src/juli_backend/workers/agent_runtime_boot.py\t_assert_non_owner_role_rls_preconditions\ttype-ignore:IMPORT-UNTYPED": 2,
@@ -512,14 +510,14 @@
       },
       "reportedLineDivergence": {
         "reported": 394,
-        "measured": 199,
-        "delta": -195,
+        "measured": 197,
+        "delta": -197,
         "reportedRoots": [
           "backend",
           "tests",
           "scripts"
         ],
-        "measuredAllRoots": 199,
+        "measuredAllRoots": 197,
         "allRoots": [
           "backend",
           "tests",
