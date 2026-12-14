@@ -1,4 +1,6 @@
+from collections.abc import MutableMapping
 from logging.config import fileConfig
+from typing import Literal
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -63,7 +65,15 @@ LEGACY_TABLES_WITHOUT_MODEL: frozenset[tuple[str, str]] = frozenset(
 )
 
 
-def include_name(name: str | None, type_: str, parent_names: dict[str, str | None]) -> bool:
+def include_name(
+    name: str | None,
+    type_: Literal[
+        "schema", "table", "column", "index", "unique_constraint", "foreign_key_constraint"
+    ],
+    parent_names: MutableMapping[
+        Literal["schema_name", "table_name", "schema_qualified_table_name"], str | None
+    ],
+) -> bool:
     """Reflection filter: app schemas only, minus the legacy tables above."""
     if type_ == "schema":
         return name in APP_SCHEMAS
@@ -73,12 +83,6 @@ def include_name(name: str | None, type_: str, parent_names: dict[str, str | Non
     return True
 
 
-AUTOGENERATE_OPTIONS = {
-    "include_schemas": True,
-    "include_name": include_name,
-}
-
-
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
     context.configure(
@@ -86,7 +90,8 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
-        **AUTOGENERATE_OPTIONS,
+        include_schemas=True,
+        include_name=include_name,
     )
 
     with context.begin_transaction():
@@ -104,7 +109,8 @@ def run_migrations_online() -> None:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
-            **AUTOGENERATE_OPTIONS,
+            include_schemas=True,
+            include_name=include_name,
         )
 
         with context.begin_transaction():
