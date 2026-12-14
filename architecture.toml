@@ -16,6 +16,7 @@ description = "shared kernel: config, DB, tenancy, auth, models/repos not owned 
 paths = [
   "backend/src/juli_backend/__init__.py",
   "backend/src/juli_backend/orm_base.py",
+  "backend/src/juli_backend/domains/__init__.py",
   "backend/src/juli_backend/core/**",
   "backend/src/juli_backend/database/**",
   "backend/src/juli_backend/models/models.py",

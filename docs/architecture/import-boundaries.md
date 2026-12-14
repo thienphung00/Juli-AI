@@ -112,3 +112,14 @@ backend package tree only.
 - `check_ownership_registry.py`
   — ORM table and Celery task owner drift vs
   [`ownership-registry.yml`](ownership-registry.yml).
+
+## Domain contracts (`[forbidden.<name>]`, split Phase 2)
+
+A module moved to `juli_backend/domains/<name>/` adds one `[forbidden.<name>]` block to
+`.importlinter.toml`: `domain`, `internals` (the domain's `services/models/api/workers` and the
+old paths, now shims), `ignore_importers` (the shims and today's consumers), `allowed` (what the
+domain may import) and `outbound_baseline` (its other imports today). Both lists may only
+shrink: an unused entry fails as stale. `tests/unit/test_forbidden_import_contracts.py` checks
+every block with the AST checker in `tests/support/forbidden_imports.py` (no new dependency) and
+plants a deep import per block to prove it is caught. Outside code imports the domain's
+`facade` only.

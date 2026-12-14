@@ -857,7 +857,7 @@ jobs:
         run: pip freeze | sort
       - name: Cross-module contract tests
         run: >-
-          python -m pytest tests/unit -q --tb=short
+          python -m pytest tests/unit tests/domains -q --tb=short
           -k "contract or boundary or ownership"
 
   full-regression:
@@ -963,7 +963,7 @@ jobs:
       - name: Full non-live regression suite
         run: |
           coverage erase
-          python -X faulthandler -m pytest tests/unit -v --tb=short \
+          python -X faulthandler -m pytest tests/unit tests/domains -v --tb=short \
             -m "not live and not demo_contract" \
             --cov=juli_backend --cov-report= --cov-fail-under=0
           python -X faulthandler -m pytest tests/integration -v --tb=short \

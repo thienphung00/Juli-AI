@@ -112,6 +112,6 @@ jobs:
       - name: Full non-live regression suite
         run: |
           coverage erase
-          python -X faulthandler -m pytest tests/unit -v --tb=short \
+          python -X faulthandler -m pytest tests/unit tests/domains -v --tb=short \
             -m "not live and not demo_contract" \
             --cov=juli_backend --cov-report= --cov-fail-under=0

@@ -13,6 +13,7 @@ keywords = ["migration", "alembic", "tenancy", "auth", "đăng nhập", "subscri
 paths = [
   "backend/src/juli_backend/__init__.py",
   "backend/src/juli_backend/orm_base.py",
+  "backend/src/juli_backend/domains/__init__.py",
   "backend/src/juli_backend/core/**",
   "contracts/**",
   "scripts/contracts/**",
