@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { ShopeeApi } from "../../../lib/shopee-analytics/client";
 import { ShopeeApiError } from "../../../lib/shopee-analytics/client";
 import { channelProducts, channelSplit, fakeApi } from "../../../lib/shopee-analytics/__tests__/fixtures";
 import { TongQuanView, aheadOfPace, findingOf, mil } from "../tong-quan";
@@ -167,15 +168,34 @@ describe("Tổng quan (P100 board)", () => {
     const api = fakeApi();
     renderWith(<TongQuanView params={params("ky=30d")} />, api);
     await screen.findByTestId("sa-period");
+    await waitFor(() => expect(api.calls.filter((c) => c.startsWith("channelSplit:")).length).toBeGreaterThan(0));
     expect(api.calls.filter((c) => c.startsWith("channelSplit:")).every((c) => c.includes('"period":"30d"'))).toBe(true);
   });
 
-  it("the picker has 7 / 30 / 90 ngày and Tùy chọn, no Tháng này; Tùy chọn opens the date fields", async () => {
-    renderWith(<TongQuanView params={params()} />, fakeApi());
+  // The range text is a pure function of the fixture window, but it only exists once the split has loaded:
+  // the bar renders first, so the API answers a little late here, at five pinned moments and zones.
+  const slow = (api: ShopeeApi): ShopeeApi => ({ ...api, channelSplit: (q, id) => new Promise((ok) => setTimeout(() => ok(api.channelSplit(q, id)), 25)) });
+  const tz0 = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    if (tz0 === undefined) delete process.env.TZ;
+    else process.env.TZ = tz0;
+  });
+  it.each([
+    ["2026-11-09T09:30:00+07:00", "Asia/Ho_Chi_Minh"],
+    ["2026-11-30T23:59:59Z", "UTC"],
+    ["2026-12-31T23:59:59Z", "Asia/Ho_Chi_Minh"],
+    ["2026-11-09T17:00:00Z", "UTC"],
+    ["2026-11-09T16:59:59Z", "Asia/Ho_Chi_Minh"],
+  ])("the picker has 7 / 30 / 90 ngày and Tùy chọn, no Tháng này; Tùy chọn opens the date fields (now %s, TZ %s)", async (now, tz) => {
+    process.env.TZ = tz;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(now));
+    renderWith(<TongQuanView params={params()} />, slow(fakeApi()));
     const bar = await screen.findByTestId("sa-period");
     for (const label of ["7 ngày", "30 ngày", "90 ngày", "Tùy chọn"]) expect(within(bar).getByText(label)).toBeInTheDocument();
     expect(bar).not.toHaveTextContent(/Tháng này|So sánh kỳ trước/);
-    expect(screen.getByTestId("sa-range")).toHaveTextContent("11/10–09/11");
+    await waitFor(() => expect(screen.getByTestId("sa-range")).toHaveTextContent("11/10–09/11"));
     expect(screen.queryByTestId("sa-period-form")).toBeNull();
     await userEvent.click(screen.getByTestId("sa-period-custom"));
     expect(screen.getByTestId("sa-period-form")).toBeInTheDocument();
