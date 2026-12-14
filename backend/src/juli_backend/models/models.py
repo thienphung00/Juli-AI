@@ -14,12 +14,12 @@ so ``from juli_backend.models.models import X`` keeps working until Phase 5
 
 # Names the pre-split module exposed through its own imports (``from ... import *``
 # callers may rely on them); kept so the public surface is unchanged.
-import uuid  # noqa: F401
-from datetime import date, datetime  # noqa: F401
-from decimal import Decimal  # noqa: F401
-from typing import Any  # noqa: F401
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import (  # noqa: F401
+from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
@@ -35,7 +35,7 @@ from sqlalchemy import (  # noqa: F401
     func,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship  # noqa: F401
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from juli_backend.models.data_analytics import (
     AlertConfig,
@@ -90,7 +90,7 @@ from juli_backend.models.tiktok import (
     WebhookRawEvent,
     WorkflowWebhookSignal,
 )
-from juli_backend.orm_base import Base  # noqa: F401
+from juli_backend.orm_base import Base
 
 __all__ = [
     "JSON",

@@ -15,8 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-import juli_backend.models  # noqa: F401 -- registers every model on Base
-import juli_backend.models.models as models_shim
+import juli_backend.models.models as models_shim  # runs models/__init__: every model
 from juli_backend.orm_base import Base
 
 FIXTURES = Path(__file__).parent / "fixtures"
