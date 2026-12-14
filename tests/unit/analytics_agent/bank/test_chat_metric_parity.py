@@ -124,6 +124,11 @@ CHAT_SUBSTITUTED: dict[str, str] = {
     )
 }
 #: (metric, scope) Chat answers with its own figure while no tab shows that figure for the scope
+#: answered by Chat's per-campaign table (the campaigns' spend, reconciled to the dashboard's ONE
+#: day total as on Đo lường), never a single shop or product figure
+CHAT_CAMPAIGN: dict[str, str] = {
+    "cost_ads_campaign": "Hiệu quả từng chiến dịch: each campaign's reconciled spend",
+}
 CHAT_NO_TILE: dict[tuple[str, str], str] = {
     ("units", "product"): "product units: no product tile (Phân tích has gmv / orders / aov)",
 }
@@ -156,6 +161,8 @@ def _chat_table(metric: str, scope: str) -> str:
         return "no_tile"
     if scope == "product" and metric in CHAT_PRODUCT_GAP:
         return "product_gap"
+    if metric in CHAT_CAMPAIGN:
+        return "campaign"
     if metric in CHAT_SUBSTITUTED:
         return "substituted"
     if metric in CHAT_VOUCHER and (scope == "shop" or metric == "cost_offer_voucher"):
@@ -165,6 +172,7 @@ def _chat_table(metric: str, scope: str) -> str:
 
 def test_every_registry_metric_is_in_one_chat_table() -> None:
     named = set(CHAT_COVERED) | set(CHAT_PRODUCT_GAP) | set(CHAT_SUBSTITUTED) | set(CHAT_VOUCHER)
+    named |= set(CHAT_CAMPAIGN)
     named |= {m for m, _ in CHAT_NO_TILE} | {m for m, _ in TOOL_NO_TILE} | set(TOOL_COVERED)
     assert named <= set(METRICS), sorted(named - set(METRICS))
     counts: dict[str, int] = {}
@@ -288,6 +296,10 @@ async def test_chat_figure_equals_the_dashboard_reader(
             assert set(out.stop_reasons) <= NO_FIGURE and not answers, (
                 f"{metric}/{scope}: {out.stop_reasons} {[a.get('value') for a in answers]}"
             )
+        elif table == "campaign":  # the per-campaign table, never one shop/product figure
+            tables = [a for a in out.of("data_answer") if a.get("kind") == "top_products"]
+            assert out.stop_reasons == ["data_answer"] and not answers, out.stop_reasons
+            assert tables and all("chiến dịch" in str(a.get("title_vi")) for a in tables), tables
         elif table == "voucher":  # the voucher entity's own figures, never another metric's
             titles = [str(a.get("title_vi") or "") for a in answers]
             assert answers and all("voucher" in t for t in titles), titles
@@ -301,7 +313,10 @@ TOOL_ITEM = "1001"
 #: (metric, scope) the tool loop reads -> how the dashboard figure is shown by the tool (its
 #: `value` is the registry-rounded figure: points for a share, as the dashboard shows it)
 TOOL_COVERED: dict[str, frozenset[str]] = {
-    **{m: frozenset({"shop", "product"}) for m in ("gmv", "orders", "aov", "cost_ads")},
+    **{
+        m: frozenset({"shop", "product"})
+        for m in ("gmv", "orders", "aov", "cost_ads", "cost_ads_campaign")
+    },
     **{
         m: frozenset({"shop"})
         for m in (
@@ -339,6 +354,8 @@ TOOL_NO_TILE: dict[tuple[str, str], str] = {
 
 async def tool_dashboard(factory: Any, shop_id: Any, metric: str, item: str | None) -> float | None:
     """The dashboard figure as the tool shows it (registry rounding: dong, points, x0.01)."""
+    if metric == "cost_ads_campaign":  # every campaign of the scope: they sum to cost_ads
+        metric = "cost_ads"
     from juli_backend.services.shopee_analytics import metric_view, queries
     from juli_backend.services.shopee_analytics.channel_split import channel_split
 
