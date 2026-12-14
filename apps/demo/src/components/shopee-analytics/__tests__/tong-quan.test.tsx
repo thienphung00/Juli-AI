@@ -168,6 +168,7 @@ describe("Tổng quan (P100 board)", () => {
     const api = fakeApi();
     renderWith(<TongQuanView params={params("ky=30d")} />, api);
     await screen.findByTestId("sa-period");
+    await waitFor(() => expect(api.calls.filter((c) => c.startsWith("channelSplit:")).length).toBeGreaterThan(0));
     expect(api.calls.filter((c) => c.startsWith("channelSplit:")).every((c) => c.includes('"period":"30d"'))).toBe(true);
   });
 
@@ -200,7 +201,6 @@ describe("Tổng quan (P100 board)", () => {
     expect(screen.getByTestId("sa-period-form")).toBeInTheDocument();
     expect(screen.getByLabelText("Từ ngày")).toBeInTheDocument();
   });
-
 
   it("Cả kế hoạch: offered after Tùy chọn, enabled with the span, links ky=ke-hoach", async () => {
     const base = channelSplit();
