@@ -78,11 +78,6 @@ ALLOWLISTED_PRODUCT_ROUTES: dict[tuple[str, str], str] = {
         "hmac.compare_digest against the TikTok app secret, not session-authenticated. "
         "The caller is TikTok's Partner Center, which cannot hold a Juli session."
     ),
-    ("GET", "/v1/demo/analytics"): (
-        "RETIRED (fast track P61-D, owner D72.5, 2026-10-21): always 410 Gone, no data, "
-        "no database or cache access. Was the public Demo Analytics read (#531, ADR-037). "
-        "Delete this entry with the route once its access log shows no callers."
-    ),
     # GET /v1/demo/decisions and GET /v1/demo/decisions/{action_card_id} (#718, B-6)
     # used to be here too — unauthenticated, server-bound DEMO_REFERENCE_SHOP_ID, same
     # ADR-037 pattern as GET /v1/demo/analytics above. #1283: on the deployed host that

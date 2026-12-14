@@ -44,7 +44,6 @@ from juli_backend.services.cdp_speed.targeted_fetch_planner import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MODULE_MD = REPO_ROOT / "backend/src/juli_backend/services/cdp_batch/MODULE.md"
 PLANNER_PATH = REPO_ROOT / "backend/src/juli_backend/services/cdp_batch/batch_fetch_planner.py"
-DEMO_ANALYTICS_PATH = REPO_ROOT / "backend/src/juli_backend/api/routes/demo_analytics.py"
 
 
 def test_ac1_gap_fixture_returns_bounded_resource_list_with_endpoint_and_params() -> None:
@@ -161,13 +160,6 @@ def test_ac5_fake_refresh_public_demo_guard_rejects_planner_invocation(trigger: 
             detected_gaps=frozenset({"orders"}),
             trigger_source=trigger,
         )
-
-
-def test_ac5_demo_analytics_route_does_not_import_batch_fetch_planner() -> None:
-    source = DEMO_ANALYTICS_PATH.read_text(encoding="utf-8").lower()
-    assert "batch_fetch_planner" not in source
-    assert "plan_batch_fetch" not in source
-    assert "cdp_batch" not in source
 
 
 def test_ac3_pr_safe_no_live_partner_http() -> None:

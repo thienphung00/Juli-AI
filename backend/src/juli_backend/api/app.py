@@ -27,7 +27,6 @@ from juli_backend.api.routes.connector_read_days import router as connector_read
 from juli_backend.api.routes.creators import router as creators_router
 from juli_backend.api.routes.debug_tiktok import router as debug_tiktok_router
 from juli_backend.api.routes.demo_analysis import router as demo_analysis_router
-from juli_backend.api.routes.demo_analytics import router as demo_analytics_router
 from juli_backend.api.routes.demo_content_analysis import (
     router as demo_content_analysis_router,
 )
@@ -167,7 +166,6 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     v1_router.include_router(action_cards_router)
     v1_router.include_router(workflow_outcomes_router)
     v1_router.include_router(creators_router)
-    v1_router.include_router(demo_analytics_router)
     v1_router.include_router(demo_analysis_router)
     v1_router.include_router(demo_decisions_router)
     v1_router.include_router(demo_execution_router)

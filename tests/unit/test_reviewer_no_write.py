@@ -52,7 +52,7 @@ _MAY_CHANGE = {"ops_audit_log", "ops_reviewer_accounts"}
 
 #: Public, unauthenticated reads (route-auth invariant allowlist): no reviewer
 #: identity involved, served to anyone; still covered by the no-write snapshot.
-_PUBLIC_READS = {("GET", "/v1/demo/analytics")}
+_PUBLIC_READS: set[tuple[str, str]] = set()
 
 #: Public, unauthenticated redirects (P4-isv-callback-return): the TikTok OAuth callback is
 #: TikTok's return leg, not a reviewer surface. Called without ``code`` it answers 303 back

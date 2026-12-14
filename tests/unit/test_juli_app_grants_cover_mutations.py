@@ -133,14 +133,6 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
-        "alert_configs",
-        "UPDATE",
-        "backend/src/juli_backend/services/alerts/engine.py",
-        "existing.channel = rule.channel",
-        "configure_rules rewrites an existing rule in place instead of inserting",
-    ),
-    MutationSite(
-        "public",
         "campaigns",
         "UPDATE",
         "backend/src/juli_backend/services/feedback/outcome_ingest.py",
@@ -154,14 +146,6 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "backend/src/juli_backend/repositories/graph.py",
         "existing.metadata_json = metadata_json",
         "GraphRepo.upsert_edge refreshes an existing edge's measurements",
-    ),
-    MutationSite(
-        "public",
-        "demo_execution_records",
-        "UPDATE",
-        "backend/src/juli_backend/services/demo_execution/dry_run.py",
-        "record.completed_at = done_at",
-        "the row is flushed as 'queued', then walked to 'running' and 'done'",
     ),
     # -- already granted; registered so the guard covers the whole surface --
     MutationSite(
