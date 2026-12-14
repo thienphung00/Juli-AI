@@ -73,13 +73,21 @@ def extract(root: Path, config: Path | None = None) -> dict:
     tracked_out = subprocess.run(
         ["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=True
     ).stdout
-    TRACKED = sorted(t for t in tracked_out.split("\n") if t and (ROOT / t).exists())
+    # The tracked list comes from git alone, never from what is on disk: a sparse worktree (files
+    # tracked but absent) and a full CI checkout must give byte-identical output.
+    TRACKED = sorted(t for t in tracked_out.split("\n") if t)
 
     def read(rel: str) -> str:
         try:
             return (ROOT / rel).read_text(errors="ignore")
-        except (FileNotFoundError, IsADirectoryError):
+        except IsADirectoryError:
             return ""
+        except FileNotFoundError:
+            # tracked but not checked out (sparse worktree): read the committed blob instead
+            blob = subprocess.run(
+                ["git", "-C", str(ROOT), "show", f":{rel}"], capture_output=True, check=False
+            )
+            return blob.stdout.decode(errors="ignore") if blob.returncode == 0 else ""
 
     # ------------------------------------------------------------ modules (architecture.toml)
     MODULES = {

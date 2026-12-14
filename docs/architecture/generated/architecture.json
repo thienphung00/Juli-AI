@@ -412,7 +412,7 @@
   },
   {
    "description": "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)",
-   "files": 235,
+   "files": 266,
    "layer": "tooling",
    "module": "pipeline",
    "repo": "juli-platform"

@@ -106,3 +106,24 @@ def test_committed_index_html_matches_the_render(fresh, render_mod):
     assert committed_path.read_text(encoding="utf-8") == render_mod.render(fresh), (
         f"index.html is stale. Regenerate: {REGEN}"
     )
+
+
+def test_a_tracked_file_absent_on_disk_still_counts(extract_mod, tmp_path):
+    """A sparse worktree and a full checkout must give the same output."""
+    routes = tmp_path / "backend/src/juli_backend/api/routes"
+    routes.mkdir(parents=True)
+    (routes / "gone.py").write_text(
+        "from fastapi import APIRouter\nrouter = APIRouter()\n\n\n"
+        '@router.get("/gone")\ndef gone():\n    return {}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "architecture.toml").write_text(
+        '[module.api]\nrepo = "juli-backend"\npaths = ["backend/**"]\n', encoding="utf-8"
+    )
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    full = extract_mod.extract(tmp_path)
+    (routes / "gone.py").unlink()
+    sparse = extract_mod.extract(tmp_path)
+    assert [r["path"] for r in full["routes"]] == ["/v1/gone"]
+    assert sparse == full
