@@ -29534,7 +29534,7 @@
    "python": ">=3.12"
   },
   "ci_services": {
-   "postgres:16": 12,
+   "postgres:16": 13,
    "redis:7": 5
   },
   "ci_workflows": [
