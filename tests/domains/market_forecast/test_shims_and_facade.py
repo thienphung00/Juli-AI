@@ -1,0 +1,111 @@
+"""Module 12 (market and forecast) lives in ``domains/market_forecast``; old paths are shims.
+
+Phase 2 Wave C step 1 (D453): an old import path is the SAME module object as the new one
+(``sys.modules`` alias), so string patch targets and router identity keep working until Phase 5.
+"""
+
+from __future__ import annotations
+
+import importlib
+
+import pytest
+
+DOMAIN = "juli_backend.domains.market_forecast"
+
+# old dotted path -> new dotted path
+MOVED = {
+    "juli_backend.services.forecast.noise": f"{DOMAIN}.services.forecast.noise",
+    "juli_backend.services.forecast.triggers": f"{DOMAIN}.services.forecast.triggers",
+    "juli_backend.services.market_stats": f"{DOMAIN}.services.market_stats",
+    "juli_backend.services.shop_keywords.collection": f"{DOMAIN}.services.keywords.collection",
+    "juli_backend.services.shop_keywords.dashboard": f"{DOMAIN}.services.keywords.dashboard",
+    "juli_backend.services.shop_keywords.metrics": f"{DOMAIN}.services.keywords.metrics",
+    "juli_backend.models.market": f"{DOMAIN}.models.market",
+    "juli_backend.api.routes.demo_shopee_market": f"{DOMAIN}.api.demo_shopee_market",
+    "juli_backend.api.routes.ops_shopee_market": f"{DOMAIN}.api.ops_shopee_market",
+    "juli_backend.api.routes.shopee_market_common": f"{DOMAIN}.api.shopee_market_common",
+}
+
+
+@pytest.mark.parametrize(("old", "new"), sorted(MOVED.items()))
+def test_old_path_is_the_same_module_object(old: str, new: str) -> None:
+    assert importlib.import_module(old) is importlib.import_module(new)
+
+
+@pytest.mark.parametrize("old", sorted(MOVED))
+def test_old_path_is_a_shim_file(old: str) -> None:
+    from pathlib import Path
+
+    import juli_backend
+
+    rel = Path(*old.split(".")[1:]).with_suffix(".py")
+    text = (Path(juli_backend.__file__).parent / rel).read_text(encoding="utf-8")
+    assert "sys.modules[__name__]" in text
+
+
+def test_string_patch_target_hits_the_live_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    new = importlib.import_module(f"{DOMAIN}.services.forecast.triggers")
+    monkeypatch.setattr("juli_backend.services.forecast.triggers.clears_band", lambda *a: "hit")
+    assert new.clears_band(1, 2) == "hit"
+
+
+def test_router_identity_is_kept() -> None:
+    for old, new in MOVED.items():
+        if "routes" in old and "common" not in old:
+            assert importlib.import_module(old).router is importlib.import_module(new).router
+
+
+def test_keyword_board_route_is_registered_once_on_the_ops_router() -> None:
+    from juli_backend.api.routes import ops_shopee_keywords as mod
+
+    paths = [(r.path, sorted(r.methods)) for r in mod.router.routes]  # type: ignore[attr-defined]
+    assert paths[0] == ("/ops/shops/{shop_id}/shopee/keywords", ["GET"])
+    board = importlib.import_module(f"{DOMAIN}.api.keywords_board")
+    assert mod.router.routes[0].endpoint is board.ops_shopee_keywords  # type: ignore[attr-defined]
+
+
+def test_facade_exports_the_consumer_surface() -> None:
+    facade = importlib.import_module(f"{DOMAIN}.facade")
+    for name in (
+        "within_noise",
+        "period_band",
+        "MIN_PCT",
+        "NON_UPLIFT_KINDS",
+        "LeverForecast",
+        "trg",
+        "market_stats",
+    ):
+        assert hasattr(facade, name), name
+    from juli_backend.services.forecast import noise
+
+    assert facade.within_noise is noise.within_noise
+
+
+def test_module_doc_exists() -> None:
+    from pathlib import Path
+
+    import juli_backend
+
+    assert (Path(juli_backend.__file__).parent / "domains/market_forecast/MODULE.md").is_file()
+
+
+def test_forecast_stays_pure() -> None:
+    import ast
+    from pathlib import Path
+
+    import juli_backend
+
+    root = Path(juli_backend.__file__).parent / "domains/market_forecast/services/forecast"
+    files = list(root.glob("*.py"))
+    assert files
+    for path in files:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            mods = []
+            if isinstance(node, ast.ImportFrom) and node.module:
+                mods = [node.module]
+            elif isinstance(node, ast.Import):
+                mods = [a.name for a in node.names]
+            for mod in mods:
+                assert not mod.startswith(("sqlalchemy", "juli_backend.models")), (path, mod)
+                assert not mod.startswith("juli_backend.repositories"), (path, mod)
+                assert not mod.startswith("juli_backend.database"), (path, mod)
