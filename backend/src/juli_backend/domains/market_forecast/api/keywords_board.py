@@ -36,3 +36,7 @@ async def ops_shopee_keywords(
     payload = await board(session, shop_id, PLATFORM, min_volume=min_volume)
     await session.commit()
     return payload
+
+
+# Same handler identity as before the move (reviewer gate keys on ``module:function``).
+ops_shopee_keywords.__module__ = "juli_backend.api.routes.ops_shopee_keywords"

@@ -86,7 +86,8 @@ def test_module_doc_exists() -> None:
 
     import juli_backend
 
-    assert (Path(juli_backend.__file__).parent / "domains/market_forecast/MODULE.md").is_file()
+    doc = Path(juli_backend.__file__).parent / "domains/market_forecast/MODULE.md"
+    assert doc.is_file() is True
 
 
 def test_forecast_stays_pure() -> None:
@@ -97,7 +98,8 @@ def test_forecast_stays_pure() -> None:
 
     root = Path(juli_backend.__file__).parent / "domains/market_forecast/services/forecast"
     files = list(root.glob("*.py"))
-    assert files
+    assert len(files) >= 3
+    banned: list[tuple[str, str]] = []
     for path in files:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             mods = []
@@ -106,6 +108,20 @@ def test_forecast_stays_pure() -> None:
             elif isinstance(node, ast.Import):
                 mods = [a.name for a in node.names]
             for mod in mods:
-                assert not mod.startswith(("sqlalchemy", "juli_backend.models")), (path, mod)
-                assert not mod.startswith("juli_backend.repositories"), (path, mod)
-                assert not mod.startswith("juli_backend.database"), (path, mod)
+                if mod.startswith(
+                    ("sqlalchemy", "juli_backend.models", "juli_backend.repositories")
+                ) or mod.startswith("juli_backend.database"):
+                    banned.append((path.name, mod))
+    assert banned == []
+
+
+def test_route_handlers_keep_their_pre_move_module_name() -> None:
+    """The reviewer gate keys endpoints by ``module:function``; the move must not change it."""
+    for name in ("demo_shopee_market", "ops_shopee_market", "ops_shopee_keywords"):
+        router = importlib.import_module(f"juli_backend.api.routes.{name}").router
+        endpoints = [getattr(r, "endpoint", None) for r in router.routes]
+        assert endpoints
+        if name == "ops_shopee_keywords":
+            endpoints = endpoints[:1]
+        for endpoint in endpoints:
+            assert endpoint.__module__ == f"juli_backend.api.routes.{name}", endpoint

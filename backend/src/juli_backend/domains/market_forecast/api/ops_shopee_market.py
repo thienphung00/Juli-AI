@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.capability_gate import require_ops_capability
@@ -87,3 +88,10 @@ async def ops_market_range(
         as_of=as_of,
         closest=False,
     )
+
+
+# The reviewer gate keys endpoints by ``module:function`` (api/reviewer.py). Keep the pre-move
+# module name on the handlers until Phase 5, so the gate table and OpenAPI stay as they were.
+for _route in router.routes:
+    if isinstance(_route, APIRoute):
+        _route.endpoint.__module__ = "juli_backend.api.routes.ops_shopee_market"
