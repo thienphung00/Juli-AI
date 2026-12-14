@@ -54,10 +54,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      # The extractor and the render are stdlib only; pytest (with the two plugins pytest.ini
-      # names) runs the ownership test, which needs nothing from the backend.
-      - name: Install pytest
-        run: pip install pytest pytest-asyncio pytest-timeout
+      # The generator is stdlib only, but tests/unit/conftest.py imports the backend, so the
+      # ownership test needs the backend installed the way fasttrack-pr.yml installs it.
+      - name: Install backend
+        run: pip install -e "./backend[dev]" -c backend/constraints.txt
       - name: Extract and render (must match the committed files)
         run: |
           set -euo pipefail
