@@ -227,14 +227,21 @@ async def _payload_after_new_rows(session, *, final: bool) -> tuple[dict, dict, 
     """A DONE set with a figure, an ads figure and a verdict; then the stored rows change (the
     readers return other figures) and both the reread and the refresh run. Returns the card's
     measurement payload before and after, and ``frozen``."""
+    from datetime import timedelta
     from unittest import mock
 
+    from juli_backend.services.shopee_recommendations import verification
     from tests.unit.test_b1203_reread_closed import FINAL as D_FINAL
     from tests.unit.test_b1203_reread_closed import _closed
     from tests.unit.test_shopee_reco_learning import NOW as LEARN_NOW
 
     stored = {**D_FINAL, "final": final}
     sid, [cs] = await _closed(session, "done", actual=stored)
+    # read from the card's confirmed start (Q139: a reading from another day is withdrawn even
+    # when frozen, so the freeze is proven on a clean reading)
+    start = (await verification.set_starts(session, sid, [cs]))[cs.id].start
+    window = {"from": (start + timedelta(days=1)).isoformat()}
+    cs.result = {**cs.result, "measurement": {**cs.result.get("measurement", {}), "window": window}}
     ads = {"kind": "ads", "card_id": str(cs.card_ids[0]), "final": final,
            "label": "Đã đo 3/3 ngày", "metrics": {"spend": {"thuc_te": 100.0}}}  # fmt: skip
     cs.result = {**cs.result, "ads_actual": [ads]}
