@@ -29,6 +29,26 @@ jobs:
     name: Extract and check ownership
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The ownership test needs no database. The throwaway Postgres and the disposable marker are
+    # declared because the repo's CI rule (test_destructive_migration_isolation) requires every
+    # workflow that runs pytest to give it one, as the other workflows do.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:test@localhost:5432/test_db
+      JULI_TEST_DATABASE_DISPOSABLE: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
