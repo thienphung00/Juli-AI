@@ -61,13 +61,13 @@ Parallel orchestration is how this repo accumulated 73 worktrees, 61 unmerged br
 
 **One task, one tree, one owner.**
 
-- Every sub-agent that writes gets its **own worktree**, created from current `origin/main`:
-  `git worktree add .worktrees/<task> -b feature/<desc> origin/main`. Never two writers in
+- Every sub-agent that writes gets its **own worktree**, cut from the deploy tip, never `main`:
+  `fasttrack/bin/wt.sh add <task>`. Never two writers in
   one tree; never a writer in the primary working directory.
 - Worktrees live **only** in `.worktrees/` or `.claude/worktrees/`. A worktree anywhere else
   — especially the repo root — is read as project source by every tree walk. Enforced by
   `WORKTREE_LOCATION` in the checkout preflight.
-- The **primary working directory stays on `main` and stays clean.** It is the tree a fresh
+- The **primary working directory stays on its own branch and stays clean.** It is the tree a fresh
   agent reads by default; a feature branch parked there becomes everyone's stale answer.
   Sub-agents must never `checkout`, `reset`, or `stash` in it.
 - **Disjoint write paths.** Give each concurrent sub-agent a non-overlapping set of files.

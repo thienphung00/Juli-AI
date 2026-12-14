@@ -1,4 +1,4 @@
-# Local code evidence — /Users/macos/Juli-AI-v2
+# Local code evidence — the repo root
 
 > **Non-authoritative historical evidence.** This note records what the local
 > implementation looked like during intake. It does not define current IA,
@@ -18,7 +18,7 @@ name").
 
 ## What was inspected
 
-Repo root: `/Users/macos/Juli-AI-v2` (private monorepo, `juli-ai-monorepo`).
+Repo root: `.` (private monorepo, `juli-ai-monorepo`).
 
 - `package.json` — root is a thin workspace shell (Playwright screenshot
   scripts only); the real product code lives in `apps/dashboard`.

@@ -6,7 +6,7 @@ developer — no markdown docs belong in this folder, only image files.
 ## Status
 
 `logo.png` (Juli wordmark) and `icon.png` (Juli bird icon) are **not yet
-available**. A search of the linked codebase (`/Users/macos/Juli-AI-v2`) found no
+available**. A search of the linked codebase (the repo root) found no
 logo/icon asset files — only unrelated favicons in third-party package output
 (`node_modules`, coverage reports). Per this design system's own governance rule
 ("never invent tokens outside these files"), no placeholder logo has been

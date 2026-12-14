@@ -24,7 +24,7 @@
 2. **`analytics_backfill_partitions` still in `public`** — 512 rows; indexed `(shop_id, bucket, partition_date)`; ADR-046/A2 US #28 target `ops.*` unstarted.
 3. **Serving gold not cut over** — `public.analytics_kpi_envelopes` exists (jsonb payload) but 0 rows; no `gold.kpi_envelopes`.
 4. **Backfill writes flat silver analog** — `catalog_partition.py` / orchestrator upsert `public.analytics_performance_intervals`, not medallion bronze→silver→gold.
-5. **Partner budget only** — `/Users/macos/Juli-AI-v2/backend/src/juli_backend/services/analytics_backfill/budget.py` governs HTTP attempts per run; no Postgres I/O governor, no per-credential+endpoint daily quotas, no structured defer reason codes beyond `stopped_reason=budget`.
+5. **Partner budget only** — `backend/src/juli_backend/services/analytics_backfill/budget.py` governs HTTP attempts per run; no Postgres I/O governor, no per-credential+endpoint daily quotas, no structured defer reason codes beyond `stopped_reason=budget`.
 6. **No batch reconcile scheduler** — stagger, fleet window assignment, config flag rollout (Further Notes) are PRD-only.
 7. **No speed/batch mutex module** — PRD requirement not reflected in codebase.
 8. **Webhook/ETL durability partial** — `EtlConsumer` has dedup (`processed_events`), DLQ, per-shop ordering, latency budget logging; material webhook→compute enqueue (A1) still the production gap per ADR-048.
