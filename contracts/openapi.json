@@ -2521,34 +2521,6 @@
         "title": "ContentStepResponse",
         "type": "object"
       },
-      "ContractShopWrite": {
-        "additionalProperties": false,
-        "properties": {
-          "shop_name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Shop Name",
-            "type": "string"
-          },
-          "shopee_shop_id": {
-            "anyOf": [
-              {
-                "maxLength": 32,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Shopee Shop Id"
-          }
-        },
-        "required": [
-          "shop_name"
-        ],
-        "title": "ContractShopWrite",
-        "type": "object"
-      },
       "CostBody": {
         "additionalProperties": false,
         "description": "One unit cost for the named variations (``variation_ids``, at most 200), or for the whole\nproduct when it is null. No ``set_by``: the actor is the signed-in seller.",
@@ -13040,26 +13012,6 @@
           }
         ],
         "summary": "Get Demo Metric Ranking",
-        "tags": [
-          "demo"
-        ]
-      }
-    },
-    "/v1/demo/analytics": {
-      "get": {
-        "description": "Retired: always 410 Gone, no database or cache access.",
-        "operationId": "get_demo_analytics_v1_demo_analytics_get",
-        "responses": {
-          "410": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          }
-        },
-        "summary": "Get Demo Analytics",
         "tags": [
           "demo"
         ]
@@ -25234,73 +25186,6 @@
           }
         ],
         "summary": "Ops Connector Fill",
-        "tags": [
-          "ops"
-        ]
-      }
-    },
-    "/v1/ops/contract-shops": {
-      "post": {
-        "description": "Contract shops are removed. The route stays so old clients get a clear answer.",
-        "operationId": "ops_create_contract_shop_v1_ops_contract_shops_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Cf-Access-Jwt-Assertion",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cf-Access-Jwt-Assertion"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContractShopWrite"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Ops Create Contract Shop V1 Ops Contract Shops Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Ops Create Contract Shop",
         "tags": [
           "ops"
         ]
