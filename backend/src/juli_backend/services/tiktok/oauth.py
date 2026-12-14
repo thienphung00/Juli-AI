@@ -255,6 +255,7 @@ async def complete_tiktok_oauth_callback(
             open_id_present=bool(shops[0].tiktok_shop_id),
             access_token_expires_in=token_data.get("access_token_expire_in"),
             shops_connected=len(shops),
+            shop_id=shops[0].id,
         )
 
     try:
@@ -282,7 +283,7 @@ async def complete_tiktok_oauth_callback(
     await session.commit()
     for shop in shops:
         _after_connect_committed(shop.id)
-    return result
+    return result.model_copy(update={"shop_id": shops[0].id})
 
 
 async def _connect_business(

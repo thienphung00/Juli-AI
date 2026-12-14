@@ -41,7 +41,11 @@ from juli_backend.api.dependencies import get_active_shop
   Delegates to `services/tiktok/oauth.begin_tiktok_oauth`; see `api/routes/auth_tiktok.py`.
 - `GET /v1/auth/tiktok/callback` — public TikTok Partner Center redirect. No Juli
   session exists here (TikTok is the caller), so the signed state minted at /start is
-  the sole thing identifying the seller.
+  the sole thing identifying the seller. Answers a 303 to the seller web app
+  (`SELLER_APP_BASE_URL`, default demo.app-juli.com): `/auth/connect-shop?connected=<shop id>`
+  (the page selects the shop and opens Tổng quan) or `?error=shop_claimed|state_invalid|
+  exchange_failed|missing_code|unavailable`. The Location never takes a request value.
+  `Accept: application/json` (without `text/html`) keeps the JSON body and 4xx/5xx.
 - `GET /v1/creators` — creators with attribution + commission efficiency (matching signal)
 - `GET /v1/creators/{id}/content` — content-to-conversion funnel for a creator
 - `GET /v1/products` — products (product nodes for matching)

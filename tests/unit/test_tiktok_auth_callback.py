@@ -20,6 +20,8 @@ from juli_backend.models.models import TikTokCredential
 APP_KEY = "test_app_key"
 APP_SECRET = "test_app_secret"
 CALLBACK_PATH = "/v1/auth/tiktok/callback"
+# P4-isv-callback-return: a browser gets a 303 to the web app; JSON only on request.
+JSON_ACCEPT = {"Accept": "application/json"}
 
 TOKEN_FIXTURE = {
     "access_token": "ROW_secret_access",
@@ -84,7 +86,7 @@ async def client(engine, monkeypatch):
 class TestOAuthCallbackRoute:
     @pytest.mark.asyncio
     async def test_callback_missing_params_returns_400(self, client):
-        resp = await client.get(CALLBACK_PATH)
+        resp = await client.get(CALLBACK_PATH, headers=JSON_ACCEPT)
         assert resp.status_code == 400
         assert "code" in resp.json()["detail"].lower()
 
@@ -93,6 +95,7 @@ class TestOAuthCallbackRoute:
         """Partner Center redirects with code but no state (App Review flow)."""
         resp = await client.get(
             CALLBACK_PATH,
+            headers=JSON_ACCEPT,
             params={
                 "app_key": "6kdu4f07vvlv9",
                 "code": "ROW_test_auth_code",
@@ -111,6 +114,7 @@ class TestOAuthCallbackRoute:
     async def test_callback_rejects_invalid_state(self, client, mock_token_exchange):
         resp = await client.get(
             CALLBACK_PATH,
+            headers=JSON_ACCEPT,
             params={"code": "auth_code", "state": "tampered.state"},
         )
         assert resp.status_code == 401
@@ -123,6 +127,7 @@ class TestOAuthCallbackRoute:
         state = _build_state(user_id)
         resp = await client.get(
             CALLBACK_PATH,
+            headers=JSON_ACCEPT,
             params={"code": "auth_code_123", "state": state},
         )
 
@@ -152,6 +157,7 @@ class TestOAuthCallbackRoute:
         )
         resp = await client.get(
             CALLBACK_PATH,
+            headers=JSON_ACCEPT,
             params={"code": "bad_code"},
         )
         assert resp.status_code == 502
@@ -161,21 +167,21 @@ class TestOAuthCallbackRoute:
     @pytest.mark.asyncio
     async def test_callback_missing_app_key_returns_503(self, client, monkeypatch):
         monkeypatch.delenv("TIKTOK_APP_KEY", raising=False)
-        resp = await client.get(CALLBACK_PATH, params={"code": "auth_code"})
+        resp = await client.get(CALLBACK_PATH, headers=JSON_ACCEPT, params={"code": "auth_code"})
         assert resp.status_code == 503
         assert resp.json()["detail"] == "TikTok OAuth is not configured"
 
     @pytest.mark.asyncio
     async def test_callback_missing_app_secret_returns_503(self, client, monkeypatch):
         monkeypatch.delenv("TIKTOK_APP_SECRET", raising=False)
-        resp = await client.get(CALLBACK_PATH, params={"code": "auth_code"})
+        resp = await client.get(CALLBACK_PATH, headers=JSON_ACCEPT, params={"code": "auth_code"})
         assert resp.status_code == 503
         assert resp.json()["detail"] == "TikTok OAuth is not configured"
 
     @pytest.mark.asyncio
     async def test_callback_does_not_require_jwt(self, client):
         """Public OAuth redirect must not require Supabase JWT."""
-        resp = await client.get(CALLBACK_PATH)
+        resp = await client.get(CALLBACK_PATH, headers=JSON_ACCEPT)
         assert (
             resp.status_code != 401 or "authorization" not in resp.json().get("detail", "").lower()
         )
@@ -185,3 +191,179 @@ class TestOAuthCallbackRoute:
         openapi = await client.get("/openapi.json")
         assert openapi.status_code == 200
         assert CALLBACK_PATH in openapi.json()["paths"]
+
+
+# -- P4-isv-callback-return: the browser is sent back to the seller web app ------------------
+
+WEB_BASE = "https://web.example.test"
+ROUTE_MODULE = "juli_backend.api.routes.auth_tiktok"
+
+
+@pytest.fixture
+def web_base(monkeypatch):
+    # A trailing slash in the setting must not double the path separator.
+    monkeypatch.setenv("SELLER_APP_BASE_URL", f"{WEB_BASE}/")
+    return WEB_BASE
+
+
+def _location(resp) -> str:
+    assert resp.status_code == 303, resp.text
+    return resp.headers["location"]
+
+
+class TestOAuthCallbackRedirect:
+    @pytest.mark.asyncio
+    async def test_success_redirects_to_connect_page_with_the_new_shop(
+        self, client, session, user_id, web_base
+    ):
+        from juli_backend.models.models import Shop
+
+        resp = await client.get(
+            CALLBACK_PATH, params={"code": "auth_code", "state": _build_state(user_id)}
+        )
+
+        shop_id = (
+            await session.execute(select(Shop.id).where(Shop.user_id == user_id))
+        ).scalar_one()
+        assert _location(resp) == f"{web_base}/auth/connect-shop?connected={shop_id}"
+        assert TOKEN_FIXTURE["access_token"] not in resp.text
+
+    @pytest.mark.asyncio
+    async def test_browser_accept_header_gets_the_redirect(self, client, user_id, web_base):
+        resp = await client.get(
+            CALLBACK_PATH,
+            params={"code": "auth_code", "state": _build_state(user_id)},
+            headers={"Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8"},
+        )
+        assert _location(resp).startswith(f"{web_base}/auth/connect-shop?connected=")
+
+    @pytest.mark.asyncio
+    async def test_default_base_is_the_production_web_app(self, client, user_id, monkeypatch):
+        monkeypatch.delenv("SELLER_APP_BASE_URL", raising=False)
+        resp = await client.get(CALLBACK_PATH)
+        assert _location(resp) == "https://demo.app-juli.com/auth/connect-shop?error=missing_code"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {},
+            {"state": "anything"},
+            {"error": "access_denied", "error_description": "<script>x</script>"},
+        ],
+    )
+    async def test_no_code_redirects_missing_code_and_never_echoes_error_text(
+        self, client, web_base, mock_token_exchange, params
+    ):
+        resp = await client.get(CALLBACK_PATH, params=params)
+        assert _location(resp) == f"{web_base}/auth/connect-shop?error=missing_code"
+        mock_token_exchange.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_bad_state_redirects_state_invalid(self, client, web_base, mock_token_exchange):
+        resp = await client.get(CALLBACK_PATH, params={"code": "c", "state": "tampered.state"})
+        assert _location(resp) == f"{web_base}/auth/connect-shop?error=state_invalid"
+        mock_token_exchange.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_expired_state_redirects_state_invalid(
+        self, client, user_id, web_base, monkeypatch
+    ):
+        import time
+
+        state = mint_oauth_state(
+            user_id,
+            secret=APP_SECRET,
+            flow=SELLER_CONNECT_FLOW,
+            now=int(time.time()) - 7 * 24 * 3600,
+        )
+        resp = await client.get(CALLBACK_PATH, params={"code": "c", "state": state})
+        assert _location(resp) == f"{web_base}/auth/connect-shop?error=state_invalid"
+
+    @pytest.mark.asyncio
+    async def test_missing_state_in_production_redirects_state_invalid(
+        self, client, web_base, monkeypatch, mock_token_exchange
+    ):
+        from juli_backend.services.tiktok import oauth
+
+        monkeypatch.setattr(oauth, "is_production", lambda: True)
+        resp = await client.get(CALLBACK_PATH, params={"code": "c"})
+        assert _location(resp) == f"{web_base}/auth/connect-shop?error=state_invalid"
+        mock_token_exchange.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_token_exchange_failure_redirects_exchange_failed(
+        self, client, user_id, web_base, mock_token_exchange
+    ):
+        mock_token_exchange.side_effect = AuthenticationError(
+            code=100002, message="Invalid auth code"
+        )
+        resp = await client.get(
+            CALLBACK_PATH, params={"code": "bad", "state": _build_state(user_id)}
+        )
+        assert _location(resp) == f"{web_base}/auth/connect-shop?error=exchange_failed"
+
+    @pytest.mark.asyncio
+    async def test_shop_claimed_by_another_account_redirects_shop_claimed(
+        self, client, user_id, web_base, monkeypatch
+    ):
+        from unittest.mock import AsyncMock
+
+        from juli_backend.core.security import ShopClaimedByAnotherAccount
+
+        monkeypatch.setattr(
+            f"{ROUTE_MODULE}.complete_tiktok_oauth_callback",
+            AsyncMock(side_effect=ShopClaimedByAnotherAccount("already connected")),
+        )
+        resp = await client.get(CALLBACK_PATH, params={"code": "c", "state": _build_state(user_id)})
+        assert _location(resp) == f"{web_base}/auth/connect-shop?error=shop_claimed"
+
+    @pytest.mark.asyncio
+    async def test_shop_claimed_json_path_keeps_401(self, client, user_id, monkeypatch):
+        from unittest.mock import AsyncMock
+
+        from juli_backend.core.security import ShopClaimedByAnotherAccount
+
+        monkeypatch.setattr(
+            f"{ROUTE_MODULE}.complete_tiktok_oauth_callback",
+            AsyncMock(side_effect=ShopClaimedByAnotherAccount("already connected")),
+        )
+        resp = await client.get(
+            CALLBACK_PATH, headers=JSON_ACCEPT, params={"code": "c", "state": _build_state(user_id)}
+        )
+        assert resp.status_code == 401
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("missing", ["TIKTOK_APP_KEY", "TIKTOK_APP_SECRET"])
+    async def test_not_configured_redirects_unavailable(
+        self, client, web_base, monkeypatch, missing
+    ):
+        monkeypatch.delenv(missing, raising=False)
+        resp = await client.get(CALLBACK_PATH, params={"code": "auth_code"})
+        assert _location(resp) == f"{web_base}/auth/connect-shop?error=unavailable"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "crafted",
+        [
+            {"redirect_uri": "https://evil.example"},
+            {"next": "https://evil.example"},
+            {"return_to": "//evil.example"},
+            {
+                "locale": "https://evil.example",
+                "shop_region": "@evil.example",
+                "app_key": "x/../evil",
+            },
+        ],
+    )
+    async def test_crafted_params_cannot_change_the_location(
+        self, client, user_id, web_base, crafted
+    ):
+        ok = await client.get(
+            CALLBACK_PATH, params={"code": "auth_code", "state": _build_state(user_id), **crafted}
+        )
+        bad = await client.get(CALLBACK_PATH, params={"code": "c", "state": "x.y", **crafted})
+        for resp in (ok, bad):
+            location = _location(resp)
+            assert location.startswith(f"{web_base}/auth/connect-shop?")
+            assert "evil" not in location

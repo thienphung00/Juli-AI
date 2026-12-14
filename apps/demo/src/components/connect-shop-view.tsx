@@ -22,6 +22,29 @@ export const CONNECT_REDIRECTING_COPY = "Đang chuyển bạn tới TikTok…";
 export const CONNECT_FAILED_COPY =
   "Không thể bắt đầu kết nối TikTok. Vui lòng thử lại.";
 
+/**
+ * P4-isv-callback-return: `GET /v1/auth/tiktok/callback` sends a failed connect
+ * back here as `?error=<code>`. Only these codes have a message; any other value
+ * shows nothing (the text is never taken from the URL).
+ */
+export const CONNECT_RETURN_ERROR_COPY = {
+  shop_claimed: "Shop TikTok này đã được kết nối với một tài khoản Juli khác.",
+  exchange_failed: "TikTok chưa xác nhận kết nối. Vui lòng thử lại.",
+  state_invalid: "Liên kết kết nối đã hết hạn. Vui lòng kết nối lại.",
+  missing_code: "Bạn đã huỷ kết nối trên TikTok.",
+  unavailable: "Kết nối TikTok đang tạm ngưng. Vui lòng thử lại sau.",
+} as const;
+
+type ConnectReturnError = keyof typeof CONNECT_RETURN_ERROR_COPY;
+
+function connectReturnErrorCopy(code: string | null | undefined): string | null {
+  if (!code || !Object.prototype.hasOwnProperty.call(CONNECT_RETURN_ERROR_COPY, code)) return null;
+  return CONNECT_RETURN_ERROR_COPY[code as ConnectReturnError];
+}
+
+/** Where a seller lands once the shop they just connected is the active shop. */
+export const CONNECTED_DESTINATION = "/tong-quan";
+
 interface ConnectShopViewProps {
   session: AuthSession;
   /** Injectable for tests; defaults to the real `GET /v1/shops` client. */
@@ -38,6 +61,12 @@ interface ConnectShopViewProps {
   createShopeeShop?: CreateShopeeShop;
   /** Injectable for tests; defaults to `POST /v1/ingest/pairing-codes`. */
   createPairingCode?: CreatePairingCode;
+  /** `?connected=` from the TikTok callback: selected only if it is one of the seller's own shops. */
+  connectedShopId?: string | null;
+  /** `?error=` from the TikTok callback. */
+  connectError?: string | null;
+  /** Injectable for tests; defaults to a full-load replace (the shell re-reads the active shop). */
+  openPage?: (path: string) => void;
 }
 
 type LoadState =
@@ -62,7 +91,11 @@ export function ConnectShopView({
   navigate = (url) => window.location.assign(url),
   createShopeeShop,
   createPairingCode,
+  connectedShopId = null,
+  connectError = null,
+  openPage = (path) => window.location.replace(path),
 }: ConnectShopViewProps) {
+  const returnError = connectReturnErrorCopy(connectError);
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [selectedShopId, setSelectedShopId] = useState<string | null>(null);
   // Owner #104: the shell resolved "no shop" before this shop existed; it re-reads once one is created.
@@ -84,7 +117,13 @@ export function ConnectShopView({
       .then((shops) => {
         if (cancelled) return;
         setState({ status: "ready", shops });
-        if (shops[0]) {
+        const connected = connectedShopId ? shops.find((shop) => shop.id === connectedShopId) : undefined;
+        if (connected) {
+          // P4-isv-callback-return: back from TikTok, the new shop becomes the active shop.
+          setSelectedShopId(connected.id);
+          storeActiveShop({ id: connected.id, name: connected.shop_name });
+          openPage(CONNECTED_DESTINATION);
+        } else if (shops[0]) {
           setSelectedShopId(shops[0].id);
           storeActiveShop({ id: shops[0].id, name: shops[0].shop_name });
         } else {
@@ -116,6 +155,17 @@ export function ConnectShopView({
       {email && (
         <p className="connect-shop__identity">
           Bạn đã đăng nhập bằng <strong>{email}</strong>.
+        </p>
+      )}
+
+      {returnError && (
+        <p
+          aria-live="assertive"
+          className="connect-shop__error"
+          data-testid="connect-return-error"
+          role="alert"
+        >
+          {returnError}
         </p>
       )}
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -88,6 +89,8 @@ class TikTokOAuthCallbackResult(BaseModel):
     access_token_expires_in: int | None = None
     #: P101 W2a: how many shops the grant attached (one grant can authorise several).
     shops_connected: int | None = None
+    #: P4-isv-callback-return: the first shop the grant attached; the browser is sent back to it.
+    shop_id: uuid.UUID | None = None
 
 
 class TikTokOAuthStartResult(BaseModel):

@@ -60,7 +60,8 @@ origin/main content on 2026-09-20.
   — exchanges the authorization code and persists shop + credentials through the Auth
   facade. A missing state is refused in production (#1748); a present state binds the
   shop to the user it names and can never reach the app-review row (#1970)
-- ``TikTokOAuthCallbackResult`` — the callback response model (``schemas.py``)
+- ``TikTokOAuthCallbackResult`` — the callback result model (``schemas.py``); ``shop_id`` is the
+  first shop the grant attached, which the route redirects the seller back to
 - ``TikTokOAuthNotConfiguredError`` — raised when the OAuth environment is incomplete;
   the route answers 503
 - ``TikTokOAuthTokenExchangeFailed`` — raised when TikTok rejects the code exchange;

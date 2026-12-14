@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { ConnectShopView } from "../components/connect-shop-view";
+import { CONNECT_RETURN_ERROR_COPY, ConnectShopView } from "../components/connect-shop-view";
 import { readActiveShop } from "../lib/shop-session";
 import { ShopsFetchError } from "../lib/shops-client";
 
@@ -233,5 +233,86 @@ describe("ConnectShopView", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toBeInTheDocument();
+  });
+});
+
+// P4-isv-callback-return: the TikTok callback sends the seller back here with
+// `?connected=<shop id>` or `?error=<code>` (the page reads the query string).
+describe("ConnectShopView after the TikTok callback", () => {
+  const shops = [
+    { id: "shop-1", shop_name: "Cửa hàng A", tiktok_shop_id: "t1", is_active: true },
+    { id: "shop-2", shop_name: "Cửa hàng B", tiktok_shop_id: "t2", is_active: true },
+  ];
+
+  it.each([
+    ["shop_claimed", CONNECT_RETURN_ERROR_COPY.shop_claimed],
+    ["exchange_failed", CONNECT_RETURN_ERROR_COPY.exchange_failed],
+    ["state_invalid", CONNECT_RETURN_ERROR_COPY.state_invalid],
+    ["missing_code", CONNECT_RETURN_ERROR_COPY.missing_code],
+    ["unavailable", CONNECT_RETURN_ERROR_COPY.unavailable],
+  ])("shows the short Vietnamese message for %s", async (code, copy) => {
+    render(
+      <ConnectShopView
+        connectError={code}
+        loadShops={vi.fn().mockResolvedValue([])}
+        session={session}
+      />,
+    );
+
+    expect(await screen.findByTestId("connect-return-error")).toHaveTextContent(copy);
+    expect(copy.length).toBeGreaterThan(0);
+    // The connect control stays on the page: the seller can try again at once.
+    expect(await screen.findByTestId("connect-tiktok-shop-cta")).toBeEnabled();
+  });
+
+  it.each([[null], [""], ["<script>x</script>"], ["toString"]])(
+    "shows no message without a known code (%s)",
+    async (code) => {
+      render(
+        <ConnectShopView
+          connectError={code}
+          loadShops={vi.fn().mockResolvedValue([])}
+          session={session}
+        />,
+      );
+
+      await screen.findByTestId("connect-tiktok-shop-cta");
+      expect(screen.queryByTestId("connect-return-error")).toBeNull();
+      expect(screen.queryByText(/script/)).toBeNull();
+    },
+  );
+
+  it("selects the newly connected shop and opens Tổng quan", async () => {
+    const openPage = vi.fn();
+
+    render(
+      <ConnectShopView
+        connectedShopId="shop-2"
+        loadShops={vi.fn().mockResolvedValue(shops)}
+        openPage={openPage}
+        session={session}
+      />,
+    );
+
+    await waitFor(() => expect(openPage).toHaveBeenCalledWith("/tong-quan"));
+    expect(openPage).toHaveBeenCalledTimes(1);
+    expect(readActiveShop()).toEqual({ id: "shop-2", name: "Cửa hàng B" });
+  });
+
+  it("never selects a shop id that is not one of the seller's own", async () => {
+    const openPage = vi.fn();
+
+    render(
+      <ConnectShopView
+        connectedShopId="someone-elses-shop"
+        loadShops={vi.fn().mockResolvedValue(shops)}
+        openPage={openPage}
+        session={session}
+      />,
+    );
+
+    await screen.findByText(/Bạn đang thao tác trên/);
+    expect(openPage).not.toHaveBeenCalled();
+    expect(readActiveShop()).toEqual({ id: "shop-1", name: "Cửa hàng A" });
   });
 });
