@@ -1,7 +1,8 @@
 """``contracts/banned-patterns.json``: the banned seller-copy patterns the repo enforces.
 
-The source of truth stays ``packages/contracts/seller-copy-banned-patterns.json`` (read by the
-TypeScript guard and the Python agent guard); this producer republishes it unchanged.
+The source of truth is the backend-owned
+``backend/src/juli_backend/services/agent/sanitize/data/seller-copy-banned-patterns.json`` (split
+Phase 2, a3), loaded by the Python agent guard; this producer republishes it unchanged.
 """
 
 from __future__ import annotations
