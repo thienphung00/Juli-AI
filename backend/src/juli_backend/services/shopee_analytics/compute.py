@@ -664,26 +664,31 @@ def compute_view(ctx: ShopContext, data: PeriodData) -> PeriodView:
         shop_gmv = gw.gmv
         shop_orders = None if gw.orders is None else int(gw.orders)
     flow_rows = shop_flow_rows(data.traffic) + data.product_flows.rows
+    # The flow tables split the GMV of the days the traffic rows cover, so a window whose
+    # headline GMV is unknown (a day with no figure, M185) still scales them by the Seller
+    # Centre total of the days it holds: a shop younger than the window keeps its flows.
+    flow_gmv = shop_gmv if shop_gmv is not None else data.totals.gmv
+    flow_orders = shop_orders if shop_gmv is not None else data.totals.orders
     tables: FlowTables | None = None
     totals_source = "none"
-    if data.traffic.basis != "none" and shop_gmv is not None:
+    if data.traffic.basis != "none" and flow_gmv is not None:
         # shop table from the shop traffic rows; per-product tables from product rows
         shop_only = build_flow_tables(
-            shop_flow_rows(data.traffic), shop_gmv=shop_gmv, shop_orders=shop_orders
+            shop_flow_rows(data.traffic), shop_gmv=flow_gmv, shop_orders=flow_orders
         )
         prod_only = build_flow_tables(
             data.product_flows.rows,
-            shop_gmv=shop_gmv,
-            shop_orders=shop_orders,
+            shop_gmv=flow_gmv,
+            shop_orders=flow_orders,
             product_totals=data.product_flows.flow_totals,
         )
         tables = FlowTables(shop_only.shop, prod_only.products)
         totals_source = data.totals.basis
-    elif flow_rows and shop_gmv is not None:
+    elif flow_rows and flow_gmv is not None:
         tables = build_flow_tables(
             data.product_flows.rows,
-            shop_gmv=shop_gmv,
-            shop_orders=shop_orders,
+            shop_gmv=flow_gmv,
+            shop_orders=flow_orders,
             product_totals=data.product_flows.flow_totals,
         )
         totals_source = "product_flows"
