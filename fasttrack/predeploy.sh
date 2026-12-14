@@ -196,7 +196,7 @@ job_static() {
 }
 unit_prep() {  # sets UNIT_FILES and UNIT_DESEL; shared by the serial and the xdist run
   UNIT_FILES=(); UNIT_DESEL=()
-  while IFS= read -r f; do UNIT_FILES+=("$f"); done < <(find tests/unit -type f -name 'test_*.py' | sort)
+  while IFS= read -r f; do UNIT_FILES+=("$f"); done < <(find tests/unit tests/domains -type f -name 'test_*.py' | sort)
   echo "unit: ${#UNIT_FILES[@]} test files"
   [ "${#UNIT_FILES[@]}" -gt 0 ] || return 1
   # Sandbox worktrees are sparse checkouts without .claude/ (memory: sandbox-worktree-sparse-checkout).

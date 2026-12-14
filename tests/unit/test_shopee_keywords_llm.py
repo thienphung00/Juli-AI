@@ -13,7 +13,7 @@ from juli_backend.models.shop_keywords import ShopKeywordSeed
 from juli_backend.services.shop_keywords import llm_seeds
 from juli_backend.services.shop_keywords.decompose import Title, decompose
 from juli_backend.services.shopee_builder import llm
-from tests.unit.test_shopee_keywords import _ops_client, _shopee_shop
+from tests.domains.market_forecast.test_shopee_keywords import _ops_client, _shopee_shop
 
 SHAPES = [
     Title("1", "ClientShopB Găng tay tự hủy sinh học 100 chiếc - Có VAT"),

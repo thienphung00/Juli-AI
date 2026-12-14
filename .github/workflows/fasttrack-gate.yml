@@ -273,7 +273,7 @@ jobs:
       - name: pytest tests/unit -m "not live" (this shard's files)
         run: |
           set -euo pipefail
-          find tests/unit -type f -name 'test_*.py' | sort > /tmp/unit_files.txt
+          find tests/unit tests/domains -type f -name 'test_*.py' | sort > /tmp/unit_files.txt
           python fasttrack/ci_shard.py "${{ matrix.shard }}" 8 < /tmp/unit_files.txt > /tmp/shard_files.txt
           echo "shard ${{ matrix.shard }}/8: $(wc -l < /tmp/shard_files.txt) of $(wc -l < /tmp/unit_files.txt) test files"
           # shellcheck disable=SC2046
