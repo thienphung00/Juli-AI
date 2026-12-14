@@ -90,7 +90,7 @@ describe("password sign-in (Tài khoản đối tác)", () => {
   it.each([
     [{ status: "denied", denial: "expired" }, PASSWORD_SIGN_IN_ERROR_COPY.expired],
     [{ status: "denied", denial: "revoked" }, PASSWORD_SIGN_IN_ERROR_COPY.revoked],
-    [{ status: "not_reviewer" }, PASSWORD_SIGN_IN_ERROR_COPY.not_trial],
+    [{ status: "error" }, PASSWORD_SIGN_IN_ERROR_COPY.network],
   ])("signs out again on %j", async (me, copy) => {
     const signIn = vi.fn().mockResolvedValue({ ok: true, session: { accessToken: "at", refreshToken: null, expiresIn: 3600, tokenType: "bearer" } });
     const onSignedIn = vi.fn();
@@ -100,6 +100,20 @@ describe("password sign-in (Tài khoản đối tác)", () => {
     expect(window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(ACTIVE_SHOP_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(REVIEWER_STORAGE_KEY)).toBeNull();
+  });
+
+  it("P4b (D448, D450): an ordinary seller account signs in by password and stays signed in", async () => {
+    // Stale state from an earlier reviewer sign-in on this browser.
+    storeReviewerRecord(REVIEWER);
+    window.localStorage.setItem(ACTIVE_SHOP_STORAGE_KEY, JSON.stringify({ id: "alias-1", name: "Shop cũ" }));
+    const signIn = vi.fn().mockResolvedValue({ ok: true, session: { accessToken: "at", refreshToken: null, expiresIn: 3600, tokenType: "bearer" } });
+    const onSignedIn = vi.fn();
+    await open({ signIn, fetchMe: vi.fn().mockResolvedValue({ status: "not_reviewer" }), onSignedIn });
+    await waitFor(() => expect(onSignedIn).toHaveBeenCalledTimes(1));
+    expect(readAuthSession()?.accessToken).toBe("at");
+    expect(window.localStorage.getItem(REVIEWER_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ACTIVE_SHOP_STORAGE_KEY)).toBeNull();
+    expect(screen.queryByText(PASSWORD_SIGN_IN_ERROR_COPY.not_trial)).toBeNull();
   });
 
   it("a wrong password shows the Vietnamese error and never asks the API", async () => {
