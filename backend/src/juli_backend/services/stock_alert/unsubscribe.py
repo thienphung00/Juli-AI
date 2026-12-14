@@ -1,24 +1,15 @@
-"""Unsubscribe one member from one shop's stock e-mail (Part S). Idempotent; no commit."""
+"""Shim (split Phase 2, D453; removed in Phase 5): moved to
+``juli_backend.domains.stock_alert.services.unsubscribe``.
 
-from __future__ import annotations
+``sys.modules`` aliases the old name, so a patch by the old dotted string hits the live code.
+"""
 
-import uuid
-from datetime import datetime
+import sys
+from typing import TYPE_CHECKING
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from juli_backend.domains.stock_alert.services import unsubscribe as _moved
 
-from juli_backend.models.stock_alert import ShopeeStockAlertUnsubscribe
+if TYPE_CHECKING:  # what type checkers see of the alias below
+    from juli_backend.domains.stock_alert.services.unsubscribe import *  # noqa: F403
 
-
-async def unsubscribe(
-    session: AsyncSession, shop_id: uuid.UUID, user_id: uuid.UUID, *, now: datetime
-) -> bool:
-    """True when the member was subscribed until now."""
-    if await session.get(ShopeeStockAlertUnsubscribe, (shop_id, user_id)) is not None:
-        return False
-    session.add(ShopeeStockAlertUnsubscribe(shop_id=shop_id, user_id=user_id, at=now))
-    await session.flush()
-    return True
-
-
-__all__ = ["unsubscribe"]
+sys.modules[__name__] = _moved

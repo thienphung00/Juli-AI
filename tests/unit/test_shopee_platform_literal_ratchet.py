@@ -32,7 +32,7 @@ PINNED: dict[str, int] = {
     "services/shopee_recommendations/daily_generation.py": 2,
     "services/shopee_recommendations/sim_priors.py": 1,
     "services/shopee_recommendations/store.py": 1,
-    "services/stock_alert/job.py": 1,
+    "domains/stock_alert/services/job.py": 1,
 }
 PINNED_TOTAL = 27
 

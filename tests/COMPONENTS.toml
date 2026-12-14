@@ -69,3 +69,6 @@
 "tests/fixtures/web_parity/orders/orders-synthetic.expected.json" = "shopee"
 "tests/fixtures/web_parity/orders/orders-synthetic.xlsx" = "shopee"
 "tests/fixtures/web_parity/p92-real-responses.json" = "shopee"
+# split Phase 2 (domains/): the generic [forbidden.*] checker and the tests/domains root
+"tests/unit/test_forbidden_import_contracts.py" = "core"
+"tests/domains/test_domains_conftest_parity.py" = "core"

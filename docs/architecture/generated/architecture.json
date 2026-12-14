@@ -335,7 +335,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 707,
+   "files": 708,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -419,7 +419,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 409,
+   "files": 434,
    "layer": "platform",
    "module": "shopee",
    "repo": "juli-backend"
@@ -27189,21 +27189,21 @@
    "table": "shopee_sim_prior_runs"
   },
   {
-   "file": "backend/src/juli_backend/models/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
    "model": "ShopeeSkuTracking",
    "module": "shopee",
    "schema": "public",
    "table": "shopee_sku_tracking"
   },
   {
-   "file": "backend/src/juli_backend/models/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
    "model": "ShopeeStockAlertSend",
    "module": "shopee",
    "schema": "public",
    "table": "shopee_stock_alert_sends"
   },
   {
-   "file": "backend/src/juli_backend/models/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
    "model": "ShopeeStockAlertUnsubscribe",
    "module": "shopee",
    "schema": "public",
@@ -27224,7 +27224,7 @@
    "table": "source_metrics_daily"
   },
   {
-   "file": "backend/src/juli_backend/models/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
    "model": "ShopeeStockHistory",
    "module": "shopee",
    "schema": "public",
@@ -27584,7 +27584,7 @@
    "task": "juli_backend.shopee_reco_refresh"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/workers/stock_alert.py",
    "fn": "stock_alert_daily",
    "module": "shopee",
    "task": "juli_backend.stock_alert_daily"

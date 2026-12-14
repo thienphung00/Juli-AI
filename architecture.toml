@@ -140,6 +140,7 @@ paths = [
   "backend/src/juli_backend/repositories/shopee_analytics.py",
   "backend/src/juli_backend/workers/tasks/{shopee_*,rescore_shop_cards,stock_alert}.py",
   "backend/src/juli_backend/services/stock_alert/**",
+  "backend/src/juli_backend/domains/stock_alert/**",
   "backend/src/juli_backend/models/stock_alert.py",
   "backend/src/juli_backend/api/routes/{ops_stock_alert,demo_stock_alert}.py",
   "scripts/shopee_exports/**",
