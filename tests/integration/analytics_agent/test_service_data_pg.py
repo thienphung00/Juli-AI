@@ -298,7 +298,15 @@ async def test_analytics_service_reads_have_the_shape_the_chains_expect(world: A
     crit = await d.critical(a, b)
     assert isinstance(crit.get("items"), list)
     cost = await d.cost_lines(a, b)
-    assert set(cost) == {"net_revenue", "cost_ads", "cost_affiliate", "cost_offers"}
+    # batch 10 (3cc660988, D10-registry-chat-ratios-x): the chat reads Biên gộp / đóng góp too
+    assert set(cost) == {
+        "net_revenue",
+        "cost_ads",
+        "cost_affiliate",
+        "cost_offers",
+        "margin_gross_pct",
+        "margin_contribution_pct",
+    }
     assert cost["net_revenue"] is not None
     item_cost = await d.cost_lines(a, b, "1001")
     assert set(item_cost) == set(cost) and item_cost["net_revenue"] is None
