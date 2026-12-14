@@ -494,6 +494,13 @@
    "english_mix": "chi phí quảng cost ads product",
    "shorthand": "cp qc của sp"
   },
+  "cost_ads_campaign": {
+   "accent": "chi phí quảng cáo của chiến dịch",
+   "no_accent": "chi phi quang cao cua chien dich",
+   "typo": "chi phí quảngg cáo của chiếnn dịchh",
+   "english_mix": "chi phí quảng cost ads campaign",
+   "shorthand": "cp qc của chiến dịch"
+  },
   "cost_offers": {
    "accent": "ưu đãi",
    "no_accent": "uu dai",

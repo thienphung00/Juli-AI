@@ -220,8 +220,8 @@ async def run_lookup(
         if now is None:  # a gap is named, never shown as 0 or filled with a guess (D432)
             out["lead_vi"] = NO_FIGURE_VI.format(label=label)
         elif metric == "cancelled_orders" and item_id is None:  # G5-2: the partial, with coverage
-            if partial := partial_cancelled_vi(await data.overview(*w.cur), out["value"]):
-                out["lead_vi"] = partial
+            if partial_vi := partial_cancelled_vi(await data.overview(*w.cur), out["value"]):
+                out["lead_vi"] = partial_vi
         out["before"] = before
         out["before_vi"] = fmt.value(metric, before) if w.prev else None
         out["delta"] = fmt.delta(metric, now, before) if w.prev else None
@@ -335,7 +335,8 @@ async def _total(
         return _cancelled_orders(o1), (_cancelled_orders(o0) if w.prev else None)
     if metric in LEDGER_METRICS:  # the profit ladder's figures (Tổng quan's own kpis)
         a0, b0 = w.prev if w.prev else w.cur
-        l1, l0 = await data.cost_lines_pair(*w.cur, a0, b0, item_id)
+        a1, b1 = w.cur
+        l1, l0 = await data.cost_lines_pair(a1, b1, a0, b0, item_id)
         return _ladder_value(metric, l1), (_ladder_value(metric, l0) if w.prev else None)
     if metric in MONEY_METRICS:
         o1 = await data.overview(*w.cur)
