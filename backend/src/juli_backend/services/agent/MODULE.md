@@ -13,9 +13,9 @@ gate that exercises all of it together is a separate issue (#995).
 
 ## Subpackages
 
-- `sanitize` — loads `packages/contracts/seller-copy-banned-patterns.json`, the
+- `sanitize` — loads `seller-copy-banned-patterns.json`, the
   single language-neutral source of banned seller-copy patterns also consumed by
-  the TypeScript guard (`packages/contracts/src/seller-copy.ts`). See
+  the TypeScript guard (the web `seller-copy.ts`). See
   `sanitize/banned_patterns.py`. Also provides `sanitize/provenance.py`
   (source-tagged text envelopes), `sanitize/machine_values.py` (ISO-8601
   timestamps, `Money`, bare-number rates), `sanitize/caps.py` (list/text/image
@@ -357,7 +357,7 @@ from juli_backend.services.agent.runner import ExternalWaitNotPermitted
   (transport-error detection in `errors.py`) and `juli_backend.integrations.tiktok` /
   `juli_backend.services.execution.types` (existing in-repo modules, not new
   dependencies).
-- Reads `packages/contracts/seller-copy-banned-patterns.json` via a
+- Reads `seller-copy-banned-patterns.json` via a
   monorepo-relative path (six parents up from `sanitize/banned_patterns.py`, same
   convention as `juli_backend.core.config.runtime._repo_root`).
 

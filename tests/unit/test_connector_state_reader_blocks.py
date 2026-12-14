@@ -1,14 +1,9 @@
 """Reader blocks of the Connector state: the new reason, the merge of a non-daily run, and the
-dataset map kept equal to the Connector's READER_DATASETS (t2-backend, batch 1118c)."""
+dataset map the Connector's vitest compares to its READER_DATASETS (t2-backend, batch 1118c)."""
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
-
 from juli_backend.services.shopee_recommendations import connector_state as cs
-
-CONFIG_TS = Path(__file__).resolve().parents[2] / "apps/connector/src/platforms/shopee/config.ts"
 
 LOGIN = {"section": "phan_tich_ban_hang", "reason": "login", "readers": ["shop_totals", "traffic"]}
 
@@ -91,17 +86,6 @@ def test_merge_moves_a_reader_whose_block_reason_changed():
 
 def test_a_partial_outcome_does_not_clear_a_block():
     assert cs.merge_reader_blocks([LOGIN], {"shop_totals": "partial:page_cap"}) == [LOGIN]
-
-
-def test_reader_dataset_map_equals_the_connector_config():
-    text = CONFIG_TS.read_text(encoding="utf-8")
-    body = text.split("export const READER_DATASETS", 1)[1].split("};", 1)[0]
-    parsed = {
-        reader: tuple(re.findall(r'"([a-z_]+)"', datasets))
-        for reader, datasets in re.findall(r"^\s*([a-z_]+):\s*\[([^\]]*)\]", body, re.M)
-    }
-    assert parsed, "READER_DATASETS not found in config.ts"
-    assert parsed == cs.READER_DATASETS
 
 
 def test_a_done_that_only_ignored_or_queued_leaves_the_block():

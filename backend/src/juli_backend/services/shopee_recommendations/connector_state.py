@@ -79,7 +79,7 @@ SECTION_SELLER_CENTRE = "seller_centre"
 _BLOCK_REASONS = ("login", "captcha", "password_recheck", "no_permission", "traffic_check")
 
 #: Reader -> the datasets it posts; kept equal to ``READER_DATASETS`` in
-#: ``apps/connector/src/platforms/shopee/config.ts`` (a test reads that file). An accepted
+#: the Connector's Shopee `config.ts`. An accepted
 #: extension ingest of any of a blocked reader's datasets proves the page was read.
 READER_DATASETS: dict[str, tuple[str, ...]] = {
     "products": ("item_catalog", "item_snapshot"),

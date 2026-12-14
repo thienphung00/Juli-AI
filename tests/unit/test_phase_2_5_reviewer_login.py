@@ -5,7 +5,7 @@ Live Supabase/VPS steps stay HITL; this slice ships the runbook and CI contracts
 that make the reviewer login path repeatable and testable without a live domain.
 
 The dashboard-side assertions (LoginForm, build-frontend-review.sh) went with
-apps/dashboard in fast-track P53 (C1); today's reviewer access lives in apps/demo.
+the web dashboard app in fast-track P53 (C1); today's reviewer access lives in the web demo app.
 """
 
 from __future__ import annotations

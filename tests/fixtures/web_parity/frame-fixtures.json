@@ -1,0 +1,480 @@
+{
+ "frame-ads-full": {
+  "type": "frame",
+  "frame": "ads",
+  "blocks": [
+   {
+    "name": "ads_main",
+    "kind": "campaigns",
+    "title": "",
+    "columns": [
+     "Chiến dịch",
+     "ROAS",
+     "Hoà vốn",
+     "Lãi sau QC"
+    ],
+    "rows": [
+     [
+      "Nhóm A - Bán chạy",
+      "3.99 (Shopee: 5.81)",
+      "3.21",
+      "+224,000 đ"
+     ],
+     [
+      "Nhóm B - Ít lượt bán",
+      "1.80",
+      "3.00",
+      "−60,000 đ"
+     ]
+    ]
+   },
+   {
+    "name": "ads_detail",
+    "kind": "campaigns",
+    "title": "",
+    "columns": [
+     "Chiến dịch",
+     "Chi phí",
+     "Đơn",
+     "Lợi nhuận/đơn",
+     "CPA"
+    ],
+    "rows": [
+     [
+      "Nhóm A",
+      "400,000 đ",
+      "12",
+      "52,000 đ",
+      "33,333 đ"
+     ],
+     [
+      "Nhóm B",
+      "150,000 đ",
+      "2",
+      "45,000 đ",
+      "75,000 đ"
+     ]
+    ],
+    "lines": [
+     "Nhóm A ngày 18/10: chi 15,000 đ / ngân sách 200,000 đ."
+    ],
+    "fold": "Xem chi tiết"
+   },
+   {
+    "name": "ads_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Thẻ",
+     "Δ lợi nhuận / ngày",
+     "Trạng thái"
+    ],
+    "rows": [
+     [
+      "Tạm dừng quảng cáo — Nhóm B",
+      "Δ lợi nhuận +2,000 đ/ngày",
+      "Nháp"
+     ],
+     [
+      "Ngân sách quảng cáo — Nhóm A",
+      "—",
+      "Nháp"
+     ]
+    ],
+    "lines": [
+     "Ngân sách quảng cáo — Nhóm A: Chưa đủ ngày chạy để so sánh."
+    ]
+   }
+  ]
+ },
+ "frame-voucher-plan-full": {
+  "type": "frame",
+  "frame": "voucher_plan",
+  "blocks": [
+   {
+    "name": "vp_options",
+    "kind": "options",
+    "title": "",
+    "columns": [
+     "Phương án",
+     "Đơn đạt mức",
+     "Lãi/đơn có voucher",
+     "Δ lợi nhuận tuần"
+    ],
+    "rows": [
+     [
+      "A · giảm 10k, đơn từ 200k",
+      "35.0 %",
+      "52,500 đ",
+      "−20,000 đ"
+     ],
+     [
+      "B · giảm 18k, đơn từ 300k",
+      "12.0 %",
+      "76,500 đ",
+      "—"
+     ]
+    ],
+    "lines": [
+     "Phương án B: chưa có Δ lợi nhuận, Shop chưa chạy voucher mức này."
+    ]
+   },
+   {
+    "name": "vp_groups",
+    "kind": "by_group",
+    "title": "",
+    "columns": [
+     "Nhóm đơn",
+     "A",
+     "B"
+    ],
+    "rows": [
+     [
+      "Khách mới vì voucher",
+      "+52,500 đ/đơn",
+      "+76,500 đ/đơn"
+     ]
+    ],
+    "fold": "Xem cách tính"
+   },
+   {
+    "name": "vp_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Thẻ",
+     "Trạng thái"
+    ],
+    "rows": [
+     [
+      "Mã Giảm Giá · 2 phương án",
+      "Nháp · A / B"
+     ]
+    ]
+   },
+   {
+    "name": "assumption_line",
+    "kind": "assumptions",
+    "title": "",
+    "lines": [
+     "Mọi đơn đã trên mức tối thiểu đều dùng mã."
+    ]
+   }
+  ]
+ },
+ "frame-next-steps": {
+  "type": "frame",
+  "frame": "next_steps",
+  "blocks": [
+   {
+    "name": "next_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Việc",
+     "Thẻ",
+     "Δ lợi nhuận / ngày"
+    ],
+    "rows": [
+     [
+      "Tên sản phẩm",
+      "Thẻ nháp",
+      "+5,000 đ"
+     ],
+     [
+      "Ảnh bìa",
+      "Đã có thẻ JC-0001-0002",
+      "—"
+     ]
+    ],
+    "refs": [
+     "d_x",
+     "JC-0001-0002"
+    ]
+   }
+  ]
+ },
+ "mock-ads": {
+  "type": "frame",
+  "frame": "ads",
+  "blocks": [
+   {
+    "name": "ads_main",
+    "kind": "campaigns",
+    "title": "",
+    "columns": [
+     "Chiến dịch",
+     "ROAS",
+     "Hoà vốn",
+     "Lãi sau QC"
+    ],
+    "rows": [
+     [
+      "QC/01 – Bán chạy",
+      "4.26 (Shopee: 4.64)",
+      "3.17",
+      "+221,471 đ"
+     ],
+     [
+      "QC/02 – Ít lượt bán",
+      "3.48",
+      "2.40",
+      "+168,448 đ"
+     ]
+    ]
+   },
+   {
+    "name": "ads_detail",
+    "kind": "campaigns",
+    "title": "",
+    "columns": [
+     "Chiến dịch",
+     "Chi phí",
+     "Đơn",
+     "Lợi nhuận/đơn",
+     "CPA"
+    ],
+    "rows": [
+     [
+      "QC/01",
+      "728,884 đ",
+      "17.5",
+      "54,306 đ",
+      "41,651 đ"
+     ],
+     [
+      "QC/02",
+      "417,189 đ",
+      "9.7",
+      "60,375 đ",
+      "43,009 đ"
+     ]
+    ],
+    "lines": [
+     "QC/02 ngày 28/11: chi 5,890 đ / ngân sách 100,000 đ."
+    ],
+    "fold": "Xem chi tiết"
+   },
+   {
+    "name": "ads_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Thẻ",
+     "Δ lợi nhuận / ngày",
+     "Trạng thái"
+    ],
+    "rows": [
+     [
+      "Ngân sách quảng cáo · JC-0000-0305",
+      "—",
+      "Đã có"
+     ]
+    ],
+    "lines": [
+     "Ngân sách quảng cáo: Dự báo xem trên thẻ đã có trong Đề xuất"
+    ],
+    "refs": [
+     "JC-0000-0305"
+    ]
+   }
+  ]
+ },
+ "mock-voucher-plan": {
+  "type": "frame",
+  "frame": "voucher_plan",
+  "blocks": [
+   {
+    "name": "vp_options",
+    "kind": "options",
+    "title": "",
+    "columns": [
+     "Phương án",
+     "Đơn đạt mức",
+     "Lãi/đơn có voucher"
+    ],
+    "rows": [
+     [
+      "A · giảm 10k, đơn từ 150k",
+      "35.0 %",
+      "38,800 đ"
+     ],
+     [
+      "B · giảm 20k, đơn từ 250k",
+      "25.0 %",
+      "62,400 đ"
+     ]
+    ],
+    "lines": [
+     "Phương án A: chưa có Δ lợi nhuận, Chưa đủ dữ liệu",
+     "Phương án B: chưa có Δ lợi nhuận, Chưa đủ dữ liệu"
+    ]
+   },
+   {
+    "name": "vp_groups",
+    "kind": "by_group",
+    "title": "",
+    "columns": [
+     "Nhóm đơn",
+     "A",
+     "B"
+    ],
+    "rows": [
+     [
+      "Đơn vốn đã đạt mức (chỉ mất phần giảm)",
+      "−7,200 đ/đơn",
+      "−14,400 đ/đơn"
+     ],
+     [
+      "Khách mua thêm để đạt mức",
+      "lãi khi thêm ≥ 23,500 đ",
+      "lãi khi thêm ≥ 47,000 đ"
+     ],
+     [
+      "Khách mới vì voucher",
+      "+38,800 đ/đơn",
+      "+62,400 đ/đơn"
+     ]
+    ],
+    "fold": "Xem cách tính"
+   },
+   {
+    "name": "vp_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Thẻ",
+     "Trạng thái"
+    ],
+    "rows": [
+     [
+      "Mã Giảm Giá · 2 phương án",
+      "Nháp · A / B"
+     ],
+     [
+      "JC-0000-0290",
+      "Đã có trong Đề xuất"
+     ]
+    ],
+    "refs": [
+     "d_0001",
+     "JC-0000-0290"
+    ]
+   },
+   {
+    "name": "assumption_line",
+    "kind": "assumptions",
+    "title": "",
+    "lines": [
+     "Tỉ lệ dùng voucher 40 % (mặc định của Juli, shop chưa đủ 20 đơn có voucher)."
+    ]
+   }
+  ]
+ },
+ "mock-week": {
+  "type": "frame",
+  "frame": "week",
+  "blocks": [
+   {
+    "name": "week_main",
+    "kind": "facts",
+    "title": "",
+    "columns": [
+     "",
+     "Tuần này",
+     "Tuần trước",
+     "Thay đổi"
+    ],
+    "rows": [
+     [
+      "GMV",
+      "6,183,840 đ",
+      "2,258,280 đ",
+      "▲ 173.8 %"
+     ],
+     [
+      "Đơn",
+      "37",
+      "11",
+      "▲ 236.4 %"
+     ],
+     [
+      "Chi phí QC",
+      "1,146,073 đ",
+      "402,000 đ",
+      "▲ 185.1 %"
+     ]
+    ]
+   },
+   {
+    "name": "week_detail",
+    "kind": "text",
+    "title": "",
+    "lines": [
+     "Hộp nhựa A: 2,906,000 đ · 47 % GMV · ▼ 3.1 điểm %",
+     "QC/01: ROAS 4.26 (Shopee: 4.64), hoà vốn 3.17, lãi sau QC +221,471 đ",
+     "QC/02: ROAS 3.48, hoà vốn 2.40, lãi sau QC +168,448 đ"
+    ],
+    "fold": "Xem chi tiết"
+   },
+   {
+    "name": "next_cards",
+    "kind": "cards",
+    "title": "",
+    "columns": [
+     "Việc",
+     "Thẻ",
+     "Δ lợi nhuận / ngày"
+    ],
+    "rows": [
+     [
+      "Hoa hồng tiếp thị liên kết",
+      "Đã có thẻ JC-0000-0290",
+      "—"
+     ]
+    ],
+    "refs": [
+     "JC-0000-0290"
+    ]
+   }
+  ]
+ },
+ "mock-voucher-analysis": {
+  "type": "frame",
+  "frame": "voucher_analysis",
+  "blocks": [
+   {
+    "name": "va_main",
+    "kind": "by_group",
+    "title": "",
+    "columns": [
+     "Mã",
+     "Ngày",
+     "Lượt dùng"
+    ],
+    "rows": [
+     [
+      "SHOPKM10K",
+      "27/11–29/11",
+      "3"
+     ],
+     [
+      "SHOPKM20K",
+      "27/11–29/11",
+      "2"
+     ],
+     [
+      "VC 15K ngày sale 11.11",
+      "—",
+      "2 · 2"
+     ],
+     [
+      "Các mã còn lại (3)",
+      "—",
+      "0–1"
+     ]
+    ]
+   }
+  ]
+ }
+}

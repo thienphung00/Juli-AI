@@ -144,7 +144,7 @@ async def test_a_confirmed_card_never_shows_a_figure_read_from_a_siblings_start(
 
 
 def _tab_of(card) -> str | None:
-    """apps/demo ``tabOfCard`` for an executed / measured card."""
+    """the web demo app ``tabOfCard`` for an executed / measured card."""
     if card["status"] == "measured":
         return "do-luong"
     if card["status"] != "executed":

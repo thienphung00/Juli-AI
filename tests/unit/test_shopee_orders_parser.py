@@ -348,7 +348,7 @@ def test_the_order_id_is_the_affiliate_lanes_keyed_hash(tmp_path):
 
 def test_the_browser_hash_algorithm_vector_is_pinned():
     # The same message, key and expected digest are pinned in the TypeScript module's test
-    # (apps/demo/src/lib/ops/orders/order-ref.test.ts): HMAC-SHA256("shopee-order|" +
+    # (the web `order-ref.test.ts`): HMAC-SHA256("shopee-order|" +
     # id.trim().upper(), key), first 32 hex characters.
     assert parse.order_ref("  2610aaaaaa0001 ", b"key") == parse.order_ref("2610AAAAAA0001", b"key")
     assert parse.order_ref("2610AAAAAA0001", b"key") == "45fc017608554811b91b3b4040801ee2"
@@ -780,13 +780,13 @@ def test_the_cli_hashes_with_the_shops_key_when_the_master_and_shop_id_are_given
 
 # --- parity with the browser module ---------------------------------------------------------
 #
-# The Ops upload page parses the same export in TypeScript (apps/demo/src/lib/ops/orders). Both
+# The Ops upload page parses the same export in TypeScript (the web `orders`). Both
 # parsers are pinned to ONE golden: two synthetic workbooks (inline strings; shared strings with
 # poisoned buyer cells) and the rows / summaries this parser produces from them. The TypeScript
 # test (`parse-orders.test.ts`) must produce the same JSON. Regenerate after an intended change
 # with ``UPDATE_PARITY_FIXTURE=1 pytest tests/unit/test_shopee_orders_parser.py``.
 
-PARITY_DIR = Path(__file__).resolve().parents[2] / "apps/demo/src/lib/ops/orders/__fixtures__"
+PARITY_DIR = Path(__file__).resolve().parents[2] / "tests/fixtures/web_parity/orders"
 PARITY_KEY = b"parity-fixture-key"
 
 

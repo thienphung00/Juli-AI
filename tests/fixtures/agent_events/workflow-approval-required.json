@@ -1,0 +1,31 @@
+{
+  "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a",
+  "sequence_number": 5,
+  "event_type": "workflow.approval_required",
+  "timestamp": "2026-08-14T12:00:05Z",
+  "payload": {
+    "tool_call_id": "call_2",
+    "tool_name": "update_price",
+    "proposed_change": {
+      "price": {
+        "from": "199000",
+        "to": "179000"
+      }
+    },
+    "expires_at": "2026-08-14T16:00:05Z",
+    "options": [
+      {
+        "option_id": "1",
+        "proposed_change": {
+          "price": {
+            "from": "199000",
+            "to": "179000"
+          }
+        },
+        "rationale": "Apply the new price to the bound product.",
+        "params_sha": "21e39b8b688d33711086e974731e227a9818c5da5abe137b16d35157777d5fb1"
+      }
+    ]
+  },
+  "v": 1
+}

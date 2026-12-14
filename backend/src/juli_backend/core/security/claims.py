@@ -5,7 +5,7 @@ sign-in carries the seller's `email`, whether Google verified it, and their
 display name -- signed, and already checked against the project's JWKS by
 `verify_supabase_jwt` before anything here runs. Until this module, the
 backend read exactly one field out of that payload (`sub`) and discarded the
-rest; `apps/demo/src/lib/supabase-auth.ts` decodes the same token client-side
+rest; the web app's supabase-auth module decodes the same token client-side
 "for display only" and the server never saw it. So Juli held a UUID, a
 fabricated phone (#1972) and nothing else -- no way to reach a seller, while
 the landing page offers 1:1 support to five trial shops.

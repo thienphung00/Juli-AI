@@ -1,10 +1,10 @@
 """Contract test: the shared seller-copy banned-pattern source compiles under both
 regex dialects it is consumed by, so the Python agent guard and the TypeScript guard
-(`packages/contracts/src/seller-copy.ts`) can never silently drift.
+(the web `seller-copy.ts` guard) can never silently drift.
 
 ADR-070 decision 6 / issue #990 — this is extraction only: no pattern is added,
 removed, or altered. The JSON source of truth is
-`packages/contracts/seller-copy-banned-patterns.json`; this test proves every entry in
+`seller-copy-banned-patterns.json`; this test proves every entry in
 it compiles under Python's `re` engine (via the new loader) and under JavaScript's
 `RegExp` engine (by shelling out to `node`), and that a pattern valid in only one
 dialect fails with a message naming it.
@@ -31,7 +31,7 @@ from juli_backend.services.agent.sanitize.banned_patterns import compile_python_
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NODE_BIN = shutil.which("node")
 
-# Original hand-written TypeScript array (packages/contracts/src/seller-copy.ts as of
+# Original hand-written TypeScript array (the web `seller-copy.ts` as of
 # #990) — (source, flags) pairs. Used to prove the JSON extraction changed nothing.
 # Issue #1304: listing_dot pattern narrowed to listing\.(?=[A-Za-z_]) to allow
 # sentence-final "listing." while still catching jargon like "listing.title".
@@ -108,9 +108,11 @@ def _entries_to_dicts(entries: tuple[BannedPatternEntry, ...]) -> list[dict[str,
 # ---------------------------------------------------------------------------
 
 
-def test_shared_json_source_exists_in_contracts_package():
+def test_shared_json_source_exists_in_the_sanitize_package():
     assert BANNED_PATTERNS_JSON_PATH == (
-        REPO_ROOT / "packages" / "contracts" / "seller-copy-banned-patterns.json"
+        REPO_ROOT
+        / "backend/src/juli_backend/services/agent/sanitize/data"
+        / "seller-copy-banned-patterns.json"
     )
     assert BANNED_PATTERNS_JSON_PATH.is_file()
 

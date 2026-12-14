@@ -6,7 +6,7 @@ plus the 2026-08-12 `worker_lost` amendment (ADR-074).
 vocabulary is a *contract*, not a runner implementation detail: the event
 payload/envelope union in `services/agent/events/` mirrors it (a `stop_reason`
 rides on `workflow.completed`/`workflow.failed` payloads), and a TypeScript
-union in `packages/contracts` mirrors it again downstream. Originally (#1117)
+union in the web contracts package mirrors it again downstream. Originally (#1117)
 it shipped inside `services/agent/runner/status.py`, since the runner is what
 persists `workflow_runs.status`/`stop_reason`. That made `events/payloads.py`
 (#1125) depend on `services.agent.runner` for vocabulary it doesn't own —

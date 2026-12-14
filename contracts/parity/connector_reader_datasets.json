@@ -1,0 +1,78 @@
+{
+  "ads": [
+    "ads_campaign_daily",
+    "ads_campaign_settings"
+  ],
+  "ads_detail": [
+    "ads_campaign_detail"
+  ],
+  "ads_products": [
+    "ads_campaign_period"
+  ],
+  "affiliate": [
+    "affiliate_order_lines"
+  ],
+  "affiliate_bills": [
+    "affiliate_bill_period"
+  ],
+  "affiliate_campaigns": [
+    "affiliate_shop_campaigns"
+  ],
+  "affiliate_commissions": [
+    "affiliate_commission_period"
+  ],
+  "affiliate_content": [
+    "affiliate_content_period"
+  ],
+  "affiliate_dashboard": [
+    "affiliate_shop_period"
+  ],
+  "affiliate_kols": [
+    "affiliate_partner_period"
+  ],
+  "affiliate_products": [
+    "affiliate_product_period"
+  ],
+  "combos": [
+    "combo_settings"
+  ],
+  "health": [
+    "shop_health_daily"
+  ],
+  "item_lists": [
+    "item_performance",
+    "item_by_source"
+  ],
+  "item_traffic": [
+    "item_traffic_sources"
+  ],
+  "order_income": [
+    "order_income"
+  ],
+  "orders": [
+    "order_lines"
+  ],
+  "product_period": [
+    "product_period"
+  ],
+  "products": [
+    "item_catalog",
+    "item_snapshot"
+  ],
+  "returns": [
+    "order_returns"
+  ],
+  "shop_totals": [
+    "shop_overview"
+  ],
+  "traffic": [
+    "traffic_overview",
+    "shop_traffic",
+    "product_overview",
+    "promotion_daily",
+    "flash_sale"
+  ],
+  "vouchers": [
+    "voucher_settings"
+  ]
+}

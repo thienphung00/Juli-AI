@@ -8,7 +8,7 @@ positive. This module renders one sentence per ``TierOutcome``
 (:mod:`juli_backend.services.impact.confidence`), not a raw label/value
 dump — every string here is prose a seller reads directly, never
 "Độ tin cậy: cao" (that colon-suffixed shape is itself a banned pattern,
-``packages/contracts/seller-copy-banned-patterns.json`` id ``do_tin_cay``;
+``seller-copy-banned-patterns.json`` id ``do_tin_cay``;
 this module also never says "Độ tin cậy" at all, using "Mức tin cậy"
 instead, to stay unambiguously clear of it).
 
@@ -22,7 +22,7 @@ connective ("do", "vì", "nhờ", "khiến", "gây ra", "dẫn đến", "nguyên
 nhân") to explain *why* a number moved — every sentence states what was
 *measured* relative to the estimate, never what *caused* it. This is a
 narrower, ADR-077-specific concern than
-``packages/contracts/seller-copy-banned-patterns.json`` (that shared list
+``seller-copy-banned-patterns.json`` (that shared list
 does not cover causal language at all); the corresponding test in
 ``tests/unit/test_impact_copy.py`` keeps its own small causal-marker guard
 for exactly this reason, distinct from — and in addition to — the shared

@@ -1,0 +1,811 @@
+{
+  "ads_campaign_daily.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": "placed",
+    "period": {
+      "end": "2026-11-02",
+      "granularity": "day",
+      "start": "2026-11-02"
+    },
+    "rows": [
+      {
+        "ad_subtype": "gmv_max",
+        "ad_type": "product",
+        "atc": 9,
+        "avg_rank": 2.5,
+        "broad_cir": 0.125,
+        "broad_gmv": 400000,
+        "broad_order": 4,
+        "broad_roi": 8,
+        "campaign_id": "7001",
+        "campaign_name": "Chiến dịch mẫu 1",
+        "checkout": 6,
+        "click": 40,
+        "cost": 50000,
+        "cpc": 1250,
+        "cpm": 50000,
+        "ctr": 0.04,
+        "daily_budget": 200000,
+        "date": "2026-11-02",
+        "direct_cir": 0.1667,
+        "direct_gmv": 300000,
+        "direct_order": 3,
+        "direct_roi": 6,
+        "extra": {
+          "new_metric_x": 7
+        },
+        "impression": 1000,
+        "page_views": 60,
+        "product_click": 35,
+        "product_ctr": 0.0389,
+        "product_impression": 900,
+        "reach": 800,
+        "roi_two_target": 5.5,
+        "sov": 0.31,
+        "state": "ongoing",
+        "total_budget": 0,
+        "unique_visitors": 50,
+        "voucher_amount": 1000,
+        "voucher_sales": 20000
+      },
+      {
+        "ad_subtype": "shop_ads",
+        "ad_type": "shop",
+        "atc": 0,
+        "broad_gmv": 0,
+        "broad_order": 0,
+        "campaign_id": "7002",
+        "campaign_name": "Chiến dịch mẫu 2",
+        "click": 0,
+        "cost": 0,
+        "ctr": 0,
+        "daily_budget": 100000,
+        "date": "2026-11-02",
+        "impression": 10,
+        "roi_two_target": 0,
+        "state": "paused",
+        "total_budget": 0
+      },
+      {
+        "date": "2026-11-02",
+        "roi_target": 6,
+        "roi_target_cold_start": false
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.0"
+  },
+  "combo_settings.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-11-03",
+      "granularity": "period",
+      "start": "2026-11-03"
+    },
+    "rows": [
+      {
+        "combo_id": "7001",
+        "discount_type": "pct",
+        "ends_at": "2026-11-25T16:46:40",
+        "product_count": 2,
+        "program_name": "Combo mua 2 giảm 5%",
+        "starts_at": "2026-11-18T18:06:40",
+        "status": "2",
+        "tiers": [
+          {
+            "qty": 2,
+            "value": 5
+          },
+          {
+            "qty": 3,
+            "value": 10
+          }
+        ],
+        "usage_limit": 5
+      },
+      {
+        "combo_id": "7000",
+        "ends_at": "2026-09-28T19:53:20",
+        "product_count": 1,
+        "program_name": "Combo cũ",
+        "starts_at": "2026-09-21T21:13:20",
+        "status": "3"
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.35"
+  },
+  "item_catalog.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-11-03",
+      "granularity": "period",
+      "start": "2026-11-03"
+    },
+    "rows": [
+      {
+        "item_id": "1001",
+        "item_name": "Sản phẩm mẫu A",
+        "seller_sku": "SKU-A",
+        "status": "1"
+      },
+      {
+        "item_id": "1001",
+        "seller_sku": "A-HONG",
+        "variation_id": "5001",
+        "variation_name": "Hồng"
+      },
+      {
+        "item_id": "1001",
+        "seller_sku": "A-XANH",
+        "variation_id": "5002",
+        "variation_name": "Xanh"
+      },
+      {
+        "item_id": "1002",
+        "item_name": "Sản phẩm mẫu B",
+        "seller_sku": "SKU-B",
+        "status": "1"
+      },
+      {
+        "item_id": "1003",
+        "item_name": "Sản phẩm mẫu C",
+        "seller_sku": "SKU-C",
+        "status": "1"
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.0"
+  },
+  "item_snapshot.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-11-03",
+      "granularity": "period",
+      "start": "2026-11-03"
+    },
+    "rows": [
+      {
+        "campaign_count": 2,
+        "category_path": [
+          "100001",
+          "100002",
+          "100003"
+        ],
+        "create_time": "2026-05-01T01:46:40.000Z",
+        "discount_percent": 10,
+        "has_discount": true,
+        "image": "vn-sample-cover-a",
+        "in_transit_stock": 5,
+        "item_id": "1001",
+        "liked_count": 12,
+        "low_stock_status": 0,
+        "max_discount": 15000,
+        "modify_time": "2026-09-21T14:13:20.000Z",
+        "price_max": 150000,
+        "price_min": 100000,
+        "promo_has_add_on_deal": false,
+        "promo_has_ams_commission": true,
+        "promo_has_bundle_deal": true,
+        "promo_has_discount": true,
+        "promo_wholesale": false,
+        "sellable_stock": 25,
+        "selling_price_max": 135000,
+        "selling_price_min": 90000,
+        "sold_count": 33,
+        "total_available_stock": 30,
+        "total_seller_stock": 25,
+        "total_shopee_stock": 5,
+        "unlisted": false,
+        "view_count": 400
+      },
+      {
+        "image": "vn-sample-model-a1",
+        "in_transit_stock": 2,
+        "is_default": true,
+        "item_id": "1001",
+        "model_id": "5001",
+        "origin_price": 100000,
+        "promotion_price": 90000,
+        "sellable_stock": 8,
+        "sold_count": 20,
+        "tier_index": "0",
+        "total_available_stock": 10
+      },
+      {
+        "image": "vn-sample-model-a2",
+        "in_transit_stock": 3,
+        "is_default": false,
+        "item_id": "1001",
+        "model_id": "5002",
+        "origin_price": 150000,
+        "promotion_price": 135000,
+        "sellable_stock": 17,
+        "sold_count": 13,
+        "tier_index": "1",
+        "total_available_stock": 20
+      },
+      {
+        "campaign_count": 0,
+        "create_time": "2026-05-02T05:33:20.000Z",
+        "discount_percent": 0,
+        "has_discount": false,
+        "image": "vn-sample-cover-b",
+        "in_transit_stock": 0,
+        "item_id": "1002",
+        "liked_count": 0,
+        "low_stock_status": 2,
+        "max_discount": 0,
+        "modify_time": "2026-09-22T18:00:00.000Z",
+        "price_max": 50000,
+        "price_min": 50000,
+        "promo_has_add_on_deal": false,
+        "promo_has_ams_commission": false,
+        "promo_has_bundle_deal": false,
+        "promo_has_discount": false,
+        "promo_wholesale": false,
+        "sellable_stock": 0,
+        "selling_price_max": 50000,
+        "selling_price_min": 50000,
+        "sold_count": 1,
+        "total_available_stock": 0,
+        "total_seller_stock": 0,
+        "total_shopee_stock": 0,
+        "unlisted": true,
+        "view_count": 10
+      },
+      {
+        "create_time": "2026-05-03T09:20:00.000Z",
+        "discount_percent": 0,
+        "has_discount": false,
+        "image": "vn-sample-cover-c",
+        "in_transit_stock": 0,
+        "item_id": "1003",
+        "liked_count": 1,
+        "max_discount": 0,
+        "modify_time": "2026-09-23T21:46:40.000Z",
+        "price_max": 70000,
+        "price_min": 70000,
+        "sellable_stock": 7,
+        "selling_price_max": 70000,
+        "selling_price_min": 70000,
+        "sold_count": 0,
+        "total_available_stock": 7,
+        "unlisted": false,
+        "view_count": 5
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.0"
+  },
+  "item_traffic_sources.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": "confirmed",
+    "period": {
+      "end": "2026-11-02",
+      "granularity": "day",
+      "start": "2026-11-02"
+    },
+    "rows": [
+      {
+        "buyers": 10,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "product_card",
+        "l2": "total",
+        "orders": 20,
+        "product_clicks": 100,
+        "product_impressions": 1000,
+        "sales": 1000000,
+        "unique_product_clicks": 90,
+        "unique_product_impressions": 800,
+        "units": 30
+      },
+      {
+        "buyers": 1,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "product_card",
+        "l2": "search",
+        "orders": 2,
+        "product_clicks": 10,
+        "product_impressions": 100,
+        "sales": 100000,
+        "unique_product_clicks": 9,
+        "unique_product_impressions": 80,
+        "units": 3
+      },
+      {
+        "buyers": 2,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "product_card",
+        "l2": "recommendation",
+        "orders": 4,
+        "product_clicks": 20,
+        "product_impressions": 200,
+        "sales": 200000,
+        "unique_product_clicks": 18,
+        "unique_product_impressions": 160,
+        "units": 6
+      },
+      {
+        "buyers": 3,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "product_card",
+        "l2": "my_purchase",
+        "orders": 6,
+        "product_clicks": 30,
+        "product_impressions": 300,
+        "sales": 300000,
+        "unique_product_clicks": 27,
+        "unique_product_impressions": 240,
+        "units": 9
+      },
+      {
+        "buyers": 4,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "product_card",
+        "l2": "shopping_cart",
+        "orders": 8,
+        "product_clicks": 40,
+        "product_impressions": 400,
+        "sales": 400000,
+        "unique_product_clicks": 36,
+        "unique_product_impressions": 320,
+        "units": 12
+      },
+      {
+        "buyers": 5,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "product_card",
+        "l2": "shop",
+        "orders": 10,
+        "product_clicks": 50,
+        "product_impressions": 500,
+        "sales": 500000,
+        "unique_product_clicks": 45,
+        "unique_product_impressions": 400,
+        "units": 15
+      },
+      {
+        "buyers": 6,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "product_card",
+        "l2": "promotion",
+        "orders": 12,
+        "product_clicks": 60,
+        "product_impressions": 600,
+        "sales": 600000,
+        "unique_product_clicks": 54,
+        "unique_product_impressions": 480,
+        "units": 18
+      },
+      {
+        "buyers": 7,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "product_card",
+        "l2": "others",
+        "orders": 14,
+        "product_clicks": 70,
+        "product_impressions": 700,
+        "sales": 700000,
+        "unique_product_clicks": 63,
+        "unique_product_impressions": 560,
+        "units": 21
+      },
+      {
+        "buyers": 2,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "video",
+        "l2": "total",
+        "orders": 4,
+        "product_clicks": 20,
+        "product_impressions": 200,
+        "sales": 200000,
+        "unique_product_clicks": 18,
+        "unique_product_impressions": 160,
+        "units": 6
+      },
+      {
+        "buyers": 2,
+        "date": "2026-11-02",
+        "item_id": "1001",
+        "l1": "video",
+        "l2": "recommendation",
+        "orders": 4,
+        "product_clicks": 20,
+        "product_impressions": 200,
+        "sales": 200000,
+        "unique_product_clicks": 18,
+        "unique_product_impressions": 160,
+        "units": 6
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.4"
+  },
+  "order_income.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-11-03",
+      "granularity": "period",
+      "start": "2026-11-03"
+    },
+    "rows": [
+      {
+        "fee_fixed": 26700,
+        "fee_voucher_xtra": 5500,
+        "order_platform_voucher": 20000,
+        "order_ref": "0123456789abcdef0123456789abcdef",
+        "order_shop_voucher": 10000,
+        "payout": 145800,
+        "product_price": 178000
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.35"
+  },
+  "order_lines.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-11-02",
+      "granularity": "period",
+      "start": "2026-11-02"
+    },
+    "rows": [
+      {
+        "bundle_discount": 5000,
+        "completed_at": "2026-11-03T09:00:00",
+        "deal_price": 95000,
+        "extra": {
+          "bundle_deal_id": 77,
+          "item_id": "9001",
+          "list_price": 100000,
+          "model_id": "9101"
+        },
+        "line_no": 0,
+        "order_ref": "0123456789abcdef0123456789abcdef",
+        "ordered_at": "2026-11-02T09:00:00",
+        "original_price": 95000,
+        "paid_at": "2026-11-02T09:00:00",
+        "promo_kind": "bundle",
+        "qty": 1,
+        "seller_subsidy": 0,
+        "status": "delivered",
+        "variation_name": "Vị A",
+        "variation_sku": "SKU-A1"
+      },
+      {
+        "bundle_discount": 5000,
+        "completed_at": "2026-11-03T09:00:00",
+        "deal_price": 95000,
+        "extra": {
+          "bundle_deal_id": 77,
+          "item_id": "9003",
+          "list_price": 100000,
+          "model_id": "9301"
+        },
+        "line_no": 1,
+        "order_ref": "0123456789abcdef0123456789abcdef",
+        "ordered_at": "2026-11-02T09:00:00",
+        "original_price": 95000,
+        "paid_at": "2026-11-02T09:00:00",
+        "promo_kind": "bundle",
+        "qty": 1,
+        "seller_subsidy": 0,
+        "status": "delivered",
+        "variation_name": "Vị C",
+        "variation_sku": "SKU-C1"
+      },
+      {
+        "completed_at": "2026-11-03T09:00:00",
+        "deal_price": 30000,
+        "extra": {
+          "item_id": "9011",
+          "model_id": "9211"
+        },
+        "line_no": 2,
+        "order_ref": "0123456789abcdef0123456789abcdef",
+        "ordered_at": "2026-11-02T09:00:00",
+        "original_price": 30000,
+        "paid_at": "2026-11-02T09:00:00",
+        "promo_kind": "add_on",
+        "qty": 1,
+        "seller_subsidy": 0,
+        "status": "delivered",
+        "variation_sku": "SKU-ADD"
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.35"
+  },
+  "shop_health_daily.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-11-03",
+      "granularity": "day",
+      "start": "2026-11-03"
+    },
+    "rows": [
+      {
+        "date": "2026-11-03",
+        "failed_metric_count": 1,
+        "penalty_point": 0,
+        "performance_rating": 2
+      },
+      {
+        "compare_result": 1,
+        "date": "2026-11-03",
+        "display_value": "92,5%",
+        "label": "Tỷ lệ phản hồi chat",
+        "metric_id": "11",
+        "metric_tag": 3,
+        "target": 90,
+        "target_display": "≥ 90%",
+        "value": 92.5
+      },
+      {
+        "compare_result": "not_met",
+        "date": "2026-11-03",
+        "display_value": "3.4",
+        "label": "Đánh giá sao",
+        "metric_id": "12",
+        "metric_tag": "service",
+        "passed": false,
+        "target": 4,
+        "target_display": "4",
+        "value": 3.4
+      },
+      {
+        "date": "2026-11-03",
+        "display_value": "-",
+        "metric_id": "13"
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.0"
+  },
+  "shop_traffic.body.json": {
+    "captured_at": "2026-10-12T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-10-11",
+      "granularity": "day",
+      "start": "2026-10-11"
+    },
+    "rows": [
+      {
+        "avg_page_views": 2.5,
+        "avg_stay_time": 90,
+        "bounce_rate": 0.42,
+        "date": "2026-10-11",
+        "device": "all",
+        "existing_visitors": 40,
+        "new_followers": 5,
+        "new_visitors": 80,
+        "page_views": 300,
+        "visitors": 120
+      },
+      {
+        "avg_page_views": 2.5,
+        "avg_stay_time": 90,
+        "bounce_rate": 0.42,
+        "date": "2026-10-11",
+        "device": "pc",
+        "existing_visitors": 20,
+        "new_visitors": 60,
+        "page_views": 200,
+        "visitors": 80
+      },
+      {
+        "avg_page_views": 2.5,
+        "avg_stay_time": 90,
+        "bounce_rate": 0.42,
+        "date": "2026-10-11",
+        "device": "app",
+        "existing_visitors": 0,
+        "new_visitors": 40,
+        "page_views": 100,
+        "visitors": 40
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.1.0"
+  },
+  "traffic_overview.body.json": {
+    "captured_at": "2026-10-12T03:00:00.000Z",
+    "order_type": "confirmed",
+    "period": {
+      "end": "2026-10-11",
+      "granularity": "day",
+      "start": "2026-10-11"
+    },
+    "rows": [
+      {
+        "buyers": 3,
+        "ctr": 0.05,
+        "date": "2026-10-11",
+        "extra": {
+          "content_views_ratio": 0.2,
+          "live_views_ratio": 0.2,
+          "orders_ratio": 0.2,
+          "product_clicks_ratio": 0.2,
+          "product_impressions_ratio": 0.2,
+          "sales_ratio": 0.2,
+          "video_views_ratio": 0.2
+        },
+        "orders": 3.5,
+        "product_clicks": 100,
+        "product_clicks_to_orders_rate": 0.035,
+        "product_impressions": 3000,
+        "sales": 1000000,
+        "sales_per_order": 285714.29,
+        "source": "psd_label_product_card",
+        "unique_product_clicks": 80,
+        "unique_product_impressions": 2000,
+        "units": 4
+      },
+      {
+        "buyers": 6,
+        "ctr": 0.05,
+        "date": "2026-10-11",
+        "extra": {
+          "content_views_ratio": 0.2,
+          "live_views_ratio": 0.2,
+          "orders_ratio": 0.2,
+          "product_clicks_ratio": 0.2,
+          "product_impressions_ratio": 0.2,
+          "sales_ratio": 0.2,
+          "video_views_ratio": 0.2
+        },
+        "live_viewers": 300,
+        "live_views": 400,
+        "orders": 7,
+        "product_clicks": 200,
+        "product_clicks_to_orders_rate": 0.035,
+        "sales": 2000000,
+        "sales_per_order": 285714.29,
+        "source": "psd_label_seller_live",
+        "unique_product_clicks": 160,
+        "units": 8
+      },
+      {
+        "buyers": 9,
+        "ctr": 0.05,
+        "date": "2026-10-11",
+        "extra": {
+          "content_views_ratio": 0.2,
+          "live_views_ratio": 0.2,
+          "orders_ratio": 0.2,
+          "product_clicks_ratio": 0.2,
+          "product_impressions_ratio": 0.2,
+          "sales_ratio": 0.2,
+          "video_views_ratio": 0.2
+        },
+        "orders": 10.5,
+        "product_clicks": 300,
+        "product_clicks_to_orders_rate": 0.035,
+        "sales": 3000000,
+        "sales_per_order": 285714.29,
+        "source": "psd_label_seller_video",
+        "unique_product_clicks": 240,
+        "units": 12,
+        "video_viewers": 700,
+        "video_views": 900
+      },
+      {
+        "buyers": 12,
+        "content_viewers": 120,
+        "content_views": 150,
+        "ctr": 0.05,
+        "date": "2026-10-11",
+        "extra": {
+          "content_views_ratio": 0.2,
+          "live_views_ratio": 0.2,
+          "orders_ratio": 0.2,
+          "product_clicks_ratio": 0.2,
+          "product_impressions_ratio": 0.2,
+          "sales_ratio": 0.2,
+          "video_views_ratio": 0.2
+        },
+        "orders": 14,
+        "product_clicks": 400,
+        "product_clicks_to_orders_rate": 0.035,
+        "sales": 4000000,
+        "sales_per_order": 285714.29,
+        "source": "psd_label_affiliate",
+        "unique_product_clicks": 320,
+        "units": 16
+      },
+      {
+        "ads_expense": 50000,
+        "ads_roas": 4,
+        "conversion": 0.0167,
+        "ctr": 0.012,
+        "date": "2026-10-11",
+        "extra": {
+          "orders_ratio": 0.1,
+          "product_clicks_ratio": 0.2,
+          "product_impressions_ratio": 0.3,
+          "sales_ratio": 0.1
+        },
+        "live_views": 0,
+        "orders": 1,
+        "product_clicks": 60,
+        "product_impressions": 5000,
+        "sales": 200000,
+        "source": "psd_label_shopee_ads",
+        "units": 1,
+        "video_views": 0
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.1.0"
+  },
+  "voucher_settings.body.json": {
+    "captured_at": "2026-11-03T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-11-03",
+      "granularity": "period",
+      "start": "2026-11-03"
+    },
+    "rows": [
+      {
+        "current_usage": 12,
+        "discount_amount": 15000,
+        "distributed_count": 40,
+        "ends_at": "2026-10-21T23:26:40",
+        "is_seller_absorbed": true,
+        "item_count": 0,
+        "item_scope": "shop",
+        "min_spend": 200000,
+        "program_name": "Giảm 15k đơn từ 200k",
+        "purpose": 0,
+        "reward_type": 1,
+        "starts_at": "2026-09-21T21:13:20",
+        "status": "ongoing",
+        "usage_limit": 100,
+        "usage_limit_per_user": 1,
+        "use_type": 1,
+        "voucher_code": "ABC15",
+        "voucher_id": "9001"
+      },
+      {
+        "current_usage": 0,
+        "discount_percent": 10,
+        "distributed_count": 0,
+        "ends_at": "2026-10-21T23:26:40",
+        "is_seller_absorbed": false,
+        "item_count": 2,
+        "item_scope": "items",
+        "max_value": 30000,
+        "min_spend": 100000,
+        "program_name": "Giảm 10% tối đa 30k",
+        "reward_type": 2,
+        "starts_at": "2026-09-21T21:13:20",
+        "status": "upcoming",
+        "usage_limit": 50,
+        "usage_limit_per_user": 2,
+        "use_type": 2,
+        "voucher_code": "DEF10",
+        "voucher_id": "9002"
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.0"
+  }
+}

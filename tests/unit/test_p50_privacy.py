@@ -47,7 +47,7 @@ def _client_as(session, user: User):
 
 
 def test_the_legal_terms_date_is_pinned():
-    """Bumped together with ``apps/demo/src/lib/privacy/legal.ts`` (contract §Current)."""
+    """Bumped together with the web `legal.ts` (contract §Current)."""
     assert LEGAL_TERMS_DATE == date(2026, 10, 18)
 
 

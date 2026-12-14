@@ -3,7 +3,7 @@
 The E.7 ``banner`` spec (``fasttrack/contracts/p100-s2-demo.md``, schema_version 1): a template, a
 day mode and up to 3 (Ngày thường) or 4 (Mega Sale) banners, each a kind with a fixed shape and the
 positions that shape allows. Values are typed raw (money = integer đ, % = number, text = text); the
-display text is derived here and in ``apps/demo/src/lib/shopee-decisions/banner.ts`` from the same
+display text is derived here and in the web `shopee-decisions/banner` module from the same
 rules (``tests/fixtures/banner_cases.json`` pins both). The rule checks are the design's step 4.
 
 Pure: no I/O. Rendering (compositing over the real cover, PNG 1200 px) is the browser's; nothing is

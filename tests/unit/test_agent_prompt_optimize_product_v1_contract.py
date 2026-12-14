@@ -8,7 +8,7 @@ seven prohibitions (d.5), and exactly one template slot (`{playbook}`) —
 run data is never spliced into the prose (ADR-070 d.3 / ADR-072 d.1).
 
 Every check here reads a *real* source, never a hand-copied constant:
-`packages/contracts/seller-copy-banned-patterns.json` via the existing
+`seller-copy-banned-patterns.json` via the existing
 `juli_backend.services.agent.sanitize.load_banned_patterns()` loader, and
 `dictionary.md` parsed directly (no Python loader exists for it elsewhere).
 A test that hardcodes the expected banned terms or glossary values would

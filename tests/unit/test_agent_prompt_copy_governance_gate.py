@@ -1,7 +1,7 @@
 """Mechanical copy governance gate -- issue #1039 (W2-A/P12-4, ADR-072
 decision 6, gate 4 of 4).
 
-Zero `packages/contracts/seller-copy-banned-patterns.json` entries and zero
+Zero `seller-copy-banned-patterns.json` entries and zero
 `dictionary.md` `_Avoid_` aliases in the Vietnamese exemplar -- checked
 against the shared sources via the existing loader
 (`juli_backend.services.agent.sanitize.load_banned_patterns`) and a direct
@@ -185,7 +185,7 @@ def test_the_whole_composed_prompt_would_false_positive_on_banned_patterns_if_un
 class TestSyntheticDriftDetection:
     def test_a_real_banned_pattern_in_synthetic_text_is_caught_and_named(self):
         # "confirm" is a real entry in the shared banned-pattern source
-        # (packages/contracts/seller-copy-banned-patterns.json, id
+        # (`seller-copy-banned-patterns.json`, id
         # "confirm", \bconfirm\b, case-insensitive) -- an
         # internal-implementation-detail word that should never reach
         # seller-facing text.

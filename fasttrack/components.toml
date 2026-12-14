@@ -84,6 +84,8 @@ paths = [
   "backend/src/juli_backend/models/{kpi_contracts,shopee_metrics}.py",
   "scripts/{gen_metric_contract,load_kpi_contract,load_shopee_exports,sanitize_contract_collection}.py",
   "packages/contracts/**",
+  "contracts/parity/**",
+  "scripts/contracts/producers/**",
   "docs/chi-so/**",
   "backend/src/juli_backend/api/routes/demo_analytics.py",
   "backend/src/juli_backend/services/{scoring,impact,card_measure}/**",
