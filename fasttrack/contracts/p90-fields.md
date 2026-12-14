@@ -1,6 +1,6 @@
 # Field-level extraction spec: Shopee seller view (as built)
 
-Branch state read: `/Users/macos/Juli-AI-v2/juli/.worktrees/ops-reco-pipeline` (branch `fasttrack/ops-reco-pipeline`, HEAD `302999f7`). Nothing in any git repo was modified.
+Branch state read: `.worktrees/ops-reco-pipeline` (branch `fasttrack/ops-reco-pipeline`, HEAD `302999f7`). Nothing in any git repo was modified.
 Contract: `fasttrack/contracts/p90-metrics.md` (section numbers `§1`..`§10` below). Real header names come from `scratchpad/cols/headers.txt` and the raw files under `~/.juli-shop-snapshots/sim-pilot/client-shop-b/seller_center/*/raw/` (headers only; no values quoted).
 
 As-built evidence added in this pass: `scripts/load_shopee_exports.py --dry-run` was run on the four real client shop B folders (counts only):

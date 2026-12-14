@@ -1,0 +1,71 @@
+name: Architecture
+
+# Generated architecture docs (docs/architecture/generated). On a pull request that touches code
+# or the generator: re-run the extractor and check that every route, table, page and backend file
+# has an owning module in architecture.toml and that the committed output is not stale.
+# One small job. No secrets, read-only token, nothing here deploys.
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "apps/**"
+      - "packages/**"
+      - "architecture.toml"
+      - "scripts/arch/**"
+      - "tests/unit/test_architecture_ownership.py"
+      - "docs/architecture/generated/**"
+      - ".github/workflows/architecture.yml"
+
+concurrency:
+  group: architecture-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  architecture:
+    name: Extract and check ownership
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The ownership test needs no database. The throwaway Postgres and the disposable marker are
+    # declared because the repo's CI rule (test_destructive_migration_isolation) requires every
+    # workflow that runs pytest to give it one, as the other workflows do.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:test@localhost:5432/test_db
+      JULI_TEST_DATABASE_DISPOSABLE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # The generator is stdlib only, but tests/unit/conftest.py imports the backend, so the
+      # ownership test needs the backend installed the way fasttrack-pr.yml installs it.
+      - name: Install backend
+        run: pip install -e "./backend[dev]" -c backend/constraints.txt
+      - name: Extract and render (must match the committed files)
+        run: |
+          set -euo pipefail
+          python scripts/arch/extract.py
+          python scripts/arch/render.py
+          git diff --exit-code -- docs/architecture/generated || {
+            echo "FAIL: docs/architecture/generated is stale. Run: python scripts/arch/extract.py && python scripts/arch/render.py"
+            exit 1
+          }
+      - name: Ownership test
+        run: python -m pytest tests/unit/test_architecture_ownership.py -q

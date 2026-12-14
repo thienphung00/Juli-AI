@@ -1,0 +1,367 @@
+# architecture.toml: the only hand-kept input of the architecture generator (scripts/arch/extract.py).
+# Everything else (routes, tables, pages, jobs, stack) is read from the code by convention.
+# A module owns the files its path globs match (** crosses /, {a,b} alternates; an optional
+# exclude list subtracts). The ownership test (tests/unit/test_architecture_ownership.py) fails
+# when a route, table, page or backend source file has no owning module, or a backend file has two.
+# Module names and globs start as a copy of fasttrack/components.toml, which stays as it is in
+# this batch; after the repo split this file replaces it.
+
+repos = ["juli-backend", "juli-web", "juli-connector", "juli-platform", "archive"]
+
+
+[module.core]
+repo = "juli-backend"
+layer = "contract"
+description = "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs"
+paths = [
+  "backend/src/juli_backend/__init__.py",
+  "backend/src/juli_backend/orm_base.py",
+  "backend/src/juli_backend/core/**",
+  "backend/src/juli_backend/database/**",
+  "backend/src/juli_backend/models/models.py",
+  "backend/src/juli_backend/models/{businesses,consent,subscriptions,trial_signups,pseudonym_keys,llm_call_log,ops,card_events}.py",
+  "backend/src/juli_backend/api/{__init__,app,main,dependencies,middleware,build_info}.py",
+  "backend/src/juli_backend/api/MODULE.md",
+  "backend/src/juli_backend/api/README.md",
+  "backend/src/juli_backend/api/routes/{__init__,me,shops,shop_invites,businesses,trial_signups,ops,ops_billing,ops_trial_signups,ops_contract_shops,webhook_tiktok}.py",
+  "backend/src/juli_backend/repositories/{__init__,_base,commerce,consent,decisions,identity,graph,pseudonym_keys,production_write,repos,workflow}.py",
+  "backend/src/juli_backend/repositories/MODULE.md",
+  "backend/src/juli_backend/services/{businesses,consent,privacy,subscriptions,ops,seeds,llm_gate,onboarding,capabilities,feedback,operations,shop_team,trial_signups}/**",
+  "backend/src/juli_backend/services/{shop_team,trial_signups}.py",
+  "backend/{constraints.txt,pyproject.toml,README.md}",
+  "alembic.ini",
+  "requirements.txt",
+  "pytest.ini",
+  "ruff.toml",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "turbo.json",
+  "skills-lock.json",
+  "README.md",
+  "CONTEXT.md",
+  "dictionary.md",
+  "done.md",
+  "EXECUTION.md",
+  "CLAUDE.md",
+  ".gitleaks.toml",
+  ".gitleaksignore",
+  ".importlinter.toml",
+  ".mcp.json",
+  "apps/README.md",
+  "backend/src/juli_backend/api/capability_gate.py",
+  "backend/src/juli_backend/models/__init__.py",
+  "backend/src/juli_backend/services/__init__.py",
+  "backend/src/juli_backend/services/alerts/**",
+  ".gitignore",
+  ".pre-commit-config.yaml",
+  ".env.example",
+  ".editorconfig",
+  ".nvmrc",
+  "docs/security/**",
+  "docs/api/**",
+  "docs/architecture/**",
+  "docs/README.md",
+  "docs/templates/**",
+  "docs/CUTOVER_RUNBOOK_PRODUCTION_WRITE_ROLE.md",
+  "docs/adr/**",
+  "docs/handoffs/**",
+  "docs/ml/**",
+  "docs/product/client-data-compliance/**",
+  "docs/product/execution_layer.md",
+  "docs/product/phases/**",
+  "docs/product/features/**",
+]
+
+[module.metrics]
+repo = "juli-backend"
+layer = "contract"
+description = "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)"
+paths = [
+  "backend/src/juli_backend/services/metrics/**",
+  "backend/src/juli_backend/services/change_strength.py",
+  "backend/src/juli_backend/models/{kpi_contracts,shopee_metrics}.py",
+  "scripts/{gen_metric_contract,load_kpi_contract,load_shopee_exports,sanitize_contract_collection}.py",
+  "packages/contracts/**",
+  "docs/chi-so/**",
+  "backend/src/juli_backend/api/routes/demo_analytics.py",
+  "backend/src/juli_backend/services/{scoring,impact,card_measure}/**",
+]
+
+[module.data]
+repo = "juli-backend"
+layer = "contract"
+description = "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills"
+paths = [
+  "backend/src/juli_backend/services/{etl,ingest_dispatch,cdp_batch,cdp_speed,analytics_backfill,analytics_kpi_cache,analytics_kpi_masking,gold_kpi_cache,aggregates,kpi_cache}/**",
+  "backend/src/juli_backend/services/gold_kpi_envelope_{contract,serving}.py",
+  "backend/src/juli_backend/repositories/{bronze,backfill,ingestion_state,analytics}.py",
+  "backend/src/juli_backend/models/{ingest,ingestion,platform_data,order_costs,order_status,history}.py",
+  "backend/src/juli_backend/workers/services/**",
+  "backend/src/juli_backend/workers/impact_reader/**",
+  "backend/src/juli_backend/workers/tasks/{shop_ingestion,cdp_batch_reconcile,processed_events_retention,product_history,businesses_backfill,card_events_backfill,material_analytics_precompute,impact_reader}.py",
+  "backend/src/juli_backend/services/{product_history,order_costs,webhook}/**",
+  "backend/src/juli_backend/services/product_name.py",
+  "scripts/{backfill_shopee_metrics,recompute_card_results}.py",
+  "docs/product/data-platform/**",
+  "docs/integrations/tiktok_corpora/**",
+  "scripts/{extract_tiktok_fixtures}.py",
+]
+
+[module.connector]
+repo = "juli-backend"
+layer = "platform"
+description = "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)"
+paths = [
+  "apps/connector/**",
+  "backend/src/juli_backend/api/routes/{ingest,ingest_connector_ticks,ingest_fill,ingest_market,ingest_order_ref,connector_fill_flag,connector_read_days}.py",
+  "backend/src/juli_backend/services/ingest/**",
+  "backend/src/juli_backend/models/shopee_{connector,fill}.py",
+  "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
+  "docs/runbooks/ingest-gateway-runbook.md",
+]
+exclude = [
+  "backend/src/juli_backend/services/ingest/tiktok_*.py",
+]
+
+[module.shopee]
+repo = "juli-backend"
+layer = "platform"
+description = "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)"
+paths = [
+  "backend/src/juli_backend/services/{shopee_analytics,shopee_builder,shopee_kpi,shopee_profit,shopee_recommendations,optimize_product,shop_keywords,shop_inputs,shop_proposals,planned_changes,run_changes,lever_flows}/**",
+  "backend/src/juli_backend/services/{shopee_kpi_daily,shopee_reco_learning_daily,shopee_reco_refresh}.py",
+  "backend/src/juli_backend/api/routes/*shopee*.py",
+  "backend/src/juli_backend/api/routes/{ops_planned_changes,ops_proposals,ops_shop_inputs,planned_changes_common}.py",
+  "backend/src/juli_backend/models/{shopee_plans,shopee_profit,shopee_opportunities,shopee_recommendations,shop_keywords,shop_proposals,planned_changes,run_changes,lever_flows}.py",
+  "backend/src/juli_backend/repositories/shopee_analytics.py",
+  "backend/src/juli_backend/workers/tasks/{shopee_*,rescore_shop_cards,stock_alert}.py",
+  "backend/src/juli_backend/services/stock_alert/**",
+  "backend/src/juli_backend/models/stock_alert.py",
+  "backend/src/juli_backend/api/routes/{ops_stock_alert,demo_stock_alert}.py",
+  "scripts/shopee_exports/**",
+  "docs/integrations/shopee/**",
+  "fasttrack/shopee-isv-services-information.md",
+  "backend/src/juli_backend/repositories/combo_lines.py",
+  "backend/src/juli_backend/api/reviewer.py",
+  "backend/src/juli_backend/api/routes/{reviewer,demo_shop_inputs}.py",
+  "backend/src/juli_backend/services/{reviewer,sample_shop}/**",
+  "backend/src/juli_backend/workers/tasks/sample_shop_reload.py",
+  "scripts/sample_shop/**",
+  "scripts/{optimize_product_catalog_scan,optimize_product_strategy_evidence,shopee_analytics_acceptance,shopee_kpi_parity,shopee_kpi_run,shopee_listing_acceptance,shopee_orders_acceptance,shopee_reco_acceptance,shopeeanalytics_keywords,stock_alert_status}.py",
+  "docs/runbooks/reviewer-login-runbook.md",
+  "scripts/convert_seller_cost_file.py",
+]
+exclude = [
+  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py",
+  "backend/src/juli_backend/api/routes/shopee_market_common.py",
+  "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
+]
+
+[module.tiktok]
+repo = "juli-backend"
+layer = "platform"
+description = "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch"
+paths = [
+  "backend/src/juli_backend/services/tiktok/**",
+  "backend/src/juli_backend/services/tiktok_sync_status/**",
+  "backend/src/juli_backend/services/tiktok_cards/**",
+  "backend/src/juli_backend/services/ingest/tiktok_*.py",
+  "backend/src/juli_backend/integrations/**",
+  "backend/src/juli_backend/api/routes/{auth_tiktok,auth_tiktok_business_account_holder,auth_tiktok_business_advertiser,debug_tiktok,tiktok_sync_status}.py",
+  "backend/src/juli_backend/repositories/{tiktok_credentials,tiktok_business}.py",
+  "backend/src/juli_backend/models/tiktok_business.py",
+  "packages/tiktok-events/**",
+  "docs/integrations/tiktok_api/**",
+  "docs/integrations/tiktok_platform/**",
+  "scripts/tiktok_corpora_catalog/**",
+  "infra/apiwatch/**",
+  "backend/src/juli_backend/workers/tasks/{credential_refresh_beat,tiktok_order_ref_rekey,tiktok_card_lifecycle}.py",
+  "docs/runbooks/{tiktok-pixel-runbook,apiwatch,app-review-runbook}.md",
+  ".github/workflows/apiwatch.yml",
+]
+
+[module.cards]
+repo = "juli-backend"
+layer = "feature"
+description = "action cards, execution, agent runs, diagnosis, ai/*, shop rules (cross-platform features)"
+paths = [
+  "backend/src/juli_backend/services/{action_cards,card_events,card_change_verification,content_cards,decision_reasons,execution,demo_execution,demo_decisions,agent_runs,agent}/**",
+  "backend/src/juli_backend/services/card_change_verification.py",
+  "backend/src/juli_backend/api/routes/{action_cards,agent_runs,executions,outcomes,recommendations,workflow_outcomes,products,orders,creators,demo_execution,demo_decisions,demo_planned_changes,demo_run_changes,demo_run_flows,demo_rules}.py",
+  "backend/src/juli_backend/api/agent_run_sse.py",
+  "backend/src/juli_backend/models/{card_groups,card_content_specs,decision_reasons}.py",
+  "backend/src/juli_backend/workers/tasks/{action_card_refresh,agent_workflow,card_change_verification,tool_execution}.py",
+  "docs/product/agent-workflow-execution/**",
+  "backend/src/juli_backend/ai/**",
+  "backend/src/juli_backend/services/shop_rules/**",
+  "backend/src/juli_backend/services/shop_diagnosis/**",
+  "backend/src/juli_backend/services/shop_diagnosis_daily/**",
+  "backend/src/juli_backend/models/shop_diagnosis.py",
+  "backend/src/juli_backend/repositories/shop_diagnosis.py",
+  "backend/src/juli_backend/api/routes/shop_diagnosis.py",
+  "backend/src/juli_backend/workers/tasks/{shop_diagnosis,shop_quick_scan}.py",
+  "backend/src/juli_backend/services/content_analysis/**",
+  "backend/src/juli_backend/models/content_analysis.py",
+  "backend/src/juli_backend/api/routes/{demo_content_analysis,demo_content_runs,demo_analysis}.py",
+  "backend/src/juli_backend/workers/tasks/{content_analysis,content_runs}.py",
+  "docs/runbooks/content-analysis-runbook.md",
+  "scripts/demo_analysis_sample.py",
+  "scripts/{shop_diagnosis_fetch,shop_diagnosis_report,shop_optimization_report,*_monthly_kpi_and_diagnosis}.py",
+]
+
+[module.chat]
+repo = "juli-backend"
+layer = "feature"
+description = "Juli tab analytics agent (Chat) and its API"
+paths = [
+  "backend/src/juli_backend/services/{analytics_agent,juli_agent_api}/**",
+  "backend/src/juli_backend/api/routes/juli_agent.py",
+  "backend/src/juli_backend/models/agent_chat.py",
+  "scripts/chat_bank_advisor_cost.py",
+]
+
+[module.market]
+repo = "juli-backend"
+layer = "feature"
+description = "market search: market stats, the market reader models and their routes (Shopee market price, public search)"
+paths = [
+  "backend/src/juli_backend/services/market_stats*",
+  "backend/src/juli_backend/models/market.py",
+  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py",
+  "backend/src/juli_backend/api/routes/shopee_market_common.py",
+]
+
+[module.jobs]
+repo = "juli-backend"
+layer = "feature"
+description = "backend scheduled work: Celery app, beat schedules, generic tasks, worker guards (workers/**)"
+paths = [
+  "backend/src/juli_backend/workers/{celery_app,agent_broker_guard,agent_runtime_boot,dispatch_binding,reviewer_mark,tenant_context_wrapper}.py",
+  "backend/src/juli_backend/workers/{MODULE,README}.md",
+  "backend/src/juli_backend/workers/tasks/{__init__,database,ops_audit_retention,ops_openai_alert,privacy_account_purge,reaper}.py",
+]
+
+[module.forecast]
+repo = "juli-backend"
+layer = "feature"
+description = "forecast service, backtests"
+paths = [
+  "backend/src/juli_backend/services/forecast/**",
+  "scripts/f3_backtest_readonly.py",
+  "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
+]
+
+[module.dashboard]
+repo = "archive"
+layer = "surface"
+description = "apps/dashboard (TypeScript app, split by app directory only; the directory does not exist yet)"
+paths = [
+  "apps/dashboard/**",
+]
+
+[module.demo]
+repo = "juli-web"
+layer = "surface"
+description = "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports"
+paths = [
+  "apps/demo/**",
+  "backend/src/juli_backend/services/exports/**",
+  "scripts/exports/**",
+  "docs/runbooks/demo-deploy-runbook.md",
+]
+
+[module.landing]
+repo = "juli-web"
+layer = "surface"
+description = "apps/landing site, SEO scripts, content plan"
+paths = [
+  "apps/landing/**",
+  "scripts/seo/**",
+  "fasttrack/{content-plan,grill-content-plan,keyword-map}.md",
+  "docs/runbooks/frontend-deploy-runbook.md",
+]
+
+[module.ui-shared]
+repo = "juli-web"
+layer = "surface"
+description = "packages/ui, theme, brand, utils, design docs, Design-md, shadcn skill"
+paths = [
+  "packages/ui/**",
+  "packages/theme/**",
+  "packages/brand/**",
+  "packages/utils/**",
+  "docs/product/design/**",
+  "Design-md/**",
+  ".agents/skills/**",
+]
+
+[module.ios]
+repo = "archive"
+layer = "surface"
+description = "SwiftUI iOS app (LEGACY marker present)"
+paths = [
+  "ios/**",
+]
+
+[module.pipeline]
+repo = "juli-platform"
+layer = "tooling"
+description = "fast-track pipeline: fasttrack/, .cursor, .claude, .github/workflows fasttrack-*, pr, main-postmerge, eval/ (debt ratchets, test-quality detectors, baselines)"
+paths = [
+  "fasttrack/**",
+  ".cursor/**",
+  ".claude/**",
+  ".github/**",
+  ".devcontainer/**",
+  "eval/**",
+  "scripts/{clean-local.sh,generate_requirements.py,capture-ui-screenshots.mjs}",
+]
+exclude = [
+  "fasttrack/{content-plan,grill-content-plan,keyword-map}.md",
+  "fasttrack/shopee-isv-services-information.md",
+  ".github/workflows/apiwatch.yml",
+  ".github/workflows/{release,rollback,uptime,release-shape,admin-allow-ssh-ip}.yml",
+]
+
+[module.infra]
+repo = "juli-platform"
+layer = "tooling"
+description = "deploy workflows, nginx, runbooks, screenshots, deployment docs"
+paths = [
+  "infra/**",
+  ".github/workflows/{release,rollback,uptime,release-shape,admin-allow-ssh-ip}.yml",
+  "docs/deployment/**",
+  "docs/runbooks/**",
+  "screenshots/**",
+]
+exclude = [
+  "infra/apiwatch/**",
+  "docs/runbooks/{ingest-gateway-runbook,tiktok-pixel-runbook,apiwatch,app-review-runbook,content-analysis-runbook,frontend-deploy-runbook,demo-deploy-runbook,reviewer-login-runbook}.md",
+]
+
+[web]
+api_prefixes = ["demo", "ops", "ingest", "connector", "shops", "me", "reviewer", "businesses", "shop-invites", "auth", "trial-signups", "stock-alert"]
+
+[[web.apps]]
+name = "demo"
+root = "apps/demo"
+[web.apps.labels]
+"/tong-quan" = "Tổng quan"
+"/phan-tich" = "Phân tích"
+"/decisions" = "Quyết định"
+"/juli" = "Juli"
+"/san-pham" = "Dữ liệu shop · Sản phẩm"
+"/tu-khoa" = "Dữ liệu shop · Từ khóa"
+"/quang-cao" = "Dữ liệu shop · Dịch vụ hiển thị"
+"/don-hang" = "Dữ liệu shop · Đơn hàng"
+"/luong-san-pham" = "Dữ liệu shop · Luồng"
+"/settings" = "Cài đặt"
+"/ops" = "Ops"
+[[web.apps.scopes]]
+url_prefix = "/ops"
+api_prefix = "/v1/ops"
+
+[[web.apps]]
+name = "landing"
+root = "apps/landing"

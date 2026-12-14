@@ -24,13 +24,13 @@ Connector status: GitHub connector is not configured; repository intake will use
 ## Local Code
 
 Linked folders readable by the local agent:
-- /Users/macos/Juli-AI-v2
+- the repo root
 
 ### Local Folder Intake Runbook
 
 Local folder intake is required before drafting from linked local code folders:
 1. For each linked folder, run the bounded local intake command before writing design-system files:
-   - `"$OD_NODE_BIN" "$OD_BIN" tools connectors local-design-context --path '/Users/macos/Juli-AI-v2' --output context/local-code/Juli-AI-v2.md`
+   - `"$OD_NODE_BIN" "$OD_BIN" tools connectors local-design-context --path '.' --output context/local-code/Juli-AI-v2.md`
 2. The command selects design-system-relevant source files plus available logos/icons/fonts, writes a reviewable evidence note, and copies snapshots under `context/local-code/`.
 3. Inspect the generated evidence note plus snapshots for README, package manifests, Tailwind/theme/token files, global CSS, font declarations, component source, layout shells, icons/logos/assets, and representative app entry files.
 4. If the command cannot read a linked folder or write snapshots, stop and explain the local file access problem instead of inventing tokens from the folder name.

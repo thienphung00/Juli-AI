@@ -6,7 +6,7 @@
 > `Screens/`, `Flows/`, `Components/`, previews, or the current UI kit.
 
 Verbatim original component source from `apps/dashboard/src` in
-`/Users/macos/Juli-AI-v2`, preserved as a record of the implementation inspected
+the repo root, preserved as a record of the implementation inspected
 when this package was created. Do not copy product behavior from these files
 without reconciling it against the current design hierarchy.
 

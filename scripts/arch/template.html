@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Juli Architecture</title>
+<meta name="claude:search" content="Juli Architecture: a generated map of the Juli codebase. It shows the system across the four planned repos, a backend module dependency graph, which API routes and database tables each Demo tab and Ops page uses, every route with its callers, every table with its users, background jobs and schedules, the tech stack, and drift checks. It is regenerated from the code by an extractor, so it acts like an always-current architecture document and onboarding map.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#111,#ececee);--mute:light-dark(#555a61,#a3a8b0);--line:light-dark(#c9ccd1,#33363b);--acc:#ff4f00;--soft:light-dark(#f4f5f6,#232529)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;overflow-x:clip}
+code{overflow-wrap:anywhere;font-size:.88em}html{scroll-padding-top:64px}
+main{max-width:1280px;margin:0 auto;padding:0 20px 64px}
+header{background:#111;color:#f2f2f2;padding:34px 20px 26px}header>div{max-width:1280px;margin:0 auto}
+h1{font-size:clamp(28px,4.2vw,44px);line-height:1.08;font-weight:600;margin:0 0 12px;max-width:28ch}
+header p{color:#c3c6cc;max-width:76ch;margin:0}
+h2{font-size:25px;line-height:1.15;font-weight:600;margin:46px 0 8px}
+h3{font-size:17px;margin:22px 0 6px}
+p,li{max-width:80ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:1px;background:#33363b;border:1px solid #33363b;margin:22px 0 0}
+.figs div{background:#1b1c1f;padding:12px 14px}.figs b{display:block;font-size:28px;font-weight:600;line-height:1.1;color:#fff}.figs span{color:#a3a8b0;font-size:13.5px}
+nav.scroll{display:flex;gap:18px;padding:12px 0;white-space:nowrap;border-bottom:1px solid var(--line);overflow-x:auto}
+nav a{color:var(--ink);font-weight:500;text-decoration:none;flex:none}nav a:hover{color:var(--acc)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;background:var(--bg);z-index:3}}
+figure{margin:16px 0;background:var(--card);border:1px solid var(--line);padding:14px}
+.scroll{overflow-x:auto}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:13.5px}
+th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{font-weight:600;background:var(--soft);position:sticky;top:0}
+td code{font-size:12px}
+.note{color:var(--mute);font-size:14px}
+.tag{display:inline-block;padding:0 7px;border-radius:9px;font-size:12px;border:1px solid var(--line);white-space:nowrap;margin:1px 2px 1px 0}
+.tag.a{background:var(--acc);color:#fff;border-color:var(--acc)}
+.tag.m{background:var(--soft)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+input[type=search]{font:15px system-ui;padding:9px 11px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:min(100%,380px)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+select,button{font:14px system-ui;padding:8px 10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.tw{max-height:640px;overflow:auto;border:1px solid var(--line)}
+details summary{cursor:pointer;color:var(--mute);font-size:13px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.ok{color:light-dark(#1d7a46,#4cc38a)}.bad{color:var(--acc);font-weight:600}
+@media(max-width:600px){table{font-size:12.5px}}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Juli Architecture, generated from the code</h1>
+<p id="sub"></p>
+<div class="figs" id="figs"></div>
+</div></header>
+<main>
+<nav class="scroll" aria-label="Sections"><a href="#system">System</a><a href="#modules">Backend modules</a><a href="#tabs">Tabs → routes → tables</a><a href="#routes">Routes</a><a href="#tables">Tables</a><a href="#services">Services</a><a href="#jobs">Jobs</a><a href="#stack">Tech stack</a><a href="#checks">Checks</a><a href="#how">How it's built</a></nav>
+
+<h2 id="system">System: four repos and what connects them</h2>
+<p class="note">Box height follows the number of files. Modules come from the module map; the repo each file will move to comes from <code>architecture.toml</code>.</p>
+<figure><div class="scroll"><svg id="sys" role="img" aria-label="Four repos with their modules and the calls between them"></svg></div>
+<figcaption>Arrows count the backend routes each client calls, found by static search of the client code.</figcaption></figure>
+
+<h2 id="modules">Backend modules and how they depend on each other</h2>
+<p class="note">Each line is service-to-service imports between two modules; thicker means more import statements. Hover a module to see only its links.</p>
+<figure><div class="scroll"><svg id="graph" role="img" aria-label="Backend module dependency graph"></svg></div>
+<figcaption id="graphcap"></figcaption></figure>
+
+<h2 id="tabs">Tabs and pages → routes → services → tables</h2>
+<p class="note"><b>Direct</b> routes are written in the page's own files. <b>Through clients</b> adds routes reachable through the shared API client files the page imports, so it can overstate what a page uses. The generated client planned in the split makes this exact.</p>
+<div class="bar"><input type="search" id="qp" placeholder="Filter: tab, route, service or table" aria-label="Filter pages"><select id="ap" aria-label="App"><option value="">All apps</option></select></div>
+<div class="tw"><table><thead><tr><th>Page</th><th>Tab</th><th>Own files</th><th>Direct routes</th><th>Through clients</th><th>Services</th><th>Tables</th></tr></thead><tbody id="tp"></tbody></table></div>
+
+<h2 id="routes">Routes</h2>
+<div class="bar"><input type="search" id="qr" placeholder="Filter: path, file, module, table, caller" aria-label="Filter routes"><select id="fr" aria-label="Callers"><option value="">All routes</option><option value="none">No static caller found</option><option value="connector">Called by the Connector</option></select><span class="note" id="nr"></span></div>
+<div class="tw"><table><thead><tr><th>Method</th><th>Path</th><th>Route file</th><th>Module</th><th>Services</th><th>Tables</th><th>Callers</th></tr></thead><tbody id="tr"></tbody></table></div>
+
+<h2 id="tables">Tables</h2>
+<div class="bar"><input type="search" id="qt" placeholder="Filter: table, module, service" aria-label="Filter tables"><span class="note" id="nt"></span></div>
+<div class="tw"><table><thead><tr><th>Table</th><th>Owning module</th><th>Model</th><th>Routes using it</th><th>Services importing it</th></tr></thead><tbody id="tt"></tbody></table></div>
+
+<h2 id="services">Services</h2>
+<div class="bar"><input type="search" id="qs" placeholder="Filter: service or module" aria-label="Filter services"></div>
+<div class="tw"><table><thead><tr><th>Service</th><th>Module</th><th>Files</th><th>Tables</th><th>Imported by others</th><th>Imports most</th></tr></thead><tbody id="ts"></tbody></table></div>
+
+<h2 id="jobs">Background jobs and schedules</h2>
+<div class="grid2">
+<div class="tw"><table><thead><tr><th>Schedule entry</th><th>Task</th><th>When</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="tw"><table><thead><tr><th>Task</th><th>Module</th><th>File</th></tr></thead><tbody id="tk"></tbody></table></div>
+</div>
+
+<h2 id="stack">Tech stack</h2>
+<div class="tw"><table><thead><tr><th>Part</th><th>Runtime</th><th>Main dependencies</th></tr></thead><tbody id="tst"></tbody></table></div>
+
+<h2 id="checks">Checks (CI fails on the red ones)</h2>
+<div id="ck"></div>
+
+<h2 id="how">How this page is built</h2>
+<ol>
+<li><code>scripts/arch/extract.py</code> reads the repo: git files, the module map, FastAPI decorators, SQLAlchemy models, Celery tasks and beat, the Alembic chain, Next.js <code>app/</code> pages and their import graph, client API paths, <code>pyproject.toml</code> and <code>package.json</code>. It writes <code>architecture.json</code>.</li>
+<li><code>scripts/arch/render.py</code> turns that file into this page. The diagrams are drawn from the data, so the same template works for every repo.</li>
+<li><code>architecture.toml</code> is the only hand-kept input: each module, its repo and path globs, tab labels and API prefixes.</li>
+<li>The architecture workflow reruns the extractor on every pull request that touches code, and the ownership test fails when something new has no owner or the committed files are stale.</li>
+</ol>
+</main>
+<script>
+const D=/*DATA*/null;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const fmt=n=>Number(n).toLocaleString('en-US');
+const tags=(a,cls='',max=6)=>{a=a||[];const s=a.slice(0,max).map(x=>`<span class="tag ${cls}">${esc(x)}</span>`).join('');return a.length>max?s+`<details><summary>+${a.length-max} more</summary>${a.slice(max).map(x=>`<span class="tag ${cls}">${esc(x)}</span>`).join('')}</details>`:s};
+const C=D.counts;
+$('sub').innerHTML=`Alembic head <code>${esc(D.meta.alembic_head)}</code>. Every number and diagram below is read from the code; nothing is typed by hand.`;
+$('figs').innerHTML=[[C.routes,'API routes'],[C.pages,'pages and tabs'],[C.tables,'tables'],[C.services,'backend services'],[C.tasks,'Celery tasks'],[C.beat,'scheduled entries'],[C.migrations,'migrations, head '+C.head]].map(([b,s])=>`<div><b>${fmt(b)}</b><span>${esc(s)}</span></div>`).join('');
+
+/* ---------- system diagram ---------- */
+(function(){
+  const repos=D.meta.repos, W=1240, colW=280, gap=(W-40-colW*repos.length)/(repos.length-1);
+  const by={};for(const m of D.modules){if(!repos.includes(m.repo))continue;(by[m.repo]=by[m.repo]||[]).push(m)}
+  const maxLoc=Math.max(...D.modules.map(m=>m.files||1));
+  let H=0;const boxes={};
+  repos.forEach((r,i)=>{const x=20+i*(colW+gap);let y=70;const items=(by[r]||[]).filter(m=>m.files>0).sort((a,b)=>b.files-a.files);
+    boxes[r]={x,items:items.map(m=>{const h=Math.max(22,Math.round(14+120*Math.sqrt(m.files/maxLoc)));const o={m,y,h};y+=h+6;return o}),bottom:y};H=Math.max(H,y)});
+  H+=40;const svg=$('sys');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.minWidth='900px';
+  let s=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#ff4f00"/></marker></defs>`;
+  for(const r of repos){const b=boxes[r];const tot=(by[r]||[]).reduce((a,m)=>a+m.files,0);
+    s+=`<text x="${b.x}" y="30" font-weight="600" font-size="16" fill="currentColor">${esc(r)}</text><text x="${b.x}" y="50" font-size="12" fill="currentColor" opacity=".65">${fmt(tot)} files · ${(by[r]||[]).length} modules</text>`;
+    for(const it of b.items){s+=`<g><title>${esc(it.m.module)}: ${fmt(it.m.files)} files. ${esc(it.m.description)}</title><rect x="${b.x}" y="${it.y}" width="${colW}" height="${it.h}" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><text x="${b.x+10}" y="${it.y+16}" font-size="13" font-weight="600" fill="currentColor">${esc(it.m.module||'(none)')}</text><text x="${b.x+colW-10}" y="${it.y+16}" font-size="11.5" text-anchor="end" fill="currentColor" opacity=".7">${fmt(it.m.files)}</text></g>`}}
+  const webCalls=new Set(),conn=new Set();for(const r of D.routes){if(r.c.some(c=>c.startsWith('demo:')||c.startsWith('landing:')))webCalls.add(r.m+r.p);if(r.c.includes('connector'))conn.add(r.m+r.p)}
+  const bx=boxes['juli-backend'],wx=boxes['juli-web'],cx=boxes['juli-connector'];
+  if(bx&&wx){const y=95;s+=`<path d="M${wx.x},${y}H${bx.x+colW+4}" stroke="#ff4f00" stroke-width="2" fill="none" marker-end="url(#ar)"/><text x="${(wx.x+bx.x+colW)/2}" y="${y-6}" font-size="12" text-anchor="middle" fill="#ff4f00">${webCalls.size} routes</text>`}
+  if(bx&&cx){const y=H-24;s+=`<path d="M${cx.x+20},${cx.bottom}V${y}H${bx.x+colW/2}V${bx.bottom+2}" stroke="#ff4f00" stroke-width="2" fill="none" marker-end="url(#ar)"/><text x="${cx.x+28}" y="${y-6}" font-size="12" fill="#ff4f00">Connector: ${conn.size} routes</text>`}
+  svg.innerHTML=s;
+})();
+
+/* ---------- module graph ---------- */
+(function(){
+  const mods=D.modules.filter(m=>m.repo==='juli-backend'&&m.module&&m.files>0);
+  const names=mods.map(m=>m.module);const edges=D.mod_edges.filter(([a,b])=>names.includes(a)&&names.includes(b));
+  const W=900,H=640,cx=W/2,cy=H/2,R=250;const maxLoc=Math.max(...mods.map(m=>m.files));const maxE=Math.max(1,...edges.map(e=>e[2]));
+  const pos={};mods.forEach((m,i)=>{const a=-Math.PI/2+i*2*Math.PI/mods.length;pos[m.module]={x:cx+R*Math.cos(a),y:cy+R*Math.sin(a),r:10+30*Math.sqrt(m.files/maxLoc),m}});
+  const svg=$('graph');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.minWidth='640px';
+  let s=`<defs><marker id="ag" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs><g id="ge">`;
+  for(const [a,b,c] of edges){const p=pos[a],q=pos[b];const dx=q.x-p.x,dy=q.y-p.y,L=Math.hypot(dx,dy);const ex=q.x-dx/L*(q.r+3),ey=q.y-dy/L*(q.r+3);const mx=(p.x+q.x)/2+(-dy/L)*24,my=(p.y+q.y)/2+(dx/L)*24;
+    s+=`<path data-a="${a}" data-b="${b}" d="M${p.x},${p.y}Q${mx},${my} ${ex},${ey}" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="${(0.6+5*Math.sqrt(c/maxE)).toFixed(2)}" marker-end="url(#ag)"><title>${esc(a)} → ${esc(b)}: ${c} imports</title></path>`}
+  s+='</g>';
+  for(const n of names){const p=pos[n];const out=p.x>=cx;s+=`<g class="gn" data-n="${n}" tabindex="0" style="cursor:pointer"><title>${esc(n)}: ${fmt(p.m.files)} files</title><circle cx="${p.x}" cy="${p.y}" r="${p.r}" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="${p.x+(out?p.r+6:-p.r-6)}" y="${p.y+4}" font-size="13" font-weight="600" text-anchor="${out?'start':'end'}" fill="currentColor">${esc(n)}</text></g>`}
+  svg.innerHTML=s;
+  const hl=n=>{for(const e of svg.querySelectorAll('#ge path')){const on=!n||e.dataset.a===n||e.dataset.b===n;e.setAttribute('stroke',on&&n?'#ff4f00':'currentColor');e.setAttribute('stroke-opacity',on?(n?'.9':'.28'):'.05')}};
+  for(const g of svg.querySelectorAll('.gn')){g.addEventListener('mouseenter',()=>hl(g.dataset.n));g.addEventListener('focus',()=>hl(g.dataset.n));g.addEventListener('mouseleave',()=>hl(''));g.addEventListener('blur',()=>hl(''))}
+  const tot=edges.reduce((a,e)=>a+e[2],0);
+  $('graphcap').textContent=`${names.length} modules, ${edges.length} module-to-module links, ${fmt(tot)} import statements. Imports inside one module are not drawn.`;
+})();
+
+/* ---------- tables ---------- */
+function bind(q,extra,render){const go=()=>render(($(q).value||'').toLowerCase());$(q).addEventListener('input',go);if(extra)$(extra).addEventListener('change',go);go()}
+const apps=[...new Set(D.pages.map(p=>p.app))];$('ap').innerHTML+=apps.map(a=>`<option>${esc(a)}</option>`).join('');
+bind('qp','ap',q=>{const a=$('ap').value;const rows=D.pages.filter(p=>(!a||p.app===a)&&(!q||JSON.stringify(p).toLowerCase().includes(q)));
+  $('tp').innerHTML=rows.map(p=>`<tr><td><code>${esc(p.app)}${esc(p.url)}</code></td><td>${esc(p.label)}</td><td>${p.own}</td><td>${tags(p.direct,'',5)}</td><td>${p.routes.length}<details><summary>show</summary>${tags(p.routes,'',400)}</details></td><td>${tags(p.services,'m',6)}</td><td>${tags(p.tables,'',6)}</td></tr>`).join('')||'<tr><td colspan="7">No match.</td></tr>'});
+bind('qr','fr',q=>{const f=$('fr').value;const rows=D.routes.filter(r=>(!f||(f==='none'?!r.c.length:r.c.includes(f)))&&(!q||JSON.stringify(r).toLowerCase().includes(q)));
+  $('nr').textContent=`${rows.length} of ${D.routes.length}`;
+  $('tr').innerHTML=rows.slice(0,600).map(r=>`<tr><td><b>${r.m}</b></td><td><code>${esc(r.p)}</code></td><td><code>${esc(r.f)}</code></td><td>${esc(r.mod)}</td><td>${tags(r.s,'m',4)}</td><td>${tags(r.t,'',4)}</td><td>${r.c.length?tags(r.c,'',3):'<span class="bad">none found</span>'}</td></tr>`).join('')});
+bind('qt',null,q=>{const rows=D.tables.filter(t=>!q||JSON.stringify(t).toLowerCase().includes(q));$('nt').textContent=`${rows.length} of ${D.tables.length}`;
+  $('tt').innerHTML=rows.map(t=>`<tr><td><code>${esc(t.t)}</code></td><td>${esc(t.mod)}</td><td><code>${esc(t.model)}</code><br><span class="note">${esc(t.file)}</span></td><td>${t.r}</td><td>${tags(t.s,'m',5)}</td></tr>`).join('')});
+bind('qs',null,q=>{const rows=D.services.filter(s=>!q||(s.n+' '+s.mod).toLowerCase().includes(q)).sort((a,b)=>b.files-a.files);
+  $('ts').innerHTML=rows.map(s=>`<tr><td><code>${esc(s.n)}</code></td><td>${esc(s.mod)}</td><td>${s.files}</td><td>${s.t}</td><td>${fmt(s.inb)}</td><td>${s.imp.map(([n,c])=>`<span class="tag m">${esc(n)} ${c}</span>`).join('')}</td></tr>`).join('')});
+$('tb').innerHTML=D.beat.map(b=>`<tr><td>${esc(b.entry)}</td><td><code>${esc(b.task)}</code></td><td><code>${esc(b.schedule)}</code></td></tr>`).join('');
+$('tk').innerHTML=D.tasks.map(t=>`<tr><td><code>${esc(t.task)}</code></td><td>${esc(t.module)}</td><td class="note">${esc(t.file.split('juli_backend/')[1]||t.file)}</td></tr>`).join('');
+{const st=D.stack,pick=(d,keys)=>keys.filter(k=>d&&d[k]).map(k=>`${k} ${d[k]}`);const rows=[];
+ if(st.backend)rows.push(['backend','Python '+(st.backend.python||''),Object.entries(st.backend.deps||{}).map(([k,v])=>`${k} ${v}`)]);
+ for(const k of Object.keys(st).filter(k=>k.startsWith('apps/')||k.startsWith('packages/'))){const d={...(st[k].deps||{}),...(st[k].dev||{})};rows.push([k,'TypeScript '+(d.typescript||''),pick(d,['next','react','tailwindcss','recharts','vite','vitest','@playwright/test','zod','@supabase/supabase-js']).concat(Object.keys(st[k].deps||{}).filter(x=>!['next','react','react-dom','tailwindcss','recharts','vite','zod','@supabase/supabase-js'].includes(x)).slice(0,8))])}
+ rows.push(['workspace',`${st.workspace.packageManager||''} · Node ${st.workspace.node||''}`,[]]);
+ rows.push(['CI',`${(st.ci_workflows||[]).length} workflows`,Object.keys(st.ci_services||{}).concat(st.ci_workflows||[])]);
+ $('tst').innerHTML=rows.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${tags(r[2],'',10)}</td></tr>`).join('')}
+{const k=D.checks;const line=(ok,txt,list)=>`<p>${ok?'<span class="ok">✓</span>':'<span class="bad">✗</span>'} ${txt}${list&&list.length?`<details><summary>show ${list.length}</summary>${tags(list,'',500)}</details>`:''}</p>`;
+ $('ck').innerHTML=line(!k.backend_files_without_module.length,`${k.backend_files_without_module.length} backend files without a module`,k.backend_files_without_module)
+ +line(!k.backend_files_in_two_modules.length,`${k.backend_files_in_two_modules.length} backend files in two modules`,k.backend_files_in_two_modules.map(x=>x[0]))
+ +line(!k.pages_without_module.length,`${k.pages_without_module.length} pages without a module`,k.pages_without_module)
+ +line(!k.routes_without_module.length,`${k.routes_without_module.length} routes without a module`,k.routes_without_module)
+ +line(!k.tables_without_module.length,`${k.tables_without_module.length} tables without a module`,k.tables_without_module)
+ +line(k.migration_heads.length===1,`Alembic heads: ${k.migration_heads.join(', ')}`)
+ +`<p class="note">Report only (not a failure): ${k.routes_without_caller.length} routes have no caller found by static search, and ${k.pages_without_api.length} pages call no API. Static search misses URLs built at runtime, so these are leads to check, not dead code.</p>`}
+</script>
+</body>
+</html>

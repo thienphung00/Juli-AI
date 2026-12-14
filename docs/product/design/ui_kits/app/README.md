@@ -74,6 +74,6 @@ To reuse a component in another project: copy the relevant `.jsx` file, keep
 ## Source basis
 
 Visual primitives were adapted from `apps/dashboard/src/components/**` in
-`/Users/macos/Juli-AI-v2`. The current composition follows the design authority
+the repo root. The current composition follows the design authority
 hierarchy; `../../context/local-code/Juli-AI-v2.md` and
 `../../source_examples/README.md` are provenance only and cannot override it.

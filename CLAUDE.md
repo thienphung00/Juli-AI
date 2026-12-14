@@ -9,8 +9,8 @@ All current work ships on `fasttrack/*` batch branches. [`fasttrack/PIPELINE.md`
 operating reference and [ADR-124](docs/adr/124-fasttrack-pipeline.md) records the decision. For any
 `fasttrack/*` work, the rules in this section win over everything below.
 
-- **The owner merges** the batch PR and pushes the deploy tag (`fasttrack/bin/tag-deploy.sh`, one
-  tag, never `--tags`), unless the owner approved `autotag:<batch>`. Agents never merge, tag or push to `fasttrack/optimize-product`.
+- **Merge and tag:** see "Who tags" in [`fasttrack/PIPELINE.md`](fasttrack/PIPELINE.md): the owner, or the train
+  for an `autotag:<batch>` batch. Agents never merge, tag or push to `fasttrack/optimize-product`.
 - **"Ready" is a recorded state:** a `state.py ready` line with a VALID `gate_status.py` result for the PR's
   merge commit and evidence on every acceptance row. `predeploy.sh` passing is not "ready".
 - **State, not chat:** `python fasttrack/state.py check --batch <batch>` before push, "ready" and tag; items,
@@ -26,7 +26,7 @@ operating reference and [ADR-124](docs/adr/124-fasttrack-pipeline.md) records th
 - Safety and the code standard below always apply.
 
 **Harness split.** Rule and skill bodies live under `.cursor/` (Cursor and Claude Code share
-them); never fork such a body into `.claude/`. The pipeline skills (`deploy`, `orchestrate-batch`,
+them), except the pipeline skills named next; never fork a `.cursor/` body into `.claude/`. The pipeline skills (`deploy`, `orchestrate-batch`,
 `batch-goal`, `fasttrack-handoff`, `cutover`) are full bodies in the workspace `.claude/skills`, staged
 under `pipeline-eval/staged`, and are the canonical copies.
 

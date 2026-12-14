@@ -27,6 +27,8 @@ paths = [
   "backend/src/juli_backend/services/{shop_team,trial_signups}.py",
   "backend/{constraints.txt,pyproject.toml,README.md}",
   "alembic.ini",
+  "architecture.toml",
+  "scripts/arch/**",
   "requirements.txt",
   "pytest.ini",
   "ruff.toml",

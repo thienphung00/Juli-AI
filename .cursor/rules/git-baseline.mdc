@@ -7,7 +7,7 @@ alwaysApply: true
 
 ## Version control
 
-- Use short-lived `feature/<short-desc>` (optional `feature/be-…` / `feature/fe-…`) cut from `main`. Never push directly to `main`/`master`. Worktree/branch lifecycle below.
+- Short-lived branches are cut from the deploy tip, never from `main` (`CLAUDE.md`). Never push directly to `main`/`master`. Worktree/branch lifecycle below.
 - Persistent helper slots only: `agent/runtime`, `scratch/debug`, `local/adhoc` — see [`docs/handoffs/worktree-branch-topology.md`](../../docs/handoffs/worktree-branch-topology.md). Never push `local/adhoc`.
 - Keep commits small and atomic — one logical change per commit.
 
@@ -15,7 +15,7 @@ alwaysApply: true
 
 Choose the lane by **what the diff touches** — full commands in [`docs/handoffs/worktree-branch-topology.md`](../../docs/handoffs/worktree-branch-topology.md):
 
-- **Standard lane — any code change, or mixed code + docs.** One `feature/<short-desc>` branch/worktree per task, cut from latest `main` (`git worktree add .worktrees/<task> -b feature/<desc> origin/main`), then `pre-commit install` (hooks are per-checkout). Atomic conventional commits → sync before merge (`git fetch origin && git rebase origin/main`; Merge Queue is dormant on this user-owned repo) → push → PR → land on green. **Close on merge (required):** `fasttrack/bin/wt.sh remove <name>`.
+- **Standard lane — any code change, or mixed code + docs.** One branch/worktree per task from the deploy tip (`fasttrack/bin/wt.sh add <name>`), then `pre-commit install` (hooks are per-checkout). Atomic conventional commits → sync before merge (merge the deploy tip into the branch; Merge Queue is dormant on this user-owned repo) → push → PR → land on green. **Close on merge (required):** `fasttrack/bin/wt.sh remove <name>`.
 - **Fast-track lane — non-code only.** Eligible: `*.md` / `*.mdc` / `*.txt` and other document files, `docs/**`, `.cursor/rules/**`, `.cursor/skills/**` — with **zero** edits to code (`.py`, `.ts`, `.tsx`, `.js`, `.sql`, `.sh`, or code configs). Short branch → commit → push → `gh pr create` → self-merge on green `gh pr merge --squash --delete-branch`. Still a PR: keeps CI, audit trail, and revert-via-PR — it just skips the worktree and review ceremony. **No `--admin` (#1436, 2026-09-10):** `pr.yml` carries no path filter and `status-check` runs `if: always()`, so a docs-only PR reports a real verdict and merges on it like any other. **If the diff touches any code file, it is the standard lane.**
 
 Both lanes: **never push to `main` directly**; every change lands via a PR (§ Pull requests).
