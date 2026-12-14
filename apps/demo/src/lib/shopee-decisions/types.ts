@@ -1,4 +1,4 @@
-import type { FillJobRow } from "../../components/planned-changes/listing-extras";
+import type { FillJobRow } from "./fill-job";
 import type { KolBlock } from "../shopee-kol/types";
 import type { FiveNumbers } from "../shopee-analytics/types";
 import type { OptionResult } from "./option-result";

@@ -5,8 +5,9 @@
  * live on the main domain, served by apps/landing. Copy: dictionary.md
  * `auth.consent` ("tiếp tục" since P34-F: the same screen signs in and signs up).
  */
-export const PRIVACY_POLICY_URL = "https://app-juli.com/privacy";
-export const TERMS_OF_SERVICE_URL = "https://app-juli.com/terms";
+import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "../lib/privacy/legal";
+
+export { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL };
 
 export function LegalConsentNote() {
   return (

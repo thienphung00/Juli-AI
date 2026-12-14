@@ -242,6 +242,7 @@ Invariants below.
 - `@juli/ui` — buttons, cards and shared primitives (the demo renders its own nav since AC-8.5).
 - `@juli/utils` — Vietnamese date/number formatting.
 - `@juli/tiktok-events` — TikTok pixel, event vocabulary, and the relay handler.
+- `src/shared/` (split Phase 2, B2) — the small layer feature folders may import from: `shared/format` (number and vi-VN formatters), `shared/cache/store`. It imports only `shared/**` and packages, never `lib` or `components`; `lib` never imports `components` (eslint `no-restricted-imports` + `lib/__tests__/layering.test.ts`). The old `lib` paths are re-export shims until Phase 5 (D453). Not yet moved, Phase 3 follow-up: `supabase-auth`, `shop-session` (need `lib/persistent-storage`), `auth-refresh` (needs `lib/reviewer/*`), `cache/{boot,lifecycle,prefetch}` (need feature clients).
 
 ## Invariants
 

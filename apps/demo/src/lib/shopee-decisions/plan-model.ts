@@ -3,7 +3,7 @@ import { DASH, fmt, pp, signedOrders, vnd } from "../shopee-analytics/format";
 import type { Breach, N } from "./types";
 import { SPLIT_CHANNEL_ORDER, splitChannelName } from "../metrics/split";
 import type { MeasurementCut, PlanBreach, PlanSplit, PlanCard, PlanEvaluation, PlanResponse, WindowProductRow } from "./plan-types";
-import { perDayText } from "../../components/shopee-decisions/option-card/format";
+import { perDayText } from "./option-format";
 import { rangeK, roundK, svk } from "./versions";
 
 /** What the Kế hoạch screen says about a {@link PlanResponse} (artboard copy, Vietnamese). */
