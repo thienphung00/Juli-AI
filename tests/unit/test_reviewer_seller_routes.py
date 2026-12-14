@@ -64,6 +64,8 @@ def _keys(*entries: str) -> set[tuple[str, str]]:
 CLOSED = _keys(
     # connecting a TikTok or Shopee shop
     "GET auth_tiktok:tiktok_oauth_start",
+    "GET auth_tiktok_business_account_holder:tiktok_business_account_holder_start",
+    "GET auth_tiktok_business_advertiser:tiktok_business_advertiser_oauth_start",
     "POST shops:create_shopee_shop",
     # account deletion, privacy and consent changes
     "PATCH me:patch_privacy",

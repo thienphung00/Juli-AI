@@ -306,6 +306,12 @@ LIVE_PIN_WRITE_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
 #: list is refused all the same.
 CLOSED_ROUTES: dict[tuple[str, str], str] = {
     (_GET, _R + "auth_tiktok:tiktok_oauth_start"): "connect a TikTok shop",
+    (_GET, _R + "auth_tiktok_business_account_holder:tiktok_business_account_holder_start"): (
+        "connect a TikTok Business account holder"
+    ),
+    (_GET, _R + "auth_tiktok_business_advertiser:tiktok_business_advertiser_oauth_start"): (
+        "connect a TikTok Business advertiser"
+    ),
     ("POST", _R + "shops:create_shopee_shop"): "connect a Shopee shop",
     ("PATCH", _R + "me:patch_privacy"): "privacy change",
     ("POST", _R + "me:post_consent"): "consent change",

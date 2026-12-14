@@ -125,6 +125,7 @@ REVIEWER_TABLES = frozenset(
             "content_analyses", "campaigns", "ad_campaign_purposes", "production_write_audit",
             "production_write_authorizations", "production_write_shops", "ingest_pairing_codes",
             "ingest_tokens", "ingest_dedup_epochs", "tiktok_credentials", "tiktok_sync_state",
+            "tiktok_business_grants", "tiktok_ads_links", "tiktok_ads_campaigns",
             "ops_sim_scenarios", "processed_events", "graph_edges",
             # Juli tab (batch-1120): a reviewer's chat history and draft cards; kept (U8).
             "agent_conversations", "agent_messages", "agent_routing_decisions", "agent_card_drafts",

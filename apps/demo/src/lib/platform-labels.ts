@@ -8,7 +8,7 @@
  * is shown outside the total (`inTotal: false`), Quảng cáo is "—" until the Business API scope exists.
  */
 
-import type { NavPlatform } from "./app-navigation";
+import type { ShopPlatform as NavPlatform } from "./shop-platform";
 
 /** The source keys in the URL / layer 4 (`source_metrics_daily.source`). */
 export type SourceKey = "all" | "the_san_pham" | "trang_shop" | "live" | "video" | "lien_ket" | "ads";
