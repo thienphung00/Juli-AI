@@ -54,6 +54,16 @@ _MAY_CHANGE = {"ops_audit_log", "ops_reviewer_accounts"}
 #: identity involved, served to anyone; still covered by the no-write snapshot.
 _PUBLIC_READS = {("GET", "/v1/demo/analytics")}
 
+#: Public, unauthenticated redirects (P4-isv-callback-return): the TikTok OAuth callback is
+#: TikTok's return leg, not a reviewer surface. Called without ``code`` it answers 303 back
+#: to the web app's connect page (``unavailable`` when OAuth is not configured here). Only
+#: those two fixed Locations are accepted; still covered by the no-write snapshot.
+_PUBLIC_REDIRECTS = {("GET", "/v1/auth/tiktok/callback")}
+_PUBLIC_REDIRECT_TARGETS = (
+    "/auth/connect-shop?error=missing_code",
+    "/auth/connect-shop?error=unavailable",
+)
+
 #: Each allowlisted endpoint and the URL template it must be served at.
 EXPECTED_TEMPLATES: dict[tuple[str, str], str] = {
     ("GET", "/v1/shops"): "shops:list_shops",
@@ -473,6 +483,15 @@ async def test_every_route_as_reviewer_writes_nothing(
                     problems.append(
                         f"{method} {route.path}: {response.status_code} (want 403 read_only)"
                     )
+                elif (method, route.path) in _PUBLIC_REDIRECTS:
+                    location = response.headers.get("location", "")
+                    if response.status_code != 303 or not location.endswith(
+                        _PUBLIC_REDIRECT_TARGETS
+                    ):
+                        problems.append(
+                            f"{method} {route.path}: {response.status_code} {location!r}"
+                            " (want 303 to the connect page's missing_code/unavailable)"
+                        )
                 elif response.status_code < 400 and (method, route.path) not in _PUBLIC_READS:
                     problems.append(f"{method} {route.path}: {response.status_code} for a reviewer")
     after = await _snapshot(session, reviewer_id=reviewer_id)
