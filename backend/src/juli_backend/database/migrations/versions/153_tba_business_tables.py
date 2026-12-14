@@ -21,8 +21,11 @@ Shop app's endpoint. A separate table removes that trap by construction (DESIGN.
   the Connector's Shopee ad types.
 
 All three new tables are tenant-direct with RLS on ``shop_id = app_current_shop_id()`` and
-``juli_app`` SELECT / INSERT / UPDATE (no DELETE: a grant is revoked by status, a link by
-``unlinked_at``).
+``juli_app`` SELECT / INSERT (no DELETE: a grant is revoked by status, a link by
+``unlinked_at``). No UPDATE grant yet: no code updates these rows today, and the least-privilege
+guard (test_no_public_table_holds_update_beyond_its_call_site) allows UPDATE only beside a
+registered call site. The change that first updates a row adds the grant and the registry entry
+(the UPDATE row policies below are already in place).
 
 EXPAND-ONLY AND REVERSIBLE: new tables and nullable columns, no row is moved.
 """
@@ -183,9 +186,9 @@ def upgrade() -> None:
     DO $$
     BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'juli_app') THEN
-            GRANT SELECT, INSERT, UPDATE ON public.tiktok_business_grants TO juli_app;
-            GRANT SELECT, INSERT, UPDATE ON public.tiktok_ads_links TO juli_app;
-            GRANT SELECT, INSERT, UPDATE ON public.tiktok_ads_campaigns TO juli_app;
+            GRANT SELECT, INSERT ON public.tiktok_business_grants TO juli_app;
+            GRANT SELECT, INSERT ON public.tiktok_ads_links TO juli_app;
+            GRANT SELECT, INSERT ON public.tiktok_ads_campaigns TO juli_app;
         END IF;
     END
     $$;

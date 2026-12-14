@@ -170,7 +170,7 @@ describe.each(PLATFORMS)("D399: a %s shop never reads the other platform's words
       invite: vi.fn(async () => ({ data: {} as never, email_sent: true, accept_url: null })),
     };
     const { container } = render(<OpsShopSettings api={api} me={ME} shopId={SHOP_ID} />);
-    await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" });
+    await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" });
     expectClean(platform, container.textContent);
   });
 

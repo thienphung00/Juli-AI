@@ -95,7 +95,7 @@ export function TableWrap({ children, label }: { readonly children: ReactNode; r
 type ShopeeTab = "san-pham" | "quang-cao" | "tu-khoa" | "don-hang" | "phan-tich" | "de-xuat" | "lech-so-lieu";
 
 /** The tabs a TikTok shop has in Ops (D397): the rest read Shopee-only exports and ads. */
-const TIKTOK_TABS: readonly ShopeeTab[] = ["san-pham", "don-hang", "phan-tich"];
+const TT_SHOP_TABS: readonly ShopeeTab[] = ["san-pham", "don-hang", "phan-tich"];
 
 export function PageTitle({
   shopId,
@@ -109,7 +109,7 @@ export function PageTitle({
   readonly platform?: NavPlatform;
 }) {
   const tab = (key: ShopeeTab, label: string) =>
-    platform === "tiktok" && !TIKTOK_TABS.includes(key) ? null : active === key ? (
+    platform === "tiktok" && !TT_SHOP_TABS.includes(key) ? null : active === key ? (
       <span aria-current="page" key={key} style={{ fontWeight: 700, borderBottom: `2px solid ${C.pinkStrong}`, padding: "4px 2px" }}>
         {label}
       </span>
