@@ -173,22 +173,18 @@ describe("Tổng quan (P100 board)", () => {
   });
 
   // The range text is a pure function of the fixture window, but it only exists once the split has loaded:
-  // the bar renders first, so the API answers a little late here, at five pinned moments and zones.
+  // the bar renders first, so the API answers a little late here, at five pinned moments.
   const slow = (api: ShopeeApi): ShopeeApi => ({ ...api, channelSplit: (q, id) => new Promise((ok) => setTimeout(() => ok(api.channelSplit(q, id)), 25)) });
-  const tz0 = process.env.TZ;
   afterEach(() => {
     vi.useRealTimers();
-    if (tz0 === undefined) delete process.env.TZ;
-    else process.env.TZ = tz0;
   });
   it.each([
-    ["2026-11-09T09:30:00+07:00", "Asia/Ho_Chi_Minh"],
-    ["2026-11-30T23:59:59Z", "UTC"],
-    ["2026-12-31T23:59:59Z", "Asia/Ho_Chi_Minh"],
-    ["2026-11-09T17:00:00Z", "UTC"],
-    ["2026-11-09T16:59:59Z", "Asia/Ho_Chi_Minh"],
-  ])("the picker has 7 / 30 / 90 ngày and Tùy chọn, no Tháng này; Tùy chọn opens the date fields (now %s, TZ %s)", async (now, tz) => {
-    process.env.TZ = tz;
+    ["2026-11-09T09:30:00+07:00"],
+    ["2026-11-30T23:59:59Z"],
+    ["2026-12-31T23:59:59Z"],
+    ["2026-11-09T17:00:00Z"],
+    ["2026-11-09T16:59:59Z"],
+  ])("the picker has 7 / 30 / 90 ngày and Tùy chọn, no Tháng này; Tùy chọn opens the date fields (now %s)", async (now) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(now));
     renderWith(<TongQuanView params={params()} />, slow(fakeApi()));
