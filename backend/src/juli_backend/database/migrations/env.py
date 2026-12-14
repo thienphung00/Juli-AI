@@ -1,6 +1,6 @@
-from collections.abc import MutableMapping
+from collections.abc import Mapping
 from logging.config import fileConfig
-from typing import Literal
+from typing import Any
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -65,15 +65,7 @@ LEGACY_TABLES_WITHOUT_MODEL: frozenset[tuple[str, str]] = frozenset(
 )
 
 
-def include_name(
-    name: str | None,
-    type_: Literal[
-        "schema", "table", "column", "index", "unique_constraint", "foreign_key_constraint"
-    ],
-    parent_names: MutableMapping[
-        Literal["schema_name", "table_name", "schema_qualified_table_name"], str | None
-    ],
-) -> bool:
+def include_name(name: str | None, type_: str, parent_names: Mapping[Any, str | None]) -> bool:
     """Reflection filter: app schemas only, minus the legacy tables above."""
     if type_ == "schema":
         return name in APP_SCHEMAS
