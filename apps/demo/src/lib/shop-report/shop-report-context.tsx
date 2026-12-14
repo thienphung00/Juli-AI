@@ -168,7 +168,7 @@ export function ShopReportProvider({
     };
   }, [loadAnalysis, loadShops, reloadKey]);
 
-  // batch-8 (tb4): the versions poll and the idle prefetch of the other tabs, for the acting shop.
+  // batch-8 (tb4): the idle prefetch of the other tabs, for the acting shop.
   useShopCache("token" in state ? state.token : null, "shop" in state ? state.shop.id : null);
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
   const value = useMemo(() => ({ state, reload }), [state, reload]);

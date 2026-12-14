@@ -82,7 +82,7 @@ export function cachedKeys(): readonly string[] {
 }
 
 /** Marks a kind stale: mounted resources of that kind refetch and keep showing what they have meanwhile. */
-export function invalidateKind(kind: ResourceKind): void {
+function invalidateKind(kind: ResourceKind): void {
   emit({ type: "invalidate", kind });
 }
 

@@ -52,7 +52,6 @@ paths = [
   "backend/src/juli_backend/api/capability_gate.py",
   "backend/src/juli_backend/models/__init__.py",
   "backend/src/juli_backend/services/__init__.py",
-  "backend/src/juli_backend/services/alerts/**",
   ".gitignore",
   ".pre-commit-config.yaml",
   ".env.example",
