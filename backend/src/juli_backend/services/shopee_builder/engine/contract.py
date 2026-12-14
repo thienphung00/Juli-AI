@@ -501,7 +501,7 @@ class OptionResult:
     campaign_spend: Decimal | None = None
 
     def json(self) -> dict[str, object]:
-        """The wire shape, mirrored exactly by ``apps/demo/.../option-result.ts``. Implemented in
+        """The wire shape, mirrored exactly by the web `option-result` type. Implemented in
         ``engine.wire.result_json`` (wave 1); ``WIRE_KEYS`` below is the contract."""
         from juli_backend.services.shopee_builder.engine.wire import result_json
 

@@ -55,7 +55,7 @@ class Product:
     @property
     def cover_url(self) -> str:
         """The product's cover as Seller Centre's item row carries it: an image the app can show.
-        A synthetic SVG in ``apps/demo/public/sample-shop/`` (same origin, no outbound fetch)."""
+        A synthetic SVG in the web app's `sample-shop` folder (same origin, no fetch)."""
         return f"/sample-shop/{self.parent_sku.lower()}.svg"
 
 

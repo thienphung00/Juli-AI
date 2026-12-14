@@ -18,7 +18,7 @@ from typing import Any
 from juli_backend.services.analytics_agent import registry_reads
 from juli_backend.services.analytics_agent.data_service import SessionFactory
 
-#: the card list's status label of an expired card (apps/demo ``STATUS_LABEL.expired``)
+#: the card list's status label of an expired card (web ``STATUS_LABEL.expired``)
 EXPIRED_LABEL = "Hết hạn"
 
 

@@ -1,6 +1,6 @@
 """demo.app-juli.com must proxy /v1 to the API upstream (issue #1970).
 
-`apps/demo` calls the backend with RELATIVE paths and deliberately has no
+The web demo app calls the backend with RELATIVE paths and deliberately has no
 client-side API base env var (#397): `src/lib/shops-client.ts` requests
 `/v1/shops`, `src/lib/tiktok-connect-client.ts` requests
 `/v1/auth/tiktok/start`. Before this, `infra/nginx/demo.app-juli.com.conf` had
@@ -63,7 +63,7 @@ def test_demo_vhost_proxies_v1_to_the_api_upstream(demo_locations) -> None:
     block = demo_locations.get("/v1/")
     assert block is not None, (
         "infra/nginx/demo.app-juli.com.conf has no `location /v1/` — every relative "
-        "/v1 call from apps/demo is served by Next.js and 404s"
+        "/v1 call from the web demo app is served by Next.js and 404s"
     )
     assert re.search(rf"proxy_pass\s+http://{API_UPSTREAM}", block), (
         f"`location /v1/` must proxy to the `{API_UPSTREAM}` upstream"

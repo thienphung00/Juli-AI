@@ -1,6 +1,6 @@
 """batch-1124-a Track S (S1): order lines carry the discounts the order used.
 
-- The Connector's contract posts (``apps/connector/test/fixtures/contract/order_lines.body.json``
+- The Connector's contract posts (the web `order_lines.body.json`
   and ``order_income.body.json``): a combo + Mua Kèm order and its order page income, whose
   buyer-payment vouchers (P-S3 capture, 24/11) are split onto the order's lines.
 - Rule B (owner 2026-11-24): the income split overwrites only a 0 a Connector line post wrote;
@@ -28,7 +28,7 @@ from juli_backend.services.ingest.income import _shares
 from juli_backend.services.ingest.rate_limit import InMemoryRateGate, set_ingest_rate_gate
 from tests.unit.test_shopee_file_datasets import _rows, _shop
 
-CONTRACT = Path(__file__).resolve().parents[2] / "apps/connector/test/fixtures/contract"
+CONTRACT = Path(__file__).resolve().parents[2] / "tests/fixtures/web_parity/connector_contract"
 REF = "0123456789abcdef0123456789abcdef"
 NOW = datetime(2026, 11, 5, 3, 0)
 

@@ -18,7 +18,7 @@ from juli_backend.services.shopee_recommendations.kinds import spec
 BASE_URL = "https://banhang.shopee.vn"
 SAVE_HINT = "Juli không bấm Lưu thay bạn."
 #: Per-buyer uses sent when the card sets none; the voucher card shows the same
-#: (apps/demo ``VOUCHER_PER_BUYER_DEFAULT``).
+#: (web ``VOUCHER_PER_BUYER_DEFAULT``).
 VOUCHER_PER_BUYER_DEFAULT = 1
 #: Seller Centre pages the Connector already opens (``fill_queue``): the new-object forms.
 VOUCHER_NEW_PATH = "/portal/marketing/vouchers/new?usecase={usecase}"

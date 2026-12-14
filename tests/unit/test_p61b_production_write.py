@@ -648,15 +648,8 @@ def test_the_card_of_a_sandbox_run_is_simulated_not_applied():
         assert card_view._status(card, {}, context, datetime.now(UTC)) == expected
 
 
-def test_the_demo_copy_never_says_applied_for_a_simulated_run():
-    copy = (ROOT / "apps/demo/src/lib/quyet-dinh/simulated-copy.ts").read_text("utf-8")
-    assert "Đã chạy thử" in copy
-    assert "Đã áp dụng" not in copy and "đã cập nhật" not in copy.lower()
-    run_model = (ROOT / "apps/demo/src/lib/quyet-dinh/run-model.ts").read_text("utf-8")
-    # Both chips (run header and queue) go through the one branch on ``run.simulated``;
-    # P64 (D73.4): only the reviewer's live sandbox shop reads it as a real TikTok write.
-    assert run_model.count("if (!run.simulated)") == 1
-    assert run_model.count("appliedChip(run, sandboxShop)") == 2
+# The demo's copy for a simulated run ("Đã chạy thử", never "Đã áp dụng") is guarded by the demo's
+# vitest `simulated-copy-guard.test.ts`.
 
 
 # --- measurement ----------------------------------------------------------------------

@@ -53,9 +53,6 @@ from juli_backend.api.dependencies import get_active_shop
 - `GET /v1/recommendations` — decision-focused recommendations: match/justification + CTA;
   empty shop triggers legacy persist via `services/action_cards.persist_legacy_recommendations`
   (read-only route — no direct `RecommendationsRepo.create`)
-- `GET /v1/demo/analytics` — unauthenticated masked Analytics envelope for the
-  server-configured reference shop (Issue #531, ADR-037). No visitor `shop_id`;
-  read-through Redis → Postgres SoT; masking applied before response.
 - `POST /v1/demo/decisions/{action_card_id}/approve` — authenticated
   approve-is-run-creation (ADR-075 decision 1, ADR-082, #1222).
   `get_current_user` + `get_active_shop`, shop scope from the caller's
@@ -63,10 +60,8 @@ from juli_backend.api.dependencies import get_active_shop
   unauthenticated, server-configured-reference-shop-bound, and created a
   local `DemoExecutionRecord` dry-run only; #1222 retired that behaviour
   and made this the sole way a real `workflow_runs` row comes into
-  existence. See `api/routes/demo_execution.py`'s own docstring and
-  `services/demo_execution/MODULE.md`'s "Retired call site" section for
-  the full history (that module is left in place, registered but
-  unreachable from HTTP, rather than deleted).
+  existence. See `api/routes/demo_execution.py`'s own docstring for the
+  history (the old dry-run service package was deleted in split Phase 2).
 - `GET /v1/demo/decisions` / `GET /v1/demo/decisions/{action_card_id}` —
   authenticated Demo Decisions read (originally #718, B-6, ADR-037/038; auth
   posture updated by #1283, AGT-W5A, ADR-075 decision 3). `get_current_user`
@@ -121,16 +116,13 @@ analytics, and threshold alerting). See `docs/adr/006-matching-pivot.md`.
 - `core/security` — `get_current_user` for JWT-based authentication
 - `database` — repos and models for shop-scoped persistence
 - `services/action_cards` — legacy recommendation persist delegate (MMU-11); scoring refresh enqueue
-- `services/demo_execution` — Demo approve → dry-run execute (#717, B-5); reads
-  `ActionCard` directly, never imports `services/execution` or `integrations/tiktok`
 - `services/demo_decisions` — Demo Decisions read (#718, B-6); reads
   `ActionCard` directly, read-only, allowlist-masks the response for the
   authenticated caller's own shop (#1283)
 - `ai/recommendations` — engine functions consumed by action_cards owner (not API writes)
 
 ## Invariants
-- All /v1/* endpoints require a valid Supabase JWT (401 on failure), except
-  `GET /v1/demo/analytics`, which is intentionally public (ADR-037).
+- All /v1/* endpoints require a valid Supabase JWT (401 on failure).
   `GET /v1/demo/decisions`, `GET /v1/demo/decisions/{id}`, and
   `POST /v1/demo/decisions/{id}/approve` are all authenticated
   (`get_current_user` + `get_active_shop`) — the last of the three demo

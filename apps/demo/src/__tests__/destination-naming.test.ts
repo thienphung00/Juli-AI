@@ -108,8 +108,8 @@ const SCANNED_LAYERS: ReadonlyArray<{ readonly root: string; readonly label: str
 ];
 
 const SCANNED_FILES: readonly string[] = [
-  "tests/unit/test_issue_397_demo_workspace_contract.py",
-  "tests/unit/test_phase_2_6_demo_exit_gate.py",
+  "tests/web_owned/test_issue_397_demo_workspace_contract.py",
+  "tests/web_owned/test_phase_2_6_demo_exit_gate.py",
 ];
 
 function collectFiles(dir: string, found: string[] = []): string[] {

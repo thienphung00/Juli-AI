@@ -258,8 +258,9 @@ ALLOWED_PHONE_MENTIONS = {
     # Write. Seeded demo tenants carry a visibly non-dialable marker string.
     "services/seeds/demo_tenant.py",
     "services/seeds/demo_cohort.py",
-    # The definition of the column and of the write path.
-    "models/models.py",
+    # The definition of the column and of the write path. `users` lives in
+    # models/platform_kernel.py since the split (P2-A1); models/models.py only re-exports.
+    "models/platform_kernel.py",
     "repositories/identity.py",
     # #1973's claim reader. Mentions `phone` only to explain that the verified
     # email is what replaces the fabricated one; it reads no `phone` claim and

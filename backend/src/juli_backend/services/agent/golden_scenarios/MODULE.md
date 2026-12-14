@@ -4,13 +4,13 @@
 
 Golden scenarios: capture, validate, and replay (issue #1311, ADR-084 decision 2).
 
-A scenario captures a real run's event history, sanitizes it (no raw vendor identifiers, no credentials), and enables replay through the real SSE endpoint. Every event validates against the shared packages/contracts event union. Scenarios are versioned by prompt_sha256 so staleness is detectable when the prompt changes.
+A scenario captures a real run's event history, sanitizes it (no raw vendor identifiers, no credentials), and enables replay through the real SSE endpoint. Every event validates against the shared web contracts event union. Scenarios are versioned by prompt_sha256 so staleness is detectable when the prompt changes.
 
 **Three parts:**
 
 1. **Capture tool** (`capture.py`). Given a real `workflow_run` id, read its persisted `workflow_run_events`, sanitize (no raw vendor identifiers, no credentials, no shop or product ids that identify a real merchant), and return a versioned scenario.
 
-2. **Scenario schema and loader** (`scenarios.py`). A scenario is `{scenario_id, workflow_key, prompt_sha256, captured_at, events[], continuations{option_id -> events[]}}`. Every event validates against the **shared event union** in `packages/contracts`.
+2. **Scenario schema and loader** (`scenarios.py`). A scenario is `{scenario_id, workflow_key, prompt_sha256, captured_at, events[], continuations{option_id -> events[]}}`. Every event validates against the **shared event union** in the web contracts package.
 
 3. **Server-side replay source** (`replay.py`). Starting a demo run seeds the scenario's events as real `workflow_run_events` rows for that run, so `GET /v1/demo/runs/{id}/events` serves them **unmodified** — same endpoint, same protocol, same replay and `Last-Event-ID` semantics. Timestamps rebased to now; recorded inter-event deltas preserved so pacing is the run's own. When a decision request is answered, the chosen option's continuation is appended.
 
@@ -34,7 +34,7 @@ from juli_backend.services.agent.golden_scenarios import (
 
 ## Key behaviors
 
-- **Validation against shared union** — every event in capture and replay validates against `packages/contracts/src/agent-events.ts`'s `AgentEvent` union via `WorkflowRunEventAdapter`. A scenario that does not validate fails CI.
+- **Validation against shared union** — every event in capture and replay validates against the web `agent-events.ts`'s `AgentEvent` union via `WorkflowRunEventAdapter`. A scenario that does not validate fails CI.
 - **Sanitization** — product_ref and other vendor identifiers are hashed during capture; no raw IDs survive.
 - **Deterministic capture** — re-running capture on the same run produces the same scenario_id and events (only `captured_at` changes).
 - **Timestamp rebasing** — replay runs have timestamps rebased to now, but inter-event deltas are preserved exactly, so pacing matches the captured run.

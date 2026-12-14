@@ -1,0 +1,890 @@
+{
+  "capability_ids": [
+    "read_orders",
+    "read_shop_totals",
+    "read_ads",
+    "write_price",
+    "write_listing",
+    "write_stock",
+    "promo_discount",
+    "promo_flash_sale",
+    "promo_bmsm",
+    "voucher",
+    "bundle",
+    "affiliate_commission",
+    "ads_campaign",
+    "live_schedule",
+    "shop_tab",
+    "unsettled_orders"
+  ],
+  "comparison_kinds": [
+    "prev",
+    "month_prev",
+    "target"
+  ],
+  "derivation_version": "2026-12-08.1",
+  "metrics": [
+    {
+      "id": "gmv",
+      "label_vi": "GMV",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "orders",
+      "label_vi": "Đơn hàng",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "units",
+      "label_vi": "Sản phẩm bán",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "aov",
+      "label_vi": "AOV",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "net_revenue",
+      "label_vi": "Doanh thu thực",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cancelled_gmv",
+      "label_vi": "Đơn hủy",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cancelled_orders",
+      "label_vi": "Số đơn hủy",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "refund_gmv",
+      "label_vi": "Đơn hoàn tiền / trả hàng",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "refund_orders",
+      "label_vi": "Số đơn hoàn tiền / trả hàng",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "in_transit_gmv",
+      "label_vi": "Đơn đang giao",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "in_transit_orders",
+      "label_vi": "Số đơn đang giao",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "unknown_status_gmv",
+      "label_vi": "Đơn chưa rõ trạng thái",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "delivered_revenue",
+      "label_vi": "Doanh thu đơn thành công",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "payout",
+      "label_vi": "Thực nhận từ Shopee",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_coverage",
+      "label_vi": "Độ phủ giá vốn",
+      "rounding": "ratio_0_001",
+      "summable": false,
+      "unit": "ratio"
+    },
+    {
+      "id": "gross_profit",
+      "label_vi": "Lợi nhuận gộp",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "contribution",
+      "label_vi": "Lợi nhuận đóng góp",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "profit",
+      "label_vi": "Lợi nhuận ròng",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "margin_gross",
+      "label_vi": "Biên gộp",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "margin_contribution",
+      "label_vi": "Biên đóng góp",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "margin",
+      "label_vi": "Biên lợi nhuận",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "margin_sale",
+      "label_vi": "Biên ở giá bán",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "contribution_rate",
+      "label_vi": "Tỷ lệ đóng góp",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_cogs",
+      "label_vi": "Giá vốn",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_packaging",
+      "label_vi": "Đóng gói",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_fees",
+      "label_vi": "Phí sàn",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_shipping",
+      "label_vi": "Vận chuyển",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_ads",
+      "label_vi": "Quảng cáo",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_affiliate",
+      "label_vi": "Hoa hồng tiếp thị liên kết",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_offer_promo",
+      "label_vi": "Khuyến mãi",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_offer_voucher",
+      "label_vi": "Voucher",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_offer_combo",
+      "label_vi": "Combo",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_other",
+      "label_vi": "Chi phí marketing khác",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_ads_product",
+      "label_vi": "Chi phí quảng cáo của sản phẩm",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_ads_campaign",
+      "label_vi": "Chi phí quảng cáo của chiến dịch",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_offers",
+      "label_vi": "Ưu đãi",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_marketing",
+      "label_vi": "Chi phí marketing",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_total",
+      "label_vi": "Tổng chi phí",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "cost_cogs_pct",
+      "label_vi": "Giá vốn (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_packaging_pct",
+      "label_vi": "Đóng gói (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_fees_pct",
+      "label_vi": "Phí sàn (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_shipping_pct",
+      "label_vi": "Vận chuyển (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_ads_pct",
+      "label_vi": "Quảng cáo (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_affiliate_pct",
+      "label_vi": "Hoa hồng tiếp thị liên kết (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_offers_pct",
+      "label_vi": "Ưu đãi (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_other_pct",
+      "label_vi": "Chi phí marketing khác (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_total_pct",
+      "label_vi": "Tổng chi phí (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "cost_marketing_pct",
+      "label_vi": "Chi phí marketing (% doanh thu thực)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "roi",
+      "label_vi": "ROI",
+      "rounding": "x_0_1",
+      "summable": false,
+      "unit": "x"
+    },
+    {
+      "id": "roas",
+      "label_vi": "ROAS",
+      "rounding": "x_0_1",
+      "summable": false,
+      "unit": "x"
+    },
+    {
+      "id": "placed_ad_gmv",
+      "label_vi": "GMV Quảng cáo (đặt hàng)",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_overlap_gmv",
+      "label_vi": "GMV trùng giữa các kênh",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "roas_direct",
+      "label_vi": "ROAS trực tiếp",
+      "rounding": "x_0_1",
+      "summable": false,
+      "unit": "x"
+    },
+    {
+      "id": "roas_break_even",
+      "label_vi": "ROAS hoà vốn",
+      "rounding": "x_0_1",
+      "summable": false,
+      "unit": "x"
+    },
+    {
+      "id": "roi_kol",
+      "label_vi": "ROI KOL",
+      "rounding": "x_0_1",
+      "summable": false,
+      "unit": "x"
+    },
+    {
+      "id": "card_return",
+      "label_vi": "ΔGMV / chi phí",
+      "rounding": "x_0_1",
+      "summable": false,
+      "unit": "x"
+    },
+    {
+      "id": "views",
+      "label_vi": "Lượt xem",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "clicks",
+      "label_vi": "Lượt click",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "ctr",
+      "label_vi": "CTR",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "ctor",
+      "label_vi": "CTOR",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "add_to_cart_rate",
+      "label_vi": "Tỷ lệ thêm vào giỏ",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "orders_per_add_to_cart",
+      "label_vi": "Đơn trên lượt thêm vào giỏ",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "items_per_order",
+      "label_vi": "Số món trên đơn",
+      "rounding": "x_0_1",
+      "summable": false,
+      "unit": "x"
+    },
+    {
+      "id": "refund_share",
+      "label_vi": "Tỷ lệ hoàn tiền",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "ctr_ads",
+      "label_vi": "CTR quảng cáo",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "ctor_ads",
+      "label_vi": "CTOR quảng cáo",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "channel_gmv_affiliate",
+      "label_vi": "GMV Tiếp thị liên kết",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_gmv_ads",
+      "label_vi": "GMV Quảng cáo",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_gmv_organic",
+      "label_vi": "GMV Organic",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_share_organic",
+      "label_vi": "Tỷ trọng Organic",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "channel_net_revenue_organic",
+      "label_vi": "Doanh thu thực Organic",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_profit_organic",
+      "label_vi": "Lợi nhuận Organic",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_cost_pct_organic",
+      "label_vi": "Chi phí Organic (%)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "channel_share_ads",
+      "label_vi": "Tỷ trọng Quảng cáo",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "channel_net_revenue_ads",
+      "label_vi": "Doanh thu thực Quảng cáo",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_profit_ads",
+      "label_vi": "Lợi nhuận Quảng cáo",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_cost_pct_ads",
+      "label_vi": "Chi phí Quảng cáo (%)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "channel_share_affiliate",
+      "label_vi": "Tỷ trọng Tiếp thị liên kết",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "channel_net_revenue_affiliate",
+      "label_vi": "Doanh thu thực Tiếp thị liên kết",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_profit_affiliate",
+      "label_vi": "Lợi nhuận Tiếp thị liên kết",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "channel_cost_pct_affiliate",
+      "label_vi": "Chi phí Tiếp thị liên kết (%)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "units_per_day",
+      "label_vi": "Bán / ngày",
+      "rounding": "one_decimal",
+      "summable": false,
+      "unit": "count"
+    },
+    {
+      "id": "days_left",
+      "label_vi": "Còn bán được (ngày)",
+      "rounding": "days_floor",
+      "summable": false,
+      "unit": "days"
+    },
+    {
+      "id": "runs_out_on",
+      "label_vi": "Hết hàng khoảng",
+      "rounding": "none",
+      "summable": false,
+      "unit": "date"
+    },
+    {
+      "id": "restock_units",
+      "label_vi": "Cần nhập thêm",
+      "rounding": "units_ceil",
+      "summable": false,
+      "unit": "count"
+    },
+    {
+      "id": "kol_gmv",
+      "label_vi": "GMV KOL",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "kol_share",
+      "label_vi": "Tỷ trọng KOL",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "kol_commission",
+      "label_vi": "Hoa hồng KOL",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "kol_net",
+      "label_vi": "Lợi nhuận ròng KOL",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "kol_status",
+      "label_vi": "Hiệu quả KOL",
+      "rounding": "none",
+      "summable": false,
+      "unit": "status"
+    },
+    {
+      "id": "promo_programme_gmv",
+      "label_vi": "GMV chương trình",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "promo_programme_orders",
+      "label_vi": "Đơn hàng chương trình",
+      "rounding": "whole",
+      "summable": false,
+      "unit": "count"
+    },
+    {
+      "id": "promo_programme_units",
+      "label_vi": "Sản phẩm bán chương trình",
+      "rounding": "whole",
+      "summable": false,
+      "unit": "count"
+    },
+    {
+      "id": "promo_programme_buyers",
+      "label_vi": "Người mua chương trình",
+      "rounding": "whole",
+      "summable": false,
+      "unit": "count"
+    },
+    {
+      "id": "promo_programme_gmv_per_buyer",
+      "label_vi": "GMV / người mua chương trình",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "flash_sale_slot_gmv",
+      "label_vi": "GMV khung Flash Sale",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "flash_sale_slot_orders",
+      "label_vi": "Đơn hàng khung Flash Sale",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_slot_units",
+      "label_vi": "Sản phẩm bán khung Flash Sale",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_slot_buyers",
+      "label_vi": "Người mua khung Flash Sale",
+      "rounding": "whole",
+      "summable": false,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_slot_gmv_per_buyer",
+      "label_vi": "GMV / người mua khung Flash Sale",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "flash_sale_slot_impressions",
+      "label_vi": "Lượt xem khung Flash Sale",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_slot_clicks",
+      "label_vi": "Lượt click khung Flash Sale",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_slot_ctr",
+      "label_vi": "CTR khung Flash Sale",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "flash_sale_product_gmv",
+      "label_vi": "GMV sản phẩm Flash Sale",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "flash_sale_product_orders",
+      "label_vi": "Đơn hàng sản phẩm Flash Sale",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_product_units",
+      "label_vi": "Sản phẩm bán sản phẩm Flash Sale",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_product_impressions",
+      "label_vi": "Lượt xem sản phẩm Flash Sale",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_product_clicks",
+      "label_vi": "Lượt click sản phẩm Flash Sale",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "flash_sale_product_ctr",
+      "label_vi": "CTR sản phẩm Flash Sale",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "voucher_gmv",
+      "label_vi": "GMV voucher",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "voucher_orders",
+      "label_vi": "Đơn hàng voucher",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "voucher_units",
+      "label_vi": "Sản phẩm bán voucher",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "voucher_claims",
+      "label_vi": "Lượt lấy voucher",
+      "rounding": "whole",
+      "summable": true,
+      "unit": "count"
+    },
+    {
+      "id": "voucher_cost",
+      "label_vi": "Chi phí voucher",
+      "rounding": "dong",
+      "summable": true,
+      "unit": "vnd"
+    },
+    {
+      "id": "profit_per_order",
+      "label_vi": "Lợi nhuận mỗi đơn",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "profit_rate_order_value",
+      "label_vi": "Tỷ lệ lợi nhuận trên giá trị đơn",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "voucher_cost_pct",
+      "label_vi": "Chi phí voucher (% GMV đơn dùng voucher)",
+      "rounding": "pct_0_1",
+      "summable": false,
+      "unit": "pct_points"
+    },
+    {
+      "id": "voucher_cost_per_order",
+      "label_vi": "Chi phí voucher mỗi đơn",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "cpa",
+      "label_vi": "Chi phí quảng cáo mỗi đơn (CPA)",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    },
+    {
+      "id": "break_even_added_basket",
+      "label_vi": "Giỏ hàng tăng thêm để hoà vốn",
+      "rounding": "dong",
+      "summable": false,
+      "unit": "vnd"
+    }
+  ],
+  "rendered_ts": "// Generated by scripts/gen_metric_contract.py from services/metrics/registry.py -- do not edit.\n// Regenerate: python scripts/gen_metric_contract.py\n\nexport const DERIVATION_VERSION = \"2026-12-08.1\";\n\nexport type MetricUnit =\n  | \"vnd\"\n  | \"count\"\n  | \"ratio\"\n  | \"pct_points\"\n  | \"days\"\n  | \"x\"\n  | \"date\"\n  | \"status\";\n\nexport type MetricRounding =\n  | \"dong\"\n  | \"whole\"\n  | \"units_ceil\"\n  | \"one_decimal\"\n  | \"pct_0_1\"\n  | \"x_0_1\"\n  | \"ratio_0_001\"\n  | \"days_floor\"\n  | \"none\";\n\nexport type MetricId =\n  | \"gmv\"\n  | \"orders\"\n  | \"units\"\n  | \"aov\"\n  | \"net_revenue\"\n  | \"cancelled_gmv\"\n  | \"cancelled_orders\"\n  | \"refund_gmv\"\n  | \"refund_orders\"\n  | \"in_transit_gmv\"\n  | \"in_transit_orders\"\n  | \"unknown_status_gmv\"\n  | \"delivered_revenue\"\n  | \"payout\"\n  | \"cost_coverage\"\n  | \"gross_profit\"\n  | \"contribution\"\n  | \"profit\"\n  | \"margin_gross\"\n  | \"margin_contribution\"\n  | \"margin\"\n  | \"margin_sale\"\n  | \"contribution_rate\"\n  | \"cost_cogs\"\n  | \"cost_packaging\"\n  | \"cost_fees\"\n  | \"cost_shipping\"\n  | \"cost_ads\"\n  | \"cost_affiliate\"\n  | \"cost_offer_promo\"\n  | \"cost_offer_voucher\"\n  | \"cost_offer_combo\"\n  | \"cost_other\"\n  | \"cost_ads_product\"\n  | \"cost_ads_campaign\"\n  | \"cost_offers\"\n  | \"cost_marketing\"\n  | \"cost_total\"\n  | \"cost_cogs_pct\"\n  | \"cost_packaging_pct\"\n  | \"cost_fees_pct\"\n  | \"cost_shipping_pct\"\n  | \"cost_ads_pct\"\n  | \"cost_affiliate_pct\"\n  | \"cost_offers_pct\"\n  | \"cost_other_pct\"\n  | \"cost_total_pct\"\n  | \"cost_marketing_pct\"\n  | \"roi\"\n  | \"roas\"\n  | \"placed_ad_gmv\"\n  | \"channel_overlap_gmv\"\n  | \"roas_direct\"\n  | \"roas_break_even\"\n  | \"roi_kol\"\n  | \"card_return\"\n  | \"views\"\n  | \"clicks\"\n  | \"ctr\"\n  | \"ctor\"\n  | \"add_to_cart_rate\"\n  | \"orders_per_add_to_cart\"\n  | \"items_per_order\"\n  | \"refund_share\"\n  | \"ctr_ads\"\n  | \"ctor_ads\"\n  | \"channel_gmv_affiliate\"\n  | \"channel_gmv_ads\"\n  | \"channel_gmv_organic\"\n  | \"channel_share_organic\"\n  | \"channel_net_revenue_organic\"\n  | \"channel_profit_organic\"\n  | \"channel_cost_pct_organic\"\n  | \"channel_share_ads\"\n  | \"channel_net_revenue_ads\"\n  | \"channel_profit_ads\"\n  | \"channel_cost_pct_ads\"\n  | \"channel_share_affiliate\"\n  | \"channel_net_revenue_affiliate\"\n  | \"channel_profit_affiliate\"\n  | \"channel_cost_pct_affiliate\"\n  | \"units_per_day\"\n  | \"days_left\"\n  | \"runs_out_on\"\n  | \"restock_units\"\n  | \"kol_gmv\"\n  | \"kol_share\"\n  | \"kol_commission\"\n  | \"kol_net\"\n  | \"kol_status\"\n  | \"promo_programme_gmv\"\n  | \"promo_programme_orders\"\n  | \"promo_programme_units\"\n  | \"promo_programme_buyers\"\n  | \"promo_programme_gmv_per_buyer\"\n  | \"flash_sale_slot_gmv\"\n  | \"flash_sale_slot_orders\"\n  | \"flash_sale_slot_units\"\n  | \"flash_sale_slot_buyers\"\n  | \"flash_sale_slot_gmv_per_buyer\"\n  | \"flash_sale_slot_impressions\"\n  | \"flash_sale_slot_clicks\"\n  | \"flash_sale_slot_ctr\"\n  | \"flash_sale_product_gmv\"\n  | \"flash_sale_product_orders\"\n  | \"flash_sale_product_units\"\n  | \"flash_sale_product_impressions\"\n  | \"flash_sale_product_clicks\"\n  | \"flash_sale_product_ctr\"\n  | \"voucher_gmv\"\n  | \"voucher_orders\"\n  | \"voucher_units\"\n  | \"voucher_claims\"\n  | \"voucher_cost\"\n  | \"profit_per_order\"\n  | \"profit_rate_order_value\"\n  | \"voucher_cost_pct\"\n  | \"voucher_cost_per_order\"\n  | \"cpa\"\n  | \"break_even_added_basket\";\n\nexport interface MetricDefinition {\n  readonly id: MetricId;\n  readonly label_vi: string;\n  readonly unit: MetricUnit;\n  readonly rounding: MetricRounding;\n  readonly summable: boolean;\n  readonly perDayAllowed: boolean;\n}\n\nexport const METRIC_DEFS: Readonly<Record<MetricId, MetricDefinition>> = {\n  gmv: { id: \"gmv\", label_vi: \"GMV\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  orders: { id: \"orders\", label_vi: \"Đơn hàng\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  units: { id: \"units\", label_vi: \"Sản phẩm bán\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  aov: { id: \"aov\", label_vi: \"AOV\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  net_revenue: { id: \"net_revenue\", label_vi: \"Doanh thu thực\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cancelled_gmv: { id: \"cancelled_gmv\", label_vi: \"Đơn hủy\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cancelled_orders: { id: \"cancelled_orders\", label_vi: \"Số đơn hủy\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  refund_gmv: { id: \"refund_gmv\", label_vi: \"Đơn hoàn tiền / trả hàng\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  refund_orders: { id: \"refund_orders\", label_vi: \"Số đơn hoàn tiền / trả hàng\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  in_transit_gmv: { id: \"in_transit_gmv\", label_vi: \"Đơn đang giao\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  in_transit_orders: { id: \"in_transit_orders\", label_vi: \"Số đơn đang giao\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  unknown_status_gmv: { id: \"unknown_status_gmv\", label_vi: \"Đơn chưa rõ trạng thái\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  delivered_revenue: { id: \"delivered_revenue\", label_vi: \"Doanh thu đơn thành công\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  payout: { id: \"payout\", label_vi: \"Thực nhận từ Shopee\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_coverage: { id: \"cost_coverage\", label_vi: \"Độ phủ giá vốn\", unit: \"ratio\", rounding: \"ratio_0_001\", summable: false, perDayAllowed: false },\n  gross_profit: { id: \"gross_profit\", label_vi: \"Lợi nhuận gộp\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  contribution: { id: \"contribution\", label_vi: \"Lợi nhuận đóng góp\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  profit: { id: \"profit\", label_vi: \"Lợi nhuận ròng\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  margin_gross: { id: \"margin_gross\", label_vi: \"Biên gộp\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  margin_contribution: { id: \"margin_contribution\", label_vi: \"Biên đóng góp\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  margin: { id: \"margin\", label_vi: \"Biên lợi nhuận\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  margin_sale: { id: \"margin_sale\", label_vi: \"Biên ở giá bán\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  contribution_rate: { id: \"contribution_rate\", label_vi: \"Tỷ lệ đóng góp\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_cogs: { id: \"cost_cogs\", label_vi: \"Giá vốn\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_packaging: { id: \"cost_packaging\", label_vi: \"Đóng gói\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_fees: { id: \"cost_fees\", label_vi: \"Phí sàn\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_shipping: { id: \"cost_shipping\", label_vi: \"Vận chuyển\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_ads: { id: \"cost_ads\", label_vi: \"Quảng cáo\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_affiliate: { id: \"cost_affiliate\", label_vi: \"Hoa hồng tiếp thị liên kết\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_offer_promo: { id: \"cost_offer_promo\", label_vi: \"Khuyến mãi\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_offer_voucher: { id: \"cost_offer_voucher\", label_vi: \"Voucher\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_offer_combo: { id: \"cost_offer_combo\", label_vi: \"Combo\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_other: { id: \"cost_other\", label_vi: \"Chi phí marketing khác\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_ads_product: { id: \"cost_ads_product\", label_vi: \"Chi phí quảng cáo của sản phẩm\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_ads_campaign: { id: \"cost_ads_campaign\", label_vi: \"Chi phí quảng cáo của chiến dịch\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_offers: { id: \"cost_offers\", label_vi: \"Ưu đãi\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_marketing: { id: \"cost_marketing\", label_vi: \"Chi phí marketing\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_total: { id: \"cost_total\", label_vi: \"Tổng chi phí\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  cost_cogs_pct: { id: \"cost_cogs_pct\", label_vi: \"Giá vốn (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_packaging_pct: { id: \"cost_packaging_pct\", label_vi: \"Đóng gói (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_fees_pct: { id: \"cost_fees_pct\", label_vi: \"Phí sàn (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_shipping_pct: { id: \"cost_shipping_pct\", label_vi: \"Vận chuyển (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_ads_pct: { id: \"cost_ads_pct\", label_vi: \"Quảng cáo (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_affiliate_pct: { id: \"cost_affiliate_pct\", label_vi: \"Hoa hồng tiếp thị liên kết (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_offers_pct: { id: \"cost_offers_pct\", label_vi: \"Ưu đãi (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_other_pct: { id: \"cost_other_pct\", label_vi: \"Chi phí marketing khác (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_total_pct: { id: \"cost_total_pct\", label_vi: \"Tổng chi phí (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  cost_marketing_pct: { id: \"cost_marketing_pct\", label_vi: \"Chi phí marketing (% doanh thu thực)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  roi: { id: \"roi\", label_vi: \"ROI\", unit: \"x\", rounding: \"x_0_1\", summable: false, perDayAllowed: false },\n  roas: { id: \"roas\", label_vi: \"ROAS\", unit: \"x\", rounding: \"x_0_1\", summable: false, perDayAllowed: false },\n  placed_ad_gmv: { id: \"placed_ad_gmv\", label_vi: \"GMV Quảng cáo (đặt hàng)\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  channel_overlap_gmv: { id: \"channel_overlap_gmv\", label_vi: \"GMV trùng giữa các kênh\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  roas_direct: { id: \"roas_direct\", label_vi: \"ROAS trực tiếp\", unit: \"x\", rounding: \"x_0_1\", summable: false, perDayAllowed: false },\n  roas_break_even: { id: \"roas_break_even\", label_vi: \"ROAS hoà vốn\", unit: \"x\", rounding: \"x_0_1\", summable: false, perDayAllowed: false },\n  roi_kol: { id: \"roi_kol\", label_vi: \"ROI KOL\", unit: \"x\", rounding: \"x_0_1\", summable: false, perDayAllowed: false },\n  card_return: { id: \"card_return\", label_vi: \"ΔGMV / chi phí\", unit: \"x\", rounding: \"x_0_1\", summable: false, perDayAllowed: false },\n  views: { id: \"views\", label_vi: \"Lượt xem\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  clicks: { id: \"clicks\", label_vi: \"Lượt click\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  ctr: { id: \"ctr\", label_vi: \"CTR\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  ctor: { id: \"ctor\", label_vi: \"CTOR\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  add_to_cart_rate: { id: \"add_to_cart_rate\", label_vi: \"Tỷ lệ thêm vào giỏ\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  orders_per_add_to_cart: { id: \"orders_per_add_to_cart\", label_vi: \"Đơn trên lượt thêm vào giỏ\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  items_per_order: { id: \"items_per_order\", label_vi: \"Số món trên đơn\", unit: \"x\", rounding: \"x_0_1\", summable: false, perDayAllowed: false },\n  refund_share: { id: \"refund_share\", label_vi: \"Tỷ lệ hoàn tiền\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  ctr_ads: { id: \"ctr_ads\", label_vi: \"CTR quảng cáo\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  ctor_ads: { id: \"ctor_ads\", label_vi: \"CTOR quảng cáo\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  channel_gmv_affiliate: { id: \"channel_gmv_affiliate\", label_vi: \"GMV Tiếp thị liên kết\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_gmv_ads: { id: \"channel_gmv_ads\", label_vi: \"GMV Quảng cáo\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_gmv_organic: { id: \"channel_gmv_organic\", label_vi: \"GMV Organic\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_share_organic: { id: \"channel_share_organic\", label_vi: \"Tỷ trọng Organic\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  channel_net_revenue_organic: { id: \"channel_net_revenue_organic\", label_vi: \"Doanh thu thực Organic\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_profit_organic: { id: \"channel_profit_organic\", label_vi: \"Lợi nhuận Organic\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_cost_pct_organic: { id: \"channel_cost_pct_organic\", label_vi: \"Chi phí Organic (%)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  channel_share_ads: { id: \"channel_share_ads\", label_vi: \"Tỷ trọng Quảng cáo\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  channel_net_revenue_ads: { id: \"channel_net_revenue_ads\", label_vi: \"Doanh thu thực Quảng cáo\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_profit_ads: { id: \"channel_profit_ads\", label_vi: \"Lợi nhuận Quảng cáo\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_cost_pct_ads: { id: \"channel_cost_pct_ads\", label_vi: \"Chi phí Quảng cáo (%)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  channel_share_affiliate: { id: \"channel_share_affiliate\", label_vi: \"Tỷ trọng Tiếp thị liên kết\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  channel_net_revenue_affiliate: { id: \"channel_net_revenue_affiliate\", label_vi: \"Doanh thu thực Tiếp thị liên kết\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_profit_affiliate: { id: \"channel_profit_affiliate\", label_vi: \"Lợi nhuận Tiếp thị liên kết\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  channel_cost_pct_affiliate: { id: \"channel_cost_pct_affiliate\", label_vi: \"Chi phí Tiếp thị liên kết (%)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  units_per_day: { id: \"units_per_day\", label_vi: \"Bán / ngày\", unit: \"count\", rounding: \"one_decimal\", summable: false, perDayAllowed: false },\n  days_left: { id: \"days_left\", label_vi: \"Còn bán được (ngày)\", unit: \"days\", rounding: \"days_floor\", summable: false, perDayAllowed: false },\n  runs_out_on: { id: \"runs_out_on\", label_vi: \"Hết hàng khoảng\", unit: \"date\", rounding: \"none\", summable: false, perDayAllowed: false },\n  restock_units: { id: \"restock_units\", label_vi: \"Cần nhập thêm\", unit: \"count\", rounding: \"units_ceil\", summable: false, perDayAllowed: false },\n  kol_gmv: { id: \"kol_gmv\", label_vi: \"GMV KOL\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  kol_share: { id: \"kol_share\", label_vi: \"Tỷ trọng KOL\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  kol_commission: { id: \"kol_commission\", label_vi: \"Hoa hồng KOL\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  kol_net: { id: \"kol_net\", label_vi: \"Lợi nhuận ròng KOL\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  kol_status: { id: \"kol_status\", label_vi: \"Hiệu quả KOL\", unit: \"status\", rounding: \"none\", summable: false, perDayAllowed: false },\n  promo_programme_gmv: { id: \"promo_programme_gmv\", label_vi: \"GMV chương trình\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  promo_programme_orders: { id: \"promo_programme_orders\", label_vi: \"Đơn hàng chương trình\", unit: \"count\", rounding: \"whole\", summable: false, perDayAllowed: false },\n  promo_programme_units: { id: \"promo_programme_units\", label_vi: \"Sản phẩm bán chương trình\", unit: \"count\", rounding: \"whole\", summable: false, perDayAllowed: false },\n  promo_programme_buyers: { id: \"promo_programme_buyers\", label_vi: \"Người mua chương trình\", unit: \"count\", rounding: \"whole\", summable: false, perDayAllowed: false },\n  promo_programme_gmv_per_buyer: { id: \"promo_programme_gmv_per_buyer\", label_vi: \"GMV / người mua chương trình\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  flash_sale_slot_gmv: { id: \"flash_sale_slot_gmv\", label_vi: \"GMV khung Flash Sale\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  flash_sale_slot_orders: { id: \"flash_sale_slot_orders\", label_vi: \"Đơn hàng khung Flash Sale\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  flash_sale_slot_units: { id: \"flash_sale_slot_units\", label_vi: \"Sản phẩm bán khung Flash Sale\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  flash_sale_slot_buyers: { id: \"flash_sale_slot_buyers\", label_vi: \"Người mua khung Flash Sale\", unit: \"count\", rounding: \"whole\", summable: false, perDayAllowed: false },\n  flash_sale_slot_gmv_per_buyer: { id: \"flash_sale_slot_gmv_per_buyer\", label_vi: \"GMV / người mua khung Flash Sale\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  flash_sale_slot_impressions: { id: \"flash_sale_slot_impressions\", label_vi: \"Lượt xem khung Flash Sale\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  flash_sale_slot_clicks: { id: \"flash_sale_slot_clicks\", label_vi: \"Lượt click khung Flash Sale\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  flash_sale_slot_ctr: { id: \"flash_sale_slot_ctr\", label_vi: \"CTR khung Flash Sale\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  flash_sale_product_gmv: { id: \"flash_sale_product_gmv\", label_vi: \"GMV sản phẩm Flash Sale\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  flash_sale_product_orders: { id: \"flash_sale_product_orders\", label_vi: \"Đơn hàng sản phẩm Flash Sale\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  flash_sale_product_units: { id: \"flash_sale_product_units\", label_vi: \"Sản phẩm bán sản phẩm Flash Sale\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  flash_sale_product_impressions: { id: \"flash_sale_product_impressions\", label_vi: \"Lượt xem sản phẩm Flash Sale\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  flash_sale_product_clicks: { id: \"flash_sale_product_clicks\", label_vi: \"Lượt click sản phẩm Flash Sale\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  flash_sale_product_ctr: { id: \"flash_sale_product_ctr\", label_vi: \"CTR sản phẩm Flash Sale\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  voucher_gmv: { id: \"voucher_gmv\", label_vi: \"GMV voucher\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  voucher_orders: { id: \"voucher_orders\", label_vi: \"Đơn hàng voucher\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  voucher_units: { id: \"voucher_units\", label_vi: \"Sản phẩm bán voucher\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  voucher_claims: { id: \"voucher_claims\", label_vi: \"Lượt lấy voucher\", unit: \"count\", rounding: \"whole\", summable: true, perDayAllowed: true },\n  voucher_cost: { id: \"voucher_cost\", label_vi: \"Chi phí voucher\", unit: \"vnd\", rounding: \"dong\", summable: true, perDayAllowed: true },\n  profit_per_order: { id: \"profit_per_order\", label_vi: \"Lợi nhuận mỗi đơn\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  profit_rate_order_value: { id: \"profit_rate_order_value\", label_vi: \"Tỷ lệ lợi nhuận trên giá trị đơn\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  voucher_cost_pct: { id: \"voucher_cost_pct\", label_vi: \"Chi phí voucher (% GMV đơn dùng voucher)\", unit: \"pct_points\", rounding: \"pct_0_1\", summable: false, perDayAllowed: false },\n  voucher_cost_per_order: { id: \"voucher_cost_per_order\", label_vi: \"Chi phí voucher mỗi đơn\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  cpa: { id: \"cpa\", label_vi: \"Chi phí quảng cáo mỗi đơn (CPA)\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n  break_even_added_basket: { id: \"break_even_added_basket\", label_vi: \"Giỏ hàng tăng thêm để hoà vốn\", unit: \"vnd\", rounding: \"dong\", summable: false, perDayAllowed: false },\n};\n\nexport const CAPABILITY_IDS = [\"read_orders\", \"read_shop_totals\", \"read_ads\", \"write_price\", \"write_listing\", \"write_stock\", \"promo_discount\", \"promo_flash_sale\", \"promo_bmsm\", \"voucher\", \"bundle\", \"affiliate_commission\", \"ads_campaign\", \"live_schedule\", \"shop_tab\", \"unsettled_orders\"] as const;\n\nexport type CapabilityId = (typeof CAPABILITY_IDS)[number];\n\nexport const COMPARISON_KINDS = [\"prev\", \"month_prev\", \"target\"] as const;\n\nexport type ComparisonKind = (typeof COMPARISON_KINDS)[number];\n",
+  "roundings": [
+    "dong",
+    "whole",
+    "units_ceil",
+    "one_decimal",
+    "pct_0_1",
+    "x_0_1",
+    "ratio_0_001",
+    "days_floor",
+    "none"
+  ],
+  "units": [
+    "vnd",
+    "count",
+    "ratio",
+    "pct_points",
+    "days",
+    "x",
+    "date",
+    "status"
+  ]
+}

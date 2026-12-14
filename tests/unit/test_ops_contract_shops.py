@@ -1,6 +1,5 @@
 """Juli Ops shop connection (contract shops removed).
 
-- ``POST /v1/ops/contract-shops`` answers 410. Ops no longer creates a login-less shop.
 - "Bật" still grants consent only for a shop with no seller login (409 otherwise).
 - "Tạo mã kết nối" and the token list work for every shop once service consent is on.
 
@@ -46,20 +45,6 @@ async def _actions(session, shop_id) -> list[str]:
     return sorted(rows.scalars())
 
 
-async def test_adding_a_contract_shop_is_gone(session, monkeypatch):
-    from tests.support.api import client_for
-
-    app = await _ops_client(session, monkeypatch, "operator")
-    async with client_for(app) as client:
-        made = await client.post(
-            "/v1/ops/contract-shops",
-            json={"shop_name": "Synthetic contract shop", "shopee_shop_id": "123456"},
-        )
-    app.dependency_overrides.clear()
-    assert made.status_code == 410
-    assert made.json()["detail"]["code"] == "contract_shop_removed"
-
-
 async def test_ops_never_enables_consent_for_a_seller_shop(session, monkeypatch):
     from tests.support.api import client_for
 
@@ -75,16 +60,6 @@ async def test_ops_never_enables_consent_for_a_seller_shop(session, monkeypatch)
     assert refused.status_code == 409
     assert refused.json()["detail"]["code"] == "not_a_contract_shop"
     assert not await has_consent(session, shop_id, "service")
-
-
-async def test_a_viewer_cannot_add_a_contract_shop(session, monkeypatch):
-    from tests.support.api import client_for
-
-    app = await _ops_client(session, monkeypatch, "viewer")
-    async with client_for(app) as client:
-        added = await client.post("/v1/ops/contract-shops", json={"shop_name": "Nope"})
-    app.dependency_overrides.clear()
-    assert added.status_code == 403
 
 
 async def test_a_pairing_code_comes_after_consent_and_its_token_can_be_revoked(

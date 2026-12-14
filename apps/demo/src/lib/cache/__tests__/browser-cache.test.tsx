@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { clearAuthSession, storeAuthSession } from "../../supabase-auth";
 import { createShopeeApi } from "../../shopee-analytics/client";
@@ -7,7 +7,6 @@ import { useResource } from "../../shopee-analytics/use-resource";
 import { clearActiveShop, storeActiveShop } from "../../shop-session";
 import { createRecoApi } from "../../shopee-decisions/client";
 import { applyCardWrite, cachedKeys, clearAllCaches, readCached } from "../store";
-import { createVersionsFetcher, startVersionsPoll, VERSIONS_POLL_MS } from "../versions";
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -73,101 +72,6 @@ describe("B7a: stale-while-revalidate cache in useResource", () => {
     await waitFor(() => expect(cachedKeys()).toContain("shop-a|cs|{}|"));
     clearAuthSession();
     expect(cachedKeys()).toEqual([]);
-  });
-});
-
-describe("B7b: versions poll", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-  });
-
-  function mount() {
-    const figures = vi.fn(() => Promise.resolve({ f: 1 }));
-    const cards = vi.fn(() => Promise.resolve({ c: 1 }));
-    renderHook(() => useResource(figures, "s|cs|{}|"));
-    renderHook(() => useResource(cards, "s|list|0"));
-    return { figures, cards };
-  }
-
-  it("the interval is inside the owner's 30-60 s window", () => {
-    expect(VERSIONS_POLL_MS).toBeGreaterThanOrEqual(30_000);
-    expect(VERSIONS_POLL_MS).toBeLessThanOrEqual(60_000);
-  });
-
-  it("data_version moved: figure resources refetch, card resources do not", async () => {
-    const { figures, cards } = mount();
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    expect([figures.mock.calls.length, cards.mock.calls.length]).toEqual([1, 1]);
-    const fetchVersions = vi
-      .fn()
-      .mockResolvedValueOnce({ data_version: 1, cards_version: 1 })
-      .mockResolvedValue({ data_version: 2, cards_version: 1 });
-    const stop = startVersionsPoll(fetchVersions);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(VERSIONS_POLL_MS)));
-    expect(fetchVersions).toHaveBeenCalledTimes(2);
-    expect([figures.mock.calls.length, cards.mock.calls.length]).toEqual([2, 1]);
-    stop();
-  });
-
-  it("cards_version moved: card resources refetch, figure resources do not", async () => {
-    const { figures, cards } = mount();
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    const fetchVersions = vi
-      .fn()
-      .mockResolvedValueOnce({ data_version: 1, cards_version: 1 })
-      .mockResolvedValue({ data_version: 1, cards_version: 2 });
-    const stop = startVersionsPoll(fetchVersions);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(VERSIONS_POLL_MS)));
-    expect([figures.mock.calls.length, cards.mock.calls.length]).toEqual([1, 2]);
-    stop();
-  });
-
-  it("nothing moved: nothing refetches", async () => {
-    const { figures, cards } = mount();
-    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-    const fetchVersions = vi.fn().mockResolvedValue({ data_version: 5, cards_version: 5 });
-    const stop = startVersionsPoll(fetchVersions);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(VERSIONS_POLL_MS * 3)));
-    expect(fetchVersions.mock.calls.length).toBeGreaterThanOrEqual(3);
-    expect([figures.mock.calls.length, cards.mock.calls.length]).toEqual([1, 1]);
-    stop();
-  });
-
-  it("a hidden tab does not poll; focus polls at once", async () => {
-    const fetchVersions = vi.fn().mockResolvedValue({ data_version: 1, cards_version: 1 });
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
-    const stop = startVersionsPoll(fetchVersions);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(VERSIONS_POLL_MS * 2)));
-    expect(fetchVersions).not.toHaveBeenCalled();
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-    await act(async () => {
-      window.dispatchEvent(new Event("focus"));
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(fetchVersions).toHaveBeenCalledTimes(1);
-    stop();
-  });
-
-  it("a 404 turns polling off", async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response("{}", { status: 404 }));
-    const fetchVersions = createVersionsFetcher({ token: "t", shopId: "s1", fetchImpl });
-    const stop = startVersionsPoll(fetchVersions);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(VERSIONS_POLL_MS * 4)));
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(String(fetchImpl.mock.calls[0][0])).toBe("/v1/demo/shopee/versions?shop_id=s1");
-    stop();
-  });
-
-  it("the fetcher reads {data_version, cards_version, at}", async () => {
-    const body = { data_version: 7, cards_version: 3, at: "2026-12-09T03:00:00Z" };
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
-    await expect(createVersionsFetcher({ token: "t", shopId: "s1", fetchImpl })()).resolves.toEqual(body);
   });
 });
 

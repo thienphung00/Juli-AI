@@ -20,6 +20,7 @@ import pytest
 
 from juli_backend.services.agent.sanitize.banned_patterns import (
     AGENT_OUTPUT_SCOPE,
+    BANNED_PATTERNS_JSON_PATH,
     COPY_LAYER_SCOPE,
     load_banned_pattern_entries,
     load_banned_patterns,
@@ -138,10 +139,6 @@ class TestScopesDefaultToBoth:
     def test_every_shipped_pattern_declares_its_scopes(self):
         """The real file must be explicit -- relying on the default would make
         the intent unreviewable."""
-        for entry in json.loads(
-            __import__("pathlib")
-            .Path("packages/contracts/seller-copy-banned-patterns.json")
-            .read_text(encoding="utf-8")
-        )["patterns"]:
+        for entry in json.loads(BANNED_PATTERNS_JSON_PATH.read_text(encoding="utf-8"))["patterns"]:
             assert entry.get("scopes"), f"pattern {entry['id']!r} has no scopes"
             assert set(entry["scopes"]) <= {COPY_LAYER_SCOPE, AGENT_OUTPUT_SCOPE}

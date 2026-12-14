@@ -683,8 +683,8 @@ jobs:
         run: pip freeze | sort
       - name: Demo deploy contract tests (#406)
         run: |
-          python -m pytest tests/unit/test_phase_2_6_demo_deploy_config.py \
-            tests/unit/test_phase_2_6_demo_deploy.py -q
+          python -m pytest tests/web_owned/test_phase_2_6_demo_deploy_config.py \
+            tests/web_owned/test_phase_2_6_demo_deploy.py -q
 
   demo-e2e:
     runs-on: ubuntu-latest
@@ -734,7 +734,7 @@ jobs:
       - name: Log resolved backend dependency versions
         run: pip freeze | sort
       - name: Demo exit-gate contract tests (#407)
-        run: python -m pytest tests/unit/test_phase_2_6_demo_exit_gate.py -q
+        run: python -m pytest tests/web_owned/test_phase_2_6_demo_exit_gate.py -q
 
   integration-tests:
     runs-on: ubuntu-latest

@@ -1,7 +1,7 @@
 """``POST /v1/trial-signups`` -- the public free-trial sign-up (fast track P33-F, D43).
 
 NO AUTH, by nature: a visitor on app-juli.com/dang-ky asks to be contacted. The
-landing's own server route (``apps/landing/src/app/dang-ky/gui/route.ts``) posts
+landing's own server route (the web landing's `dang-ky/gui` route) posts
 here; with the shared ``TRIAL_SIGNUP_RELAY_KEY`` it also forwards the visitor's
 IP (``X-Juli-Client-Ip``), otherwise the connection's address is used.
 

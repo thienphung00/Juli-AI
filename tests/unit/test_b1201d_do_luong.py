@@ -205,7 +205,7 @@ async def test_a_verified_card_and_a_kind_without_read_back_keep_their_start(ses
 
 
 def _tab_of(card) -> str:
-    """The tab badge's rule (apps/demo ``tabOfCard``) for an executed card."""
+    """The tab badge's rule (the web demo app ``tabOfCard``) for an executed card."""
     if card["status"] == "measured":
         return "do-luong"
     return "thuc-hien" if card["verification"]["state"] == "pending" else "do-luong"

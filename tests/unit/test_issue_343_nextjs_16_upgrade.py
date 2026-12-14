@@ -1,6 +1,6 @@
 """Contract tests for issue #343 — coordinated Next.js 16 + React 19 upgrade.
 
-The dashboard-package assertions went with apps/dashboard (deleted in fast-track
+The dashboard-package assertions went with the web dashboard app (deleted in fast-track
 P53, C1); the CI-merge-gate and handoff records remain.
 """
 

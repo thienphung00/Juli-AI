@@ -2,7 +2,7 @@
 
 A scenario captures a real run's event history, sanitizes it, and enables
 replay through the real SSE endpoint. Every event validates against the
-shared packages/contracts event union.
+shared web contracts event union.
 """
 
 import uuid

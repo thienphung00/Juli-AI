@@ -32,7 +32,7 @@ from juli_backend.services.agent.sanitize.chokepoints import (
 _CHOKEPOINTS_LOGGER = "juli_backend.services.agent.sanitize.chokepoints"
 
 # "webhook" is a real entry in the shared #990 source
-# (packages/contracts/seller-copy-banned-patterns.json, id "webhook",
+# (`seller-copy-banned-patterns.json`, id "webhook",
 # `\bwebhook\b` case-insensitive) — using it (rather than a made-up string)
 # proves these chokepoints consult the real shared source, not a fixture.
 _BANNED_VALUE = "webhook"

@@ -55,11 +55,11 @@ def _comp(prefix: str, *keywords: str, ui: bool = False):
 
 COMPS = {
     "metrics": _comp("services/metrics/", "gmv", "biên lợi nhuận"),
-    "demo": _comp("apps/demo/", "màn hình", ui=True),
+    "demo": _comp("web/demo/", "màn hình", ui=True),
     "pipeline": _comp("fasttrack/", "ledger"),
     "cards": _comp("services/cards/", "thẻ", "card", ui=True),
 }
-TRACKED = ["services/metrics/registry.py", "apps/demo/page.tsx", "fasttrack/state.py"]
+TRACKED = ["services/metrics/registry.py", "web/demo/page.tsx", "fasttrack/state.py"]
 
 
 def _git(cwd: Path, *args: str) -> str:

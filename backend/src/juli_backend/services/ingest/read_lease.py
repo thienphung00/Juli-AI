@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 #: one pass hands the next one to a live computer, while a pass that runs long (a run lasts at most
 #: 3 h and keeps beating) never loses its day mid-run.
 READ_LEASE_SILENT = timedelta(hours=3)
-#: The Connector's daily request budget (``apps/connector/src/core/config.ts``
+#: The Connector's daily request budget (the Connector's core `config.ts`
 #: ``DAILY_REQUEST_BUDGET``, D417: not lifted). Only bounds ``others_used``.
 DAILY_REQUEST_BUDGET = 800
 _VN = timedelta(hours=7)

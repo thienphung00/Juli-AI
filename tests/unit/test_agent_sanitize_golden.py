@@ -171,7 +171,7 @@ def _build_synthetic_large_raw_input() -> dict[str, Any]:
     module exercises: 25 SKUs (`LIST_ITEM_CAP` is 20), 24 main images (same cap,
     via `sanitize_images`), and a description built from a fixed, repeated
     Vietnamese sentence — containing none of the banned patterns in
-    `packages/contracts/seller-copy-banned-patterns.json` — comfortably past
+    `seller-copy-banned-patterns.json` — comfortably past
     `FREE_TEXT_CHAR_CAP` (1500 characters). Pure fixed-size loops, no randomness,
     no wall-clock read: calling this function twice returns equal dicts.
     """

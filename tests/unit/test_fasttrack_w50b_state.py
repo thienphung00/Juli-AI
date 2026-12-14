@@ -60,7 +60,7 @@ class _Rule:
 _COMPS = {
     "pipeline": _Comp("pipeline", ("fasttrack/",), ("docs/pipeline.md",), ("R5",)),
     "metrics": _Comp("metrics", ("backend/metrics/",), ("docs/metrics.md",), ("R1", "R4")),
-    "ui-shared": _Comp("ui-shared", ("packages/ui/",), (), ()),
+    "ui-shared": _Comp("ui-shared", ("web/ui/",), (), ()),
 }
 _RULES = [
     _Rule(

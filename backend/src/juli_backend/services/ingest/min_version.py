@@ -46,7 +46,7 @@ VERSION_0_3_41 = (0, 3, 41)
 VERSION_0_3_42 = (0, 3, 42)
 #: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
 #: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on
-#: purpose NOT tied to the release in ``apps/connector/package.json``: a release bump must not
+#: purpose NOT tied to the release in the Connector's `package.json`: a release bump must not
 #: start warning every shop on the previous release. Not the accepted minimum above either.
 MIN_SUPPORTED = VERSION_0_3_38
 

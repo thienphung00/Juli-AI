@@ -35,7 +35,11 @@ ROUTES_DIR = SRC_ROOT / "juli_backend/api/routes"
 
 #: The fully-qualified model whose direct construction outside the one
 #: sanctioned transaction module is the thing this test forbids.
-FORBIDDEN_QUALNAME = "juli_backend.models.models.WorkflowRun"
+FORBIDDEN_QUALNAME = "juli_backend.models.juli_agent.WorkflowRun"
+
+#: Every module a route can import `WorkflowRun` from: its home since the models
+#: split (P2-A1) and the `models.models` re-export shim (kept until Phase 5, D453).
+WORKFLOW_RUN_MODULES = frozenset({"juli_backend.models.juli_agent", "juli_backend.models.models"})
 
 
 def _local_names_bound_to_forbidden_qualname(tree: ast.AST) -> set[str]:
@@ -47,7 +51,7 @@ def _local_names_bound_to_forbidden_qualname(tree: ast.AST) -> set[str]:
     Attribute access rather than a bare Name -- handled separately below)."""
     bare_names: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "juli_backend.models.models":
+        if isinstance(node, ast.ImportFrom) and node.module in WORKFLOW_RUN_MODULES:
             for alias in node.names:
                 if alias.name == "WorkflowRun":
                     bare_names.add(alias.asname or alias.name)
@@ -62,12 +66,12 @@ def _module_aliases_for_models_module(tree: ast.AST) -> set[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name == "juli_backend.models.models":
+                if alias.name in WORKFLOW_RUN_MODULES:
                     aliases.add(alias.asname or "juli_backend")
         if isinstance(node, ast.ImportFrom) and node.module == "juli_backend.models":
             for alias in node.names:
-                if alias.name == "models":
-                    aliases.add(alias.asname or "models")
+                if alias.name in {"models", "juli_agent"}:
+                    aliases.add(alias.asname or alias.name)
     return aliases
 
 
@@ -152,6 +156,24 @@ def test_scanner_catches_an_aliased_name_construction(tmp_path: Path) -> None:
     hits = _forbidden_call_sites(offender)
 
     assert hits == [4]
+
+
+def test_scanner_catches_a_construction_imported_from_the_split_home(tmp_path: Path) -> None:
+    """Positive control for the models split (P2-A1): `WorkflowRun` now lives in
+    `models/juli_agent.py`, so importing it from there (or the module itself)
+    must be caught exactly like the `models.models` re-export."""
+    offender = tmp_path / "offending_split_home_route.py"
+    offender.write_text(
+        "from juli_backend.models.juli_agent import WorkflowRun as Row\n"
+        "from juli_backend.models import juli_agent\n\n"
+        "def create_runs_without_a_card(shop_id):\n"
+        "    return Row(shop_id=shop_id), juli_agent.WorkflowRun(shop_id=shop_id)\n",
+        encoding="utf-8",
+    )
+
+    hits = _forbidden_call_sites(offender)
+
+    assert hits == [5, 5]
 
 
 def test_scanner_ignores_an_unrelated_model_construction(tmp_path: Path) -> None:

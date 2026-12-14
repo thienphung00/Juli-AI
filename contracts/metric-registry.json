@@ -1,0 +1,4436 @@
+{
+  "derivation_version": "2026-12-08.1",
+  "metrics": {
+    "add_to_cart_rate": {
+      "basis": "platform",
+      "components": [
+        "add_to_cart",
+        "clicks"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "add_to_cart",
+        "clicks"
+      ],
+      "id": "add_to_cart_rate",
+      "label_vi": "Tỷ lệ thêm vào giỏ",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "aov": {
+      "basis": "platform",
+      "components": [
+        "gmv",
+        "orders"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "gmv",
+        "orders"
+      ],
+      "id": "aov",
+      "label_vi": "AOV",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "break_even_added_basket": {
+      "basis": "juli",
+      "components": [
+        "voucher_cost_per_order",
+        "profit_rate_order_value"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "div",
+        "voucher_cost_per_order",
+        "profit_rate_order_value"
+      ],
+      "id": "break_even_added_basket",
+      "label_vi": "Giỏ hàng tăng thêm để hoà vốn",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "coverage",
+      "note": "voucher cost per order ÷ profit rate; a rate of 0 is None, a rate < 0 has no basket that pays the voucher back (the caller shows none)",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cancelled_gmv": {
+      "basis": "platform",
+      "components": [
+        "cancelled_gmv"
+      ],
+      "coverage": null,
+      "formula": "cancelled_gmv",
+      "id": "cancelled_gmv",
+      "label_vi": "Đơn hủy",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_overview",
+          "field": "extra.cancelled_sales",
+          "note": "Shopee day totals only; no total = unknown (a dash), never a line-based guess",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cancelled_orders": {
+      "basis": "platform",
+      "components": [
+        "cancelled_orders"
+      ],
+      "coverage": null,
+      "formula": "cancelled_orders",
+      "id": "cancelled_orders",
+      "label_vi": "Số đơn hủy",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_overview",
+          "field": "extra.cancelled_orders",
+          "note": "Shopee day totals only; no total = unknown (a dash), never a line-based guess",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "card_return": {
+      "basis": "estimated",
+      "components": [
+        "card_delta_gmv",
+        "card_cost"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "card_delta_gmv",
+        "card_cost"
+      ],
+      "id": "card_return",
+      "label_vi": "ΔGMV / chi phí",
+      "levels": [
+        "shop",
+        "product"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "x_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "measurement",
+          "field": "delta_gmv",
+          "note": "a card's ΔGMV",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": false,
+      "unit": "x",
+      "window": "anchor_day"
+    },
+    "channel_cost_pct_ads": {
+      "basis": "estimated",
+      "components": [
+        "ads_spend",
+        "channel_net_revenue_ads"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "ads_spend",
+        "channel_net_revenue_ads"
+      ],
+      "id": "channel_cost_pct_ads",
+      "label_vi": "Chi phí Quảng cáo (%)",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "channel_cost_pct_affiliate": {
+      "basis": "estimated",
+      "components": [
+        "affiliate_commission",
+        "channel_net_revenue_affiliate"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "affiliate_commission",
+        "channel_net_revenue_affiliate"
+      ],
+      "id": "channel_cost_pct_affiliate",
+      "label_vi": "Chi phí Tiếp thị liên kết (%)",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "channel_cost_pct_organic": {
+      "basis": "estimated",
+      "components": [
+        "channel_net_revenue_organic"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        [
+          "const",
+          "0"
+        ],
+        "channel_net_revenue_organic"
+      ],
+      "id": "channel_cost_pct_organic",
+      "label_vi": "Chi phí Organic (%)",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "channel_gmv_ads": {
+      "basis": "estimated",
+      "components": [
+        "ads_gmv_confirmed",
+        "gmv",
+        "channel_gmv_affiliate"
+      ],
+      "coverage": null,
+      "formula": [
+        "min",
+        "ads_gmv_confirmed",
+        [
+          "clamp0",
+          [
+            "sub",
+            "gmv",
+            "channel_gmv_affiliate"
+          ]
+        ]
+      ],
+      "id": "channel_gmv_ads",
+      "label_vi": "GMV Quảng cáo",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_gmv_affiliate": {
+      "basis": "estimated",
+      "components": [
+        "affiliate_gmv",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "min",
+        "affiliate_gmv",
+        "gmv"
+      ],
+      "id": "channel_gmv_affiliate",
+      "label_vi": "GMV Tiếp thị liên kết",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "a partition of the window, so not summed over days",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_gmv_organic": {
+      "basis": "estimated",
+      "components": [
+        "gmv",
+        "channel_gmv_affiliate",
+        "channel_gmv_ads"
+      ],
+      "coverage": null,
+      "formula": [
+        "clamp0",
+        [
+          "sub",
+          "gmv",
+          "channel_gmv_affiliate",
+          "channel_gmv_ads"
+        ]
+      ],
+      "id": "channel_gmv_organic",
+      "label_vi": "GMV Organic",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_net_revenue_ads": {
+      "basis": "estimated",
+      "components": [
+        "net_revenue_known",
+        "channel_gmv_ads",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "mul",
+        "net_revenue_known",
+        [
+          "div",
+          "channel_gmv_ads",
+          "gmv"
+        ]
+      ],
+      "id": "channel_net_revenue_ads",
+      "label_vi": "Doanh thu thực Quảng cáo",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_net_revenue_affiliate": {
+      "basis": "estimated",
+      "components": [
+        "net_revenue_known",
+        "channel_gmv_affiliate",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "mul",
+        "net_revenue_known",
+        [
+          "div",
+          "channel_gmv_affiliate",
+          "gmv"
+        ]
+      ],
+      "id": "channel_net_revenue_affiliate",
+      "label_vi": "Doanh thu thực Tiếp thị liên kết",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_net_revenue_organic": {
+      "basis": "estimated",
+      "components": [
+        "net_revenue_known",
+        "channel_gmv_organic",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "mul",
+        "net_revenue_known",
+        [
+          "div",
+          "channel_gmv_organic",
+          "gmv"
+        ]
+      ],
+      "id": "channel_net_revenue_organic",
+      "label_vi": "Doanh thu thực Organic",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_overlap_gmv": {
+      "basis": "estimated",
+      "components": [
+        "placed_ad_gmv",
+        "affiliate_gmv",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "clamp0",
+        [
+          "sub",
+          [
+            "sum",
+            "placed_ad_gmv",
+            "affiliate_gmv"
+          ],
+          "gmv"
+        ]
+      ],
+      "id": "channel_overlap_gmv",
+      "label_vi": "GMV trùng giữa các kênh",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "max(0, ads + affiliate - shop GMV) per day; a window adds the days",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_profit_ads": {
+      "basis": "estimated",
+      "components": [
+        "channel_net_revenue_ads",
+        "contribution_rate",
+        "ads_spend"
+      ],
+      "coverage": null,
+      "formula": [
+        "sub",
+        [
+          "mul",
+          "channel_net_revenue_ads",
+          "contribution_rate"
+        ],
+        "ads_spend"
+      ],
+      "id": "channel_profit_ads",
+      "label_vi": "Lợi nhuận Quảng cáo",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_profit_affiliate": {
+      "basis": "estimated",
+      "components": [
+        "channel_net_revenue_affiliate",
+        "contribution_rate",
+        "affiliate_commission"
+      ],
+      "coverage": null,
+      "formula": [
+        "sub",
+        [
+          "mul",
+          "channel_net_revenue_affiliate",
+          "contribution_rate"
+        ],
+        "affiliate_commission"
+      ],
+      "id": "channel_profit_affiliate",
+      "label_vi": "Lợi nhuận Tiếp thị liên kết",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_profit_organic": {
+      "basis": "estimated",
+      "components": [
+        "channel_net_revenue_organic",
+        "contribution_rate"
+      ],
+      "coverage": null,
+      "formula": [
+        "mul",
+        "channel_net_revenue_organic",
+        "contribution_rate"
+      ],
+      "id": "channel_profit_organic",
+      "label_vi": "Lợi nhuận Organic",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "channel_share_ads": {
+      "basis": "estimated",
+      "components": [
+        "channel_gmv_ads",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "channel_gmv_ads",
+        "gmv"
+      ],
+      "id": "channel_share_ads",
+      "label_vi": "Tỷ trọng Quảng cáo",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "channel_share_affiliate": {
+      "basis": "estimated",
+      "components": [
+        "channel_gmv_affiliate",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "channel_gmv_affiliate",
+        "gmv"
+      ],
+      "id": "channel_share_affiliate",
+      "label_vi": "Tỷ trọng Tiếp thị liên kết",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "channel_share_organic": {
+      "basis": "estimated",
+      "components": [
+        "channel_gmv_organic",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "channel_gmv_organic",
+        "gmv"
+      ],
+      "id": "channel_share_organic",
+      "label_vi": "Tỷ trọng Organic",
+      "levels": [
+        "channel"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "clicks": {
+      "basis": "platform",
+      "components": [
+        "clicks"
+      ],
+      "coverage": null,
+      "formula": "clicks",
+      "id": "clicks",
+      "label_vi": "Lượt click",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "traffic_overview",
+          "field": "product_clicks",
+          "note": "per source",
+          "order_basis": "none"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "analytics_performance_intervals",
+          "field": "product_clicks",
+          "note": "A-34 totals",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "contribution": {
+      "basis": "juli",
+      "components": [
+        "gross_profit",
+        "fees",
+        "shipping_net"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "sub",
+        "gross_profit",
+        "fees",
+        "shipping_net"
+      ],
+      "id": "contribution",
+      "label_vi": "Lợi nhuận đóng góp",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "before ads, affiliate and other marketing: the card basis (#42 / #44)",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "contribution_rate": {
+      "basis": "juli",
+      "components": [
+        "contribution",
+        "net_revenue_known"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "contribution",
+        "net_revenue_known"
+      ],
+      "id": "contribution_rate",
+      "label_vi": "Tỷ lệ đóng góp",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "margin_contribution as a fraction: the rate channel profit uses (§6)",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_ads": {
+      "basis": "juli",
+      "components": [
+        "ads_spend"
+      ],
+      "coverage": null,
+      "formula": "ads_spend",
+      "id": "cost_ads",
+      "label_vi": "Quảng cáo",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "ads_report",
+          "field": "expense",
+          "note": "one resolver: ads days",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_ads_campaign": {
+      "basis": "juli",
+      "components": [
+        "ads_spend"
+      ],
+      "coverage": null,
+      "formula": "ads_spend",
+      "id": "cost_ads_campaign",
+      "label_vi": "Chi phí quảng cáo của chiến dịch",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "ads_campaign_daily",
+          "field": "expense",
+          "note": "the campaign's stored day rows, scaled per ad class to the day's ONE dashboard total (campaign_ad_days.reconcile), the remainder on UNATTRIBUTED: the campaigns of a day sum to cost_ads; an unstated cost is unknown, never 0",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_ads_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_ads",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_ads",
+        "net_revenue"
+      ],
+      "id": "cost_ads_pct",
+      "label_vi": "Quảng cáo (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_ads_product": {
+      "basis": "juli",
+      "components": [
+        "ads_spend_product"
+      ],
+      "coverage": null,
+      "formula": "ads_spend_product",
+      "id": "cost_ads_product",
+      "label_vi": "Chi phí quảng cáo của sản phẩm",
+      "levels": [
+        "product"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "ads_report_by_product",
+          "field": "expense",
+          "note": "campaign spend per day x the product's share in the ads report by product (shopee_analytics.product_ads); no basis = None, never 0",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_affiliate": {
+      "basis": "juli",
+      "components": [
+        "affiliate_commission"
+      ],
+      "coverage": null,
+      "formula": "affiliate_commission",
+      "id": "cost_affiliate",
+      "label_vi": "Hoa hồng tiếp thị liên kết",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "affiliate_lines",
+          "field": "commission",
+          "note": "commission of the affiliate lines in the profit basis (delivered / settled, every cost known): one sum, channel_split.affiliate_cost",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_affiliate_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_affiliate",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_affiliate",
+        "net_revenue"
+      ],
+      "id": "cost_affiliate_pct",
+      "label_vi": "Hoa hồng tiếp thị liên kết (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_cogs": {
+      "basis": "juli",
+      "components": [
+        "cogs"
+      ],
+      "coverage": null,
+      "formula": "cogs",
+      "id": "cost_cogs",
+      "label_vi": "Giá vốn",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "cogs",
+          "note": "",
+          "order_basis": "known_cost"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "cogs",
+          "note": "",
+          "order_basis": "known_cost"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_cogs_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_cogs",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_cogs",
+        "net_revenue"
+      ],
+      "id": "cost_cogs_pct",
+      "label_vi": "Giá vốn (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_coverage": {
+      "basis": "juli",
+      "components": [
+        "cogs_known_gmv",
+        "line_gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cogs_known_gmv",
+        "line_gmv"
+      ],
+      "id": "cost_coverage",
+      "label_vi": "Độ phủ giá vốn",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "ratio_0_001",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "cogs_coverage",
+          "note": "known-cost GMV ÷ line GMV",
+          "order_basis": "confirmed"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "cogs_coverage",
+          "note": "",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": false,
+      "unit": "ratio",
+      "window": "anchor_day"
+    },
+    "cost_fees": {
+      "basis": "juli",
+      "components": [
+        "fees"
+      ],
+      "coverage": null,
+      "formula": "fees",
+      "id": "cost_fees",
+      "label_vi": "Phí sàn",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_income",
+          "field": "fees",
+          "note": "actual fee wins, else fee_table formula",
+          "order_basis": "confirmed"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_income",
+          "field": "fees",
+          "note": "settlement fee wins, else the shop's learned rates",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_fees_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_fees",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_fees",
+        "net_revenue"
+      ],
+      "id": "cost_fees_pct",
+      "label_vi": "Phí sàn (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_marketing": {
+      "basis": "juli",
+      "components": [
+        "cost_ads",
+        "cost_affiliate",
+        "cost_offers"
+      ],
+      "coverage": null,
+      "formula": [
+        "sum",
+        "cost_ads",
+        "cost_affiliate",
+        "cost_offers"
+      ],
+      "id": "cost_marketing",
+      "label_vi": "Chi phí marketing",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_marketing_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_marketing",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_marketing",
+        "net_revenue"
+      ],
+      "id": "cost_marketing_pct",
+      "label_vi": "Chi phí marketing (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_offer_combo": {
+      "basis": "juli",
+      "components": [
+        "offer_combo"
+      ],
+      "coverage": null,
+      "formula": "offer_combo",
+      "id": "cost_offer_combo",
+      "label_vi": "Combo",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "combo",
+          "note": "",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_offer_promo": {
+      "basis": "juli",
+      "components": [
+        "offer_promo"
+      ],
+      "coverage": null,
+      "formula": "offer_promo",
+      "id": "cost_offer_promo",
+      "label_vi": "Khuyến mãi",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "promo",
+          "note": "non-cancelled confirmed lines; a Connector line's list price = the catalogue snapshot as of the order (shopee_profit.as_of_list_price), else unknown",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_offer_voucher": {
+      "basis": "juli",
+      "components": [
+        "offer_voucher"
+      ],
+      "coverage": null,
+      "formula": "offer_voucher",
+      "id": "cost_offer_voucher",
+      "label_vi": "Voucher",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "seller_voucher",
+          "note": "",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_offers": {
+      "basis": "juli",
+      "components": [
+        "cost_offer_promo",
+        "cost_offer_voucher",
+        "cost_offer_combo"
+      ],
+      "coverage": null,
+      "formula": [
+        "sum",
+        "cost_offer_promo",
+        "cost_offer_voucher",
+        "cost_offer_combo"
+      ],
+      "id": "cost_offers",
+      "label_vi": "Ưu đãi",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_offers_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_offers",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_offers",
+        "net_revenue"
+      ],
+      "id": "cost_offers_pct",
+      "label_vi": "Ưu đãi (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_other": {
+      "basis": "juli",
+      "components": [
+        "other_marketing"
+      ],
+      "coverage": null,
+      "formula": "other_marketing",
+      "id": "cost_other",
+      "label_vi": "Chi phí marketing khác",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_rules",
+          "field": "other_marketing_costs",
+          "note": "",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_other_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_other",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_other",
+        "net_revenue"
+      ],
+      "id": "cost_other_pct",
+      "label_vi": "Chi phí marketing khác (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_packaging": {
+      "basis": "juli",
+      "components": [
+        "packaging"
+      ],
+      "coverage": null,
+      "formula": "packaging",
+      "id": "cost_packaging",
+      "label_vi": "Đóng gói",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_rules",
+          "field": "packaging",
+          "note": "no rule = 0, flagged 'chưa nhập chi phí đóng gói'",
+          "order_basis": "known_cost"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_rules",
+          "field": "packaging",
+          "note": "",
+          "order_basis": "known_cost"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_packaging_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_packaging",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_packaging",
+        "net_revenue"
+      ],
+      "id": "cost_packaging_pct",
+      "label_vi": "Đóng gói (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_shipping": {
+      "basis": "juli",
+      "components": [
+        "shipping_net"
+      ],
+      "coverage": null,
+      "formula": "shipping_net",
+      "id": "cost_shipping",
+      "label_vi": "Vận chuyển",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_income",
+          "field": "shipping_net",
+          "note": "",
+          "order_basis": "confirmed"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_income",
+          "field": "shipping_net",
+          "note": "",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_shipping_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_shipping",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_shipping",
+        "net_revenue"
+      ],
+      "id": "cost_shipping_pct",
+      "label_vi": "Vận chuyển (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cost_total": {
+      "basis": "juli",
+      "components": [
+        "cost_cogs",
+        "cost_packaging",
+        "cost_fees",
+        "cost_shipping",
+        "cost_ads",
+        "cost_affiliate",
+        "cost_offers",
+        "cost_other"
+      ],
+      "coverage": null,
+      "formula": [
+        "sum",
+        "cost_cogs",
+        "cost_packaging",
+        "cost_fees",
+        "cost_shipping",
+        "cost_ads",
+        "cost_affiliate",
+        "cost_offers",
+        "cost_other"
+      ],
+      "id": "cost_total",
+      "label_vi": "Tổng chi phí",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "cost_total_pct": {
+      "basis": "juli",
+      "components": [
+        "cost_total",
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_total",
+        "net_revenue"
+      ],
+      "id": "cost_total_pct",
+      "label_vi": "Tổng chi phí (% doanh thu thực)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "cpa": {
+      "basis": "juli",
+      "components": [
+        "cost_ads",
+        "ads_orders"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "cost_ads",
+        [
+          "clamp0",
+          "ads_orders"
+        ]
+      ],
+      "id": "cpa",
+      "label_vi": "Chi phí quảng cáo mỗi đơn (CPA)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "ads_orders = the campaign's own-product orders; none (≤ 0) is None, not a ratio",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "ctor": {
+      "basis": "platform",
+      "components": [
+        "orders",
+        "clicks"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "orders",
+        "clicks"
+      ],
+      "id": "ctor",
+      "label_vi": "CTOR",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "ctor_ads": {
+      "basis": "platform",
+      "components": [
+        "ads_orders",
+        "ads_clicks"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "ads_orders",
+        "ads_clicks"
+      ],
+      "id": "ctor_ads",
+      "label_vi": "CTOR quảng cáo",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "days with both counts (#2294)",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "ctr": {
+      "basis": "platform",
+      "components": [
+        "clicks",
+        "views"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "clicks",
+        "views"
+      ],
+      "id": "ctr",
+      "label_vi": "CTR",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "ctr_ads": {
+      "basis": "platform",
+      "components": [
+        "ads_clicks",
+        "ads_views"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "ads_clicks",
+        "ads_views"
+      ],
+      "id": "ctr_ads",
+      "label_vi": "CTR quảng cáo",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "days with both counts (#2294)",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "days_left": {
+      "basis": "estimated",
+      "components": [
+        "stock_units",
+        "units_per_day"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "stock_units",
+        "units_per_day"
+      ],
+      "id": "days_left",
+      "label_vi": "Còn bán được (ngày)",
+      "levels": [
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "days_floor",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "stock_history",
+          "field": "stock",
+          "note": "",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "days",
+      "window": "anchor_day"
+    },
+    "delivered_revenue": {
+      "basis": "juli",
+      "components": [
+        "gmv",
+        "cancelled_gmv",
+        "in_transit_gmv",
+        "refund_gmv",
+        "unknown_status_gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "sub",
+        "gmv",
+        "cancelled_gmv",
+        "in_transit_gmv",
+        "refund_gmv",
+        "unknown_status_gmv"
+      ],
+      "id": "delivered_revenue",
+      "label_vi": "Doanh thu đơn thành công",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "GMV - cancelled - in transit - refunds - unknown status (the delivered orders' share of the shop GMV; an unknown-status order is never counted delivered)",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "flash_sale_product_clicks": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_product_clicks"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_product_clicks",
+      "id": "flash_sale_product_clicks",
+      "label_vi": "Lượt click sản phẩm Flash Sale",
+      "levels": [
+        "shop",
+        "product"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_product_daily",
+          "field": "product_clicks",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "flash_sale_product_ctr": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_product_clicks",
+        "flash_sale_product_impressions"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "flash_sale_product_clicks",
+        "flash_sale_product_impressions"
+      ],
+      "id": "flash_sale_product_ctr",
+      "label_vi": "CTR sản phẩm Flash Sale",
+      "levels": [
+        "shop",
+        "product"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "flash_sale_product_gmv": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_product_gmv"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_product_gmv",
+      "id": "flash_sale_product_gmv",
+      "label_vi": "GMV sản phẩm Flash Sale",
+      "levels": [
+        "shop",
+        "product"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_product_daily",
+          "field": "sales",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "flash_sale_product_impressions": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_product_impressions"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_product_impressions",
+      "id": "flash_sale_product_impressions",
+      "label_vi": "Lượt xem sản phẩm Flash Sale",
+      "levels": [
+        "shop",
+        "product"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_product_daily",
+          "field": "product_impression",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "flash_sale_product_orders": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_product_orders"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_product_orders",
+      "id": "flash_sale_product_orders",
+      "label_vi": "Đơn hàng sản phẩm Flash Sale",
+      "levels": [
+        "shop",
+        "product"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_product_daily",
+          "field": "orders",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "flash_sale_product_units": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_product_units"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_product_units",
+      "id": "flash_sale_product_units",
+      "label_vi": "Sản phẩm bán sản phẩm Flash Sale",
+      "levels": [
+        "shop",
+        "product"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_product_daily",
+          "field": "units",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "flash_sale_slot_buyers": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_slot_buyers"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_slot_buyers",
+      "id": "flash_sale_slot_buyers",
+      "label_vi": "Người mua khung Flash Sale",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_slot_daily",
+          "field": null,
+          "note": "Flash Sale overview list",
+          "order_basis": "placed"
+        }
+      },
+      "summable": false,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "flash_sale_slot_clicks": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_slot_clicks"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_slot_clicks",
+      "id": "flash_sale_slot_clicks",
+      "label_vi": "Lượt click khung Flash Sale",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_slot_daily",
+          "field": "product_clicks",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "flash_sale_slot_ctr": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_slot_clicks",
+        "flash_sale_slot_impressions"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "flash_sale_slot_clicks",
+        "flash_sale_slot_impressions"
+      ],
+      "id": "flash_sale_slot_ctr",
+      "label_vi": "CTR khung Flash Sale",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "flash_sale_slot_gmv": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_slot_gmv"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_slot_gmv",
+      "id": "flash_sale_slot_gmv",
+      "label_vi": "GMV khung Flash Sale",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_slot_daily",
+          "field": null,
+          "note": "Flash Sale overview list",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "flash_sale_slot_gmv_per_buyer": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_slot_gmv",
+        "flash_sale_slot_buyers"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "flash_sale_slot_gmv",
+        "flash_sale_slot_buyers"
+      ],
+      "id": "flash_sale_slot_gmv_per_buyer",
+      "label_vi": "GMV / người mua khung Flash Sale",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "flash_sale_slot_impressions": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_slot_impressions"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_slot_impressions",
+      "id": "flash_sale_slot_impressions",
+      "label_vi": "Lượt xem khung Flash Sale",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_slot_daily",
+          "field": "product_impression",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "flash_sale_slot_orders": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_slot_orders"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_slot_orders",
+      "id": "flash_sale_slot_orders",
+      "label_vi": "Đơn hàng khung Flash Sale",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_slot_daily",
+          "field": null,
+          "note": "Flash Sale overview list",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "flash_sale_slot_units": {
+      "basis": "platform",
+      "components": [
+        "flash_sale_slot_units"
+      ],
+      "coverage": null,
+      "formula": "flash_sale_slot_units",
+      "id": "flash_sale_slot_units",
+      "label_vi": "Sản phẩm bán khung Flash Sale",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "flash_sale_slot_daily",
+          "field": null,
+          "note": "Flash Sale overview list",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "gmv": {
+      "basis": "platform",
+      "components": [
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": "gmv",
+      "id": "gmv",
+      "label_vi": "GMV",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_overview",
+          "field": "gmv",
+          "note": "Seller Centre shop totals",
+          "order_basis": "confirmed"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "analytics_performance_intervals",
+          "field": "gmv",
+          "note": "shop-grain row; else order lines",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "gross_profit": {
+      "basis": "juli",
+      "components": [
+        "net_revenue_known",
+        "cogs",
+        "packaging"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "sub",
+        "net_revenue_known",
+        "cogs",
+        "packaging"
+      ],
+      "id": "gross_profit",
+      "label_vi": "Lợi nhuận gộp",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "in_transit_gmv": {
+      "basis": "juli",
+      "components": [
+        "in_transit_gmv"
+      ],
+      "coverage": null,
+      "formula": "in_transit_gmv",
+      "id": "in_transit_gmv",
+      "label_vi": "Đơn đang giao",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "in_transit_gmv",
+          "note": "confirmed, not delivered: no outcome yet",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "in_transit_orders": {
+      "basis": "juli",
+      "components": [
+        "in_transit_orders"
+      ],
+      "coverage": null,
+      "formula": "in_transit_orders",
+      "id": "in_transit_orders",
+      "label_vi": "Số đơn đang giao",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "in_transit_orders",
+          "note": "",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "items_per_order": {
+      "basis": "platform",
+      "components": [
+        "units",
+        "orders"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "units",
+        "orders"
+      ],
+      "id": "items_per_order",
+      "label_vi": "Số món trên đơn",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "x_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "x",
+      "window": "anchor_day"
+    },
+    "kol_commission": {
+      "basis": "juli",
+      "components": [
+        "kol_commission"
+      ],
+      "coverage": null,
+      "formula": "kol_commission",
+      "id": "kol_commission",
+      "label_vi": "Hoa hồng KOL",
+      "levels": [
+        "kol"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "affiliate_lines",
+          "field": null,
+          "note": "KOL conversion report join",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "kol_gmv": {
+      "basis": "juli",
+      "components": [
+        "kol_gmv"
+      ],
+      "coverage": null,
+      "formula": "kol_gmv",
+      "id": "kol_gmv",
+      "label_vi": "GMV KOL",
+      "levels": [
+        "kol"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "affiliate_lines",
+          "field": null,
+          "note": "KOL conversion report join",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "kol_net": {
+      "basis": "juli",
+      "components": [
+        "kol_net"
+      ],
+      "coverage": null,
+      "formula": "kol_net",
+      "id": "kol_net",
+      "label_vi": "Lợi nhuận ròng KOL",
+      "levels": [
+        "kol"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "affiliate_lines",
+          "field": null,
+          "note": "KOL conversion report join",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "kol_share": {
+      "basis": "juli",
+      "components": [
+        "kol_gmv",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "kol_gmv",
+        "gmv"
+      ],
+      "id": "kol_share",
+      "label_vi": "Tỷ trọng KOL",
+      "levels": [
+        "kol"
+      ],
+      "none_rule": "propagate",
+      "note": "of the shop GMV (ask 8)",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "kol_status": {
+      "basis": "juli",
+      "components": [],
+      "coverage": null,
+      "formula": [
+        "helper",
+        "kol_status"
+      ],
+      "id": "kol_status",
+      "label_vi": "Hiệu quả KOL",
+      "levels": [
+        "kol"
+      ],
+      "none_rule": "propagate",
+      "note": "90 % interval of roi_kol from order-level profits: compute.kol_status",
+      "rounding": "none",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "status",
+      "window": "anchor_day"
+    },
+    "margin": {
+      "basis": "juli",
+      "components": [
+        "profit",
+        "net_revenue_known"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "div",
+        "profit",
+        "net_revenue_known"
+      ],
+      "id": "margin",
+      "label_vi": "Biên lợi nhuận",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "margin_contribution": {
+      "basis": "juli",
+      "components": [
+        "contribution",
+        "net_revenue_known"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "div",
+        "contribution",
+        "net_revenue_known"
+      ],
+      "id": "margin_contribution",
+      "label_vi": "Biên đóng góp",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "margin_gross": {
+      "basis": "juli",
+      "components": [
+        "gross_profit",
+        "net_revenue_known"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "div",
+        "gross_profit",
+        "net_revenue_known"
+      ],
+      "id": "margin_gross",
+      "label_vi": "Biên gộp",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "margin_sale": {
+      "basis": "juli",
+      "components": [
+        "sale_revenue_after_vat",
+        "sale_fees",
+        "sale_cogs",
+        "sale_packaging"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        [
+          "sub",
+          "sale_revenue_after_vat",
+          "sale_fees",
+          "sale_cogs",
+          "sale_packaging"
+        ],
+        "sale_revenue_after_vat"
+      ],
+      "id": "margin_sale",
+      "label_vi": "Biên ở giá bán",
+      "levels": [
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "catalog",
+          "field": "price_margin",
+          "note": "one unit at the selling price",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "net_revenue": {
+      "basis": "juli",
+      "components": [
+        "net_revenue"
+      ],
+      "coverage": null,
+      "formula": "net_revenue",
+      "id": "net_revenue",
+      "label_vi": "Doanh thu thực",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "buyer_paid",
+          "note": "deal×qty − seller voucher − combo − VAT",
+          "order_basis": "confirmed"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "buyer_paid",
+          "note": "deal×qty − seller voucher",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "orders": {
+      "basis": "platform",
+      "components": [
+        "orders"
+      ],
+      "coverage": null,
+      "formula": "orders",
+      "id": "orders",
+      "label_vi": "Đơn hàng",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_overview",
+          "field": "orders",
+          "note": "",
+          "order_basis": "confirmed"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "analytics_performance_intervals",
+          "field": "orders",
+          "note": "shop-grain row",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "orders_per_add_to_cart": {
+      "basis": "platform",
+      "components": [
+        "orders",
+        "add_to_cart"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "orders",
+        "add_to_cart"
+      ],
+      "id": "orders_per_add_to_cart",
+      "label_vi": "Đơn trên lượt thêm vào giỏ",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "payout": {
+      "basis": "platform",
+      "components": [
+        "payout"
+      ],
+      "coverage": null,
+      "formula": "payout",
+      "id": "payout",
+      "label_vi": "Thực nhận từ Shopee",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_income",
+          "field": "payout",
+          "note": "orders with an income row",
+          "order_basis": "confirmed"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_income",
+          "field": "payout",
+          "note": "orders with a settlement",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "placed_ad_gmv": {
+      "basis": "platform",
+      "components": [
+        "ads_gmv_platform"
+      ],
+      "coverage": null,
+      "formula": "ads_gmv_platform",
+      "id": "placed_ad_gmv",
+      "label_vi": "GMV Quảng cáo (đặt hàng)",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "ads_report",
+          "field": "gmv",
+          "note": "broad, placed",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "profit": {
+      "basis": "juli",
+      "components": [
+        "contribution",
+        "ads_spend",
+        "affiliate_commission",
+        "other_marketing"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "sub",
+        "contribution",
+        "ads_spend",
+        "affiliate_commission",
+        "other_marketing"
+      ],
+      "id": "profit",
+      "label_vi": "Lợi nhuận ròng",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "known_cost_profit",
+          "note": "shared.shop_profit_of; ads and other marketing are shop-level",
+          "order_basis": "known_cost"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "known_cost_profit",
+          "note": "needs the ads scope",
+          "order_basis": "known_cost"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "profit_per_order": {
+      "basis": "juli",
+      "components": [
+        "profit",
+        "orders"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "div",
+        "profit",
+        "orders"
+      ],
+      "id": "profit_per_order",
+      "label_vi": "Lợi nhuận mỗi đơn",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "order-weighted: Chat passes given profit = Σ per-order profit × đơn, orders = Σ đơn",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "profit_rate_order_value": {
+      "basis": "juli",
+      "components": [
+        "profit_per_order",
+        "aov"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "div",
+        "profit_per_order",
+        "aov"
+      ],
+      "id": "profit_rate_order_value",
+      "label_vi": "Tỷ lệ lợi nhuận trên giá trị đơn",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "promo_programme_buyers": {
+      "basis": "platform",
+      "components": [
+        "promo_programme_buyers"
+      ],
+      "coverage": null,
+      "formula": "promo_programme_buyers",
+      "id": "promo_programme_buyers",
+      "label_vi": "Người mua chương trình",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "promotion_programme_daily",
+          "field": null,
+          "note": "performance list, per programme",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": false,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "promo_programme_gmv": {
+      "basis": "platform",
+      "components": [
+        "promo_programme_gmv"
+      ],
+      "coverage": null,
+      "formula": "promo_programme_gmv",
+      "id": "promo_programme_gmv",
+      "label_vi": "GMV chương trình",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "promotion_programme_daily",
+          "field": null,
+          "note": "performance list, per programme",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "promo_programme_gmv_per_buyer": {
+      "basis": "platform",
+      "components": [
+        "promo_programme_gmv",
+        "promo_programme_buyers"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "promo_programme_gmv",
+        "promo_programme_buyers"
+      ],
+      "id": "promo_programme_gmv_per_buyer",
+      "label_vi": "GMV / người mua chương trình",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "promo_programme_orders": {
+      "basis": "platform",
+      "components": [
+        "promo_programme_orders"
+      ],
+      "coverage": null,
+      "formula": "promo_programme_orders",
+      "id": "promo_programme_orders",
+      "label_vi": "Đơn hàng chương trình",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "promotion_programme_daily",
+          "field": null,
+          "note": "performance list, per programme",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": false,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "promo_programme_units": {
+      "basis": "platform",
+      "components": [
+        "promo_programme_units"
+      ],
+      "coverage": null,
+      "formula": "promo_programme_units",
+      "id": "promo_programme_units",
+      "label_vi": "Sản phẩm bán chương trình",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "promotion_programme_daily",
+          "field": null,
+          "note": "performance list, per programme",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": false,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "refund_gmv": {
+      "basis": "platform",
+      "components": [
+        "returned_gmv"
+      ],
+      "coverage": null,
+      "formula": "returned_gmv",
+      "id": "refund_gmv",
+      "label_vi": "Đơn hoàn tiền / trả hàng",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_overview",
+          "field": "extra.returned_sales",
+          "note": "dash until the totals arrive",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "refund_orders": {
+      "basis": "platform",
+      "components": [
+        "returned_orders"
+      ],
+      "coverage": null,
+      "formula": "returned_orders",
+      "id": "refund_orders",
+      "label_vi": "Số đơn hoàn tiền / trả hàng",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_overview",
+          "field": "extra.returned_orders",
+          "note": "dash until the totals arrive",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "refund_share": {
+      "basis": "platform",
+      "components": [
+        "refund_gmv",
+        "gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "refund_gmv",
+        "gmv"
+      ],
+      "id": "refund_share",
+      "label_vi": "Tỷ lệ hoàn tiền",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "restock_units": {
+      "basis": "estimated",
+      "components": [
+        "units_per_day",
+        "stock_units"
+      ],
+      "coverage": null,
+      "formula": [
+        "clamp0",
+        [
+          "sub",
+          [
+            "mul",
+            "units_per_day",
+            [
+              "sum",
+              [
+                "param",
+                "lead_time_days"
+              ],
+              [
+                "param",
+                "cover_days"
+              ]
+            ]
+          ],
+          "stock_units"
+        ]
+      ],
+      "id": "restock_units",
+      "label_vi": "Cần nhập thêm",
+      "levels": [
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "units_ceil",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "stock_history",
+          "field": "stock",
+          "note": "",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "roas": {
+      "basis": "platform",
+      "components": [
+        "ads_gmv_platform",
+        "cost_ads"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "ads_gmv_platform",
+        "cost_ads"
+      ],
+      "id": "roas",
+      "label_vi": "ROAS",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "x_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "ads_report",
+          "field": "gmv",
+          "note": "broad, placed — labelled",
+          "order_basis": "placed"
+        }
+      },
+      "summable": false,
+      "unit": "x",
+      "window": "anchor_day"
+    },
+    "roas_break_even": {
+      "basis": "juli",
+      "components": [
+        "net_revenue_known",
+        "contribution"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "div",
+        "net_revenue_known",
+        "contribution"
+      ],
+      "id": "roas_break_even",
+      "label_vi": "ROAS hoà vốn",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "coverage",
+      "note": "",
+      "rounding": "x_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "x",
+      "window": "anchor_day"
+    },
+    "roas_direct": {
+      "basis": "platform",
+      "components": [
+        "ads_gmv_direct",
+        "cost_ads"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "ads_gmv_direct",
+        "cost_ads"
+      ],
+      "id": "roas_direct",
+      "label_vi": "ROAS trực tiếp",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "x_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "ads_report",
+          "field": "direct_gmv",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": false,
+      "unit": "x",
+      "window": "anchor_day"
+    },
+    "roi": {
+      "basis": "juli",
+      "components": [
+        "profit",
+        "cost_total"
+      ],
+      "coverage": "cost_coverage",
+      "formula": [
+        "div",
+        "profit",
+        "cost_total"
+      ],
+      "id": "roi",
+      "label_vi": "ROI",
+      "levels": [
+        "shop",
+        "product",
+        "channel"
+      ],
+      "none_rule": "coverage",
+      "note": "",
+      "rounding": "x_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "x",
+      "window": "anchor_day"
+    },
+    "roi_kol": {
+      "basis": "juli",
+      "components": [
+        "kol_net",
+        "samples_cost",
+        "kol_commission"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        [
+          "sub",
+          "kol_net",
+          "samples_cost"
+        ],
+        [
+          "sum",
+          "kol_commission",
+          "samples_cost"
+        ]
+      ],
+      "id": "roi_kol",
+      "label_vi": "ROI KOL",
+      "levels": [
+        "kol"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "x_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "x",
+      "window": "anchor_day"
+    },
+    "runs_out_on": {
+      "basis": "estimated",
+      "components": [
+        "days_left"
+      ],
+      "coverage": null,
+      "formula": [
+        "date_offset",
+        "days_left"
+      ],
+      "id": "runs_out_on",
+      "label_vi": "Hết hàng khoảng",
+      "levels": [
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "none",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "date",
+      "window": "anchor_day"
+    },
+    "units": {
+      "basis": "platform",
+      "components": [
+        "units"
+      ],
+      "coverage": null,
+      "formula": "units",
+      "id": "units",
+      "label_vi": "Sản phẩm bán",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "shop_overview",
+          "field": "units",
+          "note": "",
+          "order_basis": "confirmed"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "analytics_performance_intervals",
+          "field": "units",
+          "note": "shop-grain row",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "units_per_day": {
+      "basis": "juli",
+      "components": [
+        "units",
+        "window_days"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "units",
+        "window_days"
+      ],
+      "id": "units_per_day",
+      "label_vi": "Bán / ngày",
+      "levels": [
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "one_decimal",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "unknown_status_gmv": {
+      "basis": "juli",
+      "components": [
+        "unknown_status_gmv"
+      ],
+      "coverage": null,
+      "formula": "unknown_status_gmv",
+      "id": "unknown_status_gmv",
+      "label_vi": "Đơn chưa rõ trạng thái",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "order_lines",
+          "field": "unknown_status_gmv",
+          "note": "status no rule maps: in GMV, no outcome",
+          "order_basis": "confirmed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "views": {
+      "basis": "platform",
+      "components": [
+        "views"
+      ],
+      "coverage": null,
+      "formula": "views",
+      "id": "views",
+      "label_vi": "Lượt xem",
+      "levels": [
+        "shop",
+        "product",
+        "sku"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "traffic_overview",
+          "field": "views",
+          "note": "per source",
+          "order_basis": "none"
+        },
+        "tiktok": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "analytics_performance_intervals",
+          "field": "views",
+          "note": "A-34 totals",
+          "order_basis": "none"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "voucher_claims": {
+      "basis": "platform",
+      "components": [
+        "voucher_claims"
+      ],
+      "coverage": null,
+      "formula": "voucher_claims",
+      "id": "voucher_claims",
+      "label_vi": "Lượt lấy voucher",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "voucher_daily",
+          "field": "claims",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "voucher_cost": {
+      "basis": "platform",
+      "components": [
+        "voucher_cost"
+      ],
+      "coverage": null,
+      "formula": "voucher_cost",
+      "id": "voucher_cost",
+      "label_vi": "Chi phí voucher",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "voucher_daily",
+          "field": "cost",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "voucher_cost_pct": {
+      "basis": "juli",
+      "components": [
+        "voucher_cost",
+        "voucher_gmv"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "voucher_cost",
+        "voucher_gmv"
+      ],
+      "id": "voucher_cost_pct",
+      "label_vi": "Chi phí voucher (% GMV đơn dùng voucher)",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "the caller passes voucher_gmv = the GMV of the orders the cost was measured on",
+      "rounding": "pct_0_1",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "pct_points",
+      "window": "anchor_day"
+    },
+    "voucher_cost_per_order": {
+      "basis": "juli",
+      "components": [
+        "voucher_cost",
+        "voucher_orders"
+      ],
+      "coverage": null,
+      "formula": [
+        "div",
+        "voucher_cost",
+        "voucher_orders"
+      ],
+      "id": "voucher_cost_per_order",
+      "label_vi": "Chi phí voucher mỗi đơn",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "derived",
+          "field": null,
+          "note": "computed from its components",
+          "order_basis": "none"
+        }
+      },
+      "summable": false,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "voucher_gmv": {
+      "basis": "platform",
+      "components": [
+        "voucher_gmv"
+      ],
+      "coverage": null,
+      "formula": "voucher_gmv",
+      "id": "voucher_gmv",
+      "label_vi": "GMV voucher",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "dong",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "voucher_daily",
+          "field": "sales",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "vnd",
+      "window": "anchor_day"
+    },
+    "voucher_orders": {
+      "basis": "platform",
+      "components": [
+        "voucher_orders"
+      ],
+      "coverage": null,
+      "formula": "voucher_orders",
+      "id": "voucher_orders",
+      "label_vi": "Đơn hàng voucher",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "voucher_daily",
+          "field": "orders",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    },
+    "voucher_units": {
+      "basis": "platform",
+      "components": [
+        "voucher_units"
+      ],
+      "coverage": null,
+      "formula": "voucher_units",
+      "id": "voucher_units",
+      "label_vi": "Sản phẩm bán voucher",
+      "levels": [
+        "shop"
+      ],
+      "none_rule": "propagate",
+      "note": "",
+      "rounding": "whole",
+      "sources": {
+        "shopee": {
+          "available_on": [
+            "shopee",
+            "tiktok"
+          ],
+          "dataset": "voucher_daily",
+          "field": "units",
+          "note": "",
+          "order_basis": "placed"
+        }
+      },
+      "summable": true,
+      "unit": "count",
+      "window": "anchor_day"
+    }
+  }
+}

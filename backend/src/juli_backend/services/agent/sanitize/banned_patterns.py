@@ -1,8 +1,8 @@
 """Loader for the shared seller-copy banned-pattern source (ADR-070 decision 6).
 
-Reads `packages/contracts/seller-copy-banned-patterns.json` — the single
+Reads `seller-copy-banned-patterns.json` — the single
 language-neutral pattern source also consumed by the TypeScript guard
-(`packages/contracts/src/seller-copy.ts`) — and exposes compiled `re.Pattern`
+(the web `seller-copy.ts`) — and exposes compiled `re.Pattern`
 objects. Extraction only: no pattern is added, removed, or altered here (#990);
 `tests/unit/test_agent_banned_patterns_contract.py` proves both regex engines
 accept every entry, so the two guards can never silently drift.
@@ -17,14 +17,11 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-# This file lives at
-# backend/src/juli_backend/services/agent/sanitize/banned_patterns.py — six
-# parents up is the repo root (same monorepo-relative convention as
-# `juli_backend.core.config.runtime._repo_root`).
-_REPO_ROOT = Path(__file__).resolve().parents[6]
-
+# The backend owns the source of truth (split Phase 2): the JSON sits beside this module and
+# ships inside the package. The web guard's copy is compared against the parity JSON that
+# `scripts/contracts/producers/parity_seller_copy_banned_patterns.py` emits from this file.
 BANNED_PATTERNS_JSON_PATH = (
-    _REPO_ROOT / "packages" / "contracts" / "seller-copy-banned-patterns.json"
+    Path(__file__).resolve().parent / "data" / "seller-copy-banned-patterns.json"
 )
 
 # JS RegExp flags this loader knows how to translate to Python `re` flags. ADR-070
