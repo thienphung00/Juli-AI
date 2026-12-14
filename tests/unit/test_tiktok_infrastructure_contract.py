@@ -20,6 +20,8 @@ from juli_backend.services.tiktok.schemas import TikTokWebhookPayload
 APP_SECRET = "test_app_secret"
 APP_KEY = "test_app_key"
 CALLBACK_PATH = "/v1/auth/tiktok/callback"
+# P4-isv-callback-return: a browser gets a 303 to the web app; JSON only on request.
+JSON_ACCEPT = {"Accept": "application/json"}
 
 pytestmark = pytest.mark.asyncio
 
@@ -93,7 +95,7 @@ async def test_oauth_callback_endpoint_exists_and_is_reachable(api_client):
 
 
 async def test_oauth_callback_validates_required_parameters(api_client):
-    resp = await api_client.get(CALLBACK_PATH)
+    resp = await api_client.get(CALLBACK_PATH, headers=JSON_ACCEPT)
     assert resp.status_code == 400
     assert "code" in resp.json()["detail"].lower()
 
@@ -136,9 +138,13 @@ async def test_webhook_dispatcher_routes_order_status_change_event():
 
 async def test_oauth_callback_returns_proper_http_responses(api_client, user_id):
     state = _build_state(user_id)
-    bad = await api_client.get(CALLBACK_PATH, params={"code": "c", "state": "bad.state"})
+    bad = await api_client.get(
+        CALLBACK_PATH, headers=JSON_ACCEPT, params={"code": "c", "state": "bad.state"}
+    )
     assert bad.status_code == 401
 
-    ok = await api_client.get(CALLBACK_PATH, params={"code": "auth_code", "state": state})
+    ok = await api_client.get(
+        CALLBACK_PATH, headers=JSON_ACCEPT, params={"code": "auth_code", "state": state}
+    )
     assert ok.status_code == 200
     assert ok.json()["status"] == "ok"

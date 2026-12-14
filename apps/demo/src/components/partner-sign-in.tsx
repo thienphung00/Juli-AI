@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { fetchReviewerMe, type ReviewerMeResult } from "../lib/reviewer/api-client";
-import { storeReviewerRecord } from "../lib/reviewer/session";
+import { clearReviewerRecord, storeReviewerRecord } from "../lib/reviewer/session";
 import { clearReviewerSignIn } from "../lib/reviewer/mode";
 import { clearActiveShop, storeActiveShop } from "../lib/shop-session";
 import {
@@ -22,9 +22,9 @@ import { AuthAlert, AuthSpinner } from "./auth/auth-alert";
  * No sign-up and no "forgot password" here or anywhere. After GoTrue's
  * password grant the account is confirmed with `GET /v1/reviewer/me`: a
  * reviewer lands on Trang chủ (with the reference shop selected when one is
- * pinned); an expired or revoked account, or a password user who is not a
- * trial account, is signed out again with the reason (dictionary.md
- * `auth.password.*`).
+ * pinned); an expired or revoked account is signed out again with the reason
+ * (dictionary.md `auth.password.*`). P4b (D448, D450): a password account that
+ * is not a reviewer is an ordinary seller and stays signed in.
  *
  * Since P34-F (D44.5) this is only the form; the auth screen's partner view
  * (`auth/auth-screen.tsx`) wraps it with its heading and "← Quay lại". It is
@@ -103,9 +103,16 @@ export function PartnerSignIn({
       onSignedIn();
       return;
     }
+    if (me.status === "not_reviewer") {
+      // P4b (D448, D450): an ordinary seller account (e.g. the Shopee trial account, which
+      // cannot receive OTP or Google codes). Keep the session; drop any reviewer leftovers.
+      clearReviewerRecord();
+      clearActiveShop();
+      onSignedIn();
+      return;
+    }
     clearReviewerSignIn();
-    if (me.status === "not_reviewer") fail("not_trial");
-    else if (me.status === "denied") fail(DENIAL_ERRORS[me.denial] ?? "unknown");
+    if (me.status === "denied") fail(DENIAL_ERRORS[me.denial] ?? "unknown");
     else fail("network");
   };
 

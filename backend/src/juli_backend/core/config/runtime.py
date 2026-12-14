@@ -196,6 +196,18 @@ def cors_allow_origins() -> list[str]:
     return [origin.strip() for origin in origins.split(",") if origin.strip()]
 
 
+DEFAULT_SELLER_APP_BASE_URL = "https://demo.app-juli.com"
+
+
+def seller_app_base_url() -> str:
+    """The seller web app's origin (P4-isv-callback-return): where OAuth callbacks send the browser.
+
+    Only ever from this setting, never from a request: a callback cannot become an open redirect.
+    """
+    configured = os.environ.get("SELLER_APP_BASE_URL", "").strip()
+    return (configured or DEFAULT_SELLER_APP_BASE_URL).rstrip("/")
+
+
 def is_production_write_enabled() -> bool:
     """Whether the production-write capability is enabled (issue #1330, #1336).
 

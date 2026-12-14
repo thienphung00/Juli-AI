@@ -23,6 +23,8 @@ APP_KEY = "test_app_key"
 APP_SECRET = "test_app_secret"
 VERIFY_PATH = "/debug/tiktok/verify-connection"
 CALLBACK_PATH = "/v1/auth/tiktok/callback"
+# P4-isv-callback-return: a browser gets a 303 to the web app; JSON only on request.
+JSON_ACCEPT = {"Accept": "application/json"}
 
 
 @pytest.fixture(autouse=True)
@@ -226,6 +228,7 @@ class TestVerifyConnectionRoute:
         """
         resp = await client.get(
             CALLBACK_PATH,
+            headers=JSON_ACCEPT,
             params={
                 "code": "ROW_test_auth_code",
                 "locale": "vi-VN",

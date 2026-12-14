@@ -16,6 +16,10 @@ export default function ConnectShopPage() {
   const [session, setSession] = useState<AuthSession | null | undefined>(
     undefined,
   );
+  const [callbackReturn, setCallbackReturn] = useState<{
+    connected: string | null;
+    error: string | null;
+  }>({ connected: null, error: null });
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -23,6 +27,13 @@ export default function ConnectShopPage() {
       if (readReviewerRecord() !== null) {
         window.location.replace("/");
         return;
+      }
+      // P4-isv-callback-return: the TikTok callback lands here with `?connected=` or
+      // `?error=`. Read once, then drop it so a reload does not repeat it.
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("connected") || params.has("error")) {
+        setCallbackReturn({ connected: params.get("connected"), error: params.get("error") });
+        window.history.replaceState(window.history.state, "", window.location.pathname);
       }
       setSession(readAuthSession());
     }, 0);
@@ -50,5 +61,11 @@ export default function ConnectShopPage() {
     );
   }
 
-  return <ConnectShopView session={session} />;
+  return (
+    <ConnectShopView
+      connectError={callbackReturn.error}
+      connectedShopId={callbackReturn.connected}
+      session={session}
+    />
+  );
 }

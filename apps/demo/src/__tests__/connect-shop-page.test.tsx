@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ConnectShopPage from "../app/auth/connect-shop/page";
+import { CONNECT_RETURN_ERROR_COPY } from "../components/connect-shop-view";
 import { clearAuthSession, storeAuthSession } from "../lib/supabase-auth";
 
 const VALID_JWT =
@@ -51,6 +52,30 @@ describe("Connect-shop route", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe(
       `Bearer ${VALID_JWT}`,
     );
+    fetchSpy.mockRestore();
+  });
+
+  it("reads the callback's error code, shows its message and clears the query string (P4-isv-callback-return)", async () => {
+    storeAuthSession({
+      accessToken: VALID_JWT,
+      refreshToken: "r-1",
+      expiresIn: 3600,
+      tokenType: "bearer",
+    });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    } as Response);
+    window.history.replaceState(null, "", "/auth/connect-shop?error=shop_claimed");
+
+    render(<ConnectShopPage />);
+
+    expect(await screen.findByTestId("connect-return-error")).toHaveTextContent(
+      CONNECT_RETURN_ERROR_COPY.shop_claimed,
+    );
+    expect(window.location.pathname).toBe("/auth/connect-shop");
+    expect(window.location.search).toBe("");
     fetchSpy.mockRestore();
   });
 });
