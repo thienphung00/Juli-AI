@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { configure, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -10,18 +10,24 @@ import { params, renderWith } from "./harness";
 
 const keys = () => screen.getAllByTestId(/^sa-channel-/).map((el) => el.getAttribute("data-testid")?.replace("sa-channel-", ""));
 
+// Each test renders the whole board; on a loaded machine (parallel suites) that outruns vitest's 5 s default,
+// which failed unrelated tests with "timed out in 5000ms", and findBy/waitFor ran out of their 1 s default,
+// while the assertions were fine (the same flakes hit the file before the pinned-moment change).
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 15_000 });
+
 describe("Tổng quan (P100 board)", () => {
   it("P100 B.5: each section shows the last day of the data it uses", async () => {
     const split = channelSplit({ data_through: { kpis: "2026-11-12", channels: "2026-11-09", plan: "2026-11-13" } });
     renderWith(<TongQuanView params={params()} />, fakeApi({ split }));
-    expect(await screen.findByTestId("sa-through-kpis")).toHaveTextContent(/^Số liệu đến 12\/11$/);
+    await waitFor(() => expect(screen.getByTestId("sa-through-kpis")).toHaveTextContent(/^Số liệu đến 12\/11$/));
     expect(screen.getByTestId("sa-through-channels")).toHaveTextContent(/^Số liệu đến 09\/11$/);
   });
 
   it("Lợi nhuận / Chi phí marketing carry their own older day; none when it equals the GMV's", async () => {
     const split = channelSplit({ data_through: { kpis: "2026-11-14", profit: "2026-11-04", channels: "2026-11-13", plan: "2026-11-04" } });
     renderWith(<TongQuanView params={params()} />, fakeApi({ split }));
-    expect(await screen.findByTestId("sa-through-kpis")).toHaveTextContent(/^Số liệu đến 14\/11$/);
+    await waitFor(() => expect(screen.getByTestId("sa-through-kpis")).toHaveTextContent(/^Số liệu đến 14\/11$/));
     expect(screen.getByTestId("sa-through-profit")).toHaveTextContent(/^Số liệu đến 04\/11$/);
     expect(screen.getByTestId("sa-through-cost")).toHaveTextContent(/^Số liệu đến 04\/11$/);
   });
@@ -35,7 +41,7 @@ describe("Tổng quan (P100 board)", () => {
 
   it("header: shop, platform tag, last data time; Shop is the default level", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi());
-    expect(await screen.findByTestId("sa-fresh")).toHaveTextContent("Cập nhật 09/11/2026 09:30");
+    await waitFor(() => expect(screen.getByTestId("sa-fresh")).toHaveTextContent("Cập nhật 09/11/2026 09:30"));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Shop gia dụng");
     expect(screen.getByTestId("sa-platform")).toHaveTextContent("Shopee");
     expect(within(screen.getByTestId("sa-level")).getByRole("button", { name: "Shop" })).toHaveAttribute("aria-pressed", "true");
@@ -44,7 +50,7 @@ describe("Tổng quan (P100 board)", () => {
 
   it("the finding is number-led: GMV and CTR Thẻ sản phẩm change vs the previous period", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi());
-    expect(await screen.findByTestId("sa-finding")).toHaveTextContent("GMV ▲ 17 % · CTR Thẻ sản phẩm ▼ 9.4 %");
+    await waitFor(() => expect(screen.getByTestId("sa-finding")).toHaveTextContent("GMV ▲ 17 % · CTR Thẻ sản phẩm ▼ 9.4 %"));
   });
 
   it("shop level rows: Organic (Thẻ sản phẩm, Trang shop, Video, Live), Quảng cáo (DVHT Sản phẩm, DVHT Shop+), Tiếp thị liên kết", async () => {
@@ -81,7 +87,7 @@ describe("Tổng quan (P100 board)", () => {
 
   it("KPI tiles: GMV, Lợi nhuận, Chi phí marketing with its three lines, ROI in points; each with its change", async () => {
     renderWith(<TongQuanView params={params()} />, fakeApi());
-    expect(await screen.findByTestId("sa-tile-gmv")).toHaveTextContent("12.89 tr đ");
+    await waitFor(() => expect(screen.getByTestId("sa-tile-gmv")).toHaveTextContent("12.89 tr đ"));
     expect(screen.getByTestId("sa-shift-gmv")).toHaveTextContent("▲ 17 %");
     expect(screen.getByTestId("sa-tile-profit")).toHaveTextContent("2.70 tr đ");
     const cost = screen.getByTestId("sa-tile-cost");
@@ -158,7 +164,7 @@ describe("Tổng quan (P100 board)", () => {
     const api = fakeApi({ split });
     renderWith(<TongQuanView params={params()} />, api);
     const bar = await screen.findByTestId("sa-period");
-    expect(await screen.findByTestId("sa-range")).toHaveTextContent("01/10–30/10");
+    await waitFor(() => expect(screen.getByTestId("sa-range")).toHaveTextContent("01/10–30/10"));
     expect(within(bar).getByText("30 ngày").getAttribute("aria-current")).toBe("true");
     expect(api.calls.filter((c) => c.startsWith("channelSplit:")).every((c) => c.includes('"period":"auto"'))).toBe(true);
     expect(api.calls.some((c) => c.startsWith("channelSplit:"))).toBe(true);
@@ -219,7 +225,7 @@ describe("Tổng quan (P100 board)", () => {
     const base = channelSplit();
     const split = { ...base, from: "2026-10-15", to: "2026-11-09", plan_range: { from: "2026-10-15", to: "2026-11-20" } };
     renderWith(<TongQuanView params={params("ky=ke-hoach")} />, fakeApi({ split }));
-    expect(await screen.findByTestId("sa-range")).toHaveTextContent("15/10–09/11");
+    await waitFor(() => expect(screen.getByTestId("sa-range")).toHaveTextContent("15/10–09/11"));
     expect(screen.getByTestId("sa-period-plan").getAttribute("aria-current")).toBe("true");
     const q = new URLSearchParams((screen.getByTestId("sa-tile-gmv").getAttribute("href") ?? "").split("?")[1]);
     expect([q.get("ky"), q.get("tu"), q.get("den")]).toEqual(["tuy-chon", "2026-10-15", "2026-11-09"]);
