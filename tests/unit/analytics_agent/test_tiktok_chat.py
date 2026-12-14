@@ -620,7 +620,7 @@ async def _shopee_digest() -> str:
 # private `kept` carry event (its product and period); nothing else moved. Re-pinned after the
 # b10-a2-metrics merge: the parser prompt's registry lists its 17 Flash Sale product / voucher /
 # D10 ratio ids; no event, stop, cost or Jev call moved.
-SHOPEE_GOLDEN = "4c596c76665d6286d8ff0a38bc5a45913343f0b2a1697e04a143da4f96ce36c1"
+SHOPEE_GOLDEN = "3ff39e5768d70c2a5f1c07f84af3f0d793dfab756b64a2c3de7e5afe3ca99733"
 
 
 async def test_shopee_chat_is_byte_identical_events_and_prompts(
