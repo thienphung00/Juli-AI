@@ -124,6 +124,9 @@ jobs:
         run: pnpm install --frozen-lockfile --filter "./packages/contracts..."
       - name: Install backend
         run: pip install -e "./backend[dev]" -c backend/constraints.txt
+      - name: Contracts are fresh
+        if: matrix.shard == 1
+        run: python scripts/contracts/generate.py --check
       - name: Install gitleaks
         run: |
           set -euo pipefail
