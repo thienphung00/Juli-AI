@@ -163,8 +163,9 @@ def counts_in_sales(line: object) -> bool:
 
 def counts_in_product_sales(line: object) -> bool:
     """``line`` counts in a PRODUCT's đơn / GMV / AOV (owner #99, 26/11): a sale line that is not
-    cancelled. Shopee's shop day rows leave cancelled orders out, so a product built from order
-    lines must too, or the products add up to more than the shop."""
+    cancelled. Shopee's product rows leave cancelled orders out, so a product built from order
+    lines must too. The SHOP day GMV ("Doanh số") holds them (M224): the shop's line fallback is
+    :func:`counts_in_sales` (``metrics.gmv_window``)."""
     return counts_in_sales(line) and getattr(line, "status", None) is not OrderStatus.CANCELLED
 
 

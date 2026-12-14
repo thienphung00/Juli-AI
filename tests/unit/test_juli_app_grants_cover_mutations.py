@@ -42,8 +42,10 @@ call site proves otherwise: `action_card_approvals`, `alert_history`,
 `recommendations`, `workflow_outcome_records`, `workflow_run_events`,
 `workflow_webhook_signals`, `webhook_raw_events`, and the four bronze raw
 payload tables. `analytics_kpi_envelopes` is absent for a different reason --
-see `KNOWN_TRANSIENT`. The application contains no DELETE on any mapped table,
-so no DELETE is registered.
+see `KNOWN_TRANSIENT`. DELETE is registered where the code issues one:
+`order_price_details`, `order_finance_transactions` and `shop_rules` (W51 N4).
+Writes made as `juli_ops` (the Ops path) live in `OPS_ROLE_REQUIRED`, checked
+against that role's grants.
 
 `users` WAS on that list until #1973 and is the one table to have left it. The
 verified-email backfill is the first code in this application that writes to an
@@ -75,8 +77,8 @@ from juli_backend.repositories.identity import PRIVACY_COLUMNS
 from tests.support.postgres import RUNTIME_ROLE, owner_sync_engine, requires_postgres
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+OPS_ROLE = "juli_ops"
 PACKAGE_ROOT = REPO_ROOT / "backend/src/juli_backend"
-MODELS_PATH = PACKAGE_ROOT / "models" / "models.py"
 
 
 @dataclass(frozen=True)
@@ -529,8 +531,9 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "a re-imported row updates the state of its external ref",
     ),
     # -- W50c (DEBT P14): grants that predate a registry entry, each matched to its call site.
-    #    None of these models lives in models/models.py, so the scan cannot see them; the
-    #    verbatim line below is the evidence. Tables granted with no call site are listed in
+    #    None of these models lives in models/models.py, which was all the scan read until
+    #    W51 N4 widened it; the verbatim line below is the evidence. Tables granted with no
+    #    call site are listed in
     #    tests/integration/test_migrations.py::KNOWN_UNJUSTIFIED for an owner revoke.
     MutationSite(
         "public",
@@ -588,6 +591,15 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "backend/src/juli_backend/services/ingest/gateway.py",
         'stmt.on_conflict_do_update(index_elements=["shop_id", "platform", "dataset"], set_=set_)',
         "every ingest post moves the dataset's last_* status (granted by 088)",
+    ),
+    MutationSite(
+        "public",
+        "ingest_raw_payloads",
+        "UPDATE",
+        "backend/src/juli_backend/services/ingest/gateway.py",
+        "update(IngestRawPayload)",
+        "a duplicate settling post moves captured_at forward on its own shop's raw payload "
+        "(COLUMN grant on captured_at + shop-scoped UPDATE policy, migration 152)",
     ),
     MutationSite(
         "public",
@@ -766,6 +778,31 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         'session, t, items, ("shop_id", "day", "item_id", "source"), t.item_id.is_not(None)',
         "rebuild_days upserts the stored source rows (granted by 123, renamed by 134)",
     ),
+    # -- W51 N4: DELETEs the widened scan found (models outside models/models.py) --
+    MutationSite(
+        "public",
+        "order_price_details",
+        "DELETE",
+        "backend/src/juli_backend/services/order_costs/store.py",
+        "delete(OrderPriceDetail)",
+        "replace_price_rows swaps an order's price rows for the fresh parse (granted by 081)",
+    ),
+    MutationSite(
+        "public",
+        "order_finance_transactions",
+        "DELETE",
+        "backend/src/juli_backend/services/order_costs/store.py",
+        "delete(OrderFinanceTransaction)",
+        "replace_finance_rows swaps an order's finance rows for the fresh parse (granted by 081)",
+    ),
+    MutationSite(
+        "public",
+        "shop_rules",
+        "DELETE",
+        "backend/src/juli_backend/services/reviewer/draft_quota.py",
+        "delete(ShopRule)",
+        "release gives a draft attempt back when no model call was made (granted by 078)",
+    ),
 )
 
 #: Scan hits that are provably NOT database writes. Each is pinned to its
@@ -801,8 +838,122 @@ OWNER_CONNECTION_ONLY: tuple[MutationSite, ...] = (
     ),
 )
 
+#: Writes made under ``SET LOCAL ROLE juli_ops`` (``services/ops/access.ops_role``), the
+#: Ops path. ``juli_app`` holds no grant on these tables by design (RLS on, the only
+#: policy ``TO juli_ops``), so they stay out of ``tables_requiring``; instead
+#: `test_every_ops_mutation_holds_its_juli_ops_grant` checks ``juli_ops`` holds each verb
+#: and ``juli_app`` does not. Found when the scan was widened past ``models/models.py``
+#: (W51 N4); every enclosing function runs inside ``ops_role``.
+OPS_ROLE_REQUIRED: tuple[MutationSite, ...] = (
+    MutationSite(
+        "public",
+        "business_invites",
+        "UPDATE",
+        "backend/src/juli_backend/services/businesses/service.py",
+        "update(BusinessInvite)",
+        "a new business invite revokes the address's open one",
+    ),
+    MutationSite(
+        "public",
+        "business_members",
+        "UPDATE",
+        "backend/src/juli_backend/services/businesses/service.py",
+        "target.removed_at = moment",
+        "removing a member stamps the row; ownership transfer flips roles",
+    ),
+    MutationSite(
+        "public",
+        "kpi_contracts",
+        "UPDATE",
+        "backend/src/juli_backend/services/shopee_kpi/contracts.py",
+        "current.status = CONTRACT_SUPERSEDED",
+        "a new contract version supersedes the current one",
+    ),
+    MutationSite(
+        "public",
+        "market_keyword_metrics",
+        "UPDATE",
+        "backend/src/juli_backend/services/shop_keywords/metrics.py",
+        "target.volume = row.volume",
+        "a re-collected keyword refreshes its stored metrics",
+    ),
+    MutationSite(
+        "public",
+        "ops_audit_log",
+        "UPDATE",
+        "backend/src/juli_backend/services/ops/audit.py",
+        "previous.merged_count = (previous.merged_count or 1) + 1",
+        "a repeated config edit merges into the previous audit row",
+    ),
+    MutationSite(
+        "public",
+        "ops_audit_log",
+        "DELETE",
+        "backend/src/juli_backend/services/ops/audit.py",
+        "delete(OpsAuditLog).where(expired)",
+        "purge_expired applies the D27.4 retention",
+    ),
+    MutationSite(
+        "public",
+        "ops_reviewer_accounts",
+        "UPDATE",
+        "backend/src/juli_backend/services/reviewer/accounts.py",
+        "update(OpsReviewerAccount)",
+        "sign-in claim, renew, retire and revoke of a reviewer account",
+    ),
+    MutationSite(
+        "public",
+        "ops_shop_invites",
+        "UPDATE",
+        "backend/src/juli_backend/services/ops/invites.py",
+        "update(OpsShopInvite)",
+        "a new shop invite revokes the address's open one",
+    ),
+    MutationSite(
+        "public",
+        "ops_shop_settings",
+        "UPDATE",
+        "backend/src/juli_backend/services/ops/settings.py",
+        "row.stage = stage",
+        "Ops edits a shop's settings",
+    ),
+    MutationSite(
+        "public",
+        "ops_sim_scenarios",
+        "UPDATE",
+        "backend/src/juli_backend/services/ops/scenarios.py",
+        "update(OpsSimScenario)",
+        "editing a scenario, and clearing the old target",
+    ),
+    MutationSite(
+        "public",
+        "ops_staff",
+        "UPDATE",
+        "backend/src/juli_backend/services/ops/staff.py",
+        "row.role = role",
+        "Ops staff role/active edits and first sign-in binding",
+    ),
+    MutationSite(
+        "public",
+        "ops_system_settings",
+        "UPDATE",
+        "backend/src/juli_backend/services/ops/system_cap.py",
+        "row.updated_by = actor_email",
+        "Ops rewrites a system setting",
+    ),
+    MutationSite(
+        "public",
+        "trial_signups",
+        "UPDATE",
+        "backend/src/juli_backend/services/trial_signups.py",
+        "row.handled_by = actor.email",
+        "Ops marks a trial signup handled",
+    ),
+)
+
 _TOLERATED = {
-    site.qualified for site in (*GRANT_REQUIRED, *KNOWN_TRANSIENT, *OWNER_CONNECTION_ONLY)
+    site.qualified
+    for site in (*GRANT_REQUIRED, *KNOWN_TRANSIENT, *OWNER_CONNECTION_ONLY, *OPS_ROLE_REQUIRED)
 }
 
 
@@ -852,17 +1003,46 @@ _ROW_HELPERS = frozenset(
 
 
 def model_tables() -> dict[str, tuple[str, str]]:
-    """`{ORM class name: (schema, table)}`, read out of `models/models.py`."""
-    tree = ast.parse(MODELS_PATH.read_text(encoding="utf-8"))
+    """`{ORM class name: (schema, table)}` for every mapped class in the package.
+
+    Discovered, not listed: any module under `PACKAGE_ROOT` (migrations aside)
+    that defines a class with a constant `__tablename__` counts. Reading only
+    `models/models.py` hid every model in `models/agent_chat.py`,
+    `models/platform_data.py`, `models/shopee_metrics.py`, the ingest ledgers
+    and the rest, so their mutations never reached the cross-check (W51 N4).
+    A class name mapped to two different tables would make the name-based scan
+    attribute mutations to the wrong table, so that fails here instead.
+    """
     mapping: dict[str, tuple[str, str]] = {}
+    origin: dict[str, Path] = {}
+    for path in _source_files():
+        for name, qualified in _module_tables(ast.parse(path.read_text(encoding="utf-8"))):
+            if name in mapping and mapping[name] != qualified:
+                raise AssertionError(
+                    f"two mapped classes named {name}: {origin[name]} -> {mapping[name]} and "
+                    f"{path} -> {qualified}; the scan resolves models by name, so rename one"
+                )
+            mapping[name] = qualified
+            origin[name] = path
+    return mapping
+
+
+def _module_tables(tree: ast.Module) -> list[tuple[str, tuple[str, str]]]:
+    """`(class name, (schema, table))` for each top-level mapped class in one module."""
+    out: list[tuple[str, tuple[str, str]]] = []
     for node in tree.body:
         if not isinstance(node, ast.ClassDef):
             continue
         table, schema = None, "public"
         for stmt in node.body:
-            if not isinstance(stmt, ast.Assign):
+            if isinstance(stmt, ast.Assign):
+                names = {t.id for t in stmt.targets if isinstance(t, ast.Name)}
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                names = {stmt.target.id}
+            else:
                 continue
-            names = {t.id for t in stmt.targets if isinstance(t, ast.Name)}
+            if stmt.value is None:
+                continue
             if "__tablename__" in names and isinstance(stmt.value, ast.Constant):
                 table = str(stmt.value.value)
             if "__table_args__" in names:
@@ -870,8 +1050,8 @@ def model_tables() -> dict[str, tuple[str, str]]:
                     if key == "schema":
                         schema = value
         if table is not None:
-            mapping[node.name] = (schema, table)
-    return mapping
+            out.append((node.name, (schema, table)))
+    return out
 
 
 def _dict_items(node: ast.expr) -> tuple[list[str], list[str]]:
@@ -1161,8 +1341,8 @@ def _value_model(
     return None, "none"
 
 
-def _grants(engine: Engine) -> set[tuple[str, str, str]]:
-    """Every (schema, table, privilege) `juli_app` holds, table- OR column-level.
+def _grants(engine: Engine, role: str = RUNTIME_ROLE) -> set[tuple[str, str, str]]:
+    """Every (schema, table, privilege) `role` (default `juli_app`) holds, table- OR column-level.
 
     `role_table_grants` alone was the whole picture until #1973. Migration 065
     grants `UPDATE (email, display_name, updated_at) ON public.users` -- a
@@ -1188,8 +1368,8 @@ def _grants(engine: Engine) -> set[tuple[str, str, str]]:
         "FROM information_schema.role_column_grants WHERE grantee = :role"
     )
     with engine.connect() as conn:
-        held = {tuple(row) for row in conn.execute(table_sql, {"role": RUNTIME_ROLE})}
-        held |= {tuple(row) for row in conn.execute(column_sql, {"role": RUNTIME_ROLE})}
+        held = {tuple(row) for row in conn.execute(table_sql, {"role": role})}
+        held |= {tuple(row) for row in conn.execute(column_sql, {"role": role})}
     return held
 
 
@@ -1229,6 +1409,23 @@ def test_every_mutated_table_grants_the_privilege_it_needs():
         f"  {s.schema}.{s.table} needs {s.privilege} -- {s.why} ({s.path}: {s.source_line!r})"
         for s in missing
     )
+
+
+@requires_postgres
+def test_every_ops_mutation_holds_its_juli_ops_grant():
+    """The Ops path's writes hold their verb on `juli_ops`, and `juli_app` has none of them."""
+    with owner_sync_engine() as engine:
+        ops_held = _grants(engine, OPS_ROLE)
+        app_held = _grants(engine)
+
+    missing = [site for site in OPS_ROLE_REQUIRED if site.qualified not in ops_held]
+    leaked = sorted(site.qualified for site in OPS_ROLE_REQUIRED if site.qualified in app_held)
+
+    assert not missing, "juli_ops is missing a privilege its own code path needs:\n" + "\n".join(
+        f"  {s.schema}.{s.table} needs {s.privilege} -- {s.why} ({s.path}: {s.source_line!r})"
+        for s in missing
+    )
+    assert leaked == [], f"juli_app holds an Ops-only write privilege: {leaked}"
 
 
 @requires_postgres
@@ -1324,6 +1521,17 @@ def test_the_scan_is_not_vacuous():
         f"the mutation scan resolved only {len(found)} tables; it measured 23 when "
         "written, so it has lost its type inference and is no longer a real net"
     )
+    # W51 N4: models outside models/models.py are seen. `AgentMessage` lives in
+    # models/agent_chat.py and `OrderPriceDetail` in models/order_costs.py.
+    assert model_tables()["AgentMessage"] == ("public", "agent_messages")
+    assert ("public", "agent_messages", "UPDATE") in found, (
+        "the scan no longer sees chat.py's update(AgentMessage) -- it has gone back to "
+        "reading models/models.py only"
+    )
+    assert any(
+        "services/order_costs/store.py" in site
+        for site in found[("public", "order_price_details", "DELETE")]
+    )
 
 
 def test_every_registry_entry_still_names_a_live_call_site():
@@ -1333,7 +1541,7 @@ def test_every_registry_entry_still_names_a_live_call_site():
     falsify is documentation, not a test.
     """
     stale: list[str] = []
-    for site in (*GRANT_REQUIRED, *KNOWN_TRANSIENT, *OWNER_CONNECTION_ONLY):
+    for site in (*GRANT_REQUIRED, *KNOWN_TRANSIENT, *OWNER_CONNECTION_ONLY, *OPS_ROLE_REQUIRED):
         path = REPO_ROOT / site.path
         if not path.is_file():
             stale.append(f"  {site.schema}.{site.table}: missing file {site.path}")

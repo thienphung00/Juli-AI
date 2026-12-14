@@ -3,28 +3,32 @@
 from __future__ import annotations
 
 import asyncio
-import base64
-import hashlib
-import hmac
-import json
 import logging
 import os
-import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.config.runtime import require_env
+from juli_backend.core.security import get_current_user
 from juli_backend.core.security.exceptions import Unauthorized
+from juli_backend.core.security.oauth_state import verify_oauth_state
 from juli_backend.database import get_session
 from juli_backend.integrations.tiktok import (
     AuthenticationError,
     TikTokBusinessAccountHolderAuth,
 )
+from juli_backend.models.models import User
 from juli_backend.services.tiktok.business_account_holder_store import (
     account_holder_merchant_id,
     persist_account_holder_tokens,
+)
+from juli_backend.services.tiktok.business_oauth_start import (
+    ACCOUNT_HOLDER_FLOW,
+    BusinessOAuthStartResult,
+    account_holder_authorize_url,
+    account_holder_redirect_uri,
 )
 
 router = APIRouter(
@@ -51,6 +55,10 @@ NOT_CONFIGURED_DETAIL = (
     "authorization cannot be completed"
 )
 
+#: TikTok answered with a token Juli cannot keep yet (e.g. a long-term advertiser token with no
+#: refresh token or expiry): say so, never "ok" with nothing stored.
+NOT_STORED_DETAIL = "TikTok Business token received but could not be stored"
+
 
 def get_business_account_holder_auth() -> TikTokBusinessAccountHolderAuth | None:
     try:
@@ -72,31 +80,36 @@ def get_business_account_holder_auth() -> TikTokBusinessAccountHolderAuth | None
     )
 
 
-def _verify_state(state: str, app_secret: str) -> uuid.UUID:
-    parts = state.split(".", 1)
-    if len(parts) != 2:
-        raise Unauthorized("Invalid OAuth state")
-
-    encoded, signature = parts
-    expected = hmac.new(app_secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(signature, expected):
-        raise Unauthorized("Invalid OAuth state signature")
-
+@router.get("/start", response_model=BusinessOAuthStartResult)
+async def tiktok_business_account_holder_start(
+    user: User = Depends(get_current_user),
+) -> BusinessOAuthStartResult:
+    """The TikTok account holder authorization URL for the signed-in seller (JWT user only)."""
     try:
-        payload = json.loads(base64.urlsafe_b64decode(encoded))
-        return uuid.UUID(payload["user_id"])
-    except (json.JSONDecodeError, KeyError, ValueError) as exc:
-        raise Unauthorized(f"Malformed OAuth state: {exc}")
+        app_id = require_env("TIKTOK_BUSINESS_APP_ID")
+        app_secret = require_env("TIKTOK_BUSINESS_APP_SECRET")
+    except RuntimeError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=NOT_CONFIGURED_DETAIL
+        ) from None
+    return BusinessOAuthStartResult(
+        authorize_url=account_holder_authorize_url(user.id, app_id=app_id, app_secret=app_secret)
+    )
 
 
 @router.get("/callback", response_model=TikTokBusinessAccountHolderCallbackResult)
 async def tiktok_business_account_holder_callback(
     auth_code: str | None = Query(default=None),
+    code: str | None = Query(default=None),
     state: str | None = Query(default=None),
     auth_client: TikTokBusinessAccountHolderAuth | None = Depends(get_business_account_holder_auth),
     session: AsyncSession = Depends(get_session),
 ) -> TikTokBusinessAccountHolderCallbackResult:
-    """Accept TikTok Business account-holder redirect and exchange ``auth_code``."""
+    """Accept TikTok Business account-holder redirect and exchange ``auth_code``.
+
+    The ``www.tiktok.com/v2/auth/authorize`` redirect carries ``code``; the Business docs name it
+    ``auth_code``. Either is accepted."""
+    auth_code = auth_code or code
     if not auth_code:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -113,7 +126,9 @@ async def tiktok_business_account_holder_callback(
     app_secret = require_env("TIKTOK_BUSINESS_APP_SECRET")
 
     try:
-        user_id = _verify_state(state, app_secret)
+        user_id = verify_oauth_state(
+            state, secret=app_secret, expected_flow=ACCOUNT_HOLDER_FLOW
+        ).user_id
     except Unauthorized as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -126,7 +141,9 @@ async def tiktok_business_account_holder_callback(
     )
 
     try:
-        token_data = await asyncio.to_thread(auth_client.exchange_auth_code, auth_code)
+        token_data = await asyncio.to_thread(
+            auth_client.exchange_auth_code, auth_code, redirect_uri=account_holder_redirect_uri()
+        )
     except AuthenticationError as exc:
         logger.warning(
             "tiktok_business_account_holder_token_exchange_failed",
@@ -141,7 +158,8 @@ async def tiktok_business_account_holder_callback(
             detail="TikTok token exchange failed",
         ) from None
 
-    await persist_account_holder_tokens(session, token_data, user_id=user_id)
+    if not await persist_account_holder_tokens(session, token_data, user_id=user_id):
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=NOT_STORED_DETAIL)
     await session.commit()
 
     expires_in = token_data.get("expires_in") or token_data.get("access_token_expire_in")

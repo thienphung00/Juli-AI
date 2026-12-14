@@ -16,10 +16,10 @@ from juli_backend.services.shopee_builder import llm
 from tests.unit.test_shopee_keywords import _ops_client, _shopee_shop
 
 SHAPES = [
-    Title("1", "ORY Găng tay tự hủy sinh học 100 chiếc - Có VAT"),
-    Title("2", "ORY Găng tay tự hủy sinh học 50 chiếc, giá rẻ"),
-    Title("3", "STAHAUS Túi đựng thực phẩm phân hủy sinh học (500ml)"),
-    Title("4", "STAHAUS Túi đựng thực phẩm phân hủy sinh học x2 lần"),
+    Title("1", "ClientShopB Găng tay tự hủy sinh học 100 chiếc - Có VAT"),
+    Title("2", "ClientShopB Găng tay tự hủy sinh học 50 chiếc, giá rẻ"),
+    Title("3", "BRANDB Túi đựng thực phẩm phân hủy sinh học (500ml)"),
+    Title("4", "BRANDB Túi đựng thực phẩm phân hủy sinh học x2 lần"),
     Title("5", "1 găng tay nitrile size L"),
     Title("6", "2 găng tay nitrile size M"),
 ]
@@ -50,7 +50,7 @@ def test_numbers_collapse_and_fragments_never_become_keywords():
     assert found["găng tay nitrile"].item_ids == ("5", "6")
     assert found["găng tay"].item_ids == ("1", "2", "5", "6")
     joined = f" | {' | '.join(found)} | "
-    for fragment in ("có vat", "tay tự hủy sinh", "đựng thực |", "hủy sinh học stahaus", "size"):
+    for fragment in ("có vat", "tay tự hủy sinh", "đựng thực |", "hủy sinh học brandb", "size"):
         assert fragment not in joined, fragment
     assert not any(ch.isdigit() for k in found for ch in k)
 
@@ -65,10 +65,10 @@ def test_phrases_never_cross_punctuation_or_cut_a_compound():
 
 def test_each_title_keeps_its_own_brand():
     found = _keywords()
-    assert found["ory găng tay"].item_ids == ("1", "2")
-    assert found["stahaus túi đựng thực phẩm"].item_ids == ("3", "4")
-    assert not any(k.startswith("ory ") and "thực phẩm" in k for k in found)
-    assert not any(k.startswith("stahaus ") and "găng" in k for k in found)
+    assert found["clientshopb găng tay"].item_ids == ("1", "2")
+    assert found["brandb túi đựng thực phẩm"].item_ids == ("3", "4")
+    assert not any(k.startswith("clientshopb ") and "thực phẩm" in k for k in found)
+    assert not any(k.startswith("brandb ") and "găng" in k for k in found)
 
 
 def test_a_sub_phrase_is_dropped_unless_it_stands_alone_or_is_a_head():
@@ -116,7 +116,7 @@ def test_a_valid_answer_is_kept_and_a_near_word_is_returned_for_the_owner_to_tic
     # Titles the model's seeds never mention keep their deterministic candidates.
     assert {"3", "4", "5", "6"} <= {i for c in out.seeds for i in c.item_ids}
     assert client.calls[0]["schema"] == "shop_keyword_seeds"
-    assert "ORY Găng tay" in client.calls[0]["user"]
+    assert "ClientShopB Găng tay" in client.calls[0]["user"]
 
 
 def test_a_near_word_without_a_real_source_title_is_dropped():
@@ -134,7 +134,7 @@ def test_the_titles_hash_changes_only_with_the_titles_or_brand():
     base = llm_seeds.titles_hash(SHAPES)
     assert base == llm_seeds.titles_hash(list(reversed(SHAPES)))
     assert base != llm_seeds.titles_hash(SHAPES[:-1])
-    assert base != llm_seeds.titles_hash(SHAPES, "ORY")
+    assert base != llm_seeds.titles_hash(SHAPES, "ClientShopB")
 
 
 # ------------------------------------------------------------------------------ the route

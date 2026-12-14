@@ -44,16 +44,29 @@ def bank_tiktok_shop(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, An
     return path, build_sqlite(path, tiktok=True)
 
 
+@pytest.fixture(scope="session")
+def bank_long_shop(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Any]:
+    """The same world with months of history and per-product traffic (`"world": "long"`)."""
+    path = tmp_path_factory.mktemp("chat_bank_long") / "shop.sqlite"
+    return path, build_sqlite(path, long=True)
+
+
 @pytest.mark.parametrize("case", [_param(c) for c in CASES])
 async def test_bank_case(
     case: dict[str, Any],
     bank_shop: tuple[Path, Any],
     bank_tiktok_shop: tuple[Path, Any],
+    bank_long_shop: tuple[Path, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     runner.ungate_if_asked(case, monkeypatch)
     platform = case.get("platform", "shopee")
-    path, shop_id = bank_tiktok_shop if platform == "tiktok" else bank_shop
+    if platform == "tiktok":
+        path, shop_id = bank_tiktok_shop
+    elif case.get("world") == "long":
+        path, shop_id = bank_long_shop
+    else:
+        path, shop_id = bank_shop
     async with sqlite_factory(path) as factory:
         clock = datetime.fromisoformat(case["now"]) if case.get("now") else None
         data = SqliteServiceData(

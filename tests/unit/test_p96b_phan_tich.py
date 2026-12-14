@@ -3,7 +3,7 @@
 - The product table ranks every KPI by its own number: Lượt xem / CTR / CTOR come from the
   traffic sources (L1: a "Lượt xem" click used to show ₫ GMV / ngày).
 - A product whose GMV per day fell materially against the previous window is "cần chú ý" (M1:
-  ORY showed "0 chỉ số cần chú ý" with GMV −10,5 % and one product at −132.192đ / ngày).
+  Client shop B showed "0 chỉ số cần chú ý" with GMV −10,5 % and one product at −132.192đ / ngày).
 - A product a hair under the shop median is not flagged (M2: "▼ 0,0 %").
 """
 
@@ -57,7 +57,7 @@ async def test_funnel_measures_are_refused_for_a_price_lever_with_the_reason(ses
 # =========================================================================== M1: previous window
 
 
-def _ory_like_ranking(**over):
+def _client_shop_b_like_ranking(**over):
     rows = [
         {
             "id": "26107129526",
@@ -82,7 +82,7 @@ def _ory_like_ranking(**over):
 
 
 def test_a_material_fall_against_the_previous_window_is_an_item_with_that_fall_at_stake():
-    items = critical.previous_items(_ory_like_ranking(), {"26107129526": "ctor"})
+    items = critical.previous_items(_client_shop_b_like_ranking(), {"26107129526": "ctor"})
     assert [it["product_id"] for it in items] == ["26107129526"]
     it = items[0]
     assert it["kind"] == "below_previous" and it["kpi"] == "gmv"

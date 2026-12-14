@@ -280,7 +280,7 @@ def add_on_offer(certain: Mapping[str, Any], aov_lift: Band) -> OfferCost | None
 
 
 def combo_fee_rate(env: RecoEnv, item_ids: Sequence[str]) -> Decimal:
-    """P100-C (J, verified on a real ORY order): Shopee's % fees (phí cố định, dịch vụ, xử lý giao
+    """P100-C (J, verified on a real B order): Shopee's % fees (phí cố định, dịch vụ, xử lý giao
     dịch) are charged on the item total after the combo, so the discount saves them. The mean
     % rate of the combo's products' fee formulas; 0 when none has one (the gross discount)."""
     schedule = getattr(env, "schedule", None)  # test fakes carry no fee schedule
@@ -367,7 +367,7 @@ def combo_facts(spec: sp.ComboSpec, env: RecoEnv) -> ComboFacts:
             if u >= floor_units:
                 near.append(lowest - u)
     # P100 B.10 (owner, 2026-11-13): E2 counts every order one unit under a "mua 2" tier as
-    # reaching it -- an upper bound (ORY: 45 of 46 orders, AOV +91,6 %), not a measurement. The
+    # reaching it -- an upper bound (shop B: 45 of 46 orders, AOV +91,6 %), not a measurement. The
     # reach is measured only once the shop's own orders show a combo discount (it has run one):
     # the rise in the share of these products' orders at a tier while it ran (2026-11-15: the
     # near share stayed a 100 % take-up of every one-unit order -- sample shop ΔGMV +4,3 tr on

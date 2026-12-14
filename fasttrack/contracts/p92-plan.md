@@ -152,7 +152,7 @@ first accept the seller signs in at demo.app-juli.com with her e-mail and a 6-di
   prices are context, not a trigger.
 - **Collection**: the Connector reads public Shopee search pages weekly for each product's 1–3 main keywords
   (from the keyword table): page-1 listings (name, shop name, price, price range, sold/month, item id, image
-  id), no login, no buyer data, background tab, ORY pilot only, drift handling as the other readers. New
+  id), no login, no buyer data, background tab, client shop B pilot only, drift handling as the other readers. New
   ingest dataset → the existing `market_listing_snapshots` / `market_keyword_snapshots`. Juli matches similar
   listings (same keyword, pack-normalised) and computes price per unit (per hộp / 100 cái / 500 ml / cuộn …).
   Data older than 14 days shows its date and a "cũ" chip.

@@ -62,7 +62,7 @@ def test_the_own_title_leaves_the_pack_to_the_variation():
 
 
 def test_similarity_is_shared_content_words():
-    assert up.similarity("Nước rửa chén Ory 500ml", "Nước rửa chén hương chanh 500ml") > 0.4
+    assert up.similarity("Nước rửa chén ClientShopB 500ml", "Nước rửa chén hương chanh 500ml") > 0.4
     assert up.similarity("Nước rửa chén", "Găng tay cao su") == 0
 
 
@@ -89,7 +89,9 @@ def _cards():
         _row(4, "Nước rửa chén 2 chai 500ml", 200_000),  # 100 000 per 500 ml
         _row(5, "Nước rửa chén cao cấp 500ml", 1_000, ad=True),
         _row(6, "Găng tay cao su hộp 100 cái", 50_000),  # another unit and words
-        _row(7, "Nước rửa chén Ory 500ml", 90_000, item="1002"),  # the product's own listing
+        _row(
+            7, "Nước rửa chén ClientShopB 500ml", 90_000, item="1002"
+        ),  # the product's own listing
     ]
 
 
@@ -100,7 +102,7 @@ def _variations(price=90_000, pack=1):
 def _compute(cards=None, **over):
     args = {
         "item_id": "1002",
-        "name": "Nước rửa chén Ory 500ml",
+        "name": "Nước rửa chén ClientShopB 500ml",
         "keywords": [KW],
         "captures": {KW: (CAPTURED, _cards() if cards is None else cards)},
         "variation_rows": _variations(),

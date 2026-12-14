@@ -616,6 +616,8 @@ async def measurement_states(
             # B4: an applied ads card's Thực tế vs Dự kiến on its campaign's own days
             "ads_actual": m.get("ads_actual"),
             "reverted": view.reverted,
+            # D423: a frozen closed card's figures are final; the screen shows them as sent
+            "frozen": bool(m.get("frozen")),
         }
         state = lifecycle_sweep.api_fields(life.get(p.id), today, card.get("change_kind"))
         tail = {**state, **_optimize_fields(p, card, state, row, extra)}

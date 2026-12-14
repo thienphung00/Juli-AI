@@ -33,6 +33,8 @@ METRICS_VI = {
     "ctor": "CTOR",
     "profit": "Lợi nhuận",
     "margin": "Biên lợi nhuận",
+    "margin_gross": "Biên gộp",
+    "margin_contribution": "Biên đóng góp",
     "ads_spend": "Chi phí quảng cáo",
     "roas": "ROAS",
     "roas_break_even": "ROAS hoà vốn",
@@ -47,6 +49,7 @@ METRICS_VI = {
     "cost_ads": "Quảng cáo",
     "cost_affiliate": "Tiếp thị liên kết",
     "cost_offers": "Ưu đãi",
+    "cancelled_orders": "Đơn hủy sau xác nhận",
 }
 KINDS_VI = {
     "product_discount": "Chương Trình Của Shop",

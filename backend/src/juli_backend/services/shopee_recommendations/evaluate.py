@@ -57,6 +57,7 @@ from juli_backend.services.shopee_profit.whatif import (
 )
 from juli_backend.services.shopee_recommendations import config, current
 from juli_backend.services.shopee_recommendations.ads_cost import budget_raise_extra_per_day
+from juli_backend.services.shopee_recommendations.discount_base import discount_base
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.kinds import spec
 from juli_backend.services.shopee_recommendations.model import Candidate, Evaluation, ProfitModel
@@ -475,16 +476,18 @@ def _refuse(reason: str) -> Evaluation:
 
 
 def new_price(env: RecoEnv, kind: str, sku: str, inputs: Mapping[str, Any]) -> Decimal | None:
-    """The price a SKU gets: a percent off the list price, a percent of today's price, or (P92 B-4)
-    the final price the seller typed."""
+    """The price a SKU gets: a %GIẢM off its discount base (today's price for Flash Sale /
+    Chương Trình Của Shop, Q97 / TD-07; Giá gốc for Shopee's own programmes), a percent of
+    today's price, or (P92 B-4) the final price the seller typed."""
     current = env.current_price(sku)
     listed = env.list_price(sku)
     if inputs.get("final_price") is not None:
         return D(inputs["final_price"])
     if kind in ("product_discount", "flash_sale", "program_registration"):
-        if listed is None:
+        base = discount_base(kind, current, listed)
+        if base is None:
             return None
-        return round_down_to(listed * (ONE - D(inputs.get("discount_pct", 0)) / 100), Decimal(100))
+        return round_down_to(base * (ONE - D(inputs.get("discount_pct", 0)) / 100), Decimal(100))
     if current is None:
         return None
     # P96: a percent change rounds to the nearest 100 đ (a typed price never rounds)

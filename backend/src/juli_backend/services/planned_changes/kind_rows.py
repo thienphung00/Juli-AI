@@ -39,7 +39,11 @@ INPUT_COLUMNS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Ngân sách ngày (đ)",
         ("ngan sach ngay (d)", "ngan sach ngay", "ngan sach", "daily budget", "budget"),
     ),
-    ("roas", "ROAS mục tiêu", ("roas muc tieu", "roas", "roas target")),
+    (
+        "roas",
+        "Mục tiêu ROAS",
+        ("muc tieu roas", "roas muc tieu", "roas", "roas target"),
+    ),
     ("start", "Bắt đầu", ("bat dau", "ngay bat dau", "start")),
     ("end", "Kết thúc", ("ket thuc", "ngay ket thuc", "end")),
     (
@@ -49,7 +53,17 @@ INPUT_COLUMNS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
     ("discount_type", "Kiểu giảm", ("kieu giam", "loai giam", "discount type")),
     ("value", "Mức giảm", ("muc giam", "gia tri giam", "discount", "value")),
-    ("min_spend", "Đơn tối thiểu (đ)", ("don toi thieu (d)", "don toi thieu", "min spend")),
+    (
+        "min_spend",
+        "Giá trị đơn hàng tối thiểu (đ)",
+        (
+            "gia tri don hang toi thieu (d)",
+            "gia tri don hang toi thieu",
+            "don toi thieu (d)",
+            "don toi thieu",
+            "min spend",
+        ),
+    ),
     ("max_value", "Giảm tối đa (đ)", ("giam toi da (d)", "giam toi da", "max value")),
     ("scope", "Phạm vi", ("pham vi", "scope", "loai voucher")),
     ("usage_limit", "Số lượt dùng", ("so luot dung", "usage limit", "so luong ma")),

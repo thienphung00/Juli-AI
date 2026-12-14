@@ -364,7 +364,7 @@ def test_owner_without_a_row_keeps_access_until_the_backfill_and_the_backfill_is
 async def test_get_v1_shops_lists_the_shop_for_an_invited_member(owner_engine):
     """GET /v1/shops runs after ``get_current_user`` committed (no user GUC left): it must
     read under the user's scope, or the membership-aware policy hides every shop and an
-    invited member lands on the sample shop (ORY, 2026-11-12)."""
+    invited member lands on the sample shop (client shop B, 2026-11-12)."""
     from starlette.requests import Request
 
     from juli_backend.api.routes.shops import list_shops

@@ -3,7 +3,7 @@
 - **Calibration** per (change_kind, metric): each observation is measured / predicted-mid with
   the variance of the measurement; inverse-variance pooled within the shop; the factor the
   prediction uses is shrunk to the prior (``prediction.factor_from``: ``MIN_SHOP_RESULTS`` = 5,
-  ``K`` = 5). ORY learns from ORY only -- there is no pooled state.
+  ``K`` = 5). Client shop B learns from client shop B only -- there is no pooled state.
 - **Coverage**: the share of results inside the predicted P10-P90; below 70 % the range widens,
   above 95 % it narrows (``range_scale``).
 - **Bundles**: stacked / mega_sale changes are measured as one bundle and excluded from the

@@ -104,7 +104,7 @@ describe("Thời hạn tab", () => {
       "An Diệp Home",
       "Mẹ Bông Kids",
       "Gốm Hà Nam",
-      "Mỹ phẩm Thảo Nhi",
+      "Mỹ phẩm Lan Chi",
       "ClientShopA Vietnam Store",
       "Shop Mới",
     ]);

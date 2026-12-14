@@ -107,6 +107,16 @@ def test_components_are_the_g10_set_with_known_layers(comps):
     assert feature == ["cards", "chat", "forecast", "jobs", "market"]
 
 
+def test_eval_tooling_belongs_to_pipeline_not_forecast(comps, tracked):
+    """eval/ holds debt ratchets, test-quality detectors, baselines: pipeline tooling (W51 N2)."""
+    eval_files = [p for p in tracked if p.startswith("eval/")]
+    assert "eval/ratchets.py" in eval_files
+    assert "eval/quality_detectors.py" in eval_files
+    assert {p: comp.component_of(p, comps) for p in eval_files} == dict.fromkeys(
+        eval_files, "pipeline"
+    )
+
+
 def test_component_rules_and_docs_resolve(comps):
     rules = comp.load_rules(REPO)
     ids = [r.id for r in rules]

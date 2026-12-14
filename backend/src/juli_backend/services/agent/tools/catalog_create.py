@@ -575,7 +575,7 @@ def create_body(plan: ListingPlan, *, title: str, description: str) -> dict[str,
 
 def _vn_time(moment: datetime) -> str:
     local = moment.astimezone(_SHOP_TZ)
-    return local.strftime("%H:%M %d/%m/%Y")
+    return local.strftime("%d/%m/%Y %H:%M")
 
 
 def handle_create_product(

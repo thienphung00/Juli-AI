@@ -26,6 +26,8 @@ export interface CardLifecycle {
   readonly closed_at: string | null;
   readonly closed_reason: string | null;
   readonly can_replan: boolean;
+  /** UTC moment the change reached TikTok (first landed write, 'Đã làm', or promotion start). */
+  readonly executed_at?: string | null;
   readonly outside_changes?: readonly OutsideChange[];
 }
 
@@ -129,6 +131,7 @@ function rowOf(raw: unknown): CardLifecycle | null {
     closed_at: str(r.closed_at),
     closed_reason: str(r.closed_reason),
     can_replan: r.can_replan === true,
+    executed_at: str(r.executed_at),
     outside_changes: outsideOf(r.outside_changes),
   };
 }

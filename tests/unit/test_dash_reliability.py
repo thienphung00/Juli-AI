@@ -169,3 +169,33 @@ async def test_seeded_shop_below_70_is_dash_on_every_screen(session, monkeypatch
     for row in (today, frozen, base):
         assert row["profit_30d"] is None and row["margin_pct"] is None
     assert today["gmv_30d"] > 0 and ov["kpi_strip"]["gmv"]["value"] > 0
+
+
+# -- B10-profit-gate-r1-live-x: a shown GMV with no share withholds (A M169) -----------------------
+
+
+@pytest.mark.parametrize("shop_gmv", [0, -1])
+def test_a_shown_gmv_of_zero_withholds_the_profit_never_passes_on_known_orders(shop_gmv):
+    """Stored Seller Centre totals of 0 (Q118) with order lines that carry orders: the response
+    shows a GMV, the share cannot be computed, so profit and every margin are withheld."""
+    fig = _fig(1_000_000, shop_gmv)
+    assert fig.profit is not None and fig.orders > 0  # the raw figure exists
+    assert fig.gmv_share_pct is None
+    out = gate_profit(fig)
+    assert (out.profit, out.margin_pct, out.product_profit) == (None, None, None)
+    assert out.withheld is True
+
+
+def test_a_shown_gmv_with_no_known_cost_withholds():
+    """Shown GMV > 0, known cost 0: share 0.0 % -> withheld (or no figure at all)."""
+    pairs = [_pair("o1", 500_000, 4)]  # no cost: the order's profit is unknown
+    sp = shop_profit(pairs, campaigns=[AdCampaign("c", ZERO)], product_ad_spend={})
+    out = gate_profit(known_cost_profit(sp, pairs, Decimal(500_000)))
+    assert out.profit is None and out.margin_pct is None
+    assert out.gmv_share_pct in (None, Decimal("0.0"))
+
+
+def test_channel_split_kpis_withhold_when_the_shown_gmv_is_zero():
+    view = _view(1_000_000, 0)
+    fig = shared.shop_profit_of(view)
+    assert fig.profit is None and fig.withheld is True

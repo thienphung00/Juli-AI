@@ -370,6 +370,13 @@ class FakeEntityData(FakeData):
             "cost": sum(r["cost"] for r in sel) if sel or kind == "voucher" else None,
         }
 
+    async def programme_costs(self, a: date, b: date) -> dict[str, Any] | None:
+        """Synthetic Combo part of Ưu đãi: `entity["programme"]` rows {day, combo}, else None."""
+        rows = [r for r in self.entity.get("programme", []) if a <= r["day"] <= b]
+        if not rows:
+            return None
+        return {"lines": len(rows), "combo": sum(r["combo"] for r in rows)}
+
     async def voucher_figures(self, a: date, b: date) -> dict[str, Any] | None:
         """Synthetic `voucher_figures_of` output: per-day voucher rows (orders, GMV, cost of the
         known orders) and the voucher settings as given."""

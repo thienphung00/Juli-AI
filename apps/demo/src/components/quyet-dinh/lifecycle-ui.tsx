@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import {
-  CLOSED_REASON_TEXT,
   OUTSIDE_FIELD_TEXT,
   formatDdMm,
   formatDdMmYyyy,
@@ -84,33 +83,5 @@ export function StartDatePicker({
         value={text}
       />
     </label>
-  );
-}
-
-/** Đo lường's closed cards: still listed, with why and when they closed. */
-export function ClosedCardsList({
-  items,
-  titleFor,
-}: {
-  readonly items: readonly CardLifecycle[];
-  readonly titleFor: (item: CardLifecycle) => string;
-}) {
-  if (items.length === 0) return null;
-  return (
-    <section aria-labelledby="qd-closed" className="qv-closed" data-testid="closed-cards">
-      <h3 className="qv-closed__title" id="qd-closed">
-        Đã đóng
-      </h3>
-      <ul className="qv-closed__list">
-        {items.map((item) => (
-          <li className="qv-closed__row" data-card-id={item.action_card_id} key={item.action_card_id}>
-            <span className="qv-closed__name">{titleFor(item)}</span>
-            <span className="qv-card__meta">
-              {[CLOSED_REASON_TEXT[item.closed_reason ?? ""], formatDdMmYyyy(item.closed_at)].filter(Boolean).join(" · ")}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

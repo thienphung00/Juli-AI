@@ -531,6 +531,8 @@ async def measurement_states(
     """Per executed card: its change set and whether the measurement window has closed (the set is
     done or was cut) -- the card then reads as ``measured`` (``status``; ``execution_status`` keeps
     the proposal's own ``executed``)."""
+    from juli_backend.services.shopee_recommendations import running
+
     wanted = {str(c) for c in card_ids}
     out: dict[str, dict[str, Any]] = {}
     if not wanted:
@@ -555,6 +557,8 @@ async def measurement_states(
                     ],
                     "clean": (cs.result or {}).get("clean"),
                     "ads_actual": _own_ads_actual(cs.result, str(cid)),
+                    # D423: a closed set read in full keeps its figures and verdict
+                    "frozen": running.is_frozen(cs),
                 }
     return out
 

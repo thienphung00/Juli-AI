@@ -33,13 +33,19 @@ from juli_backend.services.analytics_agent import (
     routing,
     summary,
     tool_loop,
+    traffic_table,
     weekly,
     windows,
     writer,
 )
 from juli_backend.services.analytics_agent import cards as cardstage
 from juli_backend.services.analytics_agent.cards_service import ServiceCardEngine
-from juli_backend.services.analytics_agent.chains import CHAIN_METRIC, ChainResult, run_chain
+from juli_backend.services.analytics_agent.chains import (
+    CHAIN_METRIC,
+    LEDGER_METRICS,
+    ChainResult,
+    run_chain,
+)
 from juli_backend.services.analytics_agent.data_service import ServiceData, SessionFactory
 from juli_backend.services.analytics_agent.frames import contract as frames_contract
 from juli_backend.services.analytics_agent.frames import writer as frames_writer
@@ -97,6 +103,10 @@ LABELS_FOR_OFFER = {
     "ctr": "CTR",
     "ctor": "tỷ lệ chuyển đổi",
     "aov": "AOV",
+    "margin_gross": "biên gộp",
+    "margin_contribution": "biên đóng góp",
+    "cost_offers": "chi phí ưu đãi",
+    "cancelled_orders": "đơn hủy sau xác nhận",
 }
 NO_TIKTOK_CARD_VI = "Chưa có đề xuất cho TikTok"
 #: the window a template widens to when its fixed 7 days hold no data (owner #113)
@@ -161,6 +171,8 @@ class _Out:
         self.sink, self.result = sink, result
         #: the period line on screen (#110 rule 2: once, on top; repeated only when it changes)
         self.meta: dict[str, Any] | None = None
+        #: the product the intent ran on (resolved), for the follow-up carry (owner D435)
+        self.resolved_item: str | None = None
 
     async def emit(self, event: dict[str, Any]) -> None:
         event = _seller_words(event)
@@ -261,6 +273,16 @@ ADS_ENTITIES = frozenset({"campaign", "ads_total", "ad_line", "product_loss"})
 _KEPT_ADS_METRICS = ADS_DEPENDENT_METRICS | frozenset(
     {"break_even", "spend", "profit_per_order", "cpa"}
 )
+#: metrics no chain explains (Tổng quan's profit ladder + cancelled orders): a "why" about one
+#: says so and gives its own figure; the GMV analysis under its name is another metric's answer
+#: (D432)
+NO_CHAIN_METRICS = LEDGER_METRICS
+
+
+def no_why_vi(label: str) -> str:
+    return f"Juli chưa giải thích được vì sao {label} thay đổi; đây là số của kỳ này."
+
+
 #: chains whose figures are ads-dependent money whatever metric the router named (the chain's
 #: metric can be rewritten after the gate: it is checked again on the executed chain)
 ADS_CHAINS = frozenset({"profit_change", "cost_change", "ads_change"})
@@ -558,6 +580,7 @@ async def _run(
                 said = f"{i.get('time_phrase') or ''} {i.get('raw_text') or ''}"
                 if two := windows.named_months_of(said, as_of):
                     i["named_month"] = ",".join(two)
+        carried = followup.carry_into(req.text or "", intents, req.previous)
         more = parsed["more"] + parsed["intents"][max_intents or routing.MAX_INTENTS :]
         # owner #115: a pairing the capability table does not have is refused before routing
         refused = {id(i): r for i in intents if (r := applies.refusal(i, labels)) is not None}
@@ -577,7 +600,7 @@ async def _run(
             else:
                 answers, u = next(replies)
             result.cost_usd += u.cost_usd
-            dec = routing.decide(intent, answers)
+            dec = followup.carry_dec(routing.decide(intent, answers), carried)
             result.routing.append(
                 {
                     "intent": routing.jev_state(intent)["intent"],
@@ -739,6 +762,50 @@ async def _run(
         await out.emit({"type": "more", "items": steps})  # #110 rule 8: next steps as buttons
 
 
+async def _traffic_answer(
+    out: _Out,
+    result: AnswerResult,
+    data: DataPort,
+    jev: JevPort,
+    labels: LabelTable,
+    intent: dict[str, Any],
+    dec: dict[str, Any],
+    as_of: date,
+    latest: date | None,
+    restated: str,
+) -> None:
+    """B10: the traffic set of the named products over any window (`traffic_table`), by code."""
+    await out.emit(present.status("checking_data"))
+    got = await traffic_table.run(data, jev, labels, intent, dec, as_of, latest)
+    if got.choice is not None:
+        opts = got.choice["options"]
+        await out.emit(
+            {
+                "type": "needs_choice",
+                "item": "product",
+                "question_vi": routing.QUESTION_VI["product"],
+                "options": opts,
+                "pending": {
+                    "intent": intent,
+                    "dec": {
+                        k: v
+                        for k, v in got.choice["dec"].items()
+                        if k not in ("remaining", "outcome")
+                    },
+                    "remaining": [["product", [o["value"] for o in opts]]],
+                    "turns": dec.get("turns", 0),
+                    "restated": restated,
+                    "anchor": as_of.isoformat(),
+                },
+            }
+        )
+        result.stop_reasons.append("needs_choice")
+        return
+    for ev in got.events:
+        await out.emit(ev)
+    result.stop_reasons.append(got.stop)
+
+
 def _month_not_started(intent: dict[str, Any], dec: dict[str, Any], as_of: date) -> str | None:
     """ "mm/yyyy" when the seller named a month whose first day is after the newest data day."""
     if dec.get("window") != "named_month_vs_previous" or not intent.get("named_month"):
@@ -782,6 +849,7 @@ async def _answer(
     """One intent's answer, then (J-H1) a written summary of its structured events. The chain path
     writes its own explanation; a text stream already present means nothing is added."""
     mark, cards_mark = len(result.events), len(result.cards)
+    stops = len(result.stop_reasons)
     held = _Held(out)
     try:
         await _answer_inner(
@@ -804,6 +872,11 @@ async def _answer(
             result.routing.append(
                 {"step": "summary", "template": meta["template"], "issues": meta["issues"]}
             )
+    # owner D435: the product and period this answer ran on, for a "còn …" follow-up (before the
+    # frame's own kept result, which stays the intent's last `kept` event)
+    carry = followup.carry_of(intent, dec, held.resolved_item, result.stop_reasons[stops:])
+    if carry is not None:
+        await out.emit({"type": followup.KEPT_EVENT, "kept": carry})
     await _frame(out, result, llm, req, dec, held, mark, cards_mark, labels, restated)
 
 
@@ -1060,6 +1133,9 @@ async def _answer_inner(
             await out.emit(_ads_dash(labels, gate_metric))
             result.stop_reasons.append("data_answer")
             return
+    if dec.get("lookup") == "traffic_table" and _platform_has_analytics(req.platform):
+        await _traffic_answer(out, result, data, jev, labels, intent, dec, as_of, latest, restated)
+        return
     item_id: str | None = dec.get("item_id")
     if dec.get("scope") == "product" and not item_id and intent.get("product_phrase"):
         prod, u = await routing.resolve_product(data, jev, intent)
@@ -1089,10 +1165,21 @@ async def _answer_inner(
             )
             result.stop_reasons.append("needs_choice")
             return
+    out.resolved_item = item_id if dec.get("scope") == "product" else None
     if dec.get("lookup") in routing.NOW_LOOKUPS:  # B2: stock / market price, by code, no card
         await out.emit(present.status("checking_data"))
         if dec["lookup"] == "stock":
             now_events = await now_answers.stock_answer(data, item_id, latest or as_of)
+        elif dec["lookup"] == "freshness":
+            now_events = now_answers.freshness_answer(latest)
+        elif dec["lookup"] == "open_cards":
+            now_events = now_answers.open_cards_answer(
+                await data.open_cards(), labels, latest or as_of
+            )
+        elif dec["lookup"] == "plan_month":
+            now_events = now_answers.plan_month_answer(
+                await data.plan_month(), routing.forecast_asked(intent), latest or as_of
+            )
         else:
             now_events = await now_answers.market_answer(data, item_id, None, latest or as_of)
         for ev in now_events:
@@ -1131,6 +1218,7 @@ async def _answer_inner(
             as_of,
             item_id=item_id,
             item_name=names.get(item_id) if item_id else None,
+            figure_only=mode == "lookup" and dec.get("lookup") in (None, "metric_total"),
             **kw,
         )
         if not answers:
@@ -1148,6 +1236,9 @@ async def _answer_inner(
             await out.emit(a)
         result.stop_reasons.append("data_answer")
         return
+    no_why = mode == "why" and dec.get("metric") in NO_CHAIN_METRICS
+    if no_why:  # D432: no chain explains it -> say so, give its own figure, never GMV's analysis
+        mode, dec = "lookup", {**dec, "lookup": "metric_total"}
     if mode == "lookup":
         metric = dec.get("metric") or lookup.default_metric(dec.get("chain"))
         if dec.get("lookup") == "channel_breakdown" and (
@@ -1199,6 +1290,8 @@ async def _answer_inner(
                 carry["top_item"] = ans["rows"][0].get("item_id")
                 if declines:
                     carry["top_decliner"] = carry["top_item"]
+        if no_why:
+            ans["notes_vi"] = [no_why_vi(labels.metric(str(metric))), *ans.get("notes_vi", [])]
         await out.emit(ans)
         result.stop_reasons.append("data_answer")
         return

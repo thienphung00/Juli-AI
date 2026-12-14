@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +19,11 @@ from sqlalchemy.pool import NullPool
 
 from juli_backend.models.platform_data import PlatformPromotion
 from juli_backend.models.shop_proposals import ShopProposal
+from juli_backend.models.shopee_metrics import (
+    ShopeeProductMetricsDaily,
+    ShopeeShopMetricsDaily,
+    ShopeeSourceMetricsDaily,
+)
 from juli_backend.models.stock_alert import ShopeeStockHistory
 from tests.support.shopee_analytics import CUR_END, CUR_START
 from tests.support.shopee_reco import seed_reco_shop
@@ -88,6 +93,67 @@ def extras(sid: uuid.UUID) -> list[Any]:
     return out
 
 
+LONG_START = date(2026, 6, 1)
+LONG_END = date(2026, 10, 7)
+#: the long world: item 1002 has no traffic rows on these days (missing, not 0)
+LONG_GAP = (date(2026, 8, 10), date(2026, 8, 14))
+
+
+def long_history(sid: uuid.UUID) -> list[Any]:
+    """The `long` world (B10 traffic table): the shop's days from `LONG_START` up to the day the
+    seeded fortnight starts (shop totals + two products' orders), and per-product traffic rows
+    for items 1001 and 1002 on every day to `LONG_END` (invented, deterministic figures)."""
+    first_seeded = date(2026, 9, 24)
+    out: list[Any] = []
+    for i in range((LONG_END - LONG_START).days + 1):
+        day = LONG_START + timedelta(days=i)
+        if day < first_seeded:
+            out.append(
+                ShopeeShopMetricsDaily(
+                    shop_id=sid,
+                    day=day,
+                    order_type="confirmed",
+                    gmv=275_000,
+                    orders=5,
+                    units=5,
+                    views=1000 + i % 7,
+                    product_clicks=60 + i % 3,
+                    complete=True,
+                    sources={},
+                    detail={},
+                )
+            )
+            for item, orders in (("1001", 2 + i % 2), ("1002", 1)):
+                out.append(
+                    ShopeeProductMetricsDaily(
+                        shop_id=sid,
+                        day=day,
+                        order_type="confirmed",
+                        item_id=item,
+                        gmv=100_000 * orders,
+                        orders=orders,
+                        units=orders,
+                        source="order_lines",
+                    )
+                )
+        for item, views, clicks in (("1001", 600 + i % 5, 30 + i % 3), ("1002", 300, 12)):
+            if item == "1002" and LONG_GAP[0] <= day <= LONG_GAP[1]:
+                continue
+            out.append(
+                ShopeeSourceMetricsDaily(
+                    shop_id=sid,
+                    day=day,
+                    item_id=item,
+                    source="the_san_pham_khac",
+                    views=views,
+                    clicks=clicks,
+                    orders=0,
+                    gmv=0,
+                )
+            )
+    return out
+
+
 async def seed_into(session: AsyncSession) -> uuid.UUID:
     seeded = await seed_reco_shop(session)
     session.add_all(extras(seeded.shop_id))
@@ -95,10 +161,11 @@ async def seed_into(session: AsyncSession) -> uuid.UUID:
     return seeded.shop_id
 
 
-def build_sqlite(path: Path, *, tiktok: bool = False) -> uuid.UUID:
+def build_sqlite(path: Path, *, tiktok: bool = False, long: bool = False) -> uuid.UUID:
     """Create every table in a SQLite file and seed the bank's shop; returns its id. `tiktok`
     is the TikTok variant: the same days, with the ads spend UNKNOWN (NULL, not 0) everywhere,
-    as a TikTok shop without an ads scope has it."""
+    as a TikTok shop without an ads scope has it. `long`: the same shop with months of earlier
+    history and per-product traffic rows (B10: any-window traffic table)."""
     from juli_backend.database.database import Base
 
     async def go() -> uuid.UUID:
@@ -107,6 +174,9 @@ def build_sqlite(path: Path, *, tiktok: bool = False) -> uuid.UUID:
             await conn.run_sync(Base.metadata.create_all)
         async with async_sessionmaker(eng, expire_on_commit=False)() as s:
             sid = await seed_into(s)
+            if long:
+                s.add_all(long_history(sid))
+                await s.flush()
             if tiktok:
                 for sql in (
                     "update shop_metrics_daily set ads_spend = null, ads_gmv = null",

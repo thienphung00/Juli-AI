@@ -1,4 +1,4 @@
-"""P96: the builder's estimates follow the size of the change (bug sweep 2026-11-05, ORY).
+"""P96: the builder's estimates follow the size of the change (bug sweep 2026-11-05, client shop B).
 
 Every test here failed on the code before P96. Pure prediction tests first, then the builder's
 typed versions on the synthetic reco shop (``tests/support/shopee_reco``, SQLite, invented
@@ -119,7 +119,9 @@ async def test_a_discount_runs_its_own_days_and_its_cost_follows_them(session, s
             shop,
             kind="product_discount",
             item_id="1001",
-            variations=[{"variation_id": "", "discount_pct": 20}],
+            # the 80.000 this test was calibrated on, typed: TD-07 takes a % off today's 90.000, so
+            # the old 20 % (off Giá gốc 100.000) is no longer 80.000
+            variations=[{"variation_id": "", "final_price": 80_000}],
             start=start,
             end=end,
         )
@@ -141,7 +143,9 @@ async def test_a_flash_slot_costs_its_hours_and_its_units(session, shop):
             shop,
             kind="flash_sale",
             item_id="1001",
-            variations=[{"variation_id": "", "discount_pct": 20}],
+            # TD-07: a % now comes off today's 90.000; 11 % is 80.100, the cut this test was
+            # calibrated on (20 % off Giá gốc 100.000 was 80.000)
+            variations=[{"variation_id": "", "discount_pct": 11}],
             units=units,
             slot_hours=hours,
         )
@@ -149,9 +153,10 @@ async def test_a_flash_slot_costs_its_hours_and_its_units(session, shop):
     short, day = await flash(2, 1000), await flash(24, 1000)
     # owner #98: cost = the cut x the ENGINE's after-orders in the slot (was 12x: today's orders
     # x hours). The lift also runs for all 24 hours, so the day slot has more orders per hour:
-    # 39.248đ on 2,94 slot orders vs 2.673đ on 0,20 (14,7x)
-    assert day["cost"]["amount"] == pytest.approx(39_248, rel=0.02)
-    assert short["cost"]["amount"] == pytest.approx(2_673, rel=0.02)
+    # 35.401đ on 2,68 slot orders vs 2.623đ on 0,20 (13,5x); TD-07: 11 % off today's 90.000
+    # (it was 39.248đ / 2.673đ at 20 % off Giá gốc, which also read 20 % as the buyer's saving)
+    assert day["cost"]["amount"] == pytest.approx(35_401, rel=0.02)
+    assert short["cost"]["amount"] == pytest.approx(2_623, rel=0.02)
     assert day["cost"]["amount"] > short["cost"]["amount"] * 12
     assert day["cost"]["source"] == "result"
     single = await flash(24, 1)
@@ -190,7 +195,7 @@ async def test_a_voucher_nobody_qualifies_for_gains_nothing(session, shop):
     v = await one(
         session, shop, kind="voucher", discount_type="amount", value=5000, min_spend=10_000_000
     )
-    assert p50(v) in (0, None) and v["cost"]["amount"] == 0  # was +59.920 đ on ORY
+    assert p50(v) in (0, None) and v["cost"]["amount"] == 0  # was +59.920 đ on client shop B
     assert v["break_even"]["reason"] == "no_qualifying_orders"
     assert v["break_even"]["reason_text"] == "Chưa có đơn nào đạt đơn tối thiểu."
 

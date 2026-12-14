@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 
 import { splitMachines } from "../../lib/connector-pairing";
 import { opsApi, type OpsApi } from "../../lib/ops/api";
+import type { NavPlatform } from "../../lib/app-navigation";
+import { PlatformLabels } from "../../lib/platform-labels";
 import { fmtWhen } from "../../lib/ops/format";
 import { isoToDisplay } from "../date-field";
 import type { ConnectorProblem, IngestTokenRow, PairingCode } from "../../lib/ops/types";
@@ -102,19 +104,22 @@ export function OpsShopConsent({
   shopId,
   canEdit,
   api = opsApi,
+  platform = "shopee",
 }: {
   readonly shopId: string;
   readonly canEdit: boolean;
   readonly api?: ConsentApi;
+  /** D399: the shop's marketplace names its seller back office. */
+  readonly platform?: NavPlatform;
 }) {
   return (
     <div style={{ ...card, gap: 10 }}>
-      <OpsShopConnector api={api} canEdit={canEdit} shopId={shopId} />
+      <OpsShopConnector api={api} canEdit={canEdit} platform={platform} shopId={shopId} />
     </div>
   );
 }
 
-function OpsShopConnector({ shopId, canEdit, api }: { readonly shopId: string; readonly canEdit: boolean; readonly api: ConsentApi }) {
+function OpsShopConnector({ shopId, canEdit, api, platform }: { readonly shopId: string; readonly canEdit: boolean; readonly api: ConsentApi; readonly platform: NavPlatform }) {
   const [code, setCode] = useState<PairingCode | null>(null);
   const [tokens, setTokens] = useState<readonly IngestTokenRow[]>([]);
   const [busy, setBusy] = useState(false);
@@ -214,7 +219,7 @@ function OpsShopConnector({ shopId, canEdit, api }: { readonly shopId: string; r
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>
       <h3 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Kết nối dữ liệu</h3>
-      <p style={{ margin: 0, fontSize: 13, color: C.muted }}>Nhập mã vào Juli Connector (hoặc công cụ tải file xuất) để gửi dữ liệu Seller Centre của shop này.</p>
+      <p style={{ margin: 0, fontSize: 13, color: C.muted }}>Nhập mã vào Juli Connector (hoặc công cụ tải file xuất) để gửi dữ liệu {PlatformLabels[platform].sellerCentre} của shop này.</p>
       {canEdit ? (
         <div>
           <button disabled={busy} onClick={() => void issue()} style={SECONDARY} type="button">

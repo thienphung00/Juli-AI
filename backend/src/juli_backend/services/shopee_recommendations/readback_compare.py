@@ -21,7 +21,7 @@ from juli_backend.models.platform_data import PlatformPromotion
 LABELS = {
     "time": "Thời gian",
     "discount": "Mức giảm",
-    "min_spend": "Đơn tối thiểu",
+    "min_spend": "Giá trị đơn hàng tối thiểu",
     "usage": "Lượt sử dụng tối đa",
     "products": "Số sản phẩm",
     "tiers": "Mức ưu đãi",

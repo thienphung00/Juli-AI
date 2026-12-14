@@ -402,3 +402,46 @@ def test_a_listing_kinds_after_column_matches_what_the_importer_does_with_it(kin
         row.after_text = "anything"
         pr._parse_after(row)
         assert row.inputs == {}
+
+
+# ------------------------------------------------------------------- Seller Centre header names
+
+_OLD_HEADERS = {
+    "Mục tiêu ROAS": "ROAS mục tiêu",
+    "Giá trị đơn hàng tối thiểu (đ)": "Đơn tối thiểu (đ)",
+}
+
+
+def test_template_headers_follow_the_seller_centre_names():
+    head = [h for _, h, _ in kr.INPUT_COLUMNS]
+    for new, old in _OLD_HEADERS.items():
+        assert new in head
+        assert old not in head
+    sheets = xlsx_io.read_workbook(pc.build_template())
+    first = sheets[pr.SHEET][0]
+    for new, old in _OLD_HEADERS.items():
+        assert new in first
+        assert old not in first
+
+
+def test_a_file_with_the_old_headers_still_imports():
+    old_header = [_OLD_HEADERS.get(h, h) for h in HEADER]
+    assert old_header != HEADER
+    rows = [
+        _row(ref="R1", kind="Đổi ROAS mục tiêu", campaign=CAMPAIGN, roas="4"),
+        _row(
+            ref="V1",
+            kind="Mã Giảm Giá · đơn tối thiểu",
+            discount_type="%",
+            value="5",
+            min_spend="200.000",
+        ),
+    ]
+    old, old_missing = pr.parse_sheet([old_header, *rows], TODAY)
+    new, new_missing = pr.parse_sheet([HEADER, *rows], TODAY)
+    assert not old_missing and not new_missing
+    assert [(r.spec, r.inputs, r.problems) for r in old] == [
+        (r.spec, r.inputs, r.problems) for r in new
+    ]
+    assert old[0].spec is not None and old[1].spec is not None
+    assert not pr.check_rows(old, _ctx()).rejected

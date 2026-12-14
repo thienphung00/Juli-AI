@@ -641,7 +641,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   qty: "Số lượng",
   pct: "% giảm",
   price: "Giá",
-  limit_per_order: "Giới hạn mỗi đơn",
+  limit_per_order: "Giới hạn sản phẩm mua kèm",
   unit_cost: "Chi phí mỗi quà",
   packaging: "Đóng gói mỗi quà",
   amount: "Giá trị đơn hàng tối thiểu",

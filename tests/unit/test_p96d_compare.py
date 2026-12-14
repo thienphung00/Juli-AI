@@ -1,4 +1,4 @@
-"""P96d: the compare table tells the versions apart (owner report 2026-11-06, ORY).
+"""P96d: the compare table tells the versions apart (owner report 2026-11-06, client shop B).
 
 Four vouchers (5k/99k, 7.500/149k, 10k/199k, 15k/300k) showed the same "Chỉ số chính" AOV after for
 P1-P3 and no break-even; P4 stood on another base without saying so. Synthetic reco shop (SQLite).

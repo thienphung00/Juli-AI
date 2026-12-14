@@ -455,6 +455,7 @@ def _foreign_changes(before, after, shop_id: uuid.UUID) -> list[str]:
 # -- the list itself ------------------------------------------------------------------------------
 
 
+@pytest.mark.timeout(120)  # builds the whole app (every router import); slow under -n 4 load
 def test_the_sample_table_is_pinned_to_real_routes_and_kept_apart():
     from juli_backend.api.app import create_app
 
@@ -542,7 +543,7 @@ async def test_every_sample_read_answers_and_writes_nothing(session, world, trip
         listed = await client.get(
             f"{DEMO}/builder/products", headers=_headers(reviewer_id, sample.shop_id)
         )
-    assert "Găng tay tự hủy sinh học STAHAUS" in listed.text
+    assert "Găng tay tự hủy sinh học BRANDB" in listed.text
 
 
 # -- the sample pin: writes reach the sample shop's own rows only (S2-G) --------------------------

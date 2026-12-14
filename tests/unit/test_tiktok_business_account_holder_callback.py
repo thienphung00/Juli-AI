@@ -2,11 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
-import json
-import secrets
 import uuid
 from unittest.mock import MagicMock
 
@@ -15,6 +10,7 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from juli_backend.core.security.oauth_state import mint_oauth_state
 from juli_backend.integrations.tiktok.exceptions import AuthenticationError
 from juli_backend.integrations.tiktok.merchant import TikTokCapability
 from juli_backend.models.models import TikTokCredential
@@ -33,11 +29,10 @@ TOKEN_FIXTURE = {
 }
 
 
-def _build_state(user_id: uuid.UUID, *, secret: str = APP_SECRET) -> str:
-    payload = json.dumps({"user_id": str(user_id), "nonce": secrets.token_urlsafe(16)})
-    encoded = base64.urlsafe_b64encode(payload.encode()).decode()
-    signature = hmac.new(secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
-    return f"{encoded}.{signature}"
+def _build_state(
+    user_id: uuid.UUID, *, secret: str = APP_SECRET, flow: str = "business_account_holder"
+) -> str:
+    return mint_oauth_state(user_id, secret=secret, flow=flow)
 
 
 @pytest.fixture(autouse=True)
@@ -122,7 +117,10 @@ class TestBusinessAccountHolderCallbackRoute:
         assert "completed" in body["message"].lower()
         assert body["subject_id_present"] is True
         assert body["access_token_expires_in"] == 86400
-        mock_token_exchange.assert_called_once_with("auth_code_123")
+        mock_token_exchange.assert_called_once_with(
+            "auth_code_123",
+            redirect_uri="https://api.app-juli.com/v1/auth/tiktok/business/account-holder/callback",
+        )
 
         raw = resp.text
         assert TOKEN_FIXTURE["access_token"] not in raw

@@ -30,8 +30,8 @@ section 5.
 
 | Name | Where | Default | Purpose |
 |---|---|---|---|
-| `CONNECTOR_FILL_LISTING` | API environment (AWS secret `juli/api/production`) | **off in code** (unset = off) | Server kill switch for the Connector fill-in ("Điền bằng Connector": types an approved title / first description line into the ORY product edit page; never clicks Cập nhật). Off: `GET /v1/ingest/fill/{code}` answers `fill_disabled` and the Demo / Ops button only opens the page. **The owner turns it on after the deploy**: set `CONNECTOR_FILL_LISTING=1` in the AWS secret, run `fetch-secrets.sh` / `refresh-secrets.sh` on the VPS, restart the API. Turn it off the same way to stop. |
-| `RECO_LEARNING_SHOP_IDS` | worker / beat environment | empty | Optional comma-separated Juli shop ids that join the daily recommendation learning step in addition to the shops whose Ops stage is "Pilot đặc biệt". Only needed if ORY is not in stage `pilot` (check Ops > ORY > settings; set the stage rather than the variable if you can). |
+| `CONNECTOR_FILL_LISTING` | API environment (AWS secret `juli/api/production`) | **off in code** (unset = off) | Server kill switch for the Connector fill-in ("Điền bằng Connector": types an approved title / first description line into the client shop B product edit page; never clicks Cập nhật). Off: `GET /v1/ingest/fill/{code}` answers `fill_disabled` and the Demo / Ops button only opens the page. **The owner turns it on after the deploy**: set `CONNECTOR_FILL_LISTING=1` in the AWS secret, run `fetch-secrets.sh` / `refresh-secrets.sh` on the VPS, restart the API. Turn it off the same way to stop. |
+| `RECO_LEARNING_SHOP_IDS` | worker / beat environment | empty | Optional comma-separated Juli shop ids that join the daily recommendation learning step in addition to the shops whose Ops stage is "Pilot đặc biệt". Only needed if client shop B is not in stage `pilot` (check Ops > client shop B > settings; set the stage rather than the variable if you can). |
 | `NEXT_PUBLIC_P91_PLAN` | demo web build | on (anything but `0`) | Kế hoạch (draft plan) screens. `0` switches them off. |
 | `NEXT_PUBLIC_P91_KOL` | demo web build | on (anything but `0`) | KOL screens and the Mẫu KOL step. `0` switches them off. |
 
@@ -63,20 +63,20 @@ Already registered from P90 and unchanged: `card-change-verification` (01:17, 07
 
 ## 5. Post-deploy steps (in this order)
 
-1. Smoke: `GET /health`; Ops opens the ORY shop; Tổng quan loads; the Thông số shop template downloads and has
+1. Smoke: `GET /health`; Ops opens the client shop B shop; Tổng quan loads; the Thông số shop template downloads and has
    the sheets SKU, Mục tiêu, Mẫu KOL, Thành phần combo, VAT.
 2. **Backfill card codes per shop** (once, idempotent, `created_at` order): as Ops, for each Shopee shop that
-   already has recommendation cards (ORY): `POST /v1/ops/shops/{shop_id}/shopee/recommendations/backfill-codes`,
+   already has recommendation cards (client shop B): `POST /v1/ops/shops/{shop_id}/shopee/recommendations/backfill-codes`,
    then `POST .../recommendations/requeue` so each product's queue is numbered. Check a card now shows
    `JC-yymm-nnnn`. New cards get their code when first saved.
 3. **Connector 0.3.4 reload**: `cd apps/connector && pnpm install --frozen-lockfile && node scripts/build.mjs`
-   (Node 20) -> `apps/connector/dist` (manifest 0.3.4). On the ORY operator's Chrome:
+   (Node 20) -> `apps/connector/dist` (manifest 0.3.4). On the client shop B operator's Chrome:
    `chrome://extensions` -> reload the unpacked extension (or ship the Unlisted build). 0.3.4 contains the 0.3.2 /
    0.3.3 live fixes (ads money and ROAS targets in VND x 100 000, Shopee's -1000000 "no value", a real rate above
-   1 goes to extra) and the listing fill-in. `PILOT_SHOP_IDS` stays ORY only; fill-in is explicit-ids-only.
+   1 goes to extra) and the listing fill-in. `PILOT_SHOP_IDS` stays client shop B only; fill-in is explicit-ids-only.
    Check the first reader run posts without new "drift" pauses.
 4. **Turn on fill-in** (optional, when you want it): set `CONNECTOR_FILL_LISTING=1` in the AWS secret and restart
-   the API (section 2). Then on ORY, approve one title card, press "Điền bằng Connector", check the title is
+   the API (section 2). Then on client shop B, approve one title card, press "Điền bằng Connector", check the title is
    typed and highlighted and that nothing was saved; press Cập nhật yourself only when it is right. Recon facts
    (labels `*Tên sản phẩm` / `*Mô tả sản phẩm`, rich-text description, save button `Cập nhật`, the note that edits
    sync to linked shops in other markets) are in `docs/integrations/shopee/product-edit-recon-checklist.md`.
@@ -87,7 +87,7 @@ Already registered from P90 and unchanged: `card-change-verification` (01:17, 07
    unknown item id, two changes of one product within 3 days) and re-apply: a re-import creates nothing twice.
 6. **Upload the income files** (Tài chính > Doanh thu, `Income.T<m>.<from>_<to>.xlsx`, Aug-Oct 2026 = 3 files)
    with the loader, never by hand:
-   `JULI_ORDER_REF_MASTER_KEY=... python scripts/load_shopee_exports.py FOLDER --api-url https://api.app-juli.com --shop-id <ORY id>`
+   `JULI_ORDER_REF_MASTER_KEY=... python scripts/load_shopee_exports.py FOLDER --api-url https://api.app-juli.com --shop-id <client shop B id>`
    (token in `JULI_INGEST_TOKEN`). Load the order exports first (they carry the variation names); the loader
    prints, per income file, how many orders match an order line and the month's reconciliation. **Watch for the
    Ops warning** `seller_support_shipping_nonzero` in the loader output: it appears the first time a non-zero
@@ -99,10 +99,10 @@ Already registered from P90 and unchanged: `card-change-verification` (01:17, 07
    written file through the normal import (preview -> reason -> apply). Then answer the VAT questions in the
    VAT sheet (company? rate per SKU, prices / costs include VAT): until `prices_include_vat` is stated the profit,
    and every card's delta profit, is shown before VAT and says so.
-   ORY's answers (owner, 2026-11-04): both flags **Có** (prices and giá vốn include VAT); rate per SKU from the
+   Client shop B's answers (owner, 2026-11-04): both flags **Có** (prices and giá vốn include VAT); rate per SKU from the
    private list kept with the client files (never in the repo), filled into the `VAT (%)` column of the same
    template before upload. The rate is per listing, so a combo mixing rates carries one value.
-8. Check the Ops pilot stage of ORY (or set `RECO_LEARNING_SHOP_IDS`) so tonight's 18:29 UTC beat learns for it;
+8. Check the Ops pilot stage of client shop B (or set `RECO_LEARNING_SHOP_IDS`) so tonight's 18:29 UTC beat learns for it;
    next morning `GET .../recommendations/learning` shows fresh calibration rows.
 9. Optional switches if something misbehaves on the screens: build the demo with `NEXT_PUBLIC_P91_PLAN=0` /
    `NEXT_PUBLIC_P91_KOL=0`.
@@ -115,7 +115,7 @@ Already registered from P90 and unchanged: `card-change-verification` (01:17, 07
   (data loss): restore from the pre-deploy dump where the data matters.
 - Connector: remove / disable the extension, or ship a build with `PILOT_SHOP_IDS = []`. Fill-in has its own
   kill switch (`CONNECTOR_FILL_LISTING` off). It never writes to Seller Centre: a person presses Cập nhật.
-- Learning: remove the ORY pilot stage (or leave `RECO_LEARNING_SHOP_IDS` empty); the step then does nothing.
+- Learning: remove the client shop B pilot stage (or leave `RECO_LEARNING_SHOP_IDS` empty); the step then does nothing.
 
 ## 7. Known limits
 

@@ -221,7 +221,7 @@ def _plan_file(**over) -> bytes:
     rows = {
         "td1": _row(
             ref="TD1",
-            before="Găng tay tự hủy sinh học STAHAUS",
+            before="Găng tay tự hủy sinh học BRANDB",
             cost="0",
             date="10/10/2026",
             decision="đồng ý",

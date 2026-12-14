@@ -216,6 +216,10 @@ async def test_a_raw_window_never_gives_a_product_more_orders_than_the_shop(sess
             item_id="9002", gmv=Decimal(9_000_000), orders=Decimal(300),
         )
     )  # fmt: skip
+    # M185: the window holds ZERO_NO_TRAFFIC (no Seller Centre figure); the order export must
+    # speak for it or the shop GMV / đơn is unknown (gmv_window). A refunded line before the
+    # window opens the export's span and adds nothing to the sales.
+    session.add(_line(shop_id, 990, DAYS[0] - timedelta(days=1), ITEM, status="returned"))
     await session.flush()
     ctx = await loaders.load_context(session, shop_id)
     w = Window(DAYS[0], DAYS[4])

@@ -1,5 +1,5 @@
 -- P100 owner checks — Supabase SQL editor version (read-only SELECT, one result row).
--- 1) Replace the uuid below with ORY's shops.id   2) Run   3) Copy the single JSON cell back.
+-- 1) Replace the uuid below with client shop B's shops.id   2) Run   3) Copy the single JSON cell back.
 WITH params AS (SELECT '00000000-0000-0000-0000-000000000000'::uuid AS shop_id)
 SELECT jsonb_build_object(
   '1a days where one product > the shop (orders or gmv), per order', (SELECT coalesce(jsonb_agg(t), '[]'::jsonb) FROM (

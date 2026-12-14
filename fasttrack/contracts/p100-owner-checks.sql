@@ -1,6 +1,6 @@
 -- P100 owner checks (brief A.3, A.5, A.7, E.1). READ-ONLY, one shop.
 -- Run (owner, own Terminal, Supabase Session pooler URI):
---   psql "$DATABASE_URL" -v shop_id=<ORY shops.id uuid> -f fasttrack/contracts/p100-owner-checks.sql > p100-checks.txt
+--   psql "$DATABASE_URL" -v shop_id=<client shop B shops.id uuid> -f fasttrack/contracts/p100-owner-checks.sql > p100-checks.txt
 -- Paste p100-checks.txt back. Every statement runs inside a READ ONLY transaction.
 
 \pset pager off

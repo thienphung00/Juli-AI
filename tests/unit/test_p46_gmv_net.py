@@ -34,12 +34,14 @@ from juli_backend.services.action_cards.card_groups import (
 from juli_backend.services.action_cards.group_net import (
     BASIS_GROSS,
     BASIS_NET,
-    GMV_GROSS_LABEL,
     REVENUE_NET_LABEL,
     OrderDay,
     OrderLine,
     Refund,
     basis_label,
+    basis_text,
+    gmv_gross_label,
+    gmv_gross_only_label,
     net_rows,
     order_days,
     refund_counts,
@@ -153,23 +155,48 @@ def test_net_rows_scale_orders_items_and_gmv_and_leave_traffic():
 
 
 def test_the_ops_labels_name_the_basis():
-    assert basis_label("AOV", BASIS_NET) == "AOV (đã trừ huỷ/hoàn)"
-    assert basis_label("AOV", BASIS_GROSS) == "AOV (gồm đơn huỷ/hoàn, theo TikTok)"
+    assert basis_label("AOV", BASIS_NET, "tiktok") == "AOV (đã trừ huỷ/hoàn)"
+    assert basis_label("AOV", BASIS_GROSS, "tiktok") == "AOV (gồm đơn huỷ/hoàn, theo TikTok)"
     verdict = {"primary": None, "products": []}
-    assert metric_summary("aov", "total", verdict, basis=BASIS_NET)["label"] == (
+    kw = {"platform": "tiktok"}
+    assert metric_summary("aov", "total", verdict, basis=BASIS_NET, **kw)["label"] == (
         "AOV (đã trừ huỷ/hoàn) · tất cả kênh"
     )
-    assert metric_summary("items_per_order", "total", verdict, basis=BASIS_GROSS)["label"] == (
-        "Số món mỗi đơn (gồm đơn huỷ/hoàn, theo TikTok) · tất cả kênh"
-    )
+    assert metric_summary("items_per_order", "total", verdict, basis=BASIS_GROSS, **kw)[
+        "label"
+    ] == ("Số món mỗi đơn (gồm đơn huỷ/hoàn, theo TikTok) · tất cả kênh")
     # CTR is not a money metric: no basis in its label; no basis = the old label.
-    ctr = metric_summary("ctr", "product_card", verdict, basis=BASIS_NET)
+    ctr = metric_summary("ctr", "product_card", verdict, basis=BASIS_NET, **kw)
     assert (ctr["label"], ctr["basis"]) == ("CTR · Thẻ sản phẩm", None)
-    assert metric_summary("aov", "total", verdict)["label"] == "AOV · tất cả kênh"
-    assert (REVENUE_NET_LABEL, GMV_GROSS_LABEL) == (
+    assert metric_summary("aov", "total", verdict, **kw)["label"] == "AOV · tất cả kênh"
+    assert (REVENUE_NET_LABEL, gmv_gross_label("tiktok")) == (
         "Doanh thu (đã trừ huỷ/hoàn)",
         "GMV TikTok (gồm huỷ/hoàn)",
     )
+    assert gmv_gross_only_label("tiktok") == "GMV (gồm đơn huỷ/hoàn, theo TikTok)"
+
+
+@pytest.mark.parametrize(
+    ("platform", "word", "other"), [("tiktok", "TikTok", "Shopee"), ("shopee", "Shopee", "TikTok")]
+)
+def test_the_ops_labels_name_the_shops_own_platform(platform, word, other):
+    verdict = {"primary": None, "products": []}
+    labels = [
+        basis_label("AOV", BASIS_GROSS, platform),
+        basis_text(BASIS_GROSS, platform),
+        basis_text(BASIS_NET, platform),
+        gmv_gross_label(platform),
+        gmv_gross_only_label(platform),
+        metric_summary("aov", "total", verdict, basis=BASIS_GROSS, platform=platform)["label"],
+    ]
+    for label in labels:
+        assert word in label
+        assert other not in label
+
+
+def test_an_unknown_platform_is_an_error_not_tiktok():
+    with pytest.raises(KeyError):
+        basis_label("AOV", BASIS_GROSS, "lazada")
 
 
 # ---------------------------------------------------------------------------- stored
@@ -460,3 +487,28 @@ async def test_a_card_groups_seller_sentence_and_primary_do_not_change(session, 
     [view] = card_groups.apply_pooled_eb(await group_views(session, shop.id), [], pooled=True)
     assert view["verdict"]["net"]["primary"]["eb"] is not None
     assert view["seller_sentence"] == sentence_before[group.group_key]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("platform", "word", "other"), [("tiktok", "TikTok", "Shopee"), ("shopee", "Shopee", "TikTok")]
+)
+@pytest.mark.parametrize("with_orders", [True, False])
+async def test_a_measured_ops_group_labels_follow_the_shops_platform(
+    session, monkeypatch, platform, word, other, with_orders
+):
+    _user, shop = await make_tenant(session, platform=platform)
+    measured = await _pack_group(session, shop, monkeypatch, with_orders=with_orders)
+    verdict = measured.verdict
+    texts = [verdict["basis"]["text"]]
+    summaries = [verdict["metrics"]["items_per_order|total"]]
+    if "gross" in verdict:
+        summaries.append(verdict["gross"])
+    for summary in summaries:
+        texts.append(summary["label"])
+        if "gross" in summary:
+            texts.append(summary["gross"]["label"])
+    assert any("huỷ/hoàn" in t for t in texts)
+    for text in texts:
+        assert other not in text
+    assert any(word in t for t in texts if "gồm" in t or "GMV" in t)

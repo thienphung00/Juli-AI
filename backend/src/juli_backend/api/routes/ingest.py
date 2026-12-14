@@ -413,16 +413,30 @@ async def post_dataset(
     principal: ingest_service.IngestPrincipal = Depends(get_ingest_principal),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """One dataset for the token's shop: raw kept, normalized days upserted."""
+    """One dataset for the token's shop: raw kept, normalized days upserted.
+
+    Every refusal of an authenticated post is kept in the audit log (batch 10, TD-11), not only
+    the gateway's own: a wrong platform, an unknown dataset, an unreadable or invalid body and a
+    shop mismatch too. An unknown platform (not a Juli route) and an oversized body are not."""
     if platform not in _PLATFORMS:
         raise _error(status.HTTP_404_NOT_FOUND, "unknown_platform")
     if platform != principal.platform:
+        await _keep_refusal(session, principal, platform, dataset, None, "platform_not_allowed")
         raise _error(status.HTTP_403_FORBIDDEN, "platform_not_allowed")
     if ingest_service.dataset_spec(platform, dataset) is None:
+        await _keep_refusal(session, principal, platform, dataset, None, "unknown_dataset")
         raise _error(status.HTTP_404_NOT_FOUND, "unknown_dataset")
     try:
-        body = ingest_service.IngestBody.model_validate(await _json_body(request))
+        raw_body = await _json_body(request)
+    except HTTPException as exc:
+        code = exc.detail.get("code") if isinstance(exc.detail, dict) else None
+        if code == "invalid_json":
+            await _keep_refusal(session, principal, platform, dataset, None, "invalid_json")
+        raise
+    try:
+        body = ingest_service.IngestBody.model_validate(raw_body)
     except ValidationError as exc:
+        await _keep_refusal(session, principal, platform, dataset, None, "invalid_body")
         raise _validation_error(exc) from None
     if (
         principal.platform_shop_id
@@ -433,6 +447,7 @@ async def post_dataset(
             "ingest_shop_mismatch",
             extra={"shop_id": str(principal.shop_id), "token_id": str(principal.token_id)},
         )
+        await _keep_refusal(session, principal, platform, dataset, body, "shop_mismatch")
         raise _error(status.HTTP_409_CONFLICT, "shop_mismatch")
     try:
         async with with_shop_scope(session, principal.shop_id):
@@ -468,15 +483,21 @@ async def _keep_refusal(
     principal: ingest_service.IngestPrincipal,
     platform: str,
     dataset: str,
-    body: ingest_service.IngestBody,
+    body: ingest_service.IngestBody | None,
     code: str,
 ) -> None:
     """The refused post where Ops looks (C14). A few an hour per shop and dataset, so a client
     that keeps retrying cannot flood the audit log; a failed write never changes the answer
-    (fix1 F6: whatever the failure, the gate or the write: logged by type, no PII)."""
+    (fix1 F6: whatever the failure, the gate or the write: logged by type, no PII).
+
+    ``body`` is None when the post was refused before its body was read or validated (no
+    sender to name). A dataset the gateway does not know shares one budget per shop, so random
+    names cannot open a fresh budget each, and only its first 64 characters are kept."""
+    known = ingest_service.dataset_spec(platform, dataset) is not None
+    bucket = dataset if known else "(unknown)"
     try:
         decision = await ingest_service.get_ingest_rate_gate().hit(
-            f"ingest-refused:{principal.shop_id}:{dataset}", *_REFUSALS_KEPT
+            f"ingest-refused:{principal.shop_id}:{bucket}", *_REFUSALS_KEPT
         )
         if not decision.allowed:
             return
@@ -485,10 +506,10 @@ async def _keep_refusal(
                 session,
                 shop_id=principal.shop_id,
                 platform=platform,
-                dataset=dataset,
+                dataset=dataset if known else dataset[:64],
                 code=code,
-                source=body.source,
-                source_version=body.source_version,
+                source=body.source if body is not None else None,
+                source_version=body.source_version if body is not None else None,
                 token_id=principal.token_id,
                 now=utc_now_naive(),
             )

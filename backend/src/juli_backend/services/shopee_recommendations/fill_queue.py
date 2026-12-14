@@ -62,6 +62,7 @@ from juli_backend.services.kpi_cache import data_version
 from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shop_proposals.cycle import ProposalError
 from juli_backend.services.shopee_recommendations import codes, config, kinds, store, versions
+from juli_backend.services.shopee_recommendations.combo_shape import combo_tiers
 from juli_backend.services.shopee_recommendations.connector_state import FILL_LEASE
 
 logger = logging.getLogger(__name__)
@@ -102,8 +103,6 @@ _KIND_OF = {
 }
 COMBO_OPEN_PATH = "/portal/marketing/bundle/new"
 MAX_COMBO_NAME = 25
-MAX_COMBO_TIERS = 5
-MAX_COMBO_QTY = 9999
 MAX_PURCHASE_LIMIT = 999_999_999
 #: decision #13 (23/11): each Shopee form's own name limit, said in Vietnamese with the limit
 COMBO_NAME_TOO_LONG = "Tên Combo Khuyến Mãi tối đa 25 ký tự"
@@ -112,7 +111,6 @@ TEXT_TOO_LONG = {
     "description_first_line": "Dòng đầu mô tả tối đa {} ký tự",
 }
 COMBO_LEGACY_ERROR = "Combo kiểu cũ — tạo lại theo mức ưu đãi của Shopee"
-_COMBO_TYPES = ("pct", "amount", "special_price")
 _TEXT_FIELDS = {
     "title": {
         "key": "title",
@@ -259,37 +257,6 @@ def _voucher_payload(
     }
 
 
-def _combo_tiers(inputs: dict[str, Any]) -> tuple[str, list[dict[str, int]]] | None:
-    """``(discount_type, tiers)`` of a combo card, or None when it is not fillable: quantities
-    ascending and different (2..9999), a percent in 1..99, an amount or a special price above 0
-    (whole dong). Cards the engine generated carry ``tier2_pct`` / ``tier3_pct`` (type percent)."""
-    dtype = str(inputs.get("discount_type") or "pct")
-    raw = inputs.get("tiers")
-    if raw is None:
-        raw = [
-            {"qty": q, "value": inputs[k]}
-            for q, k in ((2, "tier2_pct"), (3, "tier3_pct"))
-            if inputs.get(k) is not None
-        ]
-    if dtype not in _COMBO_TYPES or not isinstance(raw, list):
-        return None
-    tiers: list[dict[str, int]] = []
-    for row in raw:
-        qty = _num(row.get("qty")) if isinstance(row, dict) else None
-        value = _num(row.get("value")) if isinstance(row, dict) else None
-        if qty is None or value is None or qty != int(qty) or value != int(value):
-            return None
-        tiers.append({"qty": int(qty), "value": int(value)})
-    if not 1 <= len(tiers) <= MAX_COMBO_TIERS:
-        return None
-    if any(not 2 <= t["qty"] <= MAX_COMBO_QTY or t["value"] <= 0 for t in tiers):
-        return None
-    if dtype == "pct" and any(t["value"] > 99 for t in tiers):
-        return None
-    qtys = [t["qty"] for t in tiers]
-    return (dtype, tiers) if qtys == sorted(set(qtys)) else None
-
-
 def _hm(value: Any, limit: int, default: int) -> int:
     try:
         n = int(value)
@@ -325,7 +292,7 @@ def _combo_payload(
     card: dict[str, Any], inputs: dict[str, Any], code: str, version: int, now: datetime,
     product_ids: list[str],
 ) -> dict[str, Any] | None:  # fmt: skip
-    parsed = _combo_tiers(inputs)
+    parsed = combo_tiers(inputs)
     if parsed is None or not product_ids:
         return None
     limit = _num(inputs.get("limit_per_buyer"))
@@ -1209,16 +1176,19 @@ async def _promo_jobs(
         job(target, f"{kind}:{item}", payload, error)
 
 
-async def _card_for(
-    session: AsyncSession, shop_id: uuid.UUID, p: ShopProposal, version: int
-) -> dict[str, Any] | None:
-    card = await store.card_payload(session, shop_id, p.id)
-    if card is None:
-        return None
+def _card_at(card: dict[str, Any], version: int) -> dict[str, Any]:
+    """The card as it reads when ``version`` is the chosen one (its inputs over the card's)."""
     vlist = versions.versions_of(card)
     if version != 1 and 1 <= version <= len(vlist):
         return versions.overlay(card, vlist[version - 1])
     return card
+
+
+async def _card_for(
+    session: AsyncSession, shop_id: uuid.UUID, p: ShopProposal, version: int
+) -> dict[str, Any] | None:
+    card = await store.card_payload(session, shop_id, p.id)
+    return None if card is None else _card_at(card, version)
 
 
 async def enqueue_for_approval(
@@ -1491,6 +1461,59 @@ def _shopee_dt(raw: Any) -> datetime | None:
         return None
 
 
+def _never_past(job_kind: str, payload: dict[str, Any], local_now: datetime) -> dict[str, Any]:
+    """A native job served on or after its planned start keeps the stored period unless the stored
+    start is already behind Seller Centre's earliest start for the form: then the start moves to
+    that earliest time and the end keeps the stored one when it still leaves an hour, else the
+    stored length (at least an hour). The same object when nothing is past (or not a timed form)."""
+    if job_kind not in _EARLIEST_START or "starts_at" not in payload:
+        return payload
+    kept = _shopee_dt(payload.get("starts_at"))
+    if kept is None:
+        return payload
+    lead, snap = _EARLIEST_START[job_kind]
+    earliest = local_now + lead
+    if snap:
+        earliest = earliest.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    if kept >= earliest:
+        return payload
+    kept_end = _shopee_dt(payload.get("ends_at"))
+    if kept_end is None:
+        return {**payload, "starts_at": _shopee_time(earliest)}
+    finish = kept_end
+    if finish < earliest + timedelta(hours=1):
+        finish = earliest + max(kept_end - kept, timedelta(hours=1))
+    return {**payload, "starts_at": _shopee_time(earliest), "ends_at": _shopee_time(finish)}
+
+
+HOLD_FLASH_PAST = "Khung giờ Flash Sale đã qua"
+HOLD_FLASH_AHEAD = f"Shopee chỉ cho đặt Flash Sale trong {FLASH_MAX_DAYS_AHEAD} ngày tới"
+
+
+def flash_hold(job_kind: str, payload: dict[str, Any], now: datetime) -> str | None:
+    """D434: why a Flash Sale job is not served right now, in Vietnamese for the seller, else
+    None: its slot has started (or its day is behind us), or its day is further ahead than
+    Shopee lets the shop book (:data:`FLASH_MAX_DAYS_AHEAD`). Decided when the job is SERVED, on
+    the retimed slot; a job held for being too far ahead is served once its day is inside the
+    window. A slot we cannot read is not held (the Connector refuses it itself)."""
+    slot = payload.get("slot") if job_kind == "flash_sale" else None
+    if not isinstance(slot, dict):
+        return None
+    local_now = _local_now(now)
+    starts = _shopee_dt(slot.get("starts_at"))
+    if starts is not None and starts <= local_now:
+        return HOLD_FLASH_PAST
+    try:
+        day = date.fromisoformat(str(slot.get("day")))
+    except ValueError:
+        return None
+    if day < local_now.date():
+        return HOLD_FLASH_PAST
+    if (day - local_now.date()).days > FLASH_MAX_DAYS_AHEAD:
+        return HOLD_FLASH_AHEAD
+    return None
+
+
 def retime_for_planned_start(
     job_kind: str,
     payload: dict[str, Any],
@@ -1502,14 +1525,14 @@ def retime_for_planned_start(
 ) -> dict[str, Any]:
     """D375 / L3: a NATIVE-schedule card's fill job is served before its planned start, so the
     payload's period is the card's own: start = planned start 00:00 GMT+7 (never earlier than
-    Seller Centre's earliest start for the form), end = the seller's chosen end, else the planned
-    end, 23:59. Computed when the job is SERVED, not at approval. A card whose planned start is
-    today, past or unset returns the payload unchanged (same object)."""
-    if planned_start is None:
-        return payload
+    Seller Centre's earliest start for the form), end = the seller's chosen end, else the
+    planned end, 23:59. Computed when the job is SERVED, not at approval. A card whose planned
+    start is today, past or unset keeps the payload's period, except that a start already in the
+    past moves to the earliest start Seller Centre takes (:func:`_never_past`); nothing past:
+    the same object."""
     local_now = _local_now(now)
-    if planned_start <= local_now.date():
-        return payload
+    if planned_start is None or planned_start <= local_now.date():
+        return _never_past(job_kind, payload, local_now)
     if job_kind == "flash_sale":
         slot = payload.get("slot")
         if not isinstance(slot, dict) or not slot.get("starts_at"):
@@ -1557,7 +1580,7 @@ async def _retimed_jobs(
     still ahead carries the card's own period (:func:`retime_for_planned_start`)."""
     moment = now or datetime.now(UTC)
     today = lifecycle.vn_today(_naive_now(moment))
-    ahead: dict[uuid.UUID, tuple[date, str]] = {}
+    native: dict[uuid.UUID, date | None] = {}
     if kinds.NATIVE_SCHEDULE_KINDS and rows:
         ids = {j.proposal_id for j, _, _ in rows if not is_aux(j)}
         for pid, start, change in (
@@ -1566,46 +1589,64 @@ async def _retimed_jobs(
                     ShopProposal.id,
                     ShopProposal.planned_start,
                     ShopProposal.change_after["change_kind"].as_string(),
-                ).where(ShopProposal.id.in_(ids), ShopProposal.planned_start > today)
+                ).where(ShopProposal.id.in_(ids))
             )
         ).all():
-            if start is not None and change in kinds.NATIVE_SCHEDULE_KINDS:
-                ahead[pid] = (start, str(change))
-    plans: dict[uuid.UUID, tuple[date | None, date | None]] = {}
-    for pid, (start, _change) in ahead.items():
-        card = await store.card_payload(session, shop_id, pid) or {}
-        meta_raw = await session.scalar(
-            select(ActionCard.metadata_json).where(
-                ActionCard.id == pid, ActionCard.shop_id == shop_id
+            if change in kinds.NATIVE_SCHEDULE_KINDS:
+                native[pid] = start
+    plans: dict[tuple[uuid.UUID, int], tuple[date | None, date | None]] = {}
+    cards: dict[uuid.UUID, tuple[dict[str, Any], dict[str, Any]]] = {}
+    for j, _code, _title in rows:
+        start = native.get(j.proposal_id)
+        if start is None or start <= today or is_aux(j) or (j.proposal_id, j.version) in plans:
+            continue
+        if j.proposal_id not in cards:
+            meta_raw = await session.scalar(
+                select(ActionCard.metadata_json).where(
+                    ActionCard.id == j.proposal_id, ActionCard.shop_id == shop_id
+                )
             )
-        )
-        meta = json.loads(meta_raw or "{}")
+            base = await store.card_payload(session, shop_id, j.proposal_id) or {}
+            cards[j.proposal_id] = (base, json.loads(meta_raw or "{}"))
+        base, meta = cards[j.proposal_id]
+        card = _card_at(base, j.version) if base else {}  # the chosen version's own inputs
         facts = lifecycle.CardFacts(
             status="approved",
             planned_start=start,
             planned_end=lifecycle.facts_meta(meta).get("planned_end"),
             plan_days=card.get("plan_days") or meta.get("plan_days"),
         )
-        plans[pid] = (
+        plans[(j.proposal_id, j.version)] = (
             lifecycle.window_end(facts),
             _chosen_day((card.get("inputs") or {}).get("end")),
         )
     out: list[dict[str, Any]] = []
+    local_now = _local_now(moment)
     for j, code, title in rows:
         data = job_json(j, code, title)
-        if j.proposal_id in plans and not is_aux(j):
-            start = ahead[j.proposal_id][0]
-            planned_end, chosen = plans[j.proposal_id]
+        if j.proposal_id in native and not is_aux(j):
+            planned_end, chosen = plans.get((j.proposal_id, j.version), (None, None))
             data["payload"] = retime_for_planned_start(
                 j.kind,
                 dict(j.payload or {}),
-                planned_start=start,
+                planned_start=native[j.proposal_id],
                 planned_end=planned_end,
                 chosen_end=chosen,
                 now=moment,
             )
+        elif not is_aux(j):  # D434: a same-day (non-native) job never sends a past start either
+            data["payload"] = _never_past(j.kind, dict(j.payload or {}), local_now)
+        if not is_aux(j) and (why := flash_hold(j.kind, data["payload"] or {}, moment)):
+            data["held"] = why  # seller-visible: the checklist and the report show it
         out.append(data)
     return out
+
+
+async def _served_json(
+    session: AsyncSession, shop_id: uuid.UUID, j: ShopeeFillJob, now: datetime | None
+) -> dict[str, Any]:
+    """``job_json`` of one job as the Connector is served it (the retimed period)."""
+    return (await _retimed_jobs(session, shop_id, [(j, None, None)], now))[0]
 
 
 def _servable_card_jobs(now: datetime | None = None) -> Any:
@@ -1680,8 +1721,38 @@ async def cancel_open_jobs(
     return n
 
 
+async def _held_flash_ids(
+    session: AsyncSession, shop_id: uuid.UUID, now: datetime | None
+) -> list[uuid.UUID]:
+    """D434 follow-up: ids of the open Flash Sale jobs :func:`flash_hold` holds right now, decided
+    on the retimed slot exactly as they are served. A held job is never claimed."""
+    flash = (
+        (
+            await session.scalars(
+                select(ShopeeFillJob).where(
+                    ShopeeFillJob.shop_id == shop_id,
+                    ShopeeFillJob.kind == "flash_sale",
+                    ShopeeFillJob.status.in_(OPEN_STATUSES),
+                    _servable_card_jobs(now),
+                )
+            )
+        )
+        .unique()
+        .all()
+    )
+    if not flash:
+        return []
+    served = await _retimed_jobs(session, shop_id, [(j, None, None) for j in flash], now)
+    return [uuid.UUID(str(d["id"])) for d in served if d.get("held")]
+
+
 async def _claim(
-    session: AsyncSession, shop_id: uuid.UUID, token_id: uuid.UUID, now: datetime, limit: int
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    token_id: uuid.UUID,
+    now: datetime,
+    limit: int,
+    skip_ids: list[uuid.UUID] | None = None,
 ) -> list[uuid.UUID]:
     """Lease the open jobs ``token_id`` may work on (its own, unclaimed, expired, or held by a
     dead token), oldest approval first, in one statement; rows another poll is claiming right now
@@ -1692,6 +1763,7 @@ async def _claim(
             ShopeeFillJob.shop_id == shop_id,
             ShopeeFillJob.status.in_(OPEN_STATUSES),
             _servable_card_jobs(now),
+            ShopeeFillJob.id.not_in(skip_ids or []),
             or_(
                 ShopeeFillJob.claimed_by_token_id.is_(None),
                 ShopeeFillJob.claimed_by_token_id == token_id,
@@ -1740,12 +1812,14 @@ async def jobs_for_shop(
         .limit(limit)
     )
     if token_id is not None:
-        ids = await _claim(session, shop_id, token_id, _naive_now(now), limit)
+        held = await _held_flash_ids(session, shop_id, now)  # D434: no claim, no limit slot
+        ids = await _claim(session, shop_id, token_id, _naive_now(now), limit, held)
         if not ids:
             return []
         query = query.where(ShopeeFillJob.id.in_(ids)).execution_options(populate_existing=True)
     rows = (await session.execute(query)).all()
-    return await _retimed_jobs(session, shop_id, [(j, c, t) for j, c, t in rows], now)
+    served = await _retimed_jobs(session, shop_id, [(j, c, t) for j, c, t in rows], now)
+    return [d for d in served if not d.get("held")]  # D434: a held job is not offered
 
 
 async def leased_elsewhere_ids(
@@ -1783,9 +1857,13 @@ async def _held_by_other(
 
 
 async def jobs_of_card(
-    session: AsyncSession, shop_id: uuid.UUID, proposal_id: uuid.UUID
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    proposal_id: uuid.UUID,
+    now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Every job of a card (the Demo checklist), approval order."""
+    """Every job of a card (the Demo checklist), approval order; a forward job carries the period
+    the Connector is served (:func:`_retimed_jobs`), not the one stored at approval."""
     await resolve_voucher_captures(session, shop_id)
     rows = (
         await session.scalars(
@@ -1794,7 +1872,7 @@ async def jobs_of_card(
             .order_by(ShopeeFillJob.version, ShopeeFillJob.seq)
         )
     ).all()
-    return [job_json(j) for j in rows]
+    return await _retimed_jobs(session, shop_id, [(j, None, None) for j in rows], now)
 
 
 async def report(
@@ -1844,7 +1922,7 @@ async def report(
         # takes no lease; any other report is refused
         if status != j.status:
             raise ProposalError(ERROR_JOB_STATE, 409, f"{j.status} -> {status}")
-        return job_json(j)
+        return await _served_json(session, shop_id, j, moment)
     allowed = set(_NEXT.get(j.status, set()))
     if j.kind == "readback" and j.status in (STATUS_QUEUED, STATUS_OPENED):
         allowed.add(STATUS_CAPTURED)  # a read-back posts its dataset and is done
@@ -1887,7 +1965,7 @@ async def report(
 
             await revert_fill.queue_readback_after_revert(session, shop_id, j, now=j.updated_at)
         return job_json(j)
-    out = job_json(j)
+    out = await _served_json(session, shop_id, j, moment)
     if status in (STATUS_SAVED, STATUS_CAPTURED):
         # E149: tells the Connector panel whether "Đã làm" was recorded (else the person does)
         done = await auto_execute(session, shop_id, j.proposal_id, now=j.updated_at)

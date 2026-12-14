@@ -16,8 +16,9 @@ from datetime import date
 from typing import Any
 
 from juli_backend.services.analytics_agent import levers
-from juli_backend.services.analytics_agent.chains import CHAIN_METRIC
+from juli_backend.services.analytics_agent.chains import CHAIN_METRIC, LEDGER_METRICS
 from juli_backend.services.analytics_agent.create_card import CARD_TYPES
+from juli_backend.services.analytics_agent.explain import code_in as explain_code_in
 from juli_backend.services.analytics_agent.types import (
     DataPort,
     JevPort,
@@ -35,6 +36,8 @@ from juli_backend.services.analytics_agent.windows import (
     build_windows,
     fold,
     folded,
+    has_explicit_range,
+    long_days_of,
     named_months_of,
     split_months,
     window_from_phrase,
@@ -112,10 +115,14 @@ METRIC_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"chi phí quảng cáo|ad(s|vertising)?\s*(spend|cost)|tiền quảng cáo", "ads_spend"),
         (r"roas hoà vốn|roas hòa vốn|break-?even roas", "roas_break_even"),
         (r"roas", "roas"),
+        (r"biên gộp|gross margin", "margin_gross"),
+        (r"biên đóng góp|contribution margin", "margin_contribution"),
         (r"biên|margin", "margin"),
+        (r"ưu đãi|offer cost", "cost_offers"),
         (r"lợi nhuận|profit", "profit"),
         (r"average order value|\baov\b|giá trị đơn trung bình|đơn trung bình", "aov"),
         (r"doanh thu|\bgmv\b|revenue|sales value", "gmv"),
+        (r"đơn (bị )?(hủy|huỷ)|hủy đơn|cancell?ed orders?", "cancelled_orders"),
         (r"đơn hàng|số đơn|\borders?\b|(giảm|mất|tụt) (nhiều )?đơn\b", "orders"),
         (r"\bctor\b|chuyển đổi|conversion", "ctor"),
         (r"\bctr\b|click[- ]through", "ctr"),
@@ -311,7 +318,7 @@ def named_metric_of(intent: dict[str, Any]) -> str | None:
     mk = intent.get("metric_key")
     if mk and mk != "none":
         agent = REGISTRY_TO_AGENT.get(mk, mk)
-        if agent in METRICS or agent == "roas_break_even":
+        if agent in METRICS or agent == "roas_break_even" or agent in LEDGER_METRICS:
             return agent
     return metric_from_phrase(intent.get("metric_phrase"))
 
@@ -377,7 +384,7 @@ def voucher_analysis(intent: dict[str, Any]) -> bool:
 
 #: B2 (2026-12-08): the stock and market-price questions are answered by code from the readers the
 #: screens use (`stock_alert.restock`, `shopee_builder.market_price`): "now" figures, no period
-NOW_LOOKUPS = ("stock", "market_price")
+NOW_LOOKUPS = ("stock", "market_price", "freshness", "open_cards", "plan_month")
 _STOCK_WORDS = folded(
     r"hết hàng|sắp hết|hết kho|còn (bao nhiêu |mấy )?hàng|tồn kho|cần nhập|nhập thêm|nhập hàng|"
     r"còn bán được|bán ?/ ?ngày|out of stock|in stock|\bstocks?\b|restock|days? (of stock )?left|"
@@ -400,6 +407,12 @@ _MARKET_WORDS = folded(
     r"competitors?'? price|competitors? (sell|charge)|\bvs\.? market"
 )
 _KEYWORD_WORDS = folded(r"từ khoá|từ khóa|keywords?")
+#: "số liệu đến ngày nào", "dữ liệu cập nhật tới hôm nào", "data mới nhất là ngày mấy"
+_FRESHNESS_WORDS = folded(
+    r"(số liệu|dữ liệu|data).{0,25}(đến|tới|cập nhật|mới nhất|ngày (nào|mấy)|hôm nào)|"
+    r"(cập nhật|mới nhất).{0,25}(số liệu|dữ liệu|data)|data freshness|data (is )?(up to|as of)|"
+    r"(latest|newest) (data|day)|how fresh"
+)
 #: a registry metric that is not a stock figure is never a stock question, whatever its phrase says
 _STOCK_IDS = frozenset({"units_per_day", "days_left", "runs_out_on", "restock_units"})
 _REGISTRY_IDS = frozenset(_registry.METRICS)
@@ -456,11 +469,151 @@ def market_price_question(intent: dict[str, Any]) -> bool:
     return _MARKET_WORDS.search(said) is not None and not _KEYWORD_WORDS.search(said)
 
 
+def freshness_question(intent: dict[str, Any]) -> bool:
+    """ "số liệu đến ngày nào": the newest complete data day (the screens' freshness line), by
+    code. A question that names a metric, a period, an entity or a source is that metric's."""
+    if not _now_question(intent) or named_metric_of(intent) is not None:
+        return False
+    if intent.get("metric_key") in _REGISTRY_IDS or intent.get("source_phrase"):
+        return False
+    if intent.get("explicit_from") or intent.get("named_month"):
+        return False
+    return _FRESHNESS_WORDS.search(_said(intent)) is not None
+
+
+#: "thẻ đề xuất nào chưa làm", "đang có thẻ nào": the shop's open cards, from the stored cards
+_CARD_WORDS = folded(r"\bthẻ\b|\bcards?\b")
+_OPEN_WORDS = folded(
+    r"chưa làm|chưa thực hiện|đang mở|đang có|đang chờ|còn (lại )?(nào|bao nhiêu)|"
+    r"đề xuất (nào|gì|nào đang)|\bopen\b|pending|not (yet )?(done|executed)"
+)
+_CARD_ACT_WORDS = folded(r"giải thích|tính (thế|như) nào|tạo|lập|gửi|xoá|xóa|explain|create|delete")
+#: Kế hoạch's month: the goal ("mục tiêu") and the forecast ("dự báo") of the whole month
+_MONTH_WORDS = folded(r"tháng này|cả tháng|trong tháng|this month|the month|monthly|hàng tháng")
+_TARGET_WORDS = folded(r"mục tiêu|target|goal|đạt (được )?(chưa|không)")
+_FORECAST_WORDS = folded(r"dự báo|dự phóng|forecast|projection|projected")
+_PLAN_METRICS = (None, "none", "gmv")
+
+
+def open_cards_question(intent: dict[str, Any]) -> bool:
+    """The shop's open cards listed ("đang có thẻ đề xuất nào chưa làm"), by code (the stored
+    cards, `lookup="open_cards"`). A card to explain, create or delete is not this route."""
+    if not _now_question(intent) or named_metric_of(intent) is not None:
+        return False
+    said = _said(intent)
+    return (
+        _CARD_WORDS.search(said) is not None
+        and _OPEN_WORDS.search(said) is not None
+        and _CARD_ACT_WORDS.search(said) is None
+        and explain_code_in(said) is None
+    )
+
+
+def plan_month_question(intent: dict[str, Any]) -> bool:
+    """Kế hoạch's month figures: "tháng này có đạt mục tiêu GMV không", "dự báo GMV tháng này"
+    (`lookup="plan_month"`): the screen's goal and month to date, no second formula."""
+    if not _now_question(intent) or intent.get("metric_key") not in _PLAN_METRICS:
+        return False
+    if intent.get("explicit_from") or intent.get("named_month"):
+        return False
+    said = _said(intent) + " " + fold(str(intent.get("time_phrase") or ""))
+    if not _MONTH_WORDS.search(said) or fold("gmv") not in said:
+        return False
+    return _TARGET_WORDS.search(said) is not None or _FORECAST_WORDS.search(said) is not None
+
+
+def forecast_asked(intent: dict[str, Any]) -> bool:
+    """The month question asks for the forecast ("dự báo"), not the goal."""
+    said = _said(intent)
+    return _FORECAST_WORDS.search(said) is not None and _TARGET_WORDS.search(said) is None
+
+
 def now_route(intent: dict[str, Any]) -> str | None:
-    """ "stock" | "market_price" | None."""
+    """ "stock" | "market_price" | "freshness" | "open_cards" | "plan_month" | None."""
+    if plan_month_question(intent):
+        return "plan_month"
+    if open_cards_question(intent):
+        return "open_cards"
     if stock_question(intent):
         return "stock"
+    if freshness_question(intent):
+        return "freshness"
     return "market_price" if market_price_question(intent) else None
+
+
+#: B10 (2026-12-11): "chỉ số hiển thị và chuyển đổi", "traffic": the five traffic metrics of one or
+#: more products (or the shop), any period, answered by code (`traffic_table`)
+TRAFFIC_METRICS = ("views", "clicks", "ctr", "orders", "ctor")
+_TRAFFIC_SET_WORDS = folded(
+    r"chỉ số (hiển thị|chuyển đổi|truy cập|lưu lượng)|hiển thị (và|&|,|với) chuyển đổi|"
+    r"chuyển đổi (và|&|,|với) hiển thị|\btraffic\b|lượt xem (và|&|,|với) (lượt )?(click|nhấp)|"
+    r"views? (and|&) (clicks?|conversions?)|impressions? (and|&) conversions?"
+)
+_DATA_WORDS = folded(r"\b(dữ liệu|số liệu|chỉ số)\b")
+_PRODUCT_WORDS = folded(r"sản phẩm|san pham|products?")
+_TRAFFIC_KEYS = (None, "none", *TRAFFIC_METRICS)
+_PRODUCT_SPLIT = re.compile(r"\s*(?:,|;|\+|&|\s+(?:và|va)\s+|\s+(?:với|voi)\s+|\s+and\s+)\s*", re.I)
+
+
+def _other_now_route(intent: dict[str, Any]) -> bool:
+    """A stock / market-price question, or a freshness one with no period of its own ("số liệu đến
+    ngày nào"); "dữ liệu 90 ngày của A" has a period, so it is a data question, not freshness."""
+    route = now_route(intent)
+    if route is None:
+        return False
+    return not (route == "freshness" and long_days_of(str(intent.get("time_phrase") or "")))
+
+
+def traffic_question(intent: dict[str, Any]) -> bool:
+    """B10: the traffic set (Lượt xem, Lượt click, CTR, Đơn hàng, CTOR) of named products or the
+    shop. Its own words ("chỉ số hiển thị và chuyển đổi", "traffic") decide; "dữ liệu / số liệu"
+    alone counts when it names products and no other metric. A why, advice, entity or ranking
+    question is not this route."""
+    if (
+        intent.get("question_type") not in ("status", "compare", "other")
+        or intent.get("asks_why")
+        or wants_advice(intent)
+        or entity_kind(intent) is not None
+        or ranking_of(intent) != "none"
+        or intent.get("metric_key") not in _TRAFFIC_KEYS
+        or _other_now_route(intent)
+    ):
+        return False
+    said = _said(intent)
+    if _TRAFFIC_SET_WORDS.search(said):
+        return True
+    return (
+        intent.get("metric_key") in (None, "none")
+        and named_metric_of(intent) is None
+        and _DATA_WORDS.search(said) is not None
+        and (names_product(intent) or _PRODUCT_WORDS.search(said) is not None)
+    )
+
+
+def product_phrases(intent: dict[str, Any]) -> list[str]:
+    """The product names the seller wrote in one slot ("A và B", "A, B"), one phrase each."""
+    phrase = str(intent.get("product_phrase") or "").strip()
+    if not phrase or not names_product(intent):
+        return []
+    return [p for p in _PRODUCT_SPLIT.split(phrase) if p.strip()]
+
+
+def traffic_window(intent: dict[str, Any]) -> tuple[str | None, int | None]:
+    """(window, n_days) of a traffic question: any "N ngày" / "N tháng" is the rolling `LAST_N`
+    window, dates are "custom" (the engine reads them), else the period the seller named."""
+    if intent.get("explicit_from") and intent.get("explicit_to"):
+        return "custom", None
+    said = str(intent.get("time_phrase") or "")
+    if has_explicit_range(said) or has_explicit_range(str(intent.get("raw_text") or "")):
+        return "custom", None
+    if n := long_days_of(said):
+        return LAST_N, n
+    if named := named_period(intent):
+        return named, None
+    raw = str(intent.get("raw_text") or "")
+    if n := long_days_of(raw):
+        return LAST_N, n
+    return window_from_phrase(raw), None
 
 
 def ad_line_of(intent: dict[str, Any]) -> str | None:
@@ -807,6 +960,22 @@ def flatten_card(intent: dict[str, Any]) -> dict[str, Any]:
     return intent
 
 
+#: a card pasted as the seller's app shows it ("P1 · 8k / 179k Lợi nhuận đóng góp dự kiến (3 ngày):
+#: +8k hiện tại: 179k GMV dự kiến: +250k"): its own field names
+_PASTED_CARD = folded(r"(đóng góp|lợi nhuận|gmv|đơn) dự kiến.{0,40}hiện tại|hiện tại.{0,40}dự kiến")
+
+
+def card_explain_asked(intent: dict[str, Any], text: str) -> bool:
+    """A card code (JC-2610-0001) in the message, or a pasted card, when the parser typed the ask
+    "other" / "status": the seller wants that card's inputs and arithmetic, so it is an
+    `explain_card` (explain.py reads the STORED card; nothing is recomputed)."""
+    if intent.get("question_type") not in ("other", "status"):
+        return False
+    if explain_code_in(text) is not None:
+        return True
+    return intent.get("question_type") == "other" and _PASTED_CARD.search(fold(text)) is not None
+
+
 async def parse_intents(
     llm: LLMPort, text: str, today: date
 ) -> tuple[dict[str, Any] | None, Usage]:
@@ -820,6 +989,8 @@ async def parse_intents(
         if isinstance(intents, list) and intents and all(isinstance(i, dict) for i in intents):
             for i in intents:
                 flatten_card(i)
+            if len(intents) == 1 and card_explain_asked(intents[0], text):
+                intents[0]["question_type"] = "explain_card"
             return (
                 {
                     "restated": clean_restatement((out or {}).get("restated_vi"), text),
@@ -1112,6 +1283,13 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
         dec.update(outcome="go", mode="lookup", lookup="metric_total", metric=None)
         dec["window"] = window_of(intent)
         return dec if dec["window"] else _ask_period(dec)
+    if traffic_question(intent):  # B10: the traffic set of products, any period, by code
+        window, n_days = traffic_window(intent)
+        dec.update(outcome="go", mode="lookup", lookup="traffic_table", metric=None, window=window)
+        dec["scope"] = "product" if product_phrases(intent) else "shop"
+        if n_days:
+            dec["n_days"] = n_days
+        return dec if window else _ask_period(dec)
     if (now := now_route(intent)) is not None:  # B2: stock / market price, by code (no router)
         dec.update(outcome="go", mode="lookup", lookup=now, metric=None, window=None)
         dec["scope"] = "product" if names_product(intent) else "shop"
@@ -1200,7 +1378,10 @@ def decide(intent: dict[str, Any], answers: dict[str, dict[str, Any]]) -> dict[s
     named = named_metric_of(intent)
     if named and dec.get("mode") != "lookup":  # a named metric is never asked about (Q19)
         dec["metric"] = named
-        dec["chain"] = METRIC_CHAIN.get(named, dec.get("chain"))
+        # a metric no chain explains (the ledger's) keeps no chain: another chain's metric would
+        # replace it below and the answer would be that metric's (D432)
+        keep = None if named in LEDGER_METRICS else dec.get("chain")
+        dec["chain"] = METRIC_CHAIN.get(named, keep)
         dec["checks"]["metric"] = {"pick": named, "rule": "phrase"}
         unclear = [x for x in unclear if x[0] not in ("chain", "metric")]
         answers = {**answers, "metric_named": {"noul": 1.0}}

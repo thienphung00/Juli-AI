@@ -1,4 +1,4 @@
-# Seller Centre recon 2026-11-03 (ORY sub-account, read-only)
+# Seller Centre recon 2026-11-03 (client shop B sub-account, read-only)
 
 ## Products — /portal/product/list/all
 - GET /api/v3/opt/mpsku/list/v2/get_product_list?page_number&page_size&list_type&need_ads  (total 114 items)
@@ -32,7 +32,7 @@
 - GET /api/marketing/v3/voucher/promotion_tool/metrics/
 
 ## Promotions — /portal/marketing/list/discount
-- /api/marketing/v3/public/discount/list/ , /discount/active/ , /discount/metrics/ (ORY has no programme running today: data = null;
+- /api/marketing/v3/public/discount/list/ , /discount/active/ , /discount/metrics/ (client shop B has no programme running today: data = null;
   map the list shape once one exists). Performance stays in discount_*.xlsx (already loaded).
 - Flash Sale: /portal/marketing/shop-flash-sale/list (not opened this pass; Flash Sale exports already loaded).
 

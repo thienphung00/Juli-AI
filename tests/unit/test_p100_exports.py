@@ -360,7 +360,7 @@ def test_split_sku_takes_the_combo_factor_off_the_code():
 
 
 def test_day_sheet_takes_the_days_own_gmv_and_orders():
-    """ORY Oct export: from 05/10 a day had no traffic-source rows, so GMV = Σ channels counted
+    """shop B Oct export: from 05/10 a day had no traffic-source rows, so GMV = Σ channels counted
     affiliate only (5,96 tr of 21,68 tr). The day's stored order totals now fill GMV / Đơn."""
     data = _data()
     d0 = data.days[0]

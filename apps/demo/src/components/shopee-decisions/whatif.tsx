@@ -26,6 +26,7 @@ function SliderField({ s, value, disabled, onChange }: { readonly s: SliderRow; 
         {s.label}
       </label>
       <b className="sd-field__value">{value === null ? "Chưa đặt" : sliderText(s, value)}</b>
+      {typeof s.current === "number" ? <span className="sd-field__current" data-testid={`sd-current-${s.key}`}>{`Hiện tại ${sliderText(s, s.current)}`}</span> : null}
       <input
         aria-label={s.label}
         disabled={disabled}

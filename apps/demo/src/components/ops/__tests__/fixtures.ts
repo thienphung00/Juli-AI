@@ -7,9 +7,9 @@ export const ME = { email: "thien.phung@app-juli.com", role: "admin" as const, r
 
 const row = (o: Partial<Overview["shops"][number]>): Overview["shops"][number] => ({
   shop_id: SHOP_ID,
-  shop_name: "Mỹ phẩm Thảo Nhi",
+  shop_name: "Mỹ phẩm Lan Chi",
   tiktok_shop_id: "VNSHOP1",
-  owner_email: "thaonh…@…",
+  owner_email: "lanchi…@…",
   owned_by_team: false,
   invite_pending: false,
   stage: "trial",
@@ -70,7 +70,7 @@ export const OVERVIEW: Overview = {
 };
 
 export const SETTINGS: ShopSettingsPage = {
-  shop: { shop_id: SHOP_ID, shop_name: "Mỹ phẩm Thảo Nhi", owner_email: "ops@app-juli.com", owned_by_team: true, staff_access_consent_at: null },
+  shop: { shop_id: SHOP_ID, shop_name: "Mỹ phẩm Lan Chi", owner_email: "ops@app-juli.com", owned_by_team: true, staff_access_consent_at: null },
   settings: {
     shop_id: SHOP_ID,
     stage: "trial",
@@ -256,7 +256,7 @@ export const SIMULATION_90: SimulationPage = {
 
 const termRow = (o: Partial<TermsPage["shops"][number]>): TermsPage["shops"][number] => ({
   shop_id: SHOP_ID,
-  shop_name: "Mỹ phẩm Thảo Nhi",
+  shop_name: "Mỹ phẩm Lan Chi",
   stage: "trial",
   stage_label: "Thử nghiệm",
   state: "ok",
@@ -321,6 +321,6 @@ export const COSTS: CostsPage = {
   seller_paused_text: "Juli tạm dừng soạn nội dung mới. Thẻ đề xuất và các bước bạn tự làm vẫn dùng bình thường.",
   shops: [
     { shop_id: "22222222-2222-4333-8444-555555555555", shop_name: "ClientShopA Vietnam Store", stage: "pilot", stage_label: "Pilot đặc biệt", used_usd: 18.86, cap_usd: 10, is_custom: true, state: "shop_cap" },
-    { shop_id: SHOP_ID, shop_name: "Mỹ phẩm Thảo Nhi", stage: "trial", stage_label: "Thử nghiệm", used_usd: 3.1, cap_usd: 5, is_custom: false, state: "ok" },
+    { shop_id: SHOP_ID, shop_name: "Mỹ phẩm Lan Chi", stage: "trial", stage_label: "Thử nghiệm", used_usd: 3.1, cap_usd: 5, is_custom: false, state: "ok" },
   ],
 };

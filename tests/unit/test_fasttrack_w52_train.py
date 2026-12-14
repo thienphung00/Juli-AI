@@ -149,8 +149,9 @@ def test_pr_check_is_fast_and_carries_no_full_gate_job():
     assert PR[True]["pull_request"]["branches"] == ["fasttrack/**"]
     assert "secrets." not in PR_TEXT and PR["permissions"] == {"contents": "read"}
     assert sorted(PR["jobs"]) == ["changes", "fast", "frontend", "python"]
-    for job in PR["jobs"].values():
-        assert "strategy" not in job  # no 8-shard matrices here any more
+    for name, job in PR["jobs"].items():
+        # no 8-shard full-gate matrices here; only python splits its changed tests (b10 M285)
+        assert "strategy" not in job or name == "python"
     assert "fasttrack-gate-" not in PR_TEXT  # a PR run never makes a deploy-gate record
     assert "pytest tests/unit" not in PR_TEXT and "vitest" not in PR_TEXT
 
@@ -161,11 +162,16 @@ def test_pr_check_runs_check_sh_against_the_pr_base_and_lints_only_what_changed(
     steps = {s.get("name"): s for s in py["steps"]}
     run_check = steps["Run check.sh on the PR's changes"]
     assert run_check["env"]["SINCE"] == "origin/${{ github.base_ref }}"
-    assert '--since "${SINCE}"' in run_check["run"] and "--shard" not in run_check["run"]
+    assert '--since "${SINCE}" --shard "${SHARD}"' in run_check["run"]
+    # b10 (M285): 3 shards of the PR's own selection; check.sh puts every file in exactly one shard
+    assert py["strategy"] == {"fail-fast": False, "matrix": {"shard": [1, 2, 3]}}
+    assert run_check["env"]["SHARD"] == "${{ matrix.shard }}/3"
+    assert "-k " not in run_check["run"] and "--deselect" not in run_check["run"]
     assert "migration_heads.py heads" in steps["migration_heads.py heads"]["run"]
     mypy = steps["Mypy on the changed backend modules"]
     assert (
-        mypy["if"] == "needs.changes.outputs.backend_py == 'true'" and "HEAD^1 HEAD" in mypy["run"]
+        mypy["if"] == "matrix.shard == 1 && needs.changes.outputs.backend_py == 'true'"
+        and "HEAD^1 HEAD" in mypy["run"]
     )
     fe = PR["jobs"]["frontend"]
     assert "needs.changes.outputs.demo == 'true'" in fe["if"]

@@ -195,3 +195,60 @@ def test_preflights_run_in_the_api_lane_in_order():
     grant = lane.index('require_ops_role_grant "${release_dir}"')
     candidate = lane.index('systemd-run --unit="juli-api-candidate-')
     assert source_env < cf < gate < upgrade < grant < candidate
+
+
+# -- TBA-secrets (batch-1211 wave 1): TikTok Business app keys, a warning only --------
+BUSINESS_SECRET = "business-secret-that-must-never-be-printed"
+
+
+@pytest.mark.parametrize(
+    ("content", "missing"),
+    [
+        ("", ["TIKTOK_BUSINESS_APP_ID", "TIKTOK_BUSINESS_APP_SECRET"]),
+        (
+            "TIKTOK_BUSINESS_APP_ID=REPLACE_ME\nTIKTOK_BUSINESS_APP_SECRET=REPLACE_ME\n",
+            ["TIKTOK_BUSINESS_APP_ID", "TIKTOK_BUSINESS_APP_SECRET"],
+        ),
+        (f"TIKTOK_BUSINESS_APP_ID=7400\nTIKTOK_BUSINESS_APP_SECRET={BUSINESS_SECRET}\n", []),
+        (
+            f'TIKTOK_BUSINESS_APP_ID=""\nTIKTOK_BUSINESS_APP_SECRET={BUSINESS_SECRET}\n',
+            ["TIKTOK_BUSINESS_APP_ID"],
+        ),
+    ],
+)
+def test_tiktok_business_missing_keys(tmp_path: Path, content: str, missing: list[str]):
+    env = _env_file(tmp_path, content)
+    result = run_sourced(f'env_missing_keys "{env}" "${{TIKTOK_BUSINESS_KEYS[@]}}"')
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == missing
+    assert BUSINESS_SECRET not in result.stdout + result.stderr
+
+
+def test_tiktok_business_warning_never_refuses_and_prints_no_values(tmp_path: Path):
+    env = _env_file(tmp_path, f"TIKTOK_BUSINESS_APP_SECRET={BUSINESS_SECRET}\n")
+    result = run_sourced(f'warn_tiktok_business_env "{env}"')
+    out = result.stdout + result.stderr
+    assert result.returncode == 0, out
+    assert "WARN: " in out and "no usable TIKTOK_BUSINESS_APP_ID —" in out
+    assert "AWS secret juli/api/production" in out
+    assert BUSINESS_SECRET not in out
+
+
+def test_tiktok_business_warning_passes_when_both_keys_are_set(tmp_path: Path):
+    env = _env_file(
+        tmp_path, f"TIKTOK_BUSINESS_APP_ID=7400\nTIKTOK_BUSINESS_APP_SECRET={BUSINESS_SECRET}\n"
+    )
+    result = run_sourced(f'warn_tiktok_business_env "{env}"')
+    out = result.stdout + result.stderr
+    assert result.returncode == 0 and "WARN" not in out
+    assert "TikTok Business app config present" in out
+    assert BUSINESS_SECRET not in out
+
+
+def test_tiktok_business_warning_runs_after_the_cf_check_and_cannot_fail_the_lane():
+    text = DEPLOY.read_text(encoding="utf-8")
+    lane = text[text.index("deploy_lane_api() {") : text.index("deploy_lane_demo() {")]
+    cf = lane.index('require_cf_access_env "${API_ENV_FILE}"')
+    warn = lane.index('    warn_tiktok_business_env "${API_ENV_FILE}"\n')
+    assert cf < warn < lane.index("current-revision")
+    assert "if ! warn_tiktok_business_env" not in lane

@@ -15,11 +15,11 @@ const PAYLOAD = {
   data: [
     {
       id: BUSINESS_A,
-      name: "Ory",
+      name: "ClientShopB",
       role: "owner",
       shops: [
-        { id: "shop-1", name: "Ory Shopee", platform: "shopee", kind: "real" },
-        { id: "shop-2", name: "Ory TikTok", platform: "tiktok", kind: "real" },
+        { id: "shop-1", name: "ClientShopB Shopee", platform: "shopee", kind: "real" },
+        { id: "shop-2", name: "ClientShopB TikTok", platform: "tiktok", kind: "real" },
       ],
     },
     { id: BUSINESS_B, name: "ClientShopA", role: "member", shops: [{ id: "shop-3", name: "ClientShopA", platform: "tiktok", kind: "real" }] },
@@ -37,24 +37,24 @@ describe("BusinessSwitcher", () => {
   it("shows the active shop's business and shop, and switches shop within it", async () => {
     const onSwitch = vi.fn();
     render(<BusinessSwitcher activeShopId="shop-1" fetchImpl={fetchOf(PAYLOAD)} onSwitch={onSwitch} token="t" />);
-    const business = await screen.findByRole("button", { name: "Doanh nghiệp: Ory" });
+    const business = await screen.findByRole("button", { name: "Doanh nghiệp: ClientShopB" });
     expect(business).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Shop: Ory Shopee" }));
+    await userEvent.click(screen.getByRole("button", { name: "Shop: ClientShopB Shopee" }));
     expect(screen.getAllByRole("img", { name: "TikTok Shop" }).length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole("button", { name: /Ory TikTok/ }));
+    await userEvent.click(screen.getByRole("button", { name: /ClientShopB TikTok/ }));
     expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ id: "shop-2" }), expect.objectContaining({ id: BUSINESS_A }));
   });
 
   it("switching business opens its first shop", async () => {
     const onSwitch = vi.fn();
     render(<BusinessSwitcher activeShopId="shop-1" fetchImpl={fetchOf(PAYLOAD)} onSwitch={onSwitch} token="t" />);
-    await userEvent.click(await screen.findByRole("button", { name: "Doanh nghiệp: Ory" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Doanh nghiệp: ClientShopB" }));
     await userEvent.click(screen.getByRole("button", { name: "ClientShopA" }));
     expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ id: "shop-3" }), expect.objectContaining({ id: BUSINESS_B }));
   });
 
   it("renders nothing with a single shop or a refused call", async () => {
-    const single = { data: [{ id: BUSINESS_A, name: "Ory", role: "owner", shops: [{ id: "shop-1", name: "Ory", platform: "shopee", kind: "real" }] }] };
+    const single = { data: [{ id: BUSINESS_A, name: "ClientShopB", role: "owner", shops: [{ id: "shop-1", name: "ClientShopB", platform: "shopee", kind: "real" }] }] };
     const fetchSingle = fetchOf(single);
     const { container, unmount } = render(<BusinessSwitcher activeShopId="shop-1" fetchImpl={fetchSingle} token="t" />);
     await waitFor(() => expect(fetchSingle).toHaveBeenCalled());

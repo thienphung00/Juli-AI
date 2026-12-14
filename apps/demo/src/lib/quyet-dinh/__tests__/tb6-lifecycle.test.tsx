@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ClosedCardsList, LifecycleBadge, StartDatePicker } from "../../../components/quyet-dinh/lifecycle-ui";
+import { LifecycleBadge, StartDatePicker } from "../../../components/quyet-dinh/lifecycle-ui";
 import { approveWithStart, fetchCardLifecycle } from "../api-client";
 import {
   closedCards,
@@ -27,6 +27,7 @@ const base: CardLifecycle = {
   closed_at: null,
   closed_reason: null,
   can_replan: false,
+  executed_at: null,
   outside_changes: [],
 };
 
@@ -54,6 +55,11 @@ describe("tb6 lifecycle model", () => {
     expect(showReplan({ ...base, state: "overdue", can_replan: true })).toBe(true);
     expect(showReplan({ ...base, state: "overdue", can_replan: false })).toBe(false);
     expect(showReplan({ ...base, state: "approved", can_replan: true })).toBe(false);
+  });
+
+  it("keeps the stored execution moment", () => {
+    const row = { ...base, executed_at: "2026-12-11T00:40:58Z" };
+    expect(parseLifecycleList({ data: [row] })[0]?.executed_at).toBe("2026-12-11T00:40:58Z");
   });
 
   it("reads the list body and drops malformed rows", () => {
@@ -102,16 +108,6 @@ describe("tb6 lifecycle ui", () => {
     expect((screen.getByLabelText("Ngày bắt đầu") as HTMLInputElement).value).toBe("10/12/2026");
   });
 
-  it("lists closed cards with their close date", () => {
-    render(
-      <ClosedCardsList
-        items={[{ ...base, state: "closed", state_label: "Đã đóng", closed_at: "2026-12-27T01:00:00Z", closed_reason: "khong_ket_luan" }]}
-        titleFor={() => "Áo thun"}
-      />,
-    );
-    expect(screen.getByText("Áo thun")).toBeTruthy();
-    expect(screen.getByText(/27\/12\/2026/)).toBeTruthy();
-  });
 });
 
 describe("tb6 follow-up: seller change before the start (Q114 / D420 F1)", () => {

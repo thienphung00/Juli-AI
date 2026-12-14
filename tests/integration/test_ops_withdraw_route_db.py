@@ -1,6 +1,6 @@
 """Ops "Gỡ thẻ" through the real routes on real Postgres, as ``juli_app`` with the staff gate:
 the single-card and the bulk withdraw answer 200 and write their audit row (2026-11-06: a 500
-"Internal server error" on ORY). Synthetic only."""
+"Internal server error" on client shop B). Synthetic only."""
 
 from __future__ import annotations
 
@@ -188,7 +188,7 @@ SHOP_VOUCHERS = [
 
 
 async def test_single_withdraw_of_a_shop_wide_builder_card(client, owner_engine):
-    """2026-11-06, ORY JC-2611-0027: a builder-made shop-wide voucher (no product, 4 versions,
+    """2026-11-06, shop B JC-2611-0027: a builder-made shop-wide voucher (no product, 4 versions,
     draft). With no product there is no queue to renumber, so nothing flushed the card's
     ``withdrawn`` metadata before the audit row was written under ``juli_ops`` -- which has no
     grant on ``action_cards`` -- and the request answered 500 "permission denied"."""

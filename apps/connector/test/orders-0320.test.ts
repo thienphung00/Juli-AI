@@ -105,7 +105,7 @@ describe("order numbers and the list page DOM", () => {
     expect(orderListEmptyIn(document)).toBe(false);
   });
 
-  it("an order link with a trailing space still gives its id (ORY 2026-11-16)", () => {
+  it("an order link with a trailing space still gives its id (ClientShopB 2026-11-16)", () => {
     page(card("248286575283352", "261114AAAAAAAA").replace(/(\/portal\/sale\/order\/\d+)(\?tab=1)?"/g, '$1 "'));
     expect(orderLinksIn(document)).toEqual([{ id: "248286575283352", sn: "261114AAAAAAAA" }]);
   });

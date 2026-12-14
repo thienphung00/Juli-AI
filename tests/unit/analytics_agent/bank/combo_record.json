@@ -1,101 +1,101 @@
 {
  "gate": {
-  "combinations": 34648,
-  "passed": 31507,
-  "gap": 2657,
+  "combinations": 40480,
+  "passed": 37092,
+  "gap": 2904,
   "failed": [],
   "rules": {
    "phrase_safety_net": {
-    "count": 982,
-    "hash": "1d55d74b35d5db1a"
+    "count": 1173,
+    "hash": "8cf46ab946beca37"
    },
    "channel_filter": {
-    "count": 729,
-    "hash": "8d62b44f9d6d206f"
+    "count": 737,
+    "hash": "47a7208a445def5a"
    },
    "ads_live_other_tag2": {
-    "count": 322,
-    "hash": "f4126e3c53e9f4bd"
+    "count": 329,
+    "hash": "0e4a6202b6a8e413"
    },
    "entity_ignores_metric": {
     "count": 182,
-    "hash": "e3850b6a0a953ae5"
+    "hash": "89a1d4e762190301"
    },
    "entity_ignores_output": {
-    "count": 364,
-    "hash": "db79cb6eca3e6272"
+    "count": 353,
+    "hash": "a939318a37efec34"
    },
    "ranking_ignores_scope": {
-    "count": 470,
-    "hash": "f63c757ed1f75bc3"
+    "count": 495,
+    "hash": "6cadea32e4f696df"
    },
    "ranking_by_gmv_only": {
-    "count": 593,
-    "hash": "3b270a0ecc2dec80"
+    "count": 641,
+    "hash": "c92102606d134d4d"
    },
    "product_verdict": {
-    "count": 260,
-    "hash": "b9605f07f3ea2149"
+    "count": 301,
+    "hash": "0d647b42578721fb"
    },
    "product_ads": {
-    "count": 44,
-    "hash": "86a51d84838ff96b"
+    "count": 42,
+    "hash": "4c7d23354794d6ce"
    },
    "breakdown_metric_crash": {
-    "count": 104,
-    "hash": "0c5f558f9400ec75"
+    "count": 121,
+    "hash": "cdf58d3b6a238712"
    },
    "cost_ratio_crash": {
-    "count": 13,
-    "hash": "bedfa5a1f362de63"
+    "count": 12,
+    "hash": "ff7e74ae298e8a0e"
    },
    "affiliate_flow": {
-    "count": 69,
-    "hash": "42ecfe33219bb629"
+    "count": 54,
+    "hash": "e1848e896ffb9789"
    },
    "baseline_shift": {
-    "count": 4,
-    "hash": "6e242d4cc11915d2"
+    "count": 5,
+    "hash": "7e3edf414309bb28"
    },
    "this_vs_last_week": {
-    "count": 9,
-    "hash": "8590f096c8931ab5"
+    "count": 12,
+    "hash": "3df867430315eb74"
    },
    "entity_word_in_metric": {
-    "count": 328,
-    "hash": "bb25bc4056c17b9f"
+    "count": 413,
+    "hash": "0ed0770bad31ed98"
    },
    "programme_figures": {
-    "count": 34,
-    "hash": "c4fc4fb138ef163f"
+    "count": 24,
+    "hash": "da5566baf41c1cde"
    },
    "trend_vs_screen": {
-    "count": 10,
-    "hash": "7507272fa9358478"
+    "count": 9,
+    "hash": "94a736a3deb2e3f5"
    },
    "product_traffic": {
-    "count": 18,
-    "hash": "6fc7cbfd035e571e"
+    "count": 20,
+    "hash": "0e5eaf610c273b69"
    },
    "voucher_sale_day": {
     "count": 2,
-    "hash": "04b1ff07f62c7355"
+    "hash": "6f9970b3dfa53950"
    },
    "top_list_vs_screen": {
-    "count": 1,
-    "hash": "f7fab3c5395252cc"
+    "count": 2,
+    "hash": "0b8361160eb578a2"
    },
    "product_money_output": {
-    "count": 135,
-    "hash": "33f1662c88b49bd8"
+    "count": 155,
+    "hash": "e570c852bd9a99db"
    },
    "create_discount_error": {
     "count": 1,
     "hash": "74bddf1123052223"
    },
    "card_explain": {
-    "count": 3,
-    "hash": "30d8daef961c4698"
+    "count": 0,
+    "hash": "e3b0c44298fc1c14"
    }
   },
   "mismatch": {
@@ -584,7 +584,7 @@
    "mismatch.scope.voucher_traffic.views.analysis": "correct_refusal",
    "mismatch.scope.voucher_traffic.views.answer": "correct_refusal"
   },
-  "seconds": 359
+  "seconds": 551
  },
  "full": {
   "combinations": 267531,

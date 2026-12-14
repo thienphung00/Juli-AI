@@ -6,9 +6,11 @@ import { OpsApiError, opsApi, type OpsApi } from "../../../lib/ops/api";
 import { fmtDate } from "../../../lib/ops/format";
 import { UnknownColumnError, OrderLayoutError, UnknownStatusError, previewOf, type OrderPreview, type OrderStatusName, type ParsedOrders } from "../../../lib/ops/orders/parse-orders";
 import { postOrderLines, prepareOrderUpload, type PostProgress } from "../../../lib/ops/orders/upload";
+import type { NavPlatform } from "../../../lib/app-navigation";
+import { OPS_PAGE_LABEL } from "../../../lib/platform-labels";
 import type { OpsMe } from "../../../lib/ops/types";
 import { C, OpsHeader, OpsPage } from "../ops-shell";
-import { PageTitle, Section, TD, TD_LEFT, TH, TH_LEFT, TableWrap, errorText, fmtCount } from "./shopee-ui";
+import { NotAvailable, PageTitle, Section, TD, TD_LEFT, TH, TH_LEFT, TableWrap, errorText, fmtCount } from "./shopee-ui";
 
 /**
  * Đơn hàng (P90 step 2): the order export (Seller Centre › Đơn hàng › Xuất) is read in the
@@ -54,7 +56,17 @@ export function failureText(e: unknown): string {
   return errorText(e);
 }
 
-export function OpsShopeeOrders({ me, shopId, api = opsApi }: { readonly me: OpsMe; readonly shopId: string; readonly api?: Api }) {
+export function OpsShopeeOrders({
+  me,
+  shopId,
+  api = opsApi,
+  platform = "shopee",
+}: {
+  readonly me: OpsMe;
+  readonly shopId: string;
+  readonly api?: Api;
+  readonly platform?: NavPlatform;
+}) {
   const canEdit = me.role !== "viewer";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +111,8 @@ export function OpsShopeeOrders({ me, shopId, api = opsApi }: { readonly me: Ops
     <OpsPage>
       <OpsHeader me={me} shopId={shopId} />
       <main style={{ padding: "22px 28px 40px", display: "flex", flexDirection: "column", gap: 16 }}>
-        <PageTitle active="don-hang" shopId={shopId} title="Shopee · Đơn hàng" />
+        <PageTitle active="don-hang" platform={platform} shopId={shopId} title={OPS_PAGE_LABEL.title(platform, "Đơn hàng")} />
+        {platform !== "shopee" ? <NotAvailable platform={platform} what="Đơn hàng" /> : <>
         {error ? (
           <p role="alert" style={{ margin: 0, color: C.red }}>
             {error}
@@ -135,6 +148,7 @@ export function OpsShopeeOrders({ me, shopId, api = opsApi }: { readonly me: Ops
             {progress.duplicates ? ` (${progress.duplicates} lô đã có sẵn, không ghi lại)` : ""}.
           </p>
         ) : null}
+        </>}
       </main>
     </OpsPage>
   );

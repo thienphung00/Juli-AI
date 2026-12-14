@@ -23,6 +23,10 @@ from juli_backend.services.tiktok_cards.facts import CardInputs
 
 #: the ledger writes that change the listing on TikTok (``upload_product_image`` only stages)
 CHANGE_TOOLS: tuple[str, ...] = ("update_product_listing", "update_product_price")
+#: every ledger write that lands on TikTok and so executes the card: the edits above plus the
+#: creations (a new product, a new discount). Creations are never retried by the lifecycle
+#: (a retry could create a second product or discount), so they stay out of ``CHANGE_TOOLS``.
+WRITTEN_TOOLS: tuple[str, ...] = (*CHANGE_TOOLS, "create_product", "create_product_discount")
 STATUS_SUCCEEDED = "succeeded"
 STATUS_FAILED = "failed"
 #: the card statuses the lifecycle reads (an active card is still on Đề xuất)
@@ -163,7 +167,7 @@ async def inputs_for(
             .where(
                 ToolExecution.shop_id == shop_id,
                 ToolExecution.workflow_run_id.in_(run_ids),
-                ToolExecution.tool_name.in_(CHANGE_TOOLS),
+                ToolExecution.tool_name.in_(WRITTEN_TOOLS),
                 ToolExecution.status == STATUS_SUCCEEDED,
             )
             .group_by(ToolExecution.workflow_run_id)

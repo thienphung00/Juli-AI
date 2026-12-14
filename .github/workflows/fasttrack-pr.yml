@@ -65,10 +65,17 @@ jobs:
           } | tee -a "${GITHUB_OUTPUT}"
 
   python:
-    name: Python fast check (heads, check.sh on changed files, mypy on changed modules)
+    name: Python fast check ${{ matrix.shard }}/3 (heads, check.sh on changed files, mypy on changed modules)
     runs-on: ubuntu-latest
-    # 25 cancelled batch 9's PR right after its pytest step passed (98 changed test files, 23 min)
+    # 25 cancelled batch 9's PR right after its pytest step passed (98 changed test files, 23 min).
+    # b10 (M285): one job took 40 min on batch 10 and timed out at 45 on its rerun, so the changed
+    # tests run in 3 shards (check.sh --shard: every selected file in exactly one shard, nothing
+    # deselected; steps 2-4 and mypy run in shard 1 only).
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     needs: changes
     if: needs.changes.outputs.python == 'true'
     services:
@@ -123,15 +130,16 @@ jobs:
           curl -sSfL -o /tmp/gitleaks.tgz \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
-      # check.sh's own changed-file selection, against the PR's base (one shard: the
-      # selection is the PR's diff, not everything since origin/main).
+      # check.sh's own changed-file selection, against the PR's base (the selection is the PR's
+      # diff, not everything since origin/main), split across the 3 matrix shards.
       - name: Run check.sh on the PR's changes
         env:
           SINCE: origin/${{ github.base_ref }}
           JULI_TEST_DATABASE_DISPOSABLE: "1"
-        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}"
+          SHARD: ${{ matrix.shard }}/3
+        run: PYTHON="$(command -v python)" ./fasttrack/check.sh --since "${SINCE}" --shard "${SHARD}"
       - name: Mypy on the changed backend modules
-        if: needs.changes.outputs.backend_py == 'true'
+        if: matrix.shard == 1 && needs.changes.outputs.backend_py == 'true'
         run: |
           set -euo pipefail
           git diff --name-only --diff-filter=d HEAD^1 HEAD | grep -E '^backend/src/juli_backend/.*\.py$' > /tmp/mypy_files.txt || true

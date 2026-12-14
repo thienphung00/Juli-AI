@@ -68,14 +68,9 @@ function panel(items: MeasureItem[], onRevert = vi.fn()) {
   return (
     <DoLuongPanel
       items={items}
-      nowMs={null}
       onKeep={vi.fn()}
-      onOpenProposals={vi.fn()}
       onOpenRun={vi.fn()}
       onRevert={onRevert}
-      onTab={vi.fn()}
-      proposalsHref="/d"
-      tab="d0"
     />
   );
 }

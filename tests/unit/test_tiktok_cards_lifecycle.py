@@ -23,6 +23,7 @@ from juli_backend.models.models import WorkflowRun as WorkflowRunRow
 from juli_backend.services import tiktok_cards
 from juli_backend.services.agent import approval as approval_module
 from juli_backend.services.shop_proposals import ProposalError, lifecycle
+from juli_backend.services.tiktok_cards import facts as facts_module
 from juli_backend.services.tiktok_cards import jobs, store
 from juli_backend.services.tiktok_cards.facts import CardInputs, api_fields, state
 
@@ -144,11 +145,20 @@ def _life(card: ActionCard) -> dict:
     return json.loads(card.metadata_json or "{}").get("lifecycle", {})
 
 
-async def _write(session, shop, run, *, status: str, at: datetime, title: str = "Tiêu đề mới"):
+async def _write(
+    session,
+    shop,
+    run,
+    *,
+    status: str,
+    at: datetime,
+    title: str = "Tiêu đề mới",
+    tool: str = "update_product_listing",
+):
     row = ToolExecution(
         shop_id=shop.id,
         approval_id=f"appr-{uuid.uuid4()}",
-        tool_name="update_product_listing",
+        tool_name=tool,
         payload_json=json.dumps({"product_id": "tt-life-1", "title": title}),
         status=status,
         workflow_run_id=run.id,
@@ -231,7 +241,9 @@ class TestFactsReader:
             "closed_at",
             "closed_reason",
             "can_replan",
+            "executed_at",
         }
+        assert fields["executed_at"] is None
 
 
 # --------------------------------------------------------------------------------- L2 Duyệt
@@ -424,6 +436,42 @@ class TestPromotionCards:
         assert (fields["state"], fields["can_replan"]) == ("overdue", True)
 
 
+class TestCreationWrites:
+    """B10-tiktok-executed-at-backfill: a card whose run creates a product or a discount on
+    TikTok is executed at the creation, and a failed creation is never retried."""
+
+    @pytest.mark.parametrize("tool", ["create_product", "create_product_discount"])
+    async def test_a_succeeded_creation_executes_the_card_at_its_time(
+        self, session, shop, product, tool
+    ):
+        card, run = await _approved(session, shop, product)
+        written = datetime(2026, 12, 10, 3, 0)
+        await _write(session, shop, run, status="succeeded", at=written, tool=tool)
+        card_in = (await store.inputs_for(session, shop.id, [card]))[card.id]
+        assert card_in.written_at == written
+        facts = facts_module.card_facts(card_in, date(2026, 12, 10))
+        assert (facts.status, facts.executed_at) == ("executed", written)
+
+    async def test_the_tick_stores_executed_at_for_a_legacy_written_card(
+        self, session, shop, product
+    ):
+        """A card written long ago with no stored execution date gets one on the next tick."""
+        card, run = await _approved(session, shop, product)
+        written = datetime(2026, 8, 28, 3, 0)
+        await _write(session, shop, run, status="succeeded", at=written)
+        await jobs.refresh_fields(session, shop.id, now=datetime(2026, 12, 11, 1, 0))
+        stored = (await tiktok_cards.stored_fields(session, shop.id))[card.id]
+        assert stored["executed_at"] == "2026-08-28T03:00:00Z"
+
+    @pytest.mark.parametrize("tool", ["create_product", "create_product_discount"])
+    async def test_a_failed_creation_is_not_a_retryable_write(self, session, shop, product, tool):
+        _, run = await _approved(session, shop, product)
+        await _write(
+            session, shop, run, status="failed", at=datetime(2026, 12, 10, 3, 0), tool=tool
+        )
+        assert await store.writes_by_run(session, shop.id, [run.id], store.STATUS_FAILED) == {}
+
+
 # ---------------------------------------------------------------------------- L5 daily step
 
 
@@ -469,6 +517,35 @@ class TestDailyStep:
         counts = await jobs.sweep(session, shop.id, now=datetime(2027, 1, 7, 1, 0))
         assert counts.closed_finished == 1
         assert _life(card)["closed_reason"] == "finished"
+
+    async def test_q123_measuring_without_a_final_closes_14_days_after_the_measurement_end(
+        self, session, shop, product
+    ):
+        card, run = await _approved(session, shop, product)
+        await _write(session, shop, run, status="succeeded", at=datetime(2026, 12, 10, 3, 5))
+        await _end_run(session, run, "completed")
+        # day 0 = 10/12, measurement end 24/12, no final result: close on 07/01
+        counts = await jobs.sweep(session, shop.id, now=datetime(2027, 1, 6, 1, 0))
+        assert counts.closed_inconclusive == 0
+        counts = await jobs.sweep(session, shop.id, now=datetime(2027, 1, 7, 1, 0))
+        assert counts.closed_inconclusive == 1
+        assert _life(card)["closed_reason"] == "khong_ket_luan"
+
+    async def test_q123_a_100_day_old_measuring_card_closes_on_the_first_run(
+        self, session, shop, product
+    ):
+        card, run = await _approved(session, shop, product)
+        await _write(session, shop, run, status="succeeded", at=datetime(2026, 8, 28, 3, 5))
+        await _end_run(session, run, "completed")
+        counts = await jobs.sweep(session, shop.id, now=datetime(2026, 12, 6, 1, 0))
+        assert counts.closed_inconclusive == 1
+        assert _life(card)["closed_reason"] == "khong_ket_luan"
+        # a final result that lands later is kept in the run's history; the card stays closed
+        session.add(RunMeasurementFinal(shop_id=shop.id, workflow_run_id=run.id, label="dat"))
+        await session.flush()
+        again = await jobs.sweep(session, shop.id, now=datetime(2026, 12, 7, 1, 0))
+        assert (again.closed_inconclusive, again.closed_finished) == (0, 0)
+        assert _life(card)["closed_reason"] == "khong_ket_luan"
 
     async def test_an_executing_card_is_never_marked_overdue(self, session, shop, product):
         card, _ = await _approved(session, shop, product)

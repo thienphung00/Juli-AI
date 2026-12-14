@@ -8,7 +8,8 @@ import { opsApi, type OpsApi } from "../../lib/ops/api";
 import { writeCurrentShop } from "../../lib/ops/current-shop";
 import { fmtInt, fmtK, fmtM, fmtPct, fmtSignedPct } from "../../lib/ops/format";
 import { STABILITY_COPY, STEP, VERDICT_COPY, bandPctText, cleanDeltas, cellVerdict, simulate, step, trendChip, type Verdict } from "../../lib/ops/simulation";
-import { STREAM_LABEL_TABLE } from "../../lib/platform-labels";
+import { OPS_PAGE_LABEL, STREAM_LABEL_TABLE } from "../../lib/platform-labels";
+import { platformOf } from "../../lib/shop-platform";
 import type { BandStats, Deltas, KpiId, OpsMe, SimCell, SimulationPage, Stability, StreamId } from "../../lib/ops/types";
 import { FreshnessLine } from "./ops-freshness";
 import { C, OpsHeader, OpsPage, STAGE_STYLE, card } from "./ops-shell";
@@ -178,6 +179,24 @@ export function OpsSimulate({ me, shopId, api = opsApi }: { readonly me: OpsMe; 
   const shopName = page?.shop.shop_name ?? "";
   const winNote = `Gốc: trung bình ${win} ngày · ▲▼ so với ${win} ngày trước đó · dao động trong ${win} ngày`;
   const totalDelta = result.totalNew - result.totalBase;
+
+  // The simulation reads TikTok streams only; a Shopee shop has no equivalent yet (backend gap), so say so.
+  if (page && platformOf(page.shop.platform) === "shopee") {
+    return (
+      <OpsPage>
+        <OpsHeader active="simulate" me={me} />
+        <main style={{ padding: "22px 28px", display: "flex", flexDirection: "column", gap: 16 }}>
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>Mô phỏng · {shopName}</h1>
+          <Link href="/ops" style={{ fontSize: 13, fontWeight: 600, textDecoration: "none", color: C.pink }}>
+            Đổi shop ở Tổng quan ›
+          </Link>
+          <p data-testid="ops-not-available" role="status" style={{ margin: 0, fontSize: 13, color: C.muted }}>
+            {OPS_PAGE_LABEL.unavailable("shopee", "Mô phỏng")}
+          </p>
+        </main>
+      </OpsPage>
+    );
+  }
 
   return (
     <OpsPage>

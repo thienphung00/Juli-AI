@@ -354,8 +354,8 @@ Secrets are stored as **JSON blobs** — one secret per application, not one sec
 | `SUPABASE_JWT_SECRET` | Yes | JWT validation for protected routes |
 | `TIKTOK_APP_KEY` | Yes | TikTok Partner Center app key |
 | `TIKTOK_APP_SECRET` | Yes | TikTok Partner Center app secret |
-| `TIKTOK_BUSINESS_APP_ID` | Yes (Business OAuth) | TikTok for Business / Marketing API app id |
-| `TIKTOK_BUSINESS_APP_SECRET` | Yes (Business OAuth) | TikTok for Business / Marketing API app secret |
+| `TIKTOK_BUSINESS_APP_ID` | Yes (Business OAuth) | TikTok for Business / Marketing API app id Missing → both Business callbacks answer "not configured" and `deploy.sh` prints a WARN in the API lane (TBA-secrets; a refusal from wave 2). The owner adds both keys to the secret with the prompted, merge-only command in the batch notes |
+| `TIKTOK_BUSINESS_APP_SECRET` | Yes (Business OAuth) | TikTok for Business / Marketing API app secret Same WARN as above |
 | `TIKTOK_BUSINESS_REDIRECT_URI` | Yes (Business OAuth) | Exact Advertiser redirect: `https://api.app-juli.com/v1/auth/tiktok/business/callback` |
 | `TIKTOK_BUSINESS_ACCOUNT_HOLDER_REDIRECT_URI` | Yes (Business OAuth) | Exact account-holder redirect: `https://api.app-juli.com/v1/auth/tiktok/business/account-holder/callback` |
 | `TIKTOK_TOKEN_ENCRYPTION_KEY` | Yes | Master key for encrypted OAuth tokens — see [Token encryption key](#tiktok_token_encryption_key) |

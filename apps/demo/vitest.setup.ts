@@ -37,8 +37,33 @@ if (typeof navigator.sendBeacon !== "function") {
   });
 }
 
+// B10-frontend-cache-flake-audit: the read cache is module state, so a test that unmounts a screen
+// and renders the same key again saw the first render's answer until the fresh one landed (mega.test
+// on a loaded CI runner). Unmounting a render now also clears the cache, as a shop switch does in
+// the app. A test that checks the revisit-from-cache path calls `keepCacheOnUnmount()` first.
+let keepCache = false;
+export function keepCacheOnUnmount(): void {
+  keepCache = true;
+}
+vi.mock("@testing-library/react", async (importOriginal) => {
+  const rtl = await importOriginal<typeof import("@testing-library/react")>();
+  const render = ((...args: Parameters<typeof rtl.render>) => {
+    const result = rtl.render(...args);
+    const unmount = result.unmount;
+    return {
+      ...result,
+      unmount: () => {
+        unmount();
+        if (!keepCache) clearAllCaches();
+      },
+    };
+  }) as typeof rtl.render;
+  return { ...rtl, render };
+});
+
 afterEach(() => {
   cleanup();
   // the browser cache is module state: no test sees another test's answers
   clearAllCaches();
+  keepCache = false;
 });

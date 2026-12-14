@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.services.analytics_agent import registry_reads
 from juli_backend.services.analytics_agent.types import TIKTOK_UNKNOWN_REASON
 from juli_backend.services.capabilities import reads_seller_centre
 from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
@@ -172,7 +173,9 @@ def _own_figures(g: dict[str, Any]) -> dict[str, Any]:
     days and the known-cost coverage."""
     from juli_backend.services.analytics_agent.registry_reads import roas_direct
 
-    ppo = g["ppo_x_orders"] / g["ppo_orders"] if g["ppo_orders"] > 0 else g.get("ppo_any")
+    ppo = registry_reads.profit_per_order(g["ppo_x_orders"], g["ppo_orders"])
+    if ppo is None:  # no own-order weights: the one per-order figure seen, if any
+        ppo = g.get("ppo_any")
     gmv_all = g["gmv_all"]
     return {
         "own_orders": g["own_orders"],
@@ -197,6 +200,22 @@ def apply_shop_break_even(rows: list[dict[str, Any]], shop_be: Any) -> list[dict
             r["break_even"] = float(shop_be)
             r["break_even_scope"] = SHOP_SCOPE_VI
     return rows
+
+
+#: why a product's profit is "—" although its giá vốn is entered (`hidden_reason`)
+HIDDEN_NOT_PAID_OUT = "orders_not_paid_out"
+HIDDEN_COGS_MISSING = "cogs_missing"
+
+
+def hidden_reason(p: Any) -> str | None:
+    """None when the profit shows. Else the known-share rule (`product_profit_reliable` false):
+    a missing giá vốn is its own reason; every other cause is a sale Shopee has not paid out yet
+    (no income / settlement row, so its fees are unknown), never "giá vốn đã đủ"."""
+    from juli_backend.services.shopee_profit.shop_profit import product_profit_reliable
+
+    if product_profit_reliable(p) or not p.ads_known:
+        return None
+    return HIDDEN_COGS_MISSING if "cogs" in p.missing else HIDDEN_NOT_PAID_OUT
 
 
 def _product_break_even(p: Any) -> dict[str, Any]:
@@ -326,7 +345,7 @@ def voucher_figures_of(view: Any) -> dict[str, Any]:
     known_orders = {ln.order_id for ln, _ in known}
     known_gmv = sum((ln.order_value for ln, _ in known), Decimal(0))
     cost = components_of(pairs)["offer_voucher"] if (known_orders or not orders) else None
-    share = None if gmv <= 0 else float(known_gmv * 100 / gmv)
+    share = None if gmv <= 0 else registry_reads.cost_coverage_pct(known_gmv, gmv)
     return {
         "lines": len(pairs),
         "orders": len(orders),
@@ -539,8 +558,9 @@ class ServiceData:
 
     async def _item_daily(self, end: date, item: str) -> list[dict[str, Any]]:
         """One product's rows shaped like shop rows. A complete shop day with no product row = 0
-        sales;
-        views / clicks stay NULL where the product has no source rows (NULL is not 0)."""
+        sales, when the product has product rows at all; a product with NO product row up to
+        `end` (D10 gap 7: funnel views but no product_metrics_daily row) has unknown sales
+        (NULL, never 0). views / clicks stay NULL where the product has no source rows."""
         shop = await self._q(
             """select day, complete from shop_metrics_daily
                                  where shop_id = :s and order_type = 'confirmed' and day <= :e
@@ -568,6 +588,7 @@ class ServiceData:
                 i=item,
             )
         }
+        zero = 0 if pr else None  # no product row at all: unknown sales, never 0
         out = []
         for r in shop:
             p_, t_ = pr.get(r["day"]), tr.get(r["day"])
@@ -575,9 +596,9 @@ class ServiceData:
                 {
                     "day": r["day"],
                     "complete": r["complete"],
-                    "gmv": (p_ or {}).get("gmv") or 0,
-                    "orders": (p_ or {}).get("orders") or 0,
-                    "units": (p_ or {}).get("units") or 0,
+                    "gmv": (p_ or {}).get("gmv") or zero,
+                    "orders": (p_ or {}).get("orders") or zero,
+                    "units": (p_ or {}).get("units") or zero,
                     "views": t_["views"] if t_ and t_["n"] else None,
                     "clicks": t_["clicks"] if t_ and t_["n"] else None,
                     # decision #39: the product's own ad cost (NULL = no basis, never 0)
@@ -752,6 +773,26 @@ class ServiceData:
             finally:
                 await s.rollback()
 
+    async def plan_month(self) -> dict[str, Any] | None:
+        """Kế hoạch's month figures (`month_plan.month_plans`, the screen's own computation, the
+        bars' `idle_goal=True`): for "running" and "running+draft" the month's goal (baseline +
+        the cards' uplift), the month to date and the number of cards counted. None when the
+        month's stored daily rows are missing (and for TikTok: no Kế hoạch)."""
+        if self._tiktok:
+            return None
+        from juli_backend.services.shopee_analytics.stored import RowsNotMaterialized
+        from juli_backend.services.shopee_recommendations import month_plan
+
+        async with self._f() as s:
+            try:
+                return await month_plan.month_plans(
+                    s, self.shop, now=self._now_utc(), idle_goal=True
+                )
+            except RowsNotMaterialized:
+                return None
+            finally:
+                await s.rollback()
+
     async def open_cards(self) -> list[dict[str, Any]]:
         """Open cards (``changes_requested`` included) plus executed ones within 28 days (G4); an
         executed new ads campaign stays while it can still be running (:func:`_campaign_may_run`,
@@ -830,6 +871,8 @@ class ServiceData:
             "cost_ads": k.get("cost_ads"),
             "cost_affiliate": k.get("cost_affiliate"),
             "cost_offers": k.get("cost_offers"),
+            "margin_gross_pct": k.get("margin_gross_pct"),
+            "margin_contribution_pct": k.get("margin_contribution_pct"),
         }
 
     async def _net_revenue(self, a: date, b: date, item: str | None) -> Any:
@@ -886,7 +929,8 @@ class ServiceData:
         """Orders, GMV (deal price x qty) and the entity's own cost over [a, b], from the
         canonical `order_lines`: voucher = lines with a seller voucher share (cost = that share,
         registry `offer_voucher`); affiliate = lines flagged affiliate (cost = the commission of
-        `affiliate_lines`). Optionally one product."""
+        `affiliate_lines`), and for the whole shop đơn / GMV of the Tiếp thị liên kết flow the
+        screens show (`affiliate_flow`; None when it is missing). Optionally one product."""
         if self._tiktok:  # no voucher / affiliate lines: one explicit unknown
             return dict(UNKNOWN_ENTITY)
         cond = {
@@ -921,7 +965,33 @@ class ServiceData:
                 i=item,
             )
             cost = comm[0]["c"]
+            if item is None:  # the shop's affiliate đơn / GMV: the screens' Tiếp thị liên kết flow
+                flow = await self.affiliate_flow(a, b)
+                return {
+                    "orders": None if flow is None else flow["orders"],
+                    "gmv": None if flow is None else flow["gmv"],
+                    "cost": cost,
+                }
         return {"orders": row["orders"], "gmv": row["gmv"], "cost": cost}
+
+    async def affiliate_flow(self, a: date, b: date) -> dict[str, Any] | None:
+        """Đơn / GMV of the Tiếp thị liên kết flow over [a, b] from the screens' own view: the
+        traffic report's `lien_ket` source, which the Tổng quan flow row and the Phân tích KOL cell
+        show (`rankings._cell_other("kols")`). None when the shop has no window or no traffic
+        report for it (missing is never 0)."""
+        from juli_backend.services.shopee_profit.flows import FlowSource
+
+        async with self._f() as s:
+            try:
+                env = await self._reco_env(s, a, b)
+                if env is None or env.view.data.traffic.basis == "none":
+                    return None
+                src = env.view.data.traffic.sources.get(FlowSource.LIEN_KET)
+                if src is None:
+                    return {"orders": 0, "gmv": 0}
+                return {"orders": src.orders, "gmv": src.gmv}
+            finally:
+                await s.rollback()
 
     async def voucher_figures(self, a: date, b: date) -> dict[str, Any] | None:
         """The window's voucher figures from the screens' own view (`voucher_figures_of`); None
@@ -936,6 +1006,28 @@ class ServiceData:
                 out = voucher_figures_of(env.view)
                 out["settings"] = await self._voucher_settings(s, a, b)
                 return out
+            finally:
+                await s.rollback()
+
+    async def programme_costs(self, a: date, b: date) -> dict[str, Any] | None:
+        """The Combo part of Ưu đãi over [a, b], the ladder's `offer_combo` (registry
+        `cost_offer_combo`) of the same `PeriodView` the Ưu đãi screen reads (no second formula);
+        `offer_promo` is ONE figure for Deal sốc + Flash Sale + shop programmes and is not read.
+        None when the shop has no Shopee window at all (and for TikTok: no source)."""
+        if self._tiktok:
+            return None
+        from juli_backend.services.shopee_profit.ladder import components_of
+
+        async with self._f() as s:
+            try:
+                env = await self._reco_env(s, a, b)
+                if env is None:
+                    return None
+                parts = components_of(env.view.pairs)
+                return {
+                    "lines": len(list(env.view.pairs)),
+                    "combo": parts["offer_combo"],
+                }
             finally:
                 await s.rollback()
 
@@ -993,6 +1085,8 @@ class ServiceData:
                     "margin_pct": product_margin_pct_shown(p),
                     "coverage_pct": p.cost_coverage_pct,
                     "gmv": p.gmv,
+                    "ad_spend": p.ad_spend if env.view.ads.known_spend is not None else None,
+                    "hidden_reason": hidden_reason(p),
                     **_product_break_even(p),
                 }
             finally:
@@ -1021,6 +1115,7 @@ class ServiceData:
                         "ad_spend": p.ad_spend if env.view.ads.known_spend is not None else None,
                         "margin_pct": product_margin_pct_shown(p),
                         "gmv": p.gmv,
+                        "hidden_reason": hidden_reason(p),
                         **_product_break_even(p),
                     }
                     for item, p in env.view.profit.products.items()

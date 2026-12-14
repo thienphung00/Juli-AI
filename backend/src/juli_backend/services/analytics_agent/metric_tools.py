@@ -271,9 +271,14 @@ class DataPortReader:
             for k in ("cost_ads", "cost_affiliate", "cost_offers"):
                 if lines.get(k) is not None:
                     read.given[k] = _dec(lines[k])
-            prof = ((await self.data.overview(a, b)).get("shop_profit") or {}).get("profit")
-            if prof is not None:
-                read.given["profit"] = _dec(prof)
+            for k in ("margin_gross", "margin_contribution"):  # Tổng quan's kpis, in points
+                if lines.get(f"{k}_pct") is not None:
+                    read.given[k] = Decimal(str(lines[f"{k}_pct"])) / 100
+            sp = (await self.data.overview(a, b)).get("shop_profit") or {}
+            if sp.get("profit") is not None:
+                read.given["profit"] = _dec(sp["profit"])
+            if sp.get("margin_pct") is not None:  # the shop margin Tổng quan shows, in points
+                read.given["margin"] = Decimal(str(sp["margin_pct"])) / 100
         return read
 
     async def _channel(self, scope: str, a: date, b: date) -> ScopeRead | None:

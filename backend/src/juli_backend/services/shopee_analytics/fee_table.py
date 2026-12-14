@@ -5,7 +5,7 @@ Order of authority (contract 4 / 13): the order export's actual fees win; else a
 (``shopee_vn_non_mall`` with the fixed-fee rate of the item's category, contract 10a); else the
 shop default rate, flagged ``default_assumed``. Every choice reports where the rate came from.
 
-The seed is ORY's categories from the 23/05/2026 non-Mall table (VAT incl.). It is a stop-gap
+The seed is shop B's categories from the 23/05/2026 non-Mall table (VAT incl.). It is a stop-gap
 until ``platform_fee_formulas`` rows exist; a database row for the same category wins.
 
 Learning (owner 2026-12-03): the DB holds no category for a shop's items, so the phí cố định rate

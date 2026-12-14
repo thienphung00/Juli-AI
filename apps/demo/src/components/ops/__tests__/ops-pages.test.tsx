@@ -44,7 +44,7 @@ describe("Cài đặt shop (OpsShopSettings.dc.html)", () => {
   it("shows stage, Ghi đè / Mặc định badges, the audit; stage and reset ask first", async () => {
     const a = api();
     render(<OpsShopSettings api={a} me={ME} shopId={SHOP_ID} />);
-    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" })).toBeInTheDocument();
     const rows = screen.getAllByTestId("ops-setting");
     expect(rows).toHaveLength(7);
     expect(screen.queryByText("Đội ngũ được làm thay")).toBeNull();
@@ -60,20 +60,20 @@ describe("Cài đặt shop (OpsShopSettings.dc.html)", () => {
     await waitFor(() => expect(a.putSettings).toHaveBeenCalledWith(SHOP_ID, { stage: "pilot" }));
     // Về mặc định lists what goes back, then resets
     fireEvent.click(screen.getByRole("button", { name: "Về mặc định" }));
-    const reset = screen.getByRole("dialog", { name: "Đưa cài đặt riêng của Mỹ phẩm Thảo Nhi về mặc định?" });
+    const reset = screen.getByRole("dialog", { name: "Đưa cài đặt riêng của Mỹ phẩm Lan Chi về mặc định?" });
     expect(within(reset).getAllByTestId("confirm-row")[0]).toHaveTextContent("Trần chi phí OpenAI$5 / tháng → Không giới hạn");
     expect(a.resetSettings).not.toHaveBeenCalled();
     fireEvent.click(within(reset).getByRole("button", { name: "Về mặc định" }));
     await waitFor(() => expect(a.resetSettings).toHaveBeenCalled());
-    fireEvent.change(screen.getByLabelText("Email của seller"), { target: { value: "thaonhi@gmail.com" } });
+    fireEvent.change(screen.getByLabelText("Email của seller"), { target: { value: "lanchi@gmail.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Mời seller" }));
-    await waitFor(() => expect(a.invite).toHaveBeenCalledWith(SHOP_ID, "thaonhi@gmail.com", true));
+    await waitFor(() => expect(a.invite).toHaveBeenCalledWith(SHOP_ID, "lanchi@gmail.com", true));
     expect(await screen.findByText("Đã gửi email mời.")).toBeInTheDocument();
   });
 
   it("is read-only for a Xem (viewer) role", async () => {
     render(<OpsShopSettings api={api()} me={{ ...ME, role: "viewer", role_label: "Xem" }} shopId={SHOP_ID} />);
-    await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" });
+    await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" });
     expect(screen.getByRole("button", { name: "Về mặc định" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Sửa Luồng được đề xuất" })).toBeDisabled();
     expect(screen.getByRole("radio", { name: /Pilot đặc biệt/ })).toBeDisabled();
@@ -353,8 +353,8 @@ describe("Huỷ kết nối (D25.13)", () => {
     fireEvent.change(within(dialog).getByLabelText("Lý do (bắt buộc, ghi vào nhật ký)"), { target: { value: "seller yêu cầu" } });
     fireEvent.change(within(dialog).getByLabelText("Gõ tên shop để xác nhận"), { target: { value: "Mỹ phẩm Thảo" } });
     expect(confirm).toBeDisabled();
-    fireEvent.change(within(dialog).getByLabelText("Gõ tên shop để xác nhận"), { target: { value: "Mỹ phẩm Thảo Nhi" } });
+    fireEvent.change(within(dialog).getByLabelText("Gõ tên shop để xác nhận"), { target: { value: "Mỹ phẩm Lan Chi" } });
     fireEvent.click(confirm);
-    await waitFor(() => expect(disconnect).toHaveBeenCalledWith(SHOP_ID, "seller yêu cầu", "Mỹ phẩm Thảo Nhi"));
+    await waitFor(() => expect(disconnect).toHaveBeenCalledWith(SHOP_ID, "seller yêu cầu", "Mỹ phẩm Lan Chi"));
   });
 });

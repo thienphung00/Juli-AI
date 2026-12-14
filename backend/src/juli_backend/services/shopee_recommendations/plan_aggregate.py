@@ -57,6 +57,7 @@ from juli_backend.services.shopee_recommendations import (
     service,
     versions,
 )
+from juli_backend.services.shopee_recommendations.combo_shape import combo_tiers
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.mega import (
     ADS_KINDS,
@@ -582,14 +583,18 @@ def _voucher_spec(cand: Candidate, today: Any) -> dict[str, Any] | None:
 
 
 def _combo_spec(cand: Candidate) -> dict[str, Any] | None:
+    """Both combo shapes (manual ``tiers`` + ``discount_type``, engine ``tier2_pct`` /
+    ``tier3_pct``) through the fill queue's one reader (D10-combo-spec-engine-tiers-x)."""
     i = cand.inputs
-    if not i.get("tiers") or not i.get("discount_type"):
+    parsed = combo_tiers(i)
+    if parsed is None:
         return None
+    discount_type, tiers = parsed
     out: dict[str, Any] = {
         "kind": "combo",
         "item_ids": list(cand.items),
-        "discount_type": i["discount_type"],
-        "tiers": [{"qty": t["qty"], "value": t["value"]} for t in i["tiers"]],
+        "discount_type": discount_type,
+        "tiers": tiers,
     }
     if i.get("name"):
         out["name"] = i["name"]

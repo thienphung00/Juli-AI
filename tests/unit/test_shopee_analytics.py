@@ -572,10 +572,10 @@ async def test_voucher_rows_read_the_value_from_the_name_and_check_cost_equals_v
     body = await _overview(session, seeded)
     rows = {r["name"]: r for r in body["vouchers"]["rows"]}
     assert (
-        rows["Ory 2k"]["value_from_name"] == 2000
-        and rows["Ory 2k"]["cost_equals_value_x_orders"] is True
+        rows["ClientShopB 2k"]["value_from_name"] == 2000
+        and rows["ClientShopB 2k"]["cost_equals_value_x_orders"] is True
     )
-    assert rows["Ory 1k"]["cost_equals_value_x_orders"] is True
+    assert rows["ClientShopB 1k"]["cost_equals_value_x_orders"] is True
     # a voucher the ads service made has no value in its name: nothing is claimed about it
     assert rows["Voucher Thông Minh"]["value_from_name"] is None
     assert rows["Voucher Thông Minh"]["cost_equals_value_x_orders"] is None

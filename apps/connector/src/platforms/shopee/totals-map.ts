@@ -7,7 +7,7 @@
 // holds `cancelled_*` / `return_refund_*` (confirmed basis). One answer covers placed + paid +
 // confirmed (D85.3), so one request posts all three order types.
 //
-// TODO(first capture, ORY): (1) the `period` / `start_time` / `end_time` shape that makes `points`
+// TODO(first capture, client shop B): (1) the `period` / `start_time` / `end_time` shape that makes `points`
 // daily for a multi-day range (the reader sends period=past30days|past7days with the range's
 // bounds); (2) whether `timestamp` is seconds or ms (both are read); (3) money unit (read as VND,
 // like the other mydata answers). Until confirmed, an answer with no daily points maps to nothing

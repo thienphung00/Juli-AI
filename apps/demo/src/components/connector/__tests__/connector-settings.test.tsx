@@ -43,7 +43,7 @@ afterEach(() => {
 describe("Cài đặt › Juli Connector", () => {
   it("issues a one-time code with the shop header and shows the steps", async () => {
     const fetchImpl = fakeFetch();
-    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fetchImpl as unknown as typeof fetch }} shopName="ORY" />);
+    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fetchImpl as unknown as typeof fetch }} shopName="ClientShopB" />);
     fireEvent.click(await screen.findByRole("button", { name: "Tạo mã kết nối" }));
     expect(await screen.findByLabelText("Mã kết nối")).toHaveTextContent(FAKE_CODE);
     expect(screen.getByText(/dùng một lần, hết hạn sau 10 phút/)).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe("Cài đặt › Juli Connector", () => {
       { id: "n1", client_label: "Chrome · mới", last_used_at: null, last_seen_at: "2026-11-18T05:00:00Z", active: true, created_at: "2026-11-01T00:00:00Z" },
       { id: "o1", client_label: "Chrome · cũ", last_used_at: "2026-09-01T00:00:00Z", active: true, created_at: "2026-08-01T00:00:00Z" },
     ]);
-    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fetchImpl as unknown as typeof fetch }} shopName="ORY" />);
+    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fetchImpl as unknown as typeof fetch }} shopName="ClientShopB" />);
     expect(await screen.findByText("Chrome · mới")).toBeInTheDocument();
     expect(screen.getAllByTestId("connector-machine")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Máy cũ (1)" }));
@@ -87,7 +87,7 @@ describe("Cài đặt › Juli Connector", () => {
         created_at: "2026-11-02T00:00:00Z",
       },
     ]);
-    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fetchImpl as unknown as typeof fetch }} shopName="ORY" />);
+    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fetchImpl as unknown as typeof fetch }} shopName="ClientShopB" />);
     expect(await screen.findByText("Chrome · máy văn phòng")).toBeInTheDocument();
     expect(screen.queryByText("cũ")).toBeNull();
     expect(screen.getByRole("heading", { name: "Máy đã kết nối" })).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe("Cài đặt › Juli Connector", () => {
   });
 
   it("says which page to open and shows what Juli received, page by page (0.3.17)", async () => {
-    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fakeFetch() as unknown as typeof fetch }} shopName="ORY" />);
+    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fakeFetch() as unknown as typeof fetch }} shopName="ClientShopB" />);
     expect(screen.getByText("Phân Tích Bán Hàng › Truy cập")).toBeInTheDocument();
     const table = await screen.findByTestId("connector-received");
     expect(table).toHaveTextContent("Tiếp Thị Liên Kết");
@@ -115,7 +115,7 @@ describe("Cài đặt › Juli Connector", () => {
   });
 
   it("C2: shows the newest day held and, while behind, only Đang đọc đến dd/mm", async () => {
-    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fakeFetch() as unknown as typeof fetch }} shopName="ORY" />);
+    render(<ConnectorSettings auth={{ token: "t", shopId: "s1", fetchImpl: fakeFetch() as unknown as typeof fetch }} shopName="ClientShopB" />);
     const income = await screen.findByTestId("received-order_income");
     expect(income).toHaveTextContent(new Date("2026-11-10").toLocaleDateString("vi-VN"));
     expect(income.querySelectorAll("td")[2]).toHaveTextContent(/^Đang đọc đến 03\/11$/);

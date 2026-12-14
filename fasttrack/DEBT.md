@@ -1220,7 +1220,7 @@ Every skipped gate or shortcut. Format: `- [ ] what — why skipped — how to r
 
 ## P50 — PDPL legal terms (D68)
 
-- [ ] md v2 sources (`~/Downloads/b2b_document/md/01_…`, `02_…`) and the Ory pilot contract not synced to the D68 website text — owner scoped P50 to the website (D68.14) — owner decides; give contract changes as paste-ready clause text.
+- [ ] md v2 sources (`~/Downloads/b2b_document/md/01_…`, `02_…`) and the client shop B pilot contract not synced to the D68 website text — owner scoped P50 to the website (D68.14) — owner decides; give contract changes as paste-ready clause text.
 - [ ] Total liability exemption (/terms Điều 11) may be void under BLDS 2015 Điều 405.3 for a standard-form contract — owner accepted the risk (D68.4) — counsel to confirm the wording.
 - [ ] Cross-border transfer impact dossier (Mẫu 09, NĐ 356 Điều 18) not filed; the hidden counsel TODO in /privacy §7 stays — owner chose disclosure only (D68.7) — counsel + filing with Bộ Công an.
 - [ ] Resend not added; notices use the SMTP mailer (D68.15) — speed — add Resend if SMTP volume or deliverability is a problem.

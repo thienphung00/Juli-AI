@@ -5,6 +5,7 @@
  * format the editor reads and writes.
  */
 
+import { STREAM_LABEL_TABLE } from "../platform-labels";
 import { PLATFORM_NAME, type ShopPlatform } from "../shop-platform";
 import type { RuleValueItem, ShopRules } from "./types";
 import { formatNumber } from "../number-format";
@@ -87,7 +88,8 @@ export const GMV_MAX_OFF_API_KEYS: ReadonlySet<OffApiRuleKey> = new Set<OffApiRu
 export function forPlatform(text: string, platform: RulesPlatform): string {
   if (platform === "tiktok") return text;
   if (platform === "unknown") return text.replaceAll("TikTok", "sàn").replace(/^sàn/, "Sàn");
-  return text.replaceAll("TikTok", PLATFORM_NAME[platform]);
+  // D399: Shopee names its livestream "Live", never TikTok's "LIVE".
+  return text.replaceAll("TikTok", PLATFORM_NAME[platform]).replaceAll("LIVE", STREAM_LABEL_TABLE[platform].seller_live ?? "Live");
 }
 
 /** The reviewer's marketplace for the sample shop's copy; unstated means neither is named. */

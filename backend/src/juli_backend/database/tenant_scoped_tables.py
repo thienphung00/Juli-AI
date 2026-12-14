@@ -28,6 +28,10 @@ from __future__ import annotations
 TABLE_CLASSIFICATION_MAP = {
     # Direct tenant-scoped tables (shop_id column)
     ("public", "tiktok_credentials"): "tenant_direct",
+    # TBA-D1, migration 153: TikTok Business grants, ads links, ads campaigns
+    ("public", "tiktok_business_grants"): "tenant_direct",
+    ("public", "tiktok_ads_links"): "tenant_direct",
+    ("public", "tiktok_ads_campaigns"): "tenant_direct",
     ("public", "tiktok_sync_state"): "tenant_direct",
     ("public", "orders"): "tenant_direct",
     ("public", "order_items"): "tenant_direct",

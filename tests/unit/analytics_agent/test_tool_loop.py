@@ -208,7 +208,7 @@ async def test_every_registry_id_answers_or_refuses_on_every_scope() -> None:
     reached = {m for scope in table.values() for m, ok in scope.items() if ok}
     assert len(reached) > BASELINE_REACHABLE
     assert table["shop"]["gmv"] and table["shop"]["profit"] and table["shop"]["net_revenue"]
-    assert not table["shop"]["margin"]  # needs net_revenue_known: no DataPort reader yet
+    assert not table["shop"]["margin"]  # this overview has no margin_pct: no figure, never 0
     assert table["product"]["gmv"] and table["voucher"]["orders"]
     assert table["ads"]["clicks"] and table["organic"]["views"]
     assert table["dvht_product"]["cost_ads"] and table["affiliate"]["orders"]

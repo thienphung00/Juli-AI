@@ -80,6 +80,21 @@ describe("thẻ voucher · phép thử 'nếu đổi'", () => {
     expect(screen.getByText("Đã chỉnh")).toBeInTheDocument();
   });
 
+  it("a ROAS target slider shows the campaign's current ROAS and starts at the version's own value", async () => {
+    const base = adsCard();
+    const roas = voucherCard({
+      ...base,
+      change_kind: "ads_roas_target",
+      title: "Đổi Mục tiêu ROAS",
+      inputs: { roas_target: 5 },
+      whatif: { sliders: [{ key: "roas_target", label: "Mục tiêu ROAS", unit: "roas", min: 1, max: 50, step: 0.1, default: 5, current: 3.1 }] },
+    });
+    renderReco(<CardPage from={null} id="card-ads" />, fakeReco({ detail: detailOf(roas) }));
+    expect(await screen.findByTestId("sd-current-roas_target")).toHaveTextContent("Hiện tại");
+    expect(screen.getByTestId("sd-current-roas_target")).toHaveTextContent("Hiện tại 3.1");
+    expect((screen.getByLabelText("Mục tiêu ROAS") as HTMLInputElement).value).toBe("5");
+  });
+
   it("voucher inputs: value type, cap for %, the per-user limit that cannot be checked", async () => {
     const reco = fakeReco();
     renderReco(<CardPage from={null} id="card-voucher" />, reco);

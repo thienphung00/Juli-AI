@@ -535,10 +535,10 @@ async def test_the_basis_label_is_product_history_then_shop_then_prior_then_insu
     own, _ = builder.evaluate_version(ctx, spec, 0, NOW)
     assert own["basis"]["key"] == "product_history"
     assert own["basis"]["label"] == "từ lịch sử sản phẩm"
-    # the buyer pays 90.000 today; 80.000 is an 11,1 % cut, at +2..+4 % orders per 1 %: the range
-    # is the product's own, not the preset elasticity
+    # the buyer pays 90.000 today; 20 % off it (TD-07) is 72.000, a 20 % cut, at +2..+4 % orders
+    # per 1 %: the range is the product's own, not the preset elasticity
     lift = own["driver"]["relative_lift"]
-    assert round(lift["p10"], 3) == 0.222 and round(lift["p90"], 3) == 0.444
+    assert round(lift["p10"], 3) == 0.4 and round(lift["p90"], 3) == 0.8
     assert own["delta"]["orders"]["low"] < own["delta"]["orders"]["high"]
     # P96: hiding a selling listing loses its own last 30 days (product history, not "insufficient")
     hide, _ = builder.evaluate_version(ctx, S(kind="listing_hide", item_id="1003"), 1, NOW)
@@ -799,6 +799,11 @@ async def test_a_gift_can_be_a_listing_or_a_typed_cost_and_the_trigger_is_buy_x_
 
 
 async def test_a_discount_per_variation_shows_margin_before_after_and_the_dates(session, shop):
+    # M185: the builder reads the 30 / 90 days before as_of, and the seed holds 14 days of
+    # Seller Centre totals and lines; a refunded line on the 90-day window's first day opens the
+    # order export's span so those days are stated 0 days, not unknown (gmv_window)
+    session.add(_line(shop.shop_id, 990, date(2026, 7, 10), "G1", status="returned"))
+    await session.commit()
     v = await one(
         session,
         shop,
@@ -876,8 +881,9 @@ async def test_price_and_flash_sale_share_the_economics(session, shop):
     )
     assert flash["ok"], flash.get("refusal")
     assert flash["cost"]["period_days"] == 1
-    # F4: the discount is taken off the variation's own list price (100.000), as the screen quotes
-    assert flash["details"]["skus"][0]["price_after"] == 80_000
+    # F4 + TD-07: the discount is taken off the variation's own CURRENT price (90.000), not its
+    # list price 100.000
+    assert flash["details"]["skus"][0]["price_after"] == 72_000
     nope = await one(session, shop, kind="flash_sale", item_id="1002", units=5)
     assert nope["refusal"]["code"] == "variations_required"
 
@@ -942,7 +948,7 @@ async def test_listing_levers_have_a_range_or_say_they_cannot(session, shop):
         shop,
         kind="title",
         item_id="1001",
-        title="Găng tay tự hủy sinh học STAHAUS hộp 100 chiếc, găng tay dùng một lần",
+        title="Găng tay tự hủy sinh học BRANDB hộp 100 chiếc, găng tay dùng một lần",
         keywords=["găng tay"],
     )
     assert title["driver"]["target_metric"] == "views"
@@ -1371,7 +1377,7 @@ async def test_the_loader_derives_a_products_own_response_from_90_days_of_orders
     await session.commit()
     spec = S(
         kind="product_discount", item_id="1001",
-        variations=[{"variation_id": "", "discount_pct": 30}],
+        variations=[{"variation_id": "", "discount_pct": 22}],
     )  # fmt: skip
     ctx = await builder.build_context(session, shop.shop_id, [spec], as_of=AS_OF, now=NOW)
     got = ctx.env.response_by_item["1001"]
@@ -1381,7 +1387,8 @@ async def test_the_loader_derives_a_products_own_response_from_90_days_of_orders
     out, _ = builder.evaluate_version(ctx, spec, 0, NOW)
     assert out["basis"]["key"] == "product_history"
     assert out["basis"]["detail"] == "Đơn của chính sản phẩm khi từng giảm giá trước đây."
-    # the seller already sells at 90.000; 70.000 is a 22 % cut and the range is the product's own
+    # the seller already sells at 90.000; 22 % off it (TD-07) is 70.200 and the range is the
+    # product's own
     lift = out["driver"]["relative_lift"]
     assert lift["p10"] > 0 and lift["p90"] > lift["p10"]
 

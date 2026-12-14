@@ -822,16 +822,15 @@ function measureItem(m: Measurement | null): MeasureItem {
 }
 
 describe("Đo lường panel", () => {
-  it("the tabs follow measurement.stage; day 7 outside the band asks Hoàn tác? with a reason dialog", async () => {
+  it("day 7 outside the band asks Hoàn tác? with a reason dialog (one row, no tabs)", async () => {
     const onRevert = vi.fn();
     const onKeep = vi.fn();
     const items = [measureItem(measurement("day7"))];
-    const { rerender } = render(
-      <DoLuongPanel items={items} nowMs={null} onKeep={onKeep} onOpenProposals={vi.fn()} onOpenRun={vi.fn()} onRevert={onRevert} onTab={vi.fn()} proposalsHref="/d" tab="d7" />,
+    render(
+      <DoLuongPanel items={items} onKeep={onKeep} onOpenRun={vi.fn()} onRevert={onRevert} />,
     );
-    expect(screen.getByRole("tab", { name: "Ngày 7 · kiểm tra" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("measure-target")).toHaveTextContent("Mục tiêu và Ngưỡng giữ ổn định");
-    expect(screen.getByTestId("day7-steps")).toHaveTextContent("Hỏi bạn: Hoàn tác?");
+    expect(screen.queryByRole("tab", { name: /Ngày / })).toBeNull();
+    expect(screen.getByRole("link", { name: "Son môi số 12" })).toBeInTheDocument();
     const ask = screen.getByTestId("day7-ask");
     expect(ask).toHaveTextContent("AOV còn 152k ₫ (−5.0 %), ngoài khoảng 155k – 165k ₫ bạn cho phép. Juli không tự hoàn tác, bạn quyết định.");
     await userEvent.click(within(ask).getByRole("button", { name: "Giữ thay đổi" }));
@@ -840,35 +839,15 @@ describe("Đo lường panel", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Không hợp giọng thương hiệu" }));
     await userEvent.click(screen.getByRole("button", { name: "Bắt đầu hoàn tác" }));
     expect(onRevert).toHaveBeenCalledWith(items[0], { reason_code: "off_brand" });
-
-    rerender(
-      <DoLuongPanel items={items} nowMs={null} onKeep={onKeep} onOpenProposals={vi.fn()} onOpenRun={vi.fn()} onRevert={onRevert} onTab={vi.fn()} proposalsHref="/d" tab="d0" />,
-    );
-    expect(screen.getByTestId("measure-list")).toHaveTextContent("Chưa có thay đổi nào ở mốc này.");
   });
 
-  it("waiting: the waiting line and a Hoàn tác at the foot; Thu gọn collapses to name + status", async () => {
-    render(
-      <DoLuongPanel
-        items={[measureItem(measurement("waiting"))]}
-        nowMs={null}
-        onKeep={vi.fn()}
-        onOpenProposals={vi.fn()}
-        onOpenRun={vi.fn()}
-        onRevert={vi.fn()}
-        onTab={vi.fn()}
-        proposalsHref="/d"
-        tab="d0"
-      />,
-    );
+  it("waiting: one shared row with the card's own title and a Hoàn tác at the foot", () => {
+    render(<DoLuongPanel items={[measureItem(measurement("waiting"))]} onKeep={vi.fn()} onOpenRun={vi.fn()} onRevert={vi.fn()} />);
     const panel = screen.getByTestId("measure-panel");
-    expect(screen.getByTestId("measure-waiting")).toHaveTextContent("Đang chờ đủ 7 ngày dữ liệu · Kết quả ngày 16/10/2026.");
-    expect(within(panel).getByTestId("measure-chip")).toHaveTextContent("Chờ đo · ngày 0");
+    expect(screen.getByRole("link", { name: "Son môi số 12" })).toBeInTheDocument();
+    expect(screen.getByText("Ngày đo")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Hoàn tác" })).toBeInTheDocument();
-    await userEvent.click(within(panel).getByRole("button", { name: "Thu gọn" }));
-    expect(within(panel).queryByTestId("measure-target")).toBeNull();
-    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("Son môi số 12");
-    expect(within(panel).getByRole("button", { name: "Mở rộng" })).toBeInTheDocument();
+    expect(screen.queryByTestId("measure-waiting")).toBeNull();
   });
 });
 
@@ -1085,35 +1064,31 @@ describe("P66 — the reviewer's run panel", () => {
 
 describe("P66 — Đo lường on the reviewer's sandbox shop", () => {
   const SANDBOX = { platform: "shopee", expiresAt: "2099-11-13T00:00:00Z", mode: "sandbox", writesEnabled: true } as const;
-  const panel = (items: MeasureItem[], nowMs: number | null) => (
-    <DoLuongPanel items={items} nowMs={nowMs} onKeep={vi.fn()} onOpenProposals={vi.fn()} onOpenRun={vi.fn()} onRevert={vi.fn()} onTab={vi.fn()} proposalsHref="/d" tab="d0" />
+  const panel = (items: MeasureItem[]) => (
+    <DoLuongPanel items={items} onKeep={vi.fn()} onOpenRun={vi.fn()} onRevert={vi.fn()} />
   );
-  const pastDay7 = Date.parse("2026-10-20T00:00:00Z");
 
   it("(b) says nothing is measured on a sandbox shop: no 'Chờ đo · ngày 0', no 'Đã qua ngày 7'", () => {
-    render(<StaticReviewerProvider reviewer={SANDBOX}>{panel([measureItem(null)], pastDay7)}</StaticReviewerProvider>);
-    const measure = screen.getByTestId("measure-panel");
-    expect(screen.getByTestId("measure-waiting")).toHaveTextContent(
-      "Shop sandbox không có người mua thật nên Juli không đo kết quả lượt này.",
-    );
-    expect(within(measure).getByTestId("measure-chip")).toHaveTextContent("Không đo · shop sandbox");
-    expect(measure).not.toHaveTextContent("Chờ đo · ngày 0");
-    expect(measure).not.toHaveTextContent("Đã qua ngày 7");
+    render(<StaticReviewerProvider reviewer={SANDBOX}>{panel([measureItem(null)])}</StaticReviewerProvider>);
+    const list = screen.getByTestId("measure-list");
+    expect(list).not.toHaveTextContent("Shop sandbox không có người mua thật");
+    expect(list).not.toHaveTextContent("Không đo · shop sandbox");
+    expect(list).not.toHaveTextContent("Chờ đo · ngày 0");
+    expect(list).not.toHaveTextContent("Đã qua ngày 7");
   });
 
   it("(c) offers no Hoàn tác on a run the reviewer did not start", () => {
     const item = measureItem(null);
     const notMine = { ...item, run: { ...item.run, started_by_viewer: false } };
-    render(<StaticReviewerProvider reviewer={SANDBOX}>{panel([notMine], null)}</StaticReviewerProvider>);
+    render(<StaticReviewerProvider reviewer={SANDBOX}>{panel([notMine])}</StaticReviewerProvider>);
     expect(within(screen.getByTestId("measure-panel")).queryByRole("button", { name: "Hoàn tác" })).toBeNull();
   });
 
   it("(b, seller) past day 7 with no reading: the chip no longer says 'Chờ đo · ngày 0'", () => {
-    render(panel([measureItem(null)], pastDay7));
-    const measure = screen.getByTestId("measure-panel");
-    expect(screen.getByTestId("measure-waiting")).toHaveTextContent("Đã qua ngày 7");
-    expect(within(measure).getByTestId("measure-chip")).toHaveTextContent("Chưa có số đo");
-    expect(measure).not.toHaveTextContent("Chờ đo · ngày 0");
+    render(panel([measureItem(null)]));
+    const list = screen.getByTestId("measure-list");
+    expect(list).not.toHaveTextContent("Đã qua ngày 7");
+    expect(list).not.toHaveTextContent("Chờ đo · ngày 0");
   });
 
   it("a sandbox run's timeline schedules no measurement", () => {
@@ -1184,14 +1159,11 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
     expect(list).toHaveTextContent("Đã tạo khuyến mãi giảm 12 % · mã 7699734374178817800 · TikTok xác nhận lúc 23/10/2026 12:43");
     expect(list).toHaveTextContent("Đã sửa tiêu đề và mô tả · mã 1736363193934775939");
     expect(list).not.toHaveTextContent("Chưa có lượt chạy nào ghi thay đổi lên TikTok Shop");
-    for (const chip of screen.getAllByTestId("measure-chip")) expect(chip).toHaveTextContent("Không đo · shop sandbox");
-    expect(screen.getAllByTestId("measure-waiting")[0]).toHaveTextContent(
-      "Shop sandbox không có người mua thật nên Juli không đo kết quả lượt này.",
-    );
-    expect(screen.getAllByTestId("measure-days-off")[0]).toHaveTextContent("Ngày 7 · không đo");
-    expect(screen.getAllByTestId("measure-days-off")[0]).toHaveTextContent("Ngày 14 · không đo");
-    expect(screen.getByRole("tab", { name: /Ngày 7/ })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("tab", { name: /Ngày 14/ })).toHaveAttribute("aria-disabled", "true");
+    // Defect 4: no sandbox explanation lines, no greyed day tabs.
+    expect(list).not.toHaveTextContent("Shop sandbox không có người mua thật");
+    expect(list).not.toHaveTextContent("Không đo · shop sandbox");
+    expect(list).not.toHaveTextContent("Ngày 7 · không đo");
+    expect(screen.queryByRole("tab", { name: /Ngày / })).toBeNull();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Các lượt Juli đã ghi lên TikTok Shop");
     // A created product or promotion has nothing to restore: no Hoàn tác on those rows.
     const create = screen.getAllByTestId("measure-panel").find((el) => el.getAttribute("data-run-id") === "run-create")!;
@@ -1224,10 +1196,8 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
     expect(quality).toHaveTextContent("Ngày 0: Tiêu đề quá ngắn, Mô tả chưa xuống dòng, Mô tả quá ngắn và 1 lỗi khác");
     expect(quality).toHaveTextContent("Bây giờ (đọc lúc 28/10/2026 10:05): TikTok không báo lỗi nào");
     expect(quality).not.toHaveTextContent(/CTR \d|lượt xem \d/);
-    expect(within(panel).getByTestId("measure-chip")).toHaveTextContent("Đo · TikTok chấm trang");
-    // Runs without a reading keep the P67 "không đo" line.
+    // A run without a reading shows no listing-quality block and no caption.
     const create = screen.getAllByTestId("measure-panel").find((el) => el.getAttribute("data-run-id") === "run-create")!;
-    expect(within(create).getByTestId("measure-chip")).toHaveTextContent("Không đo · shop sandbox");
     expect(within(create).queryByTestId("listing-quality")).toBeNull();
   });
 
@@ -1279,8 +1249,6 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
       "Bây giờ (đọc lúc 29/10/2026 10:05): Tiêu đề quá ngắn (TikTok chưa cập nhật chẩn đoán), Ít hơn 5 ảnh chính",
     );
     expect(quality).not.toHaveTextContent("chưa cải thiện");
-    // Ngày 0 → after-check improved: the chip reads as measured-ok even while TikTok lags.
-    expect(within(panel).getByTestId("measure-chip")).toHaveClass("qv-tone--ok");
   });
 
   it("P76-5: no after-check keeps the P71 lines", () => {
@@ -1299,7 +1267,6 @@ describe("P67 (D75 Q2) — Đo lường lists every confirmed TikTok write on th
     await waitFor(() => expect(c.fetchChanges).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(screen.queryAllByTestId("measure-panel")).toHaveLength(0));
     expect(screen.getByTestId("measure-list")).toHaveTextContent("Chưa có lượt chạy nào ghi thay đổi lên TikTok Shop.");
-    expect(screen.getByRole("tab", { name: /Ngày 7/ })).not.toHaveAttribute("aria-disabled");
   });
 });
 

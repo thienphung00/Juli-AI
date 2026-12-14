@@ -8,13 +8,13 @@ D13 (Juli never writes promotions), D25 (Juli Ops), D42 G4 (contract terms and f
 to a seller).
 Owner decisions 2026-11-02 (this session): proposals live in new tables keyed on Shopee items, not in
 `action_cards`; the client's representative approves **in the app**; until that ships, approvals arrive
-by email and documents and the operator records them; Ory's data consent comes from connecting the shop
+by email and documents and the operator records them; client shop B's data consent comes from connecting the shop
 and accepting the Terms in the app, not from a contract row; exports are pulled every Monday and before
 and after each test wave.
 
 ## Context
 
-Ory (Shopee) is under contract, but Juli has no Shopee Open Platform access: data arrives only as
+Client shop B (Shopee) is under contract, but Juli has no Shopee Open Platform access: data arrives only as
 Seller Centre exports pulled through a sub-account (ADR-117), and every change on the shop is made by
 the client's representative by hand. The loop runs today outside Juli: findings from
 `juli-client-ops/tools/*.py`, recommendations as documents, approvals by email, an empty
@@ -31,7 +31,7 @@ Juli's own loop is TikTok-shaped end to end (code read 2026-11-02):
 - Ops can create experiment groups (`POST /v1/ops/shops/{id}/groups`) but cannot create a proposal,
   record an approval or record an execution.
 
-The goal is to run the real Ory loop inside Juli now, so that Open Platform access later changes only
+The goal is to run the real client shop B loop inside Juli now, so that Open Platform access later changes only
 the data source and the executor, not the records.
 
 ## Decision
@@ -122,7 +122,7 @@ terms or other shops.
 
 ## Consequences
 
-- The Ory cycle is recorded in Juli from the first wave; `approval_log.csv` is replaced by
+- The client shop B cycle is recorded in Juli from the first wave; `approval_log.csv` is replaced by
   `shop_proposal_approvals` (a one-off import carries any rows written before).
 - Nothing TikTok changes. Converting proposals into `action_cards` is a later mapping, once a Shopee
   product model exists.

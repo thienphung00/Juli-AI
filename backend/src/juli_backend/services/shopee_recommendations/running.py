@@ -30,6 +30,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from functools import partial
 from typing import Any
 
@@ -44,9 +45,11 @@ from juli_backend.models.shopee_plans import (
     SET_MEASURING,
     ShopRecoChangeSet,
 )
+from juli_backend.services.metrics.compute import ratio_value
 from juli_backend.services.shop_proposals import lifecycle
 from juli_backend.services.shopee_analytics import materialize, stored
 from juli_backend.services.shopee_analytics.stored import ORDER_TYPE
+from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_recommendations import (
     change_sets,
     isolation,
@@ -178,9 +181,10 @@ def totals(days: Mapping[date, Day], keys: Sequence[date]) -> dict[str, float | 
         "profit": profit,
         "gmv": gmv,
         "orders": orders,
-        "aov": gmv / orders if orders else None,
-        # P9 (#44): Biên lợi nhuận = lợi nhuận ÷ doanh thu thực, the forecast's basis (never ÷ GMV)
-        "margin_pct": None if profit is None or not net else profit / net * 100,
+        "aov": _f(rr.aov(gmv, orders)),
+        # P9 (#44): registry ``margin`` = lợi nhuận (after ads) ÷ doanh thu thực, in points as the
+        # dashboard rounds them (never ÷ GMV); unknown profit or net <= 0 is None
+        "margin_pct": rr.margin_points(profit, net, metric="margin"),
     }
 
 
@@ -266,7 +270,7 @@ def build_actual(
 
 #: change kinds measured on their campaign's own days (``ads_campaign_daily``)
 ADS_KINDS = frozenset({"ads_budget", "ads_roas_target", "ads_add_product", "ads_remove_product"})
-ADS_METRICS = ("spend", "orders", "gmv", "cpa", "profit")
+ADS_METRICS = ("spend", "orders", "gmv", "cpa", "roas", "profit")
 
 
 @dataclass
@@ -274,9 +278,24 @@ class AdDayFig:
     """One campaign day on the forecast's basis: spend, own-product orders (direct × (1 − cancel
     rate)) and own-product GMV (direct)."""
 
-    spend: float
+    #: ``None`` = a row of the day states no cost: the spend is unknown, never 0 (T5)
+    spend: float | None
     orders: float
     gmv: float
+
+
+def _cpa(spend: float | None, orders: float | None) -> float | None:
+    """Registry ``cpa`` = cost_ads ÷ ads_orders; None when a part is unknown or orders are 0."""
+    if spend is None or not orders:
+        return None
+    return _f(ratio_value("cpa", cost_ads=Decimal(str(spend)), ads_orders=Decimal(str(orders))))
+
+
+def _roas(gmv: float | None, spend: float | None) -> float | None:
+    """Registry ``roas_direct`` = the campaign's own GMV ÷ its spend; None without a spend."""
+    if gmv is None or not spend:
+        return None
+    return _f(rr.roas_direct(gmv, spend))
 
 
 def is_ads_card(card: Mapping[str, Any]) -> bool:
@@ -321,7 +340,8 @@ def build_ads_actual(
         return None
     stored = _f(ads.get("profit_per_order"))
     ppo, basis = (stored, "stored") if stored is not None else (current_profit_per_order, "current")
-    spend = sum(days[d].spend for d in measured)
+    spends = [days[d].spend for d in measured]
+    spend = None if any(v is None for v in spends) else sum(v or 0.0 for v in spends)
     orders = sum(days[d].orders for d in measured)
     gmv = sum(days[d].gmv for d in measured)
     share = k / exp_days
@@ -339,14 +359,16 @@ def build_ads_actual(
         "spend": spend,
         "orders": orders,
         "gmv": gmv,
-        "cpa": spend / orders if orders else None,
+        "cpa": _cpa(spend, orders),
+        "roas": _roas(gmv, spend),
         "profit": profit(orders, spend),
     }
     expected = {
         "spend": e_spend,
         "orders": e_orders,
         "gmv": e_gmv,
-        "cpa": None if not e_orders or e_spend is None else e_spend / e_orders,
+        "cpa": _cpa(e_spend, e_orders),
+        "roas": _roas(e_gmv, e_spend),
         "profit": profit(e_orders, e_spend),
     }
     metrics = {}
@@ -400,7 +422,10 @@ async def _ads_actuals(
             if current is None:
                 current = await _current_profit_per_order(session, shop_id)
             ppo_now = current.get(key)
-        days = {d: AdDayFig(a.spend, a.orders, a.gmv) for d, a in camp.get(key, {}).items()}
+        days = {
+            d: AdDayFig(None if a.spend_unknown else a.spend, a.orders, a.gmv)
+            for d, a in camp.get(key, {}).items()
+        }
         got = build_ads_actual(days, card, start=start, n=n, current_profit_per_order=ppo_now)
         if got is not None:
             out.append(got)
@@ -689,6 +714,8 @@ async def regroup(session: AsyncSession, shop_id: uuid.UUID, now: datetime) -> G
             ids = ((cs.result or {}).get("group") or {}).get("change_sets") or []
             late |= {cs.id, *(uuid.UUID(str(i)) for i in ids)}  # a group is read again whole
     for cs in rows:
+        # Q139 (2): the freeze stops refreshes and re-reads, never this correction: a figure
+        # read from a day no card started on, or before a member was confirmed, is a data error
         if cs.card_ids and cs.status != SET_CUT:
             _withdraw_stale(cs, covers[cs.id], now, late=cs.id in late)
     # a set that runs again is grouped in this run, before anything reads it on its own
@@ -793,6 +820,8 @@ async def _refresh_target(
         start = max(days.values(), default=None)
     if start is None or not days:  # nothing confirmed: no figure
         for cs in sets:
+            if is_frozen(cs):
+                continue
             if cs.result and {"actual", "ads_actual"} & set(cs.result):
                 cs.result = {
                     k: v for k, v in cs.result.items() if k not in ("actual", "ads_actual")
@@ -801,14 +830,12 @@ async def _refresh_target(
         await session.flush()
         return 0
     for cs in sets:
+        if is_frozen(cs):  # D423: a closed card's figures and verdict never change
+            continue
         own_days = confirmed[cs.id].days
         own_start = start
         if grouped:
             own_start = confirmed[cs.id].start or lifecycle.vn_day(cs.started_at)
-        if cs.status == SET_DONE:  # a closed figure read from this start stays
-            prev = (cs.result or {}).get("actual") or {}
-            if prev.get("final") and actual_start(prev) in {own_start, *days.values()}:
-                continue
         if grouped and not own_days:  # no confirmed card of its own: nothing to read
             continue
         cards = await _cards_of(session, shop_id, list(own_days if grouped else days))
@@ -831,8 +858,9 @@ async def _refresh_target(
         cs.result = dict(cs.result or {})
         if actual is not None:
             if cs.status == SET_DONE and cs.result.get("actual"):
-                # a closed set: the figures refresh (stamped), the verdict, label and `final` it
-                # was shown with stay as stored (owner 2026-12-03), as `reread_closed`
+                # a closed set whose last days had not arrived (not `final`): the figures refresh
+                # (stamped), the verdict, label and `final` it was shown with stay as stored
+                # (owner 2026-12-03); once `final` it is frozen (``is_frozen``, D423)
                 prev = cs.result["actual"]
                 actual = {
                     **actual,
@@ -866,7 +894,16 @@ def stamped(figure: Mapping[str, Any], now: datetime) -> dict[str, Any]:
     }
 
 
+def is_frozen(cs: ShopRecoChangeSet) -> bool:
+    """D423 (TD-14): a DONE set whose Thực tế was read in full (``final``) is frozen at close: no
+    refresh, re-read or start change ever replaces its figures, label or verdict."""
+    actual = (cs.result or {}).get("actual")
+    return cs.status == SET_DONE and isinstance(actual, Mapping) and bool(actual.get("final"))
+
+
 def _is_stale(cs: ShopRecoChangeSet) -> bool:
+    if is_frozen(cs):
+        return False
     actual = (cs.result or {}).get("actual")
     return isinstance(actual, Mapping) and actual.get("rows_version") != materialize.ROWS_VERSION
 
@@ -885,6 +922,7 @@ async def reread_closed(
     ``rows_version`` is not read again (idempotent); at most ``limit`` sets per run, oldest
     first, so a backlog clears over days with no manual step. Returns the sets re-read.
 
+    A DONE set whose figure is ``final`` is frozen (D423, ``is_frozen``) and never re-read.
     Only ``actual`` and ``ads_actual`` are replaced: the forecast, the approval-time block, the
     learning verdict, ``state`` and ``group`` stay as stored (owner #307). The card-level
     verdict (``actual.verdict``) and the ``final`` flag that gates it keep their stored value:
@@ -982,6 +1020,7 @@ __all__ = [
     "actual_start",
     "build_actual",
     "group_sets",
+    "is_frozen",
     "lacks_a_card",
     "profit_band",
     "refresh_actuals",

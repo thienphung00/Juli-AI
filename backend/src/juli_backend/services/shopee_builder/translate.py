@@ -28,6 +28,7 @@ from juli_backend.services.shopee_builder.variations import (
 )
 from juli_backend.services.shopee_recommendations import evaluate
 from juli_backend.services.shopee_recommendations import listing as lst
+from juli_backend.services.shopee_recommendations.discount_base import MIN_DISCOUNT_PCT
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 
 
@@ -69,10 +70,9 @@ def _voucher_inputs(
 
 
 def _own_base(row: dict[str, Any], *, discount: bool) -> int | None:
+    """The variation's own price a change is taken off: today's selling price for a price change
+    and, since Q97 / TD-07, for a discount too (:func:`variations.discount_base`)."""
     selling = row.get("selling_price")
-    listed = row.get("list_price")
-    if discount:
-        return int(listed) if listed else (int(selling) if selling else None)
     return int(selling) if selling else None
 
 
@@ -162,14 +162,12 @@ def _refuse_unless_below_today(
     quoted: int | None = None,
 ) -> None:
     """P100 / F4: one price rule -- the price the buyer pays after is never at or above what the
-    buyer pays today. %GIẢM of Chương Trình Của Shop / Flash Sale is taken off Giá gốc, so a
-    product already in a deeper programme would get a price ABOVE today's. Refuse with today's
-    price and the smallest %GIẢM that lowers it. Today's price is the variation's OWN: a shared
+    buyer pays today. %GIẢM of Chương Trình Của Shop / Flash Sale is taken off the current price
+    (Q97 / TD-07), so only a typed final price can reach it. Refuse with today's price and the
+    smallest %GIẢM that lowers it. Today's price is the variation's OWN: a shared
     cost key's newest order line may belong to another variation, so it only counts when the key
     is the variation's alone."""
     own = own or {}
-    listed_own = own.get("list_price")
-    listed = D(int(listed_own)) if listed_own else ctx.env.list_price(key)
     current = paid_today(own.get("selling_price"), None if shared else ctx.env.current_price(key))
     after = (
         D(quoted)
@@ -178,8 +176,11 @@ def _refuse_unless_below_today(
     )
     if current is None or after is None or after < current:
         return
-    min_pct = "" if not listed or listed <= current else str(min_discount_pct(current, listed))
-    raise SpecRefused(f"discount_not_below_current:{item_id}:{int(current)}:{int(after)}:{min_pct}")
+    min_pct = min_discount_pct(current)
+    min_pct_text = "" if min_pct is None else str(min_pct)
+    raise SpecRefused(
+        f"discount_not_below_current:{item_id}:{int(current)}:{int(after)}:{min_pct_text}"
+    )
 
 
 def paid_today(selling: Any, order_price: Decimal | None) -> Decimal | None:
@@ -190,20 +191,18 @@ def paid_today(selling: Any, order_price: Decimal | None) -> Decimal | None:
     return order_price if order_price else None
 
 
-def min_discount_pct(paid: Decimal, listed: Decimal) -> int:
-    """The smallest whole %GIẢM on the list price that goes below what buyers pay today."""
-    return int((1 - paid / listed) * 100) + 1
+def min_discount_pct(paid: Decimal | None) -> int | None:
+    """The smallest whole %GIẢM that goes below what buyers pay today: taken off that price
+    (Q97 / TD-07), any whole percent does; ``None`` without a price."""
+    return MIN_DISCOUNT_PCT if paid and paid > 0 else None
 
 
 def paid_price_and_min_discount(env: RecoEnv, sku: str) -> tuple[Decimal | None, int | None]:
     """What buyers pay today for one unit of the variation (a running shop programme or flash
     price included -- the figure the ``discount_not_below_current`` refusal compares with) and
-    the smallest whole %GIẢM on its list price that goes below it; ``None`` when unknown."""
+    the smallest whole %GIẢM that goes below it (off that price: TD-07); ``None`` when unknown."""
     paid = env.current_price(sku)
-    listed = env.list_price(sku)
-    if paid is None or not listed or listed <= 0 or listed < paid:
-        return paid, None
-    return paid, min_discount_pct(paid, listed)
+    return paid, min_discount_pct(paid)
 
 
 def _sold_sku(ctx: BuilderContext, item_id: str, variation_id: str) -> str | None:

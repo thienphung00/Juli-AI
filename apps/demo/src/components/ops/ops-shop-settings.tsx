@@ -1,6 +1,7 @@
 "use client";
 
-import { streamShortName } from "../../lib/platform-labels";
+import type { NavPlatform } from "../../lib/app-navigation";
+import { PlatformLabels, streamShortName } from "../../lib/platform-labels";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -309,11 +310,9 @@ export function OpsShopSettings({ me, shopId, api = opsApi }: { readonly me: Ops
                   Từ khóa ›
                 </Link>
               ) : null}
-              {platform === "shopee" ? (
-                <Link href={`/ops/shops/${shopId}/shopee/phan-tich`} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none", color: C.pink }}>
-                  Phân tích shop ›
-                </Link>
-              ) : null}
+              <Link href={`/ops/shops/${shopId}/shopee/phan-tich`} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none", color: C.pink }}>
+                Phân tích shop ›
+              </Link>
               {platform === "shopee" ? (
                 <Link href={`/ops/shops/${shopId}/shopee/de-xuat`} style={{ fontSize: 14, fontWeight: 600, textDecoration: "none", color: C.pink }}>
                   Đề xuất ›
@@ -337,7 +336,7 @@ export function OpsShopSettings({ me, shopId, api = opsApi }: { readonly me: Ops
               {error}
             </p>
           ) : null}
-          <OpsShopConsent api={api} canEdit={canEdit} shopId={shopId} />
+          <OpsShopConsent api={api} canEdit={canEdit} platform={platform} shopId={shopId} />
           <div style={{ ...card, gap: 12 }}>
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Giai đoạn</h2>
             <div aria-label="Giai đoạn" role="radiogroup" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -430,7 +429,7 @@ export function OpsShopSettings({ me, shopId, api = opsApi }: { readonly me: Ops
               onDefault={() => change({ content_cards_enabled: null })}
               overridden={isSet("content_cards_enabled")}
               summary={content ? "Bật" : "Tắt"}
-              title="Thẻ nội dung (Video/LIVE)"
+              title={PlatformLabels[platform].contentCardsTitle}
             >
               <Toggle label="Thẻ nội dung" on={content} onChange={(v) => change({ content_cards_enabled: v })} />
             </SettingRow>
@@ -480,7 +479,7 @@ export function OpsShopSettings({ me, shopId, api = opsApi }: { readonly me: Ops
             <DiagSection canEdit={canEdit} change={change} eff={eff} epoch={epoch} isSet={isSet} onEpoch={() => setEpoch((e) => e + 1)} />
           ) : null}
           {QUOTA_KEYS.some((k) => s.defaults[k] !== undefined) ? (
-            <QuotaSection canEdit={canEdit} cells={page.card_cells ?? null} change={change} eff={eff} epoch={epoch} isSet={isSet} onEpoch={() => setEpoch((e) => e + 1)} />
+            <QuotaSection platform={platform} canEdit={canEdit} cells={page.card_cells ?? null} change={change} eff={eff} epoch={epoch} isSet={isSet} onEpoch={() => setEpoch((e) => e + 1)} />
           ) : null}
           <OpsCardGroups canEdit={canEdit} create={api.createGroup} load={api.groups} platform={platform} setReason={api.setGroupReason} shopId={shopId} />
           <OpsRules canEdit={canEdit} platform={platform} shopName={shopName} shopId={shopId} />
@@ -806,16 +805,18 @@ function DiagSection({
 /** Cell id ("ctr@product_card") in the team's words. */
 const CELL_METRIC: Record<string, string> = { impressions: "Lượt hiển thị", ctr: "CTR", ctor: "CTOR", aov: "AOV" };
 const CELL_CHANNEL: Record<string, string> = { product_card: "Thẻ sản phẩm", total: "tất cả kênh" };
-const CELL_NAMES: Record<string, string> = { content_video: "Video (nội dung)", content_live: "LIVE (nội dung)", other: "Khác" };
+const CELL_NAMES = (platform: NavPlatform): Record<string, string> => ({ content_video: "Video (nội dung)", content_live: PlatformLabels[platform].contentLiveCell, other: "Khác" });
 
-function cellName(cell: string): string {
-  if (CELL_NAMES[cell]) return CELL_NAMES[cell];
+function cellName(cell: string, platform: NavPlatform): string {
+  const names = CELL_NAMES(platform);
+  if (names[cell]) return names[cell];
   const [metric, channel] = cell.split("@");
   return `${CELL_METRIC[metric] ?? metric} · ${CELL_CHANNEL[channel] ?? channel}`;
 }
 
 /** P28 (D33): "Nhiều thẻ mỗi ô" — opt-in per shop (Admin); the open cards per cell while on. */
 function QuotaSection({
+  platform,
   canEdit,
   cells,
   eff,
@@ -824,6 +825,7 @@ function QuotaSection({
   epoch,
   onEpoch,
 }: {
+  readonly platform: NavPlatform;
   readonly canEdit: boolean;
   readonly cells: Readonly<Record<string, number>> | null;
   readonly eff: (key: OverrideKey) => unknown;
@@ -849,7 +851,7 @@ function QuotaSection({
       </SettingRow>
       {(
         [
-          ["card_quota_per_cell", "Thẻ mở mỗi ô", "Mỗi chỉ số × kênh (và Video, LIVE)", "thẻ/ô"],
+          ["card_quota_per_cell", "Thẻ mở mỗi ô", PlatformLabels[platform].quotaPerCellHelp, "thẻ/ô"],
           ["card_quota_max_open", "Thẻ mở tối đa (nhiều thẻ)", "Quy tắc Số thẻ mở cùng lúc của người bán vẫn thắng", "thẻ"],
         ] as const
       ).map(([key, title, help, unit]) => (
@@ -888,7 +890,7 @@ function QuotaSection({
           {Object.keys(cells).length === 0 ? <span style={{ color: C.muted2 }}>Chưa có thẻ mở.</span> : null}
           {Object.entries(cells).map(([cell, count]) => (
             <span key={cell}>
-              {cellName(cell)}: {count}/{perCell}
+              {cellName(cell, platform)}: {count}/{perCell}
             </span>
           ))}
         </div>

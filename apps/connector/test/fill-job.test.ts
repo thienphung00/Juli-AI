@@ -222,7 +222,7 @@ describe("an affiliate job (0.3.28: guided)", () => {
 
 describe("a text job (title)", () => {
   it("types the title through the job path", async () => {
-    loadPage("edit-ory-recon.html");
+    loadPage("edit-client-shop-b-recon.html");
     const raw = rawJob("title", {
       open_path: "/portal/product/1001",
       fields: [{ key: "title", label: "Tên sản phẩm", mode: "replace", max_chars: 100, value: "Tên mới của sản phẩm mẫu" }],

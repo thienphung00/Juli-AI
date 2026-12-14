@@ -154,9 +154,17 @@ export function useOpsShopeeHost(
  * The Ops analytics tab (`/ops/shops/{id}/shopee/phan-tich?man=<screen>&id=<item>&…`): the same
  * four screens with an in-page tab strip.
  */
-export function OpsShopeeAnalyticsBody({ shopId, fetchImpl }: { readonly shopId: string; readonly fetchImpl?: typeof fetch }) {
+export function OpsShopeeAnalyticsBody({
+  shopId,
+  fetchImpl,
+  platform = "shopee",
+}: {
+  readonly shopId: string;
+  readonly fetchImpl?: typeof fetch;
+  readonly platform?: NavPlatform;
+}) {
   const params = useQueryParams();
-  const host = useOpsShopeeHost(shopId, "tab", undefined, fetchImpl);
+  const host = useOpsShopeeHost(shopId, "tab", undefined, fetchImpl, platform);
   const screen = screenOf(params.get("man"));
   const productId = params.get("id");
   if (!host) return <Notice tone="info">Đăng nhập Ops để xem số liệu.</Notice>;

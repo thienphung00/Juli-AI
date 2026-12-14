@@ -25,7 +25,7 @@ function api(page: ShopSettingsPage = SETTINGS) {
 
 async function open(a = api(), me: OpsMe = ME) {
   render(<OpsShopSettings api={a} me={me} shopId={SHOP_ID} />);
-  await screen.findByRole("heading", { name: "Mỹ phẩm Thảo Nhi · Cài đặt shop" });
+  await screen.findByRole("heading", { name: "Mỹ phẩm Lan Chi · Cài đặt shop" });
   return a;
 }
 
@@ -62,7 +62,7 @@ describe("Chẩn đoán & KPI (D29.11)", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Điều kiện mở thẻ" }), { target: { value: "gmv_first" } });
     const bar = screen.getByRole("region", { name: "Thay đổi chưa lưu" });
     fireEvent.click(within(bar).getByRole("button", { name: "Lưu thay đổi (1)" }));
-    const dialog = screen.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Thảo Nhi?" });
+    const dialog = screen.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Lan Chi?" });
     expect(within(dialog).getAllByTestId("confirm-row").map((r) => r.textContent)).toEqual([
       "Điều kiện mở thẻPhát hiện chung → GMV giảm (cũ)",
     ]);
@@ -77,7 +77,7 @@ describe("Chẩn đoán & KPI (D29.11)", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Lọc nhiễu CTR / CTOR" }), { target: { value: "off" } });
     const bar = screen.getByRole("region", { name: "Thay đổi chưa lưu" });
     fireEvent.click(within(bar).getByRole("button", { name: "Lưu thay đổi (1)" }));
-    const dialog = screen.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Thảo Nhi?" });
+    const dialog = screen.getByRole("dialog", { name: "Lưu 1 thay đổi cho Mỹ phẩm Lan Chi?" });
     expect(within(dialog).getAllByTestId("confirm-row").map((r) => r.textContent)).toEqual([
       "Lọc nhiễu CTR / CTORBật (kéo về mức của ngành hàng) → Tắt (so số thô)",
     ]);
@@ -101,7 +101,7 @@ describe("Chẩn đoán & KPI (D29.11)", () => {
     expect(within(section()).getByRole("button", { name: /Chẩn đoán & KPI/ })).toHaveTextContent("3 ghi đè");
     expect(a.putSettings).not.toHaveBeenCalled();
     fireEvent.click(within(bar).getByRole("button", { name: "Lưu thay đổi (3)" }));
-    const dialog = screen.getByRole("dialog", { name: "Lưu 3 thay đổi cho Mỹ phẩm Thảo Nhi?" });
+    const dialog = screen.getByRole("dialog", { name: "Lưu 3 thay đổi cho Mỹ phẩm Lan Chi?" });
     expect(within(dialog).getAllByTestId("confirm-row").map((r) => r.textContent)).toEqual([
       "Cửa sổ chẩn đoán14 · 30 · 60 ngày → 14 · 30 ngày",
       "KPI tối đa×3 dao động → ×2.5 dao động",
