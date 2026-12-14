@@ -1,0 +1,107 @@
+{
+  "cases": [
+    {
+      "a": 6,
+      "b": 8,
+      "change": 25,
+      "expected": "clear",
+      "name": "clear rise"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "change": 20,
+      "expected": "clear",
+      "name": "clear at exactly 2x"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "change": -30,
+      "expected": "clear",
+      "name": "clear fall"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "change": 19.9,
+      "expected": "likely",
+      "name": "likely just under 2x"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "change": 10,
+      "expected": "likely",
+      "name": "likely at exactly 1x"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "change": -15,
+      "expected": "likely",
+      "name": "likely fall"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "change": 9.9,
+      "expected": "noise",
+      "name": "noise just under 1x"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "change": 0,
+      "expected": "noise",
+      "name": "noise no change"
+    },
+    {
+      "a": 5,
+      "b": 12,
+      "change": 12,
+      "expected": "noise",
+      "name": "one band alone would call it clear"
+    },
+    {
+      "a": 0,
+      "b": 0,
+      "change": 0.5,
+      "expected": "clear",
+      "name": "zero bands, any change is clear"
+    },
+    {
+      "a": 0,
+      "b": 0,
+      "change": 0,
+      "expected": "noise",
+      "name": "zero bands, no change is noise"
+    },
+    {
+      "a": 6,
+      "b": 8,
+      "change": null,
+      "expected": null,
+      "name": "missing change"
+    },
+    {
+      "a": null,
+      "b": 8,
+      "change": 25,
+      "expected": null,
+      "name": "missing first band"
+    },
+    {
+      "a": 6,
+      "b": null,
+      "change": 25,
+      "expected": null,
+      "name": "missing second band"
+    }
+  ],
+  "labels": {
+    "clear": "Thay đổi rõ",
+    "likely": "Có thể thay đổi",
+    "noise": "Trong dao động"
+  }
+}

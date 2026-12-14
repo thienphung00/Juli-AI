@@ -5,49 +5,27 @@ Two halves:
 - **Routes** -- "Không thực hiện" at the photo / Seller Center wait ends the run
   (the RunPhoto / RunManual artboards offer it before any consent exists), and
   runs carry ``decision_id`` so the UI joins a run to its card by id.
-- **Python <-> TypeScript** -- the demo app's P10 wire types
-  (``apps/demo/src/lib/quyet-dinh/p10-types.ts``, ``reasons.ts``) and the runs
-  list mirror (``packages/contracts/src/agent-runs.ts``) name exactly the fields
-  and codes the FastAPI models send. Interfaces are erased at runtime, so the TS
-  side is read as source text (field names only; types are checked by tsc).
+- **Python <-> TypeScript** -- the demo app's P10 wire types and the runs list mirror name
+  exactly the fields and codes the FastAPI models send; the demo's vitest checks that against
+  the parity JSON this backend emits.
 """
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 from sqlalchemy import select
 
-from juli_backend.api.routes.agent_runs import WorkflowRunListItem
-from juli_backend.api.routes.demo_decisions import DemoDecisionCard, DemoDecisionCardKpi
 from juli_backend.api.routes.demo_execution import DecisionRejectResponse
 from juli_backend.api.routes.demo_run_changes import RunDeclineResponse
-from juli_backend.api.routes.demo_run_flows import (
-    InstructionsResponse,
-    PhotoCheckItem,
-    RunDetail,
-)
 from juli_backend.models.decision_reasons import (
-    ACTION_DECLINE,
-    ACTION_REJECT,
-    ACTION_REVERT,
     DecisionReason,
 )
 from juli_backend.models.models import ActionCard, WorkflowRunEvent
 from juli_backend.models.models import WorkflowRun as WorkflowRunRow
 from juli_backend.services import lever_flows
-from juli_backend.services.decision_reasons.reasons import REASON_LABELS_VI
-from juli_backend.services.lever_flows.flows import AWAITING_VALUES
 from tests.support.lever_flows import api_client, seed_run, seed_shop
-
-ROOT = Path(__file__).resolve().parents[2]
-P10_TYPES = ROOT / "apps/demo/src/lib/quyet-dinh/p10-types.ts"
-REASONS_TS = ROOT / "apps/demo/src/lib/quyet-dinh/reasons.ts"
-AGENT_RUNS_TS = ROOT / "packages/contracts/src/agent-runs.ts"
-
 
 # --- "Không thực hiện" while Juli waits for the seller ------------------------------------
 
@@ -175,87 +153,12 @@ async def test_runs_list_and_detail_carry_the_decision_id(engine, session):
 
 
 # --- Python <-> TypeScript ------------------------------------------------------------------
-
-
-def _ts_fields(path: Path, name: str) -> set[str]:
-    """Top-level property names of ``export interface <name> { ... }`` in ``path``."""
-    source = path.read_text(encoding="utf-8")
-    match = re.search(rf"export interface {name}\b[^{{]*\{{", source)
-    assert match, f"interface {name} not found in {path.name}"
-    depth, index, fields = 1, match.end(), set()
-    line_start = True
-    while depth and index < len(source):
-        char = source[index]
-        if char in "{(":
-            depth += 1
-        elif char in "})":
-            depth -= 1
-        elif depth == 1 and line_start:
-            prop = re.match(r"\s*(?:readonly\s+)?([a-z_][a-z0-9_]*)\??\s*:", source[index:])
-            if prop:
-                fields.add(prop.group(1))
-        line_start = char == "\n" or (line_start and char.isspace())
-        index += 1
-    return fields
-
-
-def _ts_union(path: Path, name: str) -> set[str]:
-    source = path.read_text(encoding="utf-8")
-    match = re.search(rf"export type {name}\s*=([^;]+);", source)
-    assert match, f"type {name} not found in {path.name}"
-    return set(re.findall(r'"([a-z_]+)"', match.group(1)))
-
-
-def _ts_reason_codes(const: str) -> list[str]:
-    source = REASONS_TS.read_text(encoding="utf-8")
-    match = re.search(rf"export const {const}[^=]*=\s*\[(.*?)\];", source, re.S)
-    assert match, const
-    return re.findall(r'code:\s*"([a-z_]+)"', match.group(1))
-
-
-@pytest.mark.parametrize(
-    ("const", "action"),
-    [
-        ("REJECT_REASONS", ACTION_REJECT),
-        ("DECLINE_REASONS", ACTION_DECLINE),
-        ("REVERT_REASONS", ACTION_REVERT),
-    ],
-)
-def test_reason_codes_match_the_backend_in_order(const, action):
-    assert _ts_reason_codes(const) == list(REASON_LABELS_VI[action])
-
-
-def test_card_payload_fields_match():
-    assert _ts_fields(P10_TYPES, "RecommendationCardPayload") == set(DemoDecisionCard.model_fields)
-    assert _ts_fields(P10_TYPES, "CardKpi") == set(DemoDecisionCardKpi.model_fields)
-
-
-def test_photo_check_and_instructions_fields_match():
-    assert _ts_fields(P10_TYPES, "PhotoCheck") == set(PhotoCheckItem.model_fields)
-    assert _ts_fields(P10_TYPES, "SellerInstructions") == set(InstructionsResponse.model_fields)
-
-
-def test_run_detail_fields_the_ui_reads_are_sent():
-    assert _ts_fields(P10_TYPES, "RunDetail") <= set(RunDetail.model_fields)
-
-
-def test_runs_list_mirror_matches():
-    assert _ts_fields(AGENT_RUNS_TS, "WorkflowRunListItem") == set(WorkflowRunListItem.model_fields)
-
-
-def test_awaiting_values_match():
-    assert _ts_union(P10_TYPES, "RunAwaiting") == set(AWAITING_VALUES)
+#
+# The wire-type parity moved to the demo's vitest (`p10-wire-parity.test.ts`), which reads the
+# field and code sets the producer `scripts/contracts/producers/parity_p10_wire.py` emits.
 
 
 def test_reason_responses_carry_status_and_cooldown():
     expected = {"status", "cooldown_until"}
     assert set(DecisionRejectResponse.model_fields) == expected
     assert set(RunDeclineResponse.model_fields) == expected
-    source = (ROOT / "apps/demo/src/lib/quyet-dinh/api-client.ts").read_text(encoding="utf-8")
-    assert source.count("{ status: string; cooldown_until: string | null }") == 2
-
-
-def test_helpers_read_nested_interfaces_only_at_top_level():
-    # Guards the parser itself: RunDetail.photo's nested fields are not top-level.
-    fields = _ts_fields(P10_TYPES, "RunDetail")
-    assert "photo" in fields and "before_url" not in fields

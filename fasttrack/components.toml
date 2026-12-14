@@ -14,8 +14,11 @@ paths = [
   "backend/src/juli_backend/__init__.py",
   "backend/src/juli_backend/orm_base.py",
   "backend/src/juli_backend/core/**",
+  "contracts/**",
+  "scripts/contracts/**",
   "backend/src/juli_backend/database/**",
   "backend/src/juli_backend/models/models.py",
+  "backend/src/juli_backend/models/{platform_kernel,data_analytics,recommendations_cards,plans_execution,juli_agent,tiktok}.py",
   "backend/src/juli_backend/models/{businesses,consent,subscriptions,trial_signups,pseudonym_keys,llm_call_log,ops,card_events}.py",
   "backend/src/juli_backend/api/{__init__,app,main,dependencies,middleware,build_info}.py",
   "backend/src/juli_backend/api/MODULE.md",
@@ -51,7 +54,6 @@ paths = [
   "backend/src/juli_backend/api/capability_gate.py",
   "backend/src/juli_backend/models/__init__.py",
   "backend/src/juli_backend/services/__init__.py",
-  "backend/src/juli_backend/services/alerts/**",
   ".gitignore",
   ".pre-commit-config.yaml",
   ".env.example",
@@ -71,6 +73,11 @@ paths = [
   "docs/product/phases/**",
   "docs/product/features/**",
 ]
+exclude = [
+  # contract parity (split Phase 2, a3) is the metrics contract; the generator and other outputs stay core
+  "contracts/parity/**",
+  "scripts/contracts/producers/parity_*.py",
+]
 docs = ["EXECUTION.md", "docs/architecture/MODULES.md", "backend/src/juli_backend/database/MODULE.md", "backend/src/juli_backend/api/MODULE.md", "ADR-001", "ADR-002", "ADR-017", "ADR-018", "ADR-086", "ADR-089", "ADR-116"]
 rules = ["R6", "R21", "R22", "R23", "R25"]
 
@@ -84,8 +91,9 @@ paths = [
   "backend/src/juli_backend/models/{kpi_contracts,shopee_metrics}.py",
   "scripts/{gen_metric_contract,load_kpi_contract,load_shopee_exports,sanitize_contract_collection}.py",
   "packages/contracts/**",
+  "contracts/parity/**",
+  "scripts/contracts/producers/parity_*.py",
   "docs/chi-so/**",
-  "backend/src/juli_backend/api/routes/demo_analytics.py",
   "backend/src/juli_backend/services/{scoring,impact,card_measure}/**",
 ]
 docs = ["backend/src/juli_backend/services/metrics/MODULE.md", "fasttrack/GLOSSARY.md", "ADR-077", "ADR-106", "ADR-107"]

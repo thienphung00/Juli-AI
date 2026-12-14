@@ -3,7 +3,7 @@ on the windows of the NEWEST Connector version that posted lately (owner 2026-12
 computer can re-read the 60-day band, so its days must keep alerting).
 
 - ``outdated_versions``: the known versions below ``min_version.MIN_SUPPORTED`` (D378, raised by
-  hand, not the release in ``apps/connector/package.json``) among the last
+  hand, not the release in the Connector's `package.json`) among the last
   reporter (``shopee_connector_state``) and the extension posts of the last 7 days; shown in the
   alert row and the e-mail text. A post older than 7 days or not from the extension is ignored.
 - Two computers on different versions: the 60-day windows, no ``no_replay_path`` silencing, and

@@ -1,7 +1,7 @@
 """Golden scenario schema (issue #1311, ADR-084 decision 2).
 
 A scenario captures a real run's event history, sanitized for replay.
-Scenarios validate every event against the shared packages/contracts
+Scenarios validate every event against the shared web contracts
 event union. prompt_sha256 enables staleness detection when the prompt
 version changes.
 

@@ -8,7 +8,7 @@
   (``traffic_overview``, ``flash_sale``), in the ``order_lines_backfill`` set, nor as the order-list
   evidence of a payment try.
 
-Every outcome string below was produced by the Connector's own code (0.3.37, ``apps/connector``
+Every outcome string below was produced by the Connector's own code (0.3.37, the web connector app
 read only): its reader (``reader.ts`` ``runReaderJob`` -> ``readOrderIncome`` / ``readOrderPage``,
 1427-1470 and 1510-1575), ``Connector.postReader`` (``background/connector.ts`` 280-305) and
 ``jobOutcome`` / ``zeroRows`` / ``mergeOutcome`` (``background/scheduler.ts`` 371-405, 1781-1786),

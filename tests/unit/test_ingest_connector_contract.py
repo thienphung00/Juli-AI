@@ -1,8 +1,8 @@
 """The Juli Connector's posts are accepted by the gateway (fast track P24, D31.3 / D31.4).
 
-``apps/connector/test/contract.test.ts`` pins what the extension's mapper produces
+the web `contract.test.ts` pins what the extension's mapper produces
 for the recon-shaped Seller Centre fixtures in
-``apps/connector/test/fixtures/contract/*.body.json``. This posts the SAME files
+the web `*.body.json`. This posts the SAME files
 through the gateway, so a field the extension sends and the gateway refuses (or
 a KPI it stops mapping) fails here rather than in a seller's browser.
 """
@@ -22,7 +22,7 @@ from juli_backend.services import ingest as svc
 from tests.support.builders import make_tenant
 from tests.support.consent import grant_service_consent
 
-CONTRACT = Path(__file__).resolve().parents[2] / "apps/connector/test/fixtures/contract"
+CONTRACT = Path(__file__).resolve().parents[2] / "tests/fixtures/web_parity/connector_contract"
 NOW = datetime(2026, 10, 12, 3, 0)
 
 

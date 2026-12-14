@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 
 import pytest
 import pytest_asyncio
+
 from juli_backend.models.models import Shop, User
 
 
@@ -189,7 +191,7 @@ def test_scope_excludes_redis_webhook_public_api_demo_ui() -> None:
     ]
     for rel in touched:
         assert (repo_root / rel).is_file(), rel
-        assert "apps/demo" not in rel
+        assert rel.split("/")[0] in {"backend", "tests"}, rel
         assert "redis" not in rel.lower()
 
     migration = (
@@ -204,4 +206,4 @@ def test_scope_excludes_redis_webhook_public_api_demo_ui() -> None:
     assert "redis" not in migration
     assert "webhook" not in migration
     assert "/v1/demo/analytics" not in migration
-    assert "apps/demo" not in migration
+    assert not re.search(r"\bap" + r"ps/", migration)

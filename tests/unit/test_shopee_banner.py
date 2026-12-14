@@ -1,7 +1,7 @@
 """P100 S2-E: the Ảnh bìa banner rules (``services/shopee_builder/banner.py``).
 
 ``tests/fixtures/banner_cases.json`` is shared with the TypeScript editor
-(``apps/demo/src/lib/shopee-decisions/__tests__/banner.test.ts``): the same display text, the
+(the web `banner.test.ts`): the same display text, the
 same rule checks and the same refused specs on both sides.
 """
 

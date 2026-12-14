@@ -1,0 +1,320 @@
+{
+  "$comment": "Banned patterns in seller-facing copy (ADR-070 decision 6, issue #990). Single language-neutral source consumed by the TypeScript guard (src/seller-copy.ts) and the Python agent guard (backend/src/juli_backend/services/agent/sanitize). `source`/`flags` are the exact RegExp `.source`/`.flags` pair from the original TypeScript literal — extraction only, no pattern added/removed/altered. New patterns must compile under both Python `re` and JavaScript `RegExp` (see tests/unit/test_agent_banned_patterns_contract.py). Each entry carries `scopes` (#1210): `copy_layer` is the deterministic seller-copy surface these patterns were authored for; `agent_output` is the LLM-authored surface guarded by chokepoints.py. A missing `scopes` means BOTH, so a new pattern is never silently narrower than intended. Entries scoped to copy_layer only are ordinary language on the agent surface -- enforcing them there made legitimate final responses fatal (issue #1210).",
+  "patterns": [
+    {
+      "flags": "i",
+      "id": "tool_name",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "tool_name"
+    },
+    {
+      "flags": "i",
+      "id": "workflow_key",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "workflow_key"
+    },
+    {
+      "flags": "i",
+      "id": "feature_id",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "feature_id"
+    },
+    {
+      "flags": "i",
+      "id": "webhook",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "\\bwebhook\\b"
+    },
+    {
+      "flags": "i",
+      "id": "endpoint",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "\\bendpoint\\b"
+    },
+    {
+      "flags": "",
+      "id": "fbs",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "\\bFBS\\b"
+    },
+    {
+      "flags": "",
+      "id": "fbt",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "\\bFBT\\b"
+    },
+    {
+      "flags": "",
+      "id": "do_tin_cay",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "Độ tin cậy:"
+    },
+    {
+      "flags": "",
+      "id": "cong_cu",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "Công cụ:"
+    },
+    {
+      "flags": "",
+      "id": "kha_nang",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "Khả năng:"
+    },
+    {
+      "flags": "i",
+      "id": "get_product",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "Get Product"
+    },
+    {
+      "flags": "i",
+      "id": "unresolved_unfilled",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "Unresolved\\/Unfilled"
+    },
+    {
+      "flags": "",
+      "id": "listing_dot",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "listing\\.(?=[A-Za-z_])"
+    },
+    {
+      "flags": "",
+      "id": "inventory_dot",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "inventory\\."
+    },
+    {
+      "flags": "",
+      "id": "fulfillment_dot",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "fulfillment\\."
+    },
+    {
+      "flags": "",
+      "id": "returns_dot",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "returns\\."
+    },
+    {
+      "flags": "",
+      "id": "promotion_dot",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "promotion\\."
+    },
+    {
+      "flags": "i",
+      "id": "executor",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "\\bexecutor\\b"
+    },
+    {
+      "flags": "i",
+      "id": "create_packages",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "\\bCreate Packages\\b"
+    },
+    {
+      "flags": "i",
+      "id": "ship",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "\\bship\\b"
+    },
+    {
+      "flags": "i",
+      "id": "split",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "\\bsplit\\b"
+    },
+    {
+      "flags": "i",
+      "id": "confirm",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "\\bconfirm\\b"
+    },
+    {
+      "flags": "i",
+      "id": "deactivate",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "\\bDeactivate\\b"
+    },
+    {
+      "flags": "i",
+      "id": "parity",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "\\bparity\\b"
+    },
+    {
+      "flags": "",
+      "id": "activity",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "\\bActivity\\b"
+    },
+    {
+      "flags": "i",
+      "id": "get_activity",
+      "note": "internal implementation detail",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "Get Activity"
+    },
+    {
+      "flags": "i",
+      "id": "virus",
+      "note": "false security claim — file validation is MIME type and truncation only",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "\\bvirus\\b"
+    },
+    {
+      "flags": "i",
+      "id": "viruses",
+      "note": "false security claim — file validation is MIME type and truncation only",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "\\bviruses\\b"
+    },
+    {
+      "flags": "i",
+      "id": "antivirus",
+      "note": "false security claim — file validation is MIME type and truncation only",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "antivirus"
+    },
+    {
+      "flags": "i",
+      "id": "malware",
+      "note": "false security claim — file validation is MIME type and truncation only",
+      "scopes": [
+        "copy_layer",
+        "agent_output"
+      ],
+      "source": "malware"
+    },
+    {
+      "flags": "i",
+      "id": "an_toan",
+      "note": "Vietnamese: \"safe/safety\" — forbid affirmative safety claims",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "\\ban toàn\\b"
+    },
+    {
+      "flags": "i",
+      "id": "kiem_tra_an_toan",
+      "note": "false security claim — file validation is MIME type and truncation only",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "kiểm tra an toàn"
+    },
+    {
+      "flags": "i",
+      "id": "tep_an_toan",
+      "note": "false security claim — file validation is MIME type and truncation only",
+      "scopes": [
+        "copy_layer"
+      ],
+      "source": "tệp an toàn"
+    }
+  ]
+}

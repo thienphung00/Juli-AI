@@ -1,7 +1,7 @@
 """The legal-text date and the D68 numbers the privacy API works with (P50-B).
 
 ``LEGAL_TERMS_DATE`` is the date of the D68 ``/terms`` + ``/privacy`` text. The demo
-holds the same value in ``apps/demo/src/lib/privacy/legal.ts``; bump both when the
+holds the same value in the web `privacy/legal` module; bump both when the
 legal text changes (contract ``fasttrack/contracts/p50-privacy.md``).
 """
 

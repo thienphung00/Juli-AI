@@ -31,7 +31,7 @@ from juli_backend.services.shopee_recommendations import (
 from tests.support.builders import make_tenant
 from tests.support.consent import grant_service_consent
 
-CONTRACT = Path(__file__).resolve().parents[2] / "apps/connector/test/fixtures/contract"
+CONTRACT = Path(__file__).resolve().parents[2] / "tests/fixtures/web_parity/connector_contract"
 READ_AT = datetime(2026, 11, 3, 3, 0)
 NAME = "Combo mua 2 giảm 5%"
 

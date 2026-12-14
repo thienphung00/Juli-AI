@@ -383,7 +383,7 @@ def test_overlapping_owned_paths_between_two_batches_block(repo, capsys):
     _set_tip(repo)
     st_main("batch", "b1", "--owns", "fasttrack/,docs/a.md")
     st_main("batch", "b2", "--owns", "fasttrack/state.py")
-    st_main("batch", "b3", "--owns", "apps/demo/")
+    st_main("batch", "b3", "--owns", "web/demo/")
     capsys.readouterr()
     assert st_main("check", "--batch", "b2", "--no-refresh") == 1
     assert "b1" in capsys.readouterr().out

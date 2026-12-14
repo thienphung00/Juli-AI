@@ -1,0 +1,346 @@
+{
+  "envelope_v1_snapshot": {
+    "event_type": "workflow.status",
+    "payload": {
+      "phase_narration": "Envelope snapshot fixture -- pins v: 1 (ADR-074 d.2)."
+    },
+    "sequence_number": 99,
+    "timestamp": "2026-08-14T13:30:00Z",
+    "v": 1,
+    "workflow_run_id": "48094674-5a4a-4732-9685-c2805c9d089f"
+  },
+  "event_types": [
+    "assistant.text",
+    "assistant.text.delta",
+    "tool.completed",
+    "tool.started",
+    "workflow.approval_required",
+    "workflow.completed",
+    "workflow.failed",
+    "workflow.started",
+    "workflow.status"
+  ],
+  "failed_stop_reason_to_status": {
+    "cancelled_by_seller": "cancelled",
+    "concurrency_conflict": "failed",
+    "confirmation_diverged": "failed",
+    "confirmation_expired": "cancelled",
+    "external_wait_expired": "timed_out",
+    "iteration_cap_exceeded": "timed_out",
+    "llm_error": "failed",
+    "output_validation_failed": "failed",
+    "prompt_version_unrecoverable": "failed",
+    "required_steps_unfulfilled": "failed",
+    "tool_error_unrecoverable": "failed",
+    "wall_clock_timeout": "timed_out",
+    "worker_lost": "failed"
+  },
+  "golden": {
+    "assistant.text": {
+      "event_type": "assistant.text",
+      "payload": {
+        "text": "Tôi đã lên kế hoạch tối ưu sản phẩm của bạn."
+      },
+      "sequence_number": 2,
+      "timestamp": "2026-08-14T12:00:02Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    },
+    "assistant.text.delta": {
+      "event_type": "assistant.text.delta",
+      "payload": {
+        "block_id": "6f1c2b9e0d7a4c5f8e3b1a2d9c0f7e6b",
+        "chunk_index": 0,
+        "text": "Tôi đã lên kế hoạch "
+      },
+      "sequence_number": 8,
+      "timestamp": "2026-08-14T12:00:08Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    },
+    "tool.completed": {
+      "event_type": "tool.completed",
+      "payload": {
+        "ok": true,
+        "summary": "Đã cập nhật giá thành công.",
+        "tool_call_id": "call_1",
+        "tool_name": "update_price"
+      },
+      "sequence_number": 4,
+      "timestamp": "2026-08-14T12:00:04Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    },
+    "tool.started": {
+      "event_type": "tool.started",
+      "payload": {
+        "tool_call_id": "call_1",
+        "tool_name": "update_price"
+      },
+      "sequence_number": 3,
+      "timestamp": "2026-08-14T12:00:03Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    },
+    "workflow.approval_required": {
+      "event_type": "workflow.approval_required",
+      "payload": {
+        "expires_at": "2026-08-14T16:00:05Z",
+        "options": [
+          {
+            "option_id": "1",
+            "params_sha": "21e39b8b688d33711086e974731e227a9818c5da5abe137b16d35157777d5fb1",
+            "proposed_change": {
+              "price": {
+                "from": "199000",
+                "to": "179000"
+              }
+            },
+            "rationale": "Apply the new price to the bound product."
+          }
+        ],
+        "proposed_change": {
+          "price": {
+            "from": "199000",
+            "to": "179000"
+          }
+        },
+        "tool_call_id": "call_2",
+        "tool_name": "update_price"
+      },
+      "sequence_number": 5,
+      "timestamp": "2026-08-14T12:00:05Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    },
+    "workflow.completed": {
+      "event_type": "workflow.completed",
+      "payload": {
+        "stop_reason": "final_response"
+      },
+      "sequence_number": 6,
+      "timestamp": "2026-08-14T12:00:06Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    },
+    "workflow.failed": {
+      "event_type": "workflow.failed",
+      "payload": {
+        "status": "failed",
+        "stop_reason": "llm_error"
+      },
+      "sequence_number": 7,
+      "timestamp": "2026-08-14T12:00:07Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    },
+    "workflow.started": {
+      "event_type": "workflow.started",
+      "payload": {
+        "product_ref": "prod-123",
+        "prompt_version": "optimize_product.v1",
+        "workflow_key": "optimize_product"
+      },
+      "sequence_number": 0,
+      "timestamp": "2026-08-14T12:00:00Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    },
+    "workflow.status": {
+      "event_type": "workflow.status",
+      "payload": {
+        "phase_narration": "Juli đề xuất sửa mô tả. Lý do đề xuất: Mô tả quá ngắn. Tác động dự kiến: trang sản phẩm dễ đọc hơn.",
+        "status_code": {
+          "impact_code": "easier_to_read",
+          "plan_code": "description",
+          "reason_codes": [
+            "DESC_LESS_THAN_FIVE_HUNDRED_CHARS"
+          ]
+        }
+      },
+      "sequence_number": 1,
+      "timestamp": "2026-08-14T12:00:01Z",
+      "v": 1,
+      "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+    }
+  },
+  "invalid": {
+    "assistant_text_delta_missing_block_id": {
+      "accepted_by_backend": false,
+      "event": {
+        "event_type": "assistant.text.delta",
+        "payload": {
+          "text": "partial"
+        },
+        "sequence_number": 0,
+        "timestamp": "2026-08-14T12:00:00Z",
+        "v": 1,
+        "workflow_run_id": "26e92379-919e-4091-937c-5003403c62da"
+      }
+    },
+    "coded_status_with_prose": {
+      "accepted_by_backend": false,
+      "event": {
+        "event_type": "workflow.status",
+        "payload": {
+          "phase_narration": "Juli đề xuất sửa mô tả. Lý do đề xuất: Mô tả quá ngắn. Tác động dự kiến: trang sản phẩm dễ đọc hơn.",
+          "status_code": {
+            "impact_code": "easier_to_read",
+            "plan_code": "description",
+            "reason_codes": [
+              "DESC_LESS_THAN_FIVE_HUNDRED_CHARS"
+            ],
+            "text": "Chào bạn, mình đã xem lại sản phẩm."
+          }
+        },
+        "sequence_number": 1,
+        "timestamp": "2026-08-14T12:00:01Z",
+        "v": 1,
+        "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+      }
+    },
+    "python_only_valid_workflow_started": {
+      "accepted_by_backend": true,
+      "event": {
+        "event_type": "workflow.started",
+        "payload": {
+          "product_ref": "prod-123",
+          "prompt_version": "optimize_product.v1",
+          "workflow_key": "optimize_product"
+        },
+        "sequence_number": "0",
+        "timestamp": "2026-08-14T12:00:00Z",
+        "v": 1,
+        "workflow_run_id": "26e92379-919e-4091-937c-5003403c62da"
+      }
+    },
+    "ts_only_valid_tool_started": {
+      "accepted_by_backend": false,
+      "event": {
+        "event_type": "tool.started",
+        "payload": {
+          "tool_call_id": "call_1",
+          "tool_name": "update_price"
+        },
+        "sequence_number": 3,
+        "timestamp": "not-a-timestamp",
+        "v": 1,
+        "workflow_run_id": "26e92379-919e-4091-937c-5003403c62da"
+      }
+    },
+    "wrong_envelope_version": {
+      "accepted_by_backend": false,
+      "event": {
+        "event_type": "workflow.status",
+        "payload": {
+          "phase_narration": "Envelope snapshot fixture -- pins v: 1 (ADR-074 d.2)."
+        },
+        "sequence_number": 99,
+        "timestamp": "2026-08-14T13:30:00Z",
+        "v": 2,
+        "workflow_run_id": "48094674-5a4a-4732-9685-c2805c9d089f"
+      }
+    }
+  },
+  "legacy_no_code": {
+    "event_type": "workflow.status",
+    "payload": {
+      "phase_narration": "Đang xem lại nội dung sản phẩm..."
+    },
+    "sequence_number": 1,
+    "timestamp": "2026-08-14T12:00:01Z",
+    "v": 1,
+    "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+  },
+  "legacy_no_options": {
+    "event_type": "workflow.approval_required",
+    "payload": {
+      "expires_at": "2026-08-14T16:00:05Z",
+      "proposed_change": {
+        "price": {
+          "from": "199000",
+          "to": "179000"
+        }
+      },
+      "tool_call_id": "call_2",
+      "tool_name": "update_price"
+    },
+    "sequence_number": 5,
+    "timestamp": "2026-08-14T12:00:05Z",
+    "v": 1,
+    "workflow_run_id": "17c048f5-53e3-4ec7-9c3f-7a39a272d07a"
+  },
+  "payload_fields": {
+    "assistant.text": [
+      "text"
+    ],
+    "assistant.text.delta": [
+      "block_id",
+      "chunk_index",
+      "text"
+    ],
+    "tool.completed": [
+      "ok",
+      "summary",
+      "tool_call_id",
+      "tool_name"
+    ],
+    "tool.started": [
+      "tool_call_id",
+      "tool_name"
+    ],
+    "workflow.approval_required": [
+      "expires_at",
+      "options",
+      "proposed_change",
+      "tool_call_id",
+      "tool_name"
+    ],
+    "workflow.completed": [
+      "stop_reason"
+    ],
+    "workflow.failed": [
+      "status",
+      "stop_reason"
+    ],
+    "workflow.started": [
+      "product_ref",
+      "prompt_version",
+      "workflow_key"
+    ],
+    "workflow.status": [
+      "phase_narration",
+      "status_code"
+    ]
+  },
+  "run_statuses": [
+    "cancelled",
+    "completed",
+    "failed",
+    "queued",
+    "running",
+    "timed_out",
+    "waiting_approval",
+    "waiting_external"
+  ],
+  "stop_reasons": [
+    "cancelled_by_seller",
+    "concluded_without_changes",
+    "concurrency_conflict",
+    "confirmation_declined",
+    "confirmation_diverged",
+    "confirmation_expired",
+    "external_wait_expired",
+    "final_response",
+    "iteration_cap_exceeded",
+    "llm_error",
+    "output_validation_failed",
+    "paused_for_confirmation",
+    "paused_for_external_wait",
+    "prompt_version_unrecoverable",
+    "required_steps_unfulfilled",
+    "tool_error_unrecoverable",
+    "wall_clock_timeout",
+    "worker_lost"
+  ]
+}

@@ -1,7 +1,5 @@
 """Juli Ops: contract-client shops (owner decisions 2026-11-02, ADR-118).
 
-- ``POST /v1/ops/contract-shops`` (Vận hành) -- removed. Answers 410
-  ``contract_shop_removed``. Shops are created by the seller connecting, not by Ops.
 - ``GET  /v1/ops/shops/{id}/consent`` (Xem+) -- which Terms scopes are open.
 - ``POST /v1/ops/shops/{id}/consent`` (Vận hành) -- "Bật" remains only for a shop
   whose owner has no sign-in (409 otherwise). The Ops screen no longer offers it.
@@ -30,7 +28,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.routes.ops import MaskedRoute, OpsContext, _shop, operator, viewer
@@ -47,14 +44,6 @@ ACTION_PAIRING_CODE_CREATE = "pairing_code_create"
 ACTION_INGEST_TOKEN_REVOKE = "ingest_token_revoke"
 ACTION_INGEST_TOKENS_REVOKE_INACTIVE = "ingest_tokens_revoke_inactive"
 
-CONTRACT_SHOP_REMOVED = HTTPException(
-    status_code=410,
-    detail={
-        "code": "contract_shop_removed",
-        "message": "Thêm shop hợp đồng đã gỡ. Kết nối dữ liệu nằm trong trang của từng shop.",
-    },
-)
-
 NOT_A_SHOPEE_SHOP = HTTPException(
     status_code=409,
     detail={"code": "not_a_shopee_shop", "message": "Juli Connector chỉ dùng cho shop Shopee."},
@@ -69,12 +58,6 @@ NOT_A_CONTRACT_SHOP = HTTPException(
 )
 
 
-class ContractShopWrite(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    shop_name: str = Field(min_length=1, max_length=200)
-    shopee_shop_id: str | None = Field(default=None, max_length=32)
-
-
 def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
@@ -85,17 +68,6 @@ def _state_json(state: contract_shops.ConsentState) -> dict[str, Any]:
         "enabled": state.enabled,
         "contract_client": state.contract_client,
     }
-
-
-@router.post("/contract-shops", status_code=201)
-async def ops_create_contract_shop(
-    body: ContractShopWrite,
-    ctx: OpsContext = Depends(operator),
-    session: AsyncSession = Depends(get_session),
-) -> dict[str, Any]:
-    """Contract shops are removed. The route stays so old clients get a clear answer."""
-    del body, ctx, session
-    raise CONTRACT_SHOP_REMOVED
 
 
 @router.get("/shops/{shop_id}/consent")

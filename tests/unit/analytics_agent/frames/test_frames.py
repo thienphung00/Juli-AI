@@ -182,9 +182,7 @@ async def test_engine_renders_a_refusal_as_today() -> None:
     assert not sink.of("frame")
 
 
-DEMO_FIXTURES = (
-    Path(__file__).parents[4] / "apps/demo/src/components/juli/__tests__/frame-fixtures.json"
-)
+DEMO_FIXTURES = Path(__file__).parents[4] / "tests/fixtures/web_parity/frame-fixtures.json"
 
 
 async def test_the_chat_page_fixtures_are_the_backend_frames() -> None:

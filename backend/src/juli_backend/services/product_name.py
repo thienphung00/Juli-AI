@@ -2,7 +2,7 @@
 
 TikTok titles are long, keyword-stuffed and often end in a parenthetical. Headings and
 queue rows show :func:`short_product_name`; the full title stays available as hover text.
-The frontend has the same helper (``apps/demo/src/lib/quyet-dinh/product-name.ts``); keep
+The frontend has the same helper (web `quyet-dinh/product-name`); keep
 the two byte-for-byte in behaviour.
 """
 

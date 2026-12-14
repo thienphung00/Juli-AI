@@ -8,7 +8,7 @@ Background workers: Celery task execution, scheduled polling sync.
 
 `mock-analytics-hourly-reconcile` (#533, ADR-038 §5) and `analytics-backfill-topup` (#791)
 recomputed / topped up ONE shop (`DEMO_REFERENCE_SHOP_ID`) for the public
-`GET /v1/demo/analytics` envelope, which apps/demo no longer reads. Route (now 410 Gone),
+`GET /v1/demo/analytics` envelope, which the web app no longer reads. Route (now 410 Gone),
 beats, tasks and the env read are gone (Supabase egress). Every shop's analytics lands through
 its own `poll_shop` cycle; no worker reads `DEMO_REFERENCE_SHOP_ID`.
 

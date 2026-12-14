@@ -63,4 +63,4 @@ fallback, labelled (`kol_samples.unit_cost`). No KOL booking fee. Rejection kind
 
 `tests/unit/test_shop_inputs.py`, `tests/unit/test_shop_inputs_routes.py`,
 `tests/integration/test_shop_inputs_db.py` (Postgres, as `juli_app`),
-`apps/demo/src/components/__tests__/shop-inputs.test.tsx`.
+the web `shop-inputs` component test.

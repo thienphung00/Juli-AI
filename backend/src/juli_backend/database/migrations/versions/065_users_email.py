@@ -9,7 +9,7 @@ WHAT WAS MISSING. After a Google sign-in Juli held a UUID, a fabricated phone
 while the landing page offers 1:1 support to five trial shops. The address was
 never unavailable: a Supabase access token minted from a Google sign-in carries
 `email`, `email_verified` and the display name, signed and already verified
-against the project's JWKS. `apps/demo/src/lib/supabase-auth.ts` decodes that
+against the project's JWKS. the web app's supabase-auth module decodes that
 same token client-side "for display only"; the backend read `sub` and discarded
 the rest. This column is where the claim lands.
 

@@ -1,0 +1,136 @@
+{
+  "awaiting_values": [
+    "content_choice",
+    "content_publish",
+    "photo",
+    "seller_action"
+  ],
+  "card_kpi_fields": [
+    "current",
+    "key",
+    "label",
+    "target",
+    "unit"
+  ],
+  "card_payload_fields": [
+    "adjusted_by_history",
+    "before_after",
+    "change_fields",
+    "confidence",
+    "content",
+    "expected_gmv_per_month",
+    "forecast",
+    "gmv_estimate",
+    "gmv_method",
+    "group_result",
+    "kpi",
+    "lever",
+    "main_kpi",
+    "product_title",
+    "quick_scan",
+    "reason_full",
+    "reason_short",
+    "seller_sku",
+    "seller_sku_more",
+    "sibling_cards",
+    "status",
+    "target_metric",
+    "tiktok_codes",
+    "tiktok_product_id",
+    "updated_at",
+    "workflow_label"
+  ],
+  "cooldown_response_fields": {
+    "decision_reject": [
+      "cooldown_until",
+      "status"
+    ],
+    "run_decline": [
+      "cooldown_until",
+      "status"
+    ]
+  },
+  "instructions_fields": [
+    "deep_link",
+    "steps",
+    "summary"
+  ],
+  "photo_check_fields": [
+    "detail",
+    "heuristic",
+    "key",
+    "label",
+    "ok"
+  ],
+  "reason_codes": {
+    "DECLINE_REASONS": [
+      "wrong_info",
+      "tone",
+      "too_much_change",
+      "changed_mind",
+      "other"
+    ],
+    "REJECT_REASONS": [
+      "brand_mismatch",
+      "not_convincing",
+      "editing_myself",
+      "discontinued",
+      "other_campaign",
+      "other"
+    ],
+    "REVERT_REASONS": [
+      "metrics_dropped",
+      "bad_feedback",
+      "wrong_info",
+      "off_brand",
+      "tiktok_warning",
+      "other"
+    ]
+  },
+  "run_detail_fields": [
+    "awaiting",
+    "awaiting_expires_at",
+    "can_replan",
+    "closed_at",
+    "closed_reason",
+    "completed_at",
+    "content",
+    "created_at",
+    "decision_id",
+    "decision_summary",
+    "id",
+    "latest_narration",
+    "lever",
+    "outside_changes",
+    "photo",
+    "planned_end",
+    "planned_start",
+    "product_name",
+    "promotion",
+    "running_seconds_elapsed",
+    "state",
+    "state_label",
+    "state_since",
+    "status",
+    "stop_reason",
+    "write_method"
+  ],
+  "workflow_run_list_item_fields": [
+    "awaiting",
+    "completed_at",
+    "confirmed_write",
+    "created_at",
+    "decision_id",
+    "decision_summary",
+    "id",
+    "latest_narration",
+    "listing_quality",
+    "product_name",
+    "run_flow",
+    "running_seconds_elapsed",
+    "simulated",
+    "started_by_viewer",
+    "status",
+    "stop_reason"
+  ]
+}

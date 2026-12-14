@@ -1,0 +1,745 @@
+{
+  "event_types": [
+    "workflow.started",
+    "workflow.status",
+    "assistant.text",
+    "assistant.text.delta",
+    "tool.started",
+    "tool.completed",
+    "workflow.approval_required",
+    "workflow.completed",
+    "workflow.failed"
+  ],
+  "schema": {
+    "$defs": {
+      "AssistantTextDeltaEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "assistant.text.delta",
+            "default": "assistant.text.delta",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/AssistantTextDeltaPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "AssistantTextDeltaEvent",
+        "type": "object"
+      },
+      "AssistantTextDeltaPayload": {
+        "additionalProperties": false,
+        "description": "One coalesced chunk of a streamed model turn's text (ADR-071\namendment, D71.3 / P61-C).\n\nA preview, never the record: the `assistant.text` that follows the\ndeltas of a block (same run, higher sequence number) carries the\nauthoritative text and replaces them; deltas of a block that is never\nfollowed by one (the run failed mid-turn, the outbound guard refused the\nturn) are discarded by the client. `block_id` groups the chunks of one\nstreamed turn; `chunk_index` is 0-based within the block. Concatenating a\nblock's `text` in `chunk_index` order gives a guard-checked prefix of the\nturn's text (`runner/text_stream.py`).",
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "string"
+          },
+          "chunk_index": {
+            "minimum": 0,
+            "title": "Chunk Index",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block_id",
+          "chunk_index",
+          "text"
+        ],
+        "title": "AssistantTextDeltaPayload",
+        "type": "object"
+      },
+      "AssistantTextEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "assistant.text",
+            "default": "assistant.text",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/AssistantTextPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "AssistantTextEvent",
+        "type": "object"
+      },
+      "AssistantTextPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "AssistantTextPayload",
+        "type": "object"
+      },
+      "CodedStatusPayload": {
+        "additionalProperties": false,
+        "description": "The codes of one coded status line (fast track P85, D78.2).\n\n`reason_codes` are diagnosis codes this run's own reads flagged;\n`plan_code` / `impact_code` are `runner/coded_status.py`'s `PlanCode` /\n`ImpactCode` values. Codes only -- never model text.",
+        "properties": {
+          "impact_code": {
+            "title": "Impact Code",
+            "type": "string"
+          },
+          "plan_code": {
+            "title": "Plan Code",
+            "type": "string"
+          },
+          "reason_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reason Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "reason_codes",
+          "plan_code",
+          "impact_code"
+        ],
+        "title": "CodedStatusPayload",
+        "type": "object"
+      },
+      "ConfirmationOptionPayload": {
+        "additionalProperties": false,
+        "description": "One decision-request option (ADR-075 decision 2, issue #1221 /\nAGT-W5A) -- mirrors a `run_confirmations.options[]` element exactly,\nfield-for-field: this is the same shape emitted on the wire and\npersisted to storage, not two independently-drifting definitions (see\n`runner/confirmation.py`, which builds these and is the one place both\nconsumers get their values from).\n\n`proposed_change` is stored/emitted VERBATIM -- the tool params the\nmodel actually proposed, never re-derived or re-typed through the\ntool's `input_model`. `params_sha` is `runner.confirmation\n.compute_params_sha`'s canonical-JSON SHA-256 over that same dict --\nsee that function's docstring for the exact canonicalization rules\n#1224's re-derivation must reproduce byte-for-byte.",
+        "properties": {
+          "option_id": {
+            "title": "Option Id",
+            "type": "string"
+          },
+          "params_sha": {
+            "title": "Params Sha",
+            "type": "string"
+          },
+          "proposed_change": {
+            "additionalProperties": true,
+            "title": "Proposed Change",
+            "type": "object"
+          },
+          "rationale": {
+            "title": "Rationale",
+            "type": "string"
+          }
+        },
+        "required": [
+          "option_id",
+          "proposed_change",
+          "rationale",
+          "params_sha"
+        ],
+        "title": "ConfirmationOptionPayload",
+        "type": "object"
+      },
+      "StopReason": {
+        "description": "Why a `WorkflowRunner` loop stopped — recorded exactly once per run,\non every exit path (ADR-073 decision 2).",
+        "enum": [
+          "final_response",
+          "confirmation_declined",
+          "paused_for_confirmation",
+          "cancelled_by_seller",
+          "confirmation_expired",
+          "paused_for_external_wait",
+          "external_wait_expired",
+          "confirmation_diverged",
+          "prompt_version_unrecoverable",
+          "iteration_cap_exceeded",
+          "wall_clock_timeout",
+          "tool_error_unrecoverable",
+          "llm_error",
+          "concurrency_conflict",
+          "output_validation_failed",
+          "worker_lost",
+          "concluded_without_changes",
+          "required_steps_unfulfilled"
+        ],
+        "title": "StopReason",
+        "type": "string"
+      },
+      "ToolCompletedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "tool.completed",
+            "default": "tool.completed",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/ToolCompletedPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "ToolCompletedEvent",
+        "type": "object"
+      },
+      "ToolCompletedPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "tool_call_id": {
+            "title": "Tool Call Id",
+            "type": "string"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_call_id",
+          "tool_name",
+          "ok",
+          "summary"
+        ],
+        "title": "ToolCompletedPayload",
+        "type": "object"
+      },
+      "ToolStartedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "tool.started",
+            "default": "tool.started",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/ToolStartedPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "ToolStartedEvent",
+        "type": "object"
+      },
+      "ToolStartedPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "tool_call_id": {
+            "title": "Tool Call Id",
+            "type": "string"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_call_id",
+          "tool_name"
+        ],
+        "title": "ToolStartedPayload",
+        "type": "object"
+      },
+      "WorkflowApprovalRequiredEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "workflow.approval_required",
+            "default": "workflow.approval_required",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/WorkflowApprovalRequiredPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "WorkflowApprovalRequiredEvent",
+        "type": "object"
+      },
+      "WorkflowApprovalRequiredPayload": {
+        "additionalProperties": false,
+        "description": "`options` is additive AND OPTIONAL (ADR-075 decision 2, issue #1221 /\nAGT-W5A) -- the one exception to this module's own \"every field\nrequired\" rule (module docstring), deliberately. `workflow_run_events`\nrows carrying this event type were already being written, and are\nalready committed on real hosts, before this issue existed -- those\nrows have no `options` key at all. A required field would make any\nfuture reconstruction of a historical row through this model\n(`WorkflowRunEventAdapter.validate_python`, defined in `envelope.py`\nprecisely as \"the Postgres replay authority\" per ADR-074 decision 1)\nraise `ValidationError` on data that was valid when it was written.\nDefaulting to an empty list keeps every pre-existing four-field payload\nconstructible exactly as before, with `options == []` meaning \"no\nstructured options were recorded for this historical event\" -- never\n\"zero options were offered.\" Binary confirm is the N=1 case for every\n*new* write: exactly one `ConfirmationOptionPayload`, not a\nstructurally different shape from an eventual N>1 decision request.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/$defs/ConfirmationOptionPayload"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "proposed_change": {
+            "additionalProperties": true,
+            "title": "Proposed Change",
+            "type": "object"
+          },
+          "tool_call_id": {
+            "title": "Tool Call Id",
+            "type": "string"
+          },
+          "tool_name": {
+            "title": "Tool Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_call_id",
+          "tool_name",
+          "proposed_change",
+          "expires_at"
+        ],
+        "title": "WorkflowApprovalRequiredPayload",
+        "type": "object"
+      },
+      "WorkflowCompletedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "workflow.completed",
+            "default": "workflow.completed",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/WorkflowCompletedPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "WorkflowCompletedEvent",
+        "type": "object"
+      },
+      "WorkflowCompletedPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "stop_reason": {
+            "$ref": "#/$defs/StopReason"
+          }
+        },
+        "required": [
+          "stop_reason"
+        ],
+        "title": "WorkflowCompletedPayload",
+        "type": "object"
+      },
+      "WorkflowFailedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "workflow.failed",
+            "default": "workflow.failed",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/WorkflowFailedPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "WorkflowFailedEvent",
+        "type": "object"
+      },
+      "WorkflowFailedPayload": {
+        "additionalProperties": false,
+        "description": "The failure-class terminal covering `failed`/`cancelled`/`timed_out`\n(ADR-074 d.2) -- `status` is the client-rendered terminal shape,\n`stop_reason` carries the precision. ADR-073's total `stop_reason` ->\n`WorkflowRunStatus` mapping stays the single authority: both the\nstop_reason's membership in the failure class and its exact mapped\nstatus are enforced here, not re-derived.",
+        "properties": {
+          "status": {
+            "$ref": "#/$defs/WorkflowRunStatus"
+          },
+          "stop_reason": {
+            "$ref": "#/$defs/StopReason"
+          }
+        },
+        "required": [
+          "status",
+          "stop_reason"
+        ],
+        "title": "WorkflowFailedPayload",
+        "type": "object"
+      },
+      "WorkflowRunStatus": {
+        "description": "The eight states a `workflow_runs` row can occupy (ADR-073, amending\nADR-068's original eight-state list by dropping `created` — a run row is\nonly ever inserted already `queued` — plus ADR-091's `waiting_external`,\nadded by issue #1706).",
+        "enum": [
+          "queued",
+          "running",
+          "waiting_approval",
+          "waiting_external",
+          "completed",
+          "cancelled",
+          "timed_out",
+          "failed"
+        ],
+        "title": "WorkflowRunStatus",
+        "type": "string"
+      },
+      "WorkflowStartedEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "workflow.started",
+            "default": "workflow.started",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/WorkflowStartedPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "WorkflowStartedEvent",
+        "type": "object"
+      },
+      "WorkflowStartedPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "product_ref": {
+            "title": "Product Ref",
+            "type": "string"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "workflow_key": {
+            "title": "Workflow Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_key",
+          "product_ref",
+          "prompt_version"
+        ],
+        "title": "WorkflowStartedPayload",
+        "type": "object"
+      },
+      "WorkflowStatusEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "event_type": {
+            "const": "workflow.status",
+            "default": "workflow.status",
+            "title": "Event Type",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/WorkflowStatusPayload"
+          },
+          "sequence_number": {
+            "title": "Sequence Number",
+            "type": "integer"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "title": "Timestamp",
+            "type": "string"
+          },
+          "v": {
+            "const": 1,
+            "title": "V",
+            "type": "integer"
+          },
+          "workflow_run_id": {
+            "format": "uuid",
+            "title": "Workflow Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_run_id",
+          "sequence_number",
+          "timestamp",
+          "v",
+          "payload"
+        ],
+        "title": "WorkflowStatusEvent",
+        "type": "object"
+      },
+      "WorkflowStatusPayload": {
+        "additionalProperties": false,
+        "description": "`phase_narration` is VI-locale copy describing the run's current\nphase (issue #1140 -- the Vietnamese text is generated server-side, in\nthis payload, per `services/agent/narration_copy.py`, not translated or\nlooked up by a client-side copy table). The runner also emits this same\nevent type (same single field) to make an iteration-cap extension grant\nvisible on the stream (ADR-073 decision 2 / ADR-074 d.2) -- there is no\nseparate \"extension\" field; the grant is narrated through this one\nfree-text field.\n\n`status_code` (fast track P85, D78.2) is additive AND OPTIONAL, like\n`WorkflowApprovalRequiredPayload.options`: the codes behind a coded\nstatus line -- the model reported them through `report_status`, Juli\nwrote `phase_narration` from its own templates\n(`runner/coded_status.py`). Absent on every other status line and on\nevery row written before P85; an absent value is left out of the\nserialized payload entirely, so those rows and lines keep their exact\none-field shape.",
+        "properties": {
+          "phase_narration": {
+            "title": "Phase Narration",
+            "type": "string"
+          },
+          "status_code": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CodedStatusPayload"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "phase_narration"
+        ],
+        "title": "WorkflowStatusPayload",
+        "type": "object"
+      }
+    },
+    "discriminator": {
+      "mapping": {
+        "assistant.text": "#/$defs/AssistantTextEvent",
+        "assistant.text.delta": "#/$defs/AssistantTextDeltaEvent",
+        "tool.completed": "#/$defs/ToolCompletedEvent",
+        "tool.started": "#/$defs/ToolStartedEvent",
+        "workflow.approval_required": "#/$defs/WorkflowApprovalRequiredEvent",
+        "workflow.completed": "#/$defs/WorkflowCompletedEvent",
+        "workflow.failed": "#/$defs/WorkflowFailedEvent",
+        "workflow.started": "#/$defs/WorkflowStartedEvent",
+        "workflow.status": "#/$defs/WorkflowStatusEvent"
+      },
+      "propertyName": "event_type"
+    },
+    "oneOf": [
+      {
+        "$ref": "#/$defs/WorkflowStartedEvent"
+      },
+      {
+        "$ref": "#/$defs/WorkflowStatusEvent"
+      },
+      {
+        "$ref": "#/$defs/AssistantTextEvent"
+      },
+      {
+        "$ref": "#/$defs/AssistantTextDeltaEvent"
+      },
+      {
+        "$ref": "#/$defs/ToolStartedEvent"
+      },
+      {
+        "$ref": "#/$defs/ToolCompletedEvent"
+      },
+      {
+        "$ref": "#/$defs/WorkflowApprovalRequiredEvent"
+      },
+      {
+        "$ref": "#/$defs/WorkflowCompletedEvent"
+      },
+      {
+        "$ref": "#/$defs/WorkflowFailedEvent"
+      }
+    ]
+  }
+}
