@@ -38,6 +38,8 @@
 "tests/fixtures/banner_cases.json" = "demo"
 "tests/fixtures/builder_voucher_wire.json" = "shopee"
 "tests/fixtures/redis_key_prefixes/**" = "core"
+"tests/unit/fixtures/models_metadata_snapshot.txt" = "core"
+"tests/unit/fixtures/models_models_public_names.json" = "core"
 "tests/integration/agent_tool_dispatch.py" = "cards"
 "tests/integration/llm_recorded_replay.py" = "cards"
 "tests/integration/test_fleet_enumeration_functions.py" = "core"

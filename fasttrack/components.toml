@@ -16,6 +16,7 @@ paths = [
   "backend/src/juli_backend/core/**",
   "backend/src/juli_backend/database/**",
   "backend/src/juli_backend/models/models.py",
+  "backend/src/juli_backend/models/{platform_kernel,data_analytics,recommendations_cards,plans_execution,juli_agent,tiktok}.py",
   "backend/src/juli_backend/models/{businesses,consent,subscriptions,trial_signups,pseudonym_keys,llm_call_log,ops,card_events}.py",
   "backend/src/juli_backend/api/{__init__,app,main,dependencies,middleware,build_info}.py",
   "backend/src/juli_backend/api/MODULE.md",
