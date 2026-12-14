@@ -61,7 +61,7 @@ def _ast_hits(path: Path, text: str) -> list[str]:
                 parts = list(node.args)
         for part in parts:
             if _is_web_part(part):
-                hits.append(f"{path.relative_to(ROOT)}:{node.lineno}: path part {part.value!r}")  # type: ignore[attr-defined]
+                hits.append(f"{path.relative_to(ROOT)}:{node.lineno}: path part {part.value!r}")
     return hits
 
 

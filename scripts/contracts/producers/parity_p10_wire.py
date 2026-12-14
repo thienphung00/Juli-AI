@@ -7,6 +7,8 @@ package must name exactly these fields and codes; a vitest file in the demo app 
 
 from __future__ import annotations
 
+from typing import Any
+
 OUTPUT = "parity/p10_wire.json"
 
 
@@ -24,8 +26,8 @@ def build() -> dict | list:
     from juli_backend.services.decision_reasons.reasons import REASON_LABELS_VI
     from juli_backend.services.lever_flows.flows import AWAITING_VALUES
 
-    def fields(model: type) -> list[str]:
-        return sorted(model.model_fields)  # type: ignore[attr-defined]
+    def fields(model: Any) -> list[str]:
+        return sorted(model.model_fields)
 
     return {
         "awaiting_values": sorted(AWAITING_VALUES),
