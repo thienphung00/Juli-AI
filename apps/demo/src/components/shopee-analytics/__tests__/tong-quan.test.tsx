@@ -194,7 +194,7 @@ describe("Tổng quan (P100 board)", () => {
     const bar = await screen.findByTestId("sa-period");
     for (const label of ["7 ngày", "30 ngày", "90 ngày", "Tùy chọn"]) expect(within(bar).getByText(label)).toBeInTheDocument();
     expect(bar).not.toHaveTextContent(/Tháng này|So sánh kỳ trước/);
-    expect(screen.getByTestId("sa-range")).toHaveTextContent("11/10–09/11");
+    await waitFor(() => expect(screen.getByTestId("sa-range")).toHaveTextContent("11/10–09/11"));
     expect(screen.queryByTestId("sa-period-form")).toBeNull();
     await userEvent.click(screen.getByTestId("sa-period-custom"));
     expect(screen.getByTestId("sa-period-form")).toBeInTheDocument();
