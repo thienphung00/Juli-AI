@@ -165,3 +165,11 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **quá hạn** | the card's period ended without execution (D375). History is kept, the product queue is freed, and the seller edits the dates or options to re-plan it; nothing is auto-cancelled and no reminder is sent. | đã đóng; failed (API retry outcome) |
 | **không kết luận** | a card still unconfirmed 7 days after its window would have ended closes with this outcome (D387). | a negative result |
 | **product hold** | a card locking its product against other cards. Removed (D404): no card state locks a product; the duplicate-card rule and one product = one ads campaign still apply. | the duplicate-card rule |
+
+## Data layers (owner D436, 2026-12-14)
+| Term | Means | Not |
+|---|---|---|
+| **raw / bronze** | data exactly as it arrives: Connector, platform APIs, file imports, Demo user entries. Every write lands here first. | cleaned or aggregated data |
+| **silver** | cleaned, typed per-shop per-day rows, not aggregated. | a dashboard total |
+| **gold** | precomputed per-tab tables read by key lookup, rebuilt automatically by triggered jobs after a write. | a table a seller edits |
+| **main tabs** | Tổng quan, Phân tích, Quyết định (Đề xuất, Thực hiện, Đo lường), Tối ưu (hand-off), Dữ liệu shop, Juli chat; Shopee and TikTok are the two platforms. | |

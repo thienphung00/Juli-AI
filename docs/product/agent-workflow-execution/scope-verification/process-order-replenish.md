@@ -1,6 +1,6 @@
 # Scope verification — Process Order (§4), Replenish Inventory (§5)
 
-Read-only. Spec read in `.worktrees/v1-spec`; code paths relative to `/Users/macos/Juli-AI-v2`.
+Read-only. Spec read in `.worktrees/v1-spec`; code paths relative to the repo root.
 
 ## §4 Process Order
 
