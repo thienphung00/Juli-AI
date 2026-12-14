@@ -21,6 +21,8 @@ REPO = Path(__file__).resolve().parents[2]
 EXTRACT = REPO / "scripts" / "arch" / "extract.py"
 RENDER = REPO / "scripts" / "arch" / "render.py"
 GENERATED = REPO / "docs" / "architecture" / "generated"
+# The fresh extract reads ~6000 tracked files (about 10 s): more than 30 s when the box is loaded.
+pytestmark = pytest.mark.timeout(180)
 REGEN = "python scripts/arch/extract.py && python scripts/arch/render.py"
 
 
