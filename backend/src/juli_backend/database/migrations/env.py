@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from logging.config import fileConfig
+from typing import Any
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -34,6 +36,44 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
+# Autogenerate scope (P2-G1). Without include_schemas every model table in the
+# medallion schemas showed as "add_table" (a false positive), and the comparison
+# reflected only `public`. These filters only affect autogenerate / compare_metadata;
+# `alembic upgrade` never calls them.
+#
+# Schemas the app owns: `public` (the default; alembic passes it as None) and the
+# medallion schemas created by migration 021. Anything else on the cluster
+# (Supabase's auth/storage/realtime, extensions) is not ours to diff.
+APP_SCHEMAS: frozenset[str | None] = frozenset({None, "public", "bronze", "silver", "gold", "ops"})
+
+# Reflected-only legacy tables: created by migrations, no model, may hold prod rows.
+# Without this list autogenerate emits DROP TABLE for each. Names are explicit and
+# schema-qualified on purpose: no pattern, so a new table can never hide here.
+LEGACY_TABLES_WITHOUT_MODEL: frozenset[tuple[str, str]] = frozenset(
+    {
+        # Migration-era public copy; the model now lives in silver.orders.
+        ("public", "orders"),
+        # Migration-era public copy; the model now lives in silver.returns.
+        ("public", "returns"),
+        # Migration 069 only; the run audit trail has no ORM model.
+        ("public", "run_act_records"),
+        # Migration 069 only; the run checklist has no ORM model.
+        ("public", "run_checklist_items"),
+        # Migration 021 only; ML feature store with no ORM model yet (DEBT P60-1a).
+        ("gold", "ml_feature_snapshots"),
+    }
+)
+
+
+def include_name(name: str | None, type_: str, parent_names: Mapping[Any, str | None]) -> bool:
+    """Reflection filter: app schemas only, minus the legacy tables above."""
+    if type_ == "schema":
+        return name in APP_SCHEMAS
+    if type_ == "table":
+        schema = parent_names.get("schema_name") or "public"
+        return (schema, str(name)) not in LEGACY_TABLES_WITHOUT_MODEL
+    return True
+
 
 def run_migrations_offline() -> None:
     url = config.get_main_option("sqlalchemy.url")
@@ -42,6 +82,8 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        include_schemas=True,
+        include_name=include_name,
     )
 
     with context.begin_transaction():
@@ -56,7 +98,12 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            include_schemas=True,
+            include_name=include_name,
+        )
 
         with context.begin_transaction():
             context.run_migrations()
