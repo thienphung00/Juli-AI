@@ -4,16 +4,10 @@ import { useState } from "react";
 
 import type { PickerProduct } from "../../../lib/shopee-decisions/builder-api";
 import type { BuilderP98Api, KolResponse, KolSetupRow } from "../../../lib/shopee-decisions/builder-p98-api";
+import type { KolCandidate } from "../../../lib/shopee-decisions/kol-candidates";
 import { errorText } from "../ui";
 import { Field, ResultCards, num, vnd } from "../builder-p92/p98-shared";
 import { usePlanSave } from "../builder-p92/plan-save";
-
-export interface KolCandidate {
-  readonly kol_key: string;
-  readonly handle: string | null;
-  /** "kol" (gets samples) or "cashback" / "coupon" (trang hoàn tiền / mã giảm giá). */
-  readonly kind?: "kol" | "cashback" | "coupon";
-}
 
 const unmeasured = (s: KolSetupRow): boolean => s.products.length > 0 && s.products.every((p) => Boolean(p.measured_note));
 
@@ -31,6 +25,8 @@ interface Draft {
 export const KOL_NOT_MEASURED = "Sẽ đo sau lần gửi mẫu đầu tiên";
 
 const empty: Draft = { items: [], commission: "10", sampleOn: false, sampleItem: "", qty: "1", ship: "0" };
+
+export type { KolCandidate };
 
 export function KolBuilder({ api, products, kols }: { readonly api: BuilderP98Api; readonly products: readonly PickerProduct[]; readonly kols: readonly KolCandidate[] }) {
   const [picked, setPicked] = useState<readonly string[]>([]);

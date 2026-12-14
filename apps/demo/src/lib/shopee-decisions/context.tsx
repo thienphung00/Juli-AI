@@ -4,7 +4,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 import type { MarketScope } from "../shopee-analytics/market-price";
 import type { ShopeeLinks } from "../shopee-analytics/links";
-import type { KolCandidate } from "../../components/shopee-decisions/kol-builder";
+import type { KolCandidate } from "./kol-candidates";
 import type { BuilderApi } from "./builder-api";
 import type { BuilderP98Api } from "./builder-p98-api";
 import type { RecoApi } from "./client";

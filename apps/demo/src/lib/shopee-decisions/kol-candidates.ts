@@ -1,5 +1,12 @@
-import type { KolCandidate } from "../../components/shopee-decisions/kol-builder";
 import type { KolApi } from "../shopee-kol/types";
+
+/** One KOL row as the KOL builder takes it. */
+export interface KolCandidate {
+  readonly kol_key: string;
+  readonly handle: string | null;
+  /** "kol" (gets samples) or "cashback" / "coupon" (trang hoàn tiền / mã giảm giá). */
+  readonly kind?: "kol" | "cashback" | "coupon";
+}
 
 /** Cashback / coupon affiliates (ADR-122 d.9): classified by handle; the backend holds the authoritative list. */
 const CASHBACK = /accesstrade|shopback|cashback|hoantien|hoan_tien|coupon|voucher|magiamgia|giamgia/i;

@@ -1,4 +1,4 @@
-import { fillJobHref } from "../../components/planned-changes/listing-extras";
+import { fillJobHref } from "./fill-job";
 
 /**
  * The ONE adapter between the card API's `job` block (Track S, batch-1123-a2 K3/K4) and the Demo.
