@@ -10,7 +10,7 @@
 
 import { ADS_TARGET_DIVISOR, MAX_PLAUSIBLE_AD_VND, MAX_PLAUSIBLE_PRICE_VND, MONEY_DIVISOR } from "./config";
 import { mapAdsProducts } from "./ads-products-map";
-import { mapShopKeywords } from "./ads-keywords-map";
+import { mapAdsKeywordDaily, mapAdsKeywordSettings, mapShopKeywords } from "./ads-keywords-map";
 import { mapFlashSaleProducts, mapFlashSaleSlots, mapVoucherPerformance } from "./promotion-map";
 import { mapAffiliateJob } from "./affiliate-map";
 import { flagTrafficDays, mapItemLists } from "./replay-map";
@@ -33,7 +33,7 @@ import {
   totalOf,
   trafficBlocks,
 } from "./reader";
-import { gmt7Date } from "../../core/time";
+import { gmt7Date, lastFinishedDays } from "../../core/time";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1129,6 +1129,11 @@ export function mapReaderJob(job: ReaderJob, responses: ReaderResponse[], captur
     }
     case "ads_detail":
       return [mapAdsDetail(responses, capturedAt)];
+    case "ads_keywords": {
+      // R0.N4: the day posts, then the settings snapshot (dated the last finished day before the read)
+      const settings = mapAdsKeywordSettings(responses, lastFinishedDays(capturedAt, 1)[0] as string);
+      return [...mapAdsKeywordDaily(responses, job.campaignIds ?? []), ...(settings ? [settings] : [])];
+    }
     case "vouchers":
       return [mapVoucherList(responses, capturedAt)];
     case "combos":

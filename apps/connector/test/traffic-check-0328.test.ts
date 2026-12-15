@@ -280,8 +280,8 @@ describe("F5.4 never two Shopee automations at once", () => {
 });
 
 describe("F5.V the version", () => {
-  it("is 0.3.42 in package.json and the manifest", () => {
-    expect(pkg.version).toBe("0.3.42");
-    expect(manifest.version).toBe("0.3.42");
+  it("is 0.3.43 in package.json and the manifest", () => {
+    expect(pkg.version).toBe("0.3.43");
+    expect(manifest.version).toBe("0.3.43");
   });
 });

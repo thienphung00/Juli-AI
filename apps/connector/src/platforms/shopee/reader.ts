@@ -828,6 +828,38 @@ async function readShopKeywords(env: ReaderEnv, collected: ReaderResponse[], ext
   }
 }
 
+/**
+ * R0.N4 (D468): DVHT Shop+ keywords per finished day, read on the Shop+ detail page. Each campaign's settings
+ * once (the keyword list with bid, match type, state), then ONE report call per campaign and day (the day's
+ * bounds, `agg_type: keyword`), so the grain is daily. Days go oldest-first-in-job-order and campaigns inside a
+ * day, so a stop (budget, a refusal) leaves whole days behind it, never half a day. A refused call (soft
+ * refusal) ends only this job's keyword reads; a 429 or a CAPTCHA still stops the job through `send`.
+ * Read-only paths only (isReadOnlyPasPath). No days = yesterday.
+ */
+async function readAdsKeywords(env: ReaderEnv, ids: string[], days: string[], collected: ReaderResponse[]): Promise<void> {
+  const campaigns = ids.slice(0, ADS_SHOP_KEYWORD_MAX_CAMPAIGNS);
+  if (campaigns.length === 0) return;
+  const wanted = days.length > 0 ? days : lastFinishedDays(env.now(), 1);
+  for (const id of campaigns) {
+    if (!hasRoom(env)) return;
+    const settings = buildReaderRequest(env.origin, "ads_shop_keywords", adsHeaders(env), { body: { campaign_id: Number(id) } }, env.session());
+    const answer = await send(env, settings, collected, { campaignId: id }, true, false, true);
+    // HTTP 429 is Shopee's rate limit: it stops every reader of the shop (as before); another soft refusal ends this job
+    if (answer.status === 429) throw new Stop(fail("blocked_rate", collected, "http_429"));
+    if (isSoftRefusal(answer.status, answer.body)) return;
+  }
+  for (const day of wanted) {
+    for (const id of campaigns) {
+      if (!hasRoom(env)) return;
+      const reportBody = { ...dayBounds(day), campaign_type: "shop", agg_type: "keyword", filter_params: { campaign_id: Number(id) }, need_ratio: false };
+      const report = buildReaderRequest(env.origin, "ads_report", adsHeaders(env), { body: reportBody }, env.session());
+      const answer = await send(env, report, collected, { campaignId: id, day }, true, false, true);
+      if (answer.status === 429) throw new Stop(fail("blocked_rate", collected, "http_429"));
+      if (isSoftRefusal(answer.status, answer.body)) return;
+    }
+  }
+}
+
 /** The running / paused DVHT Shop+ campaigns of this run's Shop+ list answers (first seen first). */
 export function shopPlusCampaigns(responses: ReaderResponse[]): { id: string; name?: string }[] {
   const out = new Map<string, string | undefined>();
@@ -2363,6 +2395,9 @@ export async function runReaderJob(job: ReaderJob, env: ReaderEnv): Promise<Read
         break;
       case "ads_detail":
         await readAdsDetail(env, job.campaignIds ?? [], collected);
+        break;
+      case "ads_keywords":
+        await readAdsKeywords(env, job.campaignIds ?? [], job.days ?? [], collected);
         break;
       case "vouchers":
         await readVouchers(env, collected);

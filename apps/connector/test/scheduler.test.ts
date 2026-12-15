@@ -263,6 +263,7 @@ describe("planJobs", () => {
       "vouchers",
       "ads",
       "ads_detail",
+      "ads_keywords",
       "ads_products",
       "health",
       "shop_totals",

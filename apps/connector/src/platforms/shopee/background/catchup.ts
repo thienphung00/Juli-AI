@@ -18,6 +18,7 @@ import {
 } from "../config";
 import { DAILY_REQUEST_BUDGET } from "../../../core/config";
 import { gmt7Date, gmt7DateStart } from "../../../core/time";
+import { settledThrough } from "../promotion-map";
 
 const dayMinus = (day: string, n: number): string => gmt7Date(gmt7DateStart(day) - n * 86_400);
 
@@ -68,6 +69,7 @@ export function parseReadDays(raw: unknown, today: string): ReadDays | undefined
     skip_readers?: unknown;
     skip_reads?: unknown;
     others_used?: unknown;
+    freshness?: unknown;
   };
   if (typeof body.datasets !== "object" || body.datasets === null) return undefined;
   // Missing or < 2 = an old backend: the 0.3.37 reading, 30 days, nothing of the v2 fields.
@@ -87,6 +89,19 @@ export function parseReadDays(raw: unknown, today: string): ReadDays | undefined
     const dsFloor = floorOf(name);
     const days = [...new Set(missing.filter((d): d is string => typeof d === "string" && DAY.test(d) && d < today && d >= dsFloor))].sort();
     if (days.length > 0) datasets[name.slice(0, 48)] = days;
+  }
+  // R0.N5: the backend's closed-day re-read list (freshness[dataset].reread_days): a day read before it settled is a
+  // hole to read again, for every dataset it names (not only the three 0.3.42 knew); same window floor as a missing day
+  if (v2 && typeof body.freshness === "object" && body.freshness !== null) {
+    for (const [name, entry] of Object.entries(body.freshness as Record<string, unknown>).slice(0, 96)) {
+      const list = (entry as { reread_days?: unknown } | null)?.reread_days;
+      if (!Array.isArray(list)) continue;
+      const dsFloor = floorOf(name);
+      const extra = list.filter((d): d is string => typeof d === "string" && DAY.test(d) && d < today && d >= dsFloor);
+      if (extra.length === 0) continue;
+      const key = name.slice(0, 48);
+      datasets[key] = [...new Set([...(datasets[key] ?? []), ...extra])].sort();
+    }
   }
   const unsettled: Record<string, string[]> = {};
   let kept = 0;
@@ -210,6 +225,9 @@ export const HOLE_READER_V2: Record<string, ReaderId> = {
   voucher_daily: "traffic",
   item_performance: "item_lists",
   item_by_source: "item_lists",
+  // R0.N4 / N3: SKU-day rows ride on the item_performance answers (no extra request); keyword days need the Shop+ detail page
+  sku_performance: "item_lists",
+  ads_keyword_daily: "ads_keywords",
   affiliate_shop_period: "affiliate_dashboard",
   affiliate_product_period: "affiliate_products",
   affiliate_content_period: "affiliate_content",
@@ -231,6 +249,7 @@ export const CATCHUP_DAY_COST_V2: Partial<Record<ReaderId, number>> = {
   ads: 7,
   shop_totals: 1,
   ads_products: 6,
+  ads_keywords: 5,
   item_lists: 10,
   affiliate_dashboard: 3,
   affiliate_products: 4,
@@ -273,6 +292,13 @@ export function trafficDaysRead(days: readonly string[], posted: Record<string, 
   return { traffic_overview: ok, shop_traffic: ok, voucher_daily: vouchers };
 }
 
+/**
+ * R0.N5: the datasets whose day is read again once Shopee has settled it (the backend's SETTLING_DATASETS).
+ * They are cheap per day and drive the headline numbers, so catch-up serves their holes before any other dataset's
+ * when the budget is limited (live evidence on 0.3.42: item_lists holes, 60 requests a turn, starved shop_totals).
+ */
+export const SETTLING_DATASETS: ReadonlySet<string> = new Set(["shop_overview", "ads_campaign_daily", "voucher_daily"]);
+
 export interface CatchupJob {
   reader: ReaderId;
   days: string[];
@@ -306,6 +332,7 @@ export function planCatchupTurns(args: {
 }): CatchupJob[] {
   // reader -> day -> earliest expiry over the datasets that hole holds
   const perReader = new Map<ReaderId, Map<string, string>>();
+  const settling = new Map<ReaderId, Set<string>>();
   for (const [dataset, days] of Object.entries(args.holes)) {
     const reader = HOLE_READER_V2[dataset];
     if (!reader || !args.readers.includes(reader)) continue;
@@ -313,6 +340,7 @@ export function planCatchupTurns(args: {
     for (const day of days) {
       if (args.skip?.(dataset, day) || args.notAvailable?.[dataset]?.[day]) continue;
       const expiry = expiryOf(day, w);
+      if (SETTLING_DATASETS.has(dataset)) settling.set(reader, (settling.get(reader) ?? new Set<string>()).add(day));
       const days = perReader.get(reader) ?? new Map<string, string>();
       const have = days.get(day);
       if (have === undefined || expiry < have) days.set(day, expiry);
@@ -322,14 +350,26 @@ export function planCatchupTurns(args: {
   const sorted = new Map<ReaderId, [string, string][]>();
   for (const [reader, days] of perReader) sorted.set(reader, [...days.entries()].sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0])));
   const urgentBy = args.urgentBy;
-  const phases = urgentBy === undefined ? [() => true] : [(expiry: string) => expiry <= urgentBy, (expiry: string) => expiry > urgentBy];
+  type Phase = (expiry: string, reader: ReaderId, day: string) => boolean;
+  // R0.N5: the settling datasets' days first (oldest first within), then the 0.3.42 order unchanged
+  const settlingPhase: Phase = (_expiry, reader, day) => settling.get(reader)?.has(day) === true;
+  // only when the budget cannot serve every hole: with room for all of them the 0.3.42 order is unchanged
+  const costFor = (reader: ReaderId): number =>
+    reader === "item_traffic" ? Math.max(1, args.itemCount ?? 1) : Math.max(1, args.measured?.[reader] ?? CATCHUP_DAY_COST_V2[reader] ?? (CATCHUP_DAY_COST[reader] ?? 3));
+  let demand = 0;
+  for (const [reader, days] of perReader) demand += READER_PAGE_LOAD_COST_CATCHUP_TAB + days.size * costFor(reader);
+  const limited = settling.size > 0 && demand > args.room;
+  const phases: Phase[] = [...(limited ? [settlingPhase] : []), ...(urgentBy === undefined ? [() => true] : [(expiry: string) => expiry <= urgentBy, (expiry: string) => expiry > urgentBy])];
+  const taken = new Map<ReaderId, Set<string>>();
   const costOf = (reader: ReaderId): number =>
     reader === "item_traffic" ? Math.max(1, args.itemCount ?? 1) : Math.max(1, args.measured?.[reader] ?? CATCHUP_DAY_COST_V2[reader] ?? (CATCHUP_DAY_COST[reader] ?? 3));
   const jobs: CatchupJob[] = [];
   let room = args.room;
   for (const inPhase of phases) {
     const queues = new Map<ReaderId, string[]>();
-    for (const [reader, days] of sorted) queues.set(reader, days.filter(([, e]) => inPhase(e)).map(([d]) => d));
+    for (const [reader, days] of sorted) {
+      queues.set(reader, days.filter(([d, e]) => !taken.get(reader)?.has(d) && inPhase(e, reader, d)).map(([d]) => d));
+    }
     for (;;) {
       const order = [...queues.entries()].filter(([, q]) => q.length > 0).sort((a, b) => (perReader.get(a[0])?.get(a[1][0] as string) ?? "").localeCompare(perReader.get(b[0])?.get(b[1][0] as string) ?? ""));
       if (order.length === 0) break;
@@ -347,16 +387,65 @@ export function planCatchupTurns(args: {
           const days = queue.splice(0, afford);
           room -= READER_PAGE_LOAD_COST_CATCHUP_TAB + days.length * cost;
           jobs.push({ reader, days });
+          taken.set(reader, new Set([...(taken.get(reader) ?? []), ...days]));
           planned = true;
           continue;
         }
         const days = queue.splice(0, take);
         room -= charge;
         jobs.push({ reader, days });
+        taken.set(reader, new Set([...(taken.get(reader) ?? []), ...days]));
         planned = true;
       }
       if (!planned) break;
     }
   }
   return jobs;
+}
+
+
+// -- R0.N5: the closed-day re-read, kept locally too -------------------------------------------------
+
+/** Every dataset a hole day can be read for (the catch-up lane's table): the daily datasets of the re-read. */
+export const DAILY_DATASETS: readonly string[] = Object.keys(HOLE_READER_V2);
+
+/** dataset -> days posted before they settled (A4: captured less than 24 h after the day closed, GMT+7). */
+export type EarlyReads = Record<string, string[]>;
+const EARLY_KEPT = 120;
+
+/**
+ * A day read before it settled is read again once it has: record the days a job posted (`posted` by dataset) at `nowMs`.
+ * A day at or before settledThrough(nowMs) is a settled read and leaves the ledger; a later day enters it.
+ */
+export function noteEarlyReads(ledger: EarlyReads | undefined, posted: Record<string, readonly string[]>, nowMs: number): EarlyReads {
+  const settled = settledThrough(nowMs);
+  const out: EarlyReads = { ...(ledger ?? {}) };
+  for (const [dataset, days] of Object.entries(posted)) {
+    if (!DAILY_DATASETS.includes(dataset)) continue;
+    const early = days.filter((d) => d > settled);
+    const keep = (out[dataset] ?? []).filter((d) => !days.includes(d));
+    const next = [...new Set([...keep, ...early])].sort().slice(-EARLY_KEPT);
+    if (next.length > 0) out[dataset] = next;
+    else delete out[dataset];
+  }
+  return out;
+}
+
+/** The ledger's days that have settled by now: holes to read again (before today, inside the dataset window). */
+export function earlyReadHoles(ledger: EarlyReads | undefined, nowMs: number, today: string, windows?: Record<string, number>): Record<string, string[]> {
+  const settled = settledThrough(nowMs);
+  const out: Record<string, string[]> = {};
+  for (const [dataset, days] of Object.entries(ledger ?? {})) {
+    const floor = dayMinus(today, windows?.[dataset] ?? DEFAULT_WINDOW_DAYS);
+    const due = days.filter((d) => d <= settled && d < today && d >= floor);
+    if (due.length > 0) out[dataset] = due;
+  }
+  return out;
+}
+
+/** Fold the ledger's due days into the backend's hole lists (a day the backend names already is kept once). */
+export function mergeEarlyHoles(datasets: Record<string, string[]>, due: Record<string, string[]>): Record<string, string[]> {
+  const out = { ...datasets };
+  for (const [dataset, days] of Object.entries(due)) out[dataset] = [...new Set([...(out[dataset] ?? []), ...days])].sort();
+  return out;
 }

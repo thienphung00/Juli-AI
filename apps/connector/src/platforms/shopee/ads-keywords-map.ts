@@ -160,3 +160,112 @@ export function mapShopKeywords(responses: ReaderResponse[]): Mapped | null {
     drift,
   };
 }
+
+// -- R0.N4 (D468): per day and settings -------------------------------------------------------------
+
+/** The settings of each campaign's keywords as the page showed them: keyword -> its (first) match type. */
+function settingsOf(responses: ReaderResponse[]): Map<string, Map<string, Record<string, unknown>>> {
+  const byCampaign = new Map<string, Map<string, Record<string, unknown>>>();
+  for (const answer of responses) {
+    if (answer.endpoint !== "ads_shop_keywords" || !answer.campaignId || classify(answer.status, answer.body) !== "ok") continue;
+    const found = findList(payloadOf(answer.body), isSetting);
+    const keywords = byCampaign.get(answer.campaignId) ?? new Map<string, Record<string, unknown>>();
+    for (const entry of found?.list ?? []) {
+      const keyword = keywordOf(entry.keyword);
+      if (keyword && !keywords.has(keyword)) keywords.set(keyword, entry);
+    }
+    byCampaign.set(answer.campaignId, keywords);
+  }
+  return byCampaign;
+}
+
+/**
+ * One `ads_keyword_daily` post per finished day: the campaign x keyword rows of the day's report calls
+ * (`agg_type: keyword`, one call per day). A day is posted only when every campaign the job read had an
+ * answered report for it (otherwise the day was cut short: nothing is posted for it, so it stays a hole and
+ * is read again). The match type comes from the settings (the report names the keyword only).
+ */
+export function mapAdsKeywordDaily(responses: ReaderResponse[], campaignIds: readonly string[]): Mapped[] {
+  const settings = settingsOf(responses);
+  const reports = responses.filter((r) => r.endpoint === "ads_report" && r.campaignId && r.day);
+  const days = [...new Set(reports.map((r) => r.day as string))].sort();
+  const out: Mapped[] = [];
+  for (const day of days) {
+    const ofDay = reports.filter((r) => r.day === day);
+    const answered = (id: string) => ofDay.some((r) => r.campaignId === id && classify(r.status, r.body) === "ok");
+    if (!campaignIds.every(answered)) continue;
+    const rows: Row[] = [];
+    const missing: string[] = [];
+    for (const answer of ofDay) {
+      if (classify(answer.status, answer.body) !== "ok") continue;
+      const found = findList(payloadOf(answer.body), isReportRow);
+      if (!found) {
+        if (!emptyList(answer.body) && !missing.includes("list[].key+metrics")) missing.push("list[].key+metrics");
+        continue;
+      }
+      const campaignId = answer.campaignId as string;
+      for (const entry of found.list) {
+        const keyword = keywordOf(entry.key);
+        if (!keyword) continue;
+        const m = entry.metrics as Record<string, unknown>;
+        const row: Row = { date: day, campaign_id: campaignId, keyword };
+        put(row, "match_type", word(settings.get(campaignId)?.get(keyword)?.match_type));
+        put(row, "impression", nonNeg(m.impression));
+        put(row, "click", nonNeg(m.click));
+        put(row, "cost", money(m.cost));
+        put(row, "broad_gmv", money(m.broad_gmv));
+        put(row, "broad_order", nonNeg(m.broad_order));
+        put(row, "direct_gmv", money(m.direct_gmv));
+        put(row, "direct_order", nonNeg(m.direct_order));
+        rows.push(row);
+      }
+    }
+    const drift = driftOf([], missing);
+    out.push({
+      dataset: "ads_keyword_daily",
+      endpoint: "report/get",
+      date: day,
+      // the ads section counts placed orders (D85.3); the Shop+ report is read with use_paid_gmv off
+      orderType: "placed",
+      rows: drift ? [] : rows,
+      drift,
+    });
+  }
+  return out;
+}
+
+/**
+ * The `ads_keyword_settings` snapshot of one ads_keywords job: the campaign x keyword rows of the settings
+ * answers (bid, recommended price, match type, state), dated the last finished day it read. Null when no settings
+ * answer came back.
+ */
+export function mapAdsKeywordSettings(responses: ReaderResponse[], snapshotDay: string): Mapped | null {
+  const answered = responses.filter((r) => r.endpoint === "ads_shop_keywords" && r.campaignId && classify(r.status, r.body) === "ok");
+  if (answered.length === 0) return null;
+  const rows: Row[] = [];
+  const missing: string[] = [];
+  for (const [campaignId, keywords] of settingsOf(responses)) {
+    for (const [keyword, entry] of keywords) {
+      const row: Row = { campaign_id: campaignId, keyword };
+      put(row, "match_type", word(entry.match_type));
+      put(row, "bid_price", money(entry.bid_price));
+      put(row, "recommended_price", money(entry.recommended_price));
+      put(row, "keyword_state", word(entry.state));
+      rows.push(row);
+    }
+  }
+  for (const answer of answered) {
+    if (!findList(payloadOf(answer.body), isSetting) && !emptyList(answer.body) && !missing.includes("list[].keyword")) missing.push("list[].keyword");
+  }
+  const drift = driftOf([], missing);
+  return {
+    dataset: "ads_keyword_settings",
+    endpoint: "shop/manual/list_keyword_with_recommended_price",
+    date: snapshotDay,
+    periodStart: snapshotDay,
+    orderType: "placed",
+    granularity: "period",
+    rows: drift ? [] : rows,
+    drift,
+  };
+}

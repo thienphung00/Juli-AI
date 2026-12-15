@@ -29,6 +29,7 @@ import {
   AFFILIATE_HISTORY_WINDOWS,
   AFFILIATE_WINDOW_DAYS,
   ADS_DETAIL_MAX_CAMPAIGNS,
+  ADS_SHOP_KEYWORD_MAX_CAMPAIGNS,
   ADS_PRODUCTS_MAX_CAMPAIGNS,
   type Dataset,
   HELD_DATASETS,
@@ -89,10 +90,10 @@ import { completedOrders, incomeReadIds, PAGE_FIX_MAX_FAILS, skuLessOrders, unse
 import { viewedItemIds } from "../product-period-map";
 import { activeItemIds, adsDayAnswer, completedTrafficDays, ongoingAdsCampaigns } from "../reader-map";
 import type { CaptureOutcome } from "./connector";
-import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, HOLE_READER_V2, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, trafficDaysRead, type ReadDays, withHoleDays } from "./catchup";
+import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, earlyReadHoles, HOLE_READER_V2, mergeEarlyHoles, noteEarlyReads, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, trafficDaysRead, type ReadDays, withHoleDays } from "./catchup";
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
-import { answerCode, blockedPath, classify, type ReaderJob, type ReaderResponse } from "../reader";
+import { answerCode, blockedPath, classify, type ReaderJob, type ReaderResponse, shopPlusCampaigns } from "../reader";
 import { FLASH_PASS_COST, FLASH_SALE_READ_KEPT, settledRankings } from "../promotion-map";
 import { gmt7Date, gmt7DateStart, lastFinishedDays } from "../../../core/time";
 import {
@@ -441,7 +442,8 @@ export function planJobs(args: {
         const holeDays = splitHoleDays(id, [], holesIn, room, 0).backfill;
         if (holeDays.length > 0) backfillJobs.push({ id, days: holeDays });
       }
-    } else if (id === "ads_products") {
+    } else if (id === "ads_products" || id === "ads_keywords") {
+      // R0.N4: ads_keywords reads yesterday (no days = the reader's default) plus the backend's hole days
       const split = splitHoleDays(id, [], holesIn, room, 0);
       todayJobs.push({ id });
       if (split.backfill.length > 0) backfillJobs.push({ id, days: split.backfill });
@@ -1051,6 +1053,8 @@ export class ReaderScheduler {
         )
       : undefined;
     if (!parsed) return { holes: sched.holes?.day === today ? sched.holes : undefined };
+    // R0.N5: days this computer read before they settled (A4), now settled: holes too, whatever the backend lists
+    if (parsed.contract !== undefined) parsed.datasets = mergeEarlyHoles(parsed.datasets, earlyReadHoles(sched.earlyReads, this.deps.now(), today, parsed.windows));
     // contract 3.1: a day accepted complete earlier today is never asked for again, even while the server still lists it
     if (parsed.contract !== undefined && sched.readToday?.day === today) {
       for (const [dataset, days] of Object.entries(parsed.datasets)) {
@@ -1370,6 +1374,16 @@ export class ReaderScheduler {
         return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);
       }
       job = { ...job, campaignIds: campaigns.map((c) => c.id), campaignKinds: campaigns.map((c) => c.kind) };
+      run = { ...run, jobs: run.jobs.map((j, i) => (i === run.index ? (job as PlannedJob) : j)) };
+    }
+    if (job.id === "ads_keywords") {
+      // R0.N4: the Shop+ campaigns the last ads list read named; the first one's detail page is opened.
+      const shopPlus = (sched.adsShopCampaigns ?? []).slice(0, ADS_SHOP_KEYWORD_MAX_CAMPAIGNS);
+      if (shopPlus.length === 0) {
+        const skipped: ReaderRun = { ...run, outcomes: withOutcome(run.outcomes, job.id, "no_campaigns"), index: run.index + 1 };
+        return skipped.index >= skipped.jobs.length ? this.finishRun(sched, skipped) : this.startNext(sched, skipped);
+      }
+      job = { ...job, campaignIds: shopPlus.map((c) => c.id) };
       run = { ...run, jobs: run.jobs.map((j, i) => (i === run.index ? (job as PlannedJob) : j)) };
     }
     if (job.id === "ads_products") {
@@ -2084,6 +2098,7 @@ export class ReaderScheduler {
         Object.entries(posted).some(([key, outcome]) => key.startsWith("ads_campaign_settings:") && outcome === "posted");
       const adsSettingsDay = settingsPosted ? run.day : sched.adsSettingsDay;
       const adsCampaigns = job.id === "ads" && settingsPosted ? ongoingAdsCampaigns(responses) : sched.adsCampaigns;
+      const adsShopCampaigns = job.id === "ads" && settingsPosted ? shopPlusCampaigns(responses) : sched.adsShopCampaigns;
       const unsettled = job.id === "orders" ? await this.unsettledPicks(sched, run, responses) : [];
       const extra = this.shopReaderState(sched, run, job, posted, responses, state.token?.shop_id, !note.startsWith("partial"), note, unsettled);
       // 0.3.19: the product list with stock landed (the 06:30 stock read counts it), the traffic days posted.
@@ -2108,6 +2123,14 @@ export class ReaderScheduler {
       for (const j of again) retried.add(j.id);
       const retries = again.map((j) => ({ ...j, retry: true }));
       const catchupRead = this.catchupRead(run, job, readerJob, posted, responses);
+      // R0.N5: the days this job posted, early or settled, for the local re-read ledger
+      const landedNow = this.catchupRead({ ...run, catchupRead: undefined }, { ...job, days: job.days && job.days.length > 0 ? job.days : lastFinishedDays(this.deps.now(), 1) }, readerJob, posted, responses);
+      const keyed: Record<string, string[]> = { ...(landedNow ?? {}) };
+      for (const [key, result] of Object.entries(posted)) {
+        const m = /^([a-z_]+):(\d{4}-\d{2}-\d{2})/.exec(key);
+        if (m && result === "posted") keyed[m[1] as string] = [...new Set([...(keyed[m[1] as string] ?? []), m[2] as string])];
+      }
+      const earlyReads = Object.keys(keyed).length > 0 ? noteEarlyReads(sched.earlyReads, keyed, this.deps.now()) : sched.earlyReads;
       const tries = job.id === "order_income" && !cut ? this.unpaidTriesOf(sched, job, posted, responses) : [];
       // 0.3.38 (contract 7): the days the readers found Shopee cannot answer ("<dataset>:<day>" = "unavailable:<reason>")
       // 0.3.39 (D379): and the hole days Shopee refused with an error code
@@ -2144,7 +2167,7 @@ export class ReaderScheduler {
       const dayCost = job.lane === "catchup" && (job.days?.length ?? 0) > 0 && replays > 0 ? { ...sched.dayCost, [job.id]: Math.max(1, Math.ceil(replays / (job.days?.length ?? 1))) } : sched.dayCost;
       const stockCost = run.kind === "stock" && job.id === "products" ? { ...(dayCost ?? {}), products: Math.max(1, (read.laneSpent?.stock ?? 0)) } : dayCost;
       await this.finishJob(
-        { ...sched, adsPosted, adsHistory, itemIds, trafficDone, adsSettingsDay, adsCampaigns, productsAt, trafficOverviewDone, viewedItems, ...(flashRead ? { flashRead } : {}), ...extra, ...(readToday ? { readToday } : {}), ...(stockCost ? { dayCost: stockCost } : {}) },
+        { ...sched, adsPosted, adsHistory, itemIds, trafficDone, adsSettingsDay, adsCampaigns, adsShopCampaigns, ...(earlyReads ? { earlyReads } : {}), productsAt, trafficOverviewDone, viewedItems, ...(flashRead ? { flashRead } : {}), ...extra, ...(readToday ? { readToday } : {}), ...(stockCost ? { dayCost: stockCost } : {}) },
         read,
         outcome,
       );
