@@ -857,7 +857,7 @@ OPS_ROLE_REQUIRED: tuple[MutationSite, ...] = (
         "public",
         "market_keyword_metrics",
         "UPDATE",
-        "backend/src/juli_backend/services/shop_keywords/metrics.py",
+        "backend/src/juli_backend/domains/market_forecast/services/keywords/metrics.py",
         "target.volume = row.volume",
         "a re-collected keyword refreshes its stored metrics",
     ),
