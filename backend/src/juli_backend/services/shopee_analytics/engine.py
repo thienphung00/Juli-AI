@@ -66,7 +66,7 @@ from juli_backend.services.shopee_profit.pack import (
     SOURCE_SINGLE,
     Component,
     components_cost,
-    pack_count_from_name,
+    line_pack_count,
 )
 from juli_backend.services.shopee_profit.vat import VatTreatment
 
@@ -165,6 +165,21 @@ class ShopLine:
         return self.scope.partition(":")[2]
 
 
+def _sku_names(catalog: Catalog, item_id: str, r: RawLine) -> tuple[str | None, ...]:
+    """R0.B12: the catalogue variation names carrying the line's SKU (its item's variations first,
+    else any item's), for a line stored with an empty variation name."""
+    wanted = {c for c in (r.variation_sku, r.sku) if c}
+    if not wanted:
+        return ()
+    info = catalog.items.get(item_id)
+    own = tuple(v.name for v in (info.variations if info else ()) if v.seller_sku in wanted)
+    if own:
+        return own
+    return tuple(
+        v.name for item in catalog.items.values() for v in item.variations if v.seller_sku in wanted
+    )
+
+
 def _variation_of(catalog: Catalog, item_id: str, r: RawLine) -> tuple[str, str | None]:
     """(variation id, variation name) of a line. The stored variation wins; a line stored before
     the catalogue knew its SKU is looked up among the item's variations by SKU and name."""
@@ -231,7 +246,11 @@ def to_shop_lines(
         components = rules.pack_components.get(scope) or rules.pack_components.get(item_id) or ()
         if scope in rules.pack_count:
             pack, source = rules.pack_count[scope], SOURCE_SET
-        elif (named := pack_count_from_name(variation_name)) is not None:
+        elif (
+            named := line_pack_count(
+                variation_name, () if variation_name else _sku_names(catalog, item_id, r)
+            )
+        ) is not None:
             pack, source = named, SOURCE_NAME
         else:
             pack, source = 1, SOURCE_SINGLE
