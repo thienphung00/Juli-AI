@@ -98,7 +98,8 @@ async def test_an_api_row_without_a_platform_is_refused(owner_engine, two_tenant
             conn.execute(
                 text(
                     "INSERT INTO public.campaign_metrics_daily (id, shop_id, day, campaign_id, "
-                    " source) VALUES (gen_random_uuid(), :shop, '2026-11-04', 'cmp-x', 'api')"
+                    " derivation_version, source) VALUES (gen_random_uuid(), :shop, '2026-11-04',"
+                    " 'cmp-x', 'test-v1', 'api')"
                 ),
                 {"shop": str(a.shop_id)},
             )
@@ -112,7 +113,8 @@ async def test_an_unknown_platform_is_refused(owner_engine, two_tenants):
             conn.execute(
                 text(
                     "INSERT INTO public.campaign_metrics_daily (id, shop_id, day, campaign_id, "
-                    " platform) VALUES (gen_random_uuid(), :shop, '2026-11-05', 'cmp-y', 'lazada')"
+                    " derivation_version, platform) VALUES (gen_random_uuid(), :shop,"
+                    " '2026-11-05', 'cmp-y', 'test-v1', 'lazada')"
                 ),
                 {"shop": str(a.shop_id)},
             )
