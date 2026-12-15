@@ -156,8 +156,8 @@ paths = [
   "scripts/convert_seller_cost_file.py",
 ]
 exclude = [
-  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py{,i}",
-  "backend/src/juli_backend/api/routes/shopee_market_common.py{,i}",
+  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py",
+  "backend/src/juli_backend/api/routes/shopee_market_common.py",
   "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
 ]
 
