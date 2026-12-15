@@ -6,6 +6,10 @@
   "ads_detail": [
     "ads_campaign_detail"
   ],
+  "ads_keywords": [
+    "ads_keyword_daily",
+    "ads_keyword_settings"
+  ],
   "ads_products": [
     "ads_campaign_period"
   ],
@@ -64,6 +68,9 @@
   ],
   "shop_totals": [
     "shop_overview"
+  ],
+  "sku_performance": [
+    "sku_performance"
   ],
   "traffic": [
     "traffic_overview",

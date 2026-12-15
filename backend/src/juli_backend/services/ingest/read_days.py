@@ -869,6 +869,34 @@ async def reread_only_days(
     return out
 
 
+def freshness_fields(
+    covered: dict[str, set[date]],
+    datasets: dict[str, dict[str, list[str]]],
+    not_available: dict[str, dict[str, str]],
+    early: dict[str, set[date]],
+) -> dict[str, dict[str, object]]:
+    """R0 (D468, C4): ``freshness`` of the v2 answer, per daily dataset: ``last_day`` (newest read
+    day, ISO or None), ``complete`` (no gap left in its window), ``gaps`` (the hole days, as in
+    ``datasets``), ``unavailable`` (day -> reason Shopee does not answer) and ``reread_days`` (days
+    read before Shopee settled them, to read again). Additive: an older Connector ignores it."""
+    out: dict[str, dict[str, object]] = {}
+    for dataset in (
+        *(d for d in DAILY_DATASETS if d not in SNAPSHOT_DATASETS),
+        *sorted(REREAD_ONLY_DATASETS),
+    ):
+        gaps = list(datasets.get(dataset, {}).get("missing", []))
+        read = covered.get(dataset, set())
+        last = max(read) if read else None
+        out[dataset] = {
+            "last_day": last.isoformat() if last else None,
+            "complete": not gaps,
+            "gaps": gaps,
+            "unavailable": dict(not_available.get(dataset, {})),
+            "reread_days": sorted(d.isoformat() for d in early.get(dataset, set())),
+        }
+    return out
+
+
 def wants_v2(connector_version: str | None) -> bool:
     """True when the asking Connector (>= 0.3.38) gets the v2 answer."""
     return min_version.at_least(connector_version, min_version.VERSION_0_3_38)
@@ -916,6 +944,7 @@ async def read_days(
     datasets = missing_by_dataset(covered, today, long=v2, skip=skip)
     if v2:
         datasets.pop("product_period", None)  # snapshot-like (scope 2.3)
+    reread: dict[str, list[date]] = {}
     if min_version.at_least(connector_version, REREAD_ONLY_VERSION):
         reread = await reread_only_days(session, shop_id, platform, today)
         for dataset, early in reread.items():
@@ -936,6 +965,14 @@ async def read_days(
         )
         if not_available:
             answer["not_available"] = not_available
+        # R0 (C4): days read before they settled = read at all, but not read settled
+        read_any = await covered_days(
+            session, shop_id, platform, today, now=now, window=LONG_WINDOW_DAYS, settle=False
+        )
+        early_reads = {d: read_any.get(d, set()) - covered.get(d, set()) for d in SETTLING_DATASETS}
+        if min_version.at_least(connector_version, REREAD_ONLY_VERSION):
+            early_reads.update({d: set(days) for d, days in reread.items()})
+        answer["freshness"] = freshness_fields(covered, datasets, not_available, early_reads)
     unsettled: Sequence[tuple[str, date]] = await unsettled_orders(
         session, shop_id, platform, now=now
     )

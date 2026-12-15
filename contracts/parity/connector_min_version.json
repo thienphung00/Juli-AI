@@ -1,4 +1,21 @@
 {
+  "dataset_floors": {
+    "ads_keyword_daily": [
+      0,
+      3,
+      43
+    ],
+    "ads_keyword_settings": [
+      0,
+      3,
+      43
+    ],
+    "sku_performance": [
+      0,
+      3,
+      43
+    ]
+  },
   "min_version": [
     0,
     3,
