@@ -66,6 +66,8 @@ CLOSED = _keys(
     "GET auth_tiktok:tiktok_oauth_start",
     "GET auth_tiktok_business_account_holder:tiktok_business_account_holder_start",
     "GET auth_tiktok_business_advertiser:tiktok_business_advertiser_oauth_start",
+    # R0-tiktok-ads: the advertiser status names a real grant; the sample shop has none.
+    "GET tiktok_ads:tiktok_ads_status",
     "POST shops:create_shopee_shop",
     # account deletion, privacy and consent changes
     "PATCH me:patch_privacy",

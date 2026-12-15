@@ -96,6 +96,8 @@ from juli_backend.api.routes.recommendations import router as recommendations_ro
 from juli_backend.api.routes.reviewer import router as reviewer_router
 from juli_backend.api.routes.shop_invites import router as shop_invites_router
 from juli_backend.api.routes.shops import router as shops_router
+from juli_backend.api.routes.tiktok_ads import ops_router as ops_tiktok_ads_router
+from juli_backend.api.routes.tiktok_ads import router as tiktok_ads_router
 from juli_backend.api.routes.tiktok_sync_status import router as tiktok_sync_status_router
 from juli_backend.api.routes.trial_signups import router as trial_signups_router
 from juli_backend.api.routes.webhook_tiktok import router as webhook_tiktok_router
@@ -155,6 +157,8 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     v1_router.include_router(auth_tiktok_router)
     v1_router.include_router(auth_tiktok_business_advertiser_router)
     v1_router.include_router(auth_tiktok_business_account_holder_router)
+    # R0-tiktok-ads: the TikTok ads connection status (seller button, Ops status line)
+    v1_router.include_router(tiktok_ads_router)
     v1_router.include_router(shops_router)
     v1_router.include_router(tiktok_sync_status_router)
     v1_router.include_router(me_router)
@@ -212,6 +216,7 @@ def create_app(*, lifespan: Any | None = None) -> FastAPI:
     v1_router.include_router(ops_shopee_funnel_router)
     v1_router.include_router(ops_shopee_orders_router)
     v1_router.include_router(ops_shop_inputs_router)
+    v1_router.include_router(ops_tiktok_ads_router)
     v1_router.include_router(ops_stock_alert_router)
     v1_router.include_router(ops_shopee_analytics_router)
     v1_router.include_router(shop_invites_router)

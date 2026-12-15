@@ -314,6 +314,7 @@ CLOSED_ROUTES: dict[tuple[str, str], str] = {
     (_GET, _R + "auth_tiktok_business_advertiser:tiktok_business_advertiser_oauth_start"): (
         "connect a TikTok Business advertiser"
     ),
+    (_GET, _R + "tiktok_ads:tiktok_ads_status"): "TikTok Business advertiser status",
     ("POST", _R + "shops:create_shopee_shop"): "connect a Shopee shop",
     ("PATCH", _R + "me:patch_privacy"): "privacy change",
     ("POST", _R + "me:post_consent"): "consent change",
