@@ -75,6 +75,14 @@ A change after close is a new decision: `state.py decide "<text>" --batch <batch
 - **Registry boy-scout rule (G6).** A slice that edits a file with allowlisted ratio rows converts them to registry reads in the same slice. `brief_rules.py` prints the REGISTRY row; the shrunk allowlist is the evidence.
 - **Deploy time (G5).** The deploy workflow skips the test jobs when `gate_status.py` is VALID for the exact tree being deployed; a different tree runs the full gate. Targets: PR gate ≤ 25 min, deploy ≤ 10 min on a VALID tree. The weekly eval reports both medians, total CI hours and merge → live time. The branch-protection setting on `fasttrack/optimize-product` (required check "Deploy gate (all five jobs passed)", not strict) is the owner's.
 
+## Session clearing (owner-approved 2026-12-15)
+1. Never clear in the middle of a batch; let compaction run. The ledger carries state across it.
+2. Clear after the whole batch is done (done or tag-result recorded, ledger current) when context is 200k or more. Always clear at 400k or more. Skip below 150k.
+3. Before an overnight or long idle gap (longer than the 1 h cache), clear if context is over 150k.
+4. Prefer one session per batch, or per 1-2 batches, over marathon sessions.
+
+Why: cost per request doubles from 200k to 400k context, and a clear pays back in about 7 requests at 200-400k. The weekly eval tracks it as M21e-g (info).
+
 ## Commands
 
 ```
