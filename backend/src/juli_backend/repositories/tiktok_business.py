@@ -17,7 +17,7 @@ from datetime import datetime
 from sqlalchemy.orm.attributes import set_committed_value
 
 from juli_backend.database.token_crypto import decrypt_token, encrypt_token
-from juli_backend.models.tiktok_business import TikTokBusinessGrant
+from juli_backend.models.tiktok_business import TikTokAdsLink, TikTokBusinessGrant
 from juli_backend.repositories._base import ShopScopedRepo
 
 
@@ -90,3 +90,56 @@ class TikTokBusinessGrantRepo(ShopScopedRepo[TikTokBusinessGrant]):
         )
         grant = await self._one_or_none(stmt)
         return _open(grant) if grant is not None else None
+
+    async def latest(self, shop_id: uuid.UUID, kind: str) -> TikTokBusinessGrant | None:
+        """The shop's newest grant of ``kind`` whatever its status; tokens stay sealed.
+
+        For status lines (connected / needs reconnect): the caller reads ``status`` and
+        ``created_at`` only, so nothing is decrypted.
+        """
+        stmt = (
+            self._scoped(shop_id, TikTokBusinessGrant.kind == kind)
+            .order_by(TikTokBusinessGrant.created_at.desc())
+            .limit(1)
+        )
+        return await self._one_or_none(stmt)
+
+
+class TikTokAdsLinkRepo(ShopScopedRepo[TikTokAdsLink]):
+    """Shop <-> ad account links (R0: made by the advertiser callback, bound to the shop by T2)."""
+
+    _model = TikTokAdsLink
+
+    async def add_if_missing(
+        self,
+        shop_id: uuid.UUID,
+        advertiser_id: str,
+        *,
+        grant_id: uuid.UUID,
+        linked_by: str,
+    ) -> tuple[TikTokAdsLink, bool]:
+        """Insert the link unless the shop already has one for ``advertiser_id``.
+
+        Returns ``(link, created)``. No UPDATE: ``juli_app`` holds SELECT and INSERT on
+        this table only (migration 153), so an existing link is returned unchanged.
+        """
+        existing = await self._one_or_none(
+            self._scoped(shop_id, TikTokAdsLink.advertiser_id == advertiser_id)
+        )
+        if existing is not None:
+            return existing, False
+        link = TikTokAdsLink(
+            id=uuid.uuid4(),
+            shop_id=shop_id,
+            grant_id=grant_id,
+            advertiser_id=advertiser_id,
+            linked_by=linked_by,
+        )
+        return await self._add(link), True
+
+    async def active(self, shop_id: uuid.UUID) -> list[TikTokAdsLink]:
+        """The shop's linked ad accounts (not unlinked), oldest first."""
+        stmt = self._scoped(shop_id, TikTokAdsLink.unlinked_at.is_(None)).order_by(
+            TikTokAdsLink.linked_at
+        )
+        return await self._all(stmt)
