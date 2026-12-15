@@ -120,6 +120,7 @@ registry.
 | [CI/CD & Infra](#12-cicd--infra) | as-built | `.github/workflows` · `infra/scripts` |
 | [Docs & Governance](#13-docs--governance) | as-built | `docs/` · `EXECUTION.md` · `CONTEXT.md` |
 | [Testing](#14-testing) | as-built | `tests/` · `archive/agent-runtime-2026-12:agent-runtime/scripts/validate` |
+| Stock alert (split module 8) | as-built | `backend/src/juli_backend/domains/stock_alert/` ([MODULE.md](../../backend/src/juli_backend/domains/stock_alert/MODULE.md)) |
 
 **Omitted from this catalog:** Sentry/APM (not a planning module yet); empty
 `integrations/{identity,catalog,ordering}/` stubs (no source — cleanup later; not modules).

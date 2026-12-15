@@ -13,6 +13,7 @@ keywords = ["migration", "alembic", "tenancy", "auth", "đăng nhập", "subscri
 paths = [
   "backend/src/juli_backend/__init__.py",
   "backend/src/juli_backend/orm_base.py",
+  "backend/src/juli_backend/domains/__init__.py",
   "backend/src/juli_backend/core/**",
   "contracts/**",
   "scripts/contracts/**",
@@ -155,6 +156,8 @@ paths = [
   "backend/src/juli_backend/repositories/shopee_analytics.py",
   "backend/src/juli_backend/workers/tasks/{shopee_*,rescore_shop_cards,stock_alert}.py",
   "backend/src/juli_backend/services/stock_alert/**",
+  "backend/src/juli_backend/domains/stock_alert/**",
+  "backend/src/juli_backend/{models/stock_alert,api/routes/ops_stock_alert,api/routes/demo_stock_alert,workers/tasks/stock_alert}.pyi",
   "backend/src/juli_backend/models/stock_alert.py",
   "backend/src/juli_backend/api/routes/{ops_stock_alert,demo_stock_alert}.py",
   "scripts/shopee_exports/**",

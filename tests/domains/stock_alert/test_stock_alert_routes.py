@@ -12,8 +12,8 @@ from sqlalchemy import select
 from juli_backend.models.stock_alert import ShopeeSkuTracking, ShopeeStockAlertUnsubscribe
 from juli_backend.services.shopee_analytics.catalog import Catalog, ItemInfo, Variation
 from juli_backend.services.stock_alert import cards, links
+from tests.domains.stock_alert.test_stock_alert_job import NOW, _seed_selling, _shop
 from tests.support.api import authenticate, build_app, client_for
-from tests.unit.test_stock_alert_job import NOW, _seed_selling, _shop
 
 pytestmark = pytest.mark.usefixtures("_secret")
 
