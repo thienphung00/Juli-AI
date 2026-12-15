@@ -419,7 +419,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 434,
+   "files": 452,
    "layer": "platform",
    "module": "shopee",
    "repo": "juli-backend"

@@ -29,6 +29,7 @@ outbound_baseline = ["juli_backend.services.legacy", "juli_backend.services.unus
 """
 
 _SYNTHETIC_FILES = {
+    "src/juli_backend/core/__init__.py": "",
     "src/juli_backend/domains/demo/__init__.py": "",
     "src/juli_backend/domains/demo/facade.py": "from juli_backend.domains.demo.services import x\n",
     "src/juli_backend/domains/demo/services/x.py": (
