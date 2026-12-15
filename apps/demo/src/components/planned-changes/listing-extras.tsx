@@ -9,6 +9,10 @@ import { useReviewer, useSampleShopReviewer } from "../../lib/reviewer/mode";
 import { readAuthSession } from "../../lib/supabase-auth";
 import { TextChip } from "../shopee-analytics/ui";
 import { formatNumber } from "../../lib/number-format";
+import { FILL_HASH_KEY, fillJobHref, type FillJobRow, type FillJobStatus } from "../../lib/shopee-decisions/fill-job";
+
+export { FILL_HASH_KEY, fillJobHref };
+export type { FillJobRow, FillJobStatus };
 
 /**
  * What the execution sheet of a LISTING card (P91 D-13) adds to the common one: the product's own edit
@@ -27,7 +31,6 @@ export const CONNECTOR_KINDS: ReadonlySet<string> = new Set([
   "listing_relist",
 ]);
 
-export const FILL_HASH_KEY = "juli-fill";
 
 /** The page address that hands the card to the Connector: only the card's code travels in it. */
 export function connectorFillHref(itemLink: string, code: string): string {
@@ -125,26 +128,6 @@ export function ListingSheetExtras({ detail, sheet }: { readonly detail: DetailW
 
 // ── fill jobs (P97 D85.6): what the Connector opens, fills and captures after an approval ──
 
-const SELLER_CENTRE = "https://banhang.shopee.vn";
-
-export type FillJobStatus = "queued" | "opened" | "filled" | "saved" | "captured" | "failed" | "cancelled";
-
-export interface FillJobRow {
-  readonly id: string;
-  readonly kind: string;
-  readonly version: number;
-  readonly group_code: string | null;
-  readonly status: FillJobStatus;
-  readonly target: Record<string, unknown>;
-  readonly captured_ref: string | null;
-  readonly error: string | null;
-  readonly open_path: string | null;
-  /** F3: `mode` is "revert" for an undo job and "readback" for a read-back job; absent on forward jobs. */
-  readonly payload?: { readonly mode?: string } | null;
-  /** batch-1123-a E109: "Đã lưu trên Shopee · chưa đọc lại" when no reader confirms the save. */
-  readonly status_note?: string | null;
-}
-
 export const isRevertJob = (j: FillJobRow): boolean => j.payload?.mode === "revert";
 export const isReadbackJob = (j: FillJobRow): boolean => j.kind === "readback" || j.payload?.mode === "readback";
 export const isForwardJob = (j: FillJobRow): boolean => !isRevertJob(j) && !isReadbackJob(j);
@@ -199,11 +182,6 @@ export function fillJobTitle(job: FillJobRow): string {
   const items = ids.length > 1 ? ` · ${ids.length} sản phẩm` : "";
   const group = job.group_code ? ` · Nhóm ${job.group_code}` : "";
   return `${base}${items}${campaign}${group}${job.version > 1 ? ` · V${job.version}` : ""}`;
-}
-
-/** The page address that hands one job to the Connector: only the job's id travels in it. */
-export function fillJobHref(job: Pick<FillJobRow, "id" | "open_path">): string | null {
-  return job.open_path && job.open_path.startsWith("/") ? `${SELLER_CENTRE}${job.open_path}#${FILL_HASH_KEY}=${job.id}` : null;
 }
 
 /** The fill jobs of an approved card, refreshed while one is still open. Seller view only. */

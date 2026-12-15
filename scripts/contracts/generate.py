@@ -2,7 +2,8 @@
 """Generate (or check) the files under ``contracts/`` from the backend code.
 
 Every module in ``scripts/contracts/producers/`` exposes ``OUTPUT`` (a path relative to
-``contracts/``) and ``build()`` (a JSON-able dict or list). This script writes each one as
+``contracts/``) and ``build()`` (a JSON-able dict or list, or a ``str`` written verbatim, e.g.
+the generated web client). JSON is written as
 ``json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\\n"``: no timestamp, no
 git sha, so a second run changes nothing.
 
@@ -49,6 +50,9 @@ def load_producers() -> list[ModuleType]:
 
 
 def render(obj: object) -> str:
+    """JSON for a dict or list; a ``str`` (a generated source file) is written verbatim."""
+    if isinstance(obj, str):
+        return obj
     return json.dumps(obj, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 

@@ -1,19 +1,21 @@
 /**
  * `GET /v1/shops/me/sync-status` (P101 W2 B-5): the TikTok shop's backfill progress
- * (days out of 90) and the date its analytics run to. Bearer + `X-Shop-Id`, read-only.
+ * (days out of 90) and the date its analytics run to. Bearer + `X-Shop-Id`, read-only. The request
+ * and response types are the generated client's (`shared/api`, split Phase 2 Wave B).
  */
 
-export const SYNC_STATUS_API_PATH = "/v1/shops/me/sync-status" as const;
+import { getJson, type components, type GetPath } from "../../shared/api";
 
-export interface SyncStatus {
-  readonly state: "disconnected" | "needs_reauth" | "backfilling" | "degraded" | "active" | string;
-  readonly backfilling: boolean;
-  readonly history_days_done: number;
-  readonly history_days_total: number;
-  /** ISO date (yyyy-mm-dd) of the last fully fetched analytics day, or null. */
-  readonly data_through: string | null;
-  readonly late: boolean;
-}
+export const SYNC_STATUS_API_PATH = "/v1/shops/me/sync-status" as const satisfies GetPath;
+
+type SyncStatusResponse = components["schemas"]["SyncStatusResponse"];
+
+/** The generated response; `state` names the values the line reads but stays open, as the API's. */
+export type SyncStatus = Readonly<
+  Omit<SyncStatusResponse, "state"> & {
+    state: "disconnected" | "needs_reauth" | "backfilling" | "degraded" | "active" | string;
+  }
+>;
 
 export class SyncStatusFetchError extends Error {
   constructor(public readonly status: number) {
@@ -22,9 +24,9 @@ export class SyncStatusFetchError extends Error {
   }
 }
 
-function isSyncStatus(value: unknown): value is SyncStatus {
+function isSyncStatus(value: unknown): value is SyncStatusResponse {
   if (!value || typeof value !== "object") return false;
-  const body = value as Partial<SyncStatus>;
+  const body = value as Partial<SyncStatusResponse>;
   return (
     typeof body.backfilling === "boolean" &&
     typeof body.history_days_done === "number" &&
@@ -37,15 +39,9 @@ export async function fetchSyncStatus(options: {
   readonly shopId: string;
   readonly fetchImpl?: typeof fetch;
 }): Promise<SyncStatus> {
-  const { token, shopId, fetchImpl = fetch } = options;
-  const response = await fetchImpl(SYNC_STATUS_API_PATH, {
-    headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "X-Shop-Id": shopId },
-    cache: "no-store",
-  });
-  if (!response.ok) throw new SyncStatusFetchError(response.status);
-  const payload: unknown = await response.json();
-  if (!isSyncStatus(payload)) throw new SyncStatusFetchError(response.status);
-  return payload;
+  const result = await getJson(SYNC_STATUS_API_PATH, { ...options, isBody: isSyncStatus });
+  if (!result.ok) throw new SyncStatusFetchError(result.status);
+  return result.body;
 }
 
 /** The single status line, or null when there is nothing to say. */

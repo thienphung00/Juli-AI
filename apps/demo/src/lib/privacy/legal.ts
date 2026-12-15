@@ -8,7 +8,7 @@
  * so no `X-Shop-Id`, except a partner trial account's data download.
  */
 
-import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "../../components/legal-consent-note";
+import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from "./legal-urls";
 
 export { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL };
 
