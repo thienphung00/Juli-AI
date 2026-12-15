@@ -38,6 +38,10 @@ class Violation:
     target: str
 
 
+class ContractConfigError(ValueError):
+    """The contract file cannot prove anything: no block, or a block naming no real module."""
+
+
 def load_contracts(config: Path) -> dict[str, dict]:
     """``{name: block}`` of every ``[forbidden.*]`` block."""
     data = tomllib.loads(config.read_text(encoding="utf-8"))
