@@ -139,6 +139,12 @@
    "task": "juli_backend.stock_alert_daily"
   },
   {
+   "entry": "tiktok-ads-daily",
+   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "schedule": "crontab(hour=23",
+   "task": "juli_backend.tiktok_ads_daily"
+  },
+  {
    "entry": "tiktok-canonical-reconcile",
    "file": "backend/src/juli_backend/workers/celery_app.py",
    "schedule": "crontab(hour=21",
@@ -161,6 +167,7 @@
   "backend_files_in_two_modules": [],
   "backend_files_without_module": [],
   "migration_heads": [
+   "155_r0_tiktok_ads_daily",
    "157_r1_sale_calendar"
   ],
   "pages_without_api": [],
@@ -176,7 +183,6 @@
    "GET /v1/auth/tiktok/business/account-holder/callback",
    "GET /v1/auth/tiktok/business/account-holder/start",
    "GET /v1/auth/tiktok/business/callback",
-   "GET /v1/auth/tiktok/business/start",
    "GET /v1/auth/tiktok/callback",
    "GET /v1/connector/shopee/read-days",
    "GET /v1/creators",
@@ -297,18 +303,18 @@
   "POST /v1/ingest/{platform}/{dataset}"
  ],
  "counts": {
-  "beat": 26,
+  "beat": 27,
   "connector_routes": 11,
-  "migrations": 147,
+  "migrations": 148,
   "modules": 18,
   "pages": 52,
-  "routes": 382,
+  "routes": 384,
   "services": 75,
   "tables": 158,
-  "tasks": 48
+  "tasks": 50
  },
  "meta": {
-  "alembic_head": "157_r1_sale_calendar",
+  "alembic_head": "155_r0_tiktok_ads_daily,157_r1_sale_calendar",
   "repos": [
    "juli-backend",
    "juli-web",
@@ -318,8 +324,9 @@
   ]
  },
  "migrations": {
-  "count": 147,
+  "count": 148,
   "heads": [
+   "155_r0_tiktok_ads_daily",
    "157_r1_sale_calendar"
   ]
  },
@@ -347,7 +354,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 715,
+   "files": 717,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -368,7 +375,7 @@
   },
   {
    "description": "apps/demo seller + Ops app (Next.js, content-analysis and KOL screens included) and its Excel exports",
-   "files": 891,
+   "files": 894,
    "layer": "surface",
    "module": "demo",
    "repo": "juli-web"
@@ -438,7 +445,7 @@
   },
   {
    "description": "TikTok adapter: OAuth, webhooks, canonical mapper, API docs, apiwatch",
-   "files": 179,
+   "files": 186,
    "layer": "platform",
    "module": "tiktok",
    "repo": "juli-backend"
@@ -692,6 +699,7 @@
    "app": "demo",
    "clients": [
     "apps/demo/src/lib/destination-copy.ts",
+    "apps/demo/src/lib/ops/api.ts",
     "apps/demo/src/lib/reviewer/session.ts",
     "apps/demo/src/lib/shop-report/shop-report-context.tsx",
     "apps/demo/src/lib/shop-session.ts",
@@ -699,30 +707,37 @@
     "apps/demo/src/lib/supabase-auth.ts"
    ],
    "file": "apps/demo/src/app/auth/connect-shop/page.tsx",
-   "files_reached": 167,
+   "files_reached": 172,
    "label": "",
    "module": "demo",
-   "own_files": 5,
+   "own_files": 7,
    "routes": [
     "DELETE /v1/ingest/tokens/{token_id}",
+    "GET /v1/auth/tiktok/business/start",
     "GET /v1/auth/tiktok/start",
     "GET /v1/demo/decisions",
+    "GET /v1/demo/shopee/overview",
     "GET /v1/demo/shopee/recommendations/{card_id}",
     "GET /v1/ingest/shop-status",
     "GET /v1/ingest/tokens",
     "GET /v1/shops",
+    "GET /v1/shops/me",
+    "GET /v1/tiktok-ads/status",
     "POST /v1/ingest/pairing-codes",
     "POST /v1/ingest/tokens/revoke-inactive",
     "POST /v1/ingest/{platform}/{dataset}",
-    "POST /v1/shops/shopee"
+    "POST /v1/shops/shopee",
+    "POST /v1/trial-signups"
    ],
    "routes_direct": [
     "DELETE /v1/ingest/tokens/{token_id}",
+    "GET /v1/auth/tiktok/business/start",
     "GET /v1/auth/tiktok/start",
     "GET /v1/demo/decisions",
     "GET /v1/demo/shopee/recommendations/{card_id}",
     "GET /v1/ingest/shop-status",
     "GET /v1/ingest/tokens",
+    "GET /v1/tiktok-ads/status",
     "POST /v1/ingest/pairing-codes",
     "POST /v1/ingest/tokens/revoke-inactive",
     "POST /v1/ingest/{platform}/{dataset}"
@@ -736,7 +751,28 @@
     "/v1/auth/v1/otp",
     "/v1/auth/v1/token",
     "/v1/auth/v1/verify",
-    "/v1/ingest/*"
+    "/v1/ingest/*",
+    "/v1/me",
+    "/v1/ops",
+    "/v1/ops/*",
+    "/v1/shops/*",
+    "/v1/shops/*/shopee/connector-problems",
+    "/v1/shops/*/shopee/consent",
+    "/v1/shops/*/shopee/disconnect",
+    "/v1/shops/*/shopee/groups",
+    "/v1/shops/*/shopee/groups/*",
+    "/v1/shops/*/shopee/ingest-tokens",
+    "/v1/shops/*/shopee/ingest-tokens/*",
+    "/v1/shops/*/shopee/ingest-tokens/revoke-inactive",
+    "/v1/shops/*/shopee/invites",
+    "/v1/shops/*/shopee/members/*",
+    "/v1/shops/*/shopee/openai-cap",
+    "/v1/shops/*/shopee/pairing-codes",
+    "/v1/shops/*/shopee/proposals",
+    "/v1/shops/*/shopee/proposals/*/approvals",
+    "/v1/shops/*/shopee/proposals/*/executions",
+    "/v1/shops/*/shopee/proposals/*/measure",
+    "/v1/shops/*/shopee/proposals/*/send"
    ],
    "url": "/auth/connect-shop"
   },
@@ -2124,14 +2160,15 @@
     "apps/demo/src/lib/vn-format.ts"
    ],
    "file": "apps/demo/src/app/ops/shops/[shopId]/page.tsx",
-   "files_reached": 206,
+   "files_reached": 208,
    "label": "Ops",
    "module": "demo",
-   "own_files": 36,
+   "own_files": 38,
    "routes": [
     "DELETE /v1/ingest/tokens/{token_id}",
     "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
+    "GET /v1/auth/tiktok/business/start",
     "GET /v1/demo/decisions",
     "GET /v1/demo/juli/enabled",
     "GET /v1/demo/shop-inputs",
@@ -2175,6 +2212,7 @@
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/stock-alert",
     "GET /v1/ops/shops/{shop_id}/terms",
+    "GET /v1/ops/shops/{shop_id}/tiktok-ads",
     "GET /v1/ops/shops/{shop_id}/view/analysis",
     "GET /v1/ops/shops/{shop_id}/view/analysis/rankings",
     "GET /v1/ops/shops/{shop_id}/view/decisions",
@@ -2186,6 +2224,7 @@
     "GET /v1/ops/staff",
     "GET /v1/ops/terms",
     "GET /v1/ops/trial-signups",
+    "GET /v1/tiktok-ads/status",
     "PATCH /v1/ops/trial-signups/{signup_id}",
     "POST /v1/demo/decisions/{action_card_id}/approve",
     "POST /v1/ingest/pairing-codes",
@@ -2231,6 +2270,7 @@
     "DELETE /v1/ingest/tokens/{token_id}",
     "DELETE /v1/ops/shops/{shop_id}/rules/{rule_key}",
     "DELETE /v1/ops/shops/{shop_id}/shopee/exclusions/{item_id}",
+    "GET /v1/auth/tiktok/business/start",
     "GET /v1/demo/decisions",
     "GET /v1/demo/shop-inputs",
     "GET /v1/demo/shop-inputs/planned-changes",
@@ -2254,6 +2294,7 @@
     "GET /v1/ops/shops/{shop_id}/shopee/exclusions",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/stock-alert",
+    "GET /v1/ops/shops/{shop_id}/tiktok-ads",
     "GET /v1/ops/shops/{shop_id}/view/analysis",
     "GET /v1/ops/shops/{shop_id}/view/analysis/rankings",
     "GET /v1/ops/shops/{shop_id}/view/decisions",
@@ -2262,6 +2303,7 @@
     "GET /v1/ops/shops/{shop_id}/view/runs",
     "GET /v1/ops/shops/{shop_id}/view/runs/{run_id}",
     "GET /v1/ops/shops/{shop_id}/view/term",
+    "GET /v1/tiktok-ads/status",
     "POST /v1/demo/decisions/{action_card_id}/approve",
     "POST /v1/ingest/pairing-codes",
     "POST /v1/ingest/tokens/revoke-inactive",
@@ -5193,7 +5235,9 @@
     "tiktok"
    ],
    "tables_direct": [],
-   "tables_via_services": []
+   "tables_via_services": [
+    "shops"
+   ]
   },
   {
    "callers": [],
@@ -5266,7 +5310,9 @@
     "tiktok"
    ],
    "tables_direct": [],
-   "tables_via_services": []
+   "tables_via_services": [
+    "shops"
+   ]
   },
   {
    "callers": [],
@@ -5279,7 +5325,9 @@
     "tiktok"
    ],
    "tables_direct": [],
-   "tables_via_services": []
+   "tables_via_services": [
+    "shops"
+   ]
   },
   {
    "callers": [],
@@ -5289,23 +5337,86 @@
    "module": "tiktok",
    "path": "/v1/auth/tiktok/business/callback",
    "services": [
+    "ingest",
     "tiktok"
    ],
    "tables_direct": [],
-   "tables_via_services": []
+   "tables_via_services": [
+    "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
+    "affiliate_lines",
+    "campaign_metrics_daily",
+    "ingest_dataset_status",
+    "ingest_pairing_codes",
+    "ingest_raw_payloads",
+    "ingest_tokens",
+    "market_keyword_snapshots",
+    "market_listing_snapshots",
+    "ops_audit_log",
+    "order_finance_transactions",
+    "order_lines",
+    "order_settlements",
+    "platform_daily_metrics",
+    "platform_item_snapshots",
+    "platform_items",
+    "platform_period_metrics",
+    "platform_product_flags",
+    "platform_promotions",
+    "shop_health_daily",
+    "shop_keyword_seeds",
+    "shop_metrics_daily",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shops",
+    "sku_metrics_daily"
+   ]
   },
   {
-   "callers": [],
+   "callers": [
+    "demo:/auth/connect-shop",
+    "demo:/ops/shops/:shopId"
+   ],
    "file": "auth_tiktok_business_advertiser",
    "fn": "tiktok_business_advertiser_oauth_start",
    "method": "GET",
    "module": "tiktok",
    "path": "/v1/auth/tiktok/business/start",
    "services": [
+    "ingest",
     "tiktok"
    ],
    "tables_direct": [],
-   "tables_via_services": []
+   "tables_via_services": [
+    "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
+    "affiliate_lines",
+    "campaign_metrics_daily",
+    "ingest_dataset_status",
+    "ingest_pairing_codes",
+    "ingest_raw_payloads",
+    "ingest_tokens",
+    "market_keyword_snapshots",
+    "market_listing_snapshots",
+    "ops_audit_log",
+    "order_finance_transactions",
+    "order_lines",
+    "order_settlements",
+    "platform_daily_metrics",
+    "platform_item_snapshots",
+    "platform_items",
+    "platform_period_metrics",
+    "platform_product_flags",
+    "platform_promotions",
+    "shop_health_daily",
+    "shop_keyword_seeds",
+    "shop_metrics_daily",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shops",
+    "sku_metrics_daily"
+   ]
   },
   {
    "callers": [],
@@ -5322,7 +5433,8 @@
    "tables_via_services": [
     "business_invites",
     "business_members",
-    "businesses"
+    "businesses",
+    "shops"
    ]
   },
   {
@@ -5342,7 +5454,8 @@
    "tables_via_services": [
     "business_invites",
     "business_members",
-    "businesses"
+    "businesses",
+    "shops"
    ]
   },
   {
@@ -5414,6 +5527,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "ingest_dataset_status",
     "ingest_pairing_codes",
     "ingest_raw_payloads",
@@ -9378,6 +9492,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -9439,6 +9554,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -9881,6 +9997,7 @@
   {
    "callers": [
     "demo:(app shell)",
+    "demo:/auth/connect-shop",
     "demo:/decisions",
     "demo:/don-hang",
     "demo:/luong-san-pham",
@@ -12419,6 +12536,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -12480,6 +12598,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -12552,6 +12671,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -12613,6 +12733,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -12676,6 +12797,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -12739,6 +12861,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -12800,6 +12923,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "ingest_dataset_status",
     "ingest_pairing_codes",
     "ingest_raw_payloads",
@@ -12843,6 +12967,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "ingest_dataset_status",
     "ingest_pairing_codes",
     "ingest_raw_payloads",
@@ -12890,6 +13015,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -12954,6 +13080,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -13018,6 +13145,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -13080,6 +13208,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -13142,6 +13271,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -13204,6 +13334,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -13268,6 +13399,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -13332,6 +13464,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -13396,6 +13529,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -13461,6 +13595,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "card_events",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -14276,6 +14411,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -14351,6 +14487,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -14426,6 +14563,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -14701,6 +14839,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -14776,6 +14915,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -14851,6 +14991,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -15391,6 +15532,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -18674,6 +18816,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "content_analyses",
     "decision_reasons",
     "ingest_dataset_status",
@@ -18734,6 +18877,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "content_analyses",
     "decision_reasons",
     "ingest_dataset_status",
@@ -18794,6 +18938,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "content_analyses",
     "decision_reasons",
     "ingest_dataset_status",
@@ -21879,6 +22024,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -22127,6 +22273,50 @@
    ]
   },
   {
+   "callers": [
+    "demo:/ops/shops/:shopId"
+   ],
+   "file": "tiktok_ads",
+   "fn": "ops_tiktok_ads_status",
+   "method": "GET",
+   "module": "tiktok",
+   "path": "/v1/ops/shops/{shop_id}/tiktok-ads",
+   "services": [
+    "ingest"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
+    "affiliate_lines",
+    "campaign_metrics_daily",
+    "ingest_dataset_status",
+    "ingest_pairing_codes",
+    "ingest_raw_payloads",
+    "ingest_tokens",
+    "market_keyword_snapshots",
+    "market_listing_snapshots",
+    "ops_audit_log",
+    "order_finance_transactions",
+    "order_lines",
+    "order_settlements",
+    "platform_daily_metrics",
+    "platform_item_snapshots",
+    "platform_items",
+    "platform_period_metrics",
+    "platform_product_flags",
+    "platform_promotions",
+    "shop_health_daily",
+    "shop_keyword_seeds",
+    "shop_metrics_daily",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shops",
+    "sku_metrics_daily"
+   ]
+  },
+  {
    "callers": [],
    "file": "ops_contract_shops",
    "fn": "ops_vat_rates",
@@ -22148,6 +22338,7 @@
     "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
+    "campaign_metrics_daily",
     "card_events",
     "content_analyses",
     "decision_reasons",
@@ -23446,6 +23637,7 @@
     "business_invites",
     "business_members",
     "businesses",
+    "campaign_metrics_daily",
     "content_analyses",
     "data_use_consents",
     "decision_reasons",
@@ -23493,6 +23685,7 @@
     "demo:(app shell)",
     "demo:/",
     "demo:/analytics",
+    "demo:/auth/connect-shop",
     "demo:/decisions",
     "demo:/don-hang",
     "demo:/juli",
@@ -23531,6 +23724,7 @@
     "business_invites",
     "business_members",
     "businesses",
+    "campaign_metrics_daily",
     "content_analyses",
     "data_use_consents",
     "decision_reasons",
@@ -23602,6 +23796,7 @@
     "business_invites",
     "business_members",
     "businesses",
+    "campaign_metrics_daily",
     "content_analyses",
     "data_use_consents",
     "decision_reasons",
@@ -23671,6 +23866,7 @@
     "business_invites",
     "business_members",
     "businesses",
+    "campaign_metrics_daily",
     "content_analyses",
     "data_use_consents",
     "decision_reasons",
@@ -23759,6 +23955,7 @@
     "business_invites",
     "business_members",
     "businesses",
+    "campaign_metrics_daily",
     "content_analyses",
     "data_use_consents",
     "decision_reasons",
@@ -23829,6 +24026,7 @@
     "business_invites",
     "business_members",
     "businesses",
+    "campaign_metrics_daily",
     "content_analyses",
     "data_use_consents",
     "decision_reasons",
@@ -23907,7 +24105,53 @@
   },
   {
    "callers": [
+    "demo:/auth/connect-shop",
+    "demo:/ops/shops/:shopId"
+   ],
+   "file": "tiktok_ads",
+   "fn": "tiktok_ads_status",
+   "method": "GET",
+   "module": "tiktok",
+   "path": "/v1/tiktok-ads/status",
+   "services": [
+    "ingest"
+   ],
+   "tables_direct": [],
+   "tables_via_services": [
+    "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
+    "affiliate_lines",
+    "campaign_metrics_daily",
+    "ingest_dataset_status",
+    "ingest_pairing_codes",
+    "ingest_raw_payloads",
+    "ingest_tokens",
+    "market_keyword_snapshots",
+    "market_listing_snapshots",
+    "ops_audit_log",
+    "order_finance_transactions",
+    "order_lines",
+    "order_settlements",
+    "platform_daily_metrics",
+    "platform_item_snapshots",
+    "platform_items",
+    "platform_period_metrics",
+    "platform_product_flags",
+    "platform_promotions",
+    "shop_health_daily",
+    "shop_keyword_seeds",
+    "shop_metrics_daily",
+    "shopee_connector_state",
+    "shopee_connector_token_state",
+    "shops",
+    "sku_metrics_daily"
+   ]
+  },
+  {
+   "callers": [
     "demo:(app shell)",
+    "demo:/auth/connect-shop",
     "demo:/don-hang",
     "demo:/luong-san-pham",
     "demo:/ops",
@@ -24551,6 +24795,11 @@
   ],
   [
    "ingest",
+   "businesses",
+   1
+  ],
+  [
+   "ingest",
    "capabilities",
    1
   ],
@@ -24577,7 +24826,7 @@
   [
    "ingest",
    "ops",
-   11
+   13
   ],
   [
    "ingest",
@@ -25522,11 +25771,16 @@
   [
    "tiktok",
    "privacy",
-   5
+   6
   ],
   [
    "tiktok",
    "product_history",
+   1
+  ],
+  [
+   "tiktok",
+   "subscriptions",
    1
   ],
   [
@@ -25981,15 +26235,16 @@
    "tables": []
   },
   {
-   "files": 33,
+   "files": 34,
    "imports": {
     "analytics_kpi_cache": 1,
+    "businesses": 1,
     "capabilities": 1,
     "card_events": 1,
     "consent": 1,
     "kpi_cache": 6,
     "onboarding": 1,
-    "ops": 11,
+    "ops": 13,
     "order_costs": 1,
     "privacy": 1,
     "shop_keywords": 2,
@@ -26004,6 +26259,7 @@
     "ads_keyword_metrics_daily",
     "ads_keyword_settings",
     "affiliate_lines",
+    "campaign_metrics_daily",
     "ingest_dataset_status",
     "ingest_pairing_codes",
     "ingest_raw_payloads",
@@ -26700,12 +26956,15 @@
     "consent": 1,
     "etl": 2,
     "ingest_dispatch": 2,
-    "privacy": 5,
-    "product_history": 1
+    "privacy": 6,
+    "product_history": 1,
+    "subscriptions": 1
    },
    "module": "tiktok",
    "service": "tiktok",
-   "tables": []
+   "tables": [
+    "shops"
+   ]
   },
   {
    "files": 9,
@@ -28313,6 +28572,18 @@
    "fn": "stock_alert_daily",
    "module": "shopee",
    "task": "juli_backend.stock_alert_daily"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/tiktok_ads_daily.py",
+   "fn": "tiktok_ads_backfill_task",
+   "module": "tiktok",
+   "task": "juli_backend.tiktok_ads_backfill"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/tiktok_ads_daily.py",
+   "fn": "tiktok_ads_daily_task",
+   "module": "tiktok",
+   "task": "juli_backend.tiktok_ads_daily"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/shop_ingestion.py",
