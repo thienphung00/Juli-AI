@@ -5,4 +5,6 @@ package's ``__init__`` re-exports from this one, so it must initialise first whe
 point is this domain path.
 """
 
-import juli_backend.services.shop_keywords  # noqa: F401
+import importlib
+
+importlib.import_module("juli_backend.services.shop_keywords")

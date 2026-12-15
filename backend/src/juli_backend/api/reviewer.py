@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -82,6 +83,7 @@ STATE_KEY = "juli_reviewer"
 
 _GET = "GET"
 _R = "juli_backend.api.routes."
+_DOMAIN_ROUTE_MODULE = re.compile(r"juli_backend\.domains\.\w+\.api\.(\w+)")
 #: P64 (D73.4): the seller's own agent-run routes, for a reviewer ONLY on a writable
 #: sandbox pin (``enter_reviewer_shop`` refuses them, 403 ``sandbox_only``, on any other
 #: pin). Duyệt starts the same run a seller's approve starts; the run streams over the
@@ -554,14 +556,23 @@ def deny(code: str, *, status_code: int = status.HTTP_403_FORBIDDEN) -> HTTPExce
     )
 
 
-def endpoint_key(request: Request) -> str | None:
-    """``module:function`` of the endpoint FastAPI matched, or None."""
-    endpoint = request.scope.get("endpoint")
+def route_key(endpoint: object) -> str | None:
+    """``module:function`` of a route endpoint, or None.
+
+    A route module moved to ``juli_backend.domains.<d>.api.<mod>`` (split Phase 2) keeps its old
+    key ``juli_backend.api.routes.<mod>``, so the allowlist and the audit rows do not change.
+    """
     module = getattr(endpoint, "__module__", None)
     name = getattr(endpoint, "__qualname__", None)
     if not isinstance(module, str) or not isinstance(name, str):
         return None
-    return f"{module}:{name}"
+    moved = _DOMAIN_ROUTE_MODULE.fullmatch(module)
+    return f"{_R + moved.group(1) if moved else module}:{name}"
+
+
+def endpoint_key(request: Request) -> str | None:
+    """``module:function`` of the endpoint FastAPI matched (``route_key``), or None."""
+    return route_key(request.scope.get("endpoint"))
 
 
 def is_allowed(method: str, endpoint: str | None) -> bool:

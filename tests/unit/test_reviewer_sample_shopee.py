@@ -463,9 +463,9 @@ def test_the_sample_table_is_pinned_to_real_routes_and_kept_apart():
     for route in _routes(create_app()):
         for method in route.methods:
             endpoint = getattr(route, "endpoint", None) or route.original_route.endpoint
-            served[(method, route.path)] = (
-                f"{endpoint.__module__}:{endpoint.__qualname__}"
-            ).removeprefix("juli_backend.api.routes.")
+            served[(method, route.path)] = str(reviewer_gate.route_key(endpoint)).removeprefix(
+                "juli_backend.api.routes."
+            )
     opened = {**OPENED_TEMPLATES, **ALSO_OPENED_TEMPLATES}
     every = {**ANALYTICS_TEMPLATES, **SAMPLE_TEMPLATES, **LLM_TEMPLATES, **opened}
     for key, endpoint in every.items():

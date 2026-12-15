@@ -87,6 +87,17 @@ known-first-party = ["juli_backend"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/database/migrations/**" = ["E501"]
+# repo-split shims: star import under TYPE_CHECKING so mypy sees through the sys.modules alias
+"**/api/routes/demo_shopee_market.py" = ["F403"]
+"**/api/routes/ops_shopee_market.py" = ["F403"]
+"**/api/routes/shopee_market_common.py" = ["F403"]
+"**/models/market.py" = ["F403"]
+"**/services/forecast/noise.py" = ["F403"]
+"**/services/forecast/triggers.py" = ["F403"]
+"**/services/market_stats.py" = ["F403"]
+"**/services/shop_keywords/collection.py" = ["F403"]
+"**/services/shop_keywords/dashboard.py" = ["F403"]
+"**/services/shop_keywords/metrics.py" = ["F403"]
 
 [tool.mypy]
 python_version = "3.12"

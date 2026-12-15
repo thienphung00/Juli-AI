@@ -5,4 +5,6 @@ finish initialising first; importing it here keeps the order the same when the e
 this domain path.
 """
 
-import juli_backend.models  # noqa: F401
+import importlib
+
+importlib.import_module("juli_backend.models")

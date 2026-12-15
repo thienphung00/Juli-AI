@@ -17,7 +17,7 @@ Public door: `facade.py`. Everything else under this folder is internal.
 ## Old paths
 `services/forecast/{noise,triggers}`, `services/market_stats`, `services/shop_keywords/{collection,dashboard,metrics}`,
 `models/market` and the three market route files are `sys.modules` aliases of the files here (same module object) until Phase 5.
-`api/routes/ops_shopee_keywords.py` keeps its router and registers the board handler from `api/keywords_board.py` at its original position.
+`api/routes/ops_shopee_keywords.py` keeps its router and registers the board handler from `api/ops_shopee_keywords.py` at its original position.
 
 ## Rules
 - Boundary: `[forbidden.market_forecast]` in `.importlinter.toml`.

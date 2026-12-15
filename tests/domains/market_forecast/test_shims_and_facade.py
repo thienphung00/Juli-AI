@@ -58,10 +58,11 @@ def test_router_identity_is_kept() -> None:
 def test_keyword_board_route_is_registered_once_on_the_ops_router() -> None:
     from juli_backend.api.routes import ops_shopee_keywords as mod
 
-    paths = [(r.path, sorted(r.methods)) for r in mod.router.routes]  # type: ignore[attr-defined]
+    routes = list(mod.router.routes)
+    paths = [(getattr(r, "path"), sorted(getattr(r, "methods"))) for r in routes]
     assert paths[0] == ("/ops/shops/{shop_id}/shopee/keywords", ["GET"])
-    board = importlib.import_module(f"{DOMAIN}.api.keywords_board")
-    assert mod.router.routes[0].endpoint is board.ops_shopee_keywords  # type: ignore[attr-defined]
+    board = importlib.import_module(f"{DOMAIN}.api.ops_shopee_keywords")
+    assert getattr(routes[0], "endpoint") is board.ops_shopee_keywords
 
 
 def test_facade_exports_the_consumer_surface() -> None:
@@ -76,7 +77,7 @@ def test_facade_exports_the_consumer_surface() -> None:
         "market_stats",
     ):
         assert hasattr(facade, name), name
-    from juli_backend.services.forecast import noise
+    noise = importlib.import_module("juli_backend.services.forecast.noise")
 
     assert facade.within_noise is noise.within_noise
 
@@ -115,13 +116,39 @@ def test_forecast_stays_pure() -> None:
     assert banned == []
 
 
-def test_route_handlers_keep_their_pre_move_module_name() -> None:
-    """The reviewer gate keys endpoints by ``module:function``; the move must not change it."""
+def test_route_key_of_moved_handlers_is_the_pre_move_key() -> None:
+    """The reviewer gate keys endpoints by ``route_key``; the move must not change it."""
+    from juli_backend.api.reviewer import route_key
+
     for name in ("demo_shopee_market", "ops_shopee_market", "ops_shopee_keywords"):
         router = importlib.import_module(f"juli_backend.api.routes.{name}").router
-        endpoints = [getattr(r, "endpoint", None) for r in router.routes]
+        endpoints = [getattr(r, "endpoint") for r in router.routes if hasattr(r, "endpoint")]
         assert endpoints
         if name == "ops_shopee_keywords":
             endpoints = endpoints[:1]
-        for endpoint in endpoints:
-            assert endpoint.__module__ == f"juli_backend.api.routes.{name}", endpoint
+        keys = [route_key(e) for e in endpoints]
+        assert [k.split(":")[0] for k in keys if k] == [f"juli_backend.api.routes.{name}"] * len(
+            endpoints
+        )
+
+
+def _all_module_paths() -> list[str]:
+    extra = [
+        f"{DOMAIN}.services.keywords",
+        f"{DOMAIN}.models",
+        f"{DOMAIN}.facade",
+        f"{DOMAIN}.api.ops_shopee_keywords",
+    ]
+    return sorted({*MOVED, *MOVED.values(), *extra})
+
+
+@pytest.mark.parametrize("module", _all_module_paths())
+def test_cold_import_of_every_old_and_new_path(module: str) -> None:
+    """A fresh process imports each path without ``juli_backend.models`` loaded first."""
+    import subprocess
+    import sys
+
+    done = subprocess.run(
+        [sys.executable, "-c", f"import {module}"], capture_output=True, text=True, timeout=120
+    )
+    assert (done.returncode, done.stderr[-400:]) == (0, "")

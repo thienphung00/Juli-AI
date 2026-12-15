@@ -35,7 +35,7 @@ from juli_backend.api.capability_gate import require_ops_capability
 from juli_backend.api.routes.ops import MaskedRoute, OpsContext, operator
 from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
-from juli_backend.domains.market_forecast.api import keywords_board
+from juli_backend.domains.market_forecast.api import ops_shopee_keywords as keywords_board
 from juli_backend.services import shop_keywords
 from juli_backend.services.ops import audit
 from juli_backend.services.shop_keywords import llm_seeds
