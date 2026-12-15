@@ -124,10 +124,13 @@ class RedisRateBucket:
         limit = c.GMV_MAX_REPORT_QPM if endpoint == "gmv_max_report" else c.APP_QPM
         key = self.KEY.format(endpoint=endpoint)
         while True:
-            count = int(self._redis.incr(key))
-            if count == 1:
-                self._redis.expire(key, 60)
-            if count <= limit:
+            # One MULTI: SET NX EX opens the minute window with its TTL and INCR counts in it,
+            # so the key can never be left without an expiry (the repo's SET NX EX pattern).
+            with self._redis.pipeline(transaction=True) as pipe:
+                pipe.set(key, 0, nx=True, ex=60)
+                pipe.incr(key)
+                _, count = pipe.execute()
+            if int(count) <= limit:
                 return
             ttl = int(self._redis.ttl(key) or 1)
             self._sleep(max(ttl, 1))

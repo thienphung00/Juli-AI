@@ -168,23 +168,78 @@ def test_business_client_rate_bucket_waits_when_minute_is_full():
 
 
 def test_business_client_redis_bucket_uses_per_app_key():
-    class FakeRedis:
-        def __init__(self) -> None:
-            self.counts: dict[str, int] = {}
-
-        def incr(self, key: str) -> int:
-            self.counts[key] = self.counts.get(key, 0) + 1
-            return self.counts[key]
-
-        def expire(self, key: str, seconds: int) -> None:
-            pass
-
-        def ttl(self, key: str) -> int:
-            return 5
-
-    redis = FakeRedis()
+    redis = MultiRedis()
     RedisRateBucket(redis, sleep=lambda s: None).acquire("integrated_report")
-    assert redis.counts == {"ratelimit:tiktok_business:integrated_report": 1}
+    assert redis.values == {"ratelimit:tiktok_business:integrated_report": 1}
+
+
+class MultiRedis:
+    """A Redis that records each MULTI block: the window must get its TTL in the same
+    transaction as the count, so a lost EXPIRE can never leave a key that never expires."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, int] = {}
+        self.ttls: dict[str, int] = {}
+        self.blocks: list[list[str]] = []
+
+    def pipeline(self, transaction: bool = True) -> MultiRedis.Pipe:
+        assert transaction is True
+        return MultiRedis.Pipe(self)
+
+    def ttl(self, key: str) -> int:
+        return self.ttls.get(key, -1)
+
+    def incr(self, key: str) -> int:
+        raise AssertionError("a bare INCR outside MULTI")
+
+    def expire(self, key: str, seconds: int) -> None:
+        raise AssertionError("a separate EXPIRE outside MULTI")
+
+    class Pipe:
+        def __init__(self, redis: MultiRedis) -> None:
+            self.redis = redis
+            self.ops: list[tuple[str, str, int | None]] = []
+
+        def __enter__(self) -> MultiRedis.Pipe:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def set(self, key: str, value: int, *, nx: bool, ex: int) -> MultiRedis.Pipe:
+            assert nx is True
+            self.ops.append(("set", key, ex))
+            return self
+
+        def incr(self, key: str) -> MultiRedis.Pipe:
+            self.ops.append(("incr", key, None))
+            return self
+
+        def execute(self) -> list[object]:
+            self.redis.blocks.append([op for op, _, _ in self.ops])
+            out: list[object] = []
+            for op, key, ex in self.ops:
+                if op == "set":
+                    created = key not in self.redis.values
+                    if created:
+                        self.redis.values[key] = 0
+                        self.redis.ttls[key] = int(ex or 0)
+                    out.append(created or None)
+                else:
+                    self.redis.values[key] += 1
+                    out.append(self.redis.values[key])
+            return out
+
+
+def test_redis_bucket_counts_and_sets_the_window_ttl_in_one_transaction():
+    redis = MultiRedis()
+    bucket = RedisRateBucket(redis, sleep=lambda s: None)
+    bucket.acquire("integrated_report")
+    bucket.acquire("integrated_report")
+    key = "ratelimit:tiktok_business:integrated_report"
+    assert redis.values == {key: 2}
+    assert redis.ttls == {key: 60}
+    assert redis.blocks == [["set", "incr"], ["set", "incr"]]
 
 
 def test_integrated_report_chunks_30_days():
