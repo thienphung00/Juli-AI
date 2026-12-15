@@ -320,6 +320,12 @@ celery_app.conf.update(
             "task": "juli_backend.ingest_rederive",
             "schedule": crontab(minute=17),
         },
+        # R0-tiktok-ads (batch 1215): TikTok ads per campaign per day from the Business API,
+        # 06:13 UTC+7 (workers/tasks/tiktok_ads_daily.py); GET calls only
+        "tiktok-ads-daily": {
+            "task": "juli_backend.tiktok_ads_daily",
+            "schedule": crontab(hour=23, minute=13),
+        },
     },
 )
 
