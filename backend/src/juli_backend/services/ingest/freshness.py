@@ -439,9 +439,9 @@ async def alert_content(
     floor = min_version.MIN_SUPPORTED
     outdated = [v for v in known if (min_version.parse(v) or floor) < floor]
     orders = await unread_orders(session, shop_id, now=moment)
-    if not soon and not silent and not outdated and not orders:
-        # R0.B11: a shop only below the R0 release raises no alert by itself (no daily e-mail
-        # for every shop until the build is published); Ops reads it from ``connector_release``
+    # R0.B11 (D473 Q1, owner 2026-12-15): a Connector below the R0 release alerts by itself
+    old_release = below_release(known)
+    if not soon and not silent and not outdated and not orders and not old_release:
         return None
     return {
         "day": today.isoformat(),
@@ -452,8 +452,18 @@ async def alert_content(
         "min_supported": ".".join(str(n) for n in floor),
         "orders_unread_hours": orders,
         # R0.B11: the newest version when below the R0 release (None: up to date or unknown)
-        "below_release": below_release(known),
+        "below_release": old_release,
         "release": ".".join(str(n) for n in min_version.VERSION_0_3_43),
+        # R0.B8: per dataset the newest day read, whether the window is complete and how many
+        # days are left to read; a dataset never read has no last day (no data, never 0)
+        "datasets": {
+            dataset: {
+                "last_day": got["last_day"].isoformat() if got["last_day"] else None,
+                "complete": got["complete"],
+                "gaps": len(got["gaps"]),
+            }
+            for dataset, got in dataset_freshness(record).items()
+        },
     }
 
 
@@ -481,8 +491,8 @@ async def alert_shop(
 ) -> dict[str, Any] | None:
     """Write the shop's ONE alert row of the VN day when :func:`alert_content` has something to
     report (a missing day expiring within :data:`ALERT_DAYS`, a silent reader, an outdated
-    Connector); returns the row's ``after`` (or ``None``: no alert, or already raised today).
-    Read-only except that audit row (no commit)."""
+    Connector, a Connector below the R0 release); returns the row's ``after`` (or ``None``: no
+    alert, or already raised today). Read-only except that audit row (no commit)."""
     from juli_backend.services.ops import audit
 
     moment = (now or datetime.now(UTC)).astimezone(UTC)
@@ -516,6 +526,10 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
             names = ", ".join(after["outdated_versions"])
             parts.append(
                 f"Connector cũ ({names}; cần tối thiểu {after['min_supported']}), cần cập nhật"
+            )
+        if after.get("below_release"):
+            parts.append(
+                f"Connector {after['below_release']} chưa có bản {after['release']}, cần cập nhật"
             )
         if after.get("orders_unread_hours"):
             names = ", ".join(
