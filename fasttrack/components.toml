@@ -172,8 +172,8 @@ paths = [
   "scripts/convert_seller_cost_file.py",
 ]
 exclude = [
-  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py",
-  "backend/src/juli_backend/api/routes/shopee_market_common.py",
+  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py{,i}",
+  "backend/src/juli_backend/api/routes/shopee_market_common.py{,i}",
   "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
 ]
 docs = ["ADR-094", "ADR-099", "ADR-109", "ADR-111", "ADR-117", "ADR-118", "ADR-119", "ADR-120", "ADR-121", "ADR-122", "fasttrack/shopee-isv-services-information.md"]
@@ -258,7 +258,7 @@ description = "market search: market stats, the market reader models and their r
 keywords = ["market", "thị trường", "giá thị trường", "market price", "public search"]
 paths = [
   "backend/src/juli_backend/services/market_stats*",
-  "backend/src/juli_backend/models/market.py",
+  "backend/src/juli_backend/models/market.py{,i}",
   "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py",
   "backend/src/juli_backend/api/routes/shopee_market_common.py",
   "backend/src/juli_backend/domains/market_forecast/{__init__,facade}.py",

@@ -290,7 +290,7 @@
   "migrations": 144,
   "modules": 18,
   "pages": 52,
-  "routes": 382,
+  "routes": 381,
   "services": 74,
   "tables": 154,
   "tasks": 46
@@ -335,7 +335,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 707,
+   "files": 708,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -363,7 +363,7 @@
   },
   {
    "description": "forecast service, backtests",
-   "files": 5,
+   "files": 8,
    "layer": "feature",
    "module": "forecast",
    "repo": "juli-backend"
@@ -398,7 +398,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 5,
+   "files": 21,
    "layer": "feature",
    "module": "market",
    "repo": "juli-backend"
@@ -510,7 +510,6 @@
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/market-range",
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/variations",
     "GET /v1/ops/shops/{shop_id}/shopee/exclusions",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/products/{item_id}/market-price",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/code/{code}",
@@ -1120,7 +1119,6 @@
     "GET /v1/demo/shopee/products/{item_id}",
     "GET /v1/demo/shopee/ranking",
     "GET /v1/demo/shopee/recommendations/{card_id}",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/terms",
     "GET /v1/shops/me",
@@ -1161,8 +1159,8 @@
     "/v1/ops/shops/{id}/shopee/*",
     "/v1/ops/shops/{id}/shopee/<slug>",
     "/v1/ops/shops/{id}/shopee/analytics/*",
-    "/v1/ops/shops/{id}/shopee/phan-tich",
-    "/v1/ops/shops/{id}/xem"
+    "/v1/ops/shops/{id}/shopee/keywords",
+    "/v1/ops/shops/{id}/shopee/phan-tich"
    ],
    "url": "/don-hang"
   },
@@ -1274,7 +1272,6 @@
     "GET /v1/demo/shopee/products/{item_id}",
     "GET /v1/demo/shopee/ranking",
     "GET /v1/demo/shopee/recommendations/{card_id}",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/terms",
     "GET /v1/shops/me",
@@ -1315,8 +1312,8 @@
     "/v1/ops/shops/{id}/shopee/*",
     "/v1/ops/shops/{id}/shopee/<slug>",
     "/v1/ops/shops/{id}/shopee/analytics/*",
-    "/v1/ops/shops/{id}/shopee/phan-tich",
-    "/v1/ops/shops/{id}/xem"
+    "/v1/ops/shops/{id}/shopee/keywords",
+    "/v1/ops/shops/{id}/shopee/phan-tich"
    ],
    "url": "/luong-san-pham"
   },
@@ -1378,7 +1375,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -1406,6 +1402,7 @@
     "/v1/ops/nhat-ky",
     "/v1/ops/shops/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -1422,8 +1419,7 @@
     "/v1/shops/*/shopee/pairing-codes",
     "/v1/shops/*/shopee/proposals",
     "/v1/shops/*/shopee/proposals/*/approvals",
-    "/v1/shops/*/shopee/proposals/*/executions",
-    "/v1/shops/*/shopee/proposals/*/measure"
+    "/v1/shops/*/shopee/proposals/*/executions"
    ],
    "url": "/ops/chi-phi"
   },
@@ -1450,7 +1446,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -1478,6 +1473,7 @@
     "/v1/ops/nhat-ky",
     "/v1/ops/shops/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -1494,8 +1490,7 @@
     "/v1/shops/*/shopee/pairing-codes",
     "/v1/shops/*/shopee/proposals",
     "/v1/shops/*/shopee/proposals/*/approvals",
-    "/v1/shops/*/shopee/proposals/*/executions",
-    "/v1/shops/*/shopee/proposals/*/measure"
+    "/v1/shops/*/shopee/proposals/*/executions"
    ],
    "url": "/ops/dang-ky-dung-thu"
   },
@@ -1552,7 +1547,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -1583,6 +1577,7 @@
     "/v1/ops/shops/*",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -1598,8 +1593,7 @@
     "/v1/shops/*/shopee/openai-cap",
     "/v1/shops/*/shopee/pairing-codes",
     "/v1/shops/*/shopee/proposals",
-    "/v1/shops/*/shopee/proposals/*/approvals",
-    "/v1/shops/*/shopee/proposals/*/executions"
+    "/v1/shops/*/shopee/proposals/*/approvals"
    ],
    "url": "/ops/mo-phong"
   },
@@ -1626,7 +1620,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -1654,6 +1647,7 @@
     "/v1/ops/nhat-ky",
     "/v1/ops/shops/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -1670,8 +1664,7 @@
     "/v1/shops/*/shopee/pairing-codes",
     "/v1/shops/*/shopee/proposals",
     "/v1/shops/*/shopee/proposals/*/approvals",
-    "/v1/shops/*/shopee/proposals/*/executions",
-    "/v1/shops/*/shopee/proposals/*/measure"
+    "/v1/shops/*/shopee/proposals/*/executions"
    ],
    "url": "/ops/nhan-vien"
   },
@@ -1698,7 +1691,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -1726,6 +1718,7 @@
     "/v1/ops/nhat-ky",
     "/v1/ops/shops/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -1742,8 +1735,7 @@
     "/v1/shops/*/shopee/pairing-codes",
     "/v1/shops/*/shopee/proposals",
     "/v1/shops/*/shopee/proposals/*/approvals",
-    "/v1/shops/*/shopee/proposals/*/executions",
-    "/v1/shops/*/shopee/proposals/*/measure"
+    "/v1/shops/*/shopee/proposals/*/executions"
    ],
    "url": "/ops/nhat-ky"
   },
@@ -1770,7 +1762,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -1800,6 +1791,7 @@
     "/v1/ops/shops/*/xem",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -1814,8 +1806,7 @@
     "/v1/shops/*/shopee/members/*",
     "/v1/shops/*/shopee/openai-cap",
     "/v1/shops/*/shopee/pairing-codes",
-    "/v1/shops/*/shopee/proposals",
-    "/v1/shops/*/shopee/proposals/*/approvals"
+    "/v1/shops/*/shopee/proposals"
    ],
    "url": "/ops"
   },
@@ -1840,7 +1831,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -1869,6 +1859,7 @@
     "/v1/ops/shops/*",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -1884,8 +1875,7 @@
     "/v1/shops/*/shopee/openai-cap",
     "/v1/shops/*/shopee/pairing-codes",
     "/v1/shops/*/shopee/proposals",
-    "/v1/shops/*/shopee/proposals/*/approvals",
-    "/v1/shops/*/shopee/proposals/*/executions"
+    "/v1/shops/*/shopee/proposals/*/approvals"
    ],
    "url": "/ops/shops/:shopId/chu-ky"
   },
@@ -1914,7 +1904,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -1945,6 +1934,7 @@
     "/v1/ops/shops/*",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -1960,8 +1950,7 @@
     "/v1/shops/*/shopee/openai-cap",
     "/v1/shops/*/shopee/pairing-codes",
     "/v1/shops/*/shopee/proposals",
-    "/v1/shops/*/shopee/proposals/*/approvals",
-    "/v1/shops/*/shopee/proposals/*/executions"
+    "/v1/shops/*/shopee/proposals/*/approvals"
    ],
    "url": "/ops/shops/:shopId/mo-phong"
   },
@@ -2040,7 +2029,6 @@
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/variations",
     "GET /v1/ops/shops/{shop_id}/shopee/exclusions",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/plan",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/stock-alert",
@@ -2266,7 +2254,6 @@
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/market-range",
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/variations",
     "GET /v1/ops/shops/{shop_id}/shopee/exclusions",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/products/{item_id}/market-price",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/code/{code}",
@@ -2385,7 +2372,6 @@
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/settings",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -2418,6 +2404,7 @@
     "/v1/ops/shops/*/shopee/*",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -2430,8 +2417,7 @@
     "/v1/shops/*/shopee/ingest-tokens/revoke-inactive",
     "/v1/shops/*/shopee/invites",
     "/v1/shops/*/shopee/members/*",
-    "/v1/shops/*/shopee/openai-cap",
-    "/v1/shops/*/shopee/pairing-codes"
+    "/v1/shops/*/shopee/openai-cap"
    ],
    "url": "/ops/shops/:shopId/shopee/don-hang"
   },
@@ -2463,7 +2449,6 @@
     "GET /v1/ops/shops/{shop_id}/settings",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/funnel-check",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/prediction-coverage",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
@@ -2500,6 +2485,7 @@
     "/v1/ops/shops/*/shopee/*",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee",
@@ -2512,8 +2498,7 @@
     "/v1/shops/*/shopee/ingest-tokens",
     "/v1/shops/*/shopee/ingest-tokens/*",
     "/v1/shops/*/shopee/ingest-tokens/revoke-inactive",
-    "/v1/shops/*/shopee/invites",
-    "/v1/shops/*/shopee/members/*"
+    "/v1/shops/*/shopee/invites"
    ],
    "url": "/ops/shops/:shopId/shopee/lech-so-lieu"
   },
@@ -2593,7 +2578,6 @@
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/market-range",
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/variations",
     "GET /v1/ops/shops/{shop_id}/shopee/exclusions",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/products/{item_id}/market-price",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/code/{code}",
@@ -2718,7 +2702,6 @@
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/settings",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -2751,6 +2734,7 @@
     "/v1/ops/shops/*/shopee/*",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -2763,8 +2747,7 @@
     "/v1/shops/*/shopee/ingest-tokens/revoke-inactive",
     "/v1/shops/*/shopee/invites",
     "/v1/shops/*/shopee/members/*",
-    "/v1/shops/*/shopee/openai-cap",
-    "/v1/shops/*/shopee/pairing-codes"
+    "/v1/shops/*/shopee/openai-cap"
    ],
    "url": "/ops/shops/:shopId/shopee/quang-cao"
   },
@@ -2798,7 +2781,6 @@
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/settings",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -2831,6 +2813,7 @@
     "/v1/ops/shops/*/shopee/*",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -2843,8 +2826,7 @@
     "/v1/shops/*/shopee/ingest-tokens/revoke-inactive",
     "/v1/shops/*/shopee/invites",
     "/v1/shops/*/shopee/members/*",
-    "/v1/shops/*/shopee/openai-cap",
-    "/v1/shops/*/shopee/pairing-codes"
+    "/v1/shops/*/shopee/openai-cap"
    ],
    "url": "/ops/shops/:shopId/shopee/san-pham"
   },
@@ -2875,7 +2857,6 @@
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/settings",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/staff",
@@ -2908,6 +2889,7 @@
     "/v1/ops/shops/*/shopee/*",
     "/v1/ops/shops/<id>/shopee/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -2920,8 +2902,7 @@
     "/v1/shops/*/shopee/ingest-tokens/revoke-inactive",
     "/v1/shops/*/shopee/invites",
     "/v1/shops/*/shopee/members/*",
-    "/v1/shops/*/shopee/openai-cap",
-    "/v1/shops/*/shopee/pairing-codes"
+    "/v1/shops/*/shopee/openai-cap"
    ],
    "url": "/ops/shops/:shopId/shopee/tu-khoa"
   },
@@ -3073,7 +3054,6 @@
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/market-range",
     "GET /v1/ops/shops/{shop_id}/shopee/builder/products/{item_id}/variations",
     "GET /v1/ops/shops/{shop_id}/shopee/exclusions",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/orders",
     "GET /v1/ops/shops/{shop_id}/shopee/products/{item_id}/market-price",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations",
@@ -3160,7 +3140,6 @@
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/kols",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/kols/compare",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/products/{item_id}/kols",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/orders",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/view/analysis",
@@ -3231,7 +3210,6 @@
     "GET /v1/ops/me",
     "GET /v1/ops/overview",
     "GET /v1/ops/shops/{shop_id}/shopee/analytics/overview",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/shopee/recommendations/{card_id}",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/shops/{shop_id}/view/term",
@@ -3261,6 +3239,7 @@
     "/v1/ops/nhat-ky",
     "/v1/ops/shops/*",
     "/v1/ops/shops/{id}/shopee/*",
+    "/v1/ops/shops/{id}/shopee/keywords",
     "/v1/ops/thoi-han",
     "/v1/shops/*",
     "/v1/shops/*/shopee/connector-problems",
@@ -3277,8 +3256,7 @@
     "/v1/shops/*/shopee/pairing-codes",
     "/v1/shops/*/shopee/proposals",
     "/v1/shops/*/shopee/proposals/*/approvals",
-    "/v1/shops/*/shopee/proposals/*/executions",
-    "/v1/shops/*/shopee/proposals/*/measure"
+    "/v1/shops/*/shopee/proposals/*/executions"
    ],
    "url": "/ops/thoi-han"
   },
@@ -3527,7 +3505,6 @@
     "GET /v1/demo/shopee/products/{item_id}",
     "GET /v1/demo/shopee/ranking",
     "GET /v1/demo/shopee/recommendations/{card_id}",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/terms",
     "GET /v1/shops/me",
@@ -3568,8 +3545,8 @@
     "/v1/ops/shops/{id}/shopee/*",
     "/v1/ops/shops/{id}/shopee/<slug>",
     "/v1/ops/shops/{id}/shopee/analytics/*",
-    "/v1/ops/shops/{id}/shopee/phan-tich",
-    "/v1/ops/shops/{id}/xem"
+    "/v1/ops/shops/{id}/shopee/keywords",
+    "/v1/ops/shops/{id}/shopee/phan-tich"
    ],
    "url": "/quang-cao"
   },
@@ -3970,7 +3947,6 @@
     "GET /v1/me/privacy",
     "GET /v1/ops/shops/{shop_id}/inputs",
     "GET /v1/ops/shops/{shop_id}/planned-changes",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/terms",
     "GET /v1/shops/me",
@@ -4294,7 +4270,6 @@
     "GET /v1/demo/shopee/products/{item_id}",
     "GET /v1/demo/shopee/ranking",
     "GET /v1/demo/shopee/recommendations/{card_id}",
-    "GET /v1/ops/shops/{shop_id}/shopee/keywords",
     "GET /v1/ops/shops/{shop_id}/terms",
     "GET /v1/ops/terms",
     "GET /v1/shops/me",
@@ -4335,8 +4310,8 @@
     "/v1/ops/shops/{id}/shopee/*",
     "/v1/ops/shops/{id}/shopee/<slug>",
     "/v1/ops/shops/{id}/shopee/analytics/*",
-    "/v1/ops/shops/{id}/shopee/phan-tich",
-    "/v1/ops/shops/{id}/xem"
+    "/v1/ops/shops/{id}/shopee/keywords",
+    "/v1/ops/shops/{id}/shopee/phan-tich"
    ],
    "url": "/tu-khoa"
   },
@@ -17875,69 +17850,6 @@
    ]
   },
   {
-   "callers": [
-    "demo:(app shell)",
-    "demo:/don-hang",
-    "demo:/luong-san-pham",
-    "demo:/ops",
-    "demo:/ops/chi-phi",
-    "demo:/ops/dang-ky-dung-thu",
-    "demo:/ops/mo-phong",
-    "demo:/ops/nhan-vien",
-    "demo:/ops/nhat-ky",
-    "demo:/ops/shops/:shopId",
-    "demo:/ops/shops/:shopId/chu-ky",
-    "demo:/ops/shops/:shopId/mo-phong",
-    "demo:/ops/shops/:shopId/shopee/de-xuat",
-    "demo:/ops/shops/:shopId/shopee/don-hang",
-    "demo:/ops/shops/:shopId/shopee/lech-so-lieu",
-    "demo:/ops/shops/:shopId/shopee/phan-tich",
-    "demo:/ops/shops/:shopId/shopee/quang-cao",
-    "demo:/ops/shops/:shopId/shopee/san-pham",
-    "demo:/ops/shops/:shopId/shopee/tu-khoa",
-    "demo:/ops/shops/:shopId/xem",
-    "demo:/ops/thoi-han",
-    "demo:/quang-cao",
-    "demo:/settings",
-    "demo:/tu-khoa"
-   ],
-   "file": "ops_shopee_keywords",
-   "fn": "ops_shopee_keywords",
-   "method": "GET",
-   "module": "shopee",
-   "path": "/v1/ops/shops/{shop_id}/shopee/keywords",
-   "services": [
-    "ops",
-    "shop_keywords",
-    "shopee_builder"
-   ],
-   "tables_direct": [],
-   "tables_via_services": [
-    "agent_messages",
-    "card_content_specs",
-    "content_analyses",
-    "decision_reasons",
-    "ingest_tokens",
-    "market_keyword_metrics",
-    "ops_audit_log",
-    "ops_shop_daily_summary",
-    "ops_shop_invites",
-    "ops_shop_settings",
-    "ops_sim_scenarios",
-    "ops_staff",
-    "ops_system_settings",
-    "platform_items",
-    "platform_period_metrics",
-    "shop_daily_products",
-    "shop_daily_streams",
-    "shop_diagnosis_reports",
-    "shop_keyword_seeds",
-    "shop_proposals",
-    "shop_rules",
-    "shopee_reco_calibrations"
-   ]
-  },
-  {
    "callers": [],
    "file": "ops_shopee_keywords",
    "fn": "ops_generate_keyword_seeds",
@@ -23581,11 +23493,6 @@
   ],
   [
    "card_measure",
-   "forecast",
-   1
-  ],
-  [
-   "card_measure",
    "shopee_analytics",
    2
   ],
@@ -23881,11 +23788,6 @@
   ],
   [
    "ingest",
-   "market_stats",
-   1
-  ],
-  [
-   "ingest",
    "onboarding",
    1
   ],
@@ -24167,7 +24069,7 @@
   [
    "optimize_product",
    "forecast",
-   3
+   1
   ],
   [
    "optimize_product",
@@ -24561,22 +24463,12 @@
   ],
   [
    "shopee_builder",
-   "forecast",
-   1
-  ],
-  [
-   "shopee_builder",
    "ingest",
    2
   ],
   [
    "shopee_builder",
    "llm_gate",
-   1
-  ],
-  [
-   "shopee_builder",
-   "market_stats",
    1
   ],
   [
@@ -24712,7 +24604,7 @@
   [
    "shopee_recommendations",
    "forecast",
-   5
+   3
   ],
   [
    "shopee_recommendations",
@@ -25095,7 +24987,6 @@
   {
    "files": 4,
    "imports": {
-    "forecast": 1,
     "shopee_analytics": 2,
     "shopee_recommendations": 1
    },
@@ -25315,7 +25206,6 @@
     "card_events": 1,
     "consent": 1,
     "kpi_cache": 6,
-    "market_stats": 1,
     "onboarding": 1,
     "ops": 11,
     "order_costs": 1,
@@ -25516,7 +25406,7 @@
    "imports": {
     "agent": 2,
     "change_strength": 1,
-    "forecast": 3,
+    "forecast": 1,
     "metrics": 2,
     "ops": 1,
     "shop_diagnosis": 2,
@@ -25823,10 +25713,8 @@
    "files": 51,
    "imports": {
     "agent": 4,
-    "forecast": 1,
     "ingest": 2,
     "llm_gate": 1,
-    "market_stats": 1,
     "metrics": 2,
     "ops": 2,
     "shop_rules": 1,
@@ -25927,7 +25815,7 @@
     "card_events": 7,
     "card_measure": 2,
     "content_cards": 1,
-    "forecast": 5,
+    "forecast": 3,
     "ingest": 10,
     "kpi_cache": 5,
     "metrics": 3,
@@ -26622,21 +26510,21 @@
    "table": "llm_call_log"
   },
   {
-   "file": "backend/src/juli_backend/models/market.py",
+   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
    "model": "MarketKeywordMetric",
    "module": "market",
    "schema": "public",
    "table": "market_keyword_metrics"
   },
   {
-   "file": "backend/src/juli_backend/models/market.py",
+   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
    "model": "MarketKeywordSnapshot",
    "module": "market",
    "schema": "public",
    "table": "market_keyword_snapshots"
   },
   {
-   "file": "backend/src/juli_backend/models/market.py",
+   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
    "model": "MarketListingSnapshot",
    "module": "market",
    "schema": "public",

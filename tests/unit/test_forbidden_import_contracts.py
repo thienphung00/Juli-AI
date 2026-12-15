@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.support.forbidden_imports import Violation, check, load_contracts
+import pytest
+
+from tests.support.forbidden_imports import ContractConfigError, Violation, check, load_contracts
 
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".importlinter.toml"
@@ -27,6 +29,7 @@ outbound_baseline = ["juli_backend.services.legacy", "juli_backend.services.unus
 """
 
 _SYNTHETIC_FILES = {
+    "src/juli_backend/core/__init__.py": "",
     "src/juli_backend/domains/demo/__init__.py": "",
     "src/juli_backend/domains/demo/facade.py": "from juli_backend.domains.demo.services import x\n",
     "src/juli_backend/domains/demo/services/x.py": (
@@ -91,3 +94,40 @@ def test_a_planted_deep_import_is_caught_for_every_contract() -> None:
         found = check(CONFIG, REPO, planted={rel: f"import {target}\n"})
 
         assert Violation(name, "inbound", rel, target) in found, name
+
+
+def test_a_config_with_no_forbidden_block_is_refused(tmp_path: Path) -> None:
+    config = tmp_path / ".importlinter.toml"
+    config.write_text('[contract]\nscan_root = "src/juli_backend"\n', encoding="utf-8")
+    _write(tmp_path, _SYNTHETIC_FILES)
+
+    with pytest.raises(ContractConfigError) as excinfo:
+        check(config, tmp_path)
+
+    assert "no [forbidden.*] block" in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    ("key", "missing"),
+    [
+        ("domain", "juli_backend.domains.nowhere"),
+        ("internals", "juli_backend.services.nowhere"),
+        ("allowed", "juli_backend.nowhere"),
+    ],
+)
+def test_a_block_naming_a_module_that_does_not_exist_is_refused(
+    tmp_path: Path, key: str, missing: str
+) -> None:
+    value = f'"{missing}"' if key == "domain" else f'["{missing}"]'
+    lines = [
+        f"{key} = {value}" if line.startswith(f"{key} =") else line
+        for line in _SYNTHETIC_CONFIG.splitlines()
+    ]
+    config = tmp_path / ".importlinter.toml"
+    config.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _write(tmp_path, _SYNTHETIC_FILES)
+
+    with pytest.raises(ContractConfigError) as excinfo:
+        check(config, tmp_path)
+
+    assert f"[forbidden.demo] {key} names no module in the tree: {missing}" in str(excinfo.value)

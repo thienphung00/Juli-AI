@@ -38,6 +38,10 @@ class Violation:
     target: str
 
 
+class ContractConfigError(ValueError):
+    """The contract file cannot prove anything: no block, or a block naming no real module."""
+
+
 def load_contracts(config: Path) -> dict[str, dict]:
     """``{name: block}`` of every ``[forbidden.*]`` block."""
     data = tomllib.loads(config.read_text(encoding="utf-8"))
@@ -91,6 +95,8 @@ def check(
     """
     data = tomllib.loads(config.read_text(encoding="utf-8"))
     contracts = dict(data.get("forbidden", {}))
+    if not contracts:
+        raise ContractConfigError(f"{config.name} has no [forbidden.*] block: nothing to check")
     scan_root = repo / data["contract"]["scan_root"]
     src = scan_root.parent
     files = {
@@ -104,6 +110,16 @@ def check(
         mod = _module_name((repo / rel).relative_to(src).as_posix())
         modules, candidates = imported(source, mod, is_package=rel.endswith("__init__.py"))
         parsed[rel] = (mod, modules, candidates)
+
+    present = [mod for mod, _, _ in parsed.values()]
+    for name, block in sorted(contracts.items()):
+        for key in ("domain", "internals", "allowed"):
+            value = block.get(key, [])
+            for target in [value] if isinstance(value, str) else value:
+                if not any(_under(mod, [target]) for mod in present):
+                    raise ContractConfigError(
+                        f"[forbidden.{name}] {key} names no module in the tree: {target}"
+                    )
 
     out: list[Violation] = []
     for name, block in sorted(contracts.items()):

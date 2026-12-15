@@ -56,7 +56,7 @@ def test_router_identity_is_kept() -> None:
 
 
 def test_keyword_board_route_is_registered_once_on_the_ops_router() -> None:
-    from juli_backend.api.routes import ops_shopee_keywords as mod
+    mod = importlib.import_module("juli_backend.api.routes.ops_shopee_keywords")
 
     routes = list(mod.router.routes)
     paths = [(getattr(r, "path"), sorted(getattr(r, "methods"))) for r in routes]
