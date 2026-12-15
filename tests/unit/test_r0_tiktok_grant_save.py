@@ -15,6 +15,7 @@ Fixtures are synthetic (no live TikTok call): the exchange is a MagicMock.
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -169,6 +170,24 @@ async def test_callback_without_advertiser_ids_is_502(app, session, tenant, exch
     assert response.status_code == 502
     assert SECRET_TOKEN not in response.text
     assert await _count(session, TikTokBusinessGrant) == 0
+
+
+async def test_an_expired_state_is_refused_before_the_exchange(
+    app, session, tenant, exchange, no_backfill
+):
+    """A state older than its 600 s life is refused with 401 at the route, before the code
+    exchange; nothing is stored."""
+    user, shop = tenant
+    issued = int(time.time()) - 601
+    stale = mint_oauth_state(
+        user.id, secret=APP_SECRET, flow=ADVERTISER_FLOW, business_id=shop.id, now=issued
+    )
+    async with client_for(app) as client:
+        response = await client.get(CALLBACK, params={"auth_code": "ac-1", "state": stale})
+    assert response.status_code == 401
+    exchange.assert_not_called()
+    assert await _count(session, TikTokBusinessGrant) == 0
+    assert await _count(session, TikTokAdsLink) == 0
 
 
 @pytest.mark.parametrize("state", ["tampered.state", "your_custom_params"])
