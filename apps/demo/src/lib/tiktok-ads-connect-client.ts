@@ -15,7 +15,8 @@
 export const ADS_CONNECT_START_PATH = "/v1/auth/tiktok/business/start" as const;
 export const ADS_STATUS_PATH = "/v1/tiktok-ads/status" as const;
 
-export type AdsConnectionStatus = "connected" | "not_connected" | "error";
+/** `needs_reauth`: TikTok rejected the grant's token (owner Q153); the seller connects again. */
+export type AdsConnectionStatus = "connected" | "not_connected" | "needs_reauth" | "error";
 
 export interface AdsStatus {
   status: AdsConnectionStatus;

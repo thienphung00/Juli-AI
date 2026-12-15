@@ -226,6 +226,45 @@ async def test_invalid_token_is_counted_and_the_next_shop_still_runs(factory):
     assert len(await _rows(factory, healthy.id)) == 3
 
 
+async def test_mark_needs_reauth_changes_status_and_error_only(factory):
+    shop = await _linked_shop(factory)
+    async with factory() as session:
+        repo = TikTokBusinessGrantRepo(session)
+        grant = await repo.active(shop.id, "advertiser")
+        assert grant is not None
+        marked = await repo.mark_needs_reauth(grant.id, "token_invalid code=40105")
+        await session.commit()
+        assert (marked.status, marked.last_error) == (
+            "needs_reauth",
+            "token_invalid code=40105",
+        )
+        assert marked.access_token == "SYNTH_token"  # kept, still sealed at rest
+        assert await repo.active(shop.id, "advertiser") is None
+
+
+async def test_invalid_token_marks_the_grant_and_the_status_says_reconnect(factory):
+    """Q153 end to end: TikTok rejects the token -> the grant is needs_reauth -> the seller's
+    status is ``needs_reauth`` ("Kết nối lại"), and the next run does not call TikTok."""
+    shop = await _linked_shop(factory)
+    failing = FakeClient(fail=TikTokBusinessTokenInvalidError(40105, "Access token is invalid"))
+    summary = await tiktok_ads.run_tiktok_ads(
+        factory, client_factory=lambda token: failing, today=TODAY, shop_ids=[shop.id]
+    )
+    assert summary.needs_reauth == 1
+    async with factory() as session:
+        grant = await TikTokBusinessGrantRepo(session).latest(shop.id, "advertiser")
+        assert grant is not None and grant.status == "needs_reauth"
+        assert grant.last_error == "token_invalid code=40105"
+        assert "SYNTH_token" not in grant.last_error
+        status = await tiktok_ads.ads_status(session, shop.id)
+    assert status.status == tiktok_ads.STATUS_NEEDS_REAUTH == "needs_reauth"
+    again = FakeClient()
+    second = await tiktok_ads.run_tiktok_ads(
+        factory, client_factory=lambda token: again, today=TODAY, shop_ids=[shop.id]
+    )
+    assert (second.skipped_not_linked, again.calls) == (1, [])
+
+
 async def test_a_throttle_until_midnight_stops_the_run(factory):
     first = await _linked_shop(factory)
     second = await _linked_shop(factory)

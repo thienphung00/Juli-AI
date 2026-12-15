@@ -14,10 +14,18 @@ D467: every silver row carries its shop, business and platform, so the table gai
 
 ``roas_target``, ``currency`` and ``source IN ('api')`` already exist (migration 153).
 RLS is unchanged (tenant-direct, ``shop_id = app_current_shop_id()``, migration 140) and so are
-``juli_app``'s grants (SELECT, INSERT, UPDATE, DELETE): new columns inherit both.
+``juli_app``'s grants on ``campaign_metrics_daily`` (SELECT, INSERT, UPDATE, DELETE): the new
+columns inherit both.
+
+Owner Q153 (2026-12-15): when TikTok rejects an advertiser token the daily job marks the grant
+``needs_reauth`` (``TikTokBusinessGrantRepo.mark_needs_reauth``), so the seller sees "Kết nối
+lại". ``juli_app`` gains ``UPDATE (status, last_error)`` on ``tiktok_business_grants``, a column
+grant only (the 103 / 152 precedent): it can never rewrite a token. The UPDATE policy keyed to
+the shop scope already exists (migration 153).
 
 EXPAND-ONLY AND REVERSIBLE: nullable columns and CHECKs that hold for every existing row; no row
-is moved (rows written before 155 keep NULL; nothing reads them by platform yet).
+is moved (rows written before 155 keep NULL; nothing reads them by platform yet); the column
+grant is revoked on downgrade.
 """
 
 from __future__ import annotations
@@ -53,9 +61,27 @@ def upgrade() -> None:
         "COMMENT ON COLUMN public.campaign_metrics_daily.platform IS 'shopee or tiktok; set on "
         "every Business API row (R0); NULL only on a row stored before migration 155'"
     )
+    op.execute("""
+    DO $$
+    BEGIN
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'juli_app') THEN
+            GRANT UPDATE (status, last_error) ON public.tiktok_business_grants TO juli_app;
+        END IF;
+    END
+    $$;
+    """)
 
 
 def downgrade() -> None:
+    op.execute("""
+    DO $$
+    BEGIN
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'juli_app') THEN
+            REVOKE UPDATE (status, last_error) ON public.tiktok_business_grants FROM juli_app;
+        END IF;
+    END
+    $$;
+    """)
     op.drop_constraint("ck_campaign_metrics_daily_source_platform", "campaign_metrics_daily")
     op.drop_constraint("ck_campaign_metrics_daily_platform", "campaign_metrics_daily")
     op.drop_column("campaign_metrics_daily", "business_id")

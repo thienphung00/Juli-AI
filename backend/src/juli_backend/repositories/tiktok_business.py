@@ -16,9 +16,13 @@ from datetime import datetime
 
 from sqlalchemy.orm.attributes import set_committed_value
 
+from juli_backend.database.exceptions import NotFound
 from juli_backend.database.token_crypto import decrypt_token, encrypt_token
 from juli_backend.models.tiktok_business import TikTokAdsLink, TikTokBusinessGrant
 from juli_backend.repositories._base import ShopScopedRepo
+
+#: a grant TikTok rejected: the seller connects again (Q153, migration 155 column grant)
+NEEDS_REAUTH = "needs_reauth"
 
 
 def _open(grant: TikTokBusinessGrant) -> TikTokBusinessGrant:
@@ -103,6 +107,21 @@ class TikTokBusinessGrantRepo(ShopScopedRepo[TikTokBusinessGrant]):
             .limit(1)
         )
         return await self._one_or_none(stmt)
+
+    async def mark_needs_reauth(self, grant_id: uuid.UUID, error: str) -> TikTokBusinessGrant:
+        """Flip a grant TikTok rejected to ``needs_reauth`` (owner Q153).
+
+        Only ``status`` and ``last_error`` change (``juli_app`` holds UPDATE on those two
+        columns only, migration 155); the sealed token stays for diagnosis, and ``active()``
+        stops returning the grant. ``error`` must carry no token.
+        """
+        grant = await self._session.get(TikTokBusinessGrant, grant_id)
+        if grant is None:
+            raise NotFound(f"TikTok Business grant {grant_id} not found")
+        grant.status = NEEDS_REAUTH
+        grant.last_error = error
+        await self._session.flush()
+        return _open(grant)
 
 
 class TikTokAdsLinkRepo(ShopScopedRepo[TikTokAdsLink]):

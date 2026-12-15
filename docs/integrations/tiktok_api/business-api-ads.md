@@ -28,7 +28,7 @@ Rows are keyed `dimensions.campaign_id` + `dimensions.stat_time_day` (`YYYY-MM-D
 | Code | Meaning | Juli |
 |------|---------|------|
 | 40100 | rate limit | stop the run, retry after 00:00 UTC |
-| invalid access token | grant revoked or replaced | count `needs_reauth`, continue with the next shop; the seller sees "Kết nối lại" |
+| invalid access token | grant revoked or replaced | mark the grant `needs_reauth` (`last_error` = the code only), continue with the next shop; the seller sees "Kết nối lại" |
 
 ## Storage
 

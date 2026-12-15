@@ -26,10 +26,14 @@ callback stored the token as a `tiktok_credentials` row for a synthetic user and
    (migration 155 adds `platform` and `business_id` and two checks). A Connector row is never
    overwritten. Amounts are stored in the advertiser's currency, never converted. A new link starts
    `juli_backend.tiktok_ads_backfill` (90 days) once; an enqueue failure never fails the callback.
-3. **Throttle and token errors.** Code 40100 stops the run until the next 00:00 UTC; an invalid
-   token counts the shop as `needs_reauth` and the run continues with the next shop.
+3. **Throttle and token errors.** Code 40100 stops the run until the next 00:00 UTC. An invalid
+   token marks the grant that carried it `needs_reauth` (owner Q153, 2026-12-15: migration 155
+   grants `juli_app` `UPDATE (status, last_error)` on `tiktok_business_grants`, a column grant
+   only; `last_error` keeps the TikTok code, never the token) and the run continues with the next
+   shop. The status read then answers `needs_reauth` and the seller sees "Kết nối lại".
 4. **Status is read only.** `GET /v1/tiktok-ads/status` (seller, active shop) and
-   `GET /v1/ops/shops/{id}/tiktok-ads` (Ops, Xem+) answer connected / not_connected / error and the
+   `GET /v1/ops/shops/{id}/tiktok-ads` (Ops, Xem+) answer connected / not_connected /
+   needs_reauth / error and the
    newest stored day; no token or advertiser id leaves the server. The reviewer sample shop has no
    grant, so the seller status route is on the reviewer CLOSED list.
 5. **Secrets.** `TIKTOK_BUSINESS_APP_ID`, `TIKTOK_BUSINESS_APP_SECRET`,
@@ -39,6 +43,5 @@ callback stored the token as a `tiktok_credentials` row for a synthetic user and
 ## Consequences
 
 - TikTok ad spend reaches the same table the Shopee ads views read, keyed by `platform`.
-- Open follow-ups: marking a grant `needs_reauth` in the database (needs an UPDATE grant for
-  `juli_app` on `tiktok_business_grants`), writing `tiktok_ads_campaigns` config rows, and mapping
-  GMV Max `store_ids` to shops when one advertiser serves several shops.
+- Open follow-ups: writing `tiktok_ads_campaigns` config rows, and mapping GMV Max `store_ids` to
+  shops when one advertiser serves several shops.

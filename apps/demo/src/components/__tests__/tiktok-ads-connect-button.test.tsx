@@ -100,6 +100,18 @@ describe("TikTokAdsConnectButton", () => {
     expect(await screen.findByRole("button", { name: ADS_RECONNECT_LABEL })).toBeInTheDocument();
   });
 
+  it("asks to reconnect a grant TikTok rejected (needs_reauth)", async () => {
+    render(
+      <TikTokAdsConnectButton
+        accessToken="tok"
+        loadStatus={async () => status({ status: "needs_reauth" })}
+        navigate={vi.fn()}
+        shopId={SHOP}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: ADS_RECONNECT_LABEL })).toBeInTheDocument();
+  });
+
   it("says so when the start fails, without the server's detail", async () => {
     render(
       <TikTokAdsConnectButton
@@ -126,6 +138,15 @@ describe("OpsTikTokAdsStatusLine", () => {
     );
     expect(screen.queryByRole("button")).toBeNull();
     expect(loadStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a rejected grant as needing a reconnect", async () => {
+    render(
+      <OpsTikTokAdsStatusLine loadStatus={async () => status({ status: "needs_reauth" })} shopId={SHOP} />,
+    );
+    expect(await screen.findByTestId("ops-tiktok-ads-status")).toHaveTextContent(
+      "Quảng cáo TikTok: Cần kết nối lại",
+    );
   });
 
   it("reads not connected and error", async () => {

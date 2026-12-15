@@ -17,7 +17,8 @@ export const ADS_FAILED_COPY = "Chưa kết nối được. Vui lòng thử lạ
 
 /**
  * R0-tiktok-ads: the seller connects the active shop's TikTok ad account. Connected shows
- * "Đã kết nối" plus the newest synced day (dd/mm/yyyy); a grant in error shows "Kết nối lại".
+ * "Đã kết nối" plus the newest synced day (dd/mm/yyyy); a grant in error or rejected by TikTok
+ * (needs_reauth) shows "Kết nối lại".
  * No caption (owner rule: no explanations on screens).
  */
 export function TikTokAdsConnectButton({
@@ -79,7 +80,9 @@ export function TikTokAdsConnectButton({
         onClick={begin}
         type="button"
       >
-        {status?.status === "error" ? ADS_RECONNECT_LABEL : ADS_CONNECT_LABEL}
+        {status?.status === "error" || status?.status === "needs_reauth"
+          ? ADS_RECONNECT_LABEL
+          : ADS_CONNECT_LABEL}
       </button>
       {phase === "error" && (
         <p aria-live="assertive" className="connect-shop__error" role="alert">
@@ -93,6 +96,7 @@ export function TikTokAdsConnectButton({
 const OPS_STATUS_TEXT: Readonly<Record<AdsStatus["status"], string>> = {
   connected: "Đã kết nối",
   not_connected: "Chưa kết nối",
+  needs_reauth: "Cần kết nối lại",
   error: "Lỗi kết nối",
 };
 

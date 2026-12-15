@@ -59,9 +59,20 @@ def test_upgrade_adds_two_nullable_columns_and_two_checks_and_downgrade_undoes_t
         assert name in up and name in down
     assert "platform IN ('shopee', 'tiktok')" in up
     assert "source IS NULL OR platform IS NOT NULL" in up
-    # RLS and grants stay as 140 set them: 155 adds no policy, grant or table
-    for word in ("POLICY", "GRANT", "create_table", "SET NOT NULL"):
+    # RLS stays as 140 set it: 155 adds no policy and no table
+    for word in ("POLICY", "create_table", "SET NOT NULL"):
         assert word not in up
+
+
+def test_q153_juli_app_may_update_only_a_grants_status_and_error():
+    """Owner Q153: the daily job marks a rejected grant ``needs_reauth``. Column grant only
+    (the 103 / 152 precedent): ``juli_app`` can never rewrite a token or a shop."""
+    up, down = _body("upgrade"), _body("downgrade")
+    grant = "GRANT UPDATE (status, last_error) ON public.tiktok_business_grants TO juli_app"
+    revoke = "REVOKE UPDATE (status, last_error) ON public.tiktok_business_grants FROM juli_app"
+    assert up.count(grant) == 1 and down.count(revoke) == 1
+    assert up.count("GRANT ") == 1  # no other grant, no table-level UPDATE
+    assert "pg_roles WHERE rolname = 'juli_app'" in up and "pg_roles" in down
 
 
 def test_the_orm_matches_the_migration():

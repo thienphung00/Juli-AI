@@ -5,8 +5,8 @@
 - ``GET /v1/ops/shops/{shop_id}/tiktok-ads``    the same read for the Juli team (Xem+), the
   Ops shop page's status line; no action
 
-Both answer the grant status (``connected`` | ``not_connected`` | ``error``), the number of
-linked ad accounts and the newest day the daily job stored. No token, advertiser id or
+Both answer the grant status (``connected`` | ``not_connected`` | ``needs_reauth`` | ``error``),
+the number of linked ad accounts and the newest day the daily job stored. No token, advertiser id or
 figure leaves the server here.
 """
 

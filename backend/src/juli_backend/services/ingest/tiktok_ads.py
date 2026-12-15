@@ -17,9 +17,9 @@ the Connector wrote (``source`` NULL) is never overwritten. All reads are GET; n
 writes to TikTok. One shop's failure never stops the others; a throttle that lasts until UTC
 midnight (the daily quota) stops the run, and the next run reads the same window again.
 
-An invalid token is counted and logged as ``needs_reauth``; the grant's status is not updated
-in R0 (``juli_app`` holds no UPDATE on ``tiktok_business_grants``, migration 153), the seller
-sees "Kết nối lại" from the status read instead.
+An invalid token marks the grant that carried it ``needs_reauth`` (owner Q153; ``juli_app`` holds
+``UPDATE (status, last_error)`` from migration 155), is counted, and the seller's status read
+answers ``needs_reauth`` ("Kết nối lại") until a new grant replaces it.
 """
 
 from __future__ import annotations
@@ -45,7 +45,11 @@ from juli_backend.integrations.tiktok.business import (
     TikTokBusinessTokenInvalidError,
 )
 from juli_backend.models.shopee_metrics import CampaignMetricsDaily
-from juli_backend.repositories.tiktok_business import TikTokAdsLinkRepo, TikTokBusinessGrantRepo
+from juli_backend.repositories.tiktok_business import (
+    NEEDS_REAUTH,
+    TikTokAdsLinkRepo,
+    TikTokBusinessGrantRepo,
+)
 from juli_backend.services.businesses import shop_business_id_expr
 from juli_backend.services.ops import ops_role
 from juli_backend.services.ops.overview import list_shops
@@ -295,7 +299,9 @@ async def upsert_campaign_days(
 
 STATUS_CONNECTED = "connected"
 STATUS_NOT_CONNECTED = "not_connected"
-#: the newest grant is not active (revoked / replaced): the seller connects again
+#: TikTok rejected the newest grant's token (Q153): the seller connects again ("Kết nối lại")
+STATUS_NEEDS_REAUTH = "needs_reauth"
+#: the newest grant is revoked or has no linked ad account: the seller connects again
 STATUS_ERROR = "error"
 
 
@@ -324,6 +330,8 @@ async def ads_status(session: AsyncSession, shop_id: uuid.UUID) -> TikTokAdsStat
     ).scalar_one_or_none()
     if grant is None:
         status = STATUS_NOT_CONNECTED
+    elif grant.status == NEEDS_REAUTH:
+        status = STATUS_NEEDS_REAUTH
     elif grant.status != "active" or not links:
         status = STATUS_ERROR
     else:
@@ -350,21 +358,27 @@ async def sync_shop(
 ) -> int | None:
     """Read and store one shop's TikTok ads for ``[start, end]``; ``None`` when the shop has no
     active advertiser grant or link. ``advertiser_ids`` narrows the read (the backfill of new
-    links). Raises the client's typed errors to the caller."""
+    links). Raises the client's typed errors to the caller; a rejected token first marks the
+    grant that carried it ``needs_reauth`` (Q153)."""
     async with session_factory() as session, with_shop_scope(session, shop_id):
         grant = await TikTokBusinessGrantRepo(session).active(shop_id, "advertiser")
         links = await TikTokAdsLinkRepo(session).active(shop_id)
         token = grant.access_token if grant is not None else None
+        grant_id = grant.id if grant is not None else None
     linked = [link.advertiser_id for link in links]
     if advertiser_ids is not None:
         linked = [a for a in linked if a in set(advertiser_ids)]
-    if not token or not linked:
+    if not token or not linked or grant_id is None:
         return None
 
     client = client_factory(token)
     days: list[CampaignDay] = []
-    for advertiser_id in linked:
-        days.extend(await asyncio.to_thread(read_advertiser, client, advertiser_id, start, end))
+    try:
+        for advertiser_id in linked:
+            days.extend(await asyncio.to_thread(read_advertiser, client, advertiser_id, start, end))
+    except TikTokBusinessTokenInvalidError as exc:
+        await mark_needs_reauth(session_factory, shop_id, grant_id, exc.code)
+        raise
 
     async with session_factory() as session:
         business_id = await shop_business_id(session, shop_id)
@@ -372,6 +386,19 @@ async def sync_shop(
             written = await upsert_campaign_days(session, shop_id, days, business_id=business_id)
         await session.commit()
     return written
+
+
+async def mark_needs_reauth(
+    session_factory: SessionFactory, shop_id: uuid.UUID, grant_id: uuid.UUID, code: int
+) -> None:
+    """Mark the grant TikTok rejected (Q153). The error kept is the code only, never the
+    message or the token."""
+    async with session_factory() as session:
+        async with with_shop_scope(session, shop_id):
+            await TikTokBusinessGrantRepo(session).mark_needs_reauth(
+                grant_id, f"token_invalid code={code}"
+            )
+        await session.commit()
 
 
 async def tiktok_shop_ids(session_factory: SessionFactory) -> list[uuid.UUID]:

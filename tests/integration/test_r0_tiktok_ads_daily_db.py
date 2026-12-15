@@ -117,3 +117,27 @@ async def test_an_unknown_platform_is_refused(owner_engine, two_tenants):
                 {"shop": str(a.shop_id)},
             )
     assert "ck_campaign_metrics_daily_platform" in str(excinfo.value)
+
+
+async def test_q153_juli_app_updates_only_a_grants_status_and_error(owner_engine):
+    """Owner Q153: column UPDATE on ``tiktok_business_grants`` (155), never a table grant."""
+    with owner_engine.connect() as conn:
+        columns = {
+            row[0]
+            for row in conn.execute(
+                text(
+                    "SELECT column_name FROM information_schema.role_column_grants "
+                    "WHERE grantee = 'juli_app' AND table_schema = 'public' "
+                    "AND table_name = 'tiktok_business_grants' AND privilege_type = 'UPDATE'"
+                )
+            )
+        }
+        table_update = conn.execute(
+            text(
+                "SELECT count(*) FROM information_schema.role_table_grants "
+                "WHERE grantee = 'juli_app' AND table_schema = 'public' "
+                "AND table_name = 'tiktok_business_grants' AND privilege_type = 'UPDATE'"
+            )
+        ).scalar_one()
+    assert columns == {"status", "last_error"}
+    assert table_update == 0
