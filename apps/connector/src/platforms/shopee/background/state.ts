@@ -258,6 +258,8 @@ export interface ReaderSchedule {
   expiredKicks?: { day: string; n: number };
   /** 0.3.38 (contract 3.1): days accepted complete today per dataset; dropped from any later answer the same day. */
   readToday?: { day: string; datasets: Record<string, string[]> };
+  /** R0.N5: dataset -> days posted before they settled (A4); read again once settled. Local, trimmed. */
+  earlyReads?: Record<string, string[]>;
   /** 0.3.38 (contract 8): requests one catch-up day of a reader last cost. */
   dayCost?: Partial<Record<ReaderId, number>>;
   /** 0.3.29 (F4.2, contract C2): the backend's hole list of today (days missing per dataset). */
@@ -295,6 +297,8 @@ export interface ReaderSchedule {
   adsSettingsDay?: string;
   /** Ongoing / scheduled product campaigns from that list read: the ads_detail work list. */
   adsCampaigns?: { id: string; kind: string; name?: string }[];
+  /** R0.N4: the running / paused DVHT Shop+ campaigns from that list read: the ads_keywords work list. */
+  adsShopCampaigns?: { id: string; name?: string }[];
   /** Shop totals (0.3.11): the GMT+7 day they last posted, and the shop whose 30-day backfill is done. */
   totalsDay?: string;
   totalsBackfilledShop?: string;
