@@ -173,3 +173,4 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **silver** | cleaned, typed per-shop per-day rows, not aggregated. | a dashboard total |
 | **gold** | precomputed per-tab tables read by key lookup, rebuilt automatically by triggered jobs after a write. | a table a seller edits |
 | **main tabs** | Tổng quan, Phân tích, Quyết định (Đề xuất, Thực hiện, Đo lường), Tối ưu (hand-off), Dữ liệu shop, Juli chat; Shopee and TikTok are the two platforms. | |
+| **SKU-day** | one row per shop, SKU (variation) and day: the 21 per-model fields (placed, paid and confirmed sales, units, buyers, add-to-cart) kept from the Data Center product call `models[]`; the R0 silver dataset. | the product-day row (one product, all variations summed) |

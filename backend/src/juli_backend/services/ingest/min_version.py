@@ -44,6 +44,17 @@ VERSION_0_3_41 = (0, 3, 41)
 #: read-days call and obeys ``skip_reads`` (another computer reads today: no reader request; fills
 #: still run). It also keeps catch-up / history out of the main pass (second and evening passes).
 VERSION_0_3_42 = (0, 3, 42)
+#: R0 (D468, D473 Q1): the first Connector that reads the SKU-day, daily keyword and keyword
+#: settings datasets. The backend accepts them only from this version (release order: backend
+#: first); an older Connector's other posts are accepted unchanged and nothing is refused for a
+#: partial payload. No forced minimum: the minimum above does not move.
+VERSION_0_3_43 = (0, 3, 43)
+#: R0: dataset -> the first Connector version that may post it (the gateway reads this).
+DATASET_FLOORS: dict[str, tuple[int, int, int]] = {
+    "sku_performance": VERSION_0_3_43,
+    "ads_keyword_daily": VERSION_0_3_43,
+    "ads_keyword_settings": VERSION_0_3_43,
+}
 #: D378: the oldest Connector Juli still supports in full. A shop posting from an older one is
 #: "Connector outdated" in the Ops freshness alert (``freshness.alert_shop``). Raised by hand, on
 #: purpose NOT tied to the release in the Connector's `package.json`: a release bump must not
@@ -93,3 +104,14 @@ def refuses(version: str | None, *, from_connector: bool) -> bool:
     if parse(version) is None:
         return from_connector
     return is_too_old(version)
+
+
+def dataset_floor(dataset: str) -> tuple[int, int, int] | None:
+    """The first Connector version that may post ``dataset`` (R0 datasets), else None."""
+    return DATASET_FLOORS.get(dataset)
+
+
+def dataset_allowed(dataset: str, version: str | None) -> bool:
+    """False only for an R0 dataset from a Connector below its floor or naming no version."""
+    floor = dataset_floor(dataset)
+    return floor is None or at_least(version, floor)

@@ -103,6 +103,9 @@ READER_DATASETS: dict[str, tuple[str, ...]] = {
         "flash_sale",
     ),
     "item_lists": ("item_performance", "item_by_source"),
+    # R0 (D468): the SKU-day read and the Shop+ keyword reads (Connector >= 0.3.43)
+    "sku_performance": ("sku_performance",),
+    "ads_keywords": ("ads_keyword_daily", "ads_keyword_settings"),
     "affiliate": ("affiliate_order_lines",),
     "affiliate_kols": ("affiliate_partner_period",),
     "affiliate_dashboard": ("affiliate_shop_period",),
