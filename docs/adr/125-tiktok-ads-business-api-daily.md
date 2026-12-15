@@ -18,14 +18,25 @@ callback stored the token as a `tiktok_credentials` row for a synthetic user and
    seller may write that shop, exchanges the code and stores the long-term advertiser token sealed
    in `tiktok_business_grants` (kind `advertiser`, no refresh token, no expiry). Every advertiser id
    the token covers becomes a `tiktok_ads_links` row (added once; a reconnect adds a newer grant and
-   no duplicate link). No `tiktok_credentials` row and no synthetic user.
+   no duplicate link). No `tiktok_credentials` row and no synthetic user. When the shop has a
+   numeric TikTok shop id, the callback reads each advertiser's GMV Max stores
+   (`/gmv_max/store/list/`) and records on the link the store whose id equals that numeric id
+   (`tiktok_ads_links.store_id`, owner Q155, 2026-12-15); a failed read maps nothing and the grant
+   is stored all the same.
 2. **One daily job, one table.** `juli_backend.tiktok_ads_daily` (beat 23:13 UTC = 06:13 GMT+7)
-   reads, per linked advertiser, the GMV Max PRODUCT and LIVE reports and the integrated auction
-   report for the last 7 days, and upserts one `campaign_metrics_daily` row per
+   reads, per linked advertiser, the GMV Max PRODUCT and LIVE reports once per store that maps to
+   the shop (the link's `store_id`, else `shops.tiktok_numeric_shop_id`; the report's documented
+   parameter is the list `store_ids` and no `store_id` dimension is documented, so it is called
+   with one store at a time) and the integrated auction report, for the last 7 days, and upserts one `campaign_metrics_daily` row per
    (shop, day, campaign) that spent or sold, with `source = 'api'` and `platform = 'tiktok'`
    (migration 155 adds `platform` and `business_id` and two checks). A Connector row is never
    overwritten. Amounts are stored in the advertiser's currency, never converted. A new link starts
    `juli_backend.tiktok_ads_backfill` (90 days) once; an enqueue failure never fails the callback.
+   A store of the advertiser that maps to no linking shop is another TikTok shop: it is never
+   read, and the run logs how many (`unmapped_stores`, a count, never an id). An advertiser whose
+   GMV Max stores all map elsewhere writes nothing, auction ads included; one with no GMV Max
+   store writes its auction ads. No new migration: `store_id` already exists (153) and is set at
+   INSERT, and a link is unique per (shop, advertiser), so no store index is needed.
 3. **Throttle and token errors.** Code 40100 stops the run until the next 00:00 UTC. An invalid
    token marks the grant that carried it `needs_reauth` (owner Q153, 2026-12-15: migration 155
    grants `juli_app` `UPDATE (status, last_error)` on `tiktok_business_grants`, a column grant
@@ -45,5 +56,6 @@ callback stored the token as a `tiktok_credentials` row for a synthetic user and
 ## Consequences
 
 - TikTok ad spend reaches the same table the Shopee ads views read, keyed by `platform`.
-- Open follow-ups: writing `tiktok_ads_campaigns` config rows, and mapping GMV Max `store_ids` to
-  shops when one advertiser serves several shops.
+- Open follow-ups: writing `tiktok_ads_campaigns` config rows; confirming on a live grant that a
+  GMV Max `store_id` equals the Open Platform numeric shop id (the corpus notes do not say so).
+  Until then a shop whose store does not match writes no GMV Max rows and is counted unmapped.

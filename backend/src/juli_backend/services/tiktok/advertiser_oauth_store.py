@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.core.security.exceptions import Unauthorized
 from juli_backend.database.exceptions import NotFound
 from juli_backend.database.tenant_context import with_shop_scope, with_user_scope
+from juli_backend.models.platform_kernel import Shop
 from juli_backend.repositories.repos import ShopsRepo, UsersRepo
 from juli_backend.repositories.tiktok_business import TikTokAdsLinkRepo, TikTokBusinessGrantRepo
 
@@ -59,8 +61,9 @@ def _scopes_to_str(scopes: object) -> str | None:
 
 async def ensure_shop_writable_by(
     session: AsyncSession, *, user_id: uuid.UUID, shop_id: uuid.UUID
-) -> None:
+) -> Shop:
     """The callback's ``require_writable_shop``: the state's shop must be the user's, writable.
+    Returns that shop (its numeric TikTok shop id maps the advertiser's store, Q155).
 
     TikTok redirects the browser straight to the callback, with no Juli bearer token, so the
     user and shop come from the signed state and are checked again here (an other-shop, a
@@ -70,7 +73,8 @@ async def ensure_shop_writable_by(
     from juli_backend.services.subscriptions import is_read_only
 
     shops = await ShopsRepo(session).list_for_authorization(user_id)
-    if not any(shop.id == shop_id for shop in shops):
+    shop = next((s for s in shops if s.id == shop_id), None)
+    if shop is None:
         logger.warning(
             "tiktok_business_advertiser_shop_refused",
             extra={"user_id": str(user_id), "shop_id": str(shop_id)},
@@ -87,6 +91,7 @@ async def ensure_shop_writable_by(
         read_only = await is_read_only(session, shop_id)
     if read_only:
         raise Unauthorized("The shop is read-only")
+    return shop
 
 
 async def persist_advertiser_oauth_tokens(
@@ -95,8 +100,12 @@ async def persist_advertiser_oauth_tokens(
     *,
     user_id: uuid.UUID,
     shop_id: uuid.UUID,
+    store_ids: Mapping[str, str] | None = None,
 ) -> AdvertiserGrantSaved | None:
     """Store the advertiser grant and its links for ``shop_id``; ``None`` when nothing can be.
+
+    ``store_ids`` maps an advertiser to its GMV Max store that is this shop (owner Q155); a link
+    is created with that store, or with none when the advertiser has no such store.
 
     A token answer with no access token or no advertiser id returns ``None`` (the route
     answers 502, never "ok" with nothing stored). The caller has already run
@@ -127,7 +136,11 @@ async def persist_advertiser_oauth_tokens(
         new_ids: list[str] = []
         for advertiser_id in advertiser_ids:
             _, created = await links.add_if_missing(
-                shop_id, advertiser_id, grant_id=grant.id, linked_by=str(user_id)
+                shop_id,
+                advertiser_id,
+                grant_id=grant.id,
+                linked_by=str(user_id),
+                store_id=(store_ids or {}).get(advertiser_id),
             )
             if created:
                 new_ids.append(advertiser_id)

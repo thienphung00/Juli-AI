@@ -45,9 +45,16 @@ def _row(cid: str, day: str, **metrics: str) -> dict[str, Any]:
 class FakeClient:
     """Answers like the Business API for one advertiser; records every call."""
 
-    def __init__(self, *, currency: str = "VND", fail: Exception | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        currency: str = "VND",
+        fail: Exception | None = None,
+        stores: tuple[str, ...] = ("store-1",),
+    ) -> None:
         self.currency = currency
         self.fail = fail
+        self.stores = list(stores)
         self.calls: list[tuple[str, Any]] = []
 
     def advertiser_info(self, ids):
@@ -58,10 +65,14 @@ class FakeClient:
 
     def gmv_max_store_ids(self, adv):
         self.calls.append(("store_ids", adv))
-        return ["store-1"]
+        return list(self.stores)
 
     def gmv_max_report(self, adv, store_ids, start, end, *, promotion_type):
         self.calls.append(("gmv_max", (promotion_type, start, end)))
+        self.calls.append(("gmv_max_stores", tuple(store_ids)))
+        if list(store_ids) != ["store-1"]:
+            # another TikTok shop's GMV Max: never this shop's rows
+            return [_row(f"c-other-{promotion_type}", "2026-03-09", cost="7", gross_revenue="9")]
         if promotion_type == "PRODUCT":
             return [
                 _row(
@@ -97,16 +108,18 @@ def factory(engine):
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
-async def _linked_shop(factory, *, advertisers=(ADV,), grant=True):
+async def _linked_shop(
+    factory, *, advertisers=(ADV,), grant=True, store_id="store-1", numeric_shop_id=None
+):
     async with factory() as session:
-        user, shop = await make_tenant(session)
+        user, shop = await make_tenant(session, tiktok_numeric_shop_id=numeric_shop_id)
         if grant:
             saved = await TikTokBusinessGrantRepo(session).add_advertiser(
                 shop.id, "SYNTH_token", authorized_by_user_id=user.id
             )
             for adv in advertisers:
                 await TikTokAdsLinkRepo(session).add_if_missing(
-                    shop.id, adv, grant_id=saved.id, linked_by=str(user.id)
+                    shop.id, adv, grant_id=saved.id, linked_by=str(user.id), store_id=store_id
                 )
         await session.commit()
         return shop
@@ -224,6 +237,59 @@ async def test_invalid_token_is_counted_and_the_next_shop_still_runs(factory):
     assert (summary.needs_reauth, summary.synced) == (1, 1)
     assert await _rows(factory, broken.id) == []
     assert len(await _rows(factory, healthy.id)) == 3
+
+
+async def test_one_advertiser_two_stores_writes_only_the_mapped_store(factory, caplog):
+    """Owner Q155: the GMV Max report is read per store; only the store that maps to the linking
+    shop is written, the other is counted unmapped (logged as a count, never an id)."""
+    shop = await _linked_shop(factory)
+    client = FakeClient(stores=("store-1", "store-2"))
+    with caplog.at_level("INFO", logger=tiktok_ads.logger.name):
+        summary = await tiktok_ads.run_tiktok_ads(
+            factory, client_factory=lambda token: client, today=TODAY, shop_ids=[shop.id]
+        )
+    assert {c[1] for c in client.calls if c[0] == "gmv_max_stores"} == {("store-1",)}
+    rows = await _rows(factory, shop.id)
+    assert [r.campaign_id for r in rows] == ["c-auction", "c-live", "c-prod"]
+    assert (summary.rows_written, summary.unmapped_stores) == (3, 1)
+    unmapped = [r for r in caplog.records if r.getMessage() == "tiktok_ads_daily_unmapped_stores"]
+    assert [r.unmapped_store_count for r in unmapped] == [1]
+    assert all("store-2" not in str(r.__dict__) for r in caplog.records)
+
+
+async def test_no_store_maps_writes_nothing_and_logs_the_count(factory, caplog):
+    shop = await _linked_shop(factory, store_id=None)
+    client = FakeClient(stores=("store-8", "store-9"))
+    with caplog.at_level("INFO", logger=tiktok_ads.logger.name):
+        summary = await tiktok_ads.run_tiktok_ads(
+            factory, client_factory=lambda token: client, today=TODAY, shop_ids=[shop.id]
+        )
+    assert await _rows(factory, shop.id) == []
+    assert [c for c in client.calls if c[0] in ("gmv_max", "integrated")] == []
+    assert (summary.rows_written, summary.unmapped_stores) == (0, 2)
+    unmapped = [r for r in caplog.records if r.getMessage() == "tiktok_ads_daily_unmapped_stores"]
+    assert [r.unmapped_store_count for r in unmapped] == [2]
+    assert all("store-8" not in str(r.__dict__) for r in caplog.records)
+
+
+async def test_a_link_without_a_store_maps_by_the_shops_numeric_id(factory):
+    shop = await _linked_shop(factory, store_id=None, numeric_shop_id="store-1")
+    client = FakeClient(stores=("store-2", "store-1"))
+    summary = await tiktok_ads.run_tiktok_ads(
+        factory, client_factory=lambda token: client, today=TODAY, shop_ids=[shop.id]
+    )
+    assert (summary.rows_written, summary.unmapped_stores) == (3, 1)
+    assert {c[1] for c in client.calls if c[0] == "gmv_max_stores"} == {("store-1",)}
+
+
+async def test_an_advertiser_with_no_gmv_max_store_still_writes_its_auction_ads(factory):
+    shop = await _linked_shop(factory, store_id=None)
+    client = FakeClient(stores=())
+    summary = await tiktok_ads.run_tiktok_ads(
+        factory, client_factory=lambda token: client, today=TODAY, shop_ids=[shop.id]
+    )
+    assert [r.campaign_id for r in await _rows(factory, shop.id)] == ["c-auction"]
+    assert summary.unmapped_stores == 0
 
 
 async def test_mark_needs_reauth_changes_status_and_error_only(factory):

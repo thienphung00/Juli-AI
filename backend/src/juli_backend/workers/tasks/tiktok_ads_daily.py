@@ -17,16 +17,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import uuid
-from typing import Any
 
-from juli_backend.integrations.tiktok.business import (
-    BASE_URL_ENV,
-    MinuteRateBucket,
-    RedisRateBucket,
-    TikTokBusinessClient,
-)
 from juli_backend.services.ingest import tiktok_ads
 from juli_backend.workers.celery_app import celery_app
 from juli_backend.workers.tasks.database import get_async_database_url
@@ -38,20 +30,7 @@ TIKTOK_ADS_BACKFILL_TASK = "juli_backend.tiktok_ads_backfill"
 
 
 def _client_factory() -> tiktok_ads.ClientFactory:
-    base_url = os.getenv(BASE_URL_ENV, "").strip() or None
-    redis_url = os.getenv("REDIS_URL", "").strip()
-    bucket: Any
-    if redis_url:
-        import redis
-
-        bucket = RedisRateBucket(redis.from_url(redis_url))
-    else:
-        bucket = MinuteRateBucket()
-
-    def build(token: str) -> TikTokBusinessClient:
-        return TikTokBusinessClient(token, base_url=base_url, bucket=bucket)
-
-    return build
+    return tiktok_ads.client_factory_from_env()
 
 
 def _counts(summary: tiktok_ads.TikTokAdsRunSummary) -> dict[str, int]:
@@ -62,6 +41,7 @@ def _counts(summary: tiktok_ads.TikTokAdsRunSummary) -> dict[str, int]:
         "needs_reauth": summary.needs_reauth,
         "failed": summary.failed,
         "rows_written": summary.rows_written,
+        "unmapped_stores": summary.unmapped_stores,
         "throttled": int(summary.throttled_until is not None),
     }
 

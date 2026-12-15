@@ -17,8 +17,8 @@ The advertiser token has no refresh token and no expiry; the refresh beat never 
 | Call | Path | Used for |
 |------|------|----------|
 | Advertiser info | `/advertiser/info/` | currency |
-| GMV Max stores | `/gmv_max/store/list/` | `store_ids` for the GMV Max report |
-| GMV Max report | `/gmv_max/report/get/` (`PRODUCT`, `LIVE`) | `cost` → spend, `gross_revenue` → GMV, `orders`, `roas_bid` → ROAS target |
+| GMV Max stores | `/gmv_max/store/list/` | the store that is the linking shop (its id = `shops.tiktok_numeric_shop_id`, kept on `tiktok_ads_links.store_id`); other stores are counted unmapped, never read (Q155) |
+| GMV Max report | `/gmv_max/report/get/` (`PRODUCT`, `LIVE`), once per mapped store (`store_ids=[store]`) | `cost` → spend, `gross_revenue` → GMV, `orders`, `roas_bid` → ROAS target |
 | Integrated report | `/report/integrated/get/` (`AUCTION_CAMPAIGN`) | `spend`, `impressions`, `clicks`, `onsite_shopping` → orders, `total_onsite_shopping_value` → GMV |
 
 Rows are keyed `dimensions.campaign_id` + `dimensions.stat_time_day` (`YYYY-MM-DD 00:00:00`).

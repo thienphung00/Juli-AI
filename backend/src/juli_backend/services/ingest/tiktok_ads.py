@@ -6,9 +6,16 @@ one active ``tiktok_ads_links`` row:
 
 1. read the advertiser's currency (``/advertiser/info/``) and the TikTok Shop stores it runs
    GMV Max for (``/gmv_max/store/list/``, exclusive advertiser only);
-2. read GMV Max per campaign x day for PRODUCT and LIVE (``/gmv_max/report/get/``) and auction
-   ads per campaign x day (``/report/integrated/get/``, ``AUCTION_CAMPAIGN``);
-3. upsert one row per (shop, day, campaign) with ``source='api'``, ``platform='tiktok'``, the
+2. keep the store that IS this shop (owner Q155): the link's ``store_id`` (set by the callback),
+   else the store whose id is the shop's ``tiktok_numeric_shop_id``. Every other store belongs to
+   another TikTok shop: it is counted (``unmapped_stores``, logged as a count, never an id) and
+   never read. An advertiser whose GMV Max stores are all another shop's writes nothing; one with
+   no GMV Max store writes its auction ads;
+3. read GMV Max per campaign x day for PRODUCT and LIVE once per kept store
+   (``/gmv_max/report/get/`` with ``store_ids=[store]``: the documented parameter is a list and
+   no ``store_id`` dimension is documented) and auction ads per campaign x day
+   (``/report/integrated/get/``, ``AUCTION_CAMPAIGN``);
+4. upsert one row per (shop, day, campaign) with ``source='api'``, ``platform='tiktok'``, the
    shop's ``business_id`` and the advertiser's currency, NOT converted (D471: a currency other
    than the shop's is stored as TikTok reports it, never guessed into VND).
 
@@ -27,6 +34,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+import os
 import uuid
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
@@ -38,12 +46,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.integrations.tiktok.business import (
+    BASE_URL_ENV,
     GMV_MAX_PROMOTION_LIVE,
     GMV_MAX_PROMOTION_PRODUCT,
+    MinuteRateBucket,
+    RedisRateBucket,
     TikTokBusinessClient,
     TikTokBusinessThrottledError,
     TikTokBusinessTokenInvalidError,
 )
+from juli_backend.models.platform_kernel import Shop
 from juli_backend.models.shopee_metrics import CampaignMetricsDaily
 from juli_backend.repositories.tiktok_business import (
     NEEDS_REAUTH,
@@ -99,8 +111,51 @@ class TikTokAdsRunSummary:
     needs_reauth: int = 0
     failed: int = 0
     rows_written: int = 0
+    #: GMV Max stores of a linked advertiser that are another TikTok shop (Q155), never read
+    unmapped_stores: int = 0
     throttled_until: dt.datetime | None = None
     shop_ids_synced: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class AdvertiserRead:
+    """One advertiser's campaign days for this shop, and its stores that are another shop's."""
+
+    days: list[CampaignDay]
+    unmapped_stores: int = 0
+
+
+@dataclass(frozen=True)
+class ShopSync:
+    written: int
+    unmapped_stores: int = 0
+
+
+def client_factory_from_env() -> ClientFactory:
+    """Business API clients for advertiser tokens: ``TIKTOK_BUSINESS_API_BASE_URL`` (optional)
+    overrides the host; the per-app minute budget is shared through Redis when ``REDIS_URL`` is
+    set."""
+    base_url = os.getenv(BASE_URL_ENV, "").strip() or None
+    redis_url = os.getenv("REDIS_URL", "").strip()
+    bucket: Any
+    if redis_url:
+        import redis
+
+        bucket = RedisRateBucket(redis.from_url(redis_url))
+    else:
+        bucket = MinuteRateBucket()
+
+    def build(token: str) -> TikTokBusinessClient:
+        return TikTokBusinessClient(token, base_url=base_url, bucket=bucket)
+
+    return build
+
+
+def stores_for_shop(store_ids: Sequence[str], target: str | None) -> tuple[list[str], int]:
+    """Split an advertiser's GMV Max stores into this shop's (``target``) and a count of the
+    others (Q155). No target: none of them is this shop's."""
+    mine = [store for store in store_ids if target is not None and store == target]
+    return mine, len(store_ids) - len(mine)
 
 
 def window(today: dt.date, days: int) -> tuple[dt.date, dt.date]:
@@ -197,32 +252,47 @@ def auction_rows(report: Iterable[dict[str, Any]], *, currency: str | None) -> l
 
 
 def read_advertiser(
-    client: TikTokBusinessClient, advertiser_id: str, start: dt.date, end: dt.date
-) -> list[CampaignDay]:
-    """Every campaign day of one advertiser in ``[start, end]``; GET calls only."""
+    client: TikTokBusinessClient,
+    advertiser_id: str,
+    start: dt.date,
+    end: dt.date,
+    *,
+    store_id: str | None,
+) -> AdvertiserRead:
+    """One advertiser's campaign days in ``[start, end]`` for the shop whose GMV Max store is
+    ``store_id`` (Q155); GET calls only. The GMV Max report is read once per kept store."""
     info = client.advertiser_info([advertiser_id])
     currency = next(
         (str(r["currency"]) for r in info if r.get("currency")),
         None,
     )
-    days: list[CampaignDay] = []
     store_ids = client.gmv_max_store_ids(advertiser_id)
-    if store_ids:
+    mine, unmapped = stores_for_shop(store_ids, store_id)
+    if store_ids and not mine:
+        # every GMV Max store of this advertiser is another shop's: none of its ads are ours
+        return AdvertiserRead(days=[], unmapped_stores=unmapped)
+    days: list[CampaignDay] = []
+    for store in mine:
         for promotion, ad_type in (
             (GMV_MAX_PROMOTION_PRODUCT, AD_TYPE_GMV_MAX_PRODUCT),
             (GMV_MAX_PROMOTION_LIVE, AD_TYPE_GMV_MAX_LIVE),
         ):
             report = client.gmv_max_report(
-                advertiser_id, store_ids, start, end, promotion_type=promotion
+                advertiser_id, [store], start, end, promotion_type=promotion
             )
             days.extend(gmv_max_rows(report, ad_type=ad_type, currency=currency))
     days.extend(
         auction_rows(client.integrated_report(advertiser_id, start, end), currency=currency)
     )
-    return days
+    return AdvertiserRead(days=days, unmapped_stores=unmapped)
 
 
-# -- writing ---------------------------------------------------------------------------------
+async def shop_numeric_id(session: AsyncSession, shop_id: uuid.UUID) -> str | None:
+    """The shop's numeric TikTok shop id: the GMV Max ``store_id`` that is this shop (Q155)."""
+    async with ops_role(session):
+        return (
+            await session.execute(select(Shop.tiktok_numeric_shop_id).where(Shop.id == shop_id))
+        ).scalar_one_or_none()
 
 
 async def shop_business_id(session: AsyncSession, shop_id: uuid.UUID) -> uuid.UUID | None:
@@ -355,7 +425,7 @@ async def sync_shop(
     end: dt.date,
     client_factory: ClientFactory,
     advertiser_ids: Sequence[str] | None = None,
-) -> int | None:
+) -> ShopSync | None:
     """Read and store one shop's TikTok ads for ``[start, end]``; ``None`` when the shop has no
     active advertiser grant or link. ``advertiser_ids`` narrows the read (the backfill of new
     links). Raises the client's typed errors to the caller; a rejected token first marks the
@@ -365,27 +435,42 @@ async def sync_shop(
         links = await TikTokAdsLinkRepo(session).active(shop_id)
         token = grant.access_token if grant is not None else None
         grant_id = grant.id if grant is not None else None
-    linked = [link.advertiser_id for link in links]
+    linked = {link.advertiser_id: link.store_id for link in links}
     if advertiser_ids is not None:
-        linked = [a for a in linked if a in set(advertiser_ids)]
+        wanted = set(advertiser_ids)
+        linked = {adv: store for adv, store in linked.items() if adv in wanted}
     if not token or not linked or grant_id is None:
         return None
+    async with session_factory() as session:
+        numeric_id = await shop_numeric_id(session, shop_id)
 
     client = client_factory(token)
     days: list[CampaignDay] = []
+    unmapped = 0
     try:
-        for advertiser_id in linked:
-            days.extend(await asyncio.to_thread(read_advertiser, client, advertiser_id, start, end))
+        for advertiser_id, link_store in linked.items():
+            target = link_store or numeric_id
+            read = await asyncio.to_thread(
+                read_advertiser, client, advertiser_id, start, end, store_id=target
+            )
+            days.extend(read.days)
+            unmapped += read.unmapped_stores
     except TikTokBusinessTokenInvalidError as exc:
         await mark_needs_reauth(session_factory, shop_id, grant_id, exc.code)
         raise
+    if unmapped:
+        # a count only: a store id names another seller's shop
+        logger.info(
+            "tiktok_ads_daily_unmapped_stores",
+            extra={"shop_id": str(shop_id), "unmapped_store_count": unmapped},
+        )
 
     async with session_factory() as session:
         business_id = await shop_business_id(session, shop_id)
         async with with_shop_scope(session, shop_id):
             written = await upsert_campaign_days(session, shop_id, days, business_id=business_id)
         await session.commit()
-    return written
+    return ShopSync(written=written, unmapped_stores=unmapped)
 
 
 async def mark_needs_reauth(
@@ -423,7 +508,7 @@ async def run_tiktok_ads(
     summary = TikTokAdsRunSummary(scanned=len(targets))
     for shop_id in targets:
         try:
-            written = await sync_shop(
+            synced = await sync_shop(
                 session_factory,
                 shop_id,
                 start=start,
@@ -447,11 +532,12 @@ async def run_tiktok_ads(
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
             continue
-        if written is None:
+        if synced is None:
             summary.skipped_not_linked += 1
             continue
         summary.synced += 1
-        summary.rows_written += written
+        summary.rows_written += synced.written
+        summary.unmapped_stores += synced.unmapped_stores
         summary.shop_ids_synced.append(str(shop_id))
     logger.info(
         "tiktok_ads_daily_complete",
@@ -462,6 +548,7 @@ async def run_tiktok_ads(
             "needs_reauth": summary.needs_reauth,
             "failed": summary.failed,
             "rows_written": summary.rows_written,
+            "unmapped_stores": summary.unmapped_stores,
             "throttled": summary.throttled_until is not None,
         },
     )

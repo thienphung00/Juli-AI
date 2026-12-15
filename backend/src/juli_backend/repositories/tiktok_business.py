@@ -136,11 +136,13 @@ class TikTokAdsLinkRepo(ShopScopedRepo[TikTokAdsLink]):
         *,
         grant_id: uuid.UUID,
         linked_by: str,
+        store_id: str | None = None,
     ) -> tuple[TikTokAdsLink, bool]:
         """Insert the link unless the shop already has one for ``advertiser_id``.
 
-        Returns ``(link, created)``. No UPDATE: ``juli_app`` holds SELECT and INSERT on
-        this table only (migration 153), so an existing link is returned unchanged.
+        ``store_id`` is the advertiser's GMV Max store that is this shop (owner Q155), when the
+        callback could read it. Returns ``(link, created)``. No UPDATE: ``juli_app`` holds SELECT
+        and INSERT on this table only (migration 153), so an existing link is returned unchanged.
         """
         existing = await self._one_or_none(
             self._scoped(shop_id, TikTokAdsLink.advertiser_id == advertiser_id)
@@ -152,6 +154,7 @@ class TikTokAdsLinkRepo(ShopScopedRepo[TikTokAdsLink]):
             shop_id=shop_id,
             grant_id=grant_id,
             advertiser_id=advertiser_id,
+            store_id=store_id,
             linked_by=linked_by,
         )
         return await self._add(link), True

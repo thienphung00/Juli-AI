@@ -236,6 +236,89 @@ async def test_token_not_in_logs(app, tenant, exchange, no_backfill, caplog):
         assert "SYNTH_auth_code_value" not in rendered
 
 
+class FakeStoreClient:
+    """Answers ``/gmv_max/store/list/`` (exclusive stores) per advertiser; synthetic ids."""
+
+    def __init__(self, stores: dict[str, list[str]], fail: Exception | None = None) -> None:
+        self.stores = stores
+        self.fail = fail
+        self.tokens: list[str] = []
+
+    def gmv_max_store_ids(self, advertiser_id: str) -> list[str]:
+        if self.fail is not None:
+            raise self.fail
+        return list(self.stores.get(advertiser_id, []))
+
+
+@pytest.fixture
+def store_client(monkeypatch):
+    """The callback's Business API client, recorded; never a live call."""
+    fake = FakeStoreClient(
+        {"9000000000001": ["8000000000002", "8000000000001"], "9000000000002": ["8000000000009"]}
+    )
+
+    def _build(token: str) -> FakeStoreClient:
+        fake.tokens.append(token)
+        return fake
+
+    monkeypatch.setattr(
+        "juli_backend.api.routes.auth_tiktok_business_advertiser._ads_client", _build
+    )
+    return fake
+
+
+async def test_the_link_records_the_store_that_maps_to_the_shop(
+    app, session, tenant, exchange, no_backfill, store_client
+):
+    """Owner Q155: at link creation the store list is read and the store whose id is the
+    shop's numeric TikTok shop id is kept on the link; an advertiser with none keeps NULL."""
+    user, shop = tenant
+    shop.tiktok_numeric_shop_id = "8000000000001"
+    await session.commit()
+    async with client_for(app) as client:
+        response = await client.get(
+            CALLBACK, params={"auth_code": "ac-1", "state": _state(user.id, shop.id)}
+        )
+    assert response.status_code == 200, response.text
+    links = await session.execute(select(TikTokAdsLink).order_by(TikTokAdsLink.advertiser_id))
+    assert [(link.advertiser_id, link.store_id) for link in links.scalars()] == [
+        ("9000000000001", "8000000000001"),
+        ("9000000000002", None),
+    ]
+    assert store_client.tokens == [SECRET_TOKEN]
+    assert "8000000000002" not in response.text
+
+
+async def test_a_shop_without_a_numeric_id_reads_no_store_list(
+    app, session, tenant, exchange, no_backfill, store_client
+):
+    user, shop = tenant
+    async with client_for(app) as client:
+        response = await client.get(
+            CALLBACK, params={"auth_code": "ac-1", "state": _state(user.id, shop.id)}
+        )
+    assert response.status_code == 200, response.text
+    assert store_client.tokens == []
+    links = (await session.execute(select(TikTokAdsLink))).scalars().all()
+    assert [link.store_id for link in links] == [None, None]
+
+
+async def test_a_store_list_failure_still_stores_the_grant(
+    app, session, tenant, exchange, no_backfill, store_client
+):
+    user, shop = tenant
+    shop.tiktok_numeric_shop_id = "8000000000001"
+    await session.commit()
+    store_client.fail = RuntimeError("network down")
+    async with client_for(app) as client:
+        response = await client.get(
+            CALLBACK, params={"auth_code": "ac-1", "state": _state(user.id, shop.id)}
+        )
+    assert response.status_code == 200, response.text
+    links = (await session.execute(select(TikTokAdsLink))).scalars().all()
+    assert len(links) == 2 and all(link.store_id is None for link in links)
+
+
 def test_refresh_beat_ignores_grants():
     """credential_refresh_beat refreshes ``tiktok_credentials`` through the Shop app endpoint;
     the advertiser grant (no refresh token) must never reach it, and the grant save path must

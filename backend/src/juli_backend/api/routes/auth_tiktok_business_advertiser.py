@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import uuid
+from collections.abc import Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,8 +20,11 @@ from juli_backend.integrations.tiktok import (
     AuthenticationError,
     TikTokBusinessAdvertiserAuth,
 )
+from juli_backend.integrations.tiktok.business import TikTokBusinessClient
 from juli_backend.models.models import Shop, User
+from juli_backend.services.ingest.tiktok_ads import client_factory_from_env
 from juli_backend.services.tiktok.advertiser_oauth_store import (
+    advertiser_ids_of,
     ensure_shop_writable_by,
     persist_advertiser_oauth_tokens,
 )
@@ -48,6 +53,33 @@ NOT_CONFIGURED_DETAIL = (
 #: TikTok answered with a token Juli cannot keep yet (e.g. a long-term advertiser token with no
 #: refresh token or expiry): say so, never "ok" with nothing stored.
 NOT_STORED_DETAIL = "TikTok Business token received but could not be stored"
+
+
+def _ads_client(token: str) -> TikTokBusinessClient:
+    """The Business API client for the new advertiser token (tests replace it)."""
+    return client_factory_from_env()(token)
+
+
+def _store_ids_for_shop(
+    token: str, advertiser_ids: Sequence[str], numeric_shop_id: str
+) -> dict[str, str]:
+    """Owner Q155: each advertiser's GMV Max store that is this shop (its id equals the shop's
+    numeric TikTok shop id), read from ``/gmv_max/store/list/``. GET only. Any failure maps
+    nothing: the grant is stored all the same and the daily job maps by the shop's id."""
+    try:
+        client = _ads_client(token)
+        return {
+            advertiser_id: numeric_shop_id
+            for advertiser_id in advertiser_ids
+            if numeric_shop_id in client.gmv_max_store_ids(advertiser_id)
+        }
+    except Exception as exc:
+        # type only: a message can carry ids
+        logger.warning(
+            "tiktok_business_advertiser_store_list_failed",
+            extra={"error_type": type(exc).__name__},
+        )
+        return {}
 
 
 def get_business_advertiser_oauth_service() -> TikTokBusinessAdvertiserOAuthService | None:
@@ -138,10 +170,17 @@ async def tiktok_business_advertiser_oauth_callback(
 
     try:
         user_id, shop_id = oauth_service.verify_state(state)
-        await ensure_shop_writable_by(session, user_id=user_id, shop_id=shop_id)
+        shop = await ensure_shop_writable_by(session, user_id=user_id, shop_id=shop_id)
+        numeric_shop_id = shop.tiktok_numeric_shop_id
         token_data = await oauth_service.exchange_code(code, user_id=user_id)
+        token = token_data.get("access_token")
+        store_ids: dict[str, str] = {}
+        if numeric_shop_id and isinstance(token, str) and token.strip():
+            store_ids = await asyncio.to_thread(
+                _store_ids_for_shop, token, advertiser_ids_of(token_data), numeric_shop_id
+            )
         saved = await persist_advertiser_oauth_tokens(
-            session, token_data, user_id=user_id, shop_id=shop_id
+            session, token_data, user_id=user_id, shop_id=shop_id, store_ids=store_ids
         )
         if saved is None:
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=NOT_STORED_DETAIL)
