@@ -9,6 +9,10 @@ component SKU x quantity. Packaging is per ORDER LINE and is never multiplied he
 seller says otherwise: "Combo 3 hộp" 3, "combo 10 hộp size L" 10, "Combo 2 30cm x5m" 2, "Set 3 ..."
 3; any other name 1. Only the words "combo" and "set" count - a "Bộ 2 màu" or a size such as
 "30cm" is not a pack.
+
+``line_pack_count`` (R0.B12) is the order-line profit reading only: it adds a bare "xN" and fills
+an empty variation name from the catalogue names of the line's variation SKU. The builder, the
+seller template and the unit-cost readers keep ``pack_count_from_name``.
 """
 
 from __future__ import annotations
@@ -40,6 +44,42 @@ def pack_count_from_name(name: str | None) -> int | None:
         return None
     count = int(match.group(1))
     return count if 1 <= count <= MAX_PACK_COUNT else None
+
+
+#: R0.B12: a bare multiplier ("x3", "Hộp X2", "×4"): the x stands alone (not inside a word) and
+#: the number ends the token. ``NxN`` dimensions ("30x40", "30 x 40cm") and sizes ("x5m") are not
+#: packs: a digit right before the x, or a letter right after the number, rules it out.
+_BARE_X = re.compile(r"(?<![\w.,])[x×]\s?(\d{1,3})(?![\d\w.,])")
+_DIGIT_BEFORE = re.compile(r"\d\s*$")
+
+
+def _bare_pack(text: str) -> int | None:
+    for match in _BARE_X.finditer(text):
+        if _DIGIT_BEFORE.search(text[: match.start()]):
+            continue  # "30 x 40": a dimension
+        count = int(match.group(1))
+        return count if 2 <= count <= MAX_PACK_COUNT else None
+    return None
+
+
+def pack_count_of_line_name(name: str | None) -> int | None:
+    """R0.B12, the order-line profit reading of a variation name: "combo N" / "set N" first
+    (:func:`pack_count_from_name`, unchanged), then a bare "xN" as pack N; ``None`` otherwise."""
+    named = pack_count_from_name(name)
+    if named is not None or not name:
+        return named
+    return _bare_pack(unicodedata.normalize("NFC", name).casefold())
+
+
+def line_pack_count(variation_name: str | None, sku_names: Sequence[str | None] = ()) -> int | None:
+    """R0.B12 (D473 Q5, read time only; stored lines are never rewritten): the pack count of one
+    order line. A line with a variation name reads it (:func:`pack_count_of_line_name`). A line
+    stored with an EMPTY name reads the catalogue names of its variation SKU (``sku_names``) when
+    they agree on one count (combo variations sharing a base SKU disagree: no count)."""
+    if variation_name and variation_name.strip():
+        return pack_count_of_line_name(variation_name)
+    counts = {pack_count_of_line_name(n) for n in sku_names if n and n.strip()}
+    return counts.pop() if len(counts) == 1 else None
 
 
 _MEASURE = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(ml|l|lít|lit|g|gr|kg)(?![a-z])")

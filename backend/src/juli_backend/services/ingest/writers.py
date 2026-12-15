@@ -68,11 +68,14 @@ from juli_backend.services.ingest.rank_guard import (
 from juli_backend.services.ingest.schemas import (
     IngestBody,
     ShopeeAdsChangeLogRow,
+    ShopeeAdsKeywordDailyRow,
+    ShopeeAdsKeywordSettingRow,
     ShopeeAffiliateOrderLineRow,
     ShopeeItemSnapshotRow,
     ShopeeOrderLineRow,
     ShopeeOrderReturnRow,
     ShopeeShopHealthDailyRow,
+    ShopeeSkuPerformanceRow,
 )
 from juli_backend.services.shopee_profit.as_of_store import recompute_as_of_prices
 
@@ -888,3 +891,215 @@ async def write_order_returns(
             "not_applied_by_combo": dict(sorted(by_combo.items())),
         },
     )
+
+
+# -- R0 silver: SKU-day, daily keywords, keyword settings (migration 154) -----------------------
+
+#: Columns that describe the post: they follow the winning writer (``rank_guard.ranked_set``).
+_SILVER_PROVENANCE = (
+    "source",
+    "source_rank",
+    "source_version",
+    "raw_payload_id",
+    "captured_at",
+    "updated_at",
+)
+_SKU_KEY = ("shop_id", "platform", "day", "item_id", "model_id")
+_KEYWORD_DAY_KEY = ("shop_id", "platform", "day", "campaign_id", "keyword", "match_type")
+_KEYWORD_SETTING_KEY = ("shop_id", "platform", "campaign_id", "keyword", "match_type")
+#: The figures of a SKU-day row (the G1 guard: an all-zero capture never replaces a settled
+#: non-zero row). Rates and the status are not figures.
+SKU_FIGURES = (
+    "add_to_cart_units",
+    "add_to_cart_buyers",
+    "placed_sales",
+    "placed_units",
+    "placed_buyers",
+    "paid_sales",
+    "paid_units",
+    "paid_buyers",
+    "confirmed_sales",
+    "confirmed_units",
+    "confirmed_buyers",
+)
+KEYWORD_FIGURES = (
+    "impressions",
+    "clicks",
+    "cost",
+    "broad_gmv",
+    "broad_orders",
+    "direct_gmv",
+    "direct_orders",
+)
+
+
+async def shop_business_id(session: AsyncSession, shop_id: uuid.UUID) -> uuid.UUID | None:
+    """The shop's business (D467: every silver row carries it); None before the business
+    backfill reaches the shop."""
+    from juli_backend.models.platform_kernel import Shop
+
+    return (
+        await session.execute(select(Shop.business_id).where(Shop.id == shop_id))
+    ).scalar_one_or_none()
+
+
+def _silver_base(provenance: dict[str, Any], business_id: uuid.UUID | None) -> dict[str, Any]:
+    return {
+        "shop_id": provenance["shop_id"],
+        "business_id": business_id,
+        "platform": provenance["platform"],
+        "source": provenance["source"],
+        "source_rank": _rank(provenance),
+        "source_version": provenance["source_version"],
+        "raw_payload_id": provenance["raw_payload_id"],
+        "captured_at": provenance["captured_at"],
+        "updated_at": provenance["updated_at"],
+    }
+
+
+def _has_figure(value: dict[str, Any], figures: tuple[str, ...]) -> bool:
+    return any(value.get(name) not in (None, 0) for name in figures)
+
+
+async def _drop_zero_over_settled(
+    session: AsyncSession,
+    model: Any,
+    key: tuple[str, ...],
+    values: list[dict[str, Any]],
+    figures: tuple[str, ...],
+) -> list[dict[str, Any]]:
+    """batch 9 G1 kept for the R0 silver days (coordinator ruling 2): a capture with no non-zero
+    figure never replaces a stored row that was read settled (``read_days.settled_through``) and
+    holds a non-zero figure. A post with figures costs no query; a fuller later capture lands."""
+    from juli_backend.services.ingest.read_days import settled_through
+
+    zero = [v for v in values if not _has_figure(v, figures)]
+    if not zero:
+        return values
+    table = model.__table__
+    first = values[0]
+    stored = await session.execute(
+        select(model).where(
+            table.c.shop_id == first["shop_id"],
+            table.c.platform == first["platform"],
+            table.c.day.in_({v["day"] for v in zero}),
+        )
+    )
+    held = {tuple(getattr(row, k) for k in key): row for row in stored.scalars()}
+    refused: set[int] = set()
+    for value in zero:
+        row = held.get(tuple(value[k] for k in key))
+        if (
+            row is not None
+            and settled_through(row.captured_at) >= value["day"]
+            and _has_figure({f: getattr(row, f) for f in figures}, figures)
+        ):
+            refused.add(id(value))
+    if refused:
+        logger.info(
+            "ingest_capture_refused",
+            extra={"table": table.name, "rows": len(refused), "reason": "all_zero"},
+        )
+    return [v for v in values if id(v) not in refused]
+
+
+async def _upsert_silver(
+    session: AsyncSession, model: Any, key: tuple[str, ...], values: list[dict[str, Any]]
+) -> None:
+    """Insert, or replace the row on ``key`` by the ranked rule (a newer capture of the same rank
+    wins, an older one is ignored, a NULL never clears a stored value)."""
+    if not values:
+        return
+    insert = _insert(session)
+    table = model.__table__
+    for part in _chunks(values):
+        stmt = insert(model).values(part)
+        mutable = [c for c in part[0] if c not in key and c not in ("id", "created_at")]
+        await session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=list(key),
+                set_=ranked_set(table, stmt.excluded, mutable, _SILVER_PROVENANCE),
+                where=ranked_where(table, stmt.excluded),
+            )
+        )
+
+
+async def write_sku_daily(
+    session: AsyncSession,
+    rows: list[ShopeeSkuPerformanceRow],
+    provenance: dict[str, Any],
+) -> None:
+    """``sku_performance`` -> ``sku_metrics_daily``: one row per SKU-day; a re-post of the day
+    replaces it (idempotent); a field Shopee did not send stays NULL, never 0."""
+    from juli_backend.models.sku_keyword_daily import SkuMetricsDaily
+
+    base = _silver_base(provenance, await shop_business_id(session, provenance["shop_id"]))
+    values = []
+    for row in rows:
+        fields = row.model_dump(exclude={"date", "extra"})
+        open_extra = {
+            k: v for k, v in (row.extra or {}).items() if v is None or isinstance(v, int | float)
+        }
+        values.append({"id": uuid.uuid4(), **base, "day": row.date, **fields, "extra": open_extra})
+    values = await _drop_zero_over_settled(session, SkuMetricsDaily, _SKU_KEY, values, SKU_FIGURES)
+    await _upsert_silver(session, SkuMetricsDaily, _SKU_KEY, values)
+
+
+async def write_keyword_daily(
+    session: AsyncSession,
+    rows: list[ShopeeAdsKeywordDailyRow],
+    provenance: dict[str, Any],
+) -> None:
+    """``ads_keyword_daily`` -> ``ads_keyword_metrics_daily``: one row per keyword per finished
+    day (the report of one day, never a window spread over days)."""
+    from juli_backend.models.sku_keyword_daily import AdsKeywordMetricsDaily
+
+    base = _silver_base(provenance, await shop_business_id(session, provenance["shop_id"]))
+    values = [
+        {
+            "id": uuid.uuid4(),
+            **base,
+            "day": row.date,
+            "campaign_id": row.campaign_id,
+            "keyword": row.keyword,
+            "match_type": row.match_type or "",
+            "impressions": row.impression,
+            "clicks": row.click,
+            "cost": row.cost,
+            "broad_gmv": row.broad_gmv,
+            "broad_orders": row.broad_order,
+            "direct_gmv": row.direct_gmv,
+            "direct_orders": row.direct_order,
+        }
+        for row in rows
+    ]
+    values = await _drop_zero_over_settled(
+        session, AdsKeywordMetricsDaily, _KEYWORD_DAY_KEY, values, KEYWORD_FIGURES
+    )
+    await _upsert_silver(session, AdsKeywordMetricsDaily, _KEYWORD_DAY_KEY, values)
+
+
+async def write_keyword_settings(
+    session: AsyncSession,
+    rows: list[ShopeeAdsKeywordSettingRow],
+    provenance: dict[str, Any],
+) -> None:
+    """``ads_keyword_settings`` -> the keyword's newest settings snapshot, ``captured_at`` its
+    capture (an older capture posted later is ignored)."""
+    from juli_backend.models.sku_keyword_daily import AdsKeywordSetting
+
+    base = _silver_base(provenance, await shop_business_id(session, provenance["shop_id"]))
+    values = [
+        {
+            "id": uuid.uuid4(),
+            **base,
+            "campaign_id": row.campaign_id,
+            "keyword": row.keyword,
+            "match_type": row.match_type or "",
+            "bid_price": row.bid_price,
+            "recommended_price": row.recommended_price,
+            "keyword_state": row.keyword_state,
+        }
+        for row in rows
+    ]
+    await _upsert_silver(session, AdsKeywordSetting, _KEYWORD_SETTING_KEY, values)

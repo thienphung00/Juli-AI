@@ -787,6 +787,30 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         "delete(ShopRule)",
         "release gives a draft attempt back when no model call was made (granted by 078)",
     ),
+    MutationSite(
+        "public",
+        "sku_metrics_daily",
+        "UPDATE",
+        "backend/src/juli_backend/services/ingest/writers.py",
+        "_upsert_silver(session, SkuMetricsDaily, _SKU_KEY, values)",
+        "R0 silver ranked ingest upsert (on_conflict_do_update) (granted by 154)",
+    ),
+    MutationSite(
+        "public",
+        "ads_keyword_metrics_daily",
+        "UPDATE",
+        "backend/src/juli_backend/services/ingest/writers.py",
+        "_upsert_silver(session, AdsKeywordMetricsDaily, _KEYWORD_DAY_KEY, values)",
+        "R0 silver ranked ingest upsert (on_conflict_do_update) (granted by 154)",
+    ),
+    MutationSite(
+        "public",
+        "ads_keyword_settings",
+        "UPDATE",
+        "backend/src/juli_backend/services/ingest/writers.py",
+        "_upsert_silver(session, AdsKeywordSetting, _KEYWORD_SETTING_KEY, values)",
+        "R0 silver ranked ingest upsert (on_conflict_do_update) (granted by 154)",
+    ),
 )
 
 #: Scan hits that are provably NOT database writes. Each is pinned to its

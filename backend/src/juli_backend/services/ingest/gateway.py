@@ -75,6 +75,8 @@ from juli_backend.services.ingest.mapping import (
     WRITE_FLAGS,
     WRITE_ITEM_SNAPSHOTS,
     WRITE_ITEMS,
+    WRITE_KEYWORD_DAILY,
+    WRITE_KEYWORD_SETTINGS,
     WRITE_MARKET_SEARCH,
     WRITE_ORDER_INCOME,
     WRITE_ORDER_LINES,
@@ -82,6 +84,7 @@ from juli_backend.services.ingest.mapping import (
     WRITE_PERIOD,
     WRITE_PROMOTIONS,
     WRITE_SHOP_HEALTH,
+    WRITE_SKU_DAILY,
     DatasetSpec,
     dataset_spec,
     effective_order_type,
@@ -104,6 +107,8 @@ from juli_backend.services.ingest.schemas import (
     IngestBody,
     RowBase,
     ShopeeAdsChangeLogRow,
+    ShopeeAdsKeywordDailyRow,
+    ShopeeAdsKeywordSettingRow,
     ShopeeAffiliateOrderLineRow,
     ShopeeComboSettingRow,
     ShopeeItemBySourcePeriodRow,
@@ -117,6 +122,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeProductPeriodRow,
     ShopeePromotionRow,
     ShopeeShopHealthDailyRow,
+    ShopeeSkuPerformanceRow,
     ShopeeVoucherSettingRow,
 )
 from juli_backend.services.ingest.status import clear_superseded_drift
@@ -124,9 +130,12 @@ from juli_backend.services.ingest.writers import (
     write_ads_log,
     write_affiliate_lines,
     write_item_snapshots,
+    write_keyword_daily,
+    write_keyword_settings,
     write_order_lines,
     write_order_returns,
     write_shop_health,
+    write_sku_daily,
 )
 from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.privacy.payload_allowlist import allowlist_payload, ingest_endpoint
@@ -203,7 +212,9 @@ _PROMOTION_KEY_COLUMNS = (
 
 
 #: Datasets that are the Ads section's own reports: placed (or paid) orders, never confirmed.
-ADS_ONLY_DATASETS = frozenset({"ads_campaign_daily", "ads_campaign_period", "ads_keyword_period"})
+ADS_ONLY_DATASETS = frozenset(
+    {"ads_campaign_daily", "ads_campaign_period", "ads_keyword_period", "ads_keyword_daily"}
+)
 
 
 #: batch 7 (7-B, D366): datasets a Connector may post only from ``min_version.VERSION_0_3_39``
@@ -224,9 +235,12 @@ ADS_TYPES_VERSION_CODE = "ads_types_version"
 
 def refuses_for_version(dataset: str, body: IngestBody) -> bool:
     """True when ``dataset`` came from a Connector older than the release that first sends it
-    (0.3.39 / 0.3.40), or from one naming no version."""
+    (0.3.39 / 0.3.40 / ``min_version.DATASET_FLOORS``), or from one naming no version."""
     if body.source != SOURCE_EXTENSION:
         return False
+    if not min_version.dataset_allowed(dataset, body.source_version):
+        # R0 (D473 Q1): a dataset first sent by a later release (``DATASET_FLOORS``, 0.3.43)
+        return True
     if dataset in CONNECTOR_0_3_39_DATASETS:
         return not min_version.at_least(body.source_version, min_version.VERSION_0_3_39)
     if dataset in CONNECTOR_0_3_40_DATASETS:
@@ -1084,6 +1098,12 @@ async def _write(
         await market_search.write_market_search(
             session, _typed(rows, ShopeeMarketSearchRow), body, provenance
         )
+    elif spec.writes == WRITE_SKU_DAILY:
+        await write_sku_daily(session, _typed(rows, ShopeeSkuPerformanceRow), provenance)
+    elif spec.writes == WRITE_KEYWORD_DAILY:
+        await write_keyword_daily(session, _typed(rows, ShopeeAdsKeywordDailyRow), provenance)
+    elif spec.writes == WRITE_KEYWORD_SETTINGS:
+        await write_keyword_settings(session, _typed(rows, ShopeeAdsKeywordSettingRow), provenance)
     else:
         raise ValueError(f"unknown write target {spec.writes}")
     return [], True
