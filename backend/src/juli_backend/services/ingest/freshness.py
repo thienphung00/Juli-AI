@@ -218,6 +218,49 @@ def last_read(record: dict[date, DayStatus]) -> date | None:
     return max(got) if got else None
 
 
+class DatasetFreshness(TypedDict):
+    """R0.B8 (D468): one daily dataset's freshness for the shop: the newest day read or empty,
+    whether no day of its window is left to read, the days left to read, and the days Shopee
+    does not answer with their reason. Gold ``s_freshness`` (R3) is built from this record."""
+
+    last_day: date | None
+    complete: bool
+    gaps: list[date]
+    not_available: dict[date, str]
+
+
+def dataset_freshness(record: dict[str, dict[date, DayStatus]]) -> dict[str, DatasetFreshness]:
+    """Per dataset of a :func:`freshness` record: ``last_day``, ``complete``, ``gaps`` (the
+    ``missing`` days, oldest first) and ``not_available`` (day -> reason). An expired day is
+    neither a gap nor complete-breaking: nothing can read it any more. A day with no row is a
+    gap, never a zero (R0.B9)."""
+    out: dict[str, DatasetFreshness] = {}
+    for dataset, days in record.items():
+        gaps = sorted(d for d, s in days.items() if s["status"] == MISSING)
+        out[dataset] = {
+            "last_day": last_read(days),
+            "complete": not gaps,
+            "gaps": gaps,
+            "not_available": {
+                d: s["reason"] or NOT_AVAILABLE
+                for d, s in sorted(days.items())
+                if s["status"] == NOT_AVAILABLE
+            },
+        }
+    return out
+
+
+def below_release(known: list[str]) -> str | None:
+    """R0.B11 (D473 Q1): the shop's newest known Connector version when it is below the R0
+    release (:data:`min_version.VERSION_0_3_43`, the first build that reads SKU days, keyword days
+    and settled re-reads), else ``None``. Ops lists the shop; nothing is refused and the hard
+    minimum (:data:`min_version.MIN_SUPPORTED`) does not move (G-NOBLOCK)."""
+    if not known:
+        return None
+    newest = known[-1]
+    return None if min_version.at_least(newest, min_version.VERSION_0_3_43) else newest
+
+
 def expiring(
     record: dict[str, dict[date, DayStatus]], today: date, within: int = ALERT_DAYS
 ) -> dict[str, list[date]]:
@@ -397,6 +440,8 @@ async def alert_content(
     outdated = [v for v in known if (min_version.parse(v) or floor) < floor]
     orders = await unread_orders(session, shop_id, now=moment)
     if not soon and not silent and not outdated and not orders:
+        # R0.B11: a shop only below the R0 release raises no alert by itself (no daily e-mail
+        # for every shop until the build is published); Ops reads it from ``connector_release``
         return None
     return {
         "day": today.isoformat(),
@@ -406,6 +451,28 @@ async def alert_content(
         "outdated_versions": outdated,
         "min_supported": ".".join(str(n) for n in floor),
         "orders_unread_hours": orders,
+        # R0.B11: the newest version when below the R0 release (None: up to date or unknown)
+        "below_release": below_release(known),
+        "release": ".".join(str(n) for n in min_version.VERSION_0_3_43),
+    }
+
+
+async def connector_release(
+    session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
+) -> dict[str, Any]:
+    """R0.B11, read-only: the shop's newest known Connector version (last reporter and the posts
+    of the last :data:`VERSION_LOOKBACK_DAYS` days) against the R0 release and the hard minimum.
+    ``below_release`` is the Ops flag; ``below_minimum`` is the existing "Connector outdated"."""
+    moment = (now or datetime.now(UTC)).astimezone(UTC)
+    last = await shop_connector_version(session, shop_id)
+    known = _by_version({last, *await posted_versions(session, shop_id, now=moment)})
+    newest = known[-1] if known else None
+    floor = min_version.MIN_SUPPORTED
+    return {
+        "newest_version": newest,
+        "release": ".".join(str(n) for n in min_version.VERSION_0_3_43),
+        "below_release": below_release(known) is not None,
+        "below_minimum": newest is not None and not min_version.at_least(newest, floor),
     }
 
 
@@ -523,6 +590,10 @@ async def run_all(
 
 __all__ = [
     "ALERT_ACTION",
+    "DatasetFreshness",
+    "below_release",
+    "connector_release",
+    "dataset_freshness",
     "DayStatus",
     "alert_body",
     "alert_content",
