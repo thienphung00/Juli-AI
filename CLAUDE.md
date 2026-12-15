@@ -20,6 +20,7 @@ operating reference and [ADR-124](docs/adr/124-fasttrack-pipeline.md) records th
 - **Branches and worktrees:** batch and track branches are cut from the deploy tip, never from `main`;
   worktrees via `fasttrack/bin/wt.sh add|remove <name>`, called directly by path. The legacy agent loop
   (Meta gate, artifacts, `feature/*`-from-`main` lanes) was deleted by D340; it lives at the tag `archive/agent-runtime-2026-12`.
+- **Session clearing:** never mid-batch; clear after the batch is done at 200k+ context (always at 400k+, skip below 150k), and before a long idle gap above 150k. See "Session clearing" in [`fasttrack/PIPELINE.md`](fasttrack/PIPELINE.md).
 - **Restate before building:** an executor's first output is the term and scope bullets
   (`fasttrack/contracts/EXECUTOR-BRIEF.md` §2b); terms come from `fasttrack/GLOSSARY.md`.
 - **Public repo:** no client names, shop ids, contacts or numbers in committed files.
