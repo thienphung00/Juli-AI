@@ -351,10 +351,43 @@ def extract(root: Path, config: Path | None = None) -> dict:
         )
         direct_tables = tables_from_imports(imps)
         fname = Path(rel).stem
-        for n in ast.walk(tree):
+        # ``router.get(path)(module.fn)``: a handler a domain serves but the old route module
+        # still registers (split Phase 2). The handler is read from the domain file it names.
+        alias_of = {
+            a.asname or a.name: f"{n.module}.{a.name}"
+            for n in tree.body
+            if isinstance(n, ast.ImportFrom) and n.module
+            for a in n.names
+        }
+        registered: list[tuple[ast.AST, ast.expr]] = []
+        for c in ast.walk(tree):
+            if (
+                isinstance(c, ast.Call)
+                and isinstance(c.func, ast.Call)
+                and isinstance(c.func.func, ast.Attribute)
+                and c.func.func.attr in ("get", "post", "put", "patch", "delete")
+                and len(c.args) == 1
+                and isinstance(c.args[0], ast.Attribute)
+                and isinstance(c.args[0].value, ast.Name)
+                and c.args[0].value.id in alias_of
+            ):
+                dtree = parse(as_file(alias_of[c.args[0].value.id]))
+                fn = next(
+                    (
+                        f
+                        for f in (dtree.body if dtree else [])
+                        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        and f.name == c.args[0].attr
+                    ),
+                    None,
+                )
+                if fn:
+                    registered.append((fn, c.func))
+        for n in [*ast.walk(tree), *(f for f, _ in registered)]:
             if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            for d in n.decorator_list:
+            decorators = [*n.decorator_list, *(d for f, d in registered if f is n)]
+            for d in decorators:
                 if (
                     isinstance(d, ast.Call)
                     and isinstance(d.func, ast.Attribute)
