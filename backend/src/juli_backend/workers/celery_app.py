@@ -308,6 +308,11 @@ celery_app.conf.update(
             "task": "juli_backend.businesses_backfill",
             "schedule": crontab(minute="6-59/10"),
         },
+        # batch 1215 R0.B4: fill item clicks / impressions from their extra alias names (hourly)
+        "ingest-rederive": {
+            "task": "juli_backend.ingest_rederive",
+            "schedule": crontab(minute=17),
+        },
     },
 )
 
