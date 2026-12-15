@@ -31,8 +31,12 @@ export interface PlannedRequest {
   page?: { group: string; pageSize: number };
 }
 
-/** Item pages per L1 source, at the page size the UI uses. */
-const ITEM_PAGES = 5;
+/**
+ * R0.N1: `item_performance` pages up to this cap. Until 0.3.42 only 5 pages (50 products) were asked, so a larger
+ * shop lost every product after the 50th. The pages after a short or empty page are never sent (same `page` group
+ * rule as item_by_source), so a small shop costs one request; the cap is the most a day may ask.
+ */
+export const ITEM_PERFORMANCE_MAX_PAGES = 100;
 const ITEM_PAGE_SIZE = "10";
 /**
  * F4.4: `item_by_source` pages per L1 source (the page size is the UI's 10). Until 0.3.28 only page 1
@@ -47,9 +51,10 @@ type Range = { start_time: string; end_time: string; period: string };
 function itemRequests(range: Range, wanted: (dataset: MydataDataset) => boolean): PlannedRequest[] {
   const plan: PlannedRequest[] = [];
   if (wanted("item_performance")) {
-    for (let page = 1; page <= ITEM_PAGES; page += 1) {
+    for (let page = 1; page <= ITEM_PERFORMANCE_MAX_PAGES; page += 1) {
       plan.push({
         dataset: "item_performance",
+        page: { group: "item_performance", pageSize: Number(ITEM_PAGE_SIZE) },
         path: ENDPOINTS.item_performance,
         params: {
           ...range,

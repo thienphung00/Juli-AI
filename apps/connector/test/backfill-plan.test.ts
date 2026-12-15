@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Pacer, runDay, type DayRequest } from "../src/platforms/shopee/runner";
-import { backfillDatasets, buildBackfillDayPlan, ITEM_SOURCE_PAGES, waitBefore } from "../src/platforms/shopee/sync";
+import { backfillDatasets, buildBackfillDayPlan, ITEM_PERFORMANCE_MAX_PAGES, ITEM_SOURCE_PAGES, waitBefore } from "../src/platforms/shopee/sync";
 import { gmt7DateStart, lastFinishedDays, singleDay } from "../src/core/time";
 
 const NOW = Date.UTC(2026, 9, 26, 3, 0, 0); // 2026-10-26 10:00 GMT+7
@@ -65,7 +65,7 @@ describe("backfill day plan", () => {
     // 0.3.19: the item readers are on by default
     expect(backfillDatasets()).toEqual(["traffic_overview", "item_by_source", "item_performance", "shop_traffic", "product_overview", "promotion_daily", "flash_sale"]);
     const withItems = buildBackfillDayPlan("2026-10-01", NOW, new Set(), true);
-    expect(withItems.filter((p) => p.dataset === "item_performance")).toHaveLength(5);
+    expect(withItems.filter((p) => p.dataset === "item_performance")).toHaveLength(ITEM_PERFORMANCE_MAX_PAGES);
     expect(withItems.filter((p) => p.dataset === "item_by_source" && p.params.page_num === "1")).toHaveLength(5);
     expect(withItems.filter((p) => p.dataset === "item_by_source")).toHaveLength(5 * ITEM_SOURCE_PAGES);
     const item = withItems.find((p) => p.dataset === "item_performance")!;
