@@ -44,7 +44,7 @@ from juli_backend.services.shop_keywords import collection
 from juli_backend.services.shop_keywords.decompose import PATTERNS, Title, decompose
 from tests.support.builders import make_tenant
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
 MIGRATION = MIGRATIONS / "versions/111_shopee_keywords.py"
 BACKFILL = MIGRATIONS / "deferred/101_write_mode_backfill.py"

@@ -89,6 +89,49 @@ def extract(root: Path, config: Path | None = None) -> dict:
             )
             return blob.stdout.decode(errors="ignore") if blob.returncode == 0 else ""
 
+    # ------------------------------------------------------------ domains (split Phase 2)
+    # A moved module lives in domains/<d>/{services,api,workers,models}; its old path is a
+    # ``sys.modules`` shim. The inventory keeps the old view: domain files are read under their old
+    # path, shims are skipped, and an import of a shim counts as an import of the module it aliases.
+    SHIMS: dict[str, str] = {}  # old dotted module -> the domain module it aliases
+    for rel in TRACKED:
+        if rel.startswith(BE + "/") and rel.endswith(".py"):
+            src = read(rel)
+            if "sys.modules[__name__] = _moved" in src:
+                m = re.search(r"^from ([\w.]+) import (\w+) as _moved$", src, re.M)
+                if m:
+                    SHIMS[rel[len("backend/src/") : -3].replace("/", ".")] = f"{m[1]}.{m[2]}"
+    domain_path = re.compile(rf"{BE}/domains/(\w+)/(services|api|workers)/(.+)")
+    old_dir = {"services": "services/{d}/", "api": "api/routes/", "workers": "workers/tasks/"}
+
+    # A shim names the domain file it aliases, so that file is read under the shim's path (a
+    # domain may rename the package: market_forecast serves services/forecast and
+    # services/shop_keywords). Other domain files fall back to the ``<layer>/<domain>/`` guess,
+    # accepted only where it names a shim or a package ``__init__`` (never a live route file).
+    def as_file(dotted: str) -> str:
+        return f"backend/src/{dotted.replace('.', '/')}.py"
+
+    BY_SHIM = {as_file(new): as_file(old) for old, new in SHIMS.items()}
+    TRACKED_SET = set(TRACKED)
+    SHIM_FILES = {as_file(old) for old in SHIMS}
+
+    def legacy(rel: str) -> str:
+        if rel in BY_SHIM:
+            return BY_SHIM[rel]
+        m = domain_path.fullmatch(rel)
+        if m:
+            guess = f"{BE}/{old_dir[m[2]].format(d=m[1])}{m[3]}"
+            if guess in SHIM_FILES or (guess in TRACKED_SET and guess.endswith("/__init__.py")):
+                return guess
+        return rel
+
+    moved = {legacy(rel) for rel in TRACKED if legacy(rel) != rel}  # old paths a domain now serves
+    VIEW = sorted(
+        (legacy(rel), rel)
+        for rel in TRACKED
+        if rel not in moved and rel[len("backend/src/") : -3].replace("/", ".") not in SHIMS
+    )
+
     # ------------------------------------------------------------ modules (architecture.toml)
     MODULES = {
         name: (
@@ -135,7 +178,10 @@ def extract(root: Path, config: Path | None = None) -> dict:
     # ---------------------------------------------------------------- python helpers
     def module_of_import(name: str) -> str | None:
         """juli_backend.services.<pkg>... -> services.<pkg>; models.<file> -> models.<file>."""
+        name = SHIMS.get(name, name)
         parts = name.split(".")
+        if len(parts) >= 4 and parts[:2] == ["juli_backend", "domains"] and parts[3] == "services":
+            return f"services.{parts[2]}"
         if len(parts) >= 3 and parts[0] == "juli_backend" and parts[1] in ("services", "models"):
             return f"{parts[1]}.{parts[2]}"
         return None
@@ -196,6 +242,9 @@ def extract(root: Path, config: Path | None = None) -> dict:
     model_classes_by_module: dict[str, dict[str, str]] = defaultdict(dict)
     for (mod, cls), t in class_to_table.items():
         model_classes_by_module[mod][cls] = t
+    for old, new in SHIMS.items():
+        if new in model_classes_by_module:
+            model_classes_by_module[old] = model_classes_by_module[new]
 
     def tables_from_imports(imports) -> set[str]:
         out = set()
@@ -214,9 +263,9 @@ def extract(root: Path, config: Path | None = None) -> dict:
 
     # ---------------------------------------------------------------- services
     svc_files: dict[str, list[str]] = defaultdict(list)
-    for rel in TRACKED:
-        if rel.startswith(f"{BE}/services/") and rel.endswith(".py"):
-            rest = rel[len(f"{BE}/services/") :]
+    for view, rel in VIEW:
+        if view.startswith(f"{BE}/services/") and view.endswith(".py"):
+            rest = view[len(f"{BE}/services/") :]
             pkg = rest.split("/")[0].removesuffix(".py")
             if pkg != "__init__":
                 svc_files[pkg].append(rel)
@@ -269,8 +318,8 @@ def extract(root: Path, config: Path | None = None) -> dict:
         return None
 
     routes = []
-    for rel in sorted(
-        t for t in TRACKED if t.startswith(f"{BE}/api/routes/") and t.endswith(".py")
+    for rel in (
+        rel for view, rel in VIEW if view.startswith(f"{BE}/api/routes/") and view.endswith(".py")
     ):
         tree = parse(rel)
         if not tree:
@@ -302,10 +351,43 @@ def extract(root: Path, config: Path | None = None) -> dict:
         )
         direct_tables = tables_from_imports(imps)
         fname = Path(rel).stem
-        for n in ast.walk(tree):
+        # ``router.get(path)(module.fn)``: a handler a domain serves but the old route module
+        # still registers (split Phase 2). The handler is read from the domain file it names.
+        alias_of = {
+            a.asname or a.name: f"{n.module}.{a.name}"
+            for n in tree.body
+            if isinstance(n, ast.ImportFrom) and n.module
+            for a in n.names
+        }
+        registered: list[tuple[ast.AST, ast.expr]] = []
+        for c in ast.walk(tree):
+            if (
+                isinstance(c, ast.Call)
+                and isinstance(c.func, ast.Call)
+                and isinstance(c.func.func, ast.Attribute)
+                and c.func.func.attr in ("get", "post", "put", "patch", "delete")
+                and len(c.args) == 1
+                and isinstance(c.args[0], ast.Attribute)
+                and isinstance(c.args[0].value, ast.Name)
+                and c.args[0].value.id in alias_of
+            ):
+                dtree = parse(as_file(alias_of[c.args[0].value.id]))
+                fn = next(
+                    (
+                        f
+                        for f in (dtree.body if dtree else [])
+                        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        and f.name == c.args[0].attr
+                    ),
+                    None,
+                )
+                if fn:
+                    registered.append((fn, c.func))
+        for n in [*ast.walk(tree), *(f for f, _ in registered)]:
             if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            for d in n.decorator_list:
+            decorators = [*n.decorator_list, *(d for f, d in registered if f is n)]
+            for d in decorators:
                 if (
                     isinstance(d, ast.Call)
                     and isinstance(d.func, ast.Attribute)
@@ -337,8 +419,8 @@ def extract(root: Path, config: Path | None = None) -> dict:
 
     # ---------------------------------------------------------------- workers
     tasks, beat = [], []
-    for rel in TRACKED:
-        if not (rel.startswith(f"{BE}/workers/") and rel.endswith(".py")):
+    for view, rel in VIEW:
+        if not (view.startswith(f"{BE}/workers/") and view.endswith(".py")):
             continue
         src = read(rel)
         tree = parse(rel)

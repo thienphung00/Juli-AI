@@ -48,6 +48,7 @@ planningModules:
   - Data Pipeline
   - Integrations
   - Intelligence
+  - Stock alert
   - Workers & Async
 
 databaseTables:
@@ -302,6 +303,18 @@ databaseTables:
     owner: Intelligence
     access: write
     notes: Graph edges for matching/ranking; fuzzy ownership with AI ranking reads.
+  # Stock alert (module 8, domains/stock_alert; split Phase 2). stock_history stays with ingest.
+  shopee_sku_tracking:
+    owner: Stock alert
+    access: write
+    notes: The per-variation "Theo dõi" switch.
+  shopee_stock_alert_unsubscribes:
+    owner: Stock alert
+    access: write
+  shopee_stock_alert_sends:
+    owner: Stock alert
+    access: write
+    notes: One row per shop per local day; the daily e-mail's idempotency key.
 
 celeryTasks:
   juli_backend.refresh_action_cards:

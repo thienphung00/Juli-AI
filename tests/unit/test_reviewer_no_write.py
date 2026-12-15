@@ -173,7 +173,9 @@ def _routes(app) -> list[Any]:
 
 def _endpoint(route: Any) -> str:
     endpoint = getattr(route, "endpoint", None) or getattr(route.original_route, "endpoint")
-    return f"{endpoint.__module__}:{endpoint.__qualname__}"
+    key = reviewer_gate.route_key(endpoint)
+    assert key is not None, endpoint
+    return key
 
 
 def _uses(dependant: Any, target: Any) -> bool:

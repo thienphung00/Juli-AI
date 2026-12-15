@@ -16,6 +16,7 @@ description = "shared kernel: config, DB, tenancy, auth, models/repos not owned 
 paths = [
   "backend/src/juli_backend/__init__.py",
   "backend/src/juli_backend/orm_base.py",
+  "backend/src/juli_backend/domains/__init__.py",
   "backend/src/juli_backend/core/**",
   "backend/src/juli_backend/database/**",
   "backend/src/juli_backend/models/models.py",
@@ -139,6 +140,8 @@ paths = [
   "backend/src/juli_backend/repositories/shopee_analytics.py",
   "backend/src/juli_backend/workers/tasks/{shopee_*,rescore_shop_cards,stock_alert}.py",
   "backend/src/juli_backend/services/stock_alert/**",
+  "backend/src/juli_backend/domains/stock_alert/**",
+  "backend/src/juli_backend/{models/stock_alert,api/routes/ops_stock_alert,api/routes/demo_stock_alert,workers/tasks/stock_alert}.pyi",
   "backend/src/juli_backend/models/stock_alert.py",
   "backend/src/juli_backend/api/routes/{ops_stock_alert,demo_stock_alert}.py",
   "scripts/shopee_exports/**",
@@ -229,9 +232,13 @@ layer = "feature"
 description = "market search: market stats, the market reader models and their routes (Shopee market price, public search)"
 paths = [
   "backend/src/juli_backend/services/market_stats*",
-  "backend/src/juli_backend/models/market.py",
-  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py",
-  "backend/src/juli_backend/api/routes/shopee_market_common.py",
+  "backend/src/juli_backend/models/market.py{,i}",
+  "backend/src/juli_backend/api/routes/{demo,ops}_shopee_market.py{,i}",
+  "backend/src/juli_backend/api/routes/shopee_market_common.py{,i}",
+  "backend/src/juli_backend/domains/market_forecast/{__init__,facade}.py",
+  "backend/src/juli_backend/domains/market_forecast/MODULE.md",
+  "backend/src/juli_backend/domains/market_forecast/services/{__init__,market_stats}.py",
+  "backend/src/juli_backend/domains/market_forecast/{services/keywords,models,api}/**",
 ]
 
 [module.jobs]
@@ -250,6 +257,7 @@ layer = "feature"
 description = "forecast service, backtests"
 paths = [
   "backend/src/juli_backend/services/forecast/**",
+  "backend/src/juli_backend/domains/market_forecast/services/forecast/**",
   "scripts/f3_backtest_readonly.py",
   "backend/src/juli_backend/workers/tasks/shopee_layer4_rebuild.py",
 ]

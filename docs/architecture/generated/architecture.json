@@ -335,7 +335,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 707,
+   "files": 708,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -363,7 +363,7 @@
   },
   {
    "description": "forecast service, backtests",
-   "files": 5,
+   "files": 10,
    "layer": "feature",
    "module": "forecast",
    "repo": "juli-backend"
@@ -398,7 +398,7 @@
   },
   {
    "description": "market search: market stats, the market reader models and their routes (Shopee market price, public search)",
-   "files": 5,
+   "files": 26,
    "layer": "feature",
    "module": "market",
    "repo": "juli-backend"
@@ -419,7 +419,7 @@
   },
   {
    "description": "Shopee adapter + Shopee features (builder, recommendations, KPI, profit, keywords, stock alert)",
-   "files": 409,
+   "files": 455,
    "layer": "platform",
    "module": "shopee",
    "repo": "juli-backend"
@@ -24104,11 +24104,6 @@
   ],
   [
    "card_measure",
-   "forecast",
-   1
-  ],
-  [
-   "card_measure",
    "shopee_analytics",
    2
   ],
@@ -24404,11 +24399,6 @@
   ],
   [
    "ingest",
-   "market_stats",
-   1
-  ],
-  [
-   "ingest",
    "onboarding",
    1
   ],
@@ -24690,7 +24680,7 @@
   [
    "optimize_product",
    "forecast",
-   3
+   1
   ],
   [
    "optimize_product",
@@ -25084,22 +25074,12 @@
   ],
   [
    "shopee_builder",
-   "forecast",
-   1
-  ],
-  [
-   "shopee_builder",
    "ingest",
    2
   ],
   [
    "shopee_builder",
    "llm_gate",
-   1
-  ],
-  [
-   "shopee_builder",
-   "market_stats",
    1
   ],
   [
@@ -25235,7 +25215,7 @@
   [
    "shopee_recommendations",
    "forecast",
-   5
+   3
   ],
   [
    "shopee_recommendations",
@@ -25618,7 +25598,6 @@
   {
    "files": 4,
    "imports": {
-    "forecast": 1,
     "shopee_analytics": 2,
     "shopee_recommendations": 1
    },
@@ -25838,7 +25817,6 @@
     "card_events": 1,
     "consent": 1,
     "kpi_cache": 6,
-    "market_stats": 1,
     "onboarding": 1,
     "ops": 11,
     "order_costs": 1,
@@ -26039,7 +26017,7 @@
    "imports": {
     "agent": 2,
     "change_strength": 1,
-    "forecast": 3,
+    "forecast": 1,
     "metrics": 2,
     "ops": 1,
     "shop_diagnosis": 2,
@@ -26346,10 +26324,8 @@
    "files": 51,
    "imports": {
     "agent": 4,
-    "forecast": 1,
     "ingest": 2,
     "llm_gate": 1,
-    "market_stats": 1,
     "metrics": 2,
     "ops": 2,
     "shop_rules": 1,
@@ -26450,7 +26426,7 @@
     "card_events": 7,
     "card_measure": 2,
     "content_cards": 1,
-    "forecast": 5,
+    "forecast": 3,
     "ingest": 10,
     "kpi_cache": 5,
     "metrics": 3,
@@ -27145,21 +27121,21 @@
    "table": "llm_call_log"
   },
   {
-   "file": "backend/src/juli_backend/models/market.py",
+   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
    "model": "MarketKeywordMetric",
    "module": "market",
    "schema": "public",
    "table": "market_keyword_metrics"
   },
   {
-   "file": "backend/src/juli_backend/models/market.py",
+   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
    "model": "MarketKeywordSnapshot",
    "module": "market",
    "schema": "public",
    "table": "market_keyword_snapshots"
   },
   {
-   "file": "backend/src/juli_backend/models/market.py",
+   "file": "backend/src/juli_backend/domains/market_forecast/models/market.py",
    "model": "MarketListingSnapshot",
    "module": "market",
    "schema": "public",
@@ -27712,21 +27688,21 @@
    "table": "shopee_sim_prior_runs"
   },
   {
-   "file": "backend/src/juli_backend/models/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
    "model": "ShopeeSkuTracking",
    "module": "shopee",
    "schema": "public",
    "table": "shopee_sku_tracking"
   },
   {
-   "file": "backend/src/juli_backend/models/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
    "model": "ShopeeStockAlertSend",
    "module": "shopee",
    "schema": "public",
    "table": "shopee_stock_alert_sends"
   },
   {
-   "file": "backend/src/juli_backend/models/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
    "model": "ShopeeStockAlertUnsubscribe",
    "module": "shopee",
    "schema": "public",
@@ -27747,7 +27723,7 @@
    "table": "source_metrics_daily"
   },
   {
-   "file": "backend/src/juli_backend/models/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/models/stock_alert.py",
    "model": "ShopeeStockHistory",
    "module": "shopee",
    "schema": "public",
@@ -28107,7 +28083,7 @@
    "task": "juli_backend.shopee_reco_refresh"
   },
   {
-   "file": "backend/src/juli_backend/workers/tasks/stock_alert.py",
+   "file": "backend/src/juli_backend/domains/stock_alert/workers/stock_alert.py",
    "fn": "stock_alert_daily",
    "module": "shopee",
    "task": "juli_backend.stock_alert_daily"

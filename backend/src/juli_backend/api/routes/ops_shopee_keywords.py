@@ -25,16 +25,17 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.capability_gate import require_ops_capability
-from juli_backend.api.routes.ops import MaskedRoute, OpsContext, operator, viewer
+from juli_backend.api.routes.ops import MaskedRoute, OpsContext, operator
 from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.domains.market_forecast.api import ops_shopee_keywords as keywords_board
 from juli_backend.services import shop_keywords
 from juli_backend.services.ops import audit
 from juli_backend.services.shop_keywords import llm_seeds
@@ -48,7 +49,6 @@ PLATFORM = "shopee"
 ACTION_SEEDS_GENERATE = "keyword_seeds_generate"
 ACTION_SEED_TOGGLE = "keyword_seed_toggle"
 ACTION_METRICS_UPLOAD = "keyword_metrics_upload"
-MAX_MIN_VOLUME = 10_000_000
 
 
 class GenerateWrite(BaseModel):
@@ -72,17 +72,7 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-@router.get("/shops/{shop_id}/shopee/keywords")
-async def ops_shopee_keywords(
-    shop_id: uuid.UUID,
-    min_volume: Annotated[int, Query(ge=0, le=MAX_MIN_VOLUME)] = shop_keywords.DEFAULT_MIN_VOLUME,
-    ctx: OpsContext = Depends(viewer),
-    session: AsyncSession = Depends(get_session),
-    _shop_name: str = Depends(_gate),
-) -> dict[str, Any]:
-    payload = await shop_keywords.board(session, shop_id, PLATFORM, min_volume=min_volume)
-    await session.commit()
-    return payload
+router.get("/shops/{shop_id}/shopee/keywords")(keywords_board.ops_shopee_keywords)
 
 
 @router.post("/shops/{shop_id}/shopee/keywords/seeds/generate")

@@ -39,3 +39,152 @@ repositories = ["models", "database"]
 # Example allowed: juli_backend.integrations.tiktok
 # Example forbidden: juli_backend.integrations.tiktok.client (from api/services/…)
 max_cross_package_depth = 2
+
+# ---- [forbidden.stock_alert]: module 8 Stock alert (split Phase 2 Wave C, D453) ----------------
+# Outside code imports juli_backend.domains.stock_alert.facade only. The old paths are shims until
+# Phase 5. ignore_importers and outbound_baseline are baselines: they may only shrink.
+[forbidden.stock_alert]
+domain = "juli_backend.domains.stock_alert"
+internals = [
+  "juli_backend.domains.stock_alert.services",
+  "juli_backend.domains.stock_alert.models",
+  "juli_backend.domains.stock_alert.api",
+  "juli_backend.domains.stock_alert.workers",
+  "juli_backend.services.stock_alert",
+  "juli_backend.models.stock_alert",
+  "juli_backend.api.routes.demo_stock_alert",
+  "juli_backend.api.routes.ops_stock_alert",
+  "juli_backend.workers.tasks.stock_alert",
+]
+ignore_importers = [
+  # shims (old paths)
+  "backend/src/juli_backend/services/stock_alert/cards.py",
+  "backend/src/juli_backend/services/stock_alert/compose.py",
+  "backend/src/juli_backend/services/stock_alert/data.py",
+  "backend/src/juli_backend/services/stock_alert/eligibility.py",
+  "backend/src/juli_backend/services/stock_alert/forecast.py",
+  "backend/src/juli_backend/services/stock_alert/history.py",
+  "backend/src/juli_backend/services/stock_alert/job.py",
+  "backend/src/juli_backend/services/stock_alert/links.py",
+  "backend/src/juli_backend/services/stock_alert/mail.py",
+  "backend/src/juli_backend/services/stock_alert/recipients.py",
+  "backend/src/juli_backend/services/stock_alert/restock.py",
+  "backend/src/juli_backend/services/stock_alert/settings.py",
+  "backend/src/juli_backend/services/stock_alert/stock_basis.py",
+  "backend/src/juli_backend/services/stock_alert/unsubscribe.py",
+  "backend/src/juli_backend/models/stock_alert.py",
+  "backend/src/juli_backend/api/routes/demo_stock_alert.py",
+  "backend/src/juli_backend/api/routes/ops_stock_alert.py",
+  "backend/src/juli_backend/workers/tasks/stock_alert.py",
+  # composition roots (app, models registry, task registry)
+  "backend/src/juli_backend/api/app.py",
+  "backend/src/juli_backend/models/__init__.py",
+  "backend/src/juli_backend/workers/tasks/__init__.py",
+  # consumers on old paths until Phase 5 (move each to the facade, then delete its line)
+  "backend/src/juli_backend/api/routes/demo_shopee_reco_plan.py",
+  "backend/src/juli_backend/services/analytics_agent/data_service.py",
+  "backend/src/juli_backend/services/analytics_agent/now_answers.py",
+  "backend/src/juli_backend/services/exports/collect.py",
+  "backend/src/juli_backend/services/ingest/gateway.py",
+  "backend/src/juli_backend/services/shopee_analytics/funnel.py",
+  "backend/src/juli_backend/services/shopee_builder/outcome.py",
+  "backend/src/juli_backend/services/shopee_recommendations/daily_generation.py",
+  "backend/src/juli_backend/services/shopee_recommendations/loader.py",
+]
+allowed = [
+  "juli_backend.core",
+  "juli_backend.database",
+  "juli_backend.orm_base",
+  "juli_backend.repositories",
+]
+outbound_baseline = [
+  "juli_backend.api.capability_gate",
+  "juli_backend.api.routes.ops",
+  "juli_backend.models.ingest",
+  "juli_backend.models.models",
+  "juli_backend.models.run_changes",
+  "juli_backend.models.shop_proposals",
+  "juli_backend.models.shopee_profit",
+  "juli_backend.services.ingest.schemas",
+  "juli_backend.services.metrics.registry",
+  "juli_backend.services.ops",
+  "juli_backend.services.reviewer.config",
+  "juli_backend.services.sample_shop.catalog",
+  "juli_backend.services.shop_proposals.cycle",
+  "juli_backend.services.shop_team",
+  "juli_backend.services.shopee_analytics.catalog",
+  "juli_backend.services.shopee_analytics.loaders",
+  "juli_backend.services.shopee_recommendations",
+  "juli_backend.workers.celery_app",
+  "juli_backend.workers.tasks.database",
+]
+
+# ---- [forbidden.market_forecast]: module 12 Market and forecast (split Phase 2 Wave C, D453) -----
+# Outside code imports juli_backend.domains.market_forecast.facade only. The old paths are shims
+# until Phase 5. ignore_importers and outbound_baseline are baselines: they may only shrink.
+[forbidden.market_forecast]
+domain = "juli_backend.domains.market_forecast"
+internals = [
+  "juli_backend.domains.market_forecast.services",
+  "juli_backend.domains.market_forecast.models",
+  "juli_backend.domains.market_forecast.api",
+  "juli_backend.services.forecast.noise",
+  "juli_backend.services.forecast.triggers",
+  "juli_backend.services.market_stats",
+  "juli_backend.services.shop_keywords.collection",
+  "juli_backend.services.shop_keywords.dashboard",
+  "juli_backend.services.shop_keywords.metrics",
+  "juli_backend.models.market",
+  "juli_backend.api.routes.demo_shopee_market",
+  "juli_backend.api.routes.ops_shopee_market",
+  "juli_backend.api.routes.shopee_market_common",
+]
+ignore_importers = [
+  "backend/src/juli_backend/api/app.py",
+  "backend/src/juli_backend/api/routes/demo_shopee_market.py",
+  "backend/src/juli_backend/api/routes/ops_shopee_keywords.py",
+  "backend/src/juli_backend/api/routes/ops_shopee_market.py",
+  "backend/src/juli_backend/api/routes/shopee_market_common.py",
+  "backend/src/juli_backend/models/__init__.py",
+  "backend/src/juli_backend/models/market.py",
+  "backend/src/juli_backend/repositories/shopee_analytics.py",
+  "backend/src/juli_backend/services/card_measure/noise.py",
+  "backend/src/juli_backend/services/forecast/noise.py",
+  "backend/src/juli_backend/services/forecast/triggers.py",
+  "backend/src/juli_backend/services/ingest/market.py",
+  "backend/src/juli_backend/services/market_stats.py",
+  "backend/src/juli_backend/services/optimize_product/decision_cards.py",
+  "backend/src/juli_backend/services/optimize_product/forecast.py",
+  "backend/src/juli_backend/services/optimize_product/trigger_adapter.py",
+  "backend/src/juli_backend/services/shop_keywords/__init__.py",
+  "backend/src/juli_backend/services/shop_keywords/collection.py",
+  "backend/src/juli_backend/services/shop_keywords/dashboard.py",
+  "backend/src/juli_backend/services/shop_keywords/llm_seeds.py",
+  "backend/src/juli_backend/services/shop_keywords/metrics.py",
+  "backend/src/juli_backend/services/shop_keywords/seeds.py",
+  "backend/src/juli_backend/services/shopee_builder/engine/engine.py",
+  "backend/src/juli_backend/services/shopee_builder/market_price.py",
+  "backend/src/juli_backend/services/shopee_recommendations/prediction.py",
+  "backend/src/juli_backend/services/shopee_recommendations/ranking.py",
+  "backend/src/juli_backend/services/shopee_recommendations/service.py",
+  "backend/src/juli_backend/services/shopee_recommendations/trigger_adapter.py",
+]
+allowed = [
+  "juli_backend.core",
+  "juli_backend.database",
+  "juli_backend.orm_base",
+  "juli_backend.repositories",
+]
+outbound_baseline = [
+  "juli_backend.api.capability_gate",
+  "juli_backend.api.routes",
+  "juli_backend.api.routes.ops",
+  "juli_backend.models",
+  "juli_backend.models.ingest",
+  "juli_backend.models.shop_keywords",
+  "juli_backend.services.ops",
+  "juli_backend.services.shop_keywords",
+  "juli_backend.services.shop_keywords.decompose",
+  "juli_backend.services.shop_keywords.seeds",
+  "juli_backend.services.shopee_builder",
+]

@@ -6,7 +6,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 PATH = REPO / "backend/src/juli_backend/database/migrations/versions/129_stock_alert.py"
 TABLES = (
     "shopee_stock_history",
