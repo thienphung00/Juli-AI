@@ -314,7 +314,6 @@ CLOSED_ROUTES: dict[tuple[str, str], str] = {
     (_GET, _R + "auth_tiktok_business_advertiser:tiktok_business_advertiser_oauth_start"): (
         "connect a TikTok Business advertiser"
     ),
-    (_GET, _R + "tiktok_ads:tiktok_ads_status"): "TikTok Business advertiser status",
     ("POST", _R + "shops:create_shopee_shop"): "connect a Shopee shop",
     ("PATCH", _R + "me:patch_privacy"): "privacy change",
     ("POST", _R + "me:post_consent"): "consent change",
@@ -407,6 +406,8 @@ ALLOWED_ENDPOINTS: frozenset[tuple[str, str]] = frozenset(
         (_GET, _R + "shops:get_current_shop"),  # /v1/shops/me
         (_GET, _R + "shops:get_current_shop_term"),  # /v1/shops/me/term
         (_GET, _R + "shops:get_current_shop_permissions"),  # /v1/shops/me/permissions
+        # owner Q154: a read; the sample shop has no grant, so it answers not_connected
+        (_GET, _R + "tiktok_ads:tiktok_ads_status"),  # /v1/tiktok-ads/status
         (_GET, _R + "shops:get_current_shop_onboarding"),  # /v1/shops/me/onboarding
         (_GET, _R + "demo_analysis:get_demo_analysis"),  # /v1/demo/analysis
         (_GET, _R + "demo_analysis:get_demo_metric_ranking"),  # /v1/demo/analysis/rankings

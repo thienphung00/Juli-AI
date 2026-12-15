@@ -34,8 +34,10 @@ callback stored the token as a `tiktok_credentials` row for a synthetic user and
 4. **Status is read only.** `GET /v1/tiktok-ads/status` (seller, active shop) and
    `GET /v1/ops/shops/{id}/tiktok-ads` (Ops, Xem+) answer connected / not_connected /
    needs_reauth / error and the
-   newest stored day; no token or advertiser id leaves the server. The reviewer sample shop has no
-   grant, so the seller status route is on the reviewer CLOSED list.
+   newest stored day; no token or advertiser id leaves the server. The reviewer reads the seller
+   status route like `/v1/shops/me/permissions` (owner Q154, 2026-12-15, reviewer
+   `ALLOWED_ENDPOINTS`): the sample shop has no grant, so it answers `not_connected`. The
+   advertiser connect start stays on the reviewer CLOSED list.
 5. **Secrets.** `TIKTOK_BUSINESS_APP_ID`, `TIKTOK_BUSINESS_APP_SECRET`,
    `TIKTOK_BUSINESS_REDIRECT_URI` come from the AWS secret; `TIKTOK_BUSINESS_API_BASE_URL` is an
    optional override. Missing app credentials are an `info` boot line, not a warning.
