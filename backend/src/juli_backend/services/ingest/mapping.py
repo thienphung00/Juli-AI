@@ -70,6 +70,7 @@ from juli_backend.models.ingest import ORDER_TYPE_NONE, SEGMENT_ALL, SHOP_LEVEL_
 from juli_backend.models.platform_data import ITEM_LEVEL_VARIATION
 from juli_backend.services.ingest.kol_key import short_hash
 from juli_backend.services.ingest.schemas import (
+    ITEM_PERFORMANCE_ALIASES,
     ITEM_TRAFFIC_L2,
     MAX_ADS_PERIOD_DAYS,
     MAX_PERIOD_DAYS,
@@ -80,7 +81,9 @@ from juli_backend.services.ingest.schemas import (
     ShopeeAdsCampaignPeriodRow,
     ShopeeAdsCampaignSettingRow,
     ShopeeAdsChangeLogRow,
+    ShopeeAdsKeywordDailyRow,
     ShopeeAdsKeywordPeriodRow,
+    ShopeeAdsKeywordSettingRow,
     ShopeeAffiliateBillPeriodRow,
     ShopeeAffiliateCampaignTermsRow,
     ShopeeAffiliateCommissionPeriodRow,
@@ -115,6 +118,7 @@ from juli_backend.services.ingest.schemas import (
     ShopeeShopOverviewPeriodRow,
     ShopeeShopOverviewRow,
     ShopeeShopTrafficRow,
+    ShopeeSkuPerformanceRow,
     ShopeeTrafficOverviewPeriodRow,
     ShopeeTrafficOverviewRow,
     ShopeeVoucherDailyRow,
@@ -397,8 +401,29 @@ def _item_traffic_source(row: ShopeeItemTrafficSourceRow) -> NormalizedRow:
     )
 
 
+def item_kpis_from_aliases(
+    kpis: dict[str, Any], extra: dict[str, Any] | None
+) -> dict[str, Decimal]:
+    """R0 (G32): the canonical item-performance KPI columns a row lacks that its ``extra`` holds
+    under a Data Center alias name (``schemas.ITEM_PERFORMANCE_ALIASES``: ``product_card_clicks``
+    -> ``clicks``, ``product_card_impressions`` -> ``impressions``, ``add_to_cart_buyers`` ->
+    ``add_to_cart``). A column already set is never replaced; a non-number is skipped (no value
+    is not 0). Read by the ingest mapping and by the re-derive job (``ingest_rederive``)."""
+    out: dict[str, Decimal] = {}
+    for alias, field_name in ITEM_PERFORMANCE_ALIASES.items():
+        column = _ITEM_PERFORMANCE_KPIS.get(field_name)
+        if column is None or kpis.get(column) is not None:
+            continue
+        value = (extra or {}).get(alias)
+        if isinstance(value, bool) or not isinstance(value, int | float | Decimal):
+            continue
+        out[column] = Decimal(str(value))
+    return out
+
+
 def _item_performance(row: ShopeeItemPerformanceRow) -> NormalizedRow:
     kpis, extra = _split(row, _ITEM_PERFORMANCE_KPIS)
+    kpis.update(item_kpis_from_aliases(kpis, extra))
     return NormalizedRow(
         day=row.date, stream=STREAM_TOTAL, item_id=row.item_id, kpis=kpis, extra=extra
     )
@@ -822,6 +847,10 @@ WRITE_ADS_LOG = "ads_log"  # ads_change_log (append-only)
 WRITE_ITEM_SNAPSHOTS = "item_snapshots"  # platform_item_snapshots (insert on change)
 WRITE_SHOP_HEALTH = "shop_health"  # shop_health_daily (append-only)
 WRITE_MARKET_SEARCH = "market_search"  # market_listing_snapshots + market_keyword_snapshots
+#: R0 (D468, migration 154): the silver tables below item level
+WRITE_SKU_DAILY = "sku_daily"  # sku_metrics_daily (upsert, later capture wins)
+WRITE_KEYWORD_DAILY = "keyword_daily"  # ads_keyword_metrics_daily (upsert, later capture wins)
+WRITE_KEYWORD_SETTINGS = "keyword_settings"  # ads_keyword_settings (newest snapshot)
 
 
 @dataclass(frozen=True)
@@ -1250,6 +1279,40 @@ DATASETS: dict[tuple[str, str], DatasetSpec] = {
         "Per account-health metric per capture day (Tài khoản › Sức khỏe).",
         GRANULARITY_DAY,
         WRITE_SHOP_HEALTH,
+    ),
+    ("shopee", "sku_performance"): DatasetSpec(
+        "shopee",
+        "sku_performance",
+        ShopeeSkuPerformanceRow,
+        _not_metrics,
+        False,
+        "Per day, per SKU (variation) of the Data Center product list (models[]); no orders or "
+        "traffic below item level (D465). Connector 0.3.43+.",
+        GRANULARITY_DAY,
+        WRITE_SKU_DAILY,
+    ),
+    ("shopee", "ads_keyword_daily"): DatasetSpec(
+        "shopee",
+        "ads_keyword_daily",
+        ShopeeAdsKeywordDailyRow,
+        _not_metrics,
+        True,
+        "Per finished day, per DVHT Shop+ keyword (ads report, agg_type keyword). Placed orders, "
+        "like every ads report. Connector 0.3.43+.",
+        GRANULARITY_DAY,
+        WRITE_KEYWORD_DAILY,
+        # R0.B5: one report per day -- a window total is never spread over days
+        max_period_days=1,
+    ),
+    ("shopee", "ads_keyword_settings"): DatasetSpec(
+        "shopee",
+        "ads_keyword_settings",
+        ShopeeAdsKeywordSettingRow,
+        _not_metrics,
+        False,
+        "Snapshot of each DVHT Shop+ keyword's bid, match type and state. Connector 0.3.43+.",
+        GRANULARITY_PERIOD,
+        WRITE_KEYWORD_SETTINGS,
     ),
     ("shopee", "market_search"): DatasetSpec(
         "shopee",
