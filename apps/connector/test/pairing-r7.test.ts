@@ -86,3 +86,11 @@ describe("R7 minimum version", () => {
     expect(await pendingUpgrade(store, "0.3.25")).toBeNull();
   });
 });
+
+describe("R0.N7: an install below 0.3.43 is told to update (the new datasets need it)", () => {
+  it("0.3.42 is below the R0 minimum, 0.3.43 is not", async () => {
+    const { isBelow } = await import("../src/core/min-version");
+    expect(isBelow("0.3.42", "0.3.43")).toBe(true);
+    expect(isBelow("0.3.43", "0.3.43")).toBe(false);
+  });
+});
