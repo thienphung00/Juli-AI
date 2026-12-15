@@ -68,9 +68,19 @@ ALLOWED_RATIOS: tuple[Allow, ...] = (
     Allow("services/action_cards/group_design.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/content_cards/measurement.py", "orders/clicks", 1, 8, "CTOR by hand"),
     Allow("services/content_cards/poll.py", "orders/clicks", 1, 8, "CTOR by hand"),
-    Allow("services/forecast/triggers.py", "clicks/views", 1, 8, "CTR by hand"),
-    Allow("services/forecast/triggers.py", "gmv/orders", 1, 8, "AOV by hand"),
-    Allow("services/forecast/triggers.py", "orders/clicks", 1, 8, "CTOR by hand"),
+    Allow(
+        "domains/market_forecast/services/forecast/triggers.py", "clicks/views", 1, 8, "CTR by hand"
+    ),
+    Allow(
+        "domains/market_forecast/services/forecast/triggers.py", "gmv/orders", 1, 8, "AOV by hand"
+    ),
+    Allow(
+        "domains/market_forecast/services/forecast/triggers.py",
+        "orders/clicks",
+        1,
+        8,
+        "CTOR by hand",
+    ),
     Allow("services/shopee_analytics/channel_split.py", "clicks/views", 3, 8, "CTR by hand"),
     Allow("services/shopee_analytics/channel_split.py", "gmv/orders", 3, 8, "AOV by hand"),
     Allow("services/shopee_analytics/channel_split.py", "orders/clicks", 3, 8, "CTOR by hand"),

@@ -1,0 +1,49 @@
+"""The door of module 12 (Market and forecast). Outside code imports from here, not the internals.
+
+Until Phase 5 the existing consumers keep their old shim imports (``services.forecast.*``,
+``services.market_stats``, ``models.market``); new code uses this facade.
+"""
+
+from __future__ import annotations
+
+from juli_backend.domains.market_forecast.models.market import (
+    MarketKeywordMetric,
+    MarketKeywordSnapshot,
+    MarketListingSnapshot,
+)
+from juli_backend.domains.market_forecast.services import market_stats
+from juli_backend.domains.market_forecast.services.forecast import triggers as trg
+from juli_backend.domains.market_forecast.services.forecast.noise import (
+    MIN_PCT,
+    NON_UPLIFT_KINDS,
+    period_band,
+    within_noise,
+)
+from juli_backend.domains.market_forecast.services.forecast.triggers import LeverForecast
+from juli_backend.domains.market_forecast.services.keywords.dashboard import (
+    DEFAULT_MIN_VOLUME,
+    board,
+    build_board,
+)
+from juli_backend.domains.market_forecast.services.keywords.metrics import (
+    metrics_for,
+    store_records,
+)
+
+__all__ = [
+    "DEFAULT_MIN_VOLUME",
+    "MIN_PCT",
+    "NON_UPLIFT_KINDS",
+    "LeverForecast",
+    "MarketKeywordMetric",
+    "MarketKeywordSnapshot",
+    "MarketListingSnapshot",
+    "board",
+    "build_board",
+    "market_stats",
+    "metrics_for",
+    "period_band",
+    "store_records",
+    "trg",
+    "within_noise",
+]

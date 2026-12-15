@@ -104,9 +104,26 @@ def extract(root: Path, config: Path | None = None) -> dict:
     domain_path = re.compile(rf"{BE}/domains/(\w+)/(services|api|workers)/(.+)")
     old_dir = {"services": "services/{d}/", "api": "api/routes/", "workers": "workers/tasks/"}
 
+    # A shim names the domain file it aliases, so that file is read under the shim's path (a
+    # domain may rename the package: market_forecast serves services/forecast and
+    # services/shop_keywords). Other domain files fall back to the ``<layer>/<domain>/`` guess,
+    # accepted only where it names a shim or a package ``__init__`` (never a live route file).
+    def as_file(dotted: str) -> str:
+        return f"backend/src/{dotted.replace('.', '/')}.py"
+
+    BY_SHIM = {as_file(new): as_file(old) for old, new in SHIMS.items()}
+    TRACKED_SET = set(TRACKED)
+    SHIM_FILES = {as_file(old) for old in SHIMS}
+
     def legacy(rel: str) -> str:
+        if rel in BY_SHIM:
+            return BY_SHIM[rel]
         m = domain_path.fullmatch(rel)
-        return f"{BE}/{old_dir[m[2]].format(d=m[1])}{m[3]}" if m else rel
+        if m:
+            guess = f"{BE}/{old_dir[m[2]].format(d=m[1])}{m[3]}"
+            if guess in SHIM_FILES or (guess in TRACKED_SET and guess.endswith("/__init__.py")):
+                return guess
+        return rel
 
     moved = {legacy(rel) for rel in TRACKED if legacy(rel) != rel}  # old paths a domain now serves
     VIEW = sorted(
@@ -334,10 +351,43 @@ def extract(root: Path, config: Path | None = None) -> dict:
         )
         direct_tables = tables_from_imports(imps)
         fname = Path(rel).stem
-        for n in ast.walk(tree):
+        # ``router.get(path)(module.fn)``: a handler a domain serves but the old route module
+        # still registers (split Phase 2). The handler is read from the domain file it names.
+        alias_of = {
+            a.asname or a.name: f"{n.module}.{a.name}"
+            for n in tree.body
+            if isinstance(n, ast.ImportFrom) and n.module
+            for a in n.names
+        }
+        registered: list[tuple[ast.AST, ast.expr]] = []
+        for c in ast.walk(tree):
+            if (
+                isinstance(c, ast.Call)
+                and isinstance(c.func, ast.Call)
+                and isinstance(c.func.func, ast.Attribute)
+                and c.func.func.attr in ("get", "post", "put", "patch", "delete")
+                and len(c.args) == 1
+                and isinstance(c.args[0], ast.Attribute)
+                and isinstance(c.args[0].value, ast.Name)
+                and c.args[0].value.id in alias_of
+            ):
+                dtree = parse(as_file(alias_of[c.args[0].value.id]))
+                fn = next(
+                    (
+                        f
+                        for f in (dtree.body if dtree else [])
+                        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        and f.name == c.args[0].attr
+                    ),
+                    None,
+                )
+                if fn:
+                    registered.append((fn, c.func))
+        for n in [*ast.walk(tree), *(f for f, _ in registered)]:
             if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            for d in n.decorator_list:
+            decorators = [*n.decorator_list, *(d for f, d in registered if f is n)]
+            for d in decorators:
                 if (
                     isinstance(d, ast.Call)
                     and isinstance(d.func, ast.Attribute)
