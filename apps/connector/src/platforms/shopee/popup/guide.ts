@@ -50,6 +50,16 @@ export const READER_GUIDE: Record<ReaderId, PageGuide> = {
     path: null,
     pulls: "Cài đặt chiến dịch: ngân sách, ROAS gợi ý, chi phí theo ngày. Chỉ đọc, không sửa gì.",
   },
+  ads_keywords: {
+    title: "Quảng Cáo Shopee › Dịch vụ hiển thị Shop+ › từng chiến dịch",
+    path: null,
+    pulls: "Từ khóa của Dịch vụ hiển thị Shop+ theo ngày: lượt hiển thị, lượt nhấp, chi phí, đơn, doanh thu; giá thầu và trạng thái từ khóa. Chỉ đọc.",
+  },
+  sku_performance: {
+    title: "Phân Tích Bán Hàng › Sản phẩm › Hiệu quả (phân loại)",
+    path: "/datacenter/product/performance",
+    pulls: "Hiệu quả từng phân loại của sản phẩm theo ngày. Đọc cùng lượt với hiệu quả sản phẩm, không thêm lượt tải.",
+  },
   ads_products: {
     title: "Quảng Cáo Shopee › từng chiến dịch nhóm",
     path: null,
@@ -158,6 +168,9 @@ export const DATASET_LABELS: Record<Dataset, string> = {
   ads_campaign_detail: "Chi tiết chiến dịch quảng cáo",
   ads_campaign_period: "Quảng cáo theo sản phẩm",
   ads_keyword_period: "Từ khóa Dịch vụ hiển thị Shop+",
+  ads_keyword_daily: "Từ khóa Dịch vụ hiển thị Shop+ theo ngày",
+  ads_keyword_settings: "Cài đặt từ khóa Dịch vụ hiển thị Shop+",
+  sku_performance: "Hiệu quả theo phân loại",
   voucher_settings: "Voucher của shop",
   combo_settings: "Combo Khuyến Mãi của shop",
   shop_health_daily: "Sức khỏe tài khoản",

@@ -183,6 +183,10 @@ export const READER_PAGES: Record<ReaderId, { path: string }> = {
   traffic: { path: "/datacenter/traffic/overview" },
   // 0.3.38: the item lists are read from the same /datacenter page as item_traffic (contract 3.3)
   item_lists: { path: "/datacenter/product/traffic" },
+  // R0 (0.3.43): the SKU rows come out of the item_lists answers (same page, no job of its own)
+  sku_performance: { path: "/datacenter/product/performance" },
+  // R0 (0.3.43): the prefix of every DVHT Shop+ detail page; readerPageUrl names the campaign.
+  ads_keywords: { path: "/portal/marketing/pas/shop/detail/" },
   affiliate: { path: "/portal/web-seller-affiliate/conversion_report" },
   affiliate_kols: { path: "/portal/web-seller-affiliate/affiliate_analytics" },
   affiliate_dashboard: { path: "/portal/web-seller-affiliate/dashboard" },
@@ -236,6 +240,7 @@ export function readerPageUrl(job: {
   orderIds?: string[];
 }): string {
   if (job.id === "order_income") return `${READER_PAGES.order_income.path}${job.orderIds?.[0] ?? ""}`;
+  if (job.id === "ads_keywords") return `${READER_PAGES.ads_keywords.path}${job.campaignIds?.[0] ?? ""}`;
   if (job.id === "ads_products") return `${READER_PAGES.ads_products.path}${job.campaignIds?.[0] ?? ""}`;
   if (job.id === "ads_detail") {
     const id = job.campaignIds?.[0] ?? "";

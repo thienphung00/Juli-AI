@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import manifest from "../public/manifest.json";
 import pkg from "../package.json";
 import { READER_DATASETS } from "../src/platforms/shopee/config";
+import { ITEM_PERFORMANCE_ALIASES } from "../src/platforms/shopee/map";
 import bodies from "../../../contracts/parity/connector_contract_bodies.json";
 import minVersionParity from "../../../contracts/parity/connector_min_version.json";
+import itemAliases from "../../../contracts/parity/connector_item_aliases.json";
 import readerDatasets from "../../../contracts/parity/connector_reader_datasets.json";
 import ads_campaign_daily from "./fixtures/contract/ads_campaign_daily.body.json";
 import combo_settings from "./fixtures/contract/combo_settings.body.json";
@@ -25,6 +27,19 @@ describe("Connector parity with the backend (contracts/parity)", () => {
   it("READER_DATASETS equals the backend's reader dataset map", () => {
     expect(Object.keys(readerDatasets).length).toBeGreaterThan(0);
     expect(JSON.parse(JSON.stringify(READER_DATASETS))).toEqual(readerDatasets);
+  });
+
+  it("the item-performance alias list equals the backend's (R0.C3)", () => {
+    expect(Object.keys(itemAliases).length).toBe(5);
+    expect(ITEM_PERFORMANCE_ALIASES).toEqual(itemAliases);
+  });
+
+  it("the new R0 datasets are gated at the backend's floor, never below the package version", () => {
+    const [minor = 0, patch = 0] = pkg.version.split(".").slice(1).map(Number);
+    for (const dataset of ["sku_performance", "ads_keyword_daily", "ads_keyword_settings"] as const) {
+      const [, floorMinor = 0, floorPatch = 0] = minVersionParity.dataset_floors[dataset];
+      expect(minor > floorMinor || (minor === floorMinor && patch >= floorPatch), dataset).toBe(true);
+    }
   });
 
   it("the contract fixture bodies equal the backend's copies", () => {

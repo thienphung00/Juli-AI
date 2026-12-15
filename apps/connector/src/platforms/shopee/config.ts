@@ -83,6 +83,12 @@ export type ReaderDataset =
   | "ads_campaign_period"
   /** batch 7 (7-B, Connector 0.3.39): DVHT Shop+ keywords (settings + per-keyword report). */
   | "ads_keyword_period"
+  /** R0 (0.3.43, D468): one DVHT Shop+ keyword x one finished day (the daily report call per day). */
+  | "ads_keyword_daily"
+  /** R0 (0.3.43, D468): a DVHT Shop+ keyword's bid, match type and state as the page showed them (a snapshot). */
+  | "ads_keyword_settings"
+  /** R0 (0.3.43, D468): one SKU (a models[] entry of the product performance answer) x one finished day. */
+  | "sku_performance"
   | "order_lines"
   | "order_income"
   /** batch-1204 T2: per-order status from the returns list (held until the gateway accepts it). */
@@ -134,6 +140,13 @@ export type ReaderId =
   | "traffic"
   /** 0.3.38 (contract 3.3): the item lists (item_performance, item_by_source) read in the scheduler's own /datacenter tab, no seller tab needed. Planned before item_traffic (READER_IDS). */
   | "item_lists"
+  /**
+   * R0 (0.3.43, D468): the SKU rows of the product performance answer. Read by the item_lists job (the same
+   * answers), never a job of its own: it is in READER_DATASETS for the backend's reader map, not in READER_IDS.
+   */
+  | "sku_performance"
+  /** R0 (0.3.43, D468): DVHT Shop+ keywords per finished day, and their settings (the Shop+ detail page). */
+  | "ads_keywords"
   | AffiliateReaderId;
 /** The affiliate ("Tăng Đơn Cùng KOL") pages, one reader per page (Connector 0.3.6, every paired shop in 0.3.7). */
 export type AffiliateReaderId =
@@ -173,6 +186,8 @@ export const READER_IDS: readonly ReaderId[] = [
   "ads",
   // Connector 0.3.7: right after the list, on the ongoing campaigns the list just named.
   "ads_detail",
+  // R0 (0.3.43): the Shop+ campaigns' keywords per day, right after the per-campaign edit pages.
+  "ads_keywords",
   // Connector 0.3.12 (P97 T3): per-product ads of the group campaigns, right after their edit pages.
   "ads_products",
   "health",
@@ -207,6 +222,8 @@ export const READERS_ACTIVE: Record<ReaderId, boolean> = {
   returns: true,
   traffic: true,
   item_lists: true,
+  sku_performance: true,
+  ads_keywords: true,
   affiliate: true,
   affiliate_kols: true,
   affiliate_dashboard: true,
@@ -256,6 +273,8 @@ export const READER_DATASETS: Record<ReaderId, readonly Dataset[]> = {
   returns: ["order_returns"],
   traffic: ["traffic_overview", "shop_traffic", "product_overview", "promotion_daily", "flash_sale"],
   item_lists: ["item_performance", "item_by_source"],
+  sku_performance: ["sku_performance"],
+  ads_keywords: ["ads_keyword_daily", "ads_keyword_settings"],
   affiliate: ["affiliate_order_lines"],
   affiliate_kols: ["affiliate_partner_period"],
   affiliate_dashboard: ["affiliate_shop_period"],
