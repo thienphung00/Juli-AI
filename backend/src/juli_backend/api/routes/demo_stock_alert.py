@@ -5,11 +5,7 @@
 """
 
 import sys
-from typing import TYPE_CHECKING
 
 from juli_backend.domains.stock_alert.api import demo_stock_alert as _moved
-
-if TYPE_CHECKING:  # what type checkers see of the alias below
-    from juli_backend.domains.stock_alert.api.demo_stock_alert import *  # noqa: F403
 
 sys.modules[__name__] = _moved
