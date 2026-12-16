@@ -930,6 +930,7 @@ export class ReaderScheduler {
     const lastToday = sched.lastRun?.day === today ? sched.lastRun.outcomes : undefined;
     const resume = !rerun && lastToday !== undefined && pass === "main";
     let jobs: PlannedJob[];
+    let totalsWaiting = false;
     const historyJobs = planned.filter((job) => job.historyDays || job.history);
     if (secondDue) {
       // the second pass: the content page (fresh) + readers that did not finish in the main pass, then catch-up
@@ -963,19 +964,28 @@ export class ReaderScheduler {
       const hasTotalsJob = jobs.some((job) => job.id === "shop_totals");
       const holeDays = holes?.datasets.shop_overview ?? [];
       if (catchupReaders.includes("shop_totals") && !skipReaders.has("shop_totals") && (failCounts.shop_totals ?? 0) < READER_FAIL_ATTEMPTS_PER_DAY && (hasTotalsJob || holeDays.length > 0)) {
-        const planDays = jobs.filter((job) => job.id === "shop_totals").flatMap((job) => job.days ?? []);
+        // 0.3.44 (verifier): the planned fresh job (yesterday) is kept exactly as 0.3.43 had it, charged to its own fresh
+        // cap; only the EXTRA missing / re-read days ride a catch-up job, under the room and the second-pass hold.
+        const keep = jobs.filter((job) => job.id === "shop_totals" && job.lane !== "catchup" && job.lane !== "history");
+        const keptDays = new Set(keep.flatMap((job) => job.days ?? []));
         // a manual pass reads on the "second" lane (jobRoom), which the second pass's hold never touches
         const hold = pass !== "second" && pass !== "evening" && pass !== "manual" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
-        const days = shopTotalsDays({
-          planned: planDays,
-          holes: holeDays,
+        const wanted = [...new Set([...holeDays, ...jobs.filter((job) => job.id === "shop_totals" && (job.lane === "catchup" || job.lane === "history")).flatMap((job) => job.days ?? [])])].filter((day) => !keptDays.has(day));
+        const extra = shopTotalsDays({
+          planned: [],
+          holes: wanted,
           ...(answer.notAvailable?.shop_overview ? { notAvailable: answer.notAvailable.shop_overview } : {}),
           readToday: sched.readToday?.day === today ? (sched.readToday.datasets.shop_overview ?? []) : [],
           room: Math.max(0, readerRequestsLeft(state, today) - hold),
           ...(sched.dayCost?.shop_totals ? { perDay: sched.dayCost.shop_totals } : {}),
         });
         const rest = jobs.filter((job) => job.id !== "shop_totals");
-        jobs = totalsFirst(days.length > 0 ? [{ id: "shop_totals" as ReaderId, days, lane: "catchup" as Lane }, ...rest] : rest);
+        jobs = totalsFirst([...keep, ...(extra.length > 0 ? [{ id: "shop_totals" as ReaderId, days: extra, lane: "catchup" as Lane }] : []), ...rest]);
+        // days that were wanted but got no room: the shop totals wait for budget (never a silent drop)
+        const offered = new Set([...extra, ...keptDays]);
+        if (!jobs.some((job) => job.id === "shop_totals") && wanted.some((day) => !offered.has(day) && !(answer.notAvailable?.shop_overview?.[day]) && !(sched.readToday?.day === today && (sched.readToday.datasets.shop_overview ?? []).includes(day)))) {
+          totalsWaiting = true;
+        }
       }
     }
     const passDone = (): Partial<ReaderSchedule> => ({
@@ -1005,7 +1015,7 @@ export class ReaderScheduler {
       startedAt: now,
       jobs,
       index: 0,
-      outcomes: {},
+      outcomes: totalsWaiting ? { shop_totals: "waiting_budget" } : {},
       pass,
       ...(v2 ? { v2: true } : {}),
       ...(resume || secondDue || eveningDue ? { resume: true } : {}),

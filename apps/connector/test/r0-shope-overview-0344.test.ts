@@ -134,16 +134,35 @@ describe("C1-C3: one shop_totals job over every missing day, first in the run", 
     expect(result).not.toBe("done_today");
     const run = (await ctx.read())?.run;
     expect(run?.jobs[0]?.id).toBe("shop_totals");
-    expect(run?.jobs[0]?.days).toEqual(expect.arrayContaining(HOLES));
-    expect(run?.jobs.filter((j) => j.id === "shop_totals")).toHaveLength(1);
+    const totalsDays = (run?.jobs ?? []).filter((j) => j.id === "shop_totals").flatMap((j) => j.days ?? []);
+    expect(totalsDays).toEqual(expect.arrayContaining(HOLES));
   });
 
   it("C3: the job covers yesterday AND every missing day, not only yesterday", async () => {
     const ctx = setup({ readers: ["shop_totals"], answer: v2Answer({ missing: { shop_overview: HOLES } }) });
     await ctx.scheduler.tick();
     const run = (await ctx.read())?.run;
-    expect(run?.jobs).toHaveLength(1);
-    expect(run?.jobs[0]?.days).toEqual(["2026-10-30", "2026-11-01", "2026-11-02"]);
+    const totals = (run?.jobs ?? []).filter((j) => j.id === "shop_totals");
+    // yesterday on its fresh lane (as 0.3.43), the missing days on one catch-up job
+    expect(totals.flatMap((j) => j.days ?? []).sort()).toEqual(["2026-10-30", "2026-11-01", "2026-11-02"]);
+    expect(run?.jobs.every((j) => j.id === "shop_totals")).toBe(true);
+  });
+
+  it("short budget (about 45 requests left): the main pass still reads yesterday's shop totals, as 0.3.43 did", async () => {
+    const ctx = setup({ readers: ["shop_totals"], answer: v2Answer({ missing: { shop_overview: HOLES } }), used: 695 });
+    await ctx.scheduler.tick();
+    const run = (await ctx.read())?.run;
+    const fresh = (run?.jobs ?? []).filter((j) => j.id === "shop_totals" && j.lane !== "catchup");
+    expect(fresh.flatMap((j) => j.days ?? [])).toContain("2026-11-02");
+  });
+
+  it("missing days that get no room are recorded as waiting_budget, not dropped quietly", async () => {
+    // so little room that not even a page load fits: nothing reads, the day waits
+    const ctx = setup({ readers: ["shop_totals"], answer: v2Answer({ missing: { shop_overview: HOLES } }), used: 785 });
+    await ctx.scheduler.tick();
+    const st = await ctx.read();
+    const outcome = st?.run?.outcomes?.shop_totals ?? st?.lastRun?.outcomes?.shop_totals;
+    expect(outcome).toBe("waiting_budget");
   });
 
   it("C2: shop_totals leads the manual rerun, ahead of the item/traffic pages that have days", async () => {
