@@ -762,6 +762,15 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         'session, t, items, ("shop_id", "day", "item_id", "source"), t.item_id.is_not(None)',
         "rebuild_days upserts the stored source rows (granted by 123, renamed by 134)",
     ),
+    MutationSite(
+        "public",
+        "source_metrics_daily",
+        "DELETE",
+        "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+        "delete(t).where(",
+        "W3.1: a TikTok day without A-34 blocks drops the source rows an earlier build stored "
+        "(granted by 156)",
+    ),
     # -- W51 N4: DELETEs the widened scan found (models outside models/models.py) --
     MutationSite(
         "public",
