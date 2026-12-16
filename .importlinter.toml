@@ -19,17 +19,20 @@ top_level = [
   "models",
   "repositories",
   "core",
+  "facts",
 ]
 
 # importer_top_level -> allowed importee top-level packages.
 # services may import sibling services until facades fully harden (MMU follow-ups).
 [allowed_edges]
-api = ["services", "ai", "integrations", "workers", "core", "database", "models", "repositories"]
-workers = ["services", "core", "database", "models", "repositories"]
-services = ["services", "ai", "integrations", "core", "database", "models", "repositories"]
-ai = ["services", "core", "database", "models", "repositories"]
+api = ["services", "ai", "integrations", "workers", "core", "facts", "database", "models", "repositories"]
+workers = ["services", "core", "facts", "database", "models", "repositories"]
+services = ["services", "ai", "integrations", "core", "facts", "database", "models", "repositories"]
+ai = ["services", "core", "facts", "database", "models", "repositories"]
 integrations = ["core", "database", "models", "repositories"]
 core = ["database", "models", "repositories"]
+# L1 facts library (R1, D461): reads only the kernel and the persistence layers, never services
+facts = ["core", "database", "models", "repositories"]
 database = []
 models = []
 repositories = ["models", "database"]
@@ -76,6 +79,8 @@ ignore_importers = [
   "backend/src/juli_backend/api/routes/demo_stock_alert.py",
   "backend/src/juli_backend/api/routes/ops_stock_alert.py",
   "backend/src/juli_backend/workers/tasks/stock_alert.py",
+  # the stock-history writer (facts library, R1.F7) reads the history model
+  "backend/src/juli_backend/facts/stock_history.py",
   # composition roots (app, models registry, task registry)
   "backend/src/juli_backend/api/app.py",
   "backend/src/juli_backend/models/__init__.py",
@@ -85,7 +90,6 @@ ignore_importers = [
   "backend/src/juli_backend/services/analytics_agent/data_service.py",
   "backend/src/juli_backend/services/analytics_agent/now_answers.py",
   "backend/src/juli_backend/services/exports/collect.py",
-  "backend/src/juli_backend/services/ingest/gateway.py",
   "backend/src/juli_backend/services/shopee_analytics/funnel.py",
   "backend/src/juli_backend/services/shopee_builder/outcome.py",
   "backend/src/juli_backend/services/shopee_recommendations/daily_generation.py",
@@ -94,6 +98,7 @@ ignore_importers = [
 allowed = [
   "juli_backend.core",
   "juli_backend.database",
+  "juli_backend.facts",
   "juli_backend.orm_base",
   "juli_backend.repositories",
 ]
@@ -105,7 +110,6 @@ outbound_baseline = [
   "juli_backend.models.run_changes",
   "juli_backend.models.shop_proposals",
   "juli_backend.models.shopee_profit",
-  "juli_backend.services.ingest.schemas",
   "juli_backend.services.metrics.registry",
   "juli_backend.services.ops",
   "juli_backend.services.reviewer.config",

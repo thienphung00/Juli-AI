@@ -19,10 +19,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
+from juli_backend.facts.order_status import CANCELLED_PLATFORM_STATUS as CANCELLED
 from juli_backend.services.optimize_product.config import StageDiagnosisConfig
 from juli_backend.services.optimize_product.funnel import to_decimal
 
-CANCELLED = "CANCELLED"
 SHOP_UTC_OFFSET_HOURS = 7
 
 

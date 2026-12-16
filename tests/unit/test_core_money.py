@@ -102,14 +102,14 @@ DivFn = Callable[[Decimal | None, Decimal | None], Decimal | None]
 
 
 def _old_div_copies() -> list[DivFn]:
-    """The kernel and the Decimal ``_div`` copies still standing (F1 owns those two files; when
-    F1 deletes a copy the kernel stands in, so the table keeps pinning the rule)."""
+    """The kernel and the two names the former Decimal ``_div`` copies' modules call it by (F1
+    removed the copies, R1.F1)."""
     from juli_backend.services.shopee_analytics import channel_split, metric_view
 
     return [
         kernel.rate_div,
-        getattr(channel_split, "_div", kernel.rate_div),
-        getattr(metric_view, "_div", kernel.rate_div),
+        channel_split.rate_div,
+        metric_view.rate_div,
     ]
 
 
@@ -156,13 +156,13 @@ def _opt_call_sites() -> list[CoerceFn]:
     """The kernel plus the names the former copies' modules call it by (R1.K4)."""
     from juli_backend.services.shopee_analytics import loaders, rankings
 
-    return [kernel.opt_decimal, loaders._d, rankings._dec]
+    return [kernel.opt_decimal, loaders.opt_decimal, rankings.opt_decimal]
 
 
 def _zero_call_sites() -> list[CoerceFn]:
     from juli_backend.services.shopee_analytics import loaders
 
-    return [kernel.dec_or_zero, loaders._z]
+    return [kernel.dec_or_zero, loaders.dec_or_zero]
 
 
 @pytest.mark.parametrize(("value", "expected"), OPT_DECIMAL)
@@ -202,9 +202,12 @@ def test_former_coercion_copies_are_gone() -> None:
         (registry_ratios, "_d"),
         (gold_kpi_envelope_serving, "_dec"),
         (measurement, "_dec"),
+        (loaders, "_d"),  # F1 (R1.F1): the aliases are gone; the files call the kernel by name
+        (loaders, "_z"),
+        (rankings, "_dec"),
     ]
     assert [f"{m.__name__}.{name}" for m, name in gone if hasattr(m, name)] == []
-    assert (loaders._d, loaders._z, rankings._dec) == (
+    assert (loaders.opt_decimal, loaders.dec_or_zero, rankings.opt_decimal) == (
         kernel.opt_decimal,
         kernel.dec_or_zero,
         kernel.opt_decimal,
@@ -320,3 +323,31 @@ def test_core_imports_no_upper_layer() -> None:
             )
             found += [f"{file.name}: {m}" for m in modules if m.startswith(upper)]
     assert found == []
+
+
+def test_no_private_zero_or_div_copy_left_in_shopee_analytics() -> None:
+    """R1.F1: the eight private ``ZERO`` copies and the two Decimal ``_div`` copies are gone."""
+    from juli_backend.services.shopee_analytics import (
+        campaign_ad_days,
+        channel_split,
+        forecast_base,
+        funnel,
+        metric_view,
+        product_ads,
+        stored,
+        tiktok_days,
+    )
+
+    for module in (
+        stored,
+        product_ads,
+        channel_split,
+        campaign_ad_days,
+        tiktok_days,
+        funnel,
+        metric_view,
+        forecast_base,
+    ):
+        assert module.ZERO is kernel.ZERO, module.__name__
+    assert not hasattr(channel_split, "ZERO_D")
+    assert not hasattr(channel_split, "_div") and not hasattr(metric_view, "_div")

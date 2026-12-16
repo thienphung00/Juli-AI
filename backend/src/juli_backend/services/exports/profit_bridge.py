@@ -35,16 +35,17 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.facts.order_status import (
+    LOST_STATUSES,
+    PENDING_STATUSES,
+    REFUND_STATUSES,
+    OrderStatus,
+)
 from juli_backend.services.shopee_analytics.metrics import allocate
 from juli_backend.services.shopee_analytics.shared import shop_profit_of, shop_profit_raw
 from juli_backend.services.shopee_profit.ladder import affiliate_cost, unknown_orders
 from juli_backend.services.shopee_profit.money import ZERO, safe_div
-from juli_backend.services.shopee_profit.order_profit import REFUND_STATUSES, OrderStatus
 
-#: statuses whose GMV is lost before the profit (cancelled)
-LOST_STATUSES = frozenset({OrderStatus.CANCELLED})
-#: not an outcome yet: in transit
-PENDING_STATUSES = frozenset({OrderStatus.IN_TRANSIT})
 #: the refund statuses (refund window open, return parcel on its way, returned): no sale, so
 #: outside the sale-line GMV (owner 2026-11-18); subtracted only from Shopee's own total
 REFUND_BRIDGE_STATUSES = REFUND_STATUSES

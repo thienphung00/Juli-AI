@@ -68,6 +68,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import ZERO, rate_div
 from juli_backend.models.ingest import IngestDatasetStatus
 from juli_backend.services.metrics import allocation
 from juli_backend.services.metrics.compute import raw_value
@@ -148,10 +149,6 @@ def _minus(a: Decimal | None, b: Decimal | None) -> Decimal | None:
     return None if a is None or b is None else a - b
 
 
-def _div(a: Decimal | None, b: Decimal | None) -> Decimal | None:
-    return None if a is None or b is None or b <= 0 else a / b
-
-
 def _row(
     key: str,
     parent: str | None,
@@ -166,9 +163,9 @@ def _row(
         "parent": parent,
         "views": None if views is None else int(views),
         "clicks": None if clicks is None else int(clicks),
-        "ctr": frac(_div(clicks, views)),
-        "ctor": frac(_div(orders, clicks)),
-        "aov": num(_div(gmv, orders)),
+        "ctr": frac(rate_div(clicks, views)),
+        "ctor": frac(rate_div(orders, clicks)),
+        "aov": num(rate_div(gmv, orders)),
         "gmv": num(gmv),
         "orders": num(orders),
         "ad_base": ad_base,
@@ -691,8 +688,8 @@ def _ad_row(key: str, cell: Mapping[str, Decimal | None] | None) -> dict[str, An
         "ads_report",
     )
     imp, clk, orders = ad_rate_basis(cell)
-    row["ctr"] = frac(_div(clk, imp))
-    row["ctor"] = frac(_div(orders, clk))
+    row["ctr"] = frac(rate_div(clk, imp))
+    row["ctor"] = frac(rate_div(orders, clk))
     row["spend"] = num(cell.get("spend"))
     return row
 
@@ -802,9 +799,6 @@ def _offers_cost(view: PeriodView, product_id: str | None) -> Decimal | None:
     return offers_cost(pairs, basis=view.pairs)
 
 
-ZERO_D = Decimal(0)
-
-
 # -- P7 (#42 / #46 / #49): the profit split Organic / Quảng cáo / TTLK ---------------------------
 
 #: the split's columns (registry ids where one exists); every one adds up over the channels
@@ -825,7 +819,7 @@ KHAC = "khac"  # a product's own total less its channel rows (registry basis onl
 
 
 def _zero_row() -> dict[str, Decimal]:
-    return dict.fromkeys(SPLIT_COLUMNS, ZERO_D)
+    return dict.fromkeys(SPLIT_COLUMNS, ZERO)
 
 
 def _sums(
@@ -838,12 +832,12 @@ def _sums(
     unknown = unknown_orders(pairs if basis is None else basis)
     known = [pb for ln, pb in pairs if covered(pb) and ln.order_id not in unknown]
     return {
-        "gmv": sum((ln.order_value for ln in sale), ZERO_D),
+        "gmv": sum((ln.order_value for ln in sale), ZERO),
         "orders": Decimal(len({ln.order_id for ln in sale})),
-        "net_revenue": sum((pb.revenue for pb in known), ZERO_D),
-        "cost_offers": offers_cost(pairs, basis=basis) or ZERO_D,
-        "contribution": sum((pb.organic_contribution or ZERO_D for pb in known), ZERO_D),
-        "cost_affiliate": affiliate_cost(pairs, basis=basis) or ZERO_D,
+        "net_revenue": sum((pb.revenue for pb in known), ZERO),
+        "cost_offers": offers_cost(pairs, basis=basis) or ZERO,
+        "contribution": sum((pb.organic_contribution or ZERO for pb in known), ZERO),
+        "cost_affiliate": affiliate_cost(pairs, basis=basis) or ZERO,
     }
 
 
@@ -866,26 +860,26 @@ def split_scope(
     Every column adds up to the scope's total exactly."""
     aff = _sums([(ln, pb) for ln, pb in pairs if ln.affiliate], basis or pairs)
     rest = _sums([(ln, pb) for ln, pb in pairs if not ln.affiliate], basis or pairs)
-    s = ZERO_D
+    s = ZERO
     if ads_gmv is not None and ads_gmv > 0 and rest["gmv"] > 0:
         s = min(Decimal(1), ads_gmv / rest["gmv"])
     ads = {k: v * s for k, v in rest.items() if k != "cost_affiliate"}
     organic = {k: rest[k] - ads[k] for k in ads}
     out = {
         "organic": {**_zero_row(), **organic},
-        "ads": {**_zero_row(), **ads, "cost_ads": ads_spend or ZERO_D},
+        "ads": {**_zero_row(), **ads, "cost_ads": ads_spend or ZERO},
         "affiliate": {**_zero_row(), **aff},
     }
     # an affiliate line's commission is TTLK's cost; a non-affiliate line carries none
-    out["organic"]["cost_affiliate"] = ZERO_D
-    out["ads"]["cost_affiliate"] = ZERO_D
+    out["organic"]["cost_affiliate"] = ZERO
+    out["ads"]["cost_affiliate"] = ZERO
     for row in out.values():
         row["profit"] = row["contribution"] - row["cost_ads"] - row["cost_affiliate"]
     return out
 
 
 def _add_rows(a: dict[str, Decimal], b: Mapping[str, Decimal]) -> dict[str, Decimal]:
-    return {k: a[k] + b.get(k, ZERO_D) for k in SPLIT_COLUMNS}
+    return {k: a[k] + b.get(k, ZERO) for k in SPLIT_COLUMNS}
 
 
 def has_profit(platform: str) -> bool:
@@ -909,11 +903,11 @@ def _reconcile_to_kpi(
     sale = [(ln, pb) for ln, pb in pairs if counts_in_product_sales(ln)]
     aff = [ln for ln, _ in sale if ln.affiliate]
     rest = [ln for ln, _ in sale if not ln.affiliate]
-    aff_gmv = sum((ln.order_value for ln in aff), ZERO_D)
+    aff_gmv = sum((ln.order_value for ln in aff), ZERO)
     aff_orders = Decimal(len({ln.order_id for ln in aff}))
-    rest_gmv = sum((ln.order_value for ln in rest), ZERO_D)
+    rest_gmv = sum((ln.order_value for ln in rest), ZERO)
     rest_orders = Decimal(len({ln.order_id for ln in rest}))
-    share = ZERO_D if rest_gmv <= 0 else min(Decimal(1), rows["ads"]["gmv"] / rest_gmv)
+    share = ZERO if rest_gmv <= 0 else min(Decimal(1), rows["ads"]["gmv"] / rest_gmv)
     ads_gmv = rows["ads"]["gmv"]
     ads_orders = (rest_orders * share).to_integral_value()
     for col, total, ads, a in (
@@ -923,9 +917,9 @@ def _reconcile_to_kpi(
         if total is None:
             continue
         ads_part, aff_part, organic = partition_channels(total, ads, a)
-        rows["ads"][col] = ads_part or ZERO_D
-        rows["affiliate"][col] = aff_part or ZERO_D
-        rows["organic"][col] = organic or ZERO_D
+        rows["ads"][col] = ads_part or ZERO
+        rows["affiliate"][col] = aff_part or ZERO
+        rows["organic"][col] = organic or ZERO
 
 
 def _ad_sales(view: PeriodView, product_id: str) -> Decimal | None:
@@ -993,13 +987,13 @@ def profit_split(
     if product_id is not None and product_id not in by_product:
         by_product[product_id] = []
     rows = {ch: _zero_row() for ch in SPLIT_CHANNELS}
-    claimed = ZERO_D
+    claimed = ZERO
     shop_ads = _shop_ads_gmv(view) if product_id is None and _ad_sales_unknown(view, None) else None
     for pid, pairs in sorted(by_product.items()):
         gmv = _ad_sales(view, pid)
         pp = view.profit.products.get(pid)
         spend = None if pp is None else pp.ad_spend
-        claimed += spend or ZERO_D
+        claimed += spend or ZERO
         if shop_ads is not None:
             continue
         for ch, row in split_scope(pairs, ads_gmv=gmv, ads_spend=spend, basis=view.pairs).items():
@@ -1065,7 +1059,7 @@ def kpis_of(
         return None if ladder is None else ladder.get(mid)
 
     total = lv("cost_total")
-    roi = None if profit is None or total is None else _div(profit, total)
+    roi = None if profit is None or total is None else rate_div(profit, total)
     out = {
         "gmv": num(gmv),
         "orders": num(orders),
@@ -1118,7 +1112,7 @@ def _kpis(
         profit = None if pp is None else pp.profit
         withheld = pp is not None and not product_profit_reliable(pp)  # R1: its own known share
         ads_cost = None if pp is None else pp.ad_spend
-        other = ZERO_D
+        other = ZERO
     pairs = [(ln, pb) for ln, pb in view.pairs if product_id is None or ln.product_id == product_id]
     ladder = (
         ladder_of(pairs, ads_spend=ads_cost, other_marketing=other, profit=profit, basis=view.pairs)
@@ -1131,7 +1125,7 @@ def _kpis(
     if platform == Platform.shopee:  # the zeros stand on Shopee's affiliate mark and ads report
         shown_ads, shown_affiliate, shown_offers = cost_rules.true_zero_costs(
             shown_ads, shown_affiliate, shown_offers, pairs,
-            zero=ZERO_D, no_ads=no_ads, quiet=quiet,
+            zero=ZERO, no_ads=no_ads, quiet=quiet,
         )  # fmt: skip
     out = kpis_of(
         base.total("gmv"),
@@ -1288,7 +1282,7 @@ def _on_registry_basis(view: PeriodView, split: dict[str, Any], gmv: Decimal | N
     rest = split[UNATTRIBUTED]
     if rest is not None:
         rest["cost_ads"] = 0
-        rest["profit"] = num(-(view.profit.other_marketing_costs or ZERO_D))
+        rest["profit"] = num(-(view.profit.other_marketing_costs or ZERO))
     return True
 
 
@@ -1320,14 +1314,14 @@ def registry_channel_rows(
         net = raw_value(f"channel_net_revenue_{ch}", comps)
         profit = raw_value(f"channel_profit_{ch}", comps)
         own = {
-            "organic": ZERO_D,
+            "organic": ZERO,
             "ads": comps["ads_spend"],
             "affiliate": comps["affiliate_commission"],
         }[ch]
         out[ch] = {
             "net_revenue": net if isinstance(net, Decimal) else None,
             "profit": profit if isinstance(profit, Decimal) else None,
-            "cost_ads": comps["ads_spend"] if ch == "ads" else ZERO_D,
+            "cost_ads": comps["ads_spend"] if ch == "ads" else ZERO,
             "contribution": profit + own
             if isinstance(profit, Decimal) and own is not None
             else None,
@@ -1440,7 +1434,7 @@ def _product_weights(
             basis=view.pairs,
         )
         out[pid] = {
-            ch: (max(scope[ch]["gmv"], ZERO_D), scope[ch]["cost_ads"] + scope[ch]["cost_affiliate"])
+            ch: (max(scope[ch]["gmv"], ZERO), scope[ch]["cost_ads"] + scope[ch]["cost_affiliate"])
             for ch in SPLIT_CHANNELS
         }
     return out
@@ -1467,22 +1461,22 @@ def allocate_to_products(
     in that row's profit (nothing to share it by)."""
 
     def dec(v: Any) -> Decimal:
-        return ZERO_D if v is None else Decimal(str(v))
+        return ZERO if v is None else Decimal(str(v))
 
     weights = _product_weights(view, product_id)
     rows = shop_split["rows"]
     products: dict[str, dict[str, dict[str, Decimal]]] = {pid: {} for pid in weights}
     for ch in SPLIT_CHANNELS:
-        whole = sum((g for g, _ in (weights[p][ch] for p in weights)), ZERO_D)
+        whole = sum((g for g, _ in (weights[p][ch] for p in weights)), ZERO)
         for pid in weights:
             g, own = weights[pid][ch]
-            share = g / whole if whole > 0 else ZERO_D
+            share = g / whole if whole > 0 else ZERO
             contribution = dec(rows[ch]["contribution"]) * share
             products[pid][ch] = {
                 "net_revenue": dec(rows[ch]["net_revenue"]) * share,
                 "contribution": contribution,
-                "cost_ads": own if ch == "ads" else ZERO_D,
-                "cost_affiliate": own if ch == "affiliate" else ZERO_D,
+                "cost_ads": own if ch == "ads" else ZERO,
+                "cost_affiliate": own if ch == "affiliate" else ZERO,
                 "profit": contribution - own,
             }
     khac: dict[str, Decimal] = {}
@@ -1491,15 +1485,15 @@ def allocate_to_products(
         if pp is not None and pp.profit is not None:  # a withheld one: ``_split_of`` drops it
             # option (iii): the product's own total (its KPI profit) less its channel rows, so
             # the rows and this one add up to the total row
-            khac[pid] = pp.profit - sum((c["profit"] for c in chans.values()), ZERO_D)
-    owned = sum((c["cost_ads"] for p in products.values() for c in p.values()), ZERO_D)
-    shared = sum((c["profit"] for p in products.values() for c in p.values()), ZERO_D)
+            khac[pid] = pp.profit - sum((c["profit"] for c in chans.values()), ZERO)
+    owned = sum((c["cost_ads"] for p in products.values() for c in p.values()), ZERO)
+    shared = sum((c["profit"] for p in products.values() for c in p.values()), ZERO)
     return {
         "products": products,
         "khac": khac,
         "unassigned": {
             "cost_ads": dec(rows["ads"]["cost_ads"]) - owned,
-            "other_marketing": view.profit.other_marketing_costs or ZERO_D,
+            "other_marketing": view.profit.other_marketing_costs or ZERO,
             "profit": dec(shop_split["total"]["profit"]) - shared,
         },
     }
@@ -1558,9 +1552,9 @@ async def channel_split(
     plan_last: date | None = None
     if period == PLAN_PERIOD:
         # "Cả kế hoạch": the running cards' span, cut at the newest data day (no rows beyond it)
-        from juli_backend.services.shopee_analytics.queries import default_anchor
+        from juli_backend.facts.anchor import anchor_day
 
-        anchor = as_of or await default_anchor(session, shop_id)
+        anchor = as_of or await anchor_day(session, shop_id)
         if span is not None and anchor is not None and span[0] <= anchor:
             period, start, end, plan_last = "custom", span[0], min(span[1], anchor), span[1]
         else:
@@ -1668,9 +1662,11 @@ async def channel_split_products(
         orders, gmv = b.total("orders"), b.total("gmv")
         values[item] = {
             "views": None if views is None else float(views),
-            "ctr": None if _div(clicks, views) is None else float(_div(clicks, views) or 0),
-            "ctor": None if _div(orders, clicks) is None else float(_div(orders, clicks) or 0),
-            "aov": None if _div(gmv, orders) is None else float(_div(gmv, orders) or 0),
+            "ctr": None if rate_div(clicks, views) is None else float(rate_div(clicks, views) or 0),
+            "ctor": None
+            if rate_div(orders, clicks) is None
+            else float(rate_div(orders, clicks) or 0),
+            "aov": None if rate_div(gmv, orders) is None else float(rate_div(gmv, orders) or 0),
         }
     snaps = await loaders.load_listing_sources(session, shop_id, item_ids)
     products: list[dict[str, Any]] = []

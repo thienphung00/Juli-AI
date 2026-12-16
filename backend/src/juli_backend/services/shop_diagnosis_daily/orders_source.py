@@ -37,6 +37,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.order_status import PAID_STORED_STATUSES
 from juli_backend.models.models import Order, OrderItem, Product
 from juli_backend.services.shop_diagnosis.channels import Channel, read_counts
 from juli_backend.services.shop_diagnosis.snapshot import Snapshot
@@ -45,21 +46,7 @@ from juli_backend.services.shop_diagnosis.snapshot import Snapshot
 METRICS_SOURCE_ORDERS = "orders"
 METRICS_SOURCE_ANALYTICS = "analytics"
 #: Paid and not cancelled / returned (module doc), lower case.
-PAID_ORDER_STATUSES: frozenset[str] = frozenset(
-    {
-        # canonical (etl.transform)
-        "confirmed",
-        "shipped",
-        "delivered",
-        # TikTok's own, for rows written before the canonical map
-        "on_hold",
-        "awaiting_shipment",
-        "partially_shipping",
-        "awaiting_collection",
-        "in_transit",
-        "completed",
-    }
-)
+PAID_ORDER_STATUSES: frozenset[str] = PAID_STORED_STATUSES
 SHOP_UTC_OFFSET = timedelta(hours=7)
 
 

@@ -44,6 +44,8 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import ZERO
+from juli_backend.facts.anchor import anchor_for
 from juli_backend.models.shopee_metrics import (
     RESIDUAL_ITEM,
     ShopeeProductMetricsDaily,
@@ -78,7 +80,6 @@ from juli_backend.services.stock_alert import stock_basis as sb
 if TYPE_CHECKING:
     from juli_backend.services.shopee_analytics.compute import PeriodView
 
-ZERO = Decimal(0)
 #: the one line every payload that shows CTOR carries (ADR-122 d.2)
 CTOR_NOTE = "CTOR = đơn (theo Tổng quan) ÷ lượt nhấp"
 BASIS_SOURCES = "source_funnel"
@@ -709,9 +710,7 @@ def basis_json(rows: FunnelRows | None) -> dict[str, Any]:
 
 async def anchor_window(session: AsyncSession, shop_id: uuid.UUID) -> Window | None:
     """The last 30 complete days ending at the Tổng quan anchor (None without Shopee data)."""
-    from juli_backend.services.shopee_analytics import service
-
-    anchor = await service.anchor_for(session, shop_id)
+    anchor = await anchor_for(session, shop_id)
     return None if anchor is None else resolve_window("30d", as_of=anchor.day)
 
 

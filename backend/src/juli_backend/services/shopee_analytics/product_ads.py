@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
-ZERO = Decimal(0)
+from juli_backend.core.money import ZERO
 
 
 @dataclass(frozen=True)

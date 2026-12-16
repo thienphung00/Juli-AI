@@ -16,9 +16,11 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, NamedTuple
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import ZERO
+from juli_backend.facts.anchor import ORDER_TYPE_CONFIRMED
 from juli_backend.models.ingest import PlatformDailyMetric
 from juli_backend.models.shopee_metrics import (
     RESIDUAL_ITEM,
@@ -29,8 +31,7 @@ from juli_backend.models.shopee_profit import ShopeeOrderLine
 from juli_backend.services.shopee_analytics import tiktok_days
 from juli_backend.services.shopee_analytics.windows import Window
 
-ORDER_TYPE = "confirmed"
-ZERO = Decimal(0)
+ORDER_TYPE = ORDER_TYPE_CONFIRMED
 #: the daily Shopee datasets a day's row is built from (``materialize.DAILY_DATASETS``)
 DAILY_DATASETS = ("shop_overview", "traffic_overview", "shop_traffic")
 #: = ``materialize.MATERIALIZED_PLATFORMS`` (P101 W3; the days a rebuild writes)
@@ -336,14 +337,3 @@ async def data_days_in(
         if window.start <= d <= window.end
     )
     return frozenset(out)
-
-
-async def last_complete_day(session: AsyncSession, shop_id: uuid.UUID) -> date | None:
-    """The newest day whose shop row is complete (None when nothing is materialized)."""
-    return await session.scalar(
-        select(func.max(ShopeeShopMetricsDaily.day)).where(
-            ShopeeShopMetricsDaily.shop_id == shop_id,
-            ShopeeShopMetricsDaily.order_type == ORDER_TYPE,
-            ShopeeShopMetricsDaily.complete.is_(True),
-        )
-    )

@@ -174,3 +174,11 @@ Before saying "Juli changed X", check the actor or source field of the row (Conn
 | **gold** | precomputed per-tab tables read by key lookup, rebuilt automatically by triggered jobs after a write. | a table a seller edits |
 | **main tabs** | Tổng quan, Phân tích, Quyết định (Đề xuất, Thực hiện, Đo lường), Tối ưu (hand-off), Dữ liệu shop, Juli chat; Shopee and TikTok are the two platforms. | |
 | **SKU-day** | one row per shop, SKU (variation) and day: the 21 per-model fields (placed, paid and confirmed sales, units, buyers, add-to-cart) kept from the Data Center product call `models[]`; the R0 silver dataset. | the product-day row (one product, all variations summed) |
+
+## Kernel and facts library (R1, D461 / D469 / D484 Q12, 2026-12-16)
+| Term | Means | Not |
+|---|---|---|
+| **kernel** | `juli_backend/core/`: the small shared base every layer may import: money (`ZERO`, `safe_div`, `rate_div`, coercions), `Window` and the calendar helpers, ops access. It has no business rules about Shopee or TikTok. | the facts library; a service |
+| **Window** | the one calendar window (start, end, days, kind) in `core/windows.py`. `services/shopee_analytics/windows.py` re-exports it at the old path. | the stored period rows (`choose_periods`); Chat's calendar presets |
+| **facts library** | `juli_backend/facts/` (layer L1, above `core`, `models` and `repositories`, below `services`): the one place that says what an order status means, which day a screen ends on, and who writes the stock history. It imports no service. | a screen's own rule; `services/` |
+| **anchor** | the last complete day every Shopee screen's window ends on (`facts/anchor.py`): the last `shop_overview` day, or the last complete `shop_metrics_daily` day when that differs; a shop with neither (a TikTok shop) uses its newest complete layer-4 day. The payload names it. | Chat's calendar anchor (`analytics_agent/windows.anchor_for`); the KPI contract's `default_as_of` |

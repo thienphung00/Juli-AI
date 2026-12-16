@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import dec_or_zero
+from juli_backend.facts.order_status import CANCELLED_PLATFORM_STATUSES
 from juli_backend.models.models import (
     AnalyticsPerformanceInterval,
     GoldKpiEnvelope,
@@ -47,7 +48,7 @@ async def seed_unavailable_shell(
 
 
 #: Statuses that count as a cancelled order for the five Demo Main KPIs.
-CANCELLED_ORDER_STATUSES: tuple[str, ...] = ("CANCELLED", "CANCELED")
+CANCELLED_ORDER_STATUSES: tuple[str, ...] = CANCELLED_PLATFORM_STATUSES
 
 #: D72.3 (P62-B): the five KPIs are all-time aggregates by contract (ADR-049), so the
 #: reads are not windowed -- they are AGGREGATED in Postgres instead. Before, every gold

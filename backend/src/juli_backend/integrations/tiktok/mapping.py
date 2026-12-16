@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-_CANCELLED_SPELLINGS = frozenset({"CANCELLED", "CANCELED", "CANCEL"})
+from juli_backend.models.order_status import CANCELLED_SPELLINGS
 
 
 def _nested_amount(payment: Any) -> Any:
@@ -52,7 +52,7 @@ def normalize_order(raw: dict[str, Any]) -> dict[str, Any]:
     if result.get("is_seller_fault") is None:
         initiator = result.get("cancellation_initiator")
         # Order Search says CANCELLED; the ORDER_STATUS_CHANGE webhook says CANCEL.
-        if initiator is not None and str(status or "").upper() in _CANCELLED_SPELLINGS:
+        if initiator is not None and str(status or "").upper() in CANCELLED_SPELLINGS:
             result["is_seller_fault"] = str(initiator).upper() == "SELLER"
 
     return result
