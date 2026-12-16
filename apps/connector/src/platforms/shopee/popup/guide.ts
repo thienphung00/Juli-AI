@@ -273,6 +273,29 @@ export interface PageRow {
   status: string;
   tone: Tone;
   url?: string;
+  /** R0-shope-overview (0.3.44): the days the shop totals still miss ("Còn thiếu: dd/mm, ..."); only on the shop_totals row. */
+  missing?: string;
+}
+
+/** dd/mm of a YYYY-MM-DD day. */
+function ddmm(day: string): string {
+  return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+}
+
+/**
+ * R0-shope-overview (0.3.44): the days the server still lists for the shop totals (shop_overview) that this computer has
+ * not read yet today, as "Còn thiếu: dd/mm, dd/mm", oldest first; null when none. Nothing else is said.
+ */
+export function missingTotalsLine(readers: ReaderSchedule | null | undefined): string | null {
+  const holes = readers?.holes;
+  const listed = holes?.datasets.shop_overview ?? [];
+  if (!holes || listed.length === 0) return null;
+  const read = new Set<string>([
+    ...(readers?.readToday?.day === holes.day ? (readers.readToday.datasets.shop_overview ?? []) : []),
+    ...(readers?.run?.catchupRead?.shop_overview ?? []),
+  ]);
+  const left = [...new Set(listed)].filter((day) => !read.has(day)).sort();
+  return left.length > 0 ? `Còn thiếu: ${left.map(ddmm).join(", ")}` : null;
 }
 
 /** A finished job's outcome (scheduler finishJob) in the seller's words. */
@@ -356,9 +379,16 @@ export function outcomeStatus(outcome: string): { status: string; tone: Tone } {
 export function pageRows(readers: ReaderSchedule | null | undefined, ids: readonly ReaderId[]): PageRow[] {
   const run = readers?.run;
   const last = readers?.lastRun;
+  const missing = missingTotalsLine(readers);
   return ids.map((id) => {
     const guide = READER_GUIDE[id];
-    const base = { id, title: guide.title, pulls: guide.pulls, ...(guide.path ? { url: pageUrl(guide.path) } : {}) };
+    const base = {
+      id,
+      title: guide.title,
+      pulls: guide.pulls,
+      ...(guide.path ? { url: pageUrl(guide.path) } : {}),
+      ...(id === "shop_totals" && missing ? { missing } : {}),
+    };
     if (run) {
       const at = run.jobs.findIndex((job) => job.id === id);
       if (at >= 0 && at === run.index && run.current) return { ...base, status: "Đang đọc…", tone: "busy" as Tone };

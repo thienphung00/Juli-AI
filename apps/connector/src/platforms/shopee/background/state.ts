@@ -258,6 +258,8 @@ export interface ReaderSchedule {
   expiredKicks?: { day: string; n: number };
   /** 0.3.38 (contract 3.1): days accepted complete today per dataset; dropped from any later answer the same day. */
   readToday?: { day: string; datasets: Record<string, string[]> };
+  /** R0-shope-overview (0.3.44): a manual "Đồng bộ" that met a busy backfill / fill tab / running run: kept (it survives a worker restart) and run after it, once, the same day. */
+  manualPending?: { day: string; at: string };
   /** R0.N5: dataset -> days posted before they settled (A4); read again once settled. Local, trimmed. */
   earlyReads?: Record<string, string[]>;
   /** 0.3.38 (contract 8): requests one catch-up day of a reader last cost. */
