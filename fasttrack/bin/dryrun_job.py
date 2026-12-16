@@ -267,6 +267,33 @@ async def _rederive_rows(session: Any) -> list[uuid.UUID]:
     return out
 
 
+async def _sale_calendar_days(session: Any) -> list[uuid.UUID]:
+    """The sale-calendar check (batch 1215 R1-S1): the calendar read once, then one entry per
+    stored day each shop's spike check reads (under the shop's scope). The seed step writes as
+    juli_ops and is not part of the read path. Before migration 157 is live there is no table:
+    the base rules answer, as the reader does before its first read."""
+    from datetime import date
+
+    from sqlalchemy import text
+
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.facts import calendar
+    from juli_backend.services import sale_calendar_check
+    from juli_backend.services.ops.overview import list_shops
+
+    if await session.scalar(text("SELECT to_regclass('public.sale_calendar') IS NOT NULL")):
+        await calendar.load(session)
+    first, last = sale_calendar_check.window(date.today())
+    out: list[uuid.UUID] = []
+    for shop in await list_shops(session):
+        async with with_shop_scope(session, shop.shop_id):
+            days = await sale_calendar_check.stored_gmv(
+                session, shop.shop_id, first=first, last=last
+            )
+        out.extend([shop.shop_id] * len(days))
+    return out
+
+
 JOBS: dict[str, ReadPath] = {
     "juli_backend.reap_abandoned_workflow_runs": _active_runs,
     "juli_backend.daily_impact_reader": _measurable,
@@ -289,6 +316,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.tiktok_order_ref_rekey_backfill": _tiktok_raw_refs,
     "juli_backend.sample_shop_reload": _sample_shop,
     "juli_backend.ingest_rederive": _rederive_rows,
+    "juli_backend.sale_calendar_check": _sale_calendar_days,
 }
 
 

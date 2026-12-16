@@ -7,8 +7,8 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from juli_backend.facts import calendar
 from juli_backend.services.shopee_analytics.windows import resolve_window
-from juli_backend.services.shopee_kpi.flow_glm import calendar_row
 
 WEEKDAYS = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
 
@@ -54,20 +54,14 @@ def _clamp_day(y: int, m: int, day: int) -> date:
 
 
 def is_sale_day(d: date) -> bool:
-    """Sale days: double days (11/11, 12/12 ...), the 15th and the 25th: the one calendar of
-    `shopee_kpi.flow_glm.calendar_row`."""
-    cal = calendar_row(d)
-    return bool(cal["double_day"] or cal["day15"] or cal["day25"])
+    """A sale day of the one calendar (`facts.calendar`, Shopee until the platform is wired:
+    D487 Q-B)."""
+    return calendar.is_sale_day(calendar.DEFAULT_PLATFORM, d)
 
 
 def campaign_days(a: date, b: date) -> list[date]:
-    """Sale days in [a, b] (double days, 15th, 25th)."""
-    out, d = [], a
-    while d <= b:
-        if is_sale_day(d):
-            out.append(d)
-        d += timedelta(days=1)
-    return out
+    """Sale days in [a, b] (`facts.calendar`)."""
+    return calendar.sale_days(calendar.DEFAULT_PLATFORM, a, b)
 
 
 # Calendar windows follow today (VN), not the newest data day; the freshness line names the data.

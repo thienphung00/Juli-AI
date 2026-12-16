@@ -3,8 +3,8 @@
 Per channel, four lines — Lượt hiển thị, CTR, CTOR, AOV — as trailing
 7-day rolling values: impressions are the 7-day mean, each rate the ratio of
 the 7-day sums (never a mean of daily rates). A point exists from the 7th day
-of the snapshot. Platform sale days (same-number day and month: 9.9, 10.10,
-11.11, 12.12, …) are marked, not dropped (d.2).
+of the snapshot. Platform sale days (the one calendar, `facts.calendar`: double
+days, the 15th and the 25th since R1, D484 Q2) are marked, not dropped (d.2).
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from juli_backend.facts import calendar
 from juli_backend.services.shop_diagnosis.channels import Channel, Counts, Series, daily_values
 
 TIMELINE_CHANNELS: tuple[Channel, ...] = (
@@ -40,8 +41,8 @@ class ChannelTimeline:
 
 
 def is_sale_day(day: date) -> bool:
-    """A platform double-day sale: 9.9, 10.10, 11.11, 12.12 (and 1.1 … 8.8)."""
-    return day.day == day.month
+    """A sale day of the one calendar (`facts.calendar`; Shopee until the platform is wired)."""
+    return calendar.is_sale_day(calendar.DEFAULT_PLATFORM, day)
 
 
 def sale_days(days: list[date]) -> list[date]:
