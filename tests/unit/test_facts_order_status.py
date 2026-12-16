@@ -258,8 +258,7 @@ def test_no_private_cancelled_set_remains() -> None:
         text = file.read_text(encoding="utf-8")
         if '"CANCELED"' in text and '"CANCELLED"' in text:
             found.append(file.relative_to(REPO).as_posix())
-    # ``action_cards/group_net.py`` is K1's file (money lines only): its set is a reported gap
-    assert found == ["backend/src/juli_backend/services/action_cards/group_net.py"]
+    assert found == []
 
 
 def test_facts_imports_no_upper_layer() -> None:

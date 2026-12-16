@@ -47,6 +47,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.money import ZERO
+from juli_backend.facts.order_status import is_cancelled
 from juli_backend.models.models import Order, OrderItem, Return
 
 #: Money / order metrics TikTok's GMV inflates with cancelled and refunded orders.
@@ -91,7 +92,6 @@ def basis_text(basis: str, platform: str) -> str:
     )
 
 
-_CANCELLED = frozenset({"CANCELLED", "CANCELED"})
 #: ``silver.returns.status`` (TikTok return / cancellation status, as stored) of a
 #: refund or cancellation that went through.
 _DONE_MARKERS = ("COMPLETE", "SUCCESS")
@@ -336,9 +336,7 @@ async def load_order_days(
         if not product or created is None:
             continue
         key = (str(order_id), str(product))
-        entry = summed.setdefault(
-            key, [shop_day(created), (status or "").upper() in _CANCELLED, 0, ZERO]
-        )
+        entry = summed.setdefault(key, [shop_day(created), is_cancelled(status), 0, ZERO])
         entry[2] += int(quantity or 0)
         entry[3] += Decimal(str(line_total or 0))
     lines = [

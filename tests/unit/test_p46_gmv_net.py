@@ -42,6 +42,7 @@ from juli_backend.services.action_cards.group_net import (
     basis_text,
     gmv_gross_label,
     gmv_gross_only_label,
+    load_order_days,
     net_rows,
     order_days,
     refund_counts,
@@ -512,3 +513,22 @@ async def test_a_measured_ops_group_labels_follow_the_shops_platform(
     for text in texts:
         assert other not in text
     assert any(word in t for t in texts if "gồm" in t or "GMV" in t)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "cancelled"),
+    [
+        ("CANCELLED", True),
+        ("CANCELED", True),
+        ("CANCEL", True),
+        ("cancel", True),
+        ("Canceled", True),
+        ("DELIVERED", False),
+    ],
+)
+async def test_every_cancel_spelling_removes_the_order(session, shop, status, cancelled):
+    _order(session, shop.id, "o-spell", "p1", D, value=100_000, units=1, status=status)
+    await session.flush()
+    days = await load_order_days(session, shop.id, ["p1"], D, D)
+    assert days["p1"][D].removed_orders == (1 if cancelled else 0)
