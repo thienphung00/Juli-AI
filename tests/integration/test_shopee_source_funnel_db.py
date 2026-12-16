@@ -1,7 +1,8 @@
 """P98, migration 126 on real Postgres: ``source_metrics_daily`` -- RLS, grants, the natural
 key with a NULL item, up / down.
 
-- row-level security is on; ``juli_app`` has SELECT, INSERT, UPDATE, ``juli_ops`` nothing;
+- row-level security is on; ``juli_app`` has SELECT, INSERT, UPDATE (126) and DELETE (156: a
+  TikTok day without A-34 blocks drops its stale source rows), ``juli_ops`` nothing;
 - two tenants: a shop sees and writes only its own rows; a smuggled insert for another shop fails;
 - the shop row (``item_id`` NULL) and a product row are each unique per (shop, day, item, source):
   a second shop row for the same source fails, as does a second product row;
@@ -77,9 +78,9 @@ def test_the_table_has_row_level_security(owner_engine):
     assert on is True
 
 
-def test_grants_are_upsert_for_the_runtime_role_and_none_for_ops(owner_engine):
+def test_grants_are_upsert_and_delete_for_the_runtime_role_and_none_for_ops(owner_engine):
     with owner_engine.connect() as conn:
-        assert _verbs(conn, RUNTIME_ROLE) == {"SELECT", "INSERT", "UPDATE"}
+        assert _verbs(conn, RUNTIME_ROLE) == {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if _role_exists(conn, "juli_ops"):
             assert _verbs(conn, "juli_ops") == set()
 

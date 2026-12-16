@@ -1,8 +1,9 @@
 """P91 D-12, migration 119 on real Postgres: RLS, grants, the gateway as ``juli_app``, the engine
 reading the stored rows, up / down.
 
-- ``order_settlements`` has row-level security, gives ``juli_app`` SELECT, INSERT, UPDATE (no
-  DELETE) and ``juli_ops`` nothing; the purge sweep finds it; ``variation_name`` is nullable;
+- ``order_settlements`` has row-level security, gives ``juli_app`` SELECT, INSERT, UPDATE (and
+  DELETE since 156, D481) and ``juli_ops`` nothing; the purge sweep finds it; ``variation_name``
+  is nullable;
 - two tenants: a shop sees and writes only its own rows;
 - the gateway, as the runtime role under each shop's scope, writes the income rows (a later post
   replaces, a Connector post outranks a file, a missing field erases nothing) and the
@@ -87,7 +88,8 @@ def test_the_table_has_row_level_security_and_the_right_grants(owner_engine):
                 "WHERE oid = 'public.order_settlements'::regclass"
             )
         ).scalar()
-        assert _verbs(conn, RUNTIME_ROLE, TABLE) == {"SELECT", "INSERT", "UPDATE"}
+        # 156 (D481) adds DELETE: the TikTok order_ref re-key drops a raw-keyed twin
+        assert _verbs(conn, RUNTIME_ROLE, TABLE) == {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'juli_ops'")).scalar():
             assert _verbs(conn, "juli_ops", TABLE) == set()
         nullable = dict(
@@ -135,7 +137,9 @@ def test_a_shop_sees_and_writes_only_its_own_rows(owner_engine, two_tenants):
         conn.execute(text("RESET ROLE"))
 
 
-def test_a_shop_updates_its_own_row_and_cannot_delete_or_touch_another(owner_engine, two_tenants):
+def test_a_shop_updates_and_deletes_only_its_own_rows(owner_engine, two_tenants):
+    """D481 (156): ``juli_app`` holds DELETE, policed by the shop clause: a DELETE aimed at
+    another shop's settlement removes 0 rows and that row survives; UPDATE stays shop-scoped."""
     a, b = two_tenants
     with owner_engine.connect() as conn:
         _scope(conn, a.shop_id)
@@ -148,10 +152,20 @@ def test_a_shop_updates_its_own_row_and_cannot_delete_or_touch_another(owner_eng
             {"r": REF_2},
         ).rowcount
         assert (mine, theirs) == (1, 0)
-        with pytest.raises(DBAPIError):
-            conn.execute(text("DELETE FROM public.order_settlements"))
-        conn.rollback()
+        removed = conn.execute(
+            text("DELETE FROM public.order_settlements WHERE shop_id = :s"), {"s": b.shop_id}
+        ).rowcount
+        assert removed == 0
         conn.execute(text("RESET ROLE"))
+        survivors = conn.execute(
+            text(
+                "SELECT count(*) FROM public.order_settlements "
+                "WHERE shop_id = :s AND order_ref = :r"
+            ),
+            {"s": b.shop_id, "r": REF_2},
+        ).scalar_one()
+        assert survivors == 1
+        conn.rollback()
 
 
 # ===================================================================== the gateway as juli_app

@@ -43,7 +43,12 @@ call site proves otherwise: `action_card_approvals`, `alert_history`,
 `workflow_webhook_signals`, `webhook_raw_events`, and the four bronze raw
 payload tables. `analytics_kpi_envelopes` is absent for a different reason --
 see `KNOWN_TRANSIENT`. DELETE is registered where the code issues one:
-`order_price_details`, `order_finance_transactions` and `shop_rules` (W51 N4).
+`order_price_details`, `order_finance_transactions` and `shop_rules` (W51 N4), and since D481
+`source_metrics_daily`, `shop_metrics_daily`, `product_metrics_daily`, `order_lines`,
+`order_settlements` and `affiliate_lines` (migration 156). Every DELETE call site
+(`delete(...)`, `sa.delete(...)`, `session.delete(...)`) must resolve to its tables
+(`scan_delete_sites`) or sit in `DELETE_ALLOWLIST` with a reason, and every registered verb on
+an RLS table needs a policy for it (`test_every_required_verb_has_a_matching_policy`).
 Writes made as `juli_ops` (the Ops path) live in `OPS_ROLE_REQUIRED`, checked
 against that role's grants.
 
@@ -67,9 +72,11 @@ which is the same defect class in the opposite direction.
 from __future__ import annotations
 
 import ast
+import functools
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
@@ -79,6 +86,10 @@ from tests.support.postgres import RUNTIME_ROLE, owner_sync_engine, requires_pos
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OPS_ROLE = "juli_ops"
 PACKAGE_ROOT = REPO_ROOT / "backend/src/juli_backend"
+
+#: the scans parse the whole package (~15-35 s on a loaded 2-vCPU runner); pytest.ini's 30 s
+#: default would kill the first test that builds the shared cache
+pytestmark = pytest.mark.timeout(180)
 
 
 @dataclass(frozen=True)
@@ -762,6 +773,55 @@ GRANT_REQUIRED: tuple[MutationSite, ...] = (
         'session, t, items, ("shop_id", "day", "item_id", "source"), t.item_id.is_not(None)',
         "rebuild_days upserts the stored source rows (granted by 123, renamed by 134)",
     ),
+    MutationSite(
+        "public",
+        "source_metrics_daily",
+        "DELETE",
+        "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+        "delete(t).where(",
+        "W3.1: a TikTok day without A-34 blocks drops the source rows an earlier build stored "
+        "(granted by 156)",
+    ),
+    MutationSite(
+        "public",
+        "shop_metrics_daily",
+        "DELETE",
+        "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+        "await session.execute(delete(model).where(model.shop_id == shop_id, model.day.in_(days)))",
+        "D481: _clear_days, a failed rule-change rebuild removes the stale days (granted by 156)",
+    ),
+    MutationSite(
+        "public",
+        "product_metrics_daily",
+        "DELETE",
+        "backend/src/juli_backend/services/shopee_analytics/materialize.py",
+        "await session.execute(delete(model).where(model.shop_id == shop_id, model.day.in_(days)))",
+        "D481: _clear_days, a failed rule-change rebuild removes the stale days (granted by 156)",
+    ),
+    MutationSite(
+        "public",
+        "order_lines",
+        "DELETE",
+        "backend/src/juli_backend/services/ingest/tiktok_order_ref_rekey.py",
+        "delete(model).where(model.id.in_(drop))",
+        "D481: _rekey_table drops a raw-keyed twin of a hashed row (granted by 156)",
+    ),
+    MutationSite(
+        "public",
+        "order_settlements",
+        "DELETE",
+        "backend/src/juli_backend/services/ingest/tiktok_order_ref_rekey.py",
+        "delete(model).where(model.id.in_(drop))",
+        "D481: _rekey_table drops a raw-keyed twin of a hashed row (granted by 156)",
+    ),
+    MutationSite(
+        "public",
+        "affiliate_lines",
+        "DELETE",
+        "backend/src/juli_backend/services/ingest/tiktok_order_ref_rekey.py",
+        "delete(model).where(model.id.in_(drop))",
+        "D481: _rekey_table drops a raw-keyed twin of a hashed row (granted by 156)",
+    ),
     # -- W51 N4: DELETEs the widened scan found (models outside models/models.py) --
     MutationSite(
         "public",
@@ -935,6 +995,14 @@ OPS_ROLE_REQUIRED: tuple[MutationSite, ...] = (
     ),
     MutationSite(
         "public",
+        "ops_sim_scenarios",
+        "DELETE",
+        "backend/src/juli_backend/services/ops/scenarios.py",
+        "await session.delete(row)",
+        "delete_scenario removes one scenario inside ops_role (found by the D481 DELETE scan)",
+    ),
+    MutationSite(
+        "public",
         "ops_staff",
         "UPDATE",
         "backend/src/juli_backend/services/ops/staff.py",
@@ -963,6 +1031,58 @@ _TOLERATED = {
     site.qualified
     for site in (*GRANT_REQUIRED, *KNOWN_TRANSIENT, *OWNER_CONNECTION_ONLY, *OPS_ROLE_REQUIRED)
 }
+
+
+@dataclass(frozen=True)
+class DeleteParam:
+    """A ``delete(<param>)`` whose model arrives as a function parameter (D481).
+
+    ``source`` names a module-level tuple literal in the same file; every caller passes one of
+    the model classes written in it. The scan reads that literal, so the documented table set
+    cannot drift from the code."""
+
+    path: str
+    function: str
+    param: str
+    source: str
+    why: str
+
+
+DELETE_PARAMS: tuple[DeleteParam, ...] = (
+    DeleteParam(
+        "backend/src/juli_backend/services/ingest/tiktok_order_ref_rekey.py",
+        "_rekey_table",
+        "model",
+        "TABLES",
+        "rekey_orders and rekey_shop call it once per (model, extra) in TABLES",
+    ),
+)
+
+
+@dataclass(frozen=True)
+class DeleteAllowed:
+    """A DELETE call site the scan cannot resolve that never runs as ``juli_app``."""
+
+    path: str
+    source_line: str
+    why: str
+
+
+#: Only for sites that never run as ``juli_app`` (ops role, owner DSN, SECURITY DEFINER). A
+#: ``juli_app`` site must resolve to a table instead, so its grant and policy are checked.
+DELETE_ALLOWLIST: tuple[DeleteAllowed, ...] = (
+    DeleteAllowed(
+        "backend/src/juli_backend/services/sample_shop/reset.py",
+        "return sa.delete(t).where(t.c.shop_id == shop_id)",
+        "owner DSN: wipe runs from scripts/sample_shop on DATABASE_DIRECT_URL (or SQLite); the "
+        "nightly reload calls the SECURITY DEFINER sample_shop_replace_generated (150) instead",
+    ),
+    DeleteAllowed(
+        "backend/src/juli_backend/services/sample_shop/reset.py",
+        "return sa.delete(child).where(target.in_(keys))",
+        "owner DSN: the FK-child half of the same wipe plan, same connection as above",
+    ),
+)
 
 
 def tables_requiring(privilege: str, *, schema: str = "public") -> frozenset[str]:
@@ -1010,6 +1130,7 @@ _ROW_HELPERS = frozenset(
 # ---------------------------------------------------------------------------
 
 
+@functools.cache
 def model_tables() -> dict[str, tuple[str, str]]:
     """`{ORM class name: (schema, table)}` for every mapped class in the package.
 
@@ -1024,7 +1145,7 @@ def model_tables() -> dict[str, tuple[str, str]]:
     mapping: dict[str, tuple[str, str]] = {}
     origin: dict[str, Path] = {}
     for path in _source_files():
-        for name, qualified in _module_tables(ast.parse(path.read_text(encoding="utf-8"))):
+        for name, qualified in _module_tables(_parsed_sources()[path][0]):
             if name in mapping and mapping[name] != qualified:
                 raise AssertionError(
                     f"two mapped classes named {name}: {origin[name]} -> {mapping[name]} and "
@@ -1150,21 +1271,38 @@ def _functions_with_owner(
     return out
 
 
+@functools.cache
+def _parsed_sources() -> dict[Path, tuple[ast.Module, list[str]]]:
+    """Every package source file parsed once per run, shared by the UPDATE and DELETE scans."""
+    out: dict[Path, tuple[ast.Module, list[str]]] = {}
+    for path in _source_files():
+        source = path.read_text(encoding="utf-8")
+        out[path] = (ast.parse(source), source.splitlines())
+    return out
+
+
+@functools.cache
+def _return_types() -> ReturnTypes:
+    trees = [tree for tree, _ in _parsed_sources().values()]
+    return ReturnTypes(trees, frozenset(model_tables()))
+
+
 def _source_files() -> list[Path]:
     return sorted(p for p in PACKAGE_ROOT.rglob("*.py") if "migrations" not in p.parts)
 
 
+@functools.cache
 def scan_for_mutations() -> dict[tuple[str, str, str], list[str]]:
     """`{(schema, table, verb): ["path:line  source"]}` for the visible mutations."""
     models = model_tables()
     names = frozenset(models)
-    trees = {path: ast.parse(path.read_text(encoding="utf-8")) for path in _source_files()}
-    returns = ReturnTypes(list(trees.values()), names)
+    trees = {path: tree for path, (tree, _) in _parsed_sources().items()}
+    returns = _return_types()
 
     found: dict[tuple[str, str, str], list[str]] = {}
 
     for path, tree in trees.items():
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = _parsed_sources()[path][1]
         rel = path.relative_to(REPO_ROOT)
 
         def record(model: str, verb: str, lineno: int, rel=rel, lines=lines) -> None:
@@ -1347,6 +1485,226 @@ def _value_model(
         if model is not None:
             return model, "row"
     return None, "none"
+
+
+# ---------------------------------------------------------------------------
+# The DELETE scan (D481). Every `delete(...)`, `sa.delete(...)` and `session.delete(...)` is a
+# site; each resolves to its tables or is allowlisted with a reason. `_clear_days` and
+# `_rekey_table` deleted through a loop variable / a parameter, which the literal-model scan
+# above never saw, so juli_app shipped without DELETE on six tables.
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DeleteSite:
+    path: str
+    lineno: int
+    source: str
+    #: ``(schema, table)`` pairs the site can delete from; ``None`` when unresolved
+    tables: frozenset[tuple[str, str]] | None
+
+    @property
+    def where(self) -> str:
+        return f"{self.path}:{self.lineno}  {self.source}"
+
+
+def _sqlalchemy_names(tree: ast.Module) -> tuple[bool, set[str]]:
+    """(``delete`` imported from sqlalchemy, the local names bound to the sqlalchemy module)."""
+    bare, modules = False, set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("sqlalchemy"):
+            bare |= any(a.name == "delete" and a.asname is None for a in node.names)
+        if isinstance(node, ast.Import):
+            modules |= {a.asname or a.name for a in node.names if a.name == "sqlalchemy"}
+    return bare, modules
+
+
+def _delete_kind(call: ast.Call, bare: bool, modules: set[str]) -> str | None:
+    func = call.func
+    if isinstance(func, ast.Name) and func.id == "delete" and bare:
+        return "statement"
+    if not (isinstance(func, ast.Attribute) and func.attr == "delete"):
+        return None
+    receiver = func.value
+    if isinstance(receiver, ast.Name) and receiver.id in modules:
+        return "statement"
+    tail = receiver.attr if isinstance(receiver, ast.Attribute) else getattr(receiver, "id", "")
+    return "session" if "session" in tail else None
+
+
+def _literal_models(node: ast.expr, names: frozenset[str], index: int | None) -> set[str] | None:
+    """Model names in a tuple/list literal (element ``index`` of each inner tuple if given)."""
+    if not isinstance(node, ast.Tuple | ast.List):
+        return None
+    out: set[str] = set()
+    for elt in node.elts:
+        if index is not None:
+            if not isinstance(elt, ast.Tuple | ast.List) or len(elt.elts) <= index:
+                return None
+            elt = elt.elts[index]
+        if not (isinstance(elt, ast.Name) and elt.id in names):
+            return None
+        out.add(elt.id)
+    return out
+
+
+def _module_literal(tree: ast.Module, name: str) -> ast.expr | None:
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == name for t in stmt.targets
+        ):
+            return stmt.value
+        if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            if stmt.target.id == name and stmt.value is not None:
+                return stmt.value
+    return None
+
+
+def _resolve_statement_target(
+    arg: ast.expr,
+    fn: ast.FunctionDef | ast.AsyncFunctionDef | None,
+    tree: ast.Module,
+    names: frozenset[str],
+    rel: str,
+) -> set[str] | None:
+    """``delete(X)``: a literal model, a local alias, a loop variable, or a documented param."""
+    if not isinstance(arg, ast.Name):
+        return None
+    if arg.id in names:
+        return {arg.id}
+    if fn is None:
+        return None
+    for node in ast.walk(fn):
+        # `t = ShopeeSourceMetricsDaily`
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == arg.id for t in node.targets)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in names
+        ):
+            return {node.value.id}
+        # `for model in (A, B, C)` / `for model, extra in TABLES`
+        if isinstance(node, ast.For | ast.AsyncFor):
+            index: int | None = None
+            if isinstance(node.target, ast.Name) and node.target.id == arg.id:
+                index = None
+            elif isinstance(node.target, ast.Tuple) and any(
+                isinstance(e, ast.Name) and e.id == arg.id for e in node.target.elts
+            ):
+                index = next(
+                    i
+                    for i, e in enumerate(node.target.elts)
+                    if isinstance(e, ast.Name) and e.id == arg.id
+                )
+            else:
+                continue
+            source = node.iter
+            if isinstance(source, ast.Name):
+                source = _module_literal(tree, source.id) or source
+            found = _literal_models(source, names, index)
+            if found:
+                return found
+    params = {a.arg for a in (*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs)}
+    if arg.id in params:
+        for doc in DELETE_PARAMS:
+            if (doc.path, doc.function, doc.param) == (rel, fn.name, arg.id):
+                literal = _module_literal(tree, doc.source)
+                return _literal_models(literal, names, 0) if literal is not None else None
+    return None
+
+
+def _resolve_session_target(
+    arg: ast.expr,
+    fn: ast.FunctionDef | ast.AsyncFunctionDef | None,
+    owner: str | None,
+    names: frozenset[str],
+    returns: ReturnTypes,
+    tree: ast.Module,
+) -> set[str] | None:
+    """``session.delete(row)``: the row's model, typed the way the UPDATE scan types rows; a
+    helper defined in the same module (``row = await _row(...)``) is read from its own return
+    annotation first, since a name like ``_row`` means different rows in different modules."""
+    if not isinstance(arg, ast.Name) or fn is None:
+        return None
+    local = {
+        stmt.name: model
+        for stmt in tree.body
+        if isinstance(stmt, ast.FunctionDef | ast.AsyncFunctionDef)
+        and (model := _annotated_model(stmt.returns, names))
+    }
+    for a in (*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs):
+        if a.arg == arg.id and (model := _annotated_model(a.annotation, names)):
+            return {model}
+    stmt_types: dict[str, str] = {}
+    for node in ast.walk(fn):
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            model = _annotated_model(node.annotation, names)
+            if model is not None and node.target.id == arg.id:
+                return {model}
+        if not isinstance(node, ast.Assign):
+            continue
+        targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
+        value = node.value.value if isinstance(node.value, ast.Await) else node.value
+        if (
+            arg.id in targets
+            and isinstance(value, ast.Call)
+            and isinstance(value.func, ast.Name)
+            and value.func.id in local
+        ):
+            return {local[value.func.id]}
+        model, kind = _value_model(node.value, owner, names, returns, stmt_types)
+        if model is None:
+            continue
+        for target in targets:
+            if kind == "stmt":
+                stmt_types[target] = model
+            elif target == arg.id:
+                return {model}
+    return None
+
+
+@functools.cache
+def scan_delete_sites() -> tuple[DeleteSite, ...]:
+    """Every DELETE call site in the package, with the tables it resolves to (read once per run)."""
+    models = model_tables()
+    names = frozenset(models)
+    trees = {path: tree for path, (tree, _) in _parsed_sources().items()}
+    returns = _return_types()
+    sites: list[DeleteSite] = []
+    for path, tree in trees.items():
+        bare, modules = _sqlalchemy_names(tree)
+        lines = _parsed_sources()[path][1]
+        rel = str(path.relative_to(REPO_ROOT))
+        enclosing: dict[int, tuple[str | None, ast.FunctionDef | ast.AsyncFunctionDef]] = {}
+        # outer functions come first, so an inner function's calls are overwritten by it
+        for owner, fn in _functions_with_owner(tree):
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Call):
+                    enclosing[id(node)] = (owner, fn)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            kind = _delete_kind(node, bare, modules)
+            if kind is None:
+                continue
+            owner, fn = enclosing.get(id(node), (None, None))
+            if kind == "statement":
+                found = _resolve_statement_target(node.args[0], fn, tree, names, rel)
+            else:
+                found = _resolve_session_target(node.args[0], fn, owner, names, returns, tree)
+            sites.append(
+                DeleteSite(
+                    rel,
+                    node.lineno,
+                    lines[node.lineno - 1].strip(),
+                    frozenset(models[m] for m in found) if found else None,
+                )
+            )
+    return tuple(sorted(sites, key=lambda s: (s.path, s.lineno)))
+
+
+def _allowlisted(site: DeleteSite) -> bool:
+    return any(a.path == site.path and a.source_line in site.source for a in DELETE_ALLOWLIST)
 
 
 def _grants(engine: Engine, role: str = RUNTIME_ROLE) -> set[tuple[str, str, str]]:
@@ -1596,4 +1954,120 @@ def test_append_only_tables_are_not_quietly_granted_update():
     assert not (append_only & registered), (
         "a table documented as append-only is registered as mutated; the "
         "docstring and the registry disagree"
+    )
+
+
+def test_every_delete_site_resolves_to_a_table_or_is_allowlisted():
+    """D481: a DELETE whose table the scan cannot name is a grant nobody checked.
+
+    `_clear_days` (a loop over three models) and `_rekey_table` (a model parameter) deleted
+    from six tables juli_app held no DELETE on; the literal-model scan never saw them."""
+    unresolved = [
+        site.where for site in scan_delete_sites() if site.tables is None and not _allowlisted(site)
+    ]
+
+    assert unresolved == [], (
+        "a DELETE call site resolves to no table -- use a literal model, a loop over a literal "
+        "tuple, document the parameter in DELETE_PARAMS, or (never-juli_app paths only) add it "
+        "to DELETE_ALLOWLIST with the reason:\n  " + "\n  ".join(unresolved)
+    )
+
+
+def test_every_resolved_delete_is_registered():
+    """Each table a DELETE site resolves to is registered, so its grant and policy are checked."""
+    unregistered = sorted(
+        f"{schema}.{table} DELETE  <- {site.where}"
+        for site in scan_delete_sites()
+        for schema, table in site.tables or ()
+        if (schema, table, "DELETE") not in _TOLERATED
+    )
+
+    assert unregistered == [], (
+        "the code deletes from a table this module does not know about -- add a GRANT_REQUIRED "
+        "DELETE entry (and the migration granting DELETE plus a FOR DELETE policy), or an "
+        "OPS_ROLE_REQUIRED one for an ops_role path:\n  " + "\n  ".join(unregistered)
+    )
+
+
+def test_the_delete_scan_sees_loop_alias_and_parameter_sites():
+    """Pin the scan against the D481 incident: the shapes it must resolve, and what to."""
+    by_path: dict[str, set[tuple[str, str]]] = {}
+    for site in scan_delete_sites():
+        by_path.setdefault(site.path, set()).update(site.tables or ())
+
+    materialize = by_path["backend/src/juli_backend/services/shopee_analytics/materialize.py"]
+    rekey = by_path["backend/src/juli_backend/services/ingest/tiktok_order_ref_rekey.py"]
+    rules = by_path["backend/src/juli_backend/services/shop_rules/rules.py"]
+    assert {
+        ("public", "shop_metrics_daily"),
+        ("public", "product_metrics_daily"),
+        ("public", "source_metrics_daily"),
+    } <= materialize
+    assert rekey == {
+        ("public", "order_lines"),
+        ("public", "order_settlements"),
+        ("public", "affiliate_lines"),
+    }
+    assert ("public", "shop_rules") in rules
+
+
+def test_every_delete_allowlist_and_param_entry_names_a_live_site():
+    """Anti-rot: an allowlist line still is a scanned DELETE site; a documented param exists."""
+    sites = scan_delete_sites()
+    stale = [
+        f"{a.path}: {a.source_line!r}"
+        for a in DELETE_ALLOWLIST
+        if not any(s.path == a.path and a.source_line in s.source for s in sites)
+    ]
+    for doc in DELETE_PARAMS:
+        body = (REPO_ROOT / doc.path).read_text(encoding="utf-8")
+        if f"def {doc.function}(" not in body or f"\n{doc.source}" not in body:
+            stale.append(f"{doc.path}: {doc.function}({doc.param}) / {doc.source}")
+
+    assert stale == [], (
+        "a DELETE allowlist/param entry no longer matches the code:\n  " + "\n  ".join(stale)
+    )
+
+
+@requires_postgres
+def test_every_required_verb_has_a_matching_policy():
+    """A grant on an RLS table without a policy for that verb is a silent no-op (0 rows).
+
+    D481: for each GRANT_REQUIRED (table, verb) on a table with row security on, a policy for
+    that verb (or ALL) must apply to juli_app (roles ``public`` or ``juli_app``)."""
+    sql = text(
+        "SELECT n.nspname, c.relname, c.relrowsecurity, "
+        "       coalesce(array_agg(p.cmd::text) FILTER (WHERE p.polname IS NOT NULL), '{}'), "
+        "       coalesce(array_agg(p.roles::text) FILTER (WHERE p.polname IS NOT NULL), '{}') "
+        "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "LEFT JOIN LATERAL ("
+        "  SELECT pol.polname, pol.polcmd AS cmd, "
+        "         CASE WHEN 0 = ANY(pol.polroles) THEN 'public' "
+        "              ELSE array_to_string(ARRAY(SELECT rolname FROM pg_roles "
+        "                   WHERE oid = ANY(pol.polroles)), ',') END AS roles "
+        "  FROM pg_policy pol WHERE pol.polrelid = c.oid"
+        ") p ON true "
+        "WHERE c.relkind IN ('r', 'p') GROUP BY n.nspname, c.relname, c.relrowsecurity"
+    )
+    letter = {"SELECT": "r", "INSERT": "a", "UPDATE": "w", "DELETE": "d"}
+    with owner_sync_engine() as engine, engine.connect() as conn:
+        catalog = {(row[0], row[1]): row[2:] for row in conn.execute(sql)}
+
+    missing: list[str] = []
+    for site in GRANT_REQUIRED:
+        entry = catalog.get((site.schema, site.table))
+        if entry is None or not entry[0]:
+            continue
+        _, cmds, roles = entry
+        ok = any(
+            cmd in {letter[site.privilege], "*"}
+            and ({"public", RUNTIME_ROLE} & set(role.split(",")))
+            for cmd, role in zip(cmds, roles, strict=True)
+        )
+        if not ok:
+            missing.append(f"{site.schema}.{site.table} {site.privilege} -- {site.why}")
+
+    assert missing == [], (
+        "juli_app holds (or needs) a verb on an RLS table with no policy for it, so the "
+        "statement touches 0 rows:\n  " + "\n  ".join(sorted(set(missing)))
     )
