@@ -30,6 +30,15 @@ windows from run to run. One audit row
 (``system_connector_freshness_alert``) per shop per
 VN day; the e-mail to the Admins is the same path as the OpenAI limit alert. Ops only: no seller
 screen text.
+
+Batch 1216 A4 (D480): the same alert also lists every shop, Shopee and TikTok, whose stored day
+(``shop_metrics_daily``) is still marked outdated (``detail.rows_v`` =
+``materialize.OUTDATED_MARK``, the mark every failed rebuild leaves) after
+:data:`OUTDATED_ALERT_AFTER` (48 h): a day a rebuild could not fix, so the stored numbers lag the
+source (:func:`stale_outdated_days`). Age = now - ``detail.outdated_at`` (UTC ISO-8601 of the
+FIRST mark, cleared by a good rebuild); a day marked before that key existed falls back to
+``built_at`` (the last successful build). The result goes into the shop's same one audit row (key
+``outdated_days``) and the e-mail's own section.
 """
 
 from __future__ import annotations
@@ -46,6 +55,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from juli_backend.models.ingest import SOURCE_EXTENSION, IngestRawPayload
 from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.shopee_connector import ShopeeConnectorState
+from juli_backend.models.shopee_metrics import ShopeeShopMetricsDaily
 from juli_backend.services.ingest import min_version, read_days
 from juli_backend.services.ingest.read_days import (
     DAILY_DATASETS,
@@ -63,6 +73,10 @@ ALERT_DAYS = 7
 SILENT_READER_DAYS = 2
 #: The posts of this many days decide the alert's windows (lowest version) and "Connector outdated".
 VERSION_LOOKBACK_DAYS = 7
+#: A4: a day marked outdated whose last successful build is at least this old raises the alert.
+OUTDATED_ALERT_AFTER = timedelta(hours=48)
+#: A4: at most this many day names go into the audit row (the count is always whole).
+OUTDATED_DAYS_LISTED = 10
 #: Reasons the Connector may name for a day it cannot read (K0 contract section 7).
 _REASONS = ("empty_past_30", "retention")
 #: K0 contract section 7, server-decided: below 0.3.38 the dataset has no old-day read
@@ -486,20 +500,83 @@ async def connector_release(
     }
 
 
-async def alert_shop(
+async def stale_outdated_days(
     session: AsyncSession, shop_id: uuid.UUID, *, now: datetime | None = None
+) -> list[date]:
+    """A4: the shop's stored days marked outdated (the mark :func:`materialize.mark_outdated` and
+    the failure path leave: ``rows_v`` = ``OUTDATED_MARK``, the same value ``outdated_days`` reads)
+    marked :data:`OUTDATED_ALERT_AFTER` ago or more (``detail.outdated_at``, the first mark; a day
+    marked before that key existed: its ``built_at``); oldest first. Both
+    platforms: the table is keyed by shop. Read-only."""
+    from juli_backend.services.shopee_analytics import materialize, stored
+
+    moment = (now or datetime.now(UTC)).astimezone(UTC).replace(tzinfo=None)
+    cutoff = moment - OUTDATED_ALERT_AFTER
+    rows = await session.execute(
+        select(
+            ShopeeShopMetricsDaily.day,
+            ShopeeShopMetricsDaily.detail,
+            ShopeeShopMetricsDaily.built_at,
+        ).where(
+            ShopeeShopMetricsDaily.shop_id == shop_id,
+            ShopeeShopMetricsDaily.order_type == stored.ORDER_TYPE,
+        )
+    )
+    out: list[date] = []
+    for day, detail, built_at in rows.all():
+        found = detail or {}
+        if found.get(materialize.ROWS_VERSION_KEY) != materialize.OUTDATED_MARK:
+            continue
+        since = _marked_at(found.get(materialize.OUTDATED_AT_KEY)) or built_at
+        if since is not None and since.replace(tzinfo=None) <= cutoff:
+            out.append(day)
+    return sorted(out)
+
+
+def _marked_at(value: object) -> datetime | None:
+    """The first-mark time a rebuild failure stored (UTC ISO-8601); ``None``: absent or unreadable
+    (a day marked before the key existed falls back to ``built_at``)."""
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment.astimezone(UTC) if moment.tzinfo else moment
+
+
+async def alert_shop(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+    connector: bool = True,
 ) -> dict[str, Any] | None:
     """Write the shop's ONE alert row of the VN day when :func:`alert_content` has something to
     report (a missing day expiring within :data:`ALERT_DAYS`, a silent reader, an outdated
     Connector, a Connector below the R0 release); returns the row's ``after`` (or ``None``: no
-    alert, or already raised today). Read-only except that audit row (no commit)."""
+    alert, or already raised today). Read-only except that audit row (no commit).
+
+    A4: ``outdated_days`` (:func:`stale_outdated_days`) joins the same row; ``connector=False``
+    skips the Connector judgment (a shop with no Connector token: TikTok, or Shopee without one)."""
     from juli_backend.services.ops import audit
 
     moment = (now or datetime.now(UTC)).astimezone(UTC)
-    after = await alert_content(session, shop_id, now=moment)
+    today = read_days.vietnam_today(moment)
+    after = await alert_content(session, shop_id, now=moment) if connector else None
+    stale = await stale_outdated_days(session, shop_id, now=moment)
+    if stale:
+        after = {
+            **(after if after is not None else {"day": today.isoformat()}),
+            "outdated_days": {
+                "count": len(stale),
+                "oldest": stale[0].isoformat(),
+                "days": [d.isoformat() for d in stale[:OUTDATED_DAYS_LISTED]],
+            },
+        }
     if after is None:
         return None
-    if await _alerted_today(session, shop_id, read_days.vietnam_today(moment)):
+    if await _alerted_today(session, shop_id, today):
         return None
     await audit.record(
         session,
@@ -512,14 +589,19 @@ async def alert_shop(
     return after
 
 
+def _vn_date(iso: str) -> str:
+    return date.fromisoformat(iso).strftime("%d/%m/%Y")
+
+
 def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str]:
     lines = []
+    outdated_lines = []
     for shop_id, after in alerts:
         parts = []
-        if after["expiring_days"]:
+        if after.get("expiring_days"):
             names = ", ".join(sorted(after["expiring"]))
             parts.append(f"{after['expiring_days']} ngày sắp hết hạn đọc ({names})")
-        if after["silent_readers"]:
+        if after.get("silent_readers"):
             names = ", ".join(after["silent_readers"])
             parts.append(f"trình đọc không chạy được 2 ngày ({names})")
         if after.get("outdated_versions"):
@@ -536,11 +618,29 @@ def alert_body(alerts: list[tuple[uuid.UUID, dict[str, Any]]]) -> tuple[str, str
                 f"{r} {h} giờ" for r, h in sorted(after["orders_unread_hours"].items())
             )
             parts.append(f"đơn hàng chưa đọc quá 6 giờ ({names})")
-        lines.append(f"- shop {shop_id}: " + "; ".join(parts))
-    body = (
-        "Chào bạn,\n\nJuli Connector cần xem (số liệu sắp hết hạn đọc, đơn hàng chưa đọc hoặc bản"
-        " Connector cũ):\n" + "\n".join(lines) + "\n\nXem: Juli Ops → Connector.\n\n— Juli"
-    )
+        if parts:
+            lines.append(f"- shop {shop_id}: " + "; ".join(parts))
+        stale = after.get("outdated_days")
+        if stale:
+            names = ", ".join(_vn_date(d) for d in stale["days"])
+            more = stale["count"] - len(stale["days"])
+            tail = f" và {more} ngày nữa" if more > 0 else ""
+            outdated_lines.append(
+                f"- shop {shop_id}: {stale['count']} ngày ({names}{tail}), cũ nhất"
+                f" {_vn_date(stale['oldest'])}"
+            )
+    sections = ["Chào bạn,\n"]
+    if lines:
+        sections.append(
+            "Juli Connector cần xem (số liệu sắp hết hạn đọc, đơn hàng chưa đọc hoặc bản"
+            " Connector cũ):\n" + "\n".join(lines) + "\n"
+        )
+    if outdated_lines:
+        sections.append(
+            "Ngày dữ liệu bị đánh dấu cũ quá 48 giờ (dựng lại chưa thành công, số liệu đã lưu"
+            " có thể lệch):\n" + "\n".join(outdated_lines) + "\n"
+        )
+    body = "\n".join(sections) + "\nXem: Juli Ops → Connector.\n\n— Juli"
     return f"Juli Ops: Connector cần xem ({len(alerts)} shop)", body
 
 
@@ -562,16 +662,18 @@ async def _mail(session: AsyncSession, alerts: list[tuple[uuid.UUID, dict[str, A
 async def run_all(
     factory: Callable[[], Any], *, now: datetime | None = None, send: bool = True
 ) -> dict[str, int]:
-    """Every Shopee shop with a Connector token; one session each, a failure is counted and never
-    stops the rest. One e-mail to the Admins per run listing the shops alerted today."""
+    """Every shop (Shopee and TikTok: ``ops_list_shops``); the Connector judgment only for a shop
+    with a Connector token, the outdated-day judgment (A4) for all. One session each, a failure is
+    counted and never stops the rest. One e-mail to the Admins per run listing the shops alerted
+    today."""
     from juli_backend.database.tenant_context import with_shop_scope
     from juli_backend.models.shopee_connector import ShopeeConnectorTokenState
     from juli_backend.services.ops.overview import list_shops
 
     # Enumerate through the SECURITY DEFINER ops function: a plain select on the tenant-scoped
     # token table outside a shop scope sees 0 rows as the runtime role (#2367). No platform
-    # filter here: only a Shopee shop has a token-state row, and a shop without one is skipped
-    # below inside its own scope.
+    # filter here: only a Shopee shop has a token-state row, and a shop without one gets only the
+    # outdated-day judgment (A4) below inside its own scope.
     async with factory() as session:
         shop_ids = [s.shop_id for s in await list_shops(session)]
     alerts: list[tuple[uuid.UUID, dict[str, Any]]] = []
@@ -585,7 +687,7 @@ async def run_all(
                         .select_from(ShopeeConnectorTokenState)
                         .where(ShopeeConnectorTokenState.shop_id == shop_id)
                     )
-                    after = await alert_shop(session, shop_id, now=now) if has_token else None
+                    after = await alert_shop(session, shop_id, now=now, connector=bool(has_token))
                     await session.commit()
             if after is not None:
                 alerts.append((shop_id, after))
@@ -619,6 +721,7 @@ __all__ = [
     "run_all",
     "shop_connector_version",
     "silent_readers",
+    "stale_outdated_days",
     "unavailable_days",
     "unread_orders",
 ]

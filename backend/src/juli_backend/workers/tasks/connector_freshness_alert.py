@@ -3,7 +3,8 @@
 ``juli_backend.connector_freshness_alert`` (default queue, 03:30 UTC = 10:30 GMT+7, after the
 Connector's main pass): for every Shopee shop with a Connector token, one audit row
 (``system_connector_freshness_alert``) per VN day when a ``missing`` day expires within 7 days or a
-reader had no ok / empty outcome for 2 days, and one e-mail to the active Admins listing the shops.
+reader had no ok / empty outcome for 2 days, and (batch 1216 A4, Shopee and TikTok) a stored day
+marked outdated for more than 48 h, and one e-mail to the active Admins listing the shops.
 Ops only: no seller screen text. A shop that fails is counted and never stops the rest.
 """
 
