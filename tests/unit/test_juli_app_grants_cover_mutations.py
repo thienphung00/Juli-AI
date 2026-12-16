@@ -1966,7 +1966,7 @@ def test_every_delete_site_resolves_to_a_table_or_is_allowlisted():
         site.where for site in scan_delete_sites() if site.tables is None and not _allowlisted(site)
     ]
 
-    assert not unresolved, (
+    assert unresolved == [], (
         "a DELETE call site resolves to no table -- use a literal model, a loop over a literal "
         "tuple, document the parameter in DELETE_PARAMS, or (never-juli_app paths only) add it "
         "to DELETE_ALLOWLIST with the reason:\n  " + "\n  ".join(unresolved)
@@ -1982,7 +1982,7 @@ def test_every_resolved_delete_is_registered():
         if (schema, table, "DELETE") not in _TOLERATED
     )
 
-    assert not unregistered, (
+    assert unregistered == [], (
         "the code deletes from a table this module does not know about -- add a GRANT_REQUIRED "
         "DELETE entry (and the migration granting DELETE plus a FOR DELETE policy), or an "
         "OPS_ROLE_REQUIRED one for an ops_role path:\n  " + "\n  ".join(unregistered)
@@ -2024,7 +2024,7 @@ def test_every_delete_allowlist_and_param_entry_names_a_live_site():
         if f"def {doc.function}(" not in body or f"\n{doc.source}" not in body:
             stale.append(f"{doc.path}: {doc.function}({doc.param}) / {doc.source}")
 
-    assert not stale, (
+    assert stale == [], (
         "a DELETE allowlist/param entry no longer matches the code:\n  " + "\n  ".join(stale)
     )
 
@@ -2067,7 +2067,7 @@ def test_every_required_verb_has_a_matching_policy():
         if not ok:
             missing.append(f"{site.schema}.{site.table} {site.privilege} -- {site.why}")
 
-    assert not missing, (
+    assert missing == [], (
         "juli_app holds (or needs) a verb on an RLS table with no policy for it, so the "
         "statement touches 0 rows:\n  " + "\n  ".join(sorted(set(missing)))
     )

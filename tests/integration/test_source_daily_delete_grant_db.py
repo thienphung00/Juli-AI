@@ -211,7 +211,8 @@ def test_a1_head_has_the_grant_and_policy_and_the_round_trip_removes_then_restor
 @pytest.mark.parametrize("verb", ["SELECT", "INSERT", "UPDATE"])
 def test_a1_the_other_verbs_are_unchanged(owner_engine, verb):
     with owner_engine.connect() as conn:
-        assert conn.execute(
+        granted = conn.execute(
             text("SELECT has_table_privilege('juli_app', 'public.source_metrics_daily', :v)"),
             {"v": verb},
         ).scalar_one()
+    assert granted is True

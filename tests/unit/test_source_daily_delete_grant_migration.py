@@ -62,7 +62,7 @@ def test_156_fits_alembic_chains_on_154_and_the_tree_keeps_one_head():
 
 
 def test_the_sql_is_literal():
-    assert not F_STRING.search(MIGRATION.read_text("utf-8"))
+    assert F_STRING.search(MIGRATION.read_text("utf-8")) is None
 
 
 def test_the_additive_gate_accepts_156():
