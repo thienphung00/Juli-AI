@@ -1098,7 +1098,7 @@ export class ReaderScheduler {
     const query: ReadDaysQuery = {
       pass: pass === "stock" ? "main" : pass,
       budgetLeft: readerRequestsLeft(state, today),
-      blocked: this.blockedSections(sched, today),
+      blocked: this.blockedSections(sched, today, pass === "manual"),
     };
     try {
       answer = await this.deps.sink.readDays?.(query);
@@ -1151,11 +1151,15 @@ export class ReaderScheduler {
     return { holes, answer: parsed };
   }
 
-  /** Sections blocked now on this computer (contract 2.1): a cool-down in force, or a wall today's run left. */
-  private blockedSections(sched: ReaderSchedule, today: string): string[] {
+  /**
+   * Sections blocked now on this computer (contract 2.1): a cool-down in force, or a wall today's run left.
+   * `pressed` (a manual press or its queued rerun, 0.3.44): the seller may just have cleared the wall, so the walls
+   * today's earlier run left are not sent; one still there is found again by the run and reported then.
+   */
+  private blockedSections(sched: ReaderSchedule, today: string, pressed = false): string[] {
     if (sched.blocked && sched.blocked.until > this.deps.now()) return ["seller_centre", "datacenter"];
     const out = new Set<string>();
-    if (sched.lastRun?.day === today) {
+    if (!pressed && sched.lastRun?.day === today) {
       for (const [id, outcome] of Object.entries(sched.lastRun.outcomes)) {
         if (/^blocked[:_](login|captcha|password_recheck)/.test(String(outcome)) && id in READER_PAGES) {
           out.add(readerSection(id as ReaderId) === "datacenter" ? "datacenter" : "seller_centre");
