@@ -142,6 +142,10 @@ SEED_TABLES = frozenset(
         "shop_rules", "product_image_assets", "products", "inventory_items",
         "shopee_sku_tracking", "creators", "livestreams", "promotion_activities",
         "promotion_activity_products", "ops_shop_daily_summary",
+        # R0 silver (migration 154): only a Connector read writes them; the loader posts none of
+        # sku_performance / ads_keyword_*, so a reload has nothing to replace (and migration
+        # 150's reload function lists exactly GENERATED_TABLES)
+        "sku_metrics_daily", "ads_keyword_metrics_daily", "ads_keyword_settings",
     )
 )  # fmt: skip
 

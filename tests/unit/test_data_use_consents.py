@@ -27,6 +27,7 @@ from juli_backend.services.consent import (
     revoke_consent,
 )
 from tests.support.builders import make_tenant
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
@@ -83,11 +84,7 @@ def test_revision_fits_alembic_and_keeps_the_deferred_chain_the_tail():
     assert mig.down_revision == "102_shops_tiktok_numeric_id"
     # The deferred tail hangs off the chain's single head (derived, not a pinned string). The
     # head is not always the highest file number: 134 revises 135 (T5 re-chained onto R7).
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
-
-    (head,) = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini"))).get_heads()
-    assert f'down_revision: str | None = "{head}"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
 
 
 def test_the_app_role_may_only_select_insert_and_revoke():

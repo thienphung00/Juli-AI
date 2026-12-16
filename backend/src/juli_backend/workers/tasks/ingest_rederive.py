@@ -108,13 +108,15 @@ async def rederive_shop(
 async def run_all(factory: Callable[[], Any]) -> dict[str, int]:
     """Every shop, one session and one commit each; the touched days are rebuilt."""
     from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.services.capabilities import reads_seller_centre
     from juli_backend.services.kpi_cache.data_version import bump_after_commit
     from juli_backend.services.ops.overview import list_shops
     from juli_backend.services.shopee_analytics.materialize import after_ingest
 
     async with factory() as session:
-        # item_performance is a Shopee dataset: a TikTok shop has nothing to fill
-        shops = [s.shop_id for s in await list_shops(session) if s.platform == "shopee"]
+        # item_performance is a Seller Centre (Connector) dataset: an API-read shop has nothing
+        # to fill
+        shops = [s.shop_id for s in await list_shops(session) if reads_seller_centre(s.platform)]
     filled = touched = failed = 0
     for shop_id in shops:
         try:

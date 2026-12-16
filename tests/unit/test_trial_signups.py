@@ -31,6 +31,7 @@ from juli_backend.services import trial_signups as signups
 from juli_backend.services.ops import mailer as ops_mailer
 from tests.support.api import build_app, client_for
 from tests.support.builders import make_user
+from tests.support.migration_tail import deferred_tail_down_revision, versions_head
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = REPO / "backend/src/juli_backend/database/migrations/versions/091_trial_signups.py"
@@ -524,18 +525,8 @@ def test_migration_091_is_ops_only_and_chained():
     # re-parented onto whatever `versions/` head is current, so read that head from the
     # tree rather than pinning a revision every new migration would break (P53, D62).
     # P61-F: the deferred chain is versions head -> 101 (data step) -> 074 (the tail).
-    head = _versions_head()
     backfill = DEFERRED.parent / "101_write_mode_backfill.py"
-    assert f'down_revision: str | None = "{head}"' in backfill.read_text("utf-8"), (
-        f"deferred/101 must revise the current versions/ head {head!r}"
+    assert deferred_tail_down_revision() in backfill.read_text("utf-8"), (
+        f"deferred/101 must revise the current versions/ head {versions_head()!r}"
     )
     assert 'down_revision: str | None = "101_write_mode_backfill"' in DEFERRED.read_text("utf-8")
-
-
-def _versions_head() -> str:
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
-
-    heads = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini"))).get_heads()
-    assert len(heads) == 1, f"versions/ must have exactly one head, found {heads!r}"
-    return heads[0]

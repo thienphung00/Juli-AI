@@ -27,6 +27,7 @@ from juli_backend.services.ingest.kol_key import kol_key
 from juli_backend.services.ingest.schemas import ShopeeAffiliateOrderLineRow
 from juli_backend.services.ingest.writers import write_affiliate_lines
 from juli_backend.services.shopee_analytics import kol_affiliate, queries
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.support.shopee_analytics import CUR_START, _line, _ref, pre_t5_columns
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 
@@ -103,7 +104,7 @@ def test_migration_122_fits_alembic_and_123_follows_it():
     # P97 T2's 123_shopee_metrics_tables sits on 122 and took the deferred tail.
     nxt = (MIGRATION.parent / "123_shopee_metrics_tables.py").read_text("utf-8")
     assert 'down_revision: str | None = "122_shopee_affiliate_lines"' in nxt
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
 
 
 def test_the_additive_gate_accepts_migration_122():

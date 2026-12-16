@@ -25,6 +25,7 @@ from juli_backend.services.shopee_analytics import funnel_check, materialize
 from juli_backend.services.shopee_analytics.materialize import AdsDay, split_sources
 from juli_backend.services.shopee_builder.engine.contract import SOURCES
 from juli_backend.services.shopee_profit.flows import FlowRow, FlowSource, build_flow_tables
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.support.shopee_analytics import CUR_END, CUR_START, DAILY_SHOP_GMV, seed_shopee_shop
 
 REPO = Path(__file__).resolve().parents[2]
@@ -317,7 +318,7 @@ def test_migration_126_is_additive_and_reversible():
     for source in SOURCES:
         assert f"'{source}'" in src
     tail = versions.parent / "deferred/101_write_mode_backfill.py"
-    assert 'down_revision: str | None = "153_tba_business_tables"' in tail.read_text("utf-8")
+    assert deferred_tail_down_revision() in tail.read_text("utf-8")
 
 
 async def test_product_sources_come_from_the_daily_item_traffic_and_sum_to_the_product_row(

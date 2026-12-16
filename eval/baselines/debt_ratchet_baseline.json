@@ -538,16 +538,16 @@
           "CLAUDE.md"
         ],
         "bytes_per_file": {
-          ".cursor/rules/core-orchestration.mdc": 6748,
+          ".cursor/rules/core-orchestration.mdc": 6696,
           ".cursor/rules/core-safety.mdc": 807,
-          ".cursor/rules/git-baseline.mdc": 7521,
+          ".cursor/rules/git-baseline.mdc": 7432,
           ".cursor/rules/mcp-usage.mdc": 1454,
-          "CLAUDE.md": 8464
+          "CLAUDE.md": 8728
         },
-        "total_bytes": 24994,
+        "total_bytes": 25117,
         "bytes_per_token": 4
       },
-      "scalar": 6248.0,
+      "scalar": 6279.0,
       "direction": "must_not_rise"
     },
     "unused_ts_exports": {

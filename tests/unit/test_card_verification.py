@@ -34,6 +34,7 @@ from juli_backend.services.card_events.verification import (
 )
 from juli_backend.services.ingest.mapping import campaign_segment
 from tests.support.builders import make_tenant
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
@@ -117,7 +118,7 @@ def test_migration_114_widens_the_check_to_the_models_vocabulary_and_takes_the_t
     assert set(mig.NEW_EVENT_TYPES) == {EVENT_VERIFIED, EVENT_MISMATCH, EVENT_NOT_SEEN}
     assert set(mig.EVENT_TYPES_112) == set(EVENT_TYPES) - set(mig.NEW_EVENT_TYPES)
     tail = (MIGRATIONS / "deferred/101_write_mode_backfill.py").read_text("utf-8")
-    assert 'down_revision: str | None = "153_tba_business_tables"' in tail
+    assert deferred_tail_down_revision() in tail
 
 
 def test_migration_114_is_check_only_no_data_change_no_grant():

@@ -94,6 +94,7 @@ from juli_backend.services.privacy.pseudonym import (
 from juli_backend.services.privacy.raw_payload import sanitize_raw_payload
 from tests.support.builders import make_order, make_tenant
 from tests.support.consent import grant_service_consent
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURES = REPO / "tests/fixtures/tiktok_privacy"
@@ -677,7 +678,7 @@ def test_revision_fits_alembic_and_the_deferred_tail_moved_onto_it():
     assert f'down_revision: str | None = "{mig.revision}"' in later
     # PR 5 put `106_write_platform_columns` on 105, then 107 on 106 and 108 on 107;
     # the deferred tail is on 108.
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
 
 
 def test_the_app_role_may_only_select_and_insert():

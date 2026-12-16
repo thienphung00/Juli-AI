@@ -25,6 +25,7 @@ from juli_backend.services.shopee_recommendations import (
 )
 from juli_backend.services.shopee_recommendations import plan_aggregate as pa
 from juli_backend.services.shopee_recommendations.loader import load_env
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.support.shopee_analytics import CUR_END, _daily
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_shopee_reco_manual import _discount
@@ -381,7 +382,7 @@ def test_migration_125_is_additive_and_reversible():
         for column in model.__table__.columns.keys():
             assert f'"{column}"' in src, f"{model.__tablename__}.{column}"
     tail = versions_dir.parent / "deferred/101_write_mode_backfill.py"
-    assert 'down_revision: str | None = "153_tba_business_tables"' in tail.read_text("utf-8")
+    assert deferred_tail_down_revision() in tail.read_text("utf-8")
 
 
 async def test_a_draft_plan_is_recomputed_live_on_the_newest_data(session, shop):
