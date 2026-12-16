@@ -174,3 +174,20 @@ async def test_no_outdated_at_falls_back_to_built_at(session):
         session, shop, date(2026, 12, 3), rows_v=materialize.OUTDATED_MARK, built_hours_ago=72
     )
     assert await freshness.stale_outdated_days(session, shop.id, now=NOW) == [date(2026, 12, 3)]
+
+
+@pytest.mark.parametrize("junk", ["garbage", "", 123, {"a": 1}, "2026-13-45", None])
+async def test_a_malformed_outdated_at_falls_back_to_built_at(session, junk):
+    assert freshness._marked_at(junk) is None
+    _u, shop = await make_tenant(session, platform="tiktok")
+    await _day(
+        session, shop, date(2026, 12, 4), rows_v=materialize.OUTDATED_MARK, built_hours_ago=72
+    )
+    row = (
+        await session.execute(
+            select(ShopeeShopMetricsDaily).where(ShopeeShopMetricsDaily.shop_id == shop.id)
+        )
+    ).scalar_one()
+    row.detail = {**row.detail, materialize.OUTDATED_AT_KEY: junk}
+    await session.flush()
+    assert await freshness.stale_outdated_days(session, shop.id, now=NOW) == [date(2026, 12, 4)]
