@@ -84,7 +84,17 @@ async def rebuild_shop(session: Any, shop_id: uuid.UUID, *, today: date, days: i
     wanted = [d for d in found if first <= d <= today]
     if not wanted:
         return 0
-    written: int = await _step("rebuild", materialize.rebuild_days(session, shop_id, wanted))
+    try:
+        async with session.begin_nested():
+            written: int = await _step(
+                "rebuild", materialize.rebuild_days(session, shop_id, wanted)
+            )
+    except Exception:
+        # A3: the failed days stay queued for rebuild_outdated; the walk's session ends without a
+        # commit on a raise, so the mark is committed here, then the failure goes on to the walk
+        await materialize.mark_failed(session, shop_id, wanted)
+        await session.commit()
+        raise
     bump_after_commit(session, shop_id)
     return written
 
