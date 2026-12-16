@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from juli_backend.models.card_content_specs import SOURCES, SPEC_TYPES, CardContentSpec
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
@@ -44,7 +45,7 @@ def test_migration_127_is_additive_reversible_and_the_tail():
     assert "UPDATE" not in mod._CLAUSES and "GRANT SELECT, INSERT, UPDATE" not in src
     assert TABLE_CLASSIFICATION_MAP[("public", "card_content_specs")] == "tenant_direct"
     tail = (MIGRATIONS / "deferred/101_write_mode_backfill.py").read_text("utf-8")
-    assert 'down_revision: str | None = "153_tba_business_tables"' in tail
+    assert deferred_tail_down_revision() in tail
 
 
 def test_the_model_and_the_migration_agree():

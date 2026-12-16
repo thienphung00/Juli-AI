@@ -43,6 +43,7 @@ from juli_backend.services.action_cards.group_stats import (
 )
 from juli_backend.services.consent.grants import grant_consent, revoke_consent
 from tests.support.builders import make_tenant
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.unit.test_p45_eb_lift import (
     _comparison,
     _draw,
@@ -85,7 +86,7 @@ def test_migration_107_fits_alembic_and_the_deferred_tail_moved_onto_it():
     # ADR-117 put `108_shopee_ops_data` on 107; the deferred tail is now on 109 (ADR-118).
     later = (MIGRATIONS / "versions/108_shopee_ops_data.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
     assert mig.POOLED_SCOPE == POOLED_TRAINING and POOLED_TRAINING in SCOPES
     assert mig.FUNCTION == _module(MIGRATION_093, "mig093").FUNCTION
 

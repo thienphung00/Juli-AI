@@ -36,6 +36,7 @@ from juli_backend.services.shopee_recommendations import (
 from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.plan import MetricStats
 from tests.support.api import authenticate, build_app, client_for
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_ops_shopee_dashboards import _ops_client
 from tests.unit.test_p100_execution_state import _event
@@ -822,7 +823,7 @@ def test_migration_117_is_additive_reversible_and_fits_alembic():
     assert "app_current_shop_id()" in src and "GRANT SELECT, INSERT, UPDATE" in src
     assert "planned" in mod.STATUSES and "planned" not in mod._STATUSES_116
     tail = REPO / "backend/src/juli_backend/database/migrations/deferred/101_write_mode_backfill.py"
-    assert 'down_revision: str | None = "153_tba_business_tables"' in tail.read_text("utf-8")
+    assert deferred_tail_down_revision() in tail.read_text("utf-8")
 
 
 def test_the_models_match_the_migration_columns():

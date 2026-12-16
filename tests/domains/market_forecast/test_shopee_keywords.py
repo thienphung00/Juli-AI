@@ -43,6 +43,7 @@ from juli_backend.services import shop_keywords
 from juli_backend.services.shop_keywords import collection
 from juli_backend.services.shop_keywords.decompose import PATTERNS, Title, decompose
 from tests.support.builders import make_tenant
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[3]
 MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
@@ -78,7 +79,7 @@ def test_migration_111_fits_alembic_and_the_deferred_tail_moved_onto_it():
     # ADR-120's 112 (Shopee profit and history) went on 111 and took the deferred tail.
     later = (MIGRATIONS / "versions/112_shopee_profit_and_history.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
 
 
 def test_the_additive_gate_accepts_migration_111_and_its_upgrade_only_adds():

@@ -29,6 +29,7 @@ from juli_backend.database.tenant_scoped_tables import (
 )
 from juli_backend.models import shopee_profit as models
 from juli_backend.models.shopee_profit import AdsChangeLog, ShopeeOrderLine, ShopHealthDaily
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.support.shopee_analytics import pre_t5_columns
 from tests.unit.test_shopee_file_datasets import _ingest, _rows, _shop
 
@@ -74,7 +75,7 @@ def test_migration_113_fits_alembic_and_the_deferred_tail_moved_onto_it():
     assert mig.revision == "113_shopee_orders_and_logs" and len(mig.revision) <= 32
     assert mig.down_revision == "112_shopee_profit_and_history"
     # P90 step 6's 114 went on 113 and took the deferred tail.
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
 
 
 def test_the_additive_gate_accepts_migration_113():

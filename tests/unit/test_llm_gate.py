@@ -64,6 +64,7 @@ from juli_backend.services.llm_gate import (
 from juli_backend.services.llm_gate.call_log import CallLogEntry
 from tests.support.builders import make_tenant
 from tests.support.consent import grant_llm_consent
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
@@ -802,7 +803,7 @@ def test_revision_fits_alembic_and_the_deferred_tail_moved_onto_it():
     later = (MIGRATIONS / "versions/106_write_platform_columns.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
     # Migration 107 then took the deferred tail, and ADR-117's 108 after it.
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
 
 
 def test_migration_vocabulary_matches_the_model_and_the_table_is_classified():
