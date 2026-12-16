@@ -82,8 +82,8 @@ the other source. The Ads section's own datasets (`ads_campaign_daily`, `ads_cam
 
 ### R0 datasets, settled re-reads and re-derive (batch 1215)
 
-- **New datasets** (Connector 0.3.43+; an older Connector's post of one is refused as `version`
-  by `min_version.dataset_allowed`, every other dataset is unchanged):
+- **New datasets** (Connector 0.3.43+; an older Connector's post of one is refused (403 `ads_types_version`,
+  for that dataset only) by `min_version.dataset_allowed`, every other dataset is unchanged):
   `sku_performance` -> `sku_metrics_daily` (item x model x day; no SKU orders or traffic, D465),
   `ads_keyword_daily` -> `ads_keyword_metrics_daily` (day x campaign x keyword x match type; one
   day per post, placed orders), `ads_keyword_settings` -> `ads_keyword_settings` (the newest
@@ -95,6 +95,12 @@ the other source. The Ads section's own datasets (`ads_campaign_daily`, `ads_cam
   row (G1; logged `ingest_capture_refused`, counts only). Yesterday is never a re-read.
 - **Freshness record** (R0.B8): per dataset `last_day`, `complete`, `gaps`, `not_available`
   (`freshness.dataset_freshness`); a day with no row is a gap, never 0.
+  On the wire (Connector >= 0.3.38) the same record is `freshness.<dataset>` of the read-days
+  answer: `last_day`, `complete`, `gaps`, `unavailable` (day -> reason) and `reread_days` (days read
+  before Shopee settled them). The one definition is `ReadDaysAnswer` /
+  `DatasetFreshnessAnswer` in `services/ingest/schemas.py` (the route's `response_model`, so
+  `contracts/openapi.json` names the fields); `read_days.freshness_fields` converts the internal
+  record. A v1 answer carries none of the v2 keys.
 - **Version flag** (R0.B11): `freshness.connector_release` and the alert's `below_release` list a
   shop below 0.3.43; nothing is refused and `MIN_SUPPORTED` does not move.
 - **Re-derive job** `juli_backend.ingest_rederive` (beat hourly at :17): fills NULL
