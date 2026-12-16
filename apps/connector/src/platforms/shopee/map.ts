@@ -138,6 +138,10 @@ const RATE_FIELDS = new Set([
   "bounce_rate",
   "atc_rate",
   "conversion_rate",
+  // SKU / item buyers' conversion (placed -> paid / confirmed): earlier placements over today's
+  // placed buyers, so it can pass 1 (R0-sku-perf-invalid-rows)
+  "placed_to_paid_buyers_rate",
+  "placed_to_confirmed_buyers_rate",
 ]);
 const SHOP_TRAFFIC_FIELDS = [
   "page_views",
@@ -532,6 +536,9 @@ const SKU_ROW_KEYS = new Set<string>(["id", "name", "status", ...SKU_FIELDS]);
 export function mapSkuPerformance(result: unknown, date: string): Mapped | null {
   if (!isObject(result) || !Array.isArray(result.items)) return null;
   const rows: Row[] = [];
+  // The backend refuses a whole post for one repeated (date, item, model); keep the first, like the
+  // sibling mappers (`seen` sets in reader-map.ts), silently.
+  const seen = new Set<string>();
   for (const item of result.items) {
     if (!isObject(item) || !Array.isArray(item.models)) continue;
     const itemId = itemIdOf(item);
@@ -540,6 +547,9 @@ export function mapSkuPerformance(result: unknown, date: string): Mapped | null 
       if (!isObject(model)) continue;
       const modelId = itemIdOf({ id: model.id });
       if (modelId === undefined) continue;
+      const key = `${itemId}:${modelId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       const row: Row = { date, item_id: itemId, model_id: modelId };
       const name = itemNameOf(model);
       if (name) row.model_name = name;
@@ -555,6 +565,8 @@ export function mapSkuPerformance(result: unknown, date: string): Mapped | null 
         }
       }
       if (Object.keys(extra).length) row.extra = extra;
+      // a rate outside 0..1 is dropped (the counts stay), as for every sibling mapper
+      scaleDrift("", row, { unexpected: [], missing: [] });
       rows.push(row);
     }
   }

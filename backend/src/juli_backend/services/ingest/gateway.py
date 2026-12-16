@@ -395,10 +395,18 @@ def validate_rows(spec: DatasetSpec, body: IngestBody, now: datetime) -> list[Da
     seen: set[tuple[Any, ...]] = set()
     for index, row in enumerate(rows):
         if isinstance(row, RowBase) and not body.period.start <= row.date <= body.period.end:
-            problems.append({"loc": ["rows", index, "date"], "msg": "date outside period"})
+            problems.append(
+                {
+                    "loc": ["rows", index, "date"],
+                    "msg": "date outside period",
+                    "type": "date_outside_period",
+                }
+            )
         key = row.key()
         if key in seen:
-            problems.append({"loc": ["rows", index], "msg": "duplicate row key"})
+            problems.append(
+                {"loc": ["rows", index], "msg": "duplicate row key", "type": "duplicate_row_key"}
+            )
         seen.add(key)
         if len(problems) >= MAX_REPORTED_ERRORS:
             break

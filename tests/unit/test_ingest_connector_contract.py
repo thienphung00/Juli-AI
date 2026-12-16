@@ -18,12 +18,14 @@ import pytest
 from sqlalchemy import select
 
 from juli_backend.models.ingest import PlatformDailyMetric
+from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.sku_keyword_daily import (
     AdsKeywordMetricsDaily,
     AdsKeywordSetting,
     SkuMetricsDaily,
 )
 from juli_backend.services import ingest as svc
+from juli_backend.services.ingest import status as ingest_status
 from juli_backend.services.ingest.gateway import IngestRejected
 from tests.support.builders import make_tenant
 from tests.support.consent import grant_service_consent
@@ -332,3 +334,84 @@ async def test_another_dataset_without_an_order_type_still_refuses_one(session, 
             now=R0_NOW,
         )
     assert refused.value.code == "order_type_not_allowed"
+
+
+async def test_sku_body_with_the_rates_dropped_by_the_mapper_is_accepted(session):
+    """R0-sku-perf-invalid-rows: the Connector drops a rate outside 0..1 (a percent such as 75, or
+    above 1) and keeps the counts; that body is valid and the rate lands as NULL."""
+    _, shop = await make_tenant(session, platform="shopee", tiktok_shop_id=None)
+    await grant_service_consent(session, shop.id)
+    body = _body("sku_performance.body.json")
+    for row in body.rows:
+        row.pop("placed_to_paid_buyers_rate", None)
+        row.pop("placed_to_confirmed_buyers_rate", None)
+    result = await svc.ingest(
+        session,
+        shop_id=shop.id,
+        platform="shopee",
+        dataset="sku_performance",
+        body=body,
+        token_id=None,
+        now=R0_NOW,
+    )
+    assert result.rows == len(body.rows)
+    stored = (
+        (await session.execute(select(SkuMetricsDaily).where(SkuMetricsDaily.shop_id == shop.id)))
+        .scalars()
+        .all()
+    )
+    assert stored and all(r.placed_to_paid_buyers_rate is None for r in stored)
+
+
+async def test_invalid_rows_refusal_keeps_loc_and_type_of_the_first_rows_only(session):
+    """The refusal audit row names the first failing rows (loc + error type, capped, no values)."""
+    _, shop = await make_tenant(session, platform="shopee", tiktok_shop_id=None)
+    await grant_service_consent(session, shop.id)
+    body = _body("sku_performance.body.json")
+    template = dict(body.rows[0])
+    body.rows = [
+        {**template, "model_id": str(1000 + i), "placed_to_paid_buyers_rate": 75 + i}
+        for i in range(5)
+    ]
+    with pytest.raises(IngestRejected) as refused:
+        await svc.ingest(
+            session,
+            shop_id=shop.id,
+            platform="shopee",
+            dataset="sku_performance",
+            body=body,
+            token_id=None,
+            now=R0_NOW,
+        )
+    assert refused.value.code == "invalid_rows"
+    await session.rollback()
+    await ingest_status.record_refusal(
+        session,
+        shop_id=shop.id,
+        platform="shopee",
+        dataset="sku_performance",
+        code=refused.value.code,
+        source="extension",
+        source_version="0.3.44",
+        token_id=None,
+        now=R0_NOW,
+        problems=refused.value.errors,
+    )
+    await session.commit()
+    (row,) = (
+        (
+            await session.execute(
+                select(OpsAuditLog)
+                .where(OpsAuditLog.action == ingest_status.ACTION_INGEST_REFUSED)
+                .execution_options(populate_existing=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    problems = row.after["problems"]
+    assert len(problems) == ingest_status.REFUSAL_PROBLEMS_KEPT == 3
+    assert problems[0]["loc"] == ["rows", 0, "placed_to_paid_buyers_rate"]
+    assert all(set(p) == {"loc", "type"} for p in problems)
+    dumped = str(row.after)
+    assert "75" not in dumped and "1000" not in dumped  # no value, no id
