@@ -76,6 +76,7 @@ import functools
 from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
@@ -85,6 +86,10 @@ from tests.support.postgres import RUNTIME_ROLE, owner_sync_engine, requires_pos
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OPS_ROLE = "juli_ops"
 PACKAGE_ROOT = REPO_ROOT / "backend/src/juli_backend"
+
+#: the scans parse the whole package (~15-35 s on a loaded 2-vCPU runner); pytest.ini's 30 s
+#: default would kill the first test that builds the shared cache
+pytestmark = pytest.mark.timeout(180)
 
 
 @dataclass(frozen=True)
@@ -1125,6 +1130,7 @@ _ROW_HELPERS = frozenset(
 # ---------------------------------------------------------------------------
 
 
+@functools.cache
 def model_tables() -> dict[str, tuple[str, str]]:
     """`{ORM class name: (schema, table)}` for every mapped class in the package.
 
@@ -1139,7 +1145,7 @@ def model_tables() -> dict[str, tuple[str, str]]:
     mapping: dict[str, tuple[str, str]] = {}
     origin: dict[str, Path] = {}
     for path in _source_files():
-        for name, qualified in _module_tables(ast.parse(path.read_text(encoding="utf-8"))):
+        for name, qualified in _module_tables(_parsed_sources()[path][0]):
             if name in mapping and mapping[name] != qualified:
                 raise AssertionError(
                     f"two mapped classes named {name}: {origin[name]} -> {mapping[name]} and "
@@ -1265,21 +1271,38 @@ def _functions_with_owner(
     return out
 
 
+@functools.cache
+def _parsed_sources() -> dict[Path, tuple[ast.Module, list[str]]]:
+    """Every package source file parsed once per run, shared by the UPDATE and DELETE scans."""
+    out: dict[Path, tuple[ast.Module, list[str]]] = {}
+    for path in _source_files():
+        source = path.read_text(encoding="utf-8")
+        out[path] = (ast.parse(source), source.splitlines())
+    return out
+
+
+@functools.cache
+def _return_types() -> ReturnTypes:
+    trees = [tree for tree, _ in _parsed_sources().values()]
+    return ReturnTypes(trees, frozenset(model_tables()))
+
+
 def _source_files() -> list[Path]:
     return sorted(p for p in PACKAGE_ROOT.rglob("*.py") if "migrations" not in p.parts)
 
 
+@functools.cache
 def scan_for_mutations() -> dict[tuple[str, str, str], list[str]]:
     """`{(schema, table, verb): ["path:line  source"]}` for the visible mutations."""
     models = model_tables()
     names = frozenset(models)
-    trees = {path: ast.parse(path.read_text(encoding="utf-8")) for path in _source_files()}
-    returns = ReturnTypes(list(trees.values()), names)
+    trees = {path: tree for path, (tree, _) in _parsed_sources().items()}
+    returns = _return_types()
 
     found: dict[tuple[str, str, str], list[str]] = {}
 
     for path, tree in trees.items():
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = _parsed_sources()[path][1]
         rel = path.relative_to(REPO_ROOT)
 
         def record(model: str, verb: str, lineno: int, rel=rel, lines=lines) -> None:
@@ -1645,12 +1668,12 @@ def scan_delete_sites() -> tuple[DeleteSite, ...]:
     """Every DELETE call site in the package, with the tables it resolves to (read once per run)."""
     models = model_tables()
     names = frozenset(models)
-    trees = {path: ast.parse(path.read_text(encoding="utf-8")) for path in _source_files()}
-    returns = ReturnTypes(list(trees.values()), names)
+    trees = {path: tree for path, (tree, _) in _parsed_sources().items()}
+    returns = _return_types()
     sites: list[DeleteSite] = []
     for path, tree in trees.items():
         bare, modules = _sqlalchemy_names(tree)
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = _parsed_sources()[path][1]
         rel = str(path.relative_to(REPO_ROOT))
         enclosing: dict[int, tuple[str | None, ast.FunctionDef | ast.AsyncFunctionDef]] = {}
         # outer functions come first, so an inner function's calls are overwritten by it
