@@ -90,10 +90,8 @@ async def rebuild_shop(session: Any, shop_id: uuid.UUID, *, today: date, days: i
                 "rebuild", materialize.rebuild_days(session, shop_id, wanted)
             )
     except Exception:
-        # A3: the failed days stay queued for rebuild_outdated; the walk's session ends without a
-        # commit on a raise, so the mark is committed here, then the failure goes on to the walk
+        # A3: the failed days stay queued for rebuild_outdated; the walk commits the mark
         await materialize.mark_failed(session, shop_id, wanted)
-        await session.commit()
         raise
     bump_after_commit(session, shop_id)
     return written
@@ -123,11 +121,17 @@ async def run_shopee_rebuild(
             break
         try:
             async with factory() as session:
-                if scope is None:
-                    total += await rebuild(session, shop_id, today=today, days=days)
-                else:
-                    async with scope(session, shop_id):
+                try:
+                    if scope is None:
                         total += await rebuild(session, shop_id, today=today, days=days)
+                    else:
+                        async with scope(session, shop_id):
+                            total += await rebuild(session, shop_id, today=today, days=days)
+                except Exception:
+                    # A3: the rebuild marked its failed days outdated in this session; commit
+                    # that mark before the failure is counted (the rebuilt rows rolled back)
+                    await _step("commit", session.commit())
+                    raise
                 await _step("commit", session.commit())
         except Exception as exc:  # type + step + frames only: a message can carry client values
             failed += 1
