@@ -341,7 +341,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 710,
+   "files": 713,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -24826,7 +24826,7 @@
   [
    "ops",
    "shopee_analytics",
-   4
+   3
   ],
   [
    "ops",
@@ -25111,7 +25111,7 @@
   [
    "shop_inputs",
    "shopee_profit",
-   4
+   1
   ],
   [
    "shop_inputs",
@@ -25276,7 +25276,7 @@
   [
    "shopee_builder",
    "shopee_profit",
-   22
+   19
   ],
   [
    "shopee_builder",
@@ -26163,7 +26163,7 @@
     "optimize_product": 2,
     "shop_rules": 6,
     "shop_team": 1,
-    "shopee_analytics": 4,
+    "shopee_analytics": 3,
     "shopee_profit": 1,
     "subscriptions": 1
    },
@@ -26392,7 +26392,7 @@
     "shop_rules": 12,
     "shopee_analytics": 2,
     "shopee_builder": 1,
-    "shopee_profit": 4,
+    "shopee_profit": 1,
     "shopee_recommendations": 2
    },
    "module": "shopee",
@@ -26506,7 +26506,7 @@
     "ops": 2,
     "shop_rules": 1,
     "shopee_analytics": 34,
-    "shopee_profit": 22,
+    "shopee_profit": 19,
     "shopee_recommendations": 63,
     "stock_alert": 1
    },

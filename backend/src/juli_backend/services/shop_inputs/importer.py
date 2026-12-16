@@ -33,6 +33,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.pack_text import pack_count_from_name
 from juli_backend.services.shop_inputs import kol_samples, xlsx_io
 from juli_backend.services.shop_inputs.affected import (
     STALE_REASON,
@@ -88,7 +89,6 @@ from juli_backend.services.shop_rules.rules import (
     RuleValidationError,
     validate_rule,
 )
-from juli_backend.services.shopee_profit.pack import pack_count_from_name
 
 #: Reasons the Áp dụng step offers as chips (any other text is accepted too).
 SUGGESTED_REASONS: tuple[str, ...] = (

@@ -22,6 +22,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.pack_text import pack_count_from_name
 from juli_backend.services.shop_inputs import kol_samples, xlsx_io
 from juli_backend.services.shop_inputs.catalogue import (
     CatalogueSku,
@@ -49,7 +50,6 @@ from juli_backend.services.shop_rules.rules import (
     SKU_COST,
     VAT_RATE,
 )
-from juli_backend.services.shopee_profit.pack import pack_count_from_name
 
 SKU_SHEET = "SKU"
 GOAL_SHEET = "Mục tiêu"

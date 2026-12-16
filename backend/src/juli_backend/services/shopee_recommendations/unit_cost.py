@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
+from juli_backend.core.pack_text import pack_count_from_name
 from juli_backend.services.ingest.item_ids import is_placeholder_item
 from juli_backend.services.shopee_analytics.rules_view import ProfitRules, resolve_unit_cost
 from juli_backend.services.shopee_profit.money import ZERO
@@ -21,7 +22,6 @@ from juli_backend.services.shopee_profit.pack import (
     SOURCE_SET,
     SOURCE_SINGLE,
     components_cost,
-    pack_count_from_name,
 )
 from juli_backend.services.shopee_profit.vat import VatTreatment
 

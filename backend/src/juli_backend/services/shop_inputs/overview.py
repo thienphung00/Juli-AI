@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.pack_text import pack_count_from_name
 from juli_backend.models.run_changes import ShopRuleVersion
 from juli_backend.services.shop_inputs import kol_samples
 from juli_backend.services.shop_inputs.catalogue import (
@@ -24,7 +25,6 @@ from juli_backend.services.shop_inputs.fallback import (
 )
 from juli_backend.services.shop_inputs.importer import SUGGESTED_REASONS
 from juli_backend.services.shop_rules.rules import SKU_INPUT_RULE_KEYS
-from juli_backend.services.shopee_profit.pack import pack_count_from_name
 from juli_backend.services.shopee_profit.vat import vat_label
 
 MAX_FALLBACK_ROWS = 500

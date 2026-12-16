@@ -7,10 +7,10 @@ import re
 import unicodedata
 from collections.abc import Sequence
 
+from juli_backend.core.pack_text import pack_count_from_name
 from juli_backend.services.shopee_builder.combo_options import config
 from juli_backend.services.shopee_builder.combo_options.models import Member
 from juli_backend.services.shopee_builder.specs import MAX_TITLE_CHARS
-from juli_backend.services.shopee_profit.pack import pack_count_from_name
 
 DEFAULT_NAMES = ("", "Mặc định")
 
