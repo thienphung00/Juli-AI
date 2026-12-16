@@ -38,11 +38,17 @@ from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.ingest import PLATFORM_SHOPEE
 from juli_backend.services import ingest as ingest_service
 from juli_backend.services.ingest import read_day_claims, read_days, read_lease, unpaid_retry
+from juli_backend.services.ingest.schemas import ReadDaysAnswer
 
 router = APIRouter(prefix="/connector/shopee", tags=["ingest"])
 
 
-@router.get("/read-days")
+@router.get(
+    "/read-days",
+    response_model=ReadDaysAnswer,
+    # keep the v1 answer exactly: a key the builder did not set is not added as null
+    response_model_exclude_unset=True,
+)
 async def get_read_days(
     principal: ingest_service.IngestPrincipal = Depends(get_ingest_principal),
     session: AsyncSession = Depends(get_session),

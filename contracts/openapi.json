@@ -2916,6 +2916,53 @@
         "title": "CreatorResponse",
         "type": "object"
       },
+      "DatasetFreshnessAnswer": {
+        "additionalProperties": true,
+        "description": "``freshness.<dataset>`` of the v2 read-days answer (R0, D468 C4): the wire form of one daily\ndataset's freshness. ISO days (strings), unlike the internal ``freshness.DatasetFreshness``\nrecord, which holds dates and is converted by ``read_days.freshness_fields``.\n``reread_days`` are days read before Shopee settled them, to read again.",
+        "properties": {
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day"
+          },
+          "reread_days": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reread Days",
+            "type": "array"
+          },
+          "unavailable": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Unavailable",
+            "type": "object"
+          }
+        },
+        "required": [
+          "complete"
+        ],
+        "title": "DatasetFreshnessAnswer",
+        "type": "object"
+      },
       "DecisionRejectResponse": {
         "properties": {
           "cooldown_until": {
@@ -8357,6 +8404,185 @@
         "title": "Ranking",
         "type": "string"
       },
+      "ReadDaysAnswer": {
+        "additionalProperties": true,
+        "description": "The answer of ``GET /v1/connector/shopee/read-days``: ONE definition of the wire shape (the\nroute's ``response_model``). A Connector < 0.3.38 gets the v1 keys only (``as_of``,\n``window_days``, ``datasets``, and ``unsettled_orders`` from 0.3.37); a later one adds the v2\nkeys (all Optional here). ``extra=\"allow\"`` so any key the builder adds passes unchanged and an\nold Connector sees exactly what it saw before.",
+        "properties": {
+          "already_fresh": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Already Fresh"
+          },
+          "as_of": {
+            "title": "As Of",
+            "type": "string"
+          },
+          "contract": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract"
+          },
+          "datasets": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            "title": "Datasets",
+            "type": "object"
+          },
+          "freshness": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/DatasetFreshnessAnswer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness"
+          },
+          "not_available": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Available"
+          },
+          "others_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Others Used"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "skip_readers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Readers"
+          },
+          "skip_reads": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reads"
+          },
+          "takeover_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Takeover At"
+          },
+          "unsettled_orders": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsettled Orders"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          },
+          "windows": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Windows"
+          }
+        },
+        "required": [
+          "as_of",
+          "window_days",
+          "datasets"
+        ],
+        "title": "ReadDaysAnswer",
+        "type": "object"
+      },
       "RecommendationItem": {
         "properties": {
           "action_type": {
@@ -12724,9 +12950,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Get Read Days V1 Connector Shopee Read Days Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/ReadDaysAnswer"
                 }
               }
             },
