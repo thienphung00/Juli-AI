@@ -90,7 +90,7 @@ import { completedOrders, incomeReadIds, PAGE_FIX_MAX_FAILS, skuLessOrders, unse
 import { viewedItemIds } from "../product-period-map";
 import { activeItemIds, adsDayAnswer, completedTrafficDays, ongoingAdsCampaigns } from "../reader-map";
 import type { CaptureOutcome } from "./connector";
-import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, earlyReadHoles, HOLE_READER_V2, mergeEarlyHoles, noteEarlyReads, isBackfillHole, parseReadDays, planCatchupTurns, splitHoleDays, trafficDaysRead, type ReadDays, withHoleDays } from "./catchup";
+import { CATCHUP_URGENT_DAYS, catchupPlans, catchupSummary, daysLeft, earlyReadHoles, HOLE_READER_V2, mergeEarlyHoles, noteEarlyReads, isBackfillHole, parseReadDays, planCatchupTurns, shopTotalsDays, splitHoleDays, totalsFirst, trafficDaysRead, type ReadDays, withHoleDays } from "./catchup";
 import type { ReadDaysQuery, TickV2 } from "../../../core/ingest/client";
 import { READER_PAGES, readerPageUrl, readerSection } from "../endpoints";
 import { answerCode, blockedPath, classify, type ReaderJob, type ReaderResponse, shopPlusCampaigns } from "../reader";
@@ -390,6 +390,8 @@ export function planJobs(args: {
   readToday?: Record<string, string[]>;
   /** The product list's ids are known locally: the product read may be skipped when Juli holds it. */
   haveItemIds?: boolean;
+  /** R0-shope-overview (0.3.44): a manual rerun reads the order list (and the incomes) again, whatever was read today. */
+  ordersAgain?: boolean;
 }): PlannedJob[] {
   const todayDay = gmt7Date(Math.floor(args.nowMs / 1000));
   const yday = lastFinishedDays(args.nowMs, 1)[0] as string;
@@ -451,7 +453,7 @@ export function planJobs(args: {
       // The 30-day product table, once a day (one page open; at most PRODUCT_PERIOD_MAX_PAGES requests).
       if (args.productPeriodDay !== todayDay) todayJobs.push({ id });
     } else if (id === "orders") {
-      if (args.ordersDay !== todayDay) {
+      if (args.ordersDay !== todayDay || args.ordersAgain) {
         const sinceDay = ordersSinceDay(todayDay, args.ordersCoveredDay);
         const backfill = orderBackfillSinceDay(todayDay, sinceDay, args.holes, room);
         // 0.3.38 (contract 5.2): the unsettled day list only reads the order list back far enough to find the named
@@ -460,7 +462,7 @@ export function planJobs(args: {
         todayJobs.push({ id, sinceDay: backfill ?? sinceDay, ...(widens ? { orderBackfill: true } : {}) });
       }
     } else if (id === "order_income") {
-      if (args.incomeDay !== todayDay) todayJobs.push({ id });
+      if (args.incomeDay !== todayDay || args.ordersAgain) todayJobs.push({ id });
     } else if (id === "returns") {
       // batch-1204 T2 (#319): the returns list by date range, the orders' window
       todayJobs.push({ id, sinceDay: ordersSinceDay(todayDay, args.ordersCoveredDay) });
@@ -703,21 +705,56 @@ export class ReaderScheduler {
    * are still missing (ads, item traffic) instead of answering ``done_today``. */
   tick(options: { manual?: boolean; trigger?: string } = {}): Promise<string> {
     return this.exclusive(async () => {
-      const { sched } = await this.load();
+      let { sched } = await this.load();
       const now = this.deps.now();
-      if (sched.run) {
-        if (now - sched.run.startedAt >= RUN_MAX_AGE_MS) return this.finishRun(sched, sched.run, undefined, "expired");
-        return this.advance(sched, sched.run);
+      const running = sched.run;
+      if (running) {
+        if (now - running.startedAt >= RUN_MAX_AGE_MS) return this.finishRun(sched, running, undefined, "expired");
+        // R0-shope-overview (0.3.44): "Đồng bộ" while a run is going is kept and runs after it (it was dropped before)
+        if (options.manual) {
+          const pending = { day: gmt7Date(Math.floor(now / 1000)), at: this.iso() };
+          sched = { ...sched, manualPending: pending };
+          await this.save(sched);
+        }
+        return this.advance(sched, running);
       }
       // From rest: what woke the scheduler is recorded with how the tick ended (0.3.19).
       const trigger =
         options.trigger === "kick" ? (sched.kick?.reason ?? "kick") : (options.trigger ?? (options.manual ? "manual" : "alarm"));
       const kickReason = options.trigger === "kick" ? sched.kick?.reason : undefined;
       if (options.trigger === "kick" && sched.kick) await this.save({ ...sched, kick: undefined });
-      const result = await this.start({ ...options, ...(kickReason ? { kickReason } : {}) });
+      // R0-shope-overview (0.3.44): a manual sync that met a busy backfill / fill tab / run was kept: it runs now, once
+      // (through the same start(): the budget check, the block and the pacing apply unchanged)
+      const today = gmt7Date(Math.floor(now / 1000));
+      const queued = sched.manualPending?.day === today;
+      const manual = options.manual === true || queued;
+      const result = await this.start({ ...options, ...(manual ? { manual: true } : {}), ...(kickReason ? { kickReason } : {}) });
+      // the manual sync did not get to start its run (a backfill or fill tab is busy, or a read-back / stock run took
+      // the turn): keep it, the busy kick or the end of that run starts it. Otherwise it is consumed.
+      const deferred = result === "backfill_busy" || result === "fill_busy" || result.startsWith("readback:") || result.startsWith("stock:");
+      if (manual && deferred) await this.setManualPending(today, true);
+      else if (queued) await this.setManualPending(today, false);
       await this.record(trigger, result);
       return result;
     });
+  }
+
+  /** R0-shope-overview (0.3.44): keep (on) or drop (off) the seller's queued manual sync for `day`. Persisted with the schedule. */
+  private async setManualPending(day: string, on: boolean): Promise<void> {
+    const { sched } = await this.load();
+    if (on) {
+      if (sched.manualPending?.day === day) return;
+      await this.save({ ...sched, manualPending: { day, at: this.iso() } });
+    } else if (sched.manualPending) {
+      const { manualPending: _gone, ...rest } = sched;
+      await this.save(rest);
+    }
+  }
+
+  /** The day's queued manual sync, once the run that was in the way has ended: a kick a minute later (same pacing as any kick). */
+  private async kickManualPending(day: string): Promise<void> {
+    const { sched } = await this.load();
+    if (sched.manualPending?.day === day) await this.setKick("manual_queued", READER_KICK_DELAY_MINUTES);
   }
 
   /** The stock run is due: the product list has not been read since today's 06:30 GMT+7. */
@@ -847,6 +884,7 @@ export class ReaderScheduler {
     const adsHistoryDays = v2 && catchupFirst.length > 0 ? [] : this.adsHistoryToday(adsHistory, sched, backfillRequestsLeft(state, today));
     const failCounts = sched.readerFails?.day === today ? sched.readerFails.counts : {};
     const planned = planJobs({
+      ordersAgain: options.manual === true,
       shopId,
       nowMs: now,
       stopped: stoppedFor(state, this.deps.version),
@@ -892,6 +930,7 @@ export class ReaderScheduler {
     const lastToday = sched.lastRun?.day === today ? sched.lastRun.outcomes : undefined;
     const resume = !rerun && lastToday !== undefined && pass === "main";
     let jobs: PlannedJob[];
+    let totalsWaiting = false;
     const historyJobs = planned.filter((job) => job.historyDays || job.history);
     if (secondDue) {
       // the second pass: the content page (fresh) + readers that did not finish in the main pass, then catch-up
@@ -901,9 +940,14 @@ export class ReaderScheduler {
       // 0.3.42 (R2-2): the evening pass: catch-up, then history (contract 8: history only when no reader has a hole)
       jobs = passJobs("evening", [], catchupFirst, historyJobs);
     } else if (rerun) {
+      // a manual rerun keeps the order list and incomes (R0-shope-overview C4): no dataset is dropped
       jobs = reread && !options.manual
         ? planned.filter((job) => reread.pages.includes(job.id))
-        : planned.filter((job) => (job.days?.length ?? 0) > 0 || (options.manual === true && retry.has(job.id)));
+        : planned.filter(
+            (job) =>
+              (job.days?.length ?? 0) > 0 ||
+              (options.manual === true && (retry.has(job.id) || job.id === "orders" || job.id === "order_income")),
+          );
       if (options.manual && catchupFirst.length > 0) jobs = [...jobs, ...catchupFirst];
     } else {
       const fresh = resume ? planned.filter((job) => !finalOutcome(lastToday?.[job.id])) : planned;
@@ -911,6 +955,38 @@ export class ReaderScheduler {
       // 0.3.42 (R2-2, D417 b): against a v2 backend the main pass reads today's fresh pages only; catch-up and history
       // move to the second and evening passes. An old backend (no second pass) keeps the one pass.
       jobs = v2 ? passJobs("main", now1, catchupFirst, historyJobs) : [...now1, ...catchupFirst, ...fresh.filter((job) => job.historyDays || job.history)];
+    }
+    // R0-shope-overview (0.3.44, C1-C3): ONE shop_totals job over every day the server lists for shop_overview (missing
+    // or a settled re-read) plus what the fresh lane planned, first in the run: it costs 1 request a day, so a spent
+    // budget cannot leave shop totals unread while item pages ahead of it were read.
+    if (v2 && pass !== "reread" && answer) {
+      const { readers: catchupReaders } = this.catchupReaders(state, shopId);
+      const hasTotalsJob = jobs.some((job) => job.id === "shop_totals");
+      const holeDays = holes?.datasets.shop_overview ?? [];
+      if (catchupReaders.includes("shop_totals") && !skipReaders.has("shop_totals") && (failCounts.shop_totals ?? 0) < READER_FAIL_ATTEMPTS_PER_DAY && (hasTotalsJob || holeDays.length > 0)) {
+        // 0.3.44 (verifier): the planned fresh job (yesterday) is kept exactly as 0.3.43 had it, charged to its own fresh
+        // cap; only the EXTRA missing / re-read days ride a catch-up job, under the room and the second-pass hold.
+        const keep = jobs.filter((job) => job.id === "shop_totals" && job.lane !== "catchup" && job.lane !== "history");
+        const keptDays = new Set(keep.flatMap((job) => job.days ?? []));
+        // a manual pass reads on the "second" lane (jobRoom), which the second pass's hold never touches
+        const hold = pass !== "second" && pass !== "evening" && pass !== "manual" && !(sched.second?.day === today && sched.second.done) ? SECOND_PASS_RESERVE : 0;
+        const wanted = [...new Set([...holeDays, ...jobs.filter((job) => job.id === "shop_totals" && (job.lane === "catchup" || job.lane === "history")).flatMap((job) => job.days ?? [])])].filter((day) => !keptDays.has(day));
+        const extra = shopTotalsDays({
+          planned: [],
+          holes: wanted,
+          ...(answer.notAvailable?.shop_overview ? { notAvailable: answer.notAvailable.shop_overview } : {}),
+          readToday: sched.readToday?.day === today ? (sched.readToday.datasets.shop_overview ?? []) : [],
+          room: Math.max(0, readerRequestsLeft(state, today) - hold),
+          ...(sched.dayCost?.shop_totals ? { perDay: sched.dayCost.shop_totals } : {}),
+        });
+        const rest = jobs.filter((job) => job.id !== "shop_totals");
+        jobs = totalsFirst([...keep, ...(extra.length > 0 ? [{ id: "shop_totals" as ReaderId, days: extra, lane: "catchup" as Lane }] : []), ...rest]);
+        // days that were wanted but got no room: the shop totals wait for budget (never a silent drop)
+        const offered = new Set([...extra, ...keptDays]);
+        if (!jobs.some((job) => job.id === "shop_totals") && wanted.some((day) => !offered.has(day) && !(answer.notAvailable?.shop_overview?.[day]) && !(sched.readToday?.day === today && (sched.readToday.datasets.shop_overview ?? []).includes(day)))) {
+          totalsWaiting = true;
+        }
+      }
     }
     const passDone = (): Partial<ReaderSchedule> => ({
       ...(secondDue ? { second: { ...(sched.second as NonNullable<ReaderSchedule["second"]>), done: true } } : {}),
@@ -939,7 +1015,7 @@ export class ReaderScheduler {
       startedAt: now,
       jobs,
       index: 0,
-      outcomes: {},
+      outcomes: totalsWaiting ? { shop_totals: "waiting_budget" } : {},
       pass,
       ...(v2 ? { v2: true } : {}),
       ...(resume || secondDue || eveningDue ? { resume: true } : {}),
@@ -1563,6 +1639,9 @@ export class ReaderScheduler {
     if (run.current) await this.deps.tabs.close(run.current.tabId).catch(() => undefined);
     const result = blocked ? `blocked:${blocked}` : outcome;
     sched = { ...sched, lanes: this.mergeLanes(sched, run) };
+    // R0-shope-overview (0.3.44): a manual sync queued while this run went must survive its closing save
+    const queuedNow = (await this.load()).sched.manualPending;
+    if (queuedNow && !sched.manualPending) sched = { ...sched, manualPending: queuedNow };
     if (run.kind === "stock") {
       // The 06:30 stock read: its own bookkeeping; today's daily run is untouched (and starts next).
       await this.save({
@@ -1578,6 +1657,7 @@ export class ReaderScheduler {
       await this.deps.alarms.clear(READER_WATCHDOG_ALARM).catch(() => undefined);
       await this.reportRun("stock", result, run);
       if (!blocked && sched.lastRunDay !== run.day) await this.setKick("after_stock", READER_KICK_DELAY_MINUTES);
+      await this.kickManualPending(run.day);
       await this.rereadAfterRun();
       return `stock_${result}`;
     }
@@ -1586,6 +1666,7 @@ export class ReaderScheduler {
       await this.save({ ...sched, run: undefined });
       await this.deps.alarms.clear(READER_WATCHDOG_ALARM).catch(() => undefined);
       await this.reportRun("readback", result, run);
+      await this.kickManualPending(run.day);
       await this.rereadAfterRun();
       return result;
     }
@@ -1616,6 +1697,7 @@ export class ReaderScheduler {
     });
     await this.deps.alarms.clear(READER_WATCHDOG_ALARM).catch(() => undefined);
     await this.reportRun(run.trigger ?? "daily", result, run);
+    await this.kickManualPending(run.day);
     await this.rereadAfterRun();
     if (run.v2 && !blocked && !notDone) await this.armSecondPass(run);
     else await this.armContentRead(run);

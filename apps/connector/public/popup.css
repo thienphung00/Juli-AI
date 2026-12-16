@@ -20,6 +20,7 @@ ul { padding-left: 18px; margin: 6px 0; }
 .pages li { border-top: 1px solid #eaeef2; padding: 6px 0; }
 .pages .title { font-weight: 600; }
 .pages .pulls { color: #57606a; font-size: 12px; }
+.pages .missing { color: #57606a; font-size: 12px; }
 .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 10px; margin-top: 2px; }
 .tag.ok { background: #dafbe1; color: #116329; }
 .tag.busy { background: #ddf4ff; color: #0550ae; }
