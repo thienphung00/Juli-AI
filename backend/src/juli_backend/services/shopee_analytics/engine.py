@@ -64,9 +64,11 @@ from juli_backend.services.shopee_profit.pack import (
     SOURCE_NAME,
     SOURCE_SET,
     SOURCE_SINGLE,
+    SOURCE_UNKNOWN,
     Component,
     components_cost,
     line_pack_count,
+    line_pack_unknown,
 )
 from juli_backend.services.shopee_profit.vat import VatTreatment
 
@@ -253,7 +255,10 @@ def to_shop_lines(
         ) is not None:
             pack, source = named, SOURCE_NAME
         else:
-            pack, source = 1, SOURCE_SINGLE
+            # pack stays 1 (cost unchanged); an unresolved variant is marked, not guessed (D487)
+            names = () if variation_name else _sku_names(catalog, item_id, r)
+            pack = 1
+            source = SOURCE_UNKNOWN if line_pack_unknown(variation_name, names) else SOURCE_SINGLE
         if components:
             key = f"bom:{scope}"
         else:

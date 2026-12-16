@@ -361,6 +361,11 @@ export function CostTab({
           )}
         </div>
       ) : null}
+      {sel.cost.pack_label ? (
+        <span data-testid="sa-pack-unknown">
+          {sel.sku}: <b>{sel.cost.pack_label}</b>
+        </span>
+      ) : null}
       {sel.cost.label ? (
         <Notice testId="sa-assumed-cost">
           Giá vốn {sel.sku}: <b>{sel.cost.label}</b>

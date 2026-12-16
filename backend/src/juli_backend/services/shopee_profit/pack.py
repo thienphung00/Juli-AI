@@ -35,9 +35,11 @@ __all__ = [
     "SOURCE_NAME",
     "SOURCE_SET",
     "SOURCE_SINGLE",
+    "SOURCE_UNKNOWN",
     "Component",
     "components_cost",
     "line_pack_count",
+    "line_pack_unknown",
     "measure_from_text",
     "pack_count_from_name",
     "pack_count_of_line_name",
@@ -48,6 +50,8 @@ __all__ = [
 SOURCE_SET = "set"
 SOURCE_NAME = "name"
 SOURCE_SINGLE = "single"
+#: D487: a line whose variant cannot be resolved (shown as unknown, costed as one item).
+SOURCE_UNKNOWN = "unknown"
 
 
 def line_pack_count(variation_name: str | None, sku_names: Sequence[str | None] = ()) -> int | None:
@@ -59,6 +63,17 @@ def line_pack_count(variation_name: str | None, sku_names: Sequence[str | None] 
         return pack_count_of_line_name(variation_name)
     counts = {pack_count_of_line_name(n) for n in sku_names if n and n.strip()}
     return counts.pop() if len(counts) == 1 else None
+
+
+def line_pack_unknown(variation_name: str | None, sku_names: Sequence[str | None] = ()) -> bool:
+    """D475/D487: true when the line's variant is unresolved: an EMPTY variation name and either
+    no catalogue name carries its SKU, or those names disagree on the pack (a SKU shared by
+    different packs). A name without a pack word ("Màu đỏ") is a genuine single, and so are
+    catalogue names that all agree on no pack."""
+    if variation_name and variation_name.strip():
+        return False
+    counts = [pack_count_of_line_name(n) for n in sku_names if n and n.strip()]
+    return not counts or len(set(counts)) > 1
 
 
 _MEASURE = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(ml|l|lít|lit|g|gr|kg)(?![a-z])")

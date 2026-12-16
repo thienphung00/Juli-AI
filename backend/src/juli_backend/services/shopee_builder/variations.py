@@ -52,6 +52,7 @@ PACK_SOURCE_LABELS = {
     "set": "Thông số shop",
     "name": "đọc từ tên phân loại",
     "single": "mặc định 1",
+    "unknown": "Chưa rõ hệ số gói",
 }
 DEFAULT_NAME = "Mặc định"
 
