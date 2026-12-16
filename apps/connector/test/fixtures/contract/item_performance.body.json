@@ -1,0 +1,38 @@
+{
+ "source": "extension",
+ "source_version": "0.3.43",
+ "captured_at": "2026-12-13T03:00:00.000Z",
+ "period": {
+  "start": "2026-12-11",
+  "end": "2026-12-11",
+  "granularity": "day"
+ },
+ "order_type": "confirmed",
+ "rows": [
+  {
+   "date": "2026-12-11",
+   "item_id": "1001",
+   "item_name": "Sản phẩm mẫu A",
+   "sales": 300000,
+   "units": 3,
+   "buyers": 2,
+   "product_impressions": 1200,
+   "product_clicks": 90,
+   "atc_units": 7,
+   "atc_uv": 5,
+   "atc_rate": 0.05,
+   "extra": {
+    "status": "normal"
+   }
+  },
+  {
+   "date": "2026-12-11",
+   "item_id": "1002",
+   "item_name": "Sản phẩm mẫu B",
+   "extra": {
+    "status": "normal",
+    "models": null
+   }
+  }
+ ]
+}

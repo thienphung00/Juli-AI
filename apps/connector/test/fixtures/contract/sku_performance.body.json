@@ -1,0 +1,63 @@
+{
+ "source": "extension",
+ "source_version": "0.3.43",
+ "captured_at": "2026-12-13T03:00:00.000Z",
+ "period": {
+  "start": "2026-12-11",
+  "end": "2026-12-11",
+  "granularity": "day"
+ },
+ "order_type": null,
+ "rows": [
+  {
+   "date": "2026-12-11",
+   "item_id": "1001",
+   "model_id": "11",
+   "model_name": "Mẫu 11",
+   "status": "normal",
+   "add_to_cart_units": 4,
+   "add_to_cart_buyers": 3,
+   "placed_sales": 500000,
+   "placed_units": 5,
+   "placed_buyers": 4,
+   "paid_sales": 400000,
+   "paid_units": 4,
+   "paid_buyers": 3,
+   "confirmed_sales": 300000,
+   "confirmed_units": 3,
+   "confirmed_buyers": 2,
+   "paid_sales_per_buyers": 133333,
+   "placed_to_paid_buyers_rate": 0.75,
+   "placed_to_confirmed_buyers_rate": 0.5,
+   "extra": {
+    "repeat_placed_order_rate": 0.1,
+    "average_days_to_repeat_placed_order": 6
+   }
+  },
+  {
+   "date": "2026-12-11",
+   "item_id": "1001",
+   "model_id": "12",
+   "model_name": "Mẫu 12",
+   "status": "normal",
+   "add_to_cart_units": 4,
+   "add_to_cart_buyers": 3,
+   "placed_sales": 500000,
+   "placed_units": 5,
+   "placed_buyers": 4,
+   "paid_sales": 400000,
+   "paid_units": 4,
+   "paid_buyers": 3,
+   "confirmed_sales": 300000,
+   "confirmed_units": 3,
+   "confirmed_buyers": 2,
+   "paid_sales_per_buyers": 133333,
+   "placed_to_paid_buyers_rate": 0.75,
+   "placed_to_confirmed_buyers_rate": 0.5,
+   "extra": {
+    "repeat_placed_order_rate": 0.1,
+    "average_days_to_repeat_placed_order": 6
+   }
+  }
+ ]
+}

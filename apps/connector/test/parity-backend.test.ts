@@ -8,6 +8,9 @@ import bodies from "../../../contracts/parity/connector_contract_bodies.json";
 import minVersionParity from "../../../contracts/parity/connector_min_version.json";
 import itemAliases from "../../../contracts/parity/connector_item_aliases.json";
 import readerDatasets from "../../../contracts/parity/connector_reader_datasets.json";
+import ads_keyword_daily from "./fixtures/contract/ads_keyword_daily.body.json";
+import item_performance from "./fixtures/contract/item_performance.body.json";
+import sku_performance from "./fixtures/contract/sku_performance.body.json";
 import ads_campaign_daily from "./fixtures/contract/ads_campaign_daily.body.json";
 import combo_settings from "./fixtures/contract/combo_settings.body.json";
 import item_catalog from "./fixtures/contract/item_catalog.body.json";
@@ -45,14 +48,17 @@ describe("Connector parity with the backend (contracts/parity)", () => {
   it("the contract fixture bodies equal the backend's copies", () => {
     const here = {
     "ads_campaign_daily.body.json": ads_campaign_daily,
+    "ads_keyword_daily.body.json": ads_keyword_daily,
     "combo_settings.body.json": combo_settings,
     "item_catalog.body.json": item_catalog,
+    "item_performance.body.json": item_performance,
     "item_snapshot.body.json": item_snapshot,
     "item_traffic_sources.body.json": item_traffic_sources,
     "order_income.body.json": order_income,
     "order_lines.body.json": order_lines,
     "shop_health_daily.body.json": shop_health_daily,
     "shop_traffic.body.json": shop_traffic,
+    "sku_performance.body.json": sku_performance,
     "traffic_overview.body.json": traffic_overview,
     "voucher_settings.body.json": voucher_settings,
     };

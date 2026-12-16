@@ -18,6 +18,10 @@ import pytest
 from sqlalchemy import select
 
 from juli_backend.models.ingest import PlatformDailyMetric
+from juli_backend.models.sku_keyword_daily import (
+    AdsKeywordMetricsDaily,
+    SkuMetricsDaily,
+)
 from juli_backend.services import ingest as svc
 from tests.support.builders import make_tenant
 from tests.support.consent import grant_service_consent
@@ -98,6 +102,7 @@ async def test_overview_lands_on_the_juli_streams_with_kpis(session):
 # -- the page readers (ADR-120 d.14) ----------------------------------------------------
 
 READ_AT = datetime(2026, 11, 3, 5, 0)
+R0_NOW = datetime(2026, 12, 13, 6, 0)
 
 
 @pytest.mark.parametrize(
@@ -180,6 +185,36 @@ async def test_the_snapshot_and_health_readers_posts_are_accepted_by_the_gateway
         now=READ_AT,
     )
     assert result.rows > 0 and result.duplicate is False
+
+
+@pytest.mark.parametrize(
+    ("dataset", "name", "model", "rows"),
+    [
+        ("sku_performance", "sku_performance.body.json", SkuMetricsDaily, 2),
+        ("ads_keyword_daily", "ads_keyword_daily.body.json", AdsKeywordMetricsDaily, 2),
+        ("item_performance", "item_performance.body.json", None, 2),
+    ],
+)
+async def test_the_r0_datasets_posts_are_accepted_and_stored(session, dataset, name, model, rows):
+    """R0 (batch 1215): the pinned Connector bodies of the datasets below item level (and the item
+    list with the Data Center alias names) go through the gateway models and land."""
+    _, shop = await make_tenant(session, platform="shopee", tiktok_shop_id=None)
+    await grant_service_consent(session, shop.id)
+    result = await svc.ingest(
+        session,
+        shop_id=shop.id,
+        platform="shopee",
+        dataset=dataset,
+        body=_body(name),
+        token_id=None,
+        now=R0_NOW,
+    )
+    assert result.rows == rows and result.duplicate is False
+    if model is not None:
+        stored = (
+            (await session.execute(select(model).where(model.shop_id == shop.id))).scalars().all()
+        )
+        assert len(stored) == rows
 
 
 async def test_item_traffic_sources_post_lands_on_streams_and_segments(session):
