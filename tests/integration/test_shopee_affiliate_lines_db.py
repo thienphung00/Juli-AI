@@ -88,7 +88,8 @@ def test_the_table_has_row_level_security(owner_engine):
 
 def test_grants_are_upsert_for_the_runtime_role_and_none_for_ops(owner_engine):
     with owner_engine.connect() as conn:
-        assert _verbs(conn, RUNTIME_ROLE) == {"SELECT", "INSERT", "UPDATE"}
+        # 156 (D481) adds DELETE: the TikTok order_ref re-key drops a raw-keyed twin
+        assert _verbs(conn, RUNTIME_ROLE) == {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if _role_exists(conn, "juli_ops"):
             assert _verbs(conn, "juli_ops") == set()
 

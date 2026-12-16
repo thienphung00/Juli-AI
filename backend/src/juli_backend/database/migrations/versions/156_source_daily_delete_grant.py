@@ -1,22 +1,28 @@
-"""juli_app may DELETE its own shop's rows of source_metrics_daily (batch 1216, D480 option a)
+"""juli_app may DELETE its own shop's rows of six tables (batch 1216, D480 option a + D481)
 
 Revision ID: 156_source_daily_delete_grant
 Revises: 154_r0_sku_keyword_daily
 Create Date: 2026-12-16
 
-W3.1 (``materialize._upsert_sources``): a TikTok day without A-34 blocks stores only its
-residual row (``chenh_lech_nguon``), so a rebuild DELETEs the source rows an earlier build stored
-for that day. ``juli_app`` held SELECT / INSERT / UPDATE on ``source_metrics_daily`` (126, renamed
-by 134) with policies for those verbs only, so every such rebuild failed with
-``permission denied for table source_metrics_daily`` and rolled back.
+Three ``juli_app`` code paths DELETE from tables on which the role held SELECT / INSERT / UPDATE
+only (126 / 134, policies for those verbs only), so each failed with
+``permission denied for table ...`` and rolled back:
 
-- ``GRANT DELETE`` to ``juli_app`` (when the role exists, as 126 does);
-- ``source_metrics_daily_delete_public``: ``FOR DELETE USING (shop_id = app_current_shop_id())``,
-  the clause of the table's SELECT / UPDATE policies (126 ``_CLAUSES``), so a shop deletes only
-  its own rows.
+- W3.1 (``materialize._upsert_sources``): a TikTok day without A-34 blocks stores only its
+  residual row, so a rebuild deletes the source rows an earlier build stored
+  (``source_metrics_daily``);
+- D481 (``materialize._clear_days``): a failed rule-change rebuild removes the shop's stale days
+  (``shop_metrics_daily``, ``product_metrics_daily``, ``source_metrics_daily``);
+- D481 (``tiktok_order_ref_rekey._rekey_table``): a raw-keyed twin of a hashed row is dropped
+  (``order_lines``, ``order_settlements``, ``affiliate_lines``).
+
+Per table: ``GRANT DELETE`` to ``juli_app`` (when the role exists, as 126 does) and
+``<table>_delete_public FOR DELETE USING (shop_id = app_current_shop_id())``: the clause and the
+role scoping (none, i.e. ``public``) of the table's own SELECT / UPDATE policies, so a shop
+deletes only its own rows. None of the six held DELETE or a DELETE / ALL policy before.
 
 No row is moved. 155 is claimed by a parked branch; whichever lands second re-parents.
-REVERSIBLE: downgrade drops the policy and revokes DELETE only (the other verbs stay).
+REVERSIBLE: downgrade drops each DELETE policy and revokes DELETE only (the other verbs stay).
 """
 
 from __future__ import annotations
@@ -36,11 +42,36 @@ def upgrade() -> None:
         "CREATE POLICY source_metrics_daily_delete_public ON public.source_metrics_daily "
         "FOR DELETE USING (shop_id = app_current_shop_id())"
     )
+    op.execute(
+        "CREATE POLICY shop_metrics_daily_delete_public ON public.shop_metrics_daily "
+        "FOR DELETE USING (shop_id = app_current_shop_id())"
+    )
+    op.execute(
+        "CREATE POLICY product_metrics_daily_delete_public ON public.product_metrics_daily "
+        "FOR DELETE USING (shop_id = app_current_shop_id())"
+    )
+    op.execute(
+        "CREATE POLICY order_lines_delete_public ON public.order_lines "
+        "FOR DELETE USING (shop_id = app_current_shop_id())"
+    )
+    op.execute(
+        "CREATE POLICY order_settlements_delete_public ON public.order_settlements "
+        "FOR DELETE USING (shop_id = app_current_shop_id())"
+    )
+    op.execute(
+        "CREATE POLICY affiliate_lines_delete_public ON public.affiliate_lines "
+        "FOR DELETE USING (shop_id = app_current_shop_id())"
+    )
     op.execute("""
     DO $$
     BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'juli_app') THEN
             EXECUTE 'GRANT DELETE ON public.source_metrics_daily TO juli_app';
+            EXECUTE 'GRANT DELETE ON public.shop_metrics_daily TO juli_app';
+            EXECUTE 'GRANT DELETE ON public.product_metrics_daily TO juli_app';
+            EXECUTE 'GRANT DELETE ON public.order_lines TO juli_app';
+            EXECUTE 'GRANT DELETE ON public.order_settlements TO juli_app';
+            EXECUTE 'GRANT DELETE ON public.affiliate_lines TO juli_app';
         END IF;
     END
     $$;
@@ -53,6 +84,11 @@ def downgrade() -> None:
     BEGIN
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'juli_app') THEN
             EXECUTE 'REVOKE DELETE ON public.source_metrics_daily FROM juli_app';
+            EXECUTE 'REVOKE DELETE ON public.shop_metrics_daily FROM juli_app';
+            EXECUTE 'REVOKE DELETE ON public.product_metrics_daily FROM juli_app';
+            EXECUTE 'REVOKE DELETE ON public.order_lines FROM juli_app';
+            EXECUTE 'REVOKE DELETE ON public.order_settlements FROM juli_app';
+            EXECUTE 'REVOKE DELETE ON public.affiliate_lines FROM juli_app';
         END IF;
     END
     $$;
@@ -60,3 +96,12 @@ def downgrade() -> None:
     op.execute(
         "DROP POLICY IF EXISTS source_metrics_daily_delete_public ON public.source_metrics_daily"
     )
+    op.execute(
+        "DROP POLICY IF EXISTS shop_metrics_daily_delete_public ON public.shop_metrics_daily"
+    )
+    op.execute(
+        "DROP POLICY IF EXISTS product_metrics_daily_delete_public ON public.product_metrics_daily"
+    )
+    op.execute("DROP POLICY IF EXISTS order_lines_delete_public ON public.order_lines")
+    op.execute("DROP POLICY IF EXISTS order_settlements_delete_public ON public.order_settlements")
+    op.execute("DROP POLICY IF EXISTS affiliate_lines_delete_public ON public.affiliate_lines")
