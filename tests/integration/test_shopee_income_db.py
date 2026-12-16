@@ -1,8 +1,9 @@
 """P91 D-12, migration 119 on real Postgres: RLS, grants, the gateway as ``juli_app``, the engine
 reading the stored rows, up / down.
 
-- ``order_settlements`` has row-level security, gives ``juli_app`` SELECT, INSERT, UPDATE (no
-  DELETE) and ``juli_ops`` nothing; the purge sweep finds it; ``variation_name`` is nullable;
+- ``order_settlements`` has row-level security, gives ``juli_app`` SELECT, INSERT, UPDATE (and
+  DELETE since 156, D481) and ``juli_ops`` nothing; the purge sweep finds it; ``variation_name``
+  is nullable;
 - two tenants: a shop sees and writes only its own rows;
 - the gateway, as the runtime role under each shop's scope, writes the income rows (a later post
   replaces, a Connector post outranks a file, a missing field erases nothing) and the
@@ -87,7 +88,8 @@ def test_the_table_has_row_level_security_and_the_right_grants(owner_engine):
                 "WHERE oid = 'public.order_settlements'::regclass"
             )
         ).scalar()
-        assert _verbs(conn, RUNTIME_ROLE, TABLE) == {"SELECT", "INSERT", "UPDATE"}
+        # 156 (D481) adds DELETE: the TikTok order_ref re-key drops a raw-keyed twin
+        assert _verbs(conn, RUNTIME_ROLE, TABLE) == {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'juli_ops'")).scalar():
             assert _verbs(conn, "juli_ops", TABLE) == set()
         nullable = dict(

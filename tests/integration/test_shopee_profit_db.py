@@ -2,8 +2,8 @@
 
 - the six new tables have row-level security on;
 - grants follow the lanes: append-only tables give ``juli_app`` SELECT, INSERT only, order
-  lines add UPDATE, nobody gets DELETE; ``platform_fee_formulas`` is SELECT for ``juli_app``
-  and SELECT, INSERT, UPDATE for ``juli_ops``;
+  lines add UPDATE (and DELETE since 156, D481); ``platform_fee_formulas`` is SELECT for
+  ``juli_app`` and SELECT, INSERT, UPDATE for ``juli_ops``;
 - two tenants: a shop sees and writes only its own rows, in every tenant table;
 - the fee formulas are readable by ``juli_app`` and writable by it never;
 - ``card_events`` accepts ``whatif_adjusted`` (many per card) and still refuses unknown types;
@@ -121,7 +121,13 @@ def test_grants_follow_the_lanes(owner_engine):
     with owner_engine.connect() as conn:
         for table in APPEND_ONLY:
             assert _verbs(conn, RUNTIME_ROLE, table) == {"SELECT", "INSERT"}, table
-        assert _verbs(conn, RUNTIME_ROLE, "order_lines") == {"SELECT", "INSERT", "UPDATE"}
+        # 156 (D481) adds DELETE on order_lines: the TikTok order_ref re-key drops a raw twin
+        assert _verbs(conn, RUNTIME_ROLE, "order_lines") == {
+            "SELECT",
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+        }
         assert _verbs(conn, RUNTIME_ROLE, FORMULAS) == {"SELECT"}
         if _role_exists(conn, "juli_ops"):
             assert _verbs(conn, "juli_ops", FORMULAS) == {"SELECT", "INSERT", "UPDATE"}

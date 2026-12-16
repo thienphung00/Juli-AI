@@ -44,8 +44,19 @@ MIGRATION = VERSIONS / "134_canonical_tables.py"
 MIGRATION_136 = VERSIONS / "136_drop_t5_compat_views.py"
 VERBS = ("SELECT", "INSERT", "UPDATE", "DELETE")
 NOW = datetime(2026, 11, 18, 3, 0)
-#: verbs a later migration added at head (156: a TikTok day rebuild deletes stale source rows)
-GRANTED_AFTER_134 = {"source_metrics_daily": {"DELETE"}}
+#: verbs a later migration added at head (156: a TikTok day rebuild deletes stale source rows;
+#: D481: ``_clear_days`` and the TikTok order_ref re-key delete from five more)
+GRANTED_AFTER_134 = {
+    table: {"DELETE"}
+    for table in (
+        "source_metrics_daily",
+        "shop_metrics_daily",
+        "product_metrics_daily",
+        "order_lines",
+        "order_settlements",
+        "affiliate_lines",
+    )
+}
 
 
 def _module(path: Path, name: str):
