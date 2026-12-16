@@ -103,11 +103,17 @@ def _valid_reason(value: object) -> bool:
 
 
 async def unavailable_days(
-    session: AsyncSession, shop_id: uuid.UUID, *, today: date
+    session: AsyncSession, shop_id: uuid.UUID, *, today: date, now: datetime | None = None
 ) -> dict[str, dict[date, str]]:
     """``{dataset: {day: reason}}`` from the ``unavailable`` lists of the shop's run reports of the
     last 60 days (the newest report naming a day wins). Days outside ``[today - 60, today - 1]``,
-    unknown datasets and malformed entries are ignored."""
+    unknown datasets and malformed entries are ignored.
+
+    R0 (D483): a mark EXPIRES once its day settles. A report written before the day had settled
+    (``day > settled_through(report time)``, the one settled-day rule of ``read_days``) says
+    nothing about the settled figures, so once the day has settled at ``now`` it is dropped and the
+    day is a hole / re-read again. A report written after the day settled stays: a settled day
+    re-confirmed as not available is not read again (no endless loop)."""
     from juli_backend.services.ops.access import ops_role
 
     first = today - timedelta(days=LONG_WINDOW_DAYS)
@@ -115,7 +121,7 @@ async def unavailable_days(
     async with ops_role(session):
         rows = (
             await session.execute(
-                select(OpsAuditLog.after)
+                select(OpsAuditLog.after, OpsAuditLog.at)
                 .where(
                     OpsAuditLog.shop_id == shop_id,
                     OpsAuditLog.action == TICK_ACTION,
@@ -123,10 +129,11 @@ async def unavailable_days(
                 )
                 .order_by(OpsAuditLog.at)
             )
-        ).scalars()
-        afters = list(rows)
+        ).all()
+        afters = [(after, at) for after, at in rows]
+    settled_now = read_days.settled_through(now or datetime.now(UTC))
     out: dict[str, dict[date, str]] = {}
-    for after in afters:
+    for after, at in afters:
         entries = after.get("unavailable") if isinstance(after, dict) else None
         if not isinstance(entries, list):
             continue
@@ -143,6 +150,7 @@ async def unavailable_days(
                 and isinstance(dataset, str)
                 and first <= day <= today - timedelta(days=1)
                 and _valid_reason(reason)
+                and not (day > read_days.settled_through(at) and day <= settled_now)
             ):
                 out.setdefault(dataset, {})[day] = str(reason)
     return out
@@ -194,7 +202,7 @@ async def freshness(
         session, shop_id, platform, today, now=now, window=LONG_WINDOW_DAYS
     )
     empty = await _empty_days(session, shop_id, platform, first, last)
-    unavailable = await unavailable_days(session, shop_id, today=today)
+    unavailable = await unavailable_days(session, shop_id, today=today, now=now)
     out: dict[str, dict[date, DayStatus]] = {}
     for dataset in DAILY_DATASETS:
         if dataset in SNAPSHOT_DATASETS and long:

@@ -68,6 +68,12 @@ function renderPages(state: PopupState): void {
     pulls.className = "pulls";
     pulls.textContent = `Lấy: ${row.pulls}`;
     li.append(title, tag, pulls);
+    if (row.missing) {
+      const missing = document.createElement("div");
+      missing.className = "missing";
+      missing.textContent = row.missing;
+      li.append(missing);
+    }
     list.append(li);
   }
 }

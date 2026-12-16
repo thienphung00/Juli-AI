@@ -303,6 +303,48 @@ ITEM_PERFORMANCE_ALIASES: dict[str, str] = {
 }
 
 
+class DatasetFreshnessAnswer(BaseModel):
+    """``freshness.<dataset>`` of the v2 read-days answer (R0, D468 C4): the wire form of one daily
+    dataset's freshness. ISO days (strings), unlike the internal ``freshness.DatasetFreshness``
+    record, which holds dates and is converted by ``read_days.freshness_fields``.
+    ``reread_days`` are days read before Shopee settled them, to read again."""
+
+    model_config = ConfigDict(extra="allow")
+
+    last_day: str | None = None
+    complete: bool
+    gaps: list[str] = Field(default_factory=list)
+    unavailable: dict[str, str] = Field(default_factory=dict)
+    reread_days: list[str] = Field(default_factory=list)
+
+
+class ReadDaysAnswer(BaseModel):
+    """The answer of ``GET /v1/connector/shopee/read-days``: ONE definition of the wire shape (the
+    route's ``response_model``). A Connector < 0.3.38 gets the v1 keys only (``as_of``,
+    ``window_days``, ``datasets``, and ``unsettled_orders`` from 0.3.37); a later one adds the v2
+    keys (all Optional here). ``extra="allow"`` so any key the builder adds passes unchanged and an
+    old Connector sees exactly what it saw before."""
+
+    model_config = ConfigDict(extra="allow")
+
+    as_of: str
+    window_days: int
+    datasets: dict[str, dict[str, list[str]]]
+    unsettled_orders: dict[str, list[str]] | None = None
+    # v2 (Connector >= 0.3.38)
+    contract: int | None = None
+    windows: dict[str, int] | None = None
+    already_fresh: list[str] | None = None
+    not_available: dict[str, dict[str, str]] | None = None
+    freshness: dict[str, DatasetFreshnessAnswer] | None = None
+    # the route's role / lease keys (v2)
+    role: str | None = None
+    takeover_at: str | None = None
+    skip_reads: bool | None = None
+    skip_readers: list[str] | None = None
+    others_used: int | None = None
+
+
 class ShopeeSkuPerformanceRow(RowBase):
     """``shopee.sku_performance`` (R0, D468): one SKU (a ``models[]`` entry of
     ``/api/mydata/v4/product/performance/``) x one GMT+7 day. Key: item x model x day.

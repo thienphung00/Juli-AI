@@ -39,6 +39,7 @@ from juli_backend.models.shopee_connector import ShopeeConnectorState
 from juli_backend.models.shopee_profit import ShopeeOrderIncome, ShopeeOrderLine
 from juli_backend.services.ingest import min_version
 from juli_backend.services.ingest.mapping import KPI_COLUMNS
+from juli_backend.services.ingest.schemas import DatasetFreshnessAnswer
 from juli_backend.services.ingest.writers import UNKNOWN_ITEM, UNRESOLVED_ITEM
 
 # ``UNKNOWN_ITEM``: the order line the list page gave with no item and no SKU
@@ -939,13 +940,14 @@ def freshness_fields(
         gaps = list(datasets.get(dataset, {}).get("missing", []))
         read = covered.get(dataset, set())
         last = max(read) if read else None
-        out[dataset] = {
-            "last_day": last.isoformat() if last else None,
-            "complete": not gaps,
-            "gaps": gaps,
-            "unavailable": dict(not_available.get(dataset, {})),
-            "reread_days": sorted(d.isoformat() for d in early.get(dataset, set())),
-        }
+        # built through the wire model (schemas.DatasetFreshnessAnswer): one definition, no drift
+        out[dataset] = DatasetFreshnessAnswer(
+            last_day=last.isoformat() if last else None,
+            complete=not gaps,
+            gaps=gaps,
+            unavailable=dict(not_available.get(dataset, {})),
+            reread_days=sorted(d.isoformat() for d in early.get(dataset, set())),
+        ).model_dump()
     return out
 
 
@@ -987,7 +989,7 @@ async def read_days(
     skip: dict[str, set[date]] = {}
     not_available: dict[str, dict[str, str]] = {}
     if v2:
-        unavailable = await freshness.unavailable_days(session, shop_id, today=today)
+        unavailable = await freshness.unavailable_days(session, shop_id, today=today, now=now)
         for dataset, days in unavailable.items():
             gone = {d: r for d, r in days.items() if d not in covered.get(dataset, set())}
             if gone:
@@ -1084,7 +1086,7 @@ async def progress(
     skip = {
         dataset: set(days)
         for dataset, days in (
-            await freshness.unavailable_days(session, shop_id, today=today)
+            await freshness.unavailable_days(session, shop_id, today=today, now=now)
         ).items()
     }
     return progress_of(held, read, today, skip)

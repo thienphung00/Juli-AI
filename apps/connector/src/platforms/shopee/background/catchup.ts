@@ -449,3 +449,38 @@ export function mergeEarlyHoles(datasets: Record<string, string[]>, due: Record<
   for (const [dataset, days] of Object.entries(due)) out[dataset] = [...new Set([...(out[dataset] ?? []), ...days])].sort();
   return out;
 }
+
+
+// -- R0-shope-overview (0.3.44): one shop-totals job over every missing day, first in the run -----------------
+
+/** The most days one shop-totals job reads (the 30-day dataset window; 1 request a day). */
+export const SHOP_TOTALS_JOB_MAX_DAYS = 30;
+
+/**
+ * The days of the run's one shop_totals job (v2): the days the fresh lane planned plus every day the server still
+ * lists for shop_overview (missing or a settled re-read), less the days Shopee will not give (`notAvailable`) and
+ * those read today. Oldest first (closest to expiry), as many as `room` affords: a page load plus 1 request a day.
+ */
+export function shopTotalsDays(args: {
+  planned?: readonly string[];
+  holes?: readonly string[];
+  notAvailable?: Record<string, string>;
+  readToday?: readonly string[];
+  room: number;
+  perDay?: number;
+}): string[] {
+  const all = new Set<string>(args.planned ?? []);
+  for (const day of args.holes ?? []) {
+    if (args.notAvailable?.[day] || (args.readToday ?? []).includes(day)) continue;
+    all.add(day);
+  }
+  const perDay = Math.max(1, args.perDay ?? CATCHUP_DAY_COST_V2.shop_totals ?? 1);
+  const fit = Math.floor((args.room - READER_PAGE_LOAD_COST_CATCHUP_TAB) / perDay);
+  if (fit < 1) return [];
+  return [...all].sort().slice(0, Math.min(fit, SHOP_TOTALS_JOB_MAX_DAYS));
+}
+
+/** Shop-totals job(s) first, the rest in their order (a spent budget then never leaves the shop totals unread). */
+export function totalsFirst<T extends { id: string }>(jobs: readonly T[]): T[] {
+  return [...jobs.filter((j) => j.id === "shop_totals"), ...jobs.filter((j) => j.id !== "shop_totals")];
+}
