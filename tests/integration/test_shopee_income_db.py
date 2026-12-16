@@ -137,7 +137,9 @@ def test_a_shop_sees_and_writes_only_its_own_rows(owner_engine, two_tenants):
         conn.execute(text("RESET ROLE"))
 
 
-def test_a_shop_updates_its_own_row_and_cannot_delete_or_touch_another(owner_engine, two_tenants):
+def test_a_shop_updates_and_deletes_only_its_own_rows(owner_engine, two_tenants):
+    """D481 (156): ``juli_app`` holds DELETE, policed by the shop clause: a DELETE aimed at
+    another shop's settlement removes 0 rows and that row survives; UPDATE stays shop-scoped."""
     a, b = two_tenants
     with owner_engine.connect() as conn:
         _scope(conn, a.shop_id)
@@ -150,10 +152,20 @@ def test_a_shop_updates_its_own_row_and_cannot_delete_or_touch_another(owner_eng
             {"r": REF_2},
         ).rowcount
         assert (mine, theirs) == (1, 0)
-        with pytest.raises(DBAPIError):
-            conn.execute(text("DELETE FROM public.order_settlements"))
-        conn.rollback()
+        removed = conn.execute(
+            text("DELETE FROM public.order_settlements WHERE shop_id = :s"), {"s": b.shop_id}
+        ).rowcount
+        assert removed == 0
         conn.execute(text("RESET ROLE"))
+        survivors = conn.execute(
+            text(
+                "SELECT count(*) FROM public.order_settlements "
+                "WHERE shop_id = :s AND order_ref = :r"
+            ),
+            {"s": b.shop_id, "r": REF_2},
+        ).scalar_one()
+        assert survivors == 1
+        conn.rollback()
 
 
 # ===================================================================== the gateway as juli_app
