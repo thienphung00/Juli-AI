@@ -94,6 +94,11 @@ GENERATED_TABLES = frozenset(
             "product_snapshots",
             "stock_history",
             "shop_ingestion_state",
+            # R0 silver (migration 154): written from the posted Connector data, so a reload
+            # replaces them
+            "sku_metrics_daily",
+            "ads_keyword_metrics_daily",
+            "ads_keyword_settings",
         )
     }
 )
