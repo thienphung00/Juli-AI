@@ -16,6 +16,7 @@ import voucherBody from "./fixtures/contract/voucher_settings.body.json";
 import skuBody from "./fixtures/contract/sku_performance.body.json";
 import itemPerformanceBody from "./fixtures/contract/item_performance.body.json";
 import keywordDailyBody from "./fixtures/contract/ads_keyword_daily.body.json";
+import keywordSettingsBody from "./fixtures/contract/ads_keyword_settings.body.json";
 import comboBody from "./fixtures/contract/combo_settings.body.json";
 import orderLinesBody from "./fixtures/contract/order_lines.body.json";
 import orderIncomeBody from "./fixtures/contract/order_income.body.json";
@@ -289,7 +290,9 @@ describe("extension ↔ gateway contract: R0 datasets", () => {
       const daily = posts.find((p) => p.dataset === "ads_keyword_daily");
       expect(ingestBody(daily!, R0_VERSION, R0_AT)).toEqual(keywordDailyBody);
     });
-    // ads_keyword_settings is not pinned: the mapper posts order_type "placed" and the gateway refuses it
-    // for that dataset (order_type_not_allowed); see the R0-contract-fixtures report.
+    it("ads_keyword_settings (no order type: a snapshot, D485)", () => {
+      const settings = posts.find((p) => p.dataset === "ads_keyword_settings");
+      expect(ingestBody(settings!, R0_VERSION, R0_AT)).toEqual(keywordSettingsBody);
+    });
   });
 });

@@ -80,6 +80,18 @@ the other source. The Ads section's own datasets (`ads_campaign_daily`, `ads_cam
 `ads_keyword_period`, `ads_keyword_daily`) refuse `order_type: confirmed`
 (`ads_order_type_confirmed`, D-2).
 
+### Temporary exception: `order_type` on `ads_keyword_settings` (D485)
+
+A dataset with `has_order_type=False` refuses any `order_type` (`order_type_not_allowed`, 422).
+Connector 0.3.43 posts `ads_keyword_settings` (a bid / match type / state snapshot) with
+`order_type: "placed"`, a mapper slip, so every settings post from it was refused. The gateway now
+accepts and ignores `order_type` for `ads_keyword_settings` only (`ORDER_TYPE_IGNORED_DATASETS` in
+`services/ingest/gateway.py`): it is not stored (the table has no order type) and not part of the
+content hash. Every other `has_order_type=False` dataset still refuses one. The Connector from
+0.3.44 sends null (parity test: `parity-backend.test.ts`, map from `contracts/parity/connector_order_types.json`).
+**Removal condition:** once no 0.3.43 install is left, delete `ORDER_TYPE_IGNORED_DATASETS`,
+`_posted_order_type` and the exception tests in `tests/unit/test_ingest_connector_contract.py`.
+
 ### R0 datasets, settled re-reads and re-derive (batch 1215)
 
 - **New datasets** (Connector 0.3.43+; an older Connector's post of one is refused (403 `ads_types_version`,

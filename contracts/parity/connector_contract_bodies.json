@@ -113,6 +113,35 @@
     "source": "extension",
     "source_version": "0.3.43"
   },
+  "ads_keyword_settings.body.json": {
+    "captured_at": "2026-12-13T03:00:00.000Z",
+    "order_type": null,
+    "period": {
+      "end": "2026-12-12",
+      "granularity": "period",
+      "start": "2026-12-12"
+    },
+    "rows": [
+      {
+        "bid_price": 1500,
+        "campaign_id": "5001",
+        "keyword": "áo thun nam",
+        "keyword_state": "normal",
+        "match_type": "exact",
+        "recommended_price": 1800
+      },
+      {
+        "bid_price": 1200,
+        "campaign_id": "5001",
+        "keyword": "áo polo",
+        "keyword_state": "deleted",
+        "match_type": "broad",
+        "recommended_price": 1000
+      }
+    ],
+    "source": "extension",
+    "source_version": "0.3.43"
+  },
   "combo_settings.body.json": {
     "captured_at": "2026-11-03T03:00:00.000Z",
     "order_type": null,

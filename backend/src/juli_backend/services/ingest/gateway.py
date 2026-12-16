@@ -252,6 +252,22 @@ def refuses_for_version(dataset: str, body: IngestBody) -> bool:
 #: names, types and run times, no numbers -- with no order type (``promotion-map.ts``). Such a
 #: post is accepted (order type ``none``); a post that carries numbers still needs one.
 PROGRAMME_SNAPSHOT_DATASETS = frozenset({"promotions"})
+
+#: TEMPORARY exception (D485, batch-1215-restructure): Connector 0.3.43 posts
+#: ``ads_keyword_settings`` with ``order_type: "placed"`` (a copy-paste slip in its mapper), but
+#: the dataset is a snapshot of bid / match type / state with ``has_order_type=False``. The
+#: gateway accepts and ignores that value for these datasets only (it is neither stored nor
+#: part of the content hash); every other ``has_order_type=False`` dataset still gets
+#: ``order_type_not_allowed``. Remove this set, and ``_posted_order_type``, once no 0.3.43
+#: install is left (the fixed Connector sends null). Runbook: ingest-gateway-runbook.md.
+ORDER_TYPE_IGNORED_DATASETS = frozenset({"ads_keyword_settings"})
+
+
+def _posted_order_type(dataset: str, order_type: str | None) -> str | None:
+    """``order_type`` as the gateway counts it: ignored for ``ORDER_TYPE_IGNORED_DATASETS``."""
+    return None if dataset in ORDER_TYPE_IGNORED_DATASETS else order_type
+
+
 _PROGRAMME_NUMBERS = ("sales", "orders", "units", "buyers", "sales_per_buyer")
 
 
@@ -314,7 +330,7 @@ def content_hash(platform: str, dataset: str, body: IngestBody) -> str:
             "platform": platform,
             "dataset": dataset,
             "period": body.period.model_dump(mode="json"),
-            "order_type": body.order_type,
+            "order_type": _posted_order_type(dataset, body.order_type),
             "rows": body.rows,
             # fix1 (F8): a partial read is not the same post as the complete re-read of the same
             # rows (that re-read must land and mark its day read); absent for a complete post, so
@@ -352,7 +368,7 @@ def validate_rows(spec: DatasetSpec, body: IngestBody, now: datetime) -> list[Da
         and not (spec.name in PROGRAMME_SNAPSHOT_DATASETS and _no_numbers(body.rows))
     ):
         raise IngestRejected("order_type_required")
-    if not spec.has_order_type and body.order_type is not None:
+    if not spec.has_order_type and _posted_order_type(spec.name, body.order_type) is not None:
         raise IngestRejected("order_type_not_allowed")
     if spec.name in ADS_ONLY_DATASETS and body.order_type == "confirmed":
         # D-2: the ads reports count placed (or paid) orders; a "confirmed" label would let

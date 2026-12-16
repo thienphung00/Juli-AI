@@ -263,7 +263,8 @@ export function mapAdsKeywordSettings(responses: ReaderResponse[], snapshotDay: 
     endpoint: "shop/manual/list_keyword_with_recommended_price",
     date: snapshotDay,
     periodStart: snapshotDay,
-    orderType: "placed",
+    // a snapshot of bid / match type / state: the backend spec has no order type (has_order_type false)
+    orderType: null,
     granularity: "period",
     rows: drift ? [] : rows,
     drift,

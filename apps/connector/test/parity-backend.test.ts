@@ -7,7 +7,9 @@ import { ITEM_PERFORMANCE_ALIASES } from "../src/platforms/shopee/map";
 import bodies from "../../../contracts/parity/connector_contract_bodies.json";
 import minVersionParity from "../../../contracts/parity/connector_min_version.json";
 import itemAliases from "../../../contracts/parity/connector_item_aliases.json";
+import orderTypes from "../../../contracts/parity/connector_order_types.json";
 import readerDatasets from "../../../contracts/parity/connector_reader_datasets.json";
+import ads_keyword_settings from "./fixtures/contract/ads_keyword_settings.body.json";
 import ads_keyword_daily from "./fixtures/contract/ads_keyword_daily.body.json";
 import item_performance from "./fixtures/contract/item_performance.body.json";
 import sku_performance from "./fixtures/contract/sku_performance.body.json";
@@ -49,6 +51,7 @@ describe("Connector parity with the backend (contracts/parity)", () => {
     const here = {
     "ads_campaign_daily.body.json": ads_campaign_daily,
     "ads_keyword_daily.body.json": ads_keyword_daily,
+    "ads_keyword_settings.body.json": ads_keyword_settings,
     "combo_settings.body.json": combo_settings,
     "item_catalog.body.json": item_catalog,
     "item_performance.body.json": item_performance,
@@ -63,6 +66,23 @@ describe("Connector parity with the backend (contracts/parity)", () => {
     "voucher_settings.body.json": voucher_settings,
     };
     expect(here).toEqual(bodies);
+  });
+
+  it("a dataset the backend gives no order type is posted with order_type null (D485)", () => {
+    // `orderTypes` is {dataset: has_order_type} read from the backend's DatasetSpecs; the bodies
+    // are the mapper outputs pinned in contract.test.ts. A fixture-less dataset is not covered.
+    const without = Object.entries(orderTypes).filter(([, has]) => !has).map(([dataset]) => dataset);
+    expect(without.length).toBeGreaterThan(10);
+    const checked: string[] = [];
+    for (const [file, body] of Object.entries(bodies)) {
+      const dataset = file.replace(/\.body\.json$/, "");
+      expect(dataset in orderTypes, `${dataset} is a backend dataset`).toBe(true);
+      if (!(orderTypes as Record<string, boolean>)[dataset]) {
+        expect((body as { order_type: unknown }).order_type, dataset).toBeNull();
+        checked.push(dataset);
+      }
+    }
+    expect(checked).toContain("ads_keyword_settings");
   });
 
   it("package.json and manifest.json are at least the backend's skip_readers gate version", () => {
