@@ -8,6 +8,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
 
+from juli_backend.core.money import opt_decimal
 from juli_backend.services.shopee_builder.combo_options import config
 from juli_backend.services.shopee_builder.variations import Rates
 from juli_backend.services.shopee_profit.fees import FeeSchedule
@@ -15,10 +16,6 @@ from juli_backend.services.shopee_recommendations.unit_cost import UnitCost
 
 Form = Literal["multi_pack", "bundle"]
 RuleKind = Literal["ladder", "target_margin", "per_box"]
-
-
-def _dec(v: Any) -> Decimal | None:
-    return None if v is None else Decimal(str(v))
 
 
 @dataclass(frozen=True)
@@ -41,7 +38,7 @@ class VariationIn:
         return cls(
             variation_id=str(row.get("variation_id") or ""),
             name=str(row.get("name") or ""),
-            selling_price=_dec(row.get("selling_price")),
+            selling_price=opt_decimal(row.get("selling_price")),
             cost=cost,
             sku=row.get("sku"),
             stock=row.get("stock"),

@@ -91,7 +91,7 @@ def cut_outcome(days_measured: int) -> dict[str, Any]:
 # ------------------------------------------------------------------------------ the window
 
 
-def resolve_window(
+def measurement_window_days(
     plan_row: ShopRecoPlan | None,
     plan_aggregate: dict[str, Any] | None,
     product_id: str | None,
@@ -397,7 +397,7 @@ async def attach_execution(
             cs.card_ids = [*(cs.card_ids or []), cid]
             cs.updated_at = now
     else:
-        days, source = resolve_window(plan_row, aggregate, product, card)
+        days, source = measurement_window_days(plan_row, aggregate, product, card)
         cs = ShopRecoChangeSet(
             id=uuid.uuid4(),
             shop_id=shop_id,
@@ -463,7 +463,7 @@ __all__ = [
     "cut_outcome",
     "cut_preview",
     "kept_label",
-    "resolve_window",
+    "measurement_window_days",
     "set_window",
     "sets_for",
     "to_json",

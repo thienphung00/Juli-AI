@@ -19,12 +19,12 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Protocol
 
+from juli_backend.core.money import ZERO, opt_decimal
 from juli_backend.services.metrics import capabilities
 from juli_backend.services.metrics import compute as metric_compute
 from juli_backend.services.metrics.registry import METRICS, Unit
 
 TOOL_NAME = "read_metric"
-ZERO = Decimal(0)
 MAX_DAYS = 400
 
 #: the scopes a seller names (capabilities.SCOPES ids): shop, product, channel (organic, ads,
@@ -93,10 +93,6 @@ class ComponentReader(Protocol):
     async def read(self, scope: str, item_id: str | None, a: date, b: date) -> ScopeRead | None:
         """None = the reader has nothing for this scope."""
         ...
-
-
-def _dec(v: Any) -> Decimal | None:
-    return None if v is None else Decimal(str(v))
 
 
 def _window_comps(read: ScopeRead, a: date, b: date) -> Comps:
@@ -261,22 +257,25 @@ class DataPortReader:
         if not rows:
             return None
         read = ScopeRead(
-            days={r["day"]: {cid: _dec(r.get(col)) for col, cid in _DAY_COLS.items()} for r in rows}
+            days={
+                r["day"]: {cid: opt_decimal(r.get(col)) for col, cid in _DAY_COLS.items()}
+                for r in rows
+            }
         )
         if item is None:
             lines = await self.data.cost_lines(a, b, None)
-            nr = _dec(lines.get("net_revenue"))
+            nr = opt_decimal(lines.get("net_revenue"))
             if nr is not None:
                 read.window["net_revenue"] = nr
             for k in ("cost_ads", "cost_affiliate", "cost_offers"):
                 if lines.get(k) is not None:
-                    read.given[k] = _dec(lines[k])
+                    read.given[k] = opt_decimal(lines[k])
             for k in ("margin_gross", "margin_contribution"):  # Tổng quan's kpis, in points
                 if lines.get(f"{k}_pct") is not None:
                     read.given[k] = Decimal(str(lines[f"{k}_pct"])) / 100
             sp = (await self.data.overview(a, b)).get("shop_profit") or {}
             if sp.get("profit") is not None:
-                read.given["profit"] = _dec(sp["profit"])
+                read.given["profit"] = opt_decimal(sp["profit"])
             if sp.get("margin_pct") is not None:  # the shop margin Tổng quan shows, in points
                 read.given["margin"] = Decimal(str(sp["margin_pct"])) / 100
         return read
@@ -301,7 +300,7 @@ class DataPortReader:
         for r in rows:
             d = days.setdefault(r["day"], {c: ZERO for c in ("gmv", "orders", "views", "clicks")})
             for c in ("gmv", "orders", "views", "clicks"):
-                v = _dec(r.get(c))
+                v = opt_decimal(r.get(c))
                 acc = d[c]
                 d[c] = None if v is None or acc is None else acc + v
         return ScopeRead(days=days)
@@ -313,9 +312,9 @@ class DataPortReader:
             return None
         return ScopeRead(
             window={
-                "ads_spend": _dec(row.get("spend")),
-                "ads_gmv_platform": _dec(row.get("gmv")),
-                "ads_orders": _dec(row.get("orders")),
+                "ads_spend": opt_decimal(row.get("spend")),
+                "ads_gmv_platform": opt_decimal(row.get("gmv")),
+                "ads_orders": opt_decimal(row.get("orders")),
             }
         )
 
@@ -325,9 +324,9 @@ class DataPortReader:
             return None
         return ScopeRead(
             window={
-                "gmv": _dec(v.get("gmv")),
-                "orders": _dec(v.get("orders")),
-                "offer_voucher": _dec(v.get("cost")),
+                "gmv": opt_decimal(v.get("gmv")),
+                "orders": opt_decimal(v.get("orders")),
+                "offer_voucher": opt_decimal(v.get("cost")),
             },
-            given={"cost_offer_voucher": _dec(v.get("cost"))},
+            given={"cost_offer_voucher": opt_decimal(v.get("cost"))},
         )

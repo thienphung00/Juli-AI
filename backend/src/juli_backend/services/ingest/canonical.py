@@ -101,6 +101,7 @@ from decimal import Decimal
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.shopee_profit.income import FEE_OTHER as FEE_OTHER  # re-export
 from juli_backend.services.shopee_profit.income import IncomeOrder, split_income
 from juli_backend.services.shopee_profit.order_profit import OrderLine as ProfitLine
@@ -110,7 +111,6 @@ from juli_backend.services.shopee_profit.order_profit import (
     status_from_stored,
 )
 
-ZERO = Decimal(0)
 #: The day boundary of every metric (P101 T6): midnight Asia/Ho_Chi_Minh.
 DAY_ZONE = ZoneInfo("Asia/Ho_Chi_Minh")
 

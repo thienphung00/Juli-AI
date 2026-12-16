@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.capability_gate import require_ops_capability
 from juli_backend.api.routes.ops import MaskedRoute, OpsContext, viewer
+from juli_backend.core.windows import InvalidWindow, Window
 from juli_backend.database import get_session
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.services.ops import shopee_dashboards as dash
@@ -36,10 +37,12 @@ FromDay = Annotated[date | None, Query(alias="from")]
 ToDay = Annotated[date | None, Query(alias="to")]
 
 
-def _window(start: date | None, end: date | None, latest: date | None) -> dash.DateRange:
+def window_or_422(start: date | None, end: date | None, latest: date | None) -> Window:
+    """The one route helper for an Ops/demo range (R1.K8): a bad range answers 422
+    ``invalid_range`` with the kernel ``Window``'s message."""
     try:
         return dash.resolve_range(start, end, latest)
-    except dash.InvalidRange as exc:
+    except InvalidWindow as exc:
         raise HTTPException(
             status_code=422, detail={"code": "invalid_range", "message": str(exc)}
         ) from None
@@ -82,7 +85,8 @@ async def ops_shopee_flows(
     _shop_name: str = Depends(_gate),
 ) -> dict[str, Any]:
     async with with_shop_scope(session, shop_id, transaction_ends_after=True):
-        window = _window(start, end, await dash.latest_day(session, shop_id, "traffic_overview"))
+        latest = await dash.latest_day(session, shop_id, "traffic_overview")
+        window = window_or_422(start, end, latest)
         return await dash.flows(session, shop_id, window, order_type)
 
 
@@ -97,7 +101,8 @@ async def ops_shopee_ads(
     _shop_name: str = Depends(_gate),
 ) -> dict[str, Any]:
     async with with_shop_scope(session, shop_id, transaction_ends_after=True):
-        window = _window(start, end, await dash.latest_day(session, shop_id, "traffic_overview"))
+        latest = await dash.latest_day(session, shop_id, "traffic_overview")
+        window = window_or_422(start, end, latest)
         return await dash.ads(session, shop_id, window, order_type)
 
 
@@ -112,5 +117,6 @@ async def ops_shopee_promotions(
     _shop_name: str = Depends(_gate),
 ) -> dict[str, Any]:
     async with with_shop_scope(session, shop_id, transaction_ends_after=True):
-        window = _window(start, end, await dash.latest_day(session, shop_id, "promotion_daily"))
+        latest = await dash.latest_day(session, shop_id, "promotion_daily")
+        window = window_or_422(start, end, latest)
         return await dash.promotions(session, shop_id, window, order_type)

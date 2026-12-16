@@ -26,7 +26,6 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -34,9 +33,9 @@ from typing import Any
 from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.windows import MAX_WINDOW_DAYS, InvalidWindow, Window
 from juli_backend.services.shopee_analytics.loaders import load_ad_days
 from juli_backend.services.shopee_analytics.queries import product_price_margin, window_metrics
-from juli_backend.services.shopee_analytics.windows import Window
 from juli_backend.services.shopee_profit.ads_days import UNTYPED_KEYS
 
 PLATFORM = "shopee"
@@ -45,7 +44,7 @@ DEFAULT_ORDER_TYPE = "confirmed"
 #: Shopee's Ads section counts placed orders (mapper docstring), so ads default to them.
 DEFAULT_ADS_ORDER_TYPE = "placed"
 
-MAX_RANGE_DAYS = 400
+MAX_RANGE_DAYS = MAX_WINDOW_DAYS
 DEFAULT_RANGE_DAYS = 30
 HISTORY_MONTHS = 12
 MAX_PRODUCTS = 200
@@ -118,30 +117,26 @@ FLAG_LABELS = {
 }
 
 
-class InvalidRange(ValueError):
-    """The requested date range is reversed or longer than ``MAX_RANGE_DAYS``."""
+#: The Ops range is the kernel ``Window`` (R1, D484 Q4): same bounds, same errors and messages.
+InvalidRange = InvalidWindow
+DateRange = Window
 
 
-@dataclass(frozen=True)
-class DateRange:
-    start: date
-    end: date
-
-    def json(self) -> dict[str, str]:
-        return {"from": self.start.isoformat(), "to": self.end.isoformat()}
+def range_json(window: Window) -> dict[str, str]:
+    """The Ops ``"range"`` payload: ``from`` and ``to`` only (no ``days``), as before the merge."""
+    return {"from": window.start.isoformat(), "to": window.end.isoformat()}
 
 
-def resolve_range(start: date | None, end: date | None, latest: date | None) -> DateRange:
-    """Explicit bounds win; otherwise the last 30 days ending on the newest stored day."""
+def resolve_range(start: date | None, end: date | None, latest: date | None) -> Window:
+    """Explicit bounds win; otherwise the last 30 days ending on the newest stored day.
+
+    ``Window`` refuses a reversed range or one longer than ``MAX_RANGE_DAYS`` (``InvalidRange``).
+    """
     if end is None:
         end = latest or date.today()
     if start is None:
         start = end - timedelta(days=DEFAULT_RANGE_DAYS - 1)
-    if start > end:
-        raise InvalidRange("from must not be after to")
-    if (end - start).days + 1 > MAX_RANGE_DAYS:
-        raise InvalidRange(f"range is longer than {MAX_RANGE_DAYS} days")
-    return DateRange(start, end)
+    return Window(start, end)
 
 
 def _num(value: Any) -> float | None:
@@ -337,7 +332,7 @@ async def shop_monthly(
 async def flows(
     session: AsyncSession,
     shop_id: uuid.UUID,
-    window: DateRange,
+    window: Window,
     order_type: str = DEFAULT_ORDER_TYPE,
 ) -> dict[str, Any]:
     rows = await _rows(
@@ -364,7 +359,7 @@ async def flows(
         )
     shared = await window_metrics(session, shop_id, start=window.start, end=window.end)
     return {
-        "range": window.json(),
+        "range": range_json(window),
         "order_type": order_type,
         **body,
         # D85.2: the headline GMV / đơn / AOV is the shared ShopMetrics, not this table's sum
@@ -437,13 +432,17 @@ def _funnel(row: Any) -> dict[str, Any]:
     }
 
 
-def _pick_period(periods: list[Any], start: date | None, end: date | None) -> DateRange | None:
+def _pick_period(
+    periods: list[Any], start: date | None, end: date | None
+) -> tuple[date, date] | None:
+    """The asked export period, else the newest stored one; a stored period is not a ``Window``
+    (it is whatever the export covered, so it is not held to ``MAX_RANGE_DAYS``)."""
     if start is not None and end is not None:
-        return DateRange(start, end)
+        return start, end
     if not periods:
         return None
     first = periods[0]  # newest end, then the longest
-    return DateRange(first[0], first[1])
+    return first[0], first[1]
 
 
 async def products(
@@ -462,7 +461,7 @@ async def products(
     chosen = _pick_period(periods, period_start, period_end)
     empty: dict[str, Any] = {
         "order_type": order_type,
-        "period": chosen.json() if chosen else None,
+        "period": {"from": chosen[0].isoformat(), "to": chosen[1].isoformat()} if chosen else None,
         "periods": period_list,
         "items_total": 0,
         "totals": None,
@@ -472,18 +471,19 @@ async def products(
     }
     if chosen is None:
         return empty
+    period_from, period_to = chosen
     limit = max(1, min(limit, MAX_PRODUCTS))
     funnel_rows = await _rows(
         session,
         _PRODUCT_FUNNEL,
         shop=shop_id,
         ot=order_type,
-        ps=chosen.start,
-        pe=chosen.end,
+        ps=period_from,
+        pe=period_to,
     )
     if not funnel_rows:
         return empty
-    shared = await window_metrics(session, shop_id, start=chosen.start, end=chosen.end)
+    shared = await window_metrics(session, shop_id, start=period_from, end=period_to)
     excluded = shared[1] if shared else {}
     left_out = [r for r in funnel_rows if r[0] in excluded]
     # D85.2 / P92 B-1: excluded listings stay in the shop totals and leave the product table
@@ -505,15 +505,15 @@ async def products(
         _PRODUCT_BY_FLOW,
         shop=shop_id,
         ot=order_type,
-        ps=chosen.start,
-        pe=chosen.end,
+        ps=period_from,
+        pe=period_to,
         ids=ids,
     ):
         by_flow[item_id][stream] = {"gmv": _num(gmv), "orders": _num(orders)}
-    h0 = _months_back(chosen.end, HISTORY_MONTHS)
+    h0 = _months_back(period_to, HISTORY_MONTHS)
     history: dict[str, dict[date, tuple[date, float | None, float | None]]] = defaultdict(dict)
     for item_id, ps, pe, gmv, orders in await _rows(
-        session, _PRODUCT_HISTORY, shop=shop_id, ot=order_type, a=h0, b=chosen.end, ids=ids
+        session, _PRODUCT_HISTORY, shop=shop_id, ot=order_type, a=h0, b=period_to, ids=ids
     ):
         if not _is_calendar_month(ps, pe):
             continue
@@ -522,7 +522,7 @@ async def products(
             history[item_id][ps] = (pe, _num(gmv), _num(orders))
     flags: dict[str, dict[str, dict[str, str]]] = defaultdict(dict)
     for item_id, flag, ps, pe in await _rows(
-        session, _PRODUCT_FLAGS, shop=shop_id, ps=chosen.start, pe=chosen.end, ids=ids
+        session, _PRODUCT_FLAGS, shop=shop_id, ps=period_from, pe=period_to, ids=ids
     ):
         seen = flags[item_id].get(flag)
         if seen is None or pe.isoformat() > seen["to"]:
@@ -535,7 +535,7 @@ async def products(
     # P92 B-9: giá (min-max, list struck) and biên with its basis, from the shop's own order lines
     # over the same period, the figures the matrix shows. Dashes (None) when there is no order data.
     money = await product_price_margin(
-        session, shop_id, start=chosen.start, end=chosen.end, item_ids=ids
+        session, shop_id, start=period_from, end=period_to, item_ids=ids
     )
     no_price = {
         "price_min": None,
@@ -570,7 +570,7 @@ async def products(
             }
             for row in shown
         ],
-        "shop_monthly": await shop_monthly(session, shop_id, order_type, h0, chosen.end),
+        "shop_monthly": await shop_monthly(session, shop_id, order_type, h0, period_to),
         "has_data": True,
     }
 
@@ -691,12 +691,12 @@ def roas_alerts(daily: list[tuple[date, str, Any, Any]]) -> list[dict[str, Any]]
 async def ads(
     session: AsyncSession,
     shop_id: uuid.UUID,
-    window: DateRange,
+    window: Window,
     order_type: str = DEFAULT_ADS_ORDER_TYPE,
 ) -> dict[str, Any]:
     # P100 A.5: ONE ad spend per day -- the Connector's day, else the daily report, else the CSV
     # period report spread over its days; a day with none is absent ("chưa có dữ liệu"), not 0
-    ad_days = await load_ad_days(session, shop_id, Window(window.start, window.end))
+    ad_days = await load_ad_days(session, shop_id, window)
     daily_rows = [
         (day, "other" if kind in UNTYPED_KEYS else kind, t.gmv, t.orders, t.spend, None, None)
         for day, figure in sorted(ad_days.items())
@@ -785,7 +785,7 @@ async def ads(
             }
         ]
     return {
-        "range": window.json(),
+        "range": range_json(window),
         "order_type": order_type,
         "total": _ad_cell(total_gmv, total_orders, total_cost or None),
         "by_type": by_type,
@@ -859,7 +859,7 @@ GROUP BY day, segment ORDER BY day
 async def promotions(
     session: AsyncSession,
     shop_id: uuid.UUID,
-    window: DateRange,
+    window: Window,
     order_type: str = DEFAULT_ORDER_TYPE,
 ) -> dict[str, Any]:
     programs = await _rows(
@@ -869,7 +869,7 @@ async def promotions(
         session, _PROMO_DAILY, shop=shop_id, ot=order_type, a=window.start, b=window.end
     )
     return {
-        "range": window.json(),
+        "range": range_json(window),
         "order_type": order_type,
         "programs": [
             {

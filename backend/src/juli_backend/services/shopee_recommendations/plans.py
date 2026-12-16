@@ -376,7 +376,7 @@ def _windows_block(plan: ShopRecoPlan, agg: Mapping[str, Any]) -> dict[str, Any]
     per_product = []
     for block in agg.get("products", []):
         pid = block["product_id"]
-        days, source = change_sets.resolve_window(plan, dict(agg), pid, {})
+        days, source = change_sets.measurement_window_days(plan, dict(agg), pid, {})
         per_product.append(
             {
                 "product_id": pid,

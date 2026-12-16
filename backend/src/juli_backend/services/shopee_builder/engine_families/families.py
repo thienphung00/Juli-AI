@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from decimal import Decimal
 
+from juli_backend.core.money import ONE, ZERO
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_builder.engine.contract import (
     ALL_SOURCES,
@@ -51,8 +52,6 @@ from juli_backend.services.shopee_builder.engine_families.facts import (
 )
 from juli_backend.services.shopee_recommendations import kinds as reco_kinds
 
-ZERO = Decimal(0)
-ONE = Decimal(1)
 DEFAULT_HORIZON_DAYS = 30
 
 

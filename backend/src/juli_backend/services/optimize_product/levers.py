@@ -19,12 +19,12 @@ from datetime import date, timedelta
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from itertools import combinations
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.optimize_product.config import StageDiagnosisConfig
 from juli_backend.services.optimize_product.funnel import to_decimal
 from juli_backend.services.optimize_product.order_windows import kept, live_lines
 from juli_backend.services.optimize_product.promotions import PromotionIndex
 
-ZERO = Decimal(0)
 FLASH_KIND = "Flash sale"
 PRODUCT_DISCOUNT_KIND = "Giảm giá sản phẩm"
 

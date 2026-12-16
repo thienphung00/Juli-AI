@@ -46,6 +46,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import ZERO
 from juli_backend.models.models import Order, OrderItem, Return
 
 #: Money / order metrics TikTok's GMV inflates with cancelled and refunded orders.
@@ -98,7 +99,6 @@ _DONE_MARKERS = ("COMPLETE", "SUCCESS")
 _NO_REFUND_TYPES = frozenset({"item_swap"})
 _CANCELLATION_TYPE = "cancellation"
 _SHOP_UTC_OFFSET = timedelta(hours=7)
-ZERO = Decimal(0)
 
 
 def needs_net(metric: str, channel: str) -> bool:

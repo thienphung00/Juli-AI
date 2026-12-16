@@ -19,8 +19,6 @@ if TYPE_CHECKING:
     from juli_backend.services.shopee_builder.engine.contract import FunnelBase
     from juli_backend.services.shopee_recommendations.env import RecoEnv
 
-ZERO = Decimal(0)
-
 
 def rows_of(env: RecoEnv) -> funnel.FunnelRows | None:
     """The stored funnel rows: the 60-day history, else the window's own."""

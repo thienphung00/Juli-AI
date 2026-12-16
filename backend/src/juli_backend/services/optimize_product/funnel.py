@@ -19,11 +19,11 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from statistics import median
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.optimize_product.config import StageDiagnosisConfig
 
-ZERO = Decimal("0")
 
-
+# Not kernel ``dec_or_zero``: junk text also reads as 0 instead of raising, R1.K4.
 def to_decimal(value: object) -> Decimal:
     """Coerce an API string/number into a Decimal; ``None`` and junk read as 0."""
     if value is None:
