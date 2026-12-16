@@ -101,6 +101,11 @@ the other source. The Ads section's own datasets (`ads_campaign_daily`, `ads_cam
   `DatasetFreshnessAnswer` in `services/ingest/schemas.py` (the route's `response_model`, so
   `contracts/openapi.json` names the fields); `read_days.freshness_fields` converts the internal
   record. A v1 answer carries none of the v2 keys.
+- **`not_available` expiry** (D483): a day named in a run report's `unavailable` list is left out
+  of the hole list only while that mark is current: a mark written before the day settled
+  (`day > read_days.settled_through(report time)`) expires once the day settles
+  (`freshness.unavailable_days`), so the day returns in `datasets` / `freshness.gaps` and the
+  Connector reads it again. A mark written after the day settled stays (no endless re-read).
 - **Version flag** (R0.B11): `freshness.connector_release` and the alert's `below_release` list a
   shop below 0.3.43; nothing is refused and `MIN_SUPPORTED` does not move.
 - **Re-derive job** `juli_backend.ingest_rederive` (beat hourly at :17): fills NULL

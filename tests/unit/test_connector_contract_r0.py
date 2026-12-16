@@ -293,3 +293,74 @@ def test_openapi_names_the_read_days_freshness_fields():
     }
     ok = spec["paths"]["/v1/connector/shopee/read-days"]["get"]["responses"]["200"]
     assert ok["content"]["application/json"]["schema"]["$ref"].endswith("/ReadDaysAnswer")
+
+
+# -- R0-notavail-expiry (D483): a not_available mark expires once its day settles ----------------
+
+_DAY = "2026-12-10"  # settled at NOW (read_days.settled_through(NOW) == 2026-12-10)
+
+
+async def _mark(session, shop_id, at, reason="empty_past_30"):
+    from juli_backend.services.ops import audit
+
+    await audit.record(
+        session,
+        audit.SYSTEM_ACTOR,
+        "system_connector_tick",
+        shop_id=shop_id,
+        after={
+            "kind": "run",
+            "unavailable": [{"dataset": "shop_overview", "day": _DAY, "reason": reason}],
+        },
+        at=at.astimezone(UTC).replace(tzinfo=None),
+    )
+
+
+async def test_a_mark_made_before_the_day_settled_expires_and_the_day_returns(session):
+    _user, shop = await _shopee_tenant(session)
+    assert read_days.settled_through(NOW) == date.fromisoformat(_DAY)
+    # written 2026-12-11 08:00 VN: the day had not settled then
+    await _mark(session, shop.id, NOW - timedelta(hours=26))
+    for version in ("0.3.37", "0.3.43"):
+        answer = await read_days.read_days(
+            session, shop.id, "shopee", now=NOW, connector_version=version
+        )
+        assert _DAY in answer["datasets"]["shop_overview"]["missing"], version
+        assert "not_available" not in answer, version
+    fresh = answer["freshness"]["shop_overview"]
+    assert _DAY in fresh["gaps"] and _DAY not in fresh["unavailable"]
+
+
+async def test_a_mark_still_unsettled_today_is_kept(session):
+    from juli_backend.services.ingest import freshness
+
+    _user, shop = await _shopee_tenant(session)
+    await _mark(session, shop.id, NOW - timedelta(hours=26))
+    earlier = NOW - timedelta(hours=25)  # asked when the day had not settled yet
+    assert read_days.settled_through(earlier) < date.fromisoformat(_DAY)
+    got = await freshness.unavailable_days(session, shop.id, today=TODAY, now=earlier)
+    assert got["shop_overview"][date.fromisoformat(_DAY)] == "empty_past_30"
+
+
+@pytest.mark.parametrize("version", ["0.3.37", "0.3.43"])
+async def test_a_settled_day_reconfirmed_not_available_stays_out(session, version):
+    _user, shop = await _shopee_tenant(session)
+    await _mark(session, shop.id, NOW - timedelta(hours=26))  # early mark
+    await _mark(session, shop.id, NOW - timedelta(minutes=5))  # after it settled
+    answer = await read_days.read_days(
+        session, shop.id, "shopee", now=NOW, connector_version=version
+    )
+    if version == "0.3.37":
+        return  # the v1 answer never carries not_available; it lists every hole
+    assert answer["not_available"]["shop_overview"] == {_DAY: "empty_past_30"}
+    assert _DAY not in answer["datasets"].get("shop_overview", {}).get("missing", [])
+    assert answer["freshness"]["shop_overview"]["unavailable"] == {_DAY: "empty_past_30"}
+
+
+def test_freshness_fields_are_built_through_the_wire_model():
+    from juli_backend.services.ingest.schemas import DatasetFreshnessAnswer
+
+    out = read_days.freshness_fields({}, {}, {}, {})
+    assert out and all(
+        DatasetFreshnessAnswer.model_validate(v).model_dump() == v for v in out.values()
+    )
