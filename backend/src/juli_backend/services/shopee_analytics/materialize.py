@@ -957,6 +957,22 @@ async def rebuild_outdated(
         return 0
 
 
+async def _mark_failed(session: AsyncSession, shop_id: uuid.UUID, days: Iterable[date]) -> None:
+    """A3 (B7): a failed rebuild leaves its days queued for :func:`rebuild_outdated`, not stale
+    at the current ``rows_v``. Runs AFTER the failed savepoint rolled back, in its own savepoint
+    (the caller's commit keeps it); only on failure, so no extra write on the success path."""
+    wanted = list(days)
+    try:
+        async with session.begin_nested():
+            await mark_outdated(session, shop_id, wanted)
+    except (SQLAlchemyError, RuntimeError):
+        logger.warning(
+            "shopee_metrics_mark_outdated_failed",
+            extra={"shop_id": str(shop_id), "days": len(wanted)},
+            exc_info=True,
+        )
+
+
 async def rebuild_recent(
     session: AsyncSession, shop_id: uuid.UUID, *, today: date, days: int = NIGHTLY_DAYS
 ) -> int:
@@ -982,6 +998,7 @@ async def rebuild_recent(
             extra={"shop_id": str(shop_id), "days": len(wanted)},
             exc_info=True,
         )
+        await _mark_failed(session, shop_id, wanted)
         return 0
 
 
@@ -1038,17 +1055,7 @@ async def after_ingest(
             extra={"shop_id": str(shop_id), "dataset": dataset, "days": len(days)},
             exc_info=True,
         )
-        # B7: the failed inline rebuild leaves its days queued for rebuild_outdated, not stale
-        # until the night job (its own savepoint; only on failure, so no extra write otherwise)
-        try:
-            async with session.begin_nested():
-                await mark_outdated(session, shop_id, days)
-        except (SQLAlchemyError, RuntimeError):
-            logger.warning(
-                "shopee_metrics_mark_outdated_failed",
-                extra={"shop_id": str(shop_id), "days": len(days)},
-                exc_info=True,
-            )
+        await _mark_failed(session, shop_id, days)
         return
     await funnel_check.check_days(session, shop_id, days)  # logs only, never raises
 
