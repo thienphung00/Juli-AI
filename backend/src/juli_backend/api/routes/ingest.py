@@ -472,7 +472,7 @@ async def post_dataset(
                 "errors": len(exc.errors),
             },
         )
-        await _keep_refusal(session, principal, platform, dataset, body, exc.code)
+        await _keep_refusal(session, principal, platform, dataset, body, exc.code, exc.errors)
         raise _error(exc.status, exc.code, errors=exc.errors) from None
     await session.commit()
     return result.to_json()
@@ -485,6 +485,7 @@ async def _keep_refusal(
     dataset: str,
     body: ingest_service.IngestBody | None,
     code: str,
+    problems: list[dict[str, Any]] | None = None,
 ) -> None:
     """The refused post where Ops looks (C14). A few an hour per shop and dataset, so a client
     that keeps retrying cannot flood the audit log; a failed write never changes the answer
@@ -512,6 +513,7 @@ async def _keep_refusal(
                 source_version=body.source_version if body is not None else None,
                 token_id=principal.token_id,
                 now=utc_now_naive(),
+                problems=problems,
             )
         await session.commit()
     except Exception as exc:  # the audit copy is best effort: the refusal answer stands

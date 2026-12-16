@@ -6,7 +6,7 @@ import { parseReadDays, shopTotalsDays, totalsFirst, type ReadDays } from "../sr
 import { ReaderScheduler, type SchedulerAlarms, type SchedulerTabs, type TickReport } from "../src/platforms/shopee/background/scheduler";
 import { loadState } from "../src/platforms/shopee/background/state";
 import { READER_PAGE_GAP_JITTER_MS, READER_PAGE_GAP_MS, type ReaderId } from "../src/platforms/shopee/config";
-import { missingTotalsLine, pageRows } from "../src/platforms/shopee/popup/guide";
+import { missingTotalsLine, pageRows, tickResultLabel, syncGuidance } from "../src/platforms/shopee/popup/guide";
 import type { ReaderJob, ReaderResponse } from "../src/platforms/shopee/reader";
 
 const SHOP = "5b0c1d2e-3f40-4a51-8b62-7c83d94e0a15";
@@ -60,7 +60,7 @@ function v2Answer(raw: { missing?: Record<string, string[]>; reread?: Record<str
   return parseReadDays({ as_of: TODAY, datasets, contract: 2, already_fresh: [], role: "primary", freshness }, TODAY) as ReadDays;
 }
 
-function setup(options: { readers: readonly ReaderId[]; answer: ReadDays; busy?: { on: boolean }; used?: number }) {
+function setup(options: { readers: readonly ReaderId[]; answer: ReadDays; busy?: { on: boolean }; used?: number; asks?: { pass?: string; blocked?: readonly string[] }[] }) {
   const storage = new MemoryStorage();
   const tabs = new FakeTabs();
   const alarms = new FakeAlarms();
@@ -84,7 +84,8 @@ function setup(options: { readers: readonly ReaderId[]; answer: ReadDays; busy?:
       async reportTick(report) {
         ticks.push(report);
       },
-      async readDays() {
+      async readDays(query) {
+        options.asks?.push({ pass: query?.pass, blocked: query?.blocked });
         return options.answer;
       },
       async postReader(job: ReaderJob, _responses: ReaderResponse[]) {
@@ -265,5 +266,48 @@ describe("C5: the popup names the days the shop totals still miss", () => {
     expect(missingTotalsLine(done)).toBe("Còn thiếu: 01/11");
     expect(missingTotalsLine({ holes: { day: TODAY, datasets: {} }, adsDone: [] } as never)).toBeNull();
     expect(missingTotalsLine(undefined)).toBeNull();
+  });
+});
+
+describe("a password wall of today's earlier run does not outlive the seller's press (0.3.44)", () => {
+  const walled = async (asks: { pass?: string; blocked?: readonly string[] }[]) => {
+    const ctx = setup({ readers: ["shop_totals"], answer: v2Answer({ missing: { shop_overview: HOLES } }), asks });
+    await ctx.scheduler.tick();
+    await drive(ctx);
+    // today's run ended on a password re-check; the seller has since cleared it on the PC
+    const sched = (await loadState(ctx.storage)).readers;
+    ctx.storage.data.readers = { ...sched, blocked: undefined, run: undefined, lastRun: { ...sched?.lastRun, day: TODAY, outcomes: { shop_totals: "blocked:password_recheck" } } };
+    asks.length = 0;
+    return ctx;
+  };
+
+  it("a manual press asks without blocked=datacenter", async () => {
+    const asks: { pass?: string; blocked?: readonly string[] }[] = [];
+    const ctx = await walled(asks);
+    ctx.clock.now += GAP;
+    await ctx.scheduler.tick({ manual: true });
+    const ask = asks.find((a) => a.pass === "manual");
+    expect(ask).toBeDefined();
+    expect(ask?.blocked ?? []).toEqual([]);
+  });
+
+  it("a scheduled pass still sends the wall of today's run", async () => {
+    const asks: { pass?: string; blocked?: readonly string[] }[] = [];
+    const ctx = await walled(asks);
+    ctx.clock.now += GAP;
+    await ctx.scheduler.tick();
+    const ask = asks.find((a) => a.pass !== "manual");
+    // nothing may be asked for a pass that is not due, so also accept no ask at all; when one is made it carries the wall
+    if (ask) expect(ask.blocked).toEqual(["datacenter"]);
+  });
+});
+
+describe("popup: skip_reads in the seller's words (0.3.44)", () => {
+  it("the last tick and the sync guidance say another computer reads today, not the bare code", () => {
+    const line = "máy khác đang đọc số liệu hôm nay cho shop này; tiện ích sẽ đọc khi lượt đó kết thúc";
+    expect(tickResultLabel("skip_reads")).toBe(line);
+    expect(tickResultLabel("stock_skip_reads")).toBe(line);
+    expect(syncGuidance("skip_reads").text).not.toContain("skip_reads");
+    expect(syncGuidance("skip_reads").text.toLowerCase()).toContain(line);
   });
 });

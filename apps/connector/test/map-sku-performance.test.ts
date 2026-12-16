@@ -78,3 +78,30 @@ describe("R0.N2 sku_performance from models[]", () => {
     expect(sku([{ id: 1, models: [{ name: "no id" }] }])).toBeUndefined();
   });
 });
+
+// R0-sku-perf-invalid-rows: one bad SKU row refused the whole post (invalid_rows).
+describe("sku_performance rows the backend would refuse", () => {
+  const rowsOf = (items: unknown[]) => (sku(items)?.rows ?? []) as Record<string, unknown>[];
+
+  it("drops a percent-scaled rate (75 meaning 0.75) and keeps the counts", () => {
+    const [row] = rowsOf([{ id: 1, models: [model(9, { placed_to_paid_buyers_rate: 75, placed_to_confirmed_buyers_rate: 140 })] }]);
+    expect(row).not.toHaveProperty("placed_to_paid_buyers_rate");
+    expect(row).not.toHaveProperty("placed_to_confirmed_buyers_rate");
+    expect(row).toMatchObject({ placed_buyers: 4, paid_buyers: 3, confirmed_buyers: 2 });
+  });
+
+  it("keeps a rate that is already a fraction, 0 and 1 included", () => {
+    const rows = rowsOf([{ id: 1, models: [model(1, { placed_to_paid_buyers_rate: 0.75 }), model(2, { placed_to_paid_buyers_rate: 1, placed_to_confirmed_buyers_rate: 0 })] }]);
+    expect(rows[0]).toMatchObject({ placed_to_paid_buyers_rate: 0.75, placed_to_confirmed_buyers_rate: 0.5 });
+    expect(rows[1]).toMatchObject({ placed_to_paid_buyers_rate: 1, placed_to_confirmed_buyers_rate: 0 });
+  });
+
+  it("keeps the first of a repeated (item, model) in one answer", () => {
+    const rows = rowsOf([
+      { id: 1, models: [model(11, { placed_units: 5 }), model(12)] },
+      { id: 1, models: [model(11, { placed_units: 99 })] },
+    ]);
+    expect(rows.map((r) => `${r.item_id}:${r.model_id}`)).toEqual(["1:11", "1:12"]);
+    expect(rows[0]?.placed_units).toBe(5);
+  });
+});

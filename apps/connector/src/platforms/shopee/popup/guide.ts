@@ -261,6 +261,8 @@ export function syncGuidance(result: string, day?: string): Guidance {
       };
     case "unpaired":
       return { text: "Tiện ích chưa kết nối với Juli: nhập mã kết nối mới.", tone: "warn" };
+    case "skip_reads":
+      return { text: "Máy khác đang đọc số liệu hôm nay cho shop này; tiện ích sẽ đọc khi lượt đó kết thúc.", tone: "wait" };
     default:
       return { text: `Đồng bộ${of}: ${result}`, tone: "muted" };
   }
@@ -468,6 +470,8 @@ export function tickResultLabel(result: string): string {
       return "không có trang nào cần đọc";
     case "backfill_busy":
       return "đang lấy số liệu 30 ngày trước, thử lại sau vài phút";
+    case "skip_reads":
+      return "máy khác đang đọc số liệu hôm nay cho shop này; tiện ích sẽ đọc khi lượt đó kết thúc";
     case "fill_busy":
       return "đang mở một trang điền của Juli, đọc sau khi bạn đóng trang đó";
     case "blocked":

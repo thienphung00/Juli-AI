@@ -1,0 +1,38 @@
+{
+ "source": "extension",
+ "source_version": "0.3.43",
+ "captured_at": "2026-12-13T03:00:00.000Z",
+ "period": {
+  "start": "2026-12-11",
+  "end": "2026-12-11",
+  "granularity": "day"
+ },
+ "order_type": "placed",
+ "rows": [
+  {
+   "date": "2026-12-11",
+   "campaign_id": "5001",
+   "keyword": "áo thun nam",
+   "match_type": "exact",
+   "impression": 800,
+   "click": 30,
+   "cost": 40000,
+   "broad_gmv": 160000,
+   "broad_order": 2,
+   "direct_gmv": 80000,
+   "direct_order": 1
+  },
+  {
+   "date": "2026-12-11",
+   "campaign_id": "5001",
+   "keyword": "áo cũ",
+   "impression": 10,
+   "click": 1,
+   "cost": 1000,
+   "broad_gmv": 0,
+   "broad_order": 0,
+   "direct_gmv": 0,
+   "direct_order": 0
+  }
+ ]
+}

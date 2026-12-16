@@ -334,7 +334,7 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 278,
+   "files": 282,
    "layer": "platform",
    "module": "connector",
    "repo": "juli-backend"

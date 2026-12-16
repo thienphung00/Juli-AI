@@ -286,6 +286,10 @@ async def record_connector_event(
 ACTION_INGEST_REFUSED = "system_ingest_refused"
 
 
+#: How many failing rows a refusal audit row names (loc + error type each, no values).
+REFUSAL_PROBLEMS_KEPT = 3
+
+
 async def record_refusal(
     session: AsyncSession,
     *,
@@ -297,21 +301,37 @@ async def record_refusal(
     source_version: str | None,
     token_id: uuid.UUID | None,
     now: datetime,
+    problems: list[dict[str, Any]] | None = None,
 ) -> None:
     """Keep one refused post where Ops looks (the audit log). Metadata only -- the dataset, the
-    refusal code and the sender, never a row; the caller commits (after rolling back the post)."""
+    refusal code and the sender, never a row; the caller commits (after rolling back the post).
+
+    ``problems`` (the gateway's per-row errors, ``invalid_rows``): the first
+    ``REFUSAL_PROBLEMS_KEPT`` are kept as ``{loc, type}`` only, so Ops can read which
+    field broke. No value, message or id: ``loc`` keeps only strings and ints (field names, row
+    index)."""
+    after: dict[str, Any] = {
+        "platform": platform,
+        "dataset": dataset,
+        "code": code,
+        "source": source,
+        "source_version": source_version,
+        "token_id": str(token_id) if token_id else None,
+    }
+    kept = [
+        {
+            "loc": [part for part in (p.get("loc") or ()) if isinstance(part, (str, int))],
+            "type": str(p.get("type") or "invalid")[:64],
+        }
+        for p in (problems or [])[:REFUSAL_PROBLEMS_KEPT]
+    ]
+    if kept:
+        after["problems"] = kept
     await audit.record(
         session,
         audit.SYSTEM_ACTOR,
         ACTION_INGEST_REFUSED,
         shop_id=shop_id,
-        after={
-            "platform": platform,
-            "dataset": dataset,
-            "code": code,
-            "source": source,
-            "source_version": source_version,
-            "token_id": str(token_id) if token_id else None,
-        },
+        after=after,
         at=now,
     )
