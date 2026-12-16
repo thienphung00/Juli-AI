@@ -76,7 +76,8 @@ def test_the_columns_are_nullable_and_the_table_keeps_its_rls_and_grants(owner_e
                 {"t": f"public.{LINES}", "v": v},
             ).scalar()
         }
-        assert verbs == {"SELECT", "INSERT", "UPDATE"}
+        # 156 (D481) adds DELETE: the TikTok order_ref re-key drops a raw-keyed twin
+        assert verbs == {"SELECT", "INSERT", "UPDATE", "DELETE"}
 
 
 async def test_the_gateway_marks_a_line_with_its_kol_and_the_read_model_shows_it(shopee_tenants):

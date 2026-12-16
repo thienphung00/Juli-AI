@@ -53,6 +53,7 @@ from juli_backend.models.platform_data import (
     PlatformPromotion,
 )
 from juli_backend.orm_base import Base
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
@@ -86,7 +87,7 @@ def test_migration_108_fits_alembic_and_the_deferred_tail_moved_onto_it():
     # ADR-118 put `109_shop_proposals` on 108; the deferred tail moved onto 109.
     later = (MIGRATIONS / "versions/109_shop_proposals.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
 
 
 def test_the_additive_gate_accepts_migration_108():

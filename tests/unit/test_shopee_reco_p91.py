@@ -30,6 +30,7 @@ from juli_backend.services.shopee_recommendations.loader import load_env
 from juli_backend.services.shopee_recommendations.model import Candidate
 from juli_backend.services.shopee_recommendations.product_queue import QueueCard, assign
 from tests.support.api import authenticate, build_app, client_for
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.support.shopee_reco import AS_OF, seed_reco_shop
 from tests.unit.test_ops_shopee_dashboards import _ops_client
 
@@ -239,7 +240,7 @@ def test_migration_116_is_additive_reversible_and_takes_the_tail():
     assert 'revision: str = "116_shopee_reco_codes"' in src
     assert 'down_revision: str | None = "115_shopee_recommendations"' in src
     tail = REPO / "backend/src/juli_backend/database/migrations/deferred/101_write_mode_backfill.py"
-    assert 'down_revision: str | None = "153_tba_business_tables"' in tail.read_text("utf-8")
+    assert deferred_tail_down_revision() in tail.read_text("utf-8")
 
 
 # ============================================================================ flows (SQLite)

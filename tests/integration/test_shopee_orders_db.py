@@ -110,7 +110,8 @@ def test_grants_are_append_only_for_the_new_tables(owner_engine):
     with owner_engine.connect() as conn:
         for table in NEW_TABLES:
             assert _verbs(conn, RUNTIME_ROLE, table) == {"SELECT", "INSERT"}, table
-        assert _verbs(conn, RUNTIME_ROLE, LINES) == {"SELECT", "INSERT", "UPDATE"}
+        # 156 (D481) adds DELETE on order_lines: the TikTok order_ref re-key drops a raw twin
+        assert _verbs(conn, RUNTIME_ROLE, LINES) == {"SELECT", "INSERT", "UPDATE", "DELETE"}
         if _role_exists(conn, "juli_ops"):
             for table in (*NEW_TABLES, LINES):
                 assert _verbs(conn, "juli_ops", table) == set(), table

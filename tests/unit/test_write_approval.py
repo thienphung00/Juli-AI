@@ -68,6 +68,7 @@ from juli_backend.services.agent_runs import (
 )
 from juli_backend.services.execution.production_write_resolver import PreconditionName
 from juli_backend.services.operations import write_platform_backfill
+from tests.support.migration_tail import deferred_tail_down_revision
 from tests.unit import test_p61f_agent_production_write as p61f
 from tests.unit.test_p61f_agent_production_write import (
     _arm,
@@ -692,7 +693,7 @@ def test_migration_106_fits_alembic_and_the_deferred_tail_moved_onto_it():
     later = (MIGRATIONS / "versions/107_ops_pooled_consent.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
     # ADR-117's 108 then went on top of 107; ADR-118's 109 went on 108 and took the tail.
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
     assert mig.DEFAULT_PLATFORM == WRITE_PLATFORM_TIKTOK
 
 

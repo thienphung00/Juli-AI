@@ -74,6 +74,10 @@ class SkuMetricsDaily(_Silver, Base):
         ),
         CheckConstraint(_PLATFORMS, name="ck_sku_metrics_daily_platform"),
         Index("ix_sku_metrics_daily_item", "shop_id", "item_id", "day"),
+        {
+            "comment": "silver grain: one shop x SKU (variation) x GMT+7 day; no orders or "
+            "clicks below item level (D465); NULL = not sent"
+        },
     )
 
     day: Mapped[date] = mapped_column(Date)
@@ -113,6 +117,7 @@ class AdsKeywordMetricsDaily(_Silver, Base):
         ),
         CheckConstraint(_PLATFORMS, name="ck_ads_keyword_metrics_daily_platform"),
         Index("ix_ads_keyword_metrics_daily_day", "shop_id", "day"),
+        {"comment": "silver grain: one shop x DVHT Shop+ keyword x finished day"},
     )
 
     day: Mapped[date] = mapped_column(Date)
@@ -140,6 +145,7 @@ class AdsKeywordSetting(_Silver, Base):
             name="uq_ads_keyword_settings_key",
         ),
         CheckConstraint(_PLATFORMS, name="ck_ads_keyword_settings_platform"),
+        {"comment": "silver grain: one shop x keyword, the newest settings snapshot"},
     )
 
     campaign_id: Mapped[str] = mapped_column(String(64))

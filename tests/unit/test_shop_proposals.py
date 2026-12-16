@@ -34,6 +34,7 @@ from juli_backend.models.ops import OpsAuditLog
 from juli_backend.models.platform_data import PlatformItem
 from juli_backend.services import shop_proposals as cycle
 from tests.support.builders import make_shop, make_tenant
+from tests.support.migration_tail import deferred_tail_down_revision
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATIONS = REPO / "backend/src/juli_backend/database/migrations"
@@ -66,7 +67,7 @@ def test_migration_109_fits_alembic_and_the_deferred_tail_moved_onto_it():
     # Migration 110 (Ops shop platform) went on 109 and took the deferred tail.
     later = (MIGRATIONS / "versions/110_ops_shop_platform.py").read_text("utf-8")
     assert f'down_revision: str | None = "{mig.revision}"' in later
-    assert 'down_revision: str | None = "153_tba_business_tables"' in BACKFILL.read_text("utf-8")
+    assert deferred_tail_down_revision() in BACKFILL.read_text("utf-8")
 
 
 def test_the_additive_gate_accepts_migration_109_and_its_upgrade_only_adds():

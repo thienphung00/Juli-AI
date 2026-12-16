@@ -155,7 +155,7 @@
   "backend_files_in_two_modules": [],
   "backend_files_without_module": [],
   "migration_heads": [
-   "154_r0_sku_keyword_daily"
+   "156_source_daily_delete_grant"
   ],
   "pages_without_api": [],
   "pages_without_module": [],
@@ -293,7 +293,7 @@
  "counts": {
   "beat": 25,
   "connector_routes": 11,
-  "migrations": 145,
+  "migrations": 146,
   "modules": 18,
   "pages": 52,
   "routes": 382,
@@ -302,7 +302,7 @@
   "tasks": 47
  },
  "meta": {
-  "alembic_head": "154_r0_sku_keyword_daily",
+  "alembic_head": "156_source_daily_delete_grant",
   "repos": [
    "juli-backend",
    "juli-web",
@@ -312,9 +312,9 @@
   ]
  },
  "migrations": {
-  "count": 145,
+  "count": 146,
   "heads": [
-   "154_r0_sku_keyword_daily"
+   "156_source_daily_delete_grant"
   ]
  },
  "modules": [
@@ -341,7 +341,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 709,
+   "files": 710,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -5426,6 +5426,7 @@
     "platform_promotions",
     "shop_health_daily",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
@@ -12811,6 +12812,7 @@
     "platform_promotions",
     "shop_health_daily",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
@@ -12853,6 +12855,7 @@
     "platform_promotions",
     "shop_health_daily",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
@@ -23469,6 +23472,7 @@
     "shop_health_daily",
     "shop_ingestion_state",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -23553,6 +23557,7 @@
     "shop_health_daily",
     "shop_ingestion_state",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -23623,6 +23628,7 @@
     "shop_health_daily",
     "shop_ingestion_state",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -23691,6 +23697,7 @@
     "shop_health_daily",
     "shop_ingestion_state",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -23778,6 +23785,7 @@
     "shop_health_daily",
     "shop_ingestion_state",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -23847,6 +23855,7 @@
     "shop_health_daily",
     "shop_ingestion_state",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shop_rules",
     "shop_subscription_periods",
     "shopee_connector_state",
@@ -24587,7 +24596,7 @@
   [
    "ingest",
    "shopee_analytics",
-   2
+   3
   ],
   [
    "ingest",
@@ -25984,7 +25993,7 @@
     "order_costs": 1,
     "privacy": 1,
     "shop_keywords": 2,
-    "shopee_analytics": 2,
+    "shopee_analytics": 3,
     "shopee_profit": 9,
     "shopee_recommendations": 6,
     "stock_alert": 1
@@ -26014,6 +26023,7 @@
     "platform_promotions",
     "shop_health_daily",
     "shop_keyword_seeds",
+    "shop_metrics_daily",
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shops",
