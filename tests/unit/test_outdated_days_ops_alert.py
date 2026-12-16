@@ -26,8 +26,20 @@ def _env(monkeypatch):
     monkeypatch.setenv("CONNECTOR_MIN_VERSION", "0.0.0")
 
 
-async def _day(session, shop, day: date, *, rows_v: int, built_hours_ago: float) -> None:
+async def _day(
+    session,
+    shop,
+    day: date,
+    *,
+    rows_v: int,
+    built_hours_ago: float,
+    marked_hours_ago: float | None = None,
+) -> None:
     built = NOW.replace(tzinfo=None) - timedelta(hours=built_hours_ago)
+    detail = {materialize.ROWS_VERSION_KEY: rows_v}
+    if marked_hours_ago is not None:
+        marked = NOW - timedelta(hours=marked_hours_ago)
+        detail[materialize.OUTDATED_AT_KEY] = marked.isoformat()
     session.add(
         ShopeeShopMetricsDaily(
             shop_id=shop.id,
@@ -35,7 +47,7 @@ async def _day(session, shop, day: date, *, rows_v: int, built_hours_ago: float)
             order_type="confirmed",
             gmv=Decimal(1),
             complete=True,
-            detail={materialize.ROWS_VERSION_KEY: rows_v},
+            detail=detail,
             built_at=built,
         )
     )
@@ -141,3 +153,24 @@ async def test_run_all_covers_both_platforms_and_one_failure_does_not_stop_the_r
     assert got["shops"] == 3 and got["failed"] == 1 and got["alerts"] == 2
     again = await freshness.run_all(factory, now=NOW, send=False)
     assert again["alerts"] == 0 and again["failed"] == 1  # one row per shop per VN day
+
+
+async def test_outdated_at_decides_not_built_at(session):
+    _u, shop = await make_tenant(session, platform="tiktok")
+    mark = materialize.OUTDATED_MARK
+    await _day(
+        session, shop, date(2026, 12, 1), rows_v=mark, built_hours_ago=720, marked_hours_ago=10
+    )
+    assert await freshness.stale_outdated_days(session, shop.id, now=NOW) == []
+    await _day(
+        session, shop, date(2026, 12, 2), rows_v=mark, built_hours_ago=720, marked_hours_ago=72
+    )
+    assert await freshness.stale_outdated_days(session, shop.id, now=NOW) == [date(2026, 12, 2)]
+
+
+async def test_no_outdated_at_falls_back_to_built_at(session):
+    _u, shop = await make_tenant(session, platform="tiktok")
+    await _day(
+        session, shop, date(2026, 12, 3), rows_v=materialize.OUTDATED_MARK, built_hours_ago=72
+    )
+    assert await freshness.stale_outdated_days(session, shop.id, now=NOW) == [date(2026, 12, 3)]

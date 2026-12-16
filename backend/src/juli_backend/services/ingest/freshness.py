@@ -35,11 +35,10 @@ Batch 1216 A4 (D480): the same alert also lists every shop, Shopee and TikTok, w
 (``shop_metrics_daily``) is still marked outdated (``detail.rows_v`` =
 ``materialize.OUTDATED_MARK``, the mark every failed rebuild leaves) after
 :data:`OUTDATED_ALERT_AFTER` (48 h): a day a rebuild could not fix, so the stored numbers lag the
-source (:func:`stale_outdated_days`). The table has no "marked at" column, and ``mark_outdated``
-leaves ``built_at`` (the last successful build of the day) as it was, so "outdated for more than
-48 h" is read as: marked now AND last built 48 h ago or more, i.e. the nightly rebuild (which runs
-before this alert) has not fixed it for two days. The result goes into the shop's same one audit
-row (key ``outdated_days``) and the e-mail's own section.
+source (:func:`stale_outdated_days`). Age = now - ``detail.outdated_at`` (UTC ISO-8601 of the
+FIRST mark, cleared by a good rebuild); a day marked before that key existed falls back to
+``built_at`` (the last successful build). The result goes into the shop's same one audit row (key
+``outdated_days``) and the e-mail's own section.
 """
 
 from __future__ import annotations
@@ -506,7 +505,8 @@ async def stale_outdated_days(
 ) -> list[date]:
     """A4: the shop's stored days marked outdated (the mark :func:`materialize.mark_outdated` and
     the failure path leave: ``rows_v`` = ``OUTDATED_MARK``, the same value ``outdated_days`` reads)
-    whose last successful build is :data:`OUTDATED_ALERT_AFTER` old or more; oldest first. Both
+    marked :data:`OUTDATED_ALERT_AFTER` ago or more (``detail.outdated_at``, the first mark; a day
+    marked before that key existed: its ``built_at``); oldest first. Both
     platforms: the table is keyed by shop. Read-only."""
     from juli_backend.services.shopee_analytics import materialize, stored
 
@@ -522,13 +522,27 @@ async def stale_outdated_days(
             ShopeeShopMetricsDaily.order_type == stored.ORDER_TYPE,
         )
     )
-    return sorted(
-        day
-        for day, detail, built_at in rows.all()
-        if (detail or {}).get(materialize.ROWS_VERSION_KEY) == materialize.OUTDATED_MARK
-        and built_at is not None
-        and built_at.replace(tzinfo=None) <= cutoff
-    )
+    out: list[date] = []
+    for day, detail, built_at in rows.all():
+        found = detail or {}
+        if found.get(materialize.ROWS_VERSION_KEY) != materialize.OUTDATED_MARK:
+            continue
+        since = _marked_at(found.get(materialize.OUTDATED_AT_KEY)) or built_at
+        if since is not None and since.replace(tzinfo=None) <= cutoff:
+            out.append(day)
+    return sorted(out)
+
+
+def _marked_at(value: object) -> datetime | None:
+    """The first-mark time a rebuild failure stored (UTC ISO-8601); ``None``: absent or unreadable
+    (a day marked before the key existed falls back to ``built_at``)."""
+    if not isinstance(value, str):
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment.astimezone(UTC) if moment.tzinfo else moment
 
 
 async def alert_shop(

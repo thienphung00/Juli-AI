@@ -115,6 +115,7 @@ ROWS_VERSION = 19
 #: the day's known-cost GMV (``shop_profit.known_cost_net_gmv``), the numerator of the gate share
 KNOWN_COST_GMV_KEY = "known_cost_gmv"
 ROWS_VERSION_KEY = "rows_v"
+OUTDATED_AT_KEY = "outdated_at"
 
 
 def outcome_detail(totals: Any) -> dict[str, Any]:
