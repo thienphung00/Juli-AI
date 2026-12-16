@@ -205,12 +205,10 @@ def test_facts_import_paths_same_object() -> None:
 
 
 def test_one_cancel_spelling_set() -> None:
-    from juli_backend.integrations.tiktok import mapping
     from juli_backend.models import order_status as writer
     from juli_backend.services import gold_kpi_envelope_serving as gold
     from juli_backend.services.order_costs import store
 
-    assert mapping.CANCELLED_SPELLINGS is writer.CANCELLED_SPELLINGS
     assert facts.CANCELLED_SPELLINGS is writer.CANCELLED_SPELLINGS
     assert set(facts.CANCELLED_PLATFORM_STATUSES) == set(writer.CANCELLED_SPELLINGS)
     assert gold.CANCELLED_ORDER_STATUSES is facts.CANCELLED_PLATFORM_STATUSES
@@ -335,3 +333,30 @@ async def test_gold_envelope_counts_a_cancel_row_as_cancelled(session: Any, shop
     await session.flush()
     total, cancelled, _, gmv, _ = await _order_day_aggregates(session, shop.id)
     assert (total, cancelled, gmv) == (3, 2, Decimal("100"))
+
+
+def test_tiktok_mapping_reads_the_one_spelling_set_and_imports_cold() -> None:
+    """R1.F3: the mapping's seller-fault rule uses ``models.order_status`` (no private set), and
+    importing the integration package first still works (no import cycle through ``models``)."""
+    import subprocess
+    import sys
+
+    src = Path(__file__).resolve().parents[2] / "backend/src"
+    done = subprocess.run(
+        [sys.executable, "-c", "import juli_backend.integrations.tiktok.mapping"],
+        env={"PYTHONPATH": str(src), "PATH": ""},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr[-400:]
+    from juli_backend.integrations.tiktok.mapping import normalize_order
+
+    for status in ("CANCELLED", "CANCELED", "CANCEL", "cancel"):
+        order = normalize_order(
+            {"order_id": "1", "status": status, "cancellation_initiator": "SELLER"}
+        )
+        assert order["is_seller_fault"] is True, status
+    assert "is_seller_fault" not in normalize_order(
+        {"order_id": "1", "status": "COMPLETED", "cancellation_initiator": "SELLER"}
+    )
