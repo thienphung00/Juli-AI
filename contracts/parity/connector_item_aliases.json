@@ -1,0 +1,7 @@
+{
+  "add_to_cart_buyers": "atc_uv",
+  "add_to_cart_units": "atc_units",
+  "product_card_clicks": "product_clicks",
+  "product_card_impressions": "product_impressions",
+  "uv_to_add_to_cart_rate": "atc_rate"
+}

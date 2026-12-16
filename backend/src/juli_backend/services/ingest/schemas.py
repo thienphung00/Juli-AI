@@ -290,6 +290,50 @@ class ShopeeItemPerformanceRow(RowBase):
         return (self.date, self.item_id)
 
 
+#: R0 (D468, G32): the Data Center item list names its traffic fields differently from the
+#: canonical item-performance row. ONE list, read by both sides: the Connector maps the key to the
+#: value before it posts, the backend test and ``contracts/parity/connector_item_aliases.json``
+#: pin it. Every value is a field of :class:`ShopeeItemPerformanceRow`.
+ITEM_PERFORMANCE_ALIASES: dict[str, str] = {
+    "product_card_clicks": "product_clicks",
+    "product_card_impressions": "product_impressions",
+    "add_to_cart_units": "atc_units",
+    "add_to_cart_buyers": "atc_uv",
+    "uv_to_add_to_cart_rate": "atc_rate",
+}
+
+
+class ShopeeSkuPerformanceRow(RowBase):
+    """``shopee.sku_performance`` (R0, D468): one SKU (a ``models[]`` entry of
+    ``/api/mydata/v4/product/performance/``) x one GMT+7 day. Key: item x model x day.
+
+    Shopee gives no orders count and no traffic (clicks, impressions, visitors) below item level
+    (D465), so the row has no such field (``extra="forbid"`` refuses one). A value Shopee did not
+    send is None, never 0. The repeat-order rates and days live in ``extra``."""
+
+    item_id: ItemId
+    model_id: ItemId
+    model_name: Annotated[str, StringConstraints(max_length=255)] | None = None
+    status: Annotated[str, StringConstraints(max_length=32)] | None = None
+    add_to_cart_units: Count | None = None
+    add_to_cart_buyers: Count | None = None
+    placed_sales: Money | None = None
+    placed_units: Count | None = None
+    placed_buyers: Count | None = None
+    paid_sales: Money | None = None
+    paid_units: Count | None = None
+    paid_buyers: Count | None = None
+    confirmed_sales: Money | None = None
+    confirmed_units: Count | None = None
+    confirmed_buyers: Count | None = None
+    paid_sales_per_buyers: Money | None = None
+    placed_to_paid_buyers_rate: Rate | None = None
+    placed_to_confirmed_buyers_rate: Rate | None = None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.date, self.item_id, self.model_id)
+
+
 class ShopeeShopTrafficRow(RowBase):
     """``shopee.shop_traffic``: ``/api/mydata/traffic/dashboard/*`` per day × device."""
 
@@ -849,6 +893,42 @@ class ShopeeAdsKeywordPeriodRow(ShopeeAdsCampaignPeriodRow):
         # A Connector row names its campaign by id (one key across renames); a file row by name.
         campaign = self.campaign_id or self.campaign_name
         return (campaign, self.item_id, self.keyword, self.keyword_type, self.ordinal)
+
+
+class ShopeeAdsKeywordDailyRow(RowBase):
+    """``shopee.ads_keyword_daily`` (R0, D468): one finished GMT+7 day of one DVHT Shop+ keyword,
+    named as ``/api/pas/v1/report/get/`` (``agg_type`` keyword) names it. Key: day x campaign x
+    keyword x match type. ``ads_keyword_period`` (a window total) is unchanged."""
+
+    campaign_id: ItemId
+    keyword: Annotated[str, StringConstraints(min_length=1, max_length=255)]
+    match_type: _AdsWord | None = None
+    impression: Count | None = None
+    click: Count | None = None
+    cost: Money | None = None
+    broad_gmv: Money | None = None
+    broad_order: Count | None = None
+    direct_gmv: Money | None = None
+    direct_order: Count | None = None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.date, self.campaign_id, self.keyword, self.match_type)
+
+
+class ShopeeAdsKeywordSettingRow(PeriodRowBase):
+    """``shopee.ads_keyword_settings`` (R0, D468): a DVHT Shop+ keyword's settings as the capture
+    day showed them (``list_keyword_with_recommended_price``): bid, match type, state. A snapshot,
+    no metrics. Key: campaign x keyword x match type."""
+
+    campaign_id: ItemId
+    keyword: Annotated[str, StringConstraints(min_length=1, max_length=255)]
+    match_type: _AdsWord | None = None
+    bid_price: Money | None = None
+    recommended_price: Money | None = None
+    keyword_state: _AdsWord | None = None
+
+    def key(self) -> tuple[Any, ...]:
+        return (self.campaign_id, self.keyword, self.match_type)
 
 
 class ShopeePromotionPeriodRow(PeriodRowBase):

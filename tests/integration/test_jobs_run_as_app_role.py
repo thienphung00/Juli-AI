@@ -168,6 +168,13 @@ async def _connector_freshness(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
+async def _ingest_rederive(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.workers.tasks import ingest_rederive
+
+    await ingest_rederive.run_all(ctx.factory)
+    return ctx.factory.scoped
+
+
 async def _reco_refresh(ctx: Ctx) -> set[uuid.UUID]:
     from juli_backend.services import shopee_reco_refresh
 
@@ -264,6 +271,7 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.card_change_verification": (_card_change_verification, ("shopee",)),
     "juli_backend.stock_alert_daily": (_stock_alert, ("shopee",)),
     "juli_backend.connector_freshness_alert": (_connector_freshness, ("shopee",)),
+    "juli_backend.ingest_rederive": (_ingest_rederive, ("shopee",)),
     "juli_backend.shopee_reco_refresh": (_reco_refresh, ("shopee",)),
     "juli_backend.shopee_daily_cards": (_daily_cards, ("shopee",)),
     "juli_backend.shopee_kpi_daily": (_kpi_daily, ("shopee",)),

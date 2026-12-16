@@ -124,6 +124,11 @@ from juli_backend.models.shopee_profit import (
     ShopHealthDaily,
 )
 from juli_backend.models.shopee_recommendations import ShopeeRecoCalibration, ShopeeSimPriorRun
+from juli_backend.models.sku_keyword_daily import (
+    AdsKeywordMetricsDaily,
+    AdsKeywordSetting,
+    SkuMetricsDaily,
+)
 from juli_backend.models.stock_alert import (
     ShopeeSkuTracking,
     ShopeeStockAlertSend,
@@ -142,6 +147,9 @@ from juli_backend.models.trial_signups import TrialSignup
 #: `shop_diagnosis_reports`, `shop_metric_rankings`, the P8-C tables, P10-A's
 #: `decision_reasons` and the P10-B tables on `Base.metadata`.
 _REGISTERED_OUTSIDE_MODELS_PY = (
+    AdsKeywordMetricsDaily,
+    AdsKeywordSetting,
+    SkuMetricsDaily,
     Business,
     BusinessInvite,
     BusinessMember,

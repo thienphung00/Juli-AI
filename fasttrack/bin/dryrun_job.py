@@ -254,6 +254,19 @@ async def _tiktok_raw_refs(session: Any) -> list[uuid.UUID]:
     return out
 
 
+async def _rederive_rows(session: Any) -> list[uuid.UUID]:
+    """The item KPI re-derive (batch 1215 R0.B4): one entry per stored ``item_performance`` row
+    a run would fill from its ``extra`` alias names (read under each Shopee shop's scope)."""
+    from juli_backend.database.tenant_context import with_shop_scope
+    from juli_backend.workers.tasks.ingest_rederive import plan_shop
+
+    out: list[uuid.UUID] = []
+    for shop_id in await _shopee(session):
+        async with with_shop_scope(session, shop_id):
+            out.extend([shop_id] * await plan_shop(session, shop_id))
+    return out
+
+
 JOBS: dict[str, ReadPath] = {
     "juli_backend.reap_abandoned_workflow_runs": _active_runs,
     "juli_backend.daily_impact_reader": _measurable,
@@ -275,6 +288,7 @@ JOBS: dict[str, ReadPath] = {
     "juli_backend.connector_freshness_alert": _connector_shops,
     "juli_backend.tiktok_order_ref_rekey_backfill": _tiktok_raw_refs,
     "juli_backend.sample_shop_reload": _sample_shop,
+    "juli_backend.ingest_rederive": _rederive_rows,
 }
 
 

@@ -100,6 +100,7 @@ paths = [
   "backend/src/juli_backend/services/gold_kpi_envelope_{contract,serving}.py",
   "backend/src/juli_backend/repositories/{bronze,backfill,ingestion_state,analytics}.py",
   "backend/src/juli_backend/models/{ingest,ingestion,platform_data,order_costs,order_status,history}.py",
+  "backend/src/juli_backend/models/sku_keyword_daily.py",  # R0 silver: sku_metrics_daily, ads_keyword_*
   "backend/src/juli_backend/workers/services/**",
   "backend/src/juli_backend/workers/impact_reader/**",
   "backend/src/juli_backend/workers/tasks/{shop_ingestion,cdp_batch_reconcile,processed_events_retention,product_history,businesses_backfill,card_events_backfill,material_analytics_precompute,impact_reader}.py",
@@ -121,6 +122,7 @@ paths = [
   "backend/src/juli_backend/services/ingest/**",
   "backend/src/juli_backend/models/shopee_{connector,fill}.py",
   "backend/src/juli_backend/workers/tasks/connector_freshness_alert.py",
+  "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
   "docs/runbooks/ingest-gateway-runbook.md",
 ]
 exclude = [

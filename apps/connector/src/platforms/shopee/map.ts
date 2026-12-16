@@ -149,7 +149,20 @@ const SHOP_TRAFFIC_FIELDS = [
   "existing_visitors",
   "new_followers",
 ];
+/**
+ * R0.C3 (D468): the real traffic names of the product performance answer and the canonical field each one
+ * sets. The backend holds the same list (`schemas.ITEM_PERFORMANCE_ALIASES`, `contracts/parity/connector_item_aliases.json`);
+ * test/parity-backend.test.ts compares them.
+ */
+export const ITEM_PERFORMANCE_ALIASES: Readonly<Record<string, string>> = {
+  add_to_cart_buyers: "atc_uv",
+  add_to_cart_units: "atc_units",
+  product_card_clicks: "product_clicks",
+  product_card_impressions: "product_impressions",
+  uv_to_add_to_cart_rate: "atc_rate",
+};
 const ITEM_PERFORMANCE_FIELDS: Record<string, string> = {
+  ...ITEM_PERFORMANCE_ALIASES,
   sales: "sales",
   gmv: "sales",
   orders: "orders",
@@ -492,6 +505,63 @@ export function mapItemPerformance(
   });
 }
 
+/** The SKU fields kept as columns of a `sku_performance` row (the backend's `ShopeeSkuPerformanceRow`). */
+const SKU_FIELDS = [
+  "add_to_cart_units",
+  "add_to_cart_buyers",
+  "placed_sales",
+  "placed_units",
+  "placed_buyers",
+  "paid_sales",
+  "paid_units",
+  "paid_buyers",
+  "confirmed_sales",
+  "confirmed_units",
+  "confirmed_buyers",
+  "paid_sales_per_buyers",
+  "placed_to_paid_buyers_rate",
+  "placed_to_confirmed_buyers_rate",
+] as const;
+const SKU_ROW_KEYS = new Set<string>(["id", "name", "status", ...SKU_FIELDS]);
+
+/**
+ * R0.N2 (D468): the `models[]` of each item of a product performance answer, one row per (item, model,
+ * day), or null when no item has a variation. Shopee gives no orders count and no traffic below item level,
+ * so the row has none; a value it did not send is left out (null on the server), never 0.
+ */
+export function mapSkuPerformance(result: unknown, date: string): Mapped | null {
+  if (!isObject(result) || !Array.isArray(result.items)) return null;
+  const rows: Row[] = [];
+  for (const item of result.items) {
+    if (!isObject(item) || !Array.isArray(item.models)) continue;
+    const itemId = itemIdOf(item);
+    if (itemId === undefined) continue;
+    for (const model of item.models) {
+      if (!isObject(model)) continue;
+      const modelId = itemIdOf({ id: model.id });
+      if (modelId === undefined) continue;
+      const row: Row = { date, item_id: itemId, model_id: modelId };
+      const name = itemNameOf(model);
+      if (name) row.model_name = name;
+      if (typeof model.status === "string" && model.status.trim() !== "") row.status = model.status.trim().slice(0, 32);
+      const extra: Row = {};
+      for (const [field, value] of Object.entries(model)) {
+        if (field === "status" || field === "name" || field === "id" || field.endsWith("_pct_diff")) continue;
+        const number = toNumber(value);
+        if ((SKU_FIELDS as readonly string[]).includes(field)) {
+          if (number !== undefined) row[field] = number;
+        } else if (!SKU_ROW_KEYS.has(field)) {
+          addExtra(extra, field, number ?? value);
+        }
+      }
+      if (Object.keys(extra).length) row.extra = extra;
+      rows.push(row);
+    }
+  }
+  if (rows.length === 0) return null;
+  return { dataset: "sku_performance", endpoint: ENDPOINTS.item_performance, date, orderType: null, rows, drift: null };
+}
+
 export function mapShopTraffic(result: unknown, date: string): { rows: Row[]; drift: Drift | null } {
   const drift: Drift = { unexpected: [], missing: [] };
   if (!isObject(result) || !isObject(result.data)) {
@@ -581,9 +651,12 @@ function mapCapturedAllInner(captured: Captured): Mapped[] {
     case "item_by_source":
       mapped = mapItemBySource(result, date, url.searchParams.get("l1_source"));
       break;
-    case "item_performance":
+    case "item_performance": {
       mapped = mapItemPerformance(result, date, orderType ?? "confirmed");
-      break;
+      // R0.N2: the models[] of the same answer are the SKU-day rows (no second request).
+      const skus = mapped.drift ? null : mapSkuPerformance(result, date);
+      return skus ? [{ ...base, ...mapped }, skus] : [{ ...base, ...mapped }];
+    }
     case "shop_traffic":
       mapped = mapShopTraffic(result, date);
       break;

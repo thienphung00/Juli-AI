@@ -867,6 +867,8 @@ def test_beat_schedule_has_exactly_the_expected_entries():
         "sample-shop-reload",
         # batch 9 (D418 / D419): the TikTok card lifecycle tick, about every 15 minutes.
         "tiktok-card-lifecycle",
+        # batch-1215 R0: hourly re-derive of settled Connector days (ingest_rederive).
+        "ingest-rederive",
     }
 
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isPageMessage } from "../src/platforms/shopee/content/messages";
-import { buildSyncPlan, gapBefore, ITEM_SOURCE_PAGES, requestUrl } from "../src/platforms/shopee/sync";
+import { buildSyncPlan, gapBefore, ITEM_PERFORMANCE_MAX_PAGES, ITEM_SOURCE_PAGES, requestUrl } from "../src/platforms/shopee/sync";
 
 const NOW = Date.UTC(2026, 9, 12, 3, 0, 0);
 const Y_START = Date.UTC(2026, 9, 10, 17, 0, 0) / 1000;
@@ -21,7 +21,7 @@ describe("daily sync plan", () => {
 
   it("0.3.19: item pages are on by default", () => {
     const plan = buildSyncPlan(NOW, new Set());
-    expect(plan.filter((p) => p.dataset === "item_performance")).toHaveLength(5);
+    expect(plan.filter((p) => p.dataset === "item_performance")).toHaveLength(ITEM_PERFORMANCE_MAX_PAGES);
     expect(plan.filter((p) => p.dataset === "item_by_source").length).toBeGreaterThan(0);
   });
 
@@ -29,7 +29,7 @@ describe("daily sync plan", () => {
     const plan = buildSyncPlan(NOW, new Set(["traffic_overview"] as const), true);
     expect(plan.some((p) => p.dataset === "traffic_overview")).toBe(false);
     expect(plan.filter((p) => p.dataset === "item_by_source")).toHaveLength(5 * ITEM_SOURCE_PAGES);
-    expect(plan.filter((p) => p.dataset === "item_performance")).toHaveLength(5);
+    expect(plan.filter((p) => p.dataset === "item_performance")).toHaveLength(ITEM_PERFORMANCE_MAX_PAGES);
   });
 
   it("spaces requests at least 2 s apart with jitter", () => {

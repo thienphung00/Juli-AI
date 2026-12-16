@@ -77,7 +77,30 @@ replaces a file row. Rows written before D-5 (file = extension = 2) are ranked b
 column, so no data migration is needed. Each metric post logs one `ingest_source_conflicts` line
 (counts only: `kept_existing`, `replaced_existing`, `same_rank`, `differing`) when it meets rows of
 the other source. The Ads section's own datasets (`ads_campaign_daily`, `ads_campaign_period`,
-`ads_keyword_period`) refuse `order_type: confirmed` (`ads_order_type_confirmed`, D-2).
+`ads_keyword_period`, `ads_keyword_daily`) refuse `order_type: confirmed`
+(`ads_order_type_confirmed`, D-2).
+
+### R0 datasets, settled re-reads and re-derive (batch 1215)
+
+- **New datasets** (Connector 0.3.43+; an older Connector's post of one is refused as `version`
+  by `min_version.dataset_allowed`, every other dataset is unchanged):
+  `sku_performance` -> `sku_metrics_daily` (item x model x day; no SKU orders or traffic, D465),
+  `ads_keyword_daily` -> `ads_keyword_metrics_daily` (day x campaign x keyword x match type; one
+  day per post, placed orders), `ads_keyword_settings` -> `ads_keyword_settings` (the newest
+  snapshot of bid / match type / state). All three carry shop_id, business_id, platform (D467),
+  RLS on `app_current_shop_id()`, juli_app SELECT / INSERT / UPDATE (migration 154).
+- **Settled re-read** (R0.B6): for every daily dataset, a day of the last 7 finished days read
+  less than 24 h after it closed is handed out again once it has settled; the settled read
+  replaces the early one. A capture with no non-zero figure never replaces a settled non-zero
+  row (G1; logged `ingest_capture_refused`, counts only). Yesterday is never a re-read.
+- **Freshness record** (R0.B8): per dataset `last_day`, `complete`, `gaps`, `not_available`
+  (`freshness.dataset_freshness`); a day with no row is a gap, never 0.
+- **Version flag** (R0.B11): `freshness.connector_release` and the alert's `below_release` list a
+  shop below 0.3.43; nothing is refused and `MIN_SUPPORTED` does not move.
+- **Re-derive job** `juli_backend.ingest_rederive` (beat hourly at :17): fills NULL
+  `item_performance` clicks / impressions / add-to-cart from their alias names in `extra`
+  (never replaces a value, never writes 0), per shop in batches of 500, then rebuilds the touched
+  days. Idempotent; dry-run with `fasttrack/bin/dryrun_job.py juli_backend.ingest_rederive`.
 
 ## Juli Connector (Chrome extension)
 

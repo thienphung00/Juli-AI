@@ -229,6 +229,25 @@ CAPTURE_EXTRA_FIGURES: dict[str, tuple[str, ...]] = {
 SETTLED_AFTER_CLOSE = timedelta(days=1)
 
 
+#: R0.B6 (D471): every other daily dataset is read again too once Shopee settles, but only for the
+#: last N finished days -- the Connector's ``SHOP_TOTALS_REFRESH_DAYS`` (7). An older early read
+#: stays read (re-reading the whole 60-day window would cost a request budget for days nobody
+#: looks at). ``order_income`` follows ``order_lines`` (its own rule); the settling datasets keep
+#: their whole-window rule.
+REREAD_SETTLE_DAYS = 7
+
+
+def settle_from(dataset: str, today: date, first: date) -> date | None:
+    """R0.B6: the first window day a read captured before that day settled does not count for
+    (``None``: every early read counts). Settling datasets: the whole window; every other daily
+    dataset: the last :data:`REREAD_SETTLE_DAYS` finished days."""
+    if dataset in SETTLING_DATASETS:
+        return first
+    if dataset in DAILY_DATASETS and dataset != _BY_SETTLEMENTS:
+        return today - timedelta(days=REREAD_SETTLE_DAYS)
+    return None
+
+
 def settled_through(captured_at: datetime) -> date:
     """The last day a capture at ``captured_at`` reads settled: its day closed at least
     :data:`SETTLED_AFTER_CLOSE` before the capture (GMT+7 days)."""
@@ -408,11 +427,14 @@ async def _row_days(
     last: date,
     *,
     settling: bool = False,
+    unsettled_from: date | None = None,
+    ready: date | None = None,
 ) -> set[date]:
     """The window days with a stored ``dataset`` row of ``segment`` written by a post that was not
     partial (fix2 V5: the row's ``raw_payload_id`` names its winning post; a row with none, or
     from a complete post, counts). ``settling`` (batch 8, A4): a row captured before its day
-    settled (:func:`settled_through`) does not count."""
+    settled (:func:`settled_through`) does not count; ``unsettled_from`` .. ``ready`` (R0.B6)
+    limit that to those days (``ready``: the newest day settled by now)."""
     rows = await session.execute(
         select(
             PlatformDailyMetric.day,
@@ -434,7 +456,13 @@ async def _row_days(
         day
         for day, complete, captured_at in rows
         if _read(complete)
-        and not (settling and captured_at is not None and settled_through(captured_at) < day)
+        and not (
+            settling
+            and captured_at is not None
+            and settled_through(captured_at) < day
+            and (unsettled_from is None or day >= unsettled_from)
+            and (ready is None or day <= ready)
+        )
     }
 
 
@@ -486,7 +514,10 @@ async def covered_days(
     early_empty: dict[str, set[date]] = {}
     #: D416: the Connector reads of each settling day (the hole list only)
     reads: dict[str, DayReads] = {}
+    #: R0.B6: the newest day that has settled by now (a day after it can't be read settled yet)
+    ready = min(settled_through(now or datetime.now(UTC)), today - timedelta(days=2))
     for dataset, start, posted_end, source, complete, captured_at, row_count in posts:
+        early: set[date] = set()
         if (
             settle
             and extension_only
@@ -507,6 +538,16 @@ async def covered_days(
             if settle and extension_only and dataset in SETTLING_DATASETS:
                 # batch 8 (A4): a closed day read before it settled is read again
                 end = min(end, settled_through(captured_at))
+            elif settle and extension_only and (cut_from := settle_from(dataset, today, first)):
+                # R0.B6: the other daily datasets, the last REREAD_SETTLE_DAYS finished days only:
+                # a day read before it settled is read again once it has settled (until then the
+                # early read stands, so a same-day run does not read it twice)
+                early = _span(
+                    max(cut_from, settled_through(captured_at) + timedelta(days=1)),
+                    ready,
+                    first,
+                    last,
+                )
             if end < start:
                 continue
             if (
@@ -514,7 +555,9 @@ async def covered_days(
                 and not row_count
                 and read_vn_day(captured_at) - end < AFFILIATE_EMPTY_SETTLED
             ):
-                early_empty.setdefault(dataset, set()).update(_span(start, end, first, last))
+                early_empty.setdefault(dataset, set()).update(
+                    _span(start, end, first, last) - early
+                )
                 continue
         if dataset == _BY_SETTLEMENTS:
             # a payment file import covers its own period (a Connector payment post is dated the
@@ -530,7 +573,7 @@ async def covered_days(
             # R6: a multi-day post reads no single day (shop totals: by its rows below). The span
             # as posted counts: a D-1..D post cut to D-1 above is still a multi-day post.
             continue
-        covered.setdefault(dataset, set()).update(_span(start, end, first, last))
+        covered.setdefault(dataset, set()).update(_span(start, end, first, last) - early)
     if early_empty:
         # D379: an affiliate KOL / product / commission day answered empty soon after the day while
         # the shop's affiliate dashboard shows orders or sales that day is not read: it stays a
@@ -551,6 +594,9 @@ async def covered_days(
         rows_by_source,
         first,
         last,
+        settling=settle and extension_only,
+        unsettled_from=settle_from("traffic_overview", today, first),
+        ready=ready,
     )
     covered["flash_sale"] = await _row_days(
         session,
@@ -561,6 +607,9 @@ async def covered_days(
         rows_by_source,
         first,
         last,
+        settling=settle and extension_only,
+        unsettled_from=settle_from("flash_sale", today, first),
+        ready=ready,
     )
     if extension_only:
         for dataset in sorted(_BY_POSTS_AND_ROWS):
@@ -574,7 +623,10 @@ async def covered_days(
                     rows_by_source,
                     first,
                     last,
-                    settling=settle and dataset in SETTLING_DATASETS,
+                    settling=settle,
+                    unsettled_from=settle_from(dataset, today, first),
+                    # the settling datasets keep their own rule (every early row is a hole)
+                    ready=None if dataset in SETTLING_DATASETS else ready,
                 )
             )
         # C1: a day the Connector read only from the order list, with lines that name no item
@@ -869,6 +921,34 @@ async def reread_only_days(
     return out
 
 
+def freshness_fields(
+    covered: dict[str, set[date]],
+    datasets: dict[str, dict[str, list[str]]],
+    not_available: dict[str, dict[str, str]],
+    early: dict[str, set[date]],
+) -> dict[str, dict[str, object]]:
+    """R0 (D468, C4): ``freshness`` of the v2 answer, per daily dataset: ``last_day`` (newest read
+    day, ISO or None), ``complete`` (no gap left in its window), ``gaps`` (the hole days, as in
+    ``datasets``), ``unavailable`` (day -> reason Shopee does not answer) and ``reread_days`` (days
+    read before Shopee settled them, to read again). Additive: an older Connector ignores it."""
+    out: dict[str, dict[str, object]] = {}
+    for dataset in (
+        *(d for d in DAILY_DATASETS if d not in SNAPSHOT_DATASETS),
+        *sorted(REREAD_ONLY_DATASETS),
+    ):
+        gaps = list(datasets.get(dataset, {}).get("missing", []))
+        read = covered.get(dataset, set())
+        last = max(read) if read else None
+        out[dataset] = {
+            "last_day": last.isoformat() if last else None,
+            "complete": not gaps,
+            "gaps": gaps,
+            "unavailable": dict(not_available.get(dataset, {})),
+            "reread_days": sorted(d.isoformat() for d in early.get(dataset, set())),
+        }
+    return out
+
+
 def wants_v2(connector_version: str | None) -> bool:
     """True when the asking Connector (>= 0.3.38) gets the v2 answer."""
     return min_version.at_least(connector_version, min_version.VERSION_0_3_38)
@@ -916,6 +996,7 @@ async def read_days(
     datasets = missing_by_dataset(covered, today, long=v2, skip=skip)
     if v2:
         datasets.pop("product_period", None)  # snapshot-like (scope 2.3)
+    reread: dict[str, list[date]] = {}
     if min_version.at_least(connector_version, REREAD_ONLY_VERSION):
         reread = await reread_only_days(session, shop_id, platform, today)
         for dataset, early in reread.items():
@@ -936,6 +1017,14 @@ async def read_days(
         )
         if not_available:
             answer["not_available"] = not_available
+        # R0 (C4): days read before they settled = read at all, but not read settled
+        read_any = await covered_days(
+            session, shop_id, platform, today, now=now, window=LONG_WINDOW_DAYS, settle=False
+        )
+        early_reads = {d: read_any.get(d, set()) - covered.get(d, set()) for d in SETTLING_DATASETS}
+        if min_version.at_least(connector_version, REREAD_ONLY_VERSION):
+            early_reads.update({d: set(days) for d, days in reread.items()})
+        answer["freshness"] = freshness_fields(covered, datasets, not_available, early_reads)
     unsettled: Sequence[tuple[str, date]] = await unsettled_orders(
         session, shop_id, platform, now=now
     )

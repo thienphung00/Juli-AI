@@ -69,7 +69,10 @@ export function mapItemLists(job: ReaderJob, responses: ReaderResponse[]): Mappe
       const answers = responses.filter((r) => r.day === day && r.endpoint === dataset);
       const ok = answers.filter((r) => classify(r.status, r.body) === "ok");
       if (ok.length === 0) continue;
-      const mapped = ok.flatMap((r) => mapCapturedAll({ url: r.url, body: r.body, capturedAt: r.capturedAt }));
+      const all = ok.flatMap((r) => mapCapturedAll({ url: r.url, body: r.body, capturedAt: r.capturedAt }));
+      // R0.N2: the models[] of an item_performance answer map to sku_performance rows: a post of their own
+      const mapped = all.filter((m) => m.dataset === dataset);
+      const skuPosts = all.filter((m) => m.dataset === "sku_performance");
       const first = mapped[0];
       if (!first) continue;
       const drifted = mapped.find((m) => m.drift);
@@ -84,6 +87,8 @@ export function mapItemLists(job: ReaderJob, responses: ReaderResponse[]): Mappe
       const whole = groups.every((group) => group.length > 0 && listWhole(group));
       const nowMs = Math.max(...ok.map((r) => r.capturedAt));
       out.push(flagDay({ ...first, rows: mapped.flatMap((m) => m.rows) }, whole, job, nowMs));
+      const skuFirst = skuPosts[0];
+      if (skuFirst) out.push(flagDay({ ...skuFirst, rows: skuPosts.flatMap((m) => m.rows) }, whole, job, nowMs));
     }
   }
   return out;

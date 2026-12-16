@@ -126,6 +126,10 @@ TABLE_CLASSIFICATION_MAP = {
     ("public", "ingest_tokens"): "tenant_direct",
     ("public", "ingest_raw_payloads"): "tenant_direct",
     ("public", "platform_daily_metrics"): "tenant_direct",
+    # R0 (D467, migration 154): silver SKU-day and daily ads-keyword rows + keyword settings
+    ("public", "sku_metrics_daily"): "tenant_direct",
+    ("public", "ads_keyword_metrics_daily"): "tenant_direct",
+    ("public", "ads_keyword_settings"): "tenant_direct",
     # ADR-117 (migration 108): Shopee Seller Centre files beside the daily table --
     # period totals, items / variations, Shopee's product flags, promotion programs.
     ("public", "platform_period_metrics"): "tenant_direct",

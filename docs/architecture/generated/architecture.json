@@ -43,6 +43,12 @@
    "task": "juli_backend.credential_refresh_beat"
   },
   {
+   "entry": "ingest-rederive",
+   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "schedule": "crontab(minute=17)",
+   "task": "juli_backend.ingest_rederive"
+  },
+  {
    "entry": "ops-audit-retention",
    "file": "backend/src/juli_backend/workers/celery_app.py",
    "schedule": "crontab(hour=20",
@@ -149,7 +155,7 @@
   "backend_files_in_two_modules": [],
   "backend_files_without_module": [],
   "migration_heads": [
-   "153_tba_business_tables"
+   "154_r0_sku_keyword_daily"
   ],
   "pages_without_api": [],
   "pages_without_module": [],
@@ -285,18 +291,18 @@
   "POST /v1/ingest/{platform}/{dataset}"
  ],
  "counts": {
-  "beat": 24,
+  "beat": 25,
   "connector_routes": 11,
-  "migrations": 144,
+  "migrations": 145,
   "modules": 18,
   "pages": 52,
   "routes": 382,
   "services": 74,
-  "tables": 154,
-  "tasks": 46
+  "tables": 157,
+  "tasks": 47
  },
  "meta": {
-  "alembic_head": "153_tba_business_tables",
+  "alembic_head": "154_r0_sku_keyword_daily",
   "repos": [
    "juli-backend",
    "juli-web",
@@ -306,9 +312,9 @@
   ]
  },
  "migrations": {
-  "count": 144,
+  "count": 145,
   "heads": [
-   "153_tba_business_tables"
+   "154_r0_sku_keyword_daily"
   ]
  },
  "modules": [
@@ -328,14 +334,14 @@
   },
   {
    "description": "Juli Connector (Chrome extension apps/connector) + its backend intake gateway (routes + services/ingest)",
-   "files": 269,
+   "files": 277,
    "layer": "platform",
    "module": "connector",
    "repo": "juli-backend"
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 708,
+   "files": 709,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -349,7 +355,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 141,
+   "files": 142,
    "layer": "contract",
    "module": "data",
    "repo": "juli-backend"
@@ -5399,6 +5405,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -5419,7 +5427,9 @@
     "shop_health_daily",
     "shop_keyword_seeds",
     "shopee_connector_state",
-    "shopee_connector_token_state"
+    "shopee_connector_token_state",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -9358,6 +9368,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -9397,7 +9409,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -9415,6 +9429,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -9454,7 +9470,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12391,6 +12409,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -12427,7 +12447,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12447,6 +12469,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -12498,7 +12522,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12516,6 +12542,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -12555,7 +12583,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12573,6 +12603,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -12612,7 +12644,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12632,6 +12666,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -12671,7 +12707,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12691,6 +12729,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -12730,7 +12770,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12748,6 +12790,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -12768,7 +12812,9 @@
     "shop_health_daily",
     "shop_keyword_seeds",
     "shopee_connector_state",
-    "shopee_connector_token_state"
+    "shopee_connector_token_state",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12786,6 +12832,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -12806,7 +12854,9 @@
     "shop_health_daily",
     "shop_keyword_seeds",
     "shopee_connector_state",
-    "shopee_connector_token_state"
+    "shopee_connector_token_state",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12828,6 +12878,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -12864,7 +12916,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12888,6 +12942,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -12924,7 +12980,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -12948,6 +13006,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -12984,7 +13044,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -13006,6 +13068,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -13042,7 +13106,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -13064,6 +13130,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -13100,7 +13168,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -13122,6 +13192,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -13158,7 +13230,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -13182,6 +13256,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -13218,7 +13294,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -13242,6 +13320,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -13278,7 +13358,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -13302,6 +13384,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -13338,7 +13422,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -13363,6 +13449,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "card_events",
     "ingest_dataset_status",
@@ -13399,7 +13487,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -14173,6 +14263,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -14223,7 +14315,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -14244,6 +14338,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -14294,7 +14390,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -14315,6 +14413,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -14365,7 +14465,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -14586,6 +14688,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -14636,7 +14740,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -14657,6 +14763,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -14707,7 +14815,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -14728,6 +14838,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -14778,7 +14890,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -15264,6 +15378,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -15314,7 +15430,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -18543,6 +18661,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "content_analyses",
@@ -18580,6 +18700,8 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily",
     "source_metrics_daily",
     "stock_history"
    ]
@@ -18599,6 +18721,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "content_analyses",
@@ -18636,6 +18760,8 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily",
     "source_metrics_daily",
     "stock_history"
    ]
@@ -18655,6 +18781,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "content_analyses",
@@ -18692,6 +18820,8 @@
     "shopee_connector_state",
     "shopee_connector_token_state",
     "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily",
     "source_metrics_daily",
     "stock_history"
    ]
@@ -21736,6 +21866,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -21786,7 +21918,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -22001,6 +22135,8 @@
    ],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "card_events",
@@ -22051,7 +22187,9 @@
     "shopee_fill_jobs",
     "shopee_plan_base_snapshots",
     "shopee_reco_calibrations",
-    "shopee_sim_prior_runs"
+    "shopee_sim_prior_runs",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -23292,6 +23430,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "business_invites",
@@ -23333,7 +23473,9 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_reco_calibrations"
+    "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -23372,6 +23514,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "business_invites",
@@ -23413,7 +23557,9 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_reco_calibrations"
+    "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -23438,6 +23584,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "business_invites",
@@ -23479,7 +23627,9 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_reco_calibrations"
+    "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -23502,6 +23652,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "business_invites",
@@ -23543,7 +23695,9 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_reco_calibrations"
+    "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -23585,6 +23739,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "business_invites",
@@ -23626,7 +23782,9 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_reco_calibrations"
+    "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -23650,6 +23808,8 @@
    "tables_direct": [],
    "tables_via_services": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "agent_messages",
     "business_invites",
@@ -23691,7 +23851,9 @@
     "shop_subscription_periods",
     "shopee_connector_state",
     "shopee_connector_token_state",
-    "shopee_reco_calibrations"
+    "shopee_reco_calibrations",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -25831,6 +25993,8 @@
    "service": "ingest",
    "tables": [
     "ads_change_log",
+    "ads_keyword_metrics_daily",
+    "ads_keyword_settings",
     "affiliate_lines",
     "ingest_dataset_status",
     "ingest_pairing_codes",
@@ -25851,7 +26015,9 @@
     "shop_health_daily",
     "shop_keyword_seeds",
     "shopee_connector_state",
-    "shopee_connector_token_state"
+    "shopee_connector_token_state",
+    "shops",
+    "sku_metrics_daily"
    ]
   },
   {
@@ -26827,6 +26993,20 @@
    "table": "ads_change_log"
   },
   {
+   "file": "backend/src/juli_backend/models/sku_keyword_daily.py",
+   "model": "AdsKeywordMetricsDaily",
+   "module": "data",
+   "schema": "public",
+   "table": "ads_keyword_metrics_daily"
+  },
+  {
+   "file": "backend/src/juli_backend/models/sku_keyword_daily.py",
+   "model": "AdsKeywordSetting",
+   "module": "data",
+   "schema": "public",
+   "table": "ads_keyword_settings"
+  },
+  {
    "file": "backend/src/juli_backend/models/shopee_profit.py",
    "model": "ShopeeAffiliateLine",
    "module": "shopee",
@@ -27716,6 +27896,13 @@
    "table": "shops"
   },
   {
+   "file": "backend/src/juli_backend/models/sku_keyword_daily.py",
+   "model": "SkuMetricsDaily",
+   "module": "data",
+   "schema": "public",
+   "table": "sku_metrics_daily"
+  },
+  {
    "file": "backend/src/juli_backend/models/shopee_metrics.py",
    "model": "ShopeeSourceMetricsDaily",
    "module": "metrics",
@@ -27925,6 +28112,12 @@
    "fn": "execute_approved_tool",
    "module": "cards",
    "task": "juli_backend.execute_approved_tool"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/ingest_rederive.py",
+   "fn": "ingest_rederive",
+   "module": "connector",
+   "task": "juli_backend.ingest_rederive"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/material_analytics_precompute.py",
