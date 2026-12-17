@@ -294,8 +294,7 @@ async def compute_demo_main_kpis_payload(
         kpi["as_of"] = entry["as_of"]
         kpi["stale"] = entry["stale"]
 
-    # Build identity block for masking (preserves PII for local processing,
-    # masked before public response via mask_public_analytics_envelope)
+    # Identity block (the public analytics masker that once read it is gone, CL-S1)
     identity: dict[str, Any] = {}
     if shop:
         identity["shop_display_name"] = shop.shop_name or f"Shop {shop.id}"
@@ -308,8 +307,7 @@ async def compute_demo_main_kpis_payload(
         "currency": currency,
         "identity": identity,
         "kpis": kpis,
-        # Top level, not meta: mask_public_analytics_envelope pops meta wholesale, and
-        # a freshness signal nobody can read defeats the point of emitting it.
+        # Top level, not meta: a freshness signal nobody can read defeats the point of emitting it.
         "source_freshness": source_freshness,
         "meta": {
             "source_partitions": ["silver.orders", "analytics_performance_intervals"],

@@ -68,7 +68,7 @@ that is still lying around; `NoProductsForShop` is deleted with it.
 producer writes a subject yet -- #1701 backfilled every existing
 `action_cards` row to `subject_type='unscoped'`/`subject_id=''` precisely
 because none existed, and `services/action_cards/persist.py` (the scoring
-persist path) and `services/seeds/demo_tenant.py` still name neither column.
+persist path) still names neither column.
 Subject-scoped emission is #1703. Until #1703 lands, EVERY card refuses
 approval with `CardSubjectNotApprovable` (409). That refusal is the point --
 it is the honest replacement for silently binding the seller's best-selling
