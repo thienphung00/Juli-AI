@@ -179,3 +179,41 @@ def test_stock_alert_job_awaits_refresh_once_for_all_shops(
     summary = asyncio.run(scenario())
     assert (summary.shops, summary.failed) == (2, 2)
     assert refresh_calls == [{"force": True}]  # one read for the run, not one per shop
+
+
+# -- R1-double-day-copy-kpi (A8): expected_move reads the facts calendar ----------------------
+
+
+def _old_all_double_days(first: date, last: date, pad: int = 1) -> frozenset[date]:
+    """The copy that lived in expected_move before R1 (pinned as the old values)."""
+    from datetime import timedelta
+
+    out: set[date] = set()
+    for year in range(first.year, last.year + 1):
+        for month in range(1, 13):
+            centre = date(year, month, month)
+            out |= {centre + timedelta(k) for k in range(-pad, pad + 1)}
+    return frozenset(out)
+
+
+@pytest.mark.parametrize("pad", [0, 1, 2])
+@pytest.mark.parametrize(
+    ("first", "last"),
+    [
+        (date(2024, 2, 29), date(2024, 3, 3)),
+        (date(2025, 12, 20), date(2026, 1, 5)),
+        (date(2023, 1, 1), date(2027, 12, 31)),
+    ],
+)
+def test_all_double_days_values_unchanged(first: date, last: date, pad: int) -> None:
+    from juli_backend.services.shopee_kpi import expected_move
+
+    assert expected_move.all_double_days(first, last, pad) == _old_all_double_days(first, last, pad)
+
+
+def test_all_double_days_has_no_private_double_day_rule() -> None:
+    from juli_backend.services.shopee_kpi import expected_move
+
+    src = inspect.getsource(expected_move.all_double_days)
+    assert "date(year, month, month)" not in src
+    assert "calendar" in src
