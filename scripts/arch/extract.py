@@ -67,6 +67,248 @@ def glob_to_regex(glob: str) -> re.Pattern[str]:
     return re.compile("".join(out))
 
 
+# ---------------------------------------------------------------- table access (ETL-V2)
+SQL_IDENT = r'"?[A-Za-z_]\w*"?(?:\."?[A-Za-z_]\w*"?)?'
+RAW_INSERT = re.compile(rf"\bINSERT\s+INTO\s+({SQL_IDENT})", re.I)
+RAW_UPDATE = re.compile(rf"\bUPDATE\s+(?:ONLY\s+)?({SQL_IDENT})\s+(?:AS\s+\w+\s+)?SET\b", re.I)
+RAW_DELETE = re.compile(rf"\bDELETE\s+FROM\s+(?:ONLY\s+)?({SQL_IDENT})", re.I)
+RAW_READ = re.compile(rf"\b(?:FROM|JOIN)\s+({SQL_IDENT})", re.I)
+RAW_SELECT = re.compile(r"\bSELECT\b", re.I)
+RAW_UPSERT = re.compile(r"\bON\s+CONFLICT\b", re.I)
+CORE_WRITE = {
+    "insert": "insert",
+    "pg_insert": "insert",
+    "sqlite_insert": "insert",
+    "update": "update",
+    "delete": "delete",
+}
+ORM_WRITE = {"add": "add", "add_all": "add", "merge": "merge", "delete": "delete"}
+BULK_WRITE = {
+    "bulk_insert_mappings": "insert",
+    "bulk_save_objects": "insert",
+    "bulk_update_mappings": "update",
+}
+READ_METHODS = {"query", "get", "select_from", "join", "outerjoin"}
+# A model class handed to a helper named like a write (``_upsert_silver(session, Model, ...)``):
+# the file naming the model is the writer, the helper only receives the class.
+HELPER_WRITE = (
+    ("upsert", "upsert"),
+    ("replace", "upsert"),
+    ("insert", "insert"),
+    ("delete", "delete"),
+)
+SA_PREFIXES = ("sa", "sqlalchemy", "pg", "postgresql", "sqlite")
+
+
+def _scope_nodes(scope: ast.AST):
+    """Every node of one function (or module) body, not descending into nested defs."""
+    stack = list(ast.iter_child_nodes(scope))
+    while stack:
+        n = stack.pop()
+        yield n
+        if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            stack.extend(ast.iter_child_nodes(n))
+
+
+def _scopes(tree: ast.AST):
+    """(qualified name, scope node) for the module and every function; methods as Class.method."""
+    yield "<module>", tree
+
+    def walk(node: ast.AST, prefix: str):
+        for ch in ast.iter_child_nodes(node):
+            if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                q = f"{prefix}{ch.name}"
+                yield q, ch
+                yield from walk(ch, q + ".")
+            elif isinstance(ch, ast.ClassDef):
+                yield from walk(ch, f"{prefix}{ch.name}.")
+            else:
+                yield from walk(ch, prefix)
+
+    yield from walk(tree, "")
+
+
+def _call_name(call: ast.Call) -> str | None:
+    f = call.func
+    if isinstance(f, ast.Name):
+        return f.id
+    if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id in SA_PREFIXES:
+        return f.attr
+    return None
+
+
+def table_access_of(
+    tree: ast.AST,
+    name_to_table: dict[str, str],
+    unique_attr: dict[str, str],
+    known_tables: dict[str, str],
+) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]], dict[str, set[str]]]:
+    """Write sites (function, op, table), read sites (function, table) and calls per function.
+
+    ``name_to_table``: names this file can use for a model (imports and its own classes).
+    ``unique_attr``: model class name -> table, only where the class name is unique in the tree.
+    ``known_tables``: raw-SQL spelling (bare or schema.table, lower case) -> table.
+    Static and best effort: a row reached through a helper's return value is not followed.
+    """
+    writes: set[tuple[str, str, str]] = set()
+    reads: set[tuple[str, str]] = set()
+    calls_in: dict[str, set[str]] = {}
+
+    def ref(n: ast.AST | None) -> str | None:
+        """A model class (or its ``__table__``, or a column of it) named by an expression."""
+        if isinstance(n, ast.Name):
+            return name_to_table.get(n.id)
+        if isinstance(n, ast.Attribute):
+            if n.attr == "__table__":
+                return ref(n.value)
+            if isinstance(n.value, ast.Name):
+                if n.value.id in name_to_table:
+                    return name_to_table[n.value.id]  # a column: Model.col
+                return unique_attr.get(n.attr)  # module.Model
+        return None
+
+    def tables_in(expr: ast.AST) -> set[str]:
+        out: set[str] = set()
+        for c in ast.walk(expr):
+            if not isinstance(c, ast.Call):
+                continue
+            if _call_name(c) == "select":
+                out |= {t for a in c.args if (t := ref(a))}
+            elif isinstance(c.func, ast.Attribute) and c.func.attr in ("query", "get"):
+                if c.args and (t := ref(c.args[0])):
+                    out.add(t)
+        return out
+
+    for qual, scope in _scopes(tree):
+        nodes = list(_scope_nodes(scope))
+        docstrings = {
+            id(s.value)
+            for s in nodes
+            if isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)
+        }
+        calls_in[qual] = {
+            c.func.id if isinstance(c.func, ast.Name) else c.func.attr
+            for c in nodes
+            if isinstance(c, ast.Call) and isinstance(c.func, (ast.Name, ast.Attribute))
+        }
+        # variables bound to a model row: built here (constructed) or loaded (select/get/query)
+        built: dict[str, str] = {}
+        loaded: dict[str, str] = {}
+        for n in nodes:
+            targets: list[ast.AST] = []
+            value: ast.AST | None = None
+            if isinstance(n, ast.Assign):
+                targets, value = n.targets, n.value
+            elif isinstance(n, ast.AnnAssign) and n.value is not None:
+                targets, value = [n.target], n.value
+            elif isinstance(n, (ast.For, ast.AsyncFor)):
+                targets, value = [n.target], n.iter
+            if value is None:
+                continue
+            names = [t.id for t in targets if isinstance(t, ast.Name)]
+            core = value.value if isinstance(value, ast.Await) else value
+            if isinstance(core, ast.Call) and isinstance(core.func, ast.Name):
+                if t := name_to_table.get(core.func.id):
+                    built.update(dict.fromkeys(names, t))
+                    continue
+            found = tables_in(value)
+            if len(found) == 1:
+                loaded.update(dict.fromkeys(names, next(iter(found))))
+        rows = {**built, **loaded}
+
+        def row_tables(arg: ast.AST) -> set[str]:
+            out: set[str] = set()
+            for c in ast.walk(arg):
+                if isinstance(c, ast.Call) and isinstance(c.func, ast.Name):
+                    if t := name_to_table.get(c.func.id):
+                        out.add(t)
+                elif isinstance(c, ast.Name) and c.id in rows:
+                    out.add(rows[c.id])
+            return out
+
+        upsert_here = False
+        for n in nodes:
+            if isinstance(n, ast.Call):
+                nm = _call_name(n)
+                callee = n.func.id if isinstance(n.func, ast.Name) else getattr(n.func, "attr", "")
+                if callee not in {*CORE_WRITE, *ORM_WRITE, *BULK_WRITE} and not callee.startswith(
+                    "on_conflict"
+                ):
+                    for word, op in HELPER_WRITE:
+                        if word in callee.lower():
+                            for a in n.args:
+                                if isinstance(a, (ast.Name, ast.Attribute)) and (t := ref(a)):
+                                    writes.add((qual, op, t))
+                            break
+                if nm in CORE_WRITE and n.args and (t := ref(n.args[0])):
+                    writes.add((qual, CORE_WRITE[nm], t))
+                elif nm == "select":
+                    reads |= {(qual, t) for a in n.args if (t := ref(a))}
+                if isinstance(n.func, ast.Attribute):
+                    attr = n.func.attr
+                    val = n.func.value
+                    if (
+                        attr in ("insert", "update", "delete")
+                        and isinstance(val, ast.Attribute)
+                        and val.attr == "__table__"
+                        and (t := ref(val))
+                    ):
+                        writes.add((qual, attr, t))  # Model.__table__.insert()
+                    if attr in ORM_WRITE and n.args:
+                        for t in row_tables(n.args[0]):
+                            writes.add((qual, ORM_WRITE[attr], t))
+                    if attr in BULK_WRITE and n.args and (t := ref(n.args[0])):
+                        writes.add((qual, BULK_WRITE[attr], t))
+                    if attr in READ_METHODS and n.args and (t := ref(n.args[0])):
+                        reads.add((qual, t))
+                    if attr.startswith("on_conflict_do_"):
+                        upsert_here = True
+            elif isinstance(n, ast.Return) and isinstance(n.value, ast.Call):
+                # ``return Model(...)``: a factory whose caller adds the row (still an insert site)
+                if isinstance(n.value.func, ast.Name) and (t := name_to_table.get(n.value.func.id)):
+                    writes.add((qual, "build", t))
+            elif isinstance(n, ast.Assign):
+                for tg in n.targets:  # row.attr = value on a loaded row is an ORM update
+                    if (
+                        isinstance(tg, ast.Attribute)
+                        and isinstance(tg.value, ast.Name)
+                        and tg.value.id in loaded
+                    ):
+                        writes.add((qual, "update", loaded[tg.value.id]))
+        if upsert_here:  # on_conflict may sit in a later statement than the insert()
+            for w in [w for w in writes if w[0] == qual and w[1] == "insert"]:
+                writes.discard(w)
+                writes.add((qual, "upsert", w[2]))
+        # raw SQL inside string literals (docstrings excluded)
+        for n in nodes:
+            text = None
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docstrings:
+                text = n.value
+            elif isinstance(n, ast.JoinedStr):
+                text = " ".join(v.value for v in n.values if isinstance(v, ast.Constant)) or None
+            if not text or len(text) < 12:
+                continue
+            upsert = bool(RAW_UPSERT.search(text))
+            for m in RAW_INSERT.finditer(text):
+                if t := known_tables.get(m.group(1).replace('"', "").lower()):
+                    writes.add((qual, "upsert" if upsert else "insert", t))
+            for m in RAW_UPDATE.finditer(text):
+                if t := known_tables.get(m.group(1).replace('"', "").lower()):
+                    writes.add((qual, "update", t))
+            for m in RAW_DELETE.finditer(text):
+                if t := known_tables.get(m.group(1).replace('"', "").lower()):
+                    writes.add((qual, "delete", t))
+            # FROM/JOIN count as a read only in a statement that SELECTs (prose says "from X" too)
+            for m in (
+                RAW_READ.finditer(RAW_DELETE.sub("DELETE ", text))
+                if RAW_SELECT.search(text)
+                else []
+            ):
+                if t := known_tables.get(m.group(1).replace('"', "").lower()):
+                    reads.add((qual, t))
+    return sorted(writes), sorted(reads), calls_in
+
+
 def extract(root: Path, config: Path | None = None) -> dict:
     ROOT = Path(root).resolve()
     CFG = tomllib.loads((config or ROOT / "architecture.toml").read_text(encoding="utf-8"))
@@ -153,12 +395,15 @@ def extract(root: Path, config: Path | None = None) -> dict:
         return found[0] if len(found) == 1 else None
 
     mod_files: Counter = Counter()
+    file_modules: list[list[str | None]] = []  # [path, module or None] per counted file (ETL-V1)
     backend_unowned, backend_double = [], []
     for rel in TRACKED:
         owners = owners_of(rel)
         # tests and our own output are not counted (the output would make the count chase itself)
-        if not rel.startswith(("tests/", GENERATED_DIR)) and len(owners) == 1:
-            mod_files[owners[0]] += 1
+        if not rel.startswith(("tests/", GENERATED_DIR)):
+            file_modules.append([rel, owners[0] if len(owners) == 1 else None])
+            if len(owners) == 1:
+                mod_files[owners[0]] += 1
         if rel.startswith(BE + "/"):
             if not owners:
                 backend_unowned.append(rel)
@@ -199,11 +444,16 @@ def extract(root: Path, config: Path | None = None) -> dict:
                     out.append((a.name, []))
         return out
 
+    parsed: dict[str, ast.AST | None] = {}
+
     def parse(rel: str):
-        try:
-            return ast.parse(read(rel))
-        except SyntaxError:
-            return None
+        # one parse per file: the tables, services, routes and table-access passes share it
+        if rel not in parsed:
+            try:
+                parsed[rel] = ast.parse(read(rel))
+            except SyntaxError:
+                parsed[rel] = None
+        return parsed[rel]
 
     # ---------------------------------------------------------------- tables
     tables, class_to_table = [], {}
@@ -296,6 +546,104 @@ def extract(root: Path, config: Path | None = None) -> dict:
                 imports=dict(deps),
             )
         )
+
+    # ------------------------------------------------- table access: writers and readers (ETL-V2)
+    # One row per write/read site {file, function, op}. The writer unit is the FILE holding the
+    # site, tagged with its architecture.toml module. A repository helper counts as the repository
+    # file; ``via_callers`` lists (best effort) the files that import that repository and call the
+    # helper, so the json shows who drives it without moving the write to them.
+    class_count = Counter(cls for (_m, cls) in class_to_table)
+    unique_attr = {cls: t for (_m, cls), t in class_to_table.items() if class_count[cls] == 1}
+    known_tables: dict[str, str] = {}
+    bare_names: dict[str, set[str]] = defaultdict(set)
+    for q in class_to_table.values():
+        known_tables[q.lower()] = q
+        bare_names[q.split(".")[-1].lower()].add(q)
+    for bare, qualified in bare_names.items():
+        if bare not in known_tables and len(qualified) == 1:
+            known_tables[bare] = next(iter(qualified))
+    access_files: dict[str, dict] = {}
+    for view, rel in VIEW:
+        if not (view.startswith(BE + "/") and view.endswith(".py")):
+            continue
+        if "/models/" in view or "/database/migrations/" in view:
+            continue
+        tree = parse(rel)
+        if not tree:
+            continue
+        own_mod = rel[len("backend/src/") : -3].replace("/", ".")
+        names = dict(model_classes_by_module.get(own_mod, {}))
+        imports: list[tuple[int, str, list[str]]] = []
+        for n in ast.walk(tree):
+            if isinstance(n, ast.ImportFrom):
+                mod = SHIMS.get(n.module or "", n.module or "")
+                imports.append((n.level, mod, [a.name for a in n.names]))
+                for a in n.names:
+                    t = model_classes_by_module.get(mod, {}).get(a.name) or unique_attr.get(a.name)
+                    if t:
+                        names[a.asname or a.name] = t
+        w, r, calls_in = table_access_of(tree, names, unique_attr, known_tables)
+        access_files[rel] = dict(
+            writes=w,
+            reads=r,
+            calls_in=calls_in,
+            imports=imports,
+            classes=sorted(n.name for n in tree.body if isinstance(n, ast.ClassDef)),
+        )
+
+    def drives(caller: dict, repo_rel: str) -> bool:
+        stem = Path(repo_rel).stem
+        repo_classes = set(access_files[repo_rel]["classes"])
+        for level, mod, names_ in caller["imports"]:
+            tail = mod.split(".")[-1]
+            if mod.endswith(f"repositories.{stem}") or (level and tail == stem):
+                return True
+            if tail == "repositories" and (stem in names_ or repo_classes & set(names_)):
+                return True
+        return False
+
+    def via_callers(repo_rel: str, function: str) -> list[str]:
+        info = access_files[repo_rel]
+        reach = {function.split(".")[-1]}
+        grew = True
+        while grew:  # helpers called by other functions of the same repository file
+            grew = False
+            for qual, called in info["calls_in"].items():
+                short = qual.split(".")[-1]
+                if short not in reach and called & reach:
+                    reach.add(short)
+                    grew = True
+        reach -= {"<module>", "__init__"}
+        return sorted(
+            rel
+            for rel, other in access_files.items()
+            if rel != repo_rel
+            and not rel.startswith(f"{BE}/repositories/")
+            and any(c & reach for c in other["calls_in"].values())
+            and drives(other, repo_rel)
+        )
+
+    table_access: dict[str, dict] = {
+        t: dict(write_sites=[], read_sites=[]) for t in sorted(set(class_to_table.values()))
+    }
+    for rel in sorted(access_files):
+        info = access_files[rel]
+        in_repo = rel.startswith(f"{BE}/repositories/")
+        for fn, op, t in info["writes"]:
+            table_access[t]["write_sites"].append(
+                dict(
+                    file=rel,
+                    function=fn,
+                    op=op,
+                    module=module_of(rel),
+                    via_callers=via_callers(rel, fn) if in_repo else [],
+                )
+            )
+        for fn, t in info["reads"]:
+            table_access[t]["read_sites"].append(dict(file=rel, function=fn, module=module_of(rel)))
+    for body in table_access.values():
+        body["writer_files"] = sorted({s["file"] for s in body["write_sites"]})
+        body["reader_files"] = sorted({s["file"] for s in body["read_sites"]})
 
     # ---------------------------------------------------------------- routes
     def ev(n, consts):
@@ -776,6 +1124,13 @@ def extract(root: Path, config: Path | None = None) -> dict:
         ),
         pages_without_api=sorted(f"{p['app']}:{p['url']}" for p in page_rows if not p["routes"]),
         migration_heads=heads,
+        tables_with_multiple_writers={
+            t: b["writer_files"] for t, b in table_access.items() if len(b["writer_files"]) > 1
+        },
+        tables_written_never_read=sorted(
+            t for t, b in table_access.items() if b["writer_files"] and not b["reader_files"]
+        ),
+        tables_without_writer=sorted(t for t, b in table_access.items() if not b["writer_files"]),
     )
     counts = dict(
         modules=len(modules),
@@ -799,6 +1154,8 @@ def extract(root: Path, config: Path | None = None) -> dict:
         service_edges=sorted([a, b, c] for (a, b), c in svc_edges.items()),
         routes=routes,
         tables=sorted(tables, key=lambda t: (t["schema"], t["table"], t["model"])),
+        table_access=table_access,
+        file_modules=sorted(file_modules),
         tasks=tasks,
         beat=beat,
         migrations=migrations,
