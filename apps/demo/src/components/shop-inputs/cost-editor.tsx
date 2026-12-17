@@ -48,14 +48,6 @@ function whenText(row: { readonly set_by: string | null; readonly set_by_user_id
 const box: CSSProperties = { border: "1px solid #e6e1e6", borderRadius: 10, padding: 12, display: "flex", flexDirection: "column", gap: 8 };
 const line: CSSProperties = { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" };
 
-/** What the row's button saves: the pack, the cost, or both. */
-function saveLabel(pack: string | undefined, cost: string | undefined): string {
-  const hasPack = (pack ?? "").trim() !== "";
-  const hasCost = parseCost(cost ?? "") !== null;
-  if (hasPack && hasCost) return "Lưu hệ số và giá vốn";
-  return hasCost && !hasPack ? "Lưu giá vốn" : "Lưu hệ số";
-}
-
 export function CostEditor({ api }: { readonly api: BuilderApi }) {
   const [products, setProducts] = useState<readonly PickerProduct[]>([]);
   const [itemId, setItemId] = useState("");
@@ -283,9 +275,6 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
                       aria-label={`Hệ số gói ${row.name ?? "Mặc định"}`}
                       inputMode="numeric"
                       onChange={(e) => setPacks((p) => ({ ...p, [key]: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") void savePack(key);
-                      }}
                       style={{ width: 60 }}
                       value={packs[key] ?? ""}
                     />
@@ -301,9 +290,8 @@ export function CostEditor({ api }: { readonly api: BuilderApi }) {
                       value={rowCosts[key] ?? ""}
                     />
                     <button onClick={() => void savePack(key)} type="button">
-                      {saveLabel(packs[key], rowCosts[key])}
+                      Lưu hệ số
                     </button>
-                    {row.unit_cost !== null ? <span className="sd-muted" data-testid="pack-needed">Cần hệ số gói</span> : null}
                   </>
                 ) : (
                   <span>×{row.pack_count}</span>

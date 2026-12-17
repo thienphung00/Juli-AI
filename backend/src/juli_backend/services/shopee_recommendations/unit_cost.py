@@ -89,10 +89,7 @@ def unit_cost(
         cogs = components_cost(components, dict(rules.sku_cost))
     else:
         single = resolve_unit_cost(rules, scope=scope, base=base, item=item_id)
-        # ETL-G3: with the pack unknown the cost would count once (factor 1): not a known cost
-        # until the seller states the pack (the engine's ``resolve_costs`` reads the same way)
-        unknown = source == SOURCE_UNKNOWN
-        cogs = None if single is None or unknown else single * pack
+        cogs = None if single is None else single * pack
     packaging = next(
         (
             v
