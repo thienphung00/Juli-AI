@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.database.tenant_context import with_shop_scope
 from juli_backend.models.decision_reasons import ACTION_REJECT, DecisionReason
+from juli_backend.models.ingest import IngestToken
 from juli_backend.models.models import (
     ActionCard,
     Shop,
@@ -45,6 +46,7 @@ from juli_backend.models.ops import (
     OpsShopSettings,
 )
 from juli_backend.models.shop_diagnosis import ShopDailyStream, ShopDiagnosisReport
+from juli_backend.models.shopee_connector import ShopeeConnectorState, ShopeeConnectorTokenState
 from juli_backend.services.ops import overrides as ov
 from juli_backend.services.ops.access import is_sqlite, ops_role
 from juli_backend.services.ops.masking import STAFF_DOMAIN
@@ -385,14 +387,9 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
             ).where(TikTokCredential.shop_id == shop_id)
         )
     ).all()
-    if not creds:
-        row.connection = CONN_NONE
-    elif any(
+    tiktok_ok = any(
         status == "active" and (expires is None or expires > now) for status, expires, _ in creds
-    ):
-        row.connection = CONN_OK
-    else:
-        row.connection = CONN_EXPIRED
+    )
 
     def count(model: Any, *where: Any) -> Any:
         return select(func.count()).select_from(model).where(*where).scalar_subquery()
@@ -404,6 +401,20 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         await session.execute(
             select(
                 newest(TikTokSyncState.last_success_at, TikTokSyncState.shop_id == shop_id),
+                # B10 / D10: a Connector-fed shop's connection and last fetch (ingest tokens,
+                # Connector heartbeats), in the same statement
+                count(IngestToken, IngestToken.shop_id == shop_id),
+                count(
+                    IngestToken,
+                    IngestToken.shop_id == shop_id,
+                    IngestToken.revoked_at.is_(None),
+                    IngestToken.expires_at > now,
+                ),
+                newest(ShopeeConnectorState.heartbeat_at, ShopeeConnectorState.shop_id == shop_id),
+                newest(
+                    ShopeeConnectorTokenState.heartbeat_at,
+                    ShopeeConnectorTokenState.shop_id == shop_id,
+                ),
                 newest(ShopDiagnosisReport.built_at, ShopDiagnosisReport.shop_id == shop_id),
                 count(
                     ActionCard,
@@ -435,7 +446,11 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         )
     ).one()
     (
-        row.last_poll_at,
+        tiktok_poll_at,
+        tokens,
+        live_tokens,
+        shop_beat,
+        token_beat,
         row.last_diagnosis_at,
         cards_open,
         approved,
@@ -444,6 +459,9 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
         stream_through,
         report_through,
     ) = numbers
+    row.connection = _connection(bool(creds), tiktok_ok, int(tokens or 0), int(live_tokens or 0))
+    polls = [t for t in (tiktok_poll_at, shop_beat, token_beat) if t is not None]
+    row.last_poll_at = max(polls) if polls else None
     row.cards_open = int(cards_open or 0)
     row.cards_approved_30d = int(approved or 0)
     row.cards_rejected_30d = int(rejected or 0)
@@ -468,6 +486,16 @@ async def _shop_numbers(session: AsyncSession, row: ShopRow, now: datetime) -> N
     row.extra["permissions"] = status_from_credentials(
         [(scopes, status) for status, _, scopes in creds]
     ).to_json()
+
+
+def _connection(has_creds: bool, tiktok_ok: bool, tokens: int, live_tokens: int) -> str:
+    """A shop is connected through a live TikTok credential or a live Connector ingest token (not
+    revoked, not expired); with only dead ones it is ``expired``; with neither, ``none``."""
+    if tiktok_ok or live_tokens:
+        return CONN_OK
+    if has_creds or tokens:
+        return CONN_EXPIRED
+    return CONN_NONE
 
 
 def _gmv_last_days(report: Any, days: int) -> float | None:
@@ -691,7 +719,12 @@ def _overview_body(
     connected = [r for r in rows if r.connection != CONN_NONE]
     approved = sum(r.cards_approved_30d for r in rows)
     rejected = sum(r.cards_rejected_30d for r in rows)
-    generated = [r.generated_at for r in rows if r.generated_at is not None]
+    # D10: the header's time is the oldest summary among ``ok`` shops (as :func:`_data_through`),
+    # so a not-connected or expired shop's old summary (never refreshed) does not pin it; all shops
+    # only when none is ``ok``
+    generated = [
+        r.generated_at for r in rows if r.connection == CONN_OK and r.generated_at is not None
+    ] or [r.generated_at for r in rows if r.generated_at is not None]
     return {
         # D27.1: the OLDEST summary shown ("cập nhật lúc"), and the last analytics day.
         "generated_at": (min(generated) if generated else current).isoformat(),

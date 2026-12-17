@@ -4,7 +4,9 @@ the keyword roles those shops are missing (batch-1201-c M2).
 ``juli_backend.shopee_layer4_rebuild`` (default queue, nightly 22:27 UTC = 05:27 UTC+7, after the
 TikTok layer-4 rebuild): ``services/shopee_analytics/nightly.run_shopee_rebuild`` rebuilds each
 active Shopee shop's data days of the last 14 days, one session per shop; a failing shop is logged
-(type, step, frames) and never stops the rest. Bounded by the task timeout below.
+(type, step, frames) and never stops the rest. Bounded by the task timeout below. Each shop's Ops
+Tổng quan summary is refreshed after its rebuild (D10: Connector-fed shops have no daily diagnosis
+build to refresh it).
 
 Before the rebuild, ``services/shop_keywords/role_job.run_assign_roles`` gives every enabled
 keyword seed with no role one (the fixed rules; no Connector post or Ops action needed). The two
@@ -20,6 +22,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 from juli_backend.core.observability import describe_error as describe
+from juli_backend.services.ops import overview
 from juli_backend.services.shop_keywords import role_job
 from juli_backend.services.shopee_analytics import nightly
 from juli_backend.workers.celery_app import celery_app
@@ -50,7 +53,9 @@ async def _run(factory: nightly.SessionFactory) -> dict[str, int]:
     today = (datetime.now(UTC) + _SHOP_UTC_OFFSET).date()
     try:
         report = await asyncio.wait_for(
-            nightly.run_shopee_rebuild(factory, today=today),
+            nightly.run_shopee_rebuild(
+                factory, today=today, summary_fn=overview.refresh_shop_summary
+            ),
             timeout=nightly.TIMEOUT_SECONDS,
         )
     except TimeoutError:
