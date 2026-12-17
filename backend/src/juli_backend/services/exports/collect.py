@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.database.tenant_context import with_tenant_scope
+from juli_backend.facts import calendar as sale_calendar
 from juli_backend.models.shopee_plans import PLAN_DRAFT, PLAN_EXECUTED
 from juli_backend.services.exports import ke_hoach_xlsx as kh
 from juli_backend.services.exports import report_calc as calc
@@ -617,6 +618,7 @@ async def _stock_facts(
 ) -> tuple[dict[tuple[str, str], stock_data.SkuState], date]:
     """The stock alert's own facts of every variation (``stock_alert.data.load_states``: Kho hàng
     first, then sellable; its sell rate and its days-left walk), keyed (item id, model id)."""
+    await sale_calendar.refresh_or_base(session)  # R1-S1: an edited sale day reaches "Theo SKU"
     moment = now.astimezone(UTC).replace(tzinfo=None) if now.tzinfo else now
     today = stock_basis.local_day(moment)
     states, _catalog = await stock_data.load_states(session, shop_id, today, moment)
@@ -1099,6 +1101,7 @@ async def stock_rows_of(
     cards and the draft plan's (``stock_alert.restock``), by product then variation."""
     from juli_backend.services.stock_alert import restock
 
+    await sale_calendar.refresh_or_base(session)  # R1-S1: an edited sale day reaches the export
     needs, _products = await restock.shop_needs(session, shop_id, now)
     rows = [
         kh.StockRow(

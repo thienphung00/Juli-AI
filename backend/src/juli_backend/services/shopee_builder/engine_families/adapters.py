@@ -10,6 +10,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
 
+from juli_backend.core.money import ONE, ZERO
 from juli_backend.services.shopee_builder import specs as sp
 from juli_backend.services.shopee_builder.engine.contract import Band, Basis, MaxDiscount, OfferCost
 from juli_backend.services.shopee_builder.engine_families import common, evidence
@@ -34,9 +35,6 @@ from juli_backend.services.shopee_recommendations.bundle_tiers import (
 from juli_backend.services.shopee_recommendations.env import RecoEnv
 from juli_backend.services.shopee_recommendations.model import Candidate
 from juli_backend.services.shopee_recommendations.prediction import Lift, predict_lift
-
-ZERO = Decimal(0)
-ONE = Decimal(1)
 
 #: ``Lift.source`` (prediction.py) -> the engine's basis
 _BASIS: dict[str, Basis] = {

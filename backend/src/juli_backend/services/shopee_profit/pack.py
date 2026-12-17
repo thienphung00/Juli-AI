@@ -5,14 +5,15 @@ G500001), so a SKU's giá vốn is the cost of ONE item and a sold unit costs ``
 them. A listing with no SKU of its own (a multi-product combo) has a bill of materials instead:
 component SKU x quantity. Packaging is per ORDER LINE and is never multiplied here.
 
-``pack_count_from_name`` is the default the seller template shows and the profit reads until the
-seller says otherwise: "Combo 3 hộp" 3, "combo 10 hộp size L" 10, "Combo 2 30cm x5m" 2, "Set 3 ..."
-3; any other name 1. Only the words "combo" and "set" count - a "Bộ 2 màu" or a size such as
-"30cm" is not a pack.
+``pack_count_from_name`` (parser in ``core.pack_text``, re-exported here) is the default the
+seller template shows and the profit reads until the seller says otherwise: "Combo 3 hộp" 3,
+"combo 10 hộp size L" 10, "Combo 2 30cm x5m" 2, "Set 3 ..." 3; any other name 1. Only the words
+"combo" and "set" count - a "Bộ 2 màu" or a size such as "30cm" is not a pack.
 
 ``line_pack_count`` (R0.B12) is the order-line profit reading only: it adds a bare "xN" and fills
-an empty variation name from the catalogue names of the line's variation SKU. The builder, the
-seller template and the unit-cost readers keep ``pack_count_from_name``.
+an empty variation name from the catalogue names of the line's variation SKU. The builder and
+the seller template keep ``pack_count_from_name``; the unit-cost readers use
+``pack_count_of_line_name``.
 """
 
 from __future__ import annotations
@@ -23,52 +24,35 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from juli_backend.services.shopee_profit.money import ZERO
+from juli_backend.core.money import ZERO
+from juli_backend.core.pack_text import (
+    MAX_PACK_COUNT,
+    pack_count_from_name,
+    pack_count_of_line_name,
+)
 
-#: A pack larger than this is not a pack count (a typo in a name, a size).
-MAX_PACK_COUNT = 100
-_PACK = re.compile(r"(?<!\w)(?:combo|set)\s*(\d{1,3})(?!\d)")
+__all__ = [
+    "MAX_PACK_COUNT",
+    "SOURCE_NAME",
+    "SOURCE_SET",
+    "SOURCE_SINGLE",
+    "SOURCE_UNKNOWN",
+    "Component",
+    "components_cost",
+    "line_pack_count",
+    "line_pack_unknown",
+    "measure_from_text",
+    "pack_count_from_name",
+    "pack_count_of_line_name",
+    "parse_components",
+    "price_per_measure",
+]
 
 SOURCE_SET = "set"
 SOURCE_NAME = "name"
 SOURCE_SINGLE = "single"
-
-
-def pack_count_from_name(name: str | None) -> int | None:
-    """The pack count a variation name states ("Combo 3 hộp" -> 3), else ``None``."""
-    if not name:
-        return None
-    text = unicodedata.normalize("NFC", name).casefold()
-    match = _PACK.search(text)
-    if match is None:
-        return None
-    count = int(match.group(1))
-    return count if 1 <= count <= MAX_PACK_COUNT else None
-
-
-#: R0.B12: a bare multiplier ("x3", "Hộp X2", "×4"): the x stands alone (not inside a word) and
-#: the number ends the token. ``NxN`` dimensions ("30x40", "30 x 40cm") and sizes ("x5m") are not
-#: packs: a digit right before the x, or a letter right after the number, rules it out.
-_BARE_X = re.compile(r"(?<![\w.,])[x×]\s?(\d{1,3})(?![\d\w.,])")
-_DIGIT_BEFORE = re.compile(r"\d\s*$")
-
-
-def _bare_pack(text: str) -> int | None:
-    for match in _BARE_X.finditer(text):
-        if _DIGIT_BEFORE.search(text[: match.start()]):
-            continue  # "30 x 40": a dimension
-        count = int(match.group(1))
-        return count if 2 <= count <= MAX_PACK_COUNT else None
-    return None
-
-
-def pack_count_of_line_name(name: str | None) -> int | None:
-    """R0.B12, the order-line profit reading of a variation name: "combo N" / "set N" first
-    (:func:`pack_count_from_name`, unchanged), then a bare "xN" as pack N; ``None`` otherwise."""
-    named = pack_count_from_name(name)
-    if named is not None or not name:
-        return named
-    return _bare_pack(unicodedata.normalize("NFC", name).casefold())
+#: D487: a line whose variant cannot be resolved (shown as unknown, costed as one item).
+SOURCE_UNKNOWN = "unknown"
 
 
 def line_pack_count(variation_name: str | None, sku_names: Sequence[str | None] = ()) -> int | None:
@@ -80,6 +64,16 @@ def line_pack_count(variation_name: str | None, sku_names: Sequence[str | None] 
         return pack_count_of_line_name(variation_name)
     counts = {pack_count_of_line_name(n) for n in sku_names if n and n.strip()}
     return counts.pop() if len(counts) == 1 else None
+
+
+def line_pack_unknown(variation_name: str | None, sibling_names: Sequence[str | None] = ()) -> bool:
+    """D488: a variant is pack-unknown only when its own name states no pack while at least one
+    sibling variant of the same product does. A product no variant of which states a pack is a
+    genuine single ("Màu đỏ" next to "Màu xanh"), never unknown. Call it only after the variant's
+    own name (and any seller rule) failed to give a count."""
+    if variation_name and pack_count_of_line_name(variation_name) is not None:
+        return False
+    return any(pack_count_of_line_name(n) is not None for n in sibling_names if n and n.strip())
 
 
 _MEASURE = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(ml|l|lít|lit|g|gr|kg)(?![a-z])")
@@ -156,8 +150,3 @@ def components_cost(
             return None
         total += unit * component.qty
     return total
-
-
-def pack_cogs(unit_cost: Decimal | None, pack_count: int) -> Decimal | None:
-    """Cost of one sold unit that holds ``pack_count`` single items."""
-    return None if unit_cost is None else unit_cost * pack_count

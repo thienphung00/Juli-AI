@@ -50,6 +50,7 @@ from juli_backend.services.shopee_profit.order_profit import (
     counts_in_product_sales,
     profit_lines,
 )
+from juli_backend.services.shopee_profit.pack import SOURCE_UNKNOWN
 
 KEYWORD_ROLE_LABELS = {
     "chinh": "Chính",
@@ -69,6 +70,8 @@ PRICE_MARGIN_NAME = "Biên ở giá bán"
 FINAL_MARGIN_NAME = "Biên cuối"
 FINAL_FROM_PRODUCT = "theo tỉ lệ của sản phẩm"
 NOT_COUNTED = "chưa tính"
+#: dictionary.md `analytics.pack.unknown`
+PACK_UNKNOWN_LABEL = "Chưa rõ hệ số gói"
 #: the product page states no assumed giá vốn (ADR-122 d.12, as the builder, P92 B-7.1)
 COST_MISSING_LABEL = "Chưa tính"
 RATES_DAYS = 30
@@ -313,6 +316,9 @@ def sku_waterfall(
                     "packaging_source": view.costs.packaging_source.get(sku),
                     "pack_count": view.costs.pack_count.get(sku, 1),
                     "pack_source": view.costs.pack_source.get(sku),
+                    "pack_label": PACK_UNKNOWN_LABEL
+                    if view.costs.pack_source.get(sku) == SOURCE_UNKNOWN
+                    else None,
                     "bom": sku in view.costs.bom,
                     "label": None
                     if real
@@ -875,6 +881,7 @@ def catalogue_cost_rows(
                     "packaging_source": "real" if uc.packaging is not None else "assumed",
                     "pack_count": uc.pack_count,
                     "pack_source": uc.pack_source,
+                    "pack_label": PACK_UNKNOWN_LABEL if uc.pack_source == SOURCE_UNKNOWN else None,
                     "bom": uc.bom,
                     "label": None if uc.known else NOT_COUNTED,
                 },

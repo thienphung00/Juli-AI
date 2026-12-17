@@ -89,6 +89,9 @@ paths = [
   "docs/chi-so/**",
   "backend/src/juli_backend/api/routes/demo_analytics.py",
   "backend/src/juli_backend/services/{scoring,impact,card_measure}/**",
+  # R1-S1 (D459, D470): the L1 facts library and the sale calendar it reads
+  "backend/src/juli_backend/facts/**",
+  "backend/src/juli_backend/models/sale_calendar.py",
 ]
 
 [module.data]
@@ -110,6 +113,9 @@ paths = [
   "docs/product/data-platform/**",
   "docs/integrations/tiktok_corpora/**",
   "scripts/{extract_tiktok_fixtures}.py",
+  # R1-S1 (D470): the daily sale-calendar check (seed + spike log lines)
+  "backend/src/juli_backend/services/sale_calendar_check.py",
+  "backend/src/juli_backend/workers/tasks/sale_calendar_check.py",
 ]
 
 [module.connector]

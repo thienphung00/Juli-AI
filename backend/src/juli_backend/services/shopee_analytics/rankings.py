@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from juli_backend.core.money import opt_decimal
 from juli_backend.services.shop_diagnosis.confidence import Confidence, volume_label
 from juli_backend.services.shop_diagnosis.config import ShopDiagnosisConfig
 from juli_backend.services.shopee_analytics import funnel
@@ -174,10 +175,6 @@ def _ratio(value: Any) -> int | float | None:
     return frac(value)
 
 
-def _dec(value: Any) -> Decimal | None:
-    return None if value is None else Decimal(str(value))
-
-
 def _funnel_sum(rows: Any) -> tuple[Decimal | None, Decimal | None]:
     """Views and clicks summed over flow rows (the residual row has none); None when no row
     reports them."""
@@ -231,8 +228,8 @@ def _product_m(view: PeriodView, pid: str, source: str, sub: str | None) -> M | 
                 None,
                 ZERO,
                 extra={"views": agg.views, "clicks": agg.clicks},
-                views=_dec(agg.views),
-                clicks=_dec(agg.clicks),
+                views=opt_decimal(agg.views),
+                clicks=opt_decimal(agg.clicks),
             )
         if table is None:
             return None
@@ -245,8 +242,8 @@ def _product_m(view: PeriodView, pid: str, source: str, sub: str | None) -> M | 
             None,
             ZERO,
             extra={"views": row.views, "clicks": row.clicks},
-            views=_dec(row.views),
-            clicks=_dec(row.clicks),
+            views=opt_decimal(row.views),
+            clicks=opt_decimal(row.clicks),
         )
     if source == "ads":
         fig = view.ads.product_figures.get(pid)
@@ -312,16 +309,16 @@ def _cell_products(view: PeriodView, source: str, sub: str | None) -> M:
         return M(
             a.gmv if a else ZERO,
             a.orders if a else ZERO,
-            views=_dec(a.views) if a else None,
-            clicks=_dec(a.clicks) if a else None,
+            views=opt_decimal(a.views) if a else None,
+            clicks=opt_decimal(a.clicks) if a else None,
         )
     if source in FLOW_SOURCES:
         row = view.flows.shop.row(source) if view.flows else None
         return M(
             row.gmv if row else ZERO,
             Decimal(row.orders) if row else ZERO,
-            views=_dec(row.views) if row else None,
-            clicks=_dec(row.clicks) if row else None,
+            views=opt_decimal(row.views) if row else None,
+            clicks=opt_decimal(row.clicks) if row else None,
         )
     if source == "ads":
         d = view.data.ads_daily

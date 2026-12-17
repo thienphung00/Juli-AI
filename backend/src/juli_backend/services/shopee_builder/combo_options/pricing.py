@@ -29,6 +29,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.shopee_builder.combo_options import config
 from juli_backend.services.shopee_builder.combo_options.models import (
     ComboOption,
@@ -39,7 +40,6 @@ from juli_backend.services.shopee_builder.combo_options.models import (
 from juli_backend.services.shopee_builder.variations import Rates, unit_margin
 from juli_backend.services.shopee_recommendations.unit_cost import UnitCost
 
-ZERO = Decimal(0)
 HUNDRED = Decimal(100)
 
 

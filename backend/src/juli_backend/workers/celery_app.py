@@ -290,6 +290,13 @@ celery_app.conf.update(
             "task": "juli_backend.shopee_layer4_rebuild",
             "schedule": crontab(hour=22, minute=27),
         },
+        # R1-S1 (D470): seed missing sale-calendar years, log GMV spikes on days the
+        # calendar misses.
+        # 01:33 UTC = 08:33 GMT+7; minute 33 is used by no slot above. Default queue.
+        "sale-calendar-check": {
+            "task": "juli_backend.sale_calendar_check",
+            "schedule": crontab(hour=1, minute=33),
+        },
         # b5 (owner #335): the reviewer sample shop's window moves to end yesterday (GMT+7), no
         # CLI. 17:30 UTC = 00:30 GMT+7, after the VN day closes; hour 17 is used by no slot above.
         # Writes only THE sample shop (migration 150's owner function). Default queue.

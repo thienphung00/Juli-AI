@@ -14,7 +14,7 @@ turns the price into a price per comparable unit:
 | item  | 1 sold unit    | nothing readable: the pack count of the listing      |
 
 The pack multiplier is the "combo N" / "set N" of the pack parser the variations use
-(``shopee_profit.pack.pack_count_from_name``) or an explicit "N hộp / N chai"; it multiplies a
+(``core.pack_text.pack_count_from_name``) or an explicit "N hộp / N chai"; it multiplies a
 stated content ("2 chai 500ml" = 1000 ml). Only listings with the SAME unit as the product are
 compared. Heuristic by design: a title the parser cannot read falls back to ``item`` and is then
 only compared with other ``item`` listings, never guessed into another unit.
@@ -27,7 +27,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import cast
 
-from juli_backend.services.shopee_profit.pack import pack_count_from_name
+from juli_backend.core.pack_text import MAX_PACK_COUNT, pack_count_from_name
 
 UNITS: dict[str, dict[str, object]] = {
     "hop": {"label": "hộp", "per": 1, "per_label": "giá / hộp"},
@@ -37,14 +37,13 @@ UNITS: dict[str, dict[str, object]] = {
     "cuon": {"label": "cuộn", "per": 1, "per_label": "giá / cuộn"},
     "item": {"label": "sản phẩm", "per": 1, "per_label": "giá / sản phẩm"},
 }
-MAX_MULTIPLIER = 100
+MAX_MULTIPLIER = MAX_PACK_COUNT
 
 _NUM = r"(\d{1,6}(?:[.,]\d{1,2})?)"
 _CONTENT = re.compile(_NUM + r"\s*(ml|lit|l|kg|gram|gr|g|cai|chiec|mieng|vien|cuon)(?![a-z0-9])")
 _BOXES = re.compile(r"(?<!\w)(\d{1,3})\s*(?:hop|chai|tui|goi|lo|tuyp|tube)(?![a-z])")
 _BOX_WORD = re.compile(r"(?<![a-z])hop(?![a-z])")
 _BOX_THEN_COUNT = re.compile(r"(?<![a-z])hop\s*(\d{2,4})(?!\d|\s*(?:ml|g|kg|l)\b)")
-_MULTI = re.compile(r"(?<![a-z0-9])(?:combo|set)\s*(\d{1,3})(?!\d)")
 _STOP = frozenset(
     {
         "cho", "va", "voi", "cua", "cac", "mot", "la", "co", "the", "loai", "bo", "set", "combo",

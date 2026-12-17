@@ -40,6 +40,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import ZERO
 from juli_backend.models.models import AnalyticsPerformanceInterval
 from juli_backend.models.shopee_metrics import RESIDUAL_ITEM
 from juli_backend.services.metrics.registry import REASON_ADS_SCOPE_MISSING
@@ -72,7 +73,6 @@ SUM_SOURCES: Mapping[str, Channel] = {
 SHOP_TAB_SOURCE = "trang_shop"
 #: the residual source row (``chenh_lech_nguon``): the scope's total minus the sources
 RESIDUAL_SOURCE = "chenh_lech_nguon"
-ZERO = Decimal(0)
 
 
 def _money(value: float) -> Decimal:

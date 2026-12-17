@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.api.capability_gate import require_capability
+from juli_backend.api.routes.ops_shopee_dashboards import window_or_422
 from juli_backend.api.routes.shopee_analytics_common import (
     REFUSALS,
     DateQ,
@@ -42,15 +43,6 @@ OrderType = Literal["placed", "paid", "confirmed"]
 FromDay = Annotated[date | None, Query(alias="from")]
 ToDay = Annotated[date | None, Query(alias="to")]
 MAX_MIN_VOLUME = 10_000_000
-
-
-def _window(start: date | None, end: date | None, latest: date | None) -> dash.DateRange:
-    try:
-        return dash.resolve_range(start, end, latest)
-    except dash.InvalidRange as exc:
-        raise HTTPException(
-            status_code=422, detail={"code": "invalid_range", "message": str(exc)}
-        ) from None
 
 
 @router.get("/keywords")
@@ -96,7 +88,7 @@ async def seller_flows(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     shop_id = shop.id
-    window = _window(start, end, await dash.latest_day(session, shop_id, "traffic_overview"))
+    window = window_or_422(start, end, await dash.latest_day(session, shop_id, "traffic_overview"))
     return await dash.flows(session, shop_id, window, order_type)
 
 
@@ -109,7 +101,7 @@ async def seller_ads(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     shop_id = shop.id
-    window = _window(start, end, await dash.latest_day(session, shop_id, "traffic_overview"))
+    window = window_or_422(start, end, await dash.latest_day(session, shop_id, "traffic_overview"))
     return await dash.ads(session, shop_id, window, order_type)
 
 
@@ -122,7 +114,7 @@ async def seller_promotions(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     shop_id = shop.id
-    window = _window(start, end, await dash.latest_day(session, shop_id, "promotion_daily"))
+    window = window_or_422(start, end, await dash.latest_day(session, shop_id, "promotion_daily"))
     return await dash.promotions(session, shop_id, window, order_type)
 
 

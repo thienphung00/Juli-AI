@@ -284,6 +284,12 @@ missing, draft per Design context, then add a keyed entry here in the same chang
 - VI: Shop của bạn hiện đạt
 - Definition: Lead-in sentence fragment above the hero KPI value, narrating the number instead of displaying it bare. The formatted value completes the sentence.
 
+**`analytics.pack.unknown`**
+- EN: Pack unknown
+- VI: Chưa rõ hệ số gói
+- _Avoid_: Mặc định 1 (presents a guess as a fact), Không xác định
+- Definition: Label on a product's cost when an order line's variation could not be resolved (SKU shared by different packs, or no catalogue variation). The cost still counts one item per unit and does not change; show the label only, no caption.
+
 **`analytics.back_to_gmv`**
 - EN: Back to GMV (TikTok)
 - VI: Về GMV (TikTok)

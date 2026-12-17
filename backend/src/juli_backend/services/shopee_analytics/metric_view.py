@@ -43,6 +43,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import ZERO, rate_div
 from juli_backend.services.metrics.registry import (
     REASON_SOURCE_BREAKDOWN_MISSING,
     Platform,
@@ -109,7 +110,6 @@ _CHANNEL_OF_FLOW = {
     channel_split.AFFILIATE: "lien_ket",
 }
 MAX_PRODUCTS = 200
-ZERO = Decimal(0)
 
 
 @dataclass(frozen=True)
@@ -127,24 +127,20 @@ class Cell:
     rate_orders: Decimal | None = None
 
 
-def _div(a: Decimal | None, b: Decimal | None) -> Decimal | None:
-    return None if a is None or b is None or b <= 0 else a / b
-
-
 def value_of(cell: Cell | None, metric: str) -> Decimal | None:
     """The metric's value of a cell (rates as fractions / đồng, sums as totals)."""
     if cell is None:
         return None
     if metric == "ctr":
         if cell.rate_views is not None:
-            return _div(cell.rate_clicks, cell.rate_views)
-        return _div(cell.clicks, cell.views)
+            return rate_div(cell.rate_clicks, cell.rate_views)
+        return rate_div(cell.clicks, cell.views)
     if metric == "ctor":
         if cell.rate_views is not None:
-            return _div(cell.rate_orders, cell.rate_clicks)
-        return _div(cell.orders, cell.clicks)
+            return rate_div(cell.rate_orders, cell.rate_clicks)
+        return rate_div(cell.orders, cell.clicks)
     if metric == "aov":
-        return _div(cell.gmv, cell.orders)
+        return rate_div(cell.gmv, cell.orders)
     return getattr(cell, metric)
 
 
@@ -171,7 +167,7 @@ def impact_of(metric: str, now: Cell | None, before: Cell | None) -> Decimal | N
     if metric == "aov":
         return None if now.orders is None else (n - b) * now.orders
     if metric == "views":
-        per_view = _div(before.gmv, before.views)
+        per_view = rate_div(before.gmv, before.views)
         return None if per_view is None else (n - b) * per_view
     if metric == "ctr":
         ctor_b = value_of(before, "ctor")

@@ -252,6 +252,9 @@ TABLE_CLASSIFICATION_MAP = {
     # ADR-120 (migration 112): the platform's public fee policy per category, versioned.
     # No shop data: RLS on, juli_ops writes, juli_app may only read (same shape).
     ("public", "platform_fee_formulas"): "non_tenant",
+    # R1-S1 (D470, migration 157): the platform sale calendar. No shop data: RLS on,
+    # juli_ops writes, juli_app may only read (the platform_fee_formulas shape).
+    ("public", "sale_calendar"): "non_tenant",
     # Fast track P16 (D25), migration 083: the Juli Ops console. Reached only
     # through the ``juli_ops`` role on the /v1/ops path; never a tenant read.
     ("public", "ops_staff"): "ops_only",

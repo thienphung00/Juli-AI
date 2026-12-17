@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping
 from datetime import date
 from decimal import Decimal
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.shopee_profit.ads_days import (
     SOURCE_INCOME_TOPUP,
     SOURCE_PERIOD_SPREAD,
@@ -36,7 +37,6 @@ UNATTRIBUTED = "__unattributed__"
 #: type): the part of the day total the typed classes do not explain
 UNTYPED = "__untyped__"
 
-ZERO = Decimal(0)
 ONE = Decimal(1)
 
 #: day -> ad class -> the dashboard's spend of the class; None = the day has no usable split

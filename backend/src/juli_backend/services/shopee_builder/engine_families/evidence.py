@@ -55,6 +55,7 @@ from decimal import Decimal
 from statistics import median
 from typing import TYPE_CHECKING, Any, cast
 
+from juli_backend.core.money import ONE, ZERO
 from juli_backend.services.shopee_builder.engine.contract import (
     Band,
     Basis,
@@ -71,8 +72,6 @@ if TYPE_CHECKING:
     from juli_backend.services.shopee_builder.engine_families.facts import KolFacts, LiftEvidence
     from juli_backend.services.shopee_recommendations.env import RecoEnv
 
-ZERO = Decimal(0)
-ONE = Decimal(1)
 
 #: similar products: same full category path, price within this share of the products' price
 SIMILAR_PRICE_BAND = Decimal("0.3")

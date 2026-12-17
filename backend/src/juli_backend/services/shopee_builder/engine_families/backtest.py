@@ -25,10 +25,9 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
+from juli_backend.core.money import ZERO
 from juli_backend.services.shopee_builder.engine.contract import Band
 from juli_backend.services.shopee_builder.engine_families import evidence
-
-ZERO = Decimal(0)
 
 
 @dataclass(frozen=True)

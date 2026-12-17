@@ -18,6 +18,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.anchor import default_as_of
 from juli_backend.models.ingest import PLATFORM_SHOPEE
 from juli_backend.models.platform_data import PlatformItem
 from juli_backend.models.shop_proposals import (
@@ -84,7 +85,7 @@ async def load_view90(
 ) -> tuple[ShopContext, PeriodView, date]:
     """The 90-day view (order lines for the price response, co-purchase); ``rows="require"``
     where its shop numbers are shown (the picker, P99b)."""
-    anchor = as_of or await loaders.default_as_of(session, shop_id)
+    anchor = as_of or await default_as_of(session, shop_id)
     if anchor is None:
         raise NoShopeeData(str(shop_id))
     ctx = await loaders.load_context(session, shop_id)

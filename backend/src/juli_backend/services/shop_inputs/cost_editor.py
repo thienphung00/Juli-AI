@@ -31,9 +31,11 @@ from juli_backend.services.shop_inputs.versions import (
 )
 from juli_backend.services.shop_rules import rules as shop_rules
 from juli_backend.services.shopee_analytics.rules_view import PRODUCT_COST, SKU_COST, ProfitRules
+from juli_backend.services.shopee_profit.pack import SOURCE_UNKNOWN
 from juli_backend.services.shopee_recommendations.unit_cost import scope_of, unit_cost
 
 EDITOR_REASON = "cost editor"
+PACK_REASON = "cost editor pack"
 #: the editor's actor is the signed-in seller; ``set_by`` is never read from a request body
 EDITOR_SET_BY = "seller"
 #: the most variations one save may name
@@ -63,6 +65,10 @@ def candidate_rules(
     return replace(rules, product_cost={**rules.product_cost, item_id: unit})
 
 
+def _sibling_names(rows: Sequence[Mapping[str, Any]]) -> list[str | None]:
+    return [r.get("name") for r in rows]
+
+
 def preview_rows(
     rules: ProfitRules,
     item_id: str,
@@ -72,19 +78,26 @@ def preview_rows(
 ) -> list[dict[str, Any]]:
     """Per affected variation: the pack factor and ``unit x pack`` (``unit_cost()`` on the rules
     with the new cost). A variation-level save affects the named variations; a product-level save
-    every variation (``applies`` False where a variation's own cost still wins, or a bill of
-    materials costs it)."""
+    every variation (``applies`` False where a variation's own cost still wins, a bill of
+    materials costs it, or the pack is unknown: D488, no suggestion and never a silent x1)."""
     cand = candidate_rules(rules, item_id, variation_ids, unit)
     chosen = None if variation_ids is None else set(variation_ids)
+    siblings = _sibling_names(rows)
     out: list[dict[str, Any]] = []
     for row in rows:
         vid = str(row.get("variation_id") or "")
         if chosen is not None and vid not in chosen:
             continue
         cost = unit_cost(
-            cand, item_id, vid, seller_sku=row.get("sku"), variation_name=row.get("name")
+            cand,
+            item_id,
+            vid,
+            seller_sku=row.get("sku"),
+            variation_name=row.get("name"),
+            sibling_names=siblings,
         )
-        total = cost.cogs
+        unknown = cost.pack_source == SOURCE_UNKNOWN
+        total = None if unknown else cost.cogs
         out.append(
             {
                 "variation_id": vid,
@@ -92,7 +105,10 @@ def preview_rows(
                 "pack_source": cost.pack_source,
                 "bom": cost.bom,
                 "total": None if total is None else _json(total),
-                "applies": (not cost.bom) and total is not None and total == unit * cost.pack_count,
+                "applies": (not cost.bom)
+                and not unknown
+                and total is not None
+                and total == unit * cost.pack_count,
                 "list_price": row.get("list_price"),
             }
         )
@@ -110,6 +126,31 @@ def preview(
     ids = _check_variations(rows, variation_ids)
     amount = _checked(item_id, ids, unit)
     return preview_rows(rules, item_id, ids, amount, rows)
+
+
+def unit_from_total(
+    rules: ProfitRules,
+    item_id: str,
+    variation_id: str,
+    total: Any,
+    rows: Sequence[Mapping[str, Any]],
+) -> Decimal:
+    """D488: the unit cost stored for a row when the seller types the TOTAL of its pack ("giá cả
+    combo"): ``total / pack``. Offered only where the pack is known; an unknown pack is refused."""
+    row = next((r for r in rows if str(r.get("variation_id") or "") == variation_id), None)
+    if row is None or not variation_id:
+        raise CostEditorError("Phân loại không thuộc sản phẩm này")
+    cost = unit_cost(
+        rules,
+        item_id,
+        variation_id,
+        seller_sku=row.get("sku"),
+        variation_name=row.get("name"),
+        sibling_names=_sibling_names(rows),
+    )
+    if cost.pack_source == SOURCE_UNKNOWN or cost.pack_count < 1:
+        raise CostEditorError("Chưa rõ hệ số gói")
+    return _number(total) / cost.pack_count
 
 
 def _checked(item_id: str, variation_ids: Sequence[str] | None, unit: Any) -> Decimal:
@@ -147,6 +188,7 @@ def editor_rows(
     its stored unit cost, where it comes from (``variation`` | ``product`` | None), the pack factor,
     ``unit x pack`` and who / when."""
     product_value = stored.product_cost.get(item_id)
+    siblings = _sibling_names(rows)
     out_rows: list[dict[str, Any]] = []
     for row in rows:
         vid = str(row.get("variation_id") or "")
@@ -158,7 +200,12 @@ def editor_rows(
         else:
             source, holder = None, None
         cost = unit_cost(
-            rules, item_id, vid, seller_sku=row.get("sku"), variation_name=row.get("name")
+            rules,
+            item_id,
+            vid,
+            seller_sku=row.get("sku"),
+            variation_name=row.get("name"),
+            sibling_names=siblings,
         )
         out_rows.append(
             {
@@ -286,6 +333,34 @@ async def save_cost(
     return {"saved": saved, "previews": previews}
 
 
+async def save_pack(
+    session: AsyncSession,
+    shop_id: uuid.UUID,
+    *,
+    item_id: str,
+    variation_id: str,
+    pack: Any,
+    rows: Sequence[Mapping[str, Any]],
+    user_id: uuid.UUID,
+) -> dict[str, Any]:
+    """D488: the seller states the pack of a pack-unknown variation: the existing ``pack_count``
+    rule (scope ``item:variation``, source ``set``). No new table. The caller commits."""
+    ids = _check_variations(rows, [variation_id])
+    scope = scope_of(item_id, ids[0] if ids else "")
+    try:
+        _, count = shop_rules.validate_rule(shop_rules.PACK_COUNT, scope, pack)
+    except shop_rules.RuleValidationError as exc:
+        raise CostEditorError(str(exc)) from None
+    await write_versions(
+        session,
+        shop_id,
+        [RuleChange(shop_rules.PACK_COUNT, scope, Decimal(str(count)))],
+        actor=Actor(set_by=EDITOR_SET_BY, user_id=user_id),
+        reason=PACK_REASON,
+    )
+    return {"scope_ref": scope, "pack_count": int(count)}
+
+
 async def clear_cost(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -320,4 +395,6 @@ __all__ = [
     "preview",
     "preview_rows",
     "save_cost",
+    "save_pack",
+    "unit_from_total",
 ]

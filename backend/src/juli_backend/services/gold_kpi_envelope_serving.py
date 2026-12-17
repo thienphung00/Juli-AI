@@ -10,6 +10,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import dec_or_zero
+from juli_backend.facts.order_status import CANCELLED_PLATFORM_STATUSES
 from juli_backend.models.models import (
     AnalyticsPerformanceInterval,
     GoldKpiEnvelope,
@@ -46,7 +48,7 @@ async def seed_unavailable_shell(
 
 
 #: Statuses that count as a cancelled order for the five Demo Main KPIs.
-CANCELLED_ORDER_STATUSES: tuple[str, ...] = ("CANCELLED", "CANCELED")
+CANCELLED_ORDER_STATUSES: tuple[str, ...] = CANCELLED_PLATFORM_STATUSES
 
 #: D72.3 (P62-B): the five KPIs are all-time aggregates by contract (ADR-049), so the
 #: reads are not windowed -- they are AGGREGATED in Postgres instead. Before, every gold
@@ -67,10 +69,6 @@ def _day_start_utc(day: Any) -> datetime | None:
     """A ``start_date`` (the day measured) as midnight UTC, to compare with order times."""
     as_date = _as_day(day)
     return None if as_date is None else datetime.combine(as_date, time.min, tzinfo=UTC)
-
-
-def _dec(value: Any) -> Decimal:
-    return Decimal(0) if value is None else Decimal(str(value))
 
 
 def _later(current: datetime | None, candidate: datetime | None) -> datetime | None:
@@ -137,7 +135,7 @@ async def _product_ctor_aggregate(
         AnalyticsPerformanceInterval.grain == "product",
     )
     row = (await session.execute(stmt)).one()
-    return int(row[0]), _as_day(row[1]), _dec(row[2]), _dec(row[3])
+    return int(row[0]), _as_day(row[1]), dec_or_zero(row[2]), dec_or_zero(row[3])
 
 
 async def _shop_live_hours_aggregate(
@@ -153,7 +151,7 @@ async def _shop_live_hours_aggregate(
         AnalyticsPerformanceInterval.grain == "shop",
     )
     row = (await session.execute(stmt)).one()
-    return int(row[0]), _as_day(row[1]), _dec(row[2])
+    return int(row[0]), _as_day(row[1]), dec_or_zero(row[2])
 
 
 async def compute_demo_main_kpis_payload(

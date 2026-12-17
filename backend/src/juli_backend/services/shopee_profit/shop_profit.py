@@ -41,6 +41,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from juli_backend.facts.order_status import NOT_FINISHED_STATUSES
 from juli_backend.services.shopee_profit import registry_ratios as rr
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div
 from juli_backend.services.shopee_profit.order_profit import (
@@ -56,8 +57,6 @@ GMV_WARN_RATE = Decimal("0.02")
 
 #: R1 (owner 2026-11-25): Lợi nhuận ròng and everything derived from it (levels, margin, ROI) is
 #: shown only when the known-cost share of the period's GMV lies in this closed range
-#: statuses with no outcome yet: in transit, or a status text nothing maps (T8-5)
-_NOT_FINISHED = frozenset({OrderStatus.IN_TRANSIT, OrderStatus.UNKNOWN})
 MIN_KNOWN_GMV_SHARE_PCT = Decimal("70")
 MAX_KNOWN_GMV_SHARE_PCT = Decimal("100")
 
@@ -665,7 +664,7 @@ def stored_day_profit_trusted(
     day's GMV (``day_gmv``, else the day's lines) is outside the 70-100 % range. A day without a
     line is trusted (a zero-order day's stored profit is its ads)."""
     day_pairs = [(ln, pb) for ln, pb in pairs if ln.order_date == day]
-    if any(getattr(ln, "status", None) in _NOT_FINISHED for ln, _ in day_pairs):
+    if any(getattr(ln, "status", None) in NOT_FINISHED_STATUSES for ln, _ in day_pairs):
         return False
     if not check_share or not day_pairs:
         return True
@@ -717,7 +716,7 @@ def known_cost_profit(
     unknown = {ln.order_id for ln, pb in counted if pb.contribution is None}
     known = [(ln, pb) for ln, pb in counted if ln.order_id not in unknown]
     known_orders = {ln.order_id for ln, _ in known}
-    moving = [(ln, pb) for ln, pb in pairs if getattr(ln, "status", None) in _NOT_FINISHED]
+    moving = [(ln, pb) for ln, pb in pairs if getattr(ln, "status", None) in NOT_FINISHED_STATUSES]
     paid_all = sum((pb.revenue for _, pb in counted + moving), ZERO)
     paid_known = sum((pb.revenue for _, pb in known), ZERO)
     contribution = sum((pb.contribution or ZERO for _, pb in known), ZERO)

@@ -1,14 +1,14 @@
-"""Units-per-day forecast and days of stock left for one variation (Part S). Pure, no DB.
+"""Units-per-day forecast and days of stock left for one variation (Part S). No DB of its own.
 
 Base rate u (units / day) from the last 90 local days before ``today`` (``today`` itself is not
 complete and is left out). The days it averages (:func:`kept_days`):
 
 1. every day of the window on or after the shop's first day of order data on which the variation
    had stock (a 0-stock day could not sell; those never count);
-2. minus the sale calendar (:data:`SALE_CALENDAR`): the monthly double day (1.1 .. 12.12), the 15th
-   ("Giữa tháng siêu ưu đãi") and the 25th ("Sale lương về") of every month, and the day after each
-   (sale traffic and late deliveries run into the next day); if fewer than :data:`MIN_KEPT_DAYS`
-   days are left, the sale days come back (all the days of 1);
+2. minus the sale calendar (:data:`SALE_CALENDAR`): the sale days of the one calendar
+   (``facts.calendar``: Shopee's double day, 15th and 25th) and the day after each (this
+   module's own ``spill_days``: sale traffic and late deliveries run into the next day); if
+   fewer than :data:`MIN_KEPT_DAYS` days are left, the sale days come back (all the days of 1);
 3. minus the variation's own spikes, on whichever set 2 left: with at least :data:`MIN_KEPT_DAYS`
    days in it, a day whose units exceed :data:`SPIKE_FACTOR` x their median (a shop campaign or
    flash sale that is not on the calendar). A spike never comes back.
@@ -28,6 +28,8 @@ from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from juli_backend.facts import calendar as sale_calendar
+
 HISTORY_DAYS = 90
 RECENT_DAYS = 30
 RECENT_WEIGHT = 2
@@ -41,25 +43,30 @@ MAX_DAYS = 3650
 
 @dataclass(frozen=True)
 class SaleCalendar:
-    """Recurring sale days: the double day (day == month), fixed days of every month, and how many
-    following days count as part of the sale."""
+    """The one calendar's sale days (``facts.calendar``) plus how many following days count as
+    part of the sale (``spill_days``: stock alert's own parameter, D469 C2)."""
 
-    double_day: bool
-    monthly_days: tuple[int, ...]
     spill_days: int
+    platform: str = sale_calendar.DEFAULT_PLATFORM
+
+    @property
+    def double_day(self) -> bool:
+        return sale_calendar.BASE_RULES[self.platform].double_day
+
+    @property
+    def monthly_days(self) -> tuple[int, ...]:
+        """The base rule's days of month besides the double day (read from the calendar)."""
+        return sale_calendar.base_monthly_days(self.platform)
 
     def is_sale_day(self, day: date) -> bool:
-        for back in range(self.spill_days + 1):
-            d = day - timedelta(days=back)
-            if (self.double_day and d.day == d.month) or d.day in self.monthly_days:
-                return True
-        return False
+        return any(
+            sale_calendar.is_sale_day(self.platform, day - timedelta(days=back))
+            for back in range(self.spill_days + 1)
+        )
 
 
-#: Shopee VN's recurring sale days (owner, 2026-11-14): 1.1 .. 12.12, the 15th ("Giữa tháng siêu
-#: ưu đãi"), the 25th ("Sale lương về"), each with the day after. A stand-in until a per-shop
-#: calendar exists: swap this constant (or pass another calendar to :func:`kept_days`).
-SALE_CALENDAR = SaleCalendar(double_day=True, monthly_days=(15, 25), spill_days=1)
+#: Shopee VN's sale days (agent research, D470; the table since R1), each with the day after.
+SALE_CALENDAR = SaleCalendar(spill_days=1)
 #: Fewest non-sale days before the sale days come back (rule 2); the spike guard's minimum (rule 3).
 MIN_KEPT_DAYS = 14
 #: A day above this x the median of the kept days is the variation's own spike.

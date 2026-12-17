@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import TypedDict
 
+from juli_backend.facts.order_status import is_cancelled
 from juli_backend.models.models import (
     AnalyticsPerformanceInterval,
     InventoryItem,
@@ -23,8 +24,6 @@ from juli_backend.models.models import (
 from juli_backend.services.aggregates.thresholds import ORDER_DISPATCH_SLA_HOURS
 
 ROLLING_WINDOW_DAYS = 30
-
-_CANCELLED_STATUSES = frozenset({"CANCELLED", "CANCELED"})
 
 
 @dataclass(frozen=True)
@@ -88,7 +87,7 @@ def _order_reference_time(order: Order) -> datetime | None:
 
 
 def _is_seller_fault_cancel(order: Order) -> bool:
-    return bool(order.is_seller_fault) and order.status.upper() in _CANCELLED_STATUSES
+    return bool(order.is_seller_fault) and is_cancelled(order.status)
 
 
 def compute_inventory_turnover(

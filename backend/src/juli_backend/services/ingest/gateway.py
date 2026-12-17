@@ -43,6 +43,7 @@ from pydantic import ValidationError
 from sqlalchemy import case, false, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts import stock_history
 from juli_backend.models.ingest import (
     DRIFT_DRIFT,
     ORDER_TYPE_NONE,
@@ -139,7 +140,6 @@ from juli_backend.services.ingest.writers import (
 )
 from juli_backend.services.kpi_cache.data_version import bump_after_commit
 from juli_backend.services.privacy.payload_allowlist import allowlist_payload, ingest_endpoint
-from juli_backend.services.stock_alert import history as stock_history
 
 logger = logging.getLogger(__name__)
 

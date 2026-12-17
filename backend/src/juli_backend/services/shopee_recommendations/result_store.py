@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import opt_decimal
 from juli_backend.core.observability import describe_error as describe
 from juli_backend.models.models import ActionCard
 from juli_backend.models.shop_proposals import (
@@ -105,10 +106,6 @@ def engine_version() -> str:
 
 def _s(x: Decimal | None) -> str | None:
     return None if x is None else format(x, "f")
-
-
-def _d(x: Any) -> Decimal | None:
-    return None if x is None else Decimal(str(x))
 
 
 def _scenario_core(s: Scenario | None) -> dict[str, Any] | None:
@@ -182,10 +179,10 @@ def _basis_of(raw: Mapping[str, Any] | None) -> Any:
 
     if not raw:
         return None
-    net, gmv = _d(raw.get("net_revenue")), _d(raw.get("gmv"))
+    net, gmv = opt_decimal(raw.get("net_revenue")), opt_decimal(raw.get("gmv"))
     if net is None or gmv is None:
         return None
-    return MarginBasis(profit=_d(raw.get("profit")), net_revenue=net, gmv=gmv)
+    return MarginBasis(profit=opt_decimal(raw.get("profit")), net_revenue=net, gmv=gmv)
 
 
 def _scenario_of(raw: Mapping[str, Any] | None) -> Scenario | None:
@@ -194,13 +191,13 @@ def _scenario_of(raw: Mapping[str, Any] | None) -> Scenario | None:
     if raw is None:
         return None
     return Scenario(
-        views=_d(raw.get("views")),
-        clicks=_d(raw.get("clicks")),
-        orders=_d(raw.get("orders")) or Decimal(0),
-        gmv=_d(raw.get("gmv")) or Decimal(0),
-        profit=_d(raw.get("profit")),
-        offer_cost=_d(raw.get("offer_cost")) or Decimal(0),
-        revenue_offer_cost=_d(raw.get("revenue_offer_cost")) or Decimal(0),
+        views=opt_decimal(raw.get("views")),
+        clicks=opt_decimal(raw.get("clicks")),
+        orders=opt_decimal(raw.get("orders")) or Decimal(0),
+        gmv=opt_decimal(raw.get("gmv")) or Decimal(0),
+        profit=opt_decimal(raw.get("profit")),
+        offer_cost=opt_decimal(raw.get("offer_cost")) or Decimal(0),
+        revenue_offer_cost=opt_decimal(raw.get("revenue_offer_cost")) or Decimal(0),
     )
 
 
@@ -236,10 +233,10 @@ def option_of(core: Mapping[str, Any]) -> OptionResult:
         likely=_scenario_of(core.get("likely")),
         high=_scenario_of(core.get("high")),
         build_up=(),
-        cost_total=_d(core.get("cost_total")) or Decimal(0),
-        campaign_spend=_d(core.get("campaign_spend")),
-        break_even_orders=_d(core.get("break_even_orders")),
-        break_even_aov=_d(core.get("break_even_aov")),
+        cost_total=opt_decimal(core.get("cost_total")) or Decimal(0),
+        campaign_spend=opt_decimal(core.get("campaign_spend")),
+        break_even_orders=opt_decimal(core.get("break_even_orders")),
+        break_even_aov=opt_decimal(core.get("break_even_aov")),
         notes=tuple(core.get("notes") or ()),
         margin_basis=_basis_of(core.get("margin_basis")),
         days_with_data=int(core.get("days_with_data") or 0),
@@ -248,9 +245,9 @@ def option_of(core: Mapping[str, Any]) -> OptionResult:
         offers=tuple(
             OfferLine(
                 label=str(o.get("label") or ""),
-                expected_uses=_d(o.get("expected_uses")) or Decimal(0),
-                per_use=_d(o.get("per_use")) or Decimal(0),
-                total=_d(o.get("total")) or Decimal(0),
+                expected_uses=opt_decimal(o.get("expected_uses")) or Decimal(0),
+                per_use=opt_decimal(o.get("per_use")) or Decimal(0),
+                total=opt_decimal(o.get("total")) or Decimal(0),
                 max_discount=_max_discount_of(o.get("max_discount")),
             )
             for o in core.get("offers") or ()
@@ -585,8 +582,8 @@ def measured_block(card: Mapping[str, Any]) -> dict[str, Any] | None:
 def _metric_of(col: Mapping[str, Any] | None, metric: str) -> Decimal | None:
     if col is None:
         return None
-    views, clicks = _d(col.get("views")), _d(col.get("clicks"))
-    orders, gmv = _d(col.get("orders")), _d(col.get("gmv"))
+    views, clicks = opt_decimal(col.get("views")), opt_decimal(col.get("clicks"))
+    orders, gmv = opt_decimal(col.get("orders")), opt_decimal(col.get("gmv"))
     if metric == "gmv":
         return gmv
     if metric == "orders":

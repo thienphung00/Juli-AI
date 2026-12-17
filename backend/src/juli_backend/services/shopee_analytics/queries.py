@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.facts.anchor import anchor_day, anchor_for
 from juli_backend.repositories import PlatformItemSnapshotsRepo
 from juli_backend.services.capabilities import Route, can
 from juli_backend.services.ingest import read_days
@@ -25,7 +26,6 @@ from juli_backend.services.shopee_analytics import (
     kol,
     loaders,
     service,
-    stored,
 )
 from juli_backend.services.shopee_analytics import kol_compare as kol_compare_mod
 from juli_backend.services.shopee_analytics.compute import ROWS_PARTIAL, PeriodView
@@ -83,14 +83,6 @@ class NoShopeeData(LookupError):
     refusal by the shop's platform."""
 
 
-async def default_anchor(session: AsyncSession, shop_id: uuid.UUID) -> date | None:
-    """The window end every screen shares (``loaders.default_as_of``); a shop with none of
-    the raw anchors (a TikTok shop, W3) anchors on its newest complete layer-4 day."""
-    return await loaders.default_as_of(session, shop_id) or await stored.last_complete_day(
-        session, shop_id
-    )
-
-
 async def resolve_screen_window(
     session: AsyncSession,
     shop_id: uuid.UUID,
@@ -140,16 +132,11 @@ async def resolve_window(
     if period == default_period.AUTO:
         window, _ = await resolve_screen_window(session, shop_id, period=period, as_of=as_of)
         return window
-    window = await service.resolve(
-        session, shop_id, period=period, month=month, start=start, end=end, as_of=as_of
-    )
-    if window is not None or as_of is not None:
-        return window
-    day = await stored.last_complete_day(session, shop_id)
-    if day is None:
+    anchor = as_of or await anchor_day(session, shop_id)
+    if anchor is None:
         return None
     return await service.resolve(
-        session, shop_id, period=period, month=month, start=start, end=end, as_of=day
+        session, shop_id, period=period, month=month, start=start, end=end, as_of=anchor
     )
 
 
@@ -212,7 +199,7 @@ async def overview(
     ctx, now, before, pick = await _screen_views(
         session, shop_id, period=period, month=month, start=start, end=end, as_of=as_of
     )
-    anchor = await service.anchor_for(session, shop_id, as_of)
+    anchor = await anchor_for(session, shop_id, as_of)
     body = build_overview(ctx, now, before, anchor, platform)
     body["period"]["kind"] = period
     body["freshness"] = freshness_json(
@@ -397,7 +384,7 @@ async def product_page(
         if window_auto is None:
             raise NoShopeeData(str(shop_id))
         period, as_of = f"{default_period.DEFAULT_DAYS}d", window_auto.end
-    anchor = as_of or await default_anchor(session, shop_id)
+    anchor = as_of or await anchor_day(session, shop_id)
     if anchor is None:
         raise NoShopeeData(str(shop_id))
     ctx = await loaders.load_context(session, shop_id)

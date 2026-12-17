@@ -53,6 +53,15 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
+# The order-status rule lives in ``juli_backend.facts.order_status`` (R1, D484 Q1); these are the
+# same objects at the old path (a shim: ``test_facts_order_status.py`` blocks new importers).
+from juli_backend.facts.order_status import (
+    REFUND_STATUSES,
+    OrderStatus,
+)
+from juli_backend.facts.order_status import counts_in_product_sales as counts_in_product_sales
+from juli_backend.facts.order_status import counts_in_sales as counts_in_sales
+from juli_backend.facts.order_status import status_from_stored as status_from_stored
 from juli_backend.services.shopee_profit.fees import FeeFormula, FeeSchedule
 from juli_backend.services.shopee_profit.income import LineIncome
 from juli_backend.services.shopee_profit.money import ZERO, pct_points, safe_div, to_dong
@@ -63,62 +72,6 @@ from juli_backend.services.shopee_profit.vat import (
     output_vat,
 )
 
-
-class OrderStatus(StrEnum):
-    """Where a confirmed order ended up (contract 10). Every status is a "confirmed" order
-    (GMV counts in confirmed views); only some carry fees and profit.
-
-    - ``delivered``: fees and profit.
-    - ``in_transit`` (not yet delivered), ``cancelled``: no fee and no profit; outside the profit
-      and coverage base.
-    - The refund statuses (owner, 2026-11-18; Shopee = TikTok, one code path):
-      ``refunded_accepted`` (the refund window is still open), ``refunded_not_received`` (the
-      return parcel is on its way back) and ``returned`` (T5, D2: goods back with the seller,
-      buyer refunded). Revenue 0, goods cost 0, no commission. Their cost is what the settlement
-      deducted from the seller, ``max(0, -payout)`` of the order's settlement row, counted as
-      soon as a settlement row exists whatever the status says; no settlement row = no cost yet.
-      The fee / shipping / return-shipping columns are never summed for them (the payout already
-      nets them). A ``returned`` line also costs its packaging (it shipped); the other two do not.
-      None of the three is a sale: all are outside đơn / GMV / AOV (``counts_in_sales``).
-    """
-
-    DELIVERED = "delivered"
-    REFUNDED_ACCEPTED = "refunded_accepted"
-    IN_TRANSIT = "in_transit"
-    CANCELLED = "cancelled"
-    REFUNDED_NOT_RECEIVED = "refunded_not_received"
-    RETURNED = "returned"
-    #: Read time only, never stored (owner #323, no migration): a line whose stored status is
-    #: NULL (a status text no mapping knows). Counted in đơn and GMV, no fee, no profit, shown
-    #: "-"; not in_transit, not a sale outcome.
-    UNKNOWN = "unknown"
-
-    @property
-    def carries_profit(self) -> bool:
-        return self is OrderStatus.DELIVERED
-
-    @property
-    def charges_fees(self) -> bool:
-        """The fee formula / reported fees are a cost of this line: a sale only. A refund status
-        costs its settlement deduction instead (``settles_by_payout``)."""
-        return self.carries_profit
-
-    @property
-    def settles_by_payout(self) -> bool:
-        """A refund status: its cost is the settlement's deduction, ``max(0, -payout)``."""
-        return self in REFUND_STATUSES
-
-    @property
-    def counts_in_sales(self) -> bool:
-        """The line is in đơn / GMV / AOV. No refund status is (owner 2026-11-18: returned,
-        refunded_accepted and refunded_not_received are not sales)."""
-        return self not in REFUND_STATUSES
-
-
-#: The statuses whose cost is the settlement deduction (owner 2026-11-18).
-REFUND_STATUSES = frozenset(
-    {OrderStatus.REFUNDED_ACCEPTED, OrderStatus.REFUNDED_NOT_RECEIVED, OrderStatus.RETURNED}
-)
 #: ``excluded_reason`` of a line whose order status is unknown (counted, never profit).
 EXCLUDED_STATUS_UNKNOWN = "status_unknown"
 #: ``fee_source`` of a refund line: the settlement's deduction, or no settlement row yet.
@@ -128,21 +81,6 @@ FEE_SOURCE_NO_SETTLEMENT = "no_settlement"
 FEE_SETTLEMENT_DEDUCTION = "settlement_deduction"
 
 
-def status_from_stored(value: str | None) -> OrderStatus:
-    """The ``OrderStatus`` of a stored ``order_lines.status`` (batch-1204 T8-5). A status the
-    engine has no member for (pending, confirmed, on_hold) is an order not delivered yet:
-    ``in_transit``. NULL or a value outside the vocabulary is ``UNKNOWN`` (counted, shown "-"),
-    never ``in_transit`` and never silently ``delivered``."""
-    from juli_backend.models.shopee_profit import ORDER_LINE_STATUSES
-
-    if value is None or value not in ORDER_LINE_STATUSES:
-        return OrderStatus.UNKNOWN
-    return _KNOWN_STATUS.get(value, OrderStatus.IN_TRANSIT)
-
-
-_KNOWN_STATUS = {s.value: s for s in OrderStatus if s is not OrderStatus.UNKNOWN}
-
-
 def settlement_deduction(line: OrderLine) -> Decimal | None:
     """What the settlement took from the seller for ``line``: ``max(0, -payout)`` of its share of
     the order's settlement row; ``None`` when there is no settlement row (or no stated payout)."""
@@ -150,23 +88,6 @@ def settlement_deduction(line: OrderLine) -> Decimal | None:
     if income is None or income.payout is None:
         return None
     return max(ZERO, -income.payout)
-
-
-def counts_in_sales(line: object) -> bool:
-    """``line`` counts in đơn / GMV / AOV: every status but the refund statuses
-    (``REFUND_STATUSES``, owner 2026-11-18). Any line-like object: an :class:`OrderLine`, or a
-    stored order-line row whose ``status`` is the canonical string. Without a status (a what-if
-    or synthetic line) it counts."""
-    status = getattr(line, "status", None)
-    return status is None or status not in REFUND_STATUSES
-
-
-def counts_in_product_sales(line: object) -> bool:
-    """``line`` counts in a PRODUCT's đơn / GMV / AOV (owner #99, 26/11): a sale line that is not
-    cancelled. Shopee's product rows leave cancelled orders out, so a product built from order
-    lines must too. The SHOP day GMV ("Doanh số") holds them (M224): the shop's line fallback is
-    :func:`counts_in_sales` (``metrics.gmv_window``)."""
-    return counts_in_sales(line) and getattr(line, "status", None) is not OrderStatus.CANCELLED
 
 
 class PromoKind(StrEnum):

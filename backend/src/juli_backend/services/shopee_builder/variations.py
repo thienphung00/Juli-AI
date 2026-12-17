@@ -52,6 +52,7 @@ PACK_SOURCE_LABELS = {
     "set": "Thông số shop",
     "name": "đọc từ tên phân loại",
     "single": "mặc định 1",
+    "unknown": "Chưa rõ hệ số gói",
 }
 DEFAULT_NAME = "Mặc định"
 
@@ -128,6 +129,7 @@ def unit_margin(
     return pb.contribution / revenue, pb.contribution, None
 
 
+# Not kernel ``opt_decimal``: positive-only (0 and negatives read as unknown), R1.K4.
 def _dec(value: Any) -> Decimal | None:
     if value is None:
         return None

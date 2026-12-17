@@ -73,6 +73,7 @@ from juli_backend.models.run_changes import (
     ShopRule,
     ShopRuleVersion,
 )
+from juli_backend.models.sale_calendar import SaleCalendarEntry
 from juli_backend.models.shop_diagnosis import (
     ShopDailyProduct,
     ShopDailyStream,
@@ -248,6 +249,7 @@ _REGISTERED_OUTSIDE_MODELS_PY = (
     ShopeeOrderLine,
     ShopeeAffiliateLine,
     PlatformFeeFormula,
+    SaleCalendarEntry,
     AdCampaignPurpose,
     ShopHealthDaily,
     AdsChangeLog,

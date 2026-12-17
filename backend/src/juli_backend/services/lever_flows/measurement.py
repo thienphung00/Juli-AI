@@ -71,6 +71,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from juli_backend.core.money import dec_or_zero, opt_decimal
 from juli_backend.models.consent import DataUseConsent
 from juli_backend.models.lever_flows import (
     FLOW_PROMOTION,
@@ -234,10 +235,6 @@ class WindowTotals:
         return None
 
 
-def _dec(value: object) -> Decimal:
-    return Decimal(str(value)) if value is not None else Decimal(0)
-
-
 @dataclass(frozen=True)
 class ChannelRow:
     """One product-day projected onto one channel (D32): traffic only, no orders."""
@@ -277,8 +274,8 @@ def channel_rows(rows: Iterable[AnalyticsPerformanceInterval], channel: str) -> 
         out.append(
             ChannelRow(
                 row.start_date,
-                _dec(block.get("impressions")),
-                _dec(block.get("clicks")),
+                dec_or_zero(block.get("impressions")),
+                dec_or_zero(block.get("clicks")),
             )
         )
     return out
@@ -297,11 +294,11 @@ def window_totals(
     ]
     return WindowTotals(
         days=len({row.start_date for row in picked}),
-        impressions=sum((_dec(r.impressions) for r in picked), Decimal(0)),
-        clicks=sum((_dec(r.clicks) for r in picked), Decimal(0)),
-        sku_orders=sum((_dec(r.sku_orders) for r in picked), Decimal(0)),
-        items_sold=sum((_dec(r.items_sold) for r in picked), Decimal(0)),
-        gmv=sum((_dec(r.gmv) for r in picked), Decimal(0)),
+        impressions=sum((dec_or_zero(r.impressions) for r in picked), Decimal(0)),
+        clicks=sum((dec_or_zero(r.clicks) for r in picked), Decimal(0)),
+        sku_orders=sum((dec_or_zero(r.sku_orders) for r in picked), Decimal(0)),
+        items_sold=sum((dec_or_zero(r.items_sold) for r in picked), Decimal(0)),
+        gmv=sum((dec_or_zero(r.gmv) for r in picked), Decimal(0)),
         ctr_mean=sum(ctrs, Decimal(0)) / len(ctrs) if ctrs else None,
         ctor_mean=sum(ctors, Decimal(0)) / len(ctors) if ctors else None,
     )
@@ -388,17 +385,14 @@ def card_target(card: ActionCard | None) -> CardTarget:
     basis = block("recoverable_gmv_basis")
     kpi_key = basis.get("stage_rate") or kpi.get("key")
 
-    def dec(value: object) -> Decimal | None:
-        return None if value is None else Decimal(str(value))
-
     kpi_block = payload.get("kpi") if isinstance(payload, Mapping) else None
     channel = kpi_block.get("channel") if isinstance(kpi_block, Mapping) else None
     return CardTarget(
         lever=str(lever["code"]) if lever.get("code") else None,
         kpi_key=str(kpi_key) if kpi_key in KPI_METRIC else None,
-        current=dec(basis.get("current_rate")),
-        target=dec(basis.get("reference_rate")),
-        expected_gmv_per_day=dec(diagnosis.get("recoverable_gmv_per_day")),
+        current=opt_decimal(basis.get("current_rate")),
+        target=opt_decimal(basis.get("reference_rate")),
+        expected_gmv_per_day=opt_decimal(diagnosis.get("recoverable_gmv_per_day")),
         day14_only=bool(kpi_block.get("day14_only")) if isinstance(kpi_block, Mapping) else False,
         channel=str(channel) if isinstance(channel, str) and channel else None,
     )
