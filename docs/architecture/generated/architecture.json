@@ -85,6 +85,12 @@
    "task": "juli_backend.reap_abandoned_workflow_runs"
   },
   {
+   "entry": "sale-calendar-check",
+   "file": "backend/src/juli_backend/workers/celery_app.py",
+   "schedule": "crontab(hour=1",
+   "task": "juli_backend.sale_calendar_check"
+  },
+  {
    "entry": "sample-shop-reload",
    "file": "backend/src/juli_backend/workers/celery_app.py",
    "schedule": "crontab(hour=17",
@@ -153,14 +159,9 @@
  ],
  "checks": {
   "backend_files_in_two_modules": [],
-  "backend_files_without_module": [
-   "backend/src/juli_backend/facts/__init__.py",
-   "backend/src/juli_backend/facts/anchor.py",
-   "backend/src/juli_backend/facts/order_status.py",
-   "backend/src/juli_backend/facts/stock_history.py"
-  ],
+  "backend_files_without_module": [],
   "migration_heads": [
-   "156_source_daily_delete_grant"
+   "157_r1_sale_calendar"
   ],
   "pages_without_api": [],
   "pages_without_module": [],
@@ -296,18 +297,18 @@
   "POST /v1/ingest/{platform}/{dataset}"
  ],
  "counts": {
-  "beat": 25,
+  "beat": 26,
   "connector_routes": 11,
-  "migrations": 146,
+  "migrations": 147,
   "modules": 18,
   "pages": 52,
   "routes": 382,
-  "services": 74,
-  "tables": 157,
-  "tasks": 47
+  "services": 75,
+  "tables": 158,
+  "tasks": 48
  },
  "meta": {
-  "alembic_head": "156_source_daily_delete_grant",
+  "alembic_head": "157_r1_sale_calendar",
   "repos": [
    "juli-backend",
    "juli-web",
@@ -317,9 +318,9 @@
   ]
  },
  "migrations": {
-  "count": 146,
+  "count": 147,
   "heads": [
-   "156_source_daily_delete_grant"
+   "157_r1_sale_calendar"
   ]
  },
  "modules": [
@@ -346,7 +347,7 @@
   },
   {
    "description": "shared kernel: config, DB, tenancy, auth, models/repos not owned elsewhere, ADRs, repo-root tooling, security/arch docs",
-   "files": 714,
+   "files": 715,
    "layer": "contract",
    "module": "core",
    "repo": "juli-backend"
@@ -360,7 +361,7 @@
   },
   {
    "description": "shared ETL: ingest -> canonical tables -> daily aggregates; polling workers; backfills",
-   "files": 142,
+   "files": 144,
    "layer": "contract",
    "module": "data",
    "repo": "juli-backend"
@@ -416,7 +417,7 @@
   },
   {
    "description": "metric registry, capabilities, measurement/scoring, KPI contracts (shared contract)",
-   "files": 77,
+   "files": 84,
    "layer": "contract",
    "module": "metrics",
    "repo": "juli-backend"
@@ -24215,11 +24216,6 @@
   ],
   [
    "analytics_agent",
-   "shopee_kpi",
-   1
-  ],
-  [
-   "analytics_agent",
    "shopee_profit",
    12
   ],
@@ -24994,6 +24990,16 @@
    1
   ],
   [
+   "sale_calendar_check",
+   "ops",
+   1
+  ],
+  [
+   "sale_calendar_check",
+   "shop_proposals",
+   1
+  ],
+  [
    "sample_shop",
    "card_events",
    2
@@ -25671,7 +25677,6 @@
     "shop_diagnosis": 2,
     "shopee_analytics": 16,
     "shopee_builder": 17,
-    "shopee_kpi": 1,
     "shopee_profit": 12,
     "shopee_recommendations": 25,
     "stock_alert": 3
@@ -26306,6 +26311,18 @@
     "run_lever_flows",
     "run_revert_questions",
     "run_write_values"
+   ]
+  },
+  {
+   "files": 1,
+   "imports": {
+    "ops": 1,
+    "shop_proposals": 1
+   },
+   "module": "data",
+   "service": "sale_calendar_check",
+   "tables": [
+    "shop_metrics_daily"
    ]
   },
   {
@@ -27626,6 +27643,13 @@
    "table": "run_write_values"
   },
   {
+   "file": "backend/src/juli_backend/models/sale_calendar.py",
+   "model": "SaleCalendarEntry",
+   "module": "metrics",
+   "schema": "public",
+   "table": "sale_calendar"
+  },
+  {
    "file": "backend/src/juli_backend/models/tiktok.py",
    "model": "Settlement",
    "module": "core",
@@ -28223,6 +28247,12 @@
    "fn": "run_agent_workflow",
    "module": "cards",
    "task": "juli_backend.run_agent_workflow"
+  },
+  {
+   "file": "backend/src/juli_backend/workers/tasks/sale_calendar_check.py",
+   "fn": "sale_calendar_check_daily",
+   "module": "data",
+   "task": "juli_backend.sale_calendar_check"
   },
   {
    "file": "backend/src/juli_backend/workers/tasks/sample_shop_reload.py",

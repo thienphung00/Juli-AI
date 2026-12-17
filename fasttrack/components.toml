@@ -96,6 +96,9 @@ paths = [
   "scripts/contracts/producers/parity_*.py",
   "docs/chi-so/**",
   "backend/src/juli_backend/services/{scoring,impact,card_measure}/**",
+  # R1-S1 (D459, D470): the L1 facts library and the sale calendar it reads
+  "backend/src/juli_backend/facts/**",
+  "backend/src/juli_backend/models/sale_calendar.py",
 ]
 docs = ["backend/src/juli_backend/services/metrics/MODULE.md", "fasttrack/GLOSSARY.md", "ADR-077", "ADR-106", "ADR-107"]
 rules = ["R1", "R2", "R3", "R4", "R8", "R14"]
@@ -120,6 +123,9 @@ paths = [
   "docs/product/data-platform/**",
   "docs/integrations/tiktok_corpora/**",
   "scripts/{extract_tiktok_fixtures}.py",
+  # R1-S1 (D470): the daily sale-calendar check (seed + spike log lines)
+  "backend/src/juli_backend/services/sale_calendar_check.py",
+  "backend/src/juli_backend/workers/tasks/sale_calendar_check.py",
 ]
 docs = ["ADR-038", "ADR-046", "ADR-112", "ADR-113", "ADR-115", "docs/product/data-platform/"]
 rules = ["R5", "R7", "R8", "R9", "R23"]

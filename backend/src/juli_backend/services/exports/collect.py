@@ -23,6 +23,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.database.tenant_context import with_tenant_scope
+from juli_backend.facts import calendar as sale_calendar
 from juli_backend.models.shopee_plans import PLAN_DRAFT, PLAN_EXECUTED
 from juli_backend.services.exports import ke_hoach_xlsx as kh
 from juli_backend.services.exports import report_calc as calc
@@ -1099,6 +1100,7 @@ async def stock_rows_of(
     cards and the draft plan's (``stock_alert.restock``), by product then variation."""
     from juli_backend.services.stock_alert import restock
 
+    await sale_calendar.refresh_or_base(session)  # R1-S1: an edited sale day reaches the export
     needs, _products = await restock.shop_needs(session, shop_id, now)
     rows = [
         kh.StockRow(

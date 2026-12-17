@@ -46,6 +46,7 @@ from juli_backend.api.routes.shopee_reco_plan_common import (
 from juli_backend.api.routes.shopee_recommendations_common import refused
 from juli_backend.core.security import get_current_user
 from juli_backend.database import Shop, User, get_session
+from juli_backend.facts import calendar as sale_calendar
 from juli_backend.services.shop_proposals import ProposalError
 from juli_backend.services.shopee_recommendations import change_sets, manual, month_plan, plans
 
@@ -87,6 +88,7 @@ async def get_plan_stock(
     """ "Tồn kho" of the draft plan's products: Cần nhập thêm counting the plan's cards."""
     from juli_backend.services.stock_alert import restock
 
+    await sale_calendar.refresh_or_base(session)  # R1-S1: an edited sale day reaches this read
     try:
         return await restock.plan_stock(session, shop.id, _now())
     except ProposalError as exc:
