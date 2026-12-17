@@ -217,3 +217,15 @@ def test_all_double_days_has_no_private_double_day_rule() -> None:
     src = inspect.getsource(expected_move.all_double_days)
     assert "date(year, month, month)" not in src
     assert "calendar" in src
+
+
+# -- CL-S1-dead-code (A10): modules with no importer in backend/src are gone -------------------
+
+
+@pytest.mark.parametrize("name", ["analytics_kpi_masking", "seeds"])
+def test_dead_service_dirs_are_deleted(name: str) -> None:
+    from pathlib import Path
+
+    import juli_backend
+
+    assert not (Path(juli_backend.__file__).parent / "services" / name).exists()
