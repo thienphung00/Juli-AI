@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from sqlalchemy import update
@@ -211,7 +211,7 @@ def test_plan_stock_route_reads_the_edited_row(monkeypatch) -> None:
         engine, factory = await _seeded_then_edited()
         try:
             async with factory() as session:
-                await route.get_plan_stock(shop=_Shop(), session=session)  # type: ignore[arg-type]
+                await route.get_plan_stock(shop=cast(Any, _Shop()), session=session)
         finally:
             await engine.dispose()
 
@@ -268,7 +268,11 @@ def test_failed_read_falls_back_to_the_base_rules_for_any_read_error(caplog) -> 
             return None
 
     for exc in (OperationalError("SELECT", {}, Exception("x")), OSError("down"), TimeoutError()):
-        asyncio.run(calendar.refresh_or_base_from(lambda e=exc: _Fails(e)))  # type: ignore[misc]
+
+        def _factory(e: BaseException = exc) -> _Fails:
+            return _Fails(e)
+
+        asyncio.run(calendar.refresh_or_base_from(_factory))
     types = [r.error_type for r in caplog.records if r.getMessage() == "sale_calendar_read_failed"]
     assert types == ["OperationalError", "OSError", "TimeoutError"]
     assert calendar.current() is calendar.EMPTY
