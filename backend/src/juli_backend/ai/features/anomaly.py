@@ -17,6 +17,7 @@ from juli_backend.ai.features.loader import (
 from juli_backend.ai.features.schema import ANOMALY_FEATURE_COLUMNS
 from juli_backend.ai.features.time_windows import in_last_n_days, resolve_reference_date
 from juli_backend.ai.features.types import FeatureMatrix
+from juli_backend.facts.order_status import OrderStatus
 
 
 def _compute_shop_return_rate_30d(
@@ -75,7 +76,8 @@ def _compute_seller_fault_cancel_rate_30d(
             rate = None
         else:
             seller_fault = shop_orders[
-                (shop_orders["status"] == "cancelled") & (shop_orders["is_seller_fault"] == True)  # noqa: E712
+                (shop_orders["status"] == OrderStatus.CANCELLED)
+                & (shop_orders["is_seller_fault"] == True)  # noqa: E712
             ]
             rate = len(seller_fault) / total
         rows.append({"shop_id": shop_id, "seller_fault_cancel_rate_30d": rate})
