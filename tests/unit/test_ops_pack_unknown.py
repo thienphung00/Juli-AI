@@ -74,26 +74,28 @@ def test_ops_pack_unknown_shared_sku() -> None:
     assert line_pack_unknown(None, ["Combo 3 hộp", "Màu đỏ"])
 
 
-def test_ops_pack_unknown_no_catalogue() -> None:
+def test_ops_pack_unknown_needs_a_sibling_that_states_a_pack() -> None:
+    # D488: no sibling states a pack (a lone listing): a genuine single, never unknown
     (line,) = to_shop_lines([_raw(variation_sku=None)], NO_VARIANT)
-    assert (line.pack_count, line.pack_source) == (1, SOURCE_UNKNOWN)
-    assert line_pack_unknown(None, [])
+    assert (line.pack_count, line.pack_source) == (1, SOURCE_SINGLE)
+    assert not line_pack_unknown(None, [])
 
 
 def test_pack_unknown_is_not_a_genuine_single() -> None:
     (plain,) = to_shop_lines([_raw()], PLAIN)
     assert (plain.pack_count, plain.pack_source) == (1, SOURCE_SINGLE)
+    # a named variant without a pack word next to siblings that state one IS unknown
     (named,) = to_shop_lines([_raw(variation_name="Màu đỏ")], SHARED)
-    assert (named.pack_count, named.pack_source) == (1, SOURCE_SINGLE)
+    assert (named.pack_count, named.pack_source) == (1, SOURCE_UNKNOWN)
     assert not line_pack_unknown("Màu đỏ", [])
-    assert not line_pack_unknown("", ["Combo 3 hộp", "Hộp x3"])
+    assert not line_pack_unknown("Combo 3 hộp", ["Combo 3 hộp", "Combo 5 hộp"])
 
 
 def test_cogs_unchanged_for_unknown_pack() -> None:
     # same cost key, quantity and price as a genuine single line of the same SKU: the unknown
     # mark changes only the source string
     (unknown,) = to_shop_lines([_raw()], SHARED)
-    (single,) = to_shop_lines([_raw(variation_name="Màu đỏ")], SHARED)
+    (single,) = to_shop_lines([_raw(variation_name="Màu đỏ")], PLAIN)
     assert unknown.line.sku == single.line.sku == "G1-A"
     assert unknown.cost_key == single.cost_key
     assert unknown.line == single.line

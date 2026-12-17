@@ -256,9 +256,12 @@ def to_shop_lines(
             pack, source = named, SOURCE_NAME
         else:
             # pack stays 1 (cost unchanged); an unresolved variant is marked, not guessed (D487)
-            names = () if variation_name else _sku_names(catalog, item_id, r)
+            info = catalog.items.get(item_id)
+            siblings = tuple(v.name for v in info.variations) if info else ()
             pack = 1
-            source = SOURCE_UNKNOWN if line_pack_unknown(variation_name, names) else SOURCE_SINGLE
+            source = (
+                SOURCE_UNKNOWN if line_pack_unknown(variation_name, siblings) else SOURCE_SINGLE
+            )
         if components:
             key = f"bom:{scope}"
         else:
@@ -397,6 +400,7 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
         if prev is None or sl.ordered_on >= prev.ordered_on:
             newest[sl.cost_key] = sl
     costs = Costs()
+    unknown_keys = {sl.cost_key for sl in lines if sl.pack_source == SOURCE_UNKNOWN}
     only_variation = only_variation_costs(rules)
     for key, sl in newest.items():
         ln = sl.line
@@ -426,7 +430,9 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
         costs.cogs_source[key] = cogs_src
         costs.packaging_source[key] = pack_src
         costs.pack_count[key] = sl.pack_count
-        costs.pack_source[key] = sl.pack_source
+        # D488: an unknown line and a genuine single of one SKU share a cost key (pack 1): the
+        # unknown mark wins whichever line is newest (the cost itself is identical)
+        costs.pack_source[key] = SOURCE_UNKNOWN if key in unknown_keys else sl.pack_source
     return costs
 
 

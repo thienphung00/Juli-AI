@@ -20,7 +20,7 @@ from tests.support.builders import make_tenant
 D = Decimal
 
 ROWS = [
-    {"variation_id": "a", "name": "Hop 1", "sku": "G-A", "list_price": 150_000},
+    {"variation_id": "a", "name": "Combo 1 hop", "sku": "G-A", "list_price": 150_000},
     {"variation_id": "b", "name": "Combo 3 hop", "sku": "G-B", "list_price": 400_000},
 ]
 

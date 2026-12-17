@@ -110,9 +110,11 @@ describe("CostEditor", () => {
     expect((screen.getByLabelText("Chọn Hộp 10") as HTMLInputElement).checked).toBe(false);
   });
 
-  it("does not save with nothing selected and shows no warning text", async () => {
+  it("does not save with every row unticked and shows no warning text", async () => {
     const api = fakeApi();
     await open(api);
+    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
+    await userEvent.click(screen.getByLabelText("Chọn tất cả"));
     await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị"), "100000");
     expect((screen.getByRole("button", { name: "Lưu" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -134,5 +136,51 @@ describe("CostEditor", () => {
     await userEvent.click(screen.getByLabelText("Chọn Hộp 10"));
     await userEvent.click(screen.getByRole("button", { name: "Xoá" }));
     await waitFor(() => expect(api.clearCost).toHaveBeenCalledWith("11", ["a"]));
+  });
+
+  it("D488: typing one unit cost pre-ticks every readable row and one save accepts them all", async () => {
+    const api = fakeApi();
+    await open(api);
+    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị"), "7000");
+    expect((screen.getByLabelText("Chọn Hộp 10") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Chọn Hộp 1") as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect(within(screen.getAllByTestId("cost-row")[0]!).getByTestId("cost-total").className).toMatch(/muted/));
+    expect(api.saveCost).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.saveCost).toHaveBeenCalledWith("11", ["a", "b"], 7000));
+  });
+
+  it("D488: unticking a pre-ticked row overrides the suggestion", async () => {
+    const api = fakeApi();
+    await open(api);
+    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị"), "7000");
+    await userEvent.click(screen.getByLabelText("Chọn Hộp 1"));
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.saveCost).toHaveBeenCalledWith("11", ["a"], 7000));
+  });
+
+  it("D488: a total typed on a row with a known pack is sent for that row only", async () => {
+    const api = fakeApi({ saveCostTotal: vi.fn().mockResolvedValue({ saved: [], previews: [] }) } as Partial<BuilderApi>);
+    await open(api);
+    await userEvent.type(screen.getByLabelText("Giá cả gói Hộp 10"), "32940{Enter}");
+    await waitFor(() => expect(api.saveCostTotal).toHaveBeenCalledWith("11", "a", 32940));
+    expect(api.saveCost).not.toHaveBeenCalled();
+  });
+
+  it("D488: an unknown pack shows the label, gets no suggestion and saves the pack with its own field", async () => {
+    const unknownRow = { ...DATA.variations[1]!, variation_id: "c", name: "Mặc định", sku: "G-C", pack_source: "unknown" };
+    const data = { ...DATA, variations: [DATA.variations[0]!, unknownRow] };
+    const savePack = vi.fn().mockResolvedValue({});
+    const api = fakeApi({ costRows: vi.fn().mockResolvedValue(data), savePack } as Partial<BuilderApi>);
+    await open(api);
+    const rows = screen.getAllByTestId("cost-row");
+    expect(within(rows[1]!).getByText("Chưa rõ hệ số gói")).toBeTruthy();
+    expect(within(rows[1]!).queryByText("×1")).toBeNull();
+    expect(screen.queryByLabelText("Chọn Mặc định")).toBeNull();
+    await userEvent.type(screen.getByLabelText("Giá vốn 1 đơn vị"), "7000");
+    expect((screen.getByLabelText("Chọn Hộp 10") as HTMLInputElement).checked).toBe(true);
+    await userEvent.type(screen.getByLabelText("Hệ số gói Mặc định"), "12");
+    await userEvent.click(screen.getByRole("button", { name: "Lưu hệ số" }));
+    await waitFor(() => expect(savePack).toHaveBeenCalledWith("11", "c", 12));
   });
 });

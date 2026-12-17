@@ -10,6 +10,7 @@ imported rules only -- ``sku_cost`` > ``product_cost``, x the pack count (or a b
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -21,7 +22,9 @@ from juli_backend.services.shopee_profit.pack import (
     SOURCE_NAME,
     SOURCE_SET,
     SOURCE_SINGLE,
+    SOURCE_UNKNOWN,
     components_cost,
+    line_pack_unknown,
 )
 from juli_backend.services.shopee_profit.vat import VatTreatment
 
@@ -33,7 +36,7 @@ class UnitCost:
     cogs: Decimal | None  # per sold unit; None = the seller has not stated a giá vốn
     packaging: Decimal | None  # per order line; None = not stated (counted as 0, flagged)
     pack_count: int
-    pack_source: str  # set (seller) | name (read from the variation name) | single
+    pack_source: str  # set (seller) | name (from the variation name) | single | unknown
     bom: bool
     vat: VatTreatment
 
@@ -53,8 +56,12 @@ def unit_cost(
     *,
     seller_sku: str | None = None,
     variation_name: str | None = None,
+    sibling_names: Sequence[str | None] = (),
 ) -> UnitCost:
-    """The seller's cost of one sold unit, else ``cogs = None`` (never the 1/3 fallback)."""
+    """The seller's cost of one sold unit, else ``cogs = None`` (never the 1/3 fallback).
+
+    ``sibling_names`` (D488) are the product's variation names: a variant with no pack word while a
+    sibling states one is ``pack_source`` unknown (pack stays 1, the cost is never multiplied)."""
     scope = scope_of(item_id, variation_id)
     if is_placeholder_item(item_id):
         # T8-9: an ingest placeholder ("sku:unmapped") is no product: no rule ever prices it
@@ -73,7 +80,10 @@ def unit_cost(
     elif (named := pack_count_from_name(variation_name)) is not None:
         pack, source = named, SOURCE_NAME
     else:
-        pack, source = 1, SOURCE_SINGLE
+        pack = 1
+        source = (
+            SOURCE_UNKNOWN if line_pack_unknown(variation_name, sibling_names) else SOURCE_SINGLE
+        )
     cogs: Decimal | None
     if components:
         cogs = components_cost(components, dict(rules.sku_cost))

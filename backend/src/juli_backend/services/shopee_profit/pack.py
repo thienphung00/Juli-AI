@@ -65,15 +65,14 @@ def line_pack_count(variation_name: str | None, sku_names: Sequence[str | None] 
     return counts.pop() if len(counts) == 1 else None
 
 
-def line_pack_unknown(variation_name: str | None, sku_names: Sequence[str | None] = ()) -> bool:
-    """D475/D487: true when the line's variant is unresolved: an EMPTY variation name and either
-    no catalogue name carries its SKU, or those names disagree on the pack (a SKU shared by
-    different packs). A name without a pack word ("Màu đỏ") is a genuine single, and so are
-    catalogue names that all agree on no pack."""
-    if variation_name and variation_name.strip():
+def line_pack_unknown(variation_name: str | None, sibling_names: Sequence[str | None] = ()) -> bool:
+    """D488: a variant is pack-unknown only when its own name states no pack while at least one
+    sibling variant of the same product does. A product no variant of which states a pack is a
+    genuine single ("Màu đỏ" next to "Màu xanh"), never unknown. Call it only after the variant's
+    own name (and any seller rule) failed to give a count."""
+    if variation_name and pack_count_of_line_name(variation_name) is not None:
         return False
-    counts = [pack_count_of_line_name(n) for n in sku_names if n and n.strip()]
-    return not counts or len(set(counts)) > 1
+    return any(pack_count_of_line_name(n) is not None for n in sibling_names if n and n.strip())
 
 
 _MEASURE = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(ml|l|lít|lit|g|gr|kg)(?![a-z])")
