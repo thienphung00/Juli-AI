@@ -413,7 +413,9 @@ def resolve_costs(lines: Sequence[ShopLine], rules: ProfitRules) -> Costs:
             )
             costs.bom.add(key)
         else:
-            unit = _unit_cost(sl, rules, only_variation)
+            # ETL-G3: a cost saved on a line whose pack is still unknown would count a pack once
+            # (factor 1): it stays ASSUMED (no cost, as before) until the seller states the pack
+            unit = None if key in unknown_keys else _unit_cost(sl, rules, only_variation)
             cogs = None if unit is None else unit * sl.pack_count
         cogs_src = SRC_REAL
         if cogs is None:

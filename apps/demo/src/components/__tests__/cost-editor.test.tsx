@@ -222,4 +222,30 @@ describe("CostEditor", () => {
       expect(within(row).queryByRole("textbox", { name: /^Giá/ })).not.toBeNull();
     }
   });
+  it("ETL-G3: a pack-unknown row saves the pack before the cost, Enter in the pack box saves, and a cost-only row says the pack is still needed", async () => {
+    const unknownRow = { ...DATA.variations[1]!, variation_id: "v30", name: "30 hộp", sku: "G-30", pack_source: "unknown" };
+    const data = { ...DATA, variations: [DATA.variations[0]!, unknownRow] };
+    const savePack = vi.fn().mockResolvedValue({});
+    const api = fakeApi({ costRows: vi.fn().mockResolvedValue(data), savePack } as Partial<BuilderApi>);
+    await open(api);
+    const row = screen.getAllByTestId("cost-row")[1]!;
+    expect(within(row).getByRole("button", { name: "Lưu hệ số" })).toBeTruthy();
+    await userEvent.type(within(row).getByLabelText("Giá vốn 1 đơn vị 30 hộp"), "1647");
+    expect(within(row).getByRole("button", { name: "Lưu giá vốn" })).toBeTruthy();
+    await userEvent.type(within(row).getByLabelText("Hệ số gói 30 hộp"), "30{Enter}");
+    await waitFor(() => expect(api.saveCost).toHaveBeenCalledWith("11", ["v30"], 1647));
+    expect(savePack).toHaveBeenCalledWith("11", "v30", 30);
+    expect(savePack.mock.invocationCallOrder[0]!).toBeLessThan((api.saveCost as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0]!);
+  });
+
+  it("ETL-G3: the button names both when both are filled, and a stored cost on an unknown row shows Cần hệ số gói", async () => {
+    const stored = { ...DATA.variations[1]!, variation_id: "v30", name: "30 hộp", sku: "G-30", pack_source: "unknown", unit_cost: 1647, cost_source: "variation" as const };
+    const api = fakeApi({ costRows: vi.fn().mockResolvedValue({ ...DATA, variations: [stored] }) } as Partial<BuilderApi>);
+    await open(api);
+    const row = screen.getAllByTestId("cost-row")[0]!;
+    expect(within(row).getByTestId("pack-needed").textContent).toBe("Cần hệ số gói");
+    await userEvent.type(within(row).getByLabelText("Giá vốn 1 đơn vị 30 hộp"), "1647");
+    await userEvent.type(within(row).getByLabelText("Hệ số gói 30 hộp"), "30");
+    expect(within(row).getByRole("button", { name: "Lưu hệ số và giá vốn" })).toBeTruthy();
+  });
 });
