@@ -25,7 +25,7 @@ writes to TikTok. One shop's failure never stops the others; a throttle that las
 midnight (the daily quota) stops the run, and the next run reads the same window again.
 
 An invalid token marks the grant that carried it ``needs_reauth`` (owner Q153; ``juli_app`` holds
-``UPDATE (status, last_error)`` from migration 155), is counted, and the seller's status read
+``UPDATE (status, last_error)`` from migration 158), is counted, and the seller's status read
 answers ``needs_reauth`` ("Kết nối lại") until a new grant replaces it.
 """
 

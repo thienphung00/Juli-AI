@@ -1,10 +1,10 @@
-"""R0-tiktok-ads on real Postgres, as ``juli_app`` under RLS: migration 155's columns and checks,
+"""R0-tiktok-ads on real Postgres, as ``juli_app`` under RLS: migration 158's columns and checks,
 the idempotent TikTok campaign-day upsert, and tenant isolation of the stored rows. Synthetic
 tenants, campaign ids and values only; the SQLite twin is
 ``tests/unit/test_r0_tiktok_ads_daily.py``.
 
-Needs migration 154 (R0-backend-ingest) at the head below 155: pending integration until the
-batch merges both tracks. Each test writes its OWN day (the module-scoped tenants keep rows)."""
+Runs at the tip's head (158 on 157). Each test writes its OWN day (the module-scoped tenants
+keep rows)."""
 
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ async def test_an_unknown_platform_is_refused(owner_engine, two_tenants):
 
 
 async def test_q153_juli_app_updates_only_a_grants_status_and_error(owner_engine):
-    """Owner Q153: column UPDATE on ``tiktok_business_grants`` (155), never a table grant."""
+    """Owner Q153: column UPDATE on ``tiktok_business_grants`` (158), never a table grant."""
     with owner_engine.connect() as conn:
         columns = {
             row[0]

@@ -2,7 +2,7 @@
 
 **Status:** Accepted (owner decisions D473, batch-1215-restructure track R0-tiktok-ads)
 **Date:** 2026-12-15
-**Related:** ADR-034 (TikTok Business app and redirect URIs), ADR-116 (data use), migration 140 (`campaign_metrics_daily`), migration 153 (`source`), migration 155.
+**Related:** ADR-034 (TikTok Business app and redirect URIs), ADR-116 (data use), migration 140 (`campaign_metrics_daily`), migration 153 (`source`), migration 158 (`158_b12_tiktok_ads_daily`; parked as 155, renumbered on the deploy tip, ETL-B12).
 
 ## Context
 
@@ -29,7 +29,7 @@ callback stored the token as a `tiktok_credentials` row for a synthetic user and
    parameter is the list `store_ids` and no `store_id` dimension is documented, so it is called
    with one store at a time) and the integrated auction report, for the last 7 days, and upserts one `campaign_metrics_daily` row per
    (shop, day, campaign) that spent or sold, with `source = 'api'` and `platform = 'tiktok'`
-   (migration 155 adds `platform` and `business_id` and two checks). A Connector row is never
+   (migration 158 adds `platform` and `business_id` and two checks). A Connector row is never
    overwritten. Amounts are stored in the advertiser's currency, never converted. A new link starts
    `juli_backend.tiktok_ads_backfill` (90 days) once; an enqueue failure never fails the callback.
    A store of the advertiser that maps to no linking shop is another TikTok shop: it is never
@@ -38,7 +38,7 @@ callback stored the token as a `tiktok_credentials` row for a synthetic user and
    store writes its auction ads. No new migration: `store_id` already exists (153) and is set at
    INSERT, and a link is unique per (shop, advertiser), so no store index is needed.
 3. **Throttle and token errors.** Code 40100 stops the run until the next 00:00 UTC. An invalid
-   token marks the grant that carried it `needs_reauth` (owner Q153, 2026-12-15: migration 155
+   token marks the grant that carried it `needs_reauth` (owner Q153, 2026-12-15: migration 158
    grants `juli_app` `UPDATE (status, last_error)` on `tiktok_business_grants`, a column grant
    only; `last_error` keeps the TikTok code, never the token) and the run continues with the next
    shop. The status read then answers `needs_reauth` and the seller sees "Kết nối lại".

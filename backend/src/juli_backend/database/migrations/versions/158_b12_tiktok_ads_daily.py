@@ -1,14 +1,14 @@
 """TikTok ads in silver: campaign_metrics_daily gains platform and business_id (R0, D467, D471)
 
-Revision ID: 155_r0_tiktok_ads_daily
-Revises: 154_r0_sku_keyword_daily
-Create Date: 2026-12-15
+Revision ID: 158_b12_tiktok_ads_daily
+Revises: 157_r1_sale_calendar
+Create Date: 2026-12-15 (parked as 155; renumbered 158 by ETL-B12, 2026-12-17)
 
 The daily TikTok ads job (``services/ingest/tiktok_ads.py``, Celery ``tiktok-ads-daily``) writes
 one row per TikTok campaign per day into ``campaign_metrics_daily`` with ``source = 'api'``.
 D467: every silver row carries its shop, business and platform, so the table gains:
 
-- ``platform`` (``shopee`` | ``tiktok``), CHECKed; NULL only on a row stored before 155;
+- ``platform`` (``shopee`` | ``tiktok``), CHECKed; NULL only on a row stored before 158;
 - ``business_id`` (``businesses.id``), the shop's business at write time;
 - a CHECK that an API row (``source`` set) always names its platform.
 
@@ -24,7 +24,7 @@ grant only (the 103 / 152 precedent): it can never rewrite a token. The UPDATE p
 the shop scope already exists (migration 153).
 
 EXPAND-ONLY AND REVERSIBLE: nullable columns and CHECKs that hold for every existing row; no row
-is moved (rows written before 155 keep NULL; nothing reads them by platform yet); the column
+is moved (rows written before 158 keep NULL; nothing reads them by platform yet); the column
 grant is revoked on downgrade.
 """
 
@@ -35,8 +35,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "155_r0_tiktok_ads_daily"
-down_revision: str | None = "154_r0_sku_keyword_daily"
+revision: str = "158_b12_tiktok_ads_daily"
+down_revision: str | None = "157_r1_sale_calendar"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -59,7 +59,7 @@ def upgrade() -> None:
     )
     op.execute(
         "COMMENT ON COLUMN public.campaign_metrics_daily.platform IS 'shopee or tiktok; set on "
-        "every Business API row (R0); NULL only on a row stored before migration 155'"
+        "every Business API row (R0); NULL only on a row stored before migration 158'"
     )
     op.execute("""
     DO $$

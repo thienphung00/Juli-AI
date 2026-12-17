@@ -1,11 +1,12 @@
-"""R0-tiktok-ads T7 (D467, D471): migration 155, ``campaign_metrics_daily`` gains ``platform`` and
-``business_id``.
+"""R0-tiktok-ads T7 (D467, D471), ETL-B12: migration 158, ``campaign_metrics_daily`` gains
+``platform`` and ``business_id``.
 
-- the revision id fits alembic (<= 32) and chains on 154; literal SQL; additive (gate accepts);
+- the revision id fits alembic (<= 32) and chains on 157 (the tip's head); literal SQL; additive
+  (gate accepts);
 - the ORM carries both columns (nullable) and both CHECKs, by the migration's names;
-- the table stays tenant-direct (RLS from 140 unchanged; 155 adds no policy and no grant);
-- the single-head check needs 154 in the tree: pending integration (``test_r0_tiktok_ads_daily_db``
-  covers it with the Postgres rows)."""
+- the table stays tenant-direct (RLS from 140 unchanged; 158 adds no policy and no table grant);
+- 158 is the only migration naming 157 as its parent, and nothing names 158 as its parent (no
+  fork; the head is read from the tree, never pinned)."""
 
 from __future__ import annotations
 
@@ -16,13 +17,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 MIGRATION = (
-    REPO / "backend/src/juli_backend/database/migrations/versions/155_r0_tiktok_ads_daily.py"
+    REPO / "backend/src/juli_backend/database/migrations/versions/158_b12_tiktok_ads_daily.py"
 )
 F_STRING = re.compile(r"(?<![\w'])f[\"']")
 
 
 def _module():
-    spec = importlib.util.spec_from_file_location("m155", MIGRATION)
+    spec = importlib.util.spec_from_file_location("m158", MIGRATION)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -33,10 +34,21 @@ def _body(fn: str) -> str:
     return MIGRATION.read_text("utf-8").split(f"def {fn}")[1].split("\ndef ")[0]
 
 
-def test_155_fits_alembic_and_chains_on_154():
+def test_158_fits_alembic_and_chains_on_157():
     mig = _module()
-    assert mig.revision == "155_r0_tiktok_ads_daily" and len(mig.revision) <= 32
-    assert mig.down_revision == "154_r0_sku_keyword_daily"
+    assert mig.revision == "158_b12_tiktok_ads_daily" and len(mig.revision) <= 32
+    assert mig.down_revision == "157_r1_sale_calendar"
+
+
+def test_158_is_the_only_child_of_157_and_has_no_child():
+    """ETL-B12: the parked 155 re-parented on the tip; no second child of 157 forks the chain."""
+    parents = {}
+    for path in MIGRATION.parent.glob("*.py"):
+        match = re.search(r'^down_revision[^=]*=\s*"([^"]+)"', path.read_text("utf-8"), re.M)
+        if match:
+            parents.setdefault(match.group(1), []).append(path.name)
+    assert parents["157_r1_sale_calendar"] == [MIGRATION.name]
+    assert "158_b12_tiktok_ads_daily" not in parents
 
 
 def test_the_sql_is_literal():
@@ -59,7 +71,7 @@ def test_upgrade_adds_two_nullable_columns_and_two_checks_and_downgrade_undoes_t
         assert name in up and name in down
     assert "platform IN ('shopee', 'tiktok')" in up
     assert "source IS NULL OR platform IS NOT NULL" in up
-    # RLS stays as 140 set it: 155 adds no policy and no table
+    # RLS stays as 140 set it: 158 adds no policy and no table
     for word in ("POLICY", "create_table", "SET NOT NULL"):
         assert word not in up
 

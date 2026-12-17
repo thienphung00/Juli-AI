@@ -21,7 +21,7 @@ from juli_backend.database.token_crypto import decrypt_token, encrypt_token
 from juli_backend.models.tiktok_business import TikTokAdsLink, TikTokBusinessGrant
 from juli_backend.repositories._base import ShopScopedRepo
 
-#: a grant TikTok rejected: the seller connects again (Q153, migration 155 column grant)
+#: a grant TikTok rejected: the seller connects again (Q153, migration 158 column grant)
 NEEDS_REAUTH = "needs_reauth"
 
 
@@ -112,7 +112,7 @@ class TikTokBusinessGrantRepo(ShopScopedRepo[TikTokBusinessGrant]):
         """Flip a grant TikTok rejected to ``needs_reauth`` (owner Q153).
 
         Only ``status`` and ``last_error`` change (``juli_app`` holds UPDATE on those two
-        columns only, migration 155); the sealed token stays for diagnosis, and ``active()``
+        columns only, migration 158); the sealed token stays for diagnosis, and ``active()``
         stops returning the grant. ``error`` must carry no token.
         """
         grant = await self._session.get(TikTokBusinessGrant, grant_id)

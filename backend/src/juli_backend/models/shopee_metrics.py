@@ -453,8 +453,8 @@ class CampaignMetricsDaily(Base):
     currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
     #: NULL = the Connector's row; ``api`` = the TikTok Business API report (TBA-D2)
     source: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    #: migration 155 (R0, D467): the shop's platform and business, written by every API row;
-    #: NULL only on a row stored before 155 (the Connector's Shopee rows)
+    #: migration 158 (R0, D467): the shop's platform and business, written by every API row;
+    #: NULL only on a row stored before 158 (the Connector's Shopee rows)
     platform: Mapped[str | None] = mapped_column(String(16), nullable=True)
     business_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("businesses.id"), nullable=True
