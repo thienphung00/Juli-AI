@@ -11,6 +11,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from tests.support import public_repo_names as names
 
 PLANTED = "zebrafinch"
@@ -66,6 +68,9 @@ _RUNTIME_DATA_ALLOWLIST = (
 )
 
 
+# Reads every tracked file (thousands): about 20 s alone, past the 30 s default on a loaded -n 4
+# worker (CL-flake-chat-cards-daily-path, same cause: a fixed budget under load).
+@pytest.mark.timeout(180)
 def test_the_tracked_tree_carries_no_listed_name():
     hits = [
         h

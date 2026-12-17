@@ -22,6 +22,11 @@ from juli_backend.services.analytics_agent.cards_service import ServiceCardEngin
 from juli_backend.services.shopee_recommendations.kinds import KINDS, VOUCHER_KINDS
 from tests.unit.analytics_agent.bank.world import build_sqlite, sqlite_factory
 
+# The module fixture builds every (kind, target) card twice: about 25 s alone, more under a loaded
+# worker (-n 4). The 30 s default covers fixture setup, so the first test errored on a busy box
+# (CL-flake-chat-cards-daily-path); the budget is the fixture's real cost, not a retry.
+pytestmark = pytest.mark.timeout(180)
+
 AS_OF = date(2026, 10, 7)  # the seeded shop's last complete day (bank DEFAULT_AS_OF)
 NOW = datetime(AS_OF.year, AS_OF.month, AS_OF.day, 12)
 TARGETS: tuple[str | None, ...] = (None, "1001", "1002", "1003")

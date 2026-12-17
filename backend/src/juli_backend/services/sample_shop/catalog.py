@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from juli_backend.core.pack_text import pack_count_of_line_name
+
 #: Seller Centre shop ids of sample shops. Real Shopee ids are at most 10 digits, so a 12-digit id
 #: starting 99 never collides with one. The loader creates and writes ONLY shops in this range.
 SAMPLE_SHOPEE_SHOP_ID_MIN = 990_000_000_000
@@ -25,7 +27,8 @@ ITEM_ID_BASE = 9_100_000_000_000
 @dataclass(frozen=True)
 class Variation:
     """``cost`` is the giá vốn of ONE single item: the profit engine multiplies it by the pack
-    count a "Combo N" name states, so the Combo 3 variation carries the single bottle's cost."""
+    count a "Combo N" / "Bộ N" name states, so the Combo 3 variation carries the single bottle's
+    cost (`_v` divides by the pack count)."""
 
     model_id: str
     name: str
@@ -62,12 +65,15 @@ class Product:
 def _v(
     item: int, n: int, name: str, price: int, cost_pct: float, stock: int, code: str
 ) -> Variation:
+    # ``cost_pct`` is the cost share of the variation's PRICE; a pack name ("Combo 3", "Bộ 5", Q167)
+    # states how many single items the price buys, and the engine multiplies the cost back by it
+    pack = pack_count_of_line_name(name) or 1
     return Variation(
         model_id=str(ITEM_ID_BASE + item * 100 + n),
         name=name,
         sku=f"{code}-{n}",
         price=price,
-        cost=round(price * cost_pct / 500) * 500,
+        cost=round(price * cost_pct / pack / 500) * 500,
         stock=stock,
     )
 
@@ -80,7 +86,7 @@ PRODUCTS: tuple[Product, ...] = (
         (
             _v(1, 1, "500ml hương chanh", 59_000, 0.46, 640, "HN-NRC"),
             _v(1, 2, "500ml hương trà xanh", 59_000, 0.46, 520, "HN-NRC"),
-            _v(1, 3, "Combo 3 chai", 165_000, 0.46 * 59 / 165, 210, "HN-NRC"),
+            _v(1, 3, "Combo 3 chai", 165_000, 0.46 * 59 * 3 / 165, 210, "HN-NRC"),
         ),
         (5, 3, 2),
         (45, 40, 12, 3),

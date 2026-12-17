@@ -212,14 +212,19 @@ describe("xác minh và đo lường", () => {
     expect(screen.getByTestId("sd-countdown")).toHaveTextContent("Còn 7 ngày (ngày 8/14)");
   });
 
-  it("Không khớp and Chưa thấy", async () => {
+  // One render per case: two renders in one document left the readback order to the DOM, and a
+  // slow second page put the first one's row at index [1] (CL-flake-execution-readback-order).
+  it("Không khớp", async () => {
     const mismatch = [...JOURNEY_EXECUTED, { event: "mismatch", at: "2026-11-06T03:00:00", reason_code: null, payload: { observed: 14000 } }];
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: executed(mismatch) }));
     expect(await screen.findByTestId("sd-readback")).toHaveTextContent("Không khớp");
     expect(screen.getByTestId("sd-readback")).toHaveTextContent("Giá trị đọc được: 14,000");
+  });
+
+  it("Chưa thấy", async () => {
     renderReco(<CardPage from={null} id="card-voucher" />, fakeReco({ detail: executed([...JOURNEY_EXECUTED, { event: "not_seen", at: "2026-11-06T03:00:00", reason_code: null }]) }));
-    await waitFor(() => expect(screen.getAllByTestId("sd-readback")).toHaveLength(2));
-    expect(screen.getAllByTestId("sd-readback")[1]).toHaveTextContent("Chưa thấy");
+    expect(await screen.findByTestId("sd-readback")).toHaveTextContent("Chưa thấy");
+    expect(screen.getAllByTestId("sd-readback")).toHaveLength(1);
   });
 
   it("'khó kết luận' when the plan has no 14/28-day window", async () => {

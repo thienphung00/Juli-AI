@@ -33,7 +33,6 @@ This model assumes a threat actor with network access to the public API, ability
 | Control | File | Symbol | Notes |
 |---------|------|--------|-------|
 | Webhook request handling | `juli_backend/services/webhook/deployed.py` | `handle_tiktok_webhook_delivery()` | Signature validation and fail-closed JSON parsing before mutation |
-| Demo analytics masking | `juli_backend/services/analytics_kpi_masking/mask.py` | `mask_public_analytics_envelope()` | Removes absolute metrics, returns only rate-of-change; reference shop ID server-bound |
 | OAuth callback handling | `juli_backend/api/routes/auth_tiktok.py` | `tiktok_oauth_callback()` | State validation **in production only** — a callback with no `state` is refused there (#1748); outside production the stateless app-review path remains reachable, see the residual risk below. Code exchange server-side only; code never exposed to client |
 
 **Residual risks:**

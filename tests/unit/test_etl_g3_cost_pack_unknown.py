@@ -6,11 +6,27 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal as D
 
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from juli_backend.core.config.runtime import async_database_url
+from juli_backend.repositories.shopee_analytics import ShopRulesReadRepo
+from juli_backend.services import shop_rules as shop_rules_svc
 from juli_backend.services.shop_inputs import cost_editor
+from juli_backend.services.shop_inputs.versions import (
+    Actor,
+    RuleChange,
+    write_versions,
+)
 from juli_backend.services.shopee_analytics.catalog import ItemInfo, Variation
-from juli_backend.services.shopee_analytics.rules_view import ProfitRules
+from juli_backend.services.shopee_analytics.loaders import RULE_KEYS_READ
+from juli_backend.services.shopee_analytics.rules_view import ProfitRules, RuleRow, read_rules
 from juli_backend.services.shopee_builder import variations as var
 from juli_backend.services.shopee_profit.fees import FeeSchedule
+from juli_backend.services.shopee_recommendations.unit_cost import unit_cost
+from tests.support.api import authenticated_client
+from tests.support.builders import make_tenant
+from tests.support.postgres import database_url, requires_postgres
 
 INFO = ItemInfo(
     "3001",
@@ -46,17 +62,6 @@ def test_the_builder_row_and_the_cost_editor_agree_on_a_pack_unknown_variation()
 
 
 # ----------------------------------------------------------------------- Postgres (A2)
-
-import pytest  # noqa: E402
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine  # noqa: E402
-
-from juli_backend.core.config.runtime import async_database_url  # noqa: E402
-from juli_backend.repositories.shopee_analytics import ShopRulesReadRepo  # noqa: E402
-from juli_backend.services.shopee_analytics.loaders import RULE_KEYS_READ  # noqa: E402
-from juli_backend.services.shopee_analytics.rules_view import RuleRow, read_rules  # noqa: E402
-from juli_backend.services.shopee_recommendations.unit_cost import unit_cost  # noqa: E402
-from tests.support.builders import make_tenant  # noqa: E402
-from tests.support.postgres import database_url, requires_postgres  # noqa: E402
 
 NAMES = ["1 hộp", "Combo 3 hộp", "30 hộp"]
 ROWS_PG = [
@@ -114,14 +119,6 @@ async def test_a_pack_unknown_variation_saves_its_factor_and_cost_and_profit_rea
 
 
 # ------------------------------------------------- the sample shop's bento listing (owner repro)
-
-from juli_backend.services import shop_rules as shop_rules_svc  # noqa: E402
-from juli_backend.services.shop_inputs.versions import (  # noqa: E402
-    Actor,
-    RuleChange,
-    write_versions,
-)
-from tests.support.api import authenticated_client  # noqa: E402
 
 BENTO = [
     {"variation_id": "501", "name": "Bộ 3 hộp", "sku": "B3", "list_price": 300_000},
