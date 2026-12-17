@@ -509,6 +509,13 @@ async def redeem_pairing_code(
                 keep=issued.token_id,
                 now=now,
             )
+        if platform == "shopee":
+            # R0-lease-stale-token: the day's reads move to whoever asks next (the new computer)
+            from juli_backend.services.ingest import read_lease
+
+            await read_lease.release_on_pairing(
+                session, shop_id=shop_id, new_token_id=issued.token_id
+            )
         await session.execute(
             update(IngestPairingCode)
             .where(IngestPairingCode.id == row.id)
