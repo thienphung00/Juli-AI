@@ -167,8 +167,7 @@
   "backend_files_in_two_modules": [],
   "backend_files_without_module": [],
   "migration_heads": [
-   "155_r0_tiktok_ads_daily",
-   "157_r1_sale_calendar"
+   "158_b12_tiktok_ads_daily"
   ],
   "pages_without_api": [],
   "pages_without_module": [],
@@ -314,7 +313,7 @@
   "tasks": 50
  },
  "meta": {
-  "alembic_head": "155_r0_tiktok_ads_daily,157_r1_sale_calendar",
+  "alembic_head": "158_b12_tiktok_ads_daily",
   "repos": [
    "juli-backend",
    "juli-web",
@@ -326,8 +325,7 @@
  "migrations": {
   "count": 148,
   "heads": [
-   "155_r0_tiktok_ads_daily",
-   "157_r1_sale_calendar"
+   "158_b12_tiktok_ads_daily"
   ]
  },
  "modules": [
