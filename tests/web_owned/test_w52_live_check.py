@@ -22,7 +22,7 @@ import subprocess
 import sys
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote, quote_plus
 
 import pytest
@@ -1158,7 +1158,8 @@ def _rule(lines: list[tuple[Any, ...]]) -> dict[str, Any]:
     day = dt.date(2026, 12, 10)
     sess = _SqliteSession([("shop", "tiktok", day, *ln) for ln in lines])
     win = live.Window(day, day)
-    return asyncio.run(live.gmv_rule_rows(sess, "shop", "tiktok", win))  # type: ignore[arg-type]
+    shop: Any = "shop"
+    return asyncio.run(live.gmv_rule_rows(cast(Any, sess), shop, "tiktok", win))
 
 
 PAID = "2026-12-10T01:00:00"
