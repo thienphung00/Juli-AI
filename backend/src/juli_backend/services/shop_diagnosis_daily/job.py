@@ -66,6 +66,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from juli_backend.core.security import resolve_read_credential_for_shop
 from juli_backend.database.tenant_context import with_shop_scope
+from juli_backend.facts import calendar as sale_calendar
 from juli_backend.integrations.tiktok import (
     ClientFactoryConfig,
     ProductionReadClientFactory,
@@ -405,6 +406,9 @@ async def build_and_store_shop_diagnosis(
         logger.info("shop_diagnosis_skipped", extra={"shop_id": str(shop_id), "reason": plan})
         return result
     result.end_date = plan.end
+    async with session_factory() as session:
+        # R1-S1: the report's sale days come from the table as read now, in this process
+        await sale_calendar.refresh(session, force=True)
 
     build = create_resources or ProductionReadClientFactory().create_resources
     resources = build(plan.config)

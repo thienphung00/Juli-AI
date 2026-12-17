@@ -2,19 +2,21 @@
 
 ``juli_backend.sale_calendar_check`` (daily, worker): first the base rows of the current and the
 next year are made sure of (``facts.calendar.ensure_base_rows``, as ``juli_ops``; only a
-(platform, year) with no row is seeded), then the calendar is read once, then for every shop:
+(platform, year, kind) with no row is seeded), then the calendar is read once into this run's
+own snapshot (never installed process-wide), then for every shop:
 
 - the shop's stored days (``shop_metrics_daily``: complete days with a GMV, order type
   ``confirmed``, the one the stored readers use);
-- each of the last :data:`CHECK_DAYS` days up to yesterday (VN) that is not a sale day of the
-  shop's platform is a SPIKE when its GMV is above :data:`SPIKE_FACTOR` x the median GMV of the
-  non-sale days among the :data:`BASELINE_DAYS` days before it, with at least
+- ONE day, :data:`CHECK_LAG_DAYS` before today (VN) (:func:`check_day`), when it is not a sale
+  day of the shop's platform, is a SPIKE when its GMV is above :data:`SPIKE_FACTOR` x the median
+  GMV of the non-sale days among the :data:`BASELINE_DAYS` days before it, with at least
   :data:`MIN_BASELINE_DAYS` such days and a median above 0.
 
 A spike is ONE structured log line (``sale_calendar_spike``: shop id, platform, day, ratio,
-baseline day count): no table, no card, no number changed. Idempotent per (shop, day): the
-result is a pure function of the stored days and the calendar, nothing is written besides the
-seed rows (which a second run finds present). A shop that fails is counted and never stops the
+baseline day count): no table, no card, no number changed. At most one line per (shop, day):
+each day is checked by exactly one day's run, and a re-run that day gives the same line (the
+result is a pure function of the stored days and the calendar; nothing is written besides the
+seed rows, which a second run finds present). A shop that fails is counted and never stops the
 rest. The owner reads the lines and adds a row by a read-reviewed SQL command (D484 Q9).
 """
 
@@ -40,8 +42,9 @@ logger = logging.getLogger(__name__)
 SPIKE_FACTOR = 3.0
 BASELINE_DAYS = 28
 MIN_BASELINE_DAYS = 14
-#: the days each run looks at, ending yesterday (data for a day can arrive a few days late)
-CHECK_DAYS = 7
+#: the one day a run checks is this many days before today: a day's stored row can arrive a few
+#: days late, and each day is checked by exactly one daily run (one line per (shop, day))
+CHECK_LAG_DAYS = 3
 #: the stored order type every reader uses (``shopee_analytics.stored.ORDER_TYPE``)
 ORDER_TYPE = "confirmed"
 LOG_EVENT = "sale_calendar_spike"
@@ -55,33 +58,28 @@ class Spike:
     baseline_days: int
 
 
-def find_spikes(
+def find_spike(
     gmv_by_day: Mapping[date, Decimal],
     *,
     platform: str,
-    last_day: date,
+    day: date,
     snapshot: calendar.CalendarSnapshot,
-) -> list[Spike]:
-    """The spikes among the :data:`CHECK_DAYS` days ending ``last_day`` (pure)."""
-    out: list[Spike] = []
-    for back in range(CHECK_DAYS - 1, -1, -1):
-        day = last_day - timedelta(days=back)
-        if day not in gmv_by_day or snapshot.is_sale_day(platform, day):
-            continue
-        baseline = [
-            gmv_by_day[d]
-            for d in (day - timedelta(days=i) for i in range(1, BASELINE_DAYS + 1))
-            if d in gmv_by_day and not snapshot.is_sale_day(platform, d)
-        ]
-        if len(baseline) < MIN_BASELINE_DAYS:
-            continue
-        median = statistics.median(baseline)
-        if median <= 0:
-            continue
-        ratio = float(gmv_by_day[day] / median)
-        if ratio > SPIKE_FACTOR:
-            out.append(Spike(day, round(ratio, 2), len(baseline)))
-    return out
+) -> Spike | None:
+    """The spike on ``day``, or None (pure)."""
+    if day not in gmv_by_day or snapshot.is_sale_day(platform, day):
+        return None
+    baseline = [
+        gmv_by_day[d]
+        for d in (day - timedelta(days=i) for i in range(1, BASELINE_DAYS + 1))
+        if d in gmv_by_day and not snapshot.is_sale_day(platform, d)
+    ]
+    if len(baseline) < MIN_BASELINE_DAYS:
+        return None
+    median = statistics.median(baseline)
+    if median <= 0:
+        return None
+    ratio = float(gmv_by_day[day] / median)
+    return Spike(day, round(ratio, 2), len(baseline)) if ratio > SPIKE_FACTOR else None
 
 
 async def stored_gmv(
@@ -104,10 +102,15 @@ async def stored_gmv(
     return {day: Decimal(gmv) for day, gmv in rows}
 
 
+def check_day(today: date) -> date:
+    """The one day the run of ``today`` checks."""
+    return today - timedelta(days=CHECK_LAG_DAYS)
+
+
 def window(today: date) -> tuple[date, date]:
-    """The stored days one run reads: the baseline of the oldest checked day .. yesterday."""
-    last = today - timedelta(days=1)
-    return last - timedelta(days=CHECK_DAYS - 1 + BASELINE_DAYS), last
+    """The stored days one run reads: the checked day's baseline .. the checked day."""
+    day = check_day(today)
+    return day - timedelta(days=BASELINE_DAYS), day
 
 
 async def check_shop(
@@ -117,16 +120,17 @@ async def check_shop(
     *,
     today: date,
     snapshot: calendar.CalendarSnapshot,
-) -> list[Spike]:
+) -> Spike | None:
     first, last = window(today)
     gmv = await stored_gmv(session, shop_id, first=first, last=last)
-    return find_spikes(gmv, platform=platform, last_day=last, snapshot=snapshot)
+    return find_spike(gmv, platform=platform, day=last, snapshot=snapshot)
 
 
 async def run_all(
     factory: Callable[[], Any], *, today: date | None = None, seed: bool = True
 ) -> dict[str, int]:
-    """Seed missing years, read the calendar once, check every shop; returns counts only."""
+    """Seed missing kinds, read the calendar once (this run's own snapshot), check every shop;
+    returns counts only."""
     from juli_backend.database.tenant_context import with_shop_scope
     from juli_backend.services.ops.overview import list_shops
     from juli_backend.services.shop_proposals.lifecycle import vn_today
@@ -138,7 +142,6 @@ async def run_all(
             seeded = await calendar.ensure_base_rows(session, (day.year, day.year + 1))
             await session.commit()
         snapshot = await calendar.load(session)
-        calendar.install(snapshot)
         shops = [(s.shop_id, s.platform) for s in await list_shops(session)]
     spikes = failed = 0
     for shop_id, platform in shops:
@@ -147,7 +150,7 @@ async def run_all(
         try:
             async with factory() as session:
                 async with with_shop_scope(session, shop_id):
-                    found = await check_shop(
+                    spike = await check_shop(
                         session, shop_id, platform, today=day, snapshot=snapshot
                     )
         except Exception as exc:  # type only: a message can carry client values
@@ -157,30 +160,32 @@ async def run_all(
                 extra={"shop_id": str(shop_id), "error_type": type(exc).__name__},
             )
             continue
-        for spike in found:
-            spikes += 1
-            logger.warning(
-                LOG_EVENT,
-                extra={
-                    "shop_id": str(shop_id),
-                    "platform": platform,
-                    "day": spike.day.isoformat(),
-                    "ratio": spike.ratio,
-                    "baseline_days": spike.baseline_days,
-                },
-            )
+        if spike is None:
+            continue
+        spikes += 1
+        logger.warning(
+            LOG_EVENT,
+            extra={
+                "shop_id": str(shop_id),
+                "platform": platform,
+                "day": spike.day.isoformat(),
+                "ratio": spike.ratio,
+                "baseline_days": spike.baseline_days,
+            },
+        )
     return {"shops": len(shops), "seeded": seeded, "spikes": spikes, "failed": failed}
 
 
 __all__ = [
     "BASELINE_DAYS",
-    "CHECK_DAYS",
+    "CHECK_LAG_DAYS",
     "LOG_EVENT",
     "MIN_BASELINE_DAYS",
     "SPIKE_FACTOR",
     "Spike",
     "check_shop",
-    "find_spikes",
+    "check_day",
+    "find_spike",
     "run_all",
     "stored_gmv",
     "window",

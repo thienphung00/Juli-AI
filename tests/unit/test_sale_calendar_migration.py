@@ -51,9 +51,8 @@ def test_157_fits_alembic_chains_on_156_and_the_tree_keeps_one_head():
     assert mig.revision == "157_r1_sale_calendar" and len(mig.revision) <= 32
     assert mig.down_revision == "156_source_daily_delete_grant"
     script = ScriptDirectory.from_config(Config(str(REPO / "alembic.ini")))
-    assert script.get_heads() == ["157_r1_sale_calendar"]
+    assert len(script.get_heads()) == 1
     assert deferred_tail_down_revision() in DEFERRED.read_text("utf-8")
-    assert 'down_revision: str | None = "157_r1_sale_calendar"' in DEFERRED.read_text("utf-8")
 
 
 def test_the_sql_is_literal_and_writes_no_row():

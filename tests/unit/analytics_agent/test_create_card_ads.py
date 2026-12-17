@@ -282,6 +282,11 @@ async def test_chat_reads_cards_on_its_real_clock(monkeypatch) -> None:
     monkeypatch.setattr(agent, "ServiceCardEngine", Spy)
     monkeypatch.setattr(agent, "ServiceData", Data)
 
+    async def _no_calendar_read(_factory: Any) -> None:  # R1-S1: the fake factory opens nothing
+        return None
+
+    monkeypatch.setattr(agent, "_refresh_sale_calendar", _no_calendar_read)
+
     def clock() -> datetime:
         return datetime(2026, 11, 23, 9)
 

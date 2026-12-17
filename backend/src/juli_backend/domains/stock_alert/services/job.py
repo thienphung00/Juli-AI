@@ -46,6 +46,7 @@ from juli_backend.domains.stock_alert.services.mail import (
     get_stock_mailer,
     send_all,
 )
+from juli_backend.facts import calendar as sale_calendar
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +234,8 @@ async def run_all(factory: SessionFactory, *, now: datetime | None = None) -> Ru
     from juli_backend.services.ops.overview import list_shops
 
     async with factory() as session:
+        # R1-S1: the forecast's sale days come from the table as read now, in this process
+        await sale_calendar.refresh(session, force=True)
         shop_ids = [s.shop_id for s in await list_shops(session) if s.platform == "shopee"]
     done = failed = 0
     for shop_id in shop_ids:

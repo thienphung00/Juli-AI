@@ -111,7 +111,11 @@ async def test_seed_through_ops_role_and_read_as_juli_app(owner_engine, _cleanup
             await session.commit()
             snapshot = await calendar.load(session)
     assert (added, again) == (72, 0)
-    assert snapshot.manages("shopee", YEAR) and snapshot.manages("tiktok", YEAR)
+    assert all(
+        snapshot.manages(p, YEAR, k)
+        for p in ("shopee", "tiktok")
+        for k in ("mega", "mid-month", "payday")
+    )
     assert [d.day for d in snapshot.sale_days("shopee", date(YEAR, 3, 1), date(YEAR, 3, 31))] == [
         3,
         15,

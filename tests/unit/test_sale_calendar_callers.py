@@ -1,0 +1,189 @@
+"""R1-S1 (D470, R1.S6): an edited ``sale_calendar`` row reaches all three callers, no deploy.
+
+Each caller reads the table once per run (``facts.calendar.refresh``): Chat per ask (within the
+refresh window), the diagnosis build and the stock-alert job on every run (``force``). The
+seeded rows equal the base rules (the golden table holds with them loaded); the owner moves the
+March payday from the 25th to the 24th, and each caller's next run answers the 24th. Synthetic
+data only (SQLite)."""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from datetime import date
+from typing import Any
+
+import pytest
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from juli_backend.facts import calendar
+from juli_backend.models.sale_calendar import SaleCalendarEntry
+from juli_backend.orm_base import Base
+
+MOVED_FROM, MOVED_TO = date(2026, 3, 25), date(2026, 3, 24)
+#: a port the stubbed run never touches
+_PORT: Any = object()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_calendar():
+    calendar.reset()
+    yield
+    calendar.reset()
+
+
+class _Stop(Exception):
+    """Ends a caller's run right after it asked the calendar."""
+
+
+async def _seeded_then_edited() -> Any:
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all, tables=[SaleCalendarEntry.__table__])
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    async with factory() as session:
+        await calendar.ensure_base_rows(session, (2026,))
+        await session.commit()
+        # the seeded rows answer as the base rules (golden: the 25th is a sale day)
+        seeded = await calendar.load(session)
+        assert seeded.is_sale_day("shopee", MOVED_FROM)
+        assert not seeded.is_sale_day("shopee", MOVED_TO)
+        # the owner's edit (the read-reviewed UPDATE of the report, here through the ORM)
+        await session.execute(
+            update(SaleCalendarEntry)
+            .where(
+                SaleCalendarEntry.platform == "shopee",
+                SaleCalendarEntry.kind == "payday",
+                SaleCalendarEntry.start_day == MOVED_FROM,
+            )
+            .values(start_day=MOVED_TO, end_day=MOVED_TO, peak_day=MOVED_TO)
+        )
+        await session.commit()
+    # a process that read the table before the edit (stale snapshot, read long ago)
+    calendar.install(calendar.CalendarSnapshot(seeded.spans), read_at=-1e9)
+    assert calendar.is_sale_day("shopee", MOVED_FROM)
+    return engine, factory
+
+
+def test_chat_reads_the_edited_row(monkeypatch) -> None:
+    from juli_backend.services.analytics_agent import engine as chat
+    from juli_backend.services.analytics_agent import windows
+    from juli_backend.services.analytics_agent.types import AskRequest
+
+    seen: list[list[date]] = []
+
+    async def _run(*_a: Any, **_k: Any) -> None:
+        seen.append(windows.campaign_days(date(2026, 3, 20), date(2026, 3, 31)))
+
+    monkeypatch.setattr(chat, "_run", _run)
+
+    class _Sink:
+        async def emit(self, _event: dict[str, Any]) -> None:
+            return None
+
+    async def scenario() -> None:
+        engine, factory = await _seeded_then_edited()
+        await chat.run(
+            AskRequest(shop_id=uuid.uuid4(), platform="shopee", template="weekly"),
+            read_session_factory=factory,
+            llm=_PORT,
+            jev=_PORT,
+            sink=_Sink(),
+            labels=_PORT,
+        )
+        await engine.dispose()
+
+    asyncio.run(scenario())
+    assert seen == [[MOVED_TO]]
+
+
+def test_chat_ask_survives_a_failed_calendar_read(monkeypatch, caplog) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    from juli_backend.services.analytics_agent import engine as chat
+
+    class _Broken:
+        async def __aenter__(self) -> Any:
+            raise OperationalError("SELECT", {}, Exception("no table"))
+
+        async def __aexit__(self, *_a: Any) -> None:
+            return None
+
+    asyncio.run(chat._refresh_sale_calendar(lambda: _Broken()))
+    assert calendar.current() is calendar.EMPTY  # the base rules answer
+    assert [r.error_type for r in caplog.records if r.getMessage() == "sale_calendar_read_failed"]
+    assert asyncio.run(chat._refresh_sale_calendar(None)) is None
+
+
+def test_diagnosis_build_reads_the_edited_row(monkeypatch) -> None:
+    from juli_backend.services.shop_diagnosis import timeline
+    from juli_backend.services.shop_diagnosis_daily import job
+
+    seen: list[list[date]] = []
+
+    async def _plan(*_a: Any, **_k: Any) -> Any:
+        class _P:
+            end = date(2026, 3, 31)
+            config = None
+            shop_key = "k"
+
+        return _P()
+
+    def _fetch_and_build(*_a: Any, **_k: Any) -> Any:
+        days = [date(2026, 3, d) for d in range(20, 32)]
+        seen.append(timeline.sale_days(days))
+        raise _Stop
+
+    monkeypatch.setattr(job, "_plan", _plan)
+    monkeypatch.setattr(job, "_fetch_and_build", _fetch_and_build)
+
+    async def scenario() -> None:
+        engine, factory = await _seeded_then_edited()
+        try:
+            with pytest.raises(_Stop):
+                await job.build_and_store_shop_diagnosis(
+                    session_factory=factory,
+                    shop_id=uuid.uuid4(),
+                    app_key="k",
+                    app_secret="s",
+                    create_resources=lambda _config: object(),
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+    assert seen == [[MOVED_TO]]
+
+
+def test_stock_alert_job_reads_the_edited_row(monkeypatch) -> None:
+    from juli_backend.domains.stock_alert.services import forecast, job
+    from juli_backend.services.ops import overview
+
+    seen: list[tuple[bool, bool]] = []
+
+    class _Listing:
+        shop_id = uuid.uuid4()
+        platform = "shopee"
+
+    async def _shops(_session: Any) -> list[Any]:
+        return [_Listing()]
+
+    async def _run_shop(*_a: Any, **_k: Any) -> Any:
+        seen.append((forecast.is_sale_day(MOVED_TO), forecast.is_sale_day(date(2026, 3, 26))))
+        raise _Stop
+
+    monkeypatch.setattr(overview, "list_shops", _shops)
+    monkeypatch.setattr(job, "run_shop", _run_shop)
+
+    async def scenario() -> Any:
+        engine, factory = await _seeded_then_edited()
+        try:
+            return await job.run_all(factory)
+        finally:
+            await engine.dispose()
+
+    summary = asyncio.run(scenario())
+    # the 24th is a sale day; the 26th is no longer the spill day of a 25th
+    assert seen == [(True, False)]
+    assert (summary.shops, summary.failed) == (1, 1)  # _Stop counted as the shop's failure

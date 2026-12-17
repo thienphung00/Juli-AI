@@ -161,6 +161,13 @@ async def _stock_alert(ctx: Ctx) -> set[uuid.UUID]:
     return ctx.factory.scoped
 
 
+async def _sale_calendar_check(ctx: Ctx) -> set[uuid.UUID]:
+    from juli_backend.services import sale_calendar_check
+
+    await sale_calendar_check.run_all(ctx.factory)
+    return ctx.factory.scoped
+
+
 async def _connector_freshness(ctx: Ctx) -> set[uuid.UUID]:
     from juli_backend.services.ingest import freshness
 
@@ -270,6 +277,7 @@ ADAPTERS: dict[str, tuple[Adapter, tuple[str, ...]]] = {
     "juli_backend.content_runs_poll": (_content_runs, ("tiktok",)),
     "juli_backend.card_change_verification": (_card_change_verification, ("shopee",)),
     "juli_backend.stock_alert_daily": (_stock_alert, ("shopee",)),
+    "juli_backend.sale_calendar_check": (_sale_calendar_check, BOTH),
     "juli_backend.connector_freshness_alert": (_connector_freshness, ("shopee",)),
     "juli_backend.ingest_rederive": (_ingest_rederive, ("shopee",)),
     "juli_backend.shopee_reco_refresh": (_reco_refresh, ("shopee",)),

@@ -18,6 +18,9 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from sqlalchemy.exc import SQLAlchemyError
+
+from juli_backend.facts import calendar as sale_calendar
 from juli_backend.services.analytics_agent import (
     advisor,
     applies,
@@ -378,6 +381,19 @@ def _other_platform(intent: dict[str, Any], platform: str) -> str | None:
     return None
 
 
+async def _refresh_sale_calendar(read_session_factory: SessionFactory | None) -> None:
+    """R1-S1: the ``sale_calendar`` rows this ask's sale days come from (one read per process and
+    refresh window). A failed read leaves the last rows read (or the base rules): an ask never
+    fails over the calendar; the error type is logged."""
+    if read_session_factory is None:
+        return
+    try:
+        async with read_session_factory() as session:
+            await sale_calendar.refresh(session)
+    except SQLAlchemyError as exc:
+        logger.warning("sale_calendar_read_failed", extra={"error_type": type(exc).__name__})
+
+
 async def run(
     req: AskRequest,
     *,
@@ -398,6 +414,8 @@ async def run(
     result = AnswerResult()
     out = _Out(sink, result)
     clock = now or (lambda: datetime.now(VN))
+    # the service-backed data reads the calendar too; an injected port brings its own world
+    calendar_factory = read_session_factory if data is None else None
     if data is None:
         assert read_session_factory is not None, "read_session_factory or data is required"
         data = ServiceData(read_session_factory, req.shop_id, platform=req.platform, now=clock)
@@ -406,6 +424,7 @@ async def run(
     as_of = req.as_of or (clock().date() - timedelta(days=1))
     try:
         await out.emit(present.status("thinking"))
+        await _refresh_sale_calendar(calendar_factory)
         if tool_loop.enabled() and req.text and not (req.template or req.choice):
             # G3: the tool-loop Chat, behind a switch that is OFF by default
             latest = await _latest(data, as_of) if _platform_has_analytics(req.platform) else None

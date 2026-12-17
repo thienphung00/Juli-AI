@@ -1,8 +1,8 @@
 """R1-S1 (D470, D487): ``facts/calendar.py``, the one sale-day reader.
 
-Rows first, base rules for a year with no row; a span counts every day; the refresh window; the
-seed fills only an empty (platform, year); stock alert keeps its own spill day; the module imports
-only L1-allowed layers."""
+Rows first, base rules per (platform, year, kind) with no row; a span counts every day; the
+refresh window; the seed fills only an empty (platform, year, kind); stock alert keeps its own
+spill day; the module imports only L1-allowed layers."""
 
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ def test_tiktok_2026_dated_spans() -> None:
 
 
 def test_calendar_row_overrides_rule() -> None:
-    # a managed year: a moved payday (24 instead of 25), a Tết span, no other monthly rows
+    # 2026 holds one payday row (moved to the 24th) and a Tết span; no mega / mid-month row
     calendar.install(
         calendar.CalendarSnapshot(
             [
@@ -122,8 +122,8 @@ def test_calendar_row_overrides_rule() -> None:
         )
     )
     assert calendar.is_sale_day("shopee", date(2026, 3, 24))
-    assert not calendar.is_sale_day("shopee", date(2026, 3, 25))  # the row decides
-    assert not calendar.is_sale_day("shopee", date(2026, 3, 3))  # no row: not a sale day
+    assert not calendar.is_sale_day("shopee", date(2026, 3, 25))  # the payday rows decide
+    assert not calendar.is_sale_day("shopee", date(2026, 4, 25))  # ... every month of the year
     assert [d.day for d in calendar.sale_days("shopee", date(2026, 2, 13), date(2026, 2, 17))] == [
         14,
         15,
@@ -132,6 +132,23 @@ def test_calendar_row_overrides_rule() -> None:
     # another year and another platform still follow the base rule
     assert calendar.is_sale_day("shopee", date(2027, 3, 25))
     assert calendar.is_sale_day("tiktok", date(2026, 3, 25))
+
+
+def test_one_kind_row_keeps_the_other_kinds_base_days() -> None:
+    """N2: base days fill per (platform, year, kind): an owner's Tết row in a year nobody seeded
+    drops no double day, 15th or 25th of that year."""
+    calendar.install(
+        calendar.CalendarSnapshot([_span("shopee", "tet", date(2027, 2, 5), date(2027, 2, 9))])
+    )
+    feb = [d.day for d in calendar.sale_days("shopee", date(2027, 2, 1), date(2027, 2, 28))]
+    assert feb == [2, 5, 6, 7, 8, 9, 15, 25]
+    assert calendar.sale_days("shopee", date(2027, 3, 1), date(2027, 3, 31)) == [
+        date(2027, 3, 3),
+        date(2027, 3, 15),
+        date(2027, 3, 25),
+    ]
+    assert calendar.current().manages("shopee", 2027, "tet")
+    assert not calendar.current().manages("shopee", 2027, "mega")
 
 
 def test_stock_alert_spill_days_kept() -> None:
@@ -143,9 +160,9 @@ def test_stock_alert_spill_days_kept() -> None:
         calendar.CalendarSnapshot([_span("shopee", "other", date(2026, 3, 5), date(2026, 3, 6))])
     )
     march = calendar.sale_days("shopee", date(2026, 3, 1), date(2026, 3, 31))
-    assert [d.day for d in march] == [5, 6]
+    assert [d.day for d in march] == [3, 5, 6, 15, 25]  # the other kinds keep their base days
     assert forecast.is_sale_day(date(2026, 3, 7))  # spill day after the row's span
-    assert not forecast.is_sale_day(date(2026, 3, 26))
+    assert not forecast.is_sale_day(date(2026, 3, 8))
     assert forecast.SaleCalendar(spill_days=0).is_sale_day(date(2026, 3, 6))
     assert not forecast.SaleCalendar(spill_days=0).is_sale_day(date(2026, 3, 7))
 
@@ -160,7 +177,7 @@ def _sqlite():
     return engine, _setup
 
 
-def test_seed_fills_only_an_empty_year_and_refresh_reads_once() -> None:
+def test_seed_fills_only_an_empty_kind_and_refresh_reads_once() -> None:
     async def scenario() -> None:
         engine, setup = _sqlite()
         await setup()
@@ -179,9 +196,9 @@ def test_seed_fills_only_an_empty_year_and_refresh_reads_once() -> None:
             await session.commit()
             added = await calendar.ensure_base_rows(session, (2026, 2027))
             await session.commit()
-            # shopee 2026 + tiktok 2026 (38 with its dated spans) + tiktok 2027; shopee
-            # 2027 is the owner's
-            assert added == 36 + 38 + 36
+            # shopee 2026 + tiktok 2026 (38 with its dated spans) + tiktok 2027 + shopee 2027
+            # without its 12 payday rows (that kind is the owner's)
+            assert added == 36 + 38 + 36 + 24
             assert await calendar.ensure_base_rows(session, (2026, 2027)) == 0
 
             ticks = iter([1000.0, 1100.0, 2000.0])
